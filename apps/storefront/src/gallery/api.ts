@@ -35,6 +35,7 @@ import {
   homeCategory,
   mediaAsset,
   productDetail,
+  EXTREME_PRODUCT_INDEXES,
   FIXTURE_CATEGORY_IDS,
 } from "./fixtures";
 import { fixtureObject, objectMediaIds } from "./objects";
@@ -193,6 +194,11 @@ async function browserPostAnswer(entry: GalleryEntry, path: string, request: Req
 /** Finite entries never wrap or invent products after the last identity. */
 function catalogProducts(entry: GalleryEntry, count: number, offset = 0) {
   const total = entry.scenario.catalogSize;
+  // The catalogue's worst first: its longest name, highest price and odd photos lead every list.
+  if (entry.scenario.extremes && total === undefined) {
+    const lead = offset === 0 ? EXTREME_PRODUCT_INDEXES.slice(0, count).map((index) => cardProduct(index, { bangla: entry.scenario.locale === "bn" })) : [];
+    return [...lead, ...cardProducts(count - lead.length, offset, { bangla: entry.scenario.locale === "bn" })];
+  }
   return cardProducts(total === undefined ? count : Math.min(count, Math.max(0, total - offset)), offset, { bangla: entry.scenario.locale === "bn" });
 }
 

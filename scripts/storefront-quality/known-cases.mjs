@@ -1,0 +1,137 @@
+// What each design rule must report, and what it must leave alone: small
+// pages, a bad one and a good one as near to it as a designer would let be.
+// `pnpm quality:storefront --known-cases` draws them and fails when a rule
+// misses its bad page or reports a good one. A new rule starts here, and a
+// false alarm on a real page becomes a good page here.
+import { CLS_INIT } from "../quality-shared/page-checks.mjs";
+import { DESIGN_RULES, measureDesign, measureFocus } from "./design-rules.mjs";
+import { contrastFindings } from "./pixel-rules.mjs";
+
+const BASE = `<style>
+:root{--primary:#17493a;--theme-text-banner:48px;--theme-text-page:28px;--theme-text-product:26px;--theme-text-section:24px;--theme-text-price:22px;--theme-text-block:16px;--theme-text-body:16px;--theme-text-small:14px;--theme-text-note:12px}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 "Liberation Sans",Arial,sans-serif;color:#18201c;background:#fff}main{padding:16px}h1,h2,p{margin:0}h2{font-size:24px;line-height:1.2}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:44px;min-width:96px;padding:0 16px;border:1px solid #7f8a83;border-radius:6px;background:#fff;color:inherit;font:600 16px Arial}
+.main{background:var(--primary);border-color:var(--primary);color:#fff}.row{display:flex;gap:8px;align-items:center}.stack>*+*{margin-top:16px}
+.dot{display:inline-block;width:24px;height:24px;border-radius:50%}input[type=text]{height:44px;border:1px solid #7f8a83;border-radius:6px;padding:0 12px;font:inherit}
+</style><main class="stack">`;
+const page = (body) => `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">${BASE}${body}</main></html>`;
+const colours = (width) => `<fieldset style="border:0;padding:0;margin:0;display:flex;gap:8px;flex-wrap:wrap">${["Bottle green", "Deep maroon", "Mustard"].map((name) => `<label style="display:inline-flex;gap:8px;align-items:center;height:44px;${width}"><input type="radio" name="c" style="position:absolute;opacity:0"><span class="dot" style="background:#1f5f4a"></span><span style="white-space:nowrap">${name}</span></label>`).join("")}</fieldset>`;
+const words = "Woven on a pit loom over three weeks by families in Narayanganj, each piece is a little different from the next one.";
+
+/** rule: { bad, good }: each a page, or `{ html, ...options }`. */
+export const KNOWN_CASES = {
+  "overlap": {
+    // Noor's colour choice, 29 December 2026: each label as wide as its dot, so a name ran over the next dot.
+    bad: [page(colours("width:44px")), page(`<div class="row"><button class="btn">Add to cart</button><button class="btn" style="margin-left:-20px">Buy now</button></div>`)],
+    good: [page(colours("")), page(`<a href="#" style="position:relative;display:block;width:160px;height:200px;background:#dde"><img alt="" width="160" height="200"><span style="position:absolute;left:8px;top:8px;background:#b3261e;color:#fff;padding:2px 6px;font-size:12px">-20%</span></a>`), page(`<a href="#" class="btn" style="position:relative;width:44px;min-width:0;padding:0"><svg width="24" height="24"><rect width="24" height="24"/></svg><span style="position:absolute;top:2px;right:2px;min-width:16px;border-radius:8px;background:#b3261e;color:#fff;font-size:12px;line-height:16px;text-align:center">3</span></a>`)],
+  },
+  "cut-text": {
+    bad: [page(`<p style="width:110px;overflow:hidden;white-space:nowrap;font-weight:700">৳11,11,11,110 onwards</p>`), page(`<h2 style="height:20px;overflow:hidden;line-height:20px;font-size:24px">Jamdani gypsy pieces</h2>`)],
+    good: [page(`<p style="width:160px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">Handwoven Dhakai Jamdani Saree in cotton</p>`), page(`<section style="overflow:hidden;margin:0 -16px"><div style="display:flex;overflow-x:auto;gap:12px">${"<p style='flex:none;width:200px'>Handwoven Dhakai Jamdani Saree</p>".repeat(3)}</div></section>`), page(`<p style="width:200px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${words}</p>`)],
+  },
+  "squeezed-text": {
+    bad: [page(`<div class="row" style="width:300px"><p style="width:76px;flex:none">Nakshi Kantha Cushion Cover set</p><button class="btn">Add</button></div>`), page(`<p style="width:90px;overflow-wrap:anywhere">Unstitchedembroidery</p>`)],
+    good: [page(`<p style="width:150px">Nakshi Kantha Cushion Cover set of two</p>`), page(`<p style="width:90px">Size<br>Colour<br>Fabric</p>`)],
+  },
+  "lines-touch": {
+    bad: [page(`<h2 lang="bn" style="width:260px;font-size:28px;line-height:.92;font-family:'Noto Sans Bengali','Hind Siliguri','Lohit Bengali',sans-serif">হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের কুঁড়ি</h2>`)],
+    good: [page(`<h2 lang="bn" style="width:260px;font-size:28px;line-height:1.5;font-family:'Noto Sans Bengali','Hind Siliguri','Lohit Bengali',sans-serif">হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের কুঁড়ি</h2>`), page(`<h2 style="width:260px;line-height:1.1">Handwoven Dhakai Jamdani in cotton</h2>`)],
+  },
+  "long-lines": { width: 1280, bad: [page(`<p>${`${words} `.repeat(4)}</p>`)], good: [page(`<p style="max-width:680px">${`${words} `.repeat(4)}</p>`)] },
+  "stray-mark": {
+    bad: [page(`<a href="#" style="position:relative;display:inline-block;width:48px;height:48px"><svg width="24" height="24"><rect width="24" height="24"/></svg><span style="position:absolute;left:46px;top:-22px;width:20px;height:20px;border-radius:50%;background:#b3261e;color:#fff;font-size:12px;text-align:center">3</span></a>`)],
+    good: [page(`<a href="#" style="position:relative;display:inline-block;width:48px;height:48px"><svg width="24" height="24"><rect width="24" height="24"/></svg><span style="position:absolute;left:16px;top:-6px;width:20px;height:20px;border-radius:50%;background:#b3261e;color:#fff;font-size:12px;text-align:center">3</span></a>`)],
+  },
+  "small-target": {
+    bad: [page(`<button class="btn" style="height:32px">Sort</button>`), page(`<nav style="display:grid"><a href="#1">Track your order</a><a href="#2">Returns</a><a href="#3">Delivery</a></nav>`)],
+    good: [page(`<button class="btn">Sort</button>`), page(`<nav style="display:grid"><a href="#1" style="padding:10px 0">Track your order</a><a href="#2" style="padding:10px 0">Returns</a></nav>`), page(`<p>Read our <a href="#1">return policy</a> before you order, or ask us.</p>`), page(`<button aria-label="Close" style="position:relative;width:24px;height:24px;border:0;padding:0"><style>button::after{content:"";position:absolute;inset:-10px}</style></button>`)],
+  },
+  "uneven-row": {
+    bad: [page(`<div class="row"><input type="text" value="saree" aria-label="Search"><button class="btn" style="height:40px">Go</button></div>`)],
+    good: [page(`<div class="row"><input type="text" value="saree" aria-label="Search"><button class="btn">Go</button></div>`)],
+  },
+  "uneven-baseline": {
+    bad: [page(`<div style="display:flex;gap:8px;align-items:center"><span style="font-size:24px;font-weight:700">৳15,725</span><s style="font-size:14px">৳18,500</s></div>`)],
+    good: [page(`<div style="display:flex;gap:8px;align-items:baseline"><span style="font-size:24px;font-weight:700">৳15,725</span><s style="font-size:14px">৳18,500</s></div>`)],
+  },
+  "uneven-edge": {
+    bad: [page(`<div><h2>Details</h2><p>Cotton and silk.</p><p style="padding-left:4px">Dry clean only.</p><p>Made in Tangail.</p></div>`)],
+    good: [page(`<div><h2>Details</h2><p>Cotton and silk.</p><p>Dry clean only.</p><blockquote>Lovely.</blockquote></div>`), page(`<div style="width:300px"><h2>Details</h2><p>Cotton and silk.</p><button class="btn" style="width:100%;border:0">Have a gift card? Pay with it next</button></div>`)],
+  },
+  "off-scale": { bad: [page(`<p style="font-size:15px">Cash on delivery</p>`)], good: [page(`<p style="font-size:14px">Cash on delivery</p>`)] },
+  "too-many-styles": {
+    bad: [page([12, 14, 16, 22, 24, 26, 28, 48].map((size) => `<p style="font-size:${size}px">Jamdani</p>`).join(""))],
+    good: [page([12, 14, 16, 24, 28].map((size) => `<p style="font-size:${size}px">Jamdani</p>`).join(""))],
+  },
+  "contrast": {
+    bad: [page(`<p style="color:#9a9a9a">Delivery in two days</p>`), page(`<div style="width:300px;height:160px;padding:24px;color:#fff;background:linear-gradient(#eee,#ccc)"><h2>Eid edit</h2></div>`), page(`<label>Phone<br><input type="text" style="border-color:#e5e5e5"></label>`)],
+    good: [page(`<p style="color:#59635d">Delivery in two days</p>`), page(`<div style="width:300px;height:160px;padding:24px;color:#fff;background:linear-gradient(#333,#111)"><h2>Eid edit</h2></div>`), page(`<label>Phone<br><input type="text"></label>`)],
+  },
+  "focus-ring": {
+    focus: true,
+    bad: [page(`<div style="background:#111;padding:20px"><style>button:focus-visible{outline:2px solid #18201c;outline-offset:2px}</style><button class="btn">Menu</button></div>`), page(`<div style="overflow:hidden;width:200px"><style>button:focus-visible{outline:2px solid #18201c;outline-offset:2px}</style><button class="btn">Menu</button></div>`)],
+    good: [page(`<div style="background:#111;padding:20px"><style>button:focus-visible{outline:2px solid #fff;outline-offset:2px}</style><button class="btn">Menu</button></div>`)],
+  },
+  "two-next-steps": {
+    bad: [page(`<div class="row"><button class="btn main">Add to cart</button><button class="btn main">Buy now</button></div>`)],
+    good: [page(`<div class="row"><button class="btn">Add to cart</button><button class="btn main">Buy now</button></div>`), page(`<ul style="list-style:none;padding:0;display:flex;gap:8px"><li><button class="btn main">Add</button></li><li><button class="btn main">Add</button></li></ul>`)],
+  },
+  "next-step-hidden": {
+    kind: "product",
+    bad: [page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`)],
+    good: [page(`<div style="height:360px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`)],
+  },
+  "layout-shift": {
+    shift: true,
+    bad: [page(`<p id="late">Price</p><div style="height:300px;background:#dde">Photo</div><script>setTimeout(()=>{late.style.height="160px"},120)</script>`)],
+    good: [page(`<p id="late">Price</p><div style="height:300px;background:#dde">Photo</div><script>setTimeout(()=>{late.style.opacity=".9"},120)</script>`)],
+  },
+  "covered": {
+    focus: true,
+    bad: [page(`<header style="position:fixed;inset:0 0 auto;height:80px;background:#fff;margin:0"></header><a href="#reviews" class="btn">Reviews</a><div style="height:900px"></div><section id="reviews"><h2>Reviews</h2></section><div style="height:900px"></div>`)],
+    good: [page(`<style>html{scroll-padding-top:96px}</style><header style="position:fixed;inset:0 0 auto;height:80px;background:#fff;margin:0"></header><div style="height:90px"></div><a href="#reviews" class="btn">Reviews</a>${`<p>${words}</p>`.repeat(9)}<section id="reviews"><h2>Reviews</h2></section>${`<p>${words}</p>`.repeat(9)}`)],
+  },
+  "corners": {
+    bad: [page(`<div style="width:200px;height:200px;border:1px solid #7f8a83;border-radius:14px"><div style="width:100%;height:100px;background:#17493a"></div></div>`), page(`<div style="width:200px;padding:4px;border-radius:8px;background:#e3ede6"><div style="height:60px;border-radius:14px;background:#17493a"></div></div>`)],
+    good: [page(`<div style="width:200px;height:200px;border:1px solid #7f8a83;border-radius:14px;overflow:hidden"><div style="width:100%;height:100px;background:#17493a"></div></div>`), page(`<div style="width:200px;padding:4px;border-radius:12px;background:#e3ede6"><div style="height:60px;border-radius:8px;background:#17493a"></div></div>`)],
+  },
+  "hole": { bad: [page(`<h2>Reviews</h2><div style="height:260px"></div><h2>You may also like</h2>`)], good: [page(`<h2>Reviews</h2><div style="height:80px"></div><h2>You may also like</h2>`)] },
+  "stretched-photo": {
+    bad: [page(`<img alt="" width="200" height="100" style="width:200px;height:200px" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='100'%3E%3Crect width='200' height='100'/%3E%3C/svg%3E">`)],
+    good: [page(`<img alt="" width="200" height="100" style="width:200px;height:200px;object-fit:contain" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='100'%3E%3Crect width='200' height='100'/%3E%3C/svg%3E">`)],
+  },
+};
+
+export async function runKnownCases() {
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch();
+  const wrong = [];
+  let drawn = 0;
+  try {
+    for (const rule of Object.keys(DESIGN_RULES)) if (!KNOWN_CASES[rule]) wrong.push(`${rule}: no known-bad page`);
+    for (const [rule, { width = 360, kind = "page", focus = false, shift = false, bad, good }] of Object.entries(KNOWN_CASES)) {
+      for (const [expected, pages] of [[true, bad], [false, good]]) for (const [index, html] of pages.entries()) {
+        const page = await browser.newPage({ viewport: { width, height: 660 } });
+        await page.addInitScript(CLS_INIT);
+        // A document of its own, so the init script and layout shifts work as on a real page.
+        await page.route("http://known.test/", (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: html }));
+        await page.goto("http://known.test/");
+        if (shift) await page.waitForTimeout(400);
+        const measured = await page.evaluate(measureDesign, { touch: width < 768, page: kind, state: "top" });
+        measured.scrollY = 0;
+        const rules = new Set([...measured.findings, ...await contrastFindings(page, measured)].map((finding) => finding.rule));
+        if (focus) { await page.keyboard.press("Tab"); for (const finding of await page.evaluate(measureFocus, {})) rules.add(finding.rule); }
+        if (shift && (await page.evaluate(() => window.__galleryCls)) > 0.05) rules.add("layout-shift");
+        drawn += 1;
+        if (rules.has(rule) !== expected) wrong.push(`${rule}: ${expected ? "missed its bad page" : "reports its good page"} ${index + 1}`);
+        // A good page is good by every rule.
+        else if (!expected && rules.size > 0) wrong.push(`${rule}: its good page ${index + 1} is reported by ${[...rules].join(", ")}`);
+        await page.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+  console.log(wrong.length ? wrong.join("\n") : `Every design rule reports its bad pages and leaves its good ones alone (${drawn} pages, ${Object.keys(DESIGN_RULES).length} rules).`);
+  return wrong.length ? 1 : 0;
+}

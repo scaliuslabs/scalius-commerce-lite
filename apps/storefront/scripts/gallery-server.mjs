@@ -10,6 +10,7 @@
  *   /__gallery/index.json  the entries as data (the quality audit reads it)
  *   /__gallery/e/<id>      one entry: a real page rendered with its theme
  *   /__gallery/media/<id>  the fixture images (generated SVG)
+ *   /__gallery/pairs.json?seed=1&rows=200  setting combinations (gallery/combinations.ts)
  *
  * No secrets, no API, no Wrangler: it never runs in a deployed Worker and
  * nothing in the production build imports it (docs/STOREFRONT-QUALITY.md).
@@ -116,6 +117,13 @@ function routeModule(routes, pathname) {
   return null;
 }
 
+/** Vite asks the browser to ask again for every module; an audit's browser keeps them. */
+function keepAssets(request, response) {
+  delete request.headers["if-none-match"];
+  const setHeader = response.setHeader.bind(response);
+  response.setHeader = (name, value) => setHeader(name, name.toLowerCase() === "cache-control" ? "max-age=86400, immutable" : value);
+}
+
 function readBody(request) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -147,8 +155,11 @@ function galleryTables(shared, privatePages, context, page = "cart") {
 /**
  * Starts the gallery server. Resolves to `{ url, close }`. Refuses to run
  * with NODE_ENV=production: the gallery is never part of a deployment.
+ * `audit`: every element names the source line it is written on (Astro's own
+ * marks for its toolbar), and the browser keeps the modules it loaded, since
+ * no file changes during an audit.
  */
-export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host = "127.0.0.1", quiet = false } = {}) {
+export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host = "127.0.0.1", quiet = false, audit = false } = {}) {
   if (process.env.NODE_ENV === "production") {
     throw new Error("The storefront gallery is dev and test only; it does not run with NODE_ENV=production.");
   }
@@ -203,7 +214,7 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
         },
       ],
     },
-    { ...astroConfig, configFile: false, root: STOREFRONT_ROOT, logLevel: "error", devToolbar: { enabled: false } },
+    { ...astroConfig, configFile: false, root: STOREFRONT_ROOT, logLevel: "error", devToolbar: { enabled: audit } },
   );
   const vite = await createServer({ ...(await configure({ mode: "development", command: "serve" })), configFile: false });
   const { experimental_AstroContainer } = await vite.ssrLoadModule("astro/container");
@@ -270,6 +281,7 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
 
   handle = (request, response) => void (async () => {
     const url = new URL(request.url ?? "/", origin);
+    if (audit && request.method === "GET" && isDevAsset(url.pathname)) keepAssets(request, response);
     try {
       // Production's gateway owns this route before Astro. Use its real
       // bundled-file handler so packed CSS and islands run in the gallery.
@@ -436,6 +448,14 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
       if (url.pathname === `${GALLERY_PREFIX}/index.json`) {
         return sendJson(response, 200, { entries: gallery.galleryIndex(origin) });
       }
+      if (url.pathname === `${GALLERY_PREFIX}/pairs.json`) {
+        const { combinations } = await vite.ssrLoadModule("/src/gallery/combinations.ts");
+        return sendJson(response, 200, combinations(Number(url.searchParams.get("seed") ?? 1)));
+      }
+      if (url.pathname === `${GALLERY_PREFIX}/pairs-storage.json`) {
+        const ids = (url.searchParams.get("rows") ?? "").split(",").map((row) => `pair-${Number(url.searchParams.get("seed") ?? 1)}-${row}`);
+        return sendJson(response, 200, { entries: ids.map((id) => ({ id, storage: gallery.galleryStorage(id, origin) })) });
+      }
       if (url.pathname === GALLERY_PREFIX || url.pathname === `${GALLERY_PREFIX}/`) {
         const html = gallery.galleryIndexHtml();
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
@@ -542,7 +562,9 @@ const invokedDirectly = process.argv[1] && fileURLToPath(import.meta.url) === pr
 if (invokedDirectly) {
   const portIndex = process.argv.indexOf("--port");
   const port = portIndex > 0 ? Number(process.argv[portIndex + 1]) : DEFAULT_GALLERY_PORT;
-  const { url, close } = await startStorefrontGallery({ port, quiet: process.argv.includes("--quiet") });
+  const { url, close } = await startStorefrontGallery({ port, quiet: process.argv.includes("--quiet"), audit: process.argv.includes("--audit") });
+  // The audit runs several of these as children: it reads each one's address here.
+  process.send?.({ url });
   console.log(`Storefront gallery: ${url}${GALLERY_PREFIX}/`);
   const stop = async () => {
     await close();
