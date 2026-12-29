@@ -6562,7 +6562,7 @@ export const getApiV1AdminSettingsThemeAiProviders = <ThrowOnError extends boole
 /**
  * Add drafted sections to the shared theme draft (an AI's draft for the merchant to review)
  *
- * Adds up to 8 sections to a page of the shared draft: the homepage, a landing page, or a template before or after its fixed part, after `afterId` or at the end. Each is `{ type, settings }` from the section registry (read the draft with `document_get` to see the shapes); invalid ones are left out and counted, app sections are not accepted. The sections are marked as AI drafts until someone opens them in the editor, and the publish summary names them. Nothing goes live until someone publishes.
+ * Adds up to 8 sections to a page of the shared draft: the homepage, a landing page, or a template before or after its fixed part (a kind's default layout, or the one `layout` names), after `afterId` or at the end. Each is `{ type, settings }` from the section registry (read the draft with `document_get` to see the shapes); invalid ones are left out and counted, app sections are not accepted. The sections are marked as AI drafts until someone opens them in the editor, and the publish summary names them. Nothing goes live until someone publishes.
  */
 export const postApiV1AdminSettingsThemeDraftSections = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminSettingsThemeDraftSectionsData, ThrowOnError>): RequestResult<PostApiV1AdminSettingsThemeDraftSectionsResponses, PostApiV1AdminSettingsThemeDraftSectionsErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminSettingsThemeDraftSectionsResponses, PostApiV1AdminSettingsThemeDraftSectionsErrors, ThrowOnError>({
     url: '/api/v1/admin/settings/theme/draft-sections',

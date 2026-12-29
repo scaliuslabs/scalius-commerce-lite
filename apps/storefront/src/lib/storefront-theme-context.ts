@@ -372,7 +372,7 @@ export function readStorefrontBrandAssets(value: unknown, brand: StorefrontTheme
  */
 function readSkinMedia(value: unknown, theme: StorefrontThemeDocument): ReadonlyMap<string, StorefrontBrandAsset> {
   if (!Array.isArray(value) || value.length === 0) return new Map();
-  const named = new Set(storefrontThemeSkinMediaCandidates(theme.apps?.skins));
+  const named = new Set(storefrontThemeSkinMediaCandidates(theme));
   const assets = new Map<string, StorefrontBrandAsset>();
   for (const entry of value.slice(0, STOREFRONT_SKIN_IMAGES_MAX)) {
     const id = entry && typeof entry === "object" ? (entry as { id?: unknown }).id : undefined;

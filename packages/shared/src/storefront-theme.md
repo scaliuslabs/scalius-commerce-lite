@@ -101,7 +101,7 @@ A layout is what one kind of page looks like: its fixed part and the sections be
 | Where a layout stands | What it is |
 | --- | --- |
 | `blocks.<kind>`, `pages.templates.<kind>`, `apps.skins.<unit>` | The kind's default |
-| `layouts-ready.ts` | The ready-made ones: data, under one id in every theme, stating only what they change of the default. To add one, add an entry |
+| `layouts-ready.ts` | The ready-made ones: data, under one id in every theme, stating only what they change of the default, so they keep the sections around it too. To add one, add an entry |
 | `layouts.<id>` | The merchant's own, whole; a ready-made one he changed, under its id; those an app's theme brought, marked `from` until he changes one |
 | `removedLayouts.<id>` | Removed while things still named it, and what those use instead. No row is rewritten, so a publish, an undo and a restored version change both together |
 
