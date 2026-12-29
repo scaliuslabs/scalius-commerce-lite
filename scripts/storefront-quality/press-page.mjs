@@ -296,7 +296,7 @@ export function installPress(limits) {
         if (/rgba?\(0, 0, 0, 0\)|transparent/.test(style.backgroundColor) || Number.parseFloat(style.borderTopWidth) > 0 && style.borderTopColor !== style.backgroundColor) { say("quiet-outlined", each, "It is drawn with an edge."); break; }
       }
       // Below the buying part: rows of one height with one sign, the goods like it after the last.
-      const parts_ = visible("[data-product-part] > summary,[data-product-part] > h2 button,[data-product-module] > h2,[data-product-module] h2:first-child,[data-details-tabs] [role=tab]").filter((each) => !each.closest(".product-shelf"));
+      const parts_ = visible("[data-product-part] > summary,[data-product-part] > h2 button,[data-product-module] > h2,[data-product-module] h2:first-child,[data-details-tabs] [role=tab]").filter((each) => !each.closest(".product-shelf") && (each.matches("summary,button") || !each.closest("[data-product-part]")));
       if (page === "product" && parts_.length > 1) {
         const tabs = parts_.filter((each) => each.matches("[role=tab]")), heads = parts_.filter((each) => /^H[1-6]$/.test(each.tagName));
         if (tabs.length > 0 || heads.length > 0) say("parts-differ", tabs[0] ?? heads[0], `${parts_.length - tabs.length - heads.length} parts are rows that open, ${tabs.length} are tabs, ${heads.length} stand open under a title.`);

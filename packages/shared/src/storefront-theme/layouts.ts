@@ -16,7 +16,6 @@
 // document as that layout's pages see it (`storefrontThemeWithLayout`: the
 // layout put in the default's place), so nothing below it knows of layouts.
 
-import { trimTrailingCharacter } from "../text-scan";
 import { z } from "zod";
 import { appWordsSchema } from "../plugins/reader-text-schema";
 import { wordsIn, type AppWords } from "../plugins/reader-text";
