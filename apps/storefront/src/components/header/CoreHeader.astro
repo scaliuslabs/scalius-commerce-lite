@@ -235,8 +235,11 @@ const picture = (src: string, lazy: boolean, look: string) => ({
     white-space: nowrap;
   }
 
+  /* Short of room, the word on the talk button goes first and the shop's name last. */
   .hdr-tools {
     display: flex;
+    flex: 0 1000 auto;
+    min-inline-size: 0;
     align-items: center;
     margin-inline-start: auto;
   }

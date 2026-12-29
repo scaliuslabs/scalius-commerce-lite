@@ -104,7 +104,7 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
   <slot name="note" />
 
   {near.length > 0 && (
-    <nav class="lst-near" data-pictured={pictured ? "" : undefined} aria-label={kind === "collection" ? copy.listing.categories : copy.listing.subCategories}>
+    <nav class="lst-near" data-pictured={pictured ? "" : undefined} data-in-tools={showFilters || showSort ? "" : undefined} aria-label={kind === "collection" ? copy.listing.categories : copy.listing.subCategories}>
       {near.map((link) => (
         <a href={link.href}>{pictured && <img src={mediaImageUrl(link.image!, 160)} alt="" width="64" height="64" loading="eager" decoding="async" />}<span>{link.label}</span></a>
       ))}
@@ -120,7 +120,10 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
           </button>
         )}
         {showSort && <CatalogSort options={sortOptions} selected={sortBy} pathname={pathname} currentFilters={currentFilters} />}
-        {chips.map((chip) => <a class="chip" href={chip.href} rel="nofollow">{chip.label}</a>)}
+        {/* On a phone the categories in this one, where they have no pictures, stand in this row: one row less over the goods. */}
+        {near.length > 0 && !pictured
+          ? near.map((link) => <a class="chip" href={link.href}>{link.label}</a>)
+          : chips.map((chip) => <a class="chip" href={chip.href} rel="nofollow">{chip.label}</a>)}
       </div>
       {presentation.switch && shelves.length === 0 && (
         <div class="lst-switch" role="group" aria-label={copy.view.showAs} data-catalog-switch>

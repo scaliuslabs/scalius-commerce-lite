@@ -267,18 +267,18 @@ type SectionSkinSettingsOf<Type extends StorefrontSkinnableSection> = Storefront
  */
 const SAMPLE_SECTION_SETTINGS: { [Type in StorefrontSkinnableSection]: StorefrontSectionOf<Type>["settings"] } = {
   hero: {
-    layout: "full-bleed",
+    layout: "cover",
     slides: [
       { image: "media_hero_1", focalPoint: { x: 50, y: 40 }, alt: "Linen shirts on a rail", heading: "Summer linen", text: "Light shirts for hot days.", buttonLabel: "Shop now", link: "/collections/new", product: "prod_1" },
       { image: "media_hero_2", focalPoint: { x: 50, y: 50 }, alt: "A folded cotton scarf", heading: "Scarves in season", text: "Hand-dyed cotton.", buttonLabel: "See scarves", link: "/categories/scarves" },
     ],
   },
   "usp_strip": { style: "icons", source: { kind: "delivery-facts" } },
-  "category_tiles": { style: "photo", title: "Shop by category", categoryIds: ["cat_shirts", "cat_trousers", "cat_scarves", "cat_shoes"] },
+  "category_tiles": { style: "round", title: "Shop by category", categoryIds: ["cat_shirts", "cat_trousers", "cat_scarves", "cat_shoes"] },
   collections: { carousel: "large", collectionIds: ["col_new", "col_sale", "col_linen"], title: "Collections" },
   "product_rail": { title: "New arrivals", source: { kind: "newest" }, limit: 12 },
   "product_grid": { title: "Best sellers", source: { kind: "popular" }, columns: 4, rows: 2 },
-  "deal_block": { title: "Weekend deal", source: { kind: "on-sale" }, promotionId: "promo_weekend", mediaId: "media_deal" },
+  "deal_block": { title: "Weekend deal", source: { kind: "on-sale" }, promotionId: "promo_weekend" },
   "product_tabs": {
     title: "Shop the season",
     tabs: [{ label: "New", source: { kind: "newest" } }, { label: "On sale", source: { kind: "on-sale" } }, { label: "Popular", source: { kind: "popular" } }],

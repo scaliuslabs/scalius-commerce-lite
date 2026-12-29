@@ -1,7 +1,7 @@
 {
   "name": "@scalius/plugin-noor",
   "version": "1.0.0",
-  "description": "Noor: an editorial theme as an app (header, footer, card, product page, skins of the store sections, nine sections, a single-page order landing)",
+  "description": "Showroom: a theme for few, dear things as an app (a template, eight sections, two skins of the store sections, a one-product campaign page)",
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",

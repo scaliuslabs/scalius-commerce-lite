@@ -512,6 +512,12 @@
   flex: 1;
 }
 
+@media (max-width: 63.99rem) {
+  .lst-near[data-in-tools]:not([data-pictured]) {
+    display: none;
+  }
+}
+
 /* ── A computer ── */
 @media (min-width: 64rem) {
   .lst > .catalog-band-crumbs {
