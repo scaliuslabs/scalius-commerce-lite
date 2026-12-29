@@ -70,8 +70,8 @@ const DRAWER_OVERLAY =
 const DRAWER_SHEET =
   "z-[var(--scalius-z-overlay,70)] w-full flex flex-col p-0 bg-background shadow-float gap-0 transition-transform duration-slow border-s border-none focus:outline-none"
   + " data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-slow"
-  + " fixed inset-x-0 bottom-0 max-h-[90dvh] top-auto rounded-t-sheet border-t-0"
-  + " sm:fixed sm:inset-y-0 sm:inset-e-0 sm:inset-s-auto sm:h-full sm:max-h-none sm:w-full sm:rounded-none sm:border-s";
+  + "fixed inset-x-0 bottom-0 max-h-[90dvh] top-auto rounded-t-sheet border-t-0"
+  + "sm:fixed sm:inset-y-0 sm:inset-e-0 sm:inset-s-auto sm:h-full sm:max-h-none sm:w-full sm:rounded-none sm:border-s";
 /** The line's photo, as on the cart page. */
 const CART_LINE_IMAGE: ImageSlot = { width: 128, sizes: "64px", maxWidth: 256 };
 
@@ -290,7 +290,7 @@ function DrawerBuyerUi({ blocks, onChange, lines, lineInputs }: { blocks: unknow
     const element = mount.current?.closest<HTMLElement>("[data-buyer-ui-scope]") ?? mount.current;
     if (element) void renderBuyerUiWhenNeeded(blocks, { root: element, onChange, lineInputs: () => lineInputs });
   }, [blocks, onChange, lines, lineInputs]);
-  return <div ref={mount} data-buyer-ui-target="cart_drawer.footer" className="space-y-2 text-sm" hidden />;
+  return <div ref={mount} data-buyer-ui-target="cart_drawer.footer" className="space-y-pair text-sm" hidden />;
 }
 
 /**
@@ -377,7 +377,7 @@ function drawerNodes(
     if (node.type !== "layout" || !Array.isArray(node.children)) return null;
     const children = drawerNodes(node.children, parts, hosts);
     if (node.layout === "scroll" && hosts.scroll) return hosts.scroll(children, index);
-    const column = node.layout === "group" && reordered(node.children) ? "flex flex-col " : "";
+    const column = node.layout === "group" && reordered(node.children) ? "flex flex-col" : "";
     return <div key={index} data-layout={node.layout} data-hook={node.hook} className={`${column}${DRAWER_LAYOUTS[node.layout!] ?? "min-w-0"} ${orderClass(node)}`.trim()}>{children}</div>;
   });
 }
@@ -1047,7 +1047,7 @@ export default function CartFlyout({ onReady }: Props) {
   );
   /** The total and Check out with View cart, pinned at the sheet's foot. */
   const pinned = (children: React.ReactNode) => (
-    <div className="z-30 shrink-0 space-y-pair border-t border-border bg-background px-page pt-field pb-[max(var(--theme-space-pair),env(safe-area-inset-bottom))]" data-layout="group" data-drawer-pinned>{children}</div>
+    <div className="z-30 shrink-0 space-y-pair border-t border-border bg-background px-page pt-field [--foot-room:max(var(--theme-space-pair),env(safe-area-inset-bottom))] pb-(--foot-room)" data-layout="group" data-drawer-pinned>{children}</div>
   );
   /**
    * A theme's arrangement of the drawer, with the same guarantee as the host's: what it places after its scrolling region

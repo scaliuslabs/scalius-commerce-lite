@@ -10,6 +10,7 @@
 // script (lib/pay-card.ts). What the page says is decided in lib/pay-page.ts.
 import Layout from "@/layouts/Layout.astro";
 import StartCheckoutOver from "@/components/StartCheckoutOver.astro";
+import { CHOICE_RADIO, CHOICE_ROW } from "@/lib/checkout/choice-row";
 import KeepsMethodNote from "@/components/checkout/KeepsMethodNote.astro";
 import StoreContact from "@/components/StoreContact.astro";
 import WindowGlobals from "@/components/WindowGlobals.astro";
@@ -139,39 +140,39 @@ const title = leaving ? words.leaving(leaving.provider) : message ? words.state[
 if (view.link === "unavailable") Astro.response.status = 503;
 // The card form reports its own success; hosted methods come back here through the API.
 const done = serverPagePath(`/pay?${new URLSearchParams({ orderId, payment: "stripe", paymentType: payment?.paymentType ?? "full" })}`);
-const button = "inline-flex min-h-12 w-full items-center justify-center rounded-card bg-primary px-5 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60";
-const quietButton = "inline-flex min-h-11 items-center justify-center rounded-card border border-border bg-background px-5 text-sm font-normal text-foreground hover:bg-muted";
-const row = "flex justify-between gap-4";
+const button = "w-full disabled:cursor-not-allowed disabled:opacity-60 button-main";
+const quietButton = "button-line";
+const row = "flex justify-between gap-field";
 /** A method's mark as the payment step draws it (lib/checkout/payment-choices.ts): marks are drawn for white, in the dark colours too. */
-const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-control border border-border bg-white px-1";
+const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-control border border-border bg-white px-tie";
 ---
 
 {/* Paying has one header everywhere: the checkout's. */}
 <Layout title={title} layoutData={layoutData} documentLanguage={languageCode} noindex hideNavigationSidebar hideHeader hideFooter privateHeader={{ copy, controls: "footer" }} analytics={false}>
   <meta slot="head" name="referrer" content="no-referrer" />
   {refresh && <meta slot="head" http-equiv="refresh" content={refresh} />}
-  <section class="container mx-auto px-4 py-6 sm:py-10" data-pay={leaving ? "leaving" : message ?? "form"}>
+  <section class="mx-auto w-full px-page pb-end pt-group" data-pay={leaving ? "leaving" : message ?? "form"}>
     <div class="mx-auto w-full max-w-md">
       <h1 class="type-page text-foreground">{title}</h1>
       {order && (
-        <p class="mt-1 text-sm text-muted-foreground">
+        <p class="mt-tie text-sm text-muted-foreground">
           {copy.orderReceiptOrderNumberText} <span class="font-normal text-foreground">{pageOrderNumber(order.orderNumber, order.id)}</span>
         </p>
       )}
 
       {leaving && (
-        <p class="mt-6"><a href={leaving.href} rel="noreferrer" class={button}>{words.leavingLink}</a></p>
+        <p class="mt-group"><a href={leaving.href} rel="noreferrer" class={button}>{words.leavingLink}</a></p>
       )}
 
       {message && (
         <div role="status">
-          <p class="mt-3 text-base text-muted-foreground">{words.state[message].body}</p>
-          <div class="mt-5 flex flex-wrap gap-3">
+          <p class="mt-field text-base text-muted-foreground">{words.state[message].body}</p>
+          <div class="mt-group flex flex-wrap gap-field">
             {canRetry && orderId && <a href={serverPagePath(`/pay?orderId=${encodeURIComponent(orderId)}`)} class={quietButton}>{words.tryAgain}</a>}
             {message === "checkout_expired" && <a href={serverPagePath("/")} class={quietButton}>{words.shop}</a>}
             {(needsOrder || message === "paid" || message === "held") && <a href={serverPagePath("/track-order")} class={quietButton}>{needsOrder ? words.trackOrder : words.viewOrder}</a>}
           </div>
-          {message !== "paid" && message !== "held" && message !== "checking" && <StoreContact layoutData={layoutData} label={copy.storeContactLabelText} class="mt-4 text-sm text-muted-foreground" />}
+          {message !== "paid" && message !== "held" && message !== "checking" && <StoreContact layoutData={layoutData} label={copy.storeContactLabelText} class="mt-title text-sm text-muted-foreground" />}
         </div>
       )}
 
@@ -179,7 +180,7 @@ const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-co
         <form
           method="post"
           action={serverPagePath(`/pay?orderId=${encodeURIComponent(order.id)}`)}
-          class="mt-5 rounded-card border border-border bg-background p-4 sm:p-6"
+          class="mt-group rounded-card border border-border bg-background p-inside"
           data-pay-form
           data-order-id={order.id}
           data-payment-type={payment.paymentType}
@@ -187,28 +188,29 @@ const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-co
           data-currency={order.currencyCode}
           data-done={done}
         >
-          {state.notice && <p role="status" class="mb-4 rounded-card border border-border bg-muted/40 p-3 text-sm text-foreground" data-pay-notice={state.notice}>{words.notice[state.notice]}</p>}
+          {state.notice && <p role="status" class="mb-title rounded-card border border-border bg-muted/40 p-inside text-sm text-foreground" data-pay-notice={state.notice}>{words.notice[state.notice]}</p>}
           {/* The payment starts only for the amount this page shows. */}
           <input type="hidden" name="amount" value={payment.amountDue} />
           <input type="hidden" name="currency" value={order.currencyCode} />
           {order.firstName && <p class="text-sm text-muted-foreground">{words.greeting(order.firstName)}</p>}
-          <p class={`text-sm text-muted-foreground ${order.firstName ? "mt-3" : ""}`}>{payment.paymentType === "deposit" ? words.dueDeposit : payment.paymentType === "balance" ? words.dueRest : words.dueNow}</p>
-          <p class="mt-1 type-price text-foreground" data-pay-amount>{amountText}</p>
-          {rest && <p class="mt-1 text-sm text-foreground" data-pay-rest>{rest.label} <span class="font-normal tabular-nums">{money(rest.amount)}</span></p>}
-          {order.paymentMethod === "cod" && <p class="mt-2 text-sm text-muted-foreground">{words.cashNote}</p>}
+          <p class={`text-sm text-muted-foreground ${order.firstName ? "mt-field" : ""}`}>{payment.paymentType === "deposit" ? words.dueDeposit : payment.paymentType === "balance" ? words.dueRest : words.dueNow}</p>
+          <p class="mt-tie type-price text-foreground" data-pay-amount>{amountText}</p>
+          {rest && <p class="mt-tie text-sm text-foreground" data-pay-rest>{rest.label} <span class="font-normal tabular-nums">{money(rest.amount)}</span></p>}
+          {order.paymentMethod === "cod" && <p class="mt-pair text-sm text-muted-foreground">{words.cashNote}</p>}
 
           {methods.length > 1 ? (
-            <fieldset class="mt-5">
+            <fieldset class="mt-group">
               <legend class="text-sm font-normal text-foreground">{words.methods}</legend>
-              <div class="mt-2 grid gap-2">
+              <div class="mt-pair grid gap-pair">
+                {/* What a method keeps is said under all of them (`order-1`), so that choosing one never moves another. */}
                 {methods.map((method) => (
-                  <div class="group/method">
-                    <label class="flex min-h-14 cursor-pointer items-center gap-3 rounded-card border border-border bg-background px-3 text-sm text-foreground has-checked:border-primary has-checked:ring-1 has-checked:ring-primary">
-                      <input type="radio" name="gateway" value={method.id} checked={method.id === chosen} class="h-4 w-4 accent-primary" />
+                  <div class="group/method contents">
+                    <label class={CHOICE_ROW}>
+                      <input type="radio" name="gateway" value={method.id} checked={method.id === chosen} class={CHOICE_RADIO} />
                       <span class="min-w-0 flex-1 font-normal">{method.buyerLabel}</span>
                       {method.markSrc && <span class={markBadge}><img src={method.markSrc} alt="" width={method.markKind === "wordmark" ? 52 : 20} height="20" class="h-5 w-auto max-w-full object-contain" /></span>}
                     </label>
-                    {method.keeps && <KeepsMethodNote note={method.keeps} class="mt-2 hidden group-has-checked/method:block" />}
+                    {method.keeps && <KeepsMethodNote note={method.keeps} class="order-1 hidden group-has-checked/method:block" />}
                   </div>
                 ))}
               </div>
@@ -218,41 +220,41 @@ const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-co
               <input type="hidden" name="gateway" value={chosen} />
               {/* One method is no choice, but the buyer should know where the button leads. */}
               {methods[0] && (
-                <p class="mt-5 flex items-center gap-2 text-sm text-muted-foreground" data-pay-method>
+                <p class="mt-group flex items-center gap-pair text-sm text-muted-foreground" data-pay-method>
                   <span>{words.methods}</span>
                   {methods[0].markSrc && <span class={markBadge}><img src={methods[0].markSrc} alt="" width={methods[0].markKind === "wordmark" ? 52 : 20} height="20" class="h-5 w-auto max-w-full object-contain" /></span>}
                   <span class="font-normal text-foreground">{methods[0].buyerLabel}</span>
                 </p>
               )}
-              {methods[0]?.keeps && <KeepsMethodNote note={methods[0].keeps} class="mt-3" />}
+              {methods[0]?.keeps && <KeepsMethodNote note={methods[0].keeps} class="mt-field" />}
             </>
           )}
           {publishableKey && (
-            <div id="stripeSection" class="mt-4 hidden" data-publishable-key={publishableKey}>
+            <div id="stripeSection" class="mt-title hidden" data-publishable-key={publishableKey}>
               <p class="text-sm font-normal text-foreground">{copy.cardDetailsText}</p>
-              <div id="stripeCardElement" class="mt-2 rounded-card border border-input bg-background p-3"></div>
-              <p id="stripeError" class="mt-2 hidden text-sm text-destructive" aria-live="polite"></p>
+              <div id="stripeCardElement" class="mt-pair rounded-card border border-input bg-background p-inside"></div>
+              <p id="stripeError" class="mt-pair hidden text-sm text-destructive" aria-live="polite"></p>
             </div>
           )}
-          <button type="submit" id="payButton" data-part="pay" class={`mt-5 ${button}`}>{words.pay(amountText)}</button>
-          <p id="payMessage" class="mt-2 text-sm text-muted-foreground" aria-live="polite"></p>
+          <button type="submit" id="payButton" data-part="pay" class={`mt-group ${button}`}>{words.pay(amountText)}</button>
+          <p id="payMessage" class="mt-pair text-sm text-muted-foreground" aria-live="polite"></p>
         </form>
       )}
 
       {/* An unpaid checkout, opened with this browser's receipt: a payment link's holder may be paying for someone else. */}
       {order?.status === "incomplete" && !leaving && message !== "checking" && message !== "held" && message !== "paid" && readOrderReceiptCookie(cookies, order.id) && (
-        <StartCheckoutOver orderId={order.id} language={languageCode} checkoutConfig={checkoutConfig} class="mt-4" />
+        <StartCheckoutOver orderId={order.id} language={languageCode} checkoutConfig={checkoutConfig} class="mt-title" />
       )}
 
       {order && !leaving && message !== "checking" && (
-        <section class="mt-6 text-sm" aria-label={copy.orderReceiptItemsText}>
+        <section class="mt-group text-sm" aria-label={copy.orderReceiptItemsText}>
           <h2 class="font-semibold text-foreground">{copy.orderReceiptItemsText}</h2>
-          <ul class="mt-2 divide-y divide-border">
+          <ul class="mt-pair divide-y divide-border">
             {order.items.map((item) => (
-              <li class="flex items-center gap-3 py-3">
+              <li class="flex items-center gap-field py-field">
                 {item.productImage
-                  ? <img src={item.productImage} alt="" width="48" height="48" loading="lazy" class="h-12 w-12 shrink-0 rounded-card border border-border object-cover" />
-                  : <span aria-hidden="true" class="h-12 w-12 shrink-0 rounded-card border border-border bg-muted"></span>}
+                  ? <img src={item.productImage} alt="" width="64" height="64" loading="lazy" class="size-16 shrink-0 rounded-control bg-muted object-contain" />
+                  : <span aria-hidden="true" class="size-16 shrink-0 rounded-control bg-muted"></span>}
                 <span class="min-w-0 flex-1">
                   <span class="block font-normal text-foreground">{item.productName}</span>
                   {item.variantLabel && <span class="block text-muted-foreground">{item.variantLabel}</span>}
@@ -261,7 +263,7 @@ const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-co
               </li>
             ))}
           </ul>
-          <dl class="mt-2 space-y-2 border-t border-border pt-3">
+          <dl class="mt-pair space-y-pair border-t border-border pt-field">
             <div class={row} data-summary-row="subtotal"><dt class="text-muted-foreground">{copy.subtotalText}</dt><dd>{money(order.subtotal)}</dd></div>
             {order.shipping > 0 && <div class={row} data-summary-row="delivery"><dt class="text-muted-foreground">{copy.shippingText}</dt><dd>{money(order.shipping)}</dd></div>}
             {order.discount > 0 && <div class={row} data-summary-row="discount"><dt class="text-muted-foreground">{copy.discountText}</dt><dd>−{money(order.discount)}</dd></div>}

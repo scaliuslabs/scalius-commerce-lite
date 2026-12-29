@@ -153,7 +153,7 @@ const singleCountry = policy.mode === "include" && policy.countries.length === 1
     </label>
     {/* The number's country before it, as text: pressed, it is chosen from a list (a store with one country has nothing to choose). */}
     <div class="flex items-stretch">
-      <span class="relative flex shrink-0 items-end pb-[7px] ps-field text-base text-muted-foreground">
+      <span class="relative flex shrink-0 items-end [--foot-room:7px] pb-(--foot-room) ps-field text-base text-muted-foreground">
         {
           singleCountry ? (
             <bdi dir="ltr">{callingCode}</bdi>

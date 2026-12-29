@@ -58,7 +58,7 @@ export function enhanceLocationCombobox(
   input.type = "text";
   input.id = id;
   select.id = `${id}-native`;
-  input.className = "cursor-pointer pe-10 text-ellipsis";
+  input.className = "cursor-pointer pe-section text-ellipsis";
   input.setAttribute("role", "combobox");
   input.setAttribute("aria-autocomplete", "list");
   input.setAttribute("aria-expanded", "false");

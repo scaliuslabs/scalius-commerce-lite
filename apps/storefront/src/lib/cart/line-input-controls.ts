@@ -207,7 +207,7 @@ function fieldLabel(text: string, id: string): HTMLLabelElement {
   return label;
 }
 
-const FIELD = "min-h-11 w-full rounded-control border border-input bg-background px-3 text-sm text-foreground sm:min-h-9";
+const FIELD = "min-h-control w-full rounded-control border border-input bg-background px-inside text-base text-foreground";
 
 /** One input's control on one line. */
 function inputControl(
@@ -221,7 +221,7 @@ function inputControl(
   const id = `cart-line-input-${++controlSequence}`;
   const answer = lineAnswer(item, view.key);
   const name = copy.inputFor(view.input.label, cartLineName(item));
-  const wrap = element("div", "grid gap-1");
+  const wrap = element("div", "grid gap-tie");
   wrap.dataset.cartLineInput = view.key;
   if (!answer) wrap.dataset.unanswered = "";
   const fail = () => announce(root, copy.failed);
@@ -233,11 +233,11 @@ function inputControl(
       .finally(() => control.removeAttribute("aria-busy"));
   };
   if (view.input.type === "checkbox") {
-    const label = element("label", "flex min-h-11 cursor-pointer items-center gap-2 text-sm font-normal text-foreground sm:min-h-9");
+    const label = element("label", "flex min-h-control cursor-pointer items-center gap-pair text-sm font-normal text-foreground");
     const box = document.createElement("input");
     box.type = "checkbox";
     box.id = id;
-    box.className = "size-5 accent-primary";
+    box.className = "size-5 accent-foreground";
     box.checked = answer?.value === "true";
     box.setAttribute("aria-label", name);
     box.addEventListener("change", () => run(box, box.checked ? "true" : null, () => { box.checked = !box.checked; }));
@@ -258,14 +258,14 @@ function inputControl(
     wrap.append(select);
   } else if (view.input.type === "text" || view.input.type === "textarea") {
     wrap.append(fieldLabel(view.input.label, id));
-    const row = element("div", "flex gap-2");
-    const field = view.input.type === "text" ? element("input", FIELD) : element("textarea", `${FIELD} py-2`);
+    const row = element("div", "flex gap-pair");
+    const field = view.input.type === "text" ? element("input", FIELD) : element("textarea", FIELD);
     field.id = id;
     field.setAttribute("aria-label", name);
     if (view.input.maxLength) field.maxLength = view.input.maxLength;
     if (view.input.digits) field.inputMode = "numeric";
     field.value = answer?.value ?? "";
-    const save = element("button", "min-h-11 shrink-0 rounded-button border border-border px-3 text-sm font-semibold text-foreground hover:bg-muted sm:min-h-9", copy.save);
+    const save = element("button", "shrink-0 button-line", copy.save);
     save.type = "button";
     save.dataset.control = "action";
     save.setAttribute("aria-label", copy.saveFor(view.input.label, cartLineName(item)));
@@ -275,7 +275,7 @@ function inputControl(
     wrap.append(row);
   } else {
     // A file is chosen and uploaded on the product page, which edits the line.
-    const link = element("a", "inline-flex min-h-11 items-center text-sm font-normal text-foreground underline underline-offset-2 sm:min-h-9", `${view.input.label}: ${copy.editOnProduct}`);
+    const link = element("a", "inline-flex min-h-control items-center text-sm font-normal text-foreground link", `${view.input.label}: ${copy.editOnProduct}`);
     const edit = root.querySelector<HTMLAnchorElement>(`[data-line-key="${CSS.escape(lineKey)}"] [data-cart-line-edit]`);
     link.href = edit?.href ?? "#";
     if (!edit) link.hidden = true;
@@ -316,17 +316,17 @@ export function mountCartLineInputs(root: ParentNode, facts: CartLineInputFacts)
     panel.hidden = lines.length === 0;
     if (lines.length === 0) continue;
     const headingId = `cart-line-decisions-${++controlSequence}`;
-    const section = element("section", "grid gap-3 rounded-card border border-border bg-background p-4");
+    const section = element("section", "grid gap-field rounded-card border border-border bg-background p-inside");
     section.setAttribute("aria-labelledby", headingId);
-    const heading = element("h2", "text-base font-semibold text-foreground", copy.decisionsHeading);
+    const heading = element("h2", "type-group text-foreground", copy.decisionsHeading);
     heading.id = headingId;
     section.append(heading);
     for (const lineKey of lines) {
       const item = items[lineKey]!;
-      const row = element("div", "grid gap-2 border-t border-border pt-3 first-of-type:border-t-0");
+      const row = element("div", "grid gap-pair border-t border-border pt-inside first-of-type:border-t-0");
       row.dataset.cartLineDecision = lineKey;
       row.append(element("p", "text-sm font-normal text-foreground", item.quantity > 1 ? `${cartLineName(item)} × ${formatCount(item.quantity)}` : cartLineName(item)));
-      const mount = element("div", "grid gap-2");
+      const mount = element("div", "grid gap-pair");
       mount.dataset.cartLineInputs = "";
       mount.dataset.lineKey = lineKey;
       row.append(mount);
@@ -368,8 +368,8 @@ export function mountCartLineInputs(root: ParentNode, facts: CartLineInputFacts)
       for (const [action, shown, label] of [["apply", apply, view.input.bulk?.apply?.label], ["clear", clear, view.input.bulk?.clear?.label]] as const) {
         if (!shown || !label) continue;
         const button = element("button", action === "apply"
-          ? "min-h-11 rounded-button bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary-hover sm:min-h-9"
-          : "min-h-11 rounded-button border border-border px-3 text-sm font-semibold text-foreground hover:bg-muted sm:min-h-9", label);
+          ? "button-main"
+          : "button-line", label);
         button.type = "button";
         button.dataset.cartLineInputBulk = `${action}:${view.key}`;
         button.addEventListener("click", () => {

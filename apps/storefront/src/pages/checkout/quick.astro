@@ -726,7 +726,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
         <div class="overflow-hidden rounded-card border border-border bg-background">
           <div class="flex items-center justify-between gap-field border-b border-border p-inside">
             <h2 id="quickSummaryHeading" class="type-group text-foreground">{copy.orderSummaryText}</h2>
-            <a href="/" class="text-sm font-normal text-foreground underline-offset-2 hover:underline">{copy.continueShoppingText}</a>
+            <a href="/" class="text-sm link text-foreground">{copy.continueShoppingText}</a>
           </div>
           <ul class="divide-y divide-border px-inside" role="list">
             {(quote?.items ?? []).map((item) => (
@@ -767,7 +767,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                         <>
                           <input type="hidden" name={field.name} value="" />
                           <label class="flex min-h-control items-center gap-field text-sm font-semibold text-foreground">
-                            <input type="checkbox" name={field.name} value="true" checked={field.value === "true"} class="size-5 accent-primary" />
+                            <input type="checkbox" name={field.name} value="true" checked={field.value === "true"} class="size-5 accent-foreground" />
                             {field.view.input.label}
                           </label>
                         </>
@@ -791,7 +791,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                         <div class="box-fill space-y-pair" role="group" aria-labelledby={`${field.agreeName}-text`}>
                           <p id={`${field.agreeName}-text`} class="whitespace-pre-line text-sm text-foreground">{field.pending.text}</p>
                           <label class="flex min-h-control items-start gap-field text-sm font-semibold text-foreground">
-                            <input type="checkbox" name={field.agreeName} value="true" required aria-describedby={`${field.agreeName}-note`} class="mt-0.5 size-5 shrink-0 accent-primary" />
+                            <input type="checkbox" name={field.agreeName} value="true" required aria-describedby={`${field.agreeName}-note`} class="mt-0.5 size-5 shrink-0 accent-foreground" />
                             {field.pending.agree ?? lineInputWords.agree}
                           </label>
                           <p id={`${field.agreeName}-note`} class={errorClass}>{lineInputWords.confirmNeeded}</p>
@@ -809,7 +809,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                   <p id={`${proceed.name}-text`} class="whitespace-pre-line text-sm text-foreground">{proceed.confirm.text}</p>
                   <p class="text-sm text-muted-foreground">{lineInputWords.appliesTo} {proceed.positions.map((position) => lines[position]?.name).filter(Boolean).join(", ")}</p>
                   <label class="flex min-h-control items-start gap-field text-sm font-semibold text-foreground">
-                    <input type="checkbox" name={proceed.name} value="true" aria-describedby={`${proceed.name}-text`} class="mt-0.5 size-5 shrink-0 accent-primary" />
+                    <input type="checkbox" name={proceed.name} value="true" aria-describedby={`${proceed.name}-text`} class="mt-0.5 size-5 shrink-0 accent-foreground" />
                     {proceed.confirm.agree ?? lineInputWords.agree}
                   </label>
                 </div>

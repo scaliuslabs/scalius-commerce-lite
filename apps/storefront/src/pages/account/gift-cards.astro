@@ -84,7 +84,7 @@ const shellCopy = conversationCopy();
 const shellState = cards.ok ? "ok" : signedOut ? "signed_out" : "unavailable";
 
 const field =
-  "min-h-11 w-full min-w-0 flex-1 rounded-control border border-input bg-background px-3 font-mono text-base text-foreground outline-none transition-colors placeholder:normal-case placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20 aria-[invalid=true]:border-destructive";
+  "min-h-control w-full min-w-0 flex-1 rounded-control border border-input bg-background px-inside font-mono text-base text-foreground outline-none transition-colors placeholder:normal-case placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20 aria-[invalid=true]:border-destructive";
 const secondaryButton = `${ui.secondaryButton} shrink-0`;
 ---
 
@@ -99,14 +99,14 @@ const secondaryButton = `${ui.secondaryButton} shrink-0`;
     unavailable={{ text: shellCopy.unavailable, retryHref: "/account/gift-cards", retryText: shellCopy.retry }}
   >
     {cards.ok && (
-      <div class="space-y-6">
+      <div class="space-y-group">
 
         {list.length === 0 ? (
-          <div class={`${ui.empty} py-8`}>
+          <div class={`${ui.empty} py-section`}>
             <p class={ui.emptyBody}>{copy.accountEmpty}</p>
           </div>
         ) : (
-          <ul class="space-y-4" aria-label={copy.accountTitle}>
+          <ul class="space-y-group" aria-label={copy.accountTitle}>
             {list.map((card) => {
               const status = accountGiftCardStatus(card);
               const code = revealed?.giftCardId === card.id ? revealed.code : null;
@@ -115,43 +115,43 @@ const secondaryButton = `${ui.secondaryButton} shrink-0`;
               return (
                 <li data-part="card" class={`${ui.card} ${ui.cardBody}`}>
                   <article aria-labelledby={headingId}>
-                    <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="flex flex-wrap items-start justify-between gap-field">
                       <div class="min-w-0">
-                        <h2 id={headingId} class="font-mono text-base font-semibold text-foreground">{giftCardTitle(card.last4)}</h2>
-                        <p class="mt-1 text-sm text-muted-foreground">{copy.valueLabel} {giftCardMoney(card.initialAmount, card.currencyCode)} · {card.expiresAt ? `${copy.expiresLabel}: ` : ""}{giftCardExpiryText(card.expiresAt)}</p>
+                        <h2 id={headingId} class="font-mono type-group text-foreground">{giftCardTitle(card.last4)}</h2>
+                        <p class="mt-tie text-sm text-muted-foreground">{copy.valueLabel} {giftCardMoney(card.initialAmount, card.currencyCode)} · {card.expiresAt ? `${copy.expiresLabel}: ` : ""}{giftCardExpiryText(card.expiresAt)}</p>
                       </div>
                       <div class="sm:text-end">
                         <p class="type-price text-foreground">{giftCardMoney(card.balance, card.currencyCode)}</p>
-                        <span data-part="status-badge" class:list={["mt-1 inline-block rounded-control px-2 py-0.5 text-sm font-normal", giftCardStatusTone(status)]}>{giftCardStatusText(status)}</span>
+                        <span data-part="status-badge" class:list={["mt-tie inline-block rounded-control px-pair py-0.5 text-sm font-normal", giftCardStatusTone(status)]}>{giftCardStatusText(status)}</span>
                       </div>
                     </div>
 
                     {code ? (
-                      <div class="mt-4 rounded-card border border-border bg-muted/40 p-3" role="status">
+                      <div class="mt-title rounded-card border border-border bg-muted/40 p-inside" role="status">
                         <p class="text-sm text-muted-foreground">{copy.codeTitle.replace("{card}", maskedGiftCard(card.last4))}</p>
-                        <p class="mt-1 select-all break-all font-mono text-base font-semibold text-foreground">{code}</p>
-                        <p class="mt-2 text-sm text-muted-foreground">{copy.codeHint}</p>
+                        <p class="mt-tie select-all break-all font-mono type-group text-foreground">{code}</p>
+                        <p class="mt-pair text-sm text-muted-foreground">{copy.codeHint}</p>
                       </div>
                     ) : (
-                      <form method="post" action="/account/gift-cards" class="mt-4">
+                      <form method="post" action="/account/gift-cards" class="mt-title">
                         <input type="hidden" name="intent" value="reveal" />
                         <input type="hidden" name="giftCardId" value={card.id} />
                         <button type="submit" class={secondaryButton} aria-describedby={cardRevealError ? `${headingId}-reveal-error` : undefined}>{copy.showCode}</button>
                         {cardRevealError && (
-                          <p id={`${headingId}-reveal-error`} class="mt-2 text-sm text-destructive" role="alert">{cardRevealError}</p>
+                          <p id={`${headingId}-reveal-error`} class="mt-pair text-sm text-destructive" role="alert">{cardRevealError}</p>
                         )}
                       </form>
                     )}
 
                     {card.transactions.length > 0 && (
-                      <details class="group mt-4 border-t border-border pt-3">
-                        <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-normal text-foreground">
+                      <details class="group mt-title border-t border-border pt-inside">
+                        <summary class="flex min-h-control cursor-pointer list-none items-center justify-between text-sm font-normal text-foreground">
                           {copy.history}
                           <svg aria-hidden="true" class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                         </summary>
                         <ul class="divide-y divide-border text-sm">
                           {card.transactions.map((transaction) => (
-                            <li class="flex items-start justify-between gap-3 py-2">
+                            <li class="flex items-start justify-between gap-field py-pair">
                               <div class="min-w-0">
                                 <p class="text-foreground">
                                   {transaction.orderId ? (
@@ -174,9 +174,9 @@ const secondaryButton = `${ui.secondaryButton} shrink-0`;
         )}
 
         <section data-part="card" class={`${ui.card} ${ui.cardBody}`} aria-labelledby="giftCardSaveHeading">
-          <h2 id="giftCardSaveHeading" data-part="card-title" class="text-base font-semibold text-foreground">{copy.saveTitle}</h2>
-          <p class="mt-1 text-sm text-muted-foreground">{copy.saveIntro}</p>
-          <form method="post" action="/account/gift-cards" class="mt-4 flex flex-col gap-2 sm:flex-row">
+          <h2 id="giftCardSaveHeading" data-part="card-title" class="type-group text-foreground">{copy.saveTitle}</h2>
+          <p class="mt-tie text-sm text-muted-foreground">{copy.saveIntro}</p>
+          <form method="post" action="/account/gift-cards" class="mt-title flex flex-col gap-pair sm:flex-row">
             <input type="hidden" name="intent" value="save" />
             <label for="giftCardSaveCode" class="sr-only">{copy.codeLabel}</label>
             <div class="min-w-0 flex-1">
@@ -196,10 +196,10 @@ const secondaryButton = `${ui.secondaryButton} shrink-0`;
                 aria-describedby={saveMessage ? "giftCardSaveMessage" : undefined}
               />
             </div>
-            <button type="submit" class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-button bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">{copy.save}</button>
+            <button type="submit" class="shrink-0 button-main">{copy.save}</button>
           </form>
           {saveMessage && (
-            <p id="giftCardSaveMessage" role={saveMessage.tone === "error" ? "alert" : "status"} class:list={["mt-2 text-sm", saveMessage.tone === "error" ? "text-destructive" : "text-primary"]}>{saveMessage.text}</p>
+            <p id="giftCardSaveMessage" role={saveMessage.tone === "error" ? "alert" : "status"} class:list={["mt-pair text-sm", saveMessage.tone === "error" ? "text-destructive" : "text-primary"]}>{saveMessage.text}</p>
           )}
         </section>
       </div>

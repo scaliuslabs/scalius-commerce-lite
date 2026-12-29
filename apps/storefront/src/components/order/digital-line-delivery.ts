@@ -60,5 +60,5 @@ export function digitalLineDeliveryMarkup(
     notice: options.notice === undefined ? browserNotice() : options.notice,
     nowMs: options.nowMs,
   });
-  return `<div class="mt-3 space-y-3 rounded-card border border-border bg-background p-3" aria-label="${escapeHtml(downloadCopy().pageTitle)}" role="group">${lists}</div>`;
+  return `<div class="mt-field space-y-field rounded-card border border-border bg-background p-inside" aria-label="${escapeHtml(downloadCopy().pageTitle)}" role="group">${lists}</div>`;
 }

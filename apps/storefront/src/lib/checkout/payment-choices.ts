@@ -79,7 +79,7 @@ function appendPaymentChoiceContent(
   if (showRadio) appendRadioMark(control);
   const copy = document.createElement("div");
   copy.className = "min-w-0 flex-1";
-  appendTextElement(copy, "p", "text-base font-semibold text-foreground", label);
+  appendTextElement(copy, "p", "type-group text-foreground", label);
   if (presentation.description) appendTextElement(copy, "p", "text-sm text-muted-foreground", presentation.description);
   control.appendChild(copy);
   appendProviderIdentity(control, presentation);

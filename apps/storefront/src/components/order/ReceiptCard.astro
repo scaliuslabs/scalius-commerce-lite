@@ -289,14 +289,14 @@ const lineBlocks = new Set(((order as { buyerUi?: Array<{ target?: unknown; line
             {/* Downloads, gift cards and the review form get the line's full
                 width (under its text from sm up), not the column beside the total. */}
             {(item.extras || preparing) && (
-              <div class="sm:ps-19" data-part="line-extras">
+              <div class="sm:ps-section" data-part="line-extras">
                 <LineExtras line={item} context={{ orderId, access: "receipt" }} />
                 {preparing && (
                   <p class="box-fill mt-field flex items-center gap-pair text-sm text-foreground" data-download-preparing data-later-text={copy.orderReceiptDownloadLaterText}>
                     <span class="size-4 shrink-0 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-foreground motion-reduce:animate-none" aria-hidden="true" data-download-preparing-spinner></span>
                     <span class="min-w-0 flex-1" role="status" data-download-preparing-text>{copy.orderReceiptDownloadPreparingText}</span>
                     {/* Without JavaScript the buyer checks again; with it the page does. */}
-                    <a href={`${Astro.url.pathname}${Astro.url.search}`} class="shrink-0 font-normal underline underline-offset-2">{copy.orderReceiptRefreshText}</a>
+                    <a href={`${Astro.url.pathname}${Astro.url.search}`} class="shrink-0 font-normal link">{copy.orderReceiptRefreshText}</a>
                   </p>
                 )}
               </div>

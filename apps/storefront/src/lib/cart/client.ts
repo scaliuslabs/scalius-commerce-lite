@@ -556,7 +556,7 @@ function showDiscountMessage(message: string, type: "success" | "error", about: 
   messageElement.dataset.tone = type;
   messageElement.dataset.about = about;
   messageElement.textContent = message;
-  messageElement.className = `mt-1.5 text-sm ${type === "error" ? "text-destructive" : "text-primary"}`;
+  messageElement.className = `mt-tie text-sm ${type === "error" ? "text-destructive" : "text-foreground"}`;
   messageElement.hidden = !message;
   if (type === "error" && message) input?.setAttribute("aria-invalid", "true");
   else input?.removeAttribute("aria-invalid");
@@ -910,7 +910,7 @@ function setTaxStatus(elements: TotalsElements, message: string): void {
   status.append(document.createTextNode(`${message} `));
   const retry = document.createElement("button");
   retry.type = "button";
-  retry.className = "font-normal underline underline-offset-2";
+  retry.className = "font-normal link";
   retry.textContent = activeCheckoutCopy().retryText;
   retry.addEventListener("click", () => {
     // A clear state while it asks again: the button says so and cannot be pressed twice.
@@ -2014,7 +2014,7 @@ function lineInputBar(): void {
   const items = document.getElementById("cartItems");
   if (!items || document.querySelector("[data-cart-line-input-bulk]")) return;
   const bar = document.createElement("div");
-  bar.className = "flex flex-wrap gap-2 px-4 pt-4 group-data-[cart-state=loading]:hidden";
+  bar.className = "flex flex-wrap gap-pair px-inside pt-inside group-data-[cart-state=loading]:hidden";
   bar.dataset.cartLineInputBulk = "";
   bar.hidden = true;
   const status = document.createElement("p");

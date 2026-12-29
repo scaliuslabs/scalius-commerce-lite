@@ -72,14 +72,14 @@ const sections: Array<{ id: string; title: string; items: BuyerWarranty[] }> = [
       list.length === 0 ? (
         <div class={ui.empty}>
           <p class={ui.emptyBody}>{copy.warrantiesNoneText}</p>
-          <a href="/account" class={`${ui.secondaryButton} mt-6`}>{accountCopy().shell.goToOrders}</a>
+          <a href="/account" class={`${ui.secondaryButton} mt-group`}>{accountCopy().shell.goToOrders}</a>
         </div>
       ) : (
-        <div class="space-y-8">
+        <div class="space-y-section">
           {sections.map((section) => (
             <section aria-labelledby={section.id}>
-              <h2 id={section.id} class="mb-3 text-sm font-semibold text-muted-foreground">{section.title}</h2>
-              <ul class="space-y-4">
+              <h2 id={section.id} class="mb-field text-sm font-semibold text-muted-foreground">{section.title}</h2>
+              <ul class="space-y-group">
                 {section.items.map((warranty) => {
                   const record = { ...warranty, voided: warranty.state === "voided" };
                   const badge = warrantyBadge(warranty, now, copy);
@@ -89,19 +89,19 @@ const sections: Array<{ id: string; title: string; items: BuyerWarranty[] }> = [
                   return (
                     <li id={`warranty-${warranty.warrantyId}`} data-part="card" class={`${ui.card} ${ui.cardBody} scroll-mt-24`}>
                       <article aria-labelledby={headingId}>
-                        <div class="flex items-start gap-3">
+                        <div class="flex items-start gap-field">
                           {warranty.imageUrl && (
                             <img src={warranty.imageUrl} alt="" width="56" height="56" loading="lazy" decoding="async" class="size-14 shrink-0 rounded-card border border-border object-cover" />
                           )}
                           <div class="min-w-0 flex-1">
-                            <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-                              <h3 id={headingId} data-part="card-title" class="min-w-0 text-base font-semibold text-foreground">
+                            <div class="flex flex-wrap items-start justify-between gap-x-field gap-y-tie">
+                              <h3 id={headingId} data-part="card-title" class="min-w-0 type-group text-foreground">
                                 {warranty.productName ?? warranty.policyName}
                                 {warranty.variantLabel && <span class="font-normal text-muted-foreground"> · {warranty.variantLabel}</span>}
                               </h3>
                               <span data-part="status-badge" class={accountPill(badge.tone)}>{badge.text}</span>
                             </div>
-                            <p class="mt-1 text-sm text-foreground">{warrantyHeadline(warranty, copy)}</p>
+                            <p class="mt-tie text-sm text-foreground">{warrantyHeadline(warranty, copy)}</p>
                             {warranty.code && <p class="text-sm text-muted-foreground" data-warranty-code>{warrantyCodeText(warranty.code, copy)}</p>}
                             <p class="text-sm text-muted-foreground">
                               {warrantyDatesText(record, now, copy)} · <a href={orderHref} class="hover:underline">{checkoutText(copy.warrantyOrderText, { order: pageOrderNumber(warranty.orderNumber, warranty.orderId) })}</a>
@@ -110,7 +110,7 @@ const sections: Array<{ id: string; title: string; items: BuyerWarranty[] }> = [
                         </div>
 
                         {warranty.claim && (
-                          <p class="mt-3 flex flex-wrap items-center gap-x-3 text-sm">
+                          <p class="mt-field flex flex-wrap items-center gap-x-field text-sm">
                             <span class="text-muted-foreground">{warrantyClaimStatusText(warranty.claim.status, copy)}</span>
                             <a href={warrantyClaimThreadHref(warranty.claim, { kind: "account" })} class={ui.textButton}>{copy.warrantyViewClaimText}</a>
                           </p>
@@ -125,17 +125,17 @@ const sections: Array<{ id: string; title: string; items: BuyerWarranty[] }> = [
                           open={isNoticed}
                           flag={isNoticed ? notice.flag : null}
                           retryAfterSeconds={isNoticed ? notice.retryAfterSeconds : undefined}
-                          class="mt-2"
+                          class="mt-pair"
                         />
 
                         {warranty.terms && (
-                          <details class="group mt-2 border-t border-border pt-1">
-                            <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-normal text-foreground [&::-webkit-details-marker]:hidden">
+                          <details class="group mt-pair border-t border-border pt-tie">
+                            <summary class="flex min-h-control cursor-pointer list-none items-center justify-between text-sm font-normal text-foreground [&::-webkit-details-marker]:hidden">
                               {copy.warrantyTermsText}
                               <svg aria-hidden="true" class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                             </summary>
-                            <p class="pb-2 text-sm font-normal text-foreground">{warranty.policyName}</p>
-                            <p class="whitespace-pre-line pb-2 text-sm text-muted-foreground">{warranty.terms}</p>
+                            <p class="pb-pair text-sm font-normal text-foreground">{warranty.policyName}</p>
+                            <p class="whitespace-pre-line pb-pair text-sm text-muted-foreground">{warranty.terms}</p>
                           </details>
                         )}
                       </article>

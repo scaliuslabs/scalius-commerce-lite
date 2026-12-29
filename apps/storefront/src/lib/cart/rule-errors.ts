@@ -97,7 +97,7 @@ export function cartLineRuleErrorsId(position: number): string {
 export function renderCartLineRuleErrors(errors: readonly CartRuleError[], id: string): string {
   const messages = errors.map(({ message }) => message).filter(Boolean);
   if (messages.length === 0) return "";
-  return `<ul id="${escapeHtml(id)}" class="mt-1 space-y-0.5 text-sm font-normal text-destructive" data-cart-line-rule-errors data-part="line-rule">${messages
+  return `<ul id="${escapeHtml(id)}" class="mt-tie space-y-0.5 text-sm font-normal text-destructive" data-cart-line-rule-errors data-part="line-rule">${messages
     .map((message) => `<li>${escapeHtml(message)}</li>`)
     .join("")}</ul>`;
 }
@@ -126,7 +126,7 @@ export function fillCartRuleBanner(
   const messages = groups.cart.map(({ message }) => message).filter(Boolean);
   if (messages.length > 0) {
     const list = document.createElement("ul");
-    list.className = "mt-1 list-disc space-y-0.5 ps-5";
+    list.className = "mt-tie list-disc space-y-0.5 ps-inside";
     for (const message of messages) {
       const item = document.createElement("li");
       item.textContent = message;
@@ -136,7 +136,7 @@ export function fillCartRuleBanner(
   }
   if (onLines) {
     const pointer = document.createElement("p");
-    pointer.className = "mt-1";
+    pointer.className = "mt-tie";
     pointer.textContent = copy.reviewCartItemsText;
     banner.append(pointer);
   }

@@ -28,7 +28,7 @@ function presentRows(list: HTMLElement): void {
     const day = row.querySelector<HTMLElement>("[data-message-day]");
     if (author) author.hidden = !showAuthor;
     if (day) day.hidden = !startsDay;
-    row.classList.toggle("mt-4", groupStart); row.classList.toggle("mt-1", !groupStart);
+    row.classList.toggle("mt-title", groupStart); row.classList.toggle("mt-tie", !groupStart);
     const body = row.querySelector<HTMLElement>("[data-message-body]");
     const expand = row.querySelector<HTMLButtonElement>("[data-message-expand]");
     if (body && expand && !body.dataset.clampReady) {

@@ -673,7 +673,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                   id="totalLabel"
                   data-part="summary-total-label"
                   data-final-label={copy.totalText}
-                  class="text-base font-semibold text-foreground"
+                  class="type-group text-foreground"
                   >{copy.estimatedTotalText}</span
                 >
                 <span id="total" class="type-price tabular-nums text-foreground">—</span>
@@ -1124,7 +1124,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         a page of its own (a phone), its one step is "Check out", with the sum at its left. */}
     <div
       data-part="dock"
-      class="sticky bottom-0 z-20 -mx-page mt-group hidden border-t border-border bg-background px-page pt-pair pb-[max(var(--theme-space-pair),env(safe-area-inset-bottom))] group-data-[cart-state=items]:block lg:mx-0 lg:border-0 lg:bg-muted lg:px-0"
+      class="sticky bottom-0 z-20 -mx-page mt-group hidden border-t border-border bg-background px-page pt-pair [--foot-room:max(var(--theme-space-pair),env(safe-area-inset-bottom))] pb-(--foot-room) group-data-[cart-state=items]:block lg:mx-0 lg:border-0 lg:bg-muted lg:px-0"
     >
       <div class="hidden items-center justify-between gap-field" data-dock-cart>
         <span class="min-w-0"><span class="block text-sm text-muted-foreground">{copy.estimatedTotalText}</span><span class="block text-base font-semibold tabular-nums text-foreground" data-cart-step-total>—</span></span>

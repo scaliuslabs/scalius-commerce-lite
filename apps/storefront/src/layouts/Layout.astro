@@ -8,6 +8,7 @@ import "../styles/global.css";
 import { BUILD_ID } from "@/config/build-id";
 import Header from "../components/header/header.astro";
 import Footer from "../components/Footer.astro";
+import CartBar from "../components/cart/CartBar.astro";
 import CheckoutHeader from "../components/CheckoutHeader.astro";
 import PrivateControlsStrip from "../components/footer/PrivateControlsStrip.astro";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
@@ -280,6 +281,10 @@ const showNavigationSidebar =
 // No phone tab bar where the buyer is paying (the one list, cache-policy.ts), the theme's chrome
 // there included; the receipt and the account pages keep it. Every header draws the bar from this.
 const showMobileTabs = !hideHeader && !isPayingStorefrontPathname(Astro.url.pathname) && themeLayout.mobileNavigation === "tabs";
+// Where goods are added in the list itself (a basket, a menu), a phone keeps the cart under the thumb. A product's own
+// page has its buy row there.
+const showCartBar = !hideHeader && !isPayingStorefrontPathname(Astro.url.pathname) && !/\/products\//.test(Astro.url.pathname)
+  && ["basket", "menu"].includes(storefrontTheme.tokens.grid);
 
 // The theme's brand images (the draft's under a preview): the tab icon, the
 // header logo that also stands in for a missing share image and schema logo.
@@ -711,6 +716,7 @@ const pageStoreTimeZone = storeTimeZone();
         </div>
       )
     }
+    {showCartBar && <CartBar />}
     {privateHeader?.controls === "footer" && <PrivateControlsStrip localization={footerLocalization} />}
 
     {/* Google accepts JSON-LD in body. Keep it in initial SSR HTML while
