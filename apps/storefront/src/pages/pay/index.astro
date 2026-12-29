@@ -193,8 +193,8 @@ const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-co
           <input type="hidden" name="amount" value={payment.amountDue} />
           <input type="hidden" name="currency" value={order.currencyCode} />
           {order.firstName && <p class="text-sm text-muted-foreground">{words.greeting(order.firstName)}</p>}
-          <p class="mt-1 text-sm text-muted-foreground">{payment.paymentType === "deposit" ? words.dueDeposit : payment.paymentType === "balance" ? words.dueRest : words.dueNow}</p>
-          <p class="type-price text-foreground" data-pay-amount>{amountText}</p>
+          <p class={`text-sm text-muted-foreground ${order.firstName ? "mt-3" : ""}`}>{payment.paymentType === "deposit" ? words.dueDeposit : payment.paymentType === "balance" ? words.dueRest : words.dueNow}</p>
+          <p class="mt-1 type-price text-foreground" data-pay-amount>{amountText}</p>
           {restLater > 0 && <p class="mt-1 text-sm text-foreground" data-pay-rest>{words.restLater(money(restLater))}</p>}
           {order.paymentMethod === "cod" && <p class="mt-2 text-sm text-muted-foreground">{words.cashNote}</p>}
 
@@ -251,7 +251,9 @@ const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-co
           <ul class="mt-2 divide-y divide-border">
             {order.items.map((item) => (
               <li class="flex items-center gap-3 py-3">
-                {item.productImage && <img src={item.productImage} alt="" width="48" height="48" loading="lazy" class="h-12 w-12 shrink-0 rounded-card border border-border object-cover" />}
+                {item.productImage
+                  ? <img src={item.productImage} alt="" width="48" height="48" loading="lazy" class="h-12 w-12 shrink-0 rounded-card border border-border object-cover" />
+                  : <span aria-hidden="true" class="h-12 w-12 shrink-0 rounded-card border border-border bg-muted"></span>}
                 <span class="min-w-0 flex-1">
                   <span class="block font-medium text-foreground">{item.productName}</span>
                   {item.variantLabel && <span class="block text-muted-foreground">{item.variantLabel}</span>}
