@@ -106,10 +106,15 @@ const {
   }
 
   /* Bottom tabs that carry the account or the cart take them from the header on phones; the search
-     stays. While the product page's buy bar replaces the tabs, the header shows them again. */
+     stays. While the product page's buy bar replaces the tabs, the header shows them again: the
+     account in the place of the light or dark switch, so the bar never holds a third icon. */
   @media (max-width: 63.99rem) {
     html:not([data-sticky-buy-visible]) #main-header[data-phone-drop~="account"] [data-header-account],
     html:not([data-sticky-buy-visible]) #main-header[data-phone-drop~="cart"] [data-header-cart] {
+      display: none;
+    }
+
+    html[data-sticky-buy-visible] #main-header[data-phone-drop~="account"] .hdr-scheme {
       display: none;
     }
   }
