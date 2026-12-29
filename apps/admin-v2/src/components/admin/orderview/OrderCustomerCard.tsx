@@ -1,6 +1,6 @@
 import { Suspense, useState } from "react";
 import { cashCollectionPoint } from "@scalius/shared/order-payment-methods";
-import { Link } from "@tanstack/react-router";
+import { RecordLink } from "~/components/admin/shared/RecordLink";
 import { Pencil } from "lucide-react";
 import { Badge, type BadgeVariant } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -85,9 +85,9 @@ function AppRiskChecks({ checks, released }: { checks: OrderAppRiskCheck[]; rele
           return (
             <li key={`${check.appId}:${index}`} className="space-y-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Link to="/admin/apps/$pluginId" params={{ pluginId: check.appId }} className={`${standaloneLinkClassName} font-medium`}>
+                <RecordLink record="app" id={check.appId} className={`${standaloneLinkClassName} font-medium`} plainClassName="font-medium">
                   {check.appName}
-                </Link>
+                </RecordLink>
                 <Badge variant={RISK_VARIANT[check.level]}>{t(`appRisk.${check.level}`)}</Badge>
               </div>
               {check.reasons.length > 0 ? (
@@ -106,9 +106,9 @@ function AppRiskChecks({ checks, released }: { checks: OrderAppRiskCheck[]; rele
         })}
         {unchecked.map((hold) => (
           <li key={hold.id} className="space-y-1">
-            <Link to="/admin/apps/$pluginId" params={{ pluginId: hold.appId }} className={`${standaloneLinkClassName} font-medium`}>
+            <RecordLink record="app" id={hold.appId} className={`${standaloneLinkClassName} font-medium`} plainClassName="font-medium">
               {hold.appName}
-            </Link>
+            </RecordLink>
             <HoldReleased hold={hold} />
           </li>
         ))}
@@ -172,10 +172,11 @@ export function OrderCustomerCard({ order }: { order: Order }) {
           </div>
           <p className="font-medium">{customerName}</p>
           {record ? (
-            <Link
-              to="/admin/customers/$customerId/edit"
-              params={{ customerId: record.id }}
+            <RecordLink
+              record="customer"
+              id={record.id}
               className="flex min-h-11 min-w-6 flex-col items-start justify-center text-link hover:underline sm:pointer-fine:min-h-6"
+              plainClassName="flex flex-col"
             >
               <span>
                 {isErasedText(record.name)
@@ -187,7 +188,7 @@ export function OrderCustomerCard({ order }: { order: Order }) {
                     : t("customer.guestRecordEmail", { email: order.customerEmail ?? "" })}
               </span>
               {history ? <span className="text-muted-foreground">{history}</span> : null}
-            </Link>
+            </RecordLink>
           ) : null}
           {orderedAs ? <p className="text-muted-foreground">{t("customer.orderedAs", { name: order.customerName })}</p> : null}
           {order.customerPhone ? (

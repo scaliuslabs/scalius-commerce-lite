@@ -3,6 +3,7 @@ import { PresenceSlot, presenceKey } from "~/lib/realtime/store";
 import { ReadOnlyNotice } from "~/components/admin/states/ReadOnlyNotice";
 import { Suspense, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
+import { RecordLink } from "~/components/admin/shared/RecordLink";
 import { toast } from "~/lib/toast";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { unixToDate } from "@scalius/shared/timestamps";
@@ -221,9 +222,7 @@ export function GiftCardDetail({ card, transactions }: { card: GiftCardDetailRec
             </CardHeader>
             <CardContent className="space-y-4">
               {card.customer ? (
-                <Link to="/admin/customers/$customerId/edit" params={{ customerId: card.customer.id }} className={standaloneLinkClassName}>
-                  {card.customer.name}
-                </Link>
+                <RecordLink record="customer" id={card.customer.id} className={standaloneLinkClassName} plainClassName="text-body">{card.customer.name}</RecordLink>
               ) : (
                 <p className="text-body text-muted-foreground">{t("noCustomer")}</p>
               )}

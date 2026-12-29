@@ -187,6 +187,7 @@ Staff who can view a page but not edit it (R5):
 2. Values are text, never disabled inputs: `ReadOnlyValue` in the field's place with its label. A disabled control is for a choice that is unavailable now, not for missing permission.
 3. Nothing that writes is drawn: no save bar, no create, delete, upload, reorder or status controls, no primary action, and "More actions" keeps only reading actions. Navigation, search, filters and exports that only read stay.
 4. The page reads its edit permission once (`useHasPermission(...)`) and passes `readOnly` down.
+5. Another record's name on a page (an order's product and customer) is a `RecordLink`: a link for whoever may open that record, plain text for whoever would only read "You don't have access" there.
 
 ## Right to left
 

@@ -217,7 +217,7 @@ export function CategoryForm({ defaultValues, isEdit = false, publishReadiness }
           </Card>
 
           <RecordImageCard
-            control={form.control} name="image" title={t("image")} readOnly={!canSave} saved={saved.image}
+            control={form.control} name="image" title={t("image")} description={t("imageHelp")} readOnly={!canSave} saved={saved.image}
             triggerLabel={t("chooseImage")} changeTriggerLabel={t("changeImage")} placeholder={t("noImage")}
           />
 
