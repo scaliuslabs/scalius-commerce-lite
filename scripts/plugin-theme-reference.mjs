@@ -107,20 +107,16 @@ const PARTS = [
   },
   {
     title: "Product page",
-    intro: "With a product page skin these keys draw the store's parts you place: `<Gallery />`, `<BuyForm />`, `<ProductModule />` and the bars that stay in view.",
+    after: productLayoutTable,
+    intro: "With a product page skin these keys draw the store's parts you place: `<Gallery />`, `<BuyForm />` and `<ProductModule />`.",
     keys: {
-      "product.gallery.variant": ["`<Gallery />`: thumbnails beside or below, stacked photos, a grid", true],
-      "product.gallery.settings.phoneSideThumbnails": ["Thumbnails beside the photo on phones too", true],
-      "product.buyBox.variant": ["`<BuyForm />`: one column, or a delivery column beside it", true],
-      "product.buyBox.settings.cta": ["The two buttons side by side or stacked", true],
-      "product.buyBox.settings.features": ["The product's key features under the buttons", true],
-      "product.buyBox.settings.details": ["The description in the buy box or below"],
-      "product.buyBox.settings.emi": ["The cheapest monthly payment", true],
-      "product.buyBox.settings.whatsapp": ["The store's contact links", true],
+      "product.layout": ["How the page stands; the table below says what each layout fixes", true],
+      "product.quantity": ["\"How many\" on the page; it is always in the cart", true],
+      "product.secondButton": ["Add to cart and Buy now; `false`: the layout's one button", true],
+      "product.emi": ["The cheapest monthly payment under the buttons", true],
+      "product.whatsapp": ["The store's WhatsApp and phone number under the buttons", true],
       "product.below": ["The modules of the page, in order. `<ProductModule />` draws only a module this list names (`description` always)", true],
       "product.apps": ["Components of apps, in order", true],
-      "product.sticky.phone": ["The price and Add to cart that stay at the bottom on phones", true],
-      "product.sticky.desktop": ["What stays in view on computers", true],
       "product.fewFacts.below": ["A product with fewer facts to show (key details, options, offers) draws in another layout", true],
       "product.fewFacts.use": ["That layout: a ready-made one, or one of `layouts`", true],
     },
@@ -166,6 +162,34 @@ const PARTS = [
     },
   },
 ];
+
+/** What each product layout fixes and where its choices start, from the store's own table (product-layouts.ts). */
+const LAYOUT_WORDS = {
+  photos: "Photos on a computer: `one` large with small ones beside it, all in `pairs`, or all in a `column`",
+  columns: "Columns on a wide computer",
+  phonePhoto: "The most a photo takes of a phone's height, in percent",
+  phoneStrip: "Small photos under the large one on a phone, from five photos on",
+  facts: "The key facts: a table beside the photo, or one line",
+  rows: "The rows on a computer: beside the photos, or below them",
+  button: "The one button; the filled one of two",
+  sum: "The filled button says what the buyer pays",
+};
+function productLayoutTable(layouts) {
+  const ids = Object.keys(layouts);
+  const cellsOf = (values) => values.map((value) => (typeof value === "object" ? code(JSON.stringify(value)) : value === undefined ? "" : code(String(value))));
+  const starts = [...new Set(ids.flatMap((id) => Object.keys(layouts[id].starts)))];
+  const fixed = Object.keys(layouts[ids[0]]).filter((key) => key !== "starts");
+  const unknown = fixed.filter((key) => !LAYOUT_WORDS[key]);
+  if (unknown.length > 0) throw new Error(`scripts/plugin-theme-reference.mjs: what a product layout fixes without words: ${unknown.join(", ")}.`);
+  return [
+    "What a layout fixes, and where its choices start. Nothing else depends on the layout.",
+    "",
+    `| | ${ids.map(code).join(" | ")} |`,
+    `| --- |${" --- |".repeat(ids.length)}`,
+    ...fixed.map((key) => `| ${LAYOUT_WORDS[key]} | ${cellsOf(ids.map((id) => layouts[id][key])).join(" | ")} |`),
+    ...starts.map((key) => `| ${code(`product.${key}`)} starts as | ${cellsOf(ids.map((id) => layouts[id].starts[key])).join(" | ")} |`),
+  ];
+}
 
 /** A leaf's values in words, from its JSON Schema. */
 function valuesOf(schema) {
@@ -222,7 +246,7 @@ function defaultText(value) {
 }
 
 /** The page, from the JSON Schemas of a template's tokens and blocks and the default theme. */
-export function renderThemeTemplateReference({ version, tokens, blocks, defaults }) {
+export function renderThemeTemplateReference({ version, tokens, blocks, defaults, productLayouts }) {
   const { colors, darkColors: _dark, pagePaint: _paint, ...plain } = tokens.properties;
   const tokenKeys = templateKeys({ properties: plain });
   const blockKeys = templateKeys(blocks);
@@ -264,12 +288,12 @@ export function renderThemeTemplateReference({ version, tokens, blocks, defaults
     "The last column says whether the key still counts when your own skin draws that part.",
     "",
   ];
-  for (const { title, intro, keys, skinned = true } of PARTS) {
+  for (const { title, intro, keys, skinned = true, after } of PARTS) {
     lines.push(`### ${title}`, "", intro, "", `| Key | Values | Default theme | What it changes |${skinned ? " With your skin |" : ""}`, `| --- | --- | --- | --- |${skinned ? " --- |" : ""}`);
     for (const [key, [what, counts]] of Object.entries(keys)) {
       lines.push(row([code(key), blockKeys.get(key), defaultText(valueAt(defaults.blocks, key)), what, ...(skinned ? [counts ? "counts" : "no"] : [])]));
     }
-    lines.push("");
+    lines.push("", ...(after ? [...after(productLayouts), ""] : []));
   }
   return `${lines.join("\n").trimEnd()}\n`;
 }

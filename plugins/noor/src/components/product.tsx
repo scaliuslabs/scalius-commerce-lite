@@ -135,7 +135,6 @@ export function ProductPage({ settings, data, context }: ProductMainProps<SkinSe
             {/* The buy form opens with the store's rating line, and closes with what the store promises: delivery, payment, return. */}
             <BuyForm title={false} optionsLayout="swatches" />
             <div class="noor-folds">
-              <ProductModule name="about_bullets" />
               {settings.show_description && product.descriptionHtml ? (
                 <Fold title={t(context, { en: "Description", bn: "বিবরণ" })} open={product.descriptionHtml.length < LONG_DESCRIPTION}><div class="noor-rich">{raw(product.descriptionHtml)}</div></Fold>
               ) : null}
@@ -151,7 +150,6 @@ export function ProductPage({ settings, data, context }: ProductMainProps<SkinSe
           </div>
         </div>
         <div class="noor-pdp-more">
-          <ProductModule name="key_attributes" />
           <ProductModule name="content_blocks" />
           {settings.show_reviews ? <div class={cx("noor-reviews", !product.rating && "is-none")}><Reviews /></div> : null}
           <ProductModule name="compare_similar" />

@@ -123,7 +123,7 @@ function noorSkinFactors(): PlacedFactor[] {
 
 function blockFactors(): PlacedFactor[] {
   const at: Partial<Record<StorefrontBlockSlot, readonly GalleryPage[]>> = {
-    topBar: PUBLIC, header: PUBLIC, desktopNav: PUBLIC, mobileNav: PUBLIC, footer: PUBLIC, card: CARDS, listing: LISTINGS, gallery: ["product"], buyBox: ["product"],
+    topBar: PUBLIC, header: PUBLIC, desktopNav: PUBLIC, mobileNav: PUBLIC, footer: PUBLIC, card: CARDS, listing: LISTINGS,
   };
   // Noor draws its own header, footer and card; its menu, gallery and buy form are the store's.
   const own = new Set<StorefrontBlockSlot>(["topBar", "header", "desktopNav", "mobileNav", "footer", "card"]);
@@ -145,6 +145,9 @@ function blockFactors(): PlacedFactor[] {
     return [{ name: slot, levels, shows }];
   });
 }
+
+/** What a merchant decides on the product page (blocks.ts); its modules are the factor `below`. */
+const PRODUCT_CHOICES = new Set(["layout", "quantity", "secondButton", "emi", "whatsapp"]);
 
 const schemaOf = (key: string) => (storefrontThemeBlocksSchema as unknown as { shape: Record<string, SettingsSchema> }).shape[key]!;
 
@@ -183,8 +186,8 @@ export function combinationFactors(): PlacedFactor[] {
     { name: "payment", levels: [...PAYMENTS], shows: ({ page }) => page === "pay" },
     { name: "details", levels: ["plain", "tabs", "dense-tabs"], shows: ({ page }) => page === "product" },
     { name: "below", levels: ["chosen", "all"], shows: ({ page }) => page === "product" },
-    { name: "sticky.phone", levels: ["none", "buy-bar"], shows: ({ page, width }) => page === "product" && width < 768 },
-    { name: "sticky.desktop", levels: ["none", "product-bar"], shows: ({ page, width }) => page === "product" && width >= 1024 },
+    ...settingChoices(schemaOf("product")).filter(({ path }) => PRODUCT_CHOICES.has(path))
+      .map(({ path, values }): PlacedFactor => ({ name: `product.${path}`, levels: values.map(String), shows: ({ page }) => page === "product" })),
     { name: "cart", levels: [...CARTS], shows: ({ page }) => page === "cart" },
     { name: "cart.summary", levels: [...PRIVATE_CART_PRESETS], shows: ({ page }) => page === "cart" },
     { name: "checkout.summary", levels: [...STOREFRONT_PRIVATE_SUMMARY_PLACEMENTS], shows: ({ page }) => page === "sample-checkout" },
@@ -197,9 +200,9 @@ export function combinationFactors(): PlacedFactor[] {
 
 /** Combinations that have hurt (docs/UI-VERIFICATION.md), and every page once: in every run, whatever the pairs. */
 const RISKY: CombinationRow[] = [
-  { page: "product", look: "noor", width: "360", state: "scrolled", locale: "bn", "sticky.phone": "buy-bar", product: "long-words", details: "dense-tabs" },
-  { page: "product", look: "noor", width: "1280", state: "scrolled", locale: "en", "sticky.desktop": "product-bar", product: "fashion", details: "dense-tabs" },
-  { page: "product", look: "store", width: "1024", state: "scrolled", desktopNav: "sticky-category-bar", "sticky.desktop": "product-bar", details: "dense-tabs", product: "electronics" },
+  { page: "product", look: "noor", width: "360", state: "scrolled", locale: "bn", product: "long-words", details: "dense-tabs" },
+  { page: "product", look: "noor", width: "1280", state: "scrolled", locale: "en", product: "fashion", details: "dense-tabs" },
+  { page: "product", look: "store", width: "1024", state: "scrolled", desktopNav: "sticky-category-bar", details: "dense-tabs", product: "electronics" },
   { page: "product", look: "store", width: "320", state: "top", locale: "ar", details: "dense-tabs", product: "long-words" },
   { page: "product", look: "noor", width: "320", state: "options", locale: "ar", details: "dense-tabs", product: "huge-price" },
   { page: "product", look: "store", width: "360", state: "top", locale: "bn", product: "huge-price", "token.typography": "poster" },
@@ -245,7 +248,7 @@ const GOODS_PLACES: GoodsPlace[] = (["store", "noor"] as const).flatMap((look) =
   { page: "category" as const, look, width },
 ]));
 /** The settings that decide how a good is shown and sold; every other one meets the ordinary shop alone. */
-const SELLING = /^(?:locale|gallery|buyBox\..+|noor_(?:product|card)\..+|sticky\..+|details|card\..+|token\.(?:density|typeScale|image.+)|listing\.(?:paging|phoneLayout|maxColumns|filters\.style)|toolbar)$/;
+const SELLING = /^(?:locale|product\..+|noor_(?:product|card)\..+|details|card\..+|token\.(?:density|typeScale|image.+)|listing\.(?:paging|phoneLayout|maxColumns|filters\.style)|toolbar)$/;
 
 function goodsFactors(): Array<Factor<GoodsPlace>> {
   const always = (name: string, levels: readonly string[]) => ({ name, levels: [...levels], shows: () => true });
@@ -262,8 +265,8 @@ function goodsFactors(): Array<Factor<GoodsPlace>> {
 /** Goods that have hurt: every run starts with them. */
 const HARD_GOODS: CombinationRow[] = [
   // 30 December 2026: the thumbnails stood below the fold under a tall photo, and a choice scrolled the page to them.
-  { page: "product", look: "store", width: "390", choices: "1", values: "11", photos: "each", gallery: "portrait", swatch: "none", stock: "in", kind: "plain", "sticky.phone": "buy-bar" },
-  { page: "product", look: "store", width: "1280", choices: "2", values: "11", photos: "each", gallery: "thumbs-below", swatch: "photo", stock: "some-out", kind: "plain" },
+  { page: "product", look: "store", width: "390", choices: "1", values: "11", photos: "each", "product.layout": "looks", swatch: "none", stock: "in", kind: "plain" },
+  { page: "product", look: "store", width: "1280", choices: "2", values: "11", photos: "each", "product.layout": "facts", swatch: "photo", stock: "some-out", kind: "plain" },
   { page: "product", look: "store", width: "390", choices: "0", fields: "text", photos: "two", kind: "plain", stock: "in" },
   { page: "product", look: "noor", width: "390", choices: "1", values: "11", photos: "each", swatch: "colour", stock: "in", kind: "plain" },
   { page: "product", look: "noor", width: "1280", choices: "3", values: "40", photos: "tall", stock: "some-out", kind: "plain" },
@@ -341,7 +344,7 @@ function rowTheme(row: CombinationRow, index: number): StorefrontThemeDocument {
   for (const [name, level] of Object.entries(row)) {
     if (name.startsWith("token.")) theme.tokens = settingWith(theme.tokens, name.slice(6), typed(level));
     else if (name.startsWith("card.")) theme.blocks.card = settingWith(theme.blocks.card, `settings.${name.slice(5)}`, typed(level));
-    else if (name.startsWith("buyBox.")) theme.blocks.product.buyBox = settingWith(theme.blocks.product.buyBox, `settings.${name.slice(7)}`, typed(level));
+    else if (name.startsWith("product.")) theme.blocks.product = settingWith(theme.blocks.product, name.slice(8), typed(level));
     else if (name.startsWith("listing.")) theme.blocks.listing = settingWith(theme.blocks.listing, name.slice(8), typed(level));
     else if (name.startsWith("noor_")) {
       const [skin = "", key = ""] = name.split(".");
@@ -362,7 +365,6 @@ function rowTheme(row: CombinationRow, index: number): StorefrontThemeDocument {
   if (row.toolbar && row.toolbar !== "chosen") theme.blocks.listing = { ...theme.blocks.listing, toolbar: (row.toolbar === "all" ? Object.keys(STOREFRONT_LISTING_TOOLBAR) : []) as typeof theme.blocks.listing.toolbar };
   const product = theme.blocks.product;
   if (row.below === "all") product.below = Object.keys(STOREFRONT_PRODUCT_MODULES) as typeof product.below;
-  product.sticky = { phone: (row["sticky.phone"] ?? product.sticky.phone) as typeof product.sticky.phone, desktop: (row["sticky.desktop"] ?? product.sticky.desktop) as typeof product.sticky.desktop };
   if (theme.blocks.topBar.variant !== "none") theme.blocks.topBar = settingWith(theme.blocks.topBar, "settings.text", WORDS.announcement[locale]);
   theme.blocks.footer = settingWith(settingWith(theme.blocks.footer, "settings.tagline", WORDS.tagline[locale]), "settings.about", index % 2 ? WORDS.tagline[locale] : "");
   if (row["checkout.summary"]) theme.blocks.checkout = settingWith(theme.blocks.checkout, "summary", row["checkout.summary"]);
@@ -414,7 +416,7 @@ function rowScenario(row: CombinationRow, index: number): GalleryScenario {
  * that says nothing. The base itself is the row without `setting`.
  */
 export interface SingleChange { id: string; row: CombinationRow; setting: string | null; ground: string }
-const SETTINGS = /^(?:token\.|topBar|header$|desktopNav|mobileNav|footer|card\.|listing|gallery|buyBox\.|noor_|navigation\.|toolbar|sticky\.|cart\.|checkout\.|receipt\.|account\.)/;
+const SETTINGS = /^(?:token\.|topBar|header$|desktopNav|mobileNav|footer|card\.|listing|product\.|noor_|navigation\.|toolbar|cart\.|checkout\.|receipt\.|account\.)/;
 function noorDefault(setting: string): boolean {
   const [name = "", level] = setting.split("=");
   const [skin, key] = name.split(".");
@@ -430,7 +432,7 @@ const WITH: ReadonlyArray<[RegExp, CombinationRow]> = [
   [/^noor_(?:header\.transparent_home|hero\.position=center)/, { "noor_hero.layout": "overlay" }],
 ];
 /** The store's own parts that Noor draws instead: their settings wait, folded, for the day it does not. */
-const DRAWN_BY_NOOR = /^(?:gallery|buyBox\.)/;
+const DRAWN_BY_NOOR = /^product\./;
 let singles: SingleChange[] | null = null;
 export function singleChanges(): SingleChange[] {
   if (singles) return singles;

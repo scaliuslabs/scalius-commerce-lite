@@ -65,11 +65,9 @@ const blocks = {
     maxColumns: 4,
   },
   product: {
-    gallery: { variant: "stacked", settings: {} },
-    buyBox: { variant: "classic", settings: { cta: "stack", features: false, details: "below", emi: false, whatsapp: false } },
+    layout: "stage", quantity: false, secondButton: false, emi: false, whatsapp: true,
     // The description and the details stand folded in the buy column (components/product.tsx).
-    below: ["about_bullets", "content_blocks", "reviews", "related", "recently_viewed"],
-    sticky: { phone: "buy-bar", desktop: "none" },
+    below: ["content_blocks", "reviews", "related", "recently_viewed"],
   },
   footer: { variant: "columns", settings: { tone: "muted", tagline: "", about: "", copyright: "" } },
   checkout: { summary: "side", paymentChoices: "list" },

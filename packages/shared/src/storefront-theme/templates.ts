@@ -13,6 +13,7 @@ import {
   type StorefrontProductModule,
   type StorefrontThemeBlocks,
 } from "./blocks";
+import { storefrontProductLayoutStart, type StorefrontProductLayoutId } from "./product-layouts";
 import { STOREFRONT_PAGE_BLOCK_DEFAULT, STOREFRONT_POST_BLOCK_DEFAULT } from "./content-blocks";
 import { DEFAULT_STOREFRONT_THEME_BRAND } from "./brand";
 import { storefrontPrivatePageDefaults } from "./private-pages";
@@ -80,6 +81,12 @@ const LISTING_DEFAULTS = {
 } as const satisfies Partial<Listing>;
 const FILTER_DEFAULTS = { searchPlacement: "same", ruled: false } as const satisfies Partial<StorefrontListingFilters>;
 
+/**
+ * The rows under the buying part, then the shelves. "Recently viewed" is this
+ * browser's own list: hidden until the buyer has seen another product.
+ */
+const PRODUCT_ROWS: StorefrontProductModule[] = ["description", "spec_table", "content_blocks", "policies", "reviews", "related", "recently_viewed"];
+
 interface BlocksSpec {
   topBar: string;
   header: [string, Record<string, unknown>?];
@@ -91,11 +98,7 @@ interface BlocksSpec {
     filters: Omit<StorefrontListingFilters, keyof typeof FILTER_DEFAULTS> & Partial<Pick<StorefrontListingFilters, keyof typeof FILTER_DEFAULTS>>;
     toolbar: StorefrontListingToolbarPiece[];
   };
-  product: {
-    gallery: [string, Record<string, unknown>?];
-    buyBox: Record<string, unknown>;
-    below: StorefrontProductModule[];
-  };
+  product: Partial<Omit<StorefrontThemeBlocks["product"], "layout">> & { layout: StorefrontProductLayoutId };
   footer: [string, Record<string, unknown>?];
 }
 
@@ -113,13 +116,7 @@ function blocks(spec: BlocksSpec): StorefrontThemeBlocks {
       layout: pick("listing", "grid"),
       filters: { ...FILTER_DEFAULTS, ...spec.listing.filters },
     },
-    product: {
-      gallery: pick("gallery", ...spec.product.gallery),
-      buyBox: pick("buyBox", "classic", { details: "below", ...spec.product.buyBox }),
-      below: spec.product.below,
-      // Every phone keeps the price and the button in view.
-      sticky: { phone: "buy-bar", desktop: "none" },
-    },
+    product: { ...storefrontProductLayoutStart(spec.product.layout), below: PRODUCT_ROWS, ...spec.product },
     footer: pick("footer", ...spec.footer),
     page: { ...STOREFRONT_PAGE_BLOCK_DEFAULT },
     post: { ...STOREFRONT_POST_BLOCK_DEFAULT },
@@ -164,8 +161,7 @@ const DEPARTMENT: Look = {
       filters: { style: "sidebar-dense", openByDefault: true, column: 262, rowPitch: 24, label: 14 },
       toolbar: ["breadcrumb", "result-count", "sort", "applied-chips"],
     },
-    // "Recently viewed" is this browser's own list: hidden until the buyer has seen another product.
-    product: { gallery: ["classic"], buyBox: { cta: "row", features: true }, below: ["description", "spec_table", "content_blocks", "reviews", "related", "recently_viewed"] },
+    product: { layout: "facts", emi: false },
     footer: ["columns"],
   },
   home: [
@@ -200,7 +196,7 @@ const BOUTIQUE: Look = {
       toolbar: ["breadcrumb", "result-count", "sort", "applied-chips"],
       surface: "page", band: "inline",
     },
-    product: { gallery: ["portrait"], buyBox: { cta: "stack", details: "buy-box" }, below: ["spec_table", "content_blocks", "policies", "reviews", "related"] },
+    product: { layout: "looks" },
     footer: ["columns"],
   },
   home: [
@@ -235,7 +231,7 @@ const ONE_PRODUCT: Look = {
       toolbar: ["result-count", "sort", "applied-chips"],
       surface: "page",
     },
-    product: { gallery: ["thumbs-below"], buyBox: { cta: "stack", features: true, whatsapp: true }, below: ["content_blocks", "description", "spec_table", "reviews", "policies", "related"] },
+    product: { layout: "order", below: ["content_blocks", "description", "spec_table", "policies", "reviews", "related"] },
     footer: ["columns"],
   },
   homeMode: { kind: "product", productId: null },
@@ -263,6 +259,7 @@ const STYLES: Readonly<Record<StorefrontStyleId, StyleChange>> = {
       desktopNav: ["sticky-category-bar", { flyouts: "cascading" }],
       mobileNav: ["bottom-tabs", { tabs: [{ kind: "home" }, { kind: "categories" }, { kind: "offers" }, { kind: "cart" }, { kind: "account" }], drawer: "drill-in" }],
       card: { facts: "none", action: "quick-add" },
+      product: { layout: "quick" },
     },
     home: [
       home("hero", "hero", { layout: "contained-banners" }),
@@ -278,7 +275,7 @@ const STYLES: Readonly<Record<StorefrontStyleId, StyleChange>> = {
     blocks: {
       header: ["search-first", { search: "scoped", rowTone: "header", cartTotal: false }],
       card: { facts: "key-specs", action: "full" },
-      product: { gallery: ["thumbs-below"], buyBox: { cta: "row", features: true, emi: true }, below: ["key_attributes", "spec_table", "description", "content_blocks", "reviews", "compare_similar", "related"] },
+      product: { layout: "facts", below: ["description", "spec_table", "content_blocks", "policies", "reviews", "compare_similar", "related", "recently_viewed"] },
     },
     home: [
       home("hero", "hero", { layout: "contained-banners" }),

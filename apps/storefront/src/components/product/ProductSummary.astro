@@ -50,11 +50,11 @@ import { shopCopy } from "@/lib/storefront-shop-copy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { getLayoutData } from "@/lib/api/storefront";
 import { getRuntime } from "@/lib/api/runtime";
-import type { StorefrontBuyBoxLook } from "@scalius/shared/storefront-theme";
+import type { StorefrontBuyBoxLook } from "./lib/product-page-modules";
 import type { StorefrontBuyFormOptionLayout, StorefrontBuyFormPart, StorefrontProductPage } from "@scalius/shared/plugins/storefront-protocol";
 import { specificationText } from "@/lib/specification-text";
 
-const CLASSIC_LOOK: StorefrontBuyBoxLook = { cta: { layout: "row" }, features: "none", details: "buy-box" };
+const CLASSIC_LOOK: StorefrontBuyBoxLook = { features: "none", details: "buy-box" };
 
 interface Props {
   product: Product;
@@ -395,7 +395,7 @@ function optionAriaLabel(
   data-product-summary
   data-sx-product-summary
   data-sticky-column
-  data-cta-layout={look.cta.layout}
+  data-cta-layout="row"
 >
   {/* Before first paint: a `?variant=` link holds the choice-dependent parts
       (VARIANT_PREPAINT_SCRIPT) until product-controller.ts selects its SKU. */}

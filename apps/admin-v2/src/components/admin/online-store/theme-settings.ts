@@ -130,7 +130,7 @@ export type ThemeBlockSlot = Exclude<StorefrontBlockSlot, "listing">;
 
 /** The variant a slot is set to in the document. */
 export function blockVariant(theme: StorefrontThemeDocument, slot: ThemeBlockSlot): string {
-  return slot === "gallery" || slot === "buyBox" ? theme.blocks.product[slot].variant : theme.blocks[slot].variant;
+  return theme.blocks[slot].variant;
 }
 
 /**
@@ -140,10 +140,7 @@ export function blockVariant(theme: StorefrontThemeDocument, slot: ThemeBlockSlo
  */
 export function setBlockVariant(theme: StorefrontThemeDocument, slot: ThemeBlockSlot, variant: string): StorefrontThemeDocument {
   const block = storefrontBlockSwitch(slot, storefrontBlockValue(theme.blocks, slot), variant) as never;
-  const blocks = slot === "gallery" || slot === "buyBox"
-    ? { ...theme.blocks, product: { ...theme.blocks.product, [slot]: block } }
-    : { ...theme.blocks, [slot]: block };
-  return { ...theme, blocks };
+  return { ...theme, blocks: { ...theme.blocks, [slot]: block } };
 }
 
 /**

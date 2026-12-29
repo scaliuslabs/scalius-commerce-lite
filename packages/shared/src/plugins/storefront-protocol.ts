@@ -182,12 +182,10 @@ export const STOREFRONT_EMBED_TAG = "scalius-embed";
  * The product page's modules a product_main skin may place
  * (`product_module` embeds), the modules of the theme's product template
  * (Online store -> Theme):
- * - `description`: the store's details tabs as the page draws them. A skin
- *   that places it does not draw `descriptionHtml` itself; it draws even
- *   where the template lists no description module.
- * - `spec_table`: the specification table; `key_attributes`: its key-spec
- *   highlights.
- * - `about_bullets`: "About this item", the key features.
+ * - `description`: the description and the merchant's own headings, each a
+ *   row that opens. A skin that places it does not draw `descriptionHtml`
+ *   itself; it draws even where the template lists no description module.
+ * - `spec_table`: the specification table.
  * - `content_blocks`, `compare_similar`, `policies`, `recently_viewed`
  *   (this browser's list: it holds no space until filled).
  *
@@ -199,7 +197,7 @@ export const STOREFRONT_EMBED_TAG = "scalius-embed";
  * a `buy_form_part` embed (`warranty`).
  */
 export const STOREFRONT_PRODUCT_MODULE_EMBEDS = [
-  "description", "spec_table", "key_attributes", "about_bullets", "content_blocks", "compare_similar", "policies", "recently_viewed",
+  "description", "spec_table", "content_blocks", "compare_similar", "policies", "recently_viewed",
 ] as const;
 export type StorefrontProductModuleEmbed = (typeof STOREFRONT_PRODUCT_MODULE_EMBEDS)[number];
 

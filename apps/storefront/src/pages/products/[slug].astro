@@ -63,8 +63,8 @@ import { resolveProductPageTheme } from "@/components/product/lib/product-page-t
 import { storeContactLinks } from "@/lib/store-contact";
 import { shopCopy } from "@/lib/storefront-shop-copy";
 import { catalogCopy } from "@/lib/catalog-copy";
-import { galleryStageRatio } from "@/components/product/lib/gallery-images";
-import { productGalleryMainSlot } from "@/components/product/lib/gallery-images";
+import { STOREFRONT_PRODUCT_LAYOUTS } from "@scalius/shared/storefront-theme/product-layouts";
+import { galleryStageRatio, productGalleryLayout, productGalleryMainSlot } from "@/components/product/lib/gallery-images";
 import { featuredGalleryItem, productGalleryItems } from "@/components/product/lib/gallery-media";
 import { getProductImageUrl, hasProductImage, productImageSources } from "@/lib/product-media";
 import { resolveMediaUrl } from "@/lib/media-url";
@@ -159,18 +159,17 @@ const resolvedTheme = resolveProductPageTheme(
   product,
   readStoreShape(layoutData.storeShape),
 );
-const themeLayout = resolvedTheme.layout;
-const productPageLayout = themeLayout.productPage;
-const buyBoxLook = themeLayout.buyBox.look;
+const productChoices = resolvedTheme.blocks.product;
+const productPageLayout = productGalleryLayout(productChoices.layout);
+const buyBoxLook = { features: "none", details: STOREFRONT_PRODUCT_LAYOUTS[productChoices.layout].rows === "beside" ? "buy-box" : "below" } as const;
 // Call and WhatsApp links and the EMI line show only when the buy box's settings ask for them.
-const contactLinks = themeLayout.buyBox.whatsapp
+const contactLinks = productChoices.whatsapp
   ? storeContactLinks(layoutData.business).filter((link) => link.kind !== "email")
   : [];
-const buyBoxShowsEmi = themeLayout.buyBox.emi;
+const buyBoxShowsEmi = productChoices.emi;
 
 const similarProducts = compareSimilarProducts({ id: product.id, categoryId: category?.id ?? product.categoryId ?? null }, recommendations);
 const storePolicies = layoutData.policies ?? [];
-const sticky = resolvedTheme.blocks.product.sticky;
 const detailsInBuyBox = descriptionInInfoColumn(buyBoxLook);
 const specificationRows = publicSpecificationRows(product.attributes ?? []);
 const keySpecificationRows = specificationRows.filter((row) => row.keySpec).slice(0, KEY_ATTRIBUTES_MAX);
@@ -567,7 +566,7 @@ const pageModules = productPageModules(resolvedTheme.blocks.product.below, produ
   similar: similarProducts.length,
   policies: storePolicies.length,
 });
-const featuresAt = featuresPlacement(pageModules, buyBoxLook);
+const featuresAt = featuresPlacement(buyBoxLook);
 // A module the skin places draws there and not again below.
 const placedModules = productMainMarkup ? placedProductModules(productMainMarkup.parts) : new Set<RenderedProductModule>();
 // The details module draws the description, except below a skin (the skin
@@ -943,8 +942,7 @@ const productCategoryAnalytics = productCategory
         ? { label: skinBuyLabels.add ?? productPageCopy.addToCartText, disabled: false }
         : { label: productPageCopy.unavailableText, disabled: true }}
       price={formatMoney(buyerDisplayedPrice, { code: currencyCode, symbol: currencySymbol })}
-      phone={sticky.phone === "buy-bar"}
-      desktop={sticky.desktop === "product-bar"}
+      phone
     />
 
     {/* The template's modules below the fold, in its order (each a preview mark in the theme editor). */}
