@@ -733,10 +733,9 @@ Every list of values a skin or a component reads may gain members in any release
 | `StorefrontBuyerInput.type` | A buyer input's control | leave an input of a type you do not know to the buy form's `inputs` part |
 | `StorefrontListingPage.kind` | What a listing lists | treat an unknown value as `collection` |
 | `StorefrontListingPage.filters.placement` | Where a listing's filters sit | treat an unknown value as `sidebar` |
-| `StorefrontHeroSkinSettings.layout` | The hero's layout | treat an unknown value as `full-bleed` |
-| `StorefrontHeroSkinSettings.phoneHeight` | The hero's phone height | treat an unknown value as `screen` |
+| `StorefrontHeroSkinSettings.layout` | The hero's layout | treat an unknown value as `strip` |
 | `StorefrontUspStripSkinSettings.style` | The strip's style | treat an unknown value as `icons` |
-| `StorefrontCategoryTilesSkinSettings.style` | The tiles' style | treat an unknown value as `photo` |
+| `StorefrontCategoryTilesSkinSettings.style` | The tiles' style | treat an unknown value as `round` |
 | `StorefrontCollectionsSkinSettings.carousel` | The collections' carousel | treat an unknown value as `large` |
 | `StorefrontLookbookSkinSettings.photo` | The lookbook's photo | treat an unknown value as `tall` |
 | `StorefrontBannerSkinSettings.layout` | The banner's layout | treat an unknown value as `full` |

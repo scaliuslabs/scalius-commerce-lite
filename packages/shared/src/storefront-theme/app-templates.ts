@@ -326,20 +326,6 @@ function valueAt(root: unknown, path: readonly PropertyKey[]): unknown {
   return value;
 }
 
-/**
- * A required field whose right default depends on a sibling the template
- * named, not on the default theme: listing filters in the bar-dropdowns style
- * open on demand only, so their `openByDefault` is false (the default theme's
- * sidebar opens its groups). Undefined: the default theme's value.
- */
-function styleFallback(path: readonly PropertyKey[], parent: Record<string, unknown>): unknown {
-  const [block, field, key] = path;
-  if (block === "listing" && field === "filters" && key === "openByDefault" && path.length === 3) {
-    return parent.style === "bar-dropdowns" ? false : undefined;
-  }
-  return undefined;
-}
-
 /** A list, or an object with a list anywhere inside it. */
 function holdsList(value: unknown): boolean {
   return Array.isArray(value) || (isRecord(value) && Object.values(value).some(holdsList));
@@ -383,7 +369,7 @@ export function fillRequiredBlockFields(
       return isRecord(declared) && isRecord(standard) && "variant" in declared && declared.variant !== standard.variant;
     });
     if (crossesVariant) continue;
-    parent[key as string] = structuredClone(styleFallback(path, parent) ?? fallback);
+    parent[key as string] = structuredClone(fallback);
     filled = true;
   }
   return filled;

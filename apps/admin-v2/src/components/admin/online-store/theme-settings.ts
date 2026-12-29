@@ -45,7 +45,6 @@ import {
   type StorefrontTemplateId,
   type StorefrontThemeColorKey,
   type StorefrontThemeDocument,
-  type StorefrontThemeFallback,
   type StorefrontThemeSkinUnit,
   type StorefrontThemeTokens,
   type StorefrontTypePairing,
@@ -149,11 +148,6 @@ export function setBlockVariant(theme: StorefrontThemeDocument, slot: ThemeBlock
  */
 export function resolveThemeForStore(theme: StorefrontThemeDocument, shape: StoreShape): ResolvedStorefrontTheme {
   return resolveStorefrontTheme(theme, shape);
-}
-
-/** Why a block renders another variant on this store, if it does. */
-export function blockFallback(resolved: ResolvedStorefrontTheme, slot: ThemeBlockSlot): StorefrontThemeFallback | null {
-  return resolved.fallbacks.find((fallback) => fallback.kind === "block" && fallback.key === slot) ?? null;
 }
 
 type ContrastMessage =
@@ -321,7 +315,7 @@ export function editedDarkColorsReplaced(current: StorefrontThemeDocument, appli
 
 /** The announcement link as typed: null (none) or canonical, else not usable yet. */
 export function announcementLinkInvalid(theme: StorefrontThemeDocument): boolean {
-  const link = "link" in theme.blocks.topBar.settings ? theme.blocks.topBar.settings.link : null;
+  const { link } = theme.blocks.topBar.settings;
   return link !== null && canonicalStorefrontLink(link) !== link;
 }
 

@@ -1,9 +1,8 @@
 /**
  * Setting labels come from i18n keys derived from the registry: a section's
  * `title` reads `s.<type>.title`, then the shared `f.title`; a block
- * variant's `emi` reads `b.buyBox.spec.emi`, then
- * `b.buyBox.emi`, then `f.emi`. Choices add the value
- * (`s.hero.layout.split`), lists their item name (`.item`, "Slide {number}"),
+ * variant's `tone` reads `b.footer.compact.tone`, then `b.footer.tone`, then
+ * `f.tone`. Choices add the value (`s.hero.layout.strip`), lists their item name (`.item`, "Slide {number}"),
  * optional choices their unset option (`.unset`), and any key may carry
  * help (`.help`). `labelRequirements` lists what a schema needs, so a test
  * proves every registry setting is named in English and Bangla.
@@ -22,11 +21,11 @@ export function settingLabelKey(scope: LabelScope, path: string, suffix?: string
   return labelKeyIn(KEYS, scope, path, suffix) as SettingMessageKey | null;
 }
 
-/** The help under a label (`<label key>.help`), from the same scope as the label. */
-export function settingHelpKey(labelKey: SettingMessageKey | null): SettingMessageKey | null {
-  if (!labelKey) return null;
-  const key = `${labelKey}.help`;
-  return KEYS.has(key) ? (key as SettingMessageKey) : null;
+/** The help under a setting, or under one of its choices: the scope's own, else the one beside the label it reads. */
+export function settingHelpKey(scope: LabelScope, path: string, value?: string): SettingMessageKey | null {
+  const tail = value === undefined ? path : `${path}.${value}`;
+  return [...scope.map((prefix) => `${prefix}.${tail}.help`), `${settingLabelKey(scope, path, value)}.help`]
+    .find((key): key is SettingMessageKey => KEYS.has(key)) ?? null;
 }
 
 /** A label the form shows: a setting (`label`), a choice value, a list's item name, an optional choice's unset option. */
@@ -47,7 +46,7 @@ export function labelRequirements(spec: SettingSpec, path = ""): LabelRequiremen
       ]);
     case "choice":
       // Numbers show as numbers; a single-value optional choice needs the
-      // name of leaving it unset ("Same order as computers").
+      // name of leaving it unset.
       return [
         ...(spec.values.length > 1 || spec.optional
           ? spec.values.filter((value) => typeof value === "string").map((value) => ({ path, suffix: String(value) }))
