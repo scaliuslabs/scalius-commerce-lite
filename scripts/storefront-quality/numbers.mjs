@@ -7,7 +7,28 @@ import { REPORT_STYLE, esc } from "../quality-shared/report-kit.mjs";
 import { seedStorage, startServer, workerContext } from "./gallery.mjs";
 import { LIMITS } from "./limits.mjs";
 
+/** The ruler for the counts: a phone's whole screen, not what its browser leaves of it (`LIMITS.screens`). */
 const SCREENS = { phone: { width: 390, height: 844 }, computer: { width: 1440, height: 900 } };
+
+/** Runs in the page (keep it self-contained): what a buyer sees of a product or a shop before the first scroll. */
+export function firstScreen({ kind, phone }) {
+  const H = innerHeight;
+  const seen = (selector) => [...document.querySelectorAll(selector)].filter((el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !el.closest("[inert],[aria-hidden=true]")).map((el) => el.getBoundingClientRect()).filter((box) => box.width > 1 && box.height > 1 && box.top >= -1 && box.left < innerWidth && box.right > 0);
+  const whole = (selector) => seen(selector).some((box) => box.bottom <= H + 1);
+  const lacks = [];
+  if (kind === "product") {
+    for (const [name, selector] of [["the name", "h1"], ["the price", '[data-sx-buy="price"]'], ["a buy button", '[data-sx-buy="add"],[data-sx-buy="buy"],[data-sticky-buy-action]']]) if (!whole(selector)) lacks.push(name);
+    if (document.querySelector('[data-sx-buy="option"],[data-sx-buy="option-select"]') && !whole('[data-sx-buy="option"],[data-sx-buy="option-select"]')) lacks.push("the first choice");
+    // On a phone the photo begins the page; the path stands between it and the name.
+    const path = seen("nav[aria-label] ol, [data-breadcrumbs], .noor-crumbs")[0], photo = seen("[data-mobile-main-image],[data-product-gallery] img,.noor-photo")[0];
+    if (phone && path && photo && path.top < photo.top) lacks.push("the photo before the path");
+  }
+  if (kind === "home" && phone) {
+    const groups = new Set([...document.querySelectorAll("main a[href*='/categories/']")].filter((el) => { const box = el.getBoundingClientRect(); return el.checkVisibility() && box.top >= 0 && box.bottom <= H && box.left < innerWidth && box.width > 1; }).map((el) => el.getAttribute("href")));
+    if (groups.size < 2 && !document.querySelector("[data-sx-product-summary]")) lacks.push("two categories");
+  }
+  return lacks;
+}
 
 /** Runs in the page (keep it self-contained): where the things a buyer comes for stand, and every space between neighbours. */
 export function measurePage({ rhythm }) {
@@ -39,13 +60,15 @@ export function measurePage({ rhythm }) {
     return null;
   };
   const cards = new Set([...main.querySelectorAll("a[href*='/products/']")].filter((link) => shown(link) && !link.closest("[data-sx-product-summary],[data-product-gallery]")).map(cardOf).filter(Boolean));
-  const whole = [...cards].filter((card) => { const box = boxOf(card); return box.b <= H * 2 && box.t >= 0 && box.r <= innerWidth + 2 && box.l >= -2; });
+  /** Its photo at least half in view: such a card counts. */
+  const half = [...cards].filter((card) => { const box = boxOf(card.querySelector("img,[class*=media]") ?? card); return (box.t + box.b) / 2 <= H * 2 && box.t >= 0 && box.r <= innerWidth + 2 && box.l >= -2; });
+  const photo = find("[data-mobile-main-image],[data-desktop-main-image],[data-product-gallery] img,.noor-photo img,.noor-photo");
   const place = find("#submitButton, [data-pay-button], [class*=pay] button:not([aria-expanded]), main form button[type=submit]:not([data-sx-buy])");
   const compact = {
     price: bottom('[data-sx-buy="price"]'),
     firstChoice: bottom('[data-sx-buy="option"], [data-sx-buy="option-select"]'),
     buyEnd: bottom('[data-buy-part="actions"], [data-sx-buy="ctas"]'),
-    cards: whole.length, mainButton: place ? Math.round(boxOf(place).b) : null, screens: Math.round((document.documentElement.scrollHeight / H) * 10) / 10,
+    cards: half.length, firstCard: cards.size ? Math.round(Math.min(...[...cards].map((card) => boxOf(card).t))) : null, photo: photo ? Math.round(boxOf(photo).t) : null, mainButton: place ? Math.round(boxOf(place).b) : null, screens: Math.round((document.documentElement.scrollHeight / H) * 10) / 10,
   };
 
   // ── The parts, as the eye takes them: a control, a text, a photo, a line ──
@@ -164,9 +187,17 @@ export async function runNumbers(args) {
         await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
         await page.evaluate(() => document.fonts.ready.then(() => true));
         const measured = await page.evaluate(measurePage, { rhythm: LIMITS.rhythm });
+        const kind = job.page.startsWith("product") ? "product" : job.page;
+        const lacks = [];
+        for (const screen of LIMITS.screens[job.screen]) {
+          await page.setViewportSize(screen);
+          await page.waitForTimeout(350);
+          for (const thing of await page.evaluate(firstScreen, { kind, phone: job.screen === "phone" })) lacks.push({ thing, screen: `${screen.width} x ${screen.height}` });
+        }
+        await page.setViewportSize(SCREENS[job.screen]);
         const shot = `numbers/${job.id}-${job.screen}.jpg`;
         await page.screenshot({ path: join(out, shot), type: "jpeg", quality: 60, fullPage: false });
-        results.push({ ...job, storage: undefined, before: undefined, ...measured, parts: undefined, shot });
+        results.push({ ...job, storage: undefined, before: undefined, ...measured, parts: undefined, lacks, shot });
         await context.close();
       }
     }));
@@ -175,18 +206,27 @@ export async function runNumbers(args) {
     for (const server of servers) server.stop();
   }
   results.sort((a, b) => a.screen.localeCompare(b.screen) * -1 || a.page.localeCompare(b.page) || a.theme.localeCompare(b.theme));
-  const over = (result) => Object.entries(LIMITS.compact[result.screen]).flatMap(([name, limit]) => {
-    const value = result.compact[name];
-    const judged = name === "cards" ? /home|listing/.test(result.page) : result.page.startsWith("product");
-    return judged && value !== null && (name === "cards" ? value < limit : value > limit) ? [{ name, value, limit }] : [];
+  const limitOf = (result, name) => {
+    const limit = LIMITS.compact[result.screen][name];
+    return typeof limit === "object" ? limit[result.theme] ?? limit.other : limit;
+  };
+  /** What each number is asked of: a product's places, a shelf's counts. */
+  const ASKED = { photo: /^product/, price: /^product/, firstChoice: /^product/, buyEnd: /^product/, cards: /home|listing/, firstCard: /listing/ };
+  const over = (result) => Object.keys(LIMITS.compact[result.screen]).flatMap((name) => {
+    const value = result.compact[name], limit = limitOf(result, name);
+    // The study's table is for a name of one line.
+    if (!ASKED[name].test(result.page) || value === null || result.page === "product-options" && name !== "photo") return [];
+    return (name === "cards" ? value < limit : value > limit) ? [{ name, value, limit }] : [];
   });
   for (const result of results) result.over = over(result);
   writeFileSync(join(out, "numbers.json"), `${JSON.stringify(results, null, 1)}\n`);
   const cell = (result, name) => { const value = result.compact[name]; return value === null ? "-" : `${value}${result.over.some((each) => each.name === name) ? "!" : ""}`; };
-  const COLUMNS = ["price", "firstChoice", "buyEnd", "cards", "mainButton", "screens"];
+  const COLUMNS = ["photo", "price", "firstChoice", "buyEnd", "firstCard", "cards", "mainButton", "screens"];
   const rows = results.map((result) => [result.screen, result.page, result.theme, ...COLUMNS.map((name) => cell(result, name)), `${result.gaps.filter((gap) => gap.off).length}/${result.gaps.length}`, String(result.order.length)]);
-  const head = ["screen", "page", "theme", "price", "choice", "buy end", "cards", "button", "screens", "off step", "label"];
+  const head = ["screen", "page", "theme", "photo", "price", "choice", "buy end", "card 1", "cards", "button", "screens", "off step", "label"];
   const table = [head, ...rows].map((row) => row.map((value, index) => (index < 3 ? value.padEnd([9, 17, 12][index]) : value.padStart(8))).join(" ")).join("\n");
+  const missing = Map.groupBy(results.flatMap((result) => result.lacks.map((lack) => ({ ...lack, where: `${result.theme} ${result.page}` }))), (lack) => lack.thing);
+  const first = [...missing].map(([thing, own]) => `${thing}: ${[...Map.groupBy(own, (lack) => lack.screen)].map(([screen, each]) => `${screen}: ${each.map((lack) => lack.where).join(", ")}`).join("; ")}`);
   // Each space once, by where it is written.
   const causes = new Map();
   for (const result of results) for (const finding of [...result.order, ...result.gaps.filter((gap) => gap.off).map((gap) => ({ rule: "off-step", at: gap.at, over: gap.over, message: `${gap.from} to ${gap.to}: ${gap.gap} px.` }))]) {
@@ -198,11 +238,11 @@ export async function runNumbers(args) {
   }
   const SAYS = { "label-order": "A label stands nearer to what is above it than to its own control.", "groups-stick": "Two questions stick together.", "off-step": `A space is not one of the steps ${LIMITS.rhythm.steps.join(", ")}.` };
   const listed = Object.keys(SAYS).flatMap((rule) => { const own = [...causes.values()].filter((cause) => cause.rule === rule).toSorted((a, b) => b.pages.size - a.pages.size); return own.length ? [`== ${rule} (${own.length}): ${SAYS[rule]}`, ...own.map((cause) => `${cause.at}${cause.over && cause.over !== cause.at ? `  after ${cause.over}` : ""}\n    ${cause.pages.size} page(s), e.g. ${[...cause.pages].slice(0, 3).join("; ")}\n${[...cause.messages].slice(0, 3).map((message) => `    - ${message}`).join("\n")}`), ""] : []; });
-  const text = `px from the top of the page to the bottom of each thing; cards: whole products on the first two screens; ! is past its limit (limits.mjs)\n\n${table}\n\n${listed.join("\n")}\n`;
+  const text = `px from the top of the page to the bottom of each thing; cards: products with half their photo in the first two screens; ! is past its limit (limits.mjs)\n\n${table}\n\nNot on the first screen:\n${first.join("\n") || "nothing is missing"}\n\n${listed.join("\n")}\n`;
   writeFileSync(join(out, "numbers.txt"), text);
   writeFileSync(join(out, "numbers.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>The themes in numbers</title><style>${REPORT_STYLE}
 .row{display:flex;gap:16px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:8px;margin:10px 0;padding:12px}.row img{width:200px;border:1px solid var(--line)}td,th{padding:2px 10px;text-align:right}th:first-child,td:first-child{text-align:left}.off{color:#c00;font-weight:600}</style></head><body><main><h1>The themes in numbers</h1><pre>${esc(table)}</pre>
 ${results.map((result) => `<div class="row"><img src="${esc(result.shot)}" alt=""><div><h2>${esc(result.theme)}, ${esc(result.page)}, ${esc(result.screen)}</h2><table><tr><th>from</th><th>to</th><th>px</th></tr>${result.gaps.map((gap) => `<tr class="${gap.off ? "off" : ""}"><td>${esc(gap.from)}</td><td>${esc(gap.to)}</td><td>${gap.gap}</td></tr>`).join("")}</table>${result.order.map((finding) => `<p class="off">${esc(finding.message)}</p>`).join("")}</div></div>`).join("\n")}</main></body></html>`);
   console.log(`${text.split("\n\n==")[0]}\n\n${[...causes.values()].length} causes of uneven rhythm. Report: ${join(out, "numbers.html")}`);
-  return results.some((result) => result.over.length > 0 || result.order.length > 0) ? 1 : 0;
+  return results.some((result) => result.over.length > 0 || result.lacks.length > 0 || result.order.length > 0) ? 1 : 0;
 }
