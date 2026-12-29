@@ -243,7 +243,7 @@ A stored theme is never reset: an older document is upgraded when it is read, an
 
 ## The design system
 
-A theme may change its colours, its pair of lettering, its corners, how its products stand (`grid`), the size of a card, the shape of its photos and the header's colour. Everything below is the same in every shop. The numbers are in `tokens.ts`, the classes in `apps/storefront/src/styles/theme-foundation.css` (`tokens.test.ts` holds the two together). Tailwind's own sizes, line heights, corners, shadows and colours are off there, and a component never writes its own: `design-system.test.ts`.
+A theme may change its colours, its pair of lettering, its corners, how its products stand (`grid`), the size of a card, the shape of its photos and the header's colour. Everything below is the same in every shop. The numbers and the classes stand in `apps/storefront/src/styles/theme-foundation.css`; what a theme chooses among (roles, corners, grids, lettering) in `tokens.ts` (`tokens.test.ts` holds the two together). Tailwind's own sizes, line heights, corners, shadows and colours are off there, and a component never writes its own: `design-system.test.ts`.
 
 | Role | Phone / from 1024 | Line, Latin / Bangla | Class | Host variable |
 | --- | --- | --- | --- | --- |

@@ -621,7 +621,7 @@ html {
 }
 
 /* ── What is pressed ────────────────────────────────────────────────────
-   Every state, the same everywhere (tokens.ts STOREFRONT_CONTROLS):
+   Every state, the same everywhere:
    rest · hover, a breath of its own ink over it, only with a mouse · pressed,
    98% · focus, the one ring above · chosen, a 2px ink line inside, never
    colour alone · busy, its width kept, a turning ring after 300ms. Nothing is
