@@ -456,10 +456,11 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
       }
       // Every built-in theme on the pages a buyer goes through, each with its starting storage and what the page is told before its scripts.
       if (url.pathname === `${GALLERY_PREFIX}/themes.json`) {
-        const { THEME_ENTRY_IDS } = await vite.ssrLoadModule("/src/gallery/themes.ts");
-        return sendJson(response, 200, { entries: THEME_ENTRY_IDS.map((entry) => {
+        const { lookDocuments, THEME_ENTRIES } = await vite.ssrLoadModule("/src/gallery/themes.ts");
+        if (url.searchParams.has("documents")) return sendJson(response, 200, { looks: lookDocuments() });
+        return sendJson(response, 200, { entries: THEME_ENTRIES.map((entry) => {
           const plan = gallery.galleryRenderPlan(entry.id, origin);
-          return { ...entry, path: new URL(plan.url).pathname, before: plan.before, storage: gallery.galleryStorage(entry.id, origin) };
+          return { ...entry, path: `${new URL(plan.url).pathname}${new URL(plan.url).search}`, before: plan.before, storage: gallery.galleryStorage(entry.id, origin) };
         }) });
       }
       if (url.pathname === `${GALLERY_PREFIX}/pairs-storage.json`) {
