@@ -52,6 +52,9 @@ export function setupPayCard(form: HTMLFormElement): void {
       say(result.error ?? copy.orderReceiptCardPaymentFailedText);
     });
   });
-  // Back from a payment page, the form must be usable again.
+  // Now: this script may arrive after the page has shown (a slow phone), and the card form must not wait for a
+  // change that never comes. Then whenever the page shows: a reload puts the buyer's choice back without a word,
+  // and back from a payment page the form must be usable again.
+  void show();
   window.addEventListener("pageshow", () => void show());
 }
