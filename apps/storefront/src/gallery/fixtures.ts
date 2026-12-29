@@ -381,7 +381,7 @@ export function productDetail(scenario: ProductScenario | number, flags: { bangl
   const colors = seed.colors ?? [];
   const sizes = seed.sizes ?? [];
   const options = [
-    ...(colors.length ? [{ id: "color", name: "Colour", position: 0, standardMapping: "color" as const, values: colors.map(([label], position) => ({ id: slugify(label), value: label, position })) }] : []),
+    ...(colors.length ? [{ id: "color", name: "Colour", position: 0, standardMapping: "color" as const, values: colors.map(([label, hex], position) => ({ id: slugify(label), value: label, position, swatch: { color: hex, mediaId: null, imageUrl: null } })) }] : []),
     ...(sizes.length ? [{ id: "size", name: "Size", position: 1, standardMapping: "size" as const, values: sizes.map((label, position) => ({ id: slugify(label), value: label, position })) }] : []),
   ];
   const combos: Array<Array<{ axis: (typeof options)[number]; value: { id: string; value: string; position: number } }>> = options.reduce<Array<Array<{ axis: (typeof options)[number]; value: { id: string; value: string; position: number } }>>>(

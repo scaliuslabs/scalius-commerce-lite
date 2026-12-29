@@ -115,8 +115,9 @@ const { groups, layout = "swatches" } = Astro.props;
 </div>
 
 <style is:global>
-  /* A swatch value: a round chip of the value's colour, its chosen one ringed in ink (product-controller.ts swaps the state classes) and named beside the option. */
-  .variant-option-btn[data-option-swatch] {
+  /* A swatch value: a round chip of the value's colour, its chosen one ringed in ink (product-controller.ts swaps the state classes) and named beside the option.
+     It weighs one attribute, so that any rule a theme writes for a value (`[data-buy-field-part="value"]` in its own part) wins over it. */
+  :where(.variant-option-btn)[data-option-swatch] {
     width: calc(var(--spacing) * 11);
     height: calc(var(--spacing) * 11);
     border-width: 2px;
@@ -124,7 +125,7 @@ const { groups, layout = "swatches" } = Astro.props;
     padding: 3px;
     background-color: transparent;
   }
-  .variant-option-btn[data-option-swatch]:not([aria-pressed="true"], :hover) {
+  :where(.variant-option-btn)[data-option-swatch]:not(:where([aria-pressed="true"], :hover)) {
     border-color: transparent;
   }
   .variant-option-swatch-dot {
