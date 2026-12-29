@@ -21,6 +21,7 @@ export const CODE_KIND: Readonly<Record<string, BuyerApiErrorKind>> = {
   quantity_unavailable: "stock", insufficient_stock: "stock", out_of_stock: "stock",
   variant_required: "variantRequired", variant_mismatch: "variantRequired",
   properties_required: "propertiesInvalid", properties_invalid: "propertiesInvalid",
+  date_unavailable: "dateUnavailable",
   confirmation_required: "confirmationRequired", decision_required: "decisionRequired",
   terms_acceptance_required: "termsRequired",
   checkout_app_unavailable: "appUnavailable",

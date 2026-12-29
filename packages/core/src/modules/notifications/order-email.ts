@@ -243,7 +243,7 @@ function resolveOrderFacts([orderRows, discountRows, appRows]: OrderFactRows) {
  * app-drawn choice the row's add-on of the same app states (`addOnApps`) is
  * not printed beside it (`printedLineAnswers`).
  */
-function linePropertiesText(stored: string | null, money: ((minor: number) => string) | null, words: LineEntryWords, count: (value: number) => string, addOnApps: ReadonlyArray<string | null> = []): string[] {
+function linePropertiesText(stored: string | null, money: ((minor: number) => string) | null, words: LineEntryWords, reader: ReaderLocale, addOnApps: ReadonlyArray<string | null> = []): string[] {
   if (!stored) return [];
   let parsed: unknown;
   try {
@@ -257,7 +257,7 @@ function linePropertiesText(stored: string | null, money: ((minor: number) => st
     // The platform's words ("Yes", "Add-on") in the message's language; the merchant's and apps' as frozen.
     const { priceMinor } = frozen;
     const { label, value, displayValue } = typeof frozen.key === "string" && typeof frozen.label === "string" && typeof frozen.displayValue === "string"
-      ? presentLineEntry({ key: frozen.key, label: frozen.label, displayValue: frozen.displayValue, type: typeof frozen.type === "string" ? frozen.type : undefined, value: typeof frozen.value === "string" ? frozen.value : undefined }, words, count)
+      ? presentLineEntry({ key: frozen.key, label: frozen.label, displayValue: frozen.displayValue, type: typeof frozen.type === "string" ? frozen.type : undefined, value: typeof frozen.value === "string" ? frozen.value : undefined }, words, reader)
       : frozen;
     const shown = typeof displayValue === "string" ? displayValue : typeof value === "string" ? value : null;
     if (typeof label !== "string" || shown === null) return [];
@@ -527,7 +527,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
           unitPrice: money && own.unitPriceMinor !== null ? money(own.unitPriceMinor) : null,
           subtotal: money ? money(own.grossSubtotalMinor) : null,
           properties: [
-            ...linePropertiesText(item.properties, money, words, format.count, (item.addOns ?? []).map((addOn) => addOn.appId)),
+            ...linePropertiesText(item.properties, money, words, reader, (item.addOns ?? []).map((addOn) => addOn.appId)),
             // What the apps charged on the row: its `addOns`, the one place a row says it.
             ...(money ? buyerLineAddOnRows(item.addOns, { label: words.lineAddOnText, money, language: lang }).map((row) => row.text) : []),
           ],

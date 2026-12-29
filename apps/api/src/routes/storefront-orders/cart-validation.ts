@@ -95,6 +95,7 @@ const cartIssueSchema = z.object({
     "properties_required",
     "properties_invalid",
     "confirmation_required",
+    "date_unavailable",
     "decision_required",
     "fulfilment_unavailable",
     "purchase_option_unavailable",
