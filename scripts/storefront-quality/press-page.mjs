@@ -281,12 +281,14 @@ export function installPress(limits) {
       for (const group of visible('[data-sx-buy="option-group"][data-option-definition-id="color"]')) {
         const all = [...group.querySelectorAll('[data-sx-buy="option"]')];
         if (all.length < 2) continue;
+        // Colours that are only words: a row that slides and says how many reads better than six rows of buttons.
+        const told = clean(group.querySelector("legend,label")?.textContent ?? "").replace(/[০-৯٠-٩]/g, (digit) => DIGITS[digit]).includes(String(all.length));
+        if (told && !group.querySelector("[data-option-swatch]") && new Set(all.filter(shown).map((each) => Math.round(boxOf(each).y))).size === 1) continue;
         const area = boxOf(group), rows_ = new Set(all.filter(shown).map((each) => Math.round(boxOf(each).y))).size;
         const inside = all.filter((each) => { const box = boxOf(each); return shown(each) && box.x >= -1 && box.x + box.w <= W() + 1; });
         if (all.length <= 12 && (inside.length < all.length || rows_ > 2)) say("colours-hidden", group, `${inside.length} of ${all.length} colours show, in ${rows_} rows (all, in at most two).`);
         if (all.length > 12) {
-          const counted = clean(group.querySelector("legend,label")?.textContent ?? "").replace(/[০-৯٠-٩]/g, (digit) => DIGITS[digit]).includes(String(all.length));
-          if (rows_ > 1 || !counted) say("colours-hidden", group, `${all.length} colours stand in ${rows_} rows${counted ? "" : " and the label does not say how many"} (one sideways row, "${all.length} colours").`);
+          if (rows_ > 1 || !told) say("colours-hidden", group, `${all.length} colours stand in ${rows_} rows${told ? "" : " and the label does not say how many"} (one sideways row, "${all.length} colours").`);
         }
         void area;
       }
@@ -300,7 +302,11 @@ export function installPress(limits) {
       if (page === "product" && parts_.length > 1) {
         const tabs = parts_.filter((each) => each.matches("[role=tab]")), heads = parts_.filter((each) => /^H[1-6]$/.test(each.tagName));
         if (tabs.length > 0 || heads.length > 0) say("parts-differ", tabs[0] ?? heads[0], `${parts_.length - tabs.length - heads.length} parts are rows that open, ${tabs.length} are tabs, ${heads.length} stand open under a title.`);
-        else if (!same(parts_.map((each) => Math.round(boxOf(each).h)))) say("parts-differ", parts_[0], `The rows are ${[...new Set(parts_.map((each) => Math.round(boxOf(each).h)))].join(", ")} px high.`);
+        else {
+          // A title of two lines makes its row higher by a line.
+          const heights = parts_.map((each) => { const title = each.querySelector("h2,h3") ?? each, line = Number.parseFloat(getComputedStyle(title).lineHeight) || 24; return Math.round(boxOf(each).h - (title === each ? 0 : Math.max(0, Math.round(boxOf(title).h / line) - 1) * line)); });
+          if (new Set(heights.map((height) => Math.max(height, 48))).size > 1) say("parts-differ", parts_[0], `The rows are ${[...new Set(heights)].join(", ")} px high.`);
+        }
       }
     }
     if (page === "cart") {

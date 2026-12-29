@@ -97,7 +97,7 @@ const missing = (id: string) => `product-option-${id}-missing`;
                     ? <img class="option-photo" src={value.swatch.imageUrl} alt="" width="48" height="48" loading="lazy" decoding="async" />
                     : value.swatch
                       ? <span class="option-dot" style={`--option-swatch:${value.swatch.color}`} aria-hidden="true"></span>
-                      : <span class="option-word" data-word={value.value}>{value.value}</span>}
+                      : <span class="option-word" data-word={value.value}><span>{value.value}</span></span>}
                   {value.price && <span class="option-price">{value.price}</span>}
                   {/* Hidden by default: a theme that writes a colour's name beside its swatch shows it. */}
                   {value.swatch && <span class="sr-only" data-buy-field-part="name">{value.value}</span>}
@@ -123,11 +123,12 @@ const missing = (id: string) => `product-option-${id}-missing`;
     min-inline-size: 0;
   }
 
+  /* Centred, not on one baseline: words that come at the end never move those that stand there. */
   .option-one,
   .option-head {
     display: flex;
     inline-size: 100%;
-    align-items: baseline;
+    align-items: center;
     gap: var(--theme-space-pair);
   }
 
@@ -187,11 +188,18 @@ const missing = (id: string) => `product-option-${id}-missing`;
     padding-inline: 0.25rem;
   }
 
-  /* As wide chosen (600) as not (400): the heavier word keeps its room. */
+  /* As wide and as high chosen (600) as not (400): the heavier word keeps its room. */
+  .option-word {
+    display: grid;
+    place-items: center;
+  }
+
+  .option-word > span,
   .option-word::after {
-    display: block;
-    block-size: 0;
-    overflow: hidden;
+    grid-area: 1 / 1;
+  }
+
+  .option-word::after {
     font-weight: 600;
     content: attr(data-word) / "";
     visibility: hidden;

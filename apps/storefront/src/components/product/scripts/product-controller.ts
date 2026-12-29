@@ -357,8 +357,11 @@ let placedOfferButtons = false;
 function installPlacedOfferButtons() {
   if (placedOfferButtons) return;
   placedOfferButtons = true;
+  const pressed = ({ target }: Event) => (target instanceof Element ? target.closest<HTMLButtonElement>("button[data-sx-bound][data-buy-offer]:not([data-needs-choices])") : null);
+  // On its way to the press already: the pointer over it, the finger down.
+  document.addEventListener("pointerover", (event) => { if (pressed(event)) void import("./offer-buy").catch(() => undefined); }, { passive: true });
   document.addEventListener("click", (event) => {
-    const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>("button[data-sx-bound][data-buy-offer]:not([data-needs-choices])") : null;
+    const button = pressed(event);
     if (!button || button.disabled || event.defaultPrevented || button.hasAttribute("aria-busy")) return;
     event.preventDefault();
     button.setAttribute("aria-busy", "true");

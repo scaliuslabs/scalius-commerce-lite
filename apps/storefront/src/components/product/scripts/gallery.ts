@@ -18,7 +18,7 @@ export const PRODUCT_PHOTOS_EVENT = "product-photos";
 /** The longest a change waits for the next photo; until then the last one stays. */
 const WAIT_FOR_PHOTO = 500;
 /** A pointer that only passes changes nothing: it must rest this long on a small photo, and on the photo to see it large (ms). */
-const REST = { thumb: 80, zoom: 200 };
+const REST = { thumb: 80, zoom: 300 };
 /** After the strip has moved under a resting pointer, this much of a move means the hand again (px). */
 const HAND_MOVES = 4;
 

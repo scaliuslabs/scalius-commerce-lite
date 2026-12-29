@@ -82,7 +82,7 @@ const describedBy = (field: ProductCustomizationField) =>
               <span>{field.label}</span>
               {surcharge && <span class="buyer-input-price" data-buy-field-part="surcharge">{surcharge}</span>}
             </label>
-            {help}{error}
+            <div class="buyer-notes">{help}{error}</div>
           </div>
         </fieldset>
       );
@@ -112,7 +112,7 @@ const describedBy = (field: ProductCustomizationField) =>
               })}
             </select>
           ) : field.type === "date" ? (
-            <div class="flex gap-2">
+            <div class="flex gap-pair">
               <input {...control} type="date" min={dateBounds(field).min} max={dateBounds(field).max} class="field min-h-control-main min-w-0 flex-1" />
               {(field.date?.times.length ?? 0) > 0 && (
                 <select
@@ -142,7 +142,7 @@ const describedBy = (field: ProductCustomizationField) =>
               class="field min-h-control-main"
             />
           )}
-          {help}{error}
+          <div class="buyer-notes">{help}{error}</div>
           {(field.type === "text" || field.type === "textarea") && field.maxLength && (
             <p id={id(field.key, "counter")} class="text-end text-sm tabular-nums text-muted-foreground" data-buyer-input-counter data-buy-field-part="counter" hidden>{counterText(copy, "", field.maxLength)}</p>
           )}
@@ -161,6 +161,19 @@ const describedBy = (field: ProductCustomizationField) =>
 
   .buyer-inputs > fieldset {
     min-inline-size: 0;
+  }
+
+  /* What is wrong stands where the help stood: a refused press moves nothing. */
+  .buyer-notes {
+    display: grid;
+  }
+
+  .buyer-notes > * {
+    grid-area: 1 / 1;
+  }
+
+  .buyer-notes:has([data-buy-field-part="error"]:not([hidden])) > [data-buy-field-part="help"] {
+    visibility: hidden;
   }
 
   /* The label 8 over its field, the help and what is wrong 4 under it. */
