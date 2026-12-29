@@ -13262,6 +13262,38 @@
           }
          ]
         },
+        "sells": {
+         "minItems": 1,
+         "maxItems": 6,
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+           },
+           {
+            "type": "object",
+            "properties": {
+             "en": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+             }
+            },
+            "required": [
+             "en"
+            ],
+            "additionalProperties": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 80
+            }
+           }
+          ]
+         }
+        },
         "themeVersion": {
          "type": "integer",
          "exclusiveMinimum": 0,
