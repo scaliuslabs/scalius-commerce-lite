@@ -1,3 +1,5 @@
+import type { DateUnavailableProblem } from "@scalius/shared/line-date-input";
+import { dateProblemText } from "./date-input-copy";
 import { buyerApiErrorCopy, type BuyerApiErrorKind } from "./buyer-api-error-copy";
 import { checkoutText } from "./checkout-text";
 import { pageWait, refusalWaitSeconds } from "./rate-limit-wait";
@@ -103,5 +105,8 @@ export function buyerApiErrorText(
   if (kind === "rateLimited") {
     return rateLimitedText(options.showWait === false ? undefined : refusalWaitSeconds(payload, options.headers), locale);
   }
+  // A day that has become impossible: the first one that is not, or whatever else is wrong with it.
+  const problem = kind === "dateUnavailable" ? (payload as { dateProblem?: DateUnavailableProblem }).dateProblem : undefined;
+  if (problem) return dateProblemText(problem, locale);
   return kind ? copy[kind] : options.fallback ?? copy.failed;
 }

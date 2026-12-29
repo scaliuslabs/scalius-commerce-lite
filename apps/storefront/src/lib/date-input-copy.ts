@@ -29,10 +29,10 @@ const WORDS: Record<StorefrontLanguage, DateInputWords> = {
   },
 };
 
-export const dateInputWords = (): DateInputWords => WORDS[storefrontLanguage(pageLanguage())];
+export const dateInputWords = (language: string = pageLanguage()): DateInputWords => WORDS[storefrontLanguage(language)];
 
 /** Why the chosen day or time can't be had, for the message under the field. */
-export function dateProblemText(problem: DateInputProblem): string {
-  const day = "day" in problem ? dateInputDayText(problem.day, { language: pageLanguage(), region: storeRegion() }) : "";
-  return checkoutText(dateInputWords()[problem.kind === "invalid" ? "unavailable" : problem.kind], { day });
+export function dateProblemText(problem: DateInputProblem, language: string = pageLanguage()): string {
+  const day = "day" in problem ? dateInputDayText(problem.day, { language, region: storeRegion() }) : "";
+  return checkoutText(dateInputWords(language)[problem.kind === "invalid" ? "unavailable" : problem.kind], { day });
 }
