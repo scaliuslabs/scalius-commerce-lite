@@ -235,7 +235,7 @@ export function ThemeSettingsPanel({ theme, resolved, media, apps, setDraft, rev
     <ThemeRevealContext.Provider value={reveal}>
     <OpenGroup.Provider value={{ open, toggle: (id) => setOpen(id || null) }}>
       <SettingsGroup title={t("colors")} name="colors">
-        <ColorFields theme={theme} setDraft={setDraft} />
+        <ColorFields theme={theme} setDraft={setDraft} logoUrl={theme.brand.logo ? media.previews.get(theme.brand.logo)?.url : null} />
       </SettingsGroup>
       <TypographyCard theme={theme} setDraft={setDraft} frame={SettingsGroup} />
       <SettingsGroup title={editor("styleGroup")}>

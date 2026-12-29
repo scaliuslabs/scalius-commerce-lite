@@ -9539,30 +9539,6 @@
   "kind": "min",
   "value": 1
  },
- "$.tokens.pagePaint|linear.angle greater_than": {
-  "kind": "min",
-  "value": 0
- },
- "$.tokens.pagePaint|linear.angle less_than": {
-  "kind": "max",
-  "value": 359
- },
- "$.tokens.pagePaint|linear.stops max_length": {
-  "kind": "max",
-  "value": 4
- },
- "$.tokens.pagePaint|linear.stops min_length": {
-  "kind": "min",
-  "value": 2
- },
- "$.tokens.pagePaint|radial.stops max_length": {
-  "kind": "max",
-  "value": 4
- },
- "$.tokens.pagePaint|radial.stops min_length": {
-  "kind": "min",
-  "value": 2
- },
  "$.translations max_length": {
   "kind": "max",
   "value": 40

@@ -310,9 +310,10 @@ function ThemeOverview({ workspace, refetch }: {
             })),
             ...fromApps.map(({ template, theme }) => ({
               value: template.key,
-              label: template.name,
+              // What it is for answers the question; its own name follows.
+              label: template.sells.length > 0 ? template.sells.join("; ") : template.name,
               badge: <Badge variant="secondary">{editor("appBadge")}</Badge>,
-              help: [template.description, editor("appFrom", { app: template.app.name })].filter(Boolean).join(" "),
+              help: [template.sells.length > 0 ? `${template.name}.` : null, template.description, editor("appFrom", { app: template.app.name })].filter(Boolean).join(" "),
               sketch: <ShopPicture theme={theme} draftRevision={workspace.draft.revision} className="aspect-390/480" sketch={sketch(theme)} />,
             })),
           ]}

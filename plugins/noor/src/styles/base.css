@@ -3,7 +3,7 @@
 :root, :host {
   --noor-sticky: calc(var(--header-height, 0px) + 1.5rem);
   /* The light table: the ground of every product photo, on the page's root so the store's own parts lie on it too. */
-  --noor-table: var(--secondary);
+  --noor-table: var(--muted);
   --noor-table-ink: var(--foreground);
   /* The rating's amber, toward the page's ink until it shows (3 to 1). */
   --noor-star: color-mix(in srgb, var(--theme-rating) 72%, var(--foreground));
@@ -11,7 +11,7 @@
 /* Light in every colour scheme, since a photo is multiplied into it: the soft ground's own hue, never darker than this. */
 @supports (color: oklch(from red l c h)) {
   :root, :host {
-    --noor-table: oklch(from var(--secondary) max(l, 0.96) min(c, 0.006) h);
+    --noor-table: oklch(from var(--muted) max(l, 0.96) min(c, 0.006) h);
     --noor-table-ink: oklch(from var(--foreground) min(l, 0.25) c h);
   }
 }
@@ -25,8 +25,8 @@
 [data-private="cart-drawer"] {
   --n-ink: var(--foreground);
   --n-bg: var(--background);
-  --n-surface: var(--popover);
-  --n-soft: var(--secondary);
+  --n-surface: var(--background);
+  --n-soft: var(--muted);
   --n-muted: var(--muted-foreground);
   --n-line: var(--border);
   /* A field's border is its only edge: it shows 3 to 1 where a divider need not (WCAG 1.4.11). */
@@ -60,10 +60,10 @@
 
   --n-gutter: var(--theme-gutter-phone, 1rem);
   --n-max: var(--theme-container-width, 85rem);
-  /* The theme's density: the space between cards, and from it the space below them and between sections. */
+  /* The theme's grid: the space between cards, and from it the space below them. */
   --n-gap: var(--theme-grid-gap-phone, 0.75rem);
   --n-gap-down: calc(var(--n-gap) * 8 / 3);
-  --n-section: calc(var(--n-gap) * 16 / 3);
+  --n-section: var(--theme-section-gap-phone, 4rem);
   --n-head: 1.5rem;
 
   /* Corners: the theme's radius for what is pressed or typed into, round for an icon. What is looked at is square, unless the merchant wants the shop round. */
@@ -92,10 +92,7 @@
   }
 }
 
-/* Capitals stand wider than letters: a headline in them is set smaller, so two words keep a line on phones. */
-[data-theme-heading-case="uppercase"] :is(.noor-s, .noor-marquee) { --n-banner: var(--theme-text-page, 2.5rem); }
-
-[data-theme-radius="rounded"] :is(.noor-s, .noor-header-shell, .noor-card:not(.noor-s *)), [data-theme-radius="rounded"] [data-private="cart-drawer"] { --n-corner: var(--theme-card-radius, 0.75rem); }
+[data-theme-radius="round"] :is(.noor-s, .noor-header-shell, .noor-card:not(.noor-s *)), [data-theme-radius="round"] [data-private="cart-drawer"] { --n-corner: var(--theme-card-radius, 0.75rem); }
 :is(.noor-table, .noor-split-media, .noor-tile-photo, .noor-promo > *, .noor-wall li, .noor-video-frame, .noor-feature-photo, .noor-thumbs button, .noor-review-photo, .noor-panel-photo, .noor-spot-card, .noor-panel:not(.is-wide)) { border-radius: var(--n-corner); }
 .noor-look-media .noor-cover { border-radius: inherit; }
 /* A photo that runs to the screen's edges, or joins another, keeps its own. */
@@ -169,7 +166,6 @@
   font-family: var(--n-display);
   font-weight: var(--theme-heading-weight, 400);
   letter-spacing: var(--theme-heading-tracking, 0);
-  text-transform: var(--theme-heading-transform, none);
   line-height: 1.12;
   text-wrap: balance;
   overflow-wrap: break-word;
