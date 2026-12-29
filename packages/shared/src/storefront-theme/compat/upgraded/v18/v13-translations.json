@@ -105,29 +105,16 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "classic",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": true,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
      "description",
      "reviews",
      "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",

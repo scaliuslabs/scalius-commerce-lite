@@ -1,3 +1,4 @@
+import { layoutChoiceSchema } from "@scalius/shared/catalog-tree";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
@@ -178,7 +179,7 @@ const productSemanticSectionResponseSchema = z.discriminatedUnion("section", [
             /** Shows the store's "EMI on card payment" line when the store has EMI plans. */
             emiEligible: z.boolean(),
             /** The product page template id; null is the theme's default product page. */
-            pageTemplate: z.string().nullable(),
+            layout: z.string().nullable(),
             createdAt: z.union([z.string(), z.number()]),
             updatedAt: z.union([z.string(), z.number()]),
             deletedAt: z.union([z.string(), z.number()]).nullable(),
@@ -1059,9 +1060,9 @@ const bulkUpdateRoute = createRoute({
     operationId: "dashboard.products.bulk_update",
     permission: PERMISSIONS.PRODUCTS_BULK_OPERATIONS,
     agent: { revision: "required", moneyFields: { fields: {}, buyable: [{ input: "/body/isActive", equals: [true] }] } },
-    when: "Use when publishing, hiding or drafting products, or putting them in a category, up to 90 at once by id from the product list.",
+    when: "Use when publishing, hiding or drafting products, putting them in a category or giving them a page layout, up to 90 at once by id from the product list.",
     tags: ["Admin - Products"],
-    summary: "Set status and/or category on several products",
+    summary: "Set status, category and/or page layout on several products",
     description: "Changes every listed product together, except that activating skips (and lists in `skipped`) products where the product or one of its live SKUs has no price above 0.",
     request: {
         body: jsonBody(z.object({
@@ -1069,6 +1070,7 @@ const bulkUpdateRoute = createRoute({
             matching: productMatchingSchema.optional(),
             isActive: z.boolean().optional(),
             categoryId: z.string().min(1).max(180).optional(),
+            layout: layoutChoiceSchema.optional().openapi({ description: "The layout their pages use: an id from dashboard.theme.layouts_list, \"default\" for the theme's own, or null to follow each one's category." }),
         })),
     },
     responses: {
@@ -1233,7 +1235,7 @@ const writableProductSectionSchema = z.enum([
     "additional_info",
     "additional_info_text",
     "content_blocks",
-    "template",
+    "layout",
     "bundles",
     "kits",
     "page_offers",
@@ -1353,7 +1355,7 @@ const updateProductRoute = createRoute({
     when: "Use when replacing a whole product in the editor; prefer update_section for one part.",
     tags: ["Admin - Products"],
     summary: "Update a product",
-    description: "Replaces the product's details under expectedAggregateRevision; unchanged details are not rewritten. Everything else an editor Save changed goes in the same write: optionMatrix (the complete options and SKUs, as dashboard.product_options.save_matrix takes them) or defaultSku (the hidden SKU of a product without options), contentBlocks, bundles, pageTemplate, emiEligible and skuCosts (each naming the cost it replaces; a new optionMatrix row by its draft id). All of it is checked before anything is written: a refused save changes nothing.",
+    description: "Replaces the product's details under expectedAggregateRevision; unchanged details are not rewritten. Everything else an editor Save changed goes in the same write: optionMatrix (the complete options and SKUs, as dashboard.product_options.save_matrix takes them) or defaultSku (the hidden SKU of a product without options), contentBlocks, bundles, layout, emiEligible and skuCosts (each naming the cost it replaces; a new optionMatrix row by its draft id). All of it is checked before anything is written: a refused save changes nothing.",
     request: { params: z.object({ id: z.string() }), body: jsonBody(updateProductSchema) },
     responses: { 200: jsonResponse("Product updated", successEnvelope(aggregateRevisionResponseSchema)), ...conflictMutationErrorResponses }
 });

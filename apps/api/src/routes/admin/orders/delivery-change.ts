@@ -1,5 +1,6 @@
 // What a new address does to an order's delivery charge, as every order edit
 // answers it: the details edit, the amendment preview and the app API.
+import { deliveryDaysSchema } from "../../../schemas/delivery-promise";
 import { z } from "@hono/zod-openapi";
 import { DELIVERY_CHARGE_LOCKS } from "@scalius/core/modules/orders";
 import { minorMoney } from "@scalius/shared/money-field";
@@ -14,6 +15,7 @@ export const deliveryChangeSchema = z.object({
         methodId: z.string(),
         methodName: z.string(),
         methodDescription: z.string().nullable(),
+        deliveryDays: deliveryDaysSchema.nullable(),
         baseMinor: amount("The fee before its free-delivery amount."),
         amountMinor: amount("What checkout charges the order's items at the new address."),
     }).nullable().openapi({ description: "The new address's delivery method and charge; null when no method serves it." }),

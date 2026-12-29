@@ -10,6 +10,7 @@ import {
   type StorefrontProductModule,
   type StorefrontThemeBlocks,
 } from "./blocks";
+import { storefrontProductLayoutStart, type StorefrontProductLayoutId } from "./product-layouts";
 import { STOREFRONT_PAGE_BLOCK_DEFAULT, STOREFRONT_POST_BLOCK_DEFAULT } from "./content-blocks";
 import { DEFAULT_STOREFRONT_THEME_BRAND } from "./brand";
 import { storefrontPrivatePageDefaults } from "./private-pages";
@@ -53,19 +54,24 @@ function home(type: StorefrontSectionType, id: string, settings: Record<string, 
   return { id, type, version: 1, settings: whole ? settings : { ...structuredClone(defaults), ...settings } } as StorefrontSection;
 }
 
+/**
+ * The rows under the buying part, then the shelves. "Recently viewed" is this
+ * browser's own list: hidden until the buyer has seen another product.
+ */
+const PRODUCT_ROWS: StorefrontProductModule[] = ["description", "spec_table", "content_blocks", "policies", "reviews", "related", "recently_viewed"];
+
 interface BlocksSpec {
   header: [string, Record<string, unknown>?];
   navigation?: StorefrontNavigation;
   mobileNav?: [string, Record<string, unknown>?];
   card: Record<string, unknown>;
   listing: { layout?: string; filters: StorefrontListingFilters };
-  product: {
-    gallery: [string, Record<string, unknown>?];
-    buyBox: Record<string, unknown>;
-    below: StorefrontProductModule[];
-  };
+  product: Partial<Omit<StorefrontThemeBlocks["product"], "layout">> & { layout: StorefrontProductLayoutId };
   footer: [string, Record<string, unknown>?];
 }
+
+/** Without the keys that only say "none": a theme in memory is the one that is stored. */
+const stated = <Value extends object>(value: Value): Value => Object.fromEntries(Object.entries(value).filter(([, each]) => each !== undefined)) as Value;
 
 function blocks(spec: BlocksSpec): StorefrontThemeBlocks {
   return {
@@ -75,13 +81,7 @@ function blocks(spec: BlocksSpec): StorefrontThemeBlocks {
     mobileNav: pick("mobileNav", ...(spec.mobileNav ?? ["menu"] as [string])),
     card: pick("card", "standard", spec.card),
     listing: { layout: pick("listing", spec.listing.layout ?? "pictures"), filters: spec.listing.filters },
-    product: {
-      gallery: pick("gallery", ...spec.product.gallery),
-      buyBox: pick("buyBox", "classic", { details: "below", ...spec.product.buyBox }),
-      below: spec.product.below,
-      // Every phone keeps the price and the button in view.
-      sticky: { phone: "buy-bar", desktop: "none" },
-    },
+    product: stated({ ...storefrontProductLayoutStart(spec.product.layout), below: PRODUCT_ROWS, ...spec.product }),
     footer: pick("footer", ...spec.footer),
     page: { ...STOREFRONT_PAGE_BLOCK_DEFAULT },
     post: { ...STOREFRONT_POST_BLOCK_DEFAULT },
@@ -118,11 +118,7 @@ const MARKET: Look = {
     header: ["search-first"],
     card: { line: "facts", action: "add" },
     listing: { layout: "auto", filters: "left" },
-    product: {
-      gallery: ["thumbs-left"],
-      buyBox: { cta: "row", features: true },
-      below: ["key_attributes", "spec_table", "description", "content_blocks", "reviews", "compare_similar", "related", "recently_viewed"],
-    },
+    product: { layout: "facts", emi: false, below: ["description", "spec_table", "content_blocks", "policies", "reviews", "compare_similar", "related", "recently_viewed"] },
     footer: ["columns"],
   },
   home: [
@@ -149,7 +145,7 @@ const DAILY: Look = {
     mobileNav: ["bottom-tabs"],
     card: { line: "pack", action: "add" },
     listing: { filters: "above" },
-    product: { gallery: ["thumbs-below"], buyBox: { cta: "row" }, below: ["description", "spec_table", "reviews", "related", "recently_viewed"] },
+    product: { layout: "quick" },
     footer: ["columns"],
   },
   home: [
@@ -174,7 +170,7 @@ const SIMPLE: Look = {
     navigation: { source: "none" },
     card: { line: "words", action: "add" },
     listing: { layout: "one-page", filters: "above" },
-    product: { gallery: ["thumbs-below"], buyBox: { cta: "stack", details: "buy-box", whatsapp: true }, below: ["content_blocks", "reviews", "related"] },
+    product: { layout: "quick", whatsapp: true },
     footer: ["compact"],
   },
   home: [
@@ -195,7 +191,7 @@ const BOUTIQUE: Look = {
     header: ["centered-logo"],
     card: { line: "colours", action: "none" },
     listing: { filters: "above" },
-    product: { gallery: ["image-grid"], buyBox: { cta: "stack", details: "buy-box" }, below: ["spec_table", "content_blocks", "policies", "reviews", "related"] },
+    product: { layout: "looks" },
     footer: ["columns"],
   },
   home: [
@@ -221,7 +217,7 @@ const ONE_PRODUCT: Look = {
     navigation: { source: "menu" },
     card: { line: "pack", action: "none" },
     listing: { filters: "above" },
-    product: { gallery: ["thumbs-below"], buyBox: { cta: "stack", features: true, whatsapp: true }, below: ["content_blocks", "reviews", "description", "spec_table", "policies", "related"] },
+    product: { layout: "order", below: ["content_blocks", "description", "spec_table", "policies", "reviews", "related"] },
     footer: ["compact"],
   },
   homeMode: { kind: "product", productId: null },
@@ -246,7 +242,7 @@ const STARTS: Readonly<Record<StorefrontStartId, StartChange>> = {
     tokens: { headerTone: "dark" },
     blocks: {
       ...IN_ROWS,
-      product: { ...MARKET.blocks.product, buyBox: { cta: "row", features: true, emi: true } },
+      product: { ...MARKET.blocks.product, emi: true },
     },
     home: [
       home("category_tiles", "categories", { style: "round" }),
@@ -261,12 +257,12 @@ const STARTS: Readonly<Record<StorefrontStartId, StartChange>> = {
   },
   parts: { blocks: IN_ROWS },
   books: { tokens: { imageRatio: "phone" }, blocks: { card: { line: "brand", action: "add" } } },
-  wholesale: { blocks: { ...IN_ROWS, product: { ...MARKET.blocks.product, buyBox: { cta: "row", features: true, whatsapp: true } } } },
+  wholesale: { blocks: { ...IN_ROWS, product: { ...MARKET.blocks.product, whatsapp: true } } },
   grocery: {},
-  pharmacy: { blocks: { product: { ...DAILY.blocks.product, buyBox: { cta: "row", whatsapp: true } } } },
+  pharmacy: { blocks: { product: { ...DAILY.blocks.product, whatsapp: true } } },
   household: { tokens: { imageRatio: "square" } },
   small: {},
-  food: { blocks: { product: { ...SIMPLE.blocks.product, below: ["reviews", "related"] } } },
+  food: { blocks: { product: { ...SIMPLE.blocks.product, below: ["description", "reviews", "related"] } } },
   services: { blocks: { card: { line: "words", action: "none" } } },
   codes: { tokens: { grid: "basket" }, blocks: { card: { line: "words", action: "none" } } },
   tickets: { blocks: { card: { line: "facts", action: "none" } } },

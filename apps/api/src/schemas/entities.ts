@@ -4,6 +4,7 @@
 //
 // Entity schemas define strict shapes for OpenAPI documentation and SDK type generation.
 
+import { deliveryPromiseSchema } from "./delivery-promise";
 import { skuCustomsSchema } from "@scalius/shared/sku-customs";
 import { localizedHandleFields } from "./translations";
 import { z } from "@hono/zod-openapi";
@@ -688,6 +689,8 @@ export const orderDetailSchema = z.object({
   shippingMethodId: z.string().nullable(),
   shippingMethodName: z.string().nullable(),
   shippingMethodDescription: z.string().nullable(),
+  /** The delivery days promised when the order got its delivery method; null when none were. */
+  expectedDelivery: deliveryPromiseSchema.nullable(),
   shippingMethodBaseAmountMinor: z.number().int().nullable(),
   shippingFeeWaived: z.boolean().nullable(),
   discountAmountMinor: z.number().int().nullable(),
@@ -838,7 +841,9 @@ export const categoryDetailSchema = z.object({
   revision: z.number().int().min(1),
   parentId: z.string().nullable(),
   depth: z.number().int().min(0).max(3),
-  listingTemplate: z.string().nullable(),
+  /** The layout of its own listing, and the one of the products in it; null names none. */
+  layout: z.string().nullable(),
+  productLayout: z.string().nullable(),
   publishReadiness: z.object({
     ready: z.boolean(),
     eligibleProductCount: z.number().int().min(0),
@@ -954,8 +959,8 @@ export const collectionSummarySchema = z.object({
   sortOrder: z.number(),
   isActive: z.boolean(),
   revision: z.number().int().min(1),
-  /** A listing template id from the theme; null is the theme's default collection listing. */
-  listingTemplate: z.string().nullable(),
+  /** The layout its listing uses; null is the theme's default. */
+  layout: z.string().nullable(),
   canonicalPath: z.string().nullable(),
   noIndex: z.boolean(),
   excludeFromSitemap: z.boolean(),
@@ -1011,6 +1016,7 @@ export const pageSchema = z.object({
   hideHeader: z.boolean(),
   hideFooter: z.boolean(),
   hideTitle: z.boolean(),
+  layout: z.string().nullable(),
   featuredImage: pageFeaturedImageSchema.nullable().optional(),
   publishedAt: nullableIsoTimestampSchema.optional(),
   sortOrder: z.number(),

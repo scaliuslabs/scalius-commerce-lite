@@ -14,15 +14,11 @@ interface Props {
   title: string;
   /** The facade's accessible name ("Play video: …"), in the store's language. */
   label: string;
-  /** The label with a `{title}` placeholder, for a gallery that swaps videos. */
-  labelTemplate?: string;
   poster: ResponsiveImageSources | null;
   /** The poster is the page's first paint (LCP): fetched eagerly, at high priority. */
   eager?: boolean;
   /** "0:32"; null leaves the badge out. */
   duration?: string | null;
-  /** The gallery's own controller binds this facade (it swaps media too). */
-  gallery?: boolean;
 }
 
 const {
@@ -30,21 +26,17 @@ const {
   src,
   title,
   label,
-  labelTemplate,
   poster,
   eager = false,
   duration = null,
-  gallery = false,
 } = Astro.props;
 ---
 
 <a
   data-video-facade
-  data-gallery-video={gallery ? "" : undefined}
   data-video-kind={kind}
   data-video-src={src}
   data-video-title={title}
-  data-label-template={labelTemplate}
   href={src}
   class="group/video absolute inset-0 flex items-center justify-center overflow-hidden bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
   aria-label={label}
@@ -72,7 +64,7 @@ const {
   <span
     data-video-duration
     hidden={!duration}
-    class="absolute bottom-2 inset-s-2 rounded-control bg-black/70 px-1.5 py-0.5 text-sm font-semibold leading-none text-white"
+    class="absolute bottom-2 inset-s-2 rounded-control bg-black/70 px-tie py-0.5 text-sm font-semibold leading-none text-white"
   >{duration ?? ""}</span>
 </a>
 

@@ -99,6 +99,7 @@ const formOptionsRoute = createRoute({
                 status: categoryStatusSchema,
                 parentId: z.string().nullable(),
                 depth: z.number().int().min(0).max(3),
+                productLayout: z.string().nullable().openapi({ description: "The layout it gives the products below it." }),
             })),
         }))),
     }
@@ -113,6 +114,7 @@ app.openapi(formOptionsRoute, async (c) => {
             status: categories.status,
             parentId: categories.parentId,
             depth: categories.depth,
+            productLayout: categories.productLayout,
         })
         .from(categories)
         .where(isNull(categories.deletedAt))

@@ -9,8 +9,10 @@
  * Contract: `[data-sticky-column]` elements with `position: sticky` write
  * their top as `calc(<offset> + var(--sticky-column-shift, 0px))`. This sets
  * the shift (0 or negative px). A column that fits the window keeps 0, so it
- * behaves as before. Each scroll frame does arithmetic and one style write;
- * sizes are read only when the column or the window resizes.
+ * behaves as before. Only scrolling moves it: a part that opens or closes
+ * inside it leaves its top, and the pressed control, where they are. Each
+ * scroll frame does arithmetic and one style write; sizes are read only when
+ * the column or the window resizes.
  */
 
 const GAP_PX = 16;
@@ -18,9 +20,10 @@ const SHIFT = "--sticky-column-shift";
 
 type Column = { element: HTMLElement; offset: number; height: number; shift: number; sticky: boolean };
 
-/** The next shift for a scroll by `delta`: between "end in view" and 0 (top pinned). */
+/** The next shift for a scroll by `delta`: between "end in view" and 0 (top pinned). A column that has become shorter comes back as far as one scrolls. */
 export function nextStickyShift(column: Pick<Column, "offset" | "height" | "shift">, delta: number, viewport: number, gap = GAP_PX): number {
   const lowest = Math.min(0, viewport - gap - column.offset - column.height);
+  if (column.shift < lowest) return Math.min(lowest, column.shift + Math.abs(delta));
   return Math.max(lowest, Math.min(0, column.shift - delta));
 }
 
@@ -42,7 +45,6 @@ export function installStickyColumns(doc: Document = document): () => void {
     column.offset = (Number.parseFloat(style.top) || 0) - column.shift;
     column.height = column.element.getBoundingClientRect().height;
     if (!column.sticky) write(column, 0);
-    else write(column, nextStickyShift(column, 0, view.innerHeight));
   };
   let lastY = view.scrollY;
   let frame = 0;

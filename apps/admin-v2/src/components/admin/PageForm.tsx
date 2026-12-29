@@ -36,6 +36,7 @@ import { adminCalendarDateKey } from "@/lib/admin-time";
 import { defaultPageScheduleDate, type PagePublicationMode } from "@/lib/page-publication";
 import { pageIsShadowedByStoreRoute } from "./pages/page-list-state";
 import { toCreatePageInput, toUpdatePageInput } from "@/lib/page-form-input";
+import { LayoutCard } from "./layouts/LayoutCard";
 import { LazyCustomFieldsCard } from "./custom-fields/LazyCustomFieldsCard";
 import { AppActionsMenu } from "./apps/ui/AppActionsMenu";
 import { AppResourceCards } from "./apps/ui/AppResourceCards";
@@ -80,6 +81,7 @@ export function PageForm({ defaultValues, isEdit = false, contentType = "page", 
       hideHeader: false,
       hideFooter: false,
       hideTitle: false,
+      layout: null,
       featuredImage: null,
       ...defaultValues,
       content: richTextOrEmpty(defaultValues?.content),
@@ -283,11 +285,12 @@ export function PageForm({ defaultValues, isEdit = false, contentType = "page", 
             </Card>
           ) : null}
 
-          <Card>
-            <CardHeader>
-              <CardTitle>{t("layout")}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
+          <FormField control={form.control} name="layout" render={({ field: choice }) => (
+          <LayoutCard
+            kind={isArticle ? "post" : "page"} value={(canSave ? choice.value : saved.layout) ?? null} onChange={choice.onChange} readOnly={!canSave}
+            path={saved.id && saved.slug && saved.publicationMode === "published" ? pathFor(saved.slug) : null}
+          >
+            <div className="space-y-3">
               {(isArticle ? (["hideHeader", "hideFooter"] as const) : (["hideTitle", "hideHeader", "hideFooter"] as const)).map(
                 (name) => (
                   <FormField
@@ -304,8 +307,9 @@ export function PageForm({ defaultValues, isEdit = false, contentType = "page", 
                   />
                 ),
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </LayoutCard>
+          )} />
           {isEdit && defaultValues?.id && !isArticle ? (
             <LazyCustomFieldsCard ownerType="page" ownerId={defaultValues.id} canEdit={canSave} />
           ) : null}

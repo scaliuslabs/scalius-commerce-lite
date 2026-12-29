@@ -455,15 +455,12 @@ export function FitNote({ fallback, name, reason }: {
 function withBlockSettings(theme: Theme, slot: StorefrontBlockSlot, settings: Record<string, unknown>, changes?: { bindings?: SettingBindings }): Theme {
   const block = { ...storefrontBlockValue(theme.blocks, slot), settings, ...changes } as never;
   if (slot === "listing") return { ...theme, blocks: { ...theme.blocks, listing: { ...theme.blocks.listing, layout: block } } };
-  if (slot === "gallery" || slot === "buyBox") {
-    return { ...theme, blocks: { ...theme.blocks, product: { ...theme.blocks.product, [slot]: block } } };
-  }
   return { ...theme, blocks: { ...theme.blocks, [slot]: block } };
 }
 
 /** The document path of a block's settings, for its field ids. */
 const blockPath = (slot: StorefrontBlockSlot) =>
-  slot === "listing" ? "blocks.listing.layout.settings" : slot === "gallery" || slot === "buyBox" ? `blocks.product.${slot}.settings` : `blocks.${slot}.settings`;
+  slot === "listing" ? "blocks.listing.layout.settings" : `blocks.${slot}.settings`;
 
 /** The field id prefix of a block's settings (`theme-blocks-topBar-settings`). */
 const blockFieldPrefix = (slot: StorefrontBlockSlot) => `theme-${blockPath(slot).replace(/\./g, "-")}`;

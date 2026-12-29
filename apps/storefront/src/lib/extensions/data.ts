@@ -76,6 +76,8 @@ import { getProductImageSrcSet, getProductImageUrl } from "@/lib/product-media";
 import { productGalleryItems } from "@/components/product/lib/gallery-media";
 import { publicSpecificationRows } from "@/components/product/lib/product-page-modules";
 import { objectFieldViews } from "@/lib/object-fields";
+import type { DeliveryFactOption } from "@/lib/delivery-facts";
+import { deliveryDayText } from "@/lib/delivery-promise";
 import { isVariantAvailable } from "@/lib/product-sellable-variants";
 import { MAX_PRODUCT_OPTION_COMBINATIONS } from "@scalius/shared/product-options";
 import { navigationFromCategoryTree, pruneNavigation, sourceNavigation } from "@/components/header/nav-tree";
@@ -538,6 +540,8 @@ export function productPageData(input: {
   warrantyCopy?: Partial<CheckoutLanguageData>;
   /** The buy form's buyer inputs (`productBuyerInputFields`: the product's, then the apps' line inputs); the product's own without it. */
   buyerInputs?: readonly ProductCustomizationField[];
+  /** The page's delivery options (`DeliveryFact.options`); none when nothing is delivered. */
+  delivery?: readonly DeliveryFactOption[];
 }): StorefrontProductPage {
   const { product, page } = input;
   // Each SKU's effective warranty, as the buy form's warranty row reads it
@@ -610,6 +614,7 @@ export function productPageData(input: {
           price: amount(price),
           // The SKU's own price and regular price.
           compareAt: compare(price, variant.price ?? product.price),
+          quantityPrices: (variant.quantityPrices ?? []).map((step) => ({ minQuantity: step.minQuantity, price: amount(step.price) })),
           available: isVariantAvailable(variant),
           image,
           warrantyId: perSku.byVariant[variant.id] ?? null,
@@ -619,6 +624,9 @@ export function productPageData(input: {
         };
       }),
       placedOffers: (product.placedOffers ?? []).map((offer) => storefrontPlacedOfferOf(offer, page, input)),
+      delivery: (input.delivery ?? []).map(({ id, name, price, promise }) => ({
+        id, name, price, arrives: promise && { ...promise, text: deliveryDayText(promise, false) },
+      })),
       warranties,
       fields: storefrontFieldValues(product.customFields, page),
       breadcrumbs: input.breadcrumbs,

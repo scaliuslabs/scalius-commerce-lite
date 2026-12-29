@@ -4,6 +4,7 @@
 // used. To add one, add an entry: its id never changes, since products,
 // listings, pages and posts name it.
 import type { StorefrontReadyLayout } from "./layouts";
+import { storefrontProductLayoutStart } from "./product-layouts";
 
 export const STOREFRONT_READY_LAYOUTS: readonly StorefrontReadyLayout[] = [
   // ── Products ──
@@ -11,53 +12,32 @@ export const STOREFRONT_READY_LAYOUTS: readonly StorefrontReadyLayout[] = [
     id: "facts", kind: "product",
     name: { en: "Facts", bn: "তথ্য" },
     for: { en: "Goods people compare: electronics, tools, parts", bn: "যেসব পণ্য মানুষ তুলনা করে কেনে: ইলেকট্রনিকস, যন্ত্রপাতি" },
-    product: {
-      gallery: { variant: "thumbs-below", settings: {} },
-      buyBox: { variant: "classic", settings: { cta: "row", features: true, details: "below", emi: true, whatsapp: false } },
-      below: ["key_attributes", "spec_table", "description", "content_blocks", "reviews", "compare_similar", "related"],
-      fewFacts: { below: 3, use: "quick" },
-    },
+    product: storefrontProductLayoutStart("facts"),
   },
   {
     id: "quick", kind: "product",
     name: { en: "Quick", bn: "ঝটপট" },
     for: { en: "Small things bought without reading: refills, cables, gift cards", bn: "পড়া ছাড়াই কেনা হয় এমন ছোট জিনিস: রিফিল, ক্যাবল, গিফট কার্ড" },
     suits: ["gift_card"],
-    product: {
-      gallery: { variant: "thumbs-below", settings: {} },
-      buyBox: { variant: "classic", settings: { cta: "row", features: false, details: "buy-box", emi: false, whatsapp: false } },
-      below: ["related"],
-    },
+    product: storefrontProductLayoutStart("quick"),
   },
   {
     id: "looks", kind: "product",
     name: { en: "Looks", bn: "ছবি আগে" },
     for: { en: "Things chosen by eye: clothes, shoes, jewellery", bn: "চোখে দেখে বাছাই করা জিনিস: পোশাক, জুতা, গয়না" },
-    product: {
-      gallery: { variant: "image-grid", settings: {} },
-      buyBox: { variant: "classic", settings: { cta: "stack", features: false, details: "buy-box", emi: false, whatsapp: false } },
-      below: ["spec_table", "content_blocks", "policies", "reviews", "related"],
-    },
+    product: storefrontProductLayoutStart("looks"),
   },
   {
     id: "stage", kind: "product",
     name: { en: "Stage", bn: "মঞ্চ" },
     for: { en: "One dear thing with a story: furniture, a new phone", bn: "গল্পসহ একটি দামি জিনিস: আসবাব, নতুন ফোন" },
-    product: {
-      gallery: { variant: "stacked", settings: {} },
-      buyBox: { variant: "classic", settings: { cta: "stack", features: true, details: "buy-box", emi: false, whatsapp: true } },
-      below: ["content_blocks", "spec_table", "reviews", "policies", "related"],
-    },
+    product: storefrontProductLayoutStart("stage"),
   },
   {
     id: "order", kind: "product",
     name: { en: "Order", bn: "অর্ডার" },
     for: { en: "One product you advertise", bn: "যে একটি পণ্যের বিজ্ঞাপন দেন" },
-    product: {
-      gallery: { variant: "thumbs-below", settings: {} },
-      buyBox: { variant: "classic", settings: { cta: "stack", features: true, details: "below", emi: false, whatsapp: true } },
-      below: ["content_blocks", "reviews", "description", "spec_table", "policies"],
-    },
+    product: storefrontProductLayoutStart("order"),
   },
   // ── Listings ──
   {

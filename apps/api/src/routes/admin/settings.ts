@@ -1,6 +1,7 @@
 
 import { siteSettingsRoutes } from "./settings/site";
 import { themeBuilderRoutes } from "./settings/theme-builder";
+import { themeLayoutRoutes } from "./settings/theme-layouts";
 import { paymentSettingsRoutes } from "./settings/payments";
 import { systemSettingsRoutes } from "./settings/system";
 import { shippingMethodsSettingsRoutes } from "./settings/shipping";
@@ -31,6 +32,7 @@ const app = adminRouter();
 // (Frontend expects /api/v1/admin/settings/stripe, not /api/v1/admin/settings/payments/stripe)
 app.route("/", siteSettingsRoutes);
 app.route("/", themeBuilderRoutes);
+app.route("/", themeLayoutRoutes);
 app.route("/", feedRowPreviewRoutes);
 app.route("/", businessSettingsRoutes);
 app.route("/", paymentSettingsRoutes);

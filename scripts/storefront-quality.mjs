@@ -22,7 +22,11 @@
  *   --pairs quick|deep  every pair of settings that can share a screen, judged by the design
  *                     rules (storefront-quality/pairs.mjs): quick is most of them in minutes, deep is all.
  *     [--seed 1] [--rows <n>] [--only page=product,width=360 | --only 12,40] [--pages 16] [--servers 5]
- *   --known-cases     the design rules on pages they must report and pages they must not.
+ *   --press quick|deep  the shop used like a buyer: every control pressed, watched frame by frame,
+ *                     on the difficult goods and the pairs (storefront-quality/press.mjs); same options as --pairs.
+ *   --numbers         how compact each built-in theme is and what rhythm its spaces have (numbers.mjs).
+ *   --speed           Lighthouse on each built-in theme's pages, as the built Worker serves them (speed.mjs).
+ *   --known-cases     every rule on pages it must report and pages it must not.
  *
  * Exit code 1 on any axe "serious" or "critical" violation, horizontal
  * overflow, or a page that does not render, unless the entry and rule are in
@@ -65,8 +69,11 @@ function parseArgs(argv) {
     else if (flag === "--update-baseline") args.updateBaseline = true;
     else if (flag === "--paths") args.paths = value().split(",").filter(Boolean);
     else if (flag === "--pairs") { args.pairs = value(); if (!["quick", "deep"].includes(args.pairs)) throw new Error("--pairs is quick or deep"); }
+    else if (flag === "--press") { args.press = value(); if (!["quick", "deep"].includes(args.press)) throw new Error("--press is quick or deep"); }
     else if (["--seed", "--rows", "--pages", "--servers"].includes(flag)) { args[flag.slice(2)] = Number(value()); if (!Number.isInteger(args[flag.slice(2)]) || args[flag.slice(2)] < 1) throw new Error(`${flag} needs a whole number`); }
     else if (flag === "--known-cases") args.knownCases = true;
+    else if (flag === "--numbers") args.numbers = true;
+    else if (flag === "--speed") args.speed = true;
     else if (flag === "--help" || flag === "-h") args.help = true;
     else throw new Error(`Unknown flag ${flag}`);
   }
@@ -380,10 +387,13 @@ async function loadEntries(args, baseUrl) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 25).join("\n"));
+    console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 30).join("\n"));
     return 0;
   }
   if (args.pairs) return (await import("./storefront-quality/pairs.mjs")).runPairs(args);
+  if (args.press) return (await import("./storefront-quality/press.mjs")).runPress(args);
+  if (args.numbers) return (await import("./storefront-quality/numbers.mjs")).runNumbers(args);
+  if (args.speed) return (await import("./storefront-quality/speed.mjs")).runSpeed(args);
   if (args.knownCases) return (await import("./storefront-quality/known-cases.mjs")).runKnownCases();
   const allowlist = loadAllowlist();
   const { chromium } = await import("playwright");

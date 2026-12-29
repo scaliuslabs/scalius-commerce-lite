@@ -1,5 +1,5 @@
 /**
- * Buyer reassurance facts (delivery fees, cash on delivery, returns) derived
+ * Buyer reassurance facts (delivery fees and days, cash on delivery, returns) derived
  * only from store data: active shipping methods, the live checkout gateway
  * configuration and the saved return policy. Nothing is claimed when the
  * underlying setting is missing or unreadable.
@@ -9,6 +9,8 @@ import type { CheckoutConfig } from "./api/checkout";
 import type { ProductVariant, ShippingMethod } from "./api/types";
 import type { StorefrontReturnPolicySettings } from "./commerce-structured-data";
 import { catalogCopy, type CatalogCopy } from "./catalog-copy";
+import { deliveryDayText } from "./delivery-promise";
+import { widestDeliveryPromise, type DeliveryPromise } from "@scalius/shared/delivery-promise";
 import { formatCount, pageLanguage } from "./store-time-zone";
 import { LOCATION_COUNTRY } from "./checkout/shipping-country";
 import { checkoutText } from "./checkout-text";
@@ -22,6 +24,18 @@ export interface DeliveryFact {
   title: string;
   detail: string;
   href?: string;
+  /** Delivery only: the days that hold for every buyer the fact speaks to (the earliest to the latest); absent when an option promises none. */
+  promise?: DeliveryPromise;
+  /** Delivery only: each option of the page's market with its own price and days, in the merchant's order. */
+  options?: DeliveryFactOption[];
+}
+
+export interface DeliveryFactOption {
+  id: string;
+  name: string;
+  /** What it costs this product, worded ("৳60", "free"); null when it is known only at checkout. */
+  price: string | null;
+  promise: DeliveryPromise | null;
 }
 
 export interface DeliveryFactsInput {
@@ -213,25 +227,38 @@ function deliveryFact(
 ): DeliveryFact | null {
   const { delivery, zoned } = rates;
   if (delivery.length === 0) return null;
+  const fee = (amount: number) => (amount === 0 ? copy.free : formatMoney(amount));
+  const promise = widestDeliveryPromise(delivery.map((method) => method.expectedDelivery));
+  const days = deliveryDayText(promise);
+  const facts = {
+    kind: "delivery" as const,
+    ...(promise ? { promise } : {}),
+    options: delivery.map((method): DeliveryFactOption => ({
+      id: method.id,
+      name: method.name,
+      price: freeDelivery ? copy.free : method.rateSource && method.rateSource !== "flat" ? null : fee(method.fee),
+      promise: method.expectedDelivery ?? null,
+    })),
+  };
+  const detailOf = (...parts: string[]) => parts.filter(Boolean).join(" · ");
   // The product's shipping profile ships it free on every rate and zone (only
   // its own share: other items pay theirs). The product page has no other
   // place that says so, so the fact is stated here rather than dropped.
   if (freeDelivery) {
     return {
-      kind: "delivery",
+      ...facts,
       title: copy.freeDelivery,
-      detail: copy.freeDetail,
+      detail: detailOf(days, copy.freeDetail),
     };
   }
   if (delivery.some((method) => method.rateSource && method.rateSource !== "flat")) {
     return {
-      kind: "delivery",
+      ...facts,
       title: copy.calculated,
-      detail: copy.calculatedDetail,
+      detail: detailOf(days, copy.calculatedDetail),
     };
   }
 
-  const fee = (amount: number) => (amount === 0 ? copy.free : formatMoney(amount));
   const fees = delivery.map((method) => method.fee);
   const min = Math.min(...fees);
   const max = Math.max(...fees);
@@ -241,9 +268,9 @@ function deliveryFact(
       ? [copy.freeOver(formatMoney(Math.max(...thresholds)))]
       : [];
     return {
-      kind: "delivery",
+      ...facts,
       title: min === 0 ? copy.freeInSomeAreas : copy.from(formatMoney(min)),
-      detail: [copy.dependsOnArea, ...freeOverAll].join(" · "),
+      detail: detailOf(days, copy.dependsOnArea, ...freeOverAll),
     };
   }
 
@@ -253,13 +280,13 @@ function deliveryFact(
       : "";
   // One rate: its fee is the title, so the detail only adds what is new.
   const detail = delivery.length === 1
-    ? [freeOver(delivery[0]!, true)].filter(Boolean)
+    ? [days, freeOver(delivery[0]!, true)]
     : delivery.slice(0, MAX_LISTED_METHODS).map((method) =>
-        [copy.method(method.name, fee(method.fee)), freeOver(method)].filter(Boolean).join(", "));
+        [copy.method(method.name, fee(method.fee)), method.expectedDelivery ? deliveryDayText(method.expectedDelivery, false) : "", freeOver(method)].filter(Boolean).join(", "));
   return {
-    kind: "delivery",
+    ...facts,
     title: min === max ? copy.single(fee(min)) : copy.range(formatMoney(min), formatMoney(max)),
-    detail: detail.join(" · "),
+    detail: detailOf(...detail),
   };
 }
 

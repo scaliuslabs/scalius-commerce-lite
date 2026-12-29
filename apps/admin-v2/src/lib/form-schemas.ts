@@ -111,8 +111,9 @@ export const categoryFormSchema = z
     image: mediaFileFormSchema.nullable(),
     /** The category it sits under; null is the top level (the server keeps depth and path). */
     parentId: z.string().nullable().default(null),
-    /** A listing template id, or null for the theme's listing. */
-    listingTemplate: z.string().nullable().default(null),
+    /** The layout of its own page, and the one of the products in it; null follows. */
+    layout: z.string().nullable().default(null),
+    productLayout: z.string().nullable().default(null),
   })
   .superRefine((value, context) => {
     requireSavedAddress(value, context);
@@ -192,6 +193,8 @@ export const pageFormSchema = z
     hideHeader: z.boolean(),
     hideFooter: z.boolean(),
     hideTitle: z.boolean(),
+    /** The layout it is drawn in; null is the theme's default. */
+    layout: z.string().nullable().default(null),
     featuredImage: mediaFileFormSchema.nullable(),
   })
   .superRefine((value, context) => {

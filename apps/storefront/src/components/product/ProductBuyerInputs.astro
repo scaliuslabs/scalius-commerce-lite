@@ -28,9 +28,6 @@ const { formId, productId, slug, fields, copy, variantId, currencyPlaces, format
 
 const schemaJson = serializeJsonForInlineScript(fields);
 const copyJson = serializeJsonForInlineScript(copy);
-const controlClass =
-  "block w-full rounded-control border border-input bg-background px-3 text-base text-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30 aria-[invalid=true]:border-destructive";
-const pillClass = "whitespace-nowrap rounded-full bg-primary/10 px-2 py-0.5 text-sm font-semibold text-primary-ink";
 const id = (key: string, part: string) => `product-input-${key}${part ? `-${part}` : ""}`;
 const describedBy = (field: ProductCustomizationField) =>
   [
@@ -44,7 +41,7 @@ const describedBy = (field: ProductCustomizationField) =>
   id={formId}
   method="post"
   action={`/buy/${encodeURIComponent(slug)}`}
-  class="grid gap-3"
+  class="buyer-inputs"
   data-product-buy-form
   data-sx-buy-form
   data-buyer-inputs
@@ -57,123 +54,110 @@ const describedBy = (field: ProductCustomizationField) =>
   {fields.map((field) => {
     const name = `${BUYER_INPUT_FIELD_PREFIX}${field.key}`;
     const surcharge = surchargeText(copy, field.priceMinor, currencyPlaces, formatMoney);
-    const optional = field.required ? null : copy.customizationOptionalText;
     // An app's input that applies to some SKUs only: a disabled fieldset
     // while another SKU (or none) is chosen, so it is neither shown nor
     // posted, with JavaScript or without; the product controller follows
     // the buyer's choice (`data-buyer-input-skus`).
     const skus = field.variantIds ?? null;
     const off = skus !== null && (!variantId || !skus.includes(variantId));
+    const box = { "data-buyer-input-skus": skus ? JSON.stringify(skus) : undefined, hidden: off, disabled: off };
+    const control = {
+      id: id(field.key, ""), name, required: field.required, "aria-describedby": describedBy(field), "data-buy-field-part": "control",
+      ...(field.type === "text" || field.type === "textarea" ? { maxlength: field.maxLength ?? undefined, autocomplete: "off", "data-buyer-input-max": field.maxLength ?? undefined } : {}),
+    };
+    const help = field.help && <p id={id(field.key, "help")} class="text-sm text-muted-foreground" data-buy-field-part="help">{field.help}</p>;
+    const error = <p id={id(field.key, "error")} class="text-sm font-semibold text-destructive" data-buyer-input-error data-buy-field-part="error" role="alert" hidden></p>;
 
     if (field.type === "checkbox") {
       return (
-        <fieldset class="m-0 min-w-0 border-0 p-0" data-buyer-input-skus={skus ? JSON.stringify(skus) : undefined} hidden={off} disabled={off}>
-        <div data-buy-field="input" data-buyer-input={field.key} data-buyer-input-type="checkbox">
-          <label
-            for={id(field.key, "")}
-            data-buy-field-part="label"
-            class="flex min-h-11 cursor-pointer items-center gap-3 rounded-control border border-input bg-background px-3 py-2 has-[:checked]:border-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/30"
-          >
-            <input
-              id={id(field.key, "")}
-              type="checkbox"
-              name={name}
-              value="true"
-              required={field.required}
-              aria-describedby={describedBy(field)}
-              data-buy-field-part="control"
-              class="size-5 shrink-0 accent-primary"
-            />
-            <span class="min-w-0 flex-1 text-sm font-normal text-foreground">{field.label}</span>
-            {surcharge && <span class={pillClass} data-buy-field-part="surcharge">{surcharge}</span>}
-          </label>
-          {field.help && <p id={id(field.key, "help")} class="mt-1 text-sm text-muted-foreground" data-buy-field-part="help">{field.help}</p>}
-          <p id={id(field.key, "error")} class="mt-1 hidden text-sm font-normal text-destructive" data-buyer-input-error data-buy-field-part="error" role="alert"></p>
-        </div>
+        <fieldset {...box}>
+          <div data-buy-field="input" data-buyer-input={field.key} data-buyer-input-type="checkbox">
+            <label for={control.id} data-buy-field-part="label" class="way-to-buy press">
+              <input type="checkbox" value="true" {...control} />
+              <span>{field.label}</span>
+              {surcharge && <span class="buyer-input-price" data-buy-field-part="surcharge">{surcharge}</span>}
+            </label>
+            {help}{error}
+          </div>
         </fieldset>
       );
     }
 
     return (
-      <fieldset class="m-0 min-w-0 border-0 p-0" data-buyer-input-skus={skus ? JSON.stringify(skus) : undefined} hidden={off} disabled={off}>
-      <div data-buy-field="input" data-buyer-input={field.key} data-buyer-input-type={field.type}>
-        <div class="mb-1 flex items-center justify-between gap-2">
-          <label for={id(field.key, "")} class="text-sm font-semibold text-foreground" data-buy-field-part="label">
+      <fieldset {...box}>
+        <div data-buy-field="input" data-buyer-input={field.key} data-buyer-input-type={field.type}>
+          <label for={control.id} class="type-group" data-buy-field-part="label">
             {field.label}
-            {optional && <span class="font-normal text-muted-foreground"> ({optional})</span>}
+            {!field.required && <span class="font-normal text-muted-foreground"> ({copy.customizationOptionalText})</span>}
+            {surcharge && <span class="buyer-input-price" data-buy-field-part="surcharge">{surcharge}</span>}
           </label>
-          {surcharge && <span class={pillClass} data-buy-field-part="surcharge">{surcharge}</span>}
+          {field.type === "file" ? (
+            <BuyerUploadField
+              field={buyerUploadField({ field: field.key, target: "line", productId, accept: field.accept, maxBytes: field.maxBytes, maxFiles: field.maxFiles, required: field.required })!}
+              id={control.id}
+              name={name}
+              describedBy={[field.help ? id(field.key, "help") : null, id(field.key, "error")].filter((value): value is string => Boolean(value))}
+            />
+          ) : field.type === "select" ? (
+            <select {...control} class="field min-h-control-main">
+              <option value="">{copy.customizationChoosePlaceholderText}</option>
+              {field.options.map((option) => {
+                const optionSurcharge = surchargeText(copy, option.priceMinor, currencyPlaces, formatMoney);
+                return <option value={option.value}>{optionSurcharge ? `${option.label} ${optionSurcharge}` : option.label}</option>;
+              })}
+            </select>
+          ) : field.type === "textarea" ? (
+            <textarea {...control} rows="3" class="field"></textarea>
+          ) : (
+            <input
+              {...control}
+              type={isGiftCardRecipientPhone(field.key) ? "tel" : "text"}
+              data-phone-country-choice={isGiftCardRecipientPhone(field.key) ? "" : undefined}
+              inputmode={field.digits ? "numeric" : undefined}
+              pattern={field.digits ? DIGITS_PATTERN : undefined}
+              title={field.digits ? copy.customizationDigitsText : undefined}
+              class="field min-h-control-main"
+            />
+          )}
+          {help}{error}
+          {(field.type === "text" || field.type === "textarea") && field.maxLength && (
+            <p id={id(field.key, "counter")} class="text-end text-sm tabular-nums text-muted-foreground" data-buyer-input-counter data-buy-field-part="counter" hidden>{counterText(copy, "", field.maxLength)}</p>
+          )}
         </div>
-        {field.type === "file" ? (
-          <BuyerUploadField
-            field={buyerUploadField({ field: field.key, target: "line", productId, accept: field.accept, maxBytes: field.maxBytes, maxFiles: field.maxFiles, required: field.required })!}
-            id={id(field.key, "")}
-            name={name}
-            describedBy={[field.help ? id(field.key, "help") : null, id(field.key, "error")].filter((value): value is string => Boolean(value))}
-          />
-        ) : field.type === "select" ? (
-          <select
-            id={id(field.key, "")}
-            name={name}
-            required={field.required}
-            aria-describedby={describedBy(field)}
-            data-buy-field-part="control"
-            class={`${controlClass} h-11`}
-          >
-            <option value="">{copy.customizationChoosePlaceholderText}</option>
-            {field.options.map((option) => {
-              const optionSurcharge = surchargeText(copy, option.priceMinor, currencyPlaces, formatMoney);
-              return (
-                <option value={option.value}>
-                  {optionSurcharge ? `${option.label} ${optionSurcharge}` : option.label}
-                </option>
-              );
-            })}
-          </select>
-        ) : field.type === "textarea" ? (
-          <textarea
-            id={id(field.key, "")}
-            name={name}
-            rows="3"
-            maxlength={field.maxLength ?? undefined}
-            required={field.required}
-            autocomplete="off"
-            aria-describedby={describedBy(field)}
-            data-buyer-input-max={field.maxLength ?? undefined}
-            data-buy-field-part="control"
-            class={`${controlClass} min-h-24 py-2`}
-          ></textarea>
-        ) : (
-          <input
-            id={id(field.key, "")}
-            type={isGiftCardRecipientPhone(field.key) ? "tel" : "text"}
-            data-phone-country-choice={isGiftCardRecipientPhone(field.key) ? "" : undefined}
-            inputmode={field.digits ? "numeric" : undefined}
-            pattern={field.digits ? DIGITS_PATTERN : undefined}
-            title={field.digits ? copy.customizationDigitsText : undefined}
-            name={name}
-            maxlength={field.maxLength ?? undefined}
-            required={field.required}
-            autocomplete="off"
-            aria-describedby={describedBy(field)}
-            data-buyer-input-max={field.maxLength ?? undefined}
-            data-buy-field-part="control"
-            class={`${controlClass} h-11`}
-          />
-        )}
-        <div class="mt-1 flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            {field.help && <p id={id(field.key, "help")} class="text-sm text-muted-foreground" data-buy-field-part="help">{field.help}</p>}
-            <p id={id(field.key, "error")} class="hidden text-sm font-normal text-destructive" data-buyer-input-error data-buy-field-part="error" role="alert"></p>
-          </div>
-          {(field.type === "text" || field.type === "textarea") && field.maxLength ? (
-            <span id={id(field.key, "counter")} class="shrink-0 text-sm tabular-nums text-muted-foreground" data-buyer-input-counter data-buy-field-part="counter">
-              {counterText(copy, "", field.maxLength)}
-            </span>
-          ) : null}
-        </div>
-      </div>
       </fieldset>
     );
   })}
 </form>
+
+<style is:global>
+  .buyer-inputs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--theme-space-group);
+  }
+
+  .buyer-inputs > fieldset {
+    min-inline-size: 0;
+  }
+
+  /* The label 8 over its field, the help and what is wrong 4 under it. */
+  .buyer-inputs [data-buy-field-part="label"]:not(.press) {
+    display: block;
+    margin-block-end: var(--theme-space-pair);
+  }
+
+  .buyer-inputs :is([data-buy-field-part="help"], [data-buy-field-part="error"], [data-buy-field-part="counter"]) {
+    margin-block-start: var(--theme-space-tie);
+  }
+
+  .buyer-input-price {
+    float: inline-end;
+    color: var(--muted-foreground);
+    font: 400 var(--theme-text-small) / var(--theme-line-small) var(--theme-font-body);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .way-to-buy > .buyer-input-price {
+    flex: none;
+  }
+</style>

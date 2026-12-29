@@ -104,7 +104,7 @@ export async function listCollections(
             sortOrder: collections.sortOrder,
             isActive: collections.isActive,
             version: collections.version,
-            listingTemplate: collections.listingTemplate,
+            layout: collections.layout,
             canonicalPath: collections.canonicalPath,
             noIndex: collections.noIndex,
             excludeFromSitemap: collections.excludeFromSitemap,
@@ -169,7 +169,7 @@ export async function getCollectionSection(
                 sortOrder: collections.sortOrder,
                 isActive: collections.isActive,
                 version: collections.version,
-                listingTemplate: collections.listingTemplate,
+                layout: collections.layout,
                 canonicalPath: collections.canonicalPath,
                 noIndex: collections.noIndex,
                 excludeFromSitemap: collections.excludeFromSitemap,
@@ -367,7 +367,7 @@ export async function createCollection(
             metaDescription: data.metaDescription,
             sortOrder: maxSortOrder,
             config: stringifyCollectionConfig(data.config),
-            listingTemplate: data.listingTemplate ?? null,
+            layout: data.layout ?? null,
         })
         .returning()))[0]!;
     try {
@@ -452,7 +452,7 @@ export async function updateCollection(
     if (data.metaTitle !== undefined) updateData.metaTitle = data.metaTitle;
     if (data.metaDescription !== undefined) updateData.metaDescription = data.metaDescription;
     if (data.config !== undefined) updateData.config = stringifyCollectionConfig(nextConfig);
-    if (data.listingTemplate !== undefined) updateData.listingTemplate = data.listingTemplate;
+    if (data.layout !== undefined) updateData.layout = data.layout;
 
     const names = data.isActive === true || data.config !== undefined ? collectedCategories(db, nextIsActive, nextConfig) : [];
     const [updated] = await writeNaming(db, names, db

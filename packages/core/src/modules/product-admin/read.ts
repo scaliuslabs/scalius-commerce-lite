@@ -678,7 +678,7 @@ export async function getProductDetails(
             salesChannelIds: publishedChannelIdsSql(sql`${products.id}`),
             productCondition: products.productCondition,
             emiEligible: products.emiEligible,
-            pageTemplate: products.pageTemplate,
+            layout: products.layout,
             aggregateRevision: products.aggregateRevision,
             createdAt: products.createdAt,
             updatedAt: products.updatedAt,

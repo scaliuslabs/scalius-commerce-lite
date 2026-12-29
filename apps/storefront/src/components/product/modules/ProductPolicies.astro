@@ -1,31 +1,37 @@
 ---
-// The store's policies on the product page (Dawn's collapsible rows, Apple
-// Gadgets' policy links): the published pages from Settings -> Policies,
-// already in the layout data, linked in their order. Without any published
-// policy page the module is left out.
-import ProductModule from "./ProductModule.astro";
+// "Delivery and returns": every way the product reaches the buyer with its
+// price and days, the pickup points, how it is paid, how it goes back, then
+// the store's published policy pages.
+import type { DeliveryFact } from "@/lib/delivery-facts";
+import { deliveryDayText } from "@/lib/delivery-promise";
 
 interface Props {
-  title: string;
+  facts: readonly DeliveryFact[];
   policies: ReadonlyArray<{ title: string; path: string }>;
 }
 
-const { title, policies } = Astro.props;
+const { facts, policies } = Astro.props;
 ---
 
-<ProductModule id="policies" title={title}>
-  {/* One list, not a grid: four links never leave an orphan row. */}
-  <ul class="max-w-xl divide-y divide-border overflow-hidden rounded-card border border-border bg-background">
-    {policies.map((policy) => (
-      <li>
-        <a
-          href={policy.path}
-          class="flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-sm font-normal text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-        >
-          <span class="[overflow-wrap:anywhere]">{policy.title}</span>
-          <span aria-hidden="true" class="text-muted-foreground">›</span>
-        </a>
-      </li>
-    ))}
-  </ul>
-</ProductModule>
+<div class="space-y-field text-sm">
+  {facts.map((fact) => (
+    <div>
+      <p class="font-semibold">{fact.title}</p>
+      {(fact.options?.length ?? 0) > 1 ? (
+        <ul>
+          {fact.options!.map((option) => (
+            <li class="flex flex-wrap justify-between gap-x-pair py-0.5">
+              <span>{option.name}{option.promise && <span class="text-muted-foreground"> · {deliveryDayText(option.promise, false)}</span>}</span>
+              {option.price && <span class="tabular-nums">{option.price}</span>}
+            </li>
+          ))}
+        </ul>
+      ) : fact.detail && <p class="text-muted-foreground">{fact.detail}</p>}
+    </div>
+  ))}
+  {policies.length > 0 && (
+    <ul class="flex flex-wrap gap-x-group">
+      {policies.map((policy) => <li><a href={policy.path} class="link inline-flex min-h-control items-center">{policy.title}</a></li>)}
+    </ul>
+  )}
+</div>

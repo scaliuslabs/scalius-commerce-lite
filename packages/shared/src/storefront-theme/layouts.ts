@@ -16,15 +16,17 @@
 // document as that layout's pages see it (`storefrontThemeWithLayout`: the
 // layout put in the default's place), so nothing below it knows of layouts.
 
-import { trimTrailingCharacter } from "../text-scan";
 import { z } from "zod";
 import { appWordsSchema } from "../plugins/reader-text-schema";
 import { wordsIn, type AppWords } from "../plugins/reader-text";
 import { parsePluginSurfaceKey } from "../plugins/storefront";
+import { trimCharacter } from "../text-scan";
+import { STOREFRONT_LAYOUT_PREVIEW_QUERY, storefrontLayoutPreviewPath } from "../storefront-cache-path";
 import type { StorefrontSkinRef, storefrontSkinRefSchema } from "./apps";
 import type { StorefrontThemeBlocks, storefrontThemeBlocksSchema } from "./blocks";
 import type { StorefrontThemeDocument } from "./document";
-import { STOREFRONT_DEFAULT_LAYOUT, storefrontLayoutChoiceSchema, storefrontLayoutIdSchema } from "./layout-ids";
+import { chooseStorefrontLayout, type StorefrontLayoutDecision } from "./layout-choice";
+import { STOREFRONT_DEFAULT_LAYOUT, STOREFRONT_LAYOUTS_MAX, storefrontLayoutChoiceSchema, storefrontLayoutIdSchema } from "./layout-ids";
 import { STOREFRONT_READY_LAYOUTS } from "./layouts-ready";
 import { STOREFRONT_PAGE_TEMPLATES, type StorefrontPageTemplate } from "./pages";
 import { STOREFRONT_MAX_SECTIONS, type StorefrontSection, type storefrontSectionListSchema } from "./sections";
@@ -35,7 +37,6 @@ export type StorefrontLayoutKind = StorefrontPageTemplate;
 
 /** The most layouts a merchant makes, and the most a document reads (a theme's own included; it only rises). */
 export const STOREFRONT_OWN_LAYOUTS_MAX = 30;
-export const STOREFRONT_LAYOUTS_MAX = 60;
 /** The most layouts of one kind an app's theme brings. */
 export const STOREFRONT_THEME_LAYOUTS_PER_KIND = 4;
 /** The most removed layouts remembered for the things that still name them; the oldest is forgotten first. */
@@ -81,7 +82,7 @@ export function storefrontLayoutsSchemasOf(parts: {
     /** What its things use instead: a layout, `default`, or `null`, as if they had named none. */
     use: storefrontLayoutChoiceSchema.nullable(),
   }).strict()).refine((all) => Object.keys(all).length <= STOREFRONT_REMOVED_LAYOUTS_MAX, `Keep at most ${STOREFRONT_REMOVED_LAYOUTS_MAX} removed layouts.`);
-  return { layout, layouts, removed };
+  return { layouts, removed };
 }
 
 interface LayoutBase {
@@ -147,7 +148,7 @@ export function storefrontDefaultLayout(theme: Theme, kind: StorefrontLayoutKind
   return { kind, name: DEFAULT_NAME, ...theme.pages.templates[kind], [block]: theme.blocks[block] } as unknown as StorefrontLayout;
 }
 
-/** A theme's declaration made whole: what it leaves out is the theme's default. */
+/** A declaration made whole: a choice it leaves out is the theme's default, sections it leaves out are none. */
 export function completeStorefrontLayout(theme: Theme, declared: StorefrontLayoutDeclaration): StorefrontLayout {
   const block = STOREFRONT_LAYOUT_BLOCK[declared.kind];
   const own = (declared as unknown as Record<string, object | undefined>)[block];
@@ -158,9 +159,20 @@ export function completeStorefrontLayout(theme: Theme, declared: StorefrontLayou
     ...(declared.for === undefined ? {} : { for: declared.for }),
     sections: [...declared.sections ?? []],
     main: declared.main ?? 0,
-    [block]: { ...theme.blocks[block], ...own },
+    // A choice declared as undefined takes the default's away: the key goes, as in the stored document.
+    [block]: Object.fromEntries(Object.entries({ ...theme.blocks[block], ...own }).filter(([, value]) => value !== undefined)),
     ...(skin === undefined ? {} : { skin }),
   } as unknown as StorefrontLayout;
+}
+
+/**
+ * A ready-made layout in this theme: with the merchant's own sections around
+ * the fixed part, as his default page has them, unless it states others. It may
+ * draw a thing by itself (`suits`, `fewFacts`), and what he placed on every
+ * product page must not be missing from just those.
+ */
+function readyLayoutIn(theme: Theme, made: StorefrontReadyLayout): StorefrontLayout {
+  return completeStorefrontLayout(theme, made.sections ? made : { ...made, ...theme.pages.templates[made.kind] });
 }
 
 /**
@@ -177,7 +189,7 @@ function lookUp(theme: Theme, kind: StorefrontLayoutKind, id: string): { id: str
     const own: StorefrontLayout | undefined = theme.layouts?.[at];
     if (own?.kind === kind) return { id: at, layout: own };
     const made = ready(kind, at);
-    if (made) return { id: at, layout: completeStorefrontLayout(theme, made) };
+    if (made) return { id: at, layout: readyLayoutIn(theme, made) };
     const removed: { kind: StorefrontLayoutKind; use: string | null } | undefined = theme.removedLayouts?.[at];
     if (removed?.kind !== kind) return null;
     if (removed.use === null) return "follow";
@@ -200,55 +212,30 @@ export interface StorefrontLayoutFacts {
   count?: number;
 }
 
-export interface ResolvedStorefrontLayout {
-  /** The layout's id; null: the theme's default. */
-  id: string | null;
+export interface ResolvedStorefrontLayout extends Pick<StorefrontLayoutDecision, "id" | "from" | "unknown"> {
   /** The whole layout; the default's when `id` is null. */
   layout: StorefrontLayout;
-  /** Who chose it: the thing itself, its category, the kind of thing it is, or nobody. */
-  from: "own" | "category" | "automatic" | "default";
-  /** Ids named on the way that the theme does not hold: they were passed over. */
-  unknown: string[];
 }
 
 /**
- * Which layout a thing uses. `named` is every choice made for it, the most
- * specific first: its own, then (a product's) each category's above it, the
- * nearest first. A choice the theme does not hold is passed over; then a
- * ready-made layout that suits the kind of thing; then the theme's default. A
- * product layout may name another for a product with few facts to show.
+ * Which layout a thing uses (`chooseStorefrontLayout`), whole. A product
+ * layout may name another for a product with few facts to show.
  */
 export function resolveStorefrontLayout(
   theme: Theme,
   kind: StorefrontLayoutKind,
   { named, facts = {} }: { named: ReadonlyArray<string | null | undefined>; facts?: StorefrontLayoutFacts },
 ): ResolvedStorefrontLayout {
-  const unknown: string[] = [];
-  const done = (id: string | null, layout: StorefrontLayout, from: ResolvedStorefrontLayout["from"]): ResolvedStorefrontLayout => {
-    const few = layout.kind === "product" ? layout.product.fewFacts : undefined;
-    if (few && facts.count !== undefined && facts.count < few.below) {
-      const other = lookUp(theme, kind, few.use);
-      if (other !== null && other !== "follow") {
-        return other === "default" ? { id: null, layout: storefrontDefaultLayout(theme, kind), from, unknown } : { ...other, from, unknown };
-      }
-    }
-    return { id, layout, from, unknown };
-  };
-  for (const [index, id] of named.entries()) {
-    if (!id) continue;
-    const found = lookUp(theme, kind, id);
-    if (found === "follow") continue;
-    const from = index === 0 ? "own" : "category";
-    if (found === "default") return done(null, storefrontDefaultLayout(theme, kind), from);
-    if (found) return done(found.id, found.layout, from);
-    unknown.push(id);
+  const suited = STOREFRONT_READY_LAYOUTS.find((each) => each.kind === kind && each.suits?.some((suit) => facts.suits?.includes(suit)))?.id ?? null;
+  const { id, from, unknown } = chooseStorefrontLayout({ named, means: (named) => lookUp(theme, kind, named), suited });
+  const layout = id === null ? storefrontDefaultLayout(theme, kind) : storefrontLayoutOf(theme, kind, id)!;
+  const few = layout.kind === "product" ? layout.product.fewFacts : undefined;
+  if (few && facts.count !== undefined && facts.count < few.below) {
+    const other = lookUp(theme, kind, few.use);
+    if (other === "default") return { id: null, layout: storefrontDefaultLayout(theme, kind), from, unknown };
+    if (other !== null && other !== "follow") return { ...other, from, unknown };
   }
-  const suited = STOREFRONT_READY_LAYOUTS.find((each) => each.kind === kind && each.suits?.some((suit) => facts.suits?.includes(suit)));
-  if (suited) {
-    const found = lookUp(theme, kind, suited.id);
-    if (found && found !== "default" && found !== "follow") return done(found.id, found.layout, "automatic");
-  }
-  return done(null, storefrontDefaultLayout(theme, kind), "default");
+  return { id, layout, from, unknown };
 }
 
 /** The document with a whole layout in its kind's default place. */
@@ -346,7 +333,7 @@ export function storefrontLayoutList(theme: Theme, kind: StorefrontLayoutKind): 
       id, kind, name: layout.name, for: layout.for ?? null, source: "own", changed: ready(kind, id) !== null, theme: layout.from ?? null, layout,
     })),
     ...STOREFRONT_READY_LAYOUTS.filter((each) => each.kind === kind && !own.some(([id]) => id === each.id)).map((each): StorefrontLayoutOption => ({
-      id: each.id, kind, name: each.name, for: each.for, source: "ready", changed: false, theme: null, layout: completeStorefrontLayout(theme, each),
+      id: each.id, kind, name: each.name, for: each.for, source: "ready", changed: false, theme: null, layout: readyLayoutIn(theme, each),
     })),
   ];
 }
@@ -359,7 +346,10 @@ export function storefrontLayoutName(layout: { name: AppWords }, language: strin
 /** A free id for a layout of this name. */
 function freeLayoutId(theme: Theme, name: string): string {
   const taken = new Set([STOREFRONT_DEFAULT_LAYOUT, ...STOREFRONT_READY_LAYOUTS.map((each) => each.id), ...Object.keys(theme.layouts ?? {}), ...Object.keys(theme.removedLayouts ?? {})]);
-  const slug = trimTrailingCharacter(name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^[^a-z]+/, "").slice(0, 32), "-");
+  const parts = name.toLowerCase().normalize("NFKD").split(/[^a-z0-9]+/).filter(Boolean);
+  // It starts with a letter (layout-ids.ts).
+  const from = parts.findIndex((part) => /^[a-z]/.test(part));
+  const slug = from < 0 ? "" : trimCharacter(parts.slice(from).join("-").slice(0, 32), "-");
   const base = slug || "layout";
   for (let next = slug ? 1 : 2; ; next += 1) {
     const id = next === 1 ? base : `${base}-${next}`;
@@ -389,9 +379,10 @@ export function addStorefrontLayout(
   return { theme: { ...theme, layouts: { ...theme.layouts, [id]: layout } }, id };
 }
 
-/** The document with a layout renamed (a ready-made one's original keeps its name). */
+/** The document with a layout renamed; a ready-made one is the merchant's from then on, under its id. */
 export function renameStorefrontLayout(theme: Theme, id: string, name: string): Theme {
-  const layout = theme.layouts?.[id];
+  const made = STOREFRONT_READY_LAYOUTS.find((each) => each.id === id);
+  const layout = theme.layouts?.[id] ?? (made && readyLayoutIn(theme, made));
   if (!layout) return theme;
   const { from: _from, ...own } = layout;
   return { ...theme, layouts: { ...theme.layouts, [id]: { ...own, name: name.trim().slice(0, STOREFRONT_LAYOUT_NAME_MAX) } as StorefrontLayout } };
@@ -436,15 +427,7 @@ export function setStorefrontSearchLayout(theme: Theme, id: string | null): Them
   return { ...theme, pages: id && id !== STOREFRONT_DEFAULT_LAYOUT ? { ...pages, searchLayout: id } : pages };
 }
 
-/** Under a theme preview, a page's address with this query draws the layout it names, whatever the thing uses. */
-export const STOREFRONT_LAYOUT_PREVIEW_QUERY = "layout";
-export function storefrontLayoutPreviewPath(path: string, id: string | null): string {
-  if (id === null) return path;
-  const [address, query = ""] = path.split("?");
-  const search = new URLSearchParams(query);
-  search.set(STOREFRONT_LAYOUT_PREVIEW_QUERY, id);
-  return `${address}?${search}`;
-}
+export { STOREFRONT_LAYOUT_PREVIEW_QUERY, storefrontLayoutPreviewPath };
 
 /**
  * The layouts after the store goes to another theme. The merchant's own stay,

@@ -1,89 +1,61 @@
 /**
- * The product page as the editor's blocks: the product information area
- * (gallery, buy box, sticky bars), the modules below it (ordered, each shown
- * or hidden) and the app blocks. They are the theme's `blocks.product`, the
- * same template every product page renders.
+ * The product page as the editor's blocks: the product information area (its
+ * layout and what stands in it), the modules below it (ordered, each shown or
+ * hidden) and the app blocks. They are the theme's `blocks.product`, the same
+ * template every product page renders.
  */
-import { useContext } from "react";
 import {
-  STOREFRONT_PRODUCT_STICKY,
-  storefrontBlockVariants,
-  type ResolvedStorefrontTheme,
-  type ResolvedStorefrontThemeLayout,
+  STOREFRONT_READY_LAYOUTS,
+  storefrontProductLayoutStart,
+  type StorefrontProductLayoutId,
   type StorefrontProductModule,
 } from "@scalius/shared/storefront-theme";
-import { SearchableSelect } from "~/components/ui/searchable-select";
-import { useMessages } from "~/i18n";
+import { useLocale, useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
-import type { MediaPreviews } from "../schema-form/resource-fields";
-import { BlockSettingsFields, variantRenders, type SetTheme, type Theme } from "../theme-fields";
+import type { SetTheme, Theme } from "../theme-fields";
 import { ProductPageSketch, VisualChoice } from "../ThemeChoices";
-import { blockVariant, setBlockVariant, toggleProductModule } from "../theme-settings";
-import { ShowPreviewDeviceContext } from "../theme-reveal";
+import { toggleProductModule } from "../theme-settings";
 import { SwitchField } from "./ListingPanels";
-import { Field } from "~/components/ui/field";
 
-type MessageKey = keyof (typeof onlineStoreMessages)["en"];
 type Product = Theme["blocks"]["product"];
 
 const setProduct = (setDraft: SetTheme, update: (product: Product) => Product) =>
   setDraft((current) => ({ ...current, blocks: { ...current.blocks, product: update(current.blocks.product) } }));
 
-/** The gallery and buy box (the top of every product page) and the sticky bars. */
-export function ProductMainSettings({ theme, resolved, media, setDraft }: {
-  theme: Theme;
-  resolved: ResolvedStorefrontTheme;
-  media: MediaPreviews;
-  setDraft: SetTheme;
-}) {
+/** The layout of every product page, and the choices it leaves open. Another layout brings the choices it starts with. */
+export function ProductMainSettings({ theme, setDraft }: { theme: Theme; setDraft: SetTheme }) {
   const t = useMessages(onlineStoreMessages);
-  const editor = useMessages(themeEditorFull);
-  const sticky = theme.blocks.product.sticky;
-  const showDevice = useContext(ShowPreviewDeviceContext);
-  const setSticky = (next: Partial<Product["sticky"]>) => {
-    setProduct(setDraft, (current) => ({ ...current, sticky: { ...current.sticky, ...next } }));
-    showDevice?.(next.phone ? "phone" : "desktop");
-  };
+  const locale = useLocale();
+  const { product } = theme.blocks;
   return (
     <div className="space-y-5">
-      <div className="space-y-3">
-        <VisualChoice
-          label={t("productPage")}
-          showLabel
-          value={blockVariant(theme, "gallery")}
-          className="grid-cols-2"
-          options={storefrontBlockVariants("gallery").map((value) => ({
-            value,
-            label: t(`productPage_${value}` as MessageKey),
-            sketch: <ProductPageSketch layout={variantRenders<ResolvedStorefrontThemeLayout["productPage"]>("gallery", value)} />,
-          }))}
-          onChange={(variant) => setDraft((current) => setBlockVariant(current, "gallery", variant))}
-        />
-        <BlockSettingsFields slot="gallery" theme={theme} setDraft={setDraft} media={media} />
-      </div>
-      <div className="space-y-3 border-t border-border pt-4">
-        <p className="text-body font-medium">{t("purchasePanel")}</p>
-        <BlockSettingsFields slot="buyBox" theme={theme} setDraft={setDraft} media={media} />
-      </div>
-      <div className="space-y-4 border-t border-border pt-4" data-product-page-extras>
-        <p className="text-body font-medium">{editor("stickyBars")}</p>
-        <SwitchField
-          id="theme-sticky-phone-buy-bar"
-          label={t("stickyPhoneBuyBar")}
-          help={t("stickyPhoneBuyBarHelp")}
-          checked={sticky.phone === "buy-bar"}
-          onCheckedChange={(checked) => setSticky({ phone: checked ? "buy-bar" : "none" })}
-        />
-        <Field id="theme-sticky-desktop" label={t("stickyDesktop")} help={t("stickyDesktopHelp")}>
-          <SearchableSelect
-            id="theme-sticky-desktop"
-            value={sticky.desktop}
-            options={STOREFRONT_PRODUCT_STICKY.desktop.map((value) => ({ value, label: t(`stickyDesktop_${value}`) }))}
-            onValueChange={(desktop) => setSticky({ desktop: desktop as Product["sticky"]["desktop"] })}
-            triggerClassName="w-full"
+      <VisualChoice
+        label={t("productPage")}
+        showLabel
+        value={product.layout}
+        className="grid-cols-2"
+        options={STOREFRONT_READY_LAYOUTS.filter(({ kind }) => kind === "product").map(({ id, name }) => ({
+          value: id,
+          label: name[locale],
+          sketch: <ProductPageSketch layout={id as StorefrontProductLayoutId} />,
+        }))}
+        onChange={(layout) => setProduct(setDraft, ({ fewFacts: _fewFacts, ...current }) => {
+          const { fewFacts, ...start } = storefrontProductLayoutStart(layout as StorefrontProductLayoutId);
+          return { ...current, ...start, ...(fewFacts ? { fewFacts } : {}) };
+        })}
+      />
+      <div className="space-y-4 border-t border-border pt-4">
+        {(["quantity", "secondButton", "emi", "whatsapp"] as const).map((key) => (
+          <SwitchField
+            key={key}
+            id={`theme-product-${key}`}
+            label={t(`product_${key}`)}
+            help={t(`product_${key}Help`)}
+            checked={product[key]}
+            onCheckedChange={(checked) => setProduct(setDraft, (current) => ({ ...current, [key]: checked }))}
           />
-        </Field>
+        ))}
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import { defineMessages } from "./index";
 import { productContentSummaryMessages } from "./product-content-summary";
 
-/** The product page's own cards: template and EMI, quantity bundles, content blocks. */
+/** The product page's own cards: layout and EMI, quantity bundles, content blocks. */
 export const productMerchandisingMessages = defineMessages({
   en: {
     ...productContentSummaryMessages.en,
@@ -10,8 +10,6 @@ export const productMerchandisingMessages = defineMessages({
     inactive: "Inactive",
     viewBlock: "View {name}",
     productPage: "Product page",
-    template: "Template",
-    templateHelp: "Which product page this product uses. The theme default follows your theme.",
     emiEligible: "EMI on card payment",
     emiEligibleHelp: "Shows the lowest monthly amount from your EMI plans. Plans are set in Settings › Payments.",
 
@@ -128,8 +126,6 @@ export const productMerchandisingMessages = defineMessages({
     inactive: "নিষ্ক্রিয়",
     viewBlock: "{name} দেখুন",
     productPage: "পণ্য পেজ",
-    template: "টেমপ্লেট",
-    templateHelp: "এই পণ্য কোন পণ্য পেজ ব্যবহার করবে। থিমের ডিফল্ট আপনার থিম অনুসরণ করে।",
     emiEligible: "কার্ডে EMI কিস্তি",
     emiEligibleHelp: "আপনার EMI প্ল্যান থেকে সবচেয়ে কম মাসিক কিস্তি দেখায়। প্ল্যান ঠিক করুন সেটিংস › পেমেন্টে।",
 

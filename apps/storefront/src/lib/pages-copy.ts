@@ -12,6 +12,8 @@ export interface PagesCopy {
   notFound: { title: string; message: string };
   unavailable: { title: string; message: string; retry: string; home: string };
   appPage: { unavailable: string };
+  /** A long page's list of contents. */
+  reading: { contents: string };
   blog: {
     title: string;
     description: string;
@@ -53,6 +55,7 @@ const EN: PagesCopy = {
     home: "Go to home",
   },
   appPage: { unavailable: "This page could not be shown right now." },
+  reading: { contents: "On this page" },
   blog: {
     title: "Blog",
     description: "Stories, guides, and updates from our store.",
@@ -92,6 +95,7 @@ const BN: PagesCopy = {
     home: "হোমে যান",
   },
   appPage: { unavailable: "এই পেজটি এখন দেখানো যাচ্ছে না।" },
+  reading: { contents: "এই পেজে যা আছে" },
   blog: {
     title: "ব্লগ",
     description: "আমাদের স্টোরের গল্প, গাইড ও খবর।",

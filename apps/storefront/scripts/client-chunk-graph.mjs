@@ -107,8 +107,6 @@ export const PRODUCT_PAGE_SCRIPTS = [
   "src/components/footer/DirectoryFooter.astro",
   "src/components/markets/MarketSuggestion.astro",
   "src/components/product/ProductGallery.astro",
-  "src/components/product/ProductDetails.astro",
-  "src/components/product/StickyBuyBar.astro",
   "src/components/product/reviews/ProductReviews.astro",
   "src/components/product/modules/ProductRecentlyViewed.astro",
   "src/components/cards/CoreProductCard.astro",
@@ -168,7 +166,7 @@ export const ADD_TO_CART_LAZY_CHUNKS = ["mount-cart-flyout", "analytics", "brows
  * image zoom. (`buyer-ui`, the renderer of a store app's block in the drawer,
  * loads only when an app draws one; it still parses the block with zod.)
  */
-export const OTHER_ACTION_LAZY_CHUNKS = ["mount-auth-modal", "mount-command-palette", "product-desktop-zoom-controller"];
+export const OTHER_ACTION_LAZY_CHUNKS = ["mount-auth-modal", "mount-command-palette", "gallery-large"];
 
 function readJsonAt(text, start) {
   let depth = 0;

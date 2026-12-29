@@ -102,7 +102,7 @@ const brandDetailSchema = brandSummarySchema.extend({
   metaDescription: z.string().nullable(),
   noIndex: z.boolean(),
   excludeFromSitemap: z.boolean(),
-  listingTemplate: z.string().nullable(),
+  layout: z.string().nullable(),
   customFields: storefrontCustomFieldsSchema,
   createdAt: z.string().nullable(),
   updatedAt: z.string().nullable(),

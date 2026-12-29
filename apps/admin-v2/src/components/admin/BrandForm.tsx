@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { useHandleSpelling } from "~/lib/handle-spelling";
 import { postApiV1AdminBrands, putApiV1AdminBrandsById } from "@scalius/api-client/sdk";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
+import { FormField } from "../ui/form";
 import { Input } from "../ui/input";
 import { NumberInput } from "../ui/number-input";
 import { SearchableSelect } from "../ui/searchable-select";
@@ -23,6 +24,7 @@ import { queryKeys } from "@/lib/query-keys";
 import { readAdminApiErrorCode } from "@/lib/admin-api-error";
 import { formatNumber, useMessages } from "~/i18n";
 import { brandMessages } from "~/i18n/brands";
+import { LayoutCard } from "./layouts/LayoutCard";
 import { LazyCustomFieldsCard } from "./custom-fields/LazyCustomFieldsCard";
 import { AppActionsMenu } from "./apps/ui/AppActionsMenu";
 import { AppResourceCards } from "./apps/ui/AppResourceCards";
@@ -55,6 +57,7 @@ export function brandFormValues(brand: BrandDetail): BrandFormInput {
     canonicalPath: brand.canonicalPath,
     noIndex: brand.noIndex,
     excludeFromSitemap: brand.excludeFromSitemap,
+    layout: brand.layout,
   };
 }
 
@@ -69,6 +72,7 @@ function toBrandInput(values: BrandFormValues) {
     canonicalPath: values.canonicalPath,
     noIndex: values.noIndex,
     excludeFromSitemap: values.excludeFromSitemap,
+    layout: values.layout,
     status: values.status,
   };
 }
@@ -97,6 +101,7 @@ export function BrandForm({ defaultValues }: { defaultValues?: BrandFormInput })
       canonicalPath: null,
       noIndex: false,
       excludeFromSitemap: false,
+      layout: null,
       ...defaultValues,
     },
   });
@@ -213,6 +218,12 @@ export function BrandForm({ defaultValues }: { defaultValues?: BrandFormInput })
             </CardContent>
           </Card>
         }>
+          <FormField control={form.control} name="layout" render={({ field }) => (
+            <LayoutCard
+              kind="collection" value={(canSave ? field.value : saved.layout) ?? null} onChange={field.onChange} readOnly={!canSave}
+              path={committed ? `/brands/${committed}` : null}
+            />
+          )} />
           <Card>
             <CardHeader>
               <CardTitle>{t("sortOrder")}</CardTitle>

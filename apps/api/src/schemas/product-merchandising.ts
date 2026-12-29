@@ -79,9 +79,9 @@ export const productMerchandisingSectionResponseSchemas = [
     nextOffset: z.number().int().nonnegative().nullable(),
   }),
   z.object({
-    section: z.literal("template"),
+    section: z.literal("layout"),
     aggregateRevision: z.number().int().min(1),
-    pageTemplate: z.string().nullable(),
+    layout: z.string().nullable(),
   }),
   z.object({
     section: z.literal("bundles"),
@@ -102,8 +102,8 @@ const productPageContentBlockSchema = z.discriminatedUnion(
 
 /** The product page's merchandising facts. */
 export const productPageMerchandisingFields = {
-  /** The product page template id from the theme; null is the theme's own product page. */
-  pageTemplate: z.string().nullable(),
+  layout: z.string().nullable().openapi({ description: "The layout the product names; null follows its category." }),
+  categoryLayouts: z.array(z.string()).max(4).openapi({ description: "The layouts its categories name for their products, the nearest first." }),
   contentBlocks: z.array(productPageContentBlockSchema).max(PRODUCT_CONTENT_BLOCKS_MAX).openapi({
     description: "Blocks other than the tabs (`additionalInfo`), in placement then page order.",
   }),

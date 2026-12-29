@@ -9,9 +9,12 @@ import {
   bindingSettingType,
   bindingSourceCompatible,
   parseSettingSource,
+  STOREFRONT_LAYOUT_SKIN_UNIT,
+  storefrontThemeSectionLists,
   storefrontThemeDocumentSchema,
   type BindingSettingType,
   type SettingBindings,
+  type StorefrontLayoutKind,
   type StorefrontThemeDocument,
 } from "@scalius/shared/storefront-theme";
 
@@ -27,11 +30,16 @@ type BindingSite = {
 
 const record = (value: unknown): value is RecordValue => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
-function resourceOwners(path: string[]): string[] {
-  if (path[0] === "pages" && path[1] === "templates") {
-    if (path[2] === "product" || path[2] === "page") return [path[2]];
-    if (path[2] === "collection") return ["category", "collection", "brand"];
-  }
+/** The kind of layout a path is in: a default one (`pages.templates.<kind>`) or a named one (`layouts.<id>`). */
+function layoutKindAt(theme: StorefrontThemeDocument, path: string[]): StorefrontLayoutKind | null {
+  if (path[0] === "layouts") return theme.layouts?.[path[1]!]?.kind ?? null;
+  return path[0] === "pages" && path[1] === "templates" ? path[2] as StorefrontLayoutKind : null;
+}
+
+function resourceOwners(theme: StorefrontThemeDocument, path: string[]): string[] {
+  const kind = layoutKindAt(theme, path);
+  if (kind === "product" || kind === "page") return [kind];
+  if (kind === "collection") return ["category", "collection", "brand"];
   if (path[0] === "blocks") {
     if (path[1] === "product" || path[1] === "card") return ["product"];
     if (path[1] === "listing") return ["category", "collection", "brand"];
@@ -56,9 +64,10 @@ function bindingSites(theme: StorefrontThemeDocument): BindingSite[] {
       const appKey = appSection ? (value.settings as RecordValue).app : value.app;
       const [id, surface] = typeof appKey === "string" ? appKey.split("/") : [];
       const target = path.at(-1) === "skin" && typeof parent?.type === "string" ? `section:${parent.type}`
-        : path[0] === "apps" && path[1] === "skins" ? path[2] : undefined;
+        : path[0] === "apps" && path[1] === "skins" ? path[2]
+          : path[0] === "layouts" && path.length === 3 && path[2] === "skin" ? STOREFRONT_LAYOUT_SKIN_UNIT[theme.layouts![path[1]!]!.kind] ?? undefined : undefined;
       sites.push({
-        path, settingsPath, values, bindings: value.bindings as SettingBindings, owners: resourceOwners(path),
+        path, settingsPath, values, bindings: value.bindings as SettingBindings, owners: resourceOwners(theme, path),
         ...(id && surface ? { app: { id, surface, kind: appSection ? "sections" : target ? "skins" : "components", target } } : {}),
       });
     }
@@ -109,17 +118,14 @@ function appSettingType(schema: PluginSettingsSchema, values: unknown, path: str
 
 function assertObjectTypeLimit(theme: StorefrontThemeDocument, sites: BindingSite[]): void {
   const pages = new Map<string, Set<string>>();
-  const sectionPages: Array<[string, StorefrontThemeDocument["pages"]["home"]]> = [
-    ["pages.home", theme.pages.home],
-    ...Object.entries(theme.pages.templates).map(([key, page]): [string, typeof page.sections] => [`pages.templates.${key}`, page.sections]),
-    ...Object.entries(theme.pages.landing).map(([key, page]): [string, typeof page.sections] => [`pages.landing.${key}`, page.sections]),
-  ];
-  for (const [page, sections] of sectionPages) {
-    pages.set(page, new Set(sections.flatMap((section) => section.type === "objects" && !section.hidden && section.settings.typeId
+  for (const { path, sections } of storefrontThemeSectionLists(theme)) {
+    pages.set(path.replace(/\.sections$/, ""), new Set(sections.flatMap((section) => section.type === "objects" && !section.hidden && section.settings.typeId
       ? [section.settings.typeId.replace(/^oty_/, "")] : [])));
   }
   for (const site of sites) {
-    const page = site.path[0] === "pages" ? site.path.slice(0, site.path[1] === "home" ? 2 : 3).join(".") : "global";
+    // Where the site's page ends in its path; anything else is on every page.
+    const page = site.path[0] === "layouts" ? site.path.slice(0, 2).join(".")
+      : site.path[0] === "pages" ? site.path.slice(0, site.path[1] === "home" ? 2 : 3).join(".") : "global";
     const types = pages.get(page) ?? new Set<string>();
     for (const binding of Object.values(site.bindings)) {
       const source = parseSettingSource(binding.source);

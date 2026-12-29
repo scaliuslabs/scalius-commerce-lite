@@ -51,8 +51,7 @@ const { close } = Astro.props;
     .app-floats {
       position: fixed;
       inset-inline: 0.5rem;
-      /* On a page with a buy bar they keep its room, shown or not: a tap where its button just was never meets an app. */
-      inset-block-end: calc(0.5rem + var(--sticky-buy-room, var(--page-bottom-room, env(safe-area-inset-bottom, 0px))));
+      inset-block-end: calc(0.5rem + var(--page-bottom-room, env(safe-area-inset-bottom, 0px)));
       z-index: var(--scalius-z-content-bar, 40);
       display: flex;
       align-items: flex-end;
@@ -118,7 +117,7 @@ const { close } = Astro.props;
       flex-direction: column;
       inline-size: min(24rem, 100%);
       max-inline-size: none;
-      max-block-size: min(36rem, 100dvh - var(--header-height, 0px) - var(--sticky-buy-room, var(--page-bottom-room, 0px)) - 1rem);
+      max-block-size: min(36rem, 100dvh - var(--header-height, 0px) - var(--page-bottom-room, 0px) - 1rem);
       padding: 0;
     }
     .app-floats:has(> [data-app-float="float.button"][data-open]) > :not([data-open]),

@@ -3,6 +3,7 @@
 // staff email, the dashboard preview and test sends all run. Pure (no
 // database), so the dashboard bundle can import it.
 
+import { deliveryPromiseText } from "@scalius/shared/delivery-promise";
 import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 import type { OrderDueFacts } from "@scalius/shared/order-due";
 import { notChargedText, orderSummaryRows, REFUNDED_TEXT, type OrderDeliveryMode, type OrderSummaryRow, type OrderSummaryRowWords } from "@scalius/shared/order-summary-rows";
@@ -36,6 +37,8 @@ export const NOTIFICATION_VARIABLES = [
   "support_status",
   "pickup_address",
   "pickup_hours",
+  // The delivery days the order was promised; empty when none were, or once it arrived.
+  "expected_delivery",
   "pending_downloads",
   // What part of the order this message is about; empty when it is about all of it.
   "items",
@@ -121,7 +124,8 @@ export function variablesForEvent(event: TemplatedNotificationType): readonly No
   if (event === "gift_card_sent") {
     return ["customer_name", "store_name", "order_number", "gift_card_value", "gift_card_recipient"];
   }
-  if (event === "order_shipped") return [...ORDER_VARIABLES, "items", "tracking_id", "courier_name", "tracking_url"];
+  if (event === "order_created" || event === "order_confirmed" || event === "order_processing") return [...ORDER_VARIABLES, "expected_delivery"];
+  if (event === "order_shipped") return [...ORDER_VARIABLES, "expected_delivery", "items", "tracking_id", "courier_name", "tracking_url"];
   if (event === "order_ready_for_pickup") return [...ORDER_VARIABLES, "pickup_address", "pickup_hours"];
   if (event === "order_returned") return [...ORDER_VARIABLES, "paid_amount"];
   if (event === "return_approved") return [...ORDER_VARIABLES, "items", "return_address"];
@@ -628,6 +632,7 @@ export function sampleVariables(storeName: string, language: MessageLanguage, re
     order_total: money(1250),
     cod_amount: money(1250),
     store_name: storeName,
+    expected_delivery: deliveryPromiseText({ from: "2027-01-02", by: "2027-01-04" }, reader),
     items: "1 × Cotton panjabi (L)",
     return_address: "12 Mirpur Road, Dhaka 1205",
     paid_amount: money(1250),

@@ -20,6 +20,8 @@ interface LayoutSettingsSectionProps {
   /** Automatic collections limit the featured product to these categories. */
   selectedCategoryIds: string[];
   onProductDiscovered: (product: Product) => void;
+  /** The layout of the collection's own page. */
+  layout: React.ReactNode;
 }
 
 /** The side column: status, then how the collection looks wherever the store shows it. */
@@ -28,6 +30,7 @@ export const LayoutSettingsSection = React.memo(function LayoutSettingsSection({
   knownProducts,
   selectedCategoryIds,
   onProductDiscovered,
+  layout,
 }: LayoutSettingsSectionProps) {
   const t = useMessages(collectionFormMessages);
   const [name, presentation] = useWatch({
@@ -64,6 +67,7 @@ export const LayoutSettingsSection = React.memo(function LayoutSettingsSection({
         </CardContent>
       </Card>
     }>
+      {layout}
       <Card>
         <CardHeader>
           <CardTitle>{t("display")}</CardTitle>
@@ -73,7 +77,7 @@ export const LayoutSettingsSection = React.memo(function LayoutSettingsSection({
             control={form.control}
             name="presentation"
             render={({ field }) => (
-              <Field label={t("layout")}>
+              <Field label={t("shownAs")}>
                 <SearchableSelect
                   value={field.value} onValueChange={field.onChange}
                   triggerRef={field.ref}

@@ -5,7 +5,7 @@
 import { sqliteTable, text, integer, real, unique, index, uniqueIndex, check, primaryKey, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { InferSelectModel } from "drizzle-orm";
 import { sql } from "drizzle-orm";
-import { UNIX_NOW } from "./shared";
+import { UNIX_NOW, layoutIdCheck } from "./shared";
 import { taxClasses } from "./tax";
 import { media } from "./media";
 import { warrantyPolicies } from "./warranty";
@@ -20,14 +20,6 @@ import { shippingProfiles } from "./shipping-profiles";
 export const ON_SALE_DISCOUNT_SQL = "((discount_type = 'flat' AND discount_amount_minor > 0) OR (discount_type = 'percentage' AND discount_bps > 0))";
 /** A live SKU with its own discount (product_variants_on_sale_newest_idx). */
 export const ON_SALE_SKU_ROW_SQL = `deleted_at IS NULL AND ${ON_SALE_DISCOUNT_SQL}`;
-
-/**
- * A template id (`[a-z0-9-]`, 1-40 characters) or NULL, written with the GLOB
- * shapes the PostgreSQL DDL compiler translates.
- */
-function templateIdCheck(column: string): string {
-    return `"${column}" IS NULL OR (length("${column}") BETWEEN 1 AND 40 AND "${column}" = lower("${column}") AND "${column}" NOT GLOB '*[^A-Za-z0-9_-]*' AND instr("${column}", '_') = 0)`;
-}
 
 /** Deepest category depth (0-based): trees have at most four levels. */
 export const CATEGORY_TREE_MAX_DEPTH = 3;
@@ -97,8 +89,8 @@ export const products = sqliteTable(
         customizationSchema: text("customization_schema"),
         /** The product's brand (migration 0088); brand pages, facets, feeds and JSON-LD read it. */
         brandId: text("brand_id").references(() => brands.id, { onDelete: "set null" }),
-        /** A product page configuration named in the theme document; NULL = the theme's default. */
-        pageTemplate: text("page_template"),
+        /** The layout its page uses (`@scalius/shared/storefront-theme`, layouts.ts); NULL follows its category, then the theme. */
+        layout: text("page_template"),
         /** Shows EMI plans on the product page when the store has them (informational only). */
         emiEligible: integer("emi_eligible", { mode: "boolean" }).notNull().default(true),
         /** The product's warranty policy (Wave B); checkout freezes its current revision onto lines. */
@@ -149,7 +141,11 @@ export const products = sqliteTable(
             table.deletedAt,
             sql`${table.createdAt} DESC`,
         ),
-        check("products_page_template_shape", sql.raw(templateIdCheck("page_template"))),
+        check("products_page_template_shape", sql.raw(layoutIdCheck("page_template"))),
+        // How many products name each layout; few do, so the index holds only those.
+        index("products_page_template_idx")
+            .on(table.layout)
+            .where(sql`${table.layout} IS NOT NULL`),
         check("products_emi_eligible_check", sql`${table.emiEligible} IN (0, 1)`),
         index("products_shipping_profile_idx")
             .on(table.shippingProfileId)
@@ -456,8 +452,8 @@ export const categories = sqliteTable(
         parentId: text("parent_id").references((): AnySQLiteColumn => categories.id, { onDelete: "restrict" }),
         depth: integer("depth").notNull().default(0),
         path: text("path").notNull().default(""),
-        /** A listing configuration named in the theme document; NULL = the theme's default. */
-        listingTemplate: text("listing_template"),
+        /** The layout its listing uses; NULL is the theme's default. */
+        layout: text("listing_template"),
         createdAt: integer("created_at", { mode: "timestamp" })
             .notNull()
             .default(UNIX_NOW),
@@ -465,6 +461,8 @@ export const categories = sqliteTable(
             .notNull()
             .default(UNIX_NOW),
         deletedAt: integer("deleted_at", { mode: "timestamp" }),
+        /** The layout the products in it use, sub-categories included, unless they or a nearer category name one. */
+        productLayout: text("product_layout"),
     },
     (table) => [
         uniqueIndex("categories_slug_idx").on(table.slug),
@@ -476,7 +474,8 @@ export const categories = sqliteTable(
         check("categories_revision_positive", sql.raw(`"revision" >= 1`)),
         index("categories_parent_idx").on(table.parentId, table.deletedAt),
         check("categories_depth_range", sql.raw(`"depth" BETWEEN 0 AND ${CATEGORY_TREE_MAX_DEPTH}`)),
-        check("categories_listing_template_shape", sql.raw(templateIdCheck("listing_template"))),
+        check("categories_listing_template_shape", sql.raw(layoutIdCheck("listing_template"))),
+        check("categories_product_layout_shape", sql.raw(layoutIdCheck("product_layout"))),
     ],
 );
 
@@ -503,8 +502,8 @@ export const collections = sqliteTable("collections", {
     canonicalPath: text("canonical_path"),
     noIndex: integer("no_index", { mode: "boolean" }).notNull().default(false),
     excludeFromSitemap: integer("exclude_from_sitemap", { mode: "boolean" }).notNull().default(false),
-    /** A listing configuration named in the theme document; NULL = the theme's default. */
-    listingTemplate: text("listing_template"),
+    /** The layout its listing uses; NULL is the theme's default. */
+    layout: text("listing_template"),
     createdAt: integer("created_at", { mode: "timestamp" })
         .notNull()
         .default(UNIX_NOW),
@@ -516,7 +515,7 @@ export const collections = sqliteTable("collections", {
     uniqueIndex("collections_slug_idx").on(table.slug),
     index("collections_deleted_at_idx").on(table.deletedAt),
     check("collections_version_positive", sql`${table.version} >= 1`),
-    check("collections_listing_template_shape", sql.raw(templateIdCheck("listing_template"))),
+    check("collections_listing_template_shape", sql.raw(layoutIdCheck("listing_template"))),
 ]);
 
 /**
@@ -536,7 +535,8 @@ export const brands = sqliteTable("brands", {
     canonicalPath: text("canonical_path"),
     noIndex: integer("no_index", { mode: "boolean" }).notNull().default(false),
     excludeFromSitemap: integer("exclude_from_sitemap", { mode: "boolean" }).notNull().default(false),
-    listingTemplate: text("listing_template"),
+    /** The layout its listing uses; NULL is the theme's default. */
+    layout: text("listing_template"),
     revision: integer("revision").notNull().default(1),
     createdAt: integer("created_at", { mode: "timestamp" })
         .notNull()
@@ -552,7 +552,7 @@ export const brands = sqliteTable("brands", {
     check("brands_description_length", sql`${table.description} IS NULL OR length(${table.description}) <= 20000`),
     check("brands_status_valid", sql`${table.status} IN ('draft', 'published')`),
     check("brands_flags_valid", sql`${table.noIndex} IN (0, 1) AND ${table.excludeFromSitemap} IN (0, 1)`),
-    check("brands_listing_template_shape", sql.raw(templateIdCheck("listing_template"))),
+    check("brands_listing_template_shape", sql.raw(layoutIdCheck("listing_template"))),
     check("brands_revision_positive", sql`${table.revision} >= 1`),
     uniqueIndex("brands_slug_unique").on(table.slug),
     index("brands_public_idx").on(table.status, table.deletedAt, table.sortOrder),

@@ -1,5 +1,5 @@
 /**
- * A page template's section data for this request. A template without
+ * A page's layout sections' data for this request (its kind's default layout, or the named one it uses). A template without
  * sections to show reads nothing: the page's one batch stays as it was (a
  * store that never adds template sections pays nothing). A template with
  * sections reads them once the theme is known: the published part, or under
@@ -31,8 +31,8 @@ export async function templateSectionData(kind: StorefrontPageTemplate, requestT
     && (readers.sections.has(section.settings.app) || Object.values(section.bindings ?? {}).some((binding) => binding.source.startsWith("resource.cf."))));
   const resourceKey = needsResource && resource ? `${resource.ownerType}:${resource.id}` : undefined;
   const data = requestTheme.preview && requestTheme.previewToken
-    ? await getThemePreviewHomepageSections(requestTheme.previewToken, { template: kind, presence: getRuntimePresence(), resource: resourceKey })
-    : await getTemplateSectionsData(kind, resourceKey);
+    ? await getThemePreviewHomepageSections(requestTheme.previewToken, { template: kind, layout: requestTheme.layoutId, presence: getRuntimePresence(), resource: resourceKey })
+    : await getTemplateSectionsData(kind, { resource: resourceKey, layout: requestTheme.layoutId });
   if (data?.bindingObjects) applyRequestThemeBindings(requestTheme, { objects: data.bindingObjects, mediaIds: new Set(data.media.map((asset) => asset.id)) });
   if (readingComponents > 0) requestTheme.componentObjects = readProductComponentObjects(data?.components);
   return data;

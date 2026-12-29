@@ -13,10 +13,9 @@ export interface ShopCopy {
   };
   product: {
     seeSimilar: string;
-    /** The stock line beside the price; "sold out" is the checkout language's. */
-    stock: { inStock: string; lowStock: string };
+    /** The stock line, only when few are left; "sold out" is the checkout language's. */
+    stock: { lowStock: string };
     showAllPhotos: (count: number) => string;
-    zoomPhoto: string;
     /** One photo of a gallery list: "Zoom photo 2 of 4". */
     zoomPhotoOf: (position: number | string, total: number | string) => string;
     previousPhoto: string;
@@ -85,9 +84,8 @@ const EN: ShopCopy = {
   },
   product: {
     seeSimilar: "See similar items",
-    stock: { inStock: "In stock", lowStock: "Low stock" },
+    stock: { lowStock: "Only a few left" },
     showAllPhotos: (count) => `Show all photos (${count})`,
-    zoomPhoto: "Zoom photo",
     zoomPhotoOf: (position, total) => `Zoom photo ${position} of ${total}`,
     previousPhoto: "Previous photo",
     nextPhoto: "Next photo",
@@ -139,9 +137,8 @@ const BN: ShopCopy = {
   },
   product: {
     seeSimilar: "একই ধরনের পণ্য দেখুন",
-    stock: { inStock: "স্টকে আছে", lowStock: "স্টক কম" },
+    stock: { lowStock: "অল্প কয়েকটি আছে" },
     showAllPhotos: (count) => `সব ছবি দেখুন (${count})`,
-    zoomPhoto: "ছবি বড় করুন",
     zoomPhotoOf: (position, total) => `${total}টির মধ্যে ${position} নম্বর ছবি বড় করুন`,
     previousPhoto: "আগের ছবি",
     nextPhoto: "পরের ছবি",

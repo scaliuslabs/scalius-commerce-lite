@@ -147,10 +147,7 @@ export function floatBox(box: HTMLElement): StorefrontFloatBox {
   };
 }
 
-/**
- * The page's own buy button scrolls: while it is under the boxes they are out of its way (`data-yield`). The bar that
- * takes its place is theirs to stand on, so this watches the form's buttons alone.
- */
+/** The buy buttons rest at the phone's foot, where the boxes stand above them, and then scroll with the page: while they are under the boxes these are out of the way (`data-yield`). */
 function keepClearOfBuying(strip: HTMLElement, root: Document): void {
   const buying = root.querySelector('[data-sx-buy="ctas"]');
   if (!buying) return;
@@ -171,7 +168,6 @@ function keepClearOfBuying(strip: HTMLElement, root: Document): void {
   // Another size of the window, the boxes or the store's bar: another place.
   const sizes = new ResizeObserver(place);
   for (const box of [root.documentElement, ...strip.children]) sizes.observe(box);
-  new MutationObserver(place).observe(root.documentElement, { attributes: true, attributeFilter: ["data-sticky-buy-visible", "data-sticky-buy-reserve"] });
   addEventListener("resize", place);
 }
 

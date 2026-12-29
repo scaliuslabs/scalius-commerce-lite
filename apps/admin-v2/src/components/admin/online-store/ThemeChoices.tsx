@@ -4,12 +4,13 @@ import { Check } from "lucide-react";
 import type {
   ResolvedStorefrontThemeLayout,
   StorefrontFooterRenderer,
-  StorefrontGalleryRenderer,
+  StorefrontProductLayoutId,
   StorefrontHeaderRenderer,
   StorefrontMobileNavigationRenderer,
   StorefrontNavigationRenderer,
   StorefrontThemeTokens,
 } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_PRODUCT_LAYOUTS } from "@scalius/shared/storefront-theme";
 import { cn } from "@scalius/shared/utils";
 
 /**
@@ -448,30 +449,15 @@ const Thumbs = ({ className }: { className?: string }) => (
   </span>
 );
 
-export function ProductPageSketch({ layout }: { layout: StorefrontGalleryRenderer }) {
-  // Stacked (Dawn) and grid (Target) show every photo beside the details.
-  const photo = layout.gallery === "stacked" ? (
-    <span className="flex min-w-0 flex-col gap-0.5">
-      <Block className="aspect-square w-full" />
-      <Block className="h-3 w-full" />
-    </span>
-  ) : layout.gallery === "grid" ? (
-    <span className="grid min-w-0 grid-cols-2 gap-0.5">
-      <Block className="aspect-square" />
-      <Block className="aspect-square" />
-      <Block className="aspect-square" />
-      <Block className="aspect-square" />
-    </span>
-  ) : (
-    <span className={cn("flex min-w-0 gap-0.5", layout.thumbnails === "beside" ? "flex-row" : "flex-col")}>
-      {layout.thumbnails === "beside" ? <Thumbs className="flex-col" /> : null}
-      <Block className={cn("min-w-0 flex-1", layout.stageRatio < 1 ? "aspect-3/4" : "aspect-square")} />
-      {layout.thumbnails === "below" ? <Thumbs /> : null}
-    </span>
-  );
+export function ProductPageSketch({ layout }: { layout: StorefrontProductLayoutId }) {
+  const { photos, columns } = STOREFRONT_PRODUCT_LAYOUTS[layout];
   return (
     <Sketch className="flex-row gap-1.5">
-      <span className={cn("shrink-0", layout.gallery === "beside" ? "w-1/2" : "w-3/5")}>{photo}</span>
+      <span className={cn("grid shrink-0 gap-0.5", photos === "one" ? "w-2/5" : "w-3/5", photos === "pairs" && "grid-cols-2")}>
+        {photos === "one" ? <><Block className="aspect-square" /><Thumbs /></>
+          : Array.from({ length: photos === "pairs" ? 4 : 2 }, (_, index) => <Block key={index} className={photos === "pairs" ? "aspect-3/4" : "h-5"} />)}
+      </span>
+      {columns === 3 && <span className="flex flex-1 flex-col gap-1"><Line className="w-full" /><Line className="w-2/3" /><Line className="w-full" /></span>}
       <Details />
     </Sketch>
   );

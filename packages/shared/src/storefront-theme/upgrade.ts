@@ -367,6 +367,28 @@ function fewerSectionChoices(type: unknown, settings: Json): Json {
   return banner;
 }
 
+/** The photo arrangements version 17 named, each as the product layout nearest to it. */
+const V17_GALLERIES: Readonly<Record<string, string>> = {
+  classic: "facts", "thumbs-left": "facts", "thumbs-below": "quick", portrait: "looks", "image-grid": "looks", stacked: "stage",
+};
+/** Modules of version 17 that are part of the buying part now. */
+const V17_BUYING_MODULES: ReadonlySet<unknown> = new Set(["key_attributes", "about_bullets"]);
+
+/** A product block (or part of one) of version 17: its photos and its buy box become one layout with its choices. */
+function oneProductLayout(product: unknown): unknown {
+  if (!isRecord(product)) return product;
+  const { gallery, buyBox, sticky: _sticky, below, ...rest } = product;
+  const settings = isRecord(buyBox) && isRecord(buyBox.settings) ? buyBox.settings : {};
+  return {
+    ...rest,
+    ...(gallery === undefined && buyBox === undefined ? {} : {
+      layout: (isRecord(gallery) && V17_GALLERIES[String(gallery.variant)]) || "facts",
+      quantity: true, secondButton: true, emi: settings.emi === true, whatsapp: settings.whatsapp === true,
+    }),
+    ...(below === undefined ? {} : { below: Array.isArray(below) ? below.filter((module) => !V17_BUYING_MODULES.has(module)) : below }),
+  };
+}
+
 /** Version 17 → 18: one foundation for every theme. The tokens that said how large, how dense and how framed become `grid`. */
 function oneFoundation(document: Json): Json {
   const next: Json = { ...document };
@@ -390,8 +412,10 @@ function oneFoundation(document: Json): Json {
     };
   }
   if (isRecord(next.blocks)) next.blocks = fewerBlockChoices(next.blocks);
-  const { privatePages } = next;
+  const { privatePages, blocks, layouts } = next;
   if (isRecord(privatePages) && "tokens" in privatePages) next.privatePages = { ...privatePages, tokens: elevenColorNames(privatePages.tokens) };
+  if (isRecord(blocks) && "product" in blocks) next.blocks = { ...blocks, product: oneProductLayout(blocks.product) };
+  if (isRecord(layouts)) next.layouts = Object.fromEntries(Object.entries(layouts).map(([id, layout]) => [id, isRecord(layout) && "product" in layout ? { ...layout, product: oneProductLayout(layout.product) } : layout]));
   return mapSectionLists(next, (list) => Array.isArray(list)
     ? list.map((section) => isRecord(section) ? { ...section, ...(isRecord(section.settings) ? { settings: fewerSectionChoices(section.type, section.settings) } : {}), ...(typeof section.keptFrom === "string" ? { keptFrom: V17_TEMPLATES[section.keptFrom] ?? section.keptFrom } : {}) } : section)
     : list);
@@ -437,8 +461,10 @@ function oneFoundation(document: Json): Json {
  * - 17 → 18: one foundation (`oneFoundation`): `template` and `start` name the
  *   theme and the goods the look stood for; four pairs of lettering, three
  *   corners, eleven colours, and `grid` in place of density, surface, photo
- *   fit, title size, capitals, button shape and page paint; and the header,
- *   menus, card, listing and footer in their few choices (`fewerBlockChoices`).
+ *   fit, title size, capitals, button shape and page paint; the header,
+ *   menus, card, listing and footer in their few choices (`fewerBlockChoices`);
+ *   and one layout of five (`oneProductLayout`) in place of the product page's
+ *   gallery, buy box and sticky bars.
  */
 export const STOREFRONT_THEME_DOCUMENT_UPGRADES: Readonly<Record<number, StorefrontThemeDocumentUpgrade>> = {
   10: (document) => snakeAppKeys(document) as Json,

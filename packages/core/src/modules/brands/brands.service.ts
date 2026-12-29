@@ -172,7 +172,7 @@ const brandDetailColumns = () => ({
     canonicalPath: brands.canonicalPath,
     noIndex: brands.noIndex,
     excludeFromSitemap: brands.excludeFromSitemap,
-    listingTemplate: brands.listingTemplate,
+    layout: brands.layout,
     revision: brands.revision,
     productCount: productCountProjection(),
     createdAt: sql<number>`CAST(${brands.createdAt} AS INTEGER)`,
@@ -259,7 +259,7 @@ export async function createBrand(
             canonicalPath: data.canonicalPath ?? null,
             noIndex: data.noIndex ?? false,
             excludeFromSitemap: data.excludeFromSitemap ?? false,
-            listingTemplate: data.listingTemplate ?? null,
+            layout: data.layout ?? null,
             revision: 1,
             createdAt: sql`unixepoch()`,
             updatedAt: sql`unixepoch()`,
@@ -303,7 +303,7 @@ export async function createBrand(
 
 /**
  * Edits a brand under its revision. `logoMediaId`, `sortOrder` and
- * `listingTemplate` keep their stored values when omitted; a newly chosen
+ * `layout` keep their stored values when omitted; a newly chosen
  * logo must be a ready image.
  */
 export async function updateBrand(
@@ -342,7 +342,7 @@ export async function updateBrand(
                 canonicalPath: data.canonicalPath ?? null,
                 noIndex: data.noIndex,
                 excludeFromSitemap: data.excludeFromSitemap,
-                ...(data.listingTemplate !== undefined ? { listingTemplate: data.listingTemplate } : {}),
+                ...(data.layout !== undefined ? { layout: data.layout } : {}),
                 revision: sql`${brands.revision} + 1`,
                 updatedAt: sql`unixepoch()`,
             }))

@@ -33,7 +33,7 @@ import {
 } from "../products";
 import { createProductOptionMatrixSchema, productOptionMatrixBodySchema } from "./option-matrix";
 import { unitCostAmountSchema } from "../inventory";
-import { templateAssignmentSchema } from "@scalius/shared/catalog-tree";
+import { layoutChoiceSchema } from "@scalius/shared/catalog-tree";
 import { MAX_PRODUCT_OPTION_COMBINATIONS } from "@scalius/shared/product-options";
 import { checkOutboundUrl, describeOutboundUrlIssue, OUTBOUND_URL_MAX_LENGTH } from "@scalius/shared/outbound-url";
 import { LIMITS } from "@scalius/shared/capacity";
@@ -427,8 +427,8 @@ export const updateProductSchema = productBaseSchema
             .describe("The complete option matrix, saved in the same write as the product. Omit to keep the options and SKUs."),
         defaultSku: defaultSkuUpdateSchema.optional()
             .describe("Edits to the hidden SKU of a product without options, saved in the same write. Not allowed with optionMatrix."),
-        pageTemplate: templateAssignmentSchema.optional()
-            .describe("A product page template id from the theme, or null for the theme's default. Omit to keep."),
+        layout: layoutChoiceSchema.optional()
+            .describe("The layout its page uses: an id from dashboard.theme.layouts_list, \"default\" for the theme's own, or null to follow its category. Omit to keep."),
         emiEligible: z.boolean().optional()
             .describe("Shows the store's EMI line on the product page. Omit to keep."),
         contentBlocks: productContentBlockInputListSchema.optional()

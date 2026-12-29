@@ -8,6 +8,7 @@ export { openShipmentDocument, paperRow, storePaper, type ParcelPaper } from "./
 export * from "./places";
 export * from "./places-import";
 export * from "./zones";
+export * from "./promise";
 export * from "./shipping-profiles";
 export * from "./location-validation";
 // Couriers: the port as delivery code calls it and the request-scoped

@@ -134,7 +134,7 @@ export async function getPublicBrandBySlug(db: Database, slug: string, translati
             canonicalPath: brands.canonicalPath,
             noIndex: brands.noIndex,
             excludeFromSitemap: brands.excludeFromSitemap,
-            listingTemplate: brands.listingTemplate,
+            layout: brands.layout,
             createdAt: sql<number>`CAST(${brands.createdAt} AS INTEGER)`,
             updatedAt: sql<number>`CAST(${brands.updatedAt} AS INTEGER)`,
             ...brandLogoColumns,

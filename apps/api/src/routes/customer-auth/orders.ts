@@ -1,4 +1,5 @@
 // One signed-in customer order: claim a receipt, detail, support requests and payment sessions.
+import { deliveryPromiseSchema } from "../../schemas/delivery-promise";
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
 import { readCheckoutAttributeApps, readOrderCharges } from "@scalius/core/modules/order-kernel";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
@@ -215,7 +216,7 @@ const customerOrderDetailSchema = z.object({
       overdue: z.boolean(),
     }).nullable(),
     fulfillmentStatus: z.string(),
-    expectedDelivery: z.string().nullable(),
+    expectedDelivery: deliveryPromiseSchema.nullable(),
     /** The shipping-address snapshot; null fields when nothing ships (pickup, service-only or digital orders). */
     ...buyerOrderShippingAddressShape,
     ...orderFulfilmentShape,

@@ -473,6 +473,13 @@ export const policies = [
     sample: "container.innerHTML = lines.join('');",
   },
   {
+    rule: "a product's gallery follows a choice within its strip of thumbnails (apps/storefront/src/scripts/reveal-in-strip.ts), never by moving the page",
+    why: "scrollIntoView scrolls every box around the thumbnail, the page too: choosing a colour under a tall photo took the page away under the buyer's pointer, on every layout whose thumbnails stand below the fold.",
+    paths: ["apps/storefront/src/components/product/scripts/gallery.ts"],
+    forbid: [/\.scrollIntoView\b/],
+    sample: 'target.scrollIntoView({ block: "nearest" });',
+  },
+  {
     rule: "every HTML sink takes sanitizeHtml's SafeHtml (renderRichHtml, innerHtml) or is a listed safe source",
     why: "merchant rich text once reached a sink raw and ran a noscript payload as script in a super admin's dashboard; Astro's set:html takes any string, so the SafeHtml type alone guards nothing there. Every set:html (outside script and style), dangerouslySetInnerHTML, innerHTML/outerHTML assignment, insertAdjacentHTML, document.write, TipTap setContent and `as SafeHtml` is refused unless this list says why its file is safe",
     paths: ["apps", "packages", "plugins"],
@@ -548,7 +555,6 @@ export const policies = [
     why: "JSON quoting does not stop an HTML parser from closing a script element inside merchant-controlled text",
     paths: [storefront],
     allow: {
-      "apps/storefront/src/components/product/scripts/product-desktop-zoom-controller.ts": "JSON quotes a CSS url(), never HTML or JavaScript",
       "apps/storefront/src/gallery/navigation.mjs": "the dev-only script ID has a bounded alphanumeric validation with closing-tag regression coverage",
       "apps/storefront/src/lib/checkout/shipping-methods.ts": "JSON appears only in a private announcement deduplication key",
       "apps/storefront/src/lib/extensions/host.ts": "JSON appears only in a render-cache lookup key",

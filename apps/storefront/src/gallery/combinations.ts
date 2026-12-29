@@ -9,7 +9,7 @@
  * (`shows`). `combinations(seed)` is a covering array: rows, each one page,
  * so that every pair of levels that can stand together is in one. It is
  * greedy, so the first rows cover the most: a quick run takes a prefix. The
- * same seed gives the same rows.
+ * same seed gives the same rows (covering.ts).
  *
  * Token and block factors are read from the theme's own schemas, so a new
  * option is covered with no change here.
@@ -39,6 +39,8 @@ import {
   type StorefrontThemeDocument,
   type StorefrontThemePaletteKey,
 } from "@scalius/shared/storefront-theme";
+import { coveringArray, type CombinationRow, type CombinationSet, type Factor } from "./covering";
+import { GOOD_FACTORS, goodFactorShows, goodIndex } from "./goods";
 import { ARABIC_TEXT, BANGLA_LONG, type ProductScenario } from "./fixtures";
 import {
   baseTheme, contentSection, recentStorage, sectionVariants, WHOLE_PAGE, withBlock,
@@ -53,13 +55,7 @@ type Look = "store" | "noor";
 
 /** What decides whether a factor is on screen: every row picks these three first. */
 interface Place { page: GalleryPage; look: Look; width: number }
-type CombinationRow = Record<string, string>;
-
-interface Factor {
-  name: string;
-  levels: string[];
-  shows: (place: Place, level: string) => boolean;
-}
+type PlacedFactor = Factor<Place>;
 
 const PAGES = ["home", "category", "search", "product", "cart", "page", "landing", "compare", "journal", "article", "gift-card", "pay", "sample-checkout", "sample-receipt", "sample-account", "account-order"] as const satisfies readonly GalleryPage[];
 /** Pages where the chosen header, cards and footer of a theme draw (the buyer's own pages have the store's). The comparison, the journal and the gift card stand under the same ones as `page`: drawn there in every variant, here in the theme's. */
@@ -114,7 +110,7 @@ const PRODUCTS = ["fashion", "electronics", "sold-out", "no-image", "simple", "o
 const CARTS = ["empty", "one", "three", "ten", "sold-out"] as const;
 
 /** The closed settings of one app skin of Noor, as factors on its pages. */
-function noorSkinFactors(): Factor[] {
+function noorSkinFactors(): PlacedFactor[] {
   const places: Record<string, readonly GalleryPage[]> = { noor_header: PUBLIC, noor_footer: PUBLIC, noor_card: CARDS, noor_product: ["product"], noor_hero: ["home"] };
   return NOOR_EXTENSION.skins.flatMap(({ id, settings }) => (places[id] ? settings.flatMap((setting) => {
     const levels = setting.type === "boolean" ? ["true", "false"]
@@ -124,9 +120,9 @@ function noorSkinFactors(): Factor[] {
   }) : []));
 }
 
-function blockFactors(): Factor[] {
+function blockFactors(): PlacedFactor[] {
   const at: Partial<Record<StorefrontBlockSlot, readonly GalleryPage[]>> = {
-    topBar: PUBLIC, header: PUBLIC, mobileNav: PUBLIC, footer: PUBLIC, card: CARDS, listing: LISTINGS, gallery: ["product"], buyBox: ["product"],
+    topBar: PUBLIC, header: PUBLIC, mobileNav: PUBLIC, footer: PUBLIC, card: CARDS, listing: LISTINGS,
   };
   // Noor draws its own header, footer and card; its menu, gallery and buy form are the store's.
   const own = new Set<StorefrontBlockSlot>(["topBar", "header", "mobileNav", "footer", "card"]);
@@ -149,10 +145,13 @@ function blockFactors(): Factor[] {
   });
 }
 
+/** What a merchant decides on the product page (blocks.ts); its modules are the factor `below`. */
+const PRODUCT_CHOICES = new Set(["layout", "quantity", "secondButton", "emi", "whatsapp"]);
+
 const schemaOf = (key: string) => (storefrontThemeBlocksSchema as unknown as { shape: Record<string, SettingsSchema> }).shape[key]!;
 
-let factorsOnce: Factor[] | null = null;
-export function combinationFactors(): Factor[] {
+let factorsOnce: PlacedFactor[] | null = null;
+export function combinationFactors(): PlacedFactor[] {
   factorsOnce ??= [
     { name: "page", levels: [...PAGES], shows: () => true },
     { name: "look", levels: ["store", "noor"], shows: () => true },
@@ -163,7 +162,7 @@ export function combinationFactors(): Factor[] {
     { name: "colours", levels: [...STOREFRONT_THEME_PALETTE_KEYS, "own", ...Object.keys(COMBINATION_BRANDS).map((name) => `brand-${name}`)], shows: () => true },
     ...settingChoices(storefrontThemeTokensSchema)
       .filter(({ path }) => !/^(?:colors|darkColors|colorScheme$)/.test(path))
-      .map(({ path, values }): Factor => ({
+      .map(({ path, values }): PlacedFactor => ({
         name: `token.${path}`, levels: values.map(String),
         shows: ({ page }) => (path.startsWith("image") ? CARDS.includes(page) : path === "headerTone" || path === "colorSchemeToggle" ? PUBLIC.includes(page) : true),
       })),
@@ -173,7 +172,7 @@ export function combinationFactors(): Factor[] {
     { name: "navigation.source", levels: (settingChoices(storefrontNavigationSchema)[0]?.values ?? []).map(String), shows: ({ page }) => PUBLIC.includes(page) },
     ...blockFactors(),
     ...noorSkinFactors(),
-    ...settingChoices(schemaOf("listing")).filter(({ path }) => !path.startsWith("layout.")).map(({ path, values }): Factor => ({ name: `listing.${path}`, levels: values.map(String), shows: ({ page }) => LISTINGS.includes(page) })),
+    ...settingChoices(schemaOf("listing")).filter(({ path }) => !path.startsWith("layout.")).map(({ path, values }): PlacedFactor => ({ name: `listing.${path}`, levels: values.map(String), shows: ({ page }) => LISTINGS.includes(page) })),
     { name: "results", levels: ["large", "extremes", "few", "one", "none"], shows: ({ page }) => LISTINGS.includes(page) },
     { name: "goods", levels: ["ordinary", "extremes"], shows: ({ page }) => page === "home" },
     { name: "home", levels: Object.keys(HOMES), shows: ({ page, look }, level) => page === "home" && (look === "store" || level in NOOR_HOMES) },
@@ -185,8 +184,8 @@ export function combinationFactors(): Factor[] {
     { name: "payment", levels: [...PAYMENTS], shows: ({ page }) => page === "pay" },
     { name: "details", levels: ["plain", "tabs", "dense-tabs"], shows: ({ page }) => page === "product" },
     { name: "below", levels: ["chosen", "all"], shows: ({ page }) => page === "product" },
-    { name: "sticky.phone", levels: ["none", "buy-bar"], shows: ({ page, width }) => page === "product" && width < 768 },
-    { name: "sticky.desktop", levels: ["none", "product-bar"], shows: ({ page, width }) => page === "product" && width >= 1024 },
+    ...settingChoices(schemaOf("product")).filter(({ path }) => PRODUCT_CHOICES.has(path))
+      .map(({ path, values }): PlacedFactor => ({ name: `product.${path}`, levels: values.map(String), shows: ({ page }) => page === "product" })),
     { name: "cart", levels: [...CARTS], shows: ({ page }) => page === "cart" },
     { name: "cart.summary", levels: [...PRIVATE_CART_PRESETS], shows: ({ page }) => page === "cart" },
     { name: "checkout.summary", levels: [...STOREFRONT_PRIVATE_SUMMARY_PLACEMENTS], shows: ({ page }) => page === "sample-checkout" },
@@ -197,33 +196,11 @@ export function combinationFactors(): Factor[] {
   return factorsOnce;
 }
 
-// ─── The covering array ───────────────────────────────────────────────────
-
-/** A small seeded generator (mulberry32). */
-function generator(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-export interface CombinationSet {
-  rows: CombinationRow[];
-  /** Pairs of levels that can stand on one screen. */
-  pairs: number;
-  /** After each row, how many of them are covered. */
-  covered: number[];
-}
-
 /** Combinations that have hurt (docs/UI-VERIFICATION.md), and every page once: in every run, whatever the pairs. */
 const RISKY: CombinationRow[] = [
-  { page: "product", look: "noor", width: "360", state: "scrolled", locale: "bn", "sticky.phone": "buy-bar", product: "long-words", details: "dense-tabs" },
-  { page: "product", look: "noor", width: "1280", state: "scrolled", locale: "en", "sticky.desktop": "product-bar", product: "fashion", details: "dense-tabs" },
-  { page: "product", look: "store", width: "1024", state: "scrolled", desktopNav: "sticky-category-bar", "sticky.desktop": "product-bar", details: "dense-tabs", product: "electronics" },
+  { page: "product", look: "noor", width: "360", state: "scrolled", locale: "bn", product: "long-words", details: "dense-tabs" },
+  { page: "product", look: "noor", width: "1280", state: "scrolled", locale: "en", product: "fashion", details: "dense-tabs" },
+  { page: "product", look: "store", width: "1024", state: "scrolled", desktopNav: "sticky-category-bar", details: "dense-tabs", product: "electronics" },
   { page: "product", look: "store", width: "320", state: "top", locale: "ar", details: "dense-tabs", product: "long-words" },
   { page: "product", look: "noor", width: "320", state: "options", locale: "ar", details: "dense-tabs", product: "huge-price" },
   { page: "product", look: "store", width: "360", state: "top", locale: "bn", product: "huge-price", "token.typography": "poster" },
@@ -255,103 +232,58 @@ const RISKY: CombinationRow[] = [
   ])),
 ];
 
-function build(seed: number): CombinationSet {
-  const random = generator(seed);
-  const factors = combinationFactors();
-  const places: Place[] = PAGES.flatMap((page) => (["store", "noor"] as const).flatMap((look) => COMBINATION_WIDTHS.map((width) => ({ page, look, width }))));
-  // Every level of every factor is one number; `where` holds the places it can stand in, as bits.
-  const levels = factors.flatMap((factor, f) => factor.levels.map((level) => ({ f, name: factor.name, level })));
-  const from = factors.map((_, f) => levels.findIndex((each) => each.f === f));
-  const where = levels.map(({ f, name, level }) => places.reduce((bits, place, index) =>
-    ((name === "page" ? place.page === level : name === "look" ? place.look === level : name === "width" ? String(place.width) === level : factors[f]!.shows(place, level)) ? bits | (1n << BigInt(index)) : bits), 0n));
-  const size = levels.length;
-  const open = new Uint8Array(size * size);
-  let pairs = 0;
-  for (let a = 0; a < size; a += 1) for (let b = a + 1; b < size; b += 1) {
-    if (levels[a]!.f !== levels[b]!.f && (where[a]! & where[b]!) !== 0n) { open[a * size + b] = 1; pairs += 1; }
-  }
-  const isOpen = (a: number, b: number) => (a < b ? open[a * size + b]! : open[b * size + a]!) === 1;
-  let left = pairs;
-  const covered: number[] = [];
-  const rows: CombinationRow[] = [];
+const PLACES: Place[] = PAGES.flatMap((page) => (["store", "noor"] as const).flatMap((look) => COMBINATION_WIDTHS.map((width) => ({ page, look, width }))));
 
-  /** Fills a row from the levels it must hold, one factor at a time, each with the level that closes the most open pairs. */
-  const fill = (place: Place, held: number[]): { row: number[]; gain: number } => {
-    const row = new Array<number>(factors.length).fill(-1);
-    for (const level of held) row[levels[level]!.f] = level;
-    const chosen = held.slice();
-    const order = factors.map((_, f) => f).filter((f) => row[f] === -1);
-    for (let index = order.length - 1; index > 0; index -= 1) {
-      const other = Math.floor(random() * (index + 1));
-      [order[index], order[other]] = [order[other]!, order[index]!];
-    }
-    const bit = 1n << BigInt(places.indexOf(place));
-    let gain = 0;
-    for (let a = 0; a < chosen.length; a += 1) for (let b = a + 1; b < chosen.length; b += 1) gain += isOpen(chosen[a]!, chosen[b]!) ? 1 : 0;
-    for (const f of order) {
-      let best = -1;
-      let bestGain = -1;
-      const start = from[f]!;
-      const count = factors[f]!.levels.length;
-      const turn = Math.floor(random() * count);
-      for (let step = 0; step < count; step += 1) {
-        const level = start + ((step + turn) % count);
-        if ((where[level]! & bit) === 0n) continue;
-        let closes = 0;
-        for (const other of chosen) closes += isOpen(level, other) ? 1 : 0;
-        if (closes > bestGain) { best = level; bestGain = closes; }
-      }
-      if (best < 0) continue;
-      row[f] = best;
-      chosen.push(best);
-      gain += bestGain;
-    }
-    return { row, gain };
-  };
-  const levelOf = (name: string, level: string) => {
-    const at = levels.findIndex((each) => each.name === name && each.level === level);
-    if (at < 0) throw new Error(`No level ${name}=${level} in the combinations.`);
-    return at;
-  };
-  const placeLevels = (place: Place) => [levelOf("page", place.page), levelOf("look", place.look), levelOf("width", String(place.width))];
-  const take = (row: number[]) => {
-    const chosen = row.filter((level) => level >= 0);
-    for (let a = 0; a < chosen.length; a += 1) for (let b = a + 1; b < chosen.length; b += 1) {
-      const [low, high] = chosen[a]! < chosen[b]! ? [chosen[a]!, chosen[b]!] : [chosen[b]!, chosen[a]!];
-      if (open[low * size + high]) { open[low * size + high] = 0; left -= 1; }
-    }
-    rows.push(Object.fromEntries(chosen.map((level) => [levels[level]!.name, levels[level]!.level])));
-    covered.push(pairs - left);
-  };
+/**
+ * The difficult goods (goods.ts) on the pages that sell them: the product
+ * page with every pair of a good and a setting that draws or sells it, and a
+ * category whose shelf is full of them, with the cards' settings.
+ */
+interface GoodsPlace { page: "product" | "category"; look: Look; width: number; choices?: string }
+const GOODS_WIDTHS = [360, 390, 768, 1280, 1440] as const;
+const GOODS_PLACES: GoodsPlace[] = (["store", "noor"] as const).flatMap((look) => GOODS_WIDTHS.flatMap((width) => [
+  ...GOOD_FACTORS.choices.map((choices) => ({ page: "product" as const, look, width, choices })),
+  { page: "category" as const, look, width },
+]));
+/** The settings that decide how a good is shown and sold; every other one meets the ordinary shop alone. */
+const SELLING = /^(?:locale|product\..+|noor_(?:product|card)\..+|details|card\..+|token\.(?:density|typeScale|image.+)|listing\.(?:paging|phoneLayout|maxColumns|filters\.style)|toolbar)$/;
 
-  for (const risky of RISKY) {
-    const place = places.find((each) => each.page === risky.page && each.look === risky.look && String(each.width) === risky.width)!;
-    take(fill(place, Object.entries(risky).map(([name, level]) => levelOf(name, level))).row);
-  }
-  let cursor = 0;
-  while (left > 0) {
-    let best: { row: number[]; gain: number } | null = null;
-    for (let attempt = 0; attempt < 10; attempt += 1) {
-      // An open pair, then a place both its levels stand in.
-      cursor = (cursor + Math.floor(random() * open.length)) % open.length;
-      while (open[cursor] === 0) cursor = (cursor + 1) % open.length;
-      const [a, b] = [Math.floor(cursor / size), cursor % size];
-      const both = where[a]! & where[b]!;
-      const fits = places.filter((_, index) => (both >> BigInt(index)) & 1n);
-      const place = fits[Math.floor(random() * fits.length)]!;
-      const candidate = fill(place, [...new Set([...placeLevels(place), a, b])]);
-      if (!best || candidate.gain > best.gain) best = candidate;
-    }
-    take(best!.row);
-  }
-  return { rows, pairs, covered };
+function goodsFactors(): Array<Factor<GoodsPlace>> {
+  const always = (name: string, levels: readonly string[]) => ({ name, levels: [...levels], shows: () => true });
+  return [
+    always("page", ["product", "category"]), always("look", ["store", "noor"]), always("width", GOODS_WIDTHS.map(String)),
+    ...(Object.keys(GOOD_FACTORS) as Array<keyof typeof GOOD_FACTORS>).map((name) => ({
+      name, levels: [...GOOD_FACTORS[name]], shows: (place: GoodsPlace) => place.choices !== undefined && goodFactorShows(name, place.choices),
+    })),
+    { name: "shelf", levels: ["0", "1", "2", "3"], shows: ({ page }: GoodsPlace) => page === "category" },
+    ...combinationFactors().filter(({ name }) => SELLING.test(name)),
+    always("state", ["top"]), always("scheme", ["light"]), always("colours", ["own"]), always("menu", ["compact"]),
+  ];
 }
+/** Goods that have hurt: every run starts with them. */
+const HARD_GOODS: CombinationRow[] = [
+  // 30 December 2026: the thumbnails stood below the fold under a tall photo, and a choice scrolled the page to them.
+  { page: "product", look: "store", width: "390", choices: "1", values: "11", photos: "each", "product.layout": "looks", swatch: "none", stock: "in", kind: "plain" },
+  { page: "product", look: "store", width: "1280", choices: "2", values: "11", photos: "each", "product.layout": "facts", swatch: "photo", stock: "some-out", kind: "plain" },
+  { page: "product", look: "store", width: "390", choices: "0", fields: "text", photos: "two", kind: "plain", stock: "in" },
+  { page: "product", look: "noor", width: "390", choices: "1", values: "11", photos: "each", swatch: "colour", stock: "in", kind: "plain" },
+  { page: "product", look: "noor", width: "1280", choices: "3", values: "40", photos: "tall", stock: "some-out", kind: "plain" },
+  { page: "category", look: "store", width: "390", shelf: "0" },
+  { page: "category", look: "noor", width: "390", shelf: "1" },
+];
 
-const built = new Map<number, CombinationSet>();
-/** Every combination of a seed: all pairs, the risky triples first. */
-export function combinations(seed: number): CombinationSet {
-  if (!built.has(seed)) built.set(seed, build(seed));
-  return built.get(seed)!;
+const COMBINATION_SETS = {
+  pair: (seed: number) => coveringArray({ factors: combinationFactors(), places: PLACES, first: RISKY, seed }),
+  goods: (seed: number) => coveringArray({ factors: goodsFactors(), places: GOODS_PLACES, first: HARD_GOODS, seed }),
+} as const;
+type CombinationSetName = keyof typeof COMBINATION_SETS;
+
+const built = new Map<string, CombinationSet>();
+/** Every combination of a seed: all pairs, the rows that have hurt first. */
+export function combinations(seed: number, set: CombinationSetName = "pair"): CombinationSet {
+  const key = `${set}-${seed}`;
+  if (!built.has(key)) built.set(key, COMBINATION_SETS[set](seed));
+  return built.get(key)!;
 }
 
 // ─── A row as a page ──────────────────────────────────────────────────────
@@ -410,7 +342,7 @@ function rowTheme(row: CombinationRow, index: number): StorefrontThemeDocument {
   for (const [name, level] of Object.entries(row)) {
     if (name.startsWith("token.")) theme.tokens = settingWith(theme.tokens, name.slice(6), typed(level));
     else if (name.startsWith("card.")) theme.blocks.card = settingWith(theme.blocks.card, `settings.${name.slice(5)}`, typed(level));
-    else if (name.startsWith("buyBox.")) theme.blocks.product.buyBox = settingWith(theme.blocks.product.buyBox, `settings.${name.slice(7)}`, typed(level));
+    else if (name.startsWith("product.")) theme.blocks.product = settingWith(theme.blocks.product, name.slice(8), typed(level));
     else if (name.startsWith("listing.")) theme.blocks.listing = settingWith(theme.blocks.listing, name.slice(8), typed(level));
     else if (name.startsWith("noor_")) {
       const [skin = "", key = ""] = name.split(".");
@@ -426,7 +358,6 @@ function rowTheme(row: CombinationRow, index: number): StorefrontThemeDocument {
   if (row["navigation.source"]) theme.blocks.navigation = { ...theme.blocks.navigation, source: row["navigation.source"] as typeof theme.blocks.navigation.source };
   const product = theme.blocks.product;
   if (row.below === "all") product.below = Object.keys(STOREFRONT_PRODUCT_MODULES) as typeof product.below;
-  product.sticky = { phone: (row["sticky.phone"] ?? product.sticky.phone) as typeof product.sticky.phone, desktop: (row["sticky.desktop"] ?? product.sticky.desktop) as typeof product.sticky.desktop };
   theme.blocks.topBar = settingWith(theme.blocks.topBar, "settings.text", WORDS.announcement[locale]);
   theme.blocks.footer = settingWith(theme.blocks.footer, "settings.about", index % 2 ? WORDS.tagline[locale] : "");
   if (row["checkout.summary"]) theme.blocks.checkout = settingWith(theme.blocks.checkout, "summary", row["checkout.summary"]);
@@ -449,6 +380,7 @@ function rowScenario(row: CombinationRow, index: number): GalleryScenario {
   const results = row.results;
   return {
     product: (row.product ?? "fashion") as ProductScenario,
+    ...(row.choices ? { good: goodIndex(row) } : row.shelf ? { goodsShelf: Number(row.shelf) } : {}),
     ...(row.locale === "en" ? {} : { locale: row.locale as "bn" | "ar" }),
     ...(row.look === "noor" ? { noor: "active" as const } : {}),
     ...(row.menu === "compact" ? { menu: "compact" as const } : {}),
@@ -477,7 +409,7 @@ function rowScenario(row: CombinationRow, index: number): GalleryScenario {
  * that says nothing. The base itself is the row without `setting`.
  */
 export interface SingleChange { id: string; row: CombinationRow; setting: string | null; ground: string }
-const SETTINGS = /^(?:token\.|topBar|header$|mobileNav|footer|card\.|listing|gallery|buyBox\.|noor_|navigation\.|sticky\.|cart\.|checkout\.|receipt\.|account\.)/;
+const SETTINGS = /^(?:token\.|topBar|header$|mobileNav|footer|card\.|listing|product\.|noor_|navigation\.|cart\.|checkout\.|receipt\.|account\.)/;
 function noorDefault(setting: string): boolean {
   const [name = "", level] = setting.split("=");
   const [skin, key] = name.split(".");
@@ -490,7 +422,7 @@ const WITH: ReadonlyArray<[RegExp, CombinationRow]> = [
   [/^noor_(?:header\.transparent_home|hero\.position=center)/, { "noor_hero.layout": "overlay" }],
 ];
 /** The store's own parts that Noor draws instead: their settings wait, folded, for the day it does not. */
-const DRAWN_BY_NOOR = /^(?:gallery|buyBox\.)/;
+const DRAWN_BY_NOOR = /^product\./;
 let singles: SingleChange[] | null = null;
 export function singleChanges(): SingleChange[] {
   if (singles) return singles;
@@ -520,10 +452,10 @@ export function singleChanges(): SingleChange[] {
   return singles;
 }
 
-const COMBINATION_ID = /^(pair|one)-(\d+)-(\d+)$/;
+const COMBINATION_ID = /^(pair|goods|one)-(\d+)-(\d+)$/;
 const entries = new Map<string, GalleryEntry>();
 
-/** `pair-<seed>-<row>` as a gallery entry, made on request (every server process answers every id). */
+/** `pair-<seed>-<row>` or `goods-<seed>-<row>` as a gallery entry, made on request (every server process answers every id). */
 export function combinationEntry(id: string): GalleryEntry | null {
   const match = COMBINATION_ID.exec(id);
   if (!match) return null;
@@ -531,7 +463,7 @@ export function combinationEntry(id: string): GalleryEntry | null {
   if (known) return known;
   const one = match[1] === "one";
   const index = one ? 0 : Number(match[3]);
-  const row = one ? singleChanges()[Number(match[3])]?.row : combinations(Number(match[2])).rows[index];
+  const row = one ? singleChanges()[Number(match[3])]?.row : combinations(Number(match[2]), match[1] as CombinationSetName).rows[index];
   if (!row) return null;
   const theme = rowTheme(row, index);
   const parsed = storefrontThemeDocumentSchema.safeParse(theme);

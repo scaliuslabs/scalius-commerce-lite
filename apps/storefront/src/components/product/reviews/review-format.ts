@@ -211,38 +211,30 @@ function paragraphs(body: string): string {
 }
 
 /**
- * One review as Amazon and Daraz show it: the name, the stars and title on one
- * line, the date with "Edited", the variant bought and "Verified purchase"
- * (only on a delivered order line), the text, then the store's reply indented
- * under it.
+ * One review: the stars and its title; one line with the name, the day, the
+ * choice bought and "Bought here" (only on a delivered order line); the text;
+ * the store's answer indented under it.
  */
 export function publicReviewMarkup(review: PublicProductReview, options: ReviewRenderOptions): string {
   const { copy, storeName } = options;
-  const rated = checkoutText(copy.reviewsRatedText, { average: review.rating });
-  const date = formatReviewDate(review.publishedAt);
-  const meta = [
-    `<time datetime="${escapeHtml(review.publishedAt)}">${escapeHtml(date)}</time>`,
-    review.editedAt ? `<span>${escapeHtml(copy.reviewsEditedText)}</span>` : "",
-  ].filter(Boolean).join('<span aria-hidden="true"> · </span>');
+  const time = (iso: string) => `<time datetime="${escapeHtml(iso)}">${escapeHtml(formatReviewDate(iso))}</time>`;
   const facts = [
-    review.variantLabel ? `<span class="review-variant">${escapeHtml(review.variantLabel)}</span>` : "",
-    review.verifiedPurchase ? `<span class="review-verified">${escapeHtml(copy.reviewsVerifiedText)}</span>` : "",
-  // No bar between them: when the variant wraps on a phone a bar strands at a
-  // line edge; the gap and the check mark before "Verified" separate them.
-  ].filter(Boolean).join("");
+    escapeHtml(review.authorName),
+    `${time(review.publishedAt)}${review.editedAt ? ` (${escapeHtml(copy.reviewsEditedText)})` : ""}`,
+    review.variantLabel ? escapeHtml(review.variantLabel) : "",
+    review.verifiedPurchase ? escapeHtml(copy.reviewsVerifiedText) : "",
+  ].filter(Boolean).join('<span aria-hidden="true"> · </span>');
   const replyTitle = storeName
     ? checkoutText(copy.reviewsReplyText, { store: storeName })
     : copy.reviewsReplyFallbackText;
   const reply = review.reply
-    ? `<div class="review-reply"><p class="review-reply-title">${escapeHtml(replyTitle)}<span class="review-reply-date"> · <time datetime="${escapeHtml(review.reply.repliedAt)}">${escapeHtml(formatReviewDate(review.reply.repliedAt))}</time></span></p><div class="review-body">${paragraphs(review.reply.body)}</div></div>`
+    ? `<div class="review-reply"><p><span class="review-reply-title">${escapeHtml(replyTitle)}</span> · ${time(review.reply.repliedAt)}</p><div class="review-body">${paragraphs(review.reply.body)}</div></div>`
     : "";
   return `<li class="review" data-review-id="${escapeHtml(review.id)}">`
-    + `<p class="review-author">${escapeHtml(review.authorName)}</p>`
-    + `<p class="review-headline">${starsMarkup(review.rating, "review-stars")}<span class="sr-only">${escapeHtml(rated)}</span>`
+    + `<p class="review-headline">${starsMarkup(review.rating)}<span class="sr-only">${escapeHtml(checkoutText(copy.reviewsRatedText, { average: review.rating }))}</span>`
     + (review.title ? `<span class="review-title">${escapeHtml(review.title)}</span>` : "")
     + `</p>`
-    + `<p class="review-meta">${meta}</p>`
-    + `<p class="review-facts">${facts}</p>`
+    + `<p class="review-meta">${facts}</p>`
     + (review.body ? `<div class="review-body">${paragraphs(review.body)}</div>` : "")
     + reply
     + `</li>`;

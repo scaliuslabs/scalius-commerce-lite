@@ -7,6 +7,7 @@
 // SKU of the page's own (one per kit SKU, `variantId`, the chosen one shown
 // by product-controller.ts) and inside each placed offer that is a kit.
 // No script: `<details>` opens with the keyboard and a screen reader.
+import Icon from "@/components/icons/Icon.astro";
 import type { StorefrontKit } from "@scalius/shared/plugins/storefront-protocol";
 import { STOREFRONT_KIT_DELIVERY_KINDS } from "@scalius/shared/plugins/storefront-protocol";
 import { formatCount } from "@/lib/store-time-zone";
@@ -22,15 +23,12 @@ interface Props {
   hidden?: boolean;
   /** Open from the start (a page whose one SKU is the kit). */
   open?: boolean;
-  /** Inside another card (a placed offer): lines instead of a box of its own. */
-  plain?: boolean;
   /** The kit's own page, for the items a placed offer's summary leaves out. */
   moreUrl?: string;
   class?: string;
 }
 
-const { kit, words, language, variantId, hidden = false, open = false, plain = false, moreUrl, class: className } = Astro.props;
-const room = plain ? "" : "px-3";
+const { kit, words, language, variantId, hidden = false, open = false, moreUrl, class: className } = Astro.props;
 const count = kit.componentCount;
 // A summary (a placed offer on a host page) lists the first items; the kit's own page lists them all.
 const unlisted = count - kit.unavailableItems - kit.components.length;
@@ -39,57 +37,53 @@ const deliveryWords = (kind: string) =>
 ---
 
 {count > 0 && (
-  <details class:list={["group kit-contents border-border", plain ? "border-y" : "rounded-card border bg-background", className]} data-kit-contents data-sx-sku={variantId} hidden={hidden} open={open}>
-    <summary class:list={["flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-2 text-sm font-semibold text-foreground [&::-webkit-details-marker]:hidden", room]} data-kit-part="summary">
-      <span>{words.included(formatCount(count), count === 1)}</span>
-      <svg class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+  <details class:list={["product-row kit-contents", className]} data-kit-contents data-sx-sku={variantId} hidden={hidden} open={open}>
+    <summary data-kit-part="summary">
+      <span class="type-group">{words.included(formatCount(count), count === 1)}</span>
+      <Icon name="chevron-down" class="product-row-sign" aria-hidden="true" />
     </summary>
-    <ul class="divide-y divide-border border-t border-border" data-kit-part="items">
+    <ul class="space-y-field pb-field" data-kit-part="items">
       {kit.components.map((item) => {
         const facts = item.options.map((option) => option.value).filter(Boolean).join(" / ");
         const delivery = deliveryWords(item.delivery);
         return (
-          <li class:list={["flex items-start gap-3 py-2.5", room]} data-kit-part="item" data-kit-delivery={item.delivery}>
-            {item.image ? (
-              <img
-                src={item.image.url}
-                srcset={item.image.srcset ?? undefined}
-                sizes="3.5rem"
-                width="56"
-                height="56"
-                alt=""
-                loading="lazy"
-                decoding="async"
-                class="size-14 shrink-0 rounded-control border border-border bg-muted object-cover"
-              />
-            ) : (
-              <span class="size-14 shrink-0 rounded-control border border-border bg-muted" aria-hidden="true"></span>
-            )}
-            <div class="min-w-0 flex-1 text-sm">
+          <li class="flex items-center gap-field text-sm" data-kit-part="item" data-kit-delivery={item.delivery}>
+            {item.image
+              ? <img src={item.image.url} srcset={item.image.srcset ?? undefined} sizes="3rem" width="48" height="48" alt="" loading="lazy" decoding="async" class="size-12 shrink-0 rounded-control bg-muted object-cover" />
+              : <span class="size-12 shrink-0 rounded-control bg-muted" aria-hidden="true"></span>}
+            <div class="min-w-0 flex-1">
               {item.url
-                ? <a href={item.url} class="font-normal text-foreground underline-offset-2 hover:underline" data-kit-part="title">{item.title}</a>
-                : <span class="font-normal text-foreground" data-kit-part="title">{item.title}</span>}
-              {facts && <p class="text-muted-foreground" data-kit-part="options">{facts}</p>}
-              <p class="flex flex-wrap gap-x-3 text-muted-foreground">
-                <span data-kit-part="quantity">{words.quantity(formatCount(item.quantity))}</span>
-                {delivery && <span data-kit-part="delivery">{delivery}</span>}
-              </p>
+                ? <a href={item.url} class="link" data-kit-part="title">{item.title}</a>
+                : <span data-kit-part="title">{item.title}</span>}
+              {(facts || delivery) && (
+                <p class="text-muted-foreground">
+                  {facts && <span data-kit-part="options">{facts}</span>}{facts && delivery && " · "}{delivery && <span data-kit-part="delivery">{delivery}</span>}
+                </p>
+              )}
             </div>
+            <span class="shrink-0 text-muted-foreground" data-kit-part="quantity">{words.quantity(formatCount(item.quantity))}</span>
           </li>
         );
       })}
     </ul>
-    {kit.unavailableItems > 0 && (
-      <p class:list={["border-t border-border py-2 text-sm text-muted-foreground", room]} data-kit-part="unavailable">{words.unavailable(formatCount(kit.unavailableItems), kit.unavailableItems === 1)}</p>
-    )}
-    {unlisted > 0 && moreUrl && (
-      <p class:list={["border-t border-border py-2 text-sm", room]}><a href={moreUrl} class="font-normal underline underline-offset-2" data-kit-part="more">{words.seeAll(formatCount(count))}</a></p>
-    )}
+    {kit.unavailableItems > 0 && <p class="pb-field text-sm text-muted-foreground" data-kit-part="unavailable">{words.unavailable(formatCount(kit.unavailableItems), kit.unavailableItems === 1)}</p>}
+    {unlisted > 0 && moreUrl && <p class="pb-field text-sm"><a href={moreUrl} class="link" data-kit-part="more">{words.seeAll(formatCount(count))}</a></p>}
     {kit.saving.amountMinor > 0 && (
-      <p class:list={["flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border py-2 text-sm", room]} data-kit-part="saving">
+      <p class="flex flex-wrap gap-x-pair pb-field text-sm" data-kit-part="saving">
         <span class="text-muted-foreground">{words.worth(kit.compareAt.formatted)}</span>
-        <span class="font-semibold text-primary-ink">{words.save(kit.saving.formatted, formatCount(kit.savingPercent))}</span>
+        <span class="font-semibold text-sale">{words.save(kit.saving.formatted, formatCount(kit.savingPercent))}</span>
       </p>
     )}
   </details>
 )}
+
+<style is:global>
+  /* The rows after it begin with their own line. */
+  .kit-contents {
+    border: 0;
+  }
+
+  .kit-contents + .kit-contents:not([hidden]) {
+    border-block-start: 1px solid var(--border);
+  }
+</style>

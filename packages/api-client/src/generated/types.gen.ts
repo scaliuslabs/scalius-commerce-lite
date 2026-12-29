@@ -926,65 +926,18 @@ export type StorefrontListingBlock = {
 };
 
 export type StorefrontProductBlock = {
-    gallery: {
-        variant: 'classic';
-        settings: {
-            [key: string]: never;
-        };
-        bindings?: StorefrontSettingBindings;
-    } | {
-        variant: 'thumbs-below';
-        settings: {
-            [key: string]: never;
-        };
-        bindings?: StorefrontSettingBindings;
-    } | {
-        variant: 'thumbs-left';
-        settings: {
-            phoneSideThumbnails?: boolean;
-        };
-        bindings?: StorefrontSettingBindings;
-    } | {
-        variant: 'stacked';
-        settings: {
-            [key: string]: never;
-        };
-        bindings?: StorefrontSettingBindings;
-    } | {
-        variant: 'portrait';
-        settings: {
-            [key: string]: never;
-        };
-        bindings?: StorefrontSettingBindings;
-    } | {
-        variant: 'image-grid';
-        settings: {
-            [key: string]: never;
-        };
-        bindings?: StorefrontSettingBindings;
-    };
-    buyBox: {
-        variant: 'classic';
-        settings: {
-            cta: 'row' | 'stack';
-            features: boolean;
-            details: 'buy-box' | 'below';
-            emi: boolean;
-            whatsapp: boolean;
-        };
-        bindings?: StorefrontSettingBindings;
-    };
-    below: Array<'key_attributes' | 'about_bullets' | 'spec_table' | 'description' | 'content_blocks' | 'compare_similar' | 'reviews' | 'policies' | 'related' | 'recently_viewed'>;
+    layout: 'facts' | 'quick' | 'looks' | 'stage' | 'order';
+    quantity: boolean;
+    secondButton: boolean;
+    emi: boolean;
+    whatsapp: boolean;
+    below: Array<'description' | 'spec_table' | 'content_blocks' | 'policies' | 'reviews' | 'sections' | 'compare_similar' | 'related' | 'recently_viewed'>;
     apps?: Array<{
         id: string;
         app: string;
         values: StorefrontAppSettingValues;
         bindings?: StorefrontSettingBindings;
     }>;
-    sticky: {
-        phone: 'none' | 'buy-bar';
-        desktop: 'none' | 'product-bar';
-    };
     fewFacts?: {
         below: number;
         use: string;
@@ -1956,6 +1909,19 @@ export type StorefrontCartValidation = {
             id: string;
             name: string;
             description: string | null;
+            /**
+             * The delivery days an order placed now is promised; the order keeps its own. Null: the method promises none.
+             */
+            expectedDelivery: {
+                /**
+                 * The earliest day (`YYYY-MM-DD`, the store's calendar).
+                 */
+                from: string;
+                /**
+                 * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
+                 */
+                by: string;
+            } | null;
             baseAmountMinor: number;
             feeWaived: boolean;
         };
@@ -2340,6 +2306,19 @@ export type StorefrontCheckoutQuote = {
         id: string;
         name: string;
         description: string | null;
+        /**
+         * The delivery days an order placed now is promised; the order keeps its own. Null: the method promises none.
+         */
+        expectedDelivery: {
+            /**
+             * The earliest day (`YYYY-MM-DD`, the store's calendar).
+             */
+            from: string;
+            /**
+             * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
+             */
+            by: string;
+        } | null;
         baseAmountMinor: number;
         feeWaived: boolean;
     } | null;
@@ -6819,6 +6798,19 @@ export type ShippingRate = {
     pickupAddress: string | null;
     pickupHours: string | null;
     /**
+     * How many days the delivery takes; buyers read the dates it makes. Null: nothing is promised.
+     */
+    deliveryDays: {
+        /**
+         * Calendar days after the day of the order it arrives at the earliest.
+         */
+        from: number;
+        /**
+         * Calendar days after the day of the order it arrives at the latest (0 is the same day).
+         */
+        to: number;
+    } | null;
+    /**
      * Only an active rate is offered at checkout.
      */
     isActive: boolean;
@@ -7447,9 +7439,13 @@ export type CategoryResource = {
     noIndex: boolean;
     excludeFromSitemap: boolean;
     /**
-     * A listing template id from the theme; null is the theme's default category listing.
+     * The layout its listing uses (dashboard.theme.layouts_list); null is the theme's default.
      */
-    listingTemplate: string | null;
+    layout: string | null;
+    /**
+     * The layout the products in it use, sub-categories included, unless a product or a nearer category names one; null names none.
+     */
+    productLayout: string | null;
     createdAt: string;
     updatedAt: string;
     /**
@@ -7482,7 +7478,7 @@ export type BrandResource = {
     metaTitle: string | null;
     metaDescription: string | null;
     canonicalPath: string | null;
-    listingTemplate: string | null;
+    layout: string | null;
     logoMediaId: string | null;
 };
 
@@ -7653,9 +7649,9 @@ export type CollectionResource = {
     noIndex: boolean;
     excludeFromSitemap: boolean;
     /**
-     * A listing template id from the theme; null is the theme's default collection listing.
+     * The layout its listing uses (dashboard.theme.layouts_list); null is the theme's default.
      */
-    listingTemplate: string | null;
+    layout: string | null;
     createdAt: string;
     updatedAt: string;
     /**
@@ -7908,6 +7904,7 @@ export type PageResource = {
     hideHeader: boolean;
     hideFooter: boolean;
     hideTitle: boolean;
+    layout: string | null;
     featuredImage?: {
         id: string;
         url: string;
@@ -8926,7 +8923,6 @@ export type ThemeAppSurfaces = {
         id: string;
         name: string;
         description: string | null;
-        sells: Array<string>;
         theme: {
             [key: string]: unknown;
         };
@@ -9129,6 +9125,95 @@ export type ThemeRestorePoint = {
     createdBy: string | null;
     createdByName: string | null;
     createdAt: string;
+};
+
+export type ThemeLayout = {
+    /**
+     * What a thing's `layout` names; `default` is the theme's own.
+     */
+    id: string;
+    /**
+     * `product`: product pages; `collection`: every listing (category, collection, brand, search); `page`: content pages; `post`: blog posts.
+     */
+    kind: 'product' | 'collection' | 'page' | 'post';
+    /**
+     * In the staff member's language.
+     */
+    name: string;
+    /**
+     * Whom it is for, in a few words.
+     */
+    for: string | null;
+    /**
+     * `own`: in the theme; `ready`: ready-made, the same in every theme.
+     */
+    source: 'default' | 'own' | 'ready';
+    /**
+     * A ready-made one the merchant changed; removing it brings the original back.
+     */
+    changed: boolean;
+    /**
+     * The app theme that brought it, while the merchant has not changed it.
+     */
+    theme: string | null;
+    /**
+     * `draft`: buyers see it from the next publish on. `gone`: things name it and draw `use` instead.
+     */
+    state: 'live' | 'draft' | 'gone';
+    /**
+     * What the things of a gone one draw: a layout, `default`, or null, as if they had named none.
+     */
+    use: string | null;
+    /**
+     * Its parts in a few words, for a small picture.
+     */
+    sketch: {
+        kind: 'product';
+        before: Array<string>;
+        after: Array<string>;
+        layout: 'facts' | 'quick' | 'looks' | 'stage' | 'order';
+        below: Array<string>;
+    } | {
+        kind: 'collection';
+        before: Array<string>;
+        after: Array<string>;
+        view: 'pictures' | 'rows' | 'shelves';
+        filters: 'side' | 'above' | 'button';
+    } | {
+        kind: 'page';
+        before: Array<string>;
+        after: Array<string>;
+        width: 'text' | 'wide';
+        image: 'inside' | 'wide' | 'edge' | 'none';
+        headings: 'open' | 'folded';
+        contents: boolean;
+    } | {
+        kind: 'post';
+        before: Array<string>;
+        after: Array<string>;
+        width: 'text' | 'wide';
+        image: 'inside' | 'wide' | 'edge' | 'none';
+        headings: 'open' | 'folded';
+        contents: boolean;
+        byline: boolean;
+    } | null;
+    /**
+     * Kinds of thing that draw it by themselves until somebody chooses another.
+     */
+    suits: Array<'gift_card' | 'digital' | 'parent_category'>;
+    /**
+     * How many things name it, by kind; a kind with none is absent. `productCategories`: categories that give it to their products.
+     */
+    uses: {
+        products?: number;
+        productCategories?: number;
+        categories?: number;
+        collections?: number;
+        brands?: number;
+        pages?: number;
+        posts?: number;
+        search?: number;
+    };
 };
 
 export type Market = {
@@ -12096,7 +12181,7 @@ export type GetApiV1CollectionsByIdResponses = {
                 noIndex: boolean;
                 excludeFromSitemap: boolean;
                 createdAt: string | null;
-                listingTemplate: string | null;
+                layout: string | null;
                 description: string | null;
                 content: string | null;
                 metaTitle: string | null;
@@ -12418,7 +12503,7 @@ export type GetApiV1BrandsBySlugResponses = {
                 metaDescription: string | null;
                 noIndex: boolean;
                 excludeFromSitemap: boolean;
-                listingTemplate: string | null;
+                layout: string | null;
                 /**
                  * Storefront-visible custom fields with a value, in the merchant's order.
                  */
@@ -12541,7 +12626,7 @@ export type GetApiV1BrandsBySlugProductsResponses = {
                 metaDescription: string | null;
                 noIndex: boolean;
                 excludeFromSitemap: boolean;
-                listingTemplate: string | null;
+                layout: string | null;
                 /**
                  * Storefront-visible custom fields with a value, in the merchant's order.
                  */
@@ -13190,6 +13275,7 @@ export type GetApiV1PagesResponses = {
                 hideHeader: boolean;
                 hideFooter: boolean;
                 hideTitle: boolean;
+                layout: string | null;
                 featuredImage?: {
                     id: string;
                     url: string;
@@ -13339,6 +13425,7 @@ export type GetApiV1PagesSlugBySlugResponses = {
                 hideHeader: boolean;
                 hideFooter: boolean;
                 hideTitle: boolean;
+                layout: string | null;
                 featuredImage?: {
                     id: string;
                     url: string;
@@ -13424,6 +13511,7 @@ export type GetApiV1PagesByIdResponses = {
                 hideHeader: boolean;
                 hideFooter: boolean;
                 hideTitle: boolean;
+                layout: string | null;
                 featuredImage?: {
                     id: string;
                     url: string;
@@ -13507,6 +13595,7 @@ export type GetApiV1ArticlesResponses = {
                 hideHeader: boolean;
                 hideFooter: boolean;
                 hideTitle: boolean;
+                layout: string | null;
                 featuredImage?: {
                     id: string;
                     url: string;
@@ -13656,6 +13745,7 @@ export type GetApiV1ArticlesSlugBySlugResponses = {
                 hideHeader: boolean;
                 hideFooter: boolean;
                 hideTitle: boolean;
+                layout: string | null;
                 featuredImage?: {
                     id: string;
                     url: string;
@@ -13883,6 +13973,10 @@ export type GetApiV1StorefrontTemplateByKindData = {
          */
         presence?: string;
         resource?: string;
+        /**
+         * A named layout of that kind; absent: the kind's default. One the live theme does not hold answers the default's.
+         */
+        layout?: string;
     };
     url: '/api/v1/storefront/template/{kind}';
 };
@@ -13997,6 +14091,7 @@ export type GetApiV1StorefrontPagesSlugBySlugResponses = {
                 hideHeader: boolean;
                 hideFooter: boolean;
                 hideTitle: boolean;
+                layout: string | null;
                 featuredImage?: {
                     id: string;
                     url: string;
@@ -14587,6 +14682,7 @@ export type PostApiV1StorefrontThemePreviewHomepageData = {
         token: string;
         pageSlug?: string;
         template?: 'product' | 'collection' | 'page' | 'post';
+        layout?: string;
         sections?: StorefrontSectionList;
         presence?: string;
         resource?: string;
@@ -18408,7 +18504,16 @@ export type GetApiV1CustomerAuthOrdersResponses = {
                 paymentStatus: string;
                 paymentMethod: string;
                 fulfillmentStatus: string;
-                expectedDelivery?: string | null;
+                expectedDelivery?: {
+                    /**
+                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
+                     */
+                    from: string;
+                    /**
+                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
+                     */
+                    by: string;
+                } | null;
                 shippingAddress: string | null;
                 shippingAddressLine2: string | null;
                 shippingCountryCode: string | null;
@@ -19813,7 +19918,16 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     overdue: boolean;
                 } | null;
                 fulfillmentStatus: string;
-                expectedDelivery: string | null;
+                expectedDelivery: {
+                    /**
+                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
+                     */
+                    from: string;
+                    /**
+                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
+                     */
+                    by: string;
+                } | null;
                 shippingAddress: string | null;
                 shippingAddressLine2: string | null;
                 shippingCountryCode: string | null;
@@ -24036,6 +24150,72 @@ export type DeleteApiV1CustomerAuthPaymentMethodsByMethodIdResponses = {
 
 export type DeleteApiV1CustomerAuthPaymentMethodsByMethodIdResponse = DeleteApiV1CustomerAuthPaymentMethodsByMethodIdResponses[keyof DeleteApiV1CustomerAuthPaymentMethodsByMethodIdResponses];
 
+export type GetApiV1CustomerAuthQuantityPricesData = {
+    body?: never;
+    path?: never;
+    query: {
+        productId: string;
+        /**
+         * The page's presence (`en-in`); left out at the store's root.
+         */
+        presence?: string;
+    };
+    url: '/api/v1/customer-auth/quantity-prices';
+};
+
+export type GetApiV1CustomerAuthQuantityPricesErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1CustomerAuthQuantityPricesError = GetApiV1CustomerAuthQuantityPricesErrors[keyof GetApiV1CustomerAuthQuantityPricesErrors];
+
+export type GetApiV1CustomerAuthQuantityPricesResponses = {
+    /**
+     * The buyer's own prices
+     */
+    200: {
+        success: true;
+        data: {
+            currencyCode: string;
+            variants: Array<{
+                variantId: string;
+                quantityPrices: Array<{
+                    minQuantity: number;
+                    /**
+                     * One unit, in major units of the page's currency.
+                     */
+                    price: number;
+                }>;
+            }>;
+        };
+    };
+};
+
+export type GetApiV1CustomerAuthQuantityPricesResponse = GetApiV1CustomerAuthQuantityPricesResponses[keyof GetApiV1CustomerAuthQuantityPricesResponses];
+
 export type GetApiV1CheckoutLanguagesActiveData = {
     body?: never;
     path?: never;
@@ -25130,6 +25310,32 @@ export type GetApiV1ShippingMethodsResponses = {
                 pickupAddress: string | null;
                 pickupHours: string | null;
                 description: string | null;
+                /**
+                 * How many days the delivery takes; null: nothing is promised (always for pickup).
+                 */
+                deliveryDays: {
+                    /**
+                     * Calendar days after the day of the order it arrives at the earliest.
+                     */
+                    from: number;
+                    /**
+                     * Calendar days after the day of the order it arrives at the latest (0 is the same day).
+                     */
+                    to: number;
+                } | null;
+                /**
+                 * The same as dates, for an order placed today in the store's time zone.
+                 */
+                expectedDelivery: {
+                    /**
+                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
+                     */
+                    from: string;
+                    /**
+                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
+                     */
+                    by: string;
+                } | null;
                 isActive: boolean;
                 sortOrder: number;
                 createdAt: string | null;
@@ -26239,6 +26445,16 @@ export type GetApiV1ProductsBySlugSectionsBySectionResponses = {
                 discountPercentage: number | null;
                 discountAmount: number | null;
                 /**
+                 * What one unit costs from more units of this SKU on, as the cart charges it in the page's market: each quantity where the price changes, fewest first (a price list's quantity breaks). Below the first, `price` with its discount holds. Empty when the quantity changes nothing, and for a kit. A signed-in buyer's own prices: `GET /customer-auth/quantity-prices`.
+                 */
+                quantityPrices: Array<{
+                    minQuantity: number;
+                    /**
+                     * One unit, in major units of the page's currency.
+                     */
+                    price: number;
+                }>;
+                /**
                  * What the SKU is: `physical` (shipped or picked up), `digital`, or `service` (performed, nothing delivered).
                  */
                 fulfillmentKind: 'physical' | 'digital' | 'service';
@@ -26467,7 +26683,14 @@ export type GetApiV1ProductsBySlugResponses = {
                     slug: string;
                     canonicalPath: string | null;
                 } | null;
-                pageTemplate: string | null;
+                /**
+                 * The layout the product names; null follows its category.
+                 */
+                layout: string | null;
+                /**
+                 * The layouts its categories name for their products, the nearest first.
+                 */
+                categoryLayouts: Array<string>;
                 /**
                  * Blocks other than the tabs (`additionalInfo`), in placement then page order.
                  */
@@ -26612,6 +26835,16 @@ export type GetApiV1ProductsBySlugResponses = {
                 discountType: string | null;
                 discountPercentage: number | null;
                 discountAmount: number | null;
+                /**
+                 * What one unit costs from more units of this SKU on, as the cart charges it in the page's market: each quantity where the price changes, fewest first (a price list's quantity breaks). Below the first, `price` with its discount holds. Empty when the quantity changes nothing, and for a kit. A signed-in buyer's own prices: `GET /customer-auth/quantity-prices`.
+                 */
+                quantityPrices: Array<{
+                    minQuantity: number;
+                    /**
+                     * One unit, in major units of the page's currency.
+                     */
+                    price: number;
+                }>;
                 /**
                  * What the SKU is: `physical` (shipped or picked up), `digital`, or `service` (performed, nothing delivered).
                  */
@@ -26995,7 +27228,7 @@ export type GetApiV1CategoriesBySlugResponses = {
                  */
                 sourceSlug?: string;
                 content: string | null;
-                listingTemplate: string | null;
+                layout: string | null;
                 /**
                  * Storefront-visible custom fields with a value, in the merchant's order.
                  */
@@ -27291,7 +27524,7 @@ export type GetApiV1CategoriesBySlugProductsResponses = {
                  */
                 sourceSlug?: string;
                 content: string | null;
-                listingTemplate: string | null;
+                layout: string | null;
                 /**
                  * Storefront-visible custom fields with a value, in the merchant's order.
                  */
@@ -27883,6 +28116,16 @@ export type PostApiV1OrdersLookupStatusResponses = {
                 requiresShipping: boolean;
                 shippingMethodKind: string | null;
                 shippingMethodName: string | null;
+                expectedDelivery: {
+                    /**
+                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
+                     */
+                    from: string;
+                    /**
+                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
+                     */
+                    by: string;
+                } | null;
                 currencyCode: string | null;
                 currencyDecimalPlaces: number;
                 subtotal: number;
@@ -29204,6 +29447,16 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                 shippingMethodId: string | null;
                 shippingMethodName: string | null;
                 shippingMethodDescription: string | null;
+                expectedDelivery: {
+                    /**
+                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
+                     */
+                    from: string;
+                    /**
+                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
+                     */
+                    by: string;
+                } | null;
                 shippingMethodBaseAmountMinor: number | null;
                 shippingFeeWaived: boolean | null;
                 discountAmountMinor: number | null;
@@ -32400,6 +32653,16 @@ export type PatchApiV1AdminResourcesOrdersByIdResponses = {
                     methodId: string;
                     methodName: string;
                     methodDescription: string | null;
+                    deliveryDays: {
+                        /**
+                         * Calendar days after the day of the order it arrives at the earliest.
+                         */
+                        from: number;
+                        /**
+                         * Calendar days after the day of the order it arrives at the latest (0 is the same day).
+                         */
+                        to: number;
+                    } | null;
                     /**
                      * The fee before its free-delivery amount. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
                      */
@@ -39923,7 +40186,7 @@ export type PostApiV1AdminResourcesShippingZonesData = {
              */
             fallbackFeeMinor?: number | null;
             /**
-             * A line under the name, such as the delivery promise.
+             * A line under the name. For how long it takes use `deliveryDays`: buyers then read dates.
              */
             description?: string | null;
             /**
@@ -39934,6 +40197,19 @@ export type PostApiV1AdminResourcesShippingZonesData = {
              * Local pickup only (zone `pickup`): when buyers can collect.
              */
             pickupHours?: string | null;
+            /**
+             * Deliveries only: calendar days after the day of the order in the store's time zone, packing, weekends and holidays counted in (0 is the same day). Buyers read dates ("2 to 4 January") on the product page, at checkout and in their messages, and the order keeps them. Null: nothing is promised.
+             */
+            deliveryDays?: {
+                /**
+                 * The earliest day it arrives; the same number as `to` names one day.
+                 */
+                from: number;
+                /**
+                 * The latest day it arrives.
+                 */
+                to: number;
+            } | null;
             /**
              * Offered at checkout; a new rate is active unless false.
              */
@@ -40194,7 +40470,7 @@ export type PatchApiV1AdminResourcesShippingZonesByIdData = {
              */
             fallbackFeeMinor?: number | null;
             /**
-             * A line under the name, such as the delivery promise.
+             * A line under the name. For how long it takes use `deliveryDays`: buyers then read dates.
              */
             description?: string | null;
             /**
@@ -40205,6 +40481,19 @@ export type PatchApiV1AdminResourcesShippingZonesByIdData = {
              * Local pickup only (zone `pickup`): when buyers can collect.
              */
             pickupHours?: string | null;
+            /**
+             * Deliveries only: calendar days after the day of the order in the store's time zone, packing, weekends and holidays counted in (0 is the same day). Buyers read dates ("2 to 4 January") on the product page, at checkout and in their messages, and the order keeps them. Null: nothing is promised.
+             */
+            deliveryDays?: {
+                /**
+                 * The earliest day it arrives; the same number as `to` names one day.
+                 */
+                from: number;
+                /**
+                 * The latest day it arrives.
+                 */
+                to: number;
+            } | null;
             /**
              * Offered at checkout; a new rate is active unless false.
              */
@@ -43702,6 +43991,10 @@ export type GetApiV1AdminCategoriesFormOptionsResponses = {
                 status: 'draft' | 'published' | 'internal';
                 parentId: string | null;
                 depth: number;
+                /**
+                 * The layout it gives the products below it.
+                 */
+                productLayout: string | null;
             }>;
         };
     };
@@ -43902,9 +44195,13 @@ export type PostApiV1AdminCategoriesData = {
          */
         parentId?: string | null;
         /**
-         * A listing template id from the theme, or null for the theme's default category listing.
+         * The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
          */
-        listingTemplate?: string | null;
+        layout?: string | null;
+        /**
+         * The layout the products in it use, sub-categories included, unless a product or a nearer category names one: an id from dashboard.theme.layouts_list, "default" for the theme's own, or null for none.
+         */
+        productLayout?: string | null;
         status?: 'draft' | 'published' | 'internal';
     };
     headers?: {
@@ -44451,7 +44748,8 @@ export type GetApiV1AdminCategoriesByIdResponses = {
             revision: number;
             parentId: string | null;
             depth: number;
-            listingTemplate: string | null;
+            layout: string | null;
+            productLayout: string | null;
             publishReadiness: {
                 ready: boolean;
                 eligibleProductCount: number;
@@ -44493,9 +44791,13 @@ export type PutApiV1AdminCategoriesByIdData = {
          */
         parentId?: string | null;
         /**
-         * A listing template id from the theme, or null for the theme's default category listing.
+         * The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
          */
-        listingTemplate?: string | null;
+        layout?: string | null;
+        /**
+         * The layout the products in it use, sub-categories included, unless a product or a nearer category names one: an id from dashboard.theme.layouts_list, "default" for the theme's own, or null for none.
+         */
+        productLayout?: string | null;
         expectedRevision: number;
         status: 'draft' | 'published' | 'internal';
     };
@@ -44600,9 +44902,13 @@ export type PostApiV1AdminCategoriesBatchData = {
              */
             parentId?: string | null;
             /**
-             * A listing template id from the theme, or null for the theme's default category listing.
+             * The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
              */
-            listingTemplate?: string | null;
+            layout?: string | null;
+            /**
+             * The layout the products in it use, sub-categories included, unless a product or a nearer category names one: an id from dashboard.theme.layouts_list, "default" for the theme's own, or null for none.
+             */
+            productLayout?: string | null;
             status?: 'draft' | 'published' | 'internal';
             /**
              * Your name for this item (1 to 64 printable characters, unique in the request). Repeating a key returns the item created under it (`replayed`) instead of creating again.
@@ -45144,9 +45450,9 @@ export type PostApiV1AdminBrandsData = {
         noIndex?: boolean;
         excludeFromSitemap?: boolean;
         /**
-         * A listing template id from the theme, or null for the theme's default brand listing.
+         * The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
          */
-        listingTemplate?: string | null;
+        layout?: string | null;
         /**
          * Omit to derive the web address from the name; a taken one gets a -2, -3… suffix.
          */
@@ -45351,9 +45657,9 @@ export type PutApiV1AdminBrandsByIdData = {
         noIndex?: boolean;
         excludeFromSitemap?: boolean;
         /**
-         * A listing template id from the theme, or null for the theme's default brand listing.
+         * The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
          */
-        listingTemplate?: string | null;
+        layout?: string | null;
         slug: string;
         status: 'draft' | 'published';
         expectedRevision: number;
@@ -45454,9 +45760,9 @@ export type PostApiV1AdminBrandsBatchData = {
             noIndex?: boolean;
             excludeFromSitemap?: boolean;
             /**
-             * A listing template id from the theme, or null for the theme's default brand listing.
+             * The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
              */
-            listingTemplate?: string | null;
+            layout?: string | null;
             /**
              * Omit to derive the web address from the name; a taken one gets a -2, -3… suffix.
              */
@@ -47290,7 +47596,7 @@ export type GetApiV1AdminCollectionsResponses = {
                 sortOrder: number;
                 isActive: boolean;
                 revision: number;
-                listingTemplate: string | null;
+                layout: string | null;
                 canonicalPath: string | null;
                 noIndex: boolean;
                 excludeFromSitemap: boolean;
@@ -47336,9 +47642,9 @@ export type PostApiV1AdminCollectionsData = {
             subtitle?: string;
         };
         /**
-         * A listing template id from the theme, or null for the theme's default collection listing.
+         * The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
          */
-        listingTemplate?: string | null;
+        layout?: string | null;
     };
     headers?: {
         /**
@@ -47895,7 +48201,7 @@ export type GetApiV1AdminCollectionsByIdSectionsBySectionResponses = {
                 sortOrder: number;
                 isActive: boolean;
                 revision: number;
-                listingTemplate: string | null;
+                layout: string | null;
                 canonicalPath: string | null;
                 noIndex: boolean;
                 excludeFromSitemap: boolean;
@@ -48020,7 +48326,7 @@ export type GetApiV1AdminCollectionsByIdResponses = {
             sortOrder: number;
             isActive: boolean;
             revision: number;
-            listingTemplate: string | null;
+            layout: string | null;
             canonicalPath: string | null;
             noIndex: boolean;
             excludeFromSitemap: boolean;
@@ -48064,9 +48370,9 @@ export type PutApiV1AdminCollectionsByIdData = {
             subtitle?: string;
         };
         /**
-         * A listing template id from the theme, or null for the theme's default collection listing.
+         * The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
          */
-        listingTemplate?: string | null;
+        layout?: string | null;
         /**
          * The collection's `revision` you read; a collection changed since is refused with 409 and nothing changes.
          */
@@ -51060,6 +51366,7 @@ export type GetApiV1AdminPagesResponses = {
                 hideHeader: boolean;
                 hideFooter: boolean;
                 hideTitle: boolean;
+                layout: string | null;
                 featuredImage?: {
                     id: string;
                     url: string;
@@ -51125,6 +51432,10 @@ export type PostApiV1AdminPagesData = {
         hideHeader?: boolean;
         hideFooter?: boolean;
         hideTitle?: boolean;
+        /**
+         * The layout it uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
+         */
+        layout?: string | null;
     };
     headers?: {
         /**
@@ -51788,6 +52099,10 @@ export type PutApiV1AdminPagesByIdData = {
         hideHeader?: boolean;
         hideFooter?: boolean;
         hideTitle?: boolean;
+        /**
+         * The layout it uses: an id from dashboard.theme.layouts_list, or null for the theme's default.
+         */
+        layout?: string | null;
         featuredImage?: {
             id: string;
             url: string;
@@ -69584,6 +69899,7 @@ export type PostApiV1AdminSettingsThemeDraftSectionsData = {
             kind: 'template';
             template: 'product' | 'collection' | 'page' | 'post';
             region: 'before' | 'after';
+            layout?: string;
         };
         afterId?: string | null;
         sections: Array<{
@@ -69656,6 +69972,315 @@ export type PostApiV1AdminSettingsThemeDraftSectionsResponses = {
 };
 
 export type PostApiV1AdminSettingsThemeDraftSectionsResponse = PostApiV1AdminSettingsThemeDraftSectionsResponses[keyof PostApiV1AdminSettingsThemeDraftSectionsResponses];
+
+export type GetApiV1AdminSettingsThemeLayoutsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/theme/layouts';
+};
+
+export type GetApiV1AdminSettingsThemeLayoutsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminSettingsThemeLayoutsError = GetApiV1AdminSettingsThemeLayoutsErrors[keyof GetApiV1AdminSettingsThemeLayoutsErrors];
+
+export type GetApiV1AdminSettingsThemeLayoutsResponses = {
+    /**
+     * Layouts
+     */
+    200: {
+        success: true;
+        data: {
+            layouts: Array<ThemeLayout>;
+            publishedRevision: number;
+            draftRevision: number;
+        };
+    };
+};
+
+export type GetApiV1AdminSettingsThemeLayoutsResponse = GetApiV1AdminSettingsThemeLayoutsResponses[keyof GetApiV1AdminSettingsThemeLayoutsResponses];
+
+export type PostApiV1AdminSettingsThemeLayoutsData = {
+    body: {
+        expectedDraftRevision: number;
+        basePublishedRevision: number;
+        /**
+         * `product`: product pages; `collection`: every listing (category, collection, brand, search); `page`: content pages; `post`: blog posts.
+         */
+        kind: 'product' | 'collection' | 'page' | 'post';
+        id?: string;
+        from?: string;
+        name?: string;
+        product?: StorefrontProductBlock;
+        listing?: StorefrontListingBlock;
+        page?: {
+            width: 'text' | 'wide';
+            image: 'inside' | 'wide' | 'edge' | 'none';
+            headings: 'open' | 'folded';
+            contents: boolean;
+        };
+        post?: {
+            width: 'text' | 'wide';
+            image: 'inside' | 'wide' | 'edge' | 'none';
+            headings: 'open' | 'folded';
+            contents: boolean;
+            byline: boolean;
+        };
+        /**
+         * An app's design of the product page or listing with its settings; null: the store draws it.
+         */
+        skin?: StorefrontSkinRef | null;
+        sections?: StorefrontSectionList;
+        /**
+         * How many of the sections come before the product, listing or words.
+         */
+        main?: number;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/theme/layouts';
+};
+
+export type PostApiV1AdminSettingsThemeLayoutsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsThemeLayoutsError = PostApiV1AdminSettingsThemeLayoutsErrors[keyof PostApiV1AdminSettingsThemeLayoutsErrors];
+
+export type PostApiV1AdminSettingsThemeLayoutsResponses = {
+    /**
+     * Layout saved in the draft
+     */
+    200: {
+        success: true;
+        data: {
+            revision: number;
+            basePublishedRevision: number;
+            updatedAt: string | null;
+            id: string;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsThemeLayoutsResponse = PostApiV1AdminSettingsThemeLayoutsResponses[keyof PostApiV1AdminSettingsThemeLayoutsResponses];
+
+export type PostApiV1AdminSettingsThemeLayoutsAssignData = {
+    body: {
+        /**
+         * `product`: product pages; `collection`: every listing (category, collection, brand, search); `page`: content pages; `post`: blog posts.
+         */
+        kind: 'product' | 'collection' | 'page' | 'post';
+        /**
+         * A layout's id, `default` for the theme's own, or null to follow (a product its category, everything else the theme).
+         */
+        layout: string | null;
+        products?: Array<string>;
+        productCategories?: Array<string>;
+        categories?: Array<string>;
+        collections?: Array<string>;
+        brands?: Array<string>;
+        pages?: Array<string>;
+        posts?: Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/theme/layouts/assign';
+};
+
+export type PostApiV1AdminSettingsThemeLayoutsAssignErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsThemeLayoutsAssignError = PostApiV1AdminSettingsThemeLayoutsAssignErrors[keyof PostApiV1AdminSettingsThemeLayoutsAssignErrors];
+
+export type PostApiV1AdminSettingsThemeLayoutsAssignResponses = {
+    /**
+     * Layout given
+     */
+    200: {
+        success: true;
+        data: {
+            /**
+             * Things that had another layout before.
+             */
+            changed: number;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsThemeLayoutsAssignResponse = PostApiV1AdminSettingsThemeLayoutsAssignResponses[keyof PostApiV1AdminSettingsThemeLayoutsAssignResponses];
+
+export type PostApiV1AdminSettingsThemeLayoutsRemoveData = {
+    body: {
+        expectedDraftRevision: number;
+        basePublishedRevision: number;
+        id: string;
+        /**
+         * Another layout of the same kind, `default` for the theme's own, or null, as if its things had named none.
+         */
+        use: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/theme/layouts/remove';
+};
+
+export type PostApiV1AdminSettingsThemeLayoutsRemoveErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsThemeLayoutsRemoveError = PostApiV1AdminSettingsThemeLayoutsRemoveErrors[keyof PostApiV1AdminSettingsThemeLayoutsRemoveErrors];
+
+export type PostApiV1AdminSettingsThemeLayoutsRemoveResponses = {
+    /**
+     * Layout removed from the draft
+     */
+    200: {
+        success: true;
+        data: {
+            revision: number;
+            basePublishedRevision: number;
+            updatedAt: string | null;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsThemeLayoutsRemoveResponse = PostApiV1AdminSettingsThemeLayoutsRemoveResponses[keyof PostApiV1AdminSettingsThemeLayoutsRemoveResponses];
 
 export type GetApiV1AdminSettingsSeoFeedRowPreviewByProductIdData = {
     body?: never;
@@ -81402,6 +82027,16 @@ export type PostApiV1AdminOrdersByIdAmendmentsPreviewResponses = {
                     methodId: string;
                     methodName: string;
                     methodDescription: string | null;
+                    deliveryDays: {
+                        /**
+                         * Calendar days after the day of the order it arrives at the earliest.
+                         */
+                        from: number;
+                        /**
+                         * Calendar days after the day of the order it arrives at the latest (0 is the same day).
+                         */
+                        to: number;
+                    } | null;
                     /**
                      * The fee before its free-delivery amount. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
                      */
@@ -82505,6 +83140,16 @@ export type GetApiV1AdminOrdersByIdResponses = {
             shippingMethodId: string | null;
             shippingMethodName: string | null;
             shippingMethodDescription: string | null;
+            expectedDelivery: {
+                /**
+                 * The earliest day (`YYYY-MM-DD`, the store's calendar).
+                 */
+                from: string;
+                /**
+                 * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
+                 */
+                by: string;
+            } | null;
             shippingMethodBaseAmountMinor: number | null;
             shippingFeeWaived: boolean | null;
             discountAmountMinor: number | null;
@@ -82954,6 +83599,16 @@ export type PutApiV1AdminOrdersByIdDetailsResponses = {
                     methodId: string;
                     methodName: string;
                     methodDescription: string | null;
+                    deliveryDays: {
+                        /**
+                         * Calendar days after the day of the order it arrives at the earliest.
+                         */
+                        from: number;
+                        /**
+                         * Calendar days after the day of the order it arrives at the latest (0 is the same day).
+                         */
+                        to: number;
+                    } | null;
                     /**
                      * The fee before its free-delivery amount. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
                      */
@@ -88173,6 +88828,10 @@ export type PostApiV1AdminProductsBulkUpdateData = {
         };
         isActive?: boolean;
         categoryId?: string;
+        /**
+         * The layout their pages use: an id from dashboard.theme.layouts_list, "default" for the theme's own, or null to follow each one's category.
+         */
+        layout?: string | null;
     };
     path?: never;
     query?: never;
@@ -88514,7 +89173,7 @@ export type GetApiV1AdminProductsByIdSectionsBySectionData = {
     body?: never;
     path: {
         id: string;
-        section: 'base' | 'text' | 'media' | 'attributes' | 'additional_info' | 'additional_info_text' | 'options' | 'variants' | 'content_blocks' | 'content_block' | 'template' | 'bundles' | 'kits' | 'page_offers';
+        section: 'base' | 'text' | 'media' | 'attributes' | 'additional_info' | 'additional_info_text' | 'options' | 'variants' | 'content_blocks' | 'content_block' | 'layout' | 'bundles' | 'kits' | 'page_offers';
     };
     query?: {
         offset?: number | null;
@@ -88592,7 +89251,7 @@ export type GetApiV1AdminProductsByIdSectionsBySectionResponses = {
                  */
                 shippingProfileId: string | null;
                 emiEligible: boolean;
-                pageTemplate: string | null;
+                layout: string | null;
                 createdAt: string | number;
                 updatedAt: string | number;
                 deletedAt: string | number | null;
@@ -88665,9 +89324,9 @@ export type GetApiV1AdminProductsByIdSectionsBySectionResponses = {
             offset: number;
             nextOffset: number | null;
         } | {
-            section: 'template';
+            section: 'layout';
             aggregateRevision: number;
-            pageTemplate: string | null;
+            layout: string | null;
         } | {
             section: 'bundles';
             aggregateRevision: number;
@@ -88960,9 +89619,9 @@ export type PatchApiV1AdminProductsByIdSectionsBySectionData = {
             };
         }>;
     } | {
-        section: 'template';
+        section: 'layout';
         expectedAggregateRevision: number;
-        pageTemplate: string | null;
+        layout: string | null;
     } | {
         section: 'bundles';
         expectedAggregateRevision: number;
@@ -88997,7 +89656,7 @@ export type PatchApiV1AdminProductsByIdSectionsBySectionData = {
     };
     path: {
         id: string;
-        section: 'base' | 'text' | 'media' | 'attributes' | 'additional_info' | 'additional_info_text' | 'content_blocks' | 'template' | 'bundles' | 'kits' | 'page_offers';
+        section: 'base' | 'text' | 'media' | 'attributes' | 'additional_info' | 'additional_info_text' | 'content_blocks' | 'layout' | 'bundles' | 'kits' | 'page_offers';
     };
     query?: never;
     url: '/api/v1/admin/products/{id}/sections/{section}';
@@ -89545,9 +90204,9 @@ export type PutApiV1AdminProductsByIdData = {
             } | null;
         };
         /**
-         * A product page template id from the theme, or null for the theme's default. Omit to keep.
+         * The layout its page uses: an id from dashboard.theme.layouts_list, "default" for the theme's own, or null to follow its category. Omit to keep.
          */
-        pageTemplate?: string | null;
+        layout?: string | null;
         /**
          * Shows the store's EMI line on the product page. Omit to keep.
          */

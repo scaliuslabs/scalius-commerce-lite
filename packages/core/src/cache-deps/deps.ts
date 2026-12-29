@@ -71,6 +71,8 @@ export const deps = {
   search: (): void => declare(cacheDep.search()),
   category: (categoryId: Id): void => declareOne(cacheDep.category, categoryId),
   categories: (categoryIds: Iterable<Id>): void => declareEach(cacheDep.category, categoryIds),
+  /** `cl:<id>`: the layout each category above a product gives the products below it. */
+  categoryLayouts: (categoryIds: Iterable<Id>): void => declareEach(cacheDep.categoryLayout, categoryIds),
   anyCategory: (): void => declare(cacheDep.anyCategory()),
   brand: (brandId: Id): void => declareOne(cacheDep.brand, brandId),
   brands: (brandIds: Iterable<Id>): void => declareEach(cacheDep.brand, brandIds),

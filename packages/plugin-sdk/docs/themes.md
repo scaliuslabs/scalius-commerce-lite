@@ -299,6 +299,34 @@ templates: [{
 - Header and footer skin values carry no links of your own; the store's menus fill them.
 - When a merchant applies the template again, a section whose id they already have keeps their values.
 
+### Layouts
+
+A layout is what one kind of page looks like: its fixed part and the sections before and after it. The kinds are `product`, `collection` (every listing: category, collection, brand, search), `page` and `post`. Each has one default, which your template's `blocks.product`, `blocks.listing`, `blocks.page` and `blocks.post` set. A merchant gives another layout to one product, a whole category's products, one collection, page or post: the store's ready-made ones, their own, or yours.
+
+```ts fragment
+theme: {
+  layouts: {
+    lookbook: {
+      kind: "product",
+      name: { en: "Lookbook", bn: "লুকবুক" },
+      for: { en: "The season's pieces", bn: "মৌসুমের সেরা পোশাক" },
+      product: { below: ["content_blocks", "related"] },
+      skin: { app: "acme.studio/lookbook", values: {} },
+      sections: [{ id: "care", type: "app", version: 1, settings: { app: "acme.studio/care", values: {} } }],
+      main: 1,
+    },
+  },
+},
+```
+
+- State only what differs from your own default. A key of `product`, `listing`, `page` or `post` you leave out is the default's; each you name is whole.
+- `skin` is your design of the product page (`product_main`) or listing (`listing_main`) for this layout. Left out, the page is drawn as your theme draws every other; `null` lets the store draw it.
+- `main` is how many of the sections come before the fixed part. A section naming a handle the store lacks is left out, as on the homepage.
+- Bring at most four of a kind. An id is lowercase, starts with a letter and is not `default`. It never changes: products name it. A merchant's own layout under the same id stays, and yours is left out.
+- Your update replaces a layout the merchant has not changed. One they changed is theirs from then on. When the store goes to another theme your layouts go with yours, and what named one draws the new theme's default until your theme is back.
+
+An app gives a layout through the ordinary writes: `layout` of a product, category, collection, brand or page, and `productLayout` of a category for every product below it. `dashboard.theme.layouts_list` lists what there is, with whom each is for and how many things use it; `dashboard.theme.layout_assign` gives one to many things at once.
+
 ### Shipping an update to your template
 
 When a store updates your app, it compares three things: your template as the release the store applied shipped it, the same template in your new release, and the store's theme now. Every part you changed that the merchant never touched is offered as an improvement; every part you both changed is the merchant's choice ("the theme now suggests X; you have Y"). The merchant puts the result in their draft, previews and publishes; the draft it replaced stays in the theme's history.
@@ -310,7 +338,7 @@ You declare nothing extra. What makes an update land well:
 - **Add a language any time.** Stores on your theme are offered it in one line ("Noor now speaks Bangla: your own words stay"). It fills only sentences the merchant has not translated.
 - **Keep section ids and the template id.** Homepage sections match by `id`, and a store matches your release by `<app id>/<template id>`; a new id is a new section or template. `scalius-plugin validate --previous <your last release.zip>` warns when one changes or disappears.
 - **Keep what merchants filled in.** A section, a skin or a setting your release no longer has takes their words, pictures and choices out of sight. The same command names each one. Keep it, or tell merchants in your release notes where it went.
-- **Change what you mean to change.** Tokens, a block's fields, a section's settings and a private page's tokens merge one value at a time. These are each one value, taken whole and only where the merchant left them as you shipped them: a private page's arrangement; a label, with all its languages; an icon; any list (tabs, product modules, a receipt's cards); and an object whose `variant`, `type`, `kind`, `app`, `layout` or `style` changed.
+- **Change what you mean to change.** Tokens, a block's fields, a section's settings and a private page's tokens merge one value at a time. These are each one value, taken whole and only where the merchant left them as you shipped them: a private page's arrangement; a label, with all its languages; an icon; any list (tabs, product modules, a receipt's cards); a layout; and an object whose `variant`, `type`, `kind`, `app`, `layout` or `style` changed.
 - **Ship a template that saves.** The merged theme passes the same save check as any theme; a value the check refuses blocks that update in every store that takes it.
 
 ## Test on more than one store
