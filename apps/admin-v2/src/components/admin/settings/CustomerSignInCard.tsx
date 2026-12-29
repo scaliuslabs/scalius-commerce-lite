@@ -9,13 +9,11 @@ import {
   isChannelCollected,
   type CustomerAuthOtpChannel,
   type CustomerIdentitySettings,
-  type EmailCollectionMode,
-  type WhatsAppCollectionMode,
 } from "@scalius/shared/customer-auth-policy";
 import { isReady } from "@scalius/shared/readiness";
 import { Checkbox } from "~/components/ui/checkbox";
 import { standaloneLinkTarget } from "~/components/ui/link";
-import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
+import { Segmented } from "~/components/ui/segmented";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
@@ -133,18 +131,13 @@ export function CustomerSignInCard() {
         <div className="border-t border-border pt-3">
         <fieldset className="space-y-1">
           <legend className="text-body font-medium">{t("askEmail")}</legend>
-          <RadioGroup
+          <Segmented
+            aria-label={t("askEmail")}
             value={identity.email}
             disabled={!canEdit}
-            onValueChange={(mode) => set({ ...identity, email: mode as EmailCollectionMode })}
-          >
-            {EMAIL_COLLECTION_MODES.map((mode) => (
-              <label key={mode} className="flex min-h-11 items-start gap-2 py-3 text-body">
-                <span className="flex h-lh items-center"><RadioGroupItem value={mode} disabled={mode === "hidden" && (emailCodes || phoneless)} /></span>
-                {t(EMAIL_LABEL[mode])}
-              </label>
-            ))}
-          </RadioGroup>
+            onValueChange={(email) => set({ ...identity, email })}
+            options={EMAIL_COLLECTION_MODES.map((mode) => ({ value: mode, label: t(EMAIL_LABEL[mode]), disabled: mode === "hidden" && (emailCodes || phoneless) }))}
+          />
           {emailCodes ? <p className="text-body text-muted-foreground">{t("emailInUse")}</p> : null}
           {phoneless ? <p className="text-body text-muted-foreground">{t("emailNeededForPhoneless")}</p> : null}
         </fieldset>
@@ -152,18 +145,13 @@ export function CustomerSignInCard() {
         <div className="border-t border-border pt-3">
         <fieldset className="space-y-1">
           <legend className="text-body font-medium">{t("askWhatsapp")}</legend>
-          <RadioGroup
+          <Segmented
+            aria-label={t("askWhatsapp")}
             value={identity.whatsapp}
             disabled={!canEdit}
-            onValueChange={(mode) => set({ ...identity, whatsapp: mode as WhatsAppCollectionMode })}
-          >
-            {WHATSAPP_COLLECTION_MODES.map((mode) => (
-              <label key={mode} className="flex min-h-11 items-start gap-2 py-3 text-body">
-                <span className="flex h-lh items-center"><RadioGroupItem value={mode} disabled={mode === "off" && whatsappCodes} /></span>
-                {t(WHATSAPP_LABEL[mode])}
-              </label>
-            ))}
-          </RadioGroup>
+            onValueChange={(whatsapp) => set({ ...identity, whatsapp })}
+            options={WHATSAPP_COLLECTION_MODES.map((mode) => ({ value: mode, label: t(WHATSAPP_LABEL[mode]), disabled: mode === "off" && whatsappCodes }))}
+          />
           {whatsappCodes ? <p className="text-body text-muted-foreground">{t("whatsappInUse")}</p> : null}
         </fieldset>
         </div>
