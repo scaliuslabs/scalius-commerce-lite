@@ -111,7 +111,7 @@ export const MUTATIONS = {
   "G4 the page draws its light colours always": {
     why: "the page marks its light colours where the store shows its dark ones",
     rewrites: [rewrite("apps/storefront/src/layouts/Layout.astro", "data-color-scheme={htmlColorScheme}", 'data-color-scheme="light"')],
-    cases: ["review 5: the store's own page under the marketplace palette's dark colours"],
+    cases: ["review 5: the store's own page under a mid-tone action's dark colours"],
     expect: /^scheme: the page draws its light colours/,
   },
   "G5 a box's padding a hundredfold": {
@@ -167,7 +167,7 @@ export const MUTATIONS = {
     rewrites: [
       rewrite(TOKENS, "        ui([node.target], parent);\n", "\n"),
       rewrite(TOKENS, "{color:inherit;--focus-ring-color:var(--pt-r);--focus-ring-ink:var(--pt-r)}", "{--focus-ring-color:var(--pt-r)}"),
-      rewrite(TOKENS, '...["text-foreground", "text-card-foreground", "text-primary-foreground", "text-destructive-foreground"].map(', '...["text-card-foreground", "text-primary-foreground", "text-destructive-foreground"].map('),
+      rewrite(TOKENS, '...["text-foreground", "text-primary-foreground", "text-background"].map(', '...["text-primary-foreground", "text-background"].map('),
     ],
     cases: [B2],
     expect: /an app's node at cart\.line\.after has no row of its own/,
@@ -222,7 +222,7 @@ export const MUTATIONS = {
   },
   "M10 a title's clamp on its heading": {
     why: "the line title's heading clips its link's focus ring",
-    rewrites: [rewrite("apps/storefront/src/lib/cart/line-html.ts", '<h3 class="text-sm font-medium text-foreground sm:text-base" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="line-clamp-2 break-words', '<h3 class="line-clamp-2 text-sm font-medium text-foreground sm:text-base" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="break-words')],
+    rewrites: [rewrite("apps/storefront/src/lib/cart/line-html.ts", '<h3 class="text-sm font-normal text-foreground sm:text-base" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="line-clamp-2 break-words', '<h3 class="line-clamp-2 text-sm font-normal text-foreground sm:text-base" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="break-words')],
     cases: [B4],
     expect: /\[data-part=line-title\]>a: its focus ring reads at/,
   },
@@ -247,12 +247,6 @@ export const MUTATIONS = {
     cases: [ROW_EDGE],
     expect: /"Add Arcade Protection.* reads \d\.\d+:1 on what is behind it/,
   },
-  "P1 the page row ignores the theme's page paint": {
-    why: "the table checks the page's words on its page colour while the body shows the theme's gradient",
-    rewrites: [rewrite(TOKENS, "} else if (place.parent === null && palette.pagePaint) {", "} else if (false) {")],
-    cases: ["page words that do not read on the theme's page paint", "a dark page paint under dark tokens"],
-    expect: /paints an image its row \(page\) does not|it must be refused \(contrast\)/,
-  },
   "T1 a dark row leaves out a cell its light row writes": {
     why: "the dark lines panel leaves its ring to its parent's, so the light panel's dark ring shows on it",
     rewrites: [rewrite(TOKENS, "(row[cell] !== inherited?.[cell] || also.has(property))", "row[cell] !== inherited?.[cell]")],
@@ -271,12 +265,6 @@ export const MUTATIONS = {
     cases: [B1],
     expect: /shows no hover/,
   },
-  "R5-S4 the page paint behind the default look": {
-    why: "a cart whose look this build has not compiled serves the default look on the theme's page paint, which no table checked",
-    rewrites: [rewrite("apps/storefront/src/layouts/Layout.astro", "themePaint(privateStyle !== undefined && !privateTokens ? { ...storefrontTheme, tokens: unpaintedTokens } : storefrontTheme, resolvedTheme, isThemePreview)", "themePaint(storefrontTheme, resolvedTheme, isThemePreview)")],
-    cases: ["review 5, S4: a page paint behind a look this build has not compiled"],
-    expect: /shows a paint of its own/,
-  },
   "R5-S6 the public header and its phone tab bar on a private page": {
     why: "a private page draws the public header too, and with it the theme's phone tab bar: surfaces and words no row of the table knows",
     rewrites: [rewrite("apps/storefront/src/layouts/Layout.astro", "        !hideHeader && (\n          <Header", "        (!hideHeader || privateHeader !== undefined) && (\n          <Header")],
@@ -286,7 +274,7 @@ export const MUTATIONS = {
   "R5-A3 the dark colours' ring is the action colour": {
     why: "the colours' focus ring is the action colour, which shows under 3:1 on a focused field's own border",
     rewrites: [rewrite("packages/shared/src/storefront-theme/tokens.ts", "    ring: storefrontThemeFocusRing(colors),\n", "    ring: colors.primary,\n")],
-    cases: ["review 5: the store's own page under the marketplace palette's dark colours"],
+    cases: ["review 5: the store's own page under a mid-tone action's dark colours"],
     expect: /input#\w+: its focus ring reads at 3:1 on/,
   },
   "R6-S1 a saved colour set serves its stored ring": {
@@ -302,7 +290,7 @@ export const MUTATIONS = {
   "R5-A4 a filled button's hover is its colour over the page": {
     why: "the default look's filled-button hover mixes the action colour with the page, as bg-primary/90 did: white words read 4.42:1 on it",
     rewrites: [rewrite("packages/shared/src/storefront-theme/tokens.ts", '"primary-hover": storefrontThemeHoverSurface([colors.primary], [colors["primary-foreground"]]),', '"primary-hover": storefrontThemeMix(colors.primary, colors.background, 0.1),')],
-    cases: ["review 5: the store's own page under the marketplace palette's light colours"],
+    cases: ["review 5: the store's own page under a mid-tone action's light colours"],
     expect: /hovered: .* reads [\d.]+:1 on what is behind it/,
   },
   "R6-B3a Place order is not docked": {
@@ -310,16 +298,6 @@ export const MUTATIONS = {
     rewrites: [rewrite("apps/storefront/src/pages/cart.astro", 'class="sticky bottom-0 z-20 mt-4 hidden', 'class="relative z-20 mt-4 hidden')],
     cases: [DEPTH],
     expect: /^dock: scroll 0: Place order is not on screen/,
-  },
-  "P2 a page paint with no tokens draws the store's own page": {
-    why: "the theme's page paint shows behind the default look, whose rows no table checks on it",
-    // With the layout's guard too (review 5, S4), which draws no paint on a cart not in token mode.
-    rewrites: [
-      rewrite("packages/shared/src/storefront-theme/private-layout.ts", "painted && privatePageHasOwnPage(page) && privatePageNamed({ pages, tokens: value.tokens }, page) ? {} : null", "null"),
-      rewrite("apps/storefront/src/layouts/Layout.astro", "themePaint(privateStyle !== undefined && !privateTokens ? { ...storefrontTheme, tokens: unpaintedTokens } : storefrontTheme, resolvedTheme, isThemePreview)", "themePaint(storefrontTheme, resolvedTheme, isThemePreview)"),
-    ],
-    cases: ["a dark page paint, no private tokens"],
-    expect: /shows a paint of its own/,
   },
   // This release's model.
   "S1 per-scheme contrast checked in one palette only": {
@@ -418,7 +396,7 @@ export const MUTATIONS = {
   },
   "after-order: the receipt's order number hidden": {
     why: "the order number drawn hidden: the one fact a buyer quotes to the store",
-    rewrites: [rewrite("apps/storefront/src/components/order/ReceiptCard.astro", '<span class="break-all text-end font-medium" data-part="order-number">', '<span class="hidden" data-part="order-number">')],
+    rewrites: [rewrite("apps/storefront/src/components/order/ReceiptCard.astro", '<span class="break-all text-end font-normal" data-part="order-number">', '<span class="hidden" data-part="order-number">')],
     cases: ["the receipt in the customer's look"],
     expect: /^receipt: \[data-part="order-number"\]: not visible/,
   },
@@ -447,7 +425,7 @@ export const MUTATIONS = {
   },
   "H-c an empty cart's words left to its lazy file": {
     why: "the empty cart's heading is drawn without its words, which only the lazy file (refused here) would write, as before the fix",
-    rewrites: [rewrite(CART, '<h2 class="mt-2 type-block text-foreground">{copy.emptyCartText}</h2>', '<h2 class="mt-2 type-block text-foreground"></h2>')],
+    rewrites: [rewrite(CART, '<h2 class="mt-2 type-group text-foreground">{copy.emptyCartText}</h2>', '<h2 class="mt-2 type-group text-foreground"></h2>')],
     cases: [EMPTY_LAZY],
     expect: /\[data-part="cart-empty"\] h2: (?:not visible|missing)/,
   },

@@ -56,7 +56,7 @@ const described = html !== null || features.length > 0;
     <Fragment>
       {described && <ProductRow id="description" title={words.description} open><ProductDescription features={features} html={html} /></ProductRow>}
       {(product.additionalInfo ?? []).map((section, index) => (
-        <ProductRow id={`details-${section.id}`} title={section.title} open={first && !described && index === 0}><div class="type-reading max-w-text"><RichContent content={section.content} /></div></ProductRow>
+        <ProductRow id={`details-${section.id}`} module="description" title={section.title} open={first && !described && index === 0}><div class="type-reading max-w-text"><RichContent content={section.content} /></div></ProductRow>
       ))}
     </Fragment>
   )}
@@ -67,7 +67,7 @@ const described = html !== null || features.length > 0;
     <ProductContentBlocks blocks={renderedContentBlocks(product)} media={product.contentBlockMedia ?? []} playVideoLabel={copy.productPlayVideoText} productName={product.name} title={copy.productAboutItemText} open={first} />
   )}
   {module === "policies" && (
-    <ProductRow id="delivery" title={words.deliveryAndReturns}><ProductPolicies facts={deliveryFacts} policies={policies} /></ProductRow>
+    <ProductRow id="delivery" module="policies" title={words.deliveryAndReturns}><ProductPolicies facts={deliveryFacts} policies={policies} /></ProductRow>
   )}
   {module === "reviews" && <ProductReviews product={product} copy={reviews.copy} formCopy={reviews.formCopy} storeName={reviews.storeName} />}
   {module === "compare_similar" && (

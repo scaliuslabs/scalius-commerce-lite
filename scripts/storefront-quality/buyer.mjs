@@ -92,7 +92,7 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
       if (outcome.dialog) { await page.keyboard.press("Escape"); await page.waitForTimeout(500); }
       outcome.second = (await act({ ...last, i: undefined }))?.answer ?? null;
     }
-    if (outcome && /^(?:focus-astray|escape-ignored)$/.test(rule) && !outcome.leaving) await checkDialog({ ...last, inner: true }, outcome);
+    if (outcome && /^(?:focus-astray|escape-ignored|page-scrolled)$/.test(rule) && outcome.dialog && !outcome.leaving) await checkDialog({ ...last, inner: true }, outcome);
     if (rule === "forgotten" && outcome && stood) await checkBack(last, outcome, stood);
     await watch.stop(outcome);
     return outcome;
@@ -216,7 +216,10 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     const again = await act({ ...step, inner: true });
     if (!again?.dialog || again.leaving) return;
     await (touch ? page.touchscreen.tap(beside[0], beside[1]) : page.mouse.click(beside[0], beside[1]));
-    if (!await page.waitForFunction(() => !window.__press.dialog(), null, { timeout: 900, polling: 50 }).then(() => true, () => false)) { say("outside-ignored", "A press beside it leaves it open."); await comeHome(true); }
+    if (!await page.waitForFunction(() => !window.__press.dialog(), null, { timeout: 900, polling: 50 }).then(() => true, () => false)) {
+      add([{ rule: "outside-ignored", at: dialog.at, what: dialog.what || step.key.name, message: "A press beside it leaves it open.", t: null, box: dialog.box, stills: [await still("after a press beside it")] }], []);
+      await comeHome(true);
+    }
   }
 
   function stepOf({ row: control, how, back }, share, inner = false) {
@@ -534,7 +537,7 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
 }
 
 /** Loaded, its scripts at work, its letters there. */
-export async function ready(page) {
+async function ready(page) {
   await page.waitForLoadState("load", { timeout: 30_000 }).catch(() => {});
   await page.waitForLoadState("networkidle", { timeout: 2500 }).catch(() => {});
   await page.waitForFunction(() => window.__press && document.body, null, { timeout: 10_000 });

@@ -856,6 +856,11 @@ html {
     font: 400 var(--theme-text-body) / 1.375rem var(--theme-font-body);
   }
 
+  /* A height, not only a minimum: an input is never lower than its font's own line, and Hind Siliguri's is 26. */
+  & :is(input, select) {
+    block-size: calc(var(--theme-control-form) - 2px);
+  }
+
   & select {
     padding-inline-end: 2.25rem;
   }
@@ -867,6 +872,10 @@ html {
   &:lang(bn) :is(input, select, textarea) {
     min-block-size: calc(var(--theme-control-form) + 0.25rem);
     padding-block-start: calc(7px + 1.375rem);
+  }
+
+  &:lang(bn) :is(input, select) {
+    block-size: calc(var(--theme-control-form) + 0.25rem);
   }
 
   &:focus-within {

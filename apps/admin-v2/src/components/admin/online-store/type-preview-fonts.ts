@@ -2,20 +2,19 @@
 // Typography picker. Imported only when the picker opens (dynamic import), so
 // the Theme page's first render never carries the font URLs or downloads a
 // face. The files are the storefront's own (apps/storefront/src/lib/
-// theme-fonts.ts, same packages and subsets); faces register under
+// theme-fonts.ts); faces register under
 // `Preview <Family>` names so they never shadow the dashboard's Inter or
 // Noto Sans Bengali, and the browser fetches each file only when a preview
 // line uses it.
-import anekBanglaBengali from "@fontsource/anek-bangla/files/anek-bangla-bengali-800-normal.woff2?url";
-import anekBanglaLatin from "@fontsource/anek-bangla/files/anek-bangla-latin-800-normal.woff2?url";
-import figtreeLatin400 from "@fontsource/figtree/files/figtree-latin-400-normal.woff2?url";
-import figtreeLatin500 from "@fontsource/figtree/files/figtree-latin-500-normal.woff2?url";
-import tiroBanglaLatin from "@fontsource/tiro-bangla/files/tiro-bangla-latin-400-normal.woff2?url";
-import tiroBanglaBengali from "@fontsource/tiro-bangla/files/tiro-bangla-bengali-400-normal.woff2?url";
-import hindSiliguriLatin400 from "@fontsource/hind-siliguri/files/hind-siliguri-latin-400-normal.woff2?url";
-import hindSiliguriLatin600 from "@fontsource/hind-siliguri/files/hind-siliguri-latin-600-normal.woff2?url";
-import hindSiliguri400 from "@fontsource/hind-siliguri/files/hind-siliguri-bengali-400-normal.woff2?url";
-import hindSiliguri600 from "@fontsource/hind-siliguri/files/hind-siliguri-bengali-600-normal.woff2?url";
+import anekBanglaBengali from "@scalius/shared/fonts/anek-bangla-bengali-800.woff2?url";
+import anekBanglaLatin from "@scalius/shared/fonts/anek-bangla-latin-800.woff2?url";
+import figtreeLatin from "@scalius/shared/fonts/figtree-latin-400-600.woff2?url";
+import tiroBanglaLatin from "@scalius/shared/fonts/tiro-bangla-latin-400.woff2?url";
+import tiroBanglaBengali from "@scalius/shared/fonts/tiro-bangla-bengali-400.woff2?url";
+import hindSiliguriLatin400 from "@scalius/shared/fonts/hind-siliguri-latin-400.woff2?url";
+import hindSiliguriLatin600 from "@scalius/shared/fonts/hind-siliguri-latin-600.woff2?url";
+import hindSiliguri400 from "@scalius/shared/fonts/hind-siliguri-bengali-400.woff2?url";
+import hindSiliguri600 from "@scalius/shared/fonts/hind-siliguri-bengali-600.woff2?url";
 import {
   STOREFRONT_FONTS,
   type StorefrontFontKey,
@@ -42,8 +41,7 @@ const FILES: Record<StorefrontFontKey, PreviewFile[]> = {
     { url: hindSiliguri600, weights: "600 900", unicodeRange: BENGALI_RANGE },
   ],
   figtree: [
-    { url: figtreeLatin400, weights: "400", unicodeRange: LATIN_RANGE },
-    { url: figtreeLatin500, weights: "500", unicodeRange: LATIN_RANGE },
+    { url: figtreeLatin, weights: "400 600", unicodeRange: LATIN_RANGE },
   ],
   "tiro-bangla": [
     { url: tiroBanglaLatin, weights: "400", unicodeRange: LATIN_RANGE },

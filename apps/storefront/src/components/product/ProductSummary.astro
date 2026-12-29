@@ -29,6 +29,7 @@ import {
   initialVariantPresentation,
   shouldShowStartingVariantPrice,
   variantChoiceLabel,
+  variantInView,
   variantsInOptionOrder,
   type VariantOptionAvailability,
 } from "./lib/variant-state-machine";
@@ -437,7 +438,7 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
 
     <div class="buy-side">
       {byQuantity && showPart("quantity") && (
-        <QuantityPrices productId={product.id} variants={variants} initialVariantId={initialSelectedVariant?.id ?? null} tiers={bundleTiers} words={catalogWords} priceOf={(variant) => calculateVariantPrice(productPricing, variant).finalPrice} formatPrice={formatPrice} />
+        <QuantityPrices productId={product.id} variants={variants} initialVariantId={variantInView(variants, initialSelection)?.id ?? null} tiers={bundleTiers} words={catalogWords} priceOf={(variant) => calculateVariantPrice(productPricing, variant).finalPrice} formatPrice={formatPrice} />
       )}
       {secondButton && showPart("quantity") && <BuyFormQuantity {...quantityProps} />}
       {/* The purchase's messages: the choice for screen readers, and a refused add's problem (product-controller.ts). */}
@@ -461,6 +462,11 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
      parts that depend on the choice keep their space and stay unpainted. */
   html[data-variant-pending] :is(.product-price, .product-original-price, .discount-badge, [data-sx-buy="stock"], .variant-option-values, .option-chosen, .buy-sum, [data-sx-warranty-rows]) {
     visibility: hidden;
+  }
+
+  /* Photos and buying part follow the room they have, a page's or a sheet's; a computer's scrollbar takes no layout away (1024 less 16). */
+  .product-container {
+    container: product / inline-size;
   }
 
   /* The buying part: groups 20 apart (24 on a computer), what belongs together at most half of that. */
@@ -554,7 +560,7 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
     pointer-events: none;
   }
 
-  @media (min-width: 48rem) {
+  @container product (min-width: 47rem) {
     .buy-row {
       margin-inline: 0;
       padding-inline: 0;
@@ -562,7 +568,7 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
   }
 
   /* While the buyer types or moves above by keyboard on a computer, it steps back to its place: it never covers what has the focus. */
-  @media (min-width: 64rem) {
+  @container product (min-width: 63rem) {
     .buy:has(.buy-main :is(:focus-visible, textarea:focus, select:focus, input:not([type="checkbox"], [type="radio"]):focus)) .buy-row {
       position: relative;
     }

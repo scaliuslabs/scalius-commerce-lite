@@ -318,7 +318,7 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
       }
       // The private pages' rendered property tests: a generated theme compiled with the store's own
       // compiler (a refusal answers its issues, as a save would) and drawn on the buyer UI cart entry in
-      // one of its states, under a palette, colour scheme and page paint, with Noor installed (`noor`: the
+      // one of its states, under a palette (a theme's, or the one made from a merchant's colour) and colour scheme, with Noor installed (`noor`: the
       // theme's own app, whose files an icon may name), a store of two markets (`localization`), a look an
       // older checker compiled (`stale`), the phone tab bar setting (`tabs`), the homepage, where the cart
       // drawer opens (`page: "home"`), a colour set saved at version 14 (`saved`), and the customer's
@@ -336,10 +336,10 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
         const { noorTheme } = await vite.ssrLoadModule("/src/gallery/noor.ts");
         const found = findEntry(makeId("app", "buyer-ui")).theme;
         const base = body.noor ? noorTheme(structuredClone(found)) : found;
-        const colors = reference ? { ...reference.REFERENCE_LIGHT_PALETTE } : body.palette && shared.STOREFRONT_THEME_PALETTES[body.palette] ? { ...shared.STOREFRONT_THEME_PALETTES[body.palette] } : base.tokens.colors;
+        const colors = reference ? { ...reference.REFERENCE_LIGHT_PALETTE } : body.palette?.startsWith("#") ? shared.storefrontBrandPalette(body.palette) : body.palette && shared.STOREFRONT_THEME_PALETTES[body.palette] ? { ...shared.STOREFRONT_THEME_PALETTES[body.palette] } : base.tokens.colors;
         const darkColors = reference ? { ...reference.REFERENCE_PALETTE } : shared.storefrontDarkPalette(colors);
         // `style`: the theme's Style corners (Theme -> Style: `radius`).
-        // The reference's other theme tokens (its page paint, Style corners and type) as its release ships them; the case's scheme rules.
+        // The reference's other theme tokens (its corners and type) as its release ships them; the case's scheme rules.
         // Its release wrote them at version 16: read as the store reads that document.
         const { colorScheme: _scheme, colorSchemeToggle: _toggle, ...referenceTokens } = reference ? shared.upgradeStorefrontThemeDocument({ version: 16, tokens: { ...reference.REFERENCE_THEME_TOKENS } }).tokens : {};
         let tokens = { ...base.tokens, ...structuredClone(referenceTokens), colors, colorScheme: body.scheme ?? "system", colorSchemeToggle: body.toggle === true, darkColors, ...(body.style?.radius ? { radius: body.style.radius } : {}) };
@@ -454,10 +454,11 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
       }
       // Every built-in theme on the pages a buyer goes through, each with its starting storage and what the page is told before its scripts.
       if (url.pathname === `${GALLERY_PREFIX}/themes.json`) {
-        const { THEME_ENTRY_IDS } = await vite.ssrLoadModule("/src/gallery/themes.ts");
-        return sendJson(response, 200, { entries: THEME_ENTRY_IDS.map((entry) => {
+        const { lookDocuments, THEME_ENTRIES } = await vite.ssrLoadModule("/src/gallery/themes.ts");
+        if (url.searchParams.has("documents")) return sendJson(response, 200, { looks: lookDocuments() });
+        return sendJson(response, 200, { entries: THEME_ENTRIES.map((entry) => {
           const plan = gallery.galleryRenderPlan(entry.id, origin);
-          return { ...entry, path: new URL(plan.url).pathname, before: plan.before, storage: gallery.galleryStorage(entry.id, origin) };
+          return { ...entry, path: `${new URL(plan.url).pathname}${new URL(plan.url).search}`, before: plan.before, storage: gallery.galleryStorage(entry.id, origin) };
         }) });
       }
       if (url.pathname === `${GALLERY_PREFIX}/pairs-storage.json`) {

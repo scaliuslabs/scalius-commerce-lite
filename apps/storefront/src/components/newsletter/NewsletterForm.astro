@@ -89,7 +89,6 @@ const inline = layout === "inline";
           autocomplete="email"
           required={model.email === "required"}
           maxlength="254"
-          placeholder={copy.emailPlaceholder}
           class={field}
         />
       </div>
@@ -106,7 +105,7 @@ const inline = layout === "inline";
   </div>
   {/* Off-screen, never focusable: only a bot fills it. */}
   <div class="newsletter-hp" aria-hidden="true">
-    <label for={ids.honeypot}>Company website</label>
+    <label for={ids.honeypot}>{copy.honeypotLabel}</label>
     <input id={ids.honeypot} name={NEWSLETTER_HONEYPOT_FIELD} type="text" tabindex="-1" autocomplete="off" />
   </div>
   <p id={ids.message} class="mt-3 text-sm" role="status" aria-live="polite" tabindex="-1" data-newsletter-message hidden></p>

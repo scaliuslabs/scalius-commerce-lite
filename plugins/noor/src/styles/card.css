@@ -18,9 +18,9 @@
   container-type: inline-size;
 }
 /* The merchant's thin line (Style, Card edges) runs round the photo: its white ground shows where it ends. */
-.noor-card .noor-table::after { content: ""; position: absolute; inset: 0; border: var(--theme-surface-border, 0 solid transparent); border-radius: inherit; pointer-events: none; }
+.noor-card .noor-table::after { content: ""; position: absolute; inset: 0; border: var(--theme-card-edge, 0); border-radius: inherit; pointer-events: none; }
 /* Whole, never cut, unless the merchant asks for photos that fill. Half a pixel over each edge, so one of the frame's own shape leaves no hairline. */
-.noor-photo { position: absolute; inset: -0.5px; inline-size: calc(100% + 1px); block-size: calc(100% + 1px); object-fit: var(--theme-image-fit, contain); mix-blend-mode: multiply; filter: brightness(1.05); transition: opacity var(--n-change); }
+.noor-photo { position: absolute; inset: -0.5px; inline-size: calc(100% + 1px); block-size: calc(100% + 1px); object-fit: contain; mix-blend-mode: multiply; filter: brightness(1.05); transition: opacity var(--n-change); }
 /* A photo that did not load leaves the clean table, not the browser's broken mark. */
 .noor-photo::before { content: ""; position: absolute; inset: 0; background: var(--n-table); }
 /* Shown under a resting pointer only: without one it is not displayed, so a phone never fetches it. */
@@ -88,9 +88,9 @@
 .product-grid-frame[data-catalog-results="list"] .noor-card > .noor-card-body { flex: 1; min-inline-size: 0; align-content: start; }
 .product-grid-frame[data-catalog-results="list"] .noor-card-button { justify-self: start; inline-size: auto; }
 @container product-grid (width < 36rem) {
-  .product-grid[data-phone-layout="list-row"] .noor-card { flex-direction: row; gap: 1rem; padding-block-end: 0; }
-  .product-grid[data-phone-layout="list-row"] .noor-card > .noor-card-media { flex: none; align-self: flex-start; inline-size: var(--card-row-media, 7.5rem); }
-  .product-grid[data-phone-layout="list-row"] .noor-card > .noor-card-body { flex: 1; min-inline-size: 0; align-content: start; }
+  .product-grid[data-grid="rows"] .noor-card { flex-direction: row; gap: 1rem; padding-block-end: 0; }
+  .product-grid[data-grid="rows"] .noor-card > .noor-card-media { flex: none; align-self: flex-start; inline-size: 7rem; }
+  .product-grid[data-grid="rows"] .noor-card > .noor-card-body { flex: 1; min-inline-size: 0; align-content: start; }
 }
 
 /* Grids and rows of cards */

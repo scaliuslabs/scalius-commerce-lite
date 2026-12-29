@@ -182,10 +182,11 @@ function random(seed) {
   };
 }
 
-const ROLES = ["background", "foreground", "card", "card-foreground", "primary", "primary-foreground", "muted", "muted-foreground", "border", "input", "secondary"];
+const ROLES = ["background", "foreground", "primary", "primary-foreground", "muted", "muted-foreground", "border", "input", "accent", "accent-foreground"];
 /** One word as long as the cart's intro may be (200 letters). */
 const LONG = "Supercalifragilisticexpialidocious".repeat(8).slice(0, 200);
-const PALETTES = ["ink", "grocer", "signal", "linen", "blush", "loom", "midnight", "paper", "bold"];
+/** The themes' own colours, and colours merchants choose: a mid tone, a yellow, a black. */
+const PALETTES = ["market", "daily", "simple", "boutique", "one-product", "#c45500", "#fed700", "#111111"];
 const TONES = ["neutral", "info", "success", "warning", "critical"];
 const UI_TARGETS = ["cart.page.summary", "cart.page.below", "cart.line.after", "checkout.contact.after", "checkout.delivery.after"];
 const APPS = ["acme.kinds", "acme.protection", "acme.loyalty", "arcade.protection"];
@@ -196,8 +197,8 @@ const SCHEMED = (light, dark) => ({ light, dark });
  * one per scheme (a light box in the light colours, a dark one in the dark).
  */
 const PAIRS = [
-  ["card", "card-foreground"], ["background", "foreground"], ["#1e1831", "#f4f1ff"], ["#ffffff", "#111111"], ["#111111", "#ffffff"], ["#0f2a1d", "#ecfdf5"],
-  [SCHEMED("#ffffff", "#111111"), SCHEMED("#111111", "#f4f4f5")], [SCHEMED("card", "#1e1831"), SCHEMED("card-foreground", "#f4f1ff")], [SCHEMED("#f2ebd9", "#35282c"), SCHEMED("#000000", "#fef3c6")],
+  ["accent", "accent-foreground"], ["muted", "foreground"], ["background", "foreground"], ["#1e1831", "#f4f1ff"], ["#ffffff", "#111111"], ["#111111", "#ffffff"], ["#0f2a1d", "#ecfdf5"],
+  [SCHEMED("#ffffff", "#111111"), SCHEMED("#111111", "#f4f4f5")], [SCHEMED("muted", "#1e1831"), SCHEMED("foreground", "#f4f1ff")], [SCHEMED("#f2ebd9", "#35282c"), SCHEMED("#000000", "#fef3c6")],
 ];
 /** A violet that reads on light surfaces and, in the dark colours, on dark ones: a ring, and a filled action with its words. */
 const VIOLET = SCHEMED("#7c3aed", "#a78bfa");
@@ -242,7 +243,7 @@ function generate(seed) {
   const set = (target, values) => { tokens[target] = { ...tokens[target], ...values }; };
   const tracks = () => Array.from({ length: int(1, 4) }, () => pick([int(24, 480), 480, "1fr", "2fr", "auto", "min-content"]));
   for (const hook of [...layoutHooks]) {
-    if (chance(0.5)) set(`@${hook}`, { columns: tracks(), gap: pick([0, 48, int(0, 48)]), ...(chance(0.3) ? { "columns-wide": tracks() } : {}), ...(chance(0.2) ? { background: pick(["card", "muted", "#f8f5ff", SCHEMED("#f8f5ff", "#1e1831")]), radius: int(0, 32), padding: pick([0, 24, 48]) } : {}) });
+    if (chance(0.5)) set(`@${hook}`, { columns: tracks(), gap: pick([0, 48, int(0, 48)]), ...(chance(0.3) ? { "columns-wide": tracks() } : {}), ...(chance(0.2) ? { background: pick(["accent", "muted", "#f8f5ff", SCHEMED("#f8f5ff", "#1e1831")]), radius: int(0, 32), padding: pick([0, 24, 48]) } : {}) });
   }
   const dark = (value) => [value?.light ?? value, value?.dark ?? value].some((one) => typeof one === "string" && /^#[01]/.test(one));
   for (const target of ["lines", "summary", "details-form", "line", "page", "notice", "dialog", "dialog-text", "dialog-agree", "summary-add-on-detail", "line-chip"]) {
@@ -250,8 +251,8 @@ function generate(seed) {
     const [background, text] = pick(PAIRS);
     const gradient = chance(0.2) && ["lines", "summary", "details-form", "page"].includes(target);
     // A line keeps the host's own text: its paint stays light in the light colours and dark in the dark.
-    if (target === "line") set(target, { background: pick(["background", "card", "#ffffff", "#f8f5ff", SCHEMED("#ffffff", "#111111")]), radius: int(0, 32), padding: pick([0, 12, 48]), "border-width": int(0, 4), "border-style": pick(["solid", "dashed", "dotted", "none"]) });
-    else if (target === "page") set(target, gradient ? { gradient: { shape: pick(["linear", "radial"]), angle: int(0, 360), from: pick(["#ffffff", SCHEMED("#ffffff", "#2b2d6e")]), to: pick(["#f3eefe", SCHEMED("#f3eefe", "background")]) } } : { background: pick(["background", "card", "#ffffff", "#f8f5ff", SCHEMED("#ffffff", "#111111")]) });
+    if (target === "line") set(target, { background: pick(["background", "muted", "#ffffff", "#f8f5ff", SCHEMED("#ffffff", "#111111")]), radius: int(0, 32), padding: pick([0, 12, 48]), "border-width": int(0, 4), "border-style": pick(["solid", "dashed", "dotted", "none"]) });
+    else if (target === "page") set(target, gradient ? { gradient: { shape: pick(["linear", "radial"]), angle: int(0, 360), from: pick(["#ffffff", SCHEMED("#ffffff", "#2b2d6e")]), to: pick(["#f3eefe", SCHEMED("#f3eefe", "background")]) } } : { background: pick(["background", "muted", "#ffffff", "#f8f5ff", SCHEMED("#ffffff", "#111111")]) });
     else if (target === "notice") set(target, { background, text, muted: text, link: text, error: text, radius: int(0, 32), border: colour(), "border-width": int(0, 4) });
     else if (target === "line-chip") set(target, { background, text, radius: int(0, 32), "border-width": int(0, 2) });
     else if (target === "dialog-agree") set(target, { background, text, radius: int(0, 32), padding: pick([0, 16]), "border-width": int(0, 2) });
@@ -350,8 +351,6 @@ const DEFAULT_LINE = [{ type: "part", part: "image" }, { type: "layout", layout:
  * with the total raised to the price (no money figure outsizes the total, so the save takes the largest line only so).
  */
 const LARGEST_LINE = { line: { padding: 48, "border-width": 4 }, "line-image": { width: 240, height: 320, "width-wide": 240, "height-wide": 320 }, "line-title": { size: 40, tracking: "wider", clamp: "3" }, "line-price": { size: 28 }, "summary-total": { size: 28, weight: "800" } };
-const PAINT = { kind: "linear", angle: 160, stops: ["background", "muted", "secondary"] };
-const DARK_PAINT = { kind: "radial", at: "top", stops: ["muted", "background", "secondary"] };
 /** What a stored document forged past the save carries (none of it may draw): its words and its stylesheet's mark. */
 const FORGED_WORDS = "Forged words 7Q, call 01700000000";
 const FORGED_MARK = "forged-7q";
@@ -367,15 +366,15 @@ const EDGED_ACTION = { background: "#fed700", text: "#111111", border: "#111111"
 const CHECKOUT_LIST = "payment step: the reference palettes' look, methods as a list";
 const CHECKOUT_TILES = "payment step: the reference palettes' look, a narrow frame and tiles";
 const CHECKOUT_FORGED = "payment step: a stored document forged with a stylesheet";
-/** The payment step's look in palette roles: the summary and the methods as cards, Pay filled, the chosen method muted, the total large. */
+/** The payment step's look in palette roles: the summary as a panel, Pay filled, the chosen method muted, the total large. */
 const CHECKOUT_TOKENS = {
   page: { gradient: { shape: "radial", from: { light: "background", dark: "#2b2d6e" }, to: "background" } },
-  summary: { background: "card", radius: 0, padding: 20 },
+  summary: { background: "muted", radius: 0, padding: 20 },
   "summary-total": { size: 20, weight: "600", text: "foreground" },
-  "payment-method": { background: "card", radius: 0 },
+  "payment-method": { background: "background", radius: 0 },
   "payment-chosen": { background: "muted", text: "foreground", muted: "muted-foreground" },
   submit: { background: "primary", text: "primary-foreground", radius: 0, weight: "600" },
-  "gift-card": { background: "card", radius: 0 },
+  "gift-card": { background: "background", radius: 0 },
 };
 const CHECKOUT_TILES_LAYOUT = [
   { type: "part", part: "progress" }, { type: "part", part: "empty" },
@@ -396,8 +395,7 @@ const REGRESSIONS = {
   "review 3: a dark form's text reaches its fields": { privatePages: { tokens: { cart: { "details-form": { background: "#111111", text: "#ffffff", muted: "#cccccc", link: "#a78bfa", error: "#f87171" }, input: { ring: "#8b5cf6", invalid: "#e11d48" } } } } },
   "review 3: two 480px columns on a phone": { privatePages: { pages: { cart: { layout: [{ type: "part", part: "notices" }, { type: "layout", layout: "grid", hook: "two", children: [{ type: "layout", layout: "fold", children: [{ type: "part", part: "lines" }, { type: "part", part: "summary" }, { type: "target", target: "cart.page.summary" }] }, { type: "target", target: "cart.page.below" }, { type: "part", part: "details" }] }] } }, tokens: { cart: { "@two": { columns: [480, 480], gap: 48 } } } } },
   // Review 4: what the contrast check modelled and the CSS did not draw.
-  // A palette whose cards differ from its page: a summary drawn inside the dark panel would paint its own card there.
-  "review 4, B1: tokens only, a dark lines panel over the default arrangement's summary": { request: { palette: "heritage" }, privatePages: { tokens: { cart: { lines: { background: "#111111", text: "#ffffff", muted: "#d4d4d4", link: "#ffffff", error: "#ffffff" }, input: { ring: "#8b5cf6", invalid: "#e11d48" } } } } },
+  "review 4, B1: tokens only, a dark lines panel over the default arrangement's summary": { privatePages: { tokens: { cart: { lines: { background: "#111111", text: "#ffffff", muted: "#d4d4d4", link: "#ffffff", error: "#ffffff" }, input: { ring: "#8b5cf6", invalid: "#e11d48" } } } } },
   "review 4, B2: an app's warning and success badges under a dark line": { privatePages: { tokens: { cart: { lines: { background: "#111111", text: "#ffffff", muted: "#d4d4d4", link: "#ffffff", error: "#ffffff" } } } } },
   "review 4, B3: the sign-in dialog under dark dialog tokens": { privatePages: { tokens: { cart: { dialog: { background: "#111111", text: "#ffffff", muted: "#d4d4d4", link: "#ffffff", error: "#ffffff" } } } } },
   // Review 4, B4: the gate could not see the details form; a dark one, tokens only, in every state.
@@ -413,19 +411,6 @@ const REGRESSIONS = {
   "a dark page under the dark colours": { request: { scheme: "system" }, privatePages: { tokens: { cart: { page: DARK } } } },
   "the store's own header under dark tokens": { privatePages: { tokens: { cart: { chrome: { background: "#111111", text: "#ffffff", muted: "#d4d4d4", link: "#c4b5fd" } } } } },
   "the store's own page, no theme, in every state": { states: "all", privatePages: {} },
-  // The theme's page paint (tokens.pagePaint) shows on a private page the theme names: behind the store's own rows
-  // (named by an empty token set), and under tokens that paint no page surface, where the table checks every word
-  // along the gradient. A page the theme does not name draws the store's own page on the page colour.
-  "the theme's page paint, the cart not named": { request: { paint: PAINT }, privatePages: {} },
-  "the theme's page paint behind the store's own page": { request: { paint: PAINT }, privatePages: { tokens: { cart: {} } } },
-  "the theme's page paint under a dark summary": { request: { paint: PAINT, scheme: "light" }, privatePages: { tokens: { cart: { summary: DARK, page: { text: "#000000" } } } } },
-  // A dark page paint (the dark colours' own stops): with the cart named and no tokens the page is drawn in token
-  // mode, its default rows computed from the paint; with tokens, those that paint no page surface stand on it too.
-  "a dark page paint, no private tokens": { states: "all", request: { palette: "ink", scheme: "dark", paint: DARK_PAINT }, privatePages: { tokens: { cart: {} } } },
-  "a dark page paint under dark tokens": { request: { palette: "ink", scheme: "dark", paint: DARK_PAINT }, privatePages: { tokens: { cart: { summary: DARK, lines: DARK } } } },
-  // Review 5, S4: between a deploy and the maintenance compile the default look is served: it stands on the page colour,
-  // never on the theme's page paint, which no table checked it on.
-  "review 5, S4: a page paint behind a look this build has not compiled": { request: { paint: PAINT, scheme: "light", stale: true }, privatePages: { tokens: { cart: { summary: DARK } } } },
   // Review 5, S5: what a line's tokens add repeats with every line. Twenty and ninety-nine lines at their largest:
   // Place order is still within reach.
   "review 5, S5: twenty and ninety-nine lines at their largest": { states: ["many", "max"], privatePages: { tokens: { cart: LARGEST_LINE } } },
@@ -433,12 +418,12 @@ const REGRESSIONS = {
   "review 5, S6: the phone tab bar setting, under a dark page": { request: { tabs: true }, privatePages: { tokens: { cart: { page: DARK } } } },
   // Review 5: the default look under a palette whose action colour is a mid tone. A field's focus turns its border
   // the ring colour, which must read at 3:1 on the field's own border, in the derived dark colours too.
-  "review 5: the store's own page under the marketplace palette's dark colours": { request: { palette: "marketplace", scheme: "dark" }, privatePages: {} },
+  "review 5: the store's own page under a mid-tone action's dark colours": { request: { palette: "#c45500", scheme: "dark" }, privatePages: {} },
   // Review 6, S1: the same colours as a store saved them at version 14, its focus ring the action colour (1.6 to 2.3:1
   // on a field's border in three templates): the ring is made when the colours are read, never served from the save.
-  "review 6, S1: a colour set saved with the action colour as its ring, dark": { request: { palette: "marketplace", scheme: "dark", saved: true }, privatePages: {} },
+  "review 6, S1: a colour set saved with the action colour as its ring, dark": { request: { palette: "#c45500", scheme: "dark", saved: true }, privatePages: {} },
   // A filled button's hover once mixed its colour with the page (`bg-primary/90`): white on it read 4.42:1.
-  "review 5: the store's own page under the marketplace palette's light colours": { request: { palette: "marketplace", scheme: "light" }, privatePages: {} },
+  "review 5: the store's own page under a mid-tone action's light colours": { request: { palette: "#c45500", scheme: "light" }, privatePages: {} },
   // Review 6, B3: the cart's parts unfolded on a phone, progress first, at one, twenty and ninety-nine lines on a 390×700
   // phone, a tablet and a laptop. Place order with its total is on screen at every scroll, the cart starts inside the
   // first screen, and the theme adds a bounded depth.
@@ -492,7 +477,7 @@ const REGRESSIONS = {
       { type: "layout", layout: "columns", hook: "line-side", children: [{ type: "part", part: "price" }, { type: "part", part: "quantity" }, { type: "part", part: "remove" }] },
     ] }, { type: "target", target: "cart.line.after" }] },
   } }, tokens: { cart: {
-    "@outer": { background: "muted", padding: 48 }, "@inner": { background: "card", padding: 48, "border-width": 4, radius: 32 }, "@line": { columns: [40, "1fr", "min-content"], gap: 0 },
+    "@outer": { background: "muted", padding: 48 }, "@inner": { background: "accent", padding: 48, "border-width": 4, radius: 32 }, "@line": { columns: [40, "1fr", "min-content"], gap: 0 },
     "summary-total-label": { size: 20 }, action: { size: 20, weight: "700" }, "ui.row": { gap: 48 },
   } } } },
   "weekly seeds 108 and 114: columns in a narrower column, and a word longer than the page": { viewports: [{ width: 320, scheme: "dark" }, { width: 1280, scheme: "light" }], privatePages: { pages: { cart: { layout: [
@@ -501,7 +486,7 @@ const REGRESSIONS = {
       { type: "layout", layout: "columns", hook: "inner", children: [{ type: "layout", layout: "fold", children: [{ type: "part", part: "lines" }, { type: "part", part: "summary" }, { type: "target", target: "cart.page.summary" }] }, { type: "target", target: "cart.page.below" }] },
       { type: "part", part: "details" },
     ] },
-  ] } }, tokens: { cart: { "@outer": { "columns-wide": [480, "auto"] }, "@inner": { "columns-wide": ["2fr", "2fr"], background: "card", padding: 48 } } }, labels: { "cart.intro": { en: "W".repeat(200) } } } },
+  ] } }, tokens: { cart: { "@outer": { "columns-wide": [480, "auto"] }, "@inner": { "columns-wide": ["2fr", "2fr"], background: "accent", padding: 48 } } }, labels: { "cart.intro": { en: "W".repeat(200) } } } },
   // The offer's sentence ends a line in a blank that hangs over its row's border: nothing a buyer reads.
   "weekly seed 229: a sentence that fills its row to the border": { states: ["customer"], viewports: [{ width: 390, scheme: "dark" }], request: { palette: "fresh" }, privatePages: { pages: { cart: { frame: "narrow" } }, tokens: { cart: {
     lines: { background: "background", padding: 0 }, line: { background: "#f8f5ff", radius: 22, padding: 48, "border-width": 3, "border-style": "solid" }, "line-image": { width: 40, height: 40, "width-wide": 40 }, "ui.stack": { background: "#fffbeb", text: "#111111", radius: 7, padding: 4, gap: 1 },
@@ -539,8 +524,6 @@ const REGRESSIONS = {
   // What the save must refuse (under a mutation that lets one through, the drawing must fail).
   "a theme's stylesheet, chrome, search and blocks": { refused: "not_available", privatePages: { css: '[data-part="summary"] { display: none }', chrome: "theme", search: "after", pages: { cart: { layout: [FORGED_BLOCK("intro"), ...LEGAL_COLUMNS] } } } },
   "summary rows that do not read on their summary": { refused: "contrast", refusedFor: /summary-rows/, privatePages: { tokens: { cart: { "summary-rows": { text: "#eeeeee" }, summary: { background: "#ffffff" } } } } },
-  // #757575 reads on Ink's white page (4.6:1) but not where the paint reaches its muted colour (3.9:1).
-  "page words that do not read on the theme's page paint": { refused: "contrast", request: { palette: "ink", scheme: "light", paint: PAINT }, privatePages: { tokens: { cart: { page: { text: "#757575" } } } } },
   // Per scheme: readable in the light colours (the total's own #1d1c1a, so the rows never outread the total), #333333
   // on #111111 (1.66:1) in the dark: refused for that pair alone.
   "per-scheme words that do not read in the dark": { refused: "contrast", refusedFor: /summary-rows.*#333333 on #111111.*dark colours/, request: { scheme: "system", toggle: true }, privatePages: { tokens: { cart: { summary: { background: SCHEMED("#ffffff", "#111111") }, "summary-rows": { text: SCHEMED("#1d1c1a", "#333333") } } } } },
@@ -556,11 +539,11 @@ const REGRESSIONS = {
   "Place order drawn as plain words": { refused: "contrast", refusedFor: /submit: its fill/, privatePages: { tokens: { cart: { submit: { background: "background", text: "foreground" } } } } },
   "Place order smaller and lighter than the other filled buttons": { refused: "prominence", refusedFor: /submit is drawn at/, privatePages: { tokens: { cart: { submit: { size: 12, weight: "400" } } } } },
   // The decision's buttons swapped: Confirm drawn as Go back (its fill the dialog's, muted, smaller), in the dialog.
-  "Confirm drawn as Go back": { refused: "contrast", refusedFor: /dialog-confirm: its fill/, states: ["lines"], privatePages: { tokens: { cart: { "dialog-confirm": { background: "card", text: "muted-foreground", "border-width": 0 } } } } },
+  "Confirm drawn as Go back": { refused: "contrast", refusedFor: /dialog-confirm: its fill/, states: ["lines"], privatePages: { tokens: { cart: { "dialog-confirm": { background: "background", text: "muted-foreground", "border-width": 0 } } } } },
   "Go back filled as Confirm": { refused: "unknown_token", refusedFor: /dialog-back takes/, states: ["lines"], privatePages: { tokens: { cart: { "dialog-back": { background: "primary", text: "primary-foreground" } } } } },
   "Confirm smaller and lighter than Go back": { refused: "prominence", refusedFor: /dialog-confirm is drawn at/, states: ["lines"], privatePages: { tokens: { cart: { "dialog-back": { weight: "700" }, "dialog-confirm": { size: 12, weight: "400" } } } } },
   // A field or the stepper that draws no border and fills itself with its box's colour: nothing shows where it is.
-  "a borderless field the colour of its card form": { refused: "contrast", refusedFor: /input .*its fill, with no border drawn/, privatePages: { tokens: { cart: { "details-form": { background: "card" }, input: { "border-width": 0, background: "card" } } } } },
+  "a borderless field the colour of its form": { refused: "contrast", refusedFor: /input .*its fill, with no border drawn/, privatePages: { tokens: { cart: { "details-form": { background: "background" }, input: { "border-width": 0, background: "background" } } } } },
   "a borderless stepper on its line": { refused: "contrast", refusedFor: /line-quantity: its fill, with no border drawn/, privatePages: { tokens: { cart: { "line-quantity": { "border-width": 0 } } } } },
   // Sizes follow the page, never the column a part sits in: a 28px line price in a wide column and a 28px total in a
   // narrow one draw at one size, so no money figure outsizes the total.

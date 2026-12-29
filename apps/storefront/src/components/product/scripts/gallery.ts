@@ -18,7 +18,7 @@ export const PRODUCT_PHOTOS_EVENT = "product-photos";
 /** The longest a change waits for the next photo; until then the last one stays. */
 const WAIT_FOR_PHOTO = 500;
 /** A pointer that only passes changes nothing: it must rest this long on a small photo, and on the photo to see it large (ms). */
-const REST = { thumb: 40, zoom: 120 };
+const REST = { thumb: 80, zoom: 200 };
 /** After the strip has moved under a resting pointer, this much of a move means the hand again (px). */
 const HAND_MOVES = 4;
 
@@ -39,7 +39,8 @@ export function initGallery(root: HTMLElement): void {
   const photos = new Map([...track.querySelectorAll<HTMLElement>("[data-gallery-photo]")].map((photo) => [photo.dataset.galleryPhoto!, photo]));
   const thumbs = new Map([...(strip?.children ?? [])].map((thumb) => [(thumb as HTMLElement).dataset.galleryThumbnail!, thumb as HTMLButtonElement]));
   const steps = root.querySelectorAll<HTMLButtonElement>("[data-gallery-step]");
-  const computer = matchMedia("(min-width: 64rem)");
+  /** The computer's layout (ProductGallery.astro): by the room of the product, which a sheet over a list has less of. */
+  const wide = () => (root.closest<HTMLElement>(".product-container") ?? document.documentElement).clientWidth >= 1008;
   const rtl = () => getComputedStyle(root).direction === "rtl";
   const smooth = (): ScrollBehavior => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
   const shown = () => [...track.children].filter((photo) => !(photo as HTMLElement).hidden) as HTMLElement[];
@@ -131,16 +132,15 @@ export function initGallery(root: HTMLElement): void {
   window.addEventListener(PRODUCT_PHOTOS_EVENT, (event) => void choose((event as ProductPhotosEvent).detail.allowed));
 
   // ── The small ones ──
-  const upright = () => computer.matches;
   const span = (item: Element) => {
     const [a, b] = [item.getBoundingClientRect(), strip!.getBoundingClientRect()];
-    return upright() ? [a.top - b.top, a.bottom - b.bottom] as const : rtl() ? [b.right - a.right, b.left - a.left] as const : [a.left - b.left, a.right - b.right] as const;
+    return wide() ? [a.top - b.top, a.bottom - b.bottom] as const : rtl() ? [b.right - a.right, b.left - a.left] as const : [a.left - b.left, a.right - b.right] as const;
   };
   const stripStep = () => {
     const [a, b] = [...thumbs.values()].filter((thumb) => !thumb.hidden).map((thumb) => span(thumb)[0]);
     return Math.abs((b ?? 0) - (a ?? 0));
   };
-  const slide = (by: number) => strip!.scrollBy({ [upright() ? "top" : "left"]: upright() || !rtl() ? by : -by, behavior: smooth() });
+  const slide = (by: number) => strip!.scrollBy({ [wide() ? "top" : "left"]: wide() || !rtl() ? by : -by, behavior: smooth() });
   /** The strip gives way by one step where the small photo's neighbour is cut or hidden; true when it moved. */
   const giveWay = (thumb: Element): boolean => {
     const beside = (way: "nextElementSibling" | "previousElementSibling") => {
@@ -155,7 +155,7 @@ export function initGallery(root: HTMLElement): void {
   };
   const ends = () => {
     if (!strip) return;
-    const [at, room] = upright() ? [strip.scrollTop, strip.scrollHeight - strip.clientHeight] : [Math.abs(strip.scrollLeft), strip.scrollWidth - strip.clientWidth];
+    const [at, room] = wide() ? [strip.scrollTop, strip.scrollHeight - strip.clientHeight] : [Math.abs(strip.scrollLeft), strip.scrollWidth - strip.clientWidth];
     for (const step of root.querySelectorAll<HTMLElement>("[data-strip-step]")) step.hidden = Number(step.dataset.stripStep) < 0 ? at < 2 : room - at < 2;
   };
   if (strip) {
@@ -207,7 +207,7 @@ export function initGallery(root: HTMLElement): void {
       slide(Number(step.dataset.stripStep) * whole * stripStep());
     });
     strip.addEventListener("scroll", ends, { passive: true });
-    computer.addEventListener("change", ends);
+    window.addEventListener("resize", ends);
     requestAnimationFrame(ends);
   }
 
@@ -224,7 +224,7 @@ export function initGallery(root: HTMLElement): void {
         if (photo.hasAttribute("data-zoomed")) return photo.style.setProperty("--at", at);
         clearTimeout(timer);
         timer = window.setTimeout(() => {
-          if (!computer.matches) return;
+          if (!wide()) return;
           photo.style.setProperty("--at", at);
           photo.dataset.zoomed = "";
           // A finer file takes its place once it is there.

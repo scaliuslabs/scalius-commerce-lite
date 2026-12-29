@@ -80,10 +80,10 @@ export function setupReviewCta(): void {
   let formOpen = false;
 
   const ownReview = (review: BuyerReview) =>
-    `<p class="mb-1.5 text-sm font-semibold text-muted-foreground">${escapeHtml(copy.reviewYourReviewText)}</p>`
+    `<p class="mb-tie text-sm font-semibold text-muted-foreground">${escapeHtml(copy.reviewYourReviewText)}</p>`
     + `<div class="text-sm">${reviews!.buyerReviewSummaryMarkup(review, copy)}</div>`
     + (review.status === "published" || review.status === "pending"
-      ? `<p class="mt-2 text-sm text-muted-foreground">${escapeHtml(review.status === "pending" ? copy.reviewPendingNoticeText : copy.reviewsVisibleSoonText)}</p>`
+      ? `<p class="mt-pair text-sm text-muted-foreground">${escapeHtml(review.status === "pending" ? copy.reviewPendingNoticeText : copy.reviewsVisibleSoonText)}</p>`
       : "");
 
   const form = (): string => {

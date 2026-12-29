@@ -28,7 +28,7 @@ The code is `packages/shared/src/storefront-theme/*.ts`, re-exported as `@scaliu
 - **Brand.** `logo`, `darkLogo`, `footerLogo` and `favicon` are media ids; `null` shows the store name in text, or the platform tab icon. `darkLogo` replaces the logo on dark pages. `lightLogo` draws the logo itself in white on dark surfaces while there is no `darkLogo`; it is off until chosen, since a logo with a background would turn into a white box. `logoWidth` is 80 to 240 px on computers; phones cap it at 160 px.
 - **Saves check what the document names.** A save rejects a media id that is not a ready or trashed image in Files, and a product home mode whose product is gone or in trash, each with its document path. A link is a same-store path, a `?query`, a `#fragment` or an https URL. Files refuses to delete an image the published theme or the draft still shows.
 - **What `/` shows.** `pages.homeMode` is `sections`, or `product` with a `productId` (`null`: the store's newest product). While that product is public, `/` answers 302 to its page, which keeps its canonical URL and never redirects back. When it stops being public, `/` shows the sections.
-- **The template is a label.** Nothing reads `template` or `style` for behaviour: every behaviour is a block variant, a setting or a token, so blocks from any template mix freely. A choice with no renderer is removed.
+- **The template is a label.** Nothing reads `template` or `start` for behaviour: every behaviour is a block variant, a setting or a token, so blocks from any template mix freely. A choice with no renderer is removed.
 - **Per-resource layouts.** A product, category, collection, brand, page or post may name a layout of its own, and a category one for the products below it ([Layouts](#layouts)). The store's header, footer, tokens and card stay.
 - **Strict writes, tolerant reads.** A write accepts only the current version, known keys and valid settings. A stored read upgrades and repairs ([Compatibility](#compatibility)), and the storefront reads what the API sends the same way, so either Worker may run a release ahead. A document that cannot be read fails closed: the dashboard says so and the storefront renders the default theme.
 
@@ -37,13 +37,13 @@ The code is `packages/shared/src/storefront-theme/*.ts`, re-exported as `@scaliu
 - **Tokens are global; blocks choose structure.** A variant never carries its own colour, type size, corner or shadow ([The design system](#the-design-system)).
 - **Colour scheme.** `colorScheme` is `light`, `dark` or `system` (the buyer's device), on every page, private ones included. `colorSchemeToggle` adds a switch to the header, kept on the buyer's device. While dark can show, the document must carry `darkColors`, held to the same checks as `colors`; the dashboard makes them once (`storefrontDarkPalette`) and nothing derives them at render. An inline head script settles `<html data-color-scheme>` before the first paint, so the HTML and its caches never vary. Dark colours paint on screens only: a printed page keeps the light ones.
 - **Readable text.** Every pair in `STOREFRONT_THEME_TEXT_PAIRS`, plus the `contrastPairs` of every chosen variant and of every variant it can fall back to, must reach WCAG AA (4.5:1), or the write is rejected. The header roles follow `headerTone`: `dark` takes the darker of ink and page, `brand` the action colour. `muted-foreground` must also be near-neutral (Lab chroma 25 or less) and at least 40 CIE76 units from `destructive`, so helper text never looks like an error.
-- **Cards.** One card per store. Its photo ratio and fit, radius and surface are the tokens, its type the system's, its grid the density's.
+- **Cards.** One card per store. Its photo frame, corners, edge and ground are the tokens (`imageRatio`, `radius`, `grid`), its type the system's.
   - `facts`: `none`, `key-specs` (two on phones, three from 640 px), `swatches` (at most 5 and "+N") or `delivery`, each only when the product has the data. A rating shows on every card once the product has a published review; pack size and condition show when present.
   - `action`: `none`, `quick-add` (a round button on the photo of a product that needs no buyer input: no options, customization or gift card, in stock, a fixed positive price; a chevron for products with options) or `full` (a button under the price on every card). Anything that cannot be added in place opens its page.
   - `hoverImage`: the second photo fades in on hover.
   - `blocks.card.fields` names up to three storefront-visible product custom fields (`custom.care`, `vendor.app.points`), read with the cards in one statement only when used.
   - One discount mark: the sale badge on the photo (or Sold out), never repeated in the body.
-  - Card data joins the page's existing batch, so no page gains a D1 round trip. A card never shows an original upload that has no renditions: it shows the placeholder while the render job runs.
+  - Card data joins the page's existing batch, so no page gains a D1 round trip. A card never shows an original upload that has no renditions, nor an empty picture sign: its frame carries the product's name.
 
 ### Fit and store shape
 
@@ -220,13 +220,15 @@ An app's new release reaches a store already on one of its templates as a propos
 
 ## Templates
 
-`templates.ts` holds each look's data: a combination of tokens and block choices, never a behaviour of its own. Three looks answer three kinds of shop, and each has styles: other colours and faces, and the few choices that kind of goods needs (`STOREFRONT_TEMPLATE_STYLES`; the first is the default). Add a style before a look, and a look only for a kind of shop none of these serves.
+`templates.ts` holds each theme's data: a combination of tokens and block choices, never a behaviour of its own. Five themes are five ways of buying; a start (`starts.ts`) answers "What do you sell?" and adds only what those goods need. Their names and words stand there in English and Bangla. Add a start before a theme, and a theme only where the buyer's way differs.
 
-| Look | For | Styles |
+| Theme | The buyer | Starts |
 |---|---|---|
-| `department` (`DEFAULT_STOREFRONT_THEME`) | Many kinds of goods: search first, the facts and the button on the card, the filters always in view | `ink` (a general store), `grocer` (groceries: whole photos, one tap adds, a bar under the thumb), `signal` (electronics: a dark header, key facts, instalments, models compared) |
-| `boutique` | One brand: tall photos, one large face used only large, colour dots, no button on a card | `linen` (quiet), `blush` (beauty), `loom` (craft), `midnight` (after dark) |
-| `one-product` | One to ten products: the product is the home page, then proof, use and questions, with the order button in reach | `paper`, `bold` |
+| `market` (`DEFAULT_STOREFRONT_THEME`) | searches, filters, compares: many kinds of goods | `general`, `electronics`, `parts`, `books`, `wholesale` |
+| `daily` | adds the same things every week | `grocery`, `pharmacy`, `household` |
+| `simple` | reads one page: up to about sixty things | `small`, `food`, `services`, `codes`, `tickets` |
+| `boutique` | chooses by looks | `clothes`, `shoes`, `beauty`, `baby` |
+| `one-product` | follows an advertisement to one thing | `single` |
 
 Two cards must fit a 360 px phone. Templates ship the story, highlights, quotes and FAQ sections empty, so they stay hidden until the merchant fills them in.
 
@@ -253,28 +255,33 @@ A stored theme is never reset: an older document is upgraded when it is read, an
 
 ## Palettes and typography
 
-- Each style has a palette of its own name (`STOREFRONT_THEME_PALETTES`), which merchants recolour with six colour roles. Every palette passes every AA pair and the helper-versus-error rule. Neutrals tint toward the palette's hue, never raw grey on a warm page.
-- The fonts are Google Fonts, self-hosted by the storefront (`STOREFRONT_FONTS`, `apps/storefront/src/lib/theme-fonts.ts`). A pairing (`STOREFRONT_TYPE_PAIRING_SPECS`) sets the heading, body and Bengali families with their weight, tracking and leading. A new family needs its file in `theme-fonts.ts` and in the dashboard's `type-preview-fonts.ts`.
-- Each Latin face carries a Latin `unicode-range`, so Bangla text falls through to the pairing's Bengali family, and a metric-matched fallback keeps the swap from shifting layout. `Bengali System` names the installed Bengali font after it in every stack, which spares the browser a font search. The Taka sign has a face of its own, under 1 KB, written into the page. Only the heading face's Latin subset is preloaded.
+- Each theme has a palette of its own name (`STOREFRONT_THEME_PALETTES`) on a white page: merchants' photos have white grounds, and on any other page each becomes a box. A merchant gives one colour, the logo's, and the whole set is made from it (`storefrontBrandPalette`). Every palette passes every AA pair and the helper-versus-error rule, in light and in the dark colours made from it.
+- Four pairs of lettering (`STOREFRONT_TYPE_PAIRING_SPECS`): `plain` (Hind Siliguri), `modern` (Figtree), `book` (Tiro Bangla) and `poster` (Anek Bangla), the last two over Hind Siliguri. All are under the SIL Open Font Licence and served by the storefront (`STOREFRONT_FONTS`, `apps/storefront/src/lib/theme-fonts.ts`; the files and their licences are in `apps/storefront/src/fonts`). A new family needs its file there and in the dashboard's `type-preview-fonts.ts`.
+- Each face has a Latin and a Bangla file, read by `unicode-range`, so a page fetches only the script it shows; a face without Bangla of its own is followed by Hind Siliguri's. Measured fallbacks for both scripts keep the swap from moving anything. The Taka sign has a face of its own, under 1 KB, written into the page. Only the heading face's Latin file is preloaded.
 
 ## The design system
 
-A theme may change its colours, its type pairing, the size of its titles, its corners, the shape of its buttons, its photos and the space between sections. Everything below is the same in every shop. The numbers are in `tokens.ts`, the classes in `apps/storefront/src/styles/theme-foundation.css`. Tailwind's own sizes, corners, shadows and colours are off there, and a component never writes its own.
+A theme may change its colours, its pair of lettering, its corners, how its products stand (`grid`), the size of a card, the shape of its photos and the header's colour. Everything below is the same in every shop. The numbers are in `tokens.ts`, the classes in `apps/storefront/src/styles/theme-foundation.css` (`tokens.test.ts` holds the two together). Tailwind's own sizes, line heights, corners, shadows and colours are off there, and a component never writes its own: `design-system.test.ts`.
 
-| Role | Phone / from 1024 (display) | Class | Host variable |
-| --- | --- | --- | --- |
-| Banner | 32 / 48 (36 / 60) | `type-banner` | `--theme-text-banner` |
-| Page title | 24 / 30 (28 / 40) | `type-page` | `--theme-text-page` |
-| Product name | 22 / 30 (26 / 36) | `type-product` | `--theme-text-product` |
-| Section title | 20 / 24 (24 / 32) | `type-section` | `--theme-text-section` |
-| Block title | 16, 600 | `type-block` | `--theme-text-block` |
-| The price a buyer decides on | 22 / 24, 600 | `type-price` | `--theme-text-price` |
-| Text, small, note | 16, 14, 12 | `text-base`, `text-sm`, `text-xs` | `--theme-text-body`, `-small`, `-note` |
+| Role | Phone / from 1024 | Line, Latin / Bangla | Class | Host variable |
+| --- | --- | --- | --- | --- |
+| Banner | 32 / 48 (`poster` 36 / 56) | 1.1 / 1.35 | `type-banner` | `--theme-text-banner` |
+| Page title | 24 / 32 | 1.2 / 1.4 | `type-page` | `--theme-text-page` |
+| Product name; over 60 letters | 20 / 28; 18 / 24 | 1.25 / 1.45 | `type-product`, `type-product-long` | `--theme-text-product` |
+| Section title | 20 / 24 | 1.2 / 1.4 | `type-section` | `--theme-text-section` |
+| Group title | 16, 600 | 1.35 / 1.5 | `type-group` | `--theme-text-group` |
+| The price a buyer decides on | 22, 600 | 1.25 / 1.3 | `type-price` | `--theme-text-price` |
+| A page one reads through | 16 / 18 | 1.55 / 1.7 | `type-reading` | |
+| Text and every field | 16 | 1.5 / 1.65 | `text-base` | `--theme-text-body` |
+| Small; the name on a card | 14 | 1.45 / 1.55; 1.35 / 1.45 | `text-sm`; `type-name` | `--theme-text-small` |
+| The badge on a photo, the cart's count | 12 (Bangla 14), 600 | 1.35 | `type-badge` | `--theme-text-badge` |
 
-- **Type.** The page's own title is the largest text on it, the banner apart. The heading face draws the first four roles and never less than 20 px; a heading element without a role is a block title in the body face. Weights are 400, 500 and 600, and the pairing's own for titles. Prices use even digits (`tabular-nums`). A Bangla page has no text under 14 px. A merchant's headings inside a text start a step under the block they stand in.
-- **Corners.** One choice (`radius`) gives three: a control (`rounded-control`), a card (`rounded-card`), a sheet, menu or dialog (`rounded-sheet`): 0/0/0, 6/8/12 or 10/14/20. Buttons follow the control or are round (`rounded-button`).
-- **Lines and shadows.** Lines are 1 px. A chosen thing gets a 2 px ink ring inside it, so nothing moves. Only what floats over the page has a shadow (`shadow-float`). Never a box in a box, never two lines within 16 px.
-- **Colour roles.** Page `background`, surface `card`, sunken `muted`, line `border`, field `input`, ink `foreground`, soft ink `muted-foreground`, action `primary`, focus `ring`, sale `--theme-sale`, bad `destructive`, and two no merchant sets: `success` (in stock, paid, verified) and `warning`, which read at 4.5:1 on every surface and on their own 10% tint. Stars use `--theme-rating`, always beside the rating number in text. The action colour fills the main button and nothing else: a chosen option is ink, a link is ink with an underline.
-- **Space.** 4, 8, 12, 16, 24, 32, 48, 64, 96. Sections stand 40 px apart on phones and 64 on computers (`airy` 96); a title stands 16 or 24 over its content. In a card: photo, 12, name, 4, facts, 8, price. Page margins are 16, 24 and 32. Text is at most 680 px wide (`max-w-text`), a form 560 (`max-w-form`), both from the page's left edge.
-- **Motion.** 120 ms for a press, 200 ms for colours and photos, 280 ms for sheets, one curve (`--theme-ease`), and none under `prefers-reduced-motion`. Nothing moves by itself but the banner's change, which can be paused.
-- **Photos.** A page has one photo frame (`imageRatio`; `auto` is the shape most of its product photos have). Loading skeletons mirror the final layout.
+- **Type.** The page's own title is the largest text on it, the banner apart. The heading face draws the first four roles; a heading element without a role is a group title in the text face. Weights are 400 and 600, and the pair's own for titles. Nothing one must read is under 14 px. No capitals and no spaced letters: Bangla has neither. Prices use even digits (`tabular-nums`).
+- **Space** is named by what stands on its two sides (`gap-pair`, `mt-group`, `px-page`): `tie` 4 (name to price, a helper line to its field), `pair` 8 (icon to word, label to control), `field` 12, `group` 20 / 24, `title` 12 / 16 (a section's title to its content), `inside` 12 / 16 (a box to what it holds), `section` and `page` (the grid's), `end` 32 / 48. A gap inside a group is at most half the gap around it. Reading text and a form are at most 560 px wide, both from the page's left edge.
+- **Controls.** 48 the one main button of a page or sheet (`button-main`), 44 every other (`button-line`, `button-icon`, `field`), 36 with a mouse only (`button-small`, `chip`), 56 a checkout field with its label at the top (`field-form`). Something smaller takes its press on 48 (`press-area`). Every state is the same everywhere (`press`): hover a breath of its own ink, only with a mouse; pressed 98%; focus a 2 px ring; chosen a 2 px ink line inside, never colour alone; busy (`aria-busy`) keeps its width and shows a ring after 300 ms. A control is not greyed out where it can say what is missing.
+- **Corners.** One choice (`radius`) gives three: a control (`rounded-control`), a card (`rounded-card`), a sheet, menu or dialog (`rounded-sheet`): `sharp` 0/0/0, `soft` 6/8/12, `round` 10/14/20 with pill buttons (`rounded-button`). A box in a box has the outer corner less the space between them (`rounded-inside`). A photo flush with its card has the card's corner at the top only.
+- **Lines and shadows.** Lines are 1 px. A box has a line or a fill, never both (`box-line`, `box-fill`); never a box in a box, never two lines within 16 px. Only what floats over the page has a shadow (`shadow-float`).
+- **Colours**, eleven: page `background`, ink `foreground`, soft ink `muted-foreground`, panel `muted`, line `border`, field line `input`, action `primary` with its words, tint `accent` with its words, and `destructive` for errors and a lowered price. Two no merchant sets: `success` (in stock, paid, verified) and `warning`; both read at 4.5:1 on every surface and on their own 10% tint. The action colour fills the main button and nothing else: a chosen option is ink, a link is ink with a line, a normal price is ink.
+- **The grid** (`STOREFRONT_GRIDS`): `shelf`, `basket`, `rows`, `menu`, `wall`, `gallery`. Each states the page's margin, the gaps, a card's edge, what a photo lies on, and how many stand across by the width the grid has itself (`product-grid.ts`), so a grid beside filters has fewer. The page is never wider than 1,440 px, so a wider screen never makes a card smaller. `cardSize` moves a computer by one; a phone stays.
+- **Photos.** A page has one frame (`imageRatio`; `auto` is the shape most of its photos have, of those the grid allows). A product is never cut: a photo fills its frame only when its shape is within 8% of it, and lies whole on the theme's ground otherwise. A product without a photo shows its name there.
+- **Motion.** 120 ms for a press, 200 ms for colours, photos and a sheet leaving, 280 ms for a sheet coming, one curve (`--theme-ease`), and none under `prefers-reduced-motion`. Nothing moves by itself; a card neither grows nor lifts under the pointer.

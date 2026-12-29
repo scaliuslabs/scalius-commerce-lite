@@ -62,6 +62,7 @@ import {
   themeColorFix,
   themePalette,
 } from "./theme-color-edits";
+import { useLogoColor } from "./logo-color";
 import { PreviewColorSetContext, useThemeReveal } from "./theme-reveal";
 import { ChoiceField, Field } from "~/components/ui/field";
 import { Button } from "~/components/ui/button";
@@ -268,13 +269,18 @@ function PaletteChoice({ theme, setDraft }: { theme: Theme; setDraft: SetTheme }
 }
 
 /** One colour, the logo's, and the whole set is made from it: the shortest way to a store that looks like the brand. */
-function BrandColorField({ theme, setDraft }: { theme: Theme; setDraft: SetTheme }) {
+function BrandColorField({ theme, setDraft, logoUrl }: { theme: Theme; setDraft: SetTheme; logoUrl?: string | null }) {
   const t = useMessages(onlineStoreMessages);
   const { colors } = theme.tokens;
   // What the merchant picked stays in the field while the colours are the ones made from it, even where the buttons take a deeper shade.
   const [picked, setPicked] = useState<string | null>(null);
   // A set the merchant edited, or a ready-made one, has no single brand colour: the field shows its action colour.
   const brand = useMemo(() => (picked && themeHasBrandColor(colors, picked) ? picked : storefrontBrandOf(colors)), [colors, picked]);
+  const logo = useLogoColor(logoUrl);
+  const pick = (value: string) => {
+    setPicked(value);
+    setDraft((current) => setThemeBrandColor(current, value));
+  };
   return (
     <ColorField
       id="theme-brand-color"
@@ -283,10 +289,9 @@ function BrandColorField({ theme, setDraft }: { theme: Theme; setDraft: SetTheme
       help={t("brandColorHelp")}
       value={brand ?? colors.primary}
       problems={[]}
-      onChange={(value) => {
-        setPicked(value);
-        setDraft((current) => setThemeBrandColor(current, value));
-      }}
+      // The logo's colour, one press away while the store has another.
+      fix={logo && !themeHasBrandColor(colors, logo) ? { label: t("logoColor"), color: logo, apply: () => pick(logo) } : null}
+      onChange={pick}
     />
   );
 }
@@ -300,7 +305,7 @@ const SHOWN_REVEALS = new WeakSet<object>();
  * two tabs once the store shows dark pages. Turning dark on stores dark
  * colours made from the colours, so a newcomer gets a finished look.
  */
-export function ColorFields({ theme, setDraft }: { theme: Theme; setDraft: SetTheme }) {
+export function ColorFields({ theme, setDraft, logoUrl }: { theme: Theme; setDraft: SetTheme; logoUrl?: string | null }) {
   const t = useMessages(onlineStoreMessages);
   const preview = useContext(PreviewColorSetContext);
   const [ownSet, setOwnSet] = useState<StorefrontThemeColorSet>("colors");
@@ -338,7 +343,7 @@ export function ColorFields({ theme, setDraft }: { theme: Theme; setDraft: SetTh
   };
   return (
     <div className="space-y-4">
-      <BrandColorField theme={theme} setDraft={setDraft} />
+      <BrandColorField theme={theme} setDraft={setDraft} logoUrl={logoUrl} />
       <PaletteChoice theme={theme} setDraft={setDraft} />
       <Field id="theme-color-scheme" label={t("colorScheme")}>
         <SearchableSelect

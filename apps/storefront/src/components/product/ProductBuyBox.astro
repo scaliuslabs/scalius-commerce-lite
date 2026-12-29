@@ -23,6 +23,8 @@ import ReviewsSummary from "./reviews/ReviewsSummary.astro";
 import KitContents from "./KitContents.astro";
 import PlacedOffers from "./PlacedOffers.astro";
 import { formatMoney } from "@/lib/currency";
+import type { ProductVariant } from "@/lib/api";
+import { isVariantAvailable } from "@/lib/product-sellable-variants";
 import { catalogCopy } from "@/lib/catalog-copy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
@@ -42,8 +44,8 @@ interface Props {
   /** Where the page says everything about delivery (`#delivery`); null when it does not. */
   deliveryHref?: string | null;
   canPurchaseAny: boolean;
-  /** The SKU the page opens with (the page's opening choice); null when it names none. Its warranty row shows. */
-  openingVariantId: string | null;
+  /** The SKUs the page's opening choice still allows: their shared warranty shows, and the contents of the first that can be bought. Every SKU without it. */
+  opening?: readonly ProductVariant[];
   /** The parts a product_main skin places apart from the form (`<BuyFormPart />`): the form leaves them out. */
   placed?: readonly StorefrontBuyFormPart[];
   /** Draw only this part, where a skin placed it (a `buy_form_part` embed). */
@@ -55,7 +57,7 @@ interface Props {
   placedOffers?: boolean;
 }
 
-const { summary, reviewCopy, emi, contactLinks, contactCopy, blockData, fulfilment, deliveryFacts, deliveryHref = null, canPurchaseAny, openingVariantId, placed = [], only, placedOffers = true } = Astro.props;
+const { summary, reviewCopy, emi, contactLinks, contactCopy, blockData, fulfilment, deliveryFacts, deliveryHref = null, canPurchaseAny, opening = summary.variants, placed = [], only, placedOffers = true } = Astro.props;
 const { product } = summary;
 // What a kit SKU of the page's own holds (the chosen one shows), and the offers placed under the
 // page's own, from the projection a skin gets: the same data, the store's own drawing.
@@ -63,6 +65,7 @@ const projected = only ? null : blockData().product;
 const { language } = await currentRequestTheme(Astro.locals);
 const words = catalogCopy(language).product;
 const kitSkus = (projected?.variants ?? []).flatMap((variant) => (variant.kit ? [{ id: variant.id, kit: variant.kit }] : []));
+const inView = opening.find((variant) => isVariantAvailable(variant)) ?? opening[0];
 const onlySku = (projected?.variants.length ?? 0) === 1;
 const offers = placedOffers ? projected?.placedOffers ?? [] : [];
 const buttonWords = { ...ENGLISH_CHECKOUT_LANGUAGE_DATA, ...summary.actionCopy };
@@ -73,7 +76,7 @@ const formatPrice = (amount: number) => formatMoney(amount, { code: summary.curr
 {only === "warranty" ? (
   hasWarranty && (
     <div {...{ [BUY_FORM_PLACED_PART]: only }}>
-      <WarrantyRow product={product} variants={summary.variants} initialVariantId={openingVariantId} copy={summary.actionCopy} />
+      <WarrantyRow product={product} variants={summary.variants} opening={opening} copy={summary.actionCopy} />
     </div>
   )
 ) : only ? (
@@ -100,7 +103,7 @@ const formatPrice = (amount: number) => formatMoney(amount, { code: summary.curr
     slot="after-buttons"
     product={product}
     variants={summary.variants}
-    openingVariantId={openingVariantId}
+    opening={opening}
     fulfilment={fulfilment}
     facts={canPurchaseAny ? deliveryFacts : []}
     serviceText={buttonWords.noDeliveryNeededBadgeText}
@@ -112,7 +115,7 @@ const formatPrice = (amount: number) => formatMoney(amount, { code: summary.curr
   />
   <slot name="facts" slot="after-actions" />
   {kitSkus.map(({ id, kit }) => (
-    <KitContents slot="after-actions" kit={kit} words={words.kit} language={language} variantId={onlySku ? undefined : id} hidden={!onlySku && id !== openingVariantId} open={onlySku} />
+    <KitContents slot="after-actions" kit={kit} words={words.kit} language={language} variantId={onlySku ? undefined : id} hidden={!onlySku && id !== inView?.id} open={onlySku} />
   ))}
   {offers.length > 0 && (
     <PlacedOffers slot="after-actions" offers={offers} words={words.kit} language={language} addLabel={buttonWords.addToCartText} soldOutLabel={buttonWords.unavailableText} />

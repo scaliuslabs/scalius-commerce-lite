@@ -29,7 +29,6 @@ export async function fetchBuyerQuantityPrices(productId: string): Promise<Buyer
 }
 
 export function drawBuyerQuantityPrices(box: HTMLElement, prices: BuyerQuantityPrices): void {
-  const chosen = document.querySelector<HTMLInputElement>('[data-sx-buy-form] input[type="hidden"][name="variant"]')?.value;
   const money = (amount: number) => formatMoney(amount, { code: prices.currencyCode });
   for (const { variantId, quantityPrices } of prices.variants) {
     const shown = [...box.querySelectorAll<HTMLElement>("[data-sx-sku]")].find((each) => each.dataset.sxSku === variantId);
@@ -39,7 +38,7 @@ export function drawBuyerQuantityPrices(box: HTMLElement, prices: BuyerQuantityP
     list.dataset.quantityPrices = "own";
     list.setAttribute("role", "group");
     list.setAttribute("aria-label", box.dataset.label ?? "");
-    list.hidden = variantId !== chosen;
+    list.hidden = shown?.hidden ?? true;
     for (const step of quantitySteps(quantityPrices, quantityPrices[0]?.price ?? 0)) {
       const button = document.createElement("button");
       button.type = "button";
@@ -60,7 +59,7 @@ export function drawBuyerQuantityPrices(box: HTMLElement, prices: BuyerQuantityP
     if (shown) shown.replaceWith(list);
     else box.append(list);
   }
-  // The price above follows (product-controller.ts).
+  // The list of the SKU in view shows, and the price above follows (product-controller.ts).
   document.dispatchEvent(new CustomEvent(QUANTITY_PRICES_EVENT));
 }
 

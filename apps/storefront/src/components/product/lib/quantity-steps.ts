@@ -1,7 +1,6 @@
 /**
  * What one unit costs from how many on, as steps to press: the price for one
- * first, at most three (rules: study of price lists: nobody compares a longer
- * one). Shared by the page and by a signed-in buyer's own prices.
+ * first, at most three (nobody compares a longer list). Shared by the page and by a signed-in buyer's own prices.
  */
 import { formatCount } from "@/lib/store-time-zone";
 import type { QuantityPrice } from "@/lib/api/types";

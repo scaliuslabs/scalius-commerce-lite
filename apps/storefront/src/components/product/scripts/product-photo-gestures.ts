@@ -4,7 +4,7 @@ import { createSwipe } from "@/lib/swipe";
  * Zoom and move in the large photo: two fingers or a double tap, and the keys
  * + and - with the arrows. A photo at its own size turns instead (`turn`: -1
  * to the one before, 1 to the next): a sideways swipe, or the left and right
- * keys. product-media-controller.ts opens and closes the view and loads this
+ * keys. gallery-large.ts opens and closes the view and loads this
  * on its first opening.
  */
 export function bindPhotoGestures(modal: HTMLElement, container: HTMLElement, image: HTMLImageElement, signal: AbortSignal, turn: (by: number) => void = () => undefined): { reset(): void } {

@@ -274,11 +274,11 @@ const HARD_GOODS: CombinationRow[] = [
   { page: "category", look: "noor", width: "390", shelf: "1" },
 ];
 
-export const COMBINATION_SETS = {
+const COMBINATION_SETS = {
   pair: (seed: number) => coveringArray({ factors: combinationFactors(), places: PLACES, first: RISKY, seed }),
   goods: (seed: number) => coveringArray({ factors: goodsFactors(), places: GOODS_PLACES, first: HARD_GOODS, seed }),
 } as const;
-export type CombinationSetName = keyof typeof COMBINATION_SETS;
+type CombinationSetName = keyof typeof COMBINATION_SETS;
 
 const built = new Map<string, CombinationSet>();
 /** Every combination of a seed: all pairs, the rows that have hurt first. */

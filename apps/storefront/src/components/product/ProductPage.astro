@@ -43,7 +43,7 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
   }
 
   /* On a phone the photo begins the page, edge to edge. */
-  @media (max-width: 47.99rem) {
+  @container product (max-width: 46.99rem) {
     .product-page > .gallery {
       margin-inline: calc(-1 * var(--theme-gutter));
     }
@@ -92,7 +92,7 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
     border-block-start: 1px solid var(--border);
   }
 
-  @media (max-width: 63.99rem) {
+  @container product (max-width: 62.99rem) {
     .product-path .is-home {
       display: none;
     }
@@ -100,7 +100,9 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
     .product-path:not(:has(li:not(.is-home))) {
       display: none;
     }
+  }
 
+  @media (max-width: 63.99rem) {
     /* What floats over the page (an app's button, the consent strip) and what the keyboard reaches stay clear of the buy row. */
     :root:has([data-buy-row]) {
       --page-bottom-room: calc(4rem + var(--safe-area-inset-bottom, 0px));
@@ -108,7 +110,7 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
     }
   }
 
-  @media (min-width: 48rem) {
+  @container product (min-width: 47rem) {
     .product-page {
       grid-template-areas:
         "path path"
@@ -146,7 +148,7 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
     }
   }
 
-  @media (min-width: 64rem) {
+  @container product (min-width: 63rem) {
     .product-page {
       --product-gap: 3rem;
       --product-top: calc(var(--header-height, 0px) + 1rem);
@@ -168,19 +170,19 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
 
-    /* The shorter column waits for the longer one. */
-    .product-page > .gallery[data-photos="one"] {
+    /* The shorter column waits for the longer one, where nothing follows below the two (Facts has its rows there). */
+    .product-page:not([data-product-layout="facts"]) > .gallery[data-photos="one"] {
       position: sticky;
       inset-block-start: var(--product-top);
     }
 
-    .product-page > .buy {
+    .product-page:not([data-product-layout="facts"]) > .buy {
       position: sticky;
       inset-block-start: calc(var(--product-top) + var(--sticky-column-shift, 0px));
     }
   }
 
-  @media (min-width: 80rem) {
+  @container product (min-width: 79rem) {
     /* Photo, facts and choices, and a card for what it costs, when it comes and the buttons. */
     .product-page[data-product-layout="facts"] {
       grid-template-areas:

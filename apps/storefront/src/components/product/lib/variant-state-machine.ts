@@ -107,7 +107,7 @@ export function valuePhotos(option: ProductOptionDefinition, variants: readonly 
 }
 
 /**
- * The choice a page opens with (rules/catalog/opening-choice.md): what is
+ * The choice a page opens with: what is
  * chosen by looking (the first one that can be bought: the photo needs one),
  * and an option with one value, which is no choice. Every other question, a
  * size above all, stays open: a size nobody looked at comes back at the shop's
@@ -126,6 +126,16 @@ export function createInitialSelection(
     if (values[option.id] && (made.size === 1 || isLookOption(option, variants))) selection[option.id] = values[option.id]!;
   }
   return selection;
+}
+
+/**
+ * The SKU whose own parts (a set's contents, its prices by quantity) stand on
+ * the page: the chosen one, else the first the choice still allows, so
+ * choosing it adds nothing and pushes nothing.
+ */
+export function variantInView<TVariant extends Variant>(variants: TVariant[], selection: VariantSelection): TVariant | null {
+  const allowed = variants.filter((variant) => variantMatchesSelection(variant, selection));
+  return allowed.find(isVariantPurchasable) ?? allowed[0] ?? null;
 }
 
 /**
