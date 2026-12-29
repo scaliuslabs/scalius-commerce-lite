@@ -1,8 +1,8 @@
 [
  {
   "version": 18,
-  "template": "department",
-  "style": "ink",
+  "template": "market",
+  "start": "general",
   "tokens": {
    "colors": {
     "background": "#ffffff",
@@ -137,16 +137,29 @@
     "maxColumns": null
    },
    "product": {
-    "layout": "facts",
-    "quantity": true,
-    "secondButton": true,
-    "emi": false,
-    "whatsapp": false,
+    "gallery": {
+     "variant": "classic",
+     "settings": {}
+    },
+    "buyBox": {
+     "variant": "classic",
+     "settings": {
+      "cta": "row",
+      "features": true,
+      "details": "below",
+      "emi": false,
+      "whatsapp": false
+     }
+    },
     "below": [
      "description",
      "reviews",
      "related"
-    ]
+    ],
+    "sticky": {
+     "phone": "buy-bar",
+     "desktop": "none"
+    }
    },
    "footer": {
     "variant": "columns",
