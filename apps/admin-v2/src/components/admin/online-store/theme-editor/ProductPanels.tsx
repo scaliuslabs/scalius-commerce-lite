@@ -49,7 +49,10 @@ export function ProductMainSettings({ theme, setDraft, fixedLayout = false }: { 
           label: ready.name[locale],
           sketch: <LayoutPicture sketch={storefrontLayoutSketch(completeStorefrontLayout(theme, ready))} className="w-full" />,
         }))}
-        onChange={(layout) => setProduct(setDraft, (current) => ({ ...current, ...storefrontProductLayoutStart(layout as StorefrontProductLayoutId) }))}
+        onChange={(layout) => setProduct(setDraft, ({ fewFacts: _fewFacts, ...current }) => {
+          const { fewFacts, ...start } = storefrontProductLayoutStart(layout as StorefrontProductLayoutId);
+          return { ...current, ...start, ...(fewFacts ? { fewFacts } : {}) };
+        })}
       />}
       <div className={cn("space-y-4", !fixedLayout && "border-t border-border pt-4")}>
         {(["quantity", "secondButton", "emi", "whatsapp"] as const).map((key) => (

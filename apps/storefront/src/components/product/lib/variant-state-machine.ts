@@ -129,6 +129,16 @@ export function createInitialSelection(
 }
 
 /**
+ * The SKU whose own parts (a set's contents, its prices by quantity) stand on
+ * the page: the chosen one, else the first the choice still allows, so
+ * choosing it adds nothing and pushes nothing.
+ */
+export function variantInView<TVariant extends Variant>(variants: TVariant[], selection: VariantSelection): TVariant | null {
+  const allowed = variants.filter((variant) => variantMatchesSelection(variant, selection));
+  return allowed.find(isVariantPurchasable) ?? allowed[0] ?? null;
+}
+
+/**
  * SKUs in the merchant's option order (the first option's values first, then
  * the next option's), as the option buttons list them: Red / S, Red / M,
  * Red / L, Blue / S. Equal ranks keep their order.

@@ -575,7 +575,7 @@ const onlineStoreCopy = defineMessages({
     "mobileNavigation_bottom-tabs": "নিচের ট্যাব",
     "mobileNavigation_bottom-tabsHelp": "টেমপ্লেটের চার বা পাঁচটি শর্টকাট স্ক্রিনের নিচে থাকে।",
     product_quantity: "কয়টি",
-    product_quantityHelp: "ক্রেতা পেজেই পরিমাণ বেছে নেন। কার্টে এটি সব সময় থাকে।",
+    product_quantityHelp: "কাস্টমার পেজেই পরিমাণ বেছে নেন। কার্টে এটি সব সময় থাকে।",
     product_secondButton: "কার্টে যোগ ও এখনই কিনুন",
     product_secondButtonHelp: "পাশাপাশি দুটি বোতাম। বন্ধ থাকলে পুরো প্রস্থে একটি বোতাম।",
     product_emi: "মাসিক কিস্তি",

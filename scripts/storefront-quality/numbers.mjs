@@ -11,7 +11,7 @@ import { LIMITS } from "./limits.mjs";
 const SCREENS = { phone: { width: 390, height: 844 }, computer: { width: 1440, height: 900 } };
 
 /** Runs in the page (keep it self-contained): what a buyer sees of a product or a shop before the first scroll. */
-export function firstScreen({ kind, phone }) {
+function firstScreen({ kind, phone }) {
   const H = innerHeight;
   const seen = (selector) => [...document.querySelectorAll(selector)].filter((el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !el.closest("[inert],[aria-hidden=true]")).map((el) => el.getBoundingClientRect()).filter((box) => box.width > 1 && box.height > 1 && box.top >= -1 && box.left < innerWidth && box.right > 0);
   const whole = (selector) => seen(selector).some((box) => box.bottom <= H + 1);
@@ -20,7 +20,7 @@ export function firstScreen({ kind, phone }) {
     for (const [name, selector] of [["the name", "h1"], ["the price", '[data-sx-buy="price"]'], ["a buy button", '[data-sx-buy="add"],[data-sx-buy="buy"],[data-sticky-buy-action]']]) if (!whole(selector)) lacks.push(name);
     if (document.querySelector('[data-sx-buy="option"],[data-sx-buy="option-select"]') && !whole('[data-sx-buy="option"],[data-sx-buy="option-select"]')) lacks.push("the first choice");
     // On a phone the photo begins the page; the path stands between it and the name.
-    const path = seen("nav[aria-label] ol, [data-breadcrumbs], .noor-crumbs")[0], photo = seen("[data-mobile-main-image],[data-product-gallery] img,.noor-photo")[0];
+    const path = seen("nav[aria-label] ol, [data-breadcrumbs], .noor-crumbs")[0], photo = seen("[data-gallery-photo][data-current] img,[data-mobile-main-image],[data-product-gallery] img,.noor-photo")[0];
     if (phone && path && photo && path.top < photo.top) lacks.push("the photo before the path");
   }
   if (kind === "home" && phone) {
@@ -31,7 +31,7 @@ export function firstScreen({ kind, phone }) {
 }
 
 /** Runs in the page (keep it self-contained): where the things a buyer comes for stand, and every space between neighbours. */
-export function measurePage({ rhythm }) {
+function measurePage({ rhythm }) {
   const main = document.querySelector("#main-content, main") ?? document.body;
   const H = innerHeight;
   const clean = (text) => (text ?? "").replace(/\s+/g, " ").trim();
@@ -62,7 +62,7 @@ export function measurePage({ rhythm }) {
   const cards = new Set([...main.querySelectorAll("a[href*='/products/']")].filter((link) => shown(link) && !link.closest("[data-sx-product-summary],[data-product-gallery]")).map(cardOf).filter(Boolean));
   /** Its photo at least half in view: such a card counts. */
   const half = [...cards].filter((card) => { const box = boxOf(card.querySelector("img,[class*=media]") ?? card); return (box.t + box.b) / 2 <= H * 2 && box.t >= 0 && box.r <= innerWidth + 2 && box.l >= -2; });
-  const photo = find("[data-mobile-main-image],[data-desktop-main-image],[data-product-gallery] img,.noor-photo img,.noor-photo");
+  const photo = find("[data-gallery-photo][data-current] img,[data-mobile-main-image],[data-desktop-main-image],[data-product-gallery] img,.noor-photo img,.noor-photo");
   const place = find("#submitButton, [data-pay-button], [class*=pay] button:not([aria-expanded]), main form button[type=submit]:not([data-sx-buy])");
   const compact = {
     price: bottom('[data-sx-buy="price"]'),
@@ -205,7 +205,7 @@ export async function runNumbers(args) {
     await browser.close();
     for (const server of servers) server.stop();
   }
-  results.sort((a, b) => a.screen.localeCompare(b.screen) * -1 || a.page.localeCompare(b.page) || a.theme.localeCompare(b.theme));
+  results.sort((a, b) => a.screen.localeCompare(b.screen) * -1 || a.page.localeCompare(b.page) || a.look.localeCompare(b.look));
   const limitOf = (result, name) => {
     const limit = LIMITS.compact[result.screen][name];
     return typeof limit === "object" ? limit[result.theme] ?? limit.other : limit;
@@ -222,10 +222,10 @@ export async function runNumbers(args) {
   writeFileSync(join(out, "numbers.json"), `${JSON.stringify(results, null, 1)}\n`);
   const cell = (result, name) => { const value = result.compact[name]; return value === null ? "-" : `${value}${result.over.some((each) => each.name === name) ? "!" : ""}`; };
   const COLUMNS = ["photo", "price", "firstChoice", "buyEnd", "firstCard", "cards", "mainButton", "screens"];
-  const rows = results.map((result) => [result.screen, result.page, result.theme, ...COLUMNS.map((name) => cell(result, name)), `${result.gaps.filter((gap) => gap.off).length}/${result.gaps.length}`, String(result.order.length)]);
-  const head = ["screen", "page", "theme", "photo", "price", "choice", "buy end", "card 1", "cards", "button", "screens", "off step", "label"];
-  const table = [head, ...rows].map((row) => row.map((value, index) => (index < 3 ? value.padEnd([9, 17, 12][index]) : value.padStart(8))).join(" ")).join("\n");
-  const missing = Map.groupBy(results.flatMap((result) => result.lacks.map((lack) => ({ ...lack, where: `${result.theme} ${result.page}` }))), (lack) => lack.thing);
+  const rows = results.map((result) => [result.screen, result.page, result.look, ...COLUMNS.map((name) => cell(result, name)), `${result.gaps.filter((gap) => gap.off).length}/${result.gaps.length}`, String(result.order.length)]);
+  const head = ["screen", "page", "look", "photo", "price", "choice", "buy end", "card 1", "cards", "button", "screens", "off step", "label"];
+  const table = [head, ...rows].map((row) => row.map((value, index) => (index < 3 ? value.padEnd([9, 17, 19][index]) : value.padStart(8))).join(" ")).join("\n");
+  const missing = Map.groupBy(results.flatMap((result) => result.lacks.map((lack) => ({ ...lack, where: `${result.look} ${result.page}` }))), (lack) => lack.thing);
   const first = [...missing].map(([thing, own]) => `${thing}: ${[...Map.groupBy(own, (lack) => lack.screen)].map(([screen, each]) => `${screen}: ${each.map((lack) => lack.where).join(", ")}`).join("; ")}`);
   // Each space once, by where it is written.
   const causes = new Map();
@@ -233,7 +233,7 @@ export async function runNumbers(args) {
     const key = `${finding.rule}|${finding.at}|${finding.over ?? ""}`;
     const cause = causes.get(key) ?? { rule: finding.rule, at: finding.at, over: finding.over, messages: new Set(), pages: new Set() };
     cause.messages.add(finding.message);
-    cause.pages.add(`${result.theme} ${result.page} ${result.screen}`);
+    cause.pages.add(`${result.look} ${result.page} ${result.screen}`);
     causes.set(key, cause);
   }
   const SAYS = { "label-order": "A label stands nearer to what is above it than to its own control.", "groups-stick": "Two questions stick together.", "off-step": `A space is not one of the steps ${LIMITS.rhythm.steps.join(", ")}.` };
@@ -242,7 +242,7 @@ export async function runNumbers(args) {
   writeFileSync(join(out, "numbers.txt"), text);
   writeFileSync(join(out, "numbers.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>The themes in numbers</title><style>${REPORT_STYLE}
 .row{display:flex;gap:16px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:8px;margin:10px 0;padding:12px}.row img{width:200px;border:1px solid var(--line)}td,th{padding:2px 10px;text-align:right}th:first-child,td:first-child{text-align:left}.off{color:#c00;font-weight:600}</style></head><body><main><h1>The themes in numbers</h1><pre>${esc(table)}</pre>
-${results.map((result) => `<div class="row"><img src="${esc(result.shot)}" alt=""><div><h2>${esc(result.theme)}, ${esc(result.page)}, ${esc(result.screen)}</h2><table><tr><th>from</th><th>to</th><th>px</th></tr>${result.gaps.map((gap) => `<tr class="${gap.off ? "off" : ""}"><td>${esc(gap.from)}</td><td>${esc(gap.to)}</td><td>${gap.gap}</td></tr>`).join("")}</table>${result.order.map((finding) => `<p class="off">${esc(finding.message)}</p>`).join("")}</div></div>`).join("\n")}</main></body></html>`);
+${results.map((result) => `<div class="row"><img src="${esc(result.shot)}" alt=""><div><h2>${esc(result.look)}, ${esc(result.page)}, ${esc(result.screen)}</h2><table><tr><th>from</th><th>to</th><th>px</th></tr>${result.gaps.map((gap) => `<tr class="${gap.off ? "off" : ""}"><td>${esc(gap.from)}</td><td>${esc(gap.to)}</td><td>${gap.gap}</td></tr>`).join("")}</table>${result.order.map((finding) => `<p class="off">${esc(finding.message)}</p>`).join("")}</div></div>`).join("\n")}</main></body></html>`);
   console.log(`${text.split("\n\n==")[0]}\n\n${[...causes.values()].length} causes of uneven rhythm. Report: ${join(out, "numbers.html")}`);
   return results.some((result) => result.over.length > 0 || result.lacks.length > 0 || result.order.length > 0) ? 1 : 0;
 }

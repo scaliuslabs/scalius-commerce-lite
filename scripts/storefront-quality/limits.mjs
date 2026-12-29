@@ -61,6 +61,6 @@ export const LIMITS = {
     /** One field to the next. */
     groups: 12,
   },
-  /** Lighthouse (`--speed`): the least score of each kind, phone profile, median of three. A cart and a checkout keep search engines out on purpose: no `seo` there. */
+  /** Lighthouse (`--speed`): the least score of each kind, phone profile, median of three. Search results, a cart and a checkout keep search engines out on purpose: no `seo` there. */
   speed: { performance: 95, accessibility: 100, "best-practices": 100, seo: 100 },
 };

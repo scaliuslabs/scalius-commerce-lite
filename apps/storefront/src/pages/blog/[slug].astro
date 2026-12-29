@@ -103,7 +103,7 @@ function asDate(value: number | null): Date | null {
 }
 /** The reading column; a layout with its contents beside the words spreads over the page's own. */
 const contentsBeside = look.contents && words.headings.length >= STOREFRONT_CONTENTS_MIN_HEADINGS;
-const COLUMN = contentsBeside ? "w-full" : "mx-auto max-w-[42.5rem]";
+const COLUMN = contentsBeside ? "w-full" : "mx-auto max-w-text";
 const publishedDate = asDate(article.publishedAt);
 const updatedDate = asDate(article.updatedAt ?? null);
 const language = pageLanguage();

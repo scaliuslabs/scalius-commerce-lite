@@ -475,7 +475,7 @@ export const policies = [
   {
     rule: "a product's gallery follows a choice within its strip of thumbnails (apps/storefront/src/scripts/reveal-in-strip.ts), never by moving the page",
     why: "scrollIntoView scrolls every box around the thumbnail, the page too: choosing a colour under a tall photo took the page away under the buyer's pointer, on every layout whose thumbnails stand below the fold.",
-    paths: ["apps/storefront/src/components/product/scripts/product-media-controller.ts"],
+    paths: ["apps/storefront/src/components/product/scripts/gallery.ts"],
     forbid: [/\.scrollIntoView\b/],
     sample: 'target.scrollIntoView({ block: "nearest" });',
   },
@@ -556,7 +556,6 @@ export const policies = [
     why: "JSON quoting does not stop an HTML parser from closing a script element inside merchant-controlled text",
     paths: [storefront],
     allow: {
-      "apps/storefront/src/components/product/scripts/product-desktop-zoom-controller.ts": "JSON quotes a CSS url(), never HTML or JavaScript",
       "apps/storefront/src/gallery/navigation.mjs": "the dev-only script ID has a bounded alphanumeric validation with closing-tag regression coverage",
       "apps/storefront/src/lib/checkout/shipping-methods.ts": "JSON appears only in a private announcement deduplication key",
       "apps/storefront/src/lib/extensions/host.ts": "JSON appears only in a render-cache lookup key",

@@ -4,7 +4,7 @@
  * Lighthouse are read from. The same goods and the same cart in each, so a
  * number says something about the theme alone.
  */
-import { STOREFRONT_TEMPLATE_IDS } from "@scalius/shared/storefront-theme";
+import { homeSectionRequests, STOREFRONT_TEMPLATES, storefrontTemplateTheme } from "@scalius/shared/storefront-theme";
 import type { CombinationRow } from "./covering";
 import { baseTheme, templateWithContent, WHOLE_PAGE, type GalleryEntry, type GalleryPage } from "./entries";
 import { goodIndex } from "./goods";
@@ -19,25 +19,37 @@ const MEASURED: Record<string, CombinationRow> = {
 const PAGES: Record<string, { page: GalleryPage; scenario?: GalleryEntry["scenario"] }> = {
   home: { page: "home" },
   listing: { page: "category" },
+  search: { page: "search" },
   ...Object.fromEntries(Object.entries(MEASURED).map(([name, row]) => [`product-${name}`, { page: "product" as const, scenario: { good: goodIndex(row) } }])),
   cart: { page: "cart", scenario: { cart: "three" } },
   checkout: { page: "paying-checkout", scenario: { paying: "advance" } },
 };
 
-const THEMES = [...STOREFRONT_TEMPLATE_IDS, "noor"] as const;
-/** `theme-<theme>-<page>` for each. */
-export const THEME_ENTRY_IDS = THEMES.flatMap((theme) => Object.keys(PAGES).map((page) => ({ id: `theme-${theme}-${page}`, theme: theme as string, page })));
+/** Every look the store offers, read from its own list, and the built-in theme that is an app. `theme`: whose limits it is judged by. */
+const LOOKS = [
+  ...STOREFRONT_TEMPLATES.map(({ id }) => ({ look: id as string, theme: id as string, make: () => templateWithContent(id) })),
+  { look: "noor", theme: "noor", make: () => noorTheme(baseTheme()) },
+];
+/** `theme-<look>-<page>` for each. */
+export const THEME_ENTRIES = LOOKS.flatMap(({ look, theme }) => Object.keys(PAGES).map((page) => ({ id: `theme-${look}-${page}`, look, theme, page })));
+
+/** Each look as a shop has it the moment it is chosen, with none of the gallery's content, and what its home asks the store for. */
+export const lookDocuments = () => LOOKS.map(({ look, theme }) => {
+  const own = STOREFRONT_TEMPLATES.find(({ id }) => id === theme);
+  const document = own ? storefrontTemplateTheme(own.id) : noorTheme(storefrontTemplateTheme(STOREFRONT_TEMPLATES[0]!.id));
+  return { look, theme, document, requests: homeSectionRequests(document.pages.home) };
+});
 
 const made = new Map<string, GalleryEntry>();
 export function themeEntry(id: string): GalleryEntry | null {
-  const known = THEME_ENTRY_IDS.find((entry) => entry.id === id);
+  const known = THEME_ENTRIES.find((entry) => entry.id === id);
   if (!known) return null;
   if (!made.has(id)) {
     const { page, scenario } = PAGES[known.page]!;
     const noor = known.theme === "noor";
     made.set(id, {
-      id, family: "themes", title: `${known.theme}, ${known.page}`, page, focus: WHOLE_PAGE,
-      theme: noor ? noorTheme(baseTheme()) : templateWithContent(known.theme as (typeof STOREFRONT_TEMPLATE_IDS)[number]),
+      id, family: "themes", title: `${known.look}, ${known.page}`, page, focus: WHOLE_PAGE,
+      theme: LOOKS.find(({ look }) => look === known.look)!.make(),
       scenario: { menu: "compact", delivering: true, ...(noor ? { noor: "active" as const } : {}), ...scenario },
     });
   }

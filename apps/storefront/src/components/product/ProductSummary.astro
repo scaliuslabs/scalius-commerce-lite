@@ -29,6 +29,7 @@ import {
   initialVariantPresentation,
   shouldShowStartingVariantPrice,
   variantChoiceLabel,
+  variantInView,
   variantsInOptionOrder,
   type VariantOptionAvailability,
 } from "./lib/variant-state-machine";
@@ -437,7 +438,7 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
 
     <div class="buy-side">
       {byQuantity && showPart("quantity") && (
-        <QuantityPrices productId={product.id} variants={variants} initialVariantId={initialSelectedVariant?.id ?? null} tiers={bundleTiers} words={catalogWords} priceOf={(variant) => calculateVariantPrice(productPricing, variant).finalPrice} formatPrice={formatPrice} />
+        <QuantityPrices productId={product.id} variants={variants} initialVariantId={variantInView(variants, initialSelection)?.id ?? null} tiers={bundleTiers} words={catalogWords} priceOf={(variant) => calculateVariantPrice(productPricing, variant).finalPrice} formatPrice={formatPrice} />
       )}
       {secondButton && showPart("quantity") && <BuyFormQuantity {...quantityProps} />}
       {/* The purchase's messages: the choice for screen readers, and a refused add's problem (product-controller.ts). */}

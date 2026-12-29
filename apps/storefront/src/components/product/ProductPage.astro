@@ -168,13 +168,13 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
 
-    /* The shorter column waits for the longer one. */
-    .product-page > .gallery[data-photos="one"] {
+    /* The shorter column waits for the longer one, where nothing follows below the two (Facts has its rows there). */
+    .product-page:not([data-product-layout="facts"]) > .gallery[data-photos="one"] {
       position: sticky;
       inset-block-start: var(--product-top);
     }
 
-    .product-page > .buy {
+    .product-page:not([data-product-layout="facts"]) > .buy {
       position: sticky;
       inset-block-start: calc(var(--product-top) + var(--sticky-column-shift, 0px));
     }

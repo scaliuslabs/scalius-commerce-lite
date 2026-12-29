@@ -191,7 +191,8 @@ const buyerInitialPresentation = initialVariantPresentation(
 const buyerPricingVariants = buyerInitialPresentation.pricingVariants;
 // The photos of the SKUs the opening choice still allows: the gallery's first
 // paint agrees with the chosen colour before any script runs.
-const openingPhotos = filterVariantsBySelection(buyerVariants, buyerInitialPresentation.selection).map((variant) => variant.imageId ?? "");
+const openingVariants = filterVariantsBySelection(buyerVariants, buyerInitialPresentation.selection);
+const openingPhotos = openingVariants.map((variant) => variant.imageId ?? "");
 const buyerPricePresentation = getBuyerVariantPricePresentation(
   {
     basePrice: product.price,
@@ -547,8 +548,7 @@ const detailsHref = shownRows.includes("spec_table") ? "#specifications" : null;
 const deliveryHref = shownRows.includes("policies") ? "#delivery" : null;
 const appsBelow = (await appSlotComponents(Astro.locals, Astro.url, "product.below")).length > 0;
 const buyBox = {
-  // The warranty row opens on the SKU the page opens with.
-  openingVariantId: buyerInitialPresentation.stockVariant?.id ?? null,
+  opening: openingVariants,
   summary: {
     product,
     category: productCategory,
@@ -638,7 +638,7 @@ const skinBuyBox = {
     nativeOptions: skinBuyFormData.options !== "false",
     optionsLayout: buyFormOptionLayoutOf(skinBuyFormData["options-layout"]) ?? "swatches",
     nativeActions: skinBuyFormData.actions !== "false",
-    nativeQuantity: skinBuyFormData.quantity !== "false" && choices.quantity,
+    nativeQuantity: skinBuyFormData.quantity !== "false",
     actionCopy: {
       ...buyBox.summary.actionCopy,
       ...(skinBuyLabels.add ? { addToCartText: skinBuyLabels.add } : {}),

@@ -93,6 +93,9 @@ interface BlocksSpec {
   footer: [string, Record<string, unknown>?];
 }
 
+/** Without the keys that only say "none": a theme in memory is the one that is stored. */
+const stated = <Value extends object>(value: Value): Value => Object.fromEntries(Object.entries(value).filter(([, each]) => each !== undefined)) as Value;
+
 function blocks(spec: BlocksSpec): StorefrontThemeBlocks {
   return {
     topBar: pick("topBar", spec.topBar),
@@ -107,7 +110,7 @@ function blocks(spec: BlocksSpec): StorefrontThemeBlocks {
       layout: pick("listing", "grid"),
       filters: { ...FILTER_DEFAULTS, ...spec.listing.filters },
     },
-    product: { ...storefrontProductLayoutStart(spec.product.layout), below: PRODUCT_ROWS, ...spec.product },
+    product: stated({ ...storefrontProductLayoutStart(spec.product.layout), below: PRODUCT_ROWS, ...spec.product }),
     footer: pick("footer", ...spec.footer),
     page: { ...STOREFRONT_PAGE_BLOCK_DEFAULT },
     post: { ...STOREFRONT_POST_BLOCK_DEFAULT },
