@@ -166,7 +166,7 @@ export const ADD_TO_CART_LAZY_CHUNKS = ["mount-cart-flyout", "analytics", "brows
  * image zoom. (`buyer-ui`, the renderer of a store app's block in the drawer,
  * loads only when an app draws one; it still parses the block with zod.)
  */
-export const OTHER_ACTION_LAZY_CHUNKS = ["mount-auth-modal", "mount-command-palette", "gallery-large"];
+export const OTHER_ACTION_LAZY_CHUNKS = ["mount-auth-modal", "search-answers", "gallery-large"];
 
 function readJsonAt(text, start) {
   let depth = 0;

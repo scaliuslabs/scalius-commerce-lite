@@ -1,25 +1,22 @@
 ---
 // The description: what the product is in the merchant's words, its features
-// first. A long one shows its first six lines and opens on a press, with no
-// script: the box to tick lies under the very words that are pressed, so
-// nothing scrolls. What has the keyboard inside is never cut.
+// first. A long one folds between two blocks (lib/description-fold.ts) and
+// opens on a press, with no script: the box to tick lies under the very words
+// that are pressed, so nothing scrolls.
 import RichContent from "@/components/RichContent.astro";
 import Icon from "@/components/icons/Icon.astro";
-import { htmlToPlainText } from "@scalius/shared/html-sanitize";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { shopCopy } from "@/lib/storefront-shop-copy";
+import { FOLD_LINES, foldDescription } from "../lib/description-fold";
 
 interface Props {
   features: readonly string[];
   html: string | null;
 }
 
-/** About eight lines of a phone: less than two hidden lines are not worth a press. */
-const LONG = 340;
-
 const { features, html } = Astro.props;
 const words = shopCopy((await currentRequestTheme(Astro.locals)).language).description;
-const long = html !== null && (htmlToPlainText(html).length > LONG || /<(?:table|img|iframe|video)/i.test(html));
+const fold = html ? foldDescription(html) : null;
 ---
 
 {features.length > 0 && (
@@ -28,9 +25,12 @@ const long = html !== null && (htmlToPlainText(html).length > LONG || /<(?:table
   </ul>
 )}
 {html && (
-  <div class:list={["product-words type-reading max-w-text", long && "is-long"]}><RichContent content={html} /></div>
+  <div class:list={["product-words type-reading max-w-text", fold?.cut && "is-cut"]} style={fold?.cut ? `--lines:${FOLD_LINES}` : undefined}>
+    <RichContent content={fold?.shown ?? html} />
+    {fold?.rest && <div class="product-rest"><RichContent content={fold.rest} /></div>}
+  </div>
 )}
-{long && (
+{fold && (
   <label class="product-more link">
     <input type="checkbox" />
     <span class="is-shut">{words.readMore}</span><span class="is-open">{words.readLess}</span>
@@ -54,10 +54,25 @@ const long = html !== null && (htmlToPlainText(html).length > LONG || /<(?:table
     block-size: calc(var(--theme-text-body) * var(--theme-line-body));
   }
 
-  .product-words.is-long:not(:focus-within):has(+ .product-more > :not(:checked)) {
-    max-block-size: 9rem;
+  .product-rest {
+    margin-block-start: var(--theme-space-field);
+  }
+
+  .product-rest:has(> .prose > :is(h2, h3, h4, table):first-child) {
+    margin-block-start: var(--theme-space-group);
+  }
+
+  .product-words:has(+ .product-more > :not(:checked)) > .product-rest {
+    display: none;
+  }
+
+  /* What has the keyboard inside is never cut. */
+  .product-words.is-cut:has(+ .product-more > :not(:checked)) > .prose > :last-child:not(:focus-within) {
+    display: -webkit-box;
     overflow: hidden;
-    mask-image: linear-gradient(#000 calc(100% - 3rem), transparent);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--lines);
+    line-clamp: var(--lines);
   }
 
   .product-more {
