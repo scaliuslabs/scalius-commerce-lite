@@ -129,6 +129,25 @@ export function keptCardsCases(open: () => KeptCardsStore) {
     expect(await shop.remove({ kind: "staff" })).toMatchObject({ status: "removed" });
   });
 
+  it("ends a refund Stripe plainly refuses, in Stripe's own words, and leaves only a lost answer unknown", async () => {
+    const shop = await subscribed("4242");
+    await shop.charge("renewal-back");
+    const [paid] = shop.taken();
+    const secondaryRef = String(paid!.latest_charge);
+    const refund = (amountMinor: number, reference: string) => stripeGateway.refund!({
+      attemptKey: reference, idempotencyKey: reference, reference, providerRef: paid!.id, secondaryRef, orderId: shop.renewal, amountMinor, currency: "USD",
+      wireAmount: { minor: amountMinor, decimal: (amountMinor / 100).toFixed(2) }, reason: "requested_by_customer", metadata: { refundReference: reference },
+    } as unknown as Parameters<NonNullable<typeof stripeGateway.refund>>[0], { settings: STRIPE_TEST_SETTINGS, signal: AbortSignal.timeout(20_000) });
+    // $10 went back in Stripe's own dashboard, which the store has not heard yet.
+    await refund(1000, "made-at-stripe");
+
+    await expect(refund(2500, "too-much")).rejects.toMatchObject({
+      category: "declined", uncertain: false, message: "Refund amount ($25.00) is greater than unrefunded amount on charge ($15.00)",
+    });
+    shop.stripe.failNext("server_error");
+    await expect(refund(500, "no-answer")).rejects.toMatchObject({ name: "PaymentProviderError" });
+  });
+
   it("ends as declined with authentication_required when the bank asks for the buyer, whichever way the store hears it", async () => {
     const shop = await subscribed("3184");
     const declined = { outcome: "declined", declineCode: "authentication_required" };
