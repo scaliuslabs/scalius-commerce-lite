@@ -1813,6 +1813,8 @@ async function refreshTotals() {
       : null);
   estimateShipping(latestDiscountFacts?.discounts ?? []);
   renderFreeDeliveryProgress(selectedMethod ? shippingFee : 0, totalAmount);
+  // Every line is sold out or gone: the button that is off names no amount to place (cart.astro's styles).
+  document.getElementById("cartPageRoot")?.toggleAttribute("data-nothing-sells", Object.keys(items).length === 0 && Object.keys(cartItems).length > 0);
   if (Object.keys(items).length === 0) {
     // Nothing left to buy: the total says so instead of keeping a stale amount.
     elements.taxRow?.classList.add("hidden");

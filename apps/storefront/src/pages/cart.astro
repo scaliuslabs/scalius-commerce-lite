@@ -1241,6 +1241,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       /* Clear cart's row keeps its room under the loading lines. */
       #cartPageRoot[data-cart-prepaint="items"][data-cart-state="loading"] [data-part="lines-clear"] { display: block; visibility: hidden; }
       #cartPageRoot:has(#checkoutFormCard.hidden) [data-part="dock"] { display: none; }
+      #cartPageRoot[data-nothing-sells] :is(#submitButtonTotal, [data-dock-facts]) { display: none; }
       #cashPaymentNote:not([hidden]) + span::before { content: "·"; margin-inline-end: 0.375rem; }
       /* The delivery price waits for a place of the store's list: its row says which (the thanas open once a city is chosen), not a dash. */
       #cartPageRoot[data-delivery-to-come][data-delivery-mode="delivery"]:not(:has([data-country-block][hidden] [data-location-fields])) #shippingCost { display: none; }
