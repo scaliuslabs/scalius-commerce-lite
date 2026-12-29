@@ -1,0 +1,741 @@
+// The audit's design rules: what a good designer would send back, measured
+// in the browser. `measureDesign` runs inside the page (Playwright serialises
+// it: keep it self-contained) and returns findings, and what the pixel check
+// (pixel-rules.mjs) needs: every visible text, icon and field edge.
+//
+// A rule stays only while it earns its place: known-cases.mjs holds, for each,
+// a page it must report and a page as close as possible that it must not.
+
+/** Every rule with the sentence a report opens it with. `fails`: the audit exits 1 on it. */
+export const DESIGN_RULES = {
+  "overlap": { fails: true, says: "Words or controls lie over each other." },
+  "cut-text": { fails: true, says: "Words are cut off by their box." },
+  "squeezed-text": { fails: true, says: "Words are squeezed to about one a line, or broken inside." },
+  "lines-touch": { fails: true, says: "The lines of a text touch: the script needs a taller line." },
+  "long-lines": { fails: true, says: "Lines are too long to read comfortably (over 95 letters)." },
+  "stray-mark": { fails: true, says: "A badge or a dot is not on its own control." },
+  "small-target": { fails: true, says: "A control is smaller than a thumb (44 px) on a phone." },
+  "uneven-row": { fails: true, says: "Controls in one row have different heights or sit at different heights." },
+  "uneven-baseline": { fails: true, says: "Words side by side do not stand on one line." },
+  "uneven-edge": { fails: true, says: "An edge is a few pixels out of line with the ones above and below it." },
+  "off-scale": { fails: true, says: "A text size is not one of the theme's." },
+  "too-many-styles": { fails: true, says: "One screen has too many text sizes, weights or colours." },
+  "contrast": { fails: true, says: "Words, an icon or a field's edge do not stand out from what lies behind them." },
+  "focus-ring": { fails: true, says: "The keyboard focus is missing, cut off or hard to see." },
+  "two-next-steps": { fails: true, says: "More than one filled main button competes on one screen." },
+  "next-step-hidden": { fails: true, says: "A product's price or buy button is not on the first phone screen." },
+  "layout-shift": { fails: true, says: "The page jumps while it loads or changes." },
+  "covered": { fails: true, says: "A sticky bar covers what the buyer went to." },
+  "corners": { fails: true, says: "A corner does not fit the corner around it." },
+  "hole": { fails: true, says: "A large empty hole stands in the page." },
+  "stretched-photo": { fails: true, says: "A photo is stretched out of its shape." },
+};
+
+export function measureDesign({ touch, page, state, focusOnly = false }) {
+  const root = document.documentElement;
+  const W = root.clientWidth;
+  const H = window.innerHeight;
+  const rtl = root.dir === "rtl";
+  const findings = [];
+  const styles = new Map();
+  const styleOf = (el) => styles.get(el) ?? (styles.set(el, getComputedStyle(el)), styles.get(el));
+  const rects = new Map();
+  /** An element's box in the page (not the screen). */
+  const boxOf = (el) => {
+    if (rects.has(el)) return rects.get(el);
+    const r = el.getBoundingClientRect();
+    const box = { l: r.left + scrollX, t: r.top + scrollY, r: r.right + scrollX, b: r.bottom + scrollY, w: r.width, h: r.height };
+    rects.set(el, box);
+    return box;
+  };
+  const round = (value) => Math.round(value * 10) / 10;
+  const words = (el) => (el.getAttribute?.("aria-label") || el.textContent || el.getAttribute?.("placeholder") || el.getAttribute?.("alt") || "").replace(/\s+/g, " ").trim().slice(0, 48);
+
+  // ── Naming the code a thing comes from ──
+  /** Where the element is written (Astro marks its elements when the gallery annotates), else its own class or part. */
+  const origin = (el) => {
+    let node = el;
+    for (let depth = 0; node && node !== document.body && depth < 6; depth += 1, node = node.parentElement) {
+      const file = node.getAttribute("data-astro-source-file");
+      if (file) return `${file.replace(/^.*?(apps|packages|plugins)\//, "$1/")}:${(node.getAttribute("data-astro-source-loc") ?? "").split(":")[0]}`;
+      const own = [...node.classList].find((name) => /^(?:noor|pc|cart|order|checkout|account|catalog|product|filter|mobile|footer|header|buy|sx)-/.test(name));
+      if (own && depth < 4) return `.${own}`;
+      const part = node.getAttributeNames().find((name) => /^data-(?:part|sx-buy|buy-part|slot|theme-component)$/.test(name));
+      if (part) return `[${part}="${node.getAttribute(part)}"]`;
+    }
+    return el.tagName.toLowerCase() + (el.classList.length ? `.${[...el.classList].filter((name) => !name.includes(":")).slice(0, 3).join(".")}` : "");
+  };
+  const add = (rule, el, message, box = boxOf(el), detail = {}) => {
+    findings.push({ rule, at: origin(el), what: words(el), message, box: { x: round(box.l), y: round(box.t), w: round(box.r - box.l), h: round(box.b - box.t) }, ...detail });
+  };
+
+  // ── What is visible ──
+  /** What the buyer opened over the page (a menu, a sheet, a dialog): while it is there, it alone is judged. */
+  const front = [...document.querySelectorAll("dialog[open],[role=dialog][aria-modal=true],[popover]:popover-open")]
+    .findLast((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !el.closest("[aria-hidden=true],[inert]") && el.getBoundingClientRect().width > 40 && el.getBoundingClientRect().height > 40) ?? null;
+  const seenCache = new Map();
+  const seen = (el) => {
+    if (seenCache.has(el)) return seenCache.get(el);
+    let ok = (!front || front.contains(el) || el.contains(front)) && el.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: false });
+    // Words for screen readers only.
+    for (let node = el, depth = 0; ok && node && depth < 4; node = node.parentElement, depth += 1) {
+      const style = styleOf(node);
+      if (style.position !== "absolute" && style.position !== "fixed") continue;
+      const box = boxOf(node);
+      if (box.w <= 1.5 || box.h <= 1.5 || /inset\(50%|rect\(0/.test(style.clipPath) || /rect\((?:0|1)px/.test(style.clip)) ok = false;
+    }
+    seenCache.set(el, ok);
+    return ok;
+  };
+  const alphaOf = (color) => {
+    const parts = /rgba?\(([^)]+)\)/.exec(color);
+    if (!parts) return color === "transparent" ? 0 : 1;
+    const values = parts[1].split(/[,/ ]+/).filter(Boolean);
+    return values.length > 3 ? Number(values[3]) : 1;
+  };
+  /** The colours a CSS colour is, whatever its syntax (oklab, color-mix): drawn once on a canvas. */
+  const canvas = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+  const colours = new Map();
+  const rgba = (color) => {
+    if (colours.has(color)) return colours.get(color);
+    canvas.clearRect(0, 0, 1, 1);
+    canvas.fillStyle = "#000";
+    canvas.fillStyle = color;
+    canvas.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data;
+    const value = [r, g, b, a / 255];
+    colours.set(color, value);
+    return value;
+  };
+  const luminance = ([r, g, b]) => {
+    const [x, y, z] = [r, g, b].map((channel) => { const c = channel / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * x + 0.7152 * y + 0.0722 * z;
+  };
+  const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const over = (top, under) => top.slice(0, 3).map((channel, index) => channel * top[3] + under[index] * (1 - top[3]));
+  const edgeWidth = (style, side) => (style[`border${side}Style`] === "none" ? 0 : Number.parseFloat(style[`border${side}Width`]) * (rgba(style[`border${side}Color`])[3] > 0.05 ? 1 : 0));
+  const paintCache = new Map();
+  /** Whether the element draws a box of its own: a fill or an edge on all sides. */
+  const paints = (el) => {
+    if (paintCache.has(el)) return paintCache.get(el);
+    const style = styleOf(el);
+    const fill = rgba(style.backgroundColor)[3] > 0.05 || style.backgroundImage !== "none";
+    const edge = ["Top", "Right", "Bottom", "Left"].every((side) => edgeWidth(style, side) > 0);
+    const value = fill || edge;
+    paintCache.set(el, value);
+    return value;
+  };
+  /** The colour behind an element's outside edge, walking up to the first solid fill; null over a picture. */
+  const groundOf = (el) => {
+    const layers = [];
+    for (let node = el; node; node = node.parentElement) {
+      const style = styleOf(node);
+      if (style.backgroundImage !== "none" && node !== el) return null;
+      const fill = rgba(style.backgroundColor);
+      if (fill[3] > 0) layers.push(fill);
+      if (fill[3] >= 0.99) break;
+    }
+    let ground = [255, 255, 255];
+    for (const layer of layers.reverse()) ground = over(layer, ground);
+    return ground;
+  };
+
+  // ── Clipping and layers ──
+  const clipCache = new Map();
+  /** The ancestors that cut an element, nearest first. */
+  const clipsOf = (el) => {
+    if (clipCache.has(el)) return clipCache.get(el);
+    const parent = el.parentElement;
+    const up = parent ? clipsOf(parent) : [];
+    const style = styleOf(el);
+    const cuts = el !== document.body && el !== root && (style.overflowX !== "visible" || style.overflowY !== "visible");
+    const value = style.position === "fixed" ? (cuts ? [el] : []) : cuts ? [el, ...up] : up;
+    clipCache.set(el, value);
+    return value;
+  };
+  const visiblePart = (box, el) => {
+    let { l, t, r, b } = box;
+    for (const clip of clipsOf(el)) {
+      const c = boxOf(clip);
+      const style = styleOf(clip);
+      if (style.overflowX !== "visible") { l = Math.max(l, c.l); r = Math.min(r, c.r); }
+      if (style.overflowY !== "visible") { t = Math.max(t, c.t); b = Math.min(b, c.b); }
+    }
+    return { l, t, r, b, w: r - l, h: b - t };
+  };
+  const layerCache = new Map();
+  /** What an element is drawn on: the page, or something that floats over it on purpose. */
+  const layerOf = (el) => {
+    if (layerCache.has(el)) return layerCache.get(el);
+    const style = styleOf(el);
+    const box = boxOf(el);
+    const floats = style.position === "fixed" || style.position === "sticky" || el.matches("dialog,[popover],[role=dialog],[role=menu],[role=listbox]")
+      || (style.position === "absolute" && paints(el) && box.w * box.h > W * H * 0.2);
+    const value = floats ? el : el.parentElement ? layerOf(el.parentElement) : null;
+    layerCache.set(el, value);
+    return value;
+  };
+  /** Whether the point the buyer sees there is the element (its own words, a part of it, or what holds it). */
+  const onTop = (el, x, y) => {
+    const [vx, vy] = [x - scrollX, y - scrollY];
+    if (vx < 0 || vy < 0 || vx >= W || vy >= H) return null;
+    const hit = document.elementFromPoint(vx, vy);
+    if (!hit) return null;
+    if (el.contains(hit) || hit.contains(el)) return true;
+    // A stretched link over its own card, or a label over its field, hides nothing.
+    const style = getComputedStyle(hit);
+    return rgba(style.backgroundColor)[3] < 0.05 && style.backgroundImage === "none" && layerOf(hit) === layerOf(el) && !hit.matches("img,video,canvas") ? true : hit;
+  };
+
+  // ── Texts ──
+  const pen = new OffscreenCanvas(8, 8).getContext("2d");
+  const metrics = new Map();
+  const inkOf = (style, text) => {
+    const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const shown = style.textTransform === "uppercase" ? text.toUpperCase() : text;
+    const key = `${font}|${shown}`;
+    if (!metrics.has(key)) {
+      pen.font = font;
+      const m = pen.measureText(shown.slice(0, 240));
+      metrics.set(key, { ascent: m.fontBoundingBoxAscent, descent: m.fontBoundingBoxDescent, top: m.actualBoundingBoxAscent, bottom: m.actualBoundingBoxDescent, width: m.width });
+    }
+    return metrics.get(key);
+  };
+  const scriptOf = (text) => (/[\u0980-\u09f1]/.test(text) ? "bangla" : /[\u0600-\u06ff]/.test(text) ? "arabic" : "latin");
+  const texts = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!/\S/.test(node.data)) continue;
+    const el = node.parentElement;
+    if (!el || el.closest("script,style,noscript,template,option,title,svg") || !seen(el)) continue;
+    const style = styleOf(el);
+    if (rgba(style.color)[3] < 0.05 || Number.parseFloat(style.fontSize) < 1) continue;
+    range.selectNodeContents(node);
+    const lines = [];
+    for (const r of range.getClientRects()) {
+      if (r.width < 1 || r.height < 1) continue;
+      const box = { l: r.left + scrollX, t: r.top + scrollY, r: r.right + scrollX, b: r.bottom + scrollY };
+      const last = lines.at(-1);
+      // Runs of one line (bidi, links) join.
+      if (last && Math.abs(last.t - box.t) < 2) { last.l = Math.min(last.l, box.l); last.r = Math.max(last.r, box.r); } else lines.push(box);
+    }
+    if (lines.length === 0) continue;
+    const text = node.data.replace(/\s+/g, " ").trim();
+    const size = Number.parseFloat(style.fontSize);
+    const ink = inkOf(style, text);
+    const shownLines = lines.map((line) => {
+      const baseline = line.t + ((line.b - line.t) - (ink.ascent + ink.descent)) / 2 + ink.ascent;
+      const mark = { l: line.l, r: line.r, t: baseline - ink.top, b: baseline + ink.bottom, baseline };
+      const part = visiblePart(mark, el);
+      return { ...mark, part, line };
+    });
+    const visible = shownLines.filter(({ part }) => part.w > 1.5 && part.h > 2);
+    if (visible.length === 0) continue;
+    texts.push({ el, text, size, weight: Number(style.fontWeight), style, ink, lines: shownLines, visible, layer: layerOf(el), script: scriptOf(text) });
+  }
+  const blockOf = (el) => { let node = el; while (node.parentElement && /^inline/.test(styleOf(node).display) && styleOf(node).display !== "inline-flex" && styleOf(node).display !== "inline-grid") node = node.parentElement; return node; };
+
+  // ── Controls ──
+  const CONTROL = "a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=tab],[role=switch],[role=checkbox],[role=radio],[role=option],[role=combobox]";
+  const controls = [...document.querySelectorAll(CONTROL)].filter((el) => {
+    if (el.matches(":disabled")) return seen(el);
+    return seen(el) && !el.closest("[inert]");
+  });
+  const inOpenLayer = (el) => {
+    const box = visiblePart(boxOf(el), el);
+    if (box.w < 1 || box.h < 1) return false;
+    const top = onTop(el, (box.l + box.r) / 2, (box.t + box.b) / 2);
+    return top === null || top === true;
+  };
+  const inlineInText = (el) => {
+    if (styleOf(el).display !== "inline") return false;
+    const block = blockOf(el.parentElement ?? el);
+    return (block.textContent ?? "").trim().length > (el.textContent ?? "").trim().length + 8;
+  };
+
+  if (focusOnly) return { findings, texts: [], icons: [], fields: [] };
+
+  // ── overlap ──
+  const marks = [...document.querySelectorAll("body *")].filter((el) => {
+    if (el.matches("svg *") || !seen(el)) return false;
+    const box = boxOf(el);
+    if (box.w < 7 || box.h < 7 || box.w > 72 || box.h > 72) return false;
+    // A fade at the end of a row that scrolls is there to lie over it.
+    return el.matches("svg,img") || (el.childElementCount === 0 && !/\S/.test(el.textContent ?? "") && paints(el) && !/gradient/.test(styleOf(el).backgroundImage));
+  });
+  const boxes = [
+    // A photo that is a link takes a badge on it; a button does not.
+    ...controls.filter((el) => paints(el) && !el.matches("input[type=radio],input[type=checkbox]") && !(boxOf(el).h > 80 && el.querySelector("img,svg,picture"))).map((el) => ({ el, kind: "control" })),
+    ...marks.map((el) => ({ el, kind: "mark" })),
+  ].map((each) => ({ ...each, box: visiblePart(boxOf(each.el), each.el), layer: layerOf(each.el) })).filter(({ box }) => box.w > 3 && box.h > 3);
+  const meet = (a, b) => ({ x: Math.min(a.r, b.r) - Math.max(a.l, b.l), y: Math.min(a.b, b.b) - Math.max(a.t, b.t) });
+  const strips = texts.flatMap((text) => text.visible.map(({ part }) => ({ text, box: part })));
+  strips.sort((a, b) => a.box.t - b.box.t);
+  const overlapSeen = new Set();
+  const reportOverlap = (a, b, box, message) => {
+    const key = `${origin(a)}|${origin(b)}`;
+    if (overlapSeen.has(key)) return;
+    overlapSeen.add(key);
+    add("overlap", a, message, box);
+  };
+  for (let i = 0; i < strips.length; i += 1) {
+    const a = strips[i];
+    for (let j = i + 1; j < strips.length && strips[j].box.t < a.box.b - 2; j += 1) {
+      const b = strips[j];
+      if (a.text === b.text || a.text.layer !== b.text.layer) continue;
+      const { x, y } = meet(a.box, b.box);
+      const least = Math.min(3, 0.25 * Math.min(a.box.b - a.box.t, b.box.b - b.box.t));
+      if (x <= 2.5 || y <= least) continue;
+      // Runs of one line cannot lie over each other (right-to-left text only interleaves their boxes).
+      if (blockOf(a.text.el) === blockOf(b.text.el)) continue;
+      reportOverlap(a.text.el, b.text.el, { l: Math.min(a.box.l, b.box.l), t: Math.min(a.box.t, b.box.t), r: Math.max(a.box.r, b.box.r), b: Math.max(a.box.b, b.box.b) }, `"${a.text.text.slice(0, 40)}" runs ${round(Math.min(x, y))} px over "${b.text.text.slice(0, 40)}".`);
+    }
+    for (const mark of boxes) {
+      if (mark.layer !== a.text.layer || mark.el.contains(a.text.el) || a.text.el.contains(mark.el)) continue;
+      const { x, y } = meet(a.box, mark.box);
+      if (x <= 2.5 || y <= 2.5) continue;
+      // A count on its own icon, a label in its own field.
+      const own = a.text.el.closest(`${CONTROL},label`);
+      if (own && (own.contains(mark.el) || own.control === mark.el) && (mark.kind === "control" || /^\p{N}*\+?$/u.test(a.text.text))) continue;
+      const inside = a.box.l >= mark.box.l - 1 && a.box.r <= mark.box.r + 1 && a.box.t >= mark.box.t - 1 && a.box.b <= mark.box.b + 1;
+      // Words on their own dot, and a currency sign or unit set inside its field.
+      if (inside && (mark.kind === "mark" || mark.el.matches("input,select,textarea"))) continue;
+      reportOverlap(a.text.el, mark.el, { l: Math.min(a.box.l, mark.box.l), t: Math.min(a.box.t, mark.box.t), r: Math.max(a.box.r, mark.box.r), b: Math.max(a.box.b, mark.box.b) }, `"${a.text.text.slice(0, 40)}" runs ${round(Math.min(x, y))} px over ${mark.kind === "control" ? `the control "${words(mark.el)}"` : "the dot, icon or picture beside it"}.`);
+    }
+  }
+  const drawn = boxes.filter(({ kind }) => kind === "control");
+  for (let i = 0; i < drawn.length; i += 1) for (let j = i + 1; j < drawn.length; j += 1) {
+    const [a, b] = [drawn[i], drawn[j]];
+    if (a.layer !== b.layer || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+    const { x, y } = meet(a.box, b.box);
+    if (x <= 2.5 || y <= 2.5) continue;
+    // A control inside another's box (a clear button in its search field, a heart on its card).
+    const inside = (p, q) => p.l >= q.l - 1 && p.r <= q.r + 1 && p.t >= q.t - 1 && p.b <= q.b + 1;
+    if (inside(a.box, b.box) || inside(b.box, a.box)) continue;
+    reportOverlap(a.el, b.el, { l: Math.min(a.box.l, b.box.l), t: Math.min(a.box.t, b.box.t), r: Math.max(a.box.r, b.box.r), b: Math.max(a.box.b, b.box.b) }, `The controls "${words(a.el)}" and "${words(b.el)}" overlap by ${round(Math.min(x, y))} px.`);
+  }
+
+  // ── cut-text, squeezed-text, lines-touch, long-lines ──
+  const blocks = new Map();
+  for (const text of texts) {
+    const block = blockOf(text.el);
+    if (!blocks.has(block)) blocks.set(block, []);
+    blocks.get(block).push(text);
+    const moved = (el, until) => { for (let node = el; node && node !== until; node = node.parentElement) if (styleOf(node).transform !== "none" || styleOf(node).animationName !== "none") return true; return false; };
+    const important = Boolean(text.el.closest("button,a[data-theme-component],[data-buy-part=price],[data-cart-total],label,h1")) || /[৳$€£]\s?[\d,০-৯]+/.test(text.text);
+    for (const line of text.lines) {
+      const height = line.b - line.t;
+      let done = false;
+      // What scrolls is not cut: a rail's next card, a list under its bar.
+      const scrolls = { X: false, Y: false };
+      for (const clip of clipsOf(text.el)) {
+        const style = styleOf(clip);
+        const c = boxOf(clip);
+        for (const axis of ["X", "Y"]) scrolls[axis] ||= /auto|scroll/.test(style[`overflow${axis}`]);
+        const hides = (axis) => !scrolls[axis] && /hidden|clip/.test(style[`overflow${axis}`]);
+        if (moved(text.el, clip)) break;
+        if (hides("X") && (line.r > c.r + 1.5 || line.l < c.l - 1.5) && line.part.w > 1.5 && line.part.h > height * 0.5) {
+          const dots = style.textOverflow === "ellipsis" && style.whiteSpace.includes("nowrap");
+          const lost = Math.max(line.r - c.r, c.l - line.l);
+          // A name shortened with dots is a choice; a price, a button's or a field's words never are.
+          if (!dots || (important && lost > 4)) add("cut-text", text.el, `"${text.text.slice(0, 60)}" loses ${round(lost)} px at its side${dots ? " behind dots" : ""}.`, line.part);
+          done = true;
+        } else if (hides("Y") && line.part.w > 1.5) {
+          const lost = Math.max(line.b - c.b, c.t - line.t);
+          const kept = line.part.h / height;
+          if (lost > 1 && kept > 0.35) { add("cut-text", text.el, `"${text.text.slice(0, 60)}" loses ${round(lost)} px of its letters at the ${line.b > c.b ? "bottom" : "top"}.`, line.part); done = true; }
+        }
+        if (done) break;
+      }
+      if (done) break;
+    }
+  }
+  for (const [block, own] of blocks) {
+    const text = own.map((each) => each.text).join(" ");
+    const main = own.reduce((a, b) => (b.text.length > a.text.length ? b : a));
+    const tops = [...new Set(own.flatMap((each) => each.visible.map((line) => Math.round(line.baseline))))].sort((a, b) => a - b).filter((top, index, all) => index === 0 || top - all[index - 1] > 4);
+    const box = visiblePart(boxOf(block), block);
+    const tokens = text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
+    const inline = own.every((each) => blockOf(each.el) === block);
+    if (tops.length >= 3 && tokens.length >= 3 && inline && tokens.length / tops.length < 1.4 && text.length / tokens.length < 14 && !own.some((each) => each.el.matches("br") || each.style.whiteSpace.startsWith("pre")) && !block.querySelector("br,li,p,div")) {
+      add("squeezed-text", block, `${tokens.length} words on ${tops.length} lines in ${Math.round(box.w)} px: "${text.slice(0, 60)}".`, box);
+    }
+    if (main.lines.length >= 2) {
+      // A word wider than its whole line is broken inside or runs out.
+      const width = Math.max(...main.lines.map((line) => line.r - line.l));
+      const style = styleOf(block);
+      const room = boxOf(block).w - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+      const long = main.text.split(/[\s\u200b/–—-]+/).filter((word) => word.length > 3 && !/@|\.\w+\//.test(word)).find((word) => inkOf(main.style, word).width > Math.max(room, width) + 2);
+      if (long && /break|anywhere/.test(`${main.style.overflowWrap} ${main.style.wordBreak}`)) add("squeezed-text", block, `"${long}" does not fit its ${Math.round(room)} px line and is broken inside the word.`, box);
+      const leading = main.lines[1].line.t - main.lines[0].line.t;
+      const tall = main.ink.top + main.ink.bottom;
+      if (leading > 4 && tall > leading + 0.75 && main.text.length > 12) add("lines-touch", block, `Lines ${round(leading)} px apart hold letters ${round(tall)} px tall (${main.script}, ${round(main.size)} px).`, box);
+    }
+    if (W >= 768 && tops.length >= 3 && text.length / tops.length > 95 && inline) add("long-lines", block, `${Math.round(text.length / tops.length)} letters a line, ${Math.round(box.w)} px wide.`, box);
+  }
+
+  // ── stray-mark: a badge or dot that hangs outside the control that holds it ──
+  for (const el of document.querySelectorAll("a *, button *, label *, [role=button] *")) {
+    const style = styleOf(el);
+    if (style.position !== "absolute" || !seen(el) || !paints(el)) continue;
+    const box = boxOf(el);
+    if (box.w > 40 || box.h > 40 || box.w < 4) continue;
+    const holder = el.closest("a,button,label,[role=button]");
+    const own = boxOf(holder);
+    const gap = Math.max(own.l - box.r, box.l - own.r, own.t - box.b, box.t - own.b);
+    const icon = [...holder.querySelectorAll("svg,img")].filter(seen).map(boxOf);
+    const near = icon.length === 0 ? 0 : Math.min(...icon.map((each) => Math.max(each.l - box.r, box.l - each.r, each.t - box.b, box.t - each.b)));
+    if (gap > 1 || (near > 4 && /^\s*\p{N}+\+?\s*$/u.test(el.textContent ?? ""))) add("stray-mark", el, `The mark stands ${round(Math.max(gap, near))} px away from what it marks ("${words(holder)}").`, box);
+  }
+
+  // ── small-target ──
+  const targetBox = (el) => {
+    let box = boxOf(el);
+    const grow = (other) => { box = { l: Math.min(box.l, other.l), t: Math.min(box.t, other.t), r: Math.max(box.r, other.r), b: Math.max(box.b, other.b) }; box.w = box.r - box.l; box.h = box.b - box.t; };
+    if (el.matches("input,select,textarea")) for (const label of el.labels ?? []) if (seen(label) && (label.contains(el) || el.matches("[type=radio],[type=checkbox]"))) grow(boxOf(label));
+    for (const pseudo of ["::before", "::after"]) {
+      const style = getComputedStyle(el, pseudo);
+      if (style.content === "none" || style.position !== "absolute" || style.pointerEvents === "none") continue;
+      const [w, h] = [Number.parseFloat(style.width), Number.parseFloat(style.height)];
+      const [cx, cy] = [(box.l + box.r) / 2, (box.t + box.b) / 2];
+      if (w > box.w || h > box.h) grow({ l: cx - w / 2, r: cx + w / 2, t: cy - h / 2, b: cy + h / 2 });
+    }
+    return box;
+  };
+  const targets = touch ? controls.filter((el) => !el.matches(":disabled") && !inlineInText(el) && !el.closest(".skip-link,[data-skip-link]")).map((el) => ({ el, box: targetBox(el), shown: visiblePart(boxOf(el), el) }))
+    .filter(({ shown, el }) => (shown.w > 2 && shown.h > 2) || (el.matches("input") && (el.labels ?? []).length > 0)) : [];
+  for (const { el, box } of targets) {
+    // A small link around a picture whose card is the link too, or a link inside a larger target of the same place.
+    const outer = targets.find((other) => other.el !== el && other.box.w >= box.w && other.box.h >= 44 && other.box.l <= box.l + 1 && other.box.r >= box.r - 1 && other.box.t <= box.t + 1 && other.box.b >= box.b - 1 && (other.el.contains(el) || (el.href && other.el.href === el.href)));
+    if (outer) continue;
+    const text = el.matches("a") && !paints(el) && /[\p{L}\p{N}]/u.test(el.textContent ?? "");
+    const [needW, needH] = text ? [24, 40] : [44, 44];
+    if (box.h >= needH - 0.75 && box.w >= needW - 0.75) continue;
+    // A plain link needs a thumb's room, not a thumb's box: nothing else to press within 22 px of its middle line.
+    if (text && box.h >= 20) {
+      const middle = (box.t + box.b) / 2;
+      const crowd = targets.some((other) => other.el !== el && !other.el.contains(el) && !el.contains(other.el) && other.box.l < box.r && other.box.r > box.l && (other.box.t < middle ? other.box.b > middle - 20 : other.box.t < middle + 20));
+      if (!crowd) continue;
+    }
+    add("small-target", el, `${Math.round(box.w)} x ${Math.round(box.h)} px${text ? ", with another link right beside it" : ""}.`, box);
+  }
+
+  // ── uneven-row, uneven-baseline ──
+  const isControlBox = (el) => el.matches(`${CONTROL},label`) && paints(el) && seen(el);
+  const soleControl = (el) => {
+    let node = el;
+    for (let depth = 0; node && depth < 4; depth += 1) {
+      if (isControlBox(node)) return node;
+      const inside = [...node.children].filter((child) => seen(child) && boxOf(child).w > 1);
+      if (inside.length !== 1) return paints(node) && node.querySelector("input,button") && boxOf(node).h < 72 ? node : null;
+      node = inside[0];
+    }
+    return null;
+  };
+  for (const row of document.querySelectorAll("body *")) {
+    const display = styleOf(row).display;
+    if (!/flex|grid/.test(display) || !seen(row)) continue;
+    const members = [...row.children].filter(seen).map(soleControl).filter(Boolean).map((el) => ({ el, box: boxOf(el) })).filter(({ box }) => box.h >= 24 && box.h <= 76 && box.w > 12);
+    for (let i = 1; i < members.length; i += 1) {
+      const [a, b] = [members[i - 1], members[i]];
+      const { y } = meet(a.box, b.box);
+      if (y < 0.5 * Math.min(a.box.h, b.box.h) || meet(a.box, b.box).x > 1) continue;
+      const [heights, middles] = [Math.abs(a.box.h - b.box.h), Math.abs((a.box.t + a.box.b) / 2 - (b.box.t + b.box.b) / 2)];
+      if (heights > 1 && heights < 24) add("uneven-row", b.el, `"${words(a.el)}" is ${round(a.box.h)} px high and "${words(b.el)}" beside it ${round(b.box.h)}.`, { l: a.box.l, t: Math.min(a.box.t, b.box.t), r: b.box.r, b: Math.max(a.box.b, b.box.b) });
+      else if (heights <= 1 && middles > 1.5) add("uneven-row", b.el, `"${words(a.el)}" and "${words(b.el)}" beside it sit ${round(middles)} px apart in height.`, { l: a.box.l, t: Math.min(a.box.t, b.box.t), r: b.box.r, b: Math.max(a.box.b, b.box.b) });
+    }
+  }
+  const PRICE = /^[^\p{L}]*[৳$€£]\s?[\d,.০-৯٠-٩]+$/u;
+  for (let i = 1; i < texts.length; i += 1) {
+    const [a, b] = [texts[i - 1], texts[i]];
+    if (a.lines.length !== 1 || b.lines.length !== 1 || a.layer !== b.layer) continue;
+    const [p, q] = [a.lines[0], b.lines[0]];
+    const gap = Math.max(p.l - q.r, q.l - p.r);
+    if (gap < 0 || gap > 40 || Math.min(p.line.b, q.line.b) - Math.max(p.line.t, q.line.t) < 0.5 * Math.min(a.size, b.size)) continue;
+    const prices = PRICE.test(a.text) && PRICE.test(b.text);
+    if (!prices && Math.abs(a.size - b.size) > 0.6) continue;
+    // Each in a box of its own (a chip, a badge) is its box's matter.
+    const boxed = (each, other) => { for (let node = each.el; node && !node.contains(other.el); node = node.parentElement) if (paints(node)) return true; return false; };
+    if (boxed(a, b) || boxed(b, a) || a.el.closest("sup,sub") || b.el.closest("sup,sub")) continue;
+    const off = Math.abs(p.baseline - q.baseline);
+    if (off > 1.5 && off < 9) add("uneven-baseline", b.el, `"${a.text.slice(0, 30)}" and "${b.text.slice(0, 30)}" stand ${round(off)} px apart.`, { l: Math.min(p.l, q.l), t: Math.min(p.t, q.t), r: Math.max(p.r, q.r), b: Math.max(p.b, q.b) });
+  }
+
+  // ── uneven-edge ──
+  const textSpan = new Map();
+  const join = (a, b) => (a && b ? [Math.min(a[0], b[0]), Math.max(a[1], b[1])] : a ?? b);
+  for (const text of texts) for (const { line } of text.visible) textSpan.set(text.el, join(textSpan.get(text.el), [line.l, line.r]));
+  const spanCache = new Map();
+  /** From where to where the eye sees an element: its box when it draws one, else its words and pictures. */
+  const spanOf = (el) => {
+    if (spanCache.has(el)) return spanCache.get(el);
+    let span;
+    if (seen(el)) {
+      const box = boxOf(el);
+      if ((paints(el) || el.matches("img,video,svg,input,select,textarea")) && box.w > 2) span = [box.l, box.r];
+      else {
+        span = textSpan.get(el);
+        for (const child of el.children) span = join(span, spanOf(child));
+      }
+    }
+    spanCache.set(el, span);
+    return span;
+  };
+  const middleOf = (el) => { const box = boxOf(el); return (box.l + box.r) / 2; };
+  for (const stack of document.querySelectorAll("main *, footer *")) {
+    const style = styleOf(stack);
+    if (!seen(stack) || !(style.display === "block" || style.display === "grid" || (style.display.includes("flex") && style.flexDirection.startsWith("column")))) continue;
+    if (style.textAlign === "center" || style.alignItems === "center" || stack.matches("li,ul,ol,td,blockquote,svg")) continue;
+    const members = [...stack.children].filter((child) => seen(child) && boxOf(child).h > 6 && !["absolute", "fixed"].includes(styleOf(child).position) && !child.matches("ul,ol,blockquote,hr"));
+    if (members.length < 3) continue;
+    const stacked = members.every((child, index) => index === 0 || boxOf(child).t >= boxOf(members[index - 1]).b - 1);
+    if (!stacked) continue;
+    const middle = middleOf(stack);
+    const starts = members.flatMap((el) => { const span = spanOf(el); return span ? [{ el, start: rtl ? -span[1] : span[0], centred: Math.abs((span[0] + span[1]) / 2 - middle) < 2 && span[1] - span[0] < boxOf(stack).w - 4 }] : []; });
+    const counts = new Map();
+    for (const { start } of starts) counts.set(Math.round(start), (counts.get(Math.round(start)) ?? 0) + 1);
+    const [mode, count] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [0, 0];
+    if (count < 2) continue;
+    for (const { el, start, centred } of starts) {
+      const off = Math.abs(start - mode);
+      if (off < 2 || off > 9 || centred || styleOf(el).textAlign === "center") continue;
+      add("uneven-edge", el, `Begins ${round(off)} px ${start > mode ? "inside" : "outside"} the line of the ${count} parts around it.`);
+    }
+  }
+
+  // ── off-scale, too-many-styles ──
+  const probe = document.createElement("span");
+  (document.querySelector(".site-root") ?? document.body).append(probe);
+  const scale = ["banner", "page", "product", "section", "price", "block", "body", "small", "note"].map((role) => { probe.style.fontSize = `var(--theme-text-${role})`; return Number.parseFloat(getComputedStyle(probe).fontSize); });
+  // A theme's app may bring one scale of its own (Noor's `--n-*`): its parts keep to that one or the store's.
+  const own = document.querySelector(".noor-s,.noor-header-shell,.noor-footer");
+  if (own) { own.append(probe); for (const size of ["12", "14", "16", "20", "28", "28-40", "40-64"]) { probe.style.fontSize = `var(--n-${size})`; scale.push(Number.parseFloat(getComputedStyle(probe).fontSize)); } (document.querySelector(".site-root") ?? document.body).append(probe); }
+  probe.style.color = "var(--primary)";
+  const primary = rgba(getComputedStyle(probe).color);
+  probe.remove();
+  for (const text of texts) {
+    if (text.el.closest("[data-buyer-ui],[data-sx-app-block]") || text.text.length < 2) continue;
+    if (!scale.some((size) => Math.abs(size - text.size) < 0.75)) add("off-scale", text.el, `${round(text.size)} px; the theme's sizes are ${[...new Set(scale.map(round))].sort((a, b) => a - b).join(", ")}.`, text.visible[0].part);
+  }
+  const screen = texts.filter((text) => text.visible.some(({ part }) => part.t >= scrollY && part.b <= scrollY + H && onTop(text.el, (part.l + part.r) / 2, (part.t + part.b) / 2) === true));
+  const tally = (key) => { const map = new Map(); for (const text of screen) map.set(key(text), (map.get(key(text)) ?? 0) + text.text.length); return map; };
+  const sizes = tally((text) => Math.round(text.size));
+  const weights = tally((text) => text.weight);
+  if (sizes.size > 7) add("too-many-styles", screen[0].el, `${sizes.size} text sizes on one screen: ${[...sizes.keys()].sort((a, b) => a - b).join(", ")} px.`, { l: 0, t: scrollY, r: W, b: scrollY + H });
+  if (weights.size > 4) add("too-many-styles", screen[0].el, `${weights.size} text weights on one screen: ${[...weights.keys()].sort().join(", ")}.`, { l: 0, t: scrollY, r: W, b: scrollY + H });
+
+  // ── two-next-steps ──
+  const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 24;
+  const filled = controls.filter((el) => el.matches("a,button,input[type=submit],[role=button]") && !el.matches(":disabled")).filter((el) => {
+    const box = visiblePart(boxOf(el), el);
+    const fill = rgba(styleOf(el).backgroundColor);
+    return fill[3] > 0.9 && near(fill, primary) && box.h >= 36 && box.w >= 72 && /\p{L}/u.test(el.textContent ?? "")
+      && box.t >= scrollY && box.b <= scrollY + H && onTop(el, (box.l + box.r) / 2, (box.t + box.b) / 2) === true
+      && !el.closest("header,nav,[role=tablist],[role=radiogroup],[aria-label*=agination],[data-buy-part=options]") && !el.matches("[role=radio],[aria-pressed],[aria-current]");
+  });
+  // The same button on every card of a list is one step.
+  const steps = filled.filter((el) => {
+    const card = el.closest("li,article,[data-product-card],.product-card,.noor-card");
+    return !card || [...(card.parentElement?.children ?? [])].filter((other) => other.tagName === card.tagName).length < 2;
+  });
+  if (steps.length > 1) add("two-next-steps", steps[1], `"${steps.map(words).join('", "')}" are all filled on one screen.`, visiblePart(boxOf(steps[1]), steps[1]));
+
+  // ── next-step-hidden ──
+  if (page === "product" && touch && state === "top" && scrollY < 2) {
+    const price = texts.find((text) => text.size >= 16 && /[৳$€£]\s?[\d,০-৯٠-٩]/.test(text.text) && text.visible.some(({ part }) => part.b <= H && onTop(text.el, (part.l + part.r) / 2, (part.t + part.b) / 2) === true));
+    const buy = controls.find((el) => el.closest("[data-buy-part=actions],[data-sx-buy=ctas],[data-sticky-buy],[data-product-buy-form]") && el.matches("button,a") && boxOf(el).w > 90 && /\p{L}/u.test(el.textContent ?? "") && boxOf(el).b <= H + 1 && onTop(el, middleOf(el), (boxOf(el).t + boxOf(el).b) / 2) === true && !el.closest("[data-buy-part=options],fieldset"));
+    if (!price || !buy) add("next-step-hidden", document.querySelector("main") ?? document.body, `The first ${W} x ${H} px screen shows ${price ? "the price but no button to buy" : buy ? "the button to buy but no price" : "neither the price nor a button to buy"}.`, { l: 0, t: 0, r: W, b: H });
+  }
+
+  // ── corners ──
+  const cornerOf = (el) => { const value = Number.parseFloat(styleOf(el)[rtl ? "borderTopRightRadius" : "borderTopLeftRadius"]) || 0; const box = boxOf(el); return Math.min(value, box.w / 2, box.h / 2); };
+  for (const outer of document.querySelectorAll("body *")) {
+    if (outer.matches("svg *,html,body") || !paints(outer) || !seen(outer)) continue;
+    const box = boxOf(outer);
+    const radius = cornerOf(outer);
+    if (radius < 4 || box.w < 40 || box.h < 24 || radius >= Math.min(box.w, box.h) / 2 - 1) continue;
+    const queue = [...outer.children].map((child) => [child, 1]);
+    while (queue.length) {
+      const [inner, depth] = queue.shift();
+      if (!seen(inner)) continue;
+      const own = boxOf(inner);
+      const [dx, dy] = [rtl ? box.r - own.r : own.l - box.l, own.t - box.t];
+      if ((paints(inner) || inner.matches("img,video")) && own.w > 16 && own.h > 16 && dx >= -1 && dy >= -1 && Math.max(dx, dy) < radius) {
+        const inside = cornerOf(inner);
+        const pad = Math.max(dx, dy, 0);
+        const cut = clipsOf(inner).includes(outer);
+        const pokes = !cut && Math.SQRT2 * (radius - pad) - radius > (Math.SQRT2 - 1) * inside + 1;
+        const same = rgba(styleOf(inner).backgroundColor);
+        if (pokes) add("corners", inner, `A ${round(inside)} px corner pokes out of the ${round(radius)} px corner around it.`);
+        else if (inside > radius + 2 && pad < 8 && !(inside >= Math.min(own.w, own.h) / 2 - 1) && same) add("corners", inner, `A ${round(inside)} px corner sits ${round(pad)} px inside a ${round(radius)} px one: the inner corner must be the smaller.`);
+        break;
+      }
+      if (depth < 3) queue.push(...[...inner.children].map((child) => [child, depth + 1]));
+    }
+  }
+
+  // ── hole: a tall empty band between two parts of the page ──
+  if (state !== "loading") {
+    const main = document.querySelector("main") ?? document.body;
+    const spans = [
+      ...texts.filter((text) => main.contains(text.el) && !clipsOf(text.el).length).flatMap((text) => text.visible.map(({ part }) => [part.t, part.b])),
+      ...[...main.querySelectorAll("*")].filter((el) => seen(el) && (paints(el) || el.matches("img,video,svg,iframe,input")) && boxOf(el).w > 8 && boxOf(el).h > 1 && boxOf(el).h < (el.matches("img,video,iframe") ? Infinity : 480)).map((el) => { const part = visiblePart(boxOf(el), el); return [part.t, part.b]; }),
+    ].filter(([t, b]) => b > t).sort((a, b) => a[0] - b[0]);
+    let end = spans[0]?.[1] ?? 0;
+    const limit = W < 768 ? 140 : 200;
+    for (const [t, b] of spans) {
+      if (t - end > limit) add("hole", main, `${Math.round(t - end)} px of nothing.`, { l: 0, t: end, r: W, b: t });
+      end = Math.max(end, b);
+    }
+  }
+
+  // ── stretched-photo ──
+  for (const image of document.querySelectorAll("img")) {
+    if (!seen(image) || !image.naturalWidth || !/^(?:fill)$/.test(styleOf(image).objectFit)) continue;
+    const box = boxOf(image);
+    const off = (box.w / box.h) / (image.naturalWidth / image.naturalHeight);
+    if (box.w > 24 && (off > 1.03 || off < 0.97)) add("stretched-photo", image, `Drawn ${Math.round(box.w)} x ${Math.round(box.h)}, made ${image.naturalWidth} x ${image.naturalHeight}.`);
+  }
+
+  // ── For the pixels: what is on this screen ──
+  const onScreen = (box) => box.t >= scrollY && box.b <= scrollY + H && box.l >= 0 && box.r <= W;
+  const toView = (box) => ({ x: box.l - scrollX, y: box.t - scrollY, w: box.r - box.l, h: box.b - box.t });
+  const disabled = (el) => Boolean(el.closest(":disabled,[aria-disabled=true],[data-disabled]"));
+  const opacityOf = (el) => { let value = 1; for (let node = el; node; node = node.parentElement) value *= Number(styleOf(node).opacity); return value; };
+  const report = (el) => ({ at: origin(el), what: words(el) });
+  const sampleTexts = texts.filter((text) => !disabled(text.el) && text.visible.length > 0).flatMap((text) => {
+    const part = text.visible.find((line) => onScreen(line.part) && onTop(text.el, (line.part.l + line.part.r) / 2, (line.part.t + line.part.b) / 2) === true)?.part;
+    if (!part) return [];
+    const color = rgba(text.style.color);
+    return [{ ...report(text.el), what: text.text.slice(0, 48), rect: toView(part), color: [...color.slice(0, 3), color[3] * opacityOf(text.el)], need: text.size >= 24 || (text.size >= 18.6 && text.weight >= 700) || !/[\p{L}\p{N}]/u.test(text.text) ? 3 : 4.5 }];
+  }).slice(0, 400);
+  const icons = controls.filter((el) => !disabled(el) && !/[\p{L}\p{N}]/u.test([...el.childNodes].map((node) => (node.nodeType === 3 ? node.data : node.nodeType === 1 && seen(node) ? node.textContent : "")).join(""))).flatMap((el) => {
+    const svg = [...el.querySelectorAll("svg")].find(seen);
+    if (!svg) return [];
+    const box = visiblePart(boxOf(svg), svg);
+    if (box.w < 6 || !onScreen(box) || onTop(el, (box.l + box.r) / 2, (box.t + box.b) / 2) !== true) return [];
+    const shape = [...svg.querySelectorAll("path,line,polyline,circle,rect,polygon")].map(styleOf).find((style) => style.stroke !== "none" || style.fill !== "none");
+    if (!shape) return [];
+    const color = rgba(shape.stroke !== "none" ? shape.stroke : shape.fill);
+    return [{ ...report(el), rect: toView(box), color: [...color.slice(0, 3), color[3] * opacityOf(svg)], need: 3 }];
+  });
+  // An empty field is found by its edge alone; one that shows its value, its arrow or its lens is not.
+  const fields = [...document.querySelectorAll("input:is([type=text],[type=email],[type=tel],[type=password],[type=number],:not([type])),textarea")].filter((el) => seen(el) && !disabled(el) && !el.value && !el.closest("search,[role=search],[role=combobox]")).flatMap((el) => {
+    // The edge may be its wrapper's (a search field with its button).
+    let shell = el;
+    for (let node = el, depth = 0; node && depth < 3; node = node.parentElement, depth += 1) if (boxOf(node).h < boxOf(el).h + 24 && ["Top", "Bottom"].some((side) => edgeWidth(styleOf(node), side) > 0)) { shell = node; break; }
+    const box = visiblePart(boxOf(shell), shell);
+    if (box.w < 10 || box.h < 10 || !onScreen(box) || onTop(shell, box.l + 3, (box.t + box.b) / 2) !== true) return [];
+    const style = styleOf(shell);
+    const ground = groundOf(shell.parentElement);
+    if (!ground) return [];
+    const edge = edgeWidth(style, "Bottom") > 0 ? contrast(over(rgba(style.borderBottomColor), ground), ground) : 0;
+    const fill = contrast(over(rgba(style.backgroundColor), ground), ground);
+    return Math.max(edge, fill) < 2.95 ? [{ ...report(el), box: { x: box.l, y: box.t, w: box.w, h: box.h }, ratio: Math.round(Math.max(edge, fill) * 100) / 100 }] : [];
+  });
+  for (const field of fields) findings.push({ rule: "contrast", at: field.at, what: field.what, message: `The field's edge is ${field.ratio}:1 against the page (needs 3:1).`, box: field.box });
+  return { findings, texts: sampleTexts, icons, dpr: devicePixelRatio, height: root.scrollHeight };
+}
+
+/**
+ * The keyboard's way through the page: every control in turn (at most 60,
+ * evenly spread) takes focus, comes on screen clear of every sticky bar, and
+ * shows a ring that is whole and visible. Then every link to a place on the
+ * page brings that place on screen, not under a bar.
+ */
+export async function measureFocus({ limit = 60 }) {
+  const findings = [];
+  const frame = () => new Promise((done) => requestAnimationFrame(() => done()));
+  const words = (el) => (el.getAttribute("aria-label") || el.textContent || el.getAttribute("placeholder") || "").replace(/\s+/g, " ").trim().slice(0, 48);
+  const origin = (el) => {
+    for (let node = el, depth = 0; node && node !== document.body && depth < 6; depth += 1, node = node.parentElement) {
+      const file = node.getAttribute("data-astro-source-file");
+      if (file) return `${file.replace(/^.*?(apps|packages|plugins)\//, "$1/")}:${(node.getAttribute("data-astro-source-loc") ?? "").split(":")[0]}`;
+      const own = [...node.classList].find((name) => /^(?:noor|pc|cart|order|checkout|account|catalog|product|filter|mobile|footer|header|buy|sx)-/.test(name));
+      if (own) return `.${own}`;
+    }
+    return el.tagName.toLowerCase();
+  };
+  const canvas = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+  const rgba = (color) => { canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = "#000"; canvas.fillStyle = color; canvas.fillRect(0, 0, 1, 1); const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data; return [r, g, b, a / 255]; };
+  const luminance = (c) => { const [x, y, z] = c.map((v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x + 0.7152 * y + 0.0722 * z; };
+  const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const ground = (el) => {
+    const layers = [];
+    for (let node = el; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.backgroundImage !== "none") return null;
+      const fill = rgba(style.backgroundColor);
+      if (fill[3] > 0) layers.push(fill);
+      if (fill[3] >= 0.99) break;
+    }
+    let value = [255, 255, 255];
+    for (const layer of layers.reverse()) value = layer.slice(0, 3).map((channel, index) => channel * layer[3] + value[index] * (1 - layer[3]));
+    return value;
+  };
+  const add = (rule, el, message) => { const r = el.getBoundingClientRect(); findings.push({ rule, at: origin(el), what: words(el), message, box: { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height } }); };
+  const open = [...document.querySelectorAll("dialog[open],[role=dialog][aria-modal=true],[popover]:popover-open")].findLast((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !el.closest("[aria-hidden=true],[inert]"));
+  const all = [...(open ?? document).querySelectorAll("a[href],button:not(:disabled),input:not([type=hidden],:disabled),select:not(:disabled),textarea,summary")]
+    .filter((el) => el.tabIndex >= 0 && !el.closest("[inert],[aria-hidden=true]") && el.checkVisibility({ visibilityProperty: true, opacityProperty: true, contentVisibilityAuto: false }));
+  const step = Math.max(1, all.length / limit);
+  const chosen = Array.from({ length: Math.min(limit, all.length) }, (_, index) => all[Math.floor(index * step)]);
+  for (const el of chosen) {
+    el.focus();
+    await frame();
+    if (document.activeElement !== el) continue;
+    const face = el.matches("input[type=radio],input[type=checkbox]") ? el.labels?.[0] ?? el : el;
+    const box = face.getBoundingClientRect();
+    if (box.width < 6 || box.height < 6) continue;
+    const [x, y] = [box.left + box.width / 2, box.top + Math.min(box.height / 2, 60)];
+    const hit = x >= 0 && y >= 0 && x < innerWidth && y < innerHeight ? document.elementFromPoint(x, y) : undefined;
+    if (hit === undefined) {
+      // A rail may still be sliding to it.
+      await new Promise((done) => setTimeout(done, 450));
+      const now = face.getBoundingClientRect();
+      if (now.right < 8 || now.left > innerWidth - 8 || now.bottom < 8 || now.top > innerHeight - 8) add("covered", el, "Takes the keyboard's focus outside the screen.");
+    }
+    else if (hit && !face.contains(hit) && !hit.contains(face) && !hit.closest("label")?.contains(el)) {
+      let bar = hit;
+      while (bar && !/fixed|sticky/.test(getComputedStyle(bar).position)) bar = bar.parentElement;
+      if (bar && !bar.contains(el)) add("covered", el, `Has the keyboard's focus under a bar (${origin(bar)}).`);
+    }
+    if (!el.matches(":focus-visible")) continue;
+    const style = getComputedStyle(el);
+    const width = style.outlineStyle === "none" ? 0 : Number.parseFloat(style.outlineWidth);
+    if (width >= 1) {
+      const offset = Number.parseFloat(style.outlineOffset) || 0;
+      const own = el.getBoundingClientRect();
+      const under = offset >= 0 ? ground(el.parentElement) : ground(el);
+      const ring = rgba(style.outlineColor);
+      if (under && ring[3] > 0.2) {
+        const ratio = contrast(ring.slice(0, 3).map((channel, index) => channel * ring[3] + under[index] * (1 - ring[3])), under);
+        if (ratio < 2.95) add("focus-ring", el, `The ring is ${Math.round(ratio * 100) / 100}:1 against what lies around it (needs 3:1).`);
+      }
+      for (let node = el.parentElement; node && node !== document.body && offset + width > 0; node = node.parentElement) {
+        const parent = getComputedStyle(node);
+        if (!/hidden|clip|auto|scroll/.test(`${parent.overflowX} ${parent.overflowY}`)) continue;
+        const clip = node.getBoundingClientRect();
+        const reach = offset + width;
+        const lost = Math.max(clip.left - (own.left - reach), own.right + reach - clip.right, clip.top - (own.top - reach), own.bottom + reach - clip.bottom);
+        if (lost > 1.5 && lost <= reach + 0.5) { add("focus-ring", el, `${Math.round(lost * 10) / 10} px of the ring are cut off.`); break; }
+      }
+    }
+  }
+  document.activeElement?.blur?.();
+  if (!open) {
+    for (const link of [...document.querySelectorAll('main a[href^="#"]')].slice(0, 12)) {
+      const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
+      if (!target || !link.checkVisibility({ visibilityProperty: true }) || !target.checkVisibility()) continue;
+      target.scrollIntoView();
+      await frame();
+      const box = target.getBoundingClientRect();
+      const bars = [...document.querySelectorAll("header,header *,main *")].filter((el) => /fixed|sticky/.test(getComputedStyle(el).position) && !target.contains(el) && !el.contains(target)).map((el) => ({ el, box: el.getBoundingClientRect() })).filter(({ box: bar }) => bar.height > 0 && bar.top < innerHeight / 3 && bar.bottom > 0 && bar.width > innerWidth * 0.4 && bar.bottom < innerHeight / 2);
+      const deepest = bars.sort((a, b) => b.box.bottom - a.box.bottom)[0];
+      const start = target.querySelector("h1,h2,h3,h4,p,span")?.getBoundingClientRect() ?? box;
+      if (deepest && start.top < deepest.box.bottom - 2 && start.height > 0 && start.bottom > 0) add("covered", target, `"${words(link)}" brings it ${Math.round(deepest.box.bottom - start.top)} px under a bar (${origin(deepest.el)}).`);
+    }
+    scrollTo(0, 0);
+  }
+  return findings;
+}
