@@ -279,8 +279,6 @@ export const STOREFRONT_LISTING_VARIANTS = {
  */
 export const STOREFRONT_LISTING_FILTERS = ["left", "above"] as const;
 export type StorefrontListingFilters = (typeof STOREFRONT_LISTING_FILTERS)[number];
-/** The filter groups a buyer finds first, wherever the goods have them; the rest follow by how many goods they tell apart. */
-export const STOREFRONT_FILTERS_FIRST = ["price", "size", "colour", "brand", "rating"] as const;
 
 /** Facet values sent in the HTML per facet; "See more" fetches the rest. */
 export const STOREFRONT_FILTER_VALUES_IN_HTML = 10;
