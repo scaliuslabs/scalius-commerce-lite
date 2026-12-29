@@ -454,6 +454,14 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
         if (url.searchParams.has("singles")) return sendJson(response, 200, { singles: singleChanges().map((single) => ({ ...single, storage: gallery.galleryStorage(single.id, origin) })) });
         return sendJson(response, 200, combinations(Number(url.searchParams.get("seed") ?? 1), url.searchParams.get("set") ?? "pair"));
       }
+      // Every built-in theme on the pages a buyer goes through, each with its starting storage and what the page is told before its scripts.
+      if (url.pathname === `${GALLERY_PREFIX}/themes.json`) {
+        const { THEME_ENTRY_IDS } = await vite.ssrLoadModule("/src/gallery/themes.ts");
+        return sendJson(response, 200, { entries: THEME_ENTRY_IDS.map((entry) => {
+          const plan = gallery.galleryRenderPlan(entry.id, origin);
+          return { ...entry, path: new URL(plan.url).pathname, before: plan.before, storage: gallery.galleryStorage(entry.id, origin) };
+        }) });
+      }
       if (url.pathname === `${GALLERY_PREFIX}/pairs-storage.json`) {
         const ids = (url.searchParams.get("rows") ?? "").split(",").map((row) => `${url.searchParams.get("set") ?? "pair"}-${Number(url.searchParams.get("seed") ?? 1)}-${row}`);
         return sendJson(response, 200, { entries: ids.map((id) => ({ id, storage: gallery.galleryStorage(id, origin) })) });
