@@ -761,7 +761,10 @@ export function startCartPage(abroad: Abroad | null = null): void {
     }, { signal: cartPageSignal });
     refreshPaymentStep();
 
+    /** The words above the button are the cart's own stop: they go with the buyer's repair. */
+    let saysCartStop = false;
     const showCheckoutFormError = (message: string, focusTarget?: HTMLElement | null) => {
+      saysCartStop = false;
       if (!checkoutFormMessage) return;
       checkoutFormMessage.textContent = message;
       checkoutFormMessage.classList.remove("hidden");
@@ -772,12 +775,16 @@ export function startCartPage(abroad: Abroad | null = null): void {
     };
 
     const clearCheckoutFormError = () => {
+      saysCartStop = false;
       if (!checkoutFormMessage) return;
       checkoutFormMessage.textContent = "";
       checkoutFormMessage.classList.add("hidden");
     };
 
     updateCheckoutButtonState();
+    document.addEventListener("cart-updated", () => {
+      if (saysCartStop && window.hasCartValidationIssues?.() !== true) clearCheckoutFormError();
+    }, { signal: cartPageSignal });
     document.addEventListener("cart-updated", updateCheckoutButtonState, {
       signal: cartPageSignal,
     });
@@ -1012,6 +1019,7 @@ export function startCartPage(abroad: Abroad | null = null): void {
           const blocked = window.getCartBlockedMessage?.();
           if (blocked || !document.querySelector("[data-shipping-notice]:not(.hidden)")) {
             showCheckoutFormError(blocked || checkoutCopy.reviewCartItemsText, submitButton);
+            saysCartStop = true;
           }
           return false;
         }
