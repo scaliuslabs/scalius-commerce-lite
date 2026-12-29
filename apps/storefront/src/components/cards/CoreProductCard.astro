@@ -1,7 +1,7 @@
 ---
 // src/components/cards/ProductCard.astro
 // The one product card (mix rule 2): listings, rails, related products and
-// search render it. Its photo ratio and fit, radius and surface are the
+// search render it. Its photo frame, corners, edge and ground are the
 // theme's tokens; its type is the system's. Three settings vary it
 // (`blocks.card.settings`): the facts under the title (none, key specs,
 // swatches, delivery), the buy action (none, a round quick-add on the
@@ -20,17 +20,15 @@ import { storefrontCopy } from "@/lib/storefront-copy";
 import { cardCondition } from "./card-model";
 import { formatCount } from "@/lib/store-time-zone";
 import {
-  listingFilterColumnPx,
+  FILTER_COLUMN_PX,
   productCardImageMaxCssWidth,
   productCardImageLoading,
   productCardImageSizes,
   productGridFirstRow,
-  productGridSpec,
   type ProductGridContext,
-  type ProductGridPhoneLayout,
 } from "@/lib/product-card-layout";
 import { capPhoneSizesDensity } from "@/lib/responsive-image";
-import { coverSizes } from "@scalius/shared/responsive-sizes";
+import { storefrontPhotoFills, type StorefrontGridId } from "@scalius/shared/storefront-theme";
 import { CARD_IMAGE_DIMENSIONS, productCardModel, type ProductCardProduct } from "./card-model";
 import CardMedia from "./parts/CardMedia.astro";
 import Badge from "@/components/ui/Badge.astro";
@@ -51,12 +49,8 @@ interface Props {
    * grid beside the filter sidebar, or a horizontal collection rail.
    */
   context?: ProductGridContext;
-  /** The grid's phone layout (ProductGrid `phoneLayout`): list rows have a small photo. */
-  phoneLayout?: ProductGridPhoneLayout;
-  /**
-   * The page container's max width when it is not the theme's (the product
-   * page keeps `max-w-7xl` at 80rem), so `sizes` caps where the grid does.
-   */
+  /** The grid it stands in, when it is not the theme's (ProductGrid `grid`). */
+  grid?: StorefrontGridId;
   /**
    * The photo's `sizes` when the card sits in a layout the grid model does
    * not describe (listing list rows, shelves, the quick-add grid).
@@ -64,12 +58,9 @@ interface Props {
   sizes?: string;
   /** h3 under a section or "Products" h2 (the default); h2 only where nothing heads the grid. */
   headingLevel?: "h2" | "h3";
-  /** The grid's column cap (a homepage grid section's `columns`), for image `sizes`. */
-  maxColumns?: number;
-  /**
-   * The filter column beside a `beside-filters` grid, in px; by default the
-   * listing's own (`listingFilterColumnPx(resolved filters)`), 0 for a bar or drawer.
-   */
+  /** How many goods its list holds (ProductGrid `count`): fewer than fit across stand wider. */
+  count?: number;
+  /** The filter column beside a `beside-filters` grid, in px. */
   filterColumnPx?: number;
   /** An app fills the `product_card.badges` slot (the `badges` slot): the badge row draws even without a core badge. */
   appBadges?: boolean;
@@ -82,31 +73,25 @@ const {
   index,
   aboveFold = false,
   context = "grid",
-  phoneLayout = "grid",
+  grid,
   sizes: sizesOverride,
   headingLevel = "h3",
-  maxColumns,
-  filterColumnPx: filterColumnOverride,
+  count,
+  filterColumnPx = FILTER_COLUMN_PX,
 } = Astro.props;
 
-const { resolved, layout, language } = await currentRequestTheme(Astro.locals);
+const { resolved, layout: themeLayout, language } = await currentRequestTheme(Astro.locals);
+const layout = grid ? { ...themeLayout, grid } : themeLayout;
 const card = layout.productCard;
 const copy = storefrontCopy(language).card;
-const grid = productGridSpec(layout.grid, card.imageRatio);
-const loading = productCardImageLoading(productGridFirstRow(grid, maxColumns), { index, aboveFold });
-const filterColumnPx = filterColumnOverride
-  ?? (context === "beside-filters" ? listingFilterColumnPx(resolved.blocks.listing.filters) : 0);
-// The fit is the merchant's choice, whatever the photo's shape. A photo wider than the box it covers is drawn as tall as the box, so
-// it asks for more (coverSizes, at most twice); DPR-3 phones fetch about 2x pixels.
+const loading = productCardImageLoading(productGridFirstRow(layout, count), { index, aboveFold });
+// A photo fills its frame only where nothing of the product is cut; any other lies whole on the card's ground
+// (photo-frame.ts). DPR-3 phones fetch about 2x pixels.
 const box = CARD_IMAGE_DIMENSIONS[card.imageRatio];
-const contained = card.imageFit === "contain";
-const wider = (product.imageAspect ?? 0) / (box.width / box.height);
-const drawn = contained ? 1 : Math.min(2, Math.max(1, wider));
-const slotSizes = sizesOverride ?? productCardImageSizes(grid, context, phoneLayout, maxColumns, filterColumnPx);
-const sizes = capPhoneSizesDensity(contained ? slotSizes : coverSizes(slotSizes, 1, { width: drawn, height: 1 }));
-const imageMaxWidth = sizesOverride ? undefined : Math.ceil(
-  productCardImageMaxCssWidth(grid, context, phoneLayout, maxColumns, filterColumnPx) * 2 * drawn,
-);
+const fills = storefrontPhotoFills(product.imageAspect, card.imageRatio);
+const slot = { context, count, filterColumnPx: context === "beside-filters" ? filterColumnPx : 0 };
+const sizes = capPhoneSizesDensity(sizesOverride ?? productCardImageSizes(layout, slot));
+const imageMaxWidth = sizesOverride ? undefined : Math.ceil(productCardImageMaxCssWidth(layout, slot) * 2);
 const model = productCardModel(product, {
   currencySymbol,
   currencyCode,
@@ -136,13 +121,12 @@ const appBadges = Astro.props.appBadges === true;
 <div
   data-theme-component="product-card"
   class="product-card"
-  data-surface={card.surface}
-  data-fit={card.imageFit}
+  data-grid={layout.grid}
   data-action={card.action}
 >
   {/* The card's styles, unless the head linked them (lib/surface-sheets.ts); inside the card, so a grid counts no extra child. */}
   <SurfaceSheet surface="card" />
-  <CardMedia model={model} dimensions={box} sizes={sizes} loading={loading}>
+  <CardMedia model={model} fills={fills} dimensions={box} sizes={sizes} loading={loading}>
     {(model.soldOut || model.percentOff || appBadges) && (
       <div class="product-card-badges">
         {model.soldOut ? <Badge kind="sold-out" /> : model.percentOff ? <Badge kind="sale" label={model.percentOff} /> : null}
@@ -190,12 +174,12 @@ const appBadges = Astro.props.appBadges === true;
     <slot name="meta" />
     {card.action === "full" && (
       model.quickAddEligible ? (
-        <Button href={model.href} variant="secondary" size="sm" full class="product-card-action" data-card-quick-add rel="nofollow" aria-label={namedActionLabel(copy.addToCart, model.name)}>
+        <Button href={model.href} variant="line" size="small" full class="product-card-action" data-card-quick-add rel="nofollow" aria-label={namedActionLabel(copy.addToCart, model.name)}>
           {copy.addToCart}
         </Button>
       ) : (
         /* Options or a sold-out product: the product page is the next step, under the card link. */
-        <Button as="span" aria-hidden="true" variant="secondary" size="sm" full class="product-card-action" data-card-action-hint>
+        <Button as="span" aria-hidden="true" variant="line" size="small" full class="product-card-action" data-card-action-hint>
           {model.needsOptions ? copy.chooseOptions : copy.viewProduct}
         </Button>
       )

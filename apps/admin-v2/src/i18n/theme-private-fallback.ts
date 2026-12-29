@@ -39,8 +39,6 @@ export const themePrivateFallbackMessages = defineMessages({
     repair_layout: "a private page's layout",
     repair_words: "a private page's words",
     repair_unknown: "a setting this version of the store doesn't know",
-    paintTitle: "Your page paint stays on your public pages",
-    paintHelp: "The cart and payment step show your store's own colours unless your theme names them. Your theme's app can name them, or you can ask its developer.",
     draftRefused: "This page shows your store's own design: {why}. The store's check: {message}",
   },
   bn: {
@@ -77,8 +75,6 @@ export const themePrivateFallbackMessages = defineMessages({
     repair_layout: "একটি প্রাইভেট পেজের লেআউট",
     repair_words: "একটি প্রাইভেট পেজের লেখা",
     repair_unknown: "এমন একটি সেটিং যা স্টোরের এই সংস্করণ চেনে না",
-    paintTitle: "আপনার পেজ পেইন্ট পাবলিক পেজেই থাকে",
-    paintHelp: "আপনার থিম কার্ট ও পেমেন্ট ধাপের নাম না দিলে সেখানে স্টোরের নিজের রং দেখায়। আপনার থিমের অ্যাপ এগুলোর নাম দিতে পারে, অথবা এর ডেভেলপারকে জিজ্ঞেস করুন।",
     draftRefused: "এই পেজে আপনার স্টোরের নিজের ডিজাইন দেখায়: {why}। স্টোরের যাচাই: {message}",
   },
 });

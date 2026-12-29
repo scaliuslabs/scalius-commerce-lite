@@ -13,6 +13,7 @@ import {
   STOREFRONT_SKIN_IMAGES_MAX,
   storefrontThemeSkinMediaCandidates,
   resolveStorefrontTheme,
+  STOREFRONT_GRIDS,
   storefrontPhotoFrameOf,
   resolveDocumentBindings,
   hasSettingBindings,
@@ -420,11 +421,11 @@ function photoAspects(read: unknown, found: number[] = []): number[] {
  * Settles an automatic photo frame (Theme, Style, "Product photo shape") for
  * the whole page, before anything of it draws: the shape most of its product
  * photos have, from the sizes the page's own reads already carry. A page that
- * lists products calls it with them; any other keeps the tall frame.
+ * lists products calls it with them; any other keeps the first its grid allows.
  */
 export function settlePhotoFrame(requestTheme: RequestTheme, ...reads: unknown[]): void {
   if (requestTheme.theme.tokens.imageRatio !== "auto") return;
-  const imageRatio = storefrontPhotoFrameOf(reads.flatMap((read) => photoAspects(read)));
+  const imageRatio = storefrontPhotoFrameOf(reads.flatMap((read) => photoAspects(read)), STOREFRONT_GRIDS[requestTheme.theme.tokens.grid].frames);
   requestTheme.theme = { ...requestTheme.theme, tokens: { ...requestTheme.theme.tokens, imageRatio } };
   requestTheme.layout = { ...requestTheme.layout, productCard: { ...requestTheme.layout.productCard, imageRatio } };
   requestTheme.resolved = { ...requestTheme.resolved, layout: requestTheme.layout };

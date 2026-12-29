@@ -7,9 +7,8 @@
 // - `tokens`: the look of the host parts, as typed values per style target
 //   (private-tokens.ts); any token puts the page in token mode, where every
 //   colour comes from one table the host writes and checks. A page the theme
-//   names (`pages.<page>` or `tokens.<page>`, `privatePageNamed`) is drawn in
-//   token mode on the theme's page paint too; a page it does not name never
-//   takes a theme-wide field.
+//   does not name (`pages.<page>` or `tokens.<page>`, `privatePageNamed`)
+//   never takes a theme-wide field.
 // - `controls`: where the store's controls sit on the pages the theme names
 //   (the light or dark switch, the market and language forms): the store's
 //   checkout header, a strip at the page's end, or none (unset: the header).
@@ -121,7 +120,7 @@ export function privateControlsPlace(privatePages: StorefrontPrivatePages, page:
  * The theme names this page: it arranges it (other than the store's own
  * arrangement, which stores nothing) or gives it tokens (`tokens.<page>`,
  * an empty set included). Only a page the theme names takes its theme-wide
- * fields (the page paint's token mode, where the controls sit), so a page
+ * fields (where the controls sit), so a page
  * that joins the model later draws as before under every theme until its
  * author names it.
  */
@@ -205,7 +204,7 @@ export interface PrivatePagesCompileContext {
 
 /** The compile context of a theme document: its palettes and the app its look came from. */
 export function privatePagesContextOf(theme: {
-  tokens: Pick<StorefrontThemeTokens, "colors" | "darkColors" | "colorScheme" | "colorSchemeToggle"> & Partial<Pick<StorefrontThemeTokens, "pagePaint">>;
+  tokens: Pick<StorefrontThemeTokens, "colors" | "darkColors" | "colorScheme" | "colorSchemeToggle">;
   apps?: { template?: string } | undefined;
   blocks?: { checkout?: { summary: string; paymentChoices: string } } | undefined;
 }): PrivatePagesCompileContext {
@@ -268,11 +267,6 @@ export function compileStorefrontPrivatePages(value: StorefrontPrivatePages, con
     if (ref && ref.app !== context.themeApp) report(KEY_PAGES.get(key)!, [{ path: ["privatePages", "icons", key], reason: "foreign_asset", message: `${ref.app}/${ref.file}: a private page names only the theme's own files${context.themeApp ? ` (${context.themeApp})` : ""}.` }]);
   }
   const tokenCss: Partial<Record<PrivatePageKey, string>> = {};
-  // A theme's page paint shows behind a private page it names: such a page with no tokens is drawn in token mode
-  // anyway, its rows the defaults computed from the paint, so what stands on the paint is checked on it (the
-  // drawer has no page of its own: it opens over public pages and takes their look). A page it does not name
-  // draws as the store does, on the page colour.
-  const painted = context.palettes.some((palette) => palette.pagePaint);
   for (const page of PRIVATE_PAGE_KEYS) {
     const own = value.tokens[page];
     // The phone tab bar: one look on every page that draws it, written and checked on its own (private-tab-bar.ts).
@@ -282,7 +276,7 @@ export function compileStorefrontPrivatePages(value: StorefrontPrivatePages, con
       if (bar.issues.length === 0 && bar.css) tokenCss[page] = bar.css;
       continue;
     }
-    const tokens = Object.keys(own ?? {}).length > 0 ? own! : painted && privatePageHasOwnPage(page) && privatePageNamed({ pages, tokens: value.tokens }, page) ? {} : null;
+    const tokens = Object.keys(own ?? {}).length > 0 ? own! : null;
     if (!tokens) continue;
     const arrangement = privatePageArrangement({ pages }, page) ?? context.defaults?.[page];
     const spec: PrivatePageSpec = PRIVATE_PAGES[page];
@@ -347,7 +341,7 @@ const record = (value: unknown): Record<string, unknown> => (value && typeof val
  * The fingerprint of a stored compile and everything it was made from: the
  * private pages' source as stored (the read's input, never a value the read
  * repaired) and as the read gives it (repaired), and what the compile was checked against (the palettes, the
- * scheme, the page paint, the theme's app, the payment step's block;
+ * scheme, the theme's app, the payment step's block;
  * `privatePagesContextOf`'s inputs). A change to any of them makes the stored
  * compile not this source's.
  */
@@ -363,7 +357,7 @@ export function privatePagesDigest(document: StorefrontPrivatePagesDigestInput, 
     compiled,
     context: {
       colors: tokens.colors, darkColors: tokens.darkColors, colorScheme: tokens.colorScheme, colorSchemeToggle: tokens.colorSchemeToggle,
-      pagePaint: tokens.pagePaint, template: record(document.apps).template, checkout: record(document.blocks).checkout,
+      template: record(document.apps).template, checkout: record(document.blocks).checkout,
     },
   }));
 }
@@ -542,7 +536,7 @@ export function privatePagesCss(privatePages: Pick<StorefrontPrivatePages, "comp
 
 /**
  * The page is in token mode (the compile wrote its table: the theme set its
- * tokens, or names it and has a page paint): its colours come from its
+ * tokens): its colours come from its
  * compiled table, the host's palette classes read it. Another page's tokens
  * never put it there, and a page refused on its own is never in it.
  */

@@ -21,6 +21,7 @@
 
 import { formatCount } from "@/lib/store-time-zone";
 import { checkoutText } from "@/lib/checkout-text";
+import { deliveryMethodNote } from "@/lib/delivery-promise";
 import { redraw } from "@/lib/redraw";
 import { pressEnded } from "@/lib/press-end";
 import type { ShippingMethod } from "@/lib/api";
@@ -32,7 +33,7 @@ import { currentPresence } from "../presence-url";
 import { fetchWithTransientRetry } from "../transient-fetch";
 import { DELIVERY_RATES_RETRY_DELAYS_MS, DELIVERY_RATES_TIMEOUT_MS } from "./check-budgets";
 
-export type DeliveryRate = Pick<ShippingMethod, "id" | "name" | "fee" | "description" | "rateSource"> & {
+export type DeliveryRate = Pick<ShippingMethod, "id" | "name" | "fee" | "description" | "rateSource" | "expectedDelivery"> & {
   freeOver: number | null;
   kind: "delivery" | "pickup";
   pickupAddress: string | null;
@@ -144,6 +145,7 @@ function toDeliveryRate(method: ShippingMethod): DeliveryRate {
     fee: method.fee,
     ...(method.rateSource ? { rateSource: method.rateSource } : {}),
     description: method.description ?? null,
+    ...(method.expectedDelivery ? { expectedDelivery: method.expectedDelivery } : {}),
     freeOver: typeof method.freeOver === "number" ? method.freeOver : null,
     kind: method.kind === "pickup" ? "pickup" : "delivery",
     pickupAddress: method.pickupAddress ?? null,
@@ -375,7 +377,7 @@ export function enhanceShippingMethods(
     if (retry) {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "ms-1 font-medium underline underline-offset-2";
+      button.className = "ms-1 font-normal underline underline-offset-2";
       button.textContent = copy.retryText;
       button.addEventListener("click", () => void load(true), { signal: options.signal });
       note.append(" ", button);
@@ -480,7 +482,7 @@ export function enhanceShippingMethods(
       head.className = "flex items-start justify-between gap-2";
       const name = document.createElement("span");
       // A pickup point's or a method's whole name, wrapped: cut at the fee it once read "Gulshan sh…".
-      name.className = "min-w-0 text-sm font-medium leading-snug text-foreground [overflow-wrap:anywhere]";
+      name.className = "min-w-0 text-sm font-normal text-foreground [overflow-wrap:anywhere]";
       name.dataset.rateName = "";
       name.textContent = rate.name;
       const fee = document.createElement("span");
@@ -496,8 +498,9 @@ export function enhanceShippingMethods(
         body.append(element);
       };
       // One line, so every option is the height its loading stand-in holds; the whole text is its title.
-      line(rate.description, "truncate text-muted-foreground");
-      if (rate.description) body.lastElementChild?.setAttribute("title", rate.description);
+      const about = deliveryMethodNote(rate);
+      line(about, "truncate text-muted-foreground");
+      if (about) body.lastElementChild?.setAttribute("title", about);
       if (rate.kind === "pickup" && rate.pickupAddress) {
         line(checkoutText(copy.pickupFromText, { address: rate.pickupAddress }), "text-foreground");
       }

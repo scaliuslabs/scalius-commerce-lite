@@ -1,5 +1,6 @@
 import { translationScopeOf, type TranslationScope } from "../translations";
-import { productBySlugCondition } from "./product-page";
+import type { QuantityPrice } from "@scalius/shared/market-pricing";
+import { presentQuantityPrices, productBySlugCondition } from "./product-page";
 import {
   catalogDiscountedPrice,
   effectiveLowStockThresholdSql,
@@ -15,6 +16,7 @@ import {
   selectCheckoutProductMediaProjectionRows,
   channelOnHandSql,
   buyerStockColumns,
+  isKitSql,
 } from "../products";
 import type { Database } from "@scalius/database/client";
 import { ValidationError } from "@scalius/core/errors";
@@ -549,7 +551,10 @@ export async function getStorefrontProductSection(
                 discountAmountMinor: productVariants.discountAmountMinor,
                 createdAt: sql<number>`CAST(${productVariants.createdAt} AS INTEGER)`,
                 // A presence's market list prices ride on the SKU rows (none at the root).
-                ...(pricing ? { listPrices: marketListPricesSql(sql.raw('"product_variants"."id"'), { presence: pricing.presence }) } : {}),
+                ...(pricing ? {
+                    listPrices: marketListPricesSql(sql.raw('"product_variants"."id"'), { presence: pricing.presence }),
+                    isKit: isKitSql(sql.raw('"product_variants"."id"')),
+                } : {}),
             }).from(productVariants).where(and(
                 eq(productVariants.productId, identity.id),
                 isNull(productVariants.deletedAt),
@@ -601,6 +606,7 @@ export async function getStorefrontProductSection(
                 discountType: row.discountType,
                 discountPercentage: price.discountPercentage,
                 discountAmount: price.discountAmount,
+                quantityPrices: presentQuantityPrices("quantityPrices" in row && Number(row.isKit) !== 1 ? row.quantityPrices as QuantityPrice[] : [], decimalPlaces),
                 barcode: row.barcode,
                 barcodeType: row.barcodeType,
                 createdAt: unixToDate(row.createdAt)?.toISOString() ?? null,

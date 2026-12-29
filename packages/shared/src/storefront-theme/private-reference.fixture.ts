@@ -14,20 +14,13 @@ export const REFERENCE_RELEASE = "3.7.0";
 export const REFERENCE_LIGHT_PALETTE: StorefrontThemeColors = {
   "background": "#ffffff",
   "foreground": "#000000",
-  "card": "#f1f1f1",
-  "card-foreground": "#000000",
-  "popover": "#ffffff",
-  "popover-foreground": "#000000",
   "primary": "#047857",
   "primary-foreground": "#ffffff",
-  "secondary": "#333e48",
-  "secondary-foreground": "#ffffff",
   "muted": "#f8f9fa",
   "muted-foreground": "#333333",
   "accent": "#fed700",
   "accent-foreground": "#333e48",
   "destructive": "#d52525",
-  "destructive-foreground": "#ffffff",
   "border": "#eaeaea",
   "input": "#6c757d"
 };
@@ -36,20 +29,13 @@ export const REFERENCE_LIGHT_PALETTE: StorefrontThemeColors = {
 export const REFERENCE_PALETTE: StorefrontThemeColors = {
   "background": "#100c20",
   "foreground": "#fafafa",
-  "card": "#1e1831",
-  "card-foreground": "#fafafa",
-  "popover": "#19152a",
-  "popover-foreground": "#fafafa",
   "primary": "#10b981",
   "primary-foreground": "#071b16",
-  "secondary": "#4659bb",
-  "secondary-foreground": "#ffffff",
   "muted": "#2b2346",
   "muted-foreground": "#b5afc5",
   "accent": "#514273",
   "accent-foreground": "#ffffff",
   "destructive": "#ff5368",
-  "destructive-foreground": "#25040a",
   "border": "#39314e",
   "input": "#514566"
 };

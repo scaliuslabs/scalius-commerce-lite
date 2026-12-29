@@ -25,6 +25,7 @@ import { storefrontLinkSchema, storefrontStorePathSchema } from "./links";
 import { PLUGIN_ID_PATTERN } from "../plugins/ids";
 import { storefrontSettingBindingsSchema, type StorefrontSettingBindings } from "./bindings";
 import { STOREFRONT_PAGE_BLOCK_DEFAULT, STOREFRONT_POST_BLOCK_DEFAULT, storefrontPageBlockSchema, storefrontPostBlockSchema } from "./content-blocks";
+import { STOREFRONT_PRODUCT_LAYOUT_IDS } from "./product-layouts";
 import { STOREFRONT_FEW_FACTS_MAX, storefrontLayoutChoiceSchema } from "./layout-ids";
 import { isCustomFieldKey, isCustomFieldNamespace } from "../custom-field-keys";
 import {
@@ -116,46 +117,6 @@ export interface StorefrontCardRenderer {
   action: StorefrontCardAction;
   /** The second photo fades in on hover (pointer devices only). */
   hoverImage: boolean;
-}
-
-/**
- * The product page's photos. `beside`: one stage and a thumbnail rail
- * (beside it or below it), the details in the next column. `stacked`
- * (Dawn): every photo full width in one column beside a sticky 345px info
- * column. `grid` (Target): the photos two across beside the info column.
- * On phones `stacked` and `grid` are one swipeable row with an n/N counter;
- * `beside` keeps the stage with a strip under it.
- */
-export interface StorefrontGalleryRenderer {
-  gallery: "beside" | "stacked" | "grid";
-  thumbnails: "beside" | "below";
-  /** Keep a narrow thumbnail rail beside the stage on phones. */
-  phoneSideThumbnails?: boolean;
-  /** The stage photo box, width / height: 1 square, 0.8 the 4:5 portrait. */
-  stageRatio: number;
-  /** Computer thumbnail edge in px; null keeps classic's 80/100px rail. */
-  thumbnailSize: number | null;
-}
-
-/**
- * A buy box's arrangement. Its type, button height and shape come from the
- * theme's tokens, never from the box: only how the parts sit differs.
- */
-export interface StorefrontBuyBoxLook {
-  /** The buttons side by side or one over the other (full width on phones). */
-  cta: { layout: "row" | "stack" };
-  /** Key features under the title, or none (they show once, below). */
-  features: "list" | "none";
-  /** The description tabs sit in the buy box, or the modules below the fold carry the description. */
-  details: "buy-box" | "below";
-}
-
-export interface StorefrontBuyBoxRenderer {
-  look: StorefrontBuyBoxLook;
-  /** The "EMI from X/month" line under the price (when the product has a quote). */
-  emi: boolean;
-  /** Call and WhatsApp links under the buttons (when the store has a number). */
-  whatsapp: boolean;
 }
 
 // ─── Registries ───────────────────────────────────────────────────────────
@@ -386,8 +347,6 @@ export const STOREFRONT_CARD_VARIANTS = {
       hoverImage: z.boolean(),
     },
     defaults: { facts: "none", action: "none", hoverImage: false },
-    // A discounted price is drawn in the sale colour on the card.
-    contrastPairs: [["destructive", "card"]],
     renders: (settings): StorefrontCardRenderer => ({ facts: settings.facts, action: settings.action, hoverImage: settings.hoverImage }),
   }),
 };
@@ -625,73 +584,36 @@ export const STOREFRONT_LISTING_LINK_STYLES = ["chips", "tabs"] as const;
 /** Most result columns on computers; null keeps the density's (the card may cap it too). */
 export const STOREFRONT_LISTING_MAX_COLUMNS = { min: 3, max: 6 } as const;
 
-const gallery = (spec: StorefrontGalleryRenderer) => variant({ renders: spec });
-
-export const STOREFRONT_GALLERY_VARIANTS = {
-  // Today's product page (owner-protected): thumbnails beside the photo.
-  classic: gallery({ gallery: "beside", thumbnails: "beside", stageRatio: 1, thumbnailSize: null }),
-  // Star Tech / Apple Gadgets: a square stage over an 88px strip.
-  "thumbs-below": gallery({ gallery: "beside", thumbnails: "below", stageRatio: 1, thumbnailSize: 88 }),
-  // Amazon on computers; merchants may also keep the rail beside phone photos.
-  "thumbs-left": variant({
-    settings: { phoneSideThumbnails: z.boolean().optional() },
-    defaults: { phoneSideThumbnails: false },
-    renders: (settings) => ({ gallery: "beside", thumbnails: "beside", stageRatio: 1, thumbnailSize: 48, phoneSideThumbnails: settings.phoneSideThumbnails }),
-  }),
-  // Dawn "stacked": every photo full width beside a sticky info column.
-  stacked: gallery({ gallery: "stacked", thumbnails: "below", stageRatio: 1, thumbnailSize: null }),
-  // Aarong: a tall 4:5 stage over the strip.
-  portrait: gallery({ gallery: "beside", thumbnails: "below", stageRatio: 0.8, thumbnailSize: 88 }),
-  // Target: the photos two across beside the info column.
-  "image-grid": gallery({ gallery: "grid", thumbnails: "below", stageRatio: 1, thumbnailSize: null }),
-};
-
-export const STOREFRONT_BUY_BOX_VARIANTS = {
-  // The product page (owner-protected): its parts in the order buyers read them.
-  classic: variant({
-    settings: {
-      cta: z.enum(["row", "stack"]),
-      features: z.boolean(),
-      details: z.enum(["buy-box", "below"]),
-      emi: z.boolean(),
-      whatsapp: z.boolean(),
-    },
-    defaults: { cta: "row", features: false, details: "buy-box", emi: false, whatsapp: false },
-    renders: (settings) => ({
-      look: { cta: { layout: settings.cta }, features: settings.features ? "list" : "none", details: settings.details },
-      emi: settings.emi,
-      whatsapp: settings.whatsapp,
-    } satisfies StorefrontBuyBoxRenderer),
-  }),
-};
-
 /**
- * Modules below the product fold, in page order, by their one name (the
- * snake_case the storefront protocol uses: a skin places
- * `<ProductModule name="spec_table" />` with the same name). The fit rule
- * drops a module the store has no data for; the product page then leaves
- * out a module this product has no data for, so nothing renders an empty
- * box. `reviews` needs no published review: its zero state carries "Write a
- * review", so a store's first review can be written. `spec_table` needs no
- * key spec: any attribute value is a specification row. Each module's data
- * is already in the product page's batch (or, for `recently_viewed`, in
- * this browser):
- * - `compare_similar`: recommended products of the same category, beside
- *   this one, with a link into `/compare` (key specs side by side);
- * - `policies`: the store's published policy pages;
- * - `recently_viewed`: this browser's list (nothing without JavaScript).
- * The warranty is part of the buy box, not a module. Customer questions wait
- * for a question model and are not a module yet.
+ * What stands below the buying part of the product page, in the merchant's
+ * order, by its one name (the snake_case the storefront protocol uses: a skin
+ * places `<ProductModule name="spec_table" />` with the same name). Every one
+ * but the shelves is a row of one pattern: a heading that opens and closes. The
+ * fit rule drops a module the store has no data for; the page then leaves out
+ * one this product has no data for, so nothing renders an empty box. Each
+ * module's data is already in the product page's batch (or, for
+ * `recently_viewed`, in this browser):
+ * - `description`: the description, open, and the merchant's own headings each
+ *   as a row;
+ * - `spec_table`: every specification, under its group;
+ * - `content_blocks`: the product's content blocks;
+ * - `policies`: delivery and returns, the store's published policy pages;
+ * - `reviews`: with a published review only;
+ * - `sections`: the place of the sections the merchant put after the product
+ *   (`pages.templates.product`). Without it they stand at the page's end;
+ * - `compare_similar`: recommended products of the same category, with a link
+ *   into `/compare`;
+ * - `related`, `recently_viewed`: shelves of products, after the last row.
+ * The key facts and the warranty are part of the buying part, not modules.
  */
 export const STOREFRONT_PRODUCT_MODULES = {
-  key_attributes: { requires: [has("hasKeySpecs")] },
-  about_bullets: { requires: [] },
-  spec_table: { requires: [] },
   description: { requires: [] },
+  spec_table: { requires: [] },
   content_blocks: { requires: [has("hasContentBlocks")] },
-  compare_similar: { requires: [has("hasKeySpecs")] },
-  reviews: { requires: [] },
   policies: { requires: [] },
+  reviews: { requires: [] },
+  sections: { requires: [] },
+  compare_similar: { requires: [has("hasKeySpecs")] },
   related: { requires: [] },
   recently_viewed: { requires: [] },
 } as const satisfies Record<string, { requires: readonly FitCondition[] }>;
@@ -702,18 +624,6 @@ export const STOREFRONT_PRODUCT_MODULES = {
  * `content_blocks` module fits exactly when a public product can show one.
  */
 export const STOREFRONT_RENDERED_CONTENT_BLOCK_TYPES = ["rich-text", "feature-list", "faq", "video", "statement"] as const;
-
-/**
- * What stays in view on the product page once the buy buttons scroll away:
- * on phones the buy bar (the price and Add to cart at the bottom), on
- * computers the product bar (its name, price and Add to cart under the
- * header). Stacked and image-grid galleries keep their details column sticky
- * whatever this says (that is their layout).
- */
-export const STOREFRONT_PRODUCT_STICKY = {
-  phone: ["none", "buy-bar"],
-  desktop: ["none", "product-bar"],
-} as const;
 
 /** Footer words: limits of the tagline, the about text and the name after ©. */
 export const STOREFRONT_FOOTER_TEXT_LIMITS = { tagline: 160, about: 1_000, copyright: 120 } as const;
@@ -768,8 +678,8 @@ export const STOREFRONT_FOOTER_VARIANTS = {
 };
 
 /**
- * Every single-variant block slot. The listing layout and the product
- * gallery and buy box are slots inside their composite blocks.
+ * Every single-variant block slot. The listing layout is a slot inside
+ * its composite block.
  */
 export const STOREFRONT_BLOCK_REGISTRY = {
   topBar: STOREFRONT_TOP_BAR_VARIANTS,
@@ -778,8 +688,6 @@ export const STOREFRONT_BLOCK_REGISTRY = {
   mobileNav: STOREFRONT_MOBILE_NAV_VARIANTS,
   card: STOREFRONT_CARD_VARIANTS,
   listing: STOREFRONT_LISTING_VARIANTS,
-  gallery: STOREFRONT_GALLERY_VARIANTS,
-  buyBox: STOREFRONT_BUY_BOX_VARIANTS,
   footer: STOREFRONT_FOOTER_VARIANTS,
 };
 
@@ -860,8 +768,16 @@ export const storefrontThemeBlocksSchemaOf = (
     maxColumns: z.number().int().min(STOREFRONT_LISTING_MAX_COLUMNS.min).max(STOREFRONT_LISTING_MAX_COLUMNS.max).nullable(),
   }).strict(),
   product: z.object({
-    gallery: blockSchema(STOREFRONT_GALLERY_VARIANTS, bindings),
-    buyBox: blockSchema(STOREFRONT_BUY_BOX_VARIANTS, bindings),
+    /** How the page stands: product-layouts.ts says in one table what each layout fixes. */
+    layout: z.enum(STOREFRONT_PRODUCT_LAYOUT_IDS),
+    /** "How many" stands on the page (always in the cart). */
+    quantity: z.boolean(),
+    /** Both buttons, Add to cart and Buy now; else the layout's one. */
+    secondButton: z.boolean(),
+    /** The "EMI from X a month" line under the buttons, for a product with a quote. */
+    emi: z.boolean(),
+    /** The store's WhatsApp and phone number under the buttons. */
+    whatsapp: z.boolean(),
     below: uniqueList(moduleIds, moduleIds.length, "module"),
     /**
      * Installed apps' product blocks (apps.ts), in the merchant's order;
@@ -869,10 +785,6 @@ export const storefrontThemeBlocksSchemaOf = (
      * Absent means none.
      */
     apps: storefrontProductAppBlocksSchemaOf(values, bindings).optional(),
-    sticky: z.object({
-      phone: z.enum(STOREFRONT_PRODUCT_STICKY.phone),
-      desktop: z.enum(STOREFRONT_PRODUCT_STICKY.desktop),
-    }).strict(),
     /**
      * A product with fewer than `below` facts to show draws in another layout
      * (`use`, layouts.ts), so a page made for facts never stands half empty.
@@ -906,8 +818,6 @@ export function storefrontBlockValue(
   slot: StorefrontBlockSlot,
 ): { variant: string; settings: Record<string, unknown>; bindings?: StorefrontSettingBindings } {
   if (slot === "listing") return blocks.listing.layout;
-  if (slot === "gallery") return blocks.product.gallery;
-  if (slot === "buyBox") return blocks.product.buyBox;
   return blocks[slot];
 }
 

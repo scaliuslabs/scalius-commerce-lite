@@ -65,7 +65,7 @@ export function lineDetails(view: CartLineView, slots: CartLineHtmlSlots, fact =
   const { words } = slots;
   const options = view.options.map((each) => fact(`${escapeHtml(each.name)}: ${escapeHtml(each.label)}`, "data-cart-line-option")).join("");
   const purchaseOptions = view.purchaseOptions
-    .map((each) => fact(escapeHtml(each.title), "data-cart-line-purchase-option", "block font-medium text-foreground"))
+    .map((each) => fact(escapeHtml(each.title), "data-cart-line-purchase-option", "block font-normal text-foreground"))
     .join("");
   // An input's row names its key: the app inputs' controls replace their rows once drawn.
   const rows = [
@@ -73,13 +73,13 @@ export function lineDetails(view: CartLineView, slots: CartLineHtmlSlots, fact =
     ...view.components.map((component) => `<li class="break-words" data-cart-line-component>${escapeHtml(component)}</li>`),
   ].join("");
   const edit = view.editHref
-    ? `<a href="${escapeHtml(view.editHref)}" class="mt-0.5 inline-flex min-h-11 items-center text-sm font-medium text-foreground underline underline-offset-2 hover:text-primary sm:min-h-0" aria-label="${escapeHtml(words.editLabel)}"${slots.describedBy} ${cartCallAttributes("editCartLine", slots.cartKey)} data-cart-line-edit>${escapeHtml(words.edit)}</a>`
+    ? `<a href="${escapeHtml(view.editHref)}" class="mt-0.5 inline-flex min-h-11 items-center text-sm font-normal text-foreground underline underline-offset-2 hover:text-primary sm:min-h-0" aria-label="${escapeHtml(words.editLabel)}"${slots.describedBy} ${cartCallAttributes("editCartLine", slots.cartKey)} data-cart-line-edit>${escapeHtml(words.edit)}</a>`
     : "";
   const properties = rows
     ? `<div class="mt-0.5 text-sm text-muted-foreground" data-cart-line-properties><ul${view.inputs.length > 0 ? ` id="${escapeHtml(slots.inputsId)}"` : ""}>${rows}</ul>${edit}</div>`
     : "";
   const fulfilment = view.fulfilment === "ships-free"
-    ? fact(escapeHtml(words.shipsFree), 'data-cart-line-fulfilment="ships-free"', "block font-medium text-foreground")
+    ? fact(escapeHtml(words.shipsFree), 'data-cart-line-fulfilment="ships-free"', "block font-normal text-foreground")
     : view.fulfilment
       ? fact(escapeHtml(view.fulfilment === "digital" ? words.digital : words.service), `data-cart-line-fulfilment="${view.fulfilment}"`)
       : "";
@@ -102,7 +102,7 @@ function priceHtml(view: CartLineView, words: CartLineHtmlWords): string {
   const unit = view.unitPrice
     ? `<div class="text-sm tabular-nums text-muted-foreground" data-cart-line-unit-price>${escapeHtml(view.unitPrice)} ${escapeHtml(words.each)}</div>`
     : "";
-  return `<div class="text-end" data-part="line-price"><div class="text-sm font-medium tabular-nums text-foreground sm:text-base" data-cart-line-price${view.free ? " data-cart-line-free" : ""}>${amount}</div>${unit}</div>`;
+  return `<div class="text-end" data-part="line-price"><div class="text-sm font-normal tabular-nums text-foreground sm:text-base" data-cart-line-price${view.free ? " data-cart-line-free" : ""}>${amount}</div>${unit}</div>`;
 }
 
 /**
@@ -122,7 +122,7 @@ export function hostLineParts(view: CartLineView, slots: CartLineHtmlSlots): Rec
   const key = escapeHtml(view.key);
   return {
     image: `<div class="h-16 w-16 max-w-full shrink-0 overflow-hidden rounded-card bg-muted sm:h-20 sm:w-20" data-part="line-image"><img src="${escapeHtml(lineImageUrl(view.image))}" alt="" width="80" height="80" loading="lazy" decoding="async" class="h-full w-full object-contain object-center" /></div>`,
-    title: `<h3 class="text-sm font-medium text-foreground sm:text-base" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="line-clamp-2 break-words hover:text-muted-foreground" data-cart-line-name>${escapeHtml(view.name)}</a></h3>`,
+    title: `<h3 class="text-sm font-normal text-foreground sm:text-base" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="line-clamp-2 break-words hover:text-muted-foreground" data-cart-line-name>${escapeHtml(view.name)}</a></h3>`,
     details: detailsPart(lineDetails(view, slots).join("")),
     inputs: `<div class="mt-1.5 grid max-w-sm gap-2" data-cart-line-inputs data-line-key="${key}" data-part="line-inputs" hidden></div>`,
     target: `<div class="mt-2 grid gap-2" data-buyer-ui-target="cart.line.after" data-buyer-ui-line="${key}" data-buyer-ui-line-name="${escapeHtml(view.lineName)}" hidden></div>`,
@@ -137,7 +137,7 @@ export function hostLineParts(view: CartLineView, slots: CartLineHtmlSlots): Rec
                 <button type="button" aria-label="${escapeHtml(words.increase)}"${describedBy} ${view.increaseBlocked ? 'aria-disabled="true"' : ""} class="${STEPPER_BUTTON}" ${cartCallAttributes("updateCartQuantity", cartKey, view.increaseTo)}>+</button>
               </div>`,
     price: priceHtml(view, words),
-    limit: view.stock?.state === "at-limit" && words.stock ? `<p class="mt-1 text-xs text-muted-foreground" data-cart-line-limit data-part="line-limit">${escapeHtml(words.stock)}</p>` : "",
+    limit: view.stock?.state === "at-limit" && words.stock ? `<p class="mt-1 text-sm text-muted-foreground" data-cart-line-limit data-part="line-limit">${escapeHtml(words.stock)}</p>` : "",
     issue: slots.issueBlock,
     rule: slots.ruleBlock,
   };

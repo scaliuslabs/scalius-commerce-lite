@@ -145,10 +145,10 @@ const line = endsAt ? lineAt(endsAt, Date.now()) : null;
     position: relative;
     isolation: isolate;
     overflow: hidden;
-    padding: var(--theme-surface-pad-phone, 0.75rem);
-    border: var(--theme-surface-border, 1px solid var(--border));
+    padding: var(--theme-space-inside);
+    border: 1px solid var(--border);
     border-radius: var(--theme-card-radius);
-    background: var(--card);
+    background: var(--background);
   }
 
   .deal-image { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; opacity: 0.06; }
@@ -157,7 +157,7 @@ const line = endsAt ? lineAt(endsAt, Date.now()) : null;
     .deal-surface {
     position: relative;
     isolation: isolate;
-    overflow: hidden; padding: var(--theme-surface-pad-desktop, 1.25rem); }
+    overflow: hidden; padding: var(--theme-space-inside); }
   }
 
   .deal-line {

@@ -9,11 +9,13 @@
  */
 import {
   STOREFRONT_RENDERED_CONTENT_BLOCK_TYPES,
-  type StorefrontBuyBoxLook,
   type StorefrontProductModule,
 } from "@scalius/shared/storefront-theme";
 import type { Product, ProductPageContentBlock, ProductRecommendations } from "@/lib/api";
 import { specificationText } from "@/lib/specification-text";
+
+/** Where a layout puts the features and the description. */
+export interface StorefrontBuyBoxLook { features: "list" | "none"; details: "buy-box" | "below" }
 
 /** Every module has a renderer; the type stays as the page's switch reads it. */
 export type RenderedProductModule = StorefrontProductModule;
@@ -41,8 +43,6 @@ export function compareSimilarProducts(
  * renderer (ProductPageModule.astro) and the page's anchor bar share.
  */
 export const PRODUCT_MODULE_DETAIL_ANCHORS = {
-  about_bullets: "about",
-  key_attributes: "highlights",
   spec_table: "specifications",
   description: "description",
   content_blocks: "content",
@@ -85,10 +85,7 @@ export function productPageModules(
   const has: Record<StorefrontProductModule, boolean> = {
     description: hasDescription(product) && !descriptionInInfoColumn(context.look),
     spec_table: attributes.length > 0,
-    // Highlights add nothing the spec table already lists: they show only above a longer table.
-    key_attributes: attributes.some((row) => row.keySpec) && attributes.length > attributes.filter((row) => row.keySpec).length,
-    // The buy box already lists the features when its look carries them.
-    about_bullets: (product.features?.length ?? 0) > 0 && context.look.features === "none",
+    sections: true,
     content_blocks: renderedContentBlocks(product).length > 0,
     compare_similar: (context.similar ?? 0) > 0,
     reviews: Boolean(product.reviews),
@@ -109,12 +106,8 @@ export function publicSpecificationRows(rows: NonNullable<Product["attributes"]>
  * Where the product's key features show, once: in the buy box, as Amazon's
  * "About this item" module, or at the top of the description.
  */
-export function featuresPlacement(
-  modules: readonly RenderedProductModule[],
-  look: StorefrontBuyBoxLook,
-): "buy-box" | "about" | "description" {
-  if (look.features !== "none") return "buy-box";
-  return modules.includes("about_bullets") ? "about" : "description";
+export function featuresPlacement(look: StorefrontBuyBoxLook): "buy-box" | "description" {
+  return look.features !== "none" ? "buy-box" : "description";
 }
 
 /** Specification rows grouped by attribute group, in the order they arrive. */

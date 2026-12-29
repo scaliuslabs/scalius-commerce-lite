@@ -78,7 +78,7 @@ const sections: Array<{ id: string; title: string; items: BuyerWarranty[] }> = [
         <div class="space-y-8">
           {sections.map((section) => (
             <section aria-labelledby={section.id}>
-              <h2 id={section.id} class="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{section.title}</h2>
+              <h2 id={section.id} class="mb-3 text-sm font-semibold text-muted-foreground">{section.title}</h2>
               <ul class="space-y-4">
                 {section.items.map((warranty) => {
                   const record = { ...warranty, voided: warranty.state === "voided" };
@@ -130,12 +130,12 @@ const sections: Array<{ id: string; title: string; items: BuyerWarranty[] }> = [
 
                         {warranty.terms && (
                           <details class="group mt-2 border-t border-border pt-1">
-                            <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-medium text-foreground [&::-webkit-details-marker]:hidden">
+                            <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-normal text-foreground [&::-webkit-details-marker]:hidden">
                               {copy.warrantyTermsText}
                               <svg aria-hidden="true" class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                             </summary>
-                            <p class="pb-2 text-sm font-medium text-foreground">{warranty.policyName}</p>
-                            <p class="whitespace-pre-line pb-2 text-sm leading-relaxed text-muted-foreground">{warranty.terms}</p>
+                            <p class="pb-2 text-sm font-normal text-foreground">{warranty.policyName}</p>
+                            <p class="whitespace-pre-line pb-2 text-sm text-muted-foreground">{warranty.terms}</p>
                           </details>
                         )}
                       </article>

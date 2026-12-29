@@ -6,6 +6,7 @@ import { z } from "zod";
 import { STOREFRONT_LISTING_FILTER_SPECS } from "./blocks";
 import { STOREFRONT_READING_HEADINGS, STOREFRONT_READING_IMAGES, STOREFRONT_READING_WIDTHS } from "./content-blocks";
 import type { StorefrontLayout } from "./layouts";
+import { STOREFRONT_PRODUCT_LAYOUT_IDS } from "./product-layouts";
 
 const around = {
   /** The shown sections before and after the fixed part, by type. */
@@ -23,7 +24,7 @@ export const storefrontLayoutSketchSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("product"), ...around,
     /** The arrangement of the product itself. */
-    layout: z.enum(["facts", "quick", "looks", "stage", "order"]),
+    layout: z.enum(STOREFRONT_PRODUCT_LAYOUT_IDS),
     /** The modules below, in order. */
     below: z.array(z.string()).max(8),
   }),
@@ -38,8 +39,6 @@ export const storefrontLayoutSketchSchema = z.discriminatedUnion("kind", [
 export type StorefrontLayoutSketch = z.infer<typeof storefrontLayoutSketchSchema>;
 
 const FILTERS = { sidebar: "side", bar: "above", drawer: "button" } as const;
-/** The arrangement each kind of gallery stands for. */
-const PHOTOS: Readonly<Record<string, "quick" | "looks" | "stage">> = { "thumbs-below": "quick", portrait: "looks", "image-grid": "looks", stacked: "stage" };
 const VIEWS: Readonly<Record<string, "rows" | "shelves">> = { list: "rows", shelves: "shelves" };
 
 export function storefrontLayoutSketch(layout: StorefrontLayout): StorefrontLayoutSketch {
@@ -47,7 +46,7 @@ export function storefrontLayoutSketch(layout: StorefrontLayout): StorefrontLayo
   const sides = { before: types(layout.sections.slice(0, layout.main)), after: types(layout.sections.slice(layout.main)) };
   switch (layout.kind) {
     case "product": {
-      return { kind: "product", ...sides, layout: PHOTOS[layout.product.gallery.variant] ?? "facts", below: layout.product.below.slice(0, 8) };
+      return { kind: "product", ...sides, layout: layout.product.layout, below: layout.product.below.slice(0, 8) };
     }
     case "collection":
       return {

@@ -15,12 +15,12 @@ const { title, policies } = Astro.props;
 
 <ProductModule id="policies" title={title}>
   {/* One list, not a grid: four links never leave an orphan row. */}
-  <ul class="max-w-xl divide-y divide-border overflow-hidden rounded-card border border-border bg-card">
+  <ul class="max-w-xl divide-y divide-border overflow-hidden rounded-card border border-border bg-background">
     {policies.map((policy) => (
       <li>
         <a
           href={policy.path}
-          class="flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          class="flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-sm font-normal text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
           <span class="[overflow-wrap:anywhere]">{policy.title}</span>
           <span aria-hidden="true" class="text-muted-foreground">›</span>

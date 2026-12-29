@@ -15,7 +15,7 @@ interface Props {
   from?: boolean;
   /** The amount saved, formatted; shows "Save ৳600" after the struck price. */
   saving?: string | null;
-  /** `card` 16/600 (cards, rails, cart lines); `page` 22 to 24/600 (the product page). */
+  /** `card` 16/600 (cards, rails, cart lines); `page` 22/600 (the product page). */
   size?: "card" | "page";
   as?: "p" | "div" | "span";
   class?: string;
@@ -42,11 +42,10 @@ const discounted = Boolean(compareAt);
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    column-gap: 0.5rem;
-    row-gap: 0.125rem;
+    column-gap: var(--theme-space-pair);
     margin: 0;
     font-variant-numeric: tabular-nums;
-    line-height: 1.25;
+    line-height: var(--theme-line-price);
   }
 
   /* "From ৳11,11,110" breaks after its word where a card is narrower than both. */
@@ -66,13 +65,13 @@ const discounted = Boolean(compareAt);
 
   .site-root .sf-price-compare {
     color: var(--muted-foreground);
-    font-size: var(--theme-text-note);
+    font-size: var(--theme-text-small);
     font-weight: 400;
   }
 
   .site-root .sf-price-save {
     color: var(--theme-sale, var(--destructive));
-    font-size: var(--theme-text-note);
+    font-size: var(--theme-text-small);
     font-weight: 600;
   }
 

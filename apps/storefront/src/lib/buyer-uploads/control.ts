@@ -191,21 +191,21 @@ function entryNode(state: UploadState, entry: Entry): HTMLLIElement {
   if (entry.node) return entry.node;
   const item = element("li", "flex flex-col gap-2 rounded-card border border-border bg-background p-3 sm:flex-row sm:items-center");
   const body = element("div", "min-w-0 flex-1 space-y-1");
-  const name = element("p", "break-all text-sm font-medium text-foreground");
+  const name = element("p", "break-all text-sm font-normal text-foreground");
   name.dataset.uploadName = "";
   const meta = element("p", "text-sm text-muted-foreground");
   meta.dataset.uploadMeta = "";
   const progress = element("progress", "block h-2 w-full overflow-hidden rounded-full accent-primary");
   progress.max = 100;
   progress.dataset.uploadProgress = "";
-  const error = element("p", "text-sm font-medium text-destructive");
+  const error = element("p", "text-sm font-normal text-destructive");
   error.dataset.uploadError = "";
   body.append(name, meta, progress, error);
   item.append(body);
   if (!state.readonly) {
     const remove = element(
       "button",
-      "inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-button border border-input bg-background px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 sm:w-auto",
+      "inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-button border border-input bg-background px-3 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 sm:w-auto",
     );
     remove.type = "button";
     remove.dataset.uploadRemove = "";

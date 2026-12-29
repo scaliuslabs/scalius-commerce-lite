@@ -140,7 +140,7 @@ if (view.link === "unavailable") Astro.response.status = 503;
 // The card form reports its own success; hosted methods come back here through the API.
 const done = serverPagePath(`/pay?${new URLSearchParams({ orderId, payment: "stripe", paymentType: payment?.paymentType ?? "full" })}`);
 const button = "inline-flex min-h-12 w-full items-center justify-center rounded-card bg-primary px-5 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60";
-const quietButton = "inline-flex min-h-11 items-center justify-center rounded-card border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted";
+const quietButton = "inline-flex min-h-11 items-center justify-center rounded-card border border-border bg-background px-5 text-sm font-normal text-foreground hover:bg-muted";
 const row = "flex justify-between gap-4";
 /** A method's mark as the payment step draws it (lib/checkout/payment-choices.ts): marks are drawn for white, in the dark colours too. */
 const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-control border border-border bg-white px-1";
@@ -155,7 +155,7 @@ const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-co
       <h1 class="type-page text-foreground">{title}</h1>
       {order && (
         <p class="mt-1 text-sm text-muted-foreground">
-          {copy.orderReceiptOrderNumberText} <span class="font-medium text-foreground">{pageOrderNumber(order.orderNumber, order.id)}</span>
+          {copy.orderReceiptOrderNumberText} <span class="font-normal text-foreground">{pageOrderNumber(order.orderNumber, order.id)}</span>
         </p>
       )}
 
@@ -179,7 +179,7 @@ const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-co
         <form
           method="post"
           action={serverPagePath(`/pay?orderId=${encodeURIComponent(order.id)}`)}
-          class="mt-5 rounded-card border border-border bg-card p-4 sm:p-6"
+          class="mt-5 rounded-card border border-border bg-background p-4 sm:p-6"
           data-pay-form
           data-order-id={order.id}
           data-payment-type={payment.paymentType}
@@ -194,18 +194,18 @@ const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-co
           {order.firstName && <p class="text-sm text-muted-foreground">{words.greeting(order.firstName)}</p>}
           <p class={`text-sm text-muted-foreground ${order.firstName ? "mt-3" : ""}`}>{payment.paymentType === "deposit" ? words.dueDeposit : payment.paymentType === "balance" ? words.dueRest : words.dueNow}</p>
           <p class="mt-1 type-price text-foreground" data-pay-amount>{amountText}</p>
-          {rest && <p class="mt-1 text-sm text-foreground" data-pay-rest>{rest.label} <span class="font-medium tabular-nums">{money(rest.amount)}</span></p>}
+          {rest && <p class="mt-1 text-sm text-foreground" data-pay-rest>{rest.label} <span class="font-normal tabular-nums">{money(rest.amount)}</span></p>}
           {order.paymentMethod === "cod" && <p class="mt-2 text-sm text-muted-foreground">{words.cashNote}</p>}
 
           {methods.length > 1 ? (
             <fieldset class="mt-5">
-              <legend class="text-sm font-medium text-foreground">{words.methods}</legend>
+              <legend class="text-sm font-normal text-foreground">{words.methods}</legend>
               <div class="mt-2 grid gap-2">
                 {methods.map((method) => (
                   <div class="group/method">
                     <label class="flex min-h-14 cursor-pointer items-center gap-3 rounded-card border border-border bg-background px-3 text-sm text-foreground has-checked:border-primary has-checked:ring-1 has-checked:ring-primary">
                       <input type="radio" name="gateway" value={method.id} checked={method.id === chosen} class="h-4 w-4 accent-primary" />
-                      <span class="min-w-0 flex-1 font-medium">{method.buyerLabel}</span>
+                      <span class="min-w-0 flex-1 font-normal">{method.buyerLabel}</span>
                       {method.markSrc && <span class={markBadge}><img src={method.markSrc} alt="" width={method.markKind === "wordmark" ? 52 : 20} height="20" class="h-5 w-auto max-w-full object-contain" /></span>}
                     </label>
                     {method.keeps && <KeepsMethodNote note={method.keeps} class="mt-2 hidden group-has-checked/method:block" />}
@@ -221,7 +221,7 @@ const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-co
                 <p class="mt-5 flex items-center gap-2 text-sm text-muted-foreground" data-pay-method>
                   <span>{words.methods}</span>
                   {methods[0].markSrc && <span class={markBadge}><img src={methods[0].markSrc} alt="" width={methods[0].markKind === "wordmark" ? 52 : 20} height="20" class="h-5 w-auto max-w-full object-contain" /></span>}
-                  <span class="font-medium text-foreground">{methods[0].buyerLabel}</span>
+                  <span class="font-normal text-foreground">{methods[0].buyerLabel}</span>
                 </p>
               )}
               {methods[0]?.keeps && <KeepsMethodNote note={methods[0].keeps} class="mt-3" />}
@@ -229,7 +229,7 @@ const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-co
           )}
           {publishableKey && (
             <div id="stripeSection" class="mt-4 hidden" data-publishable-key={publishableKey}>
-              <p class="text-sm font-medium text-foreground">{copy.cardDetailsText}</p>
+              <p class="text-sm font-normal text-foreground">{copy.cardDetailsText}</p>
               <div id="stripeCardElement" class="mt-2 rounded-card border border-input bg-background p-3"></div>
               <p id="stripeError" class="mt-2 hidden text-sm text-destructive" aria-live="polite"></p>
             </div>
@@ -254,7 +254,7 @@ const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-co
                   ? <img src={item.productImage} alt="" width="48" height="48" loading="lazy" class="h-12 w-12 shrink-0 rounded-card border border-border object-cover" />
                   : <span aria-hidden="true" class="h-12 w-12 shrink-0 rounded-card border border-border bg-muted"></span>}
                 <span class="min-w-0 flex-1">
-                  <span class="block font-medium text-foreground">{item.productName}</span>
+                  <span class="block font-normal text-foreground">{item.productName}</span>
                   {item.variantLabel && <span class="block text-muted-foreground">{item.variantLabel}</span>}
                   <span class="block text-muted-foreground">{checkoutText(copy.orderReceiptQuantityText, { quantity: pageDigits(String(item.quantity)) })}</span>
                 </span>

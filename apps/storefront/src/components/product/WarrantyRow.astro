@@ -50,19 +50,19 @@ const summaryOf = (warranty: ProductWarrantyView) => warrantySummaryText(warrant
 {rows.length > 0 && (
   <div data-sx-warranty-rows data-sx-warranty-by-variant={byVariant} data-buy-part="warranty">
   {rows.map(({ id, warranty, hidden }) => (
-  <details class="group mt-3 rounded-card border border-border bg-card" data-sx-warranty-row data-sx-warranty-id={id} hidden={hidden}>
+  <details class="group mt-3 rounded-card border border-border bg-background" data-sx-warranty-row data-sx-warranty-id={id} hidden={hidden}>
     <summary class="flex cursor-pointer list-none items-center gap-3 rounded-card px-3 py-2.5 transition-colors hover:bg-muted/40 [&::-webkit-details-marker]:hidden">
       <span class="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-foreground">
         <Icon name="shield-check" class="size-4" aria-hidden="true" />
       </span>
       <span class="min-w-0 flex-1">
         <span class="block text-sm font-semibold text-foreground">{summaryOf(warranty)}</span>
-        <span class="block text-sm leading-relaxed text-muted-foreground">{copy.warrantyTermsText}</span>
+        <span class="block text-sm text-muted-foreground">{copy.warrantyTermsText}</span>
       </span>
       <Icon name="chevron-down" class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
     </summary>
-    <div class="space-y-2 border-t border-border px-3 py-3 text-sm leading-relaxed">
-      <p class="font-medium text-foreground">{warranty.name}</p>
+    <div class="space-y-2 border-t border-border px-3 py-3 text-sm">
+      <p class="font-normal text-foreground">{warranty.name}</p>
       {warranty.terms && <p class="whitespace-pre-line text-muted-foreground">{warranty.terms}</p>}
       <p class="text-muted-foreground">{copy.warrantyHowToClaimText}</p>
     </div>

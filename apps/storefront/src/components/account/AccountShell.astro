@@ -62,7 +62,7 @@ const signInError = state === "signed_out" ? signInErrorMessage(Astro.url.search
 // Beside the page (wide screens): a list of the same links, the current one marked at its start edge.
 const sidebar = requestTheme?.resolved.blocks.account.navigation === "sidebar" && state !== "signed_out";
 const sideTab = "lg:min-h-11 lg:rounded-card lg:after:inset-x-auto lg:after:inset-y-2 lg:after:start-0 lg:after:h-auto lg:after:w-0.5 lg:hover:bg-muted";
-const tab = "relative inline-flex min-h-12 shrink-0 items-center gap-2 whitespace-nowrap px-3 text-sm font-medium transition-colors after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full";
+const tab = "relative inline-flex min-h-12 shrink-0 items-center gap-2 whitespace-nowrap px-3 text-sm font-normal transition-colors after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full";
 ---
 
 <div class={workspace ? "mx-auto flex w-full max-w-5xl flex-col px-4 pb-4 pt-3 sm:px-6 lg:px-8" : ACCOUNT_CONTAINER} data-account-shell data-private="account" data-account-state={state} data-account-workspace={workspace ? "true" : undefined} data-account-navigation={sidebar ? "sidebar" : undefined}>
@@ -82,12 +82,12 @@ const tab = "relative inline-flex min-h-12 shrink-0 items-center gap-2 whitespac
           >
             {item.label}
             {item.badge && (
-              <span data-part="nav-badge" class="inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold tabular-nums text-primary-foreground">{item.badge}<span class="sr-only"> {item.badgeLabel}</span></span>
+              <span data-part="nav-badge" class="inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 type-badge tabular-nums text-primary-foreground">{item.badge}<span class="sr-only"> {item.badgeLabel}</span></span>
             )}
           </a>
         ))}
         <form method="post" action="/api/auth/logout" class:list={["ms-auto shrink-0", sidebar && "lg:ms-0 lg:mt-2 lg:border-t lg:border-border lg:pt-2"]} data-account-sign-out>
-          <button type="submit" data-part="sign-out" class="inline-flex min-h-12 items-center gap-2 whitespace-nowrap px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
+          <button type="submit" data-part="sign-out" class="inline-flex min-h-12 items-center gap-2 whitespace-nowrap px-3 text-sm font-normal text-muted-foreground transition-colors hover:text-foreground">
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
             {words.signOut}
           </button>
@@ -132,7 +132,7 @@ const tab = "relative inline-flex min-h-12 shrink-0 items-center gap-2 whitespac
         <header data-part="heading" class={workspace ? "mb-3 flex shrink-0 flex-wrap items-center gap-x-3" : "mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3"}>
           <div class={workspace ? "flex min-w-0 items-center gap-2" : "min-w-0"}>
             {back && (
-              <a href={back.href} data-part="heading-back" aria-label={workspace ? back.label : undefined} class={workspace ? "-ms-2 inline-flex size-11 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground" : "-ms-1 mb-1 inline-flex min-h-11 items-center gap-1 px-1 text-sm font-medium text-muted-foreground hover:text-foreground"}>
+              <a href={back.href} data-part="heading-back" aria-label={workspace ? back.label : undefined} class={workspace ? "-ms-2 inline-flex size-11 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground" : "-ms-1 mb-1 inline-flex min-h-11 items-center gap-1 px-1 text-sm font-normal text-muted-foreground hover:text-foreground"}>
                 <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
                 {!workspace && back.label}
               </a>

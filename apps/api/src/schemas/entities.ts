@@ -4,6 +4,7 @@
 //
 // Entity schemas define strict shapes for OpenAPI documentation and SDK type generation.
 
+import { deliveryPromiseSchema } from "./delivery-promise";
 import { skuCustomsSchema } from "@scalius/shared/sku-customs";
 import { localizedHandleFields } from "./translations";
 import { z } from "@hono/zod-openapi";
@@ -688,6 +689,8 @@ export const orderDetailSchema = z.object({
   shippingMethodId: z.string().nullable(),
   shippingMethodName: z.string().nullable(),
   shippingMethodDescription: z.string().nullable(),
+  /** The delivery days promised when the order got its delivery method; null when none were. */
+  expectedDelivery: deliveryPromiseSchema.nullable(),
   shippingMethodBaseAmountMinor: z.number().int().nullable(),
   shippingFeeWaived: z.boolean().nullable(),
   discountAmountMinor: z.number().int().nullable(),

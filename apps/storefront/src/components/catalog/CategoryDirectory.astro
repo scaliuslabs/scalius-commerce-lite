@@ -113,7 +113,7 @@ const tiles = pictures && departments.every((department) => navigationChildren(d
     border-bottom: 1px solid var(--border);
     font-size: var(--theme-text-body);
     font-weight: 600;
-    line-height: 1.3;
+    line-height: var(--theme-line-body);
     overflow-wrap: anywhere;
   }
 
@@ -142,7 +142,7 @@ const tiles = pictures && departments.every((department) => navigationChildren(d
     inline-size: 2.5rem;
     margin-block: 0.25rem;
     margin-inline-end: 0.625rem;
-    --theme-text-section: var(--theme-text-block);
+    --theme-text-section: var(--theme-text-group);
   }
 
   /* Departments alone: a grid of picture tiles, the name under each. */
@@ -194,7 +194,7 @@ const tiles = pictures && departments.every((department) => navigationChildren(d
     align-items: center;
     min-height: 2rem;
     font-size: var(--theme-text-small);
-    line-height: 1.3;
+    line-height: var(--theme-line-small);
     overflow-wrap: anywhere;
   }
 

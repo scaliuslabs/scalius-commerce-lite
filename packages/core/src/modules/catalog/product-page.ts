@@ -46,6 +46,7 @@ import { and, asc, sql, eq, isNull } from "drizzle-orm";
 import { unixToDate } from "@scalius/shared/utils";
 import { readWarrantyDuration } from "@scalius/shared/warranty";
 import { fromMinor } from "@scalius/shared/money";
+import type { QuantityPrice } from "@scalius/shared/market-pricing";
 import { cashPayable } from "@scalius/shared/fulfilment";
 import { isCustomFieldMoney } from "@scalius/shared/custom-fields";
 import { listProductBuyGetOffers } from "../promotions";
@@ -602,6 +603,8 @@ export async function getStorefrontProductBySlug(db: Database, slug: string, pri
             warrantyId: effectiveWarrantyId(variant),
             /** A kit's contents, its price against them and its band; null for a SKU that is not a kit. */
             kit,
+            /** The unit prices from more units on, as the cart charges them; none for a kit. */
+            quantityPrices: kit ? [] : presentQuantityPrices(marketPage.quantityPrices.get(variant.id) ?? [], decimalPlaces),
             // A kit sells what its items sell (its own SKU's setting is not used).
             fulfillmentKind: kit ? kit.fulfillmentKind : v.fulfillmentKind,
             /** Whether cash can pay for it: false for a key, a download, a gift card, or a kit holding one. */
@@ -679,6 +682,10 @@ export async function getStorefrontProductBySlug(db: Database, slug: string, pri
         recommendations,
     };
 }
+
+/** Quantity prices as a buyer reads them, in major units. */
+export const presentQuantityPrices = (prices: readonly QuantityPrice[], decimalPlaces: number) =>
+    prices.map(({ minQuantity, amountMinor }) => ({ minQuantity, price: fromMinor(amountMinor, decimalPlaces) }));
 
 type WarrantyRow = {
     id: string | null;
@@ -774,12 +781,13 @@ function priceProductPageInMarket<
     variants: readonly TVariant[],
     priceIncrementMinor: number,
     buyerFromMinor: number | null,
-): { product: TProduct; variants: Array<Omit<TVariant, "listPrices">>; fromMinor: number | null } {
+): { product: TProduct; variants: Array<Omit<TVariant, "listPrices">>; fromMinor: number | null; quantityPrices: ReadonlyMap<string, QuantityPrice[]> } {
     const priced = priceProductSkus(market, new Map([[product.id, product]]), variants, priceIncrementMinor);
     const card = priced.productPrices.get(product.id);
     return {
         product: card ? { ...product, ...card } : product,
         variants: priced.skus,
         fromMinor: card ? card.priceMinor - Number(card.discountAmountMinor ?? 0) : buyerFromMinor ?? null,
+        quantityPrices: priced.quantityPrices,
     };
 }

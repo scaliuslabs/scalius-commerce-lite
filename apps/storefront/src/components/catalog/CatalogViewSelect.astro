@@ -56,14 +56,14 @@ const attributes = {
   </label>
 ) : bare ? (
   <Fragment>
-    <label for={id} class="whitespace-nowrap text-sm font-medium text-foreground">{sort ? copy.sortBy : copy.show}</label>
+    <label for={id} class="whitespace-nowrap text-sm font-semibold text-foreground">{sort ? copy.sortBy : copy.show}</label>
     <select id={id} {...attributes} class:list={[selectClass, sort && "min-w-[160px]"]}>
       {options.map(({ value, label }) => <option value={value} selected={selected === value}>{label}</option>)}
     </select>
   </Fragment>
 ) : (
   <div class="flex items-center gap-3">
-    <label for={id} class="whitespace-nowrap text-sm font-medium text-foreground">{sort ? copy.sortBy : copy.show}</label>
+    <label for={id} class="whitespace-nowrap text-sm font-semibold text-foreground">{sort ? copy.sortBy : copy.show}</label>
     <select id={id} {...attributes} class:list={[selectClass, sort && "min-w-[160px]"]}>
       {options.map(({ value, label }) => <option value={value} selected={selected === value}>{label}</option>)}
     </select>

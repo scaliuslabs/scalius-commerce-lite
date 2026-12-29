@@ -6,26 +6,21 @@
 // font) so swapping in the web font does not shift layout. Latin faces carry
 // a Latin unicode-range, so Bangla text falls through to the Bengali family
 // that follows in the stack. Only the heading's Latin file is preloaded.
-import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
-import interLatinExt from "@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2?url";
-import instrumentSerifLatin from "@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2?url";
-import dmSerifDisplayLatin from "@fontsource/dm-serif-display/files/dm-serif-display-latin-400-normal.woff2?url";
-import dmSansLatin from "@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2?url";
-import nunitoSansLatin from "@fontsource-variable/nunito-sans/files/nunito-sans-latin-wght-normal.woff2?url";
-import cormorantLatin from "@fontsource-variable/cormorant-garamond/files/cormorant-garamond-latin-wght-normal.woff2?url";
-import notoSansBengali from "@fontsource-variable/noto-sans-bengali/files/noto-sans-bengali-bengali-wght-normal.woff2?url";
-import notoSerifBengali from "@fontsource-variable/noto-serif-bengali/files/noto-serif-bengali-bengali-wght-normal.woff2?url";
-import tiroBanglaLatin from "@fontsource/tiro-bangla/files/tiro-bangla-latin-400-normal.woff2?url";
-import tiroBanglaBengali from "@fontsource/tiro-bangla/files/tiro-bangla-bengali-400-normal.woff2?url";
+import anekBanglaBengali from "@fontsource/anek-bangla/files/anek-bangla-bengali-800-normal.woff2?url";
+import anekBanglaLatin from "@fontsource/anek-bangla/files/anek-bangla-latin-800-normal.woff2?url";
+import figtreeLatin400 from "@fontsource/figtree/files/figtree-latin-400-normal.woff2?url";
+import figtreeLatin500 from "@fontsource/figtree/files/figtree-latin-500-normal.woff2?url";
+import figtreeLatin600 from "@fontsource/figtree/files/figtree-latin-600-normal.woff2?url";
 import hindSiliguriLatin400 from "@fontsource/hind-siliguri/files/hind-siliguri-latin-400-normal.woff2?url";
 import hindSiliguriLatin600 from "@fontsource/hind-siliguri/files/hind-siliguri-latin-600-normal.woff2?url";
 import hindSiliguri400 from "@fontsource/hind-siliguri/files/hind-siliguri-bengali-400-normal.woff2?url";
 import hindSiliguri600 from "@fontsource/hind-siliguri/files/hind-siliguri-bengali-600-normal.woff2?url";
+import tiroBanglaLatin from "@fontsource/tiro-bangla/files/tiro-bangla-latin-400-normal.woff2?url";
+import tiroBanglaBengali from "@fontsource/tiro-bangla/files/tiro-bangla-bengali-400-normal.woff2?url";
 // The Taka sign alone, cut from Hind Siliguri (OFL, src/fonts/OFL.txt): under 1 KB, so the build writes it into the page.
 import taka400 from "../fonts/taka-400.woff2?url";
 import taka600 from "../fonts/taka-600.woff2?url";
 import {
-  STOREFRONT_BANGLA_FONTS,
   STOREFRONT_BENGALI_SYSTEM_FONT,
   STOREFRONT_FONTS,
   STOREFRONT_TAKA_FONT,
@@ -38,8 +33,8 @@ import {
 interface FontFile {
   url: string;
   unicodeRange: string;
-  /** For static files: the weight range this file serves (defaults to the family's). */
-  weights?: string;
+  /** The weights this file serves. */
+  weights: string;
   /** The subset buyers see first (preloaded when it is the heading face). */
   primary?: boolean;
 }
@@ -71,61 +66,33 @@ const TAKA_FILES: readonly FontFile[] = [
   { url: taka600, unicodeRange: "U+09F3", weights: "600 900" },
 ];
 
-/** The sign at the height of the digits beside it: each body face's digits over the sign's own (0.67em). */
-const TAKA_SIZE_ADJUST: Record<StorefrontFontKey, string> = {
-  inter: "109%", "dm-sans": "104%", "nunito-sans": "105%", "hind-siliguri": "100%",
-  "instrument-serif": "100%", "dm-serif-display": "100%", "cormorant-garamond": "100%", "tiro-bangla": "100%",
-};
+/** The sign at the height of the digits beside it: each text face's digits over the sign's own (0.67em). */
+const TAKA_SIZE_ADJUST: Record<StorefrontFontKey, string> = { "hind-siliguri": "100%", figtree: "104%", "tiro-bangla": "100%", "anek-bangla": "100%" };
 
 /** The whole Bengali block, Taka sign included, for the local system face. */
 const BENGALI_SYSTEM_RANGE = "U+0980-09FF";
 
-/**
- * Only the Latin (and Inter's Latin Extended) subsets ship: store copy is
- * English or Bangla, and Bangla comes from the Bengali family (or from the
- * family itself where it holds Bangla of its own).
- */
-const FONT_FILES: Record<StorefrontFontKey, { weights: string; files: FontFile[] }> = {
-  inter: {
-    weights: "100 900",
-    files: [
-      { url: interLatin, unicodeRange: LATIN_RANGE, primary: true },
-      { url: interLatinExt, unicodeRange: LATIN_EXT_RANGE },
-    ],
-  },
-  "instrument-serif": { weights: "400", files: [{ url: instrumentSerifLatin, unicodeRange: LATIN_RANGE, primary: true }] },
-  "dm-serif-display": { weights: "400", files: [{ url: dmSerifDisplayLatin, unicodeRange: LATIN_RANGE, primary: true }] },
-  "dm-sans": { weights: "100 1000", files: [{ url: dmSansLatin, unicodeRange: LATIN_RANGE, primary: true }] },
-  "nunito-sans": { weights: "200 1000", files: [{ url: nunitoSansLatin, unicodeRange: LATIN_RANGE, primary: true }] },
-  "cormorant-garamond": { weights: "300 700", files: [{ url: cormorantLatin, unicodeRange: LATIN_RANGE, primary: true }] },
-  "tiro-bangla": {
-    weights: "400",
-    files: [
-      { url: tiroBanglaLatin, unicodeRange: LATIN_RANGE, primary: true },
-      { url: tiroBanglaBengali, unicodeRange: BENGALI_RANGE },
-    ],
-  },
-  // Its Bangla is the pairing's Bengali family (`hind` below).
-  "hind-siliguri": {
-    weights: "300 700",
-    files: [
-      { url: hindSiliguriLatin400, unicodeRange: LATIN_RANGE, weights: "300 500", primary: true },
-      { url: hindSiliguriLatin600, unicodeRange: LATIN_RANGE, weights: "600 900" },
-    ],
-  },
-};
-
-const BANGLA_FILES: Record<keyof typeof STOREFRONT_BANGLA_FONTS, { weights: string; files: FontFile[] }> = {
-  sans: { weights: "100 900", files: [{ url: notoSansBengali, unicodeRange: BENGALI_RANGE }] },
-  serif: { weights: "100 900", files: [{ url: notoSerifBengali, unicodeRange: BENGALI_RANGE }] },
-  // Static cuts: regular for text, semibold for headings and prices.
-  hind: {
-    weights: "300 700",
-    files: [
-      { url: hindSiliguri400, unicodeRange: BENGALI_RANGE, weights: "300 500" },
-      { url: hindSiliguri600, unicodeRange: BENGALI_RANGE, weights: "600 900" },
-    ],
-  },
+const FONT_FILES: Record<StorefrontFontKey, FontFile[]> = {
+  // Two static cuts: regular for text, semibold for headings and prices.
+  "hind-siliguri": [
+    { url: hindSiliguriLatin400, unicodeRange: LATIN_RANGE, weights: "300 500", primary: true },
+    { url: hindSiliguriLatin600, unicodeRange: LATIN_RANGE, weights: "600 900" },
+    { url: hindSiliguri400, unicodeRange: BENGALI_RANGE, weights: "300 500" },
+    { url: hindSiliguri600, unicodeRange: BENGALI_RANGE, weights: "600 900" },
+  ],
+  figtree: [
+    { url: figtreeLatin400, unicodeRange: LATIN_RANGE, weights: "400" },
+    { url: figtreeLatin500, unicodeRange: LATIN_RANGE, weights: "500", primary: true },
+    { url: figtreeLatin600, unicodeRange: LATIN_RANGE, weights: "600" },
+  ],
+  "tiro-bangla": [
+    { url: tiroBanglaLatin, unicodeRange: LATIN_RANGE, weights: "400", primary: true },
+    { url: tiroBanglaBengali, unicodeRange: BENGALI_RANGE, weights: "400" },
+  ],
+  "anek-bangla": [
+    { url: anekBanglaLatin, unicodeRange: LATIN_RANGE, weights: "800", primary: true },
+    { url: anekBanglaBengali, unicodeRange: BENGALI_RANGE, weights: "800" },
+  ],
 };
 
 /**
@@ -139,18 +106,14 @@ const BANGLA_FILES: Record<keyof typeof STOREFRONT_BANGLA_FONTS, { weights: stri
  */
 const ARIAL = ["Arial", "Liberation Sans"] as const;
 const FALLBACK_METRICS: Record<StorefrontFontKey, FallbackMetrics> = {
-  inter: { local: ARIAL, sizeAdjust: "107.30%", ascentOverride: "90.28%", descentOverride: "22.48%", lineGapOverride: "0%" },
-  "instrument-serif": { local: ["Georgia"], sizeAdjust: "76.78%", ascentOverride: "128.94%", descentOverride: "40.38%", lineGapOverride: "0%" },
-  "dm-serif-display": { local: ["Georgia"], sizeAdjust: "101.02%", ascentOverride: "102.55%", descentOverride: "33.16%", lineGapOverride: "0%" },
-  "dm-sans": { local: ARIAL, sizeAdjust: "105.54%", ascentOverride: "94.00%", descentOverride: "29.37%", lineGapOverride: "0%" },
-  "nunito-sans": { local: ARIAL, sizeAdjust: "98.02%", ascentOverride: "103.15%", descentOverride: "36.01%", lineGapOverride: "0%" },
-  "cormorant-garamond": { local: ["Georgia"], sizeAdjust: "88.33%", ascentOverride: "104.60%", descentOverride: "32.49%", lineGapOverride: "0%" },
+  figtree: { local: ARIAL, sizeAdjust: "102.40%", ascentOverride: "92.77%", descentOverride: "24.41%", lineGapOverride: "0%" },
+  "anek-bangla": { local: ARIAL, sizeAdjust: "100%", ascentOverride: "100%", descentOverride: "40%", lineGapOverride: "0%" },
   "tiro-bangla": { local: ["Georgia"], sizeAdjust: "102.76%", ascentOverride: "73.47%", descentOverride: "23.84%", lineGapOverride: "32.11%" },
   "hind-siliguri": { local: ARIAL, sizeAdjust: "96.70%", ascentOverride: "115.41%", descentOverride: "51.81%", lineGapOverride: "0%" },
 };
 
-function fontFace(family: string, weights: string, file: FontFile): string {
-  return `@font-face{font-family:"${family}";font-style:normal;font-weight:${file.weights ?? weights};font-display:swap;src:url("${file.url}") format("woff2");unicode-range:${file.unicodeRange};}`;
+function fontFace(family: string, file: FontFile): string {
+  return `@font-face{font-family:"${family}";font-style:normal;font-weight:${file.weights};font-display:swap;src:url("${file.url}") format("woff2");unicode-range:${file.unicodeRange};}`;
 }
 
 function fallbackFace(family: string, metrics: FallbackMetrics): string {
@@ -191,23 +154,17 @@ const cache = new Map<StorefrontTypePairing, ThemeFontAssets>();
 export function themeFontAssets(pairing: StorefrontTypePairing): ThemeFontAssets {
   const cached = cache.get(pairing);
   if (cached) return cached;
-  const { fonts, bangla, heading } = storefrontPairingFonts(pairing);
+  const { heading, text } = STOREFRONT_TYPE_PAIRING_SPECS[pairing];
   const rules: string[] = [];
   const preload: string[] = [];
-  for (const key of fonts) {
-    const installed = FONT_FILES[key];
+  for (const key of storefrontPairingFonts(pairing)) {
     const family = STOREFRONT_FONTS[key].family;
-    for (const file of installed.files) rules.push(fontFace(family, installed.weights, file));
+    for (const file of FONT_FILES[key]) rules.push(fontFace(family, file));
     rules.push(fallbackFace(family, FALLBACK_METRICS[key]));
-    if (key === heading) {
-      const primary = installed.files.find((file) => file.primary);
-      if (primary) preload.push(primary.url);
-    }
+    if (key === heading) preload.push(...FONT_FILES[key].filter((file) => file.primary).map((file) => file.url));
   }
-  const bengali = BANGLA_FILES[bangla];
-  for (const file of bengali.files) rules.push(fontFace(STOREFRONT_BANGLA_FONTS[bangla].family, bengali.weights, file));
-  const size = TAKA_SIZE_ADJUST[STOREFRONT_TYPE_PAIRING_SPECS[pairing].body];
-  for (const file of TAKA_FILES) rules.push(fontFace(STOREFRONT_TAKA_FONT, "400", file).replace(/}$/, `size-adjust:${size};}`));
+  const size = TAKA_SIZE_ADJUST[text];
+  for (const file of TAKA_FILES) rules.push(fontFace(STOREFRONT_TAKA_FONT, file).replace(/}$/, `size-adjust:${size};}`));
   rules.push(bengaliSystemFaces());
   const assets = { css: rules.join(""), preload };
   cache.set(pairing, assets);

@@ -25,13 +25,13 @@ const showCodeLink = lineGiftCardsShowCodeLink(cards, context);
     <ul class="space-y-1">
       {cards.map((card) => (
         <li class="flex flex-wrap items-baseline justify-between gap-x-3">
-          <span class="font-medium text-foreground">{lineGiftCardText(card)}</span>
+          <span class="font-normal text-foreground">{lineGiftCardText(card)}</span>
           <span class="text-muted-foreground">{lineGiftCardDestination(card)}</span>
         </li>
       ))}
     </ul>
     {showCodeLink && (
-      <a href="/account/gift-cards" class="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">{giftCardLineCopy().showCode}</a>
+      <a href="/account/gift-cards" class="inline-flex min-h-11 items-center text-sm font-normal text-primary hover:underline">{giftCardLineCopy().showCode}</a>
     )}
   </div>
 )}

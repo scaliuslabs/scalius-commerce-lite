@@ -508,6 +508,27 @@ export function resolvePrice(input: PriceResolutionInput): ResolvedPrice {
   return { amountMinor, compareAtMinor: compareAbove(amountMinor, compareAt), source: winner.kind, priceListId: winner.priceListId };
 }
 
+/** What one unit costs from `minQuantity` units of the SKU in the cart on. */
+export interface QuantityPrice {
+  minQuantity: number;
+  amountMinor: number;
+}
+
+/**
+ * A SKU's unit price at every quantity: one unit first, then each quantity
+ * where the price changes (`resolvePrice()` changes only where some list's
+ * quantity break starts, so between two entries the price is the first's).
+ */
+export function quantityPrices(input: Omit<PriceResolutionInput, "quantity">): [QuantityPrice, ...QuantityPrice[]] {
+  const priceAt = (quantity: number): QuantityPrice => ({ minQuantity: quantity, amountMinor: resolvePrice({ ...input, quantity }).amountMinor });
+  const steps: [QuantityPrice, ...QuantityPrice[]] = [priceAt(1)];
+  for (const quantity of [...new Set(input.prices.map((price) => price.minQuantity))].sort((left, right) => left - right)) {
+    const step = quantity > 1 ? priceAt(quantity) : null;
+    if (step && step.amountMinor !== steps.at(-1)!.amountMinor) steps.push(step);
+  }
+  return steps;
+}
+
 /**
  * A resolved price in the catalogue's stored discount shape: the compare-at
  * (or the amount) as the price and the difference as a flat discount, so

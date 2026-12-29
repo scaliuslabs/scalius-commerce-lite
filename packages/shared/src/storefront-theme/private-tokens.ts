@@ -34,7 +34,7 @@ import { z } from "zod";
 export { privateTokensSchema, type PrivateTokens } from "./private-schema";
 import { buyerUiButtonProminenceIssues, PRIVATE_UI_BUTTON_UNDER } from "./private-buyer-ui";
 import { STOREFRONT_THEME_COLOR_KEYS, STOREFRONT_THEME_MIN_MUTED_ERROR_DISTANCE, storefrontThemeColorDistance, storefrontThemeContrast, storefrontThemeHoverSurface, storefrontThemeMix, type StorefrontThemeColors } from "./contrast";
-import { STOREFRONT_RATING_COLOR, storefrontPagePaintColors, storefrontPagePaintCss, storefrontThemeFocusRing, type StorefrontPagePaint } from "./tokens";
+import { STOREFRONT_RATING_COLOR, storefrontThemeFocusRing } from "./tokens";
 import { privateTokensSchema, type PrivateTokens } from "./private-schema";
 import {
   PRIVATE_BUYER_UI_STYLES,
@@ -255,15 +255,12 @@ export interface PrivatePalettesInput {
   darkColors?: StorefrontThemeColors | null;
   colorScheme: "light" | "dark" | "system";
   colorSchemeToggle: boolean;
-  /** The theme's page paint (`tokens.pagePaint`): what the page row stands on when its tokens paint nothing. */
-  pagePaint?: StorefrontPagePaint | undefined;
 }
 
-/** A palette buyers can see, the scheme it is drawn under (`<html data-color-scheme>`) and the page's paint. */
+/** A palette buyers can see, the scheme it is drawn under (`<html data-color-scheme>`). */
 export interface PrivatePalette {
   scheme: "light" | "dark";
   colors: StorefrontThemeColors;
-  pagePaint?: StorefrontPagePaint | undefined;
 }
 
 /** What a page's tokens are checked against: its arrangement (layout hooks and where each part sits) and the palettes. */
@@ -927,11 +924,6 @@ function resolveRows(places: readonly Place[], tokens: Record<string, Values>, p
       surface = parents.length === 1 ? parents[0]!.surface : parents.length > 1 ? [...new Set(parents.flatMap((row) => row.surface))] : [colors.background];
       paint = surface.length === 1 && !place.writes ? surface[0]! : null;
       from.surface = parents.map((row) => row.from.surface).find(Boolean);
-    } else if (place.parent === null && palette.pagePaint) {
-      // The page row with no surface token stands on the theme's page paint, in this palette's colours.
-      surface = storefrontPagePaintColors(palette.pagePaint, colors);
-      paint = surface[0]!;
-      gradient = palette.pagePaint.kind === "color" ? null : storefrontPagePaintCss(palette.pagePaint, (key) => colors[key]);
     } else if (place.boundary === "fill") {
       // A filled button the theme leaves at its palette's fill: that fill where it reads on what is around it, else
       // the palette's inverse (its words' colour), else black or white, so a dark dialog's Confirm is still a button.
@@ -1270,10 +1262,9 @@ export function privateTableCss(tables: readonly PrivateTokenTable[]): string {
 export function privatePalettes(theme: PrivatePalettesInput, dark: (colors: StorefrontThemeColors) => StorefrontThemeColors): PrivatePalette[] {
   const light = theme.colorScheme !== "dark" || theme.colorSchemeToggle;
   const showsDark = theme.colorScheme !== "light" || theme.colorSchemeToggle;
-  const paint = theme.pagePaint ? { pagePaint: theme.pagePaint } : {};
   return [
-    ...(light ? [{ scheme: "light" as const, colors: theme.colors, ...paint }] : []),
-    ...(showsDark ? [{ scheme: "dark" as const, colors: theme.darkColors ?? dark(theme.colors), ...paint }] : []),
+    ...(light ? [{ scheme: "light" as const, colors: theme.colors }] : []),
+    ...(showsDark ? [{ scheme: "dark" as const, colors: theme.darkColors ?? dark(theme.colors) }] : []),
   ];
 }
 

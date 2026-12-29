@@ -5,10 +5,10 @@
 // wide column and the details in a sticky column beside it (345px, 400–480px),
 // so the buy box starts at the top of the first screen and stays in view; a
 // column taller than the window scrolls until its end shows, then stays.
-import type { ResolvedStorefrontThemeLayout } from "@scalius/shared/storefront-theme";
+import type { ProductGalleryLayout } from "./lib/gallery-images";
 
 interface Props {
-  gallery: ResolvedStorefrontThemeLayout["productPage"]["gallery"];
+  gallery: ProductGalleryLayout["gallery"];
 }
 
 const { gallery } = Astro.props;

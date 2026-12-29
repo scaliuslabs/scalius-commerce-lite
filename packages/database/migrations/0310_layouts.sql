@@ -41,4 +41,4 @@ BEGIN
   ON CONFLICT (`dep`) DO UPDATE SET `seq` = excluded.`seq`;
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_layouts', '956a35f05c9cb2817fb49861672a8dc622580828db350cf47a445c3f33eaf2cb');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (310, '0310_layouts', '956a35f05c9cb2817fb49861672a8dc622580828db350cf47a445c3f33eaf2cb');

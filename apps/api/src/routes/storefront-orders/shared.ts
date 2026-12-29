@@ -1,4 +1,5 @@
 // Helpers and schemas shared by the storefront order routes.
+import { deliveryPromiseSchema } from "../../schemas/delivery-promise";
 import { z } from "@hono/zod-openapi";
 import { getSessionCookie } from "@scalius/core/modules/customers";
 import { CUSTOMER_ORDER_SUPPORT_REQUEST_TYPES, type StorefrontGiftCardTenderSummary } from "@scalius/core/modules/orders";
@@ -76,6 +77,7 @@ export const storefrontShippingMethodSnapshotSchema = z.object({
   id: z.string().min(1).max(180),
   name: z.string().min(1).max(100),
   description: z.string().max(255).nullable(),
+  expectedDelivery: deliveryPromiseSchema.nullable().openapi({ description: "The delivery days an order placed now is promised; the order keeps its own. Null: the method promises none." }),
   baseAmountMinor: z.number().int().nonnegative(),
   feeWaived: z.boolean(),
 });

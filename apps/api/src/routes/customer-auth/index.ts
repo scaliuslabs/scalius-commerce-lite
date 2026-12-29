@@ -18,6 +18,7 @@ import { customerReviewRoutes } from "./reviews";
 import { customerSessionRoutes } from "./session";
 import { customerWarrantyRoutes } from "./warranties";
 import { customerPaymentMethodRoutes } from "./payment-methods";
+import { customerQuantityPriceRoutes } from "./quantity-prices";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -37,5 +38,6 @@ app.route("/", customerAddressRoutes);
 app.route("/", customerPushRoutes);
 app.route("/", customerIdentityRoutes);
 app.route("/", customerPaymentMethodRoutes);
+app.route("/", customerQuantityPriceRoutes);
 
 export { app as customerAuthRoutes };

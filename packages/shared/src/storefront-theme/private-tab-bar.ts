@@ -84,7 +84,7 @@ function coloursOf(tokens: Record<string, Values>, palette: PrivatePalette) {
     chipEdge: tokens.icon?.border !== undefined ? pick("icon", "border", "border") : null,
     ring: tokens.current?.ring !== undefined ? pick("current", "ring", "foreground") : null,
     badge: pick("badge", "background", "destructive"),
-    badgeText: pick("badge", "text", "destructive-foreground"),
+    badgeText: pick("badge", "text", "background"),
     // What the label and icons stand on: the bar's colour, and under a blurred bar the colour with what shows through
     // it at its lightest and its darkest.
     under: tokens.bar?.backdrop === "solid" ? [bar] : [storefrontThemeMix(bar, "#ffffff", BLUR_BLEED), storefrontThemeMix(bar, "#000000", BLUR_BLEED)],

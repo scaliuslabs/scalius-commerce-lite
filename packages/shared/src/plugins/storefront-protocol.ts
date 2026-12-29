@@ -182,12 +182,10 @@ export const STOREFRONT_EMBED_TAG = "scalius-embed";
  * The product page's modules a product_main skin may place
  * (`product_module` embeds), the modules of the theme's product template
  * (Online store -> Theme):
- * - `description`: the store's details tabs as the page draws them. A skin
- *   that places it does not draw `descriptionHtml` itself; it draws even
- *   where the template lists no description module.
- * - `spec_table`: the specification table; `key_attributes`: its key-spec
- *   highlights.
- * - `about_bullets`: "About this item", the key features.
+ * - `description`: the description and the merchant's own headings, each a
+ *   row that opens. A skin that places it does not draw `descriptionHtml`
+ *   itself; it draws even where the template lists no description module.
+ * - `spec_table`: the specification table.
  * - `content_blocks`, `compare_similar`, `policies`, `recently_viewed`
  *   (this browser's list: it holds no space until filled).
  *
@@ -199,7 +197,7 @@ export const STOREFRONT_EMBED_TAG = "scalius-embed";
  * a `buy_form_part` embed (`warranty`).
  */
 export const STOREFRONT_PRODUCT_MODULE_EMBEDS = [
-  "description", "spec_table", "key_attributes", "about_bullets", "content_blocks", "compare_similar", "policies", "recently_viewed",
+  "description", "spec_table", "content_blocks", "compare_similar", "policies", "recently_viewed",
 ] as const;
 export type StorefrontProductModuleEmbed = (typeof STOREFRONT_PRODUCT_MODULE_EMBEDS)[number];
 
@@ -940,6 +938,14 @@ export interface StorefrontProductPage {
       options: string[];
       price: StorefrontMoney;
       compareAt: StorefrontMoney | null;
+      /**
+       * What one unit costs from more units of this SKU on, as the cart
+       * charges it: each quantity where the price changes, fewest first ("from
+       * 10: ৳380 each"). `[]` when the quantity changes nothing. A signed-in
+       * buyer's own prices are never here: this page is shared. Absent from
+       * older stores.
+       */
+      quantityPrices?: Array<{ minQuantity: number; price: StorefrontMoney }>;
       available: boolean;
       image: StorefrontImage | null;
       /**
@@ -966,6 +972,12 @@ export interface StorefrontProductPage {
      * offers, in order (`[]` without any). Absent from older stores.
      */
     placedOffers?: StorefrontPlacedOffer[];
+    /**
+     * How a parcel reaches this page's buyers: the store's delivery options
+     * for their market with what each costs this product and when it arrives.
+     * `[]` when nothing of the product is delivered. Absent from older stores.
+     */
+    delivery?: StorefrontDeliveryOption[];
     fields: StorefrontFieldValues;
     /**
      * Each warranty policy the SKUs have, once however many SKUs share it
@@ -989,6 +1001,22 @@ export interface StorefrontProductPage {
      */
     specifications?: StorefrontSpecification[];
   };
+}
+
+/** One way a product is delivered (`StorefrontProductPage.product.delivery`). */
+export interface StorefrontDeliveryOption {
+  id: string;
+  /** The merchant's name for it ("Inside Dhaka"). */
+  name: string;
+  /** What it costs this product, worded ("৳60", "free"); null when only the checkout knows. */
+  price: string | null;
+  /**
+   * The days it arrives for an order placed today, in the store's calendar
+   * (`YYYY-MM-DD`), and their words in the page's language ("2 to 4
+   * January"). Always say the late day too, never `from` alone. Null: the
+   * merchant promises none, so say none.
+   */
+  arrives: { from: string; by: string; text: string } | null;
 }
 
 /** One row of a product's specifications (`StorefrontProductPage.product.specifications`). */

@@ -473,6 +473,13 @@ export const policies = [
     sample: "container.innerHTML = lines.join('');",
   },
   {
+    rule: "a product's gallery follows a choice within its strip of thumbnails (apps/storefront/src/scripts/reveal-in-strip.ts), never by moving the page",
+    why: "scrollIntoView scrolls every box around the thumbnail, the page too: choosing a colour under a tall photo took the page away under the buyer's pointer, on every layout whose thumbnails stand below the fold.",
+    paths: ["apps/storefront/src/components/product/scripts/product-media-controller.ts"],
+    forbid: [/\.scrollIntoView\b/],
+    sample: 'target.scrollIntoView({ block: "nearest" });',
+  },
+  {
     rule: "every HTML sink takes sanitizeHtml's SafeHtml (renderRichHtml, innerHtml) or is a listed safe source",
     why: "merchant rich text once reached a sink raw and ran a noscript payload as script in a super admin's dashboard; Astro's set:html takes any string, so the SafeHtml type alone guards nothing there. Every set:html (outside script and style), dangerouslySetInnerHTML, innerHTML/outerHTML assignment, insertAdjacentHTML, document.write, TipTap setContent and `as SafeHtml` is refused unless this list says why its file is safe",
     paths: ["apps", "packages", "plugins"],

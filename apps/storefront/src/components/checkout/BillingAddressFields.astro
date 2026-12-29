@@ -74,7 +74,7 @@ const AUTOCOMPLETE: Record<BillingAddressField, string> = {
   {(!path || path === "none") && <p class="text-sm text-muted-foreground" data-billing-help>{labels.help}</p>}
   {
     requireFull && (!path || path === "delivery") && (
-      <label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-foreground" data-billing-same-row>
+      <label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-foreground" data-billing-same-row>
         <input type="checkbox" name="billingSameAsShipping" value="1" checked={sameAsShipping} class="h-4 w-4 shrink-0 accent-primary" data-billing-same />
         <span>{labels.sameAsShipping}</span>
       </label>
@@ -121,7 +121,7 @@ const AUTOCOMPLETE: Record<BillingAddressField, string> = {
               autofocus={field === firstError}
             />
             {field === "billingAdminArea" && <datalist id={`${id}-options`} />}
-            <p id={errorId} class:list={["mt-1 text-sm font-medium text-destructive", !error && "hidden"]} role="alert">{error ?? ""}</p>
+            <p id={errorId} class:list={["mt-1 text-sm font-normal text-destructive", !error && "hidden"]} role="alert">{error ?? ""}</p>
           </div>
         );
       })

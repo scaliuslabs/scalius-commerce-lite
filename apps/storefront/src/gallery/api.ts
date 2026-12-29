@@ -40,6 +40,7 @@ import {
   EXTREME_PRODUCT_INDEXES,
   FIXTURE_CATEGORY_IDS,
 } from "./fixtures";
+import { goodApps, goodOf, goodsShelf } from "./goods";
 import { fixtureObject, objectMediaIds } from "./objects";
 import { galleryArticle, galleryArticles, galleryComparison, galleryGiftCardBalance, GALLERY_ONLINE_GATEWAYS, galleryPaymentView, withGalleryOffers } from "./pages";
 import { NOOR_EXTENSION, noorSectionSurfaces } from "./noor";
@@ -73,6 +74,7 @@ export function entryTheme(entry: GalleryEntry): StorefrontThemeDocument {
 }
 
 export function galleryNavigation(entry: GalleryEntry) {
+  if (entry.scenario.young) return [];
   const menu = fixtureMenu();
   return entry.scenario.menu === "compact"
     ? menu.slice(0, 5).map((item) => ({ ...item, subMenu: item.subMenu?.slice(0, 3).map((group) => ({ ...group, subMenu: group.subMenu?.slice(0, 3) })) }))
@@ -80,22 +82,28 @@ export function galleryNavigation(entry: GalleryEntry) {
 }
 
 export function galleryStoreShape(entry: GalleryEntry) {
+  const young = entry.scenario.young === true;
   return storeShapeFromFacts({
     productCount: entry.scenario.catalogSize ?? 1240,
     skuCount: entry.scenario.catalogSize ?? 4800,
-    topCategoryCount: 18,
-    categoryDepth: 3,
-    categoryGroups: 7,
+    topCategoryCount: young ? 0 : 18,
+    categoryDepth: young ? 0 : 3,
+    categoryGroups: young ? 0 : 7,
     menu: galleryNavigation(entry),
-    brandCount: 24,
-    hasCollections: true,
+    brandCount: young ? 0 : 24,
+    hasCollections: !young,
     hasDeliveryMethods: true,
-    hasKeySpecs: true,
-    hasEmiPlans: true,
-    hasDigitalLines: true,
-    hasReviews: true,
-    hasContentBlocks: true,
+    hasKeySpecs: !young,
+    hasEmiPlans: !young,
+    hasDigitalLines: !young,
+    hasReviews: !young,
+    hasContentBlocks: !young,
   });
+}
+
+function categoryTree(entry: GalleryEntry): ReturnType<typeof fixtureCategoryTree> {
+  const tree = fixtureCategoryTree();
+  return entry.scenario.young ? { ...tree, nodes: [] } : tree;
 }
 
 function markets(entry: GalleryEntry) {
@@ -132,8 +140,8 @@ function layout(entry: GalleryEntry) {
   return {
     analytics: [],
     navigation: galleryNavigation(entry),
-    categoryTree: fixtureCategoryTree(),
-    footerMenus: fixtureFooterMenus(),
+    categoryTree: categoryTree(entry),
+    footerMenus: entry.scenario.young ? [] : fixtureFooterMenus(),
     currency: { code: "BDT", symbol: "৳", decimalPlaces: 2, priceIncrementMinor: 100 },
     ...(markets(entry) ? { markets: markets(entry) } : {}),
     theme,
@@ -162,6 +170,7 @@ function layout(entry: GalleryEntry) {
     // browser reads (the cart's delivery rates) have an API to call.
     platform: { apiUrl: fixtureOrigin(), storefrontUrl: fixtureOrigin() },
     policies: FIXTURE_POLICIES,
+    ...(entry.scenario.good === undefined ? {} : goodApps(entry.scenario.good, entry.scenario.locale === "bn")),
     ...(entry.scenario.addressApp ? { appServices: { search: null, address: { id: ADDRESS_APP_ID, countries: ["GB"] }, signIn: [] } } : {}),
   };
 }
@@ -198,8 +207,17 @@ async function browserPostAnswer(entry: GalleryEntry, path: string, request: Req
 }
 
 /** Finite entries never wrap or invent products after the last identity. */
-function catalogProducts(entry: GalleryEntry, count: number, offset = 0) {
+function catalogProducts(entry: GalleryEntry, count: number, offset = 0): ReturnType<typeof cardProducts> {
+  if (entry.scenario.young) {
+    return cardProducts(Math.min(count, Math.max(0, (entry.scenario.catalogSize ?? 0) - offset)), offset, { bangla: entry.scenario.locale === "bn" })
+      .map((product) => ({ ...product, imageUrl: null, secondaryImageUrl: null, imageAspect: null, rating: null }));
+  }
   const total = entry.scenario.catalogSize;
+  const bangla = entry.scenario.locale === "bn";
+  if (entry.scenario.goodsShelf !== undefined) {
+    const goods = goodsShelf();
+    return Array.from({ length: count }, (_, index) => cardProduct(goods[(entry.scenario.goodsShelf! * 20 + offset + index) % goods.length]!, { bangla }));
+  }
   // The catalogue's worst first: its longest name, highest price and odd photos lead every list.
   if (entry.scenario.extremes && total === undefined) {
     const lead = offset === 0 ? EXTREME_PRODUCT_INDEXES.slice(0, count).map((index) => cardProduct(index, { bangla: entry.scenario.locale === "bn" })) : [];
@@ -232,9 +250,9 @@ function sectionData(entry: GalleryEntry, sections: readonly StorefrontSection[]
       collection: list.source.kind === "collection" ? { id: list.source.collectionId, title: "Eid edit" } : null,
     })),
     media: entry.scenario.missingSectionMedia ? [] : [...new Set([...requests.mediaIds, ...objectMediaIds(objects)])].map((id) => mediaAsset(id, `Photo: ${id.replace(/-/g, " ")}`)),
-    brands: requests.brandLimit > 0 ? fixtureBrands(requests.brandLimit) : [],
+    brands: requests.brandLimit > 0 && !entry.scenario.young ? fixtureBrands(requests.brandLimit) : [],
     promotions: requests.promotionIds.map((id) => ({ id, endsAt: "2026-12-31T18:00:00.000Z" })),
-    categories: [...requests.categoryIds.map(homeCategory), ...FIXTURE_CATEGORY_IDS.slice(0, requests.topCategories ?? 0).map((id) => ({ ...homeCategory(id), top: true as const }))],
+    categories: entry.scenario.young ? [] : [...requests.categoryIds.map(homeCategory), ...FIXTURE_CATEGORY_IDS.slice(0, requests.topCategories ?? 0).map((id) => ({ ...homeCategory(id), top: true as const }))],
     collections: requests.collectionIds.map((id, index) => catalogCollection(entry, id, index % 2 === 0 ? "carousel" : "grid")),
     homeProduct: null,
     objects,
@@ -504,7 +522,7 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
   }
   if (path === "/api/v1/shipping-methods") return { shippingMethods: entry.scenario.delivering ? deliveringMethods(entry) : fixtureShippingMethods() };
   if (path === "/api/v1/checkout/config") {
-    const gateways = entry.page === "pay" ? GALLERY_ONLINE_GATEWAYS : entry.scenario.checkout === "no-cod" ? [] : [{ id: "cod", name: "Cash on delivery", countries: ["BD"] }];
+    const gateways = entry.page === "pay" ? GALLERY_ONLINE_GATEWAYS : entry.scenario.good !== undefined ? [{ id: "cod", name: "Cash on delivery", countries: ["BD"] }, ...GALLERY_ONLINE_GATEWAYS] : entry.scenario.checkout === "no-cod" ? [] : [{ id: "cod", name: "Cash on delivery", countries: ["BD"] }];
     if (entry.scenario.paying) return { ...payingCheckoutConfig(entry), checkoutReadiness: { status: "ready", issues: [], hasActiveShippingMethod: true, hasActiveDeliveryHierarchy: true } };
     // A store that delivers: a Bangladesh zone serves every address and a city has its thanas, so Place order is on.
     // A store that asks for its terms to be accepted (`requireTerms`): the required box, not the sentence.
@@ -522,11 +540,20 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
       : catalogProducts(entry, entry.scenario.catalogSize).filter((product) => !sources.has(product.id)).slice(0, limit);
     return { reason: sources.size ? "also_bought" : "popular", products };
   }
+  // "Show more" under the reviews: the next page of them, under other names.
+  const reviews = /^\/api\/v1\/products\/([^/]+)\/reviews$/.exec(path);
+  if (reviews) {
+    const index = Number(/^prod_(\d+)$/.exec(decodeURIComponent(reviews[1]!))?.[1] ?? Number.NaN);
+    const first = Number.isSafeInteger(index) ? productDetail(index, { bangla: entry.scenario.locale === "bn" }).product.reviews : null;
+    const page = positiveInteger(search.get("cursor")?.replace("page", "") ?? null, 1);
+    return first ? { ...first, items: first.items.map((item) => ({ ...item, id: `${item.id}_${page}`, reply: null })), nextCursor: page < 3 ? `page${page + 1}` : null } : undefined;
+  }
   const product = /^\/api\/v1\/products\/([^/]+)$/.exec(path);
   if (product) {
     const index = fixtureProductIndexOf(decodeURIComponent(product[1]!));
-    if (index === null || index >= (entry.scenario.catalogSize ?? 1240)) return undefined;
-    const detail = withGalleryOffers(productDetail(index, { bangla: entry.scenario.locale === "bn" }), entry.scenario);
+      const good = index === null ? null : goodOf(index);
+      if (index === null || (!good && !entry.scenario.young && index >= (entry.scenario.catalogSize ?? 1240))) return undefined;
+      const detail = withGalleryOffers(productDetail(index, { bangla: entry.scenario.locale === "bn" }), good?.kind === "set" ? { ...entry.scenario, offers: "own-set" } : entry.scenario);
     if (entry.scenario.productContent) {
       return { ...detail, product: { ...detail.product, contentBlocks: [
         { id: "pcb_story", type: "rich-text", version: 1, placement: "after-description", settings: { title: "Made with care", html: "<p>Each motif is woven into the fabric on a pit loom, then checked before packing.</p>" } },
@@ -585,6 +612,16 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
     };
   }
   if (path === "/api/v1/products") return listing(entry, search);
+  // What the search box shows while a buyer types: products, a category and a page; nothing for a word the shop has not.
+  if (path === "/api/v1/search") {
+    if (/zzz|xyz/.test(search.get("q") ?? "")) return { products: [], categories: [], pages: [] };
+    const bangla = entry.scenario.locale === "bn";
+    return {
+      products: catalogProducts(entry, Math.min(5, positiveInteger(search.get("limit"), 5))).map(({ id, name, slug, price, discountedPrice, priceVaries, availableForSale, imageUrl, imageAlt }) => ({ id, name, slug, price, discountedPrice, priceVaries, availableForSale, imageUrl, imageAlt })),
+      categories: [{ id: "cat-0", name: bangla ? "শাড়ি" : "Sarees", slug: "women" }],
+      pages: [{ id: "page_returns", title: fixturePage("returns", bangla).title, slug: "returns", contentType: "page" }],
+    };
+  }
   if (path === "/api/v1/products/search/suggestions" || path === "/api/v1/search/suggestions") return { suggestions: [], categories: [] };
   const page = /^\/api\/v1\/(?:storefront\/)?pages\/(?:slug\/)?([^/]+)$/.exec(path);
   if (page) return { page: fixturePage(decodeURIComponent(page[1]!), entry.scenario.locale === "bn") };
@@ -593,8 +630,8 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
   if (path === "/api/v1/locations/cities") return [{ id: "dhaka", name: "Dhaka" }, { id: "chattogram", name: "Chattogram" }, { id: "sylhet", name: "Sylhet" }];
   // A Bangla store's checkout speaks Bangla, as the API serves a store's one checkout language; any other has none saved.
   if (path === "/api/v1/checkout-languages/active") return { language: entry.scenario.locale === "bn" ? { id: "bn", name: "বাংলা", code: "bn", languageData: BANGLA_CHECKOUT_LANGUAGE_DATA, fieldVisibility: { showOrderNotesField: true, showAreaField: true }, isActive: true, isDefault: true } : null };
-  if (path === "/api/v1/navigation/categories") return fixtureCategoryTree();
-  if (path === "/api/v1/navigation") return fixtureMenu();
+  if (path === "/api/v1/navigation/categories") return categoryTree(entry);
+  if (path === "/api/v1/navigation") return entry.scenario.young ? [] : fixtureMenu();
   const rules = /^\/api\/v1\/address-rules\/([A-Z]{2})$/.exec(path);
   if (rules) {
     return {
@@ -604,7 +641,7 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
       labels: { adminArea: "district", locality: "city", dependentLocality: "suburb", postalCode: "postal" }, adminAreas: [],
     };
   }
-  if (path === "/api/v1/categories") return { categories: fixtureCategoryTree().nodes.slice(0, 18).map((node) => ({ ...node, description: null, metaTitle: null, metaDescription: null, createdAt: null })) };
+  if (path === "/api/v1/categories") return { categories: categoryTree(entry).nodes.slice(0, 18).map((node) => ({ ...node, description: null, metaTitle: null, metaDescription: null, createdAt: null })) };
   return undefined;
 }
 
@@ -682,7 +719,7 @@ async function taxQuote(entry: GalleryEntry, request: Request) {
     displayLabel: "VAT", pricesIncludeTax: false, shippingTaxed: false, currencyCode: "BDT", decimalPlaces: 2, settingsVersion: 1,
     subtotalMinor, subtotalAmount: subtotalMinor / 100, shippingMinor, shippingAmount: shippingMinor / 100,
     discountMinor: 0, discountAmount: 0, taxMinor: 0, taxAmount: 0, totalMinor, totalAmount: totalMinor / 100,
-    shippingMethod: method ? { id: method.id, name: method.name, description: method.description, baseAmountMinor: shippingMinor, feeWaived: false } : null,
+    shippingMethod: method ? { id: method.id, name: method.name, description: method.description, expectedDelivery: method.expectedDelivery, baseAmountMinor: shippingMinor, feeWaived: false } : null,
     deliveryMethodKind: method ? "delivery" : null, requiresShipping: method !== null, pickup: null,
     allowedPaymentMethods: entry.scenario.checkout === "no-cod" ? [] : ["cod"],
     due: { type: "full", nowMinor: totalMinor, now: totalMinor / 100, onDeliveryMinor: 0, onDelivery: 0, laterMinor: 0, later: 0 }, noPaymentMethod: entry.scenario.checkout === "no-cod" ? { reason: "store", atLeast: null, atMost: null } : null,

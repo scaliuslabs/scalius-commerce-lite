@@ -1,8 +1,6 @@
 import { useEffect, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import {
-  STOREFRONT_HEADING_CASES,
   STOREFRONT_TYPE_PAIRINGS,
-  STOREFRONT_TYPE_SCALES,
   type StorefrontThemeDocument,
   type StorefrontTypePairing,
 } from "@scalius/shared/storefront-theme";
@@ -19,7 +17,7 @@ import {
 import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { SectionCard } from "./shared";
-import { HeadingCaseSketch, TypeScaleSketch, VisualChoice } from "./ThemeChoices";
+import { VisualChoice } from "./ThemeChoices";
 import {
   resetTypeTokens,
   setTypeTokens,
@@ -80,8 +78,7 @@ function PairingSample({ pairing }: { pairing: StorefrontTypePairing }) {
 /**
  * Typography, as Shopify's theme editor offers it: the current fonts with a
  * Change button that opens the list, each pairing drawn in its own
- * self-hosted faces (downloaded only once the list opens), then the heading
- * size and case. The template's own choices are marked, and one action puts
+ * self-hosted faces (downloaded only once the list opens). The template's own choices are marked, and one action puts
  * them back.
  */
 export function TypographyCard({ theme, setDraft, frame: Frame = SectionCard }: {
@@ -133,32 +130,6 @@ export function TypographyCard({ theme, setDraft, frame: Frame = SectionCard }: 
           {t("typographyChange")}
         </Button>
       </div>
-
-      <VisualChoice
-        label={t("typeScale")}
-        showLabel
-        value={theme.tokens.typeScale}
-        className="grid-cols-3"
-        options={STOREFRONT_TYPE_SCALES.map((value) => ({
-          value,
-          label: option(`typeScale_${value}`),
-          sketch: <TypeScaleSketch scale={value} />,
-        }))}
-        onChange={(typeScale) => setDraft((draft) => setTypeTokens(draft, { typeScale }))}
-      />
-
-      <VisualChoice
-        label={t("headingCase")}
-        showLabel
-        value={theme.tokens.headingCase}
-        className="grid-cols-2"
-        options={STOREFRONT_HEADING_CASES.map((value) => ({
-          value,
-          label: option(`headingCase_${value}`),
-          sketch: <HeadingCaseSketch headingCase={value} sample={SAMPLE_HEADING} />,
-        }))}
-        onChange={(headingCase) => setDraft((draft) => setTypeTokens(draft, { headingCase }))}
-      />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-200">

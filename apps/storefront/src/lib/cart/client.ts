@@ -904,7 +904,7 @@ function setTaxStatus(elements: TotalsElements, message: string): void {
   status.append(document.createTextNode(`${message} `));
   const retry = document.createElement("button");
   retry.type = "button";
-  retry.className = "font-medium underline underline-offset-2";
+  retry.className = "font-normal underline underline-offset-2";
   retry.textContent = activeCheckoutCopy().retryText;
   retry.addEventListener("click", () => {
     // A clear state while it asks again: the button says so and cannot be pressed twice.
@@ -1623,7 +1623,7 @@ function renderCartItemIssues(cartKey: string, describedBy: string, view: CartLi
   // Units his own unpaid order holds need no repair: that order is paid, or ended from the notice above the cart.
   const action = stock && refusalWordsNow()?.heldInOwnOrder() ? "" : renderIssueAction(cartKey, issue, describedBy);
   return `<div class="mt-1 flex flex-wrap items-center justify-between gap-x-3" role="alert" data-cart-line-issue data-part="line-issue">
-        <p class="min-w-0 flex-1 basis-40 break-words text-xs font-medium text-destructive"${stock ? ` data-cart-line-stock="${view.stock!.state}"` : ""}>${escapeHtml(message)}</p>
+        <p class="min-w-0 flex-1 basis-40 break-words text-sm font-normal text-destructive"${stock ? ` data-cart-line-stock="${view.stock!.state}"` : ""}>${escapeHtml(message)}</p>
         <div class="shrink-0">${action}</div>
       </div>`;
 }
@@ -2260,7 +2260,7 @@ function offerUndo(message: string, before: ReturnType<typeof cartStore.get>): v
   redraw(status, [`${message} · `]);
   const undo = document.createElement("button");
   undo.type = "button";
-  undo.className = "font-medium text-foreground underline underline-offset-2";
+  undo.className = "font-normal text-foreground underline underline-offset-2";
   undo.textContent = activeCheckoutCopy().undoText;
   undo.addEventListener("click", () => {
     undoCartChange(before, after);

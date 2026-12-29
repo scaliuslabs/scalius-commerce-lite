@@ -53,7 +53,7 @@ const copy = catalogCopy(language).listing;
         <Icon name="sliders-horizontal" class="h-4 w-4" />
         <span>{copy.filter}</span>
         {refinementCount > 0 && (
-          <span class="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs text-primary-foreground">
+          <span class="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 type-badge text-primary-foreground">
             {formatCount(refinementCount)}<span class="sr-only"> {copy.applied}</span>
           </span>
         )}

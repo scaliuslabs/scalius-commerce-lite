@@ -145,7 +145,8 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   cdep_products_price_order_old: "0122_sales_channels",
   // A market's currency (0123) is a visible column of its row.
   cdep_markets_upd: "0123_market_currencies",
-  cdep_shipping_methods_upd: "0155_v2_beta_contract",
+  // How many days a method takes (0309) are visible columns of its row.
+  cdep_shipping_methods_upd: "0309_delivery_days",
   // A redemption advances its promotion only when it exhausts it (or a removed one un-exhausts it),
   // its spend counted in the budget's currency (0237).
   cdep_promotion_redemptions_ins: "0237_promotion_budget_currency",
@@ -190,11 +191,11 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   cdep_pages_srch: "0219_search_plain_text_and_unicode_fold",
   // What a custom script is for (0246) is a visible column of its row.
   cdep_analytics_upd: "0279_script_consent_type",
-  // The layout a page or post names (0309) is a visible column of its row; the one a category gives
+  // The layout a page or post names (0310) is a visible column of its row; the one a category gives
   // its products reaches their pages alone (`cl:`).
-  cdep_pages_upd: "0309_layouts",
-  cdep_categories_product_layout: "0309_layouts",
-  cdep_categories_product_layout_old: "0309_layouts",
+  cdep_pages_upd: "0310_layouts",
+  cdep_categories_product_layout: "0310_layouts",
+  cdep_categories_product_layout_old: "0310_layouts",
 };
 
 /**

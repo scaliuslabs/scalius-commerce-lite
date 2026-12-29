@@ -4,14 +4,13 @@ import { Check } from "lucide-react";
 import type {
   ResolvedStorefrontThemeLayout,
   StorefrontFooterRenderer,
-  StorefrontGalleryRenderer,
+  StorefrontProductLayoutId,
   StorefrontHeaderRenderer,
   StorefrontMobileNavigationRenderer,
   StorefrontNavigationRenderer,
-  StorefrontHeadingCase,
   StorefrontThemeTokens,
-  StorefrontTypeScale,
 } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_PRODUCT_LAYOUTS } from "@scalius/shared/storefront-theme";
 import { cn } from "@scalius/shared/utils";
 
 /**
@@ -373,9 +372,9 @@ export function FooterSketch({ kind }: { kind: StorefrontFooterRenderer }) {
 }
 
 const CORNERS: Record<StorefrontThemeTokens["radius"], string> = {
-  square: "rounded-none",
-  subtle: "rounded-xs",
-  rounded: "rounded-sm",
+  sharp: "rounded-none",
+  soft: "rounded-xs",
+  round: "rounded-sm",
 };
 
 /** What a card renders: its photo shape, badge, buy button and second photo. */
@@ -391,7 +390,7 @@ export const SKETCH_RATIOS = {
 
 export function ProductTile({
   card,
-  radius = "subtle",
+  radius = "soft",
   badge = false,
   className,
 }: {
@@ -450,63 +449,17 @@ const Thumbs = ({ className }: { className?: string }) => (
   </span>
 );
 
-export function ProductPageSketch({ layout }: { layout: StorefrontGalleryRenderer }) {
-  // Stacked (Dawn) and grid (Target) show every photo beside the details.
-  const photo = layout.gallery === "stacked" ? (
-    <span className="flex min-w-0 flex-col gap-0.5">
-      <Block className="aspect-square w-full" />
-      <Block className="h-3 w-full" />
-    </span>
-  ) : layout.gallery === "grid" ? (
-    <span className="grid min-w-0 grid-cols-2 gap-0.5">
-      <Block className="aspect-square" />
-      <Block className="aspect-square" />
-      <Block className="aspect-square" />
-      <Block className="aspect-square" />
-    </span>
-  ) : (
-    <span className={cn("flex min-w-0 gap-0.5", layout.thumbnails === "beside" ? "flex-row" : "flex-col")}>
-      {layout.thumbnails === "beside" ? <Thumbs className="flex-col" /> : null}
-      <Block className={cn("min-w-0 flex-1", layout.stageRatio < 1 ? "aspect-3/4" : "aspect-square")} />
-      {layout.thumbnails === "below" ? <Thumbs /> : null}
-    </span>
-  );
+export function ProductPageSketch({ layout }: { layout: StorefrontProductLayoutId }) {
+  const { photos, columns } = STOREFRONT_PRODUCT_LAYOUTS[layout];
   return (
     <Sketch className="flex-row gap-1.5">
-      <span className={cn("shrink-0", layout.gallery === "beside" ? "w-1/2" : "w-3/5")}>{photo}</span>
+      <span className={cn("grid shrink-0 gap-0.5", photos === "one" ? "w-2/5" : "w-3/5", photos === "pairs" && "grid-cols-2")}>
+        {photos === "one" ? <><Block className="aspect-square" /><Thumbs /></>
+          : Array.from({ length: photos === "pairs" ? 4 : 2 }, (_, index) => <Block key={index} className={photos === "pairs" ? "aspect-3/4" : "h-5"} />)}
+      </span>
+      {columns === 3 && <span className="flex flex-1 flex-col gap-1"><Line className="w-full" /><Line className="w-2/3" /><Line className="w-full" /></span>}
       <Details />
     </Sketch>
   );
 }
 
-/**
- * Section titles against body text: the standard size and the
- * larger display one, as a bar over two lines of text.
- */
-const TYPE_SCALE_TITLE: Record<StorefrontTypeScale, string> = {
-  standard: "h-2.5 w-12",
-  display: "h-4 w-16",
-};
-
-export function TypeScaleSketch({ scale }: { scale: StorefrontTypeScale }) {
-  return (
-    <Sketch className="justify-center gap-1.5">
-      <span className={cn("shrink-0 rounded-xs bg-(--sk-ink)", TYPE_SCALE_TITLE[scale])} />
-      <Line className="w-full" />
-      <Line className="w-2/3" />
-    </Sketch>
-  );
-}
-
-/** A section title as buyers read it: sentence case or all capitals (product names never change). */
-export function HeadingCaseSketch({ headingCase, sample }: { headingCase: StorefrontHeadingCase; sample: string }) {
-  return (
-    <Sketch className="justify-center gap-1.5">
-      <span className="truncate text-body font-medium text-(--sk-ink)">
-        {headingCase === "uppercase" ? sample.toLocaleUpperCase("en") : sample}
-      </span>
-      <Line className="w-full" />
-      <Line className="w-2/3" />
-    </Sketch>
-  );
-}

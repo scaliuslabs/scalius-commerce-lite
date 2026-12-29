@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "04766e58-706b-4523-be0f-0e1decb7783a",
-  "prevId": "b5b4b496-c0db-43eb-b977-6ae450e3c1f8",
+  "id": "51fd0fb9-7f32-4212-aa50-9ffa2a6cff56",
+  "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account": {
       "name": "account",
@@ -21862,6 +21862,20 @@
         "pickup_hours": {
           "name": "pickup_hours",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "delivery_days_from": {
+          "name": "delivery_days_from",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "delivery_days_to": {
+          "name": "delivery_days_to",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

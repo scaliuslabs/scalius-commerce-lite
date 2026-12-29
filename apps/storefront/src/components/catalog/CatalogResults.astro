@@ -8,14 +8,8 @@ import type { Product } from "@/lib/api";
 import ProductCard from "@/components/cards/ProductCard.astro";
 import ProductGrid from "@/components/cards/ProductGrid.astro";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
-import {
-  productCardImageSizes,
-  productGridFluidCss,
-  productGridSpec,
-  type ProductGridContext,
-  type ProductGridPhoneLayout,
-} from "@/lib/product-card-layout";
-import { LIST_ROW_IMAGE_SIZES, quickGridSpec } from "@/lib/catalog-listing";
+import type { ProductGridContext } from "@/lib/product-card-layout";
+import { LIST_ROW_IMAGE_SIZES } from "@/lib/catalog-listing";
 import { CATALOG_VIEW_RESTORE_SCRIPT, catalogViewStorageKey } from "@/lib/catalog-paging";
 import { storefrontCopy } from "@/lib/storefront-copy";
 
@@ -23,15 +17,12 @@ interface Props {
   products: Product[];
   results: "grid" | "list" | "quick";
   kind: "search" | "browse";
-  phoneLayout: ProductGridPhoneLayout;
   context: ProductGridContext;
   /**
    * The filter column this page actually renders beside the grid (px; its
    * listing template can override the theme's filter style), for image sizes.
    */
   filterColumnPx?: number;
-  /** A full-width search can fit one more card than the category sidebar. */
-  maxColumns?: number;
   /** The grid/list toggle is on: restore the buyer's stored view. */
   restoreView: boolean;
   /** Mark the frame for the paging and toggle scripts (list and quick grids always are). */
@@ -40,42 +31,20 @@ interface Props {
   currencyCode: string;
 }
 
-const { products, results, kind, phoneLayout, context, filterColumnPx = 0, maxColumns: columns, restoreView, marked, currencySymbol, currencyCode } = Astro.props;
-const { resolved, theme, layout, language } = await currentRequestTheme(Astro.locals);
-// The page's own cap (a full-width search), else the listing's.
-const maxColumns = columns ?? resolved.blocks.listing.maxColumns ?? undefined;
+const { products, results, kind, context, filterColumnPx = 0, restoreView, marked, currencySymbol, currencyCode } = Astro.props;
+const { language } = await currentRequestTheme(Astro.locals);
 // Only a grid beside the filters loses their column.
 const columnPx = context === "beside-filters" ? filterColumnPx : 0;
 
-let sizes: string | undefined;
-let style: string | undefined;
-if (results === "list") {
-  // The same cards may become a grid without a reload; keep their source
-  // candidates sized for that wider photo when the buyer has the switch.
-  sizes = restoreView ? undefined : LIST_ROW_IMAGE_SIZES;
-} else if (results === "quick") {
-  const grid = quickGridSpec(productGridSpec(layout.grid, layout.productCard.imageRatio));
-  const fluid = productGridFluidCss(grid);
-  sizes = restoreView ? LIST_ROW_IMAGE_SIZES : productCardImageSizes(grid, context, "grid", Infinity, columnPx);
-  style = [
-    `--theme-card-min-phone:${grid.cardMin.phone}`,
-    `--theme-card-min-tablet:${grid.cardMin.tablet}`,
-    `--theme-card-min-desktop:${grid.cardMin.desktop}`,
-    `--theme-grid-gap-phone:${grid.gap.phone}`,
-    `--theme-grid-gap-desktop:${grid.gap.desktop}`,
-    `--grid-card-min-fluid:${fluid.cardMin}`,
-    `--grid-gap-fluid:${fluid.gap}`,
-  ].join(";");
-}
-// Merchant phone rows stay the default. A saved or clicked Grid choice
-// removes that row marker so the buyer gets columns on phones too.
-const gridPhoneLayout = results === "grid" ? phoneLayout : "grid";
+// The same cards may become a grid without a reload; keep their source
+// candidates sized for that wider photo when the buyer has the switch.
+const sizes = results === "list" && !restoreView ? LIST_ROW_IMAGE_SIZES : undefined;
 const viewStorageKey = catalogViewStorageKey(kind);
 ---
 
 {/* The page's outline: h1 (the listing), then this h2, then each card's h3. */}
 <h2 class="sr-only">{storefrontCopy(language).card.products}</h2>
-<ProductGrid class="mb-8" phoneLayout={gridPhoneLayout} data-catalog-results={restoreView && results === "quick" ? "grid" : marked || results !== "grid" ? results : undefined} data-catalog-kind={kind} data-catalog-view-storage-key={restoreView ? viewStorageKey : undefined} data-catalog-grid-columns={maxColumns ? String(maxColumns) : undefined} style={style}>
+<ProductGrid class="mb-8" data-catalog-results={restoreView && results === "quick" ? "grid" : marked || results !== "grid" ? results : undefined} data-catalog-kind={kind} data-catalog-view-storage-key={restoreView ? viewStorageKey : undefined}>
   {products.map((product, index) => (
     <ProductCard
       product={product}
@@ -85,9 +54,7 @@ const viewStorageKey = catalogViewStorageKey(kind);
       aboveFold
       context={context}
       filterColumnPx={columnPx}
-      phoneLayout={restoreView ? "grid" : gridPhoneLayout}
       sizes={sizes}
-      maxColumns={maxColumns}
       headingLevel="h3"
     />
   ))}

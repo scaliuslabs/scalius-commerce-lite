@@ -1,4 +1,4 @@
--- See ../0309_layouts.sql.
+-- See ../0310_layouts.sql.
 ALTER TABLE "categories" ADD COLUMN "product_layout" text COLLATE "C" CONSTRAINT "categories_product_layout_shape" CHECK ("product_layout" IS NULL OR (length("product_layout") BETWEEN 1 AND 40 AND "product_layout" = lower("product_layout") AND "product_layout" !~ '[^A-Za-z0-9_-]' AND position('_' in "product_layout") = 0));
 --> statement-breakpoint
 ALTER TABLE "pages" ADD COLUMN "layout" text COLLATE "C" CONSTRAINT "pages_layout_shape" CHECK ("layout" IS NULL OR (length("layout") BETWEEN 1 AND 40 AND "layout" = lower("layout") AND "layout" !~ '[^A-Za-z0-9_-]' AND position('_' in "layout") = 0));
@@ -55,4 +55,4 @@ FOR EACH ROW
 WHEN ((OLD."product_layout" IS DISTINCT FROM NEW."product_layout" OR OLD."deleted_at" IS DISTINCT FROM NEW."deleted_at") AND (OLD."id" IS DISTINCT FROM NEW."id"))
 EXECUTE FUNCTION scalius_compat."cdep_categories_product_layout_old_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_layouts', '956a35f05c9cb2817fb49861672a8dc622580828db350cf47a445c3f33eaf2cb');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (310, '0310_layouts', '956a35f05c9cb2817fb49861672a8dc622580828db350cf47a445c3f33eaf2cb');

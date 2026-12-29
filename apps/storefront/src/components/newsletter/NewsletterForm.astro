@@ -39,7 +39,7 @@ const ids = {
 const scriptCopy = JSON.stringify({ sending: copy.sending, status: copy.status, rateLimitedWait: copy.rateLimitedWait });
 const field =
   "block min-h-11 w-full rounded-control border border-input bg-background px-3 text-base text-foreground outline-none transition placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20 aria-[invalid=true]:border-destructive";
-const label = "mb-1 block text-sm font-medium";
+const label = "mb-1 block text-sm font-normal";
 const inline = layout === "inline";
 ---
 
@@ -94,7 +94,7 @@ const inline = layout === "inline";
         />
       </div>
     )}
-    <p id={ids.consent} class:list={["text-xs", inline && "sm:col-span-full"]}>{model.consentLine}</p>
+    <p id={ids.consent} class:list={["text-sm", inline && "sm:col-span-full"]}>{model.consentLine}</p>
     <button
       type="submit"
       class:list={["inline-flex min-h-11 w-full items-center justify-center rounded-button bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-wait disabled:opacity-60 sm:w-auto sm:justify-self-start", inline && "sm:col-span-full"]}

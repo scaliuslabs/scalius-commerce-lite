@@ -140,7 +140,7 @@ const singleCountry = policy.mode === "include" && policy.countries.length === 1
   <label
     for="customerPhone-input"
     data-part="field-label"
-    class="mb-1 block text-sm font-medium text-foreground"
+    class="mb-1 block text-sm font-semibold text-foreground"
   >
     {
       optional ? (
@@ -165,12 +165,12 @@ const singleCountry = policy.mode === "include" && policy.countries.length === 1
     <span class="relative flex h-full shrink-0 items-center border-e border-input">
       {
         singleCountry ? (
-          <bdi dir="ltr" class="px-3 text-sm font-medium text-muted-foreground">{callingCode}</bdi>
+          <bdi dir="ltr" class="px-3 text-sm font-normal text-muted-foreground">{callingCode}</bdi>
         ) : (
           <button
             type="button"
             data-phone-country
-            class="flex h-full items-center gap-1 px-3 text-sm font-medium text-foreground focus-visible:-outline-offset-2"
+            class="flex h-full items-center gap-1 px-3 text-sm font-normal text-foreground focus-visible:-outline-offset-2"
           >
             {/* A calling code reads left to right on every page ("+971", never "971+"); the script changes only its text. */}
             <bdi dir="ltr" data-phone-code>{callingCode}</bdi>
@@ -218,7 +218,7 @@ const singleCountry = policy.mode === "include" && policy.countries.length === 1
   <p
     id="customerPhone-error"
     role="alert"
-    class="mt-1 hidden text-sm font-medium text-destructive"
+    class="mt-1 hidden text-sm font-normal text-destructive"
   >
   </p>
 </div>

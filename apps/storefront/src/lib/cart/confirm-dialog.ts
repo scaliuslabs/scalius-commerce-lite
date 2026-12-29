@@ -57,14 +57,14 @@ export function confirmLineChoice(words: ConfirmChoiceWords, doc: Document = doc
   dialog.dataset.cartLineConfirm = "";
   // The private pages' anatomy: a theme's tokens reach the dialog by these hooks (never a stylesheet).
   dialog.dataset.private = "dialog";
-  dialog.className = "m-auto w-[min(32rem,calc(100vw-2rem))] rounded-card border border-border bg-card p-0 text-card-foreground shadow-float backdrop:bg-black/50";
+  dialog.className = "m-auto w-[min(32rem,calc(100vw-2rem))] rounded-card border border-border bg-background p-0 text-foreground shadow-float backdrop:bg-black/50";
 
   const form = doc.createElement("form");
   form.method = "dialog";
   form.className = "grid gap-4 p-5";
   const title = doc.createElement("h2");
   title.id = `${id}-title`;
-  title.className = "type-block text-foreground";
+  title.className = "type-group text-foreground";
   title.textContent = words.title;
   title.dataset.part = "dialog-title";
   const text = doc.createElement("p");
@@ -75,7 +75,7 @@ export function confirmLineChoice(words: ConfirmChoiceWords, doc: Document = doc
   const label = words.agree === undefined ? null : doc.createElement("label");
   const box = label ? doc.createElement("input") : null;
   if (label && box) {
-    label.className = "flex min-h-11 cursor-pointer items-start gap-3 text-sm font-medium text-foreground";
+    label.className = "flex min-h-11 cursor-pointer items-start gap-3 text-sm font-normal text-foreground";
     label.dataset.part = "dialog-agree";
     box.type = "checkbox";
     box.className = "mt-0.5 size-5 shrink-0 accent-primary";
@@ -87,7 +87,7 @@ export function confirmLineChoice(words: ConfirmChoiceWords, doc: Document = doc
   if (items && words.items) {
     items.className = "grid gap-1 text-sm text-foreground";
     const heading = doc.createElement("p");
-    heading.className = "font-medium";
+    heading.className = "font-normal";
     heading.textContent = words.items.heading;
     const list = doc.createElement("ul");
     list.className = "list-disc ps-5 text-muted-foreground";
@@ -106,7 +106,7 @@ export function confirmLineChoice(words: ConfirmChoiceWords, doc: Document = doc
   actions.dataset.part = "dialog-actions";
   const back = doc.createElement("button");
   back.type = "button";
-  back.className = "min-h-11 rounded-button border border-border px-4 py-2 text-center text-sm font-medium text-foreground hover:bg-muted max-sm:grow";
+  back.className = "min-h-11 rounded-button border border-border px-4 py-2 text-center text-sm font-semibold text-foreground hover:bg-muted max-sm:grow";
   back.textContent = themeLabel(doc, "dialog.goBack") ?? words.goBack;
   back.dataset.part = "dialog-back";
   back.dataset.control = "action";

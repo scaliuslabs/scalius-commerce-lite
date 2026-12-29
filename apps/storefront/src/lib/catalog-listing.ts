@@ -27,7 +27,6 @@ import { catalogCopy, type CatalogCopy } from "./catalog-copy";
 import { pageLanguage } from "./store-time-zone";
 
 type ResolvedListing = ResolvedStorefrontTheme["blocks"]["listing"];
-type ThemeGrid = ResolvedStorefrontTheme["layout"]["grid"];
 
 type CatalogListingLayout = keyof typeof STOREFRONT_LISTING_VARIANTS;
 
@@ -471,18 +470,6 @@ export function catalogChildLinks(category: unknown): CatalogListingLink[] {
 
 // ─── Result grids ───────────────────────────────────────────────────────
 
-/**
- * The quick-add grid (Chaldal): smaller cards, about 6 across on a laptop,
- * whatever the density. A phone shows two: at three (108px each)
- * a price or a Bangla rating ran into the next card.
- */
-export function quickGridSpec(grid: ThemeGrid): ThemeGrid {
-  return {
-    ...grid,
-    cardMin: { phone: "8.5rem", tablet: "8.5rem", desktop: "10.5rem" },
-    gap: { phone: "0.5rem", desktop: "0.75rem" },
-  };
-}
 
 /**
  * `sizes` for a list row's photo (theme-listing.css `--listing-row-media`:

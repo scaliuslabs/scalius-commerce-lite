@@ -445,17 +445,12 @@ const currencyDecimalPlaces =
 const currencyPriceIncrement = resolvePriceIncrementMinor(currencyCode, layoutData?.currency?.priceIncrementMinor);
 
 // CSS comes only from shared enum constants and schema-validated hex colours
-// (plus the fluid grid steps derived from the density constants, widened for
-// portrait photos). Body data attributes carry the tokens CSS selects on.
+// (and the grid's columns, lib/product-card-layout.ts). Body data attributes carry the tokens CSS selects on.
 // The theme editor's paint route returns the same for an unsaved document.
 // The colour scheme is the theme's, on <html>, for every buyer and every page
 // (private ones too); the head script settles `system` and the buyer's own
 // choice before the first paint, so the HTML and its caches never vary.
-// A private page drawn from parts shows the theme's page paint only in token mode, where its colour table
-// checks what stands on it: the default look (a compile this build has not made yet, or refused) stands on
-// the page colour, as the save checked it.
-const { pagePaint: _privatePaint, ...unpaintedTokens } = storefrontTheme.tokens;
-const paint = themePaint(privateStyle !== undefined && !privateTokens ? { ...storefrontTheme, tokens: unpaintedTokens } : storefrontTheme, resolvedTheme, isThemePreview);
+const paint = themePaint(storefrontTheme, isThemePreview);
 // What <html data-color-scheme> is rendered with (`light`, `dark`, or `system` until the head script settles it), and
 // a buyer page's theme chrome hosts with it, so their `:host([data-color-scheme])` rules hold with scripts off.
 const htmlColorScheme = paint.colorScheme?.scheme;

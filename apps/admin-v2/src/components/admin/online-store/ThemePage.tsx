@@ -26,7 +26,11 @@ import {
   type ResolvedStorefrontThemeLayout,
   type StoreShape,
   type StorefrontSection,
-  type StorefrontStyleId,
+  STOREFRONT_STARTS,
+  STOREFRONT_START_QUESTION,
+  STOREFRONT_TEMPLATE_WORDS,
+  type StorefrontOwnWords,
+  type StorefrontStartId,
   type StorefrontTemplateChoice,
   type StorefrontTemplateId,
   type StorefrontTemplateSwitchPlan,
@@ -51,7 +55,7 @@ import { lazy } from "~/lib/lazy";
 import { OnlineStorePage, SectionCard, actionErrorText } from "./shared";
 import { HeaderRows, ProductTile, Sketch, VisualChoice } from "./ThemeChoices";
 import { useOpenThemePreview } from "./theme-preview";
-import { STYLE_THEMES, TEMPLATE_THEMES, appTemplates, applyAppTemplate, editedDarkColorsReplaced, resolveThemeForStore, selectedStyle } from "./theme-settings";
+import { START_THEMES, TEMPLATE_THEMES, appTemplates, applyAppTemplate, editedDarkColorsReplaced, resolveThemeForStore, selectedStart } from "./theme-settings";
 import { appSectionsByKey } from "./theme-editor/section-names";
 import { useSectionName } from "./theme-editor/section-names";
 import { useTemplateName } from "./use-template-name";
@@ -103,19 +107,20 @@ function ThemeOverview({ workspace, refetch }: {
   const canEdit = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_THEME_EDIT);
   const storeShape = workspace.storeShape as StoreShape;
   const draft = workspace.draft.theme as Theme;
-  /** A built-in look's id with a style of it, or an app template's key (`<app id>/<template id>`). */
-  const [pending, setPending] = useState<{ template: string; style?: StorefrontStyleId } | null>(null);
+  /** A built-in theme's id with a start of it, or an app template's key (`<app id>/<template id>`). */
+  const [pending, setPending] = useState<{ template: string; start?: StorefrontStartId } | null>(null);
   const pendingTemplate = pending?.template ?? null;
-  const pendingStyle = pending?.style;
+  const pendingStart = pending?.start;
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [busy, setBusy] = useState<"template" | "publish" | "preview" | null>(null);
-  const option = (key: string) => t(key as MessageKey);
+  /** The themes' own words, in the dashboard's language. */
+  const words = (own: StorefrontOwnWords) => (getLocale() === "bn" ? own.bn : own.en);
   // Each app template as this draft would look with it applied.
   const offered = useMemo(() => appTemplates(workspace.apps), [workspace.apps]);
   const fromApps = useMemo(() => offered.map((template) => ({ template, theme: applyAppTemplate(template, draft) })), [offered, draft]);
   // An applied app template is the current one while the draft names it; otherwise the built-in one its look matches.
   const appTemplate = draft.apps?.template ? fromApps.find((each) => each.template.key === draft.apps?.template)?.template : undefined;
-  const match = draft.apps?.template ? null : selectedStyle(draft);
+  const match = draft.apps?.template ? null : selectedStart(draft);
   const builtIn = match?.id ?? null;
   const selected = appTemplate?.key ?? builtIn;
   const templateName = useTemplateName(workspace.apps);
@@ -123,7 +128,7 @@ function ThemeOverview({ workspace, refetch }: {
   const currentName = () => {
     if (selected) return templateName(selected);
     const appKey = draft.apps?.template;
-    if (!appKey) return t("templateCustomBasedOn", { name: option(`template_${draft.template}`) });
+    if (!appKey) return t("templateCustomBasedOn", { name: templateName(draft.template) });
     const off = workspace.stoppedApps.find((app) => app.id === appKey.slice(0, appKey.indexOf("/")));
     return off ? t("templateAppOff", { name: off.name }) : t("templateAppGone");
   };
@@ -139,11 +144,11 @@ function ThemeOverview({ workspace, refetch }: {
     const app = fromApps.find((each) => each.template.key === pendingTemplate)?.template;
     const choice: StorefrontTemplateChoice = app
       ? { kind: "app", key: app.key, theme: app.theme }
-      : { kind: "core", key: pendingTemplate as StorefrontTemplateId, style: pendingStyle };
+      : { kind: "core", key: pendingTemplate as StorefrontTemplateId, start: pendingStart };
     // An app template's theme tells its untouched sections and words apart (a built-in one is known).
     const fromTheme = currentKey.includes("/") ? fromApps.find((each) => each.template.key === currentKey)?.template.theme ?? null : undefined;
     return { ...switchStorefrontTemplate(draft, choice, { fromTheme }), savedAt: null };
-  }, [pendingTemplate, pendingStyle, currentKey, workspace.templateDesigns, draft, fromApps]);
+  }, [pendingTemplate, pendingStart, currentKey, workspace.templateDesigns, draft, fromApps]);
   const refresh = async () => {
     await refetch();
     void queryClient.invalidateQueries({ queryKey: ["theme-versions"] });
@@ -153,7 +158,7 @@ function ThemeOverview({ workspace, refetch }: {
     if (isAdminApiConflictError(error)) await refresh();
   };
 
-  const chooseTemplate = async (id: string, style?: StorefrontStyleId) => {
+  const chooseTemplate = async (id: string, start?: StorefrontStartId) => {
     setBusy("template");
     try {
       const switched = await apiData(postApiV1AdminSettingsThemeTemplate({
@@ -161,7 +166,7 @@ function ThemeOverview({ workspace, refetch }: {
           expectedDraftRevision: workspace.draft.revision,
           basePublishedRevision: workspace.draft.basePublishedRevision,
           template: id,
-          ...(style ? { style } : {}),
+          ...(start ? { start } : {}),
         },
       }));
       toast.success(switched.plan.restored ? editor("templateRestored", { name: templateName(id) }) : editor("templateApplied"));
@@ -265,8 +270,8 @@ function ThemeOverview({ workspace, refetch }: {
           options={[
             ...TEMPLATE_THEMES.map((template) => ({
               value: template.id as string,
-              label: option(`template_${template.id}`),
-              help: option(`template_${template.id}Help`),
+              label: templateName(template.id),
+              help: words(STOREFRONT_TEMPLATE_WORDS[template.id].help),
               sketch: <TemplatePreview theme={template.theme} layout={resolveThemeForStore(template.theme, storeShape).layout} />,
             })),
             ...fromApps.map(({ template, theme }) => ({
@@ -282,17 +287,17 @@ function ThemeOverview({ workspace, refetch }: {
         {draft.apps?.template ? null : (
           <div className="mt-4 border-t border-border pt-4">
             <VisualChoice
-              label={t("themeStyle")}
+              label={words(STOREFRONT_START_QUESTION)}
               showLabel
-              value={match?.id === draft.template ? match.style : null}
+              value={match?.id === draft.template ? match.start : null}
               className="grid-cols-2 sm:grid-cols-4"
-              options={STYLE_THEMES.filter(({ id }) => id === draft.template).map(({ style, theme }) => ({
-                value: style,
-                label: option(`style_${style}`),
-                help: option(`style_${style}Help`),
+              options={START_THEMES.filter(({ id }) => id === draft.template).map(({ start, theme }) => ({
+                value: start,
+                label: words(STOREFRONT_STARTS[start].name),
+                help: words(STOREFRONT_STARTS[start].help),
                 sketch: <TemplatePreview theme={theme} layout={resolveThemeForStore(theme, storeShape).layout} />,
               }))}
-              onChange={(style) => { if (canEdit && busy === null) setPending({ template: draft.template, style }); }}
+              onChange={(start) => { if (canEdit && busy === null) setPending({ template: draft.template, start }); }}
             />
           </div>
         )}
@@ -301,7 +306,7 @@ function ThemeOverview({ workspace, refetch }: {
       <ConfirmDialog
         open={pendingTemplate !== null}
         onOpenChange={(open) => { if (!open) setPending(null); }}
-        title={t("templateSwitchTitle", { name: pendingStyle ? option(`style_${pendingStyle}`) : pendingTemplate ? templateName(pendingTemplate) : "" })}
+        title={t("templateSwitchTitle", { name: pendingStart ? words(STOREFRONT_STARTS[pendingStart].name) : pendingTemplate ? templateName(pendingTemplate) : "" })}
         description={[
           pendingSwitch?.savedAt
             ? editor("templateSwitchRestored", {
@@ -319,7 +324,7 @@ function ThemeOverview({ workspace, refetch }: {
         onConfirm={() => {
           const chosen = pending;
           setPending(null);
-          if (chosen) void chooseTemplate(chosen.template, chosen.style);
+          if (chosen) void chooseTemplate(chosen.template, chosen.start);
         }}
       >
         {pendingSwitch ? (

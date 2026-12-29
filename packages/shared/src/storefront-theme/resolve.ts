@@ -16,8 +16,6 @@ import {
   type StorefrontBlockSlot,
   type StorefrontCardRenderer,
   type StorefrontFooterRenderer,
-  type StorefrontBuyBoxRenderer,
-  type StorefrontGalleryRenderer,
   type StorefrontHeaderRenderer,
   type StorefrontListingFilterSpec,
   type StorefrontListingFilterStyle,
@@ -30,7 +28,8 @@ import {
   type StorefrontThemeBlocks,
 } from "./blocks";
 import type { StorefrontThemeBrand } from "./brand";
-import type { StorefrontStyleId, StorefrontTemplateId, StorefrontThemeDocument, StorefrontThemePages } from "./document";
+import type { StorefrontThemeDocument, StorefrontThemePages } from "./document";
+import type { StorefrontStartId, StorefrontTemplateId } from "./starts";
 import {
   atLeast,
   failedFitConditions,
@@ -44,14 +43,12 @@ import {
 import { STOREFRONT_SECTION_REGISTRY, storefrontVisibleSection, type StorefrontSection } from "./sections";
 import { STOREFRONT_PAGE_TEMPLATES, type StorefrontPageTemplateValue } from "./pages";
 import {
-  STOREFRONT_DENSITY_SPECS,
-  type StorefrontDensity,
-  type StorefrontDensitySpec,
-  type StorefrontImageFit,
-  type StorefrontThemeSurface,
+  storefrontThemePhotoFrame,
+  type StorefrontCardSize,
+  type StorefrontGridId,
   type StorefrontThemeTokens,
 } from "./tokens";
-import { storefrontPhotoFrame, type StorefrontPhotoFrame } from "./photo-frame";
+import type { StorefrontPhotoFrame } from "./photo-frame";
 
 export interface ResolvedStorefrontBlock {
   /** The variant that renders for this store. */
@@ -110,17 +107,13 @@ export interface ResolvedStorefrontThemeLayout {
   navigation: StorefrontNavigationRenderer;
   mobileNavigation: StorefrontMobileNavigationRenderer;
   footer: StorefrontFooterRenderer;
-  /** The card's settings with the tokens it draws its photo and surface with. */
+  /** The card's settings with the frame it draws its photo in. */
   productCard: StorefrontCardRenderer & {
     imageRatio: StorefrontPhotoFrame;
-    imageFit: StorefrontImageFit;
-    surface: StorefrontThemeSurface;
   };
-  density: StorefrontDensity;
-  grid: StorefrontDensitySpec;
-  productPage: StorefrontGalleryRenderer;
-  /** The buy box's look (null: today's classic) and its EMI and WhatsApp strips. */
-  buyBox: StorefrontBuyBoxRenderer;
+  /** How products stand (tokens.ts `STOREFRONT_GRIDS`) and the merchant's size for them. */
+  grid: StorefrontGridId;
+  cardSize: StorefrontCardSize;
 }
 
 /** The card as renderers read it: its settings and the tokens it draws with. */
@@ -128,7 +121,7 @@ export type ResolvedStorefrontCard = ResolvedStorefrontThemeLayout["productCard"
 
 export interface ResolvedStorefrontTheme {
   template: StorefrontTemplateId;
-  style: StorefrontStyleId;
+  start: StorefrontStartId;
   tokens: StorefrontThemeTokens;
   /** The facts every fit rule was judged on: the store shape plus the rendered navigation. */
   facts: StorefrontFitFacts;
@@ -145,12 +138,8 @@ export interface ResolvedStorefrontTheme {
       filters: ResolvedStorefrontListingFilters;
       toolbar: StorefrontListingToolbarPiece[];
     };
-    product: {
-      gallery: ResolvedStorefrontBlock;
-      buyBox: ResolvedStorefrontBlock;
-      below: StorefrontProductModule[];
-      sticky: StorefrontThemeBlocks["product"]["sticky"];
-    };
+    /** The product page's own choices (product-layouts.ts says what its layout fixes); `below` holds the modules that fit. */
+    product: Omit<StorefrontThemeBlocks["product"], "apps" | "fewFacts">;
     footer: ResolvedStorefrontBlock;
     /** How a content page and a blog post set their words, as the document states them. */
     page: StorefrontThemeBlocks["page"];
@@ -315,11 +304,10 @@ export function resolveStorefrontTheme(document: StorefrontThemeDocument, shape:
 
   const { tokens } = document;
   const card = renders<StorefrontCardRenderer>("card", resolved.card);
-  const buyBox = renders<StorefrontBuyBoxRenderer>("buyBox", resolved.buyBox);
   return {
     // A label only: what the theme is based on. Nothing below reads it.
     template: document.template,
-    style: document.style,
+    start: document.start,
     tokens,
     facts,
     blocks: {
@@ -343,7 +331,8 @@ export function resolveStorefrontTheme(document: StorefrontThemeDocument, shape:
         phoneBanner: listing.phoneBanner,
         maxColumns: listing.maxColumns,
       },
-      product: { gallery: resolved.gallery, buyBox: resolved.buyBox, below, sticky: product.sticky },
+      // The EMI line needs the store's EMI plans (Settings -> EMI).
+      product: { layout: product.layout, quantity: product.quantity, secondButton: product.secondButton, emi: product.emi && facts.hasEmiPlans, whatsapp: product.whatsapp, below },
       footer: resolved.footer,
       page: document.blocks.page,
       post: document.blocks.post,
@@ -369,12 +358,9 @@ export function resolveStorefrontTheme(document: StorefrontThemeDocument, shape:
       navigation: renders<StorefrontNavigationRenderer>("desktopNav", resolved.desktopNav),
       mobileNavigation: renders<StorefrontMobileNavigationRenderer>("mobileNav", resolved.mobileNav),
       footer: renders<StorefrontFooterRenderer>("footer", resolved.footer),
-      productCard: { ...card, imageRatio: storefrontPhotoFrame(tokens.imageRatio), imageFit: tokens.imageFit, surface: tokens.surface },
-      density: tokens.density,
-      grid: STOREFRONT_DENSITY_SPECS[tokens.density],
-      productPage: renders<StorefrontGalleryRenderer>("gallery", resolved.gallery),
-      // The EMI line needs the store's EMI plans (Settings -> EMI).
-      buyBox: { ...buyBox, emi: buyBox.emi && facts.hasEmiPlans },
+      productCard: { ...card, imageRatio: storefrontThemePhotoFrame(tokens) },
+      grid: tokens.grid,
+      cardSize: tokens.cardSize,
     },
   };
 }

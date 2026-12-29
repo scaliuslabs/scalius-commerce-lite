@@ -7,7 +7,7 @@
  */
 import type { SettingBindings } from "@scalius/shared/storefront-theme/bindings";
 import {
-  STOREFRONT_BANGLA_FONTS,
+  STOREFRONT_BANGLA_FONT,
   STOREFRONT_BENGALI_SYSTEM_FONT,
   STOREFRONT_FONTS,
   STOREFRONT_TAKA_FONT,
@@ -32,7 +32,6 @@ import {
   storefrontThemeShowsDarkColors,
   storefrontThemeLook,
   storefrontThemeWithContent,
-  storefrontTokensWithReadablePaint,
   type ResolvedStorefrontTheme,
   type StoreShape,
   type StorefrontAppTemplateTheme,
@@ -43,7 +42,7 @@ import {
   type StorefrontProductModule,
   type StorefrontSection,
   type StorefrontSkinRef,
-  type StorefrontStyleId,
+  type StorefrontStartId,
   type StorefrontTemplateId,
   type StorefrontThemeColorKey,
   type StorefrontThemeDocument,
@@ -60,7 +59,7 @@ import { sameFormValue } from "~/lib/form-values";
 
 export const COLOR_ROLES = {
   background: ["background"],
-  text: ["foreground", "card-foreground", "popover-foreground", "secondary-foreground"],
+  text: ["foreground"],
   // The focus ring is made from it when the colours are read (`storefrontThemeFocusRing`), never stored.
   buttons: ["primary"],
   buttonText: ["primary-foreground"],
@@ -109,7 +108,7 @@ export function themeColorSets(theme: StorefrontThemeDocument): StorefrontThemeC
 function withDarkColorsStored(theme: StorefrontThemeDocument, tokens: Partial<StorefrontThemeTokens>): StorefrontThemeDocument {
   const next = { ...theme.tokens, ...tokens };
   const darkColors = next.darkColors ?? (storefrontThemeShowsDarkColors(next) ? storefrontDarkPalette(next.colors) : null);
-  return { ...theme, tokens: storefrontTokensWithReadablePaint({ ...next, darkColors }) };
+  return { ...theme, tokens: { ...next, darkColors } };
 }
 
 /** Whether the dark colours are the ones made from the colours: they follow the colours until the merchant edits them. */
@@ -131,7 +130,7 @@ export type ThemeBlockSlot = Exclude<StorefrontBlockSlot, "listing">;
 
 /** The variant a slot is set to in the document. */
 export function blockVariant(theme: StorefrontThemeDocument, slot: ThemeBlockSlot): string {
-  return slot === "gallery" || slot === "buyBox" ? theme.blocks.product[slot].variant : theme.blocks[slot].variant;
+  return theme.blocks[slot].variant;
 }
 
 /**
@@ -141,10 +140,7 @@ export function blockVariant(theme: StorefrontThemeDocument, slot: ThemeBlockSlo
  */
 export function setBlockVariant(theme: StorefrontThemeDocument, slot: ThemeBlockSlot, variant: string): StorefrontThemeDocument {
   const block = storefrontBlockSwitch(slot, storefrontBlockValue(theme.blocks, slot), variant) as never;
-  const blocks = slot === "gallery" || slot === "buyBox"
-    ? { ...theme.blocks, product: { ...theme.blocks.product, [slot]: block } }
-    : { ...theme.blocks, [slot]: block };
-  return { ...theme, blocks };
+  return { ...theme, blocks: { ...theme.blocks, [slot]: block } };
 }
 
 /**
@@ -398,24 +394,24 @@ export function applyAppTemplate(template: AppTemplateEntry, current: Storefront
   return applyStorefrontAppTemplate(current, template.key, template.theme);
 }
 
-/** Every look in every style, as a new store starts on it; a look's first style is its default. */
-export const STYLE_THEMES: ReadonlyArray<{ id: StorefrontTemplateId; style: StorefrontStyleId; theme: StorefrontThemeDocument }> =
-  STOREFRONT_TEMPLATES.map(({ id, style }) => ({ id, style, theme: storefrontTemplateTheme(id, style) }));
-/** The looks, each in its default style. */
-export const TEMPLATE_THEMES = STYLE_THEMES.filter(({ id }, index) => STYLE_THEMES.findIndex((each) => each.id === id) === index);
+/** Every theme in every start, as a new store begins with it; a theme's first start is the theme itself. */
+export const START_THEMES: ReadonlyArray<{ id: StorefrontTemplateId; start: StorefrontStartId; theme: StorefrontThemeDocument }> =
+  STOREFRONT_TEMPLATES.map(({ id, start }) => ({ id, start, theme: storefrontTemplateTheme(id, start) }));
+/** The themes, each as it is. */
+export const TEMPLATE_THEMES = START_THEMES.filter(({ id }, index) => START_THEMES.findIndex((each) => each.id === id) === index);
 
-const STYLE_LOOKS = STYLE_THEMES.map(({ id, style, theme }) => ({ id, style, look: storefrontThemeLook(theme) }));
+const START_LOOKS = START_THEMES.map(({ id, start, theme }) => ({ id, start, look: storefrontThemeLook(theme) }));
 
-/** The look and style whose every choice the theme still matches, if any (its content aside). */
-export function selectedStyle(theme: StorefrontThemeDocument): { id: StorefrontTemplateId; style: StorefrontStyleId } | null {
+/** The theme and start whose every choice the document still matches, if any (its content aside): the start it names first. */
+export function selectedStart(theme: StorefrontThemeDocument): { id: StorefrontTemplateId; start: StorefrontStartId } | null {
   const look = storefrontThemeLook(theme);
-  const found = STYLE_LOOKS.find((each) => sameLook(each.look, look));
-  return found ? { id: found.id, style: found.style } : null;
+  const found = [...START_LOOKS].sort((a, b) => Number(b.start === theme.start) - Number(a.start === theme.start)).find((each) => sameLook(each.look, look));
+  return found ? { id: found.id, start: found.start } : null;
 }
 
-/** The look whose every choice the theme still matches, in any of its styles. */
+/** The look whose every choice the theme still matches, in any of its starts. */
 export function selectedTemplate(theme: StorefrontThemeDocument): StorefrontTemplateId | null {
-  return selectedStyle(theme)?.id ?? null;
+  return selectedStart(theme)?.id ?? null;
 }
 
 /**
@@ -430,14 +426,14 @@ export function applyTemplate(id: StorefrontTemplateId, current: StorefrontTheme
 // ─── Typography ───────────────────────────────────────────────────────────
 
 /** The type tokens the Typography card sets together. */
-const TYPE_TOKEN_KEYS = ["typography", "typeScale", "headingCase"] as const;
+const TYPE_TOKEN_KEYS = ["typography"] as const;
 type TypeTokenKey = (typeof TYPE_TOKEN_KEYS)[number];
 export type TypeTokens = Pick<StorefrontThemeTokens, TypeTokenKey>;
 
 /** The type tokens of the template the theme is based on. */
 export function templateTypeTokens(theme: StorefrontThemeDocument): TypeTokens {
-  const { tokens } = storefrontTemplateTheme(theme.template, theme.style);
-  return { typography: tokens.typography, typeScale: tokens.typeScale, headingCase: tokens.headingCase };
+  const { tokens } = storefrontTemplateTheme(theme.template, theme.start);
+  return { typography: tokens.typography };
 }
 
 /** True while the theme's type tokens are its template's. */
@@ -479,13 +475,13 @@ export interface TypePairingPreview {
  */
 export function typePairingPreview(pairing: StorefrontTypePairing): TypePairingPreview {
   const spec = STOREFRONT_TYPE_PAIRING_SPECS[pairing];
-  const bangla = STOREFRONT_BANGLA_FONTS[spec.bangla];
+  const banglaOf = (font: keyof typeof STOREFRONT_FONTS) => STOREFRONT_FONTS[STOREFRONT_FONTS[font].bangla ? font : STOREFRONT_BANGLA_FONT].family;
   const stack = (font: keyof typeof STOREFRONT_FONTS) =>
-    `"${previewFamily(STOREFRONT_FONTS[font].family)}", "${previewFamily(bangla.family)}", "${STOREFRONT_TAKA_FONT}", "${STOREFRONT_BENGALI_SYSTEM_FONT}", ${STOREFRONT_FONTS[font].fallback}, ${bangla.fallback}`;
+    `"${previewFamily(STOREFRONT_FONTS[font].family)}", "${previewFamily(banglaOf(font))}", "${STOREFRONT_TAKA_FONT}", "${STOREFRONT_BENGALI_SYSTEM_FONT}", ${STOREFRONT_FONTS[font].fallback}`;
   return {
-    heading: { family: STOREFRONT_FONTS[spec.heading].family, stack: stack(spec.heading), weight: spec.headingWeight },
-    body: { family: STOREFRONT_FONTS[spec.body].family, stack: stack(spec.body) },
-    bangla: bangla.family,
+    heading: { family: STOREFRONT_FONTS[spec.heading].family, stack: stack(spec.heading), weight: spec.headingWeight[0] },
+    body: { family: STOREFRONT_FONTS[spec.text].family, stack: stack(spec.text) },
+    bangla: banglaOf(spec.text),
   };
 }
 

@@ -26,6 +26,7 @@ import {
   requestReason,
   refundUpdateText,
 } from "@/lib/account-format";
+import { expectedDeliveryLine } from "@/lib/delivery-promise";
 import { accountCopy } from "@/lib/account-copy";
 import { formatCount, formatStoreDateTime, pageLanguage, storeRegion } from "@/lib/store-time-zone";
 import { presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
@@ -230,7 +231,7 @@ function renderSupport(detail: AccountOrderDetail): void {
     };
     requests.innerHTML = detail.supportRequests.map((request) => `
       <article class="rounded-card border border-border p-4 text-sm">
-        <h3 class="font-medium text-foreground">${escapeHtml(requestLabel(request.type, request.status))}</h3>
+        <h3 class="font-normal text-foreground">${escapeHtml(requestLabel(request.type, request.status))}</h3>
         <p class="mt-1 text-muted-foreground">${escapeHtml(requestReason(request.reason))}</p>${returnAddress(request)}
         <time class="mt-1 block text-muted-foreground" datetime="${escapeHtml(request.submittedAt || request.createdAt || "")}">${escapeHtml(formatAccountDate(request.submittedAt || request.createdAt))}</time>
       </article>`).join("");
@@ -240,7 +241,7 @@ function renderSupport(detail: AccountOrderDetail): void {
     actions.hidden = !canRequest;
     actions.innerHTML = detail.supportRequestActions.map((action) => `
       <button type="button" data-support-request-type="${escapeHtml(action.type)}" ${action.eligible ? "" : "disabled"} class="min-h-11 rounded-card border border-border px-3 py-2 text-start text-sm transition-colors ${action.eligible ? "text-foreground hover:bg-muted" : "cursor-not-allowed text-muted-foreground"}">
-        <span class="font-medium">${escapeHtml(getOrderReceiptSupportActionLabel(action.type, copy))}</span>
+        <span class="font-normal">${escapeHtml(getOrderReceiptSupportActionLabel(action.type, copy))}</span>
         <span class="mt-0.5 block text-muted-foreground">${escapeHtml(requestText(action, detail.order))}</span>
       </button>`).join("");
   }
@@ -309,12 +310,9 @@ function renderProgress(detail: AccountOrderDetail): void {
   if (progress && worded.progress) progress.innerHTML = orderProgressMarkup(worded.progress, trackingText());
   const expected = byId("orderExpectedDelivery");
   if (expected) {
-    const show = Boolean(detail.order.expectedDelivery)
-      && resolveOrderDeliveryBlock(detail.order, copy).mode === "ship"
-      && !detail.progress?.outcome
-      && !detail.progress?.steps[3]?.done;
-    expected.textContent = show ? accountCopy().order.expectedDelivery(detail.order.expectedDelivery!) : "";
-    expected.classList.toggle("hidden", !show);
+    const line = resolveOrderDeliveryBlock(detail.order, copy).mode === "ship" ? expectedDeliveryLine(detail.order, detail.progress) : "";
+    expected.textContent = line;
+    expected.classList.toggle("hidden", !line);
   }
   const timeline = byId("orderTimeline");
   if (timeline) timeline.innerHTML = orderTimelineMarkup(worded.timeline, trackingText());
@@ -354,11 +352,11 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
     const nameMarkup = (item: Row) => {
       const name = escapeHtml(item.productName || words.product);
       return item.productSlug
-        ? `<a href="${escapeHtml(pagePath(`/products/${encodeURIComponent(item.productSlug)}`))}" class="font-medium text-foreground hover:underline" data-part="line-title">${name}</a>`
-        : `<p class="font-medium text-foreground" data-part="line-title">${name}</p>`;
+        ? `<a href="${escapeHtml(pagePath(`/products/${encodeURIComponent(item.productSlug)}`))}" class="font-normal text-foreground hover:underline" data-part="line-title">${name}</a>`
+        : `<p class="font-normal text-foreground" data-part="line-title">${name}</p>`;
     };
     // The image in its box, as the cart draws it: a theme sizes the box and fits the image in it.
-    const image = (item: Row) => `<div class="h-16 w-16 shrink-0 overflow-hidden rounded-card border border-border bg-card" data-part="line-image"><img src="${escapeHtml(getProductImageUrl(item.productImage, 128))}" alt="" class="h-full w-full object-contain" loading="lazy" /></div>`;
+    const image = (item: Row) => `<div class="h-16 w-16 shrink-0 overflow-hidden rounded-card border border-border bg-background" data-part="line-image"><img src="${escapeHtml(getProductImageUrl(item.productImage, 128))}" alt="" class="h-full w-full object-contain" loading="lazy" /></div>`;
     // The apps' blocks for one row (`order.line.after`, keyed by the row's id as the API keys them), under it.
     const lineTarget = (item: Row) => {
       const name = item.productName || words.product;
@@ -370,7 +368,7 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
       const total = amounts ? minor(presentedLineTotalMinor(amounts, showsLineDiscounts)) : accountMoney(fallback, order.currencyCode);
       // A free gift reads its full price struck, then zero.
       const struck = amounts && isFreeOrderLine(amounts) ? `<s class="me-1.5 text-muted-foreground">${escapeHtml(minor(amounts.grossSubtotalMinor))}</s>` : "";
-      return `<p class="shrink-0 text-sm font-medium tabular-nums text-foreground" data-part="line-price">${struck}${escapeHtml(total)}</p>`;
+      return `<p class="shrink-0 text-sm font-normal tabular-nums text-foreground" data-part="line-price">${struck}${escapeHtml(total)}</p>`;
     };
     const lineMarkup = (item: Row) => {
       // A kit's item charged as two lines is one row here, its unit price null when its total does not divide.
@@ -433,13 +431,13 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
       return `<li class="py-4 first:pt-0 last:pb-0" data-order-bundle="${escapeHtml(entry.bundle.id)}" data-part="line">
         <div class="flex gap-3">
           <div class="min-w-0 flex-1 text-sm">
-            <p class="font-medium text-foreground" data-part="line-title">${escapeHtml(entry.bundle.title)}</p>
+            <p class="font-normal text-foreground" data-part="line-title">${escapeHtml(entry.bundle.title)}</p>
             <div data-part="line-details">
               ${rowsMarkup(addOnRowsOf(rows))}
               ${quantity ? `<p class="text-muted-foreground">${escapeHtml(quantity)}</p>` : ""}
             </div>
           </div>
-          <p class="shrink-0 text-sm font-medium tabular-nums text-foreground" data-part="line-price">${escapeHtml(totalMinor !== null ? minor(totalMinor) : accountMoney(total, order.currencyCode))}</p>
+          <p class="shrink-0 text-sm font-normal tabular-nums text-foreground" data-part="line-price">${escapeHtml(totalMinor !== null ? minor(totalMinor) : accountMoney(total, order.currencyCode))}</p>
         </div>
         <ul class="mt-3 divide-y divide-border border-s-2 border-border ps-3">${rows.map(itemMarkup).join("")}</ul>
       </li>`;
@@ -544,7 +542,7 @@ function renderDelivery(detail: AccountOrderDetail): void {
   if (note) {
     note.classList.toggle("hidden", !order.notes);
     note.innerHTML = order.notes
-      ? `<p class="font-medium text-foreground">${escapeHtml(copy.orderReceiptNoteText)}</p><p class="whitespace-pre-line break-words text-muted-foreground">${escapeHtml(order.notes)}</p>`
+      ? `<p class="font-normal text-foreground">${escapeHtml(copy.orderReceiptNoteText)}</p><p class="whitespace-pre-line break-words text-muted-foreground">${escapeHtml(order.notes)}</p>`
       : "";
   }
   // The apps' answers the buyer gave (a delivery day and window), under the apps' words, in the page's language.
@@ -553,7 +551,7 @@ function renderDelivery(detail: AccountOrderDetail): void {
     const language = pageLanguage();
     answers.innerHTML = presentCheckoutAttributes(detail.appAnswers ?? {}, detail.attributeApps ?? [], {
       locale: language, defaultLocale: language, words: copy, numbers: { language: pageLanguage(), region: storeRegion() },
-    }).map((group) => `<div class="mt-3 border-t border-border pt-3"><p class="font-medium text-foreground">${escapeHtml(group.appName)}</p>${group.entries
+    }).map((group) => `<div class="mt-3 border-t border-border pt-3"><p class="font-normal text-foreground">${escapeHtml(group.appName)}</p>${group.entries
       .map((entry) => `<p class="break-words text-muted-foreground">${escapeHtml(entry.label)}: <span class="text-foreground">${escapeHtml(entry.value)}</span></p>`).join("")}</div>`).join("");
   }
   const shipments = byId("orderShipments");
@@ -582,7 +580,7 @@ function renderPayment(detail: AccountOrderDetail): void {
   const payment = byId("orderPayment");
   if (payment) {
     payment.innerHTML = [
-      `<p class="font-medium text-foreground">${escapeHtml(line.method)}</p>`,
+      `<p class="font-normal text-foreground">${escapeHtml(line.method)}</p>`,
       `<p class="text-muted-foreground">${escapeHtml(line.state)}</p>`,
       // An invoice still owed: "Payment due by November 20, 2026 (30 days to pay)", as the receipt says it.
       order.paymentTerms && line.balanceDue > 0
@@ -607,7 +605,7 @@ function renderPayment(detail: AccountOrderDetail): void {
     const active = detail.activeRefundOperation;
     refundNotice.classList.toggle("hidden", !active);
     refundNotice.innerHTML = active
-      ? `<p class="font-medium">${escapeHtml(refundUpdateText(active.status, active.amount, active.currency))}</p>`
+      ? `<p class="font-normal">${escapeHtml(refundUpdateText(active.status, active.amount, active.currency))}</p>`
       : "";
   }
 }

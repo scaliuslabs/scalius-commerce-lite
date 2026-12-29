@@ -292,7 +292,7 @@ export default function OrderSuccessButtons({
       <div className="mt-6 flex w-full max-w-md flex-col justify-center gap-2 sm:flex-row">
         {!statusView && <a
           href={pagePath("/")}
-          className="inline-flex min-h-11 flex-1 items-center justify-center rounded-button bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
+          className="inline-flex min-h-11 flex-1 items-center justify-center rounded-button bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
         >
           <svg
             className="w-5 h-5 me-2"
@@ -311,7 +311,7 @@ export default function OrderSuccessButtons({
           {copy.continueShoppingText}
         </a>}
         <Button
-          variant="outline"
+          variant="line"
           className="flex-1"
           onClick={handlePrintOrder}
         >
@@ -340,7 +340,7 @@ export default function OrderSuccessButtons({
               {copy.orderReceiptAccountSavedText} ·{" "}
               <a
                 href={pagePath(`/account/orders/${encodeURIComponent(orderId ?? "")}`)}
-                className="font-medium text-primary underline-offset-4 hover:underline"
+                className="font-normal text-primary underline-offset-4 hover:underline"
               >
                 {copy.orderReceiptViewOrderText}
               </a>
@@ -348,7 +348,7 @@ export default function OrderSuccessButtons({
           ) : accountCard === "save" || accountCard === "saving" ? (
             <Button
               type="button"
-              variant="outline"
+              variant="line"
               onClick={() => void claimOrderToAccount()}
               disabled={accountCard === "saving"}
             >
@@ -359,7 +359,7 @@ export default function OrderSuccessButtons({
               <p className="text-sm text-foreground">{copy.orderReceiptAccountSignInText}</p>
               <Button
                 type="button"
-                variant="outline"
+                variant="line"
                 className="shrink-0"
                 onClick={openAuthForOrder}
               >
@@ -382,7 +382,7 @@ export default function OrderSuccessButtons({
             <p className="text-sm font-semibold text-foreground">{copy.orderReceiptHelpText}</p>
             <a
               href={pagePath("/track-order")}
-              className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+              className="inline-flex min-h-11 items-center text-sm font-normal text-primary underline-offset-4 hover:underline"
             >
               {copy.trackOrderText}
             </a>
@@ -391,13 +391,13 @@ export default function OrderSuccessButtons({
 
         {latestSupportRequest ? (
           <div className={`mt-4 rounded-card border px-3 py-2 text-sm ${getSupportToneClass(latestSupportRequest.severity)}`}>
-            <p className="font-medium">{getOrderReceiptSupportRequestLabel(latestSupportRequest, copy)}</p>
-            <p className="mt-1 text-xs opacity-80">
+            <p className="font-normal">{getOrderReceiptSupportRequestLabel(latestSupportRequest, copy)}</p>
+            <p className="mt-1 text-sm opacity-80">
               {getOrderReceiptSupportStatusMessage(latestSupportRequest, copy)}
             </p>
             {returnAddressText ? <p className="mt-1 text-sm text-foreground">{returnAddressText}</p> : null}
             {orderReceiptSupportRequestNeedsStoreContact(latestSupportRequest, storeAddress) ? (
-              <StoreContactLine links={storeContact} label={copy.storeContactLabelText} className="mt-1 text-xs text-foreground" />
+              <StoreContactLine links={storeContact} label={copy.storeContactLabelText} className="mt-1 text-sm text-foreground" />
             ) : null}
           </div>
         ) : null}
@@ -409,7 +409,7 @@ export default function OrderSuccessButtons({
                 <button
                   key={action.type}
                   type="button"
-                  className={`inline-flex min-h-11 items-center justify-center rounded-button border px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-70 ${
+                  className={`inline-flex min-h-11 items-center justify-center rounded-button border px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-70 ${
                     selectedSupportType === action.type
                       ? "border-primary bg-primary/10 text-primary-ink-ink"
                       : action.eligible
@@ -427,7 +427,7 @@ export default function OrderSuccessButtons({
               <div className="space-y-3 rounded-card border border-border bg-muted/20 p-3">
                 {selectedSupportAction.type === "return" && (selectedSupportAction.returnableItems?.length ?? 0) > 0 ? (
                   <fieldset>
-                    <legend className="text-xs font-medium text-foreground">{copy.orderReceiptReturnItemsText}</legend>
+                    <legend className="text-sm font-normal text-foreground">{copy.orderReceiptReturnItemsText}</legend>
                     <div className="mt-1 space-y-1">
                       {selectedSupportAction.returnableItems!.map((line) => {
                         const name = line.variantLabel ? `${line.productName} (${line.variantLabel})` : line.productName;
@@ -467,7 +467,7 @@ export default function OrderSuccessButtons({
                   </fieldset>
                 ) : null}
                 <div>
-                  <label htmlFor="receiptSupportReason" className="text-xs font-medium text-foreground">
+                  <label htmlFor="receiptSupportReason" className="text-sm font-semibold text-foreground">
                     {copy.orderReceiptReasonText}
                   </label>
                   <Textarea
@@ -499,7 +499,7 @@ export default function OrderSuccessButtons({
                   <div className="flex gap-2">
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="line"
                       onClick={() => {
                         setSelectedSupportType(null);
                         setSupportSubmitState({ status: "idle", message: null });

@@ -71,7 +71,6 @@ export function PrivatePagesFallbackAlert({ theme, unreadable = null, repairs = 
   const refused = Object.entries(privatePagesRefused(theme.privatePages)) as Array<[PrivatePageKey, PrivatePageRefusal[]]>;
   const pending = privatePagesPending(theme.privatePages);
   const parts = [...new Set(repairs.map(themeRepairPart))];
-  const paintAlone = theme.tokens.pagePaint !== undefined && !privatePageNamed(theme.privatePages, "cart") && !privatePageNamed(theme.privatePages, "checkout");
   return (
     <>
       {parts.length > 0 ? (
@@ -109,13 +108,6 @@ export function PrivatePagesFallbackAlert({ theme, unreadable = null, repairs = 
               <p>{t("fix")}</p>
             </div>
           </AlertDescription>
-        </Alert>
-      ) : null}
-      {paintAlone ? (
-        <Alert variant="info" data-page-paint-public-only>
-          <Info aria-hidden="true" />
-          <AlertTitle>{t("paintTitle")}</AlertTitle>
-          <AlertDescription>{t("paintHelp")}</AlertDescription>
         </Alert>
       ) : null}
     </>

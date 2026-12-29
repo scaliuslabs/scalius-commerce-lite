@@ -398,7 +398,7 @@ settlePhotoFrame(receiptTheme, orderRecommendations);
       client:load
     />
     {/* The order's conversation with the store, through this browser's receipt proof. */}
-    <OrderConversationPanel orderId={orderId} access="receipt" class="mt-6 rounded-card border border-border bg-card p-5 print:hidden" />
+    <OrderConversationPanel orderId={orderId} access="receipt" class="mt-6 rounded-card border border-border bg-background p-5 print:hidden" />
     {orderRecommendations && orderRecommendations.products.length > 0 && (
       <section aria-labelledby="order-recommendations" class="mt-10 print:hidden" data-part="recommendations">
         <h2 id="order-recommendations" class="mb-4 type-section text-foreground">
@@ -410,7 +410,6 @@ settlePhotoFrame(receiptTheme, orderRecommendations);
               product={product}
               currencySymbol={layoutCurrency(layoutData).symbol}
               currencyCode={layoutCurrency(layoutData).code}
-              maxColumns={4}
             />
           ))}
         </ProductGrid>

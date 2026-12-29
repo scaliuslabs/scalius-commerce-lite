@@ -202,7 +202,7 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: strin
 
 /** A field's label, with the private pages' `field-label` hook. */
 function fieldLabel(text: string, id: string): HTMLLabelElement {
-  const label = Object.assign(element("label", "text-sm font-medium text-foreground", text), { htmlFor: id });
+  const label = Object.assign(element("label", "text-sm font-normal text-foreground", text), { htmlFor: id });
   label.dataset.part = "field-label";
   return label;
 }
@@ -233,7 +233,7 @@ function inputControl(
       .finally(() => control.removeAttribute("aria-busy"));
   };
   if (view.input.type === "checkbox") {
-    const label = element("label", "flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-foreground sm:min-h-9");
+    const label = element("label", "flex min-h-11 cursor-pointer items-center gap-2 text-sm font-normal text-foreground sm:min-h-9");
     const box = document.createElement("input");
     box.type = "checkbox";
     box.id = id;
@@ -265,7 +265,7 @@ function inputControl(
     if (view.input.maxLength) field.maxLength = view.input.maxLength;
     if (view.input.digits) field.inputMode = "numeric";
     field.value = answer?.value ?? "";
-    const save = element("button", "min-h-11 shrink-0 rounded-button border border-border px-3 text-sm font-medium text-foreground hover:bg-muted sm:min-h-9", copy.save);
+    const save = element("button", "min-h-11 shrink-0 rounded-button border border-border px-3 text-sm font-semibold text-foreground hover:bg-muted sm:min-h-9", copy.save);
     save.type = "button";
     save.dataset.control = "action";
     save.setAttribute("aria-label", copy.saveFor(view.input.label, cartLineName(item)));
@@ -275,7 +275,7 @@ function inputControl(
     wrap.append(row);
   } else {
     // A file is chosen and uploaded on the product page, which edits the line.
-    const link = element("a", "inline-flex min-h-11 items-center text-sm font-medium text-foreground underline underline-offset-2 sm:min-h-9", `${view.input.label}: ${copy.editOnProduct}`);
+    const link = element("a", "inline-flex min-h-11 items-center text-sm font-normal text-foreground underline underline-offset-2 sm:min-h-9", `${view.input.label}: ${copy.editOnProduct}`);
     const edit = root.querySelector<HTMLAnchorElement>(`[data-line-key="${CSS.escape(lineKey)}"] [data-cart-line-edit]`);
     link.href = edit?.href ?? "#";
     if (!edit) link.hidden = true;
@@ -283,7 +283,7 @@ function inputControl(
     wrap.append(link);
   }
   if (view.input.help) {
-    const help = element("p", "text-xs text-muted-foreground", view.input.help);
+    const help = element("p", "text-sm text-muted-foreground", view.input.help);
     help.id = `${id}-help`;
     wrap.querySelector("input,select,textarea")?.setAttribute("aria-describedby", help.id);
     wrap.append(help);
@@ -316,7 +316,7 @@ export function mountCartLineInputs(root: ParentNode, facts: CartLineInputFacts)
     panel.hidden = lines.length === 0;
     if (lines.length === 0) continue;
     const headingId = `cart-line-decisions-${++controlSequence}`;
-    const section = element("section", "grid gap-3 rounded-card border border-border bg-card p-4");
+    const section = element("section", "grid gap-3 rounded-card border border-border bg-background p-4");
     section.setAttribute("aria-labelledby", headingId);
     const heading = element("h2", "text-base font-semibold text-foreground", copy.decisionsHeading);
     heading.id = headingId;
@@ -325,7 +325,7 @@ export function mountCartLineInputs(root: ParentNode, facts: CartLineInputFacts)
       const item = items[lineKey]!;
       const row = element("div", "grid gap-2 border-t border-border pt-3 first-of-type:border-t-0");
       row.dataset.cartLineDecision = lineKey;
-      row.append(element("p", "text-sm font-medium text-foreground", item.quantity > 1 ? `${cartLineName(item)} × ${formatCount(item.quantity)}` : cartLineName(item)));
+      row.append(element("p", "text-sm font-normal text-foreground", item.quantity > 1 ? `${cartLineName(item)} × ${formatCount(item.quantity)}` : cartLineName(item)));
       const mount = element("div", "grid gap-2");
       mount.dataset.cartLineInputs = "";
       mount.dataset.lineKey = lineKey;
@@ -369,7 +369,7 @@ export function mountCartLineInputs(root: ParentNode, facts: CartLineInputFacts)
         if (!shown || !label) continue;
         const button = element("button", action === "apply"
           ? "min-h-11 rounded-button bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary-hover sm:min-h-9"
-          : "min-h-11 rounded-button border border-border px-3 text-sm font-medium text-foreground hover:bg-muted sm:min-h-9", label);
+          : "min-h-11 rounded-button border border-border px-3 text-sm font-semibold text-foreground hover:bg-muted sm:min-h-9", label);
         button.type = "button";
         button.dataset.cartLineInputBulk = `${action}:${view.key}`;
         button.addEventListener("click", () => {
