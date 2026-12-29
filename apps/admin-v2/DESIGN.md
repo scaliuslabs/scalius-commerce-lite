@@ -95,7 +95,7 @@ One word per thing, in everything a merchant or a buyer reads (a test refuses th
 | Need | Use |
 | --- | --- |
 | Action | `Button`. Variants: `default` primary, `outline` secondary, `secondary` neutral, `ghost` tertiary and icon, `link` plain, `destructive` critical. Sizes (touch / from `sm` with a mouse): `default` 44/36px, `sm` 44/32, `lg` 44, `icon` 44/36, `icon-sm` 44/28. |
-| Section | `Card` with `CardHeader`, `CardTitle`, `CardDescription`, `CardContent`, `CardFooter` |
+| Section | `Card` with `CardHeader`, `CardTitle`, `CardDescription`, `CardContent`, `CardFooter`. A section with one line to say is a `CardRow` (title, muted note, action; a body only when it has one), never a card with room to spare. A page's short optional sections share one card in `CardRows`. |
 | Status | `Badge`: `default` (strong) only for counts, the tone variants per the status table below |
 | Page message | `Alert`, with a tone variant |
 | Fields | [Fields](#fields) |
@@ -246,7 +246,7 @@ The harness selects by the `data-slot` names the shared components carry (`page-
 | K1 | A card has a title (`text-heading-sm`) and at most one sentence of description. Its one action sits in the title row (`CardHeading`). | review |
 | K2 | Sections inside a card are separated by `border-t` and 16px, never by nested cards. | lint |
 | K3 | A quiet inset (`Inset`: light fill, an edge, no shadow) holds detail that belongs to one row (expanded variant, address, line item). | review |
-| K4 | A collapsible card shows its state in one line when closed ("Not a gift card", "2 bundles"). | review |
+| K4 | A collapsible card (`CollapsibleCard`) is one row when closed: its title, then its state ("Not a gift card", "2 bundles"), or what it is for where there is no state yet. Its `summary` is text, not blocks. | review |
 | K5 | Never place text directly on the page background, except the page title and the empty first-run card. | review |
 
 ### Index table
@@ -315,7 +315,7 @@ Route boundaries come from the router defaults (`lib/route-error.tsx`): a failed
 | --- | --- | --- |
 | E1 | First-run empty: one card, icon, an action title ("Add your first product"), one sentence, one primary action, a help link. No table headers, tabs, search or totals around it. | harness → mocked empty list |
 | E2 | Filtered empty: inside the table, "No orders match these filters", one sentence, "Clear filters". | harness → search a nonsense term |
-| E3 | Section empty: one muted line, no icon, no illustration. | review |
+| E3 | Section empty: one muted line beside the title (`CardRow`'s `note`), no icon, no illustration; the card's action stays in that row. | review |
 | L1 | Cold load (a deep link): the shell, the page title and a skeleton paint within 300ms of the app's first render, before data arrives. Never a blank page with a spinner. | harness → API delayed 3s: within 1s of navigation the top bar and `h1` are visible |
 | L2 | Skeleton shape equals content: the real page title, card titles and table headings; rows to the page size or the viewport; no layout shift on arrival. | harness → API delayed 2s: CLS of `main` at most 0.02 |
 | L3 | Show a skeleton or spinner only after 300ms; keep it at least 300ms once shown. | harness → API delayed 200ms: none ever visible |

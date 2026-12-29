@@ -81,11 +81,7 @@ export function AdditionalSectionsCard({ form, readOnly }: SectionProps) {
     <CollapsibleCard
       title={m("content")}
       description={m("contentHelp")}
-      summary={(
-        <p className="text-body text-muted-foreground">
-          {sections.length > 0 ? m("blockCount", { count: sections.length }) : m("noBlocks")}
-        </p>
-      )}
+      summary={sections.length > 0 ? m("blockCount", { count: sections.length }) : m("noBlocks")}
       defaultOpen={readOnly || sections.length > 0}
     >
       {readOnly ? (

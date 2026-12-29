@@ -8,7 +8,7 @@ import { toast } from "~/lib/toast";
 import { cn } from "@scalius/shared/utils";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Card, CardHeader, CardTitle } from "~/components/ui/card";
+import { Card, CardHeader, CardRow, CardTitle } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
@@ -242,12 +242,9 @@ export function AppActivity({ appId, canManage, always = false }: {
   if (!failed && sent === 0 && logged === 0) {
     if (!always) return null;
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("activityTitle")}</CardTitle>
-        </CardHeader>
-        {loaded ? <p className="px-4 pb-4 text-body text-muted-foreground">{t("activityEmpty")}</p> : <PanelState isError={false} retrying={false} onRetry={() => {}} empty={null} />}
-      </Card>
+      <CardRow title={t("activityTitle")} note={loaded ? t("activityEmpty") : undefined}>
+        {loaded ? null : <PanelState isError={false} retrying={false} onRetry={() => {}} empty={null} />}
+      </CardRow>
     );
   }
   return (

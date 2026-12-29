@@ -135,9 +135,8 @@ export default function BundlesCard({ productId, readOnly }: { productId: string
       title={t("bundles")}
       description={t("bundlesHelp")}
       defaultOpen={tiers.length > 0}
-      summary={shown === undefined ? <Skeleton className="h-5 w-40" /> : tiers.length > 0 ? (
-        <p className="text-body text-muted-foreground">{t("bundleCount", { count: tiers.length })}</p>
-      ) : null}
+      // Loading says nothing; no bundle yet says what a bundle is for.
+      summary={shown === undefined ? "" : tiers.length > 0 ? t("bundleCount", { count: tiers.length }) : undefined}
     >
       {shown === undefined ? <Skeleton className="h-24 w-full" /> : (
         <div className="space-y-3">

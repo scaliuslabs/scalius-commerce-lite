@@ -97,7 +97,7 @@ export const customFieldMessages = defineMessages({
     listOf: "List of {type}",
     // Card
     cardTitle: "Custom data",
-    cardEmpty: "No custom fields here yet.",
+    cardEmpty: "No fields yet.",
     manageFields: "Manage fields",
     notSet: "Not set",
     yes: "Yes",
@@ -235,7 +235,7 @@ export const customFieldMessages = defineMessages({
     objectTargetHelp: "ধরনের হ্যান্ডেল লিখুন, যেমন custom.size_chart।",
     listOf: "তালিকা: {type}",
     cardTitle: "কাস্টম ডেটা",
-    cardEmpty: "এখানে এখনো কোনো কাস্টম ফিল্ড নেই।",
+    cardEmpty: "এখনো কোনো ফিল্ড নেই।",
     manageFields: "ফিল্ড ম্যানেজ করুন",
     notSet: "দেওয়া নেই",
     yes: "হ্যাঁ",

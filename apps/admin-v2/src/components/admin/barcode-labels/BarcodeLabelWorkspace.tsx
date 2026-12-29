@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { postApiV1AdminInventoryLabelsPreview } from "@scalius/api-client/sdk";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { Card, CardContent, CardHeader, CardRow, CardTitle } from "~/components/ui/card";
 import { Checkbox } from "~/components/ui/checkbox";
 import {
   Dialog,
@@ -440,38 +440,31 @@ export function BarcodeLabelWorkspace({
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>{t("preview")}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {firstCopy ? (
-                // No overflow clipping: the box keeps its label shape and grows rather than cut the price.
-                <div
-                  className={cn(
-                    "flex flex-col justify-center gap-1 rounded-md bg-muted p-3 text-center",
-                    preset.id === "a4" ? "aspect-2/1" : "aspect-3/2",
-                  )}
-                >
-                  <BarcodeGraphic symbol={firstCopy.symbol} />
-                  <p className="truncate font-mono text-body">{firstCopy.symbol.displayValue}</p>
-                  {content.showProduct ? <p className="truncate text-body font-medium">{firstCopy.variant.productName}</p> : null}
-                  {content.showVariant && firstCopy.variant.optionLabel ? (
-                    <p className="truncate text-body">{firstCopy.variant.optionLabel}</p>
-                  ) : null}
-                  {content.showSku || content.showPrice ? (
-                    <p className="text-body">
-                      {content.showSku ? <span className="break-all">{firstCopy.variant.sku}</span> : null}
-                      {content.showSku && content.showPrice ? " · " : null}
-                      {content.showPrice ? <span className="whitespace-nowrap">{fmt(firstCopy.variant.effectivePrice)}</span> : null}
-                    </p>
-                  ) : null}
-                </div>
-              ) : (
-                <p className="text-body text-muted-foreground">{t("previewEmpty")}</p>
-              )}
-            </CardContent>
-          </Card>
+          <CardRow title={t("preview")} note={firstCopy ? undefined : t("previewEmpty")}>
+            {firstCopy ? (
+              // No overflow clipping: the box keeps its label shape and grows rather than cut the price.
+              <div
+                className={cn(
+                  "flex flex-col justify-center gap-1 rounded-md bg-muted p-3 text-center",
+                  preset.id === "a4" ? "aspect-2/1" : "aspect-3/2",
+                )}
+              >
+                <BarcodeGraphic symbol={firstCopy.symbol} />
+                <p className="truncate font-mono text-body">{firstCopy.symbol.displayValue}</p>
+                {content.showProduct ? <p className="truncate text-body font-medium">{firstCopy.variant.productName}</p> : null}
+                {content.showVariant && firstCopy.variant.optionLabel ? (
+                  <p className="truncate text-body">{firstCopy.variant.optionLabel}</p>
+                ) : null}
+                {content.showSku || content.showPrice ? (
+                  <p className="text-body">
+                    {content.showSku ? <span className="break-all">{firstCopy.variant.sku}</span> : null}
+                    {content.showSku && content.showPrice ? " · " : null}
+                    {content.showPrice ? <span className="whitespace-nowrap">{fmt(firstCopy.variant.effectivePrice)}</span> : null}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </CardRow>
         </div>
       </div>
 

@@ -9,7 +9,7 @@ import { lazy } from "~/lib/lazy";
 // The cards under the variants (digital delivery, gift card, attributes, search
 // listing) sit below everything a product needs first. Their code and words
 // load right after the page, and each holds its place with a quiet box (no
-// pulse) the height of the closed card, so nothing above or below moves.
+// pulse) the height of the closed row, so nothing above or below moves.
 const loadDigital = () => import("./DigitalDeliveryCard");
 const loadGiftCard = () => import("./GiftCardProductCard");
 const loadAttributes = () => import("./AttributesSection");
@@ -29,7 +29,7 @@ export function LazyDigitalDeliveryCard(props: ComponentProps<typeof DigitalDeli
   const isGiftCard = useWatch({ control: props.form.control, name: "isGiftCard" });
   if (isGiftCard) return null;
   return (
-    <Suspense fallback={<div className="min-h-22" aria-hidden />}>
+    <Suspense fallback={<div className="min-h-12" aria-hidden />}>
       <DigitalDeliveryCard {...props} />
     </Suspense>
   );
@@ -37,7 +37,7 @@ export function LazyDigitalDeliveryCard(props: ComponentProps<typeof DigitalDeli
 
 export function LazyGiftCardProductCard(props: ComponentProps<typeof GiftCardProductCardType>) {
   return (
-    <Suspense fallback={<div className="min-h-22" aria-hidden />}>
+    <Suspense fallback={<div className="min-h-12" aria-hidden />}>
       <GiftCardProductCard {...props} />
     </Suspense>
   );
@@ -45,7 +45,7 @@ export function LazyGiftCardProductCard(props: ComponentProps<typeof GiftCardPro
 
 export function LazyAttributesSection(props: ComponentProps<typeof AttributesSectionType>) {
   return (
-    <Suspense fallback={<div className="min-h-19" aria-hidden />}>
+    <Suspense fallback={<div className="min-h-12" aria-hidden />}>
       <AttributesSection {...props} />
     </Suspense>
   );
@@ -53,7 +53,7 @@ export function LazyAttributesSection(props: ComponentProps<typeof AttributesSec
 
 export function LazyProductSearchListing(props: ComponentProps<typeof ProductSearchListingType>) {
   return (
-    <Suspense fallback={<div className="min-h-60" aria-hidden />}>
+    <Suspense fallback={<div className="min-h-12" aria-hidden />}>
       <ProductSearchListing {...props} />
     </Suspense>
   );

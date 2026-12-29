@@ -2,7 +2,7 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 import { useId, useState } from "react";
 import { Pencil } from "lucide-react";
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
+import { CardRow } from "~/components/ui/card";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
@@ -110,23 +110,26 @@ export function SearchListingCard({
   const description = (value.description.trim() || fallbackDescription.trim()).slice(0, 320);
   const open = !disabled && (editing || Object.values(errors).some(Boolean));
 
+  // With no name yet there is nothing to preview: the card is one row that says so.
+  const unnamed = !disabled && !title;
+  const bare = unnamed && !open && !value.hidden;
+
   return (
-    <Card>
-      <div className="flex items-center justify-between gap-3 p-4">
-        <h2 className="text-heading-sm">{t("title")}</h2>
-        {disabled ? null : <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={t("edit")}
-          aria-expanded={open}
-          disabled={disabled}
-          onClick={() => setEditing((current) => !current)}
-        >
-          <Pencil className="size-4" />
-        </Button>}
-      </div>
-      <div className="space-y-4 px-4 pb-4">
+    <CardRow
+      title={t("title")}
+      note={unnamed ? t(`empty_${resource}`) : undefined}
+      action={disabled ? undefined : <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label={t("edit")}
+        aria-expanded={open}
+        onClick={() => setEditing((current) => !current)}
+      >
+        <Pencil className="size-4" />
+      </Button>}
+    >
+      {bare ? null : <div className="space-y-4">
         {disabled ? (
           <div className="space-y-3">
             <ReadOnlyValue label={t("pageTitle")} value={title} />
@@ -135,9 +138,7 @@ export function SearchListingCard({
           </div>
         ) : title ? (
           <SearchListingPreview url={shownUrl} title={title} description={description} />
-        ) : (
-          <p className="text-body text-muted-foreground">{t(`empty_${resource}`)}</p>
-        )}
+        ) : null}
         {value.hidden ? <p className="text-body text-muted-foreground">{t("hiddenNote")}</p> : null}
 
         {open ? (
@@ -210,7 +211,7 @@ export function SearchListingCard({
             </label>
           </div>
         ) : null}
-      </div>
-    </Card>
+      </div>}
+    </CardRow>
   );
 }

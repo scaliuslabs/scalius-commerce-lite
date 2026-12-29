@@ -87,11 +87,7 @@ export function BuyerInputsCard({ form, readOnly = false, savedInvalid = false, 
       title={t("buyerInputs")}
       description={t("buyerInputsHelp")}
       defaultOpen={drafts.length > 0 || savedInvalid || conflict !== null}
-      summary={(
-        <p className="text-body text-muted-foreground">
-          {drafts.length > 0 ? t("buyerInputsCount", { count: drafts.length }) : t("buyerInputsEmpty")}
-        </p>
-      )}
+      summary={drafts.length > 0 ? t("buyerInputsCount", { count: drafts.length }) : t("buyerInputsEmpty")}
     >
         {conflict ? (
           <Alert variant="warning">

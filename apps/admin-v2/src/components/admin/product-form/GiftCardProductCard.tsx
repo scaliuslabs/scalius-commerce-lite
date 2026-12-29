@@ -61,7 +61,7 @@ export function GiftCardProductCard({ form, readOnly }: {
       id="product-gift-card"
       title={p("giftCardProduct")}
       defaultOpen={isGiftCard}
-      summary={<p className="text-body text-muted-foreground">{t(isGiftCard ? "productSummaryOn" : "productSummaryOff")}</p>}
+      summary={t(isGiftCard ? "productSummaryOn" : "productSummaryOff")}
     >
         {readOnly ? <ReadOnlyValue label={t("productSwitch")} value={t(isGiftCard ? "productSummaryOn" : "productSummaryOff")} /> : <ChoiceField
           id="product-gift-card-switch"
