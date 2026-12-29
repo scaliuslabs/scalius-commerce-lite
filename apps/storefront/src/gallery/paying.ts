@@ -14,8 +14,7 @@ import { cardProduct } from "./fixtures";
 export type GalleryPaying = "deposit" | "advance" | "keeps" | "keeps-deposit";
 export const GALLERY_PAYING_ORDER_ID = "ord_gallery_paying1";
 /** The pages only `scenario.paying` draws: the real payment step, the payment page, the receipt and the account order. */
-export const GALLERY_PAYING_PAGES = ["paying-checkout", "paying-pay", "paying-receipt", "paying-account-order"] as const;
-export type GalleryPayingPage = (typeof GALLERY_PAYING_PAGES)[number];
+export type GalleryPayingPage = "paying-checkout" | "paying-pay" | "paying-receipt" | "paying-account-order";
 
 type PayingEntry = { page: string; scenario: { paying?: GalleryPaying; locale?: "bn" | "ar" } };
 const bangla = (entry: PayingEntry) => entry.scenario.locale === "bn";
