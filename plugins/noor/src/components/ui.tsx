@@ -35,6 +35,9 @@ export function hand(words: string | null | undefined): string | false {
   return /[\u0980-\u09ff]/.test(words ?? "") && "is-bangla";
 }
 
+/** The class of a product's name as its page's heading: one longer than 60 letters is a sentence and is set as one, so the price stays near. */
+export const nameStyle = (name: string): string => cx("noor-h1", hand(name), name.length > 60 && "is-long");
+
 /** One of `allowed`, else `fallback` (a select value from an older version of the schema). */
 export function choice<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
   return typeof value === "string" && (allowed as readonly string[]).includes(value) ? value as T : fallback;

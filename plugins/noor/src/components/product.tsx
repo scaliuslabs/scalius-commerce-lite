@@ -6,7 +6,7 @@
 import { BuyForm, Image, Island, ProductModule, Recommendations, Reviews, formatNumber, raw, t, type ProductMainProps, type Renderable, type StorefrontProductMedia, type StorefrontSpecification } from "@scalius/plugin-sdk/storefront";
 import { Icon } from "./icons";
 import { ProductPhoto } from "./photo";
-import { cx, digits, hand, text, type Context, type SkinSettings } from "./ui";
+import { cx, digits, nameStyle, text, type Context, type SkinSettings } from "./ui";
 
 type Product = ProductMainProps["data"]["product"];
 
@@ -99,8 +99,6 @@ function Specifications({ rows, context }: { context: Context; rows: NonNullable
   );
 }
 
-/** A name longer than this is a sentence and is set as one, so the price stays near. */
-const LONG_NAME = 60;
 /** A long description starts folded: the buttons and the other answers stay near. */
 const LONG_DESCRIPTION = 2400;
 
@@ -133,7 +131,7 @@ export function ProductPage({ settings, data, context }: ProductMainProps<SkinSe
                 {product.brand ? <a href={product.brand.url}>{product.brand.title}</a> : null}
               </p>
             ) : null}
-            <h1 class={cx("noor-h1", hand(product.title), product.title.length > LONG_NAME && "is-long")}>{product.title}</h1>
+            <h1 class={nameStyle(product.title)}>{product.title}</h1>
             {/* The buy form opens with the store's rating line, and closes with what the store promises: delivery, payment, return. */}
             <BuyForm title={false} optionsLayout="swatches" />
             <div class="noor-folds">
