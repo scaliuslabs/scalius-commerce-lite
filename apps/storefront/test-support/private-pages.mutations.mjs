@@ -36,7 +36,7 @@ const KINDS = "review 4: every node kind under a dark summary and a dark line, i
 const COLUMNS = "review 3: two 480px columns on a phone";
 const ROW_EDGE = "weekly seed 229: a sentence that fills its row to the border";
 const HEADER = "the store's own header under dark tokens";
-const DEPTH = "review 6, B3: the cart unfolded, progress first, at its largest lines";
+const DEPTH = "review 6, B3: the cart unfolded, at its largest lines";
 const PROTECTED = "the customer's cart, protected";
 // rc-gate-hygiene's cases (private-pages.properties.browser.mjs `HYGIENE_CASES`).
 const WORDS_APART = "Place order's words apart from its dock's";
@@ -68,13 +68,13 @@ const CHECKOUT_MUTATIONS = {
   },
   "P2 the total hidden": {
     why: "the summary's total row (what is due) is drawn hidden",
-    rewrites: [rewrite(CHECKOUT_SCRIPT, '"flex justify-between font-semibold text-foreground pt-2 border-t border-border mt-2 mb-2",', '"hidden flex justify-between font-semibold text-foreground pt-2 border-t border-border mt-2 mb-2",')],
+    rewrites: [rewrite(CHECKOUT_SCRIPT, '"flex justify-between font-semibold text-foreground pt-pair border-t border-border mt-pair mb-pair",', '"hidden justify-between font-semibold text-foreground pt-pair border-t border-border mt-pair mb-pair",')],
     cases: [CHECKOUT_LIST],
     expect: /^payment step: the total is not drawn/,
   },
   "P3 Pay weaker than a secondary action": {
     why: "Pay drawn small and light, under the gift card's Apply",
-    rewrites: [rewrite(STEP, "min-h-12 w-full rounded-button bg-primary px-4 py-3 text-base font-semibold", "min-h-12 w-full rounded-button bg-primary px-4 py-3 text-xs font-normal")],
+    rewrites: [rewrite(STEP, 'id="payButton"\n              class="button-main w-full ', 'id="payButton"\n              class="button-main w-full text-sm! font-normal! ')],
     cases: [CHECKOUT_LIST],
     expect: /^payment step: Pay is drawn (?:smaller|lighter) than a secondary action/,
   },
@@ -137,7 +137,7 @@ export const MUTATIONS = {
   },
   "G8 the required terms box is hidden": {
     why: "the store asks for its terms and the tick box and its words are not drawn: the buyer cannot accept them",
-    rewrites: [rewrite("apps/storefront/src/components/checkout/CheckoutTermsAgreement.astro", '<label for={id} class="flex min-h-11', '<label for={id} class="hidden min-h-11')],
+    rewrites: [rewrite("apps/storefront/src/components/checkout/CheckoutTermsAgreement.astro", '<label for={id} class="flex min-h-control', '<label for={id} class="hidden min-h-control')],
     cases: ["the required terms box, light and dark"],
     expect: /cartTermsAccepted.*(?:not visible|missing)/,
   },
@@ -149,7 +149,7 @@ export const MUTATIONS = {
   },
   "G11 the phone field as wide as its font": {
     why: "the phone input left to its own width (twenty characters of its font): at 320px the form's column grows past the form",
-    rewrites: [rewrite("apps/storefront/src/components/CheckoutPhoneField.astro", 'class="h-full w-0 min-w-0 flex-1', 'class="h-full min-w-0 flex-1')],
+    rewrites: [rewrite("apps/storefront/src/components/CheckoutPhoneField.astro", 'class="w-0 min-w-0 flex-1', 'class="min-w-0 flex-1')],
     cases: [B4],
     expect: /fields fit: .* runs out of \[data-part=/,
   },
@@ -222,7 +222,7 @@ export const MUTATIONS = {
   },
   "M10 a title's clamp on its heading": {
     why: "the line title's heading clips its link's focus ring",
-    rewrites: [rewrite("apps/storefront/src/lib/cart/line-html.ts", '<h3 class="text-sm font-normal text-foreground sm:text-base" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="line-clamp-2 break-words', '<h3 class="line-clamp-2 text-sm font-normal text-foreground sm:text-base" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="break-words')],
+    rewrites: [rewrite("apps/storefront/src/lib/cart/line-html.ts", '<h3 class="min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="line-clamp-2 break-words', '<h3 class="line-clamp-2 min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="break-words')],
     cases: [B4],
     expect: /\[data-part=line-title\]>a: its focus ring reads at/,
   },
@@ -295,7 +295,7 @@ export const MUTATIONS = {
   },
   "R6-B3a Place order is not docked": {
     why: "Place order stays at the end of the cart: on a phone with many large lines it is screens away",
-    rewrites: [rewrite("apps/storefront/src/pages/cart.astro", 'class="sticky bottom-0 z-20 mt-4 hidden', 'class="relative z-20 mt-4 hidden')],
+    rewrites: [rewrite("apps/storefront/src/pages/cart.astro", 'class="sticky bottom-0 z-20 -mx-page mt-group hidden', 'class="relative z-20 -mx-page mt-group hidden')],
     cases: [DEPTH],
     expect: /^dock: scroll 0: Place order is not on screen/,
   },
@@ -390,13 +390,13 @@ export const MUTATIONS = {
   // ─── The receipt and the account (w-p2-after-pages): what a buyer must keep there, hidden ───
   "after-order: the receipt's total hidden": {
     why: "the receipt's total row drawn hidden: a buyer must always read what the order costs",
-    rewrites: [rewrite("apps/storefront/src/components/order/ReceiptCard.astro", '<div class="flex justify-between gap-4 border-t border-border pt-3" data-summary-row="total">', '<div class="hidden" data-summary-row="total">')],
+    rewrites: [rewrite("apps/storefront/src/components/order/ReceiptCard.astro", '<div class="flex justify-between gap-field border-t border-border pt-pair" data-summary-row="total">', '<div class="hidden" data-summary-row="total">')],
     cases: ["the receipt in the customer's look"],
     expect: /^receipt: \[data-summary-row="total"\]: not visible/,
   },
   "after-order: the receipt's order number hidden": {
     why: "the order number drawn hidden: the one fact a buyer quotes to the store",
-    rewrites: [rewrite("apps/storefront/src/components/order/ReceiptCard.astro", '<span class="break-all text-end font-normal" data-part="order-number">', '<span class="hidden" data-part="order-number">')],
+    rewrites: [rewrite("apps/storefront/src/components/order/ReceiptStatusHeader.astro", 'const NUMBER = "text-foreground";', 'const NUMBER = "hidden";')],
     cases: ["the receipt in the customer's look"],
     expect: /^receipt: \[data-part="order-number"\]: not visible/,
   },
@@ -425,7 +425,7 @@ export const MUTATIONS = {
   },
   "H-c an empty cart's words left to its lazy file": {
     why: "the empty cart's heading is drawn without its words, which only the lazy file (refused here) would write, as before the fix",
-    rewrites: [rewrite(CART, '<h2 class="mt-2 type-group text-foreground">{copy.emptyCartText}</h2>', '<h2 class="mt-2 type-group text-foreground"></h2>')],
+    rewrites: [rewrite(CART, '<h2 class="type-section text-foreground">{copy.emptyCartText}</h2>', '<h2 class="type-section text-foreground"></h2>')],
     cases: [EMPTY_LAZY],
     expect: /\[data-part="cart-empty"\] h2: (?:not visible|missing)/,
   },

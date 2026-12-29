@@ -762,7 +762,7 @@ const RECEIPT_PAGE: PrivatePageSpec = {
   // `standard`: one column (48rem); `wide`: room for two (64rem).
   frames: ["standard", "wide"],
   parts: {
-    status: part(true, ["status", "status-mark", "status-title", "status-message", "status-steps", "status-retry", "pay"]),
+    status: part(true, ["status", "status-mark", "status-title", "status-message", "order-number", "status-steps", "status-retry", "pay"]),
     // The order's way to the buyer (its status view, when the order has tracking).
     tracking: part(true, ["tracking"]),
     // The order's number, state and payment, then every money row and the total.

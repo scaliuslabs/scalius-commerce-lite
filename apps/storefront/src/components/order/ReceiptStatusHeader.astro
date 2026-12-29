@@ -28,6 +28,16 @@ const { merchantReceiptName, statusView, paymentNeedsBuyer, showsSuccessHero, or
 const words = shopCopy(pageLanguage()).receipt;
 const thanks = showsSuccessHero && orderSuccessView.kind === "order_placed" && customerName?.trim() ? words.thankYou(customerName.trim()) : null;
 const hero = !(statusView && !paymentNeedsBuyer);
+const title = statusView ? statusTitle : thanks ?? orderSuccessView.title;
+// The number is always there to read out to the shop: marked where a sentence says it, on its own where none does (a
+// payment that failed; words the merchant wrote without it).
+const around = (text: string): [string, string] | null => {
+  const at = orderNumber ? text.indexOf(orderNumber) : -1;
+  return at < 0 ? null : [text.slice(0, at), text.slice(at + orderNumber!.length)];
+};
+const NUMBER = "text-foreground";
+const inTitle = around(title);
+const inMessage = inTitle ? null : around(orderSuccessView.message);
 ---
 
 <div class="order-success-print-header" data-part="status">
@@ -41,12 +51,13 @@ const hero = !(statusView && !paymentNeedsBuyer);
       </span>
     )}
     <div class="min-w-0">
-      <h1 class="type-page break-words" data-part="status-title">{statusView ? statusTitle : thanks ?? orderSuccessView.title}</h1>
+      <h1 class="type-page break-words" data-part="status-title">{inTitle ? <>{inTitle[0]}<span class={NUMBER} data-part="order-number">{orderNumber}</span>{inTitle[1]}</> : title}</h1>
       {statusView && <p class="type-group text-foreground">{orderSuccessView.title}</p>}
     </div>
   </div>
   <p class="mt-pair text-sm text-muted-foreground" data-part="status-message">
-    {orderSuccessView.message}
+    {inMessage ? <>{inMessage[0]}<span class={NUMBER} data-part="order-number">{orderNumber}</span>{inMessage[1]}</> : orderSuccessView.message}
+    {orderNumber && !inTitle && !inMessage && <span class={NUMBER} data-part="order-number">{orderNumber}</span>}
     {orderNumber && !statusView && <button type="button" class="link press-area no-print ms-tie text-foreground" data-copy-order={orderNumber} data-copied={words.copied} hidden>{words.copyNumber}</button>}
   </p>
   {nextSteps.length > 0 && (
