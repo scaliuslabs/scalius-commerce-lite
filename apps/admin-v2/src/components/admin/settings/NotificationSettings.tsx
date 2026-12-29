@@ -124,14 +124,14 @@ function RulesTable({
       </thead>
       {groups.map((group) => (
         <tbody key={group.key}>
-          <tr className="h-[calc(2lh+12px)]">
-            <th colSpan={columns.length + 1} className="py-1.5 text-start font-semibold">
+          <tr className="h-[calc(2lh+12px)] sm:pointer-fine:h-[calc(1lh+20px)]">
+            <th colSpan={columns.length + 1} className="py-1.5 text-start font-semibold sm:pointer-fine:py-1">
               <span className="flex min-h-11 items-center sm:pointer-fine:min-h-0">{events(group.key)}</span>
             </th>
           </tr>
           {group.events.map((event) => (
-            <tr key={event} id={rowIdPrefix ? `${rowIdPrefix}-${event}` : undefined} className="h-[calc(2lh+12px)] scroll-mt-20 border-t border-border">
-              <td className="py-1.5 pe-2">
+            <tr key={event} id={rowIdPrefix ? `${rowIdPrefix}-${event}` : undefined} className="h-[calc(2lh+12px)] scroll-mt-20 border-t border-border sm:pointer-fine:h-[calc(1lh+20px)]">
+              <td className="py-1.5 pe-2 sm:pointer-fine:py-1">
                 {linkEvents && isTemplatedNotificationType(event) ? (
                   <Link
                     to="/admin/settings/notifications/$event"
@@ -141,18 +141,18 @@ function RulesTable({
                     className="flex min-h-11 min-w-6 items-center text-link hover:underline sm:pointer-fine:min-h-6"
                   >
                     {/* The 44px phone target centres its text on the row, beside the checkboxes (T4). */}
-                    <span className="line-clamp-2">{events(event)}</span>
+                    <span className="line-clamp-2 sm:pointer-fine:line-clamp-1">{events(event)}</span>
                   </Link>
                 ) : (
                   <span title={events(event)} className="flex min-h-11 items-center sm:pointer-fine:min-h-6">
-                    <span className="line-clamp-2">{events(event)}</span>
+                    <span className="line-clamp-2 sm:pointer-fine:line-clamp-1">{events(event)}</span>
                   </span>
                 )}
               </td>
               {columns.map((column) => (
                 <td key={column.key} className="text-center">
                   {allowed(event, column.key) ? (
-                    <label className="inline-grid size-11 place-items-center">
+                    <label className="inline-grid size-11 place-items-center sm:pointer-fine:size-8">
                       <Checkbox
                         checked={isOn(event, column.key)}
                         disabled={disabled || (!column.ready && !isOn(event, column.key))}

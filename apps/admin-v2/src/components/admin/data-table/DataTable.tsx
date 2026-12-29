@@ -38,6 +38,7 @@ import { CardRowContext } from "./RowLink";
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 import { lazy } from "~/lib/lazy";
 import { DataTableInitialCards, DataTableInitialRows } from "./DataTableInitialLoading";
+import { useRowDensity } from "./row-density";
 import { useShownAfter } from "../states/loading-sign";
 import type { SortableDataTableContentProps } from "./SortableDataTableContent";
 
@@ -69,8 +70,8 @@ interface DataTableProps<TData extends TableRowData> {
   pageSizeOptions?: readonly number[];
   className?: string;
   /**
-   * Row height (T3): "default" for rows with a two-line title or a
-   * thumbnail (52px), "compact" for single-line lists (40px).
+   * Row height (T3). Left out, the table picks it: compact (40px) unless a
+   * cell has two lines or a picture, then 52px (`row-density.ts`).
    */
   density?: RowDensity;
   /** Enable drag-and-drop row reordering. Rows must have an `id` field. */
@@ -135,7 +136,7 @@ export function DataTable<TData extends TableRowData>({
   itemLabel,
   pageSizeOptions,
   className,
-  density = "default",
+  density: rowDensity,
   sortable = false,
   onReorder,
   getRowLabel,
@@ -190,6 +191,14 @@ export function DataTable<TData extends TableRowData>({
   }, [layout.canHideMore, layout.visible.length, width, extra, rows]);
   const columns = layout.visible;
   const visibleColumnCount = columns.length;
+  const density = useRowDensity(resultsRef, {
+    density: rowDensity,
+    layoutKey,
+    ready: hasRows && !showInitialLoading,
+    rows,
+    columns: columns.map((column) => column.id).join(" "),
+    width,
+  });
   const hasSelect = columns.some((column) => column.id === SELECT_COLUMN);
   const cellsOf = (row: Row<TData>) => {
     const byColumn = new Map(row.getAllCells().map((cell) => [cell.column.id, cell]));

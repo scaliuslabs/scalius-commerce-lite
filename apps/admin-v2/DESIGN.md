@@ -112,7 +112,7 @@ One word per thing, in everything a merchant or a buyer reads (a test refuses th
 
 Code: `components/admin/data-table/` (the index-table kit). A list screen is `ResourceListPage` over a list API. A list inside a page composes the same parts: `DataTable`, `DataTableToolbar`, `IndexBulkBar`, `DataTableSortMenu` and `useStaticTable` (a short list the API returns whole). The kit handles the pager, skeletons, refetch line, sticky header and phone cards. What a screen decides:
 
-- **Row height:** `density="default"` (52px: a two-line title or a thumbnail) or `"compact"` (40px). Every cell is at most two lines, so rows never change height with their data. An empty cell reads "—".
+- **Row height:** leave `density` out and the table picks it: 40px, or 52px when a cell has two lines or a picture (`row-density.ts`); a list may name it. Every cell is at most two lines, so rows never change height with their data. An empty cell reads "—".
 - **Columns:** `meta.minWidth` is the widest content in the dashboard's language plus padding (`localeWidth({ en, bn })`). Too narrow a table drops the lowest `meta.priority` first; the title, money (`meta.money`) and `meta.keep` columns never go. `meta.combines` names a stand-in for two columns that no longer fit side by side.
 - **Phone toolbar:** search, "Filters" and sort share one row. The buttons are icons and the search placeholder is one word, its full hint staying the field's name. Cards show the same fields whatever the columns, so they offer no columns menu.
 - **Phone cards** have no headings, so a card writes the column's name before a number ("Used 3"), unless the cell names it itself (`meta.named`).
