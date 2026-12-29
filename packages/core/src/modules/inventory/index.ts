@@ -15,14 +15,6 @@ export type {
   ReservationVariantState,
   ReserveStockBatchResult,
 } from "./reserve";
-export {
-  prepareReservedStockReleaseBatch,
-  isPreparedReservedStockReleaseConflictError,
-} from "./release";
-export type {
-  PreparedReservedStockReleaseBatch,
-  ReleaseReservedStockBatchResult,
-} from "./release";
 export { checkAndAlertLowStock, refreshLowStockAlerts, setLowStockThreshold } from "./alerts";
 export type { LowStockAlertResult } from "./alerts";
 export {

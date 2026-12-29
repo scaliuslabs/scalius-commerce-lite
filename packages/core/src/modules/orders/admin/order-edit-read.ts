@@ -1,7 +1,7 @@
 // Everything an edit of a placed order is decided on, read in one batch: its
 // lines with what already happened to their units, the discounts and tax they
 // froze, its delivery, its payments and what else asks for its money.
-import { and, asc, eq, gt, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, notInArray, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import {
     codTracking, currentLineEntries, deliveryShipments, digitalLicenceKeys, giftCards, orderFulfillmentLines, orderFulfillments, orderItems, orderItemTaxSnapshots,
@@ -90,8 +90,8 @@ export interface EditableOrder {
     cash: { status: string } | null;
     /** A payment page the buyer could still pay the old total on. */
     openPaymentPage: boolean;
-    /** Parcels out whose carrier was told to collect cash. */
-    parcelsToCollect: Array<{ shipmentId: string; courierName: string | null; amountMinor: number }>;
+    /** Its open parcels, each with the cash its carrier was told to collect where that was recorded. */
+    parcelsOut: Array<{ shipmentId: string; courierName: string | null; amountMinor: number | null }>;
 }
 
 const lineId = () => qualifiedColumn(orderItems.id);
@@ -139,7 +139,7 @@ export async function readEditableOrder(db: Database, orderId: string): Promise<
             ...paymentLedgerTotalsSql(orderId),
         }).from(orders).where(eq(orders.id, orderId)),
         db.select({ shipmentId: deliveryShipments.id, courierName: deliveryShipments.courierName, amountMinor: deliveryShipments.shipmentAmountMinor }).from(deliveryShipments)
-            .where(and(eq(deliveryShipments.orderId, orderId), notInArray(deliveryShipments.status, [...SETTLED_SHIPMENT_STATUSES]), gt(deliveryShipments.shipmentAmountMinor, 0)))
+            .where(and(eq(deliveryShipments.orderId, orderId), notInArray(deliveryShipments.status, [...SETTLED_SHIPMENT_STATUSES])))
             .orderBy(asc(deliveryShipments.createdAt)),
     ]);
     const row = rows[0];
@@ -156,7 +156,7 @@ export async function readEditableOrder(db: Database, orderId: string): Promise<
         tax: taxRow ? { snapshot: { ...taxRow }, rates: JSON.parse(taxRow.rateSnapshot) as NonNullable<EditableOrder["tax"]>["rates"] } : null,
         shippingParts: parts.filter((part) => part.orderItemId === null),
         plan: plans[0] ?? null,
-        parcelsToCollect: parcels.map((parcel) => ({ ...parcel, amountMinor: parcel.amountMinor ?? 0 })),
+        parcelsOut: parcels,
     };
 }
 

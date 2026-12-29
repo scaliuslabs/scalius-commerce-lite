@@ -86,7 +86,7 @@ export interface OrderEditDiscount {
 }
 
 export const ORDER_EDIT_WARNINGS = [
-    /** The courier was told to collect cash; an edit tells it nothing. `shipmentId`, `courierName`, `toldMinor`, `dueMinor`. */
+    /** The courier was told to collect cash; an edit tells it nothing. `shipmentId`, `courierName`, `amountMinor` where it was recorded, `dueMinor`. */
     "courier_told",
     /** A deposit was asked for or paid on the old total. `depositMinor`, `paid`. */
     "deposit",
@@ -323,7 +323,10 @@ function presentedWarnings(edit: WorkedEdit): OrderEditWarning[] {
         return line.money && apps.length > 0 ? [{ id: line.id, apps }] : [];
     });
     return [
-        ...(dueMinor === order.row.balanceDueMinor ? [] : order.parcelsToCollect.map((parcel): OrderEditWarning => ({ code: "courier_told", shipmentId: parcel.shipmentId, courierName: parcel.courierName, amountMinor: parcel.amountMinor, dueMinor }))),
+        ...(dueMinor === order.row.balanceDueMinor ? [] : order.parcelsOut.flatMap(({ shipmentId, courierName, amountMinor }): OrderEditWarning[] =>
+            // A rider sent with no amount written down was told one all the same, on an order that is paid at the door.
+            amountMinor || (amountMinor === null && takesCashAtDoor({ paymentMethod: order.row.paymentMethod, paymentPlanStatus: order.plan?.status ?? null }))
+                ? [{ code: "courier_told", shipmentId, courierName, ...(amountMinor === null ? {} : { amountMinor }), dueMinor }] : [])),
         ...(order.plan && order.plan.status !== PaymentPlanStatus.CANCELLED ? [{ code: "deposit" as const, amountMinor: order.plan.depositAmountMinor, paid: order.plan.status !== PaymentPlanStatus.PENDING }] : []),
         ...kept.values(),
         ...[...bundles.values()].filter((members) => members.some((line) => moved.includes(line))).map((members): OrderEditWarning => ({ code: "bundle_changed", title: members[0]!.was!.bundle!.title, orderItemIds: members.map((line) => line.id) })),

@@ -44,17 +44,6 @@ function quoteLineSnapshotColumns(quote: TaxQuote) {
     };
 }
 
-/** One order line's tax snapshot columns: four bound values besides the line and order ids. */
-export function orderItemTaxSnapshotColumns(quote: TaxQuote, line: TaxQuoteLine) {
-    return {
-        taxClassId: line.taxClassId,
-        taxClassName: line.taxClassName,
-        rateSnapshot: JSON.stringify(line.components),
-        taxRegionId: line.taxRegionId ?? null,
-        ...quoteLineSnapshotColumns(quote),
-    };
-}
-
 /** A line's own snapshot fields in an order's JSON line rows (`orderItemTaxSnapshotRowColumns` reads them). */
 export function orderItemTaxSnapshotRowFields(line: TaxQuoteLine) {
     return {

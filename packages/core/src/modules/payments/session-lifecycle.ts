@@ -38,7 +38,7 @@
 import { SESSION_STATUSES, sessionReason, type SessionStatus } from "@scalius/shared/payment-session-state";
 import { and, asc, eq, inArray, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { safeBatch, type Database } from "@scalius/database/client";
-import { orderPayments, orders, paymentSessionAttempts } from "@scalius/database/schema";
+import { orders, paymentSessionAttempts } from "@scalius/database/schema";
 import { defineMachine } from "@scalius/shared/machine";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
 import { canOperateExistingPayments, type GatewaySettings, type PaymentEvent, type PaymentGateway } from "./gateways/port";
@@ -328,14 +328,6 @@ export function paymentUnderwayCondition(orderId: SQL): SQL {
         WHERE ${paymentSessionAttempts.orderId} = ${orderId}
           AND (${runningClaim} OR (${paymentSessionAttempts.status} = 'provider_processing'
             AND ${paymentSessionAttempts.createdAt} > unixepoch() - ${PROVIDER_PROCESSING_HOLD_SECONDS}))
-    )`;
-}
-
-/** Money of the order was taken or is held: a charge that was declined or cancelled is no payment. */
-export function paymentTakenCondition(orderId: SQL): SQL {
-    return sql`EXISTS (
-        SELECT 1 FROM ${orderPayments}
-        WHERE ${orderPayments.orderId} = ${orderId} AND ${orderPayments.status} NOT IN ('failed', 'cancelled')
     )`;
 }
 
