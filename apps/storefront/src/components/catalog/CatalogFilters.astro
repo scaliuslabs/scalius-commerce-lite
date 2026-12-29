@@ -210,7 +210,7 @@ const priceSlider = priceRange && priceRange.max > priceRange.min
   {typeof currentFilters.sortBy === "string" && <input type="hidden" name="sortBy" value={currentFilters.sortBy} />}
   {pageSize && <input type="hidden" name="limit" value={pageSize} />}
   {!searchField && query && <input type="hidden" name="q" value={query} />}
-  <div class="catalog-filter-groups">
+  <div class="catalog-filter-groups" data-filter-by={copy.filterBy}>
     {searchField && (
       <div class="catalog-filter-search relative">
         <Icon name="search" class="pointer-events-none absolute inset-s-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />

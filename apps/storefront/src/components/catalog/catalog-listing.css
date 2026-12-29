@@ -260,25 +260,23 @@
   }
 
   /* Dawn's line reads left to right: the filters first, then the sort and
-     the count at the end, and the results under both. */
+     the count at the end, and the results under both. Where the filters
+     would be left no line (a column of departments beside them), the sort
+     and the count take a line of their own. */
   [data-catalog-layout="bar"][data-catalog-boutique] {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 1.25rem;
-    row-gap: 1.5rem;
+    flex-flow: row wrap;
     align-items: center;
+    gap: 1.5rem 1.25rem;
   }
 
   [data-catalog-layout="bar"][data-catalog-boutique] > #filter-section {
-    grid-column: 1;
-  }
-
-  [data-catalog-layout="bar"][data-catalog-boutique] > .catalog-boutique-tools {
-    grid-column: 2;
+    flex: 1 1 28rem;
+    min-width: 0;
   }
 
   [data-catalog-layout="bar"][data-catalog-boutique] > :last-child {
-    grid-column: 1 / -1;
+    flex: 0 0 100%;
+    min-width: 0;
   }
 
   .catalog-boutique-tools select {
@@ -288,7 +286,7 @@
   }
 
   [data-catalog-layout="bar"][data-catalog-boutique] .catalog-filter-groups::before {
-    content: "Filter:";
+    content: attr(data-filter-by);
     font-size: var(--theme-text-small);
   }
 
@@ -988,6 +986,8 @@
 
 /* Chip rows scroll sideways on phones instead of wrapping into a wall. */
 .catalog-chip-row {
+  /* A chip half off the screen comes whole when the keyboard reaches it. */
+  scroll-padding-inline: 1rem;
   scrollbar-width: none;
 }
 
