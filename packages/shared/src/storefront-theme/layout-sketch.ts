@@ -30,7 +30,7 @@ export const storefrontLayoutSketchSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("collection"), ...around,
-    view: z.enum(["pictures", "rows", "overview", "one-page"]),
+    view: z.enum(["pictures", "rows", "overview"]),
     filters: z.enum(STOREFRONT_LISTING_FILTERS),
   }),
   z.object({ kind: z.literal("page"), ...around, ...reading }),
@@ -38,7 +38,7 @@ export const storefrontLayoutSketchSchema = z.discriminatedUnion("kind", [
 ]);
 export type StorefrontLayoutSketch = z.infer<typeof storefrontLayoutSketchSchema>;
 
-const VIEWS: Readonly<Record<string, "rows" | "overview" | "one-page">> = { rows: "rows", overview: "overview", "one-page": "one-page" };
+const VIEWS: Readonly<Record<string, "rows" | "overview">> = { rows: "rows", overview: "overview" };
 
 export function storefrontLayoutSketch(layout: StorefrontLayout): StorefrontLayoutSketch {
   const types = (sections: StorefrontLayout["sections"]) => sections.filter((section) => !section.hidden).map((section) => section.type).slice(0, 6);

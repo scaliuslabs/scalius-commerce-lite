@@ -20,7 +20,7 @@ import type { ProductCondition } from "@scalius/shared/product-condition";
 import { isNeutralMarketPricing, priceProductCards, type MarketPriceContext } from "../price-lists";
 import { presentCardRating, reviewStats, reviewStatsJoin, type CardRating } from "./shared";
 import type { ProductCardFields, ProductCardFieldsById } from "./card-fields";
-import { EMPTY_PRODUCT_CARD_FACTS, type ProductCardFacts } from "./card-facts";
+import { EMPTY_PRODUCT_CARD_FACTS, inPageLanguage, type ProductCardFacts } from "./card-facts";
 import {
     PRODUCT_CARD_FIELDS,
     translateRows,
@@ -137,7 +137,7 @@ export function resolveProductCards(
     const decimalPlaces = storeDecimalPlacesFromCode(rows[0]?.storeCurrencyCode);
     return new Map(translateRows(translation, "product", rows, PRODUCT_CARD_FIELDS).map((row) => [
         row.id,
-        enrichProduct(row, resolveProductCardImages(mediaByProductId.get(row.id) ?? []), decimalPlaces, cardFacts(row.id), fields?.get(row.id) ?? {}),
+        enrichProduct(row, resolveProductCardImages(mediaByProductId.get(row.id) ?? []), decimalPlaces, inPageLanguage(cardFacts(row.id), translation), fields?.get(row.id) ?? {}),
     ]));
 }
 

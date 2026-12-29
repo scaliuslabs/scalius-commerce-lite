@@ -61,7 +61,7 @@ export function confirmLineChoice(words: ConfirmChoiceWords, doc: Document = doc
 
   const form = doc.createElement("form");
   form.method = "dialog";
-  form.className = "grid gap-4 p-5";
+  form.className = "grid gap-group p-inside";
   const title = doc.createElement("h2");
   title.id = `${id}-title`;
   title.className = "type-group text-foreground";
@@ -75,22 +75,22 @@ export function confirmLineChoice(words: ConfirmChoiceWords, doc: Document = doc
   const label = words.agree === undefined ? null : doc.createElement("label");
   const box = label ? doc.createElement("input") : null;
   if (label && box) {
-    label.className = "flex min-h-11 cursor-pointer items-start gap-3 text-sm font-normal text-foreground";
+    label.className = "flex min-h-control cursor-pointer items-start gap-field text-sm font-normal text-foreground";
     label.dataset.part = "dialog-agree";
     box.type = "checkbox";
-    box.className = "mt-0.5 size-5 shrink-0 accent-primary";
+    box.className = "mt-0.5 size-5 shrink-0 accent-foreground";
     const agree = doc.createElement("span");
     agree.textContent = words.agree!;
     label.append(box, agree);
   }
   const items = words.items && words.items.names.length > 0 ? doc.createElement("div") : null;
   if (items && words.items) {
-    items.className = "grid gap-1 text-sm text-foreground";
+    items.className = "grid gap-tie text-sm text-foreground";
     const heading = doc.createElement("p");
     heading.className = "font-normal";
     heading.textContent = words.items.heading;
     const list = doc.createElement("ul");
-    list.className = "list-disc ps-5 text-muted-foreground";
+    list.className = "list-disc ps-inside text-muted-foreground";
     for (const name of words.items.names) {
       const entry = doc.createElement("li");
       entry.textContent = name;
@@ -102,18 +102,18 @@ export function confirmLineChoice(words: ConfirmChoiceWords, doc: Document = doc
   // Go back, then Confirm, in the markup and on screen: side by side where both fit, stacked where they do not, each
   // across the dialog on a phone with Confirm at the bottom, nearest the thumb. No reordering: Tab reads what is drawn.
   // Their words wrap, never cut. Focus still starts on the tick box, else Go back.
-  actions.className = "flex flex-wrap justify-end gap-2";
+  actions.className = "flex flex-wrap justify-end gap-pair";
   actions.dataset.part = "dialog-actions";
   const back = doc.createElement("button");
   back.type = "button";
-  back.className = "min-h-11 rounded-button border border-border px-4 py-2 text-center text-sm font-semibold text-foreground hover:bg-muted max-sm:grow";
+  back.className = "button-line";
   back.textContent = themeLabel(doc, "dialog.goBack") ?? words.goBack;
   back.dataset.part = "dialog-back";
   back.dataset.control = "action";
   const confirm = doc.createElement("button");
   confirm.type = "submit";
   confirm.disabled = box !== null;
-  confirm.className = "min-h-11 rounded-button bg-primary px-4 py-2 text-center text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50 max-sm:grow";
+  confirm.className = "disabled:cursor-not-allowed disabled:opacity-50 button-main";
   confirm.textContent = themeLabel(doc, "dialog.confirm") ?? words.confirm;
   confirm.dataset.part = "dialog-confirm";
   actions.append(back, confirm);

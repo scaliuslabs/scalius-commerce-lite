@@ -38,6 +38,7 @@ import {
   isDiscountValidationPending,
   refreshCartBlockingState,
   resumeCartPageFromHistory,
+  setCartPaymentMethod,
   updateCheckoutButtonState,
   updateTotals,
 } from "./client";
@@ -73,12 +74,17 @@ import {
   readHostedPaymentRecoverySession,
   syncCheckoutTransferSession,
   writeCheckoutFormDraft,
+  writeCheckoutPaymentSelection,
   writeCheckoutTransferSession,
 } from "../checkout/session-state";
 import { keepPress, pressEnded } from "../press-end";
 import { rememberSubmittedCart } from "../checkout/submitted-cart";
 import { readStoredGiftCards } from "../checkout/gift-card-storage";
 import { codPaymentStep } from "../checkout/payment-step";
+import { cartPaymentChoice } from "./payment-choice";
+import { openFoldOf } from "../checkout/fold-field";
+import * as lastBilling from "../checkout/last-billing";
+import { checkoutText } from "../checkout-text";
 import { findNamedCheckoutControl } from "../checkout/form-controls";
 import { ADDRESS_FIELDS, checkoutAddressForm } from "../checkout/address-form";
 import { ADDRESS_RULES_EVENT } from "../checkout/address-checks";
@@ -164,7 +170,12 @@ const realImports: Record<string, unknown> = {
   updateCheckoutButtonState,
   updateTotals,
   writeCheckoutFormDraft,
+  writeCheckoutPaymentSelection,
   writeCheckoutTransferSession,
+  setCartPaymentMethod,
+  cartPaymentChoice,
+  openFoldOf,
+  checkoutText,
 };
 
 /** The parts the page script loads later, by the path it names: here already, and a test's overrides are in them too; a promise under the path itself is how that file arrives. */
@@ -173,6 +184,7 @@ const laterParts: Record<string, Record<string, unknown>> = {
   "@/lib/checkout/account-address": accountAddress,
   "@/lib/checkout/address-autocomplete": addressAutocomplete,
   "@/lib/checkout/whatsapp-country": whatsappCountry,
+  "@/lib/checkout/last-billing": lastBilling,
 };
 const loadLater = (overrides: Record<string, unknown>) => async (path: string) => {
   if (path in overrides) return overrides[path];

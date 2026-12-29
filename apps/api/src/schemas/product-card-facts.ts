@@ -30,6 +30,7 @@ const productCardFactsSchema = z.object({
     description: "Units sold in the last 30 days from real orders; null below 10.",
   }),
   packSize: z.string().nullable(),
+  words: z.string().nullable().openapi({ description: "The first words of the product's description, in the shop's own language; null on a page in another." }),
   delivery: z.union([
     z.object({ free: z.literal(true) }),
     z.object({ free: z.literal(false), feeFrom: z.number().positive() }),

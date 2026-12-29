@@ -24,6 +24,7 @@ import { BILLING_FIELD_RULE, formBillingAsked } from "./billing-address";
 import { knownAddressCheck, type AddressCheck } from "./address-checks";
 import { contactPhoneResult, type CheckoutPhoneResult } from "./phone-field";
 import { onTextEdit } from "@/lib/text-edits";
+import { openFoldOf } from "./fold-field";
 
 export interface CheckoutField {
   /** Element that receives focus and `aria-invalid`. */
@@ -58,6 +59,8 @@ export function setFieldError(field: Pick<CheckoutField, "control" | "error">, m
   field.error.textContent = message;
   field.error.classList.toggle("hidden", !message);
   if (message) {
+    // What is wrong is never behind a link.
+    openFoldOf(field.control);
     field.control.setAttribute("aria-invalid", "true");
     const described = new Set((field.control.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean));
     described.add(field.error.id);

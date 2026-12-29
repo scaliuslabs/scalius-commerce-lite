@@ -310,8 +310,8 @@
  {
   "snapshot": "storefront-theme/save-reasons.snapshot.json",
   "from": "00390bc6f8a50947",
-  "change": "checker: the version changed from 13 to 15: every stored private page is checked again.",
-  "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): the compiler reads eleven colours and gives the foundation's buttons, fields and boxes their row's colours, so every stored private page is compiled again.",
+  "change": "checker: the version changed from 13 to 16: every stored private page is checked again.",
+  "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): the compiler reads eleven colours and gives the foundation's buttons, fields and boxes their row's colours, so every stored private page is compiled again; and a long cart's folded bar has its row on the store's own page.",
   "type": "break"
  },
  {
@@ -361,6 +361,48 @@
   "from": "8392079d3019295a",
   "change": "$.tokens.pagePaint|radial.stops min_length: the min of 2 left the read (a refinement may hold it now).",
   "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): the page paint is gone; the page behind every part is the page's own colour, so no gradient is read.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/private-anatomy.snapshot.txt",
+  "from": "7d807abc1e3bdc87",
+  "change": "cart part progress: removed.",
+  "reason": "Pre-release (the order on one page, Dec 30, 2026): cart, form and way to pay are one page, so there are no steps to number; a theme's arrangement that still names it loses the part and nothing else.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/private-anatomy.snapshot.txt",
+  "from": "7d807abc1e3bdc87",
+  "change": "checkout part progress: removed.",
+  "reason": "Pre-release (the order on one page, Dec 30, 2026): the page after the cart is only for paying another way than cash; there are no steps to number.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/private-anatomy.snapshot.txt",
+  "from": "7d807abc1e3bdc87",
+  "change": "receipt part progress: removed.",
+  "reason": "Pre-release (the order on one page, Dec 30, 2026): an order that is placed has no steps left; the receipt says what happens next.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/private-anatomy.snapshot.txt",
+  "from": "7d807abc1e3bdc87",
+  "change": "cart part lines hooks: \"lines-continue\" was removed.",
+  "reason": "Pre-release (the order on one page, Dec 30, 2026): the browser's back does what \"Continue shopping\" did, and the button stands in its place.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/private-anatomy.snapshot.txt",
+  "from": "7d807abc1e3bdc87",
+  "change": "cart part lines hooks: \"lines-clear\" was removed.",
+  "reason": "Pre-release (the order on one page, Dec 30, 2026): each line's bin, with its way back, does what \"Clear cart\" did at one press for all.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/private-anatomy.snapshot.txt",
+  "from": "7d807abc1e3bdc87",
+  "change": "checkout style payment-details outside-when: the value changed from tiles to none.",
+  "reason": "Pre-release (the order on one page, Dec 30, 2026): what a method asks and Pay stand in one place under all the methods in every style, so choosing one never moves another and Pay never comes under the finger.",
   "type": "break"
  }
 ]

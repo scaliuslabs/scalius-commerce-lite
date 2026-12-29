@@ -19,7 +19,7 @@ import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { normalizeBdMobile } from "@scalius/shared/phone-input";
 import type { AuthModalOpenDetail, AuthModalPrefill } from "@/components/AuthModal";
 import { getCustomerSession, type CustomerInfo } from "@/lib/api/customer-auth";
-import { AlertCircle, CheckCircle2, HelpCircle, Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pagePath } from "@/lib/presence-url";
 import { pageDigits, typedQuantity } from "@/lib/checkout-text";
@@ -288,59 +288,15 @@ export default function OrderSuccessButtons({
   };
 
   return (
-    <div className="no-print flex flex-col items-center space-y-6" data-part="actions">
-      <div className="mt-6 flex w-full max-w-md flex-col justify-center gap-2 sm:flex-row">
-        {!statusView && <a
-          href={pagePath("/")}
-          className="inline-flex min-h-11 flex-1 items-center justify-center rounded-button bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
-        >
-          <svg
-            className="w-5 h-5 me-2"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M10 19l-7-7m0 0l7-7m-7 7h18"
-            />
-          </svg>
-          {copy.continueShoppingText}
-        </a>}
-        <Button
-          variant="line"
-          className="flex-1"
-          onClick={handlePrintOrder}
-        >
-          <svg
-            className="w-5 h-5 me-2"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
-            />
-          </svg>
-          {copy.orderReceiptPrintText}
-        </Button>
-      </div>
-
+    <div className="no-print space-y-group" data-part="actions">
       {accountCard !== "checking" && accountCard !== "hidden" && !(statusView && accountCard === "sign_in") && (
-        <div className="flex w-full max-w-xl flex-col gap-3 rounded-card border border-border p-4 text-start sm:flex-row sm:items-center sm:justify-between">
+        <div className="box-line flex flex-col gap-field sm:flex-row sm:items-center sm:justify-between">
           {accountCard === "saved" ? (
             <p className="text-sm text-foreground">
               {copy.orderReceiptAccountSavedText} ·{" "}
               <a
                 href={pagePath(`/account/orders/${encodeURIComponent(orderId ?? "")}`)}
-                className="font-normal text-primary underline-offset-4 hover:underline"
+                className="link text-foreground"
               >
                 {copy.orderReceiptViewOrderText}
               </a>
@@ -373,49 +329,33 @@ export default function OrderSuccessButtons({
         </div>
       )}
 
-      <div className="w-full max-w-xl rounded-card border border-border bg-background p-4 text-start">
-        <div className="flex items-start gap-3">
-          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary-ink">
-            {activeSupportRequest ? <CheckCircle2 className="h-5 w-5" /> : <HelpCircle className="h-5 w-5" />}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-foreground">{copy.orderReceiptHelpText}</p>
-            <a
-              href={pagePath("/track-order")}
-              className="inline-flex min-h-11 items-center text-sm font-normal text-primary underline-offset-4 hover:underline"
-            >
-              {copy.trackOrderText}
-            </a>
-          </div>
-        </div>
-
+      {(latestSupportRequest || supportRequestActions.length > 0 || supportSubmitState.message) && <div className="border-t border-border pt-group">
+        <h2 className="type-group flex items-center gap-pair text-foreground">
+          {copy.orderReceiptHelpText}
+          {activeSupportRequest && <CheckCircle2 className="size-4" aria-hidden="true" />}
+        </h2>
         {latestSupportRequest ? (
-          <div className={`mt-4 rounded-card border px-3 py-2 text-sm ${getSupportToneClass(latestSupportRequest.severity)}`}>
+          <div className={`mt-title rounded-card border px-inside py-pair text-sm ${getSupportToneClass(latestSupportRequest.severity)}`}>
             <p className="font-normal">{getOrderReceiptSupportRequestLabel(latestSupportRequest, copy)}</p>
-            <p className="mt-1 text-sm opacity-80">
+            <p className="mt-tie text-sm opacity-80">
               {getOrderReceiptSupportStatusMessage(latestSupportRequest, copy)}
             </p>
-            {returnAddressText ? <p className="mt-1 text-sm text-foreground">{returnAddressText}</p> : null}
+            {returnAddressText ? <p className="mt-tie text-sm text-foreground">{returnAddressText}</p> : null}
             {orderReceiptSupportRequestNeedsStoreContact(latestSupportRequest, storeAddress) ? (
-              <StoreContactLine links={storeContact} label={copy.storeContactLabelText} className="mt-1 text-sm text-foreground" />
+              <StoreContactLine links={storeContact} label={copy.storeContactLabelText} className="mt-tie text-sm text-foreground" />
             ) : null}
           </div>
         ) : null}
 
         {!activeSupportRequest && availableSupportActions.length > 0 ? (
-          <div className="mt-4 space-y-3">
-            <div className="flex flex-wrap gap-2">
+          <div className="space-y-field">
+            <div className="flex flex-wrap gap-x-group">
               {availableSupportActions.map((action) => (
                 <button
                   key={action.type}
                   type="button"
-                  className={`inline-flex min-h-11 items-center justify-center rounded-button border px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-70 ${
-                    selectedSupportType === action.type
-                      ? "border-primary bg-primary/10 text-primary-ink-ink"
-                      : action.eligible
-                        ? "border-border bg-muted/20 text-foreground hover:border-primary/40"
-                        : "border-border bg-muted/10 text-muted-foreground"
-                  }`}
+                  aria-expanded={selectedSupportType === action.type}
+                  className={`link press-area inline-flex min-h-control items-center text-sm disabled:cursor-not-allowed ${action.eligible ? "text-foreground" : "text-muted-foreground"}`}
                   onClick={() => handleSelectSupportAction(action)}
                 >
                   <span>{getOrderReceiptSupportActionLabel(action.type, copy)}</span>
@@ -424,20 +364,20 @@ export default function OrderSuccessButtons({
             </div>
 
             {selectedSupportAction && (
-              <div className="space-y-3 rounded-card border border-border bg-muted/20 p-3">
+              <div className="box-line space-y-field">
                 {selectedSupportAction.type === "return" && (selectedSupportAction.returnableItems?.length ?? 0) > 0 ? (
                   <fieldset>
                     <legend className="text-sm font-normal text-foreground">{copy.orderReceiptReturnItemsText}</legend>
-                    <div className="mt-1 space-y-1">
+                    <div className="mt-tie space-y-tie">
                       {selectedSupportAction.returnableItems!.map((line) => {
                         const name = line.variantLabel ? `${line.productName} (${line.variantLabel})` : line.productName;
                         const chosen = returnSelection[line.orderItemId];
                         return (
-                          <div key={line.orderItemId} className="flex min-h-11 items-center gap-3 text-sm text-foreground">
+                          <div key={line.orderItemId} className="flex min-h-control items-center gap-field text-sm text-foreground">
                             <input
                               type="checkbox"
                               id={`receiptReturn-${line.orderItemId}`}
-                              className="h-4 w-4 accent-primary"
+                              className="size-5 accent-foreground"
                               checked={chosen !== undefined}
                               onChange={(event) => setReturnSelection((current) => {
                                 const next = { ...current };
@@ -453,7 +393,7 @@ export default function OrderSuccessButtons({
                                 autoComplete="off"
                                 value={pageDigits(String(chosen))}
                                 aria-label={name}
-                                className="h-11 w-20 rounded-control border border-input bg-background px-2 text-end tabular-nums"
+                                className="field w-20 text-end tabular-nums"
                                 onChange={(event) => {
                                   const quantity = typedQuantity(event.target.value, line.quantity);
                                   setReturnSelection((current) => ({ ...current, [line.orderItemId]: quantity }));
@@ -478,25 +418,25 @@ export default function OrderSuccessButtons({
                     maxLength={500}
                     value={supportReason}
                     onChange={(event) => setSupportReason(event.target.value)}
-                    className="mt-1 min-h-20 bg-background"
+                    className="mt-tie min-h-20 bg-background"
                     placeholder={copy.orderReceiptReasonPlaceholderText}
                   />
                 </div>
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-pair sm:flex-row sm:items-center sm:justify-between">
                   <p id="receiptSupportStatus" className="min-h-5 text-sm text-muted-foreground" aria-live="polite">
                     {supportSubmitState.status === "error" ? (
-                      <span className="inline-flex items-center gap-1 text-destructive">
+                      <span className="inline-flex items-center gap-tie text-destructive">
                         <AlertCircle className="h-4 w-4" />
                         {supportSubmitState.message}
                       </span>
                     ) : supportSubmitState.status === "success" ? (
-                      <span className="inline-flex items-center gap-1 text-primary">
+                      <span className="inline-flex items-center gap-tie text-foreground">
                         <CheckCircle2 className="h-4 w-4" />
                         {supportSubmitState.message}
                       </span>
                     ) : null}
                   </p>
-                  <div className="flex gap-2">
+                  <div className="flex gap-pair">
                     <Button
                       type="button"
                       variant="line"
@@ -522,17 +462,24 @@ export default function OrderSuccessButtons({
             )}
           </div>
         ) : !latestSupportRequest && supportRequestActions.length > 0 ? (
-          <p className="mt-4 rounded-card border border-border bg-muted/20 px-3 py-2 text-sm text-muted-foreground">
+          <p className="mt-tie text-sm text-muted-foreground">
             {copy.orderReceiptSupportUnavailableText}
           </p>
         ) : null}
 
         {supportSubmitState.status === "success" && !activeSupportRequest && (
-          <p className="mt-3 inline-flex items-center gap-1 text-sm text-primary" aria-live="polite">
+          <p className="mt-field inline-flex items-center gap-tie text-sm text-foreground" aria-live="polite">
             <CheckCircle2 className="h-4 w-4" />
             {supportSubmitState.message}
           </p>
         )}
+      </div>}
+
+      {/* The ways on, quiet and last: the order is done, and what it still needs stands above. Paper is for a computer. */}
+      <div className="flex flex-wrap items-center gap-x-group text-sm">
+        {!statusView && <a href={pagePath("/")} className="link press-area inline-flex min-h-control items-center text-foreground">{copy.continueShoppingText}</a>}
+        <a href={pagePath("/track-order")} className="link press-area inline-flex min-h-control items-center text-foreground">{copy.trackOrderText}</a>
+        <button type="button" className="button-small ms-auto max-lg:hidden" onClick={handlePrintOrder}>{copy.orderReceiptPrintText}</button>
       </div>
     </div>
   );

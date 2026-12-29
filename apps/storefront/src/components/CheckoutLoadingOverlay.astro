@@ -9,21 +9,21 @@ const { title, message } = Astro.props;
 
 <div
   id="loadingOverlay"
-  class="fixed inset-0 z-[var(--scalius-z-blocking,100)] hidden items-center justify-center bg-black/65 p-4 backdrop-blur-sm focus:outline-none"
+  class="fixed inset-0 z-[var(--scalius-z-blocking,100)] hidden items-center justify-center bg-black/65 p-page focus:outline-none"
   role="status"
   aria-live="polite"
   aria-atomic="true"
   aria-hidden="true"
   tabindex="-1"
 >
-  <div class="w-full max-w-xs rounded-sheet border border-border bg-background p-6 text-center text-foreground shadow-float">
+  <div class="w-full max-w-xs rounded-sheet border border-border bg-background p-group text-center text-foreground shadow-float">
     <div
-      class="mx-auto mb-4 size-10 rounded-full border-2 border-muted border-t-foreground motion-safe:animate-spin"
+      class="mx-auto mb-title size-10 rounded-full border-2 border-muted border-t-foreground motion-safe:animate-spin"
       aria-hidden="true"
     >
     </div>
-    <h2 id="loadingTitle" class="text-base font-semibold">{title}</h2>
-    <p id="loadingMsg" class="mt-1.5 text-sm text-muted-foreground">
+    <h2 id="loadingTitle" class="type-group">{title}</h2>
+    <p id="loadingMsg" class="mt-tie text-sm text-muted-foreground">
       {message}
     </p>
   </div>

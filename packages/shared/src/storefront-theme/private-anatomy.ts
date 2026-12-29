@@ -304,14 +304,15 @@ const CART_LINE_PARTS = {
 
 /**
  * The cart page's line: the shared parts, with the cart's own variants. Its
- * details as labelled lines (`lines`), as the chosen values only, on one line
- * where they fit (`values`, "Rockstar Launcher / Account") or as a chip per fact (`chips`,
- * `line-chip`); its remove as the × button (`icon`) or the word (`words`),
- * both 44px to tap. The drawer draws its lines as the public pages do.
+ * details as the chosen values only, on one line where they fit (`values`,
+ * "43 · Slate"), as labelled lines (`lines`) or as a chip per fact (`chips`,
+ * `line-chip`); its remove, from two pieces on (at one the stepper's bin is
+ * it), as the × button (`icon`) or the word (`words`), both 44px to tap. The
+ * drawer draws its lines as the public pages do.
  */
 const CART_PAGE_LINE_PARTS = {
   ...CART_LINE_PARTS,
-  details: part(true, ["line-details", "line-chip"], null, ["lines", "values", "chips"]),
+  details: part(true, ["line-details", "line-chip"], null, ["values", "lines", "chips"]),
   inputs: part(true, ["line-inputs", "field-label"], "fields"),
   remove: part(true, ["line-remove"], null, ["icon", "words"]),
 } as const satisfies Record<string, PrivatePartSpec>;
@@ -456,7 +457,8 @@ const CART_STYLES: Record<string, PrivateStyleSpec> = {
   "line-price": { selector: '[data-part="line-price"]', tokens: ["text", "muted", "font", "weight", "size", "align"], kind: "text", surface: "under", ink: "foreground", item: "line", part: "price" },
   "line-quantity": { selector: '[data-part="line-quantity"]', tokens: ["background", "text", "border", "border-width", "border-style", "radius", "ring"], kind: "control", surface: "under", ink: "foreground", item: "line", part: "quantity", boundary: "edge" },
   "line-remove": { selector: '[data-part="line-remove"]', tokens: ["text", "size", "weight", "radius", "ring"], kind: "control", surface: "under", ink: "muted-foreground", item: "line", part: "remove" },
-  "fold-toggle": { selector: '[data-part="fold-toggle"]', tokens: ["background", "text", "border", "border-width", "radius", "shadow", "ring"], kind: "control", surface: "background", ink: "foreground", layout: "fold", boundary: "edge" },
+  // A theme's own fold, and the store's: a long cart's lines, one row over the form on a phone.
+  "fold-toggle": { selector: '[data-part="fold-toggle"]', tokens: ["background", "text", "border", "border-width", "radius", "shadow", "ring"], kind: "control", surface: "background", ink: "foreground", layout: "fold", on: "lines", boundary: "edge" },
   ...privateSummaryStyles({ rows: { size: 14, weight: 500 }, total: { size: 20, weight: 600 }, label: { size: 14, weight: 600 }, over: { "line-price": ["size"] }, apps: ["cart.page.summary"] }),
   "details-form": { selector: '[data-part="details-form"]', tokens: [...BOX_TOKENS], kind: "box", surface: "background", ink: "foreground", part: "details", targets: ["checkout.contact.after", "checkout.delivery.after"] },
   "section-heading": { selector: ':is([data-part="contact"],[data-part="delivery"]) h2', tokens: [...TEXT_TOKENS], kind: "text", surface: "under", ink: "foreground", on: "details-form" },
@@ -480,11 +482,10 @@ const CART_PAGE: PrivatePageSpec = {
   // The fold starts closed on phones: it may hold the cart, never what a buyer must fill in or read first.
   layoutContents: { fold: ["lines", "summary", "discount", "cart.page.summary"] },
   parts: {
-    progress: part(false, ["progress"]),
     notices: part(true, ["notice"]),
     // Its heading (with the theme's intro under it and the way back to the store) inside the card (`heading-inside`),
     // or above it on what the card stands on, in `lines-header` (`heading-above`).
-    lines: part(true, ["lines", "lines-header", "lines-heading", "lines-intro", "lines-continue", "lines-loading", "lines-list", "lines-clear", "lines-undo", "cart-empty", "cart-empty-icon"], null, ["heading-inside", "heading-above"]),
+    lines: part(true, ["lines", "lines-header", "lines-heading", "lines-intro", "lines-loading", "lines-list", "lines-undo", "fold-toggle", "fold-body", "cart-empty", "cart-empty-icon"], null, ["heading-inside", "heading-above"]),
     // Its money rows carry `data-summary-row` (items, subtotal, add-on, delivery, discount, tax, total), as on every surface;
     // the theme's heading over them (`summary-heading`, only when set), an Items row first (`with-items`), the total's
     // label apart from its amount (`summary-total-label`); an add-on row with the app's lines under it opens to them
@@ -499,17 +500,14 @@ const CART_PAGE: PrivatePageSpec = {
   order: [["notices", "details"]],
   layouts: ["stack", "columns", "grid", "group", "fold"],
   styles: actionApart("cart", CART_STYLES),
+  // What is bought, open; the form with how to pay; then what it comes to. On a wide screen the store stands the lines
+  // over the sums beside the form (cart-page-scripts.ts), which an arrangement does with `columns`.
   layout: [
-    p("progress"),
     p("notices"),
-    l("columns", [
-      l("stack", [
-        l("fold", [p("lines"), p("summary"), p("discount"), t("cart.page.summary")]),
-        t("cart.page.below"),
-        p("empty"),
-      ]),
-      p("details"),
-    ]),
+    p("lines"),
+    p("details"),
+    l("stack", [p("discount"), p("summary"), t("cart.page.summary"), t("cart.page.below")]),
+    p("empty"),
   ],
   items: {
     line: {
@@ -605,8 +603,9 @@ const CHECKOUT_STYLES: Record<string, PrivateStyleSpec> = {
   // One payment method, and the one the buyer chose (drawn after it, so it wins where both reach).
   "payment-method": { selector: '[data-part="payment-method"]', tokens: [...BOX_TOKENS], kind: "box", surface: "background", ink: "foreground", part: "payment" },
   "payment-chosen": { selector: '[data-part="payment-method"][data-chosen]', tokens: ["background", "text", "muted", "border", "border-width", "shadow"], kind: "box", surface: "under", ink: "foreground", on: "payment-method" },
-  // The chosen method's details (its notice, Pay, the terms): in its card, or (`tiles`) under the grid on what the methods stand on.
-  "payment-details": { selector: '[data-part="payment-details"]', tokens: ["background", "text", "muted", "link", "error", "border", "border-width", "radius", "padding"], kind: "box", surface: "under", ink: "foreground", on: "payment-chosen", outside: ["tiles"] },
+  // The chosen method's details (its notice, Pay, the terms): under all the methods, on what they stand on, so that no
+  // method moves when another is chosen.
+  "payment-details": { selector: '[data-part="payment-details"]', tokens: ["background", "text", "muted", "link", "error", "border", "border-width", "radius", "padding"], kind: "box", surface: "under", ink: "foreground", part: "payment" },
   submit: {
     selector: '[data-part="pay"]', tokens: [...BUTTON_TOKENS], kind: "control", surface: "primary", ink: "primary-foreground", on: "payment-details", boundary: "fill", hostSize: 16, hostWeight: 600, typeFrom: "action",
     outranks: { why: "Pay is the page's one filled action: never smaller or lighter than the store's other filled buttons", over: { action: ["size", "weight"] } },
@@ -625,7 +624,6 @@ const CHECKOUT_PAGE: PrivatePageSpec = {
   root: "checkout",
   frames: ["standard", "narrow"],
   parts: {
-    progress: part(false, ["progress"]),
     empty: part(true, ["checkout-empty"]),
     // `open-wide`: folded behind its bar on phones, open from 64rem; `folded`: behind its bar at every width.
     summary: part(true, ["summary", "fold-toggle", "summary-panel", "summary-heading", "summary-total-label", "add-on-details", "add-on-detail"], null, ["open-wide", "folded"]),
@@ -641,7 +639,6 @@ const CHECKOUT_PAGE: PrivatePageSpec = {
   layouts: ["stack", "columns", "grid", "group"],
   styles: actionApart("checkout", { ...CHECKOUT_STYLES, summary: { ...CHECKOUT_STYLES.summary!, targets: ["checkout.summary.after"] } }),
   layout: [
-    p("progress"),
     p("empty"),
     l("columns", [
       l("stack", [p("summary")]),
@@ -765,8 +762,7 @@ const RECEIPT_PAGE: PrivatePageSpec = {
   // `standard`: one column (48rem); `wide`: room for two (64rem).
   frames: ["standard", "wide"],
   parts: {
-    progress: part(false, ["progress"]),
-    status: part(true, ["status", "status-mark", "status-title", "status-message", "status-steps", "status-retry", "pay"]),
+    status: part(true, ["status", "status-mark", "status-title", "status-message", "order-number", "status-steps", "status-retry", "pay"]),
     // The order's way to the buyer (its status view, when the order has tracking).
     tracking: part(true, ["tracking"]),
     // The order's number, state and payment, then every money row and the total.
@@ -784,7 +780,6 @@ const RECEIPT_PAGE: PrivatePageSpec = {
   layouts: ["stack", "columns", "grid", "group"],
   styles: actionApart("receipt", RECEIPT_STYLES),
   layout: [
-    p("progress"),
     p("status"),
     p("tracking"),
     l("stack", [p("summary"), p("delivery"), p("lines")]),

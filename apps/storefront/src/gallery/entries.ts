@@ -261,8 +261,8 @@ function filledSection(section: StorefrontSection): StorefrontSection {
 }
 
 /** A template's document with the store's content in its sections and words in its bars. */
-export function templateWithContent(id: StorefrontTemplateId): StorefrontThemeDocument {
-  const theme = storefrontTemplateTheme(id);
+export function templateWithContent(id: StorefrontTemplateId, start?: StorefrontStartId): StorefrontThemeDocument {
+  const theme = storefrontTemplateTheme(id, start);
   theme.pages.home = theme.pages.home.map(filledSection);
   theme.blocks.topBar = { ...theme.blocks.topBar, settings: { ...theme.blocks.topBar.settings, ...ANNOUNCEMENT } } as typeof theme.blocks.topBar;
   theme.blocks.footer = { ...theme.blocks.footer, settings: { ...theme.blocks.footer.settings, ...FOOTER_WORDS } } as typeof theme.blocks.footer;
@@ -316,6 +316,7 @@ function shopEntries(): GalleryEntry[] {
   const pages: Array<[name: string, page: GalleryPage, scenario?: GalleryScenario]> = [
     ["home", "home"], ["category", "category"], ["search", "search"], ["categories", "categories"], ["not-found", "not-found"],
     ["search-none", "search", { listing: "empty" }], ["category-empty", "category", { listing: "empty" }],
+    ["journal", "journal"], ["article", "article"], ["page", "page"],
   ];
   return GALLERY_SHOPS.flatMap((shop) => pages.flatMap(([name, page, scenario]) => (["en", "bn"] as const).map((language) => {
     const look = SHOP_LOOKS[shop];

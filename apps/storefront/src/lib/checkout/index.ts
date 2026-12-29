@@ -67,7 +67,6 @@ import {
   clearPaymentChoices,
   handlePaymentChoiceKeyDown,
   paymentChoiceDetails,
-  paymentChoiceStyle,
   placePaymentChoice,
 } from "./payment-choices";
 import { readLastPlacedOrderId, rememberSubmittedCart } from "./submitted-cart";
@@ -436,7 +435,7 @@ function appendSummaryRow(
   const valueElement = appendTextElement(row, "span", "", value);
   if (struck) {
     const original = document.createElement("s");
-    original.className = "me-1.5 text-muted-foreground";
+    original.className = "me-tie text-muted-foreground";
     original.textContent = struck;
     valueElement.prepend(original);
   }
@@ -471,11 +470,11 @@ function appendOrderItems(
   const groups = checkoutLineGroups(quote.items, checkoutCopy);
   const headed = showsOrderLineGroupHeadings(groups);
   const section = document.createElement("div");
-  section.className = "space-y-3 border-b border-border pb-3";
+  section.className = "space-y-field border-b border-border pb-inside";
   for (const group of groups) {
     if (headed) appendTextElement(section, "p", "text-sm font-semibold text-muted-foreground", group.heading);
     const list = document.createElement("ul");
-    list.className = "space-y-3";
+    list.className = "space-y-field";
     appendOrderItemRows(list, group.items, quote, shipsFreeLines);
     section.appendChild(list);
   }
@@ -490,7 +489,7 @@ function appendOrderItemRows(
 ): void {
   for (const item of items) {
     const row = document.createElement("li");
-    row.className = "flex items-start justify-between gap-3";
+    row.className = "flex items-start justify-between gap-field";
 
     const itemCopy = document.createElement("div");
     itemCopy.className = "min-w-0";
@@ -548,7 +547,7 @@ function appendReviewRow(parent: HTMLElement, label: string, lines: string[]): v
   const values = lines.filter(Boolean);
   if (values.length === 0) return;
   const row = document.createElement("div");
-  row.className = "flex items-start justify-between gap-3 py-2";
+  row.className = "flex items-start justify-between gap-field py-pair";
   const body = document.createElement("div");
   body.className = "min-w-0";
   appendTextElement(body, "p", "text-sm text-muted-foreground", label);
@@ -556,7 +555,7 @@ function appendReviewRow(parent: HTMLElement, label: string, lines: string[]): v
   row.appendChild(body);
   const change = document.createElement("a");
   change.href = pagePath("/cart");
-  change.className = "shrink-0 text-sm font-normal text-foreground underline underline-offset-2 hover:text-primary";
+  change.className = "shrink-0 text-sm font-normal text-foreground link hover:text-primary";
   change.textContent = checkoutCopy.changeText;
   change.setAttribute("aria-label", `${checkoutCopy.changeText}: ${label}`);
   row.appendChild(change);
@@ -570,7 +569,7 @@ function appendCheckoutReview(
   quote: CheckoutTaxQuote,
 ): void {
   const review = document.createElement("div");
-  review.className = "divide-y divide-border border-t border-border pt-1";
+  review.className = "divide-y divide-border border-t border-border pt-tie";
   const phone = displayString(data.customerPhone);
   appendReviewRow(review, checkoutCopy.contactReviewText, [
     displayString(data.customerName) ?? "",
@@ -823,7 +822,7 @@ export function renderOrderSummaryDetails(
       details,
       formatDiscountLineLabel(checkoutCopy.discountText, discount),
       `-${currencyFmt(discount.amount, quote)}`,
-      "flex justify-between gap-3 text-primary",
+      "flex justify-between gap-field text-primary",
     );
     row.dataset.discountLine = discountLineKey(discount, position);
     row.dataset.summaryRow = "discount";
@@ -843,7 +842,7 @@ export function renderOrderSummaryDetails(
     details,
     checkoutCopy.totalText,
     currencyFmt(quote.totalAmount, quote),
-    "flex justify-between font-semibold text-foreground pt-2 border-t border-border mt-2 mb-2",
+    "flex justify-between font-semibold text-foreground pt-pair border-t border-border mt-pair mb-pair",
   );
   total.dataset.summaryRow = "total";
   (total.firstElementChild as HTMLElement).dataset.part = "summary-total-label";
@@ -855,7 +854,7 @@ export function renderOrderSummaryDetails(
         details,
         checkoutText(giftCopy.giftCardLineText, { card: giftCardChipLabel(tender.last4) }),
         `-${currencyFmt(tender.applied, quote)}`,
-        "flex justify-between gap-3 text-primary",
+        "flex justify-between gap-field text-primary",
       ).dataset.summaryRow = "paid";
     }
     // What is left to pay ranks with the total (`due`): no theme draws it smaller than another row.
@@ -863,13 +862,13 @@ export function renderOrderSummaryDetails(
       details,
       giftCopy.amountDueText,
       currencyFmt(quoteAmountDue(quote).amountDue, quote),
-      "flex justify-between rounded-card border border-primary/20 bg-primary/10 p-2 font-semibold text-primary-ink",
+      "flex justify-between rounded-card border border-primary/20 bg-primary/10 p-pair font-semibold text-primary-ink",
     ).dataset.summaryRow = "due";
   } else {
     dueParts(quote, checkoutCopy).forEach(([label, amount], index) => {
       appendSummaryRow(details, label, currencyFmt(amount, quote), index === 0
-        ? "flex justify-between gap-3 rounded-card border border-primary/20 bg-primary/10 p-2 font-semibold text-primary-ink"
-        : "flex justify-between gap-3 border-x border-transparent px-2 text-foreground").dataset.summaryRow = "due";
+        ? "flex justify-between gap-field rounded-card border border-primary/20 bg-primary/10 p-pair font-semibold text-primary-ink"
+        : "flex justify-between gap-field border-x border-transparent px-pair text-foreground").dataset.summaryRow = "due";
     });
   }
 
@@ -901,7 +900,7 @@ function renderSummary(quote: CheckoutTaxQuote | null = authoritativeTaxQuote, p
     document.getElementById("checkoutPageRoot")?.toggleAttribute("data-deposit", parts.length > 0);
     redraw(mobileDue, parts.map(([label, amount], index) => {
       const row = document.createElement("span");
-      row.className = index === 0 ? "flex justify-between gap-3 font-semibold" : "flex justify-between gap-3";
+      row.className = index === 0 ? "flex justify-between gap-field font-semibold" : "flex justify-between gap-field";
       appendTextElement(row, "span", "", label);
       appendTextElement(row, "span", "", currencyFmt(amount, quote));
       return row;
@@ -1012,7 +1011,6 @@ function drawPaymentChoices(
 ): void {
   const stripeSection = document.getElementById("stripeSection");
   const singleMethod = shown.length === 1;
-  const style = paymentChoiceStyle(container, shown.length);
   // The arrow keys choose through the same function a click does, never a synthetic click:
   // the theme editor's frame takes clicks for selecting parts (its inspector), not a method.
   const byControl = new Map<HTMLElement, CheckoutConfig["gateways"][number]>();
@@ -1028,7 +1026,6 @@ function drawPaymentChoices(
       label: presentation.buyerLabel,
       single: singleMethod,
       first: index === 0,
-      style,
     });
     if (parts.control instanceof HTMLButtonElement) {
       byControl.set(parts.control, gw);
@@ -1036,7 +1033,7 @@ function drawPaymentChoices(
       parts.control.addEventListener("keydown", (event) => handlePaymentChoiceKeyDown(event, chooseControl));
     }
     if (gw.id === "stripe" && stripeSection) parts.details.appendChild(stripeSection);
-    placePaymentChoice(container, parts, style);
+    placePaymentChoice(container, parts);
   });
 }
 
@@ -1095,10 +1092,8 @@ async function renderGateways(repricedAway = false): Promise<void> {
   container.setAttribute("aria-busy", "false");
   const restoredMethod = readCheckoutPaymentSelection();
   const initialGateway =
-    eligibleGateways.find((gateway) => gateway.id === restoredMethod) ??
-    eligibleGateways.find(
-      (gateway) => gateway.id === checkoutConfig?.activeDefaultMethod,
-    ) ?? eligibleGateways[0];
+    // The buyer's own choice, else the merchant's first.
+    eligibleGateways.find((gateway) => gateway.id === restoredMethod) ?? eligibleGateways[0];
   if (initialGateway) await selectMethod(initialGateway.id, initialGateway, repricedAway);
 }
 
@@ -1128,6 +1123,15 @@ async function selectMethod(
     showError(checkoutCopy.paymentMethodUnavailableMessage);
     setPayButton(checkoutCopy.paymentMethodUnavailableText, true);
     return;
+  }
+  // Pay stands in its place at once, working, whatever this method still has to load; the last one's notes go.
+  const keepsNote = document.getElementById("keepsMethodNote");
+  redirectNote?.classList.add("hidden");
+  keepsNote?.classList.add("hidden");
+  stripeSection?.classList.add("hidden");
+  if (actionHost) {
+    if (actionHost.parentElement !== details) details.appendChild(actionHost);
+    actionHost.classList.remove("hidden");
   }
 
   // Courier rates may charge differently for cash collection, and a store app
@@ -1164,10 +1168,6 @@ async function selectMethod(
   }
 
   if (testNotice && testNotice.parentElement !== details) details.prepend(testNotice);
-  if (actionHost) {
-    if (actionHost.parentElement !== details) details.appendChild(actionHost);
-    actionHost.classList.remove("hidden");
-  }
   testNotice?.classList.toggle(
     "hidden",
     methodId === "cod" || gw.flow === "deferred" || gw.testMode !== true,
@@ -1178,7 +1178,6 @@ async function selectMethod(
     redirectNote.classList.toggle("hidden", !redirectMessage);
   }
 
-  const keepsNote = document.getElementById("keepsMethodNote");
   if (keepsNote) {
     const note = keepsMethodNote(authoritativeTaxQuote?.keepsPaymentMethod, { id: methodId, label: choicePresentation(gw).buyerLabel }, checkoutCopy);
     redraw(keepsNote, []);
@@ -1190,11 +1189,7 @@ async function selectMethod(
     keepsNote.classList.toggle("hidden", !note);
   }
 
-  if (methodId === "stripe") {
-    stripeSection?.classList.remove("hidden");
-  } else {
-    stripeSection?.classList.add("hidden");
-  }
+  if (methodId === "stripe") stripeSection?.classList.remove("hidden");
 
   // Delegate to handler's onSelect if present
   if (handler?.onSelect) {
@@ -1204,6 +1199,7 @@ async function selectMethod(
       if (stripeContainer && gw.publishableKey) {
         stripeContainer.dataset.publishableKey = gw.publishableKey as string;
       }
+      if (stripeContainer) stripeContainer.dataset.postalCode = displayString(checkoutData?.billingPostalCode) ?? displayString(checkoutData?.shippingPostalCode) ?? "";
       await handler.onSelect(stripeContainer || document.body, checkoutCopy);
       if (selectionId !== selectionVersion) return;
     } catch (err: unknown) {
@@ -1548,7 +1544,7 @@ function renderGiftCardChips(): void {
     const chip = document.createElement("li");
     chip.dataset.itemKey = card.handle;
     chip.className =
-      "inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-muted/50 py-0.5 ps-3 pe-0.5 text-sm";
+      "inline-flex min-h-9 items-center gap-tie rounded-full border border-border bg-muted/50 py-0.5 ps-inside pe-0.5 text-sm";
     const label = giftCardChipLabel(card.last4);
     const tender = tenders.get(card.handle);
     appendTextElement(

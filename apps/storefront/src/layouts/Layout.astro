@@ -8,6 +8,7 @@ import "../styles/global.css";
 import { BUILD_ID } from "@/config/build-id";
 import Header from "../components/header/header.astro";
 import Footer from "../components/Footer.astro";
+import CartBar from "../components/cart/CartBar.astro";
 import CheckoutHeader from "../components/CheckoutHeader.astro";
 import PrivateControlsStrip from "../components/footer/PrivateControlsStrip.astro";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
@@ -150,7 +151,7 @@ interface Props {
    * (`privatePages.controls`: in that header, in a strip at the page's end,
    * or none).
    */
-  privateHeader?: { copy: CheckoutLanguageData; controls: PrivateControlPlace };
+  privateHeader?: { copy: CheckoutLanguageData; controls: PrivateControlPlace; secure?: boolean };
 }
 
 const {
@@ -193,7 +194,6 @@ if (privateImages) setRuntimePrivateImageOrigins(privateImages);
 
 const {
   theme: storefrontTheme,
-  resolved: resolvedTheme,
   layout: themeLayout,
   brand: themeBrand,
   preview: themePreview,
@@ -267,6 +267,10 @@ const categoryTree = layoutData?.categoryTree ?? null;
 // No phone tab bar where the buyer is paying (the one list, cache-policy.ts), the theme's chrome
 // there included; the receipt and the account pages keep it. Every header draws the bar from this.
 const showMobileTabs = !hideHeader && !isPayingStorefrontPathname(Astro.url.pathname) && themeLayout.mobileNavigation === "tabs";
+// Where goods are added in the list itself (a basket, a menu), a phone keeps the cart under the thumb. A product's own
+// page has its buy row there.
+const showCartBar = !hideHeader && !isPayingStorefrontPathname(Astro.url.pathname) && !/\/products\//.test(Astro.url.pathname)
+  && ["basket", "menu"].includes(storefrontTheme.tokens.grid);
 
 // The theme's brand images (the draft's under a preview): the tab icon, the
 // header logo that also stands in for a missing share image and schema logo.
@@ -655,7 +659,7 @@ const pageStoreTimeZone = storeTimeZone();
           />
         )
       }
-      {privateHeader && <CheckoutHeader layoutData={layoutData} copy={privateHeader.copy} controls={privateHeader.controls === "header" ? { localization: footerLocalization } : undefined} />}
+      {privateHeader && <CheckoutHeader layoutData={layoutData} copy={privateHeader.copy} secure={privateHeader.secure} controls={privateHeader.controls === "header" ? { localization: footerLocalization } : undefined} />}
       <main id="main-content" tabindex="-1" class="w-full focus:outline-none">
         <slot />
       </main>
@@ -680,6 +684,7 @@ const pageStoreTimeZone = storeTimeZone();
         </div>
       )
     }
+    {showCartBar && <CartBar />}
     {privateHeader?.controls === "footer" && <PrivateControlsStrip localization={footerLocalization} />}
 
     {!hideHeader && <SearchSheet navigation={navigationData} categoryTree={categoryTree} />}

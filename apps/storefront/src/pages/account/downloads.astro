@@ -51,18 +51,18 @@ const listMarkup = downloads.ok ? renderDownloadLines(lines, { returnTo: "/accou
     unavailable={{ text: copy.unavailable, retryHref: "/account/downloads", retryText: copy.retry }}
   >
     {downloads.ok && (
-      <div class="space-y-6">
+      <div class="space-y-group">
 
         {notice && (
           <p role="status" class={ui.errorNotice}>{downloadStatusText(notice.flag, notice.retryAfterSeconds)}</p>
         )}
 
         {lines.length > 0 ? (
-          <ul class="space-y-4" aria-label={copy.pageTitle} set:html={listMarkup} />
+          <ul class="space-y-group" aria-label={copy.pageTitle} set:html={listMarkup} />
         ) : (
           <div class={ui.empty}>
             <p class={ui.emptyBody}>{copy.empty}</p>
-            <a href="/account" class={`${ui.secondaryButton} mt-6`}>{accountCopy().shell.goToOrders}</a>
+            <a href="/account" class={`${ui.secondaryButton} mt-group`}>{accountCopy().shell.goToOrders}</a>
           </div>
         )}
       </div>

@@ -17,7 +17,7 @@ import { presentBuyerPricing, quickAddEligibleSql, resolveProductCardImages, typ
 import { marketDecimalPlaces, marketPriceContextOf, marketShopAmounts, priceProductCards, type MarketPricing } from "../price-lists";
 import { storeCurrencyCodeSql, storeDecimalPlacesFromCode } from "../settings";
 import { PRODUCT_CARD_FIELDS, translateRows, translationColumns, translationScopeOf, type TranslatedRowColumns, type TranslationScope } from "../translations";
-import { catalogCardFacts, loadCatalogCardData, readCatalogCardRows, type CatalogCardRows, type ProductCardFacts } from "./card-facts";
+import { catalogCardFacts, inPageLanguage, loadCatalogCardData, readCatalogCardRows, type CatalogCardRows, type ProductCardFacts } from "./card-facts";
 import type { CardReads, ProductCardFields, ProductCardFieldsById } from "./card-fields";
 import { presentCardRating, reviewStats, reviewStatsJoin, type CardRating } from "./shared";
 import {
@@ -130,7 +130,7 @@ function presentCards<Row extends CardColumnsRow>(
         quickAddEligible: Boolean(quickAddEligible),
         ...resolveProductCardImages(media.get(product.id) ?? []),
         rating: presentCardRating(ratingAvgCenti, reviewCount),
-        ...(facts ? { cardFacts: facts(product.id) } : {}),
+        ...(facts ? { cardFacts: inPageLanguage(facts(product.id), translation) } : {}),
         ...(fields ? { fields: fields.get(product.id) ?? {} } : {}),
     }));
 }

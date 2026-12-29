@@ -1,8 +1,8 @@
 import type { CheckoutLanguageData } from "../api/types";
 import { pagePath } from "../presence-url";
 
-const PRIMARY = "inline-flex items-center px-4 py-2 border border-transparent text-sm font-semibold rounded-button text-primary-foreground bg-primary hover:bg-primary-hover";
-const SECONDARY = "inline-flex items-center px-4 py-2 border border-border text-sm font-semibold rounded-button text-foreground bg-background hover:bg-muted";
+const PRIMARY = "inline-flex items-center px-inside py-pair border border-transparent text-sm font-semibold rounded-button text-primary-foreground bg-primary hover:bg-primary-hover";
+const SECONDARY = "inline-flex items-center px-inside py-pair border border-border text-sm font-semibold rounded-button text-foreground bg-background hover:bg-muted";
 
 /**
  * Sets the page's empty state (`[data-cart-empty]` in cart.astro, drawn by

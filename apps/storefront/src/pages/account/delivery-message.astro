@@ -59,19 +59,19 @@ const errorText = result.ok
     <title>{copy.messagePageTitle}</title>
   </head>
   <body class="min-h-screen bg-background text-foreground">
-    <main class="mx-auto flex min-h-screen w-full max-w-lg items-center px-4 py-10">
-      <section class="w-full rounded-card border border-border bg-background p-5 sm:p-7" aria-labelledby="deliveryMessageTitle">
+    <main class="mx-auto flex min-h-screen w-full max-w-lg items-center px-page py-section">
+      <section class="w-full rounded-card border border-border bg-background p-inside sm:p-section" aria-labelledby="deliveryMessageTitle">
         <h1 id="deliveryMessageTitle" class="type-page">{copy.messagePageTitle}</h1>
         {result.ok ? (
           <>
-            <p class="mt-2 text-sm text-muted-foreground">{copy.messagePageIntro}</p>
+            <p class="mt-pair text-sm text-muted-foreground">{copy.messagePageIntro}</p>
             <output
               id="deliveryMessageText"
               aria-labelledby="deliveryMessageTitle"
-              class="mt-5 block select-all whitespace-pre-wrap break-words rounded-card border border-border bg-muted/40 px-3 py-3 font-mono text-sm"
+              class="mt-group block select-all whitespace-pre-wrap break-words rounded-card border border-border bg-muted/40 px-inside py-inside font-mono text-sm"
             >{result.text}</output>
             {result.link && (
-              <p class="mt-4 text-sm">
+              <p class="mt-title text-sm">
                 <a
                   href={result.link}
                   target="_blank"
@@ -84,22 +84,22 @@ const errorText = result.ok
                 <span class="block text-muted-foreground">{copy.messageLinkNote}</span>
               </p>
             )}
-            <div class="mt-5 flex flex-wrap gap-3">
+            <div class="mt-group flex flex-wrap gap-field">
               <button
                 type="button"
                 hidden
                 data-copy-delivery-message
                 data-copied-text={copy.copiedKey}
-                class="inline-flex min-h-11 items-center justify-center rounded-button bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
+                class="button-main"
               >{copy.copyMessage}</button>
-              <a href={returnTo} class="inline-flex min-h-11 items-center justify-center rounded-button border border-border px-5 text-sm font-semibold hover:bg-muted">{copy.back}</a>
+              <a href={returnTo} class="button-line">{copy.back}</a>
             </div>
           </>
         ) : (
           <>
-            <p class="mt-3 text-sm text-foreground" role="alert">{errorText}</p>
-            <div class="mt-5">
-              <a href={returnTo} class="inline-flex min-h-11 items-center justify-center rounded-button bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover">{copy.back}</a>
+            <p class="mt-field text-sm text-foreground" role="alert">{errorText}</p>
+            <div class="mt-group">
+              <a href={returnTo} class="button-main">{copy.back}</a>
             </div>
           </>
         )}

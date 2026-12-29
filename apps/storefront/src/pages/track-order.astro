@@ -178,11 +178,11 @@ const deliveryLabel = status?.shippingMethodName
   : copy.orderReceiptDeliveryText;
 
 const fieldClass =
-  "min-h-11 w-full rounded-control border border-input bg-background px-3 text-base text-foreground outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/20 aria-[invalid=true]:border-destructive";
+  "min-h-control w-full rounded-control border border-input bg-background px-inside text-base text-foreground outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/20 aria-[invalid=true]:border-destructive";
 const primaryButton =
-  "inline-flex min-h-11 w-full items-center justify-center rounded-card bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover";
+  "w-full button-main";
 const secondaryButton =
-  "inline-flex min-h-11 w-full items-center justify-center rounded-card border border-border bg-background px-4 text-start text-sm font-normal text-foreground transition-colors hover:bg-muted";
+  "w-full button-line";
 const invalid = (field: "reference" | "contact" | "code", errorId: string) => fieldErrors[field]
   ? { "aria-invalid": "true" as const, "aria-describedby": errorId }
   : {};
@@ -194,7 +194,7 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
   documentLanguage={checkoutLanguageBaseCode(checkoutLanguage?.code)}
 >
   <meta slot="head" name="robots" content="noindex,nofollow" />
-  <section class="container mx-auto px-4 py-10">
+  <section class="mx-auto w-full px-page py-section">
     <div class="mx-auto w-full max-w-xl">
       {status ? (
         <>
@@ -202,9 +202,9 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
             {checkoutText(copy.orderStatusTitleText, { orderNumber: orderNumberText })}
           </h1>
           {status.firstName && (
-            <p class="mt-1 text-sm text-muted-foreground">{checkoutText(copy.trackOrderGreetingText, { name: status.firstName })}</p>
+            <p class="mt-tie text-sm text-muted-foreground">{checkoutText(copy.trackOrderGreetingText, { name: status.firstName })}</p>
           )}
-          <dl class="mt-4 grid grid-cols-2 gap-3 text-sm">
+          <dl class="mt-title grid grid-cols-2 gap-field text-sm">
             {placedAt && (
               <div>
                 <dt class="text-muted-foreground">{copy.orderReceiptPlacedText}</dt>
@@ -226,24 +226,24 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
           </dl>
 
           {progress && (
-            <section class="mt-6 rounded-card border border-border bg-background p-4 sm:p-6" aria-label={copy.orderReceiptStatusText}>
+            <section class="mt-group rounded-card border border-border bg-background p-inside" aria-label={copy.orderReceiptStatusText}>
               <div set:html={orderProgressMarkup(progress, trackingText)} />
-              {expected && <p class="mt-3 text-sm text-muted-foreground">{expected}</p>}
-              {shipments && <div class="mt-4 space-y-3" set:html={shipments} />}
+              {expected && <p class="mt-field text-sm text-muted-foreground">{expected}</p>}
+              {shipments && <div class="mt-title space-y-field" set:html={shipments} />}
               {timeline.length > 0 && (
                 <>
-                  <h2 class="mb-3 mt-6 text-sm font-semibold text-foreground">{copy.orderTrackingUpdatesText}</h2>
-                  <ol class="space-y-3 border-s border-border ps-4" set:html={orderTimelineMarkup(timeline, trackingText)} />
+                  <h2 class="mb-field mt-group text-sm font-semibold text-foreground">{copy.orderTrackingUpdatesText}</h2>
+                  <ol class="space-y-field border-s border-border ps-inside" set:html={orderTimelineMarkup(timeline, trackingText)} />
                 </>
               )}
             </section>
           )}
 
-          <section class="mt-6 rounded-card border border-border bg-background p-4 sm:p-6">
+          <section class="mt-group rounded-card border border-border bg-background p-inside">
             <h2 class="text-sm font-semibold text-foreground">{copy.orderReceiptItemsText}</h2>
-            <ul class="mt-3 divide-y divide-border">
+            <ul class="mt-field divide-y divide-border">
               {status.items.map((item) => (
-                <li class="flex items-center gap-3 py-3">
+                <li class="flex items-center gap-field py-inside">
                   <img src={item.productImage || PRODUCT_IMAGE_FALLBACK} alt="" width="56" height="56" loading="lazy" class="h-14 w-14 shrink-0 rounded-card border border-border object-cover" />
                   <span class="min-w-0 flex-1 text-sm">
                     <span class="block font-normal text-foreground">{item.productName}</span>
@@ -253,42 +253,42 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
                 </li>
               ))}
             </ul>
-            <dl class="mt-3 space-y-2 border-t border-border pt-3 text-sm">
-              <div class="flex justify-between gap-4" data-summary-row="subtotal"><dt class="text-muted-foreground">{copy.subtotalText}</dt><dd>{money(status.subtotal)}</dd></div>
+            <dl class="mt-field space-y-pair border-t border-border pt-inside text-sm">
+              <div class="flex justify-between gap-group" data-summary-row="subtotal"><dt class="text-muted-foreground">{copy.subtotalText}</dt><dd>{money(status.subtotal)}</dd></div>
               {status.requiresShipping || status.shipping > 0 ? (
-                <div class="flex justify-between gap-4" data-summary-row="delivery"><dt class="text-muted-foreground">{deliveryLabel}</dt><dd>{status.shipping > 0 ? money(status.shipping) : copy.freeText}</dd></div>
+                <div class="flex justify-between gap-group" data-summary-row="delivery"><dt class="text-muted-foreground">{deliveryLabel}</dt><dd>{status.shipping > 0 ? money(status.shipping) : copy.freeText}</dd></div>
               ) : null}
               {status.discount > 0 && (
-                <div class="flex justify-between gap-4" data-summary-row="discount"><dt class="text-muted-foreground">{copy.discountText}</dt><dd>−{money(status.discount)}</dd></div>
+                <div class="flex justify-between gap-group" data-summary-row="discount"><dt class="text-muted-foreground">{copy.discountText}</dt><dd>−{money(status.discount)}</dd></div>
               )}
               {(status.charges ?? []).map((charge) => (
-                <div class="flex justify-between gap-4" data-summary-row="charge"><dt class="text-muted-foreground">{charge.title}</dt><dd>{money(charge.amount)}</dd></div>
+                <div class="flex justify-between gap-group" data-summary-row="charge"><dt class="text-muted-foreground">{charge.title}</dt><dd>{money(charge.amount)}</dd></div>
               ))}
               {status.tax > 0 && (
-                <div class="flex justify-between gap-4" data-summary-row="tax"><dt class="text-muted-foreground">{copy.taxText}</dt><dd>{money(status.tax)}</dd></div>
+                <div class="flex justify-between gap-group" data-summary-row="tax"><dt class="text-muted-foreground">{copy.taxText}</dt><dd>{money(status.tax)}</dd></div>
               )}
-              <div class="flex justify-between gap-4 text-base font-semibold" data-summary-row="total"><dt>{copy.totalText}</dt><dd>{money(status.total)}</dd></div>
+              <div class="flex justify-between gap-group text-base font-semibold" data-summary-row="total"><dt>{copy.totalText}</dt><dd>{money(status.total)}</dd></div>
               {returned > 0 && (
-                <div class="flex justify-between gap-4" data-summary-row="returned"><dt class="text-muted-foreground">{notChargedLabel(status!)}</dt><dd>−{money(returned)}</dd></div>
+                <div class="flex justify-between gap-group" data-summary-row="returned"><dt class="text-muted-foreground">{notChargedLabel(status!)}</dt><dd>−{money(returned)}</dd></div>
               )}
               {refunded > 0 && (
-                <div class="flex justify-between gap-4" data-summary-row="refunded"><dt class="text-muted-foreground">{accountCopy().order.refunded}</dt><dd>−{money(refunded)}</dd></div>
+                <div class="flex justify-between gap-group" data-summary-row="refunded"><dt class="text-muted-foreground">{accountCopy().order.refunded}</dt><dd>−{money(refunded)}</dd></div>
               )}
               {status.paid > 0 && (
-                <div class="flex justify-between gap-4" data-summary-row="paid"><dt class="text-muted-foreground">{copy.orderReceiptPaidText}</dt><dd>{money(status.paid)}</dd></div>
+                <div class="flex justify-between gap-group" data-summary-row="paid"><dt class="text-muted-foreground">{copy.orderReceiptPaidText}</dt><dd>{money(status.paid)}</dd></div>
               )}
               {status.balanceDue > 0 && (
-                <div class="flex justify-between gap-4" data-summary-row="due"><dt class="text-muted-foreground">{copy.orderReceiptBalanceDueText}</dt><dd>{money(status.balanceDue)}</dd></div>
+                <div class="flex justify-between gap-group" data-summary-row="due"><dt class="text-muted-foreground">{copy.orderReceiptBalanceDueText}</dt><dd>{money(status.balanceDue)}</dd></div>
               )}
             </dl>
           </section>
 
-          <section class="mt-6 rounded-card border border-border bg-background p-4 sm:p-6">
+          <section class="mt-group rounded-card border border-border bg-background p-inside">
             <h2 class="text-sm font-semibold text-foreground">{copy.trackOrderFullDetailsTitleText}</h2>
             {status.codeOptions.length > 0 ? (
               <>
-                <p class="mt-1 text-sm text-muted-foreground">{copy.trackOrderFullDetailsHelpText}</p>
-                <form method="post" action="/track-order" class="mt-4 space-y-2">
+                <p class="mt-tie text-sm text-muted-foreground">{copy.trackOrderFullDetailsHelpText}</p>
+                <form method="post" action="/track-order" class="mt-title space-y-pair">
                   <input type="hidden" name="intent" value="send" />
                   <input type="hidden" name="reference" value={reference} />
                   <input type="hidden" name="contact" value={contact} />
@@ -301,13 +301,13 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
               </>
             ) : (
               <>
-                <p class="mt-1 text-sm text-muted-foreground">{copy.trackOrderNoCodeOptionText}</p>
+                <p class="mt-tie text-sm text-muted-foreground">{copy.trackOrderNoCodeOptionText}</p>
                 <StoreContact layoutData={layoutData} label={copy.storeContactLabelText} />
               </>
             )}
           </section>
-          <p class="mt-6 text-center text-sm">
-            <a href="/track-order" class="font-normal text-primary underline-offset-4 hover:underline">{copy.trackOrderAnotherOrderText}</a>
+          <p class="mt-group text-center text-sm">
+            <a href="/track-order" class="link text-foreground">{copy.trackOrderAnotherOrderText}</a>
           </p>
         </>
       ) : codeStep ? (
@@ -315,19 +315,19 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
           <h1 class="type-page text-foreground">
             {checkoutText(copy.orderStatusTitleText, { orderNumber: orderNumberText })}
           </h1>
-          <form method="post" action="/track-order" class="mt-6 space-y-4" novalidate>
+          <form method="post" action="/track-order" class="mt-group space-y-group" novalidate>
             <input type="hidden" name="reference" value={reference} />
             <input type="hidden" name="contact" value={contact} />
             {channel && <input type="hidden" name="channel" value={channel} />}
             <p aria-live="polite" class={`text-sm ${failed ? "text-destructive" : "text-muted-foreground"}`}>{message}</p>
-            <div class="grid gap-2">
+            <div class="grid gap-pair">
               <label for="trackOrderCode" class="text-sm font-semibold text-foreground">{copy.paymentRecoveryVerificationCodeText}</label>
               <input id="trackOrderCode" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9০-৯]*" maxlength="6" autofocus class={`${fieldClass} font-mono`} {...invalid("code", "trackOrderCodeError")} />
               <p id="trackOrderCodeError" class="text-sm text-destructive" hidden={!fieldErrors.code}>{fieldErrors.code}</p>
             </div>
             <StoreContact layoutData={layoutData} hidden={!needsStoreContact} label={copy.storeContactLabelText} />
             <button type="submit" name="intent" value="verify" class={primaryButton}>{copy.orderReceiptViewOrderText}</button>
-            <button type="submit" name="intent" value="send" class="inline-flex min-h-11 w-full items-center justify-center rounded-button px-4 text-sm font-semibold text-foreground underline-offset-4 hover:underline">
+            <button type="submit" name="intent" value="send" class="inline-flex min-h-control w-full items-center justify-center rounded-button px-inside text-sm font-semibold text-foreground underline-offset-4 hover:underline">
               {copy.orderCodeSendNewText}
             </button>
           </form>
@@ -335,15 +335,15 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
       ) : (
         <>
           <h1 class="type-page text-foreground">{copy.trackOrderText}</h1>
-          <p class="mt-2 text-sm text-muted-foreground">{copy.trackOrderIntroText}</p>
-          <form method="post" action="/track-order" class="mt-6 space-y-4" novalidate>
+          <p class="mt-pair text-sm text-muted-foreground">{copy.trackOrderIntroText}</p>
+          <form method="post" action="/track-order" class="mt-group space-y-group" novalidate>
             <input type="hidden" name="intent" value="find" />
-            <div class="grid gap-2">
+            <div class="grid gap-pair">
               <label for="trackOrderReference" class="text-sm font-semibold text-foreground">{copy.orderReceiptOrderNumberText}</label>
               <input id="trackOrderReference" name="reference" value={reference} placeholder="#1001" autocomplete="off" required maxlength="40" autofocus class={fieldClass} {...invalid("reference", "trackOrderReferenceError")} />
               <p id="trackOrderReferenceError" class="text-sm text-destructive" hidden={!fieldErrors.reference}>{fieldErrors.reference}</p>
             </div>
-            <div class="grid gap-2">
+            <div class="grid gap-pair">
               <label for="trackOrderContact" class="text-sm font-semibold text-foreground">{copy.trackOrderContactLabelText}</label>
               <input id="trackOrderContact" name="contact" value={contact} autocomplete="off" autocapitalize="none" required maxlength="254" class={fieldClass} {...invalid("contact", "trackOrderContactError")} />
               <p id="trackOrderContactError" class="text-sm text-destructive" hidden={!fieldErrors.contact}>{fieldErrors.contact}</p>

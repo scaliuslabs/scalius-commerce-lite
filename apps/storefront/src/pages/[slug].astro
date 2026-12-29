@@ -170,22 +170,18 @@ const templateProps = {
     isStandaloneShortcodePage ? (
       <>
         {featuredImage?.url && (
-          <div class="mx-auto w-full max-w-7xl px-4 pt-6"><ReadingPhoto url={featuredImage.url} alt={featuredImageAlt} placement="wide" /></div>
+          <div class="sf-container pt-inside"><ReadingPhoto url={featuredImage.url} alt={featuredImageAlt} placement="wide" /></div>
         )}
-        <div class="mx-auto w-full max-w-7xl overflow-hidden px-4"><ReadingWords words={words} look={look} bare /></div>
+        <div class="sf-container overflow-hidden"><ReadingWords words={words} look={look} bare /></div>
       </>
     ) : (
       <>
         {featuredImage?.url && look.image === "edge" && <ReadingPhoto url={featuredImage.url} alt={featuredImageAlt} placement="edge" />}
-        <Container width={look.width === "wide" || contentsBeside ? "page" : "text"} class="py-8 sm:py-12">
-          {!page.hideTitle && (
-            <h1 class="mb-8 type-page text-foreground">
-              {page.title}
-            </h1>
-          )}
+        <Container width={look.width === "wide" || contentsBeside ? "page" : "text"} class="pt-field pb-end lg:pt-group">
+          {!page.hideTitle && <h1 class="type-page mb-inside">{page.title}</h1>}
 
           {featuredImage?.url && (look.image === "inside" || look.image === "wide") && (
-            <div class:list={["mb-10", look.image === "wide" ? "max-w-5xl" : "max-w-text"]}><ReadingPhoto url={featuredImage.url} alt={featuredImageAlt} placement={look.image} /></div>
+            <div class:list={["mb-group", look.image === "wide" ? "max-w-5xl" : "max-w-text"]}><ReadingPhoto url={featuredImage.url} alt={featuredImageAlt} placement={look.image} /></div>
           )}
 
           <ReadingWords words={words} look={look} />

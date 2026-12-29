@@ -54,8 +54,10 @@ export type PrivateTokens = Partial<Record<PrivatePageKey, Record<string, Partia
  * a line's track that may hold the stepper or a price is at least 88px, a
  * layout node's columns open by the room the node itself has, and its padding
  * and border never take a part under its floor.
+ * Version 16: a long cart's folded bar has its row on the store's own page too,
+ * and what a payment method asks stands under all of them in every style.
  */
-export const PRIVATE_CHECKER_VERSION = 15;
+export const PRIVATE_CHECKER_VERSION = 16;
 
 /**
  * Two versions of the private pages' compile, because they fail differently:

@@ -65,7 +65,7 @@ const PARTS = [
     title: "Listing",
     intro: "Categories, collections, brands and search. With a listing skin only the keys marked below still count.",
     keys: {
-      "listing.layout.variant": ["Pictures, rows with facts, a row per sub-category, or a small shop on one page; `auto` takes rows where the goods have facts"],
+      "listing.layout.variant": ["Pictures, rows with facts, or a row per sub-category; `auto` takes rows where the goods have facts"],
       "listing.filters": ["The filters in a column at the left of a computer, or as buttons above the goods", true],
     },
   },

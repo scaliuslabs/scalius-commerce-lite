@@ -25,11 +25,13 @@ function takeTurn(): { mine: Promise<void>; done: () => void } {
   return { mine: before, done };
 }
 
-export function ShopPicture({ theme, draftRevision, sketch, className }: {
+export function ShopPicture({ theme, draftRevision, sketch, name, className }: {
   theme: StorefrontThemeDocument;
   /** The saved draft whose preview session draws it. */
   draftRevision: number;
   sketch: ReactNode;
+  /** What it is a picture of. */
+  name: string;
   className?: string;
 }) {
   const queryClient = useQueryClient();
@@ -94,7 +96,7 @@ export function ShopPicture({ theme, draftRevision, sketch, className }: {
       {origin && near ? (
         <iframe
           ref={frame}
-          title=""
+          title={name}
           aria-hidden="true"
           inert
           tabIndex={-1}

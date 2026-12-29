@@ -12,7 +12,7 @@ interface StripeCardElement {
   on(event: string, handler: (event: { error?: { message?: string; code?: string; decline_code?: string } }) => void): void;
 }
 interface StripeInstance {
-  elements(): { create(type: "card", options?: { style?: ReturnType<typeof stripeCardStyle> }): StripeCardElement };
+  elements(): { create(type: "card", options?: { style?: ReturnType<typeof stripeCardStyle>; disableLink?: boolean }): StripeCardElement };
   confirmCardPayment(secret: string, input: { payment_method: { card: StripeCardElement } }): Promise<{
     error?: { message?: string; code?: string; decline_code?: string };
     paymentIntent?: { status?: string };
@@ -138,7 +138,7 @@ export function initAgentContinuation(): void {
       stripe = secureWindow.Stripe(publishableKey);
       // The page's colours where the card mounts, again whenever the colour scheme changes.
       const styled = document.getElementById("stripeCardElement") ?? document.body;
-      stripeCard = stripe.elements().create("card", { style: stripeCardStyle(styled, "16px") });
+      stripeCard = stripe.elements().create("card", { style: stripeCardStyle(styled, "16px"), disableLink: true });
       stripeCard.mount("#stripeCardElement");
       followColorScheme(styled, "16px", stripeCard);
       stripeCard.on("change", (event) => {
