@@ -779,6 +779,13 @@ type TotalsElements = {
  * when a free-delivery item, the rate's free-over threshold or a delivery
  * discount lowers it, and the code(s) that did. Never a separate discount line.
  */
+/** What the delivery price waits for: the city or the thana still to choose, else "—". */
+function deliveryWaitsFor(): string {
+  if (readCheckoutDeliveryMode() !== "delivery") return "—";
+  const next = ["city", "zone"].map((name) => document.querySelector<HTMLSelectElement>(`#checkoutForm select[name="${name}"]`)).find((select) => select && !select.value);
+  return (next?.closest("[data-country-block][hidden]") ? "" : next?.options[0]?.text) || "—";
+}
+
 function renderShippingLine(
   element: HTMLElement,
   shipping: { baseFee: number; charged: number; discounts: CheckoutDiscountFacts["discounts"] } | null,
@@ -786,8 +793,10 @@ function renderShippingLine(
 ): void {
   const copy = activeCheckoutCopy();
   const decimalPlaces = getDecimalPlaces(currency);
+  // Not known yet: the row names what decides it, and is no amount.
+  element.toggleAttribute("data-to-come", !shipping);
   if (!shipping) {
-    element.textContent = "—";
+    element.textContent = deliveryWaitsFor();
     return;
   }
   const delivery = shipping.discounts.filter(({ shippingAmount }) => shippingAmount > 0);
@@ -1185,7 +1194,7 @@ function noMethodForCart(methods = latestAllowedPaymentMethods): boolean {
 /**
  * The cart stops, beside its button, and says what can pay (sign in, another
  * address): the payment step would only refuse it. A buyer with a gift card
- * takes the action under the form ("Have a gift card?"), and the cart then
+ * takes the action under the form ("Pay with a gift card"), and the cart then
  * only says it: the payment step takes the card (cart.astro, `codPaymentStep`).
  */
 function paymentRefusedForCart(): boolean {

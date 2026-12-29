@@ -120,7 +120,10 @@ const desktopDrawer = sharedDrawer ? "mobile-menu" : "nav-drawer";
 const desktopMenu = hasNavigation && !railAlways;
 
 const spec = headerSpec(header.variant, header.settings as Record<string, unknown>);
-const shortcutRow = spec.phoneShortcuts && hasNavigation;
+// The phone's row of departments is for looking around (home, listings, search, pages of words). A product's own page
+// leads back by its breadcrumb, and a buyer in the account or on an order is not looking for a department.
+const lookingAround = !/\/(?:products\/[^/]+|account|track-order|order-success|gift-card-balance|warranty-claims)(?:\/|$)/.test(Astro.url.pathname);
+const shortcutRow = spec.phoneShortcuts && hasNavigation && lookingAround;
 const rowLinks = desktopDrill ? 8 : 0;
 const menuPlacement: "inline" | "row" = desktopKind === "sticky-category-bar" ? "row" : spec.menu;
 

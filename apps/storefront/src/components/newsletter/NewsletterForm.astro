@@ -122,6 +122,22 @@ const inline = layout === "inline";
     overflow: hidden;
   }
 
+  /* In a footer the form speaks in the footer's own ink, on whichever ground it lies: an outlined button and field
+     edges that read there, and never a second filled button beside the page's own next step. */
+  :global(footer) .newsletter-form [data-newsletter-submit] {
+    border: 1px solid currentColor;
+    background: transparent;
+    color: inherit;
+  }
+
+  :global(footer) .newsletter-form [data-newsletter-submit]:hover {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+  }
+
+  :global(footer) .newsletter-form input {
+    border-color: color-mix(in srgb, currentColor 60%, transparent);
+  }
+
   .newsletter-form [data-newsletter-message][data-tone="error"] {
     color: var(--destructive);
   }

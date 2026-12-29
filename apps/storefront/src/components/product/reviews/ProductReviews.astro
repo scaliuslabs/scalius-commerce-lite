@@ -84,32 +84,35 @@ const scriptCopy = JSON.stringify({
     data-review-copy={hasReviews ? scriptCopy : undefined}
     data-review-cursor={reviews?.nextCursor ?? ""}
   >
-    <div class="product-reviews-head" data-review-cta>
+    <div class="product-reviews-head">
       <h2 id="reviews-heading" class="type-section text-foreground">{copy.reviewsTitleText}</h2>
-      <a href="/account/reviews" class="product-reviews-write" data-review-cta-link>{copy.reviewsWriteCtaText}</a>
-      <p class="product-reviews-cta-note" data-review-cta-note hidden></p>
-      {/* The form's words as JSON text: an attribute would escape every quote. */}
-      <script
-        is:inline
-        type="application/json"
-        data-review-form-copy
-        set:html={serializeJsonForInlineScript({
-          ...formCopy,
-          reviewsSignInToReviewText: copy.reviewsSignInToReviewText,
-          reviewsVerifiedOnlyText: copy.reviewsVerifiedOnlyText,
-          reviewsVisibleSoonText: copy.reviewsVisibleSoonText,
-          reviewsWriteCtaText: copy.reviewsWriteCtaText,
-        })}
-      />
     </div>
-    <div class="product-reviews-own" data-review-cta-panel aria-live="polite" hidden></div>
 
-    {!hasReviews ? (
-      <p class="product-reviews-empty" data-review-empty>{copy.reviewsEmptyText}</p>
-    ) : (
-      <div class="product-reviews-layout">
-        <ReviewsOverview summary={summary} copy={copy} slug={product.slug} />
-
+    {!hasReviews && <p class="product-reviews-empty" data-review-empty>{copy.reviewsEmptyText}</p>}
+    <div class={hasReviews ? "product-reviews-layout" : undefined}>
+      <div class="product-reviews-aside">
+        {hasReviews && <ReviewsOverview summary={summary} copy={copy} slug={product.slug} />}
+        {/* What others say, then the buyer's own word. */}
+        <div class="product-reviews-cta" data-review-cta>
+          <a href="/account/reviews" class="product-reviews-write" data-review-cta-link>{copy.reviewsWriteCtaText}</a>
+          <p class="product-reviews-cta-note" data-review-cta-note hidden></p>
+          {/* The form's words as JSON text: an attribute would escape every quote. */}
+          <script
+            is:inline
+            type="application/json"
+            data-review-form-copy
+            set:html={serializeJsonForInlineScript({
+              ...formCopy,
+              reviewsSignInToReviewText: copy.reviewsSignInToReviewText,
+              reviewsVerifiedOnlyText: copy.reviewsVerifiedOnlyText,
+              reviewsVisibleSoonText: copy.reviewsVisibleSoonText,
+              reviewsWriteCtaText: copy.reviewsWriteCtaText,
+            })}
+          />
+        </div>
+        <div class="product-reviews-own" data-review-cta-panel aria-live="polite" hidden></div>
+      </div>
+      {hasReviews && (
         <div class="product-reviews-main">
           <div class="product-reviews-toolbar">
             <nav class="product-reviews-sort" aria-label={copy.reviewsSortLabelText}>
@@ -141,8 +144,8 @@ const scriptCopy = JSON.stringify({
             >{copy.reviewsShowMoreText}</a>
           </div>
         </div>
-      </div>
-    )}
+      )}
+    </div>
   </section>
   </Container>
 )}
