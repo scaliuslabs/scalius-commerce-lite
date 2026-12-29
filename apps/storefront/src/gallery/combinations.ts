@@ -48,12 +48,12 @@ import {
 import { NOOR_EXTENSION, NOOR_ID, noorLandingSections, noorTheme } from "./noor";
 import { settingChoices, settingWith, type SettingsSchema } from "./variants";
 
-export const COMBINATION_WIDTHS = [320, 360, 390, 768, 1024, 1280, 1440] as const;
+const COMBINATION_WIDTHS = [320, 360, 390, 768, 1024, 1280, 1440] as const;
 type Look = "store" | "noor";
 
 /** What decides whether a factor is on screen: every row picks these three first. */
 interface Place { page: GalleryPage; look: Look; width: number }
-export type CombinationRow = Record<string, string>;
+type CombinationRow = Record<string, string>;
 
 interface Factor {
   name: string;
@@ -68,7 +68,7 @@ const CARDS: readonly GalleryPage[] = ["home", "category", "search", "product"];
 const LISTINGS: readonly GalleryPage[] = ["category", "search"];
 
 /** Brands a merchant may type: each edge of the cube, and the ones shops really have. */
-export const COMBINATION_BRANDS = {
+const COMBINATION_BRANDS = {
   yellow: "#ffde21", neon: "#39ff14", pastel: "#f7c6d0", red: "#e2001a", navy: "#0a1a4f", orange: "#ff6a00", sky: "#4fb3ff", grey: "#8a8a8a",
 } as const;
 
@@ -382,16 +382,12 @@ function rowTheme(row: CombinationRow, index: number): StorefrontThemeDocument {
   for (const slot of Object.keys(STOREFRONT_BLOCK_REGISTRY) as StorefrontBlockSlot[]) {
     if (row[slot]) theme = withBlock(theme, slot, blockLevel(slot, row[slot]!));
   }
-  const listing = schemaOf("listing");
   for (const [name, level] of Object.entries(row)) {
     if (name.startsWith("token.")) theme.tokens = settingWith(theme.tokens, name.slice(6), typed(level));
     else if (name.startsWith("card.")) theme.blocks.card = settingWith(theme.blocks.card, `settings.${name.slice(5)}`, typed(level));
     else if (name.startsWith("buyBox.")) theme.blocks.product.buyBox = settingWith(theme.blocks.product.buyBox, `settings.${name.slice(7)}`, typed(level));
-    else if (name.startsWith("listing.")) {
-      // A value the schema refuses beside the others (open dropdown filters) stays the theme's.
-      const next = settingWith(theme.blocks.listing, name.slice(8), typed(level));
-      if (listing.safeParse(next).success) theme.blocks.listing = next;
-    } else if (name.startsWith("noor_")) {
+    else if (name.startsWith("listing.")) theme.blocks.listing = settingWith(theme.blocks.listing, name.slice(8), typed(level));
+    else if (name.startsWith("noor_")) {
       const [skin = "", key = ""] = name.split(".");
       const unit = Object.entries(theme.apps?.skins ?? {}).find(([, value]) => value?.app === `${NOOR_ID}/${skin}`)?.[1];
       if (unit) unit.values = { ...unit.values, [key]: typed(level) as string | boolean };
@@ -400,6 +396,8 @@ function rowTheme(row: CombinationRow, index: number): StorefrontThemeDocument {
       }
     }
   }
+  // Dropdown filters are never open by themselves: the one pair the schema refuses keeps the filters' style.
+  if (!schemaOf("listing").safeParse(theme.blocks.listing).success) theme.blocks.listing = settingWith(theme.blocks.listing, "filters.openByDefault", false);
   const colors = colours(row.colours!, theme);
   // The customiser's one choice of the header's colour (theme-settings.ts `setHeaderTone`), unless the row names the header's own.
   if (row["token.headerTone"] && !row.header) theme.blocks.header = settingWith(theme.blocks.header, "settings.rowTone", row["token.headerTone"] === "light" ? "page" : "header");

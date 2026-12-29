@@ -95,7 +95,7 @@ export const KNOWN_CASES = {
   "next-step-hidden": {
     kind: "product",
     bad: [page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`)],
-    good: [page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><div data-sticky-buy style="position:fixed;inset:auto 0 0;padding:8px 16px;background:#fff" class="row"><span>৳6,500</span><button class="btn main" style="flex:1">Add to cart</button></div>`), page(`<div style="height:360px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`)],
+    good: [page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn" disabled style="width:100%">Sold out</button></div>`), page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><div data-sticky-buy style="position:fixed;inset:auto 0 0;padding:8px 16px;background:#fff" class="row"><span>৳6,500</span><button class="btn main" style="flex:1">Add to cart</button></div>`), page(`<div style="height:360px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`)],
   },
   "layout-shift": {
     shift: true,

@@ -365,17 +365,16 @@ export function ColorFields({ theme, setDraft }: { theme: Theme; setDraft: SetTh
         )}
       />
       {sameDarkPages(theme) ? <p className="text-body text-muted-foreground">{t("darkColorsSameAsColors")}</p> : null}
-      <Button
+      <button
         type="button"
-        variant="ghost"
         aria-expanded={single}
         aria-controls="theme-single-colors"
         onClick={() => setSingle(!single)}
-        className="-mx-2 w-[calc(100%+1rem)] justify-between px-2"
+        className="flex h-11 w-full items-center justify-between gap-2 rounded-md text-start text-body font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {t("singleColors")}
-        <ChevronDown aria-hidden="true" className={cn("size-4 text-muted-foreground", single && "rotate-180")} />
-      </Button>
+        <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground", single && "rotate-180")} />
+      </button>
       <div id="theme-single-colors" hidden={!single}>
       {!single ? null : sets.length > 1 ? (
         <Tabs value={shown} onValueChange={(value) => show(value as StorefrontThemeColorSet)}>
