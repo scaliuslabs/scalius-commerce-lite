@@ -130,8 +130,20 @@ export function presentGiftCardTenderQuote(
   };
 }
 
-/** All a page shows of a name to whoever may not be the buyer. */
+/** Written before a name, and not what anybody is called: "Md.", "Mst.", "Dr.", "মোঃ". The full "Mohammad" is a name. */
+const NAME_TITLES: ReadonlySet<string> = new Set([
+  "md", "mhd", "mohd", "muhd", "mst", "most", "mosa", "mosammat", "mr", "mrs", "ms", "miss", "dr", "prof", "engr", "adv",
+  "মো", "মোহা", "মুহা", "মোসা", "মোছা", "মোসাম্মৎ", "মোছাম্মৎ", "জনাব", "মিস", "মিসেস", "ডা", "ড", "ইঞ্জি",
+]);
+const isNameTitle = (word: string) => NAME_TITLES.has(word.replace(/(?:[.:]|ঃ)+$/u, "").toLowerCase());
+
+/** All a page shows of a name to whoever may not be the buyer: one word, the first they are called by ("Md. Rahim Uddin": "Rahim"). */
 export function firstNameOf(name: string | null): string | null {
-  const first = name?.trim().split(/\s+/)[0] ?? "";
+  const words = (name?.trim().split(/\s+/) ?? []).map((word) => {
+    // "Md.Rahim": typed without the space.
+    const end = word.search(/(?:[.:]|ঃ)./u);
+    return end > 0 && isNameTitle(word.slice(0, end)) ? word.slice(end + 1) : word;
+  });
+  const first = words.find((word) => /\p{L}/u.test(word) && !isNameTitle(word)) ?? words[0];
   return first ? first.slice(0, 40) : null;
 }
