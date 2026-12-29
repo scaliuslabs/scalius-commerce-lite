@@ -100,7 +100,7 @@ export function Openings({ settings, context, instanceId, eager = true }: Pick<S
   const slides = settings.slides.filter((slide) => slide.image || slide.phone_image);
   if (slides.length === 0) return null;
   const layout = choice(settings.layout, LAYOUTS, "split");
-  const height = `h-${choice(settings.height, HEIGHTS, "l")}`;
+  const height = `high-${choice(settings.height, HEIGHTS, "l")}`;
   // Slides share one photo height, so nothing under them moves.
   const low = slides.some(wordy);
   const draw = (slide: Opening, index: number) => <Slide slide={slide} context={context} layout={layout} eager={eager && index === 0} low={low} />;
@@ -115,7 +115,7 @@ export function Openings({ settings, context, instanceId, eager = true }: Pick<S
             </li>
           ))}
         </ul>
-        <div class="noor-wrap noor-slides-nav" data-controls hidden>
+        <div class="noor-wrap noor-slides-nav" data-controls inert>
           <ol class="noor-dots">
             {slides.map((_, index) => (
               <li><button type="button" data-dot={String(index)} aria-current={index === 0 ? "true" : "false"}
@@ -155,7 +155,7 @@ export function NamedOpening({ settings, context, eager = true }: { settings: Na
   const open = settings.products.length > 0;
   return (
     <Section name="hero" space="none" bleed>
-      <div class={`h-${choice(settings.height, HEIGHTS, "l")}`}>
+      <div class={`high-${choice(settings.height, HEIGHTS, "l")}`}>
         <div class={cx("noor-open is-named", `count-${products.length}`)}>
           {products.length > 0 ? (
             <ul class="noor-open-products">

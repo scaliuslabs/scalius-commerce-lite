@@ -4,9 +4,10 @@ import { PaymentPlanStatus, paymentPlans } from "@scalius/database/schema";
 /**
  * A plan that still says how the order is paid. An app's deposit, once paid,
  * says nothing more: the rest is the order's plain balance, cash only when its
- * method is (staff switched it), so no plan is read then.
+ * method is (staff switched it), so no plan is read then. It binds no value of
+ * its own: the order list reads it beside a full page of ids, D1's 100 binds.
  */
-const planInForce = sql`NOT (${paymentPlans.status} = ${PaymentPlanStatus.COMPLETED} AND COALESCE(${paymentPlans.rest}, '') = 'later')`;
+const planInForce = sql`NOT (${paymentPlans.status} = ${sql.raw(`'${PaymentPlanStatus.COMPLETED}'`)} AND COALESCE(${paymentPlans.rest}, '') = 'later')`;
 
 /** An order's payment plan in force. */
 export const orderPlanInForce = (orderId: string) => and(eq(paymentPlans.orderId, orderId), planInForce);

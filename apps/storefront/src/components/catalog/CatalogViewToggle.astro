@@ -16,7 +16,7 @@ interface Props {
 const { defaultView, mobile = false } = Astro.props;
 const copy = catalogCopy((await currentRequestTheme(Astro.locals)).language).view;
 const button =
-  `inline-flex ${mobile ? "h-11 w-11" : "h-[1.875rem] w-9"} items-center justify-center rounded-control text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground`;
+  `inline-flex ${mobile ? "h-11 w-11" : "h-[2.125rem] w-9"} items-center justify-center rounded-control text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground`;
 ---
 
 <div

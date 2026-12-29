@@ -695,10 +695,11 @@ export default function CartFlyout({ onReady }: Props) {
       ),
       title: (
         // The clamp is the link's own (as on the cart page): a clamp on the heading would clip the link's focus ring.
-        <h3 className="pe-1 text-xs font-semibold text-foreground sm:text-sm" data-part="line-title">
+        // On a phone it takes the room above it too, for a thumb (the clamp shows a third line in room below).
+        <h3 className="pe-1 text-sm font-semibold text-foreground" data-part="line-title">
           <a
             href={view.productHref}
-            className="line-clamp-2 break-words hover:text-muted-foreground transition-colors"
+            className="-mt-3 line-clamp-2 break-words pt-3 hover:text-muted-foreground transition-colors sm:mt-0 sm:pt-0"
             data-cart-line-name
           >
             {view.name}
@@ -820,7 +821,7 @@ export default function CartFlyout({ onReady }: Props) {
       )),
       // Price: a free line struck then zero, as the cart page and the receipt draw it.
       price: (
-        <div className="text-xs sm:text-sm font-semibold text-foreground tabular-nums text-end shrink-0" data-part="line-price">
+        <div className="text-sm font-semibold text-foreground tabular-nums text-end shrink-0" data-part="line-price">
           <div data-cart-line-price data-cart-line-free={view.free ? "" : undefined}>
             {view.compareAt ? (
               <>

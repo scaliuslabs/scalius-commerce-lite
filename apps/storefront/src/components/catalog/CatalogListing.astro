@@ -283,9 +283,9 @@ const bandTools = {
       boutiqueBar && "catalog-boutique-phone-bar",
       // eBay's phone row: Filters, sort and one chip per facet on one
       // scrolling line, so the results start one row higher.
-      boutiqueBar ? "flex items-center gap-2" : phoneChips || showViewToggle
+      phoneChips || (showViewToggle && !boutiqueBar)
         ? "catalog-chip-row -mx-4 flex items-center gap-2 overflow-x-auto px-4 py-1"
-        : ["-mx-1 grid gap-2 rounded-card p-1", showFilters && showSort ? "grid-cols-2" : "grid-cols-1"],
+        : boutiqueBar ? "flex items-center gap-2" : ["-mx-1 grid gap-2 rounded-card p-1", showFilters && showSort ? "grid-cols-2" : "grid-cols-1"],
     ]}
     data-catalog-phone-bar
   >
@@ -389,7 +389,7 @@ const bandTools = {
         </div>
         <div class="catalog-band-tools">
           {drawer && showFilters && (
-            <button type="button" data-catalog-filter-toggle aria-controls="filter-section" aria-expanded="false" class="inline-flex min-h-9 items-center gap-2 rounded-button border border-border bg-background px-3 text-sm font-semibold text-foreground hover:bg-muted">
+            <button type="button" data-catalog-filter-toggle aria-controls="filter-section" aria-expanded="false" class="inline-flex min-h-10 items-center gap-2 rounded-button border border-border bg-background px-3 text-sm font-semibold text-foreground hover:bg-muted">
               <Icon name="sliders-horizontal" class="h-4 w-4" /> {copy.listing.filters}
             </button>
           )}

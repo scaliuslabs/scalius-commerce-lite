@@ -23,18 +23,25 @@ const TALL_PHOTO = `<img alt="" style="width:100%;height:100%;object-fit:contain
 /** A sticky header that shrinks on scroll, with this style once it has: it keeps the page still only when it gives back what it lost. */
 const SHRINKING = (style) => page(`<header id="bar" style="position:sticky;top:0;height:68px;margin:0;background:#fff"></header><h1 style="font-size:28px">Orders</h1>${`<p>${words}</p>`.repeat(12)}<script>addEventListener("scroll",()=>{bar.style.cssText+=scrollY>40?";${style}":";height:68px;margin-bottom:0"})</script>`);
 
+/** A filter's panel, open over the products under its bar: a layer of its own only when it paints its ground. */
+const PANEL = (style) => page(`<details open style="position:relative"><summary class="btn">Brand</summary><div style="position:absolute;z-index:20;top:100%;left:0;width:240px;padding:12px 16px;${style}"><p>Exclude out of stock</p></div></details><ul style="margin:0;padding:0;list-style:none"><li style="line-height:48px">Handwoven Dhakai Jamdani</li></ul>`);
+/** A home whose opening is a photo as wide as the phone and a button far under it: a card's own, or the opening's. */
+const OPENING = (card) => ({ page: "home", html: page(`<section style="margin:0 -16px"><article class="${card}"><img alt="" style="display:block;width:100%;height:560px;object-fit:cover" src="/media/lookbook.svg"><h2 style="padding:16px">Floor Lamp</h2><button class="btn" style="margin:24px 16px">Add to cart</button></article></section>`) });
+
 /** `silent-setting` compares two pages: what a changed setting draws, beside the page without the change. */
 export const SILENT_CASES = {
   same: [`<p>Jamdani</p>`, `<style>:root{--unused:red}</style><p>Jamdani</p>`],
   other: [`<p>Jamdani</p>`, `<p style="border-radius:8px;background:#eee">Jamdani</p>`],
+  // Noor's card edge, 29 December 2026: a line drawn beside the markup.
+  edge: [`<p>Jamdani</p>`, `<style>p{position:relative}p::after{content:"";position:absolute;inset:0;border:1px solid #ddd}</style><p>Jamdani</p>`],
 };
 
 /** rule: { bad, good }: each a page, or `{ html, ...options }`. */
 export const KNOWN_CASES = {
   "overlap": {
     // Noor's colour choice, 29 December 2026: each label as wide as its dot, so a name ran over the next dot.
-    bad: [page(colours("width:44px")), page(`<div class="row"><button class="btn">Add to cart</button><button class="btn" style="margin-left:-20px">Buy now</button></div>`)],
-    good: [page(colours("")), page(`<a href="#" style="position:relative;display:block;width:160px;height:200px;background:#dde"><img alt="" width="160" height="200"><span style="position:absolute;left:8px;top:8px;background:#b3261e;color:#fff;padding:2px 6px;font-size:12px">-20%</span></a>`), page(`<a href="#" class="btn" style="position:relative;width:44px;min-width:0;padding:0"><svg width="24" height="24"><rect width="24" height="24"/></svg><span style="position:absolute;top:2px;right:2px;min-width:16px;border-radius:8px;background:#b3261e;color:#fff;font-size:12px;line-height:16px;text-align:center">3</span></a>`)],
+    bad: [page(colours("width:44px")), page(`<div class="row"><button class="btn">Add to cart</button><button class="btn" style="margin-left:-20px">Buy now</button></div>`), PANEL("")],
+    good: [PANEL("background:#fff;border:1px solid #7f8a83"), page(colours("")), page(`<a href="#" style="position:relative;display:block;width:160px;height:200px;background:#dde"><img alt="" width="160" height="200"><span style="position:absolute;left:8px;top:8px;background:#b3261e;color:#fff;padding:2px 6px;font-size:12px">-20%</span></a>`), page(`<a href="#" class="btn" style="position:relative;width:44px;min-width:0;padding:0"><svg width="24" height="24"><rect width="24" height="24"/></svg><span style="position:absolute;top:2px;right:2px;min-width:16px;border-radius:8px;background:#b3261e;color:#fff;font-size:12px;line-height:16px;text-align:center">3</span></a>`)],
   },
   "cut-text": {
     bad: [page(`<p style="width:110px;overflow:hidden;white-space:nowrap;font-weight:700">৳11,11,11,110 onwards</p>`), page(`<h2 style="height:20px;overflow:hidden;line-height:20px;font-size:24px">Jamdani gypsy pieces</h2>`)],
@@ -83,8 +90,12 @@ export const KNOWN_CASES = {
     good: [page([12, 14, 16, 24, 28].map((size) => `<p style="font-size:${size}px">Jamdani</p>`).join(""))],
   },
   "contrast": {
-    bad: [page(`<p style="color:#9a9a9a">Delivery in two days</p>`), page(`<div style="width:300px;height:160px;padding:24px;color:#fff;background:linear-gradient(#eee,#ccc)"><h2>Eid edit</h2></div>`), page(`<label>Phone<br><input type="text" style="border-color:#e5e5e5"></label>`)],
-    good: [page(`<p style="color:#59635d">Delivery in two days</p>`), page(`<div style="width:300px;height:160px;padding:24px;color:#fff;background:linear-gradient(#333,#111)"><h2>Eid edit</h2></div>`), page(`<label>Phone<br><input type="text"></label>`)],
+    bad: [page(`<p style="color:#9a9a9a">Delivery in two days</p>`), page(`<div style="width:300px;height:160px;padding:24px;color:#fff;background:linear-gradient(#eee,#ccc)"><h2>Eid edit</h2></div>`), page(`<label>Phone<br><input type="text" style="border-color:#e5e5e5"></label>`), page(`<div style="position:relative;width:300px;height:160px;padding:120px 16px 0;background:#2b2b2b;color:#fff">Eid edit<span style="position:absolute;inset:auto 0 0;height:40px;background:linear-gradient(to bottom,transparent,#fff);pointer-events:none"></span></div>`)],
+    good: [
+      // What scrolls fades out: over a bar that stays, and at the foot of a box that scrolls.
+      page(`<style>.bar{position:sticky;bottom:0;background:#fff}.bar::before{content:"";position:absolute;inset-inline:0;bottom:100%;height:24px;background:linear-gradient(to bottom,transparent,#fff);pointer-events:none}</style><div style="height:558px"></div><p style="background:#111;color:#fff;margin:0">Free size with blouse piece</p><div class="bar"><button class="btn">Add to cart</button></div><div style="height:120px"></div>`),
+      page(`<div style="position:relative;height:120px"><div style="height:120px;overflow-y:auto"><div style="height:98px"></div><p style="background:#111;color:#fff">Size: M</p><div style="height:120px"></div></div><div style="position:absolute;inset:auto 0 0;height:24px;background:linear-gradient(to top,#fff,transparent);pointer-events:none"></div></div>`),
+      page(`<p style="color:#59635d">Delivery in two days</p>`), page(`<div style="width:300px;height:160px;padding:24px;color:#fff;background:linear-gradient(#333,#111)"><h2>Eid edit</h2></div>`), page(`<label>Phone<br><input type="text"></label>`)],
   },
   "focus-ring": {
     focus: true,
@@ -97,8 +108,8 @@ export const KNOWN_CASES = {
   },
   "next-step-hidden": {
     kind: "product",
-    bad: [page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`)],
-    good: [page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn" disabled style="width:100%">Sold out</button></div>`), page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><div data-sticky-buy style="position:fixed;inset:auto 0 0;padding:8px 16px;background:#fff" class="row"><span>৳6,500</span><button class="btn main" style="flex:1">Add to cart</button></div>`), page(`<div style="height:360px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`)],
+    bad: [OPENING("lead"), { buyBar: false, html: page(`<div style="height:680px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`) }, page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`)],
+    good: [OPENING("product-card"), { buyBar: false, html: page(`<div style="height:520px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`) }, page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn" disabled style="width:100%">Sold out</button></div>`), page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><div data-sticky-buy style="position:fixed;inset:auto 0 0;padding:8px 16px;background:#fff" class="row"><span>৳6,500</span><button class="btn main" style="flex:1">Add to cart</button></div>`), page(`<div style="height:360px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`)],
   },
   "layout-shift": {
     shift: true,
@@ -112,10 +123,13 @@ export const KNOWN_CASES = {
   },
   "corners": {
     bad: [page(`<div style="width:200px;height:200px;border:1px solid #7f8a83;border-radius:14px"><div style="width:100%;height:100px;background:#17493a"></div></div>`), page(`<div style="width:200px;padding:4px;border-radius:8px;background:#e3ede6"><div style="height:60px;border-radius:14px;background:#17493a"></div></div>`)],
-    good: [page(`<div style="width:200px;height:200px;border:1px solid #7f8a83;border-radius:14px;overflow:hidden"><div style="width:100%;height:100px;background:#17493a"></div></div>`), page(`<div style="width:200px;padding:4px;border-radius:12px;background:#e3ede6"><div style="height:60px;border-radius:8px;background:#17493a"></div></div>`)],
+    good: [page(`<div style="width:300px;border-radius:20px 20px 0 0;background:#e3ede6"><div style="height:26px;border-radius:20px 20px 0 0;background:#dbe6df"></div><p style="padding:8px 16px">Cart</p></div>`), page(`<div style="width:200px;height:200px;border:1px solid #7f8a83;border-radius:14px;overflow:hidden"><div style="width:100%;height:100px;background:#17493a"></div></div>`), page(`<div style="width:200px;padding:4px;border-radius:12px;background:#e3ede6"><div style="height:60px;border-radius:8px;background:#17493a"></div></div>`)],
   },
   "hole": { bad: [page(`<h2>Reviews</h2><div style="height:260px"></div><h2>You may also like</h2>`)], good: [
     page(`<h2>Reviews</h2><div style="height:80px"></div><h2>You may also like</h2>`),
+    // Words in a box that hides what leaves it are there; a bar at the screen's edge is no part of the page's order.
+    page(`<h2>Reviews</h2><section style="overflow:hidden">${`<p>${words}</p>`.repeat(4)}</section><h2>You may also like</h2>`),
+    page(`<h2>Reviews</h2><div style="position:fixed;inset:auto 0 0;height:56px;background:#fff">Add to cart</div>`),
     // Slides share the tallest one's height.
     page(`<div style="display:flex;overflow-x:auto"><p style="flex:none;width:320px;height:300px">Eid edit</p><p style="flex:none;width:320px;height:300px">${words}</p></div><h2>You may also like</h2>`),
   ] },
@@ -145,7 +159,8 @@ export async function runKnownCases() {
     }
     for (const rule of Object.keys(DESIGN_RULES)) if (!KNOWN_CASES[rule] && rule !== "silent-setting") wrong.push(`${rule}: no known-bad page`);
     for (const [rule, { width = 360, kind = "page", focus = false, shift = false, bad, good }] of Object.entries(KNOWN_CASES)) {
-      for (const [expected, pages] of [[true, bad], [false, good]]) for (const [index, html] of pages.entries()) {
+      for (const [expected, pages] of [[true, bad], [false, good]]) for (const [index, drawing] of pages.entries()) {
+        const { html, ...told } = typeof drawing === "string" ? { html: drawing } : drawing;
         const page = await browser.newPage({ viewport: { width, height: 660 } });
         await page.addInitScript(CLS_INIT);
         // A document of its own, so the init script and layout shifts work as on a real page.
@@ -153,7 +168,7 @@ export async function runKnownCases() {
         await page.route("http://known.test/media/*", (route) => route.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="600"><rect width="300" height="600" fill="#cbd"/></svg>` }));
         await page.goto("http://known.test/");
         if (shift) await page.waitForTimeout(400);
-        const measured = await page.evaluate(measureDesign, { touch: width < 768, page: kind, state: "top" });
+        const measured = await page.evaluate(measureDesign, { touch: width < 768, page: kind, state: "top", ...told });
         measured.scrollY = 0;
         const rules = new Set([...measured.findings, ...await contrastFindings(page, measured)].map((finding) => finding.rule));
         if (focus) { await page.keyboard.press("Tab"); for (const finding of await page.evaluate(measureFocus, {})) rules.add(finding.rule); }

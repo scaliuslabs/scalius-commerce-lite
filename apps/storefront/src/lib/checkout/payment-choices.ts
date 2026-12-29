@@ -134,8 +134,8 @@ export function buildPaymentChoice(input: {
   control.className = single
     ? "flex min-h-16 w-full items-center gap-3 px-4 py-3 text-start"
     : tiles
-      ? "payment-method-control flex h-full min-h-16 w-full appearance-none items-center gap-3 px-4 py-3 pe-12 text-start sm:min-h-24 sm:flex-col sm:items-start sm:gap-2 sm:pe-10 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-wait"
-      : "payment-method-control flex min-h-16 w-full appearance-none items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-wait";
+      ? "payment-method-control flex h-full min-h-16 w-full appearance-none items-center gap-3 px-4 py-3 pe-12 text-start sm:min-h-24 sm:flex-col sm:items-start sm:gap-2 sm:pe-10 transition-colors hover:bg-muted/40 focus-visible:-outline-offset-2 disabled:cursor-wait"
+      : "payment-method-control flex min-h-16 w-full appearance-none items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-muted/40 focus-visible:-outline-offset-2 disabled:cursor-wait";
   if (control instanceof HTMLButtonElement) {
     control.type = "button";
     control.id = `payment-method-${id}`;

@@ -550,7 +550,7 @@ export const MUTATIONS = {
   },
   "H-r the form drawn under lines still loading on a wide screen": {
     why: "a theme stands the form under the lines on a wide screen too: held back on a phone only, it and the summary's app block are drawn first and pushed down as the lines and the summary show",
-    rewrites: [rewrite(CART, "* #checkoutPanel { display: none; }", "* #checkoutPanel { @media (max-width: 63.99rem) { display: none; } }")],
+    rewrites: [rewrite(CART, "* #checkoutPanel { visibility: hidden; }", "* #checkoutPanel { @media (max-width: 63.99rem) { visibility: hidden; } }")],
     cases: ["the customer's cart, its blocks drawn before its lines"],
     expect: /layout shift: the page moved under the buyer as it arrived/,
   },

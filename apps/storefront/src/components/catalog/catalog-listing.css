@@ -9,6 +9,7 @@
    Breadcrumb, h1, result count and the view controls on one line on
    computers (Amazon's results bar, Star Tech's toolbar), never a hero. */
 .catalog-band {
+  container: catalog-band / inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -25,6 +26,8 @@
   column-gap: 0.625rem;
   row-gap: 0.125rem;
   min-width: 0;
+  /* The title keeps this much beside the controls, or they go to a line of their own. */
+  flex: 1 1 14rem;
 }
 
 .catalog-band-title {
@@ -144,14 +147,16 @@
 
 /* Category breadcrumbs name the page on phones; the populated spec search
    field names its query. Keep the heading in the accessibility tree. */
-.catalog-spec-results-band:is([data-visible-breadcrumb], [data-spec-search]) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+@media (max-width: 63.99rem) {
+  .catalog-spec-results-band:is([data-visible-breadcrumb], [data-spec-search]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .catalog-spec-results-band[data-catalog-kind="search"] {
@@ -179,19 +184,6 @@
 }
 
 @media (min-width: 64rem) {
-  .catalog-band {
-    flex-wrap: nowrap;
-  }
-
-  .catalog-spec-results-band:is([data-visible-breadcrumb], [data-spec-search]) {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
-    white-space: normal;
-  }
-
   .catalog-spec-results-band {
     min-height: 3rem;
     margin-bottom: 0.5rem;
@@ -203,10 +195,22 @@
 
   .catalog-band-tools {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.5rem 0.75rem;
     margin-inline-start: auto;
-    flex-shrink: 0;
+  }
+}
+
+/* Between a column of departments and one of filters the controls keep one line: the chosen order says what it is, its label is only heard. */
+@container catalog-band (width < 32rem) {
+  .catalog-band-tools:not([data-every-width], .catalog-boutique-tools) label[for^="sortBy"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -927,8 +931,8 @@
 }
 
 /* Shelves (Aarong): one horizontal row per sub-listing, CSS scroll-snap
-   only. 2.1 cards show on phones (the next card peeks), 3 on tablets and 4
-   on computers. */
+   only. 2.1 cards show on phones (the next card peeks), then 3 and 4 where
+   the results have the room, whatever stands beside them. */
 .catalog-shelf-track {
   --shelf-gap: var(--theme-grid-gap-phone, 0.75rem);
   display: grid;
@@ -963,13 +967,13 @@
   .product-grid-frame[data-catalog-shelf-view][data-catalog-results="list"] .catalog-shelf-track { --listing-row-media: 16rem; }
 }
 
-@media (max-width: 39.999rem) {
+@container product-grid (width < 36rem) {
   [data-catalog-heritage] .catalog-shelf-track {
     grid-auto-columns: 50%;
   }
 }
 
-@media (min-width: 40rem) {
+@container product-grid (min-width: 36rem) {
   .catalog-shelf-track {
     --shelf-gap: var(--theme-grid-gap-desktop, 1rem);
     grid-auto-columns: calc((100% - 2 * var(--shelf-gap)) / 3);
@@ -980,7 +984,7 @@
   }
 }
 
-@media (min-width: 64rem) {
+@container product-grid (min-width: 52rem) {
   .catalog-shelf-track {
     grid-auto-columns: calc((100% - 3 * var(--shelf-gap)) / 4);
   }
@@ -989,6 +993,12 @@
 /* Chip rows scroll sideways on phones instead of wrapping into a wall. */
 .catalog-chip-row {
   scrollbar-width: none;
+}
+
+/* The chosen chip is filled, and the row cuts what leaves it: its ring lies inside, in its own ink. */
+.catalog-chip-row a.bg-foreground:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -4px;
 }
 
 .catalog-chip-row::-webkit-scrollbar {

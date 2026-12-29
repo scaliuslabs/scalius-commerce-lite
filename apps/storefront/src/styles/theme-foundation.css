@@ -416,7 +416,7 @@ body {
 }
 
 /* (What a surface holds, not the surface: its own ring lies outside it.) */
-.site-root :where(.bg-primary, .bg-card-foreground, .bg-foreground) > :where(*) {
+.site-root :where(.bg-primary, .bg-card-foreground, .bg-foreground, .bg-black) > :where(*) {
   --focus-ring-color: currentColor;
 }
 
