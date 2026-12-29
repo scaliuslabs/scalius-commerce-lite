@@ -44,7 +44,7 @@ export const STOREFRONT_SECTION_TEXT = {
 /** The announcement's, the footer's and the bottom bar's link tab words (`blocks.<slot>.settings.<key>`). */
 export const STOREFRONT_BLOCK_TEXT = {
   topBar: ["text"],
-  footer: ["tagline", "about", "copyright"],
+  footer: ["about"],
   mobileNav: ["tabs.*.label"],
 } as const;
 
