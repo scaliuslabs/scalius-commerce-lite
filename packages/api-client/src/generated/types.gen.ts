@@ -8923,6 +8923,7 @@ export type ThemeAppSurfaces = {
         id: string;
         name: string;
         description: string | null;
+        sells: Array<string>;
         theme: {
             [key: string]: unknown;
         };
@@ -69903,6 +69904,7 @@ export type PostApiV1AdminSettingsThemeDraftSectionsData = {
             kind: 'template';
             template: 'product' | 'collection' | 'page' | 'post';
             region: 'before' | 'after';
+            layout?: string;
         };
         afterId?: string | null;
         sections: Array<{
