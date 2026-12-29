@@ -266,7 +266,8 @@ const bandTools = {
   <div class="catalog-band-heading">
     {band.breadcrumb && <CatalogBreadcrumb crumbs={band.breadcrumb} current={band.title} hidden={!breadcrumbVisible} />}
     <h1 class="catalog-band-title">{band.title}</h1>
-    {countLabel && (!boutiqueBar || !showPhoneBar) && <p class="catalog-band-count" aria-live="polite">{countLabel}</p>}
+    {/* A search's count names the query, too long to stand beside the title on a phone: its own row from the first paint. */}
+    {countLabel && (!boutiqueBar || !showPhoneBar) && <p class:list={["catalog-band-count", kind === "search" && "max-sm:basis-full"]} aria-live="polite">{countLabel}</p>}
   </div>
   {!boutiqueBar && <CatalogBandTools {...bandTools} />}
 </div>}

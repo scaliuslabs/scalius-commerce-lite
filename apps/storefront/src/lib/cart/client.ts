@@ -779,11 +779,8 @@ type TotalsElements = {
  * discount lowers it, and the code(s) that did. Never a separate discount line.
  */
 /** What the delivery price waits for: the city or the thana still to choose, else "—". */
-function deliveryWaitsFor(): string {
-  if (readCheckoutDeliveryMode() !== "delivery") return "—";
-  const next = ["city", "zone"].map((name) => document.querySelector<HTMLSelectElement>(`#checkoutForm select[name="${name}"]`)).find((select) => select && !select.value);
-  return (next?.closest("[data-country-block][hidden]") ? "" : next?.options[0]?.text) || "—";
-}
+const deliveryWaitsFor = (): string => (readCheckoutDeliveryMode() === "delivery"
+  && document.querySelector<HTMLOptionElement>('#checkoutForm :is([name="city"], [name="zone"]):not([data-country-block][hidden] *) > option[value=""]:checked')?.text) || "—";
 
 function renderShippingLine(
   element: HTMLElement,
@@ -1293,29 +1290,25 @@ function cartBlockedMessage(): string {
     : checkoutText(activeCheckoutCopy().cartItemsNeedAttentionText, { count });
 }
 
-/** The needs left with a check in flight: the bar keeps its words this long, so a check that finds them again changes nothing. */
-const REPAIR_WORDS_REST_MS = 1_200;
-let repairWordsRest: ReturnType<typeof setTimeout> | undefined;
+let repairWords: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * On phones the order summary folds the lines and their repairs away: a cart
  * that needs something fixed ("only 1 left", a store rule, a payment it cannot
  * take) says so on the folded bar, in place of "Show order summary", and one
  * press opens it. It never opens by itself: a page's worth of lines once
- * pushed the form away from under a buyer already typing in it.
+ * pushed the form away from under a buyer already typing in it. A check in
+ * flight clears the needs for a moment: the bar keeps its words that long.
  */
 function markCartRepairs(): void {
-  const root = document.getElementById("cartPageRoot");
-  const bar = root?.querySelector<HTMLElement>("[data-fold-needs]");
-  if (!root || !bar) return;
-  clearTimeout(repairWordsRest);
-  const needs = Object.keys(cartStore.get().items).length > 0 && hasBlockingCartIssues() ? cartBlockedMessage() || activeCheckoutCopy().cartAttentionText : "";
-  const paint = () => {
-    root.toggleAttribute("data-cart-needs", needs !== "");
-    if (bar.textContent !== needs) bar.textContent = needs;
-  };
-  if (needs || !root.hasAttribute("data-cart-needs")) paint();
-  else repairWordsRest = setTimeout(paint, REPAIR_WORDS_REST_MS);
+  const bar = document.querySelector("[data-fold-needs]");
+  if (!bar) return;
+  const needs = Object.keys(cartStore.get().items).length > 0 && hasBlockingCartIssues() ? cartBlockedMessage() : "";
+  clearTimeout(repairWords);
+  repairWords = setTimeout(() => {
+    bar.closest("#cartPageRoot")?.toggleAttribute("data-cart-needs", needs !== "");
+    bar.textContent = needs;
+  }, needs ? 0 : 1_200);
 }
 
 /**

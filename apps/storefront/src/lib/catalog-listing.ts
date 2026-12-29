@@ -509,13 +509,13 @@ export function catalogChildLinks(category: unknown): CatalogListingLink[] {
 
 /**
  * The quick-add grid (Chaldal): smaller cards, about 6 across on a laptop,
- * whatever the density. A phone keeps the store's two: at three (108px each)
+ * whatever the density. A phone shows two: at three (108px each)
  * a price or a Bangla rating ran into the next card.
  */
 export function quickGridSpec(grid: ThemeGrid): ThemeGrid {
   return {
     ...grid,
-    cardMin: { phone: grid.cardMin.phone, tablet: "8.5rem", desktop: "10.5rem" },
+    cardMin: { phone: "8.5rem", tablet: "8.5rem", desktop: "10.5rem" },
     gap: { phone: "0.5rem", desktop: "0.75rem" },
   };
 }
