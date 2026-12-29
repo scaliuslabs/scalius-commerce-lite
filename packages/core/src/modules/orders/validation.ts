@@ -274,6 +274,8 @@ export const createOrderObjectSchema = sellableOrderContentSchema.extend({
      * snapshot is deleted in the order's own batch.
      */
     abandonedCheckoutId: z.string().regex(ABANDONED_CHECKOUT_SESSION_ID_PATTERN, "Use a checkout session id.").nullable().optional(),
+    /** A past order a store brings along: when it was placed (`pastOrderPlacedAt`, admin/create.ts). Omitted: now. */
+    placedAt: z.string().datetime({ offset: true }).optional(),
 // A field it does not know is refused, never dropped: a money field sent under
 // another name (a major-unit `shippingCharge`) must not pass as no amount at all.
 }).strict();
@@ -296,6 +298,7 @@ export const quoteManualOrderPlacementSchema = createOrderObjectSchema.omit({
     customerName: true,
     customerPhone: true,
     customerEmail: true,
+    placedAt: true,
 }).extend({ shippingMinor: deliveryChargeInputSchema, pointOfSale: pointOfSaleQuoteInputSchema.optional() }).superRefine(refineDeliveryLine);
 export type ManualOrderPlacementQuoteInput = z.infer<typeof quoteManualOrderPlacementSchema>;
 

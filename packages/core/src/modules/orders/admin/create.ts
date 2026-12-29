@@ -20,6 +20,7 @@ import { nanoid } from "nanoid";
 import type { CreateOrderInput, ManualOrderPlacementQuoteInput } from "../validation";
 import { AppError, ValidationError, ConflictError, ServiceUnavailableError } from "@scalius/core/errors";
 import { fromMinor } from "@scalius/shared/money";
+import { isAutoFulfillmentType } from "@scalius/shared/fulfilment";
 import { deriveOrderPaymentState, NO_PAYMENTS } from "../../payments";
 import { paymentMethodsDocument, readTypedPhone } from "../../settings";
 import {
@@ -151,6 +152,25 @@ export function manualOrderPaymentMethod(data: Pick<CreateOrderInput, "paid" | "
         return PaymentMethod.MANUAL;
     }
     return data.paymentMethod === PaymentMethod.NET_TERMS ? PaymentMethod.NET_TERMS : PaymentMethod.COD;
+}
+
+/** The oldest day a past order may name: ten years, the longest shops must keep their books. */
+const PAST_ORDER_MAX_AGE_SECONDS = 3_653 * 86_400;
+
+/**
+ * When a past order was placed (`placedAt`: a merchant brings the orders of
+ * another shop along), in epoch seconds; null for an order placed now. It is
+ * history: reports, its invoice and its buyer read that day, its goods left
+ * before this store counted its stock, and nobody is written to about it.
+ */
+function pastOrderPlacedAt(data: CreateOrderInput): number | null {
+    if (data.placedAt === undefined) return null;
+    if (data.pointOfSale) throw new ValidationError("An in-person sale happens now: send it without placedAt.");
+    const placedAt = Math.floor(Date.parse(data.placedAt) / 1000);
+    const now = Math.floor(Date.now() / 1000);
+    if (placedAt > now) throw new ValidationError("placedAt is when a past order was placed: it can't be in the future.");
+    if (placedAt < now - PAST_ORDER_MAX_AGE_SECONDS) throw new ValidationError("placedAt can't be more than ten years ago.");
+    return placedAt;
 }
 
 type ManualOrderPricingOptions = { apps?: ManualOrderAppFunctions; appProviders?: AppProviders; calculatedRates?: CalculatedRateOptions };
@@ -319,6 +339,7 @@ export async function createManualOrder(
     }
     const data = { ...input, customerPhone: await readTypedPhone(db, input.customerPhone) };
     const paymentMethod = manualOrderPaymentMethod(data);
+    const placedAt = pastOrderPlacedAt(data);
     const paymentMethods = paymentMethod === PaymentMethod.NET_TERMS ? await paymentMethodsDocument.read(db) : null;
     if (paymentMethods && options.automated && !(paymentMethods.enabledMethods ?? []).includes(PaymentMethod.NET_TERMS)) {
         throw new ValidationError(
@@ -365,6 +386,10 @@ export async function createManualOrder(
                 appObjectCommits,
             },
         } = await priceManualOrder(db, data, paymentMethod, options);
+        if (placedAt !== null && trackedItems.some((item) => isAutoFulfillmentType(item.fulfillmentType))) {
+            throw new ValidationError("A past order can't hold a download or a gift card: it would be handed over today.");
+        }
+        const takesStock = (item: { inventoryTracked: boolean }) => placedAt === null && item.inventoryTracked;
         // The apps' holds (a delivery slot's place) commit with the order, as at checkout.
         const appCommitStatements = () => appObjectCommits.length > 0 && options.apps?.commitStatements
             ? options.apps.commitStatements(appObjectCommits, orderId) as SQLiteBatchItem[]
@@ -396,6 +421,7 @@ export async function createManualOrder(
 
         const order: OrderFacts = {
             id: orderId,
+            placedAt,
             customerName: data.customerName,
             customerPhone: data.customerPhone,
             customerEmail: data.customerEmail,
@@ -436,7 +462,7 @@ export async function createManualOrder(
                 : null,
             fulfillmentStatus: FulfillmentStatus.PENDING,
             inventoryPool: InventoryPool.REGULAR,
-            inventoryAction: trackedItems.some((item) => item.inventoryTracked) ? "reserved" : "none",
+            inventoryAction: trackedItems.some(takesStock) ? "reserved" : "none",
             ...(saleLocation ? { fulfillmentLocationId: saleLocation.id } : {}),
         };
         const lines: OrderLine[] = trackedItems.map((item, index) => {
@@ -454,7 +480,7 @@ export async function createManualOrder(
                 quantity: item.quantity,
                 productName: item.productName,
                 variantLabel: item.variantLabel,
-                inventoryTracked: item.inventoryTracked,
+                inventoryTracked: takesStock(item),
                 fulfillmentType: item.fulfillmentType,
                 properties: item.properties,
                 propertiesPriceMinor: item.propertiesPriceMinor,
@@ -493,7 +519,7 @@ export async function createManualOrder(
                     before: buildAdminOrderCreateAttemptGuard(db, attempt),
                     after: [
                         // "Order created by …": the staff member, app or agent connection that placed it.
-                        buildPlacedOrderEventInsert(db, { orderId, actorId: actor, conversationId: data.conversationId }) as unknown as SQLiteBatchItem,
+                        buildPlacedOrderEventInsert(db, { orderId, actorId: actor, conversationId: data.conversationId, placedAt }) as unknown as SQLiteBatchItem,
                         ...(pricesSetEventId ? [buildOrderEventInsert(db, {
                             id: pricesSetEventId,
                             orderId,

@@ -49,6 +49,16 @@ export function placedAtSql(): SQL<number | null> {
 }
 
 /**
+ * Whether the `orders` row is a past order (1 or 0): history entered after
+ * its day, as its `placed` line says. Its buyer had their messages then, so
+ * nothing about it is sent by itself (message-truth.ts, review requests, apps).
+ */
+export function isPastOrderSql(): SQL<number> {
+    return sql<number>`(CASE WHEN EXISTS (SELECT 1 FROM ${orderEvents} AS placed WHERE placed.id = 'oev_00placed_' || ${qualifiedColumn(orders.id)}
+        AND json_extract(placed.data, '$.enteredAt') IS NOT NULL) THEN 1 ELSE 0 END)`;
+}
+
+/**
  * Whether the order was ever placed (1 or 0), which is known more often than
  * when. From `incomplete` an order moves only to `pending` or `cancelled`
  * (`ORDER_MACHINE`), so any other status is a placed order, one from before the

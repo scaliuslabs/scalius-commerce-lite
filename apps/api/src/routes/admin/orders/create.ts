@@ -78,9 +78,14 @@ const manualOrderIdempotencyHeadersSchema = z.object({
         description: "Standard retry key. May replace body.requestKey; if both are sent they must match.",
     }),
 });
+/** When a past order was placed; both order creates take it, and no buyer's route does. */
+export const pastOrderDateSchema = z.string().datetime({ offset: true }).optional().openapi({
+    description: "A past order, from another shop: when it was placed, at most ten years ago. It counts on that day, takes no stock and its buyer is not written to. No downloads, gift cards or in-person sale.",
+});
 // Staff orders are channel "admin"; only the app API attributes an order to an app.
 const createOrderRequestSchema = createOrderObjectSchema.omit({ channel: true }).extend({
     requestKey: manualOrderRequestKeySchema.optional(),
+    placedAt: pastOrderDateSchema,
     notifyCustomer: z.boolean().optional().openapi({ description: "Send the customer the confirmed order (order_confirmed): what they bought, what is paid and what is due. Default false." }),
 }).superRefine(refineDeliveryLine);
 

@@ -10,6 +10,7 @@ import { encodeListCursor } from "@scalius/shared/pagination";
 import { invalidCursor, keysetCondition, readListCursor } from "@scalius/core/utils/keyset";
 import { ORDER_APP_FACT_KINDS, ORDER_PRICED_FOR_METHOD_KIND, placedOrderEventId, writeOrderRow } from "../order-kernel";
 import { timeId } from "../../utils/time-id";
+import { placedAtValue } from "./payment-terms-columns";
 
 /** What happened to an order. The dashboard words each kind; `data` carries the facts. */
 export const ORDER_EVENT_KINDS = [
@@ -287,16 +288,21 @@ export async function recordedPaymentLines(
  * (a staff member, or an app as `app:<id>`) and, during an agent's request,
  * the agent connection (`data.via`, orderEventData), as every other line.
  * `data.conversationId`: the chat it was placed in (`orderConversationSql`).
+ * A past order's line stands at the moment it was placed, and `data.enteredAt`
+ * (epoch seconds) says when it was really entered (`isPastOrderSql`).
  */
-export function buildPlacedOrderEventInsert(db: Database, input: { orderId: string; actorId: string | null; conversationId?: string | null }) {
+export function buildPlacedOrderEventInsert(db: Database, input: { orderId: string; actorId: string | null; conversationId?: string | null; placedAt?: number | null }) {
     return db.insert(orderEvents).values({
         id: placedOrderEventId(input.orderId),
         orderId: input.orderId,
         kind: "placed",
         body: null,
-        data: orderEventData(input.conversationId ? { conversationId: input.conversationId } : null),
+        data: orderEventData(input.conversationId || input.placedAt ? {
+            ...(input.conversationId ? { conversationId: input.conversationId } : {}),
+            ...(input.placedAt ? { enteredAt: Math.floor(Date.now() / 1000) } : {}),
+        } : null),
         ...eventActorColumns(input.actorId),
-        createdAt: sql`unixepoch()`,
+        createdAt: placedAtValue(input.placedAt),
     });
 }
 

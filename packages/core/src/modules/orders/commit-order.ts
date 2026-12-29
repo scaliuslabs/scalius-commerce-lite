@@ -53,7 +53,7 @@ import {
 } from "../tax";
 import { orderBillingAddressInsertColumns } from "./billing-address";
 import { nextOrderNumberSql } from "./number";
-import { deferredOrderColumns } from "./payment-terms-columns";
+import { deferredOrderColumns, placedAtValue } from "./payment-terms-columns";
 import { orderShippingAddressInsertColumns, orderShippingCountry } from "./shipping-address";
 import type { OrderFacts, OrderLine } from "./types";
 import { ABANDONED_CHECKOUT_SESSION_ID_PATTERN } from "./validation";
@@ -519,7 +519,7 @@ function orderRowStatements(db: Database, plan: OrderPlan, customer: OrderCustom
         balanceDueMinor: od.balanceDueMinor,
         // A deferred order's terms and due date, as SQL literals (a checked
         // whole number of days): every other order binds nothing more.
-        ...deferredOrderColumns(od.paymentTermsDays),
+        ...deferredOrderColumns(od.paymentTermsDays, od.placedAt),
         fulfillmentStatus: od.fulfillmentStatus,
         inventoryPool: od.inventoryPool,
         inventoryAction: od.inventoryAction,
@@ -537,7 +537,7 @@ function orderRowStatements(db: Database, plan: OrderPlan, customer: OrderCustom
         marketId: orderMarketIdSql(plan.marketCountry !== undefined ? plan.marketCountry : orderShippingCountry(od) ?? (
             plan.taxQuote.jurisdiction?.addressSource === "billing" ? od.billingCountryCode ?? null : null
         )),
-        createdAt: sql`unixepoch()`,
+        createdAt: placedAtValue(od.placedAt),
         updatedAt: sql`unixepoch()`,
     }));
     if (customer.phoneInDoubt) writes.push(doubtOrderPhone(db, od.id) as SQLiteBatchItem);

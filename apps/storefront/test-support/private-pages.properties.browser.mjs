@@ -13,7 +13,7 @@
 //   pnpm test:private-pages --case "review 4, B4" only the named cases whose name holds this text
 //   pnpm test:private-pages --mutate <name>       run under one known-bad change (private-pages.mutations.mjs)
 //   pnpm test:private-pages --mutations           the unmutated cases draw clean, and every known-bad change fails the check it names
-//   --all-problems prints every problem of a failing draw; --jobs <n> cases at once (4); --profile where the time goes; PT_SHOTS=<dir> keeps the screen a
+//   --all-problems prints every problem of a failing draw; --jobs <n> cases at once (half the processors, 4 to 30); --profile where the time goes; PT_SHOTS=<dir> keeps the screen a
 //   failing text was measured on; PT_BROWSER_WS=<ws url> draws in a browser served elsewhere, such as the Linux one CI
 //   draws in (`docker run --network host mcr.microsoft.com/playwright:v<version>-noble npx playwright@<version>
 //   run-server --port 39123`, then PT_BROWSER_WS=ws://localhost:39123/; its fonts are Linux's).
@@ -98,7 +98,7 @@ const MUTATE = option("mutate");
 const BAIL = args.includes("--bail");
 let bailed = false;
 /** Cases drawn at once (each in its own browser contexts). */
-const JOBS = number("jobs", 4);
+const JOBS = number("jobs", Math.min(30, Math.max(4, Math.floor(availableParallelism() / 2))));
 const WIDTHS = [320, 390, 1280];
 const SCHEMES = ["light", "dark"];
 /** The states a seed or `states: "all"` draws; a named case may ask for others (`states: ["many"]`: twenty lines). */

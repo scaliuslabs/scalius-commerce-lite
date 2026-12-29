@@ -5,7 +5,7 @@
 // delay after delivery) into `review_request` outbox rows, one per order, and
 // the send-time check decides again whether there is anything to ask about.
 // Links point at the order page or /track-order, never at a token.
-import { buyerLineNames } from "../order-kernel";
+import { buyerLineNames, isPastOrderSql } from "../order-kernel";
 import { and, asc, eq, lte, sql } from "drizzle-orm";
 import { inJsonArray } from "../../utils/in-json-array";
 import { safeBatch, type Database } from "@scalius/database/client";
@@ -74,11 +74,11 @@ async function reachableOrderContact(db: Database) {
 
 /**
  * Turns due review requests into `review_request` outbox rows (subject the
- * order, dedupe `order:<id>:review_request`), one batch per 50 orders. Due
- * orders with nothing left to review or no contact a configured channel can
- * reach, and every due order while reviews or requests are off, are marked
- * `skipped` (terminal: one request per order). Unreadable settings leave
- * every row scheduled for the next run.
+ * order, dedupe `order:<id>:review_request`), one batch per 50 orders. Past
+ * orders, due orders with nothing left to review or no contact a configured
+ * channel can reach, and every due order while reviews or requests are off,
+ * are marked `skipped` (terminal: one request per order). Unreadable settings
+ * leave every row scheduled for the next run.
  */
 export async function sweepReviewRequests(
   db: Database,
@@ -95,7 +95,7 @@ export async function sweepReviewRequests(
   const due = await db
     .select({
       orderId: orderReviewRequests.orderId,
-      askable: sql<number>`CASE WHEN ${orders.id} IS NOT NULL AND ${reachable} AND ${openReviewableLineExists(now)} THEN 1 ELSE 0 END`,
+      askable: sql<number>`CASE WHEN ${orders.id} IS NOT NULL AND ${isPastOrderSql()} = 0 AND ${reachable} AND ${openReviewableLineExists(now)} THEN 1 ELSE 0 END`,
     })
     .from(orderReviewRequests)
     .leftJoin(orders, eq(orders.id, orderReviewRequests.orderId))

@@ -429,6 +429,7 @@ function normalizeAdminOrderCreateRequest(input: CreateOrderInput): Record<strin
       staffMemberId: input.pointOfSale.staffMemberId ?? null,
       tenders: input.pointOfSale.tenders.map((tender) => [tender.via, tender.amountMinor, tender.reference?.trim() || null]),
     } } : {}),
+    ...(input.placedAt ? { placedAt: input.placedAt } : {}),
     ...(input.abandonedCheckoutId ? { abandonedCheckoutId: input.abandonedCheckoutId } : {}),
     // The online store is the default: naming it is the same request.
     ...(input.salesChannelId && input.salesChannelId !== ONLINE_STORE_CHANNEL_ID ? { salesChannelId: input.salesChannelId } : {}),

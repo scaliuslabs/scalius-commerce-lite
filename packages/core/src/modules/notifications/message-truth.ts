@@ -10,6 +10,7 @@ import { orderReturns, orders, orderSupportRequests, refundAttempts } from "@sca
 import { isSettledShipment } from "@scalius/shared/shipment-state";
 import { eq, sql, type SQL } from "drizzle-orm";
 import { inJsonArray } from "../../utils/in-json-array";
+import { isPastOrderSql } from "../order-kernel";
 import { ORDER_MESSAGE_OVERTAKEN_BY, type OrderNotificationType, type OvertakingFact } from "./notification-types";
 
 /** The message, as its outbox row names it. */
@@ -70,6 +71,7 @@ export function messageFactColumns(message: JudgedMessage) {
     return {
         fulfillmentStatus: orders.fulfillmentStatus,
         pickupReadyAt: orders.pickupReadyAt,
+        past: isPastOrderSql().mapWith(Number),
         matterMoved: matterMovedSql(message).mapWith((value) => (value === null ? null : Number(value))),
     };
 }
@@ -79,6 +81,8 @@ export interface OrderNow {
     requiresShipping: boolean;
     fulfillmentStatus: string;
     pickupReadyAt: Date | number | null;
+    /** 1 for a past order (`isPastOrderSql`). */
+    past: number;
     matterMoved: number | null;
     /** The state of the parcel the message names; null when the order has none. */
     parcelStatus: string | null;
@@ -99,6 +103,7 @@ function holds(fact: OvertakingFact, order: OrderNow): boolean {
         case "delivered_after_all": return order.status === "delivered";
         case "left": return ships && (SENT.has(order.status) || allGone);
         case "handed_over": return HANDED_OVER.has(order.status) || (!ships && allGone);
+        case "past_order": return order.past === 1;
         case "ready": return Boolean(order.pickupReadyAt);
         // An order without a parcel on record says itself whether it is out.
         case "parcel_over": return order.parcelStatus === null
