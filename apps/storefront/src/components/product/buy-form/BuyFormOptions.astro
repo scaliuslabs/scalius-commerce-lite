@@ -43,11 +43,13 @@ const missing = (id: string) => `product-option-${id}-missing`;
     const Head = option.kind === "list" ? "label" : "legend";
     const Group = option.kind === "list" ? "div" : "fieldset";
     return (
-      <Group class="variant-option-selector" {...group} aria-describedby={option.kind === "list" ? undefined : missing(option.id)}>
+      <Group class="variant-option-selector" {...group}>
         <Head class="option-head type-group" data-buy-field-part="label" for={option.kind === "list" ? `product-option-${option.id}-select` : undefined}>
           <span class="shrink-0">{option.name}</span>
           {option.kind !== "list" && <span class="option-chosen" data-option-chosen aria-hidden="true">{chosen}</span>}
           {option.slides && <span class="shrink-0 font-normal text-muted-foreground">{words.count(option.values.length)}</span>}
+          {/* What is missing is said in the label's own line, in the stock line's place: nothing moves. */}
+          <span id={missing(option.id)} data-buy-field-part="error" class="option-missing-message" role="alert" hidden></span>
           {option === last && <slot />}
         </Head>
         {option.kind === "list" ? (
@@ -74,7 +76,7 @@ const missing = (id: string) => `product-option-${id}-missing`;
               data-values={option.kind}
               data-slides={option.slides ? "" : undefined}
               data-folded={option.values.some((value) => value.more) ? "" : undefined}
-              style={option.least ? `--least:${option.least}px` : undefined}
+              style={option.least ? `--least:${option.least}px` : option.whole ? `--whole:${option.whole}` : undefined}
             >
               {option.values.map((value) => (
                 <button
@@ -105,7 +107,6 @@ const missing = (id: string) => `product-option-${id}-missing`;
             {option.values.some((value) => value.more) && <button type="button" class="option-all link press-area" data-option-all>{words.showAll(option.values.length)}</button>}
           </Fragment>
         )}
-        <p id={missing(option.id)} data-buy-field-part="error" class="option-missing-message mt-tie text-sm font-semibold text-destructive" role="alert" hidden></p>
       </Group>
     );
   })}
@@ -135,13 +136,24 @@ const missing = (id: string) => `product-option-${id}-missing`;
     line-height: var(--theme-line-small);
   }
 
+  /* One line, whatever is said at its end. */
   .option-head {
+    block-size: 1lh;
     padding: 0;
     margin-block-end: var(--theme-space-pair);
     white-space: nowrap;
   }
 
-  /* One line, cut at its end: the values under it never move. */
+  .option-missing-message {
+    margin-inline-start: auto;
+    color: var(--destructive);
+  }
+
+  .option-missing-message:not([hidden]) + .buy-stock {
+    display: none;
+  }
+
+  /* Cut at its end: the values under it never move. */
   .option-chosen {
     min-inline-size: 0;
     overflow: hidden;
@@ -214,6 +226,12 @@ const missing = (id: string) => `product-option-${id}-missing`;
     grid-template-columns: repeat(auto-fill, minmax(min(3rem, (100% - 5 * var(--theme-space-pair)) / 6), 3rem));
   }
 
+  /* A value the merchant gave no colour: its word, among them. */
+  .variant-option-values[data-values="looks"] > .chip {
+    grid-column: span 2;
+    padding-inline: 0.25rem;
+  }
+
   :where(.option-look) {
     position: relative;
     display: grid;
@@ -259,7 +277,6 @@ const missing = (id: string) => `product-option-${id}-missing`;
   }
 
   .variant-option-values[data-slides] {
-    --whole: 5;
     display: flex;
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -269,7 +286,8 @@ const missing = (id: string) => `product-option-${id}-missing`;
 
   .variant-option-values[data-slides] > * {
     flex: none;
-    inline-size: calc((100cqi - var(--whole) * var(--theme-space-pair)) / (var(--whole) + 0.5));
+    min-inline-size: 0;
+    inline-size: calc((100cqi - var(--whole, 5) * var(--theme-space-pair)) / (var(--whole, 5) + 0.5));
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -280,7 +298,7 @@ const missing = (id: string) => `product-option-${id}-missing`;
   }
 
   @media (min-width: 64rem) {
-    .variant-option-values[data-slides] {
+    .variant-option-values[data-values="looks"][data-slides] {
       --whole: 7;
     }
   }

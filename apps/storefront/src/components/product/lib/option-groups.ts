@@ -19,8 +19,10 @@ export interface BuyFormOptionGroup {
   kind: "one" | "looks" | "words" | "grid" | "list";
   /** Grid: the least width of a value in px, by its longest. */
   least?: number;
-  /** Looks: more than two rows hold, so they stand in one row that slides, and the label says how many. */
+  /** Colours, more than two rows hold: they stand in one row that slides, and the label says how many. */
   slides: boolean;
+  /** Colours that are words, sliding: how many stand whole in a row, the next one cut in half. */
+  whole?: number;
   values: Array<{
     id: string;
     value: string;
@@ -67,19 +69,23 @@ export function optionGroups({ options, variants, selection, layout, price, labe
       return { value, swatch: own || color ? { color, imageUrl: own ? mediaImageUrl(own, 144) || own : null } : null };
     });
     const longest = Math.max(0, ...option.values.map(({ value }) => letters(value)));
-    const looks = drawn.length > 1 && drawn.every(({ swatch }) => swatch);
+    // One value the merchant gave no swatch keeps its word among the others' colours.
+    // Colours are looked through, not looked up: all in sight, never folded.
+    const manyColours = option.standardMapping === "color" && option.values.length >= GRID_FROM;
+    const looks = drawn.length > 1 && drawn.filter(({ swatch }) => swatch).length * 2 >= drawn.length;
     const isSize = option.standardMapping === "size";
     const kind: BuyFormOptionGroup["kind"] = option.values.length === 1 ? "one"
-      : layout === "select" || (!looks && !isSize && option.values.length > (longest > 17 ? 12 : 24)) ? "list"
+      : layout === "select" || (!looks && !isSize && !manyColours && option.values.length > (longest > 17 ? 12 : 24)) ? "list"
         : looks ? "looks" : option.values.length < GRID_FROM ? "words" : "grid";
     const [, least, inRow] = COLUMNS.find(([most]) => longest <= most)!;
-    const fold = kind === "grid" && option.values.length > ROWS * inRow;
+    const slides = kind === "looks" ? option.values.length > TWO_ROWS : kind === "grid" && manyColours && option.values.length > 2 * inRow;
+    const fold = kind === "grid" && !slides && option.values.length > ROWS * inRow;
     return {
       id: option.id,
       name: option.name,
       kind,
-      ...(kind === "grid" ? { least } : {}),
-      slides: kind === "looks" && option.values.length > TWO_ROWS,
+      ...(kind === "grid" ? (slides ? { whole: Math.max(1, inRow - 1) } : { least }) : {}),
+      slides,
       values: drawn.map(({ value, swatch }, index) => {
         const status = availability.get(value.id) ?? "sold_out";
         return {

@@ -22,6 +22,7 @@ import {
   resolveExactVariantSelection,
   shouldShowStartingVariantPrice,
   validateSelection,
+  variantInView,
   type Variant,
   type VariantSelection,
   type VariantOptionAvailability,
@@ -231,7 +232,9 @@ export function init() {
       : null;
   // A link to a sold-out combination still shows that combination, marked sold out.
   // What the page opens with is the server's decision (lib/variant-state-machine.ts), written beside each option.
-  state.selection = requested?.selection ??
+  const remembered = requested ? null : rememberedChoice();
+  if (remembered) state.hasVariantSelectionInteraction = true;
+  state.selection = requested?.selection ?? remembered ??
     Object.fromEntries((state.options as Array<ProductOptionDefinition & { opens?: string }>).flatMap(({ id, opens }) => (opens ? [[id, opens]] : [])));
   hideExpiredOffers();
   installPlacedOfferButtons();
@@ -375,7 +378,8 @@ function installPlacedOfferButtons() {
  */
 function updateSkuParts() {
   const exact = exactVariant();
-  for (const part of buyFormQueryAll(cache.scopes, "[data-sx-sku]")) part.hidden = part.dataset.sxSku !== exact?.id;
+  const inView = exact ?? variantInView(state.variants, state.selection);
+  for (const part of buyFormQueryAll(cache.scopes, "[data-sx-sku]")) part.hidden = part.dataset.sxSku !== inView?.id;
   const name = cache.container?.dataset.productName ?? "";
   const values = exact?.selectedOptions.map((option) => option.value).filter(Boolean).join(" / ");
   for (const title of parts("variant-title")) title.textContent = values ? `${name}, ${values}` : name;
@@ -705,6 +709,15 @@ function pressSkinControl(event: MouseEvent) {
   chooseVariant(choice.dataset.chooseVariant ?? "");
 }
 
+const historyState = (): { choice?: VariantSelection } => (history.state && typeof history.state === "object" ? history.state : {});
+
+/** The half choice this entry of the history remembers, where the product still offers it. */
+function rememberedChoice(): VariantSelection | null {
+  const { choice } = historyState();
+  const known = choice && Object.entries(choice).filter(([id, value]) => state.options.some((option) => option.id === id && option.values.some((each) => each.id === value)));
+  return known?.length ? Object.fromEntries(known) : null;
+}
+
 function replaceVariantUrl() {
   const url = new URL(window.location.href);
   const exact = resolveExactVariantSelection(
@@ -713,9 +726,8 @@ function replaceVariantUrl() {
   )?.variant;
   if (exact) url.searchParams.set("variant", exact.id);
   else url.searchParams.delete("variant");
-  url.searchParams.delete("size");
-  url.searchParams.delete("color");
-  history.replaceState(null, "", url.toString());
+  // Half a choice has no SKU to name: this entry of the history remembers it for a reload and the way back.
+  history.replaceState({ ...historyState(), choice: state.selection }, "", url.toString());
 }
 
 /**
@@ -838,13 +850,13 @@ function shownVariants(): { exact: Variant | null; candidates: Variant[] } {
 }
 
 function updateStockAndActions() {
-  const { exact, candidates } = shownVariants();
-  const summary = getBuyerStockSummary(candidates);
+  const summary = getBuyerStockSummary(shownVariants().candidates);
   const copy = cache.actions?.dataset;
   const actions = getProductActionsPresentation({
     productName: cache.container?.dataset.productName ?? "Product",
     anyVariantAvailable: getBuyerStockSummary(state.variants).canPurchaseAny,
-    chosenVariantSoldOut: Boolean(exact && !getBuyerStockSummary([exact]).canPurchaseAny),
+    // A size of a colour that is gone, or the whole SKU: nothing the choice allows can be bought.
+    chosenVariantSoldOut: !summary.canPurchaseAny,
     copy: {
       addToCartText: copy?.addToCartText ?? "",
       buyNowText: copy?.buyNowText ?? "",
@@ -930,7 +942,8 @@ function updatePrice() {
   const surcharge = state.buyerInputs?.surchargeMinor() ?? 0;
   const places = moneyPlaces(state.productPricing.currencyDecimalPlaces, getCurrencyCode());
   // From how many units on the price is another one (the market's price list, or the buyer's own).
-  const step = quantitySteps().findLast((each) => each.getAttribute("aria-pressed") === "true")?.dataset.stepPrice;
+  // A "From" price speaks for several SKUs, a step for one.
+  const step = starting ? undefined : quantitySteps().findLast((each) => each.getAttribute("aria-pressed") === "true")?.dataset.stepPrice;
   const unit = step === undefined ? basePricing.finalPrice : Number(step);
   const pricing = {
     ...basePricing,
@@ -1056,8 +1069,8 @@ function showMissing(options: readonly ProductOptionDefinition[], focus: boolean
   const group = placed[0] && optionGroup(placed[0].id);
   if (!group) return showError(words(options[0]!), "option_required", focus);
   const box = group.getBoundingClientRect();
-  const foot = cache.actionsPart?.closest("[data-buy-row]")?.getBoundingClientRect().top ?? innerHeight;
-  if (box.top < 80 || box.bottom > Math.min(innerHeight, foot)) group.scrollIntoView({ block: "center" });
+  const foot = cache.actionsPart?.closest("[data-buy-row]")?.getBoundingClientRect().top ?? window.innerHeight;
+  if (box.top < 80 || box.bottom > Math.min(window.innerHeight, foot)) group.scrollIntoView({ block: "center" });
   group.querySelector<HTMLElement>('[data-sx-buy="option"], [data-sx-buy="option-select"]')?.focus({ preventScroll: true });
   setError("option_required");
 }

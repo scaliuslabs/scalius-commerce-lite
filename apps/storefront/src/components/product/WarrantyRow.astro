@@ -22,21 +22,20 @@ export interface Props {
   product: Product;
   /** The page's SKUs, each with its effective warranty. */
   variants?: readonly ProductVariant[];
-  /** The SKU the page opens with; null when the opening choice names none. */
-  initialVariantId?: string | null;
+  /** The SKUs the opening choice still allows (all of `variants` without it). */
+  opening?: readonly Pick<ProductVariant, "id">[];
   /** The page's resolved checkout-language copy (English when absent). */
   copy?: Partial<CheckoutLanguageData>;
 }
 
-const { product, variants = [], initialVariantId = null, copy: pageCopy } = Astro.props;
+const { product, variants = [], opening = variants, copy: pageCopy } = Astro.props;
 const copy = pickWarrantyCopy(pageCopy, ENGLISH_CHECKOUT_LANGUAGE_DATA);
 const perSku = skuWarranties(product, variants);
-// Without a chosen SKU, the warranty every SKU shares (none when they differ);
-// product-controller.ts keeps it the chosen SKU's.
+// The warranty every SKU the choice still allows shares (none when they
+// differ): product-controller.ts follows the choice by the same rule.
 const sharedIds = new Set(Object.values(perSku.byVariant));
-const shownId = initialVariantId !== null && initialVariantId in perSku.byVariant
-  ? perSku.byVariant[initialVariantId] ?? null
-  : sharedIds.size === 1 ? [...sharedIds][0] ?? null : null;
+const openingIds = new Set(opening.map(({ id }) => perSku.byVariant[id] ?? null));
+const shownId = openingIds.size === 1 ? [...openingIds][0] ?? null : null;
 const rows: Array<{ id: string; warranty: ProductWarrantyView; hidden: boolean }> =
   [...perSku.byId].map(([id, warranty]) => ({ id, warranty, hidden: id !== shownId }));
 // Every SKU with the same warranty: one row for every choice, no map to swap by.

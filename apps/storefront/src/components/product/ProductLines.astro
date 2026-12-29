@@ -20,7 +20,7 @@ import WarrantyRow from "./WarrantyRow.astro";
 interface Props {
   product: Product;
   variants: readonly ProductVariant[];
-  openingVariantId: string | null;
+  opening: readonly ProductVariant[];
   fulfilment: ProductFulfilment;
   facts: readonly DeliveryFact[];
   /** A service needs no delivery, in the merchant's words. */
@@ -34,7 +34,7 @@ interface Props {
   warranty: boolean;
 }
 
-const { product, variants, openingVariantId, fulfilment, facts, serviceText, emi, detailsHref, copy, formatPrice, warranty } = Astro.props;
+const { product, variants, opening, fulfilment, facts, serviceText, emi, detailsHref, copy, formatPrice, warranty } = Astro.props;
 const words = catalogCopy((await currentRequestTheme(Astro.locals)).language).product;
 const offerCopy = { ...ENGLISH_CHECKOUT_LANGUAGE_DATA, ...copy };
 const digital = downloadCopy();
@@ -92,7 +92,7 @@ const offers = (product.offers ?? []).map((offer) => ({ ...offer, text: describe
         })}
       </ul>
     )}
-    {warranty && <WarrantyRow product={product} variants={variants} initialVariantId={openingVariantId} copy={copy} />}
+    {warranty && <WarrantyRow product={product} variants={variants} opening={opening} copy={copy} />}
     {emi && <p class="buy-line" data-product-emi><Icon name="banknote" class="buy-line-icon" aria-hidden="true" /><span>{emi}</span></p>}
   </div>
 )}
