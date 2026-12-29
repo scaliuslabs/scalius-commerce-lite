@@ -1,10 +1,8 @@
 import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 /**
- * What every footer variant reads, computed once: the footer block's words
- * (tagline, about, the name after ©), the theme's footer logo, identity and
- * contact facts (Business settings), menus ("Track your order" placed), the
- * policy links no menu already carries, and social links. Variants choose
- * structure only.
+ * What the footer reads, computed once: the shop's name and address (Business
+ * settings), the theme's line about it and its logo, the menus with "Track
+ * your order" placed, the policies no menu links yet, and its profiles.
  */
 import type { FooterMenu, FooterMenuLink, SocialLink } from "@/lib/api";
 import {
@@ -16,32 +14,18 @@ import {
   type StorefrontThemeTokens,
 } from "@scalius/shared/storefront-theme";
 import { mediaImageUrl } from "@/lib/media-url";
-import { telHref, whatsappHref } from "@/lib/store-identity";
 import { placeTrackOrderLink } from "@/lib/footer-links";
 import type { StorefrontBusinessInfo } from "@/lib/commerce-structured-data";
 
-/** The words every footer variant's settings carry (plain text). */
-export interface FooterWords {
-  tagline: string;
-  about: string;
-  copyright: string;
-}
-
-/** The footer block's words from its resolved settings (missing ones read as empty). */
-export function footerWords(settings: Record<string, unknown>): FooterWords {
-  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
-  return { tagline: text(settings.tagline), about: text(settings.about), copyright: text(settings.copyright) };
-}
-
 export interface FooterInput {
-  words: FooterWords;
+  /** The theme's line about the shop: plain text, blank lines separate its paragraphs. */
+  about: string;
   /** The theme's footer logo; null: the store name in text. */
   logo: StorefrontBrandAsset | null;
   /** The image dark pages show instead of the footer logo (`footerDarkPagesLogo`). */
   darkPagesLogo?: StorefrontBrandAsset | null;
   menus: FooterMenu[];
   storeName: string | null;
-  storePhone: string | null;
   social: SocialLink[];
   policies: Array<{ title: string; path: string }>;
   business: StorefrontBusinessInfo | null | undefined;
@@ -58,14 +42,7 @@ export interface FooterModel {
    */
   logo: { src: string; darkSrc: string };
   brandName: string;
-  storePhone: string | null;
-  phoneHref: string | null;
-  chatHref: string | null;
-  storeEmail: string | null;
   storeAddress: string;
-  /** Anything to contact: a contact block without it is left out, not shown empty. */
-  hasContactDetails: boolean;
-  tagline: string;
   /** The about text's paragraphs (plain text: blank lines separate them). */
   about: string[];
   /** The name after ©: the footer's own words, else the store name. */
@@ -79,7 +56,7 @@ export interface FooterModel {
   social: Array<SocialLink & { optimizedIconUrl: string | null }>;
 }
 
-/** The surface a footer is painted on: its tone's colour (the marketplace directory wears the header's). */
+/** The surface something of the shop's chrome is painted on. */
 export type FooterSurface = "background" | "muted" | "ink" | "header";
 
 /** Whether a surface, as painted from one colour set, is dark. */
@@ -131,11 +108,8 @@ function paragraphs(text: string): string[] {
 }
 
 export function footerModel(input: FooterInput): FooterModel {
-  const { words, logo, storeName, storePhone, social, policies, business } = input;
+  const { logo, storeName, social, policies, business } = input;
   const brandName = storeName || "";
-  const phoneHref = telHref(storePhone);
-  const chatHref = whatsappHref(storePhone);
-  const storeEmail = business?.email?.trim() || null;
   const storeAddress = [business?.addressLine1, business?.addressLine2, business?.city]
     .map((part) => part?.trim())
     .filter(Boolean)
@@ -151,16 +125,10 @@ export function footerModel(input: FooterInput): FooterModel {
   return {
     logo: { src: logo?.url ?? "", darkSrc: logo && input.darkPagesLogo && input.darkPagesLogo.url !== logo.url ? input.darkPagesLogo.url : "" },
     brandName,
-    storePhone,
-    phoneHref,
-    chatHref,
-    storeEmail,
     storeAddress,
-    hasContactDetails: Boolean(phoneHref || chatHref || storeEmail || storeAddress),
-    tagline: words.tagline,
-    about: paragraphs(words.about),
+    about: paragraphs(input.about),
     // The line ends with its own ". All rights reserved.": a name ending in "." (Ltd.) keeps one dot.
-    copyrightName: trimTrailingCharacter((words.copyright || brandName), "."),
+    copyrightName: trimTrailingCharacter(brandName, "."),
     menus,
     trackOrderInBottomRow: inBottomRow,
     policyLinks,
@@ -174,15 +142,3 @@ export function footerModel(input: FooterInput): FooterModel {
   };
 }
 
-/** The directory footer's links: each menu's links and their children, capped overall (about 60 curated links). */
-export function directoryLinks(menus: FooterMenu[], max = 60): Array<{ title: string; links: FooterMenuLink[] }> {
-  let left = max;
-  return menus
-    .map((menu) => {
-      const flat = menu.links.flatMap((link) => [link, ...(link.subMenu ?? [])]).filter((link) => link.href);
-      const links = flat.slice(0, Math.max(0, left));
-      left -= links.length;
-      return { title: menu.title, links };
-    })
-    .filter((menu) => menu.links.length > 0);
-}
