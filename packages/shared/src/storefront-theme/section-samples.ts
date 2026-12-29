@@ -6,6 +6,7 @@
 // sample the editor adds.
 // What a sample still asks for is never drawn for buyers
 // (`storefrontThemeWithoutSamples`), and the publish window names it.
+import { mapStorefrontThemeSections, storefrontThemeSections } from "./section-lists";
 import type { StorefrontThemeDocument } from "./document";
 import { STOREFRONT_COLLECTIONS_LIMIT, STOREFRONT_DEFAULT_FOCAL_POINT, storefrontSectionBlockLists, storefrontSectionDefault, storefrontSectionNeedsContent, storefrontSettingAt, storefrontSettingWith, storefrontVisibleSection, type StorefrontSection, type StorefrontSectionOf, type StorefrontSectionType } from "./sections";
 
@@ -204,19 +205,12 @@ function sectionWithoutSamples(section: StorefrontSection): StorefrontSection {
 /** The published theme as buyers may see it: a forgotten sample is never drawn. The editor's preview draws the document itself. */
 export function storefrontThemeWithoutSamples(theme: StorefrontThemeDocument): StorefrontThemeDocument {
   if (storefrontSectionsWithSamples(theme).length === 0) return theme;
-  const clean = <Page extends { sections: StorefrontSection[] }>(page: Page): Page => ({ ...page, sections: page.sections.map(sectionWithoutSamples) });
-  const pages = <Pages extends object>(all: Pages): Pages =>
-    Object.fromEntries(Object.entries(all).map(([key, page]) => [key, clean(page as { sections: StorefrontSection[] })])) as Pages;
-  return { ...theme, pages: { ...theme.pages, home: theme.pages.home.map(sectionWithoutSamples), landing: pages(theme.pages.landing), templates: pages(theme.pages.templates) } };
+  return mapStorefrontThemeSections(theme, (sections) => sections.map(sectionWithoutSamples));
 }
 
 /** The shown sections still holding a sample buyers will not see. */
 export function storefrontSectionsWithSamples(theme: StorefrontThemeDocument): StorefrontSection[] {
-  return [
-    ...theme.pages.home,
-    ...Object.values(theme.pages.landing).flatMap((page) => page.sections),
-    ...Object.values(theme.pages.templates).flatMap((page) => page.sections),
-  ].filter((section) => {
+  return storefrontThemeSections(theme).filter((section) => {
     if (section.hidden) return false;
     const visible = storefrontVisibleSection(section);
     return sectionWithoutSamples(visible) !== visible;

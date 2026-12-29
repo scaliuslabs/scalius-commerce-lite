@@ -138,7 +138,7 @@ function pageOf<Item>(items: readonly Item[], offset: number): Item[] {
 const templateUpdateItemSchema = z.object({
   id: z.string().max(400),
   kind: z.enum(["improvement", "conflict"]),
-  area: z.enum(["tokens", "blocks", "skins", "privatePages", "home", "words"]),
+  area: z.enum(["tokens", "blocks", "skins", "privatePages", "home", "layouts", "words"]),
   change: z.enum(["set", "add", "remove", "order"]),
   path: z.array(z.string().max(120)).max(12),
   mine: z.unknown().optional().openapi({ description: "The store's value now (absent: none); for `order`, the template sections' ids in the store's order." }),
@@ -389,7 +389,7 @@ function aiDraftSchema(limit: number): Record<string, unknown> {
   };
 }
 
-const AI_PAGE_NAMES = { home: "the homepage", landing: "a landing page", product: "product pages", collection: "category and collection pages", cart: "the cart page", page: "content pages" } as const;
+const AI_PAGE_NAMES = { home: "the homepage", landing: "a landing page", product: "product pages", collection: "category and collection pages", cart: "the cart page", page: "content pages", post: "blog posts" } as const;
 
 function aiDraftInstructions(page: keyof typeof AI_PAGE_NAMES, limit: number): string {
   return [

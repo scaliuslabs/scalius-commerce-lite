@@ -6,6 +6,8 @@
 // pages and what `/` shows. Choosing another template keeps it
 // (`storefrontThemeWithContent`, `carryStorefrontHome`), and "does this still
 // match a template" compares looks only (`storefrontThemeLook`).
+import { mapStorefrontThemeSections, storefrontThemeSectionLists } from "./section-lists";
+import { storefrontLayoutsAfterTheme } from "./layouts";
 import { DEFAULT_STOREFRONT_THEME_BRAND, STOREFRONT_BRAND_IMAGE_KEYS } from "./brand";
 import { storefrontVariantSpec } from "./blocks";
 import { STOREFRONT_LIGHT_COLOR_SCHEME, storefrontThemeFieldBorder, storefrontTokensKeepingColorScheme } from "./tokens";
@@ -347,18 +349,26 @@ export function storefrontHomeModeAfterSwitch(source: StorefrontThemeDocument, t
  * `target`'s look with `source`'s store content and `home` as the homepage:
  * the brand and home mode, the colour scheme, the announcement and footer
  * words (where the target's variants carry them), the landing pages, the
- * sections around the fixed parts and the translations (a remembered design's
- * own fill in behind the store's).
+ * sections around the fixed parts, the merchant's own layouts and the
+ * translations (a remembered design's own fill in behind the store's).
  */
 function lookWithContent(target: StorefrontThemeDocument, source: StorefrontThemeDocument, home: StorefrontSection[]): StorefrontThemeDocument {
-  const { translations: own, ...look } = target;
+  const { translations: own, layouts: designed, removedLayouts: _removed, ...look } = target;
   const translations = mergedTranslations(source.translations, own);
+  const layouts = storefrontLayoutsAfterTheme(source, {
+    from: storefrontThemeTemplateKey(source),
+    to: storefrontThemeTemplateKey(target),
+    brings: Object.fromEntries(Object.entries(designed ?? {}).filter(([, layout]) => layout.from !== undefined)),
+  });
+  const { searchLayout: _search, ...pages } = target.pages;
   return storefrontThemeWithReadableDarkColors({
     ...look,
     // The colour scheme is the merchant's (a look that shows its own dark colours brings them).
     tokens: storefrontTokensKeepingColorScheme(target.tokens, source.tokens),
     // The merchant's translations are content: keyed by their words, they follow them into the new look.
     ...(translations ? { translations } : {}),
+    ...(layouts ? { layouts: structuredClone(layouts) } : {}),
+    ...(source.removedLayouts ? { removedLayouts: structuredClone(source.removedLayouts) } : {}),
     brand: structuredClone(source.brand),
     blocks: {
       ...target.blocks,
@@ -366,7 +376,8 @@ function lookWithContent(target: StorefrontThemeDocument, source: StorefrontThem
       footer: withBlockContent("footer", target.blocks.footer, source.blocks.footer),
     } as StorefrontThemeDocument["blocks"],
     pages: {
-      ...target.pages,
+      ...pages,
+      ...(source.pages.searchLayout ? { searchLayout: source.pages.searchLayout } : {}),
       home,
       homeMode: storefrontHomeModeAfterSwitch(source, storefrontThemeTemplateKey(target), target.pages.homeMode),
       landing: structuredClone(source.pages.landing),
@@ -390,7 +401,12 @@ export function storefrontThemeWithDesign(design: StorefrontThemeDocument, curre
     if (keys.some((key) => hasContent(settingsOf(current.blocks, slot)[key]))) continue;
     for (const key of keys) settingsOf(blocks, slot)[key] = settingsOf(design.blocks, slot)[key];
   }
-  return { ...theme, blocks };
+  // A layout drawn by this theme's app design lost it when the store left (`storefrontLayoutsAfterTheme`).
+  const layouts = theme.layouts && Object.fromEntries(Object.entries(theme.layouts).map(([id, layout]) => {
+    const before = design.layouts?.[id];
+    return [id, "skin" in layout || !before || !("skin" in before) || before.kind !== layout.kind ? layout : { ...layout, skin: structuredClone(before.skin) } as typeof layout];
+  }));
+  return { ...theme, blocks, ...(layouts ? { layouts } : {}) };
 }
 
 /** `storefrontThemeWithContent` with what happened to the merchant's homepage sections. */
@@ -418,7 +434,8 @@ export function storefrontThemeWithContent(
   source: StorefrontThemeDocument | null,
 ): StorefrontThemeDocument {
   if (source) return storefrontThemeWithContentCarry(target, source).theme;
-  const { translations: _look, ...look } = target;
+  const { translations: _look, layouts: _layouts, removedLayouts: _removed, ...look } = target;
+  const { searchLayout: _search, ...pages } = target.pages;
   return storefrontThemeWithReadableDarkColors({
     ...look,
     tokens: { ...target.tokens, ...STOREFRONT_LIGHT_COLOR_SCHEME },
@@ -429,7 +446,7 @@ export function storefrontThemeWithContent(
       footer: withBlockContent("footer", target.blocks.footer, null),
     } as StorefrontThemeDocument["blocks"],
     pages: {
-      ...target.pages,
+      ...pages,
       home: target.pages.home.map(withoutContent),
       homeMode: { kind: "sections" },
       landing: {},
@@ -471,11 +488,8 @@ export function storefrontThemeMediaReferences(theme: StorefrontThemeDocument): 
     theme.brand[key] ? [{ path: `brand.${key}`, mediaId: theme.brand[key]! }] : []);
   return [
     ...brand,
-    ...theme.pages.home.flatMap((section, index) => sectionMediaReferences(section, `pages.home.${index}`)),
-    ...Object.entries(theme.pages.landing).flatMap(([slug, page]) => page.sections.flatMap((section, index) =>
-      sectionMediaReferences(section, `pages.landing.${slug}.sections.${index}`))),
-    ...Object.entries(theme.pages.templates).flatMap(([kind, template]) => template.sections.flatMap((section, index) =>
-      sectionMediaReferences(section, `pages.templates.${kind}.sections.${index}`))),
+    ...storefrontThemeSectionLists(theme).flatMap(({ path, sections }) =>
+      sections.flatMap((section, index) => sectionMediaReferences(section, `${path}.${index}`))),
   ];
 }
 
@@ -492,18 +506,7 @@ export function storefrontThemeWithoutMedia(theme: StorefrontThemeDocument, miss
   for (const key of STOREFRONT_BRAND_IMAGE_KEYS) {
     if (brand[key] && missing.has(brand[key]!)) brand[key] = null;
   }
-  return {
-    ...theme,
-    brand,
-    pages: {
-      ...theme.pages,
-      home: theme.pages.home.map((section) => storefrontSectionWithoutMedia(section, missing)),
-      landing: Object.fromEntries(Object.entries(theme.pages.landing).map(([slug, page]) =>
-        [slug, { ...page, sections: page.sections.map((section) => storefrontSectionWithoutMedia(section, missing)) }])),
-      templates: Object.fromEntries(Object.entries(theme.pages.templates).map(([kind, template]) =>
-        [kind, { ...template, sections: template.sections.map((section) => storefrontSectionWithoutMedia(section, missing)) }])) as StorefrontThemeDocument["pages"]["templates"],
-    },
-  };
+  return { ...mapStorefrontThemeSections(theme, (sections) => sections.map((section) => storefrontSectionWithoutMedia(section, missing))), brand };
 }
 
 /** Every media id the document names, each once, in document order. */

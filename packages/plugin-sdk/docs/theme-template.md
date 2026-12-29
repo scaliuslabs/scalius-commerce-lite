@@ -135,6 +135,24 @@ With a product page skin these keys draw the store's parts you place: `<Gallery 
 | `product.apps` | up to 10 |  | Components of apps, in order | counts |
 | `product.sticky.phone` | `none`, `buy-bar` | `buy-bar` | The price and Add to cart that stay at the bottom on phones | counts |
 | `product.sticky.desktop` | `none`, `product-bar` | `none` | What stays in view on computers | counts |
+| `product.fewFacts.below` | 1 to 20 |  | A product with fewer facts to show (key details, options, offers) draws in another layout | counts |
+| `product.fewFacts.use` | text |  | That layout: a ready-made one, or one of `layouts` | counts |
+
+### Pages and blog posts
+
+How a content page and a post set the merchant's words. Their colours and letters are the tokens'.
+
+| Key | Values | Default theme | What it changes |
+| --- | --- | --- | --- |
+| `page.width` | `text`, `wide` | `text` | The words at reading width, or as wide as the page |
+| `page.image` | `inside`, `wide`, `edge`, `none` | `inside` | Where the page's own photo stands |
+| `page.headings` | `open`, `folded` | `open` | `folded`: each heading opens its own words, for questions and answers |
+| `page.contents` | `true`, `false` | `false` | A list of contents, once the words have four headings |
+| `post.width` | `text`, `wide` | `text` | As a page's |
+| `post.image` | `inside`, `wide`, `edge`, `none` | `wide` | As a page's |
+| `post.headings` | `open`, `folded` | `open` | As a page's |
+| `post.contents` | `true`, `false` | `false` | As a page's |
+| `post.byline` | `true`, `false` | `true` | The author, the date and the reading time under the title |
 
 ### Footer
 

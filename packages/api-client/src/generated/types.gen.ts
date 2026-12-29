@@ -689,115 +689,8 @@ export type StorefrontThemeDocument = {
             bindings?: StorefrontSettingBindings;
             fields?: Array<string>;
         };
-        listing: {
-            layout: {
-                variant: 'grid';
-                settings: {
-                    [key: string]: never;
-                };
-                bindings?: StorefrontSettingBindings;
-            } | {
-                variant: 'list';
-                settings: {
-                    [key: string]: never;
-                };
-                bindings?: StorefrontSettingBindings;
-            } | {
-                variant: 'shelves';
-                settings: {
-                    maxShelves: number;
-                    spacing: 'standard' | 'airy';
-                };
-                bindings?: StorefrontSettingBindings;
-            } | {
-                variant: 'quick-grid';
-                settings: {
-                    [key: string]: never;
-                };
-                bindings?: StorefrontSettingBindings;
-            };
-            searchLayout: 'same' | 'grid' | 'list';
-            descriptionPlacement: 'above' | 'below';
-            filters: {
-                style: 'sidebar-dense' | 'sidebar-comfortable' | 'bar-dropdowns' | 'drawer';
-                openByDefault: boolean;
-                order?: Array<'category' | 'availability' | 'price' | 'rating' | 'brand' | 'other'>;
-                column?: number;
-                rowPitch?: number;
-                label?: number;
-                searchPlacement: 'same' | 'drawer';
-                ruled: boolean;
-            };
-            toolbar: Array<'breadcrumb' | 'category-banner' | 'subcategory-pills' | 'facet-value-chips' | 'popular-filter-chips' | 'aspect-chips' | 'result-count' | 'sort' | 'per-page' | 'applied-chips' | 'grid-list-toggle'>;
-            phoneLayout: 'grid' | 'list-row';
-            paging: 'numbered' | 'load-more' | 'infinite';
-            surface: 'page' | 'muted';
-            band: 'standard' | 'inline' | 'beside-filters';
-            links: 'chips' | 'tabs';
-            phoneBanner: boolean;
-            maxColumns: number | null;
-        };
-        product: {
-            gallery: {
-                variant: 'classic';
-                settings: {
-                    [key: string]: never;
-                };
-                bindings?: StorefrontSettingBindings;
-            } | {
-                variant: 'thumbs-below';
-                settings: {
-                    [key: string]: never;
-                };
-                bindings?: StorefrontSettingBindings;
-            } | {
-                variant: 'thumbs-left';
-                settings: {
-                    phoneSideThumbnails?: boolean;
-                };
-                bindings?: StorefrontSettingBindings;
-            } | {
-                variant: 'stacked';
-                settings: {
-                    [key: string]: never;
-                };
-                bindings?: StorefrontSettingBindings;
-            } | {
-                variant: 'portrait';
-                settings: {
-                    [key: string]: never;
-                };
-                bindings?: StorefrontSettingBindings;
-            } | {
-                variant: 'image-grid';
-                settings: {
-                    [key: string]: never;
-                };
-                bindings?: StorefrontSettingBindings;
-            };
-            buyBox: {
-                variant: 'classic';
-                settings: {
-                    cta: 'row' | 'stack';
-                    features: boolean;
-                    details: 'buy-box' | 'below';
-                    emi: boolean;
-                    whatsapp: boolean;
-                };
-                bindings?: StorefrontSettingBindings;
-            };
-            below: Array<'key_attributes' | 'about_bullets' | 'spec_table' | 'description' | 'content_blocks' | 'compare_similar' | 'reviews' | 'policies' | 'related' | 'recently_viewed'>;
-            apps?: Array<{
-                id: string;
-                app: string;
-                values: StorefrontAppSettingValues;
-                bindings?: StorefrontSettingBindings;
-            }>;
-            sticky: {
-                phone: 'none' | 'buy-bar';
-                desktop: 'none' | 'product-bar';
-            };
-        };
+        listing: StorefrontListingBlock;
+        product: StorefrontProductBlock;
         footer: {
             variant: 'columns';
             settings: {
@@ -825,6 +718,19 @@ export type StorefrontThemeDocument = {
                 copyright: string;
             };
             bindings?: StorefrontSettingBindings;
+        };
+        page?: {
+            width: 'text' | 'wide';
+            image: 'inside' | 'wide' | 'edge' | 'none';
+            headings: 'open' | 'folded';
+            contents: boolean;
+        };
+        post?: {
+            width: 'text' | 'wide';
+            image: 'inside' | 'wide' | 'edge' | 'none';
+            headings: 'open' | 'folded';
+            contents: boolean;
+            byline: boolean;
         };
         checkout: {
             summary: 'side' | 'top';
@@ -870,6 +776,90 @@ export type StorefrontThemeDocument = {
             product: StorefrontPageTemplate;
             collection: StorefrontPageTemplate;
             page: StorefrontPageTemplate;
+            post?: StorefrontPageTemplate;
+        };
+        searchLayout?: string;
+    };
+    layouts?: {
+        [key: string]: {
+            kind: 'product';
+            name: string | {
+                en: string;
+                [key: string]: string;
+            };
+            for?: string | {
+                en: string;
+                [key: string]: string;
+            };
+            from?: string;
+            sections: StorefrontSectionList;
+            main: number;
+            product: StorefrontProductBlock;
+            skin?: StorefrontSkinRef | null;
+        } | {
+            kind: 'collection';
+            name: string | {
+                en: string;
+                [key: string]: string;
+            };
+            for?: string | {
+                en: string;
+                [key: string]: string;
+            };
+            from?: string;
+            sections: StorefrontSectionList;
+            main: number;
+            listing: StorefrontListingBlock;
+            skin?: StorefrontSkinRef | null;
+        } | {
+            kind: 'page';
+            name: string | {
+                en: string;
+                [key: string]: string;
+            };
+            for?: string | {
+                en: string;
+                [key: string]: string;
+            };
+            from?: string;
+            sections: StorefrontSectionList;
+            main: number;
+            page: {
+                width: 'text' | 'wide';
+                image: 'inside' | 'wide' | 'edge' | 'none';
+                headings: 'open' | 'folded';
+                contents: boolean;
+            };
+        } | {
+            kind: 'post';
+            name: string | {
+                en: string;
+                [key: string]: string;
+            };
+            for?: string | {
+                en: string;
+                [key: string]: string;
+            };
+            from?: string;
+            sections: StorefrontSectionList;
+            main: number;
+            post: {
+                width: 'text' | 'wide';
+                image: 'inside' | 'wide' | 'edge' | 'none';
+                headings: 'open' | 'folded';
+                contents: boolean;
+                byline: boolean;
+            };
+        };
+    };
+    removedLayouts?: {
+        [key: string]: {
+            kind: 'product' | 'collection' | 'page' | 'post';
+            name: string | {
+                en: string;
+                [key: string]: string;
+            };
+            use: string | null;
         };
     };
     translations?: Array<{
@@ -906,6 +896,121 @@ export type StorefrontThemeColors = {
 export type StorefrontSettingBindings = {
     [key: string]: {
         source: string;
+    };
+};
+
+export type StorefrontListingBlock = {
+    layout: {
+        variant: 'grid';
+        settings: {
+            [key: string]: never;
+        };
+        bindings?: StorefrontSettingBindings;
+    } | {
+        variant: 'list';
+        settings: {
+            [key: string]: never;
+        };
+        bindings?: StorefrontSettingBindings;
+    } | {
+        variant: 'shelves';
+        settings: {
+            maxShelves: number;
+            spacing: 'standard' | 'airy';
+        };
+        bindings?: StorefrontSettingBindings;
+    } | {
+        variant: 'quick-grid';
+        settings: {
+            [key: string]: never;
+        };
+        bindings?: StorefrontSettingBindings;
+    };
+    searchLayout: 'same' | 'grid' | 'list';
+    descriptionPlacement: 'above' | 'below';
+    filters: {
+        style: 'sidebar-dense' | 'sidebar-comfortable' | 'bar-dropdowns' | 'drawer';
+        openByDefault: boolean;
+        order?: Array<'category' | 'availability' | 'price' | 'rating' | 'brand' | 'other'>;
+        column?: number;
+        rowPitch?: number;
+        label?: number;
+        searchPlacement: 'same' | 'drawer';
+        ruled: boolean;
+    };
+    toolbar: Array<'breadcrumb' | 'category-banner' | 'subcategory-pills' | 'facet-value-chips' | 'popular-filter-chips' | 'aspect-chips' | 'result-count' | 'sort' | 'per-page' | 'applied-chips' | 'grid-list-toggle'>;
+    phoneLayout: 'grid' | 'list-row';
+    paging: 'numbered' | 'load-more' | 'infinite';
+    surface: 'page' | 'muted';
+    band: 'standard' | 'inline' | 'beside-filters';
+    links: 'chips' | 'tabs';
+    phoneBanner: boolean;
+    maxColumns: number | null;
+};
+
+export type StorefrontProductBlock = {
+    gallery: {
+        variant: 'classic';
+        settings: {
+            [key: string]: never;
+        };
+        bindings?: StorefrontSettingBindings;
+    } | {
+        variant: 'thumbs-below';
+        settings: {
+            [key: string]: never;
+        };
+        bindings?: StorefrontSettingBindings;
+    } | {
+        variant: 'thumbs-left';
+        settings: {
+            phoneSideThumbnails?: boolean;
+        };
+        bindings?: StorefrontSettingBindings;
+    } | {
+        variant: 'stacked';
+        settings: {
+            [key: string]: never;
+        };
+        bindings?: StorefrontSettingBindings;
+    } | {
+        variant: 'portrait';
+        settings: {
+            [key: string]: never;
+        };
+        bindings?: StorefrontSettingBindings;
+    } | {
+        variant: 'image-grid';
+        settings: {
+            [key: string]: never;
+        };
+        bindings?: StorefrontSettingBindings;
+    };
+    buyBox: {
+        variant: 'classic';
+        settings: {
+            cta: 'row' | 'stack';
+            features: boolean;
+            details: 'buy-box' | 'below';
+            emi: boolean;
+            whatsapp: boolean;
+        };
+        bindings?: StorefrontSettingBindings;
+    };
+    below: Array<'key_attributes' | 'about_bullets' | 'spec_table' | 'description' | 'content_blocks' | 'compare_similar' | 'reviews' | 'policies' | 'related' | 'recently_viewed'>;
+    apps?: Array<{
+        id: string;
+        app: string;
+        values: StorefrontAppSettingValues;
+        bindings?: StorefrontSettingBindings;
+    }>;
+    sticky: {
+        phone: 'none' | 'buy-bar';
+        desktop: 'none' | 'product-bar';
+    };
+    fewFacts?: {
+        below: number;
+        use: string;
     };
 };
 
@@ -8975,7 +9080,7 @@ export type ThemeVersionSummary = {
         page: string;
     } | {
         kind: 'settings-changed';
-        area: 'template' | 'colors' | 'typography' | 'style' | 'brand' | 'header' | 'announcement' | 'navigation' | 'footer' | 'productCard' | 'listing' | 'productPage' | 'homeMode' | 'translations' | 'buyerPages';
+        area: 'template' | 'colors' | 'typography' | 'style' | 'brand' | 'header' | 'announcement' | 'navigation' | 'footer' | 'productCard' | 'listing' | 'productPage' | 'homeMode' | 'translations' | 'buyerPages' | 'contentPage' | 'blogPost';
     }>;
     moreChanges: number;
     note: string | null;
@@ -9014,7 +9119,7 @@ export type ThemeTemplateUpdate = {
 export type ThemeTemplateUpdateItem = {
     id: string;
     kind: 'improvement' | 'conflict';
-    area: 'tokens' | 'blocks' | 'skins' | 'privatePages' | 'home' | 'words';
+    area: 'tokens' | 'blocks' | 'skins' | 'privatePages' | 'home' | 'layouts' | 'words';
     change: 'set' | 'add' | 'remove' | 'order';
     path: Array<string>;
     /**
@@ -10720,12 +10825,16 @@ export type ThemeAppPart = {
      */
     path: string;
     place: {
-        page: 'home' | 'landing' | 'template' | 'theme';
+        page: 'home' | 'landing' | 'template' | 'layout' | 'theme';
         /**
          * A landing page's handle.
          */
         slug?: string;
-        template?: 'product' | 'collection' | 'page';
+        template?: 'product' | 'collection' | 'page' | 'post';
+        /**
+         * A named layout's id; `template` is then its kind of page.
+         */
+        layout?: string;
         /**
          * The section's or block's position, from 0.
          */
@@ -13788,7 +13897,7 @@ export type GetApiV1StorefrontLandingBySlugResponse = GetApiV1StorefrontLandingB
 export type GetApiV1StorefrontTemplateByKindData = {
     body?: never;
     path: {
-        kind: 'product' | 'collection' | 'page';
+        kind: 'product' | 'collection' | 'page' | 'post';
     };
     query?: {
         /**
@@ -14499,7 +14608,7 @@ export type PostApiV1StorefrontThemePreviewHomepageData = {
     body: {
         token: string;
         pageSlug?: string;
-        template?: 'product' | 'collection' | 'page';
+        template?: 'product' | 'collection' | 'page' | 'post';
         sections?: StorefrontSectionList;
         presence?: string;
         resource?: string;
@@ -69364,7 +69473,7 @@ export type PostApiV1AdminSettingsThemeAiDraftData = {
     body: {
         providerId: string;
         prompt: string;
-        page: 'home' | 'landing' | 'product' | 'collection' | 'page';
+        page: 'home' | 'landing' | 'product' | 'collection' | 'page' | 'post';
         locale?: string;
         limit?: number;
     };
@@ -69495,7 +69604,7 @@ export type PostApiV1AdminSettingsThemeDraftSectionsData = {
             slug: string;
         } | {
             kind: 'template';
-            template: 'product' | 'collection' | 'page';
+            template: 'product' | 'collection' | 'page' | 'post';
             region: 'before' | 'after';
         };
         afterId?: string | null;
