@@ -151,7 +151,7 @@ export function useEditorTree({ theme, page, pageName, layoutName, resolved, app
     }
     const fallback = resolved.fallbacks.find((each) => each.kind === "section" && each.key === section.id);
     if (fallback) return { note: store("sectionHidden", { reason: fitReason(fallback) }) };
-    const failed = failedFitConditions(STOREFRONT_SECTION_REGISTRY[section.type].requires, { facts: resolved.facts, blocks: {} });
+    const failed = failedFitConditions(STOREFRONT_SECTION_REGISTRY[section.type].requires, resolved.facts);
     if (failed.length > 0) return { note: store("sectionHidden", { reason: fitReason({ failed }) }) };
     if (storefrontSectionNeedsContent(section)) return { note: store("sectionNeedsContent") };
     return {};
@@ -160,8 +160,6 @@ export function useEditorTree({ theme, page, pageName, layoutName, resolved, app
   const blockRows = (section: Section): TreeItemModel[] => {
     if (isStorefrontAppSection(section)) return [];
     return storefrontSectionBlockLists(section.type)
-      // A hero's side promotions show with the contained layout only.
-      .filter((list) => !(section.type === "hero" && list.path === "sideBanners" && (section.settings as { layout?: string }).layout !== "contained-banners"))
       .filter((list) => Array.isArray(blockList(section, list.path)) && (blockList(section, list.path).length > 0 || canAddBlock(section, list.path)))
       .flatMap((list) => {
         const blocks = blockList(section, list.path);
@@ -239,7 +237,6 @@ export function useEditorTree({ theme, page, pageName, layoutName, resolved, app
         return part(EDITOR_PARTS.listing, LayoutGrid, t("listingMain"), {
           move,
           children: [
-            part(EDITOR_PARTS.listingToolbar, SlidersHorizontal, t("listingToolbar")),
             part(EDITOR_PARTS.listingFilters, ListFilter, t("listingFilters")),
           ],
         });
@@ -282,7 +279,7 @@ export function useEditorTree({ theme, page, pageName, layoutName, resolved, app
       label: t("groupShared"),
       shared: true,
       items: [
-        part(EDITOR_PARTS.announcement, Megaphone, t("announcement"), theme.blocks.topBar.variant === "none" ? { note: t("off") } : {}),
+        part(EDITOR_PARTS.announcement, Megaphone, t("announcement"), theme.blocks.topBar.settings.text.trim() === "" ? { note: t("off") } : {}),
         part(EDITOR_PARTS.header, PanelTop, t("headerRow")),
       ],
     }] : []),

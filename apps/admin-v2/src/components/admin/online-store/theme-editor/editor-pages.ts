@@ -176,7 +176,6 @@ export const EDITOR_PARTS = {
   productApps: THEME_EDITOR_MARKS.productApps,
   listing: THEME_EDITOR_MARKS.listing,
   listingFilters: THEME_EDITOR_MARKS.listingFilters,
-  listingToolbar: "listing-toolbar",
   pageContent: THEME_EDITOR_MARKS.pageContent,
   cart: THEME_EDITOR_MARKS.cart,
   checkout: THEME_EDITOR_MARKS.checkout,

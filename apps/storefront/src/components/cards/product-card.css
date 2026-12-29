@@ -55,7 +55,7 @@
   position: absolute;
   inset: 0;
   display: grid;
-  padding: var(--theme-space-field);
+  padding: 2.25rem 0.75rem 2.75rem;
   place-items: center;
   background: var(--muted);
   font: var(--theme-title-weight) var(--theme-text-group) / var(--theme-line-group) var(--theme-font-heading);
@@ -66,8 +66,13 @@
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 3;
   overflow-wrap: anywhere;
+}
+
+/* The mark stands over it and the button under it: two lines have the room between them on the smallest photo. */
+.site-root [data-grid="basket"] .product-card-plate > span {
+  -webkit-line-clamp: 2;
 }
 
 /* The second photo: fetched on intent, appended once decoded, faded in while the pointer is on the card. */
