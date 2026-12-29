@@ -21,6 +21,10 @@ import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { apiData, type ApiResult } from "~/lib/api";
 import { getServerFnError } from "~/lib/api-helpers";
 import { ListDate } from "~/components/admin/data-table/ListDate";
+import { DataTableRowActions } from "~/components/admin/data-table/DataTableRowActions";
+import { standaloneLinkClassName } from "~/components/ui/link";
+import { useStorefrontUrl } from "~/hooks/use-storefront-url";
+import { cn } from "@scalius/shared/utils";
 import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { resourceMessages } from "~/i18n/resource";
@@ -40,6 +44,7 @@ export function UrlRedirectsPage() {
   const t = useMessages(onlineStoreMessages);
   const r = useMessages(resourceMessages);
   const queryClient = useQueryClient();
+  const { getStorefrontPath } = useStorefrontUrl();
   const list = useQuery({
     queryKey: QUERY_KEY,
     queryFn: () => apiData(getApiV1AdminUrlRedirects({ query: {} })),
@@ -62,7 +67,18 @@ export function UrlRedirectsPage() {
       id: "from",
       header: t("redirectFrom"),
       meta: { primary: true, minWidth: 220, maxWidth: 420 },
-      cell: ({ row }) => <span className="block truncate font-mono" title={row.original.fromPath}>{row.original.fromPath}</span>,
+      // The row's link opens the old address in the store: what a buyer with that link gets.
+      cell: ({ row }) => (
+        <a
+          href={getStorefrontPath(row.original.fromPath)}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={row.original.fromPath}
+          className={cn(standaloneLinkClassName, "max-w-full font-mono")}
+        >
+          <span className="truncate">{row.original.fromPath}</span>
+        </a>
+      ),
     },
     {
       id: "to",
@@ -76,12 +92,13 @@ export function UrlRedirectsPage() {
       header: () => <span className="sr-only">{r("actions")}</span>,
       meta: { keep: true, minWidth: 56 },
       cell: ({ row }) => (
-        <Button variant="ghost" size="icon-sm" aria-label={t("redirectDeleteNamed", { path: row.original.fromPath })} title={t("redirectDelete")} onClick={() => setDeleting(row.original)}>
-          <Trash2 aria-hidden="true" />
-        </Button>
+        <DataTableRowActions
+          menuLabel={r("actionsFor", { name: row.original.fromPath })}
+          extraActions={[{ label: t("redirectDelete"), icon: Trash2, destructive: true, onClick: () => setDeleting(row.original) }]}
+        />
       ),
     },
-  ], [r, t]);
+  ], [getStorefrontPath, r, t]);
   const { table } = useStaticTable(rows, columns);
   const nothingYet = !list.isPending && !list.isError && rows.length === 0;
   const add = <Button onClick={() => setCreating(true)}>{t("redirectCreate")}</Button>;

@@ -9,6 +9,8 @@ import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
+import { DataTableRowActions } from "~/components/admin/data-table/DataTableRowActions";
+import { resourceMessages } from "~/i18n/resource";
 import { apiData } from "~/lib/api";
 import {
   accountSessionsQueryOptions,
@@ -36,6 +38,7 @@ function when(value: string): string {
 /** Signed-in devices: where this account is signed in, the dashboard and apps on other devices, with sign out per device or for all others. */
 export function AccountSessions() {
   const t = useMessages(accountMessages);
+  const r = useMessages(resourceMessages);
   const say = (message: AccountMessage) => t(message.key, message.vars);
   const queryClient = useQueryClient();
   const sessionsQuery = useQuery(accountSessionsQueryOptions());
@@ -134,16 +137,11 @@ export function AccountSessions() {
                     </span>
                   </div>
                   {!session.current ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={pending}
-                      loading={signOutOne.isPending && signOutOne.variables === session.commandId}
-                      onClick={() => setConfirm(session)}
-                    >
-                      {t("signOut")}
-                    </Button>
+                    <DataTableRowActions
+                      menuLabel={r("actionsFor", { name: deviceName(session) })}
+                      isLoading={signOutOne.isPending && signOutOne.variables === session.commandId}
+                      extraActions={[{ label: t("signOut"), onClick: () => setConfirm(session) }]}
+                    />
                   ) : null}
                 </li>
               );
