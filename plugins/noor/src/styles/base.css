@@ -58,13 +58,15 @@
 
   --n-gutter: var(--theme-gutter-phone, 1rem);
   --n-max: var(--theme-container-width, 85rem);
-  --n-gap: 0.75rem;
-  --n-gap-down: 2rem;
-  --n-section: 4rem;
+  /* The theme's density: the space between cards, and from it the space below them and between sections. */
+  --n-gap: var(--theme-grid-gap-phone, 0.75rem);
+  --n-gap-down: calc(var(--n-gap) * 8 / 3);
+  --n-section: calc(var(--n-gap) * 16 / 3);
   --n-head: 1.5rem;
 
-  /* Corners: square for what is looked at, the theme's radius for what is pressed or typed into, round for an icon. */
+  /* Corners: the theme's radius for what is pressed or typed into, round for an icon. What is looked at is square, unless the merchant wants the shop round. */
   --n-radius: var(--theme-button-radius, 0.4rem);
+  --n-corner: 0px;
   --n-shadow: 0 12px 32px -12px rgb(24 32 28 / 0.22);
 
   --n-press: 120ms ease-out;
@@ -81,12 +83,18 @@
 @media (min-width: 64rem) {
   .noor-s, .noor-header-shell, .noor-footer, .noor-marquee, .noor-card:not(.noor-s *), [data-private="cart-drawer"] {
     --n-gutter: var(--theme-gutter-desktop, 2rem);
-    --n-gap: 1.5rem;
-    --n-gap-down: 3rem;
-    --n-section: 6rem;
+    --n-gap: var(--theme-grid-gap-desktop, 1.5rem);
+    --n-gap-down: calc(var(--n-gap) * 2);
+    --n-section: var(--theme-section-gap-desktop, 6rem);
     --n-head: 2rem;
   }
 }
+
+[data-theme-radius="rounded"] :is(.noor-s, .noor-header-shell, .noor-card:not(.noor-s *)), [data-theme-radius="rounded"] [data-private="cart-drawer"] { --n-corner: var(--theme-card-radius, 0.75rem); }
+:is(.noor-table, .noor-split-media, .noor-tile-photo, .noor-promo > *, .noor-wall li, .noor-video-frame, .noor-feature-photo, .noor-thumbs button, .noor-review-photo, .noor-panel-photo, .noor-spot-card, .noor-panel:not(.is-wide), .noor-order-form) { border-radius: var(--n-corner); }
+/* A photo that runs to the screen's edges, or joins another, keeps its own. */
+:is(.noor-open-media, .noor-open-products .noor-table, .noor-look-media .noor-cover), .noor-lhero-photos .noor-table, .noor-photos .noor-table { border-radius: 0; }
+@media (min-width: 48rem) { :is(.noor-lhero-photos, .noor-photos) .noor-table { border-radius: var(--n-corner); } }
 
 /* A dark ground and the brand's ground give the same roles other colours, so nothing on them needs a rule of its own. */
 .noor-s[data-tone="ink"], .noor-footer.tone-ink, .noor-marquee.style-solid, .noor-sale.is-ink, .noor-callout.is-ink {

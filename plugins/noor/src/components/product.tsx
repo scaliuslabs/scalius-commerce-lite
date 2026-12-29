@@ -57,7 +57,7 @@ function Photos({ product, context }: { product: Product; context: Context }) {
   return (
     <Island name="photos" hydrate="load" class="noor-photos-island" props={{ skus: new Set(Object.values(skus)).size > 1 ? skus : {} }}>
       <ul class="noor-photos" data-track aria-label={t(context, { en: "Photos", bn: "ছবি" })}>{order.map((index, place) => frame(media[index]!, index, place))}</ul>
-      {media.length > 1 ? <p class="noor-photos-count" data-count aria-hidden="true">{`${formatNumber(context, 1)} / ${total}`}</p> : null}
+      {media.length > 1 ? <p class="noor-photos-count" data-count dir="ltr" aria-hidden="true">{`${formatNumber(context, 1)} / ${total}`}</p> : null}
       <div hidden data-words
         data-view={t(context, { en: `Photos of ${title}`, bn: `${title}: ছবি` })}
         data-close={t(context, { en: "Close", bn: "বন্ধ করুন" })}

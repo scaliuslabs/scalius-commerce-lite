@@ -7,7 +7,7 @@
 
 .noor-open { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
 /* On phones the photo leaves room for the words and the button: one screen says what it is and what to press. */
-.noor-open-media { position: relative; display: block; overflow: hidden; aspect-ratio: 1; max-block-size: 52svh; inline-size: 100%; background: var(--n-table); }
+.noor-open-media { position: relative; display: block; overflow: hidden; aspect-ratio: 1; max-block-size: 48svh; inline-size: 100%; background: var(--n-table); }
 .is-photo > .noor-open-media { aspect-ratio: 4 / 5; max-block-size: 68svh; }
 /* Cropped around the point the merchant marked on the photo. */
 .noor-open-img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; object-position: var(--noor-focus, 50% 50%); }
@@ -23,15 +23,15 @@
   .noor-open-media { aspect-ratio: auto; max-block-size: none; block-size: var(--h); }
   /* Beside the photo: the words keep the page's left edge, the photo runs to the screen's, and stops at the page's right edge where the screen is wider than the page. */
   .noor-open:is(.is-split, .is-named) { --edge: max(var(--n-gutter), calc((100% - var(--n-max)) / 2 + var(--n-gutter))); --run: max(0px, min(100% - var(--n-max), (100% - var(--n-max)) / 2 + var(--n-gutter))); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-inline: var(--edge) var(--run); }
-  .noor-open:is(.is-split, .is-named) .noor-open-copy { gap: 1.25rem; padding: 3rem clamp(2rem, 5vw, 5rem) 3rem 0; }
+  .noor-open:is(.is-split, .is-named) .noor-open-copy { gap: 1.25rem; padding-block: 3rem; padding-inline: 0 clamp(2rem, 5vw, 5rem); }
   :is(.is-split > .noor-open-media, .is-named > .noor-open-products) { order: 2; }
   .noor-open.is-split.at-end { padding-inline: var(--run) var(--edge); }
   .noor-open.is-split.at-end .noor-open-media { order: 0; }
-  .noor-open.is-split.at-end .noor-open-copy { padding: 3rem 0 3rem clamp(2rem, 5vw, 5rem); }
+  .noor-open.is-split.at-end .noor-open-copy { padding-inline: clamp(2rem, 5vw, 5rem) 0; }
 
   /* Over the photo, on a corner of the page that rises into it: read on any photo, and nothing darkens the rest. */
   .noor-open.is-overlay { padding-block-end: 1.5rem; }
-  .noor-open.is-overlay .noor-open-copy { position: absolute; inset-block-end: 0; inset-inline-start: 0; gap: 1.25rem; inline-size: calc(max(0px, (100% - var(--n-max)) / 2) + min(40rem, 56%)); padding: 2.5rem 3rem 1rem calc(max(0px, (100% - var(--n-max)) / 2) + var(--n-gutter)); background: var(--n-ground); }
+  .noor-open.is-overlay .noor-open-copy { position: absolute; inset-block-end: 0; inset-inline-start: 0; gap: 1.25rem; inline-size: calc(max(0px, (100% - var(--n-max)) / 2) + min(40rem, 56%)); padding-block: 2.5rem 1rem; padding-inline: calc(max(0px, (100% - var(--n-max)) / 2) + var(--n-gutter)) 3rem; background: var(--n-ground); }
   .noor-open.is-overlay.at-end .noor-open-copy { inset-inline: auto 0; padding-inline: 3rem calc(max(0px, (100% - var(--n-max)) / 2) + var(--n-gutter)); }
   .noor-open.is-overlay.at-center .noor-open-copy { inset-inline: 0; inline-size: min(40rem, 56%); margin-inline: auto; justify-items: center; padding-inline: 3rem; text-align: center; }
   .noor-open.is-overlay.at-center :is(.noor-actions-row, .noor-open-product) { justify-content: center; }
@@ -48,7 +48,7 @@
 .noor-open.is-named.count-0 .noor-open-copy { padding-block: 2.5rem 3rem; }
 /* Each photo in the shop's own frame, so none is cut: one twice as wide as the two beside it, which together stand as tall. */
 .noor-open-products { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
-.count-1 > .noor-open-products a { inline-size: 100%; max-block-size: 52svh; }
+.count-1 > .noor-open-products a { inline-size: 100%; max-block-size: 48svh; }
 .count-2 > .noor-open-products { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .count-3 > .noor-open-products { grid-template-columns: minmax(0, 1fr) calc((100% - 0.5rem) / 3); }
 .count-3 > .noor-open-products li:first-child { grid-area: span 2 / auto; }

@@ -154,7 +154,7 @@
 .noor-tiles.is-mosaic .noor-tile-photo { aspect-ratio: 1; }
 .noor-tiles.is-mosaic .noor-tile:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
 .noor-tiles.is-mosaic .noor-tile:first-child:nth-last-child(odd) .noor-tile-photo { aspect-ratio: 16 / 10; }
-.noor-tiles.is-mosaic .noor-tile-copy, .noor-promo-title { position: absolute; inset-block-end: 0; inset-inline-start: 0; z-index: 1; max-inline-size: 88%; padding: 0.75rem 1.25rem 0 0; background: var(--n-ground); }
+.noor-tiles.is-mosaic .noor-tile-copy, .noor-promo-title { position: absolute; inset-block-end: 0; inset-inline-start: 0; z-index: 1; max-inline-size: 88%; padding-block: 0.75rem 0; padding-inline: 0 1.25rem; background: var(--n-ground); }
 .noor-tiles.is-mosaic .is-plate .noor-tile-copy { background: none; }
 .noor-tiles.is-mosaic .is-plate .noor-tile-sub { display: none; }
 @media (min-width: 64rem) {
@@ -180,7 +180,7 @@
 @media (min-width: 48rem) {
   .noor-promos:not(.count-1) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .noor-promos:is(.count-3, .count-5) .noor-promo:first-child { grid-column: 1 / -1; }
-  .noor-promo-title { max-inline-size: 75%; padding: 1rem 1.5rem 0 0; }
+  .noor-promo-title { max-inline-size: 75%; padding-block: 1rem 0; padding-inline: 0 1.5rem; }
 }
 @media (min-width: 64rem) {
   .noor-promos.count-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }

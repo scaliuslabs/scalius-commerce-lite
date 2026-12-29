@@ -166,7 +166,7 @@
 .noor-rich a { color: var(--n-ink); text-decoration: underline; text-underline-offset: 0.2em; }
 .noor-rich :is(img, video) { max-inline-size: 100%; block-size: auto; }
 .noor-rich table { display: block; overflow-x: auto; font-size: var(--n-14); }
-.noor-rich :is(th, td) { padding: 0.5rem 1.5rem 0.5rem 0; border-block-end: 1px solid var(--n-line); text-align: start; }
+.noor-rich :is(th, td) { padding-block: 0.5rem; padding-inline: 0 1.5rem; border-block-end: 1px solid var(--n-line); text-align: start; }
 
 .noor-facts { display: grid; font-size: var(--n-14); line-height: 1.5; }
 .noor-facts > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 1rem; padding-block: 0.5rem; border-block-start: 1px solid var(--n-line); }
