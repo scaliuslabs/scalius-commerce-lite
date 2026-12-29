@@ -61,14 +61,15 @@ const cartOpenState = atom<boolean>(false);
 const DRAWER_OVERLAY =
   "fixed inset-0 z-[var(--scalius-z-overlay,70)] bg-black/50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0";
 /**
- * Mobile: a bottom sheet of the screen but a 3rem strip above it (the page shows there, and a tap on it closes the
- * sheet), so five real lines leave two whole on a 390x844 phone and one on a 320x568 one under the pinned total and
- * Check out. From `sm`: a side sheet, its width the theme's.
+ * Mobile: a bottom sheet of the screen but a strip above it, 3rem or on a short phone 1.5rem (the page shows there, and
+ * a tap on it closes the sheet), so five real lines leave two whole on a 390x844 phone and one on a 320x568 one under the
+ * pinned total and Check out. From `sm`: a side sheet, its width the theme's.
  */
 const DRAWER_SHEET =
   "z-[var(--scalius-z-overlay,70)] w-full flex flex-col p-0 bg-card shadow-float gap-0 transition-transform duration-slow border-s border-none focus:outline-none"
   + " data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-slow"
   + " fixed inset-x-0 bottom-0 h-[calc(100dvh-3rem)] max-h-[calc(100dvh-3rem)] top-auto rounded-t-sheet border-t-0"
+  + " [@media(max-height:37.5rem)_and_(max-width:39.99rem)]:h-[calc(100dvh-1.5rem)] [@media(max-height:37.5rem)_and_(max-width:39.99rem)]:max-h-[calc(100dvh-1.5rem)]"
   + " sm:fixed sm:inset-y-0 sm:inset-e-0 sm:inset-s-auto sm:h-full sm:max-h-none sm:w-full sm:rounded-none sm:border-s";
 /** The drawer's filled buttons (the storefront button's look, flat in the primary colour). */
 

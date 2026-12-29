@@ -600,7 +600,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
             data-part={headingAbove ? "lines-header" : undefined}
           >
             {linesIntro ? (
-              <div class="min-w-0">
+              <div class="min-w-0 max-w-full">
                 <h2 id="cartHeading" class={headingClass} data-part="lines-heading">{copy.cartSectionTitle}</h2>
                 <p class="mt-1 text-sm text-muted-foreground" data-part="lines-intro">{linesIntro}</p>
               </div>
