@@ -45,7 +45,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
  */
 const GATE_GROUPS = 3;
 /** Test processes for the suite (vitest.config.ts): this lane owns the machine. */
-const SUITE_WORKERS = "6";
+const SUITE_WORKERS = process.env.SCALIUS_TEST_WORKERS || "6"; // more on a machine with the memory for it (about 1 GB each)
 
 /** The rendered private pages gate (`pnpm test:private-pages`); the rules that cite it in `code` are what it proves. */
 export const PRIVATE_PAGES_GATE = "apps/storefront/test-support/private-pages.properties.browser.mjs";
@@ -118,7 +118,7 @@ export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundl
     {
       id: "rulebook",
       name: "Rulebook proof",
-      cmd: `node rules/cli.mjs verify --strict --require postgres --max-workers 3 --report ${reportDir}`,
+      cmd: `node rules/cli.mjs verify --strict --require postgres --max-workers ${Math.max(3, Math.floor(Number(SUITE_WORKERS) / 2))} --report ${reportDir}`,
       // Its own runs use the release tier whatever the lane (rules/rulebook.mjs PROOF_TIER); stated here for the release lane.
       ...(release ? { env: { SCALIUS_TEST_TIER: "release" } } : {}),
       broad: true,
