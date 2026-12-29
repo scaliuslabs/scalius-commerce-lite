@@ -304,14 +304,15 @@ const CART_LINE_PARTS = {
 
 /**
  * The cart page's line: the shared parts, with the cart's own variants. Its
- * details as labelled lines (`lines`), as the chosen values only, on one line
- * where they fit (`values`, "Rockstar Launcher / Account") or as a chip per fact (`chips`,
- * `line-chip`); its remove as the × button (`icon`) or the word (`words`),
- * both 44px to tap. The drawer draws its lines as the public pages do.
+ * details as the chosen values only, on one line where they fit (`values`,
+ * "43 · Slate"), as labelled lines (`lines`) or as a chip per fact (`chips`,
+ * `line-chip`); its remove, from two pieces on (at one the stepper's bin is
+ * it), as the × button (`icon`) or the word (`words`), both 44px to tap. The
+ * drawer draws its lines as the public pages do.
  */
 const CART_PAGE_LINE_PARTS = {
   ...CART_LINE_PARTS,
-  details: part(true, ["line-details", "line-chip"], null, ["lines", "values", "chips"]),
+  details: part(true, ["line-details", "line-chip"], null, ["values", "lines", "chips"]),
   inputs: part(true, ["line-inputs", "field-label"], "fields"),
   remove: part(true, ["line-remove"], null, ["icon", "words"]),
 } as const satisfies Record<string, PrivatePartSpec>;

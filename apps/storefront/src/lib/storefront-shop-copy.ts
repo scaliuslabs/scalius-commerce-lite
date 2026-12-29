@@ -56,11 +56,17 @@ export interface ShopCopy {
   cart: {
     popularNow: string;
     shopByCategory: string;
-    /** Under the cart page's lines (the drawer has only Check out). */
-    clearCart: string;
-    /** The phone checkout's order summary bar, beside the total. */
-    showSummary: string;
-    hideSummary: string;
+    /** The heading over the lines on the page the order is placed from. */
+    yourOrder: string;
+    /** On to the form, where a long cart stands on a page of its own. */
+    checkout: string;
+    /** What few buyers need, each behind its own words: the field opens under them. */
+    addEmail: string;
+    addWhatsapp: string;
+    addNote: string;
+    haveCode: string;
+    /** Said by a way to pay that can't pay this order. */
+    notForThisOrder: string;
   };
   /** A landing page's order form when it cannot take this order (buyers get the product's page instead). */
   orderForm: {
@@ -117,9 +123,13 @@ const EN: ShopCopy = {
   cart: {
     popularNow: "Popular now",
     shopByCategory: "Shop by category",
-    clearCart: "Clear cart",
-    showSummary: "Show order summary",
-    hideSummary: "Hide order summary",
+    yourOrder: "Your order",
+    checkout: "Check out",
+    addEmail: "Get the receipt by email",
+    addWhatsapp: "Add a WhatsApp number",
+    addNote: "Add a note for the shop",
+    haveCode: "Have a discount code?",
+    notForThisOrder: "Can't be used for this order",
   },
   orderForm: {
     unavailable: "This product can't be ordered on this page right now. Its page has all its options and details.",
@@ -171,9 +181,13 @@ const BN: ShopCopy = {
   cart: {
     popularNow: "এখন জনপ্রিয়",
     shopByCategory: "ক্যাটাগরি অনুযায়ী কিনুন",
-    clearCart: "কার্ট খালি করুন",
-    showSummary: "অর্ডারের সারাংশ দেখুন",
-    hideSummary: "অর্ডারের সারাংশ লুকান",
+    yourOrder: "আপনার অর্ডার",
+    checkout: "চেকআউট",
+    addEmail: "ইমেইলে রসিদ নিন",
+    addWhatsapp: "WhatsApp নম্বর দিন",
+    addNote: "দোকানের জন্য নোট লিখুন",
+    haveCode: "ডিসকাউন্ট কোড আছে?",
+    notForThisOrder: "এই অর্ডারে ব্যবহার করা যাবে না",
   },
   orderForm: {
     unavailable: "এই পণ্যটি এখন এই পেজ থেকে অর্ডার করা যাচ্ছে না। পণ্যের পেজে এর সব অপশন ও বিস্তারিত আছে।",

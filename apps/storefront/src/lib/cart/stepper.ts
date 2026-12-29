@@ -3,7 +3,7 @@
  * "more" and "take it out" look and answer the same wherever the buyer meets them.
  *
  * At one piece the bin stands in the minus's place: a minus that does nothing, or that silently removes, is never drawn.
- * Drawn 104 x 36 (36, 32, 36); each button takes a press on 48 x 48, which grows into the number and the room around it.
+ * Drawn 104 x 36 (36, 32, 36); each button takes a press on 48 x 48 (`press-area`), into the number and the room around it.
  */
 import { escapeHtml } from "@scalius/shared/html-escape";
 
@@ -22,9 +22,9 @@ export function stepperView(quantity: number, moreOff = false): StepperView {
 
 /** What each part of the stepper wears. Its edge is a border, so a theme's tokens for `line-quantity` are what a buyer sees. */
 export const STEPPER_LOOK = {
-  box: "inline-flex h-9 w-26 shrink-0 items-stretch rounded-control border border-input text-foreground",
+  box: "inline-flex h-control-small w-26 shrink-0 items-stretch rounded-control border border-input text-foreground",
   button:
-    "relative flex min-w-0 flex-1 items-center justify-center rounded-control before:absolute before:-inset-1.5 before:content-[''] hover:bg-muted active:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground aria-disabled:hover:bg-transparent",
+    "press press-area flex min-w-0 flex-1 items-center justify-center rounded-control focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground",
   count: "pointer-events-none flex w-8 shrink-0 items-center justify-center text-sm font-semibold tabular-nums",
 } as const;
 

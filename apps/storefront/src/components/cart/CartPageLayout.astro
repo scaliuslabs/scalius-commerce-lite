@@ -1,13 +1,14 @@
 ---
 // The cart page's parts in the theme's arrangement (private-anatomy.ts, page
-// `cart`). The page hands its parts in as slots; this draws them either as
-// the host always has (no arrangement, or the default one: the cart column
-// beside the form, its order moved after the form on wide screens by the
-// page's placing script) or in the theme's layout tree, where reading order
-// is the arrangement's order at every width. A part the arrangement leaves
-// out (only optional ones may go) is never rendered. The theme's line, when
-// it has one, is a `<template>` the cart script fills per line: each sub-part
-// a `<!--line:name-->` mark, or `<!--line:name:variant-->` for the variant the
+// `cart`). The page hands its parts in as slots; this draws them either as the
+// store does (no arrangement: the lines, the form and the sums under one
+// another on a phone; the form beside a column with the lines, the sums and
+// Place order on a wide screen, where the page's placing script stands them)
+// or in the theme's layout tree, where reading order is the arrangement's
+// order at every width. A part the arrangement leaves out (only optional ones
+// may go) is never rendered. The theme's line, when it has one, is a
+// `<template>` the cart script fills per line: each sub-part a
+// `<!--line:name-->` mark, or `<!--line:name:variant-->` for the variant the
 // theme chose (lib/cart/line-html.ts draws it).
 import { layoutBox, renderPrivateNodes } from "@/lib/private-pages/html";
 import { reordered, titleFirst, withOrder, type OrderedLineNode } from "@/lib/cart/line-reading-order";
@@ -26,23 +27,22 @@ let html = "";
 if (custom) {
   // Rendered once each, only when the arrangement names it.
   const parts: Record<string, () => Promise<string>> = {
-    progress: () => slot("progress"),
     notices: () => slot("notices"),
     // `heading-above`: the heading row stands on the page above the card, the two as one box wherever the part goes.
     lines: async () => {
       const header = await slot("linesHeader");
       const above = plan.variants.lines === "heading-above";
-      const card = `<section aria-labelledby="cartHeading" class="@container overflow-hidden rounded-card border border-border bg-background" data-part="lines">${above ? "" : header}${await slot("lines")}</section>`;
-      return above ? `<div class="flex min-w-0 flex-col gap-4">${header}${card}</div>` : card;
+      const card = `<section aria-labelledby="cartHeading" class="@container space-y-title" data-part="lines">${above ? "" : header}${await slot("lines")}</section>`;
+      return above ? `<div class="flex min-w-0 flex-col gap-title">${header}${card}</div>` : card;
     },
-    summary: async () => `<div id="cartSummary" class="hidden space-y-2 rounded-card border border-border bg-background p-4" data-part="summary">${await slot("summary")}${await slot("summaryEnd")}</div>`,
+    summary: async () => `<div id="cartSummary" class="hidden space-y-pair" data-part="summary">${await slot("summary")}${await slot("summaryEnd")}</div>`,
     discount: async () => `<div class="hidden group-data-[cart-state=items]:block">${await slot("discount")}</div>`,
-    empty: async () => `<div class="hidden space-y-8 group-data-[cart-state=empty]:block" data-cart-empty-extras data-part="empty-extras">${await slot("empty")}</div>`,
+    empty: async () => `<div class="hidden space-y-section group-data-[cart-state=empty]:block" data-cart-empty-extras data-part="empty-extras">${await slot("empty")}</div>`,
     details: async () => `<div id="checkoutPanel" class="hidden min-w-0" data-part="details">${await slot("details")}</div>`,
   };
   const targets: Record<string, string> = {
     "cart.page.summary": `<div data-buyer-ui-target="cart.page.summary"></div>`,
-    "cart.page.below": `<div data-buyer-ui-target="cart.page.below" class="space-y-3" hidden></div>`,
+    "cart.page.below": `<div data-buyer-ui-target="cart.page.below" class="space-y-field" hidden></div>`,
   };
   const rendered = new Map<string, string>();
   const names = new Set<string>();
@@ -60,7 +60,7 @@ if (custom) {
     target: (name) => targets[name] ?? "",
     // The phone fold: its bar states the total; its body folds below 64rem until opened.
     layout: (kind, inner, hook) => kind === "fold"
-      ? layoutBox("fold", `${foldBar}<div id="orderSummaryBody" data-summary-body data-part="fold-body" class="flex min-w-0 flex-col gap-4">${inner}</div>`, hook)
+      ? layoutBox("fold", `${foldBar}<div id="cartFoldBody" data-summary-body data-part="fold-body" class="flex min-w-0 flex-col gap-group">${inner}</div>`, hook)
       : null,
   });
 }
@@ -78,57 +78,49 @@ const lineMarks = (nodes: readonly OrderedLineNode[]): string => nodes.map((node
   return withOrder(node.layout === "group" && reordered(node.children) ? box.replace('class="', 'class="flex flex-col ') : box, node.order);
 }).join("");
 const lineTemplate = plan.items.line
-  ? `<li class="@container py-3 first:pt-0" data-part="line" data-line-key="">${lineMarks(titleFirst(plan.items.line))}</li>`
+  ? `<li class="@container py-field first:pt-0" data-part="line" data-line-key="">${lineMarks(titleFirst(plan.items.line))}</li>`
   : null;
 ---
 
 {lineTemplate && <template data-cart-line-template set:html={lineTemplate}></template>}
 {custom ? (
-  <div class="@container grid content-start gap-4 lg:gap-6" data-cart-grid data-layout="page"><Fragment set:html={html} /></div>
+  <div class="@container grid content-start gap-section" data-cart-grid data-layout="page"><Fragment set:html={html} /></div>
 ) : (
   <Fragment>
-    <slot name="progress" />
     <slot name="notices" />
-    {/* Reading and keyboard order follow what is on screen (WCAG 1.3.2, 2.4.3):
-        on phones the order summary bar and cart come first, then the form; on
-        wide screens the form is on the start side and the cart beside it, so
-        the script after the grid moves the cart column after the form there. */}
-    <div class="grid content-start gap-4 lg:grid-cols-12 lg:gap-8" data-cart-grid>
-      <div
-        id="cartColumn"
-        class="min-w-0 lg:col-span-5 lg:sticky lg:self-start group-data-[cart-state=empty]:lg:col-span-12"
-        style="top: calc(var(--header-height, 64px) + 1rem);"
-      >
+    {/* Markup order is the phone's: what is bought, the form, the sums. On a wide screen the script after Place order
+        stands the lines and the button in the column with the sums, beside the form. */}
+    <div class="grid content-start gap-section lg:grid-cols-[minmax(0,35rem)_25rem] lg:justify-between" data-cart-grid>
+      <section id="cartLines" aria-labelledby="cartHeading" class="@container min-w-0 space-y-title" data-part="lines">
+        <slot name="linesHeader" />
         <slot name="foldBar" />
-        <div id="orderSummaryBody" data-summary-body data-part="fold-body">
-        <section
-          aria-labelledby="cartHeading"
-          class="@container overflow-hidden rounded-card border border-border bg-background group-data-[cart-state=empty]:mx-auto group-data-[cart-state=empty]:max-w-lg"
-          data-part="lines"
-        >
-          <slot name="linesHeader" />
+        <div id="cartFoldBody" data-cart-lines-body>
           <slot name="lines" />
-          <div
-            id="cartSummary"
-            class="hidden space-y-2 border-t border-border p-4"
-            data-part="summary"
-          >
-            <slot name="summary" />
-            <slot name="discount" />
-            <slot name="summaryEnd" />
-          </div>
-        </section>
-        <div data-buyer-ui-target="cart.page.summary" class="mt-4"></div>
         </div>
-        {/* Store apps' blocks below the lines and summary (shown on phones even with the summary folded); hidden until one lands. */}
-        <div data-buyer-ui-target="cart.page.below" class="mt-4 space-y-3" hidden></div>
-        {/* An empty cart still leads somewhere: the store's categories and popular products, shown while the cart is empty. */}
-        <div class="mx-auto mt-8 hidden max-w-3xl space-y-8 group-data-[cart-state=empty]:block" data-cart-empty-extras data-part="empty-extras">
-          <slot name="empty" />
-        </div>
-      </div>
-      <div id="checkoutPanel" class="hidden min-w-0 lg:col-span-7" data-part="details">
+      </section>
+      <div id="checkoutPanel" class="hidden min-w-0" data-part="details">
         <slot name="details" />
+      </div>
+      <aside
+        id="cartAside"
+        aria-label={Astro.props.plan.labels["cart.summaryHeading"] ?? undefined}
+        aria-labelledby={Astro.props.plan.labels["cart.summaryHeading"] ? undefined : "cartHeading"}
+        class="min-w-0 space-y-group lg:box-fill lg:sticky lg:top-group lg:self-start group-data-[cart-state=empty]:lg:static group-data-[cart-state=empty]:lg:col-span-2 group-data-[cart-state=empty]:lg:bg-transparent"
+      >
+        <div class="hidden group-data-[cart-state=items]:block">
+          <slot name="discount" />
+        </div>
+        <div id="cartSummary" class="hidden space-y-pair" data-part="summary">
+          <slot name="summary" />
+          <slot name="summaryEnd" />
+        </div>
+        {/* Store apps' blocks with the sums and below them; the second hidden until one lands. */}
+        <div data-buyer-ui-target="cart.page.summary"></div>
+        <div data-buyer-ui-target="cart.page.below" class="space-y-field" hidden></div>
+      </aside>
+      {/* An empty cart still leads somewhere: the store's categories and popular products. */}
+      <div class="hidden space-y-section group-data-[cart-state=empty]:block lg:col-span-2" data-cart-empty-extras data-part="empty-extras">
+        <slot name="empty" />
       </div>
     </div>
   </Fragment>

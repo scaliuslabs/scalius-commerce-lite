@@ -1,5 +1,5 @@
 import { readLastPlacedOrderId } from "../checkout/submitted-cart";
-import { installCartCalls } from "./cart-calls";
+import { cartCallAttributes, installCartCalls } from "./cart-calls";
 import { checkoutText, pageOrderNumber } from "@/lib/checkout-text";
 import { holdFocus, redraw, redrawHtml } from "@/lib/redraw";
 import { buyerApiErrorTextNow, loadBuyerApiErrors } from "../buyer-api-error-text-later";
@@ -40,6 +40,8 @@ import { purchaseOptionsField } from "./purchase-option";
 import { cartLineInputsId } from "./line-properties-view";
 import { cartEstimate, cartHasMixedFulfilment, cartLineDiscountsOf, cartLineEntries, cartLineIssues, cartLineView, cartPreviewLines, estimableCartLines, type CartLineView } from "./line-view";
 import { cartLineHtml, cartLinePending } from "./line-html";
+import { binAnswers, binAppeared } from "./stepper";
+import { REMOVED_STANDS_MS, closeRemovedLine, linePlace, withRemovedLines, type RemovedLine } from "./removed-lines";
 import { undoCartChange } from "./undo";
 import { loadLazyScript } from "@/scripts/lazy-script";
 import { cartLineInputFacts, NO_LINE_INPUTS, undecidedLineInputs, type CartLineInputFacts } from "./line-inputs";
@@ -1622,7 +1624,7 @@ function renderCartItemIssues(cartKey: string, describedBy: string, view: CartLi
   const message = cartLineIssueText(cartKey, view);
   // Units his own unpaid order holds need no repair: that order is paid, or ended from the notice above the cart.
   const action = stock && refusalWordsNow()?.heldInOwnOrder() ? "" : renderIssueAction(cartKey, issue, describedBy);
-  return `<div class="mt-1 flex flex-wrap items-center justify-between gap-x-3" role="alert" data-cart-line-issue data-part="line-issue">
+  return `<div class="mt-tie flex flex-wrap items-center justify-between gap-x-field" role="alert" data-cart-line-issue data-part="line-issue">
         <p class="min-w-0 flex-1 basis-40 break-words text-sm font-normal text-destructive"${stock ? ` data-cart-line-stock="${view.stock!.state}"` : ""}>${escapeHtml(message)}</p>
         <div class="shrink-0">${action}</div>
       </div>`;
@@ -1941,9 +1943,14 @@ function paintCartLines(): void {
   paintedLineRuleErrors = JSON.stringify(lineRules);
   // A cart that ships some lines says which ones don't (the receipt groups them the same way).
   const mixed = cartHasMixedFulfilment(items);
-  redrawHtml(container, `<ul class="divide-y divide-border">${cartLineEntries(items)
-    .map(([cartKey, item], position) => renderCartLine(cartKey, item, position, lineRules[cartKey] ?? [], mixed))
+  const lines = cartLineEntries(items).map(([cartKey, item], position) => renderCartLine(cartKey, item, position, lineRules[cartKey] ?? [], mixed));
+  redrawHtml(container, `<ul class="divide-y divide-border">${withRemovedLines(lines, removedLines)
+    .map((line) => (typeof line === "string" ? line : removedLineHtml(line)))
     .join("")}</ul>`);
+  // By the element, never in the markup: the page's policy takes no inline style.
+  for (const { key, height } of removedLines) {
+    container.querySelector<HTMLElement>(`[data-removed-key="${CSS.escape(key)}"]`)?.style.setProperty("min-block-size", `${height}px`);
+  }
   keepReservedBlockHeights(container);
   paintLineInputs();
 }
@@ -2281,11 +2288,42 @@ function hideUndo(): void {
   undoTimer = null;
 }
 
+/** The lines taken out whose places still stand among the others (removed-lines.ts). */
+let removedLines: RemovedLine[] = [];
+
+function closeRemovedPlace(cartKey: string): void {
+  removedLines = closeRemovedLine(removedLines, cartKey);
+  paintCartLines();
+}
+
 function removeLineWithUndo(cartKey: string): void {
-  const snapshot = cartStore.get();
-  const item = snapshot.items[cartKey];
-  if (!item || !removeCartItemByKey(cartKey)) return;
-  offerUndo(checkoutText(activeCheckoutCopy().itemRemovedText, { item: cartLineName(item) }), snapshot);
+  const before = cartStore.get();
+  const item = before.items[cartKey];
+  if (!item) return;
+  const list = document.getElementById("cartItems");
+  const place: RemovedLine = { key: cartKey, ...linePlace(list, cartKey), name: cartLineName(item), before, after: before };
+  const others = removedLines.filter(({ key }) => key !== cartKey);
+  const lastOne = Object.keys(before.items).length === 1;
+  const held = list?.contains(document.activeElement) === true;
+  // The last line leaves the empty cart's own words, with its way back under them.
+  removedLines = lastOne ? [] : [...others, place];
+  if (!removeCartItemByKey(cartKey)) {
+    removedLines = others;
+    return;
+  }
+  place.after = cartStore.get();
+  if (lastOne) return offerUndo(checkoutText(activeCheckoutCopy().itemRemovedText, { item: place.name }), before);
+  if (held) list?.querySelector<HTMLElement>(`[data-removed-key="${CSS.escape(cartKey)}"] button`)?.focus({ preventScroll: true });
+  setTimeout(() => {
+    // The same line may have come back and gone again since: that is another place.
+    if (removedLines.some(({ key, after }) => key === cartKey && after === place.after)) closeRemovedPlace(cartKey);
+  }, REMOVED_STANDS_MS);
+}
+
+/** A removed line's place: what went, and the way back. The way back stands apart from where "remove" was pressed. */
+function removedLineHtml({ key, name }: RemovedLine): string {
+  const copy = activeCheckoutCopy();
+  return `<li class="flex items-center py-field text-sm text-muted-foreground first:pt-0" data-removed-key="${escapeHtml(key)}" data-part="lines-undo"><p role="status" class="min-w-0 break-words">${escapeHtml(checkoutText(copy.itemRemovedText, { item: name }))} · <button type="button" class="link press-area font-semibold text-foreground"${cartCallAttributes("undoCartRemoval", key)}>${escapeHtml(copy.undoText)}</button></p></li>`;
 }
 
 // --- Initialization ---
@@ -2295,6 +2333,7 @@ export async function initCartFunctionality() {
   // A page start knows no add-on rows yet: the first check's are the page's, never one the buyer just added.
   latestAddOnRows = undefined;
   addOnRowsShown.keys = undefined;
+  removedLines = [];
   hydrateCartFromStorage();
   if (Object.keys(cartStore.get().items).length > 0) loadTaxQuoteClient().catch(() => undefined);
   hostedPaymentRecoverySession = readHostedPaymentRecoverySession();
@@ -2334,13 +2373,21 @@ export async function initCartFunctionality() {
     const nextQuantity =
       typeof quantityLimit === "number" ? Math.min(qty, quantityLimit) : qty;
     clearCartValidationSummary();
+    if (nextQuantity === 1 && currentQuantity > 1) binAppeared(cartKey);
     if (nextQuantity <= 0) removeLineWithUndo(cartKey);
     else updateCartItemByKey(cartKey, { quantity: nextQuantity });
   };
   window.removeFromCart = (cartKey) => {
+    if (!binAnswers(cartKey)) return;
     clearCartValidationSummary();
     delete cartQuantityLimits[cartKey];
     removeLineWithUndo(cartKey);
+  };
+  window.undoCartRemoval = (cartKey) => {
+    const place = removedLines.find(({ key }) => key === cartKey);
+    if (!place) return;
+    removedLines = removedLines.filter((each) => each !== place);
+    undoCartChange(place.before, place.after);
   };
   window.editCartLine = (cartKey) => {
     const item = cartStore.get().items[cartKey];

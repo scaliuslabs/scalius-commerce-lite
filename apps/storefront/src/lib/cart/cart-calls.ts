@@ -7,6 +7,7 @@
 export type CartCall =
   | "removeFromCart"
   | "updateCartQuantity"
+  | "undoCartRemoval"
   | "editCartLine"
   | "removeCartIssueItem"
   | "reduceCartIssueItem"
@@ -18,6 +19,7 @@ export type CartCall =
 const CALLS: ReadonlySet<string> = new Set<CartCall>([
   "removeFromCart",
   "updateCartQuantity",
+  "undoCartRemoval",
   "editCartLine",
   "removeCartIssueItem",
   "reduceCartIssueItem",
