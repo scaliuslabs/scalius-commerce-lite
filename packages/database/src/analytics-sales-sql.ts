@@ -33,14 +33,16 @@ export interface SalesLineOptions {
 
 /**
  * `sl` → `lv`: the merchandise lines of the sales orders `so` (id, incl,
- * reversed, fx, fxm) with their measures. A gift-card line is a liability
+ * reversed, fx, fxm, beside) with their measures. A gift-card line is a liability
  * sold, not merchandise, and is left out.
  *
  * - gross: line subtotal, less its included tax when prices include tax
  * - disc: the line's discount allocation
  * - returned_qty: every unit of a reversed order, else units in accepted
  *   return cases (capped at the line quantity)
- * - returns: the returned share of (gross − disc), floored to the minor unit
+ * - returns: the returned share of (gross − disc), floored to the minor unit,
+ *   and what was given back for units a refund names that did not come back
+ *   (`nr`: of the order's money beside its returned goods, never more)
  * - kept_tax: the line tax less the returned share
  */
 export function salesLinesCtesText(options: SalesLineOptions = {}): string {
@@ -52,6 +54,14 @@ export function salesLinesCtesText(options: SalesLineOptions = {}): string {
   // keeps no table statistics): joined plainly, the planner walked every
   // line in the store and probed `so` (18 s a period on a million orders).
   // PostgreSQL plans a cross join with a WHERE key as the same inner join.
+  // `nu` reads again only the lines of orders that gave money back beside returned goods, each asking what names it:
+  // every CTE a statement reads twice counts twice against the engine's bound (analytics-statement-size.test.ts).
+  const unitsOf = (units: string, from: string, alias: string, where: string) => `(select cast(coalesce(sum(${units}), 0) as bigint)
+          from ${from} where ${alias}.order_id = oi.order_id and ${alias}.order_item_id = oi.id and ${where})`;
+  const capped = (units: string) => `(case when ${units} > nu.quantity then nu.quantity else ${units} end)`;
+  const [named, back] = [capped("nu.named"), capped("nu.back")].map((units) => lineReturnsSql("nu.gross", "nu.disc", "nu.quantity", units)) as [string, string];
+  /** What the units a refund names were sold for, less those of the line that came back. */
+  const worth = `(case when ${named} > ${back} then ${named} - ${back} else 0 end)`;
   return `rq as (
     select rl.order_item_id, cast(sum(rl.approved_quantity) as bigint) as approved
     from so
@@ -59,6 +69,26 @@ export function salesLinesCtesText(options: SalesLineOptions = {}): string {
     join order_returns rr on rr.id = rl.return_id
     where rl.order_id = so.id and rr.status in (${quoted(COUNTED_RETURN_STATUSES)})
     group by rl.order_item_id
+  ),
+  nu as materialized (
+    select oi.id as line_id, oi.order_id, oi.quantity, so.beside,
+      ${shopMinorSql("oi.line_subtotal_minor - case when so.incl = 1 then oi.tax_amount_minor else 0 end")} as gross,
+      ${shopMinorSql("oi.discount_amount_minor")} as disc,
+      ${unitsOf("rl.quantity", "order_refund_lines rl join order_refunds r on r.id = rl.refund_id", "rl", `r.status in (${SETTLED_REFUNDS})`)} as named,
+      ${unitsOf("rl.approved_quantity", "order_return_lines rl join order_returns r on r.id = rl.return_id", "rl", `r.status in (${quoted(COUNTED_RETURN_STATUSES)})`)} as back
+    from so
+    cross join order_items oi
+    where so.beside > 0 and oi.order_id = so.id and oi.fulfillment_type <> 'gift_card'
+  ),
+  nr as (
+    select ns.line_id, case when ns.beside >= ns.whole then ns.worth
+      else cast(round(ns.upto * (cast(ns.beside as double precision) / ns.whole), 0) as bigint)
+        - cast(round((ns.upto - ns.worth) * (cast(ns.beside as double precision) / ns.whole), 0) as bigint) end as given
+    from (
+      select nu.line_id, nu.beside, ${worth} as worth, cast(sum(${worth}) over (partition by nu.order_id) as bigint) as whole,
+        cast(sum(${worth}) over (partition by nu.order_id order by nu.line_id) as bigint) as upto
+      from nu where nu.named > 0
+    ) as ns where ns.worth > 0
   ),
   sl as (
     select oi.id as line_id, oi.order_id, oi.product_id, oi.variant_id, oi.quantity, oi.product_name, oi.variant_label${unitCost},
@@ -73,9 +103,9 @@ export function salesLinesCtesText(options: SalesLineOptions = {}): string {
   ),
   lv as (
     select sl.*,${options.unitsCosted ? " coalesce(sl.units_costed, sl.quantity - sl.returned_qty) as kept," : ""}
-      ${lineReturnsSql("sl.gross", "sl.disc", "sl.quantity", "sl.returned_qty")} as returns,
+      ${lineReturnsSql("sl.gross", "sl.disc", "sl.quantity", "sl.returned_qty")} + coalesce(nr.given, 0) as returns,
       ${lineKeptTaxSql("sl.tax", "sl.quantity", "sl.returned_qty")} as kept_tax
-    from sl
+    from sl left join nr on nr.line_id = sl.line_id
   )`;
 }
 

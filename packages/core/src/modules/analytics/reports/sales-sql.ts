@@ -103,8 +103,9 @@ const ORDER_MEASURES = ["gross", "disc", "returns", "shipping", "taxes", "net_un
  * covering range index: who and when, the measures, and what a line needs to
  * be measured (rate, tax mode, reversal). `beside` is the money given back
  * beside the returned goods (a goodwill refund, a lost dispute; below zero, a
- * restocking fee kept): it belongs to the order, not to one of its lines, as
- * does `beside_tax`, what it took off the taxes once goods and delivery were gone.
+ * restocking fee kept): what a refund gave back for units it names is those
+ * lines' (`nr` of `salesLinesCtes`), the rest belongs to the order, as does
+ * `beside_tax`, what it took off the taxes once goods and delivery were gone.
  */
 export function salesOrdersCte(scope: SalesScope, options: { costs?: boolean } = {}): SQL {
   return salesOrdersOfCte(sql`analytics_order_facts f

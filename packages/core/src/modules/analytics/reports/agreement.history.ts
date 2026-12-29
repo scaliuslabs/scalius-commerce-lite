@@ -244,6 +244,8 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
     return store.run(`UPDATE orders SET paid_amount_minor = ${money.paidAmountMinor}, disputed_minor = ${money.disputedMinor}, balance_due_minor = ${money.balanceDueMinor}, payment_status = ${q(money.paymentStatus)} WHERE id = ${q(order.id)}`);
   };
 
+  /** Units of a line that live refunds name. */
+  const named = new Map<string, number>();
   const moves: Record<string, (order: Placed) => Promise<void>> = {
     async deliver(order) {
       if (!["pending", "confirmed", "shipped"].includes(order.status)) return;
@@ -323,6 +325,16 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       const key = id("ref");
       // A refund is recorded pending, then settles.
       await store.run(insert("order_payments", { id: key, order_id: order.id, amount_minor: amount, currency: order.currency, payment_method: order.method, payment_type: "refund", status: "pending", created_at: order.at + DAY, updated_at: order.at + DAY }));
+      // Some name the units they are for.
+      const line = dice.chance(0.6) ? dice.pick(order.lines.length ? order.lines : [undefined]) : undefined;
+      const open = line ? line.quantity - (named.get(line.id) ?? 0) : 0;
+      if (line && open > 0) {
+        const units = dice.int(1, open);
+        await store.run(insert("order_refunds", { id: `${key}_r`, order_id: order.id, status: "pending", currency: order.currency, amount_minor: amount }));
+        await store.run(insert("order_refund_lines", { id: `${key}_l`, refund_id: `${key}_r`, order_id: order.id, order_item_id: line.id, quantity: units }));
+        if (outcome !== "failed") named.set(line.id, (named.get(line.id) ?? 0) + units);
+        if (outcome !== "pending") await store.run(`UPDATE order_refunds SET status = '${outcome}' WHERE id = ${q(`${key}_r`)}`);
+      }
       if (outcome === "pending") return;
       await store.run(`UPDATE order_payments SET status = '${outcome}' WHERE id = ${q(key)}`);
       if (outcome === "failed") return;
