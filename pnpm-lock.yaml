@@ -494,9 +494,6 @@ importers:
       astro:
         specifier: ^7.5.1
         version: 7.5.1(@types/node@24.13.3)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
-      class-variance-authority:
-        specifier: 'catalog:'
-        version: 0.7.1
       clsx:
         specifier: 'catalog:'
         version: 2.1.1
