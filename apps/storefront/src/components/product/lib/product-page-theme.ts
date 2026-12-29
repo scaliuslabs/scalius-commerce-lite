@@ -21,8 +21,7 @@ export function resolveProductPageTheme(
   shape: StoreShape,
 ) {
   const named = product.pageTemplate ?? null;
-  const id = named === "classic" ? "department" : named;
-  const template = STOREFRONT_TEMPLATE_IDS.find((candidate) => candidate === id);
+  const template = STOREFRONT_TEMPLATE_IDS.find((candidate) => candidate === named);
   if (!template) return requestTheme.resolved;
   return resolveStorefrontTheme({
     ...requestTheme.theme,

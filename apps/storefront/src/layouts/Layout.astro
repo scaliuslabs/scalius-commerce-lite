@@ -450,7 +450,7 @@ const currencyPriceIncrement = resolvePriceIncrementMinor(currencyCode, layoutDa
 // The colour scheme is the theme's, on <html>, for every buyer and every page
 // (private ones too); the head script settles `system` and the buyer's own
 // choice before the first paint, so the HTML and its caches never vary.
-const paint = themePaint(storefrontTheme, resolvedTheme, isThemePreview);
+const paint = themePaint(storefrontTheme, isThemePreview);
 // What <html data-color-scheme> is rendered with (`light`, `dark`, or `system` until the head script settles it), and
 // a buyer page's theme chrome hosts with it, so their `:host([data-color-scheme])` rules hold with scripts off.
 const htmlColorScheme = paint.colorScheme?.scheme;

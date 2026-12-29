@@ -225,7 +225,7 @@ const PLACEABLE_CONTRAST = 2;
  */
 function colorReference(theme: StorefrontThemeDocument, set: StorefrontThemeColorSet, current: Record<StorefrontThemeColorKey, string>): Record<StorefrontThemeColorKey, string> {
   if (storefrontThemeContrast(current.foreground, current.background) >= PLACEABLE_CONTRAST) return current;
-  return set === "colors" ? storefrontTemplateTheme(theme.template, theme.style).tokens.colors : storefrontDarkPalette(theme.tokens.colors);
+  return set === "colors" ? storefrontTemplateTheme(theme.template, theme.start).tokens.colors : storefrontDarkPalette(theme.tokens.colors);
 }
 
 /** Every token a colour field writes. */
