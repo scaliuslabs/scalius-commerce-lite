@@ -5682,5 +5682,19 @@
     "change": "sdk.packages/shared/src/plugins/providers/kinds.d.ts#variable:PROVIDER_OPERATIONS: an existing signature changed or gained a required member.",
     "reason": "Pre-release (cards charged once, Dec 29, 2026): the payment port gains the optional `findCharge` operation (what became of a charge whose answer was lost); a provider without it keeps working, and is sent a charge again only while the order still owes it.",
     "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#TypeAliasDeclaration:StorefrontAppTemplateDeclaration: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (layouts for each thing, Dec 30, 2026): a theme may bring named layouts (`layouts`) and set how a content page and a post read (`blocks.page`, `blocks.post`). All optional: a declaration that states none is taken as before.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/blocks.d.ts#TypeAliasDeclaration:StorefrontThemeBlocks: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (layouts for each thing, Dec 30, 2026): the blocks gain `page` and `post`, how a content page's and a post's words are set. A stored document without them reads as the defaults, which draw what was drawn before.",
+    "type": "break"
   }
 ]
