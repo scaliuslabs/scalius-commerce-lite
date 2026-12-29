@@ -202,7 +202,7 @@ export function cartLineHtml(view: CartLineView, slots: CartLineHtmlSlots): stri
           ${parts.image}
           <div class="min-w-0 flex-1">
             <div class="flex items-start justify-between gap-field">${parts.title}<div class="shrink-0">${priceHtml(view, slots.words, false)}</div></div>
-            <div class="mt-tie flex flex-wrap items-start justify-between gap-x-field gap-y-pair"><div class="min-w-0 flex-1 basis-24">${parts.details}${lineFoot(view, slots)}</div>${parts.quantity}</div>
+            <div class="mt-tie flex flex-wrap items-start justify-between gap-x-field gap-y-pair"><div class="min-w-0 flex-1 basis-28">${parts.details}${lineFoot(view, slots)}</div>${parts.quantity}</div>
             ${parts.limit}${parts.inputs}${parts.target}${parts.issue}
             ${parts.rule}
           </div>

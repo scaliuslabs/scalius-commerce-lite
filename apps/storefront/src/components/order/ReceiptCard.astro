@@ -151,7 +151,7 @@ const lineBlocks = new Set(((order as { buyerUi?: Array<{ target?: unknown; line
       }
       {
         visibleBalanceDue > 0 && (
-          <div class={`flex justify-between gap-field ${order.paidAmount > 0 ? "font-semibold" : "text-foreground"}`} data-summary-row="due">
+          <div class:list={["flex justify-between gap-field", order.paidAmount > 0 && "font-semibold"]} data-summary-row="due">
             <span class={order.paidAmount > 0 ? "text-foreground" : "font-normal text-muted-foreground"}>{receiptPayment?.balanceLabel ?? copy.orderReceiptBalanceDueText}</span>
             <span>
               {formatReceiptAmount(visibleBalanceDue)}

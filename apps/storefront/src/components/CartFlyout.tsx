@@ -857,7 +857,7 @@ export default function CartFlyout({ onReady }: Props) {
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-field">{parts.title}{parts.price}</div>
             <div className="mt-tie flex flex-wrap items-start justify-between gap-x-field gap-y-pair">
-              <div className="min-w-0 flex-1 basis-24">{parts.details}{foot}</div>
+              <div className="min-w-0 flex-1 basis-28">{parts.details}{foot}</div>
               {parts.quantity}
             </div>
             {parts.limit}
