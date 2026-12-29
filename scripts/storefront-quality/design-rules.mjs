@@ -26,7 +26,7 @@ export const DESIGN_RULES = {
   "focus-ring": { fails: true, says: "The keyboard focus is missing, cut off or hard to see." },
   "two-next-steps": { fails: true, says: "More than one filled main button competes on one screen." },
   "next-step-hidden": { fails: true, says: "The price and buy button of a product, or the button of a page's opening, is not on the first phone screen." },
-  "layout-shift": { fails: true, says: "The page jumps while it loads or changes." },
+  "layout-shift": { fails: true, says: "The page jumps while it loads, or while the buyer only scrolls." },
   "covered": { fails: true, says: "A sticky bar covers what the buyer went to." },
   "corners": { fails: true, says: "A corner does not fit the corner around it." },
   "hole": { fails: true, says: "A large empty hole stands in the page." },
@@ -843,6 +843,29 @@ export async function measureFocus({ limit = 60 }) {
     scrollTo(0, 0);
   }
   return findings;
+}
+
+/**
+ * How far the page's parts move in the document while the buyer only scrolls
+ * (a header that shrinks and gives its room back): the browser counts no
+ * layout shift for it, and what the finger aimed at is gone. Leaves the page
+ * at its top; null when nothing moved.
+ */
+export async function measureScrollJump() {
+  // A column that follows the scroll moves because it should.
+  const follows = (el) => { for (let node = el; node; node = node.parentElement) if (/sticky|fixed/.test(getComputedStyle(node).position)) return true; return false; };
+  const parts = [...document.querySelectorAll("main, main h1, main h2, main section")].filter((el) => el.checkVisibility() && el.getBoundingClientRect().height > 0 && !follows(el)).slice(0, 12);
+  const places = () => parts.map((el) => el.getBoundingClientRect().top + scrollY);
+  scrollTo({ top: 0, behavior: "instant" });
+  await new Promise((done) => setTimeout(done, 450));
+  const before = places();
+  scrollTo({ top: 200, behavior: "instant" });
+  await new Promise((done) => setTimeout(done, 450));
+  const after = places();
+  scrollTo({ top: 0, behavior: "instant" });
+  const moved = after.map((top, index) => Math.round((top - before[index]) * 10) / 10);
+  const most = moved.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0);
+  return Math.abs(most) > 1 ? most : null;
 }
 
 /**
