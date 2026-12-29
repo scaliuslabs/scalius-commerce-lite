@@ -100,29 +100,16 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "classic",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": false,
-      "details": "buy-box",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
      "description",
      "reviews",
      "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",
@@ -303,29 +290,16 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-below",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": false,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "quick",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
      "description",
      "reviews",
      "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "centered-compact",
@@ -527,31 +501,16 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-left",
-     "settings": {
-      "phoneSideThumbnails": false
-     }
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": true,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
      "description",
      "reviews",
      "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "directory",
@@ -732,29 +691,16 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "stacked",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": true,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "stage",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
      "description",
      "reviews",
      "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",
@@ -937,29 +883,16 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "portrait",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": true,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "looks",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
      "description",
      "reviews",
      "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",
@@ -1142,29 +1075,16 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "image-grid",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": true,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "looks",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
      "description",
      "reviews",
      "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",

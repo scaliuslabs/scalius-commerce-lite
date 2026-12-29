@@ -105,29 +105,16 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "classic",
-     "settings": {}
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "row",
-      "features": true,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
      "description",
      "reviews",
      "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",
@@ -521,33 +508,18 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-left",
-     "settings": {
-      "phoneSideThumbnails": false
-     }
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": false,
-      "details": "buy-box",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
      "description",
      "content_blocks",
      "policies",
      "reviews",
      "related"
-    ],
-    "sticky": {
-     "phone": "none",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",
@@ -843,34 +815,17 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-left",
-     "settings": {
-      "phoneSideThumbnails": false
-     }
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": false,
-      "details": "below",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
-     "about_bullets",
-     "key_attributes",
      "spec_table",
      "description",
      "reviews",
      "related"
-    ],
-    "sticky": {
-     "phone": "buy-bar",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "directory",
@@ -1201,33 +1156,18 @@
     "maxColumns": null
    },
    "product": {
-    "gallery": {
-     "variant": "thumbs-left",
-     "settings": {
-      "phoneSideThumbnails": false
-     }
-    },
-    "buyBox": {
-     "variant": "classic",
-     "settings": {
-      "cta": "stack",
-      "features": false,
-      "details": "buy-box",
-      "emi": false,
-      "whatsapp": false
-     }
-    },
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
     "below": [
      "description",
      "content_blocks",
      "policies",
      "reviews",
      "related"
-    ],
-    "sticky": {
-     "phone": "none",
-     "desktop": "none"
-    }
+    ]
    },
    "footer": {
     "variant": "columns",
