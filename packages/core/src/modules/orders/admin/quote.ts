@@ -1,4 +1,5 @@
 // Manual order quotes: SKU resolution, inventory facts and money for staff-created orders.
+import { deliveryDaysOf, type DeliveryDays } from "@scalius/shared/delivery-promise";
 import { type BuyerLineWords, buyerLineTitle } from "../../order-kernel";
 import { cartProductTranslationsSql, cartVariantOptionsSql, orderBuyerRead, translateCartRows, type CartBuyerRead } from "../../products";
 import type { AppProviders } from "../../../integrations/provider-port";
@@ -136,6 +137,7 @@ export interface ManualOrderDeliveryMethod {
     id: string;
     name: string;
     description: string | null;
+    deliveryDays: DeliveryDays | null;
     feeMinor: number;
     kind: DeliveryMethodKind;
     pickupAddress: string | null;
@@ -393,6 +395,8 @@ async function loadManualOrderDeliveryMethod(
         kind: shippingMethods.kind,
         pickupAddress: shippingMethods.pickupAddress,
         pickupHours: shippingMethods.pickupHours,
+        deliveryDaysFrom: shippingMethods.deliveryDaysFrom,
+        deliveryDaysTo: shippingMethods.deliveryDaysTo,
         rateSource: shippingMethods.rateSource,
         rateService: shippingMethods.rateService,
     }).from(shippingMethods).where(and(
@@ -400,8 +404,10 @@ async function loadManualOrderDeliveryMethod(
         isNull(shippingMethods.deletedAt),
     )).get();
     if (!row) throw new ValidationError("That delivery method no longer exists. Choose another.");
+    const { deliveryDaysFrom, deliveryDaysTo, ...method } = row;
     return {
-        ...row,
+        ...method,
+        deliveryDays: deliveryDaysOf(deliveryDaysFrom, deliveryDaysTo),
         kind: row.kind === "pickup" ? "pickup" : "delivery",
         pickupAddress: row.pickupAddress?.trim() || null,
         pickupHours: row.pickupHours?.trim() || null,

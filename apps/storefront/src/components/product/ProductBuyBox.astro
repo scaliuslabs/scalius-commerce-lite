@@ -17,6 +17,8 @@ import type { StoreContactLink } from "@/lib/store-contact";
 import type { ShopCopy } from "@/lib/storefront-shop-copy";
 import Icon from "@/components/icons/Icon.astro";
 import DeliveryFacts from "@/components/DeliveryFacts.astro";
+import QuantityPrices from "./QuantityPrices.astro";
+import { formatMoney } from "@/lib/currency";
 import AppSlot from "@/components/apps/AppSlot.astro";
 import DigitalPromise from "./DigitalPromise.astro";
 import ProductEmiLine from "./ProductEmiLine.astro";
@@ -98,6 +100,14 @@ const placedPart = { [BUY_FORM_PLACED_PART]: only };
   {features.shown && (
     <ProductFeatureList slot="after-actions" features={buyBoxFeatures(product)} variant="list" title={features.title} />
   )}
+  <QuantityPrices
+    slot="after-price"
+    productId={product.id}
+    variants={summary.variants}
+    initialVariantId={openingVariantId}
+    words={catalogCopy(language).product}
+    formatPrice={(amount) => formatMoney(amount, { code: summary.currencyCode, symbol: summary.currencySymbol })}
+  />
   {emi && product.emi && (
     <ProductEmiLine slot="after-price" emi={product.emi} currencyCode={summary.currencyCode ?? ""} currencySymbol={summary.currencySymbol ?? ""} />
   )}

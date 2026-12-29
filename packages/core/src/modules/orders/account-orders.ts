@@ -3,6 +3,7 @@
 // totals), the order detail with its payments, refunds, shipments, support
 // requests and tracking timeline, and the buyer-facing status words.
 
+import { readDeliveryPromise } from "@scalius/shared/delivery-promise";
 import { checkoutHoldExpiredSql, isOnlinePaymentMethod, paymentHeldSql, setAsideRowSql } from "../payments";
 import {
     BUYER_ORDER_STATUS_WORDS_EN,
@@ -708,6 +709,7 @@ export async function getCustomerOrders(
         return {
         ...order,
         ...orderMoneyAmounts(order),
+        expectedDelivery: readDeliveryPromise(order.expectedDelivery),
         statusLabel: customerOrderStatusLabel(buyerView.status),
         buyerView,
         createdAt: order.createdAt
@@ -1248,7 +1250,7 @@ export async function getCustomerOrderDetailForOrder(
             paymentMethod: order.paymentMethod,
             paymentTerms: presentBuyerPaymentTerms(order),
             fulfillmentStatus: order.fulfillmentStatus,
-            expectedDelivery: order.expectedDelivery,
+            expectedDelivery: readDeliveryPromise(order.expectedDelivery),
             customerName: order.customerName,
             customerPhone: order.customerPhone,
             shippingAddress: order.shippingAddress,

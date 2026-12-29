@@ -145,7 +145,8 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   cdep_products_price_order_old: "0122_sales_channels",
   // A market's currency (0123) is a visible column of its row.
   cdep_markets_upd: "0123_market_currencies",
-  cdep_shipping_methods_upd: "0155_v2_beta_contract",
+  // How many days a method takes (0309) are visible columns of its row.
+  cdep_shipping_methods_upd: "0309_delivery_days",
   // A redemption advances its promotion only when it exhausts it (or a removed one un-exhausts it),
   // its spend counted in the budget's currency (0237).
   cdep_promotion_redemptions_ins: "0237_promotion_budget_currency",

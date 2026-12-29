@@ -26,6 +26,7 @@ import {
   requestReason,
   refundUpdateText,
 } from "@/lib/account-format";
+import { expectedDeliveryLine } from "@/lib/delivery-promise";
 import { accountCopy } from "@/lib/account-copy";
 import { formatCount, formatStoreDateTime, pageLanguage, storeRegion } from "@/lib/store-time-zone";
 import { presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
@@ -309,12 +310,9 @@ function renderProgress(detail: AccountOrderDetail): void {
   if (progress && worded.progress) progress.innerHTML = orderProgressMarkup(worded.progress, trackingText());
   const expected = byId("orderExpectedDelivery");
   if (expected) {
-    const show = Boolean(detail.order.expectedDelivery)
-      && resolveOrderDeliveryBlock(detail.order, copy).mode === "ship"
-      && !detail.progress?.outcome
-      && !detail.progress?.steps[3]?.done;
-    expected.textContent = show ? accountCopy().order.expectedDelivery(detail.order.expectedDelivery!) : "";
-    expected.classList.toggle("hidden", !show);
+    const line = resolveOrderDeliveryBlock(detail.order, copy).mode === "ship" ? expectedDeliveryLine(detail.order, detail.progress) : "";
+    expected.textContent = line;
+    expected.classList.toggle("hidden", !line);
   }
   const timeline = byId("orderTimeline");
   if (timeline) timeline.innerHTML = orderTimelineMarkup(worded.timeline, trackingText());

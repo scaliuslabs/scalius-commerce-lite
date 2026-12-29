@@ -7,6 +7,7 @@
 // too: `intent=total` answers its total as JSON by this same code, so the
 // fingerprint it then places with is this page's; its `intent=place` places
 // only while this page would ask nothing the form did not.
+import { deliveryMethodNote } from "@/lib/delivery-promise";
 import { countryName } from "@/lib/country-name";
 import AddOnRow from "@/components/AddOnRow.astro";
 import { markPaymentPage } from "@/lib/analytics-csp";
@@ -475,7 +476,7 @@ if (posted.get("intent") === "total") {
     note: abroad ? "" : errorMessage
       ? [errorMessage, ...ruleMessages].join(" ")
       : ratesFailed ? copy.deliveryOptionsUnavailableText : noRates ? copy.noDeliveryToAddressText : "",
-    rates: abroad ? [] : rates.map((rate) => ({ id: rate.id, name: rate.name, description: rate.description ?? "", fee: rateLabel(rate) })),
+    rates: abroad ? [] : rates.map((rate) => ({ id: rate.id, name: rate.name, description: deliveryMethodNote(rate), fee: rateLabel(rate) })),
     rateId: abroad ? "" : rateId,
   };
   const headers = new Headers({ "Cache-Control": "private, no-store", "Content-Type": "application/json; charset=utf-8" });
@@ -677,7 +678,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                           {rate.kind === "pickup" && rate.pickupHours && (
                             <span class="block text-muted-foreground">{checkoutText(copy.pickupHoursText, { hours: rate.pickupHours })}</span>
                           )}
-                          {rate.description && <span class="block text-muted-foreground">{rate.description}</span>}
+                          {deliveryMethodNote(rate) && <span class="block text-muted-foreground">{deliveryMethodNote(rate)}</span>}
                         </span>
                       </label>
                     ))}

@@ -546,6 +546,7 @@ const productPageProjection = (): StorefrontProductPage => pageProjection ??= pr
   warrantyCopy: productPageCopy,
   // The form's inputs: the product's, then the apps' line inputs shown on it.
   buyerInputs: productBuyerInputFields(product, layoutData.lineInputs, productPageCopy),
+  delivery: deliveryFacts.find((fact) => fact.kind === "delivery")?.options,
 });
 const productMainSkin = await appSkin(Astro.locals, Astro.url, "product_main");
 const productMainMarkup = productMainSkin

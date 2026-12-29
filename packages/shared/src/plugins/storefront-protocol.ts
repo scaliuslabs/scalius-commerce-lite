@@ -940,6 +940,14 @@ export interface StorefrontProductPage {
       options: string[];
       price: StorefrontMoney;
       compareAt: StorefrontMoney | null;
+      /**
+       * What one unit costs from more units of this SKU on, as the cart
+       * charges it: each quantity where the price changes, fewest first ("from
+       * 10: ৳380 each"). `[]` when the quantity changes nothing. A signed-in
+       * buyer's own prices are never here: this page is shared. Absent from
+       * older stores.
+       */
+      quantityPrices?: Array<{ minQuantity: number; price: StorefrontMoney }>;
       available: boolean;
       image: StorefrontImage | null;
       /**
@@ -966,6 +974,12 @@ export interface StorefrontProductPage {
      * offers, in order (`[]` without any). Absent from older stores.
      */
     placedOffers?: StorefrontPlacedOffer[];
+    /**
+     * How a parcel reaches this page's buyers: the store's delivery options
+     * for their market with what each costs this product and when it arrives.
+     * `[]` when nothing of the product is delivered. Absent from older stores.
+     */
+    delivery?: StorefrontDeliveryOption[];
     fields: StorefrontFieldValues;
     /**
      * Each warranty policy the SKUs have, once however many SKUs share it
@@ -989,6 +1003,22 @@ export interface StorefrontProductPage {
      */
     specifications?: StorefrontSpecification[];
   };
+}
+
+/** One way a product is delivered (`StorefrontProductPage.product.delivery`). */
+export interface StorefrontDeliveryOption {
+  id: string;
+  /** The merchant's name for it ("Inside Dhaka"). */
+  name: string;
+  /** What it costs this product, worded ("৳60", "free"); null when only the checkout knows. */
+  price: string | null;
+  /**
+   * The days it arrives for an order placed today, in the store's calendar
+   * (`YYYY-MM-DD`), and their words in the page's language ("2 to 4
+   * January"). Always say the late day too, never `from` alone. Null: the
+   * merchant promises none, so say none.
+   */
+  arrives: { from: string; by: string; text: string } | null;
 }
 
 /** One row of a product's specifications (`StorefrontProductPage.product.specifications`). */

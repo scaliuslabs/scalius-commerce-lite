@@ -1,3 +1,4 @@
+import type { DeliveryPromise } from "@scalius/shared/delivery-promise";
 import { buyerApiErrorCopy } from "./buyer-api-error-copy";
 import { pageLanguage } from "./store-time-zone";
 // Server side of Track your order's codes: the
@@ -148,6 +149,8 @@ export interface OrderLookupStatus {
   requiresShipping: boolean;
   shippingMethodKind: "delivery" | "pickup" | null;
   shippingMethodName: string | null;
+  /** The delivery days promised when the order got its delivery method. */
+  expectedDelivery?: DeliveryPromise | null;
   currencyCode: string | null;
   subtotal: number;
   shipping: number;

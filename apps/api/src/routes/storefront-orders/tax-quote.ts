@@ -21,6 +21,7 @@ import { billingTaxLocation } from "@scalius/core/modules/orders";
 import { billingAddressBodyShape } from "../../schemas/billing-address";
 import { checkoutFxSchema } from "../../schemas/markets";
 import { fromMinor } from "@scalius/shared/money";
+import { withExpectedDelivery } from "@scalius/core/modules/delivery";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { buildStorefrontCheckoutQuoteFingerprint } from "@scalius/core/modules/checkout/browser";
 import {
@@ -511,7 +512,7 @@ export async function quoteContextCheckout(
     totalMinor: quote.totalMinor,
     totalAmount: toAmount(quote.totalMinor),
     ...presentGiftCardTenderQuote(giftCardTender, quote.decimalPlaces),
-    shippingMethod: pricing.shippingMethod,
+    shippingMethod: pricing.shippingMethod && withExpectedDelivery(pricing.shippingMethod, { inventoryPool: data.inventoryPool }),
     shippingRateToken: delivery.rateToken ?? null,
     deliveryMethodKind: delivery.kind,
     requiresShipping: delivery.fulfilment.requiresShipping,
