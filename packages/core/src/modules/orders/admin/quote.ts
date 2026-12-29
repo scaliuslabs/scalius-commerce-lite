@@ -26,7 +26,6 @@ import {
     withAppLineInputs,
     appLineInputApplies,
     parseAppLineInputFlags,
-    LINE_BUNDLE_PROPERTY_KEY,
     lineBundleProperty,
     readOrderLineProperties,
     type AppLineInputs,
@@ -70,7 +69,6 @@ import { DELIVERY_RATE_UNAVAILABLE_REASON, resolveActiveDeliveryLocationNames, t
 import { storeDeliveryOptions } from "./store-delivery";
 import type {
     AppliedAppDiscount,
-    AppliedOrderCharge,
     AppObjectCommit,
     CheckoutRateOption,
     ManualOrderAppFunctions,
@@ -87,7 +85,7 @@ import { appFlagsSql } from "../../../utils/app-flags";
  */
 type AdminOrderSkuItem = { productId: string; variantId: string | null; quantity?: number; kitLine?: AdminOrderKitLine; row?: number };
 /** The request's line an item came from (its own position before kits are split). */
-const requestRow = (item: object, index: number) => {
+export const requestRow = (item: object, index: number) => {
     const { row, kitLine } = item as { row?: number; kitLine?: AdminOrderKitLine };
     return kitLine?.index ?? row ?? index;
 };
@@ -113,7 +111,7 @@ type AdminOrderItemWithInventory<T extends AdminOrderSkuItem> = T & {
     /** A kit's component line: its kit's membership, frozen on the order line, and the title its buyer reads. */
     bundle?: OrderLineBundle;
     kitBuyerTitle?: string | null;
-    /** Its names as the order's buyer reads them (an amended order placed in another language). */
+    /** Its names as the order's buyer reads them (an edited order placed in another language). */
     words?: BuyerLineWords;
 };
 type AdminOrderSkuIssueCode =
@@ -143,18 +141,6 @@ export interface ManualOrderDeliveryMethod {
     /** The courier that prices it and its service, when one does. */
     rateSource?: string | null;
     rateService?: string | null;
-}
-
-/** A line the amendment keeps: its agreed price and frozen buyer inputs. */
-export interface RetainedManualOrderLine {
-    variantId: string | null;
-    /** The kept line's quantity: a kit's lines are amended together (`assertKitsAmendedWhole`). */
-    quantity?: number;
-    unitPriceMinor: number;
-    fulfillmentType?: string | null;
-    properties?: string | null;
-    propertiesPriceMinor?: number | null;
-    baseUnitPriceMinor?: number | null;
 }
 
 interface ManualOrderMoneyItem {
@@ -263,7 +249,7 @@ export interface ManualOrderQuote {
     }>;
 }
 
-interface PreparedManualOrderLine extends AdminOrderItemWithInventory<ManualOrderMoneyItem> {
+export interface PreparedManualOrderLine extends AdminOrderItemWithInventory<ManualOrderMoneyItem> {
     fulfillmentType: FulfillmentType;
     /** Serialized snapshot for `order_items.properties`; null without inputs. */
     properties: string | null;
@@ -271,7 +257,8 @@ interface PreparedManualOrderLine extends AdminOrderItemWithInventory<ManualOrde
     baseUnitPriceMinor: number;
 }
 
-export interface PreparedManualOrderQuote {
+/** Lines a staff order sells, or an edit adds to a placed one: what each SKU is, at its price, before discounts, delivery and tax. */
+export interface ResolvedManualOrderLines {
     /** The order's currency at the price increment staff amounts are entered in. */
     currency: OrderCurrencySnapshot & { priceIncrementMinor: number };
     locationNames: {
@@ -284,13 +271,16 @@ export interface PreparedManualOrderQuote {
     /** Bangladesh's City/Thana/Area destination, stored and taxed; null when nothing ships or outside Bangladesh. */
     address: { city: string; zone: string; area: string | null } | null;
     trackedItems: PreparedManualOrderLine[];
-    /** The order's lines as asked for, aligned with `trackedItems`: a kit's line is its items (`expandAdminOrderKits`). */
-    inputItems: QuoteManualOrderInput["items"];
     allocationLineIds: string[];
-    taxQuote: TaxQuote;
-    quote: ManualOrderQuote;
     requiresShipping: boolean;
     deliveryMethodKind: DeliveryMethodKind | null;
+    /** The market that prices them, for the apps' hooks. */
+    marketCountry: string | null;
+}
+
+export interface PreparedManualOrderQuote extends ResolvedManualOrderLines {
+    taxQuote: TaxQuote;
+    quote: ManualOrderQuote;
     /** The chosen method as the order keeps it (an app may have renamed or priced it). */
     deliveryMethod: ManualOrderDeliveryMethod | null;
     /** The store's own price of delivery waived its fee (a free-over amount); null for a typed charge. */
@@ -309,18 +299,24 @@ export interface PreparedManualOrderQuote {
     appObjectCommits: AppObjectCommit[];
 }
 
-export interface ManualOrderQuoteOptions {
-    /** An amendment: the charges the order was placed with (`order_charges`), at their amounts; their tax follows today's rates as every line's does. */
-    retainedCharges?: readonly AppliedOrderCharge[];
+export interface ManualOrderLineOptions {
     /**
-     * An amendment keeps the order's delivery method: its kind decides the
-     * type of new physical lines. `undefined` means "use shippingMethodId".
+     * An order whose delivery method is decided already (a counter sale, an
+     * edit of a placed order): its kind decides the type of physical lines.
      */
     fixedDeliveryMethodKind?: DeliveryMethodKind | null;
+    /** What a line may carry beside the product's own inputs: the active apps' purchase options and line inputs. */
+    choices?: Pick<ManualOrderAppFunctions, "purchaseOptions" | "lineInputs">;
+    /** The presence the order was placed on: its lines carry the names its buyer reads there. */
+    presence?: string | null;
+    /** Bundle ids a placed order holds already: a new kit never shares one. */
+    takenBundleIds?: Iterable<string>;
+}
+
+export interface ManualOrderQuoteOptions extends Pick<ManualOrderLineOptions, "fixedDeliveryMethodKind"> {
     /**
      * The apps' checkout functions, channel "admin", injected by the API
-     * (checkout's `createManualOrderAppFunctions`). Amendments pass none: an
-     * order an app discounted is not amendable.
+     * (checkout's `createManualOrderAppFunctions`).
      */
     apps?: ManualOrderAppFunctions;
     /** The courier apps that price an option themselves, for the store's own price (`shippingMinor: "store"`). */
@@ -330,18 +326,10 @@ export interface ManualOrderQuoteOptions {
     /** Who places the order and the sales channel it sells from, as the create resolved them (apps see both). */
     channel?: "admin" | "app" | "pos";
     salesChannelId?: string | null;
-    /** The presence an amended order was placed on: its lines keep the names its buyer reads there. */
-    presence?: string | null;
-    /**
-     * The buyer as tax sees them (an amendment keeps the exemption the order
-     * was priced with). `undefined`: read from `data.customerId` (a
-     * tax-exempt customer's order pays no tax); none: a guest.
-     */
-    taxCustomer?: TaxQuoteCustomer | null;
     /**
      * A quote refuses more units than are free, as the create will: nobody is
      * asked for an order that cannot be placed. The create's own reservation
-     * decides; an amendment's units include those its order holds.
+     * decides.
      */
     refusesShortStock?: boolean;
 }
@@ -409,10 +397,7 @@ async function loadManualOrderDeliveryMethod(
 }
 
 function resolveManualOrderLineProperties(
-    items: ReadonlyArray<AdminOrderItemWithInventory<ManualOrderMoneyItem & { properties?: unknown; orderItemId?: string | null; purchaseOptions?: readonly string[] | null }>>,
-    retainedLines: ReadonlyMap<string, RetainedManualOrderLine> | undefined,
-    /** An order in a market's own currency (MARKETS-DESIGN step 6): only its own lines, at their prices. */
-    foreignCurrency: string | null = null,
+    items: ReadonlyArray<AdminOrderItemWithInventory<ManualOrderMoneyItem & { properties?: unknown; purchaseOptions?: readonly string[] | null }>>,
     /** The purchase options the active apps offer, id → title (none without apps: a line naming one is refused). */
     purchaseOptions: ReadonlyMap<string, string> = new Map(),
     /** The active apps' line inputs, resolved after the product's own (none without apps: a line naming one is refused). */
@@ -420,24 +405,6 @@ function resolveManualOrderLineProperties(
 ) {
     const issues: AdminOrderSkuIssue[] = [];
     const lines = items.map((item, index) => {
-        const retained = item.orderItemId ? retainedLines?.get(item.orderItemId) : undefined;
-        if (foreignCurrency && !(retained && retained.variantId === item.variantId)) {
-            // Catalogue prices are the shop currency's; the order's locked rate
-            // prices only what the buyer agreed to.
-            addAdminOrderSkuIssue(issues, item, index, "product_unavailable",
-                `This order is in ${foreignCurrency}. Its items keep their prices; add other items in a new order.`);
-            return null;
-        }
-        if (retained && retained.variantId === item.variantId) {
-            // A kept line keeps the price and buyer inputs the customer agreed to.
-            const propertiesPriceMinor = retained.propertiesPriceMinor ?? 0;
-            return {
-                unitPriceMinor: retained.unitPriceMinor,
-                baseUnitPriceMinor: retained.baseUnitPriceMinor ?? retained.unitPriceMinor - propertiesPriceMinor,
-                propertiesPriceMinor,
-                properties: retained.properties ?? null,
-            };
-        }
         const schema = parseStoredCustomizationSchema(item.customizationSchema);
         if (!schema.ok) {
             addAdminOrderSkuIssue(issues, item, index, "product_unavailable",
@@ -528,17 +495,16 @@ function projectManualOrderQuote(
 export const quotedCharges = (taxQuote: Pick<TaxQuote, "charges">): ManualOrderQuote["charges"] =>
     (taxQuote.charges ?? []).map(({ appId, key, title, amountMinor, taxMinor }) => ({ appId, key, title, amountMinor, taxMinor }));
 
-export async function prepareManualOrderQuote(
+/** The SKUs, prices, inputs and fulfilment of the lines a staff order asks for, kits as their items; refused with an issue per line. */
+export async function resolveManualOrderLines(
     db: Database,
-    data: ManualOrderPricingInput,
-    currencyOverride?: OrderCurrencySnapshot,
-    retainedLines?: ReadonlyMap<string, RetainedManualOrderLine>,
-    options: ManualOrderQuoteOptions = {},
-): Promise<PreparedManualOrderQuote> {
+    data: Omit<ManualOrderPricingInput, "shippingMinor" | "discountMinor">,
+    options: ManualOrderLineOptions = {},
+): Promise<ResolvedManualOrderLines & { deliveryMethod: ManualOrderDeliveryMethod | null }> {
     // Amounts staff enter are on the store's price increment (a BDT store's
-    // default: whole taka); an amended order keeps its own currency.
+    // default: whole taka).
     const store = await readStoreCurrency(db);
-    const currency = orderPricePolicy(currencyOverride ?? createOrderCurrencySnapshot(store.code), store);
+    const currency = orderPricePolicy(createOrderCurrencySnapshot(store.code), store);
     // Keep location validation first so a stale/cross-parent destination fails
     // before catalog or tax reads do unnecessary work. A pickup or
     // service-only order sends no address and skips it.
@@ -578,12 +544,10 @@ export async function prepareManualOrderQuote(
         // A pickup ships nothing: the backup market, as the order is placed in.
         pickup: chosenKind === "pickup",
     };
-    // A kit already on the order changes as a whole (an amendment), never one item of it.
-    if (retainedLines) assertKitsAmendedWhole(data.items, retainedLines);
     const buyerRead = orderBuyerRead(options.presence);
     // A kit is sold as its items, here as at checkout.
     const { items: inputItems, resolved: resolvedItems } = await expandAdminOrderKits(
-        db, data.items, await resolveAdminOrderItemInventory(db, data.items, marketSignals, buyerRead), marketSignals, currency.priceIncrementMinor, retainedLines, buyerRead,
+        db, data.items, await resolveAdminOrderItemInventory(db, data.items, marketSignals, buyerRead), marketSignals, currency.priceIncrementMinor, options.takenBundleIds, buyerRead,
     );
     // The country of that market, for the apps' hooks: priced, hooked and placed in one market.
     const marketCountry = normalizeMarketCountry(checkoutMarketCountry(
@@ -632,7 +596,7 @@ export async function prepareManualOrderQuote(
 
     const lineProperties = resolveManualOrderLineProperties(
         resolvedItems.map((item, index) => {
-            const submitted = inputItems[index] as { orderItemId?: string | null; unitPriceMinor?: number; purchaseOptions?: readonly string[] | null } | undefined;
+            const submitted = inputItems[index] as { unitPriceMinor?: number; purchaseOptions?: readonly string[] | null } | undefined;
             const override = submitted?.unitPriceMinor;
             if (override !== undefined && !isIncrementMultipleMinor(override, currency.priceIncrementMinor)) {
                 throw new ValidationError(priceIncrementMessage(currency.code, currency.priceIncrementMinor), {
@@ -641,17 +605,14 @@ export async function prepareManualOrderQuote(
             }
             return {
                 ...item,
-                orderItemId: submitted?.orderItemId ?? null,
                 purchaseOptions: submitted?.purchaseOptions ?? null,
                 // A price set by hand replaces the catalogue price (resolvePrice) for this line.
                 catalogUnitPriceMinor: override ?? item.catalogUnitPriceMinor,
                 unitPriceMinor: override ?? item.catalogUnitPriceMinor,
             };
         }),
-        retainedLines,
-        currency.code !== store.code ? currency.code : null,
-        options.apps?.purchaseOptions,
-        options.apps?.lineInputs,
+        options.choices?.purchaseOptions,
+        options.choices?.lineInputs,
     );
     const trackedItems: PreparedManualOrderLine[] = resolvedItems.map((item, index) => ({
         ...item,
@@ -660,6 +621,27 @@ export async function prepareManualOrderQuote(
         ...(item.bundle ? { properties: serializeOrderLineProperties([...readOrderLineProperties(lineProperties[index]!.properties), lineBundleProperty(item.bundle)]) } : {}),
         fulfillmentType: plan.lineTypes[index]!,
     }));
+    const outOfRange = trackedItems.findIndex((item) => !isLineAmountInRange(item.unitPriceMinor, item.quantity));
+    if (outOfRange >= 0) {
+        throw new ValidationError("That line comes to more than one order can hold. Lower its quantity.", {
+            issues: [{ index: requestRow(trackedItems[outOfRange]!, outOfRange), code: "quantity_unavailable", path: ["items", requestRow(trackedItems[outOfRange]!, outOfRange), "quantity"], message: "That line comes to more than one order can hold. Lower its quantity." }],
+        });
+    }
+    return {
+        currency, locationNames, shippingCountryCode, address, trackedItems, marketCountry, deliveryMethod,
+        requiresShipping: plan.requiresShipping,
+        deliveryMethodKind: plan.deliveryMethodKind,
+        allocationLineIds: trackedItems.map((item, index) => buildStorefrontTaxAllocationLineId(index, item.variantId)),
+    };
+}
+
+export async function prepareManualOrderQuote(
+    db: Database,
+    data: ManualOrderPricingInput,
+    options: ManualOrderQuoteOptions = {},
+): Promise<PreparedManualOrderQuote> {
+    const resolved = await resolveManualOrderLines(db, data, { ...(options.fixedDeliveryMethodKind === undefined ? {} : { fixedDeliveryMethodKind: options.fixedDeliveryMethodKind }), choices: options.apps });
+    const { currency, locationNames, shippingCountryCode, address, trackedItems, marketCountry, deliveryMethod, allocationLineIds, requiresShipping, deliveryMethodKind } = resolved;
     if (options.refusesShortStock) {
         const asked = new Map<string, number>();
         for (const item of trackedItems) asked.set(item.variantId, (asked.get(item.variantId) ?? 0) + item.quantity);
@@ -671,14 +653,8 @@ export async function prepareManualOrderQuote(
         });
         if (short.length > 0) throwAdminOrderSkuIssues(short);
     }
-    const outOfRange = trackedItems.findIndex((item) => !isLineAmountInRange(item.unitPriceMinor, item.quantity));
-    if (outOfRange >= 0) {
-        throw new ValidationError("That line comes to more than one order can hold. Lower its quantity.", {
-            issues: [{ index: requestRow(trackedItems[outOfRange]!, outOfRange), code: "quantity_unavailable", path: ["items", requestRow(trackedItems[outOfRange]!, outOfRange), "quantity"], message: "That line comes to more than one order can hold. Lower its quantity." }],
-        });
-    }
     // The store's own price of delivery: its options at the address, the chosen one's or none yet.
-    const storeRates = data.shippingMinor === "store" && plan.deliveryMethodKind ? await storeDeliveryOptions(db, {
+    const storeRates = data.shippingMinor === "store" && deliveryMethodKind ? await storeDeliveryOptions(db, {
         destination: shippingCountryCode ? {
             countryCode: shippingCountryCode, ...(address ?? {}), adminArea: data.shippingAdminArea ?? null, postalCode: data.shippingPostalCode ?? null,
         } : null,
@@ -695,9 +671,6 @@ export async function prepareManualOrderQuote(
         onStoreIncrementMinor(data.discountMinor ?? 0, currency),
         currency,
     );
-    const allocationLineIds = trackedItems.map((item, index) =>
-        buildStorefrontTaxAllocationLineId(index, item.variantId),
-    );
     // The staff discount, then the apps (injected `apps`), then tax. No app: no read, no call.
     const appInput: ManualOrderAppInput = {
         ...(options.channel ? { channel: options.channel } : {}),
@@ -707,9 +680,9 @@ export async function prepareManualOrderQuote(
         manualDiscountMinor: money.discountAmountMinor,
         shippingMinor: money.shippingAmountMinor,
         // A method picked for an order with nothing physical is not used.
-        deliveryMethod: deliveryMethod && plan.deliveryMethodKind ? { ...deliveryMethod, ...(storeRate ? { feeMinor: storeRate.baseAmountMinor } : {}) } : null,
+        deliveryMethod: deliveryMethod && deliveryMethodKind ? { ...deliveryMethod, ...(storeRate ? { feeMinor: storeRate.baseAmountMinor } : {}) } : null,
         ...(storeRates ? { storeRates } : {}),
-        requiresShipping: plan.requiresShipping,
+        requiresShipping,
         shippingCountryCode,
         marketCountry,
         address,
@@ -725,7 +698,7 @@ export async function prepareManualOrderQuote(
     // nothing, its billing address when staff gave one; else (pickup, or no
     // billing address) where the store ships from.
     const billingLocation = taxAddressSource({
-        deliveryKind: plan.requiresShipping ? "delivery" : plan.deliveryMethodKind === "pickup" ? "pickup" : null,
+        deliveryKind: requiresShipping ? "delivery" : deliveryMethodKind === "pickup" ? "pickup" : null,
         hasBillingAddress: Boolean(data.billingCountryCode?.trim()),
     }) === "billing" ? billingTaxLocation(data) : null;
     const taxQuote = await calculateStorefrontTaxQuote(db, {
@@ -748,8 +721,7 @@ export async function prepareManualOrderQuote(
         ...(billingLocation ? { addressSource: "billing" as const } : {}),
         lines: manualOrderTaxLines(trackedItems, allocationLineIds),
         shippingMinor: appPricing.shippingMinor,
-        // An amendment keeps the charges the order was placed with; a new order has its apps'.
-        charges: options.retainedCharges ?? appPricing.charges,
+        charges: appPricing.charges,
         // Tax follows every discount: the staff discount and the apps'.
         ...(appPricing.discountAllocation
             ? { promotionDiscountAllocation: appPricing.discountAllocation }
@@ -759,11 +731,11 @@ export async function prepareManualOrderQuote(
             decimalPlaces: currency.decimalPlaces,
             priceIncrementMinor: currency.priceIncrementMinor,
         },
-        customer: options.taxCustomer !== undefined ? options.taxCustomer : await readManualOrderTaxCustomer(db, data.customerId),
+        customer: await readManualOrderTaxCustomer(db, data.customerId),
     }, undefined, { apps: options.appProviders });
     // Cash on delivery collects cash amounts (whole taka in BDT): a total it
-    // cannot collect exactly is refused here, so the quote, the create and
-    // the amendment all say so before anything commits. An invoice is paid
+    // cannot collect exactly is refused here, so the quote and the create
+    // both say so before anything commits. An invoice is paid
     // by transfer, to the exact amount.
     const deliveryOpen = storeRates !== undefined && !deliveryMethod;
     if ((data.paymentMethod ?? "cod") === COD_PAYMENT_METHOD && !deliveryOpen) {
@@ -772,17 +744,9 @@ export async function prepareManualOrderQuote(
     }
 
     return {
-        currency,
-        locationNames,
-        shippingCountryCode,
-        address,
-        trackedItems,
-        inputItems,
-        allocationLineIds,
+        ...resolved,
         taxQuote,
         quote: projectManualOrderQuote(taxQuote, trackedItems, appPricing.appDiscounts),
-        requiresShipping: plan.requiresShipping,
-        deliveryMethodKind: plan.deliveryMethodKind,
         deliveryMethod: deliveryMethod && appPricing.deliveryMethod?.id === deliveryMethod.id
             ? { ...deliveryMethod, name: appPricing.deliveryMethod.name, feeMinor: appPricing.deliveryMethod.feeMinor, ...(storeRate?.service ? { rateService: storeRate.service } : {}) }
             : deliveryMethod,
@@ -799,7 +763,7 @@ export async function quoteManualOrder(
     data: QuoteManualOrderInput,
     options: Pick<ManualOrderQuoteOptions, "apps" | "appProviders"> = {},
 ): Promise<ManualOrderQuote> {
-    return (await prepareManualOrderQuote(db, data, undefined, undefined, { apps: options.apps, appProviders: options.appProviders, refusesShortStock: true })).quote;
+    return (await prepareManualOrderQuote(db, data, { apps: options.apps, appProviders: options.appProviders, refusesShortStock: true })).quote;
 }
 
 interface AdminOrderSkuIssue {
@@ -865,8 +829,8 @@ async function expandAdminOrderKits<T extends QuoteManualOrderInput["items"][num
     resolved: Array<AdminOrderItemWithInventory<T>>,
     market: CheckoutMarketSignals,
     priceIncrementMinor: number,
-    /** The order's kept lines (an amendment): their bundle ids are taken. */
-    retainedLines?: ReadonlyMap<string, RetainedManualOrderLine>,
+    /** Bundle ids a placed order holds already. */
+    takenBundleIds: Iterable<string> = [],
     buyerRead?: CartBuyerRead,
 ): Promise<{ items: T[]; resolved: Array<AdminOrderItemWithInventory<T>> }> {
     if (!resolved.some((item) => item.kitComponents)) return { items: [...items], resolved };
@@ -874,11 +838,7 @@ async function expandAdminOrderKits<T extends QuoteManualOrderInput["items"][num
     const componentInputs: Array<{ kitIndex: number; perKit: number; input: T }> = [];
     resolved.forEach((item, index) => {
         if (!item.kitComponents) return;
-        const asked = items[index] as T & { properties?: unknown; orderItemId?: string | null };
-        if (asked.orderItemId) {
-            addAdminOrderSkuIssue(issues, item, index, "product_unavailable", "This line is a kit, which is sold as its items. Remove it and add the kit again.");
-            return;
-        }
+        const asked = items[index] as T & { properties?: unknown };
         if (Array.isArray(asked.properties) && asked.properties.length > 0) {
             addAdminOrderSkuIssue(issues, item, index, "properties_invalid", "A kit takes no buyer inputs on a staff order. Send it without them.");
             return;
@@ -900,8 +860,7 @@ async function expandAdminOrderKits<T extends QuoteManualOrderInput["items"][num
     });
     if (issues.length > 0) throwAdminOrderSkuIssues(issues);
     const parts = await resolveAdminOrderItemInventory(db, componentInputs.map((part) => part.input), market, buyerRead);
-    // Bundle ids the order already holds (an amendment keeps its kits' lines): a new kit never shares one.
-    const taken = new Set([...(retainedLines?.values() ?? [])].flatMap((line) => frozenBundleIds(line.properties)));
+    const taken = new Set(takenBundleIds);
     const outItems: T[] = [];
     const outResolved: Array<AdminOrderItemWithInventory<T>> = [];
     resolved.forEach((item, index) => {
@@ -961,77 +920,12 @@ async function expandAdminOrderKits<T extends QuoteManualOrderInput["items"][num
     return { items: outItems, resolved: outResolved };
 }
 
-/** A kit's lines can't be amended one item at a time: the line would keep a share of a kit it no longer matches. */
-export const KIT_AMENDED_IN_PART_REASON = "kit_amended_in_part";
-
-/**
- * An amendment changes a kit already on the order as a whole: every one of its
- * lines kept at the same number of kits (its quantity per kit times them), or
- * every one removed. Anything else is refused, naming the kit's lines.
- */
-function assertKitsAmendedWhole(
-    items: ReadonlyArray<{ orderItemId?: string | null; quantity?: number }>,
-    retainedLines: ReadonlyMap<string, RetainedManualOrderLine>,
-): void {
-    const asked = new Map(items.flatMap((item) => (item.orderItemId ? [[item.orderItemId, item.quantity ?? 1] as const] : [])));
-    const kits = new Map<string, Array<{ orderItemId: string; perUnit: number; title: string }>>();
-    // Every line that names a kit is guarded, by the units per kit it was frozen with (never skipped).
-    for (const [orderItemId, line] of retainedLines) {
-        const kit = frozenKitBundle(line.properties);
-        if (!kit) continue;
-        kits.set(kit.id, [...(kits.get(kit.id) ?? []), { orderItemId, perUnit: kit.perUnit, title: kit.title }]);
-    }
-    for (const lines of kits.values()) {
-        const kept = lines.map((line) => asked.get(line.orderItemId));
-        if (kept.every((quantity) => quantity === undefined)) continue;
-        const units = kept.map((quantity, position) => (quantity === undefined ? Number.NaN : quantity / lines[position]!.perUnit));
-        if (units.every((count) => Number.isInteger(count) && count === units[0] && count > 0)) continue;
-        throw new ValidationError(`${lines[0]!.title} is a kit: change the quantity of all its items together, in whole kits, or remove all of them.`, {
-            reason: KIT_AMENDED_IN_PART_REASON,
-            orderItemIds: lines.map((line) => line.orderItemId),
-        });
-    }
-}
-
-/** A kit's frozen membership on an order line (`_bundle`, kind kit): its id, title and units per kit; null otherwise. */
-function frozenKitBundle(properties: string | null | undefined): { id: string; title: string; perUnit: number } | null {
-    if (!properties) return null;
-    try {
-        const entries = JSON.parse(properties) as unknown;
-        if (!Array.isArray(entries)) return null;
-        for (const entry of entries as Array<{ key?: unknown; value?: unknown; bundle?: { id?: unknown; kind?: unknown; perUnit?: unknown } }>) {
-            const bundle = entry?.key === LINE_BUNDLE_PROPERTY_KEY ? entry.bundle : undefined;
-            if (bundle?.kind === "kit" && typeof bundle.id === "string" && typeof bundle.perUnit === "number" && Number.isSafeInteger(bundle.perUnit) && bundle.perUnit > 0) {
-                return { id: bundle.id, title: typeof entry.value === "string" ? entry.value : "This kit", perUnit: bundle.perUnit };
-            }
-        }
-    } catch {
-        return null;
-    }
-    return null;
-}
-
-/** The bundle id frozen on an order line (`_bundle`), if any. */
-function frozenBundleIds(properties: string | null | undefined): string[] {
-    if (!properties) return [];
-    try {
-        const entries = JSON.parse(properties) as unknown;
-        if (!Array.isArray(entries)) return [];
-        return entries.flatMap((entry) => {
-            const bundle = (entry as { key?: unknown; bundle?: { id?: unknown } })?.key === LINE_BUNDLE_PROPERTY_KEY ? (entry as { bundle?: { id?: unknown } }).bundle : undefined;
-            return typeof bundle?.id === "string" ? [bundle.id] : [];
-        });
-    } catch {
-        return [];
-    }
-}
-
 export async function resolveAdminOrderItemInventory<T extends AdminOrderSkuItem>(
     db: Database,
     items: T[],
     /** The order's market prices the lines (MARKETS-DESIGN D5); absent: base prices. */
     market?: CheckoutMarketSignals,
-    /** The names an amended order's buyer reads, beside the merchant's. */
+    /** The names an edited order's buyer reads, beside the merchant's. */
     buyerRead?: CartBuyerRead,
 ): Promise<Array<AdminOrderItemWithInventory<T>>> {
     assertAdminOrderItemsUseSkus(items);

@@ -1,7 +1,7 @@
 import type { Database } from "@scalius/database/client";
 import { orderDiscountAllocations, promotionEffects } from "@scalius/database/schema";
 import { asc, eq, sql } from "drizzle-orm";
-import { type OrderAppFactRow, resolveOrderAppFacts, selectOrderAppFactRows } from "../order-kernel";
+import { allocationNowSql, type OrderAppFactRow, resolveOrderAppFacts, selectOrderAppFactRows } from "../order-kernel";
 
 /** What an applied discount did, for how an order summary shows it. */
 export type OrderDiscountKind = "buy_x_get_y" | "product" | "order" | "shipping";
@@ -9,7 +9,8 @@ export type OrderDiscountKind = "buy_x_get_y" | "product" | "order" | "shipping"
 const KIND_BY_RANK: readonly OrderDiscountKind[] = ["buy_x_get_y", "product", "order", "shipping"];
 
 /**
- * One line per discount an order used, from its immutable allocation facts.
+ * One line per discount an order used, from its immutable allocation facts, at what each comes to now
+ * (`allocationNowSql`: units an edit took off took their share); one that is all gone has no line.
  * Receipts, order emails and order pages list `amountMinor` (off the items)
  * as a discount line and show `shippingAmountMinor` (off delivery) on the
  * delivery line: "Free" with the fee struck through, never a discount line.
@@ -35,7 +36,7 @@ export interface OrderDiscountLine {
 /** The two reads of an order's discount lines, for a batch of the caller's own (`resolveOrderDiscountLines`). */
 export function orderDiscountLineStatements(db: Database, orderId: string) {
     const target = orderDiscountAllocations.target;
-    const amount = orderDiscountAllocations.discountAmountMinor;
+    const amount = allocationNowSql();
     // Lower wins within one discount: Buy X get Y, then product, order, delivery.
     const kindRank = sql<number>`MIN(CASE
         WHEN ${target} = 'shipping' THEN 3
@@ -82,7 +83,7 @@ export function resolveOrderDiscountLines(
         kind: KIND_BY_RANK[Number(rank)] ?? "product",
         amountMinor: Number(row.amountMinor),
         shippingAmountMinor: Number(row.shippingAmountMinor),
-    }));
+    })).filter((line) => line.amountMinor + line.shippingAmountMinor > 0);
     const appLines: OrderDiscountLine[] = resolveOrderAppFacts(appRows as OrderAppFactRow[]).discounts.map((fact) => ({
         promotionId: null,
         appId: fact.pluginId,

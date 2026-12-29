@@ -100,26 +100,20 @@ const orderBaseContentSchema = z.object({
         .nullable(),
 });
 
-/**
- * An order's delivery charge and staff discount, in integer minor units of
- * its currency at its price increment: a new staff order's is the store's
- * (`store`), an amended order keeps its own, possibly a market's (`order`).
- */
-function orderMoneyFields(currency: "store" | "order") {
-    return {
-        discountMinor: minorMoney(z
-            .number()
-            .int("Send the discount in whole minor units")
-            .min(0, "Discount must be greater than or equal to 0")
-            .max(MAX_MINOR_AMOUNT), currency)
-            .nullable(),
-        shippingMinor: minorMoney(z
-            .number()
-            .int("Send the delivery charge in whole minor units")
-            .min(0, "Shipping charge must be greater than or equal to 0")
-            .max(MAX_MINOR_AMOUNT), currency),
-    };
-}
+/** A staff order's delivery charge and staff discount, in integer minor units of the store's currency at its price increment. */
+const orderMoneyFields = {
+    discountMinor: minorMoney(z
+        .number()
+        .int("Send the discount in whole minor units")
+        .min(0, "Discount must be greater than or equal to 0")
+        .max(MAX_MINOR_AMOUNT), "store")
+        .nullable(),
+    shippingMinor: minorMoney(z
+        .number()
+        .int("Send the delivery charge in whole minor units")
+        .min(0, "Shipping charge must be greater than or equal to 0")
+        .max(MAX_MINOR_AMOUNT), "store"),
+};
 
 /** Buyer inputs for one line, as checkout takes them: the product's own and the apps' `<app id>.<key>` line inputs. */
 export const orderLinePropertiesInputSchema = z.array(z.object({
@@ -157,7 +151,7 @@ const sellableOrderItemSchema = z.object({
 });
 
 const sellableOrderContentSchema = orderBaseContentSchema.extend({
-    ...orderMoneyFields("store"),
+    ...orderMoneyFields,
     items: z
         .array(sellableOrderItemSchema)
         .min(1, "Add at least one sellable item")
@@ -337,40 +331,37 @@ export type QuoteManualOrderInput = z.infer<typeof quoteManualOrderSchema>;
 /** What prices a manual order: a quote's fields, or a placed order's, whose delivery charge may be the store's own. */
 export type ManualOrderPricingInput = Omit<QuoteManualOrderInput, "shippingMinor"> & { shippingMinor: z.infer<typeof deliveryChargeInputSchema> };
 
-const amendableOrderItemSchema = sellableOrderItemSchema.extend({
-    orderItemId: z.string().min(1).optional(),
-});
+/** An item an edit adds to a placed order: as a staff order takes one, by its SKU. */
+export const addedOrderItemSchema = sellableOrderItemSchema.extend({ variantId: z.string().min(1, "Select a product SKU") }).strict();
 
-export const previewManualOrderAmendmentSchema = orderBaseContentSchema.extend({
-    ...orderMoneyFields("order"),
+/** What an edit of a placed order changes; whatever is left out stays. */
+export const orderEditSchema = z.object({
     expectedVersion: z.number().int().min(1),
-    /**
-     * The delivery method the charge is of: the one the preview offers for a
-     * new address, or null for a charge set by hand. Left out: the order's own.
-     */
-    shippingMethodId: z.string().trim().min(1).max(180).nullable().optional(),
-    /**
-     * Kept lines (with `orderItemId`) keep their frozen buyer inputs; new lines
-     * may send `properties`.
-     */
-    items: z.array(amendableOrderItemSchema)
-        .min(1, "Add at least one sellable item")
-        .max(MAX_ORDER_LINE_ITEMS, `Add at most ${MAX_ORDER_LINE_ITEMS} sellable items`),
-}).strict();
-
-/** The confirmed amendment's fields without the Bangladesh line rule (see `createOrderObjectSchema`). */
-export const confirmManualOrderAmendmentObjectSchema = previewManualOrderAmendmentSchema.extend({
-    requestKey: z.uuid("A valid amendment request key is required"),
-    quoteFingerprint: z.string().regex(
-        /^[a-f0-9]{64}$/,
-        "A valid amendment quote fingerprint is required",
-    ),
+    /** Lines of the order whose units change: 0 takes the line off. */
+    lines: z.array(z.object({ lineId: z.string().min(1).max(128), quantity: z.number().int().min(0).max(MAX_LINE_QUANTITY) }).strict()).max(MAX_ORDER_LINE_ITEMS).optional(),
+    add: z.array(addedOrderItemSchema).max(MAX_ORDER_LINE_ITEMS).optional(),
+    /** The staff's whole discount on the items, codes and apps' discounts apart. */
+    staffDiscountMinor: minorMoney(z.number().int().min(0).max(MAX_MINOR_AMOUNT), "order").optional(),
+    /** The delivery charge, and the method it is of: null for a charge set by hand, left out for the one the order has. */
+    delivery: z.object({
+        amountMinor: minorMoney(z.number().int().min(0).max(MAX_MINOR_AMOUNT), "order"),
+        shippingMethodId: z.string().trim().min(1).max(180).nullable().optional(),
+    }).strict().optional(),
+    note: z.string().max(500, "Notes must be less than 500 characters").nullable().optional(),
+}).strict().superRefine((edit, ctx) => {
+    const seen = new Set<string>();
+    edit.lines?.forEach((line, index) => {
+        if (seen.has(line.lineId)) ctx.addIssue({ code: "custom", path: ["lines", index, "lineId"], message: "Name each line once." });
+        seen.add(line.lineId);
+    });
 });
-
-export const confirmManualOrderAmendmentSchema = confirmManualOrderAmendmentObjectSchema.superRefine(refineDeliveryLine);
-
-export type PreviewManualOrderAmendmentInput = z.infer<typeof previewManualOrderAmendmentSchema>;
-export type ConfirmManualOrderAmendmentInput = z.infer<typeof confirmManualOrderAmendmentSchema>;
+export type OrderEditInput = z.infer<typeof orderEditSchema>;
+export type OrderEditConfirmation = OrderEditInput & {
+    /** One key per edit staff mean to make. */
+    requestKey: string;
+    /** The preview they confirmed. */
+    quoteFingerprint: string;
+};
 
 /** Customer and delivery details of an order that has not shipped yet, without the Bangladesh line rule. */
 const orderDetailsObjectSchema = orderBaseContentSchema.pick({

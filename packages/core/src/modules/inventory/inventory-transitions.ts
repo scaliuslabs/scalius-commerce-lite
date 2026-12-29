@@ -6,7 +6,7 @@
 // prepareInventoryForStatusChange()'s statements in its own status batch;
 // applyInventoryForStatusChange() runs them alone (repairs, payment flows).
 
-import { catalogBuyerStateRefreshStatementsForSkus, effectiveLowStockThresholdSql } from "../products";
+import { catalogBuyerStateRefreshStatementsForSkus, channelAvailableStockSql, effectiveLowStockThresholdSql, skuStockRefs } from "../products";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
     digitalLicenceKeys,
@@ -1072,6 +1072,74 @@ export async function prepareRefundedRestStock(db: Database, orderId: string, re
         { operation: "deduct", entries: unitsBySku(lines.filter((line) => line.digital), (line) => unitsGone(line)), digitalUnits: true },
         { operation: "release", entries: unsent },
     ], assignedKeyCount(lines), openOrderClaimKey(order));
+}
+
+/** An edit of an open order's items, as its stock sees it. */
+export interface EditedOrderItems {
+    /** Every line the order keeps, with its units after the edit; a line left out is gone. */
+    kept: ReadonlyMap<string, number>;
+    /** The lines the edit adds whose stock is counted. */
+    added: ReadonlyArray<{ variantId: string; quantity: number }>;
+    /** Names the edit: its movements are made once. */
+    editKey: string;
+    /** Set when nothing is left to send after it: what the order becomes. */
+    becomes?: "shipped" | "delivered";
+}
+
+/**
+ * The stock of an order whose items change, for the edit's own batch: each
+ * SKU's hold moves by the difference, down or up, so what the order holds is
+ * again exactly what it still sends. Units that left with a parcel are not
+ * touched. Refused (409 `quantity_unavailable`, with the SKUs) when the store
+ * has not enough of an added item.
+ */
+export async function prepareEditedOrderStock(db: Database, orderId: string, edit: EditedOrderItems): Promise<PreparedInventoryStatusChange> {
+    const before = await readTransitionSnapshot(db, orderId);
+    const action = before?.order.inventoryAction as InventoryAction | undefined;
+    if (!before || (action !== "reserved" && action !== "none") || (action === "none" && edit.added.length === 0)) return unchangedInventory(action ?? "none");
+    const { order, movements } = before;
+    const pool = normalizeInventoryPool(order.inventoryPool);
+    const lines = before.lines.flatMap((line) => {
+        const quantity = edit.kept.get(line.id) ?? 0;
+        return quantity > 0 ? [{ ...line, entry: { ...line.entry, quantity } }] : [];
+    });
+    const after: TransitionSnapshot = { ...before, lines };
+    // Only an item with units added takes more stock: what an order held too little of before is not this edit's to find.
+    const grown = new Set([...edit.added.map((line) => line.variantId), ...lines.filter((line) => line.entry.quantity > before.lines.find((was) => was.id === line.id)!.entry.quantity).map((line) => line.entry.variantId)]);
+    const units = (entries: ReadonlyArray<{ variantId: string; quantity: number }>, variantId: string) => entries.reduce((sum, entry) => sum + (entry.variantId === variantId ? entry.quantity : 0), 0);
+    const sent = unitsBySku(lines, unitsSent);
+    const moves = [...new Set([...before.lines.map((line) => line.entry.variantId), ...grown])].map((variantId) => {
+        const { held, out } = orderLedgerUnits(movements, order.id, variantId, pool);
+        return { variantId, pool, quantity: Math.max(0, units(sent, variantId) - out) + units(edit.added, variantId) - Math.max(0, held) };
+    });
+    const release = moves.filter((move) => move.quantity < 0).map((move) => ({ ...move, quantity: -move.quantity }));
+    const claimKey = openOrderClaimKey(order);
+    if (edit.becomes) {
+        return prepareStrictInventoryPhases(db, after, "deducted", [
+            { operation: "deduct", entries: unitsBySku(lines.filter((line) => !line.digital), unitsSent) },
+            { operation: "deduct", entries: unitsBySku(lines.filter((line) => line.digital), unitsSent), digitalUnits: true },
+            { operation: "release", entries: release },
+        ], null, claimKey);
+    }
+    const hold = moves.filter((move) => move.quantity > 0 && grown.has(move.variantId));
+    const letGo = await prepareStrictInventoryPhases(db, after, "reserved", [{ operation: "release", entries: release }], assignedKeyCount(before.lines), claimKey);
+    const taken = await prepareStockReservationBatch(db, hold.map(({ variantId, quantity }) => ({ variantId, quantity, orderId })), pool, { reservationKey: edit.editKey, salesChannelId: order.salesChannelId });
+    // What stands where the order's channel does not sell from is not its to take: the hold would refuse, so the preview says it.
+    const elsewhere = !taken.success || pool !== "regular" || hold.length === 0 ? [] : (await db.select({ id: productVariants.id, tracked: productVariants.trackInventory, available: channelAvailableStockSql(skuStockRefs("product_variants"), order.salesChannelId).mapWith(Number) })
+        .from(productVariants).where(inJsonArray(productVariants.id, hold.map((entry) => entry.variantId))))
+        .filter((sku) => sku.tracked && sku.available < hold.find((entry) => entry.variantId === sku.id)!.quantity).map((sku) => sku.id);
+    if (!taken.success || elsewhere.length > 0) {
+        const variantIds = [...elsewhere, ...taken.results.flatMap((result) => (result.success ? [] : [result.variantId]))];
+        throw new ConflictError("There is not enough stock for the added items.", { reason: "quantity_unavailable", variantIds });
+    }
+    const variantIds = [...release, ...hold].map((entry) => entry.variantId);
+    return {
+        ...letGo,
+        // Every SKU of both held in one order first: another order may add what this one lets go.
+        statements: [...holdRows(db, productVariants, variantIds) as SQLiteBatchItem[], ...letGo.statements, ...taken.statements],
+        availabilityTransitionVariantIds: variantIds,
+        afterCommit: () => refreshTransitionLowStock(db, variantIds),
+    };
 }
 
 /**

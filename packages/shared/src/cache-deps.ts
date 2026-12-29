@@ -1201,6 +1201,7 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   orders: PRIVATE,
   order_items: PRIVATE,
   order_discount_allocations: PRIVATE,
+  order_discount_reductions: PRIVATE,
   admin_fcm_tokens: PRIVATE,
   push_subscriptions: PRIVATE,
   customer_identities: PRIVATE,

@@ -38,7 +38,7 @@ export async function latePaymentEventStatement(
  * The payment an order has held for it, by id, or null: read with the order
  * row, so its version answers for it (a hold landing or ending moves it).
  */
-export function heldPaymentIdSql(orderId: string): SQL<string | null> {
+export function heldPaymentIdSql(orderId: string | SQL): SQL<string | null> {
   return sql<string | null>`(SELECT ${orderPayments.id} FROM ${orderPayments}
     WHERE ${orderPayments.orderId} = ${orderId} AND ${orderPayments.status} = ${PaymentRecordStatus.AUTHORIZED} AND NOT ${setAsideRowSql()} LIMIT 1)`;
 }

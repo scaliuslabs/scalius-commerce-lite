@@ -15,6 +15,7 @@ import { BUYER_HISTORY_LIMIT } from "@scalius/shared/order-state";
 import { inJsonArray } from "../../utils/in-json-array";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { isRecord } from "@scalius/shared/record";
+import { appDiscountReductionsSql } from "./discount-now";
 import { writeOrderRow } from "./order-rows";
 
 export const ORDER_APP_FACT_KINDS = ["app_discount", "app_risk"] as const;
@@ -100,9 +101,12 @@ function parseJson(value: string | null): unknown {
   }
 }
 
-export function parseAppDiscountFact(data: string | null): OrderAppDiscountFact | null {
+/** The fact as it applies now: `reductions` is what order edits took off it since (`appDiscountReductionsSql`). */
+export function parseAppDiscountFact(data: string | null, reductions: string | null): OrderAppDiscountFact | null {
   const value = parseJson(data);
   if (!isRecord(value)) return null;
+  const less = (parseJson(reductions) ?? []) as Array<{ orderItemId: string | null; amountMinor: number }>;
+  const taken = (orderItemId: string | null) => less.reduce((sum, one) => sum + (one.orderItemId === orderItemId ? Number(one.amountMinor) : 0), 0);
   const amountMinor = safeMinor(value.amountMinor);
   const shippingAmountMinor = safeMinor(value.shippingAmountMinor);
   const target = value.target;
@@ -115,7 +119,8 @@ export function parseAppDiscountFact(data: string | null): OrderAppDiscountFact 
   for (const line of value.lines) {
     const lineAmount = isRecord(line) ? safeMinor(line.amountMinor) : null;
     if (!isRecord(line) || typeof line.orderItemId !== "string" || lineAmount === null) return null;
-    lines.push({ orderItemId: line.orderItemId, amountMinor: lineAmount });
+    const now = lineAmount - taken(line.orderItemId);
+    if (now > 0) lines.push({ orderItemId: line.orderItemId, amountMinor: now });
   }
   return {
     pluginId: value.pluginId,
@@ -124,8 +129,8 @@ export function parseAppDiscountFact(data: string | null): OrderAppDiscountFact 
     code: typeof value.code === "string" ? value.code : null,
     target,
     currencyCode: value.currencyCode,
-    amountMinor,
-    shippingAmountMinor,
+    amountMinor: amountMinor - less.reduce((sum, one) => sum + (one.orderItemId === null ? 0 : Number(one.amountMinor)), 0),
+    shippingAmountMinor: shippingAmountMinor - taken(null),
     lines,
   };
 }
@@ -149,7 +154,7 @@ function parseAppRiskCheck(data: string | null, createdAt: number): OrderAppRisk
 
 /** The `app_discount` / `app_risk` rows of orders (one statement; batchable). */
 export function selectOrderAppFactRows(db: Database, orderIds: readonly string[], kinds: readonly OrderAppFactKind[] = ORDER_APP_FACT_KINDS) {
-  return db.select({ orderId: orderEvents.orderId, kind: orderEvents.kind, data: orderEvents.data, createdAt: orderEvents.createdAt })
+  return db.select({ orderId: orderEvents.orderId, kind: orderEvents.kind, data: orderEvents.data, reductions: appDiscountReductionsSql(), createdAt: orderEvents.createdAt })
     .from(orderEvents)
     .where(and(
       orderIds.length === 1 ? eq(orderEvents.orderId, orderIds[0]!) : inArray(orderEvents.orderId, [...orderIds]),
@@ -158,15 +163,16 @@ export function selectOrderAppFactRows(db: Database, orderIds: readonly string[]
     .orderBy(asc(orderEvents.createdAt), asc(orderEvents.id));
 }
 
-export type OrderAppFactRow = { orderId: string; kind: string; data: string | null; createdAt: number };
+export type OrderAppFactRow = { orderId: string; kind: string; data: string | null; reductions: string | null; createdAt: number };
 
 export function resolveOrderAppFacts(rows: readonly OrderAppFactRow[]): { discounts: OrderAppDiscountFact[]; riskChecks: OrderAppRiskCheck[] } {
   const discounts: OrderAppDiscountFact[] = [];
   const riskChecks: OrderAppRiskCheck[] = [];
   for (const row of rows) {
     if (row.kind === "app_discount") {
-      const fact = parseAppDiscountFact(row.data);
-      if (fact) discounts.push(fact);
+      const fact = parseAppDiscountFact(row.data, row.reductions);
+      // Every unit it was on left the order: nothing of it is left to show.
+      if (fact && fact.amountMinor + fact.shippingAmountMinor > 0) discounts.push(fact);
     } else if (row.kind === "app_risk") {
       const check = parseAppRiskCheck(row.data, row.createdAt);
       if (check) riskChecks.push(check);

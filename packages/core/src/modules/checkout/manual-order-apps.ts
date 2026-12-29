@@ -4,9 +4,9 @@
 // online store. It implements `ManualOrderAppFunctions`
 // (`@scalius/shared/checkout-app-facts`): the API builds one per request with
 // `createManualOrderAppFunctions` and passes it to the orders module's quote
-// and create, so orders never depends on checkout. Amendments never run
-// apps: an order an app discounted is not amendable (orders/admin/amend.ts),
-// like a promotion order.
+// and create, so orders never depends on checkout. An edit of a placed order
+// asks `cart.validate` alone, for the units it adds (`checkAdded`): what the
+// order was sold with, its discounts and charges too, is not judged again.
 //
 // - `cart.validate`: any rule error refuses the quote and the order, with the
 //   checkout refusal's shape (`details.reason` = `cart_rules`, `ruleErrors`
@@ -40,14 +40,14 @@
 //   app's order, a counter sale), with the way the order is paid
 //   (`cart.paymentMethod`): the quote shows each charge as its own row and
 //   the create is refused at another total than the one staff reviewed. An
-//   app that charges only online buyers reads `cart.channel`. An amendment
-//   keeps the charges the order has (orders/admin/amend.ts).
+//   app that charges only online buyers reads `cart.channel`.
 //
 // With no active app implementing a cart point there is no read and no call.
 
 import type { Database } from "@scalius/database/client";
 import type { FunctionCart } from "@scalius/shared/plugins";
 import type {
+    ManualOrderAddedUnits,
     ManualOrderAppFunctions,
     ManualOrderAppInput,
     ManualOrderAppLine,
@@ -96,6 +96,7 @@ export const MANUAL_ORDER_PAYMENT_METHOD = "cod";
 export function createManualOrderAppFunctions(db: Database, apps: CheckoutAppFunctions): ManualOrderAppFunctions {
     return {
         price: (input) => applyManualOrderAppFunctions(db, apps, input),
+        checkAdded: (input, addedTo) => checkAddedUnits(db, apps, input, addedTo),
         // The apps' holds and discount writes commit with the staff order, as with a buyer's (commit.ts).
         commitStatements: (commits, orderId) => {
             const { guards, writes } = appObjectCommitStatements(db, commits, orderId);
@@ -246,6 +247,42 @@ async function listRateOptions(
     return options;
 }
 
+type Validations = Parameters<typeof collectCheckoutRuleErrors>[0];
+
+/** The refusal of an app's rule, each error naming the form's line it is about. */
+function refuseBrokenRules(lines: readonly ManualOrderAppLine[], validations: Validations, apps: CheckoutAppFunctions): void {
+    const ruleErrors = collectCheckoutRuleErrors(
+        validations,
+        appLineTargets(lines.map((line, index) => ({ index, variantId: line.variantId, bundle: kitOf(line) })), lines.map((line) => line.lineId)),
+        apps,
+    );
+    if (ruleErrors.length === 0) return;
+    throw new ValidationError(
+        ruleErrors.length === 1 && ruleErrors[0]!.index === null
+            ? ruleErrors[0]!.message
+            : "Some items in this order break an app's rules.",
+        { reason: CHECKOUT_RULES_FAILED_REASON, ruleErrors },
+    );
+}
+
+/** The records apps write with the order; one app writing one record from two answers is refused. */
+async function commitsOf(db: Database, apps: CheckoutAppFunctions, validations: Validations, discounts: Parameters<typeof checkoutAppObjectCommits>[1]) {
+    const commits = checkoutAppObjectCommits(validations, discounts, apps);
+    if (!commits) {
+        throw new ValidationError(await readCheckoutCopy(db, "checkoutAppUnavailableText"), { reason: CHECKOUT_APP_UNAVAILABLE_REASON, conflict: APP_COMMITS_CONFLICT_REASON });
+    }
+    return commits;
+}
+
+/** Apps' rules on units added to a placed order, which their cart names (`addedTo`). A cart that can't be built refuses: nothing was checked. */
+async function checkAddedUnits(db: Database, apps: CheckoutAppFunctions, input: ManualOrderAddedUnits, addedTo: NonNullable<FunctionCart["addedTo"]>) {
+    if (!apps.points.has("cart.validate") || input.lines.length === 0) return [];
+    const cart = { ...cartOf(input, await loadCartFacts(db, input, apps), new Map()), addedTo };
+    const validations = await apps.run("cart.validate", { cart, contact: null });
+    refuseBrokenRules(input.lines, validations, apps);
+    return commitsOf(db, apps, validations, []);
+}
+
 /** Apps' rules, delivery options, payment method and discounts on a manual order (see the header). */
 export async function applyManualOrderAppFunctions(
     db: Database,
@@ -328,19 +365,7 @@ export async function applyManualOrderAppFunctions(
         }
     }
 
-    const ruleErrors = collectCheckoutRuleErrors(
-        validations,
-        appLineTargets(input.lines.map((line, index) => ({ index, variantId: line.variantId, bundle: kitOf(line) })), input.lines.map((line) => line.lineId)),
-        apps,
-    );
-    if (ruleErrors.length > 0) {
-        throw new ValidationError(
-            ruleErrors.length === 1 && ruleErrors[0]!.index === null
-                ? ruleErrors[0]!.message
-                : "Some items in this order break an app's rules.",
-            { reason: CHECKOUT_RULES_FAILED_REASON, ruleErrors },
-        );
-    }
+    refuseBrokenRules(input.lines, validations, apps);
 
     if (payments.length > 0) {
         const offered = applyAppPaymentMethodOperations(methods, payments, apps);
@@ -376,10 +401,7 @@ export async function applyManualOrderAppFunctions(
         : null;
     const appDiscounts = resolution?.applied ?? [];
     // The holds (always) and the applied discounts' writes; one app writing one record from both answers is refused.
-    const appObjectCommits = checkoutAppObjectCommits(validations, resolution?.commits ?? [], apps);
-    if (!appObjectCommits) {
-        throw new ValidationError(await readCheckoutCopy(db, "checkoutAppUnavailableText"), { reason: CHECKOUT_APP_UNAVAILABLE_REASON, conflict: APP_COMMITS_CONFLICT_REASON });
-    }
+    const appObjectCommits = await commitsOf(db, apps, validations, resolution?.commits ?? []);
     const subtotalMinor = input.lines.reduce((sum, line) => sum + line.unitPriceMinor * line.quantity, 0);
     const discountMinor = input.manualDiscountMinor + (resolution?.merchandiseMinor ?? 0) + (resolution?.shippingMinor ?? 0);
     const charges = apps.points.has("checkout.charges")
