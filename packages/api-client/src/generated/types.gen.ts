@@ -530,20 +530,7 @@ export type StorefrontThemeDocument = {
     };
     blocks: {
         topBar: {
-            variant: 'none';
-            settings: {
-                [key: string]: never;
-            };
-            bindings?: StorefrontSettingBindings;
-        } | {
             variant: 'announcement';
-            settings: {
-                text: string;
-                link: string | null;
-            };
-            bindings?: StorefrontSettingBindings;
-        } | {
-            variant: 'utility';
             settings: {
                 text: string;
                 link: string | null;
@@ -553,78 +540,27 @@ export type StorefrontThemeDocument = {
         header: {
             variant: 'inline-nav';
             settings: {
-                search: 'icon' | 'field';
-                rowTone: 'page' | 'header';
-                cartTotal: boolean;
+                talk: 'none' | 'ask' | 'call';
             };
             bindings?: StorefrontSettingBindings;
         } | {
             variant: 'search-first';
             settings: {
-                search: 'field' | 'scoped';
-                rowTone: 'page' | 'header';
-                cartTotal: boolean;
+                talk: 'none' | 'ask' | 'call';
             };
             bindings?: StorefrontSettingBindings;
         } | {
             variant: 'centered-logo';
             settings: {
-                search: 'icon' | 'field';
-                rowTone: 'page' | 'header';
-                cartTotal: boolean;
+                talk: 'none' | 'ask' | 'call';
             };
             bindings?: StorefrontSettingBindings;
         };
         navigation: {
-            source: 'menu+tree' | 'tree+menu' | 'menu' | 'category-tree';
-            maxTopItems: number;
-            linkBudget: number;
-        };
-        desktopNav: {
-            variant: 'dropdown';
-            settings: {
-                [key: string]: never;
-            };
-            bindings?: StorefrontSettingBindings;
-        } | {
-            variant: 'cascading';
-            settings: {
-                [key: string]: never;
-            };
-            bindings?: StorefrontSettingBindings;
-        } | {
-            variant: 'mega-panel';
-            settings: {
-                promoImages: boolean;
-            };
-            bindings?: StorefrontSettingBindings;
-        } | {
-            variant: 'drill-in-drawer';
-            settings: {
-                [key: string]: never;
-            };
-            bindings?: StorefrontSettingBindings;
-        } | {
-            variant: 'departments-rail';
-            settings: {
-                open: 'demand' | 'always';
-            };
-            bindings?: StorefrontSettingBindings;
-        } | {
-            variant: 'sticky-category-bar';
-            settings: {
-                flyouts: 'dropdown' | 'cascading';
-            };
-            bindings?: StorefrontSettingBindings;
+            source: 'auto' | 'menu' | 'none';
         };
         mobileNav: {
-            variant: 'accordion-drawer';
-            settings: {
-                [key: string]: never;
-            };
-            bindings?: StorefrontSettingBindings;
-        } | {
-            variant: 'drill-in-drawer';
+            variant: 'menu';
             settings: {
                 [key: string]: never;
             };
@@ -659,16 +595,14 @@ export type StorefrontThemeDocument = {
                     };
                     href: string;
                 }>;
-                drawer: 'accordion' | 'drill-in';
             };
             bindings?: StorefrontSettingBindings;
         };
         card: {
             variant: 'standard';
             settings: {
-                facts: 'none' | 'key-specs' | 'swatches' | 'delivery';
-                action: 'none' | 'quick-add' | 'full';
-                hoverImage: boolean;
+                line: 'none' | 'facts' | 'pack' | 'brand' | 'colours' | 'words';
+                action: 'none' | 'add';
             };
             bindings?: StorefrontSettingBindings;
             fields?: Array<string>;
@@ -678,28 +612,15 @@ export type StorefrontThemeDocument = {
         footer: {
             variant: 'columns';
             settings: {
-                tone: 'page' | 'muted' | 'header' | 'ink';
-                tagline: string;
+                tone: 'light' | 'dark';
                 about: string;
-                copyright: string;
             };
             bindings?: StorefrontSettingBindings;
         } | {
-            variant: 'centered-compact';
+            variant: 'compact';
             settings: {
-                tone: 'page' | 'muted' | 'header' | 'ink';
-                tagline: string;
+                tone: 'light' | 'dark';
                 about: string;
-                copyright: string;
-            };
-            bindings?: StorefrontSettingBindings;
-        } | {
-            variant: 'directory';
-            settings: {
-                style: 'columns' | 'bands';
-                tagline: string;
-                about: string;
-                copyright: string;
             };
             bindings?: StorefrontSettingBindings;
         };
@@ -878,51 +799,37 @@ export type StorefrontSettingBindings = {
 
 export type StorefrontListingBlock = {
     layout: {
-        variant: 'grid';
+        variant: 'auto';
         settings: {
             [key: string]: never;
         };
         bindings?: StorefrontSettingBindings;
     } | {
-        variant: 'list';
+        variant: 'pictures';
         settings: {
             [key: string]: never;
         };
         bindings?: StorefrontSettingBindings;
     } | {
-        variant: 'shelves';
+        variant: 'rows';
         settings: {
-            maxShelves: number;
-            spacing: 'standard' | 'airy';
+            [key: string]: never;
         };
         bindings?: StorefrontSettingBindings;
     } | {
-        variant: 'quick-grid';
+        variant: 'overview';
+        settings: {
+            [key: string]: never;
+        };
+        bindings?: StorefrontSettingBindings;
+    } | {
+        variant: 'one-page';
         settings: {
             [key: string]: never;
         };
         bindings?: StorefrontSettingBindings;
     };
-    searchLayout: 'same' | 'grid' | 'list';
-    descriptionPlacement: 'above' | 'below';
-    filters: {
-        style: 'sidebar-dense' | 'sidebar-comfortable' | 'bar-dropdowns' | 'drawer';
-        openByDefault: boolean;
-        order?: Array<'category' | 'availability' | 'price' | 'rating' | 'brand' | 'other'>;
-        column?: number;
-        rowPitch?: number;
-        label?: number;
-        searchPlacement: 'same' | 'drawer';
-        ruled: boolean;
-    };
-    toolbar: Array<'breadcrumb' | 'category-banner' | 'subcategory-pills' | 'facet-value-chips' | 'popular-filter-chips' | 'aspect-chips' | 'result-count' | 'sort' | 'per-page' | 'applied-chips' | 'grid-list-toggle'>;
-    phoneLayout: 'grid' | 'list-row';
-    paging: 'numbered' | 'load-more' | 'infinite';
-    surface: 'page' | 'muted';
-    band: 'standard' | 'inline' | 'beside-filters';
-    links: 'chips' | 'tabs';
-    phoneBanner: boolean;
-    maxColumns: number | null;
+    filters: 'left' | 'above';
 };
 
 export type StorefrontProductBlock = {
@@ -965,7 +872,7 @@ export type StorefrontSectionList = Array<{
     keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
-        layout: 'full-bleed' | 'contained-banners' | 'split' | 'full-screen' | 'wide-editorial';
+        layout: 'strip' | 'cover' | 'beside';
         slides: Array<{
             image: string;
             phoneImage?: string;
@@ -994,22 +901,6 @@ export type StorefrontSectionList = Array<{
                 };
             };
         }>;
-        phonePlacement?: 'after-categories';
-        sideBanners?: Array<{
-            mediaId: string;
-            alt: string;
-            href: string | null;
-            hidden?: boolean;
-            bindings?: StorefrontSettingBindings;
-        }>;
-        phoneHeight?: 'screen' | 'compact';
-        look?: {
-            placement?: 'top-start' | 'top' | 'top-end' | 'start' | 'center' | 'end' | 'bottom-start' | 'bottom' | 'bottom-end';
-            words?: 'dark';
-            shade?: 'none' | 'light' | 'strong';
-            behind?: 'picture';
-            height?: 'short' | 'tall';
-        };
     };
     bindings?: StorefrontSettingBindings;
     skin?: StorefrontSkinRef;
@@ -1025,7 +916,7 @@ export type StorefrontSectionList = Array<{
         heading?: string;
         eyebrow?: StorefrontSectionEyebrow;
         text?: StorefrontSectionText;
-        style: 'icons' | 'ticker';
+        style: 'icons' | 'line';
         source: {
             kind: 'delivery-facts';
         } | {
@@ -1049,7 +940,7 @@ export type StorefrontSectionList = Array<{
     keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
-        style: 'photo' | 'photo-grid' | 'round' | 'round-small' | 'round-row' | 'icons' | 'square';
+        style: 'round' | 'tiles' | 'tall' | 'wide';
         title: string;
         eyebrow?: StorefrontSectionEyebrow;
         text?: StorefrontSectionText;
@@ -1125,7 +1016,6 @@ export type StorefrontSectionList = Array<{
         cta?: StorefrontSectionCta;
         source: StorefrontProductSource;
         promotionId?: string | null;
-        mediaId?: string | null;
     };
     bindings?: StorefrontSettingBindings;
     skin?: StorefrontSkinRef;
@@ -1233,13 +1123,6 @@ export type StorefrontSectionList = Array<{
         text: StorefrontSectionText;
         mediaId: string | null;
         cta: StorefrontSectionCta;
-        look?: {
-            placement?: 'top-start' | 'top' | 'top-end' | 'start' | 'center' | 'end' | 'bottom-start' | 'bottom' | 'bottom-end';
-            words?: 'dark';
-            shade?: 'none' | 'light' | 'strong';
-            behind?: 'picture';
-            height?: 'short' | 'tall';
-        };
     };
     bindings?: StorefrontSettingBindings;
     skin?: StorefrontSkinRef;
@@ -1380,7 +1263,7 @@ export type StorefrontSectionList = Array<{
     style?: StorefrontSectionStyle;
     settings: {
         title: string;
-        pageSize: 12 | 24 | 36;
+        pageSize: 12 | 24 | 36 | 60;
     };
     bindings?: StorefrontSettingBindings;
     skin?: StorefrontSkinRef;
@@ -1783,7 +1666,7 @@ export type StorefrontCartValidation = {
             key: string;
             label: string;
             help?: string;
-            type: 'text' | 'textarea' | 'select' | 'checkbox' | 'file';
+            type: 'text' | 'textarea' | 'select' | 'checkbox' | 'date' | 'file';
             maxLength?: number;
             /**
              * `text`: numbers and nothing else; Bangla digits are saved as 0-9.
@@ -1913,13 +1796,7 @@ export type StorefrontCartValidation = {
              * The delivery days an order placed now is promised; the order keeps its own. Null: the method promises none.
              */
             expectedDelivery: {
-                /**
-                 * The earliest day (`YYYY-MM-DD`, the store's calendar).
-                 */
                 from: string;
-                /**
-                 * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
-                 */
                 by: string;
             } | null;
             baseAmountMinor: number;
@@ -1944,7 +1821,7 @@ export type StorefrontCartIssue = {
     cartKey?: string | null;
     productId: string;
     variantId: string | null;
-    code: 'product_unavailable' | 'variant_required' | 'variant_unavailable' | 'variant_mismatch' | 'quantity_unavailable' | 'price_changed' | 'properties_required' | 'properties_invalid' | 'confirmation_required' | 'decision_required' | 'fulfilment_unavailable' | 'purchase_option_unavailable';
+    code: 'product_unavailable' | 'variant_required' | 'variant_unavailable' | 'variant_mismatch' | 'quantity_unavailable' | 'price_changed' | 'properties_required' | 'properties_invalid' | 'confirmation_required' | 'date_unavailable' | 'decision_required' | 'fulfilment_unavailable' | 'purchase_option_unavailable';
     action: 'remove' | 'select_variant' | 'reduce_quantity' | 'refresh_item' | 'edit_properties';
     message: string;
     productName: string | null;
@@ -2037,7 +1914,7 @@ export type OrderLineProperty = {
     /**
      * `file`: an app's upload input; `value` is the upload ids joined by commas (`order_uploads.list` reads the files).
      */
-    type: 'text' | 'textarea' | 'select' | 'checkbox' | 'file';
+    type: 'text' | 'textarea' | 'select' | 'checkbox' | 'date' | 'file';
     label: string;
     value: string;
     displayValue: string;
@@ -2310,13 +2187,7 @@ export type StorefrontCheckoutQuote = {
          * The delivery days an order placed now is promised; the order keeps its own. Null: the method promises none.
          */
         expectedDelivery: {
-            /**
-             * The earliest day (`YYYY-MM-DD`, the store's calendar).
-             */
             from: string;
-            /**
-             * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
-             */
             by: string;
         } | null;
         baseAmountMinor: number;
@@ -9178,8 +9049,8 @@ export type ThemeLayout = {
         kind: 'collection';
         before: Array<string>;
         after: Array<string>;
-        view: 'pictures' | 'rows' | 'shelves';
-        filters: 'side' | 'above' | 'button';
+        view: 'pictures' | 'rows' | 'overview' | 'one-page';
+        filters: 'left' | 'above';
     } | {
         kind: 'page';
         before: Array<string>;
@@ -9515,7 +9386,7 @@ export type OrderRefundAttempt = {
     refundedAt: NullableTimestamp;
     failedAt: NullableTimestamp;
     /**
-     * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
+     * The provider is completing the refund; only another refund or a dispute's settling waits for it.
      */
     providerProcessing?: boolean;
     /**
@@ -14409,7 +14280,7 @@ export type GetApiV1StorefrontLayoutResponses = {
                     key: string;
                     label: string;
                     help?: string;
-                    type: 'text' | 'textarea' | 'select' | 'checkbox' | 'file';
+                    type: 'text' | 'textarea' | 'select' | 'checkbox' | 'date' | 'file';
                     maxLength?: number;
                     /**
                      * `text`: numbers and nothing else; Bangla digits are saved as 0-9.
@@ -18506,13 +18377,7 @@ export type GetApiV1CustomerAuthOrdersResponses = {
                 paymentMethod: string;
                 fulfillmentStatus: string;
                 expectedDelivery?: {
-                    /**
-                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
-                     */
                     from: string;
-                    /**
-                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
-                     */
                     by: string;
                 } | null;
                 shippingAddress: string | null;
@@ -19920,13 +19785,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 } | null;
                 fulfillmentStatus: string;
                 expectedDelivery: {
-                    /**
-                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
-                     */
                     from: string;
-                    /**
-                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
-                     */
                     by: string;
                 } | null;
                 shippingAddress: string | null;
@@ -25328,13 +25187,7 @@ export type GetApiV1ShippingMethodsResponses = {
                  * The same as dates, for an order placed today in the store's time zone.
                  */
                 expectedDelivery: {
-                    /**
-                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
-                     */
                     from: string;
-                    /**
-                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
-                     */
                     by: string;
                 } | null;
                 isActive: boolean;
@@ -26627,7 +26480,7 @@ export type GetApiV1ProductsBySlugResponses = {
                     fields: Array<{
                         key: string;
                         label: string;
-                        type: 'text' | 'textarea' | 'select' | 'checkbox';
+                        type: 'text' | 'textarea' | 'select' | 'checkbox' | 'date';
                         required: boolean;
                         help: string | null;
                         maxLength: number | null;
@@ -26635,6 +26488,30 @@ export type GetApiV1ProductsBySlugResponses = {
                          * text only: numbers and nothing else; Bangla digits are saved as 0-9.
                          */
                         digits?: true;
+                        /**
+                         * date only: which days and times can be chosen now, on the store's clock. The answer is `YYYY-MM-DD`, or `YYYY-MM-DDT14:30` and `YYYY-MM-DDT10:00-12:00` with one of `times`.
+                         */
+                        date?: {
+                            /**
+                             * Order this long before: days (0: the same day), or hours before the chosen time (needs `times`).
+                             */
+                            notice: {
+                                count: number;
+                                unit: 'days' | 'hours';
+                            };
+                            /**
+                             * Last day, in days after today.
+                             */
+                            maxDays: number;
+                            /**
+                             * 0 is Sunday.
+                             */
+                            closedWeekdays: Array<number>;
+                            /**
+                             * `14:30` or a slot `10:00-12:00`; empty: a day alone.
+                             */
+                            times: Array<string>;
+                        };
                         price: number;
                         priceMinor: number;
                         options: Array<{
@@ -28118,13 +27995,7 @@ export type PostApiV1OrdersLookupStatusResponses = {
                 shippingMethodKind: string | null;
                 shippingMethodName: string | null;
                 expectedDelivery: {
-                    /**
-                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
-                     */
                     from: string;
-                    /**
-                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
-                     */
                     by: string;
                 } | null;
                 currencyCode: string | null;
@@ -29449,13 +29320,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                 shippingMethodName: string | null;
                 shippingMethodDescription: string | null;
                 expectedDelivery: {
-                    /**
-                     * The earliest day (`YYYY-MM-DD`, the store's calendar).
-                     */
                     from: string;
-                    /**
-                     * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
-                     */
                     by: string;
                 } | null;
                 shippingMethodBaseAmountMinor: number | null;
@@ -80470,7 +80335,7 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                     fields: Array<{
                         key: string;
                         label: string;
-                        type: 'text' | 'textarea' | 'select' | 'checkbox';
+                        type: 'text' | 'textarea' | 'select' | 'checkbox' | 'date';
                         required: boolean;
                         help: string | null;
                         maxLength: number | null;
@@ -80478,6 +80343,30 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                          * text only: numbers and nothing else; Bangla digits are saved as 0-9.
                          */
                         digits?: true;
+                        /**
+                         * date only: which days and times can be chosen now, on the store's clock. The answer is `YYYY-MM-DD`, or `YYYY-MM-DDT14:30` and `YYYY-MM-DDT10:00-12:00` with one of `times`.
+                         */
+                        date?: {
+                            /**
+                             * Order this long before: days (0: the same day), or hours before the chosen time (needs `times`).
+                             */
+                            notice: {
+                                count: number;
+                                unit: 'days' | 'hours';
+                            };
+                            /**
+                             * Last day, in days after today.
+                             */
+                            maxDays: number;
+                            /**
+                             * 0 is Sunday.
+                             */
+                            closedWeekdays: Array<number>;
+                            /**
+                             * `14:30` or a slot `10:00-12:00`; empty: a day alone.
+                             */
+                            times: Array<string>;
+                        };
                         price: number;
                         priceMinor: number;
                         options: Array<{
@@ -80705,7 +80594,7 @@ export type GetApiV1AdminOrdersResponses = {
                  */
                 balanceDue: number;
                 /**
-                 * How the buyer pays: `cod`, cash where the order is handed over (at the door, at pickup, on service); `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
+                 * How the buyer pays: `cod`, cash at the door, at pickup or on service; `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
                  */
                 paymentMethod: string | null;
                 fulfillmentStatus: string | null;
@@ -80787,7 +80676,7 @@ export type GetApiV1AdminOrdersResponses = {
                     lastProbeAt: NullableTimestamp;
                     providerStatus: string | null;
                     /**
-                     * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
+                     * The provider is completing the refund; only another refund or a dispute's settling waits for it.
                      */
                     providerProcessing?: boolean;
                     /**
@@ -80831,7 +80720,7 @@ export type GetApiV1AdminOrdersResponses = {
                 moneyToReturn?: number;
                 refundedAmount: number;
                 /**
-                 * Money banks withdrew in disputes and kept: the store's loss, never a balance the buyer owes.
+                 * Money banks withdrew in disputes and kept: never a balance the buyer owes.
                  */
                 disputedAmount: number;
                 /**
@@ -81273,7 +81162,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                  */
                 balanceDue: number;
                 /**
-                 * How the buyer pays: `cod`, cash where the order is handed over (at the door, at pickup, on service); `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
+                 * How the buyer pays: `cod`, cash at the door, at pickup or on service; `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
                  */
                 paymentMethod: string | null;
                 fulfillmentStatus: string | null;
@@ -81355,7 +81244,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                     lastProbeAt: NullableTimestamp;
                     providerStatus: string | null;
                     /**
-                     * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
+                     * The provider is completing the refund; only another refund or a dispute's settling waits for it.
                      */
                     providerProcessing?: boolean;
                     /**
@@ -81399,7 +81288,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 moneyToReturn?: number;
                 refundedAmount: number;
                 /**
-                 * Money banks withdrew in disputes and kept: the store's loss, never a balance the buyer owes.
+                 * Money banks withdrew in disputes and kept: never a balance the buyer owes.
                  */
                 disputedAmount: number;
                 /**
@@ -83146,13 +83035,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             shippingMethodName: string | null;
             shippingMethodDescription: string | null;
             expectedDelivery: {
-                /**
-                 * The earliest day (`YYYY-MM-DD`, the store's calendar).
-                 */
                 from: string;
-                /**
-                 * The latest day (`YYYY-MM-DD`, the store's calendar): name it with `from`, never `from` alone.
-                 */
                 by: string;
             } | null;
             shippingMethodBaseAmountMinor: number | null;
@@ -83193,7 +83076,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             status: string;
             paymentStatus: string | null;
             /**
-             * How the buyer pays: `cod`, cash where the order is handed over (at the door, at pickup, on service); `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
+             * How the buyer pays: `cod`, cash at the door, at pickup or on service; `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
              */
             paymentMethod: string | null;
             fulfillmentStatus: string | null;
@@ -83230,7 +83113,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             billingAddress: string | null;
             billingAddressLine2: string | null;
             /**
-             * Null with `billingSameAsShipping` false: no billing address (orders placed before billing addresses, pickup orders not asked for one).
+             * Null with `billingSameAsShipping` false: no billing address was asked for.
              */
             billingCountryCode: string | null;
             billingDependentLocality: string | null;
@@ -83311,7 +83194,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 lastProbeAt: NullableTimestamp;
                 providerStatus: string | null;
                 /**
-                 * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
+                 * The provider is completing the refund; only another refund or a dispute's settling waits for it.
                  */
                 providerProcessing?: boolean;
                 /**
@@ -83361,7 +83244,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             moneyToReturn?: number;
             refundedAmount: number;
             /**
-             * Money banks withdrew in disputes and kept: the store's loss, never a balance the buyer owes.
+             * Money banks withdrew in disputes and kept: never a balance the buyer owes.
              */
             disputedAmount: number;
             /**
@@ -83955,7 +83838,7 @@ export type GetApiV1AdminOrdersByIdPaymentsResponses = {
                 lastProbeAt: NullableTimestamp;
                 providerStatus: string | null;
                 /**
-                 * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
+                 * The provider is completing the refund; only another refund or a dispute's settling waits for it.
                  */
                 providerProcessing?: boolean;
                 /**
@@ -84226,7 +84109,7 @@ export type GetApiV1AdminOrdersByIdFormDataResponses = {
                 billingAddress: string | null;
                 billingAddressLine2: string | null;
                 /**
-                 * Null with `billingSameAsShipping` false: no billing address (orders placed before billing addresses, pickup orders not asked for one).
+                 * Null with `billingSameAsShipping` false: no billing address was asked for.
                  */
                 billingCountryCode: string | null;
                 billingDependentLocality: string | null;
@@ -84278,7 +84161,7 @@ export type GetApiV1AdminOrdersByIdFormDataResponses = {
                     fields: Array<{
                         key: string;
                         label: string;
-                        type: 'text' | 'textarea' | 'select' | 'checkbox';
+                        type: 'text' | 'textarea' | 'select' | 'checkbox' | 'date';
                         required: boolean;
                         help: string | null;
                         maxLength: number | null;
@@ -84286,6 +84169,30 @@ export type GetApiV1AdminOrdersByIdFormDataResponses = {
                          * text only: numbers and nothing else; Bangla digits are saved as 0-9.
                          */
                         digits?: true;
+                        /**
+                         * date only: which days and times can be chosen now, on the store's clock. The answer is `YYYY-MM-DD`, or `YYYY-MM-DDT14:30` and `YYYY-MM-DDT10:00-12:00` with one of `times`.
+                         */
+                        date?: {
+                            /**
+                             * Order this long before: days (0: the same day), or hours before the chosen time (needs `times`).
+                             */
+                            notice: {
+                                count: number;
+                                unit: 'days' | 'hours';
+                            };
+                            /**
+                             * Last day, in days after today.
+                             */
+                            maxDays: number;
+                            /**
+                             * 0 is Sunday.
+                             */
+                            closedWeekdays: Array<number>;
+                            /**
+                             * `14:30` or a slot `10:00-12:00`; empty: a day alone.
+                             */
+                            times: Array<string>;
+                        };
                         price: number;
                         priceMinor: number;
                         options: Array<{
@@ -84403,7 +84310,7 @@ export type GetApiV1AdminOrdersByIdFormDataResponses = {
                 billingAddress: string | null;
                 billingAddressLine2: string | null;
                 /**
-                 * Null with `billingSameAsShipping` false: no billing address (orders placed before billing addresses, pickup orders not asked for one).
+                 * Null with `billingSameAsShipping` false: no billing address was asked for.
                  */
                 billingCountryCode: string | null;
                 billingDependentLocality: string | null;
@@ -87941,7 +87848,7 @@ export type PostApiV1AdminProductsData = {
             fields: Array<{
                 key: string;
                 label: string;
-                type: 'text' | 'textarea' | 'select' | 'checkbox';
+                type: 'text' | 'textarea' | 'select' | 'checkbox' | 'date';
                 required?: boolean;
                 help?: string | null;
                 maxLength?: number;
@@ -87949,6 +87856,30 @@ export type PostApiV1AdminProductsData = {
                  * text only: numbers and nothing else (a player ID). Bangla digits the buyer types are saved as 0-9.
                  */
                 digits?: boolean;
+                /**
+                 * Required for a date, else refused: the days and times offered, on the store's clock.
+                 */
+                date?: {
+                    /**
+                     * Order this long before: days (0: the same day), or hours before the chosen time (needs `times`).
+                     */
+                    notice: {
+                        count: number;
+                        unit: 'days' | 'hours';
+                    };
+                    /**
+                     * Last day, in days after today.
+                     */
+                    maxDays: number;
+                    /**
+                     * 0 is Sunday.
+                     */
+                    closedWeekdays: Array<number>;
+                    /**
+                     * `14:30` or a slot `10:00-12:00`; empty: a day alone.
+                     */
+                    times: Array<string>;
+                };
                 /**
                  * Added to one unit's price when the buyer uses this input, in major units.
                  */
@@ -89865,7 +89796,7 @@ export type GetApiV1AdminProductsByIdResponses = {
                 fields: Array<{
                     key: string;
                     label: string;
-                    type: 'text' | 'textarea' | 'select' | 'checkbox';
+                    type: 'text' | 'textarea' | 'select' | 'checkbox' | 'date';
                     required: boolean;
                     help: string | null;
                     maxLength: number | null;
@@ -89873,6 +89804,30 @@ export type GetApiV1AdminProductsByIdResponses = {
                      * text only: numbers and nothing else; Bangla digits are saved as 0-9.
                      */
                     digits?: true;
+                    /**
+                     * date only: which days and times can be chosen now, on the store's clock. The answer is `YYYY-MM-DD`, or `YYYY-MM-DDT14:30` and `YYYY-MM-DDT10:00-12:00` with one of `times`.
+                     */
+                    date?: {
+                        /**
+                         * Order this long before: days (0: the same day), or hours before the chosen time (needs `times`).
+                         */
+                        notice: {
+                            count: number;
+                            unit: 'days' | 'hours';
+                        };
+                        /**
+                         * Last day, in days after today.
+                         */
+                        maxDays: number;
+                        /**
+                         * 0 is Sunday.
+                         */
+                        closedWeekdays: Array<number>;
+                        /**
+                         * `14:30` or a slot `10:00-12:00`; empty: a day alone.
+                         */
+                        times: Array<string>;
+                    };
                     price: number;
                     priceMinor: number;
                     options: Array<{
@@ -90066,7 +90021,7 @@ export type PutApiV1AdminProductsByIdData = {
             fields: Array<{
                 key: string;
                 label: string;
-                type: 'text' | 'textarea' | 'select' | 'checkbox';
+                type: 'text' | 'textarea' | 'select' | 'checkbox' | 'date';
                 required?: boolean;
                 help?: string | null;
                 maxLength?: number;
@@ -90074,6 +90029,30 @@ export type PutApiV1AdminProductsByIdData = {
                  * text only: numbers and nothing else (a player ID). Bangla digits the buyer types are saved as 0-9.
                  */
                 digits?: boolean;
+                /**
+                 * Required for a date, else refused: the days and times offered, on the store's clock.
+                 */
+                date?: {
+                    /**
+                     * Order this long before: days (0: the same day), or hours before the chosen time (needs `times`).
+                     */
+                    notice: {
+                        count: number;
+                        unit: 'days' | 'hours';
+                    };
+                    /**
+                     * Last day, in days after today.
+                     */
+                    maxDays: number;
+                    /**
+                     * 0 is Sunday.
+                     */
+                    closedWeekdays: Array<number>;
+                    /**
+                     * `14:30` or a slot `10:00-12:00`; empty: a day alone.
+                     */
+                    times: Array<string>;
+                };
                 /**
                  * Added to one unit's price when the buyer uses this input, in major units.
                  */

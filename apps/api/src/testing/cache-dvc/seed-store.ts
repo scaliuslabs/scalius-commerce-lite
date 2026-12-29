@@ -69,15 +69,14 @@ export function everySectionTheme() {
     else sections.push(section);
   };
   set("hero", {
-    layout: "contained-banners",
+    layout: "cover",
     slides: [
       { image: "media_hero", phoneImage: "media_side", focalPoint: { x: 40, y: 60 }, alt: "Eid", heading: "Eid", buttonLabel: "Shop", link: "/collections/col_manual" },
       { image: "media_banner", focalPoint: { x: 50, y: 50 }, alt: "Banner", link: null },
     ],
-    sideBanners: [{ mediaId: "media_side", alt: "Side", href: "/sale" }],
   });
   // A draft category among the tiles: publishing it later must show it.
-  set("category_tiles", { style: "photo", title: "Shop by category", categoryIds: ["cat_panjabi", "cat_saree", "cat_draft"] });
+  set("category_tiles", { style: "tiles", title: "Shop by category", categoryIds: ["cat_panjabi", "cat_saree", "cat_draft"] });
   set("collections", { carousel: "large", collectionIds: ["col_manual", "col_dynamic", "col_hidden"] });
   set("product_rail", { title: "", source: { kind: "popular" }, limit: 12 });
   set("product_grid", { title: "", source: { kind: "category", categoryId: "cat_panjabi" }, columns: 4, rows: 2 });
@@ -95,8 +94,8 @@ export function everySectionTheme() {
   // A product homepage: the homepage read follows the product's buyer state.
   theme.pages.homeMode = { kind: "product", productId: "p_linen" };
   theme.brand = { logo: "media_logo", logoWidth: 180, darkLogo: "media_dark_logo", lightLogo: false, footerLogo: "media_story", favicon: "media_side" };
-  theme.blocks.topBar = { variant: "utility", settings: { text: "Free delivery in Dhaka", link: "/shipping-policy" } };
-  theme.blocks.footer = { ...theme.blocks.footer, settings: { ...theme.blocks.footer.settings, tagline: "Handmade", about: "Since 1978", copyright: "Test Store Ltd" } } as typeof theme.blocks.footer;
+  theme.blocks.topBar = { variant: "announcement", settings: { text: "Free delivery in Dhaka", link: "/shipping-policy" } };
+  theme.blocks.footer = { ...theme.blocks.footer, settings: { ...theme.blocks.footer.settings, about: "Since 1978" } } as typeof theme.blocks.footer;
   // An app component on the product page reads its records for the product shown (the product template's part).
   theme.blocks.product = { ...theme.blocks.product, apps: [{ id: "qa", app: "acme.dvc-active/qa", values: {} }] };
   // Layouts of the merchant's own: a product page with sections that read products and records, and a listing with one that reads a collection.
