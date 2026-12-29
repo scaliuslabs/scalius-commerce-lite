@@ -4,7 +4,7 @@ import { appFieldValue } from "../schema-form/app-settings";
 import { sectionSettingSpec } from "../schema-form/registry-forms";
 import { type SettingSpec } from "../schema-form/introspect";
 import type { AppSectionEntry } from "./section-names";
-import { pageSections, withPageSections, type EditorPage } from "./editor-pages";
+import { editPageView, pageSections, pageView, withPageSections, type EditorPage } from "./editor-pages";
 
 /** The manifests' own limits when a text setting names none. */
 const APP_TEXT_MAX = { text: 200, textarea: 2000 } as const;
@@ -81,7 +81,7 @@ export function commitCanvasText(
   baseline = target.baseline,
   apps: ReadonlyMap<string, AppSectionEntry> = NO_APPS,
 ): CanvasTextResult {
-  const sections = pageSections(theme, target.page);
+  const sections = pageSections(pageView(theme, target.page), target.page);
   const section = sections?.find((entry) => entry.id === target.id);
   const field = section && canvasTextField(section, target.field, apps);
   if (!sections || !section || !field || section.type !== target.type || field.layout !== target.layout) return { ok: false, reason: "missing" };
@@ -91,5 +91,5 @@ export function commitCanvasText(
   const next = section.type === "app"
     ? { ...section, settings: { ...section.settings, values: { ...section.settings.values, [target.field]: value } } }
     : { ...section, settings: storefrontSettingWith(section.settings, target.field, value) } as StorefrontSection;
-  return { ok: true, theme: withPageSections(theme, target.page, sections.map((entry) => entry.id === target.id ? next : entry)) };
+  return { ok: true, theme: editPageView(theme, target.page, (view) => withPageSections(view, target.page, sections.map((entry) => entry.id === target.id ? next : entry))) };
 }

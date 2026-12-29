@@ -79,7 +79,7 @@ function SlideImage({ id, name, label, help, viewport, mediaId, previews, focalP
   const preview = mediaId ? previews.get(mediaId) : undefined;
   const { width, height } = HERO_SLIDE_PRESENTATION[viewport];
   return (
-    <div id={id} role="group" aria-labelledby={`${id}-label`} className="min-w-0 space-y-1.5">
+    <div id={id} role="group" aria-labelledby={`${id}-label`} className="relative min-w-0 space-y-1.5">
       <p id={`${id}-label`} className="text-body font-medium">{label}</p>
       <div
         // The crop follows the merchant's focus point (runtime values as custom properties).
@@ -224,22 +224,30 @@ function HeroSlideFields({ id, index, slide, drawsEyebrow, media, error, onChang
           }}
         />
       </div>
-      <SlideText id={field("alt")} label={labels("s.hero.slides.alt")} help={labels("s.hero.slides.alt.help")} value={slide.alt} max={STOREFRONT_HERO_SLIDE_TEXT_LIMITS.alt} error={error("alt")} onChange={(alt) => onChange({ ...slide, alt })} />
-      <DynamicSourcePicker id={field("alt")} path="alt" type="text" label={labels("s.hero.slides.alt")} />
+      <div className="relative space-y-1">
+        <SlideText id={field("alt")} label={labels("s.hero.slides.alt")} help={labels("s.hero.slides.alt.help")} value={slide.alt} max={STOREFRONT_HERO_SLIDE_TEXT_LIMITS.alt} error={error("alt")} onChange={(alt) => onChange({ ...slide, alt })} />
+        <DynamicSourcePicker id={field("alt")} path="alt" type="text" label={labels("s.hero.slides.alt")} />
+      </div>
       {drawsEyebrow || slide.eyebrow ? (
         <SlideText id={field("eyebrow")} label={labels("f.eyebrow")} help={labels(drawsEyebrow ? "f.eyebrow.help" : "form.undrawn")} value={slide.eyebrow ?? ""} max={STOREFRONT_HERO_SLIDE_TEXT_LIMITS.eyebrow} error={error("eyebrow")} onChange={(eyebrow) => onChange(withSlideText(slide, "eyebrow", eyebrow))} />
       ) : null}
-      <SlideText id={field("heading")} label={labels("s.hero.slides.heading")} help={labels("s.hero.slides.heading.help")} value={slide.heading ?? ""} max={STOREFRONT_HERO_SLIDE_TEXT_LIMITS.heading} error={error("heading")} onChange={(heading) => onChange(withSlideText(slide, "heading", heading))} />
-      <DynamicSourcePicker id={field("heading")} path="heading" type="text" label={labels("s.hero.slides.heading")} />
-      <SlideText id={field("text")} label={labels("s.hero.slides.text")} value={slide.text ?? ""} max={STOREFRONT_HERO_SLIDE_TEXT_LIMITS.text} error={error("text")} onChange={(text) => onChange(withSlideText(slide, "text", text))} />
-      <DynamicSourcePicker id={field("text")} path="text" type="text" label={labels("s.hero.slides.text")} />
-      <LinkField id={field("link")} label={labels("f.link")} value={slide.link} error={error("link")} onChange={(link) => onChange({ ...slide, link })} />
-      <DynamicSourcePicker id={field("link")} path="link" type="link" label={labels("f.link")} />
+      <div className="relative space-y-1">
+        <SlideText id={field("heading")} label={labels("s.hero.slides.heading")} help={labels("s.hero.slides.heading.help")} value={slide.heading ?? ""} max={STOREFRONT_HERO_SLIDE_TEXT_LIMITS.heading} error={error("heading")} onChange={(heading) => onChange(withSlideText(slide, "heading", heading))} />
+        <DynamicSourcePicker id={field("heading")} path="heading" type="text" label={labels("s.hero.slides.heading")} />
+      </div>
+      <div className="relative space-y-1">
+        <SlideText id={field("text")} label={labels("s.hero.slides.text")} value={slide.text ?? ""} max={STOREFRONT_HERO_SLIDE_TEXT_LIMITS.text} error={error("text")} onChange={(text) => onChange(withSlideText(slide, "text", text))} />
+        <DynamicSourcePicker id={field("text")} path="text" type="text" label={labels("s.hero.slides.text")} />
+      </div>
+      <div className="relative space-y-1">
+        <LinkField id={field("link")} label={labels("f.link")} value={slide.link} error={error("link")} onChange={(link) => onChange({ ...slide, link })} />
+        <DynamicSourcePicker id={field("link")} path="link" type="link" label={labels("f.link")} />
+      </div>
       {slide.link ? (
-        <>
+        <div className="relative space-y-1">
         <SlideText id={field("button")} label={labels("s.hero.slides.buttonLabel")} help={labels("s.hero.slides.buttonLabel.help")} value={slide.buttonLabel ?? ""} max={STOREFRONT_HERO_SLIDE_TEXT_LIMITS.buttonLabel} error={error("buttonLabel")} onChange={(buttonLabel) => onChange(withSlideText(slide, "buttonLabel", buttonLabel))} />
         <DynamicSourcePicker id={field("button")} path="buttonLabel" type="text" label={labels("s.hero.slides.buttonLabel")} />
-        </>
+        </div>
       ) : null}
     </div>
   );

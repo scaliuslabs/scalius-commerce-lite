@@ -48,12 +48,15 @@ function darkBlock(root: string, colors: Record<string, string>, dark: boolean):
   return `${root}, ${root} .site-root { color-scheme: ${dark ? "dark" : "light"}; ${declarations(colors)}; }`;
 }
 
+/** Where the grid's rules stand in the canvas' own CSS: a grid the merchant picks takes their place at once (theme-preview-bridge.ts). */
+export const CANVAS_GRID = ["/*grid*/", "/*end of grid*/"] as const;
+
 /** `canvas`: the theme editor's frame, which also holds every section style, so one the merchant picks shows at once. */
 export function themePaint(theme: StorefrontThemeDocument, canvas = false): ThemePaint {
   const tokens = theme.tokens;
   // Colours that are dark themselves only ask for the browser's dark controls.
   const light = declarations(storefrontPaintVars(theme));
-  let css = `:root, .site-root { ${storefrontThemeColorsAreDark(tokens.colors) ? "color-scheme: dark; " : ""}${light}; }${storefrontPaintGridCss(theme)}`;
+  let css = `:root, .site-root { ${storefrontThemeColorsAreDark(tokens.colors) ? "color-scheme: dark; " : ""}${light}; }${canvas ? CANVAS_GRID[0] + storefrontPaintGridCss(theme) + CANVAS_GRID[1] : storefrontPaintGridCss(theme)}`;
   const darkColors = storefrontThemeShowsDarkColors(tokens) ? tokens.darkColors : null;
   if (darkColors) {
     const colors = buildStorefrontColorCss(darkColors, tokens.headerTone);

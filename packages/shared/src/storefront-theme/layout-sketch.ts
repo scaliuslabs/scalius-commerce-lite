@@ -26,7 +26,7 @@ export const storefrontLayoutSketchSchema = z.discriminatedUnion("kind", [
     /** The arrangement of the product itself. */
     layout: z.enum(STOREFRONT_PRODUCT_LAYOUT_IDS),
     /** The modules below, in order. */
-    below: z.array(z.string()).max(8),
+    below: z.array(z.string()).max(12),
   }),
   z.object({
     kind: z.literal("collection"), ...around,
@@ -46,7 +46,7 @@ export function storefrontLayoutSketch(layout: StorefrontLayout): StorefrontLayo
   const sides = { before: types(layout.sections.slice(0, layout.main)), after: types(layout.sections.slice(layout.main)) };
   switch (layout.kind) {
     case "product": {
-      return { kind: "product", ...sides, layout: layout.product.layout, below: layout.product.below.slice(0, 8) };
+      return { kind: "product", ...sides, layout: layout.product.layout, below: layout.product.below.slice(0, 12) };
     }
     case "collection":
       return {

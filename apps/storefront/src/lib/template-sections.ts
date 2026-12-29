@@ -11,13 +11,12 @@
 import type { StorefrontPageTemplate } from "@scalius/shared/storefront-theme";
 import { collectObjectBindingTypes } from "@scalius/shared/storefront-theme/bindings";
 import { getTemplateSectionsData } from "@/lib/api/pages";
-import { getThemePreviewHomepageSections, type HomepageSectionData } from "@/lib/api/storefront";
-import { getRuntimePresence } from "@/lib/api/runtime";
+import type { HomepageSectionData } from "@/lib/api/storefront";
 import type { RequestTheme } from "@/lib/storefront-theme-context";
-import { applyRequestThemeBindings } from "@/lib/storefront-theme-context";
+import { applyRequestThemeBindings, previewSections } from "@/lib/storefront-theme-context";
 import { readProductComponentObjects } from "@/lib/app-surfaces";
 
-export async function templateSectionData(kind: StorefrontPageTemplate, requestTheme: RequestTheme): Promise<HomepageSectionData | null> {
+export async function templateSectionData(astro: { request: Request; locals: object }, kind: StorefrontPageTemplate, requestTheme: RequestTheme): Promise<HomepageSectionData | null> {
   const readers = requestTheme.objectReaders;
   const readingComponents = kind === "product"
     ? (requestTheme.theme.blocks.product.apps ?? []).filter((block) => readers.components.has(block.app)).length
@@ -30,8 +29,8 @@ export async function templateSectionData(kind: StorefrontPageTemplate, requestT
   const needsResource = readingComponents > 0 || requestTheme.theme.pages.templates[kind].sections.some((section) => section.type === "app"
     && (readers.sections.has(section.settings.app) || Object.values(section.bindings ?? {}).some((binding) => binding.source.startsWith("resource.cf."))));
   const resourceKey = needsResource && resource ? `${resource.ownerType}:${resource.id}` : undefined;
-  const data = requestTheme.preview && requestTheme.previewToken
-    ? await getThemePreviewHomepageSections(requestTheme.previewToken, { template: kind, layout: requestTheme.layoutId, presence: getRuntimePresence(), resource: resourceKey })
+  const data = requestTheme.preview
+    ? await previewSections(astro, { template: kind, layout: requestTheme.layoutId, resource: resourceKey })
     : await getTemplateSectionsData(kind, { resource: resourceKey, layout: requestTheme.layoutId });
   if (data?.bindingObjects) applyRequestThemeBindings(requestTheme, { objects: data.bindingObjects, mediaIds: new Set(data.media.map((asset) => asset.id)) });
   if (readingComponents > 0) requestTheme.componentObjects = readProductComponentObjects(data?.components);

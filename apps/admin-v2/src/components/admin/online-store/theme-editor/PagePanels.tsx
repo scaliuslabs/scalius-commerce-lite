@@ -18,7 +18,10 @@ import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import { productsByIdsQueryOptions } from "~/lib/api-query-options/products";
+import type { MediaPreviews } from "../schema-form/media-previews";
+import { READING_LABEL_SCOPE, readingSettingSpec } from "../schema-form/registry-forms";
 import { ProductSelect } from "../schema-form/resource-fields";
+import { SchemaSettingsForm } from "../schema-form/SchemaSettingsForm";
 import { Field } from "../shared";
 import type { SetTheme, Theme } from "../theme-fields";
 import { THEME_FIELD_IDS } from "../theme-settings";
@@ -130,15 +133,26 @@ export function CartContent() {
   );
 }
 
-/** A CMS page's words are a page in Content; the editor shows it in the store's header and footer. */
-export function CmsPageContent({ pageId }: { pageId: string | null }) {
+/** How a page's or a post's words and photo are set, and where the words themselves are written (Content). */
+export function CmsPageContent({ theme, setDraft, media, pageId, post }: { theme: Theme; setDraft: SetTheme; media: MediaPreviews; pageId: string | null; post: boolean }) {
   const t = useMessages(themeEditorFull);
+  const kind = post ? "post" : "page";
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      <SchemaSettingsForm
+        idPrefix="theme-reading"
+        scope={READING_LABEL_SCOPE}
+        spec={readingSettingSpec(kind)}
+        value={theme.blocks[kind]}
+        onChange={(settings) => setDraft((current) => ({ ...current, blocks: { ...current.blocks, [kind]: settings } }))}
+        media={media}
+      />
       <p className="text-body text-muted-foreground">{t("pageContentHelp")}</p>
       {pageId ? (
         <Button asChild variant="outline">
-          <Link to="/admin/pages/$pageId/edit" params={{ pageId }}>{t("editPageContent")}</Link>
+          {post
+            ? <Link to="/admin/articles/$articleId/edit" params={{ articleId: pageId }}>{t("editPostContent")}</Link>
+            : <Link to="/admin/pages/$pageId/edit" params={{ pageId }}>{t("editPageContent")}</Link>}
         </Button>
       ) : null}
     </div>

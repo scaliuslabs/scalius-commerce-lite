@@ -7,9 +7,9 @@ import { presenceMarketCountries } from "@/lib/checkout/shipping-country";
 import { getRuntimePresence } from "@/lib/api/runtime";
 import Layout from "../../layouts/Layout.astro";
 import LandingSections from "@/components/homepage/LandingSections.astro";
-import { getLandingPageData, getThemePreviewHomepageSections, getShippingMethods, getCheckoutConfig, isCheckoutConfigReadFailure } from "@/lib/api";
+import { getLandingPageData, getShippingMethods, getCheckoutConfig, isCheckoutConfigReadFailure } from "@/lib/api";
 import { loadPageWithLayout } from "@/lib/page-data";
-import { applyRequestThemeBindings, resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
+import { applyRequestThemeBindings, previewSections, resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
 import { EMPTY_HOMEPAGE_SECTION_DATA } from "@/lib/homepage-sections";
 import { buildDeliveryFacts } from "@/lib/delivery-facts";
 import { resolveProductPageCopy } from "@/components/product/lib/buyer-inputs";
@@ -33,8 +33,8 @@ if (!requestTheme.preview && pageData === null) {
 // (hidden and unfit sections left out), exactly as the homepage does.
 let landing = requestTheme.resolved.pages.landing[slug];
 if (!landing || (!requestTheme.preview && pageData === "missing")) return new Response(null, { status: 404 });
-const data = requestTheme.preview && requestTheme.previewToken
-  ? await getThemePreviewHomepageSections(requestTheme.previewToken, { pageSlug: slug, presence: getRuntimePresence() })
+const data = requestTheme.preview
+  ? await previewSections(Astro, { pageSlug: slug })
   : pageData && pageData !== "missing" ? pageData.sections : EMPTY_HOMEPAGE_SECTION_DATA;
 if (data === null) return storefrontDataUnavailableResponse();
 if (data.bindingObjects) applyRequestThemeBindings(requestTheme, { objects: data.bindingObjects, mediaIds: new Set(data.media.map((asset) => asset.id)) });

@@ -189,6 +189,7 @@ export const queryKeys = {
     all: ["navigation"] as const,
     resources: (params: {
       type: "page" | "category" | "collection" | "product";
+      contentType?: "page" | "article";
       query: string;
       limit: number;
       selectedId?: string;
