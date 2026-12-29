@@ -9,10 +9,23 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Info, Play, Search, Sparkles } from "lucide-react";
-import { STOREFRONT_SECTION_RENDERERS, type StorefrontSampleRecords, type StorefrontSectionType, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
+import {
+  STOREFRONT_PRODUCT_FILL_IDS,
+  STOREFRONT_PRODUCT_SECTIONS,
+  STOREFRONT_SECTION_RENDERERS,
+  storefrontFillHasRecords,
+  storefrontFillStandsAsRow,
+  storefrontProductsKey,
+  type StorefrontProductFill,
+  type StorefrontSampleRecords,
+  type StorefrontSectionType,
+  type StorefrontThemeDocument,
+} from "@scalius/shared/storefront-theme";
 import { cn } from "@scalius/shared/utils";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Field } from "~/components/ui/field";
+import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "~/components/ui/sheet";
 import { Input } from "~/components/ui/input";
 import { useMediaQuery } from "~/hooks/use-media-query";
@@ -52,7 +65,8 @@ const CATEGORY_OF: Record<(typeof STOREFRONT_SECTION_RENDERERS)[number], Exclude
   objects: "text",
 };
 
-export type LibraryChoice = { type: StorefrontSectionType } | { app: string };
+/** `products`: the "Products" entry with its fill (`storefrontProductsKey`). */
+export type LibraryChoice = { type: StorefrontSectionType } | { products: string } | { app: string };
 
 export interface LibraryOption {
   choice: LibraryChoice;
@@ -128,6 +142,7 @@ function SectionSketch({ type }: { type: StorefrontSectionType | "app" }): React
 const LIBRARY_WORDS: Partial<Record<string, string>> = {
   hero: "slideshow slider carousel slide hero স্লাইডশো স্লাইডার",
   editorial: "testimonials reviews customer quotes about us story রিভিউ মতামত কাস্টমারের কথা আমাদের কথা ক্রেতার",
+  products: "new sale offers bestseller popular category collection tabs deal countdown recently viewed grid row নতুন ছাড় অফার বেস্ট সেলার কাউন্টডাউন ট্যাব সম্প্রতি দেখা",
   usp_strip: "trust badges icons features ট্রাস্ট ব্যাজ",
   brand_wall: "logos লোগো",
   newsletter: "email signup subscribe ইমেইল সাবস্ক্রাইব",
@@ -170,7 +185,23 @@ export function SectionLibrary({ open, onOpenChange, theme, samples, options, ap
   }, [open]);
   const appSection = useMemo(() => new Map(apps.flatMap((app) => app.sections.map((section) => [section.key, { app, section }] as const))), [apps]);
   const palette = themePalette(theme);
-  const entries = options.map((option) => {
+  // Every section of goods is one entry: what fills it is chosen beside its preview.
+  const [fill, setFill] = useState<StorefrontProductFill>("newest");
+  const [row, setRow] = useState(false);
+  const goods = options.find(({ choice }) => "type" in choice && choice.type === "product_grid");
+  const entries = options.filter(({ choice }) => !("type" in choice) || choice.type === "product_grid" || !goods || !STOREFRONT_PRODUCT_SECTIONS.includes(choice.type)).map((option) => {
+    if (option === goods) {
+      return {
+        option,
+        key: "products",
+        name: store("section_products"),
+        description: t("sectionDescription_products"),
+        words: LIBRARY_WORDS.products ?? "",
+        category: "products" as Category,
+        sketch: "product_grid" as StorefrontSectionType | "app",
+        app: null as null | { id: string; name: string },
+      };
+    }
     if ("type" in option.choice) {
       const type = option.choice.type;
       return {
@@ -184,11 +215,12 @@ export function SectionLibrary({ open, onOpenChange, theme, samples, options, ap
         app: null as null | { id: string; name: string },
       };
     }
-    const entry = appSection.get(option.choice.app);
+    const key = (option.choice as { app: string }).app;
+    const entry = appSection.get(key);
     return {
       option,
-      key: option.choice.app,
-      name: entry?.section.name ?? option.choice.app,
+      key,
+      name: entry?.section.name ?? key,
       description: entry?.section.description ?? "",
       words: "",
       category: "apps" as Category,
@@ -203,6 +235,10 @@ export function SectionLibrary({ open, onOpenChange, theme, samples, options, ap
     (category === "all" || entry.category === category)
     && (!needle || `${entry.name} ${entry.description} ${entry.words} ${entry.app?.name ?? ""}`.toLowerCase().includes(needle)));
   const active = entries.find((entry) => entry.key === selected) ?? (desktop ? shown.find((entry) => entry.option.blocked === null) ?? shown[0] : undefined);
+  const productsKey = storefrontProductsKey(fill, row);
+  /** What the preview draws and Add adds: "Products" with its fill, else the entry itself. */
+  const keyOf = (entry: string) => (entry === "products" ? productsKey : entry);
+  const choiceOf = (entry: (typeof entries)[number]): LibraryChoice => (entry.key === "products" ? { products: productsKey } : entry.option.choice);
   const categories: Category[] = ["all", "banners", "products", "text", ...(entries.some((entry) => entry.category === "apps") ? ["apps" as const] : [])];
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -252,7 +288,7 @@ export function SectionLibrary({ open, onOpenChange, theme, samples, options, ap
                   onPointerLeave={() => setReached(null)}
                   onClick={() => { setSelected(entry.key); setDetail(true); }}
                   // A merchant who knows it adds it at once.
-                  onDoubleClick={() => { if (!entry.option.blocked) onAdd(entry.option.choice); }}
+                  onDoubleClick={() => { if (!entry.option.blocked) onAdd(choiceOf(entry)); }}
                   onKeyDown={(event) => {
                     const delta = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
                     if (!delta) return;
@@ -296,13 +332,38 @@ export function SectionLibrary({ open, onOpenChange, theme, samples, options, ap
                 <p className="text-body text-muted-foreground">{active.description}</p>
               </div>
             </div>
-            {open && (desktop || detail) ? <SectionLibraryPreview selection={active.key} reached={reached} name={active.name} samples={samples} preview={preview} /> : null}
+            {active.key === "products" ? (
+              <div className="flex flex-wrap items-end gap-3">
+                <Field id="library-fill" label={t("productsFill")} className="min-w-56 flex-1">
+                  <SearchableSelect
+                    id="library-fill"
+                    value={fill}
+                    onValueChange={(next) => setFill(next as StorefrontProductFill)}
+                    options={STOREFRONT_PRODUCT_FILL_IDS.map((each) => ({
+                      value: each,
+                      label: store(`productFill_${each}`),
+                      // Nothing to show yet: the store has no category or collection.
+                      disabled: !storefrontFillHasRecords(each, samples),
+                    }))}
+                    triggerClassName="w-full"
+                  />
+                </Field>
+                {storefrontFillStandsAsRow(fill) ? (
+                  <div role="group" aria-label={t("productsStand")} className="flex gap-1.5">
+                    {([false, true] as const).map((asRow) => (
+                      <Button key={String(asRow)} type="button" variant="outline" aria-pressed={row === asRow} onClick={() => setRow(asRow)}>{t(asRow ? "productsAsRow" : "productsAsGrid")}</Button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {open && (desktop || detail) ? <SectionLibraryPreview selection={keyOf(active.key)} reached={reached && keyOf(reached)} name={active.name} samples={samples} preview={preview} /> : null}
             {/* Why a section cannot be added is information, not an error. */}
             {active.option.blocked || active.option.note ? <p className="flex gap-1.5 text-body text-muted-foreground">
               {active.option.blocked ? <span className="flex h-lh shrink-0 items-center"><Info aria-hidden="true" className="size-4" /></span> : null}
               <span>{active.option.blocked ?? active.option.note}</span>
             </p> : null}
-            <Button type="button" disabled={active.option.blocked !== null} onClick={() => onAdd(active.option.choice)}>{t("libraryAdd", { name: active.name })}</Button>
+            <Button type="button" disabled={active.option.blocked !== null} onClick={() => onAdd(choiceOf(active))}>{t("libraryAdd", { name: active.name })}</Button>
           </> : null}
         </div>
         </div>

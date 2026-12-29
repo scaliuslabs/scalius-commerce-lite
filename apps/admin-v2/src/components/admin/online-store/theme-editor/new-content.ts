@@ -7,17 +7,17 @@ import {
   STOREFRONT_DEFAULT_FOCAL_POINT,
   storefrontBlockSample,
   storefrontNextSectionId,
-  storefrontSectionSample,
+  storefrontLibrarySample,
+  storefrontLibraryType,
   type StorefrontSampleRecords,
   type StorefrontSection as Section,
-  type StorefrontSectionType,
 } from "@scalius/shared/storefront-theme";
 import { settingDefault } from "../schema-form/introspect";
 import { blockList, blockListSpec, canAddBlock, withBlockList } from "./editor-state";
 
-/** A platform section of a type with its sample content, with a free id. */
-export function newSection(type: StorefrontSectionType, sections: readonly Section[], samples: StorefrontSampleRecords): Section {
-  return storefrontSectionSample(type, storefrontNextSectionId(type, sections), samples) as Section;
+/** The section a library entry adds (a type, or "Products" with its fill), with its sample content and a free id. */
+export function newSection(key: string, sections: readonly Section[], samples: StorefrontSampleRecords): Section {
+  return storefrontLibrarySample(key, storefrontNextSectionId(storefrontLibraryType(key)!, sections), samples)!;
 }
 
 /** A new block with its sample content (else its defaults, a slide's focal points centred), or null when the list is full or absent. */

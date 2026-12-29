@@ -1,7 +1,7 @@
 // What a section is called: by its own heading, its type, or its app's name.
 // Apart from the layer tree and the editor's state, so the Theme page names
 // sections without either.
-import { isStorefrontAppSection, type StorefrontSection } from "@scalius/shared/storefront-theme";
+import { isStorefrontAppSection, storefrontProductFillOf, type StorefrontSection } from "@scalius/shared/storefront-theme";
 import { useMessages } from "~/i18n";
 import { onlineStoreCommonMessages } from "~/i18n/online-store-common";
 import type { ThemeApp, ThemeAppSection } from "~/lib/api-query-options/online-store";
@@ -39,6 +39,8 @@ export function useSectionName(apps: ReadonlyMap<string, AppSectionEntry>) {
     // A part its app no longer has: by its own heading, else its type read as words ("product tabs").
     if (isStorefrontAppSection(section)) return ownHeading(section.settings.values) ?? section.settings.app.split("/").at(-1)!.replaceAll("_", " ");
     const { title, heading } = section.settings as { title?: unknown; heading?: unknown };
-    return ownHeading({ title, heading }) ?? store(`section_${section.type}` as keyof (typeof onlineStoreCommonMessages)["en"]);
+    const fill = storefrontProductFillOf(section);
+    // Goods are named by what fills them ("Best sellers"), not by how they stand.
+    return ownHeading({ title, heading }) ?? (fill ? store(`productFill_${fill}`) : null) ?? store(`section_${section.type}` as keyof (typeof onlineStoreCommonMessages)["en"]);
   };
 }

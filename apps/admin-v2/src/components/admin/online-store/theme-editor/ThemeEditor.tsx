@@ -687,6 +687,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     const { samples, pictures } = knownSectionSamples(queryClient, defaultLocale);
     const section = "type" in choice
       ? newSection(choice.type, current, samples)
+      : "products" in choice ? newSection(choice.products, current, samples)
       : newAppSection(choice.app, appSettingDefaults(appSections.get(choice.app)?.section.settings ?? []), current);
     const at = libraryAt ?? items.length;
     // Its sample pictures show in its settings at once.
@@ -1347,7 +1348,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
             theme={theme}
             language={defaultLocale}
             options={libraryOptions}
-            preview={{ origin: preview.origin, ready: preview.phase === "ready", path, revision: draft.saved.revision, retry: preview.retry }}
+            preview={{ origin: preview.origin, ready: preview.phase === "ready", path: path?.split("?")[0] ?? null, revision: draft.saved.revision, retry: preview.retry }}
             apps={workspace.apps}
             aiAvailable={aiAvailable}
             onAdd={addFromLibrary}
