@@ -1421,7 +1421,11 @@ const IN_SCOPE = /* @__PURE__ */ (() => `:is(${[...TOKEN_SCOPE, ...TOKEN_SCOPE.m
 export const PRIVATE_TOKEN_MODE_CLASSES: Readonly<Record<string, readonly [declaration: string, state?: string]>> = /* @__PURE__ */ (() => Object.fromEntries([
   ...["bg-background", "bg-muted", "bg-muted/40", "bg-muted/50", "bg-muted/60", "bg-primary", "bg-primary/10", "bg-primary/5", "bg-destructive", "bg-destructive/10",
     "bg-success/10", "bg-warning/10", "dark:bg-background",
+    // The foundation's own (theme-foundation.css): a button, a field, a box. Their lines and states: FOUNDATION_CSS.
+    "button-main", "button-line", "button-small", "chip", "field", "field-form", "box-fill", "lg:box-fill",
   ].map((name) => [name, ["background-color:transparent"]] as const),
+  ["box-line", ["border-color:var(--pt-b)"]],
+  ["chosen", ["box-shadow:inset 0 0 0 2px var(--pt-t)"]],
   // A hover surface is the nearest row's: visibly not its surface, its words readable on it.
   ...["hover:bg-background/70", "hover:bg-muted", "hover:bg-muted/40", "hover:bg-muted/50", "hover:bg-primary-hover", "sm:hover:bg-muted/60"].map((name) => [name, ["background-color:var(--pt-h)", ":hover"]] as const),
   ...["text-foreground", "text-primary-foreground", "text-background"].map((name) => [name, ["color:var(--pt-t)"]] as const),
@@ -1537,6 +1541,16 @@ const UI_WORDS_CSS = /* @__PURE__ */ (() => {
     .map(([cell, selectors]) => `${PRIVATE_TOKEN_MODE} :where([data-buyer-ui-target] :is(${selectors.join(",")})){color:var(${CELL_PROPERTY[cell as PrivateRowColour]})}`).join("");
 })();
 
+/** What the foundation's classes draw beside their surface, in the row's colours: a line, a chosen chip, a field being written in, a busy ring. */
+const FOUNDATION_CSS = /* @__PURE__ */ (() => {
+  const rule = (selector: string, declarations: string) => `${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}${selector}){${declarations}}`;
+  return rule(":is(.button-line,.button-small,.chip,.field,.field-form)", "border-color:var(--pt-b)")
+    + rule(':is(.chip,.chosen):is([aria-pressed="true"],[aria-checked="true"],[aria-current]:not([aria-current="false"]),:has(>input:checked))', "border-color:var(--pt-t);box-shadow:inset 0 0 0 1px var(--pt-t)")
+    + rule(":is(.field:focus-visible,.field-form:focus-within)", "border-color:var(--pt-r);outline-color:var(--pt-r)")
+    + rule(':is(.field[aria-invalid="true"],.field-form:has([aria-invalid="true"]))', "border-color:var(--pt-i)")
+    + rule(".button-main", "--press-ink:currentColor");
+})();
+
 export const PRIVATE_TOKEN_MODE_CSS = {
   // Words inherit their row's colour (no store rule picks a palette colour for them, a long answer's toggle
   // included); the store's one focus ring (theme-foundation.css) reads `--focus-ring-color` and `--focus-ring-ink`: the row's ring.
@@ -1548,7 +1562,7 @@ export const PRIVATE_TOKEN_MODE_CSS = {
     + `${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}:focus-visible){outline-color:var(--pt-r)}${UI_WORDS_CSS}`
     // A rating's stars (rating-stars.css): the filled ones its row's colour, the empty ones its muted colour.
     + `${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}[data-part="rating"]){--sc-star-on:var(--pt-t);--sc-star-off:var(--pt-m)}`,
-  after: `${classRules(Object.keys(PRIVATE_TOKEN_MODE_CLASSES).filter((name) => !SURFACE_CLASSES.includes(name)))}`
+  after: `${classRules(Object.keys(PRIVATE_TOKEN_MODE_CLASSES).filter((name) => !SURFACE_CLASSES.includes(name)))}${FOUNDATION_CSS}`
     // A hovered control whose row has no hover surface that keeps its words readable: underlined instead (`--pt-hd`).
     + `@media (hover:hover){${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}:is(${HOVER_SURFACE_CLASSES.map(classSelector).join(",")}):hover){text-decoration-line:var(--pt-hd,none)}}`
     // A mark the store fills with its action colour that is no button and no part of its own (an unread dot, a progress

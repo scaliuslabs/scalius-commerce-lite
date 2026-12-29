@@ -27,7 +27,7 @@ cart layout fold hooks=fold-toggle,fold-body
 cart layout fold holds=lines,summary,discount,cart.page.summary
 cart style page body[data-private-body] tokens=background,gradient,text,muted,link,error
 cart style frame <root> <root> tokens=max-width
-cart style action :is([data-private="cart"],[data-private="dialog"]) .bg-primary:is(button,a,[role="button"]):not([data-private="cart"] [data-part="details-submit"],[data-private="dialog"] [data-part="dialog-confirm"]) tokens=background,gradient,text,border,border-width,border-style,radius,shadow,ring,inset,font,weight,size,case,tracking
+cart style action :is([data-private="cart"],[data-private="dialog"]) :is(.button-main,.bg-primary):is(button,a,[role="button"]):not([data-private="cart"] [data-part="details-submit"],[data-private="dialog"] [data-part="dialog-confirm"]) tokens=background,gradient,text,border,border-width,border-style,radius,shadow,ring,inset,font,weight,size,case,tracking
 cart style input :is([data-private="cart"],[data-private="dialog"]) :is(input:not([type="checkbox"],[type="radio"],[type="hidden"],[type="file"]):not([data-field] *),select:not([data-field] *),textarea:not([data-field] *),[data-field]) tokens=background,text,placeholder,border,ring,invalid,border-width,radius
 cart style field-label :is([data-private="cart"],[data-private="dialog"]) [data-part="field-label"] tokens=text,size,weight,case,tracking
 cart style notice <root> [data-part="notice"] tokens=background,text,muted,link,error,border,border-width,radius
@@ -141,7 +141,7 @@ checkout lead summary,payment
 checkout layouts stack,columns,grid,group
 checkout style page body[data-private-body] tokens=background,gradient,text,muted,link,error
 checkout style frame <root> <root> tokens=max-width
-checkout style action [data-private="checkout"] .bg-primary:is(button,a,[role="button"]):not([data-private="checkout"] [data-part="pay"]) tokens=background,gradient,text,border,border-width,border-style,radius,shadow,ring,inset,font,weight,size,case,tracking
+checkout style action [data-private="checkout"] :is(.button-main,.bg-primary):is(button,a,[role="button"]):not([data-private="checkout"] [data-part="pay"]) tokens=background,gradient,text,border,border-width,border-style,radius,shadow,ring,inset,font,weight,size,case,tracking
 checkout style input [data-private="checkout"] :is(input:not([type="checkbox"],[type="radio"],[type="hidden"],[type="file"]):not([data-field] *),select:not([data-field] *),textarea:not([data-field] *),[data-field]) tokens=background,text,placeholder,border,ring,invalid,border-width,radius
 checkout style field-label [data-private="checkout"] [data-part="field-label"] tokens=text,size,weight,case,tracking
 checkout style notice <root> [data-part="notice"] tokens=background,text,muted,link,error,border,border-width,radius
@@ -181,7 +181,7 @@ receipt lead status,summary
 receipt layouts stack,columns,grid,group
 receipt style page body[data-private-body] tokens=background,gradient,text,muted,link,error
 receipt style frame <root> <root> tokens=max-width
-receipt style action :is([data-private="receipt"],[data-private="dialog"]) .bg-primary:is(button,a,[role="button"]):not([data-part="recommendations"] *):not([data-private="receipt"] [data-part="pay"],[data-private="dialog"] [data-part="dialog-confirm"]) tokens=background,gradient,text,border,border-width,border-style,radius,shadow,ring,inset,font,weight,size,case,tracking
+receipt style action :is([data-private="receipt"],[data-private="dialog"]) :is(.button-main,.bg-primary):is(button,a,[role="button"]):not([data-part="recommendations"] *):not([data-private="receipt"] [data-part="pay"],[data-private="dialog"] [data-part="dialog-confirm"]) tokens=background,gradient,text,border,border-width,border-style,radius,shadow,ring,inset,font,weight,size,case,tracking
 receipt style input :is([data-private="receipt"],[data-private="dialog"]) :is(input:not([type="checkbox"],[type="radio"],[type="hidden"],[type="file"]):not([data-field] *),select:not([data-field] *),textarea:not([data-field] *),[data-field]) tokens=background,text,placeholder,border,ring,invalid,border-width,radius
 receipt style field-label :is([data-private="receipt"],[data-private="dialog"]) [data-part="field-label"] tokens=text,size,weight,case,tracking
 receipt style status <root> [data-part="status"] tokens=background,gradient,text,muted,link,error,border,border-width,border-style,radius,shadow,padding
@@ -231,7 +231,7 @@ account lead heading,content
 account layouts stack,columns,grid,group
 account style page body[data-private-body] tokens=background,gradient,text,muted,link,error
 account style frame <root> <root> tokens=max-width
-account style action :is([data-private="account"],[data-private="dialog"]) .bg-primary:is(button,a,[role="button"]):not([data-private="account"] [data-part="pay"],[data-private="dialog"] [data-part="dialog-confirm"]) tokens=background,gradient,text,border,border-width,border-style,radius,shadow,ring,inset,font,weight,size,case,tracking
+account style action :is([data-private="account"],[data-private="dialog"]) :is(.button-main,.bg-primary):is(button,a,[role="button"]):not([data-private="account"] [data-part="pay"],[data-private="dialog"] [data-part="dialog-confirm"]) tokens=background,gradient,text,border,border-width,border-style,radius,shadow,ring,inset,font,weight,size,case,tracking
 account style input :is([data-private="account"],[data-private="dialog"]) :is(input:not([type="checkbox"],[type="radio"],[type="hidden"],[type="file"]):not([data-field] *),select:not([data-field] *),textarea:not([data-field] *),[data-field]) tokens=background,text,placeholder,border,ring,invalid,border-width,radius
 account style field-label :is([data-private="account"],[data-private="dialog"]) [data-part="field-label"] tokens=text,size,weight,case,tracking
 account style action-critical :is([data-private="account"],[data-private="dialog"]) .bg-destructive:is(button,a,[role="button"]) tokens=background,gradient,text,border,border-width,border-style,radius,shadow,ring,inset,font,weight,size,case,tracking
@@ -391,14 +391,26 @@ The reference theme (a dark store with a light scheme), as its release sets this
         "radius": 0,
         "border-width": 0
       },
-      "lines": { "background": "card", "border": "#524179", "border-width": 0, "radius": 0, "shadow": "lg" },
+      "lines": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border": "#524179",
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg"
+      },
       "lines-heading": { "size": 36, "weight": "600", "text": { "light": "#000000", "dark": "#ffffff" } },
       "lines-intro": { "text": { "light": "#111111", "dark": "#9f9fa9" }, "size": 14 },
       "cart-empty": {
         "text": { "light": "#000000", "dark": "#ffffff" },
         "muted": { "light": "#111111", "dark": "#9f9fa9" }
       },
-      "line-image": { "width": 64, "height": 80, "radius": 0, "fit": "cover", "background": "popover" },
+      "line-image": {
+        "width": 64,
+        "height": 80,
+        "radius": 0,
+        "fit": "cover",
+        "background": { "light": "#ffffff", "dark": "#19152a" }
+      },
       "line-details": { "text": { "light": "#111111", "dark": "#9f9fa9" }, "size": 12 },
       "line-title": {
         "weight": "600",
@@ -421,7 +433,7 @@ The reference theme (a dark store with a light scheme), as its release sets this
       },
       "line-remove": { "text": { "light": "destructive", "dark": "#ffa2a2" }, "size": 14, "weight": "400", "radius": 0 },
       "summary": {
-        "background": "card",
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
         "text": { "light": "#000000", "dark": "#cbcbd1" },
         "border": "#524179",
         "border-width": 0,
@@ -445,7 +457,12 @@ The reference theme (a dark store with a light scheme), as its release sets this
         "text": { "light": "#000000", "dark": "#d4d4d8" },
         "muted": { "light": "#111111", "dark": "#7e7e88" }
       },
-      "details-form": { "background": "card", "padding": 20, "radius": 0, "border-width": 0 },
+      "details-form": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "padding": 20,
+        "radius": 0,
+        "border-width": 0
+      },
       "section-heading": { "size": 20, "weight": "600" },
       "input": {
         "background": "muted",
@@ -455,7 +472,7 @@ The reference theme (a dark store with a light scheme), as its release sets this
         "ring": { "light": "#907a00", "dark": "#a397ff" }
       },
       "field-label": { "size": 12, "weight": "600" },
-      "dock": { "background": "card", "border": "#524179", "border-width": 1 },
+      "dock": { "background": { "light": "#f1f1f1", "dark": "#1e1831" }, "border": "#524179", "border-width": 1 },
       "submit": {
         "background": { "light": "#fed700", "dark": "#00bc7d" },
         "text": { "light": "#333e48", "dark": "#06110d" },
@@ -636,7 +653,7 @@ The reference theme (a dark store with a light scheme), as its release sets this
         "border-width": 0
       },
       "summary": {
-        "background": "card",
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
         "border-width": 0,
         "radius": 0,
         "shadow": "lg",
@@ -659,9 +676,25 @@ The reference theme (a dark store with a light scheme), as its release sets this
         "text": { "light": "#000000", "dark": "#d4d4d8" },
         "muted": { "light": "#111111", "dark": "#7e7e88" }
       },
-      "fold-toggle": { "background": "card", "border": { "light": "#7b7b7b", "dark": "#8575ae" }, "radius": 0 },
-      "gift-card": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20 },
-      "checkout-empty": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20 },
+      "fold-toggle": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border": { "light": "#7b7b7b", "dark": "#8575ae" },
+        "radius": 0
+      },
+      "gift-card": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20
+      },
+      "checkout-empty": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20
+      },
       "payment-method": {
         "background": { "light": "#eeeeee", "dark": "#171225" },
         "border": { "light": "#8a8a8a", "dark": "#6b5f8a" },
@@ -715,9 +748,9 @@ The reference theme (a dark store with a light scheme), as its release sets this
       },
       "legal": { "text": { "light": "#000000", "dark": "#d4d4d8" }, "size": 14 },
       "ui.badge.success@arcade.protection/checkout.summary.after": {
-        "background": "card",
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
         "text": { "light": "#000000", "dark": "#5ee9b5" },
-        "border": "card",
+        "border": { "light": "#f1f1f1", "dark": "#1e1831" },
         "radius": 0,
         "padding": 0,
         "weight": "600",
@@ -760,11 +793,29 @@ The reference theme (a dark store with a light scheme), as its release sets this
         "gradient": { "shape": "radial", "from": { "light": "background", "dark": "#2b2d6e" }, "to": "background" }
       },
       "frame": { "max-width": 1400 },
-      "status": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20 },
+      "status": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20
+      },
       "status-title": { "size": 30, "weight": "600", "text": { "light": "#000000", "dark": "#ffffff" } },
       "status-message": { "text": { "light": "#111111", "dark": "#9f9fa9" } },
-      "tracking": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20 },
-      "order": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20 },
+      "tracking": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20
+      },
+      "order": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20
+      },
       "order-facts": {
         "text": { "light": "#000000", "dark": "#d4d4d8" },
         "muted": { "light": "#111111", "dark": "#9f9fa9" }
@@ -792,16 +843,28 @@ The reference theme (a dark store with a light scheme), as its release sets this
         "text": { "light": "#000000", "dark": "#d4d4d8" },
         "muted": { "light": "#111111", "dark": "#7e7e88" }
       },
-      "delivery": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20 },
+      "delivery": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20
+      },
       "section-heading": { "size": 20, "weight": "600", "text": { "light": "#000000", "dark": "#ffffff" } },
       "delivery-contact": {
         "text": { "light": "#000000", "dark": "#d4d4d8" },
         "muted": { "light": "#111111", "dark": "#9f9fa9" }
       },
-      "lines": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20 },
+      "lines": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20
+      },
       "lines-heading": { "size": 20, "weight": "600", "text": { "light": "#000000", "dark": "#ffffff" } },
       "line": { "border": "#524179", "radius": 0 },
-      "line-image": { "radius": 0, "background": "popover" },
+      "line-image": { "radius": 0, "background": { "light": "#ffffff", "dark": "#19152a" } },
       "line-title": { "weight": "600", "text": { "light": "#000000", "dark": "#ffffff" } },
       "line-details": { "text": { "light": "#111111", "dark": "#9f9fa9" }, "size": 12 },
       "line-price": {
@@ -810,7 +873,13 @@ The reference theme (a dark store with a light scheme), as its release sets this
         "text": { "light": "#000000", "dark": "#5ee9b5" },
         "muted": { "light": "#111111", "dark": "#83838d" }
       },
-      "conversation": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20 },
+      "conversation": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20
+      },
       "message": {
         "background": { "light": "#e6f6ef", "dark": "#1d2035" },
         "border": { "light": "#047857", "dark": "#34d399" },
@@ -913,7 +982,14 @@ The reference theme (a dark store with a light scheme), as its release sets this
       },
       "heading-title": { "size": 24, "weight": "600", "text": { "light": "#000000", "dark": "#ffffff" } },
       "heading-intro": { "text": { "light": "#111111", "dark": "#9f9fa9" } },
-      "card": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20, "gap": 12 },
+      "card": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20,
+        "gap": 12
+      },
       "card-title": { "size": 18, "weight": "600", "text": { "light": "#000000", "dark": "#ffffff" } },
       "status-badge": {
         "background": "muted",
@@ -939,7 +1015,7 @@ The reference theme (a dark store with a light scheme), as its release sets this
         "muted": { "light": "#111111", "dark": "#7e7e88" }
       },
       "line": { "border": "#524179", "radius": 0 },
-      "line-image": { "radius": 0, "background": "popover", "fit": "cover" },
+      "line-image": { "radius": 0, "background": { "light": "#ffffff", "dark": "#19152a" }, "fit": "cover" },
       "line-title": { "weight": "600", "text": { "light": "#000000", "dark": "#ffffff" } },
       "line-details": { "text": { "light": "#111111", "dark": "#9f9fa9" }, "size": 12 },
       "line-price": { "size": 14, "weight": "600", "text": { "light": "#000000", "dark": "#5ee9b5" } },
@@ -957,7 +1033,13 @@ The reference theme (a dark store with a light scheme), as its release sets this
         "radius": 0,
         "size": 12
       },
-      "conversation": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20 },
+      "conversation": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20
+      },
       "message": {
         "background": { "light": "#e6f6ef", "dark": "#1d2035" },
         "border": { "light": "#047857", "dark": "#34d399" },

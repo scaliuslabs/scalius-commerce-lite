@@ -8,9 +8,8 @@
 import type { SettingBindings } from "@scalius/shared/storefront-theme/bindings";
 import {
   STOREFRONT_BANGLA_FONT,
-  STOREFRONT_BENGALI_SYSTEM_FONT,
   STOREFRONT_FONTS,
-  STOREFRONT_TAKA_FONT,
+  storefrontFontStack,
   STOREFRONT_PRODUCT_MODULES,
   STOREFRONT_TEMPLATES,
   STOREFRONT_THEME_COLOR_KEYS,
@@ -162,19 +161,14 @@ export function blockFallback(resolved: ResolvedStorefrontTheme, slot: ThemeBloc
 
 type ContrastMessage =
   | "contrastText"
-  | "contrastTextOnCards"
   | "contrastTextOnPanels"
-  | "contrastSecondary"
   | "contrastButtonText"
   | "contrastLinks"
-  | "contrastLinksOnCards"
   | "contrastMuted"
-  | "contrastMutedOnCards"
   | "contrastMutedOnPanels"
   | "contrastAccent"
   | "contrastError"
-  | "contrastErrorOnCards"
-  | "contrastErrorText"
+  | "contrastErrorOnPanels"
   | "errorApart";
 
 /**
@@ -182,26 +176,19 @@ type ContrastMessage =
  * that pair's own text and surface, on the colour field that changes it: the
  * text's field where a field shows the text, else the field it is made
  * from (lighter text from Text, the error colour from Background). Header
- * pairs read as the tokens the header tone gives them. Pairs a role always
- * moves together (cards and menus) share one message.
+ * pairs read as the tokens the header tone gives them.
  */
 const CONTRAST_MESSAGES: Record<string, { message: ContrastMessage; role: ColorRole }> = {
   "foreground/background": { message: "contrastText", role: "text" },
   "background/foreground": { message: "contrastText", role: "text" },
-  "card-foreground/card": { message: "contrastTextOnCards", role: "text" },
-  "popover-foreground/popover": { message: "contrastTextOnCards", role: "text" },
   "foreground/muted": { message: "contrastTextOnPanels", role: "text" },
-  "secondary-foreground/secondary": { message: "contrastSecondary", role: "text" },
   "primary-foreground/primary": { message: "contrastButtonText", role: "buttonText" },
   "primary/background": { message: "contrastLinks", role: "buttons" },
-  "primary/card": { message: "contrastLinksOnCards", role: "buttons" },
   "muted-foreground/background": { message: "contrastMuted", role: "text" },
-  "muted-foreground/card": { message: "contrastMutedOnCards", role: "text" },
   "muted-foreground/muted": { message: "contrastMutedOnPanels", role: "text" },
   "accent-foreground/accent": { message: "contrastAccent", role: "highlightText" },
   "destructive/background": { message: "contrastError", role: "background" },
-  "destructive/card": { message: "contrastErrorOnCards", role: "background" },
-  "destructive-foreground/destructive": { message: "contrastErrorText", role: "background" },
+  "destructive/muted": { message: "contrastErrorOnPanels", role: "background" },
 };
 
 /** The pairs of two fields' own colours, each shown on its text's field: Text, Buttons and links, Button text, Text on highlights. */
@@ -479,8 +466,11 @@ export interface TypePairingPreview {
 export function typePairingPreview(pairing: StorefrontTypePairing): TypePairingPreview {
   const spec = STOREFRONT_TYPE_PAIRING_SPECS[pairing];
   const banglaOf = (font: keyof typeof STOREFRONT_FONTS) => STOREFRONT_FONTS[STOREFRONT_FONTS[font].bangla ? font : STOREFRONT_BANGLA_FONT].family;
-  const stack = (font: keyof typeof STOREFRONT_FONTS) =>
-    `"${previewFamily(STOREFRONT_FONTS[font].family)}", "${previewFamily(banglaOf(font))}", "${STOREFRONT_TAKA_FONT}", "${STOREFRONT_BENGALI_SYSTEM_FONT}", ${STOREFRONT_FONTS[font].fallback}`;
+  // The storefront's own stack, the fonts it loads under their preview names.
+  const stack = (font: keyof typeof STOREFRONT_FONTS) => {
+    const loaded = [STOREFRONT_FONTS[font].family, banglaOf(font)] as readonly string[];
+    return storefrontFontStack(font).replace(/"([^"]+)"/g, (quoted, name: string) => (loaded.includes(name) ? `"${previewFamily(name)}"` : quoted));
+  };
   return {
     heading: { family: STOREFRONT_FONTS[spec.heading].family, stack: stack(spec.heading), weight: spec.headingWeight[0] },
     body: { family: STOREFRONT_FONTS[spec.text].family, stack: stack(spec.text) },
