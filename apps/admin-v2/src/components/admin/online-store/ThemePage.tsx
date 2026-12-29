@@ -154,6 +154,8 @@ function ThemeOverview({ workspace, refetch }: {
   })), [draft, current]);
   /** The theme by name. An app's keeps the app's name while the app is off: it is still that theme, and comes back with it. */
   const currentName = () => {
+    // What he sells, as the pictures below name it, with the theme's own name.
+    if (current) return `${words(STOREFRONT_STARTS[current].name)} · ${templateName(storefrontStartTemplate(current))}`;
     if (selected) return templateName(selected);
     const appKey = draft.apps?.template;
     if (!appKey) return t("templateCustomBasedOn", { name: templateName(draft.template) });
@@ -335,7 +337,7 @@ function ThemeOverview({ workspace, refetch }: {
               name: templateName(pendingTemplate ?? ""),
               time: formatDateTime(new Date(pendingSwitch.savedAt), { dateStyle: "medium", timeStyle: "short" }),
             })
-            : editor("templateSwitchFresh", { name: pendingTemplate ? templateName(pendingTemplate) : "" }),
+            : editor("templateSwitchFresh"),
           ...(pendingApp && !pendingSwitch?.savedAt && pendingApp.omittedCardFields.length > 0
             ? [editor("appTemplateCardFieldsOmitted", { fields: formatList(pendingApp.omittedCardFields, getLocale()), count: pendingApp.omittedCardFields.length })]
             : []),

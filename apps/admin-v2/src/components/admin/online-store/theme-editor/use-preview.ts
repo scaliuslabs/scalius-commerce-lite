@@ -52,7 +52,7 @@ export const previewPagesMax = () => {
 };
 
 type Outgoing<Message> = Message extends { source: string } ? Omit<Message, "source" | "seq"> : never;
-export type PreviewCommand = Exclude<Outgoing<ThemeEditorMessage>, { type: "connect" | "code" }>;
+export type PreviewCommand = Exclude<Outgoing<ThemeEditorMessage>, { type: "connect" | "code" | "look" }>;
 /** Commands about the canvas, not the document: a published version takes them too. */
 const VIEW_COMMANDS: ReadonlySet<string> = new Set(["inspector", "reveal", "field"]);
 
