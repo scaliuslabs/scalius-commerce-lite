@@ -1,3 +1,4 @@
+import { readDeliveryPromise } from "@scalius/shared/delivery-promise";
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
 import { isAdVisit, parseStoredOrderVisit } from "@scalius/shared/order-visit";
 // The dashboard order detail read.
@@ -128,6 +129,7 @@ async function getOrderDetailsOnce(
             shippingMethodId: orders.shippingMethodId,
             shippingMethodName: orders.shippingMethodName,
             shippingMethodDescription: orders.shippingMethodDescription,
+            expectedDelivery: orders.expectedDelivery,
             shippingMethodBaseAmountMinor: orders.shippingMethodBaseAmountMinor,
             shippingFeeWaived: orders.shippingFeeWaived,
             taxAmountMinor: orders.taxAmountMinor,
@@ -431,6 +433,7 @@ async function getOrderDetailsOnce(
             pickupHours: order.pickupHours,
             pickupReadyAt: order.pickupReadyAt,
         }),
+        expectedDelivery: readDeliveryPromise(order.expectedDelivery),
         fulfillments,
         conversation,
         createdAt: new Date(order.createdAt * 1000),

@@ -284,7 +284,7 @@ async function amendedDeliveryMethod(
     const rate = (await listDeliveryRatesForDestination(db, deliveryDestinationOf(data)))
         .find((candidate) => candidate.id === data.shippingMethodId && candidate.kind === "delivery");
     if (!rate) throw new ConflictError("This delivery method isn't offered at the order's address any more. Reload and choose one again.");
-    return offeredMethodColumns({ methodId: rate.id, methodName: rate.name, methodDescription: rate.description, baseMinor: data.shippingMinor, amountMinor: data.shippingMinor });
+    return offeredMethodColumns({ methodId: rate.id, methodName: rate.name, methodDescription: rate.description, deliveryDays: rate.deliveryDays, baseMinor: data.shippingMinor, amountMinor: data.shippingMinor });
 }
 
 /** The edit with its phone in E.164; the phone the order has is kept, even from a country the store no longer accepts. */

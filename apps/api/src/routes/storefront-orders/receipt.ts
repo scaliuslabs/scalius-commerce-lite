@@ -64,7 +64,9 @@ import {
   orderLineFulfilmentShape,
   unitsToHandOverSchema,
 } from "../../schemas/order-lines";
+import { readDeliveryPromise } from "@scalius/shared/delivery-promise";
 import { fromMinor } from "@scalius/shared/money";
+import { deliveryPromiseSchema } from "../../schemas/delivery-promise";
 import { buyerUiBlockSchema, PLUGIN_EXTENSION_RUN, readCheckoutAttributes } from "@scalius/shared/plugins";
 import { listActiveCheckoutRegistrations } from "@scalius/core/modules/plugins";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
@@ -146,6 +148,8 @@ const orderReceiptSchema = z.object({
   shippingMethodId: z.string().nullable(),
   shippingMethodName: z.string().nullable(),
   shippingMethodDescription: z.string().nullable(),
+  /** The delivery days promised when the order got its delivery method; null when none were. */
+  expectedDelivery: deliveryPromiseSchema.nullable(),
   shippingMethodBaseAmountMinor: z.number().int().nullable(),
   shippingFeeWaived: z.boolean().nullable(),
   discountAmountMinor: z.number().int().nullable(),
@@ -247,6 +251,8 @@ const orderLookupStatusSchema = z.object({
   requiresShipping: z.boolean(),
   shippingMethodKind: z.string().nullable(),
   shippingMethodName: z.string().nullable(),
+  /** The delivery days promised when the order got its delivery method; null when none were. */
+  expectedDelivery: deliveryPromiseSchema.nullable(),
   currencyCode: z.string().nullable(),
   currencyDecimalPlaces: z.number().int(),
   subtotal: z.number(),
@@ -331,6 +337,7 @@ app.openapi(orderLookupStatusRoute, async (c) => {
       requiresShipping: orders.requiresShipping,
       shippingMethodKind: orders.shippingMethodKind,
       shippingMethodName: orders.shippingMethodName,
+      expectedDelivery: orders.expectedDelivery,
       currencyCode: orders.currencyCode,
       subtotalAmountMinor: orders.subtotalAmountMinor,
       taxAmountMinor: orders.taxAmountMinor,
@@ -379,6 +386,7 @@ app.openapi(orderLookupStatusRoute, async (c) => {
       requiresShipping: order.requiresShipping,
       shippingMethodKind: presentShippingMethodKind(order.shippingMethodKind),
       shippingMethodName: order.shippingMethodName,
+      expectedDelivery: readDeliveryPromise(order.expectedDelivery),
       currencyCode: order.currencyCode,
       currencyDecimalPlaces: places,
       subtotal: fromMinor(order.subtotalAmountMinor ?? 0, places),
@@ -603,6 +611,7 @@ app.openapi(getOrderReceiptRoute, async (c) => {
       subtotalAmountMinor: orders.subtotalAmountMinor,
       shippingMethodId: orders.shippingMethodId,
       shippingMethodName: orders.shippingMethodName,
+      expectedDelivery: orders.expectedDelivery,
       shippingMethodDescription: orders.shippingMethodDescription,
       shippingMethodBaseAmountMinor: orders.shippingMethodBaseAmountMinor,
       shippingFeeWaived: orders.shippingFeeWaived,
@@ -773,6 +782,7 @@ app.openapi(getOrderReceiptRoute, async (c) => {
       shippingAmountMinor: order.shippingAmountMinor,
       shippingMethodId: order.shippingMethodId,
       shippingMethodName: order.shippingMethodName,
+      expectedDelivery: readDeliveryPromise(order.expectedDelivery),
       shippingMethodDescription: order.shippingMethodDescription,
       shippingMethodBaseAmountMinor: order.shippingMethodBaseAmountMinor,
       shippingFeeWaived: order.shippingFeeWaived,

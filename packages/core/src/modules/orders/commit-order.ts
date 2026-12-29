@@ -488,6 +488,7 @@ function orderRowStatements(db: Database, plan: OrderPlan, customer: OrderCustom
         shippingMethodId: od.shippingMethodId,
         shippingMethodName: od.shippingMethodName,
         shippingMethodDescription: od.shippingMethodDescription,
+        ...(od.expectedDelivery ? { expectedDelivery: od.expectedDelivery } : {}),
         shippingMethodBaseAmountMinor: od.shippingMethodBaseAmountMinor,
         shippingFeeWaived: od.shippingFeeWaived,
         ...(od.shippingRate ? { shippingRate: od.shippingRate } : {}),
