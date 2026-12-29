@@ -8,6 +8,8 @@
  * bottom edges. On a part too narrow for both side by side the toolbar sits
  * below the top "+". When the part's top is scrolled out of view, the name and
  * toolbar stay at the top of the part's visible area.
+ * Every page is a frame in the same place; the shown one lies on top, so
+ * bringing another up is one change of order (use-preview.ts).
  * Nothing here ever changes the frame's box: only the canvas size, the
  * device, the width and the zoom do. Notices overlay the top of the canvas
  * instead of pushing the frame down.
@@ -19,7 +21,8 @@ import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n";
 import { themeEditorMessages } from "~/i18n/theme-editor";
 import { frameBox, type DesktopWidth, type FrameBox, type PreviewDevice, type PreviewZoom } from "./canvas-geometry";
-import type { PreviewLayout, PreviewPhase, PreviewVisualSource } from "./use-preview";
+import { AdminNavigationProgressView } from "~/components/admin/layout/AdminNavigationProgress";
+import type { PreviewFrame, PreviewLayout, PreviewPhase, PreviewVisualSource } from "./use-preview";
 
 export interface SelectionActions {
   name: string;
@@ -170,14 +173,25 @@ function CanvasVisuals({ visuals, inspector, hovered: treeHovered, selected, nam
   );
 }
 
-export function EditorCanvas({ device, desktopWidth, zoom, phase, frames, activeId, register, visuals, inspector, hovered: treeHovered, selected, names, actions, notice, noticeCollapsed = false, onToggleNotice, behind = false, textEditor, onRetry, onScaleChange }: CanvasVisualProps & {
+export function EditorCanvas({ device, desktopWidth, zoom, phase, frames, activeId, picture = false, structure, loading = false, leaving = false, missing = null, onFrameLoad, register, visuals, inspector, hovered: treeHovered, selected, names, actions, notice, noticeCollapsed = false, onToggleNotice, behind = false, textEditor, onRetry, onScaleChange }: CanvasVisualProps & {
   device: PreviewDevice;
   desktopWidth: DesktopWidth;
   /** The least width a filling computer preview lays out at (canvas-geometry.ts `frameBox`). */
   zoom: PreviewZoom;
   phase: PreviewPhase;
-  frames: ReadonlyArray<{ id: number; src: string }>;
+  frames: readonly PreviewFrame[];
   activeId: number | null;
+  /** The last picture of the page is on show until the page is drawn. */
+  picture?: boolean;
+  /** The page's structure, for a page with no picture yet. */
+  structure?: ReactNode;
+  /** A page is on its way up behind the shown one. */
+  loading?: boolean;
+  /** What is on show is the page the merchant just left: to look at only. */
+  leaving?: boolean;
+  /** Why there is no page to show (the store has no product yet). */
+  missing?: string | null;
+  onFrameLoad?: (id: number) => void;
   register: (id: number) => (element: HTMLIFrameElement | null) => void;
   /** A notice over the top of the canvas (conflict, failed save, version preview). */
   notice?: PreviewNotice | null;
@@ -210,7 +224,7 @@ export function EditorCanvas({ device, desktopWidth, zoom, phase, frames, active
       onScaleChange(box);
     }
   });
-  const ready = phase === "ready";
+  const ready = phase === "ready" && !leaving;
   // Every box here is placed by the same four custom properties (one set of CSS rules).
   const boxStyle = { "--ox": `${box.offsetX}px`, "--ow": `${box.screenWidth}px`, "--oh": `${box.screenHeight}px` } as CSSProperties;
   const frameStyle = { "--ow": `${box.width}px`, "--oh": `${box.height}px`, "--fs": String(box.scale) } as CSSProperties;
@@ -226,34 +240,43 @@ export function EditorCanvas({ device, desktopWidth, zoom, phase, frames, active
       <div
         data-preview-box
         style={boxStyle}
-        className="absolute left-(--ox) top-4 h-(--oh) w-(--ow) overflow-clip rounded-lg bg-card shadow-card"
+        className="absolute left-(--ox) top-4 z-0 h-(--oh) w-(--ow) overflow-clip rounded-lg bg-card shadow-card"
       >
-        {frames.map((frame) => (
-          <iframe
-            key={frame.id}
-            ref={register(frame.id)}
-            src={frame.src}
-            title={t("previewFrame")}
-            referrerPolicy="no-referrer"
-            sandbox="allow-scripts allow-same-origin allow-forms"
-            data-preview-frame={frame.id === activeId ? "shown" : "loading"}
-            style={frameStyle}
-            aria-hidden={frame.id === activeId ? undefined : true}
-            tabIndex={frame.id === activeId ? undefined : -1}
-            className={cn(
-              "absolute left-0 top-0 h-(--oh) w-(--ow) origin-top-left scale-(--fs) border-0 bg-card",
-              frame.id !== activeId && "invisible",
-            )}
-          />
-        ))}
-        {!ready ? (
-          <div className="absolute inset-0 grid place-items-center bg-card p-6 text-center">
+        {frames.map((frame) => {
+          const shown = frame.id === activeId || (frame.path === null && picture);
+          return (
+            <iframe
+              key={frame.id}
+              ref={register(frame.id)}
+              src={frame.src}
+              title={t("previewFrame")}
+              referrerPolicy="no-referrer"
+              sandbox="allow-scripts allow-same-origin allow-forms"
+              data-preview-frame={frame.path === null ? "picture" : shown ? "shown" : "loading"}
+              data-preview-path={frame.path ?? undefined}
+              style={frameStyle}
+              onLoad={onFrameLoad && (() => onFrameLoad(frame.id))}
+              // Only the shown page takes the pointer, the keyboard and a screen reader. The others are drawn in
+              // full underneath it, not hidden: a browser draws no photos in a hidden frame.
+              aria-hidden={shown && frame.path !== null ? undefined : true}
+              inert={!shown || frame.path === null || leaving}
+              className={cn(
+                "absolute left-0 top-0 h-(--oh) w-(--ow) origin-top-left scale-(--fs) border-0 bg-card",
+                shown ? "z-10" : "z-0",
+              )}
+            />
+          );
+        })}
+        {activeId === null && !picture && phase === "connecting" ? <div className="absolute inset-0 z-10">{structure}</div> : null}
+        {missing ? (
+          <div data-canvas-missing className="absolute inset-0 z-20 grid place-items-center bg-card p-6 text-center">
+            <p role="status" className="max-w-sm text-body text-muted-foreground">{missing}</p>
+          </div>
+        ) : activeId === null && phase !== "connecting" ? (
+          <div className="absolute inset-0 z-20 grid place-items-center bg-card p-6 text-center">
             <div className="max-w-sm space-y-3">
               <p role="status" className="text-body text-muted-foreground">
-                {phase === "connecting" ? t("previewLoading")
-                  : phase === "blocked" ? t("previewBlocked")
-                    : phase === "no-url" ? t("previewNeedsUrl")
-                      : t("previewFailed")}
+                {t(phase === "blocked" ? "previewBlocked" : phase === "no-url" ? "previewNeedsUrl" : "previewFailed")}
               </p>
               {phase === "blocked" && import.meta.env.DEV ? <p className="text-body text-muted-foreground">{t("previewBlockedLocal")}</p> : null}
               {phase === "failed" || phase === "blocked" ? (
@@ -262,6 +285,7 @@ export function EditorCanvas({ device, desktopWidth, zoom, phase, frames, active
             </div>
           </div>
         ) : null}
+        <AdminNavigationProgressView active={loading || (activeId === null && phase === "connecting")} />
       </div>
       <CanvasVisuals visuals={visuals} inspector={inspector} hovered={treeHovered} selected={selected}
         names={names} actions={actions} textEditor={textEditor} box={box} ready={ready} />

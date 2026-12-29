@@ -80,6 +80,7 @@ import { PreviewColorSetContext, ShowPreviewDeviceContext, themeProblemTarget, t
 import { useOpenThemePreview } from "../theme-preview";
 import type { AiPage } from "./AiDraftDialog";
 import { DESKTOP_WIDTHS, type DesktopWidth, type FrameBox, type PreviewDevice, type PreviewZoom } from "./canvas-geometry";
+import { CanvasStructure } from "./CanvasStructure";
 import { EditorCanvas, type SelectionActions, type PreviewNotice } from "./EditorCanvas";
 import {
   EDITOR_PARTS,
@@ -123,13 +124,13 @@ import { EditorTopBar, MarketSwitcher, TopBarButton } from "./EditorTopBar";
 import { ShortcutsDialog, matchesEditorShortcut } from "./EditorShortcuts";
 import { LayerTree } from "./LayerTree";
 import { landingPresetSections, landingPresets } from "./landing-presets";
-import { CreateLandingDialog, PagePicker, PageStrip, PreviewResource, useDefaultResource, usePageName } from "./PagePicker";
+import { CreateLandingDialog, PagePicker, PreviewedWith, useDefaultResources, usePageName } from "./PagePicker";
 import type { LibraryChoice, LibraryOption } from "./SectionLibrary";
 import { SettingsEmpty, SettingsPane, partHasSettings, usePartTitle, type PaneActions } from "./SettingsPanel";
 import { themeVersionDocumentQuery } from "./theme-history-queries";
 import { useSectionName } from "./section-names";
 import { useBlockName, useEditorTree } from "./use-editor-tree";
-import { usePreview } from "./use-preview";
+import { previewPagesMax, usePreview } from "./use-preview";
 import { usePreviewSync } from "./use-preview-sync";
 import { THEME_PRESENCE_KEY, useThemeDraft } from "./use-theme-draft";
 import { heldSettingCount } from "./saveable-draft";
@@ -213,6 +214,13 @@ function focusWhenShown(id: string, focus = true, expand?: string) {
   window.addEventListener("keydown", stop, true);
   frame = requestAnimationFrame(attempt);
 }
+
+/** How long the canvas and the draft stand still before other pages are drawn ahead. */
+const PAGES_AHEAD_DELAY_MS = 1_200;
+/** The pages merchants spend their time on, the likeliest first. */
+const LIKELY_PAGES = ["home", "product", "collection", "cart"] as const;
+/** On a line that saves data only what is asked for is drawn. */
+const savesData = () => (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
 
 /** Per-browser view choices (research P3: the zoom is remembered). */
 const VIEW_KEY = "scalius.themeEditor.view";
@@ -307,8 +315,9 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const [page, setPageState] = useState<EditorPage>({ kind: "home" });
   const [resources, setResources] = useState<Partial<Record<ResourcePageKind, NavigationResourceOption>>>({});
   const resourceKind = isResourcePage(page) ? page.kind : null;
-  const defaults = useDefaultResource(resourceKind);
-  const resource = resourceKind ? resources[resourceKind] ?? defaults.resource : null;
+  const [canvasUp, setCanvasUp] = useState(false);
+  const defaults = useDefaultResources(resourceKind, canvasUp);
+  const resource = resourceKind ? resources[resourceKind] ?? defaults[resourceKind].resource : null;
   const markets = useQuery(marketsQueryOptions());
   const queryClient = useQueryClient();
   const languages = useQuery(storeLanguagesQueryOptions());
@@ -346,8 +355,12 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const editable = canEdit && previewRevision === null;
   const versionDocument = useQuery(themeVersionDocumentQuery(page.kind === "landing" ? previewRevision : null));
   const versionLacksPage = page.kind === "landing" && previewRevision !== null && versionDocument.data !== undefined && !versionDocument.data.pages.landing[page.slug];
-  const basePath = versionLacksPage ? "/" : previewPath(page, resource?.url ?? null);
-  const path = basePath === null ? null : presencePathOf(presence || null, basePath);
+  /** Where the preview opens a page in the market it shows; null while its product (collection, page) is not known. */
+  const addressOf = (target: EditorPage) => {
+    const base = previewPath(target, isResourcePage(target) ? (resources[target.kind] ?? defaults[target.kind].resource)?.url ?? null : null);
+    return base === null ? null : presencePathOf(presence || null, base);
+  };
+  const path = versionLacksPage ? presencePathOf(presence || null, "/") : addressOf(page);
 
   // ── Selection ────────────────────────────────────────────────────────────
   const [tab, setTab] = useState<"sections" | "theme">("sections");
@@ -381,7 +394,6 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   }, [theme, selected]); // eslint-disable-line react-hooks/exhaustive-deps -- re-checked per document
 
   // ── Preview ──────────────────────────────────────────────────────────────
-  const [connectedAt, setConnectedAt] = useState(0);
   const [revealErrors, setRevealErrors] = useState(false);
   const [themeReveal, setThemeReveal] = useState<ThemeRevealRequest | null>(null);
   // The colours the canvas shows: the set the Colours group edits (a dark theme opens on its dark colours).
@@ -421,18 +433,21 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     }),
     onEditText: (id, field, rect) => startText(id, field, rect),
     onKey: (press) => handleKey(press, null),
-    onConnected: () => setConnectedAt((count) => count + 1),
   });
+  // While another page is on its way up, the canvas shows the last one: it is not this page's to select or edit.
+  const onCanvas = preview.shown !== null && preview.shown.path === path ? preview.shown : null;
   usePreviewSync({
     send: preview.send,
     reload: preview.reload,
-    enabled: previewRevision === null,
+    spoil: preview.spoil,
+    shown: previewRevision === null && onCanvas?.shows.kind === "draft" ? onCanvas : null,
     resyncAt: preview.resyncAt,
     fieldsEnabled: preview.fieldsEnabled,
-    connectedAt,
     working: theme,
-    sendable: previewRevision === null ? draft.pending : null,
+    sendable: draft.pending,
     savedTheme: draft.saved.theme,
+    draftAt: draft.draftAt,
+    layout: resolved.layout,
     page,
     presence: presence || null,
     marks: preview.marks,
@@ -440,6 +455,25 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     colorSet: previewColorSet,
     onNeedSave: draft.saveSoon,
   });
+  useEffect(() => setCanvasUp(preview.shown !== null), [preview.shown]);
+  // The pages a merchant is likely to open next are drawn while this one stands still under his eyes, on a machine and a line that carry it.
+  const reachPage = (target: EditorPage) => {
+    const address = addressOf(target);
+    if (address && (target.kind !== "landing" || draft.saved.theme.pages.landing[target.slug])) preview.prepare([address]);
+  };
+  const ahead = LIKELY_PAGES.filter((kind) => kind !== page.kind).slice(0, previewPagesMax() - 2).flatMap((kind) => addressOf({ kind }) ?? []).join("\n");
+  /** The store has nothing of this page's kind yet: the canvas says what to add, not another page. */
+  const missing = resourceKind && !resource && !defaults[resourceKind].loading
+    ? t(defaults[resourceKind].failed ? "resourceFailed" : `resourceNone_${resourceKind}`) : null;
+  const { prepare } = preview;
+  const resting = onCanvas !== null && !preview.loading && !phone && previewPagesMax() > 2 && !savesData();
+  useEffect(() => {
+    if (!resting) return;
+    const timer = window.setTimeout(() => {
+      if (!document.hidden) prepare(ahead.split("\n").filter(Boolean));
+    }, PAGES_AHEAD_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [resting, ahead, prepare, theme]);
   // Selecting from the tree brings the part into view only when it is outside it (P8).
   const mark = selectionMark(selected);
   // A section just added is not drawn yet: it is brought into view once it is.
@@ -462,7 +496,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   };
 
   const canStartText = canEdit && previewRevision === null && !draft.busy && !draft.conflict
-    && inspector && preview.fieldsEnabled && preview.phase === "ready" && preview.shownPath === path;
+    && inspector && preview.fieldsEnabled && onCanvas !== null && onCanvas.at === path;
   const sourceLanguage = previewLocale === defaultLocale;
   function startText(id: string, field: ThemeTextField, gestureRect?: ThemePreviewRect) {
     if (!canStartText) return;
@@ -505,7 +539,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   }
   useEffect(() => {
     if (preview.fieldsEnabled) preview.send({ type: "field", target: inspector && selected && selectedField ? { id: selected, field: selectedField } : null });
-  }, [selected, selectedField, inspector, connectedAt, preview.fieldsEnabled]); // eslint-disable-line react-hooks/exhaustive-deps -- exact selected field per connection
+  }, [selected, selectedField, inspector, onCanvas, preview.fieldsEnabled]); // eslint-disable-line react-hooks/exhaustive-deps -- exact selected field per connection
   // A spontaneous frame/viewport change cannot unmount a composing native control.
   // Finish once composition settles; captured-page CAS protects the destination.
   useEffect(() => { textControl.current?.finish(); }, [preview.activeId, phone]);
@@ -687,7 +721,6 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     setPreviewRevision(null);
     const missing = await draft.replaceDraft(source, withoutMissing);
     if (missing) setRestoreMissing({ source, images: missing.missingImages });
-    else preview.reload();
   };
 
   /**
@@ -933,8 +966,8 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     paneContent = <SettingBindingScope bindings={selectedSection.bindings} onChange={(bindings) => editSection(selectedSection.id, (section) => ({ ...section, bindings }))}>{paneContent}</SettingBindingScope>;
     paneContent = (
       <div key={selectedSection.id}>
-        <SectionStyleSettings section={selectedSection} media={media} onChange={(style) => editSection(selectedSection.id, (section) => withSectionStyle(section, style))} />
         {paneContent}
+        <SectionStyleSettings section={selectedSection} media={media} onChange={(style) => editSection(selectedSection.id, (section) => withSectionStyle(section, style))} />
       </div>
     );
   }
@@ -971,16 +1004,12 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const tree = (
     <div className="flex h-full min-h-0 flex-col">
       {resourceKind ? (
-        <PreviewResource
+        <PreviewedWith
           kind={resourceKind}
-          resource={resource}
-          loading={defaults.loading}
-          failed={defaults.failed}
+          shown={{ ...defaults[resourceKind], resource }}
           onChange={(next) => afterText(() => setResources((current) => ({ ...current, [resourceKind]: next })))}
         />
-      ) : (
-        <PageStrip text={page.kind === "landing" ? t("landingSlugHelp", { path: `/pages/${page.slug}` }) : t(`pageHint_${page.kind}`)} />
-      )}
+      ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6">
         <LayerTree groups={groups} selected={selected} onSelect={(id) => select(id, "tree")} onHover={(id) => setHovered(id)} onMove={onTreeMove} expandTo={expandTo} />
       </div>
@@ -1056,12 +1085,12 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
           </span>
         </AlertDescription>
       </Alert>
-  ) } : preview.shownPath && path && preview.phase === "ready" && !preview.loading && preview.shownPath !== path.split("?")[0] ? {
-    id: JSON.stringify(["path", path, preview.shownPath]), tone: "info", content: (
+  ) } : path && onCanvas && !preview.loading && onCanvas.at !== path.split("?")[0] ? {
+    id: JSON.stringify(["path", path, onCanvas.at]), tone: "info", content: (
       <Alert variant="info">
         <AlertDescription className="me-6">
-          {t("viewingPath", { path: preview.shownPath })}
-          <span className="mt-2 flex"><Button type="button" variant="outline" size="sm" onClick={preview.reload}>{t("backToPage", { page: pageName })}</Button></span>
+          {t("viewingPath", { path: onCanvas.at })}
+          <span className="mt-2 flex"><Button type="button" variant="outline" size="sm" onClick={() => preview.reload(false)}>{t("backToPage", { page: pageName })}</Button></span>
         </AlertDescription>
       </Alert>
   ) } : null;
@@ -1098,6 +1127,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
             theme={theme}
             page={page}
             onPage={setPage}
+            onReach={reachPage}
             onCreate={canEdit ? () => setCreatingLanding(true) : undefined}
             className={phone ? "w-full" : "w-44"}
           />
@@ -1192,6 +1222,12 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
           phase={preview.phase}
           frames={preview.frames}
           activeId={preview.activeId}
+          picture={preview.picture}
+          structure={<CanvasStructure theme={theme} page={page} />}
+          loading={preview.loading || (path === null && missing === null)}
+          missing={missing}
+          leaving={preview.activeId !== null && onCanvas === null}
+          onFrameLoad={preview.onFrameLoad}
           register={preview.register}
           visuals={preview.visuals}
           inspector={inspector}
@@ -1377,7 +1413,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         onConfirm={() => {
           setConfirmDiscard(false);
           setSelected(null);
-          void draft.replaceDraft(null).then(() => preview.reload());
+          void draft.replaceDraft(null);
         }}
       />
       <ConfirmDialog

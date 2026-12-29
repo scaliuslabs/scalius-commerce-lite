@@ -17,6 +17,7 @@ const { style, picture, phonePicture } = Astro.props;
 
 {style && Object.keys(style).length > 0 ? (
   <div
+    data-section-frame
     data-section-scheme={storefrontSectionStyleScheme(style)}
     data-section-picture={picture ? "" : undefined}
     data-section-hide={style.hideOn}

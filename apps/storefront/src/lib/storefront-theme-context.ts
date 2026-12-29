@@ -29,7 +29,16 @@ import {
   type StorefrontThemeDocument,
   type SettingBindingContext,
 } from "@scalius/shared/storefront-theme";
-import { resolveThemePreview, type CategoryNavigationNode, type ThemePreviewData } from "./api/storefront";
+import {
+  getThemePreviewHomepageSections,
+  resolveThemePreview,
+  type CategoryNavigationNode,
+  type HomepageSectionData,
+  type ThemePreviewData,
+  type ThemePreviewResolution,
+  type ThemePreviewSectionsRead,
+} from "./api/storefront";
+import { getRuntimePresence } from "./api/runtime";
 import { resolveStoreDisplayName } from "./store-identity";
 import { getAbsoluteStorefrontSeoBaseUrl } from "./seo-base-url";
 import { readThemePreviewCookie } from "./theme-preview-cookie";
@@ -108,6 +117,55 @@ function objectReadersOf(appExtensions: unknown): RequestTheme["objectReaders"] 
 
 interface ThemeLocals {
   storefrontTheme?: Promise<RequestTheme>;
+  themePreview?: RequestPreview | null;
+}
+
+interface RequestPreview {
+  token: string;
+  resolution: Promise<ThemePreviewResolution>;
+  /** The read of the draft's sections this page starts with, by its key. */
+  sections?: { key: string; data: Promise<HomepageSectionData | null> };
+}
+
+/** The sections a page's draft shows, as far as its address tells: the homepage's, a landing page's or a template's. */
+function previewSectionsAt(pathname: string): ThemePreviewSectionsRead | null {
+  const [root = "", handle, ...rest] = pathname.replace(/^\/|\/$/g, "").split("/");
+  if (rest.length > 0) return null;
+  if (!handle) return root === "" ? {} : root === "search" || root === "cart" || root === "compare" ? null : { template: "page" };
+  if (root === "pages") return { pageSlug: handle };
+  if (root === "products") return { template: "product" };
+  return root === "collections" || root === "categories" || root === "brands" ? { template: "collection" } : null;
+}
+
+/**
+ * The preview the request's cookie asks for, or null: its draft is read once
+ * per request, and a page's draft sections with it, so the middleware starts
+ * both beside the layout read and a preview waits one trip, not three. A
+ * buyer's own page never draws a draft, whatever asked for it (a frame, a
+ * fetch, an object): the cookie is not even read there.
+ */
+export function requestThemePreview(astro: { request: Request; locals: object }): RequestPreview | null {
+  const locals = astro.locals as ThemeLocals;
+  if (locals.themePreview !== undefined) return locals.themePreview;
+  const { pathname } = new URL(astro.request.url);
+  const token = isBuyerOwnPagePath(pathname) ? "" : readThemePreviewCookie(astro.request.headers.get("cookie"));
+  return locals.themePreview = token ? { token, resolution: resolveThemePreview(token) } : null;
+}
+
+/** Starts a page's preview reads (the middleware, before the page's own reads). */
+export function startThemePreview(astro: { request: Request; locals: object }): void {
+  const preview = requestThemePreview(astro);
+  const read = preview && astro.request.method === "GET" ? previewSectionsAt(new URL(astro.request.url).pathname) : null;
+  if (read) void previewSections(astro, read);
+}
+
+/** The draft's section data for a page (null: it could not be read). Read once while the page asks for what its address told. */
+export function previewSections(astro: { request: Request; locals: object }, read: ThemePreviewSectionsRead): Promise<HomepageSectionData | null> {
+  const preview = requestThemePreview(astro);
+  if (!preview) return Promise.resolve(null);
+  const key = JSON.stringify([read.template, read.pageSlug, read.resource]);
+  if (preview.sections?.key !== key) preview.sections = { key, data: getThemePreviewHomepageSections(preview.token, { ...read, presence: getRuntimePresence() }) };
+  return preview.sections.data;
 }
 
 export interface StorefrontThemeRead {
@@ -313,12 +371,9 @@ export function resolveRequestTheme(
 ): Promise<RequestTheme> {
   const locals = astro.locals as ThemeLocals;
   locals.storefrontTheme ??= (async () => {
-    // A buyer's own page never draws a draft, whatever asked for it (a frame,
-    // a fetch, an object): the preview cookie is not even read there.
-    const previewToken = isBuyerOwnPagePath(new URL(astro.request.url).pathname)
-      ? null
-      : readThemePreviewCookie(astro.request.headers.get("cookie")) || null;
-    const resolution = previewToken ? await resolveThemePreview(previewToken) : null;
+    const asked = requestThemePreview(astro);
+    const previewToken = asked?.token ?? null;
+    const resolution = asked ? await asked.resolution : null;
     const preview = resolution?.state === "live" ? resolution.preview : null;
     // A live preview renders the draft and its brand images; its validation
     // failing renders the default (without images), never the published

@@ -1,4 +1,5 @@
 import { cspHashSource } from "@scalius/shared/http-security";
+import { THEME_PREVIEW_EMBED_PATH } from "@scalius/shared/theme-editor-bridge";
 import { getRuntimeStoreLanguage } from "./api/runtime";
 import { continuationCopy, continuationLanguage } from "./continuation-copy";
 
@@ -6,10 +7,8 @@ const RELAY_PATHS = new Set([
   "/checkout/continue",
   "/agent/continue",
   "/theme-preview/continue",
-  "/theme-preview/embed",
+  THEME_PREVIEW_EMBED_PATH,
 ]);
-/** Relays a parent window frames (the theme editor): they set their own frame-ancestors. */
-const FRAMED_RELAY_PATHS = new Set(["/theme-preview/embed"]);
 const READY_MESSAGE = "scalius-continuation-ready-v1";
 const FIELDS_MESSAGE = "scalius-continuation-fields-v1";
 const ACCEPTED_MESSAGE = "scalius-continuation-accepted-v1";
@@ -36,8 +35,9 @@ export function isBrowserContinuationRelayPathname(pathname: string): boolean {
   return RELAY_PATHS.has(pathname);
 }
 
+/** The one relay a parent window frames (the theme editor's, theme-preview-embed.ts): it sets its own frame-ancestors. */
 export function isFramedBrowserContinuationRelayPathname(pathname: string): boolean {
-  return FRAMED_RELAY_PATHS.has(pathname);
+  return pathname === THEME_PREVIEW_EMBED_PATH;
 }
 
 const PRIVATE_HEADERS = {
@@ -61,19 +61,11 @@ function scriptJson(value: unknown): string {
 export async function browserContinuationRelayResponse(
   fields: readonly BrowserContinuationRelayField[],
   additionalParentOrigins: readonly string[] = [],
-  options: {
-    /** The relay runs in a frame and answers its parent (else its opener). */
-    parent?: boolean;
-    /** Origins that may frame the relay (with `parent`); none frames it otherwise. */
-    frameAncestors?: readonly string[];
-  } = {},
 ): Promise<Response> {
   const language = continuationLanguage(getRuntimeStoreLanguage());
   const copy = continuationCopy(language);
   const spec = scriptJson(fields);
   const allowed = scriptJson(additionalParentOrigins);
-  const peer = options.parent ? "window.parent" : "window.opener";
-  const framed = options.parent === true && (options.frameAncestors?.length ?? 0) > 0;
   const script = `(() => {
   const fail = () => { document.body.textContent = ${scriptJson(copy.relayInvalid)}; };
   const trustedParentOrigin = (rawOrigin) => {
@@ -86,7 +78,7 @@ export async function browserContinuationRelayResponse(
     } catch { return false; }
   };
   const receive = async (event) => {
-    if (event.source !== PEER() || !trustedParentOrigin(event.origin)) return;
+    if (event.source !== window.opener || !trustedParentOrigin(event.origin)) return;
     const message = event.data;
     if (!message || typeof message !== "object" || message.type !== ${scriptJson(FIELDS_MESSAGE)}) return;
     try {
@@ -112,23 +104,21 @@ export async function browserContinuationRelayResponse(
       });
       const destination = new URL(response.url);
       if (!response.ok || !response.redirected || destination.origin !== window.location.origin) return fail();
-      PEER().postMessage({ type: ${scriptJson(ACCEPTED_MESSAGE)} }, event.origin);
+      window.opener.postMessage({ type: ${scriptJson(ACCEPTED_MESSAGE)} }, event.origin);
       window.removeEventListener("message", receive);
       window.location.replace(destination.toString());
     } catch { fail(); }
   };
-  if (!PEER() || PEER() === window) return fail();
+  if (!window.opener) return fail();
   window.addEventListener("message", receive);
-  PEER().postMessage({ type: ${scriptJson(READY_MESSAGE)} }, "*");
-})();`.replace(/PEER\(\)/g, peer);
+  window.opener.postMessage({ type: ${scriptJson(READY_MESSAGE)} }, "*");
+})();`;
   const html = `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive"><title>${copy.relayTitle}</title></head><body><noscript>${copy.javascriptRequired}</noscript><script>${script}</script></body></html>`;
   const headers = new Headers({ ...PRIVATE_HEADERS, "Content-Type": "text/html; charset=utf-8" });
   // Its one script, by its hash: nothing else runs, loads or posts.
   headers.set(
     "Content-Security-Policy",
-    `default-src 'none'; script-src ${await cspHashSource(script)}; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors ${framed ? options.frameAncestors!.join(" ") : "'none'"}`,
+    `default-src 'none'; script-src ${await cspHashSource(script)}; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
   );
-  // Only the listed origins may frame it; frame-ancestors governs, so no X-Frame-Options.
-  if (framed) headers.delete("X-Frame-Options");
   return new Response(html, { status: 200, headers });
 }

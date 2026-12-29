@@ -1,4 +1,4 @@
-import { infiniteQueryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import {
   getApiV1AdminNavigationMenus,
   getApiV1AdminNavigationMenusByMenuIdItemsByItemId,
@@ -40,6 +40,15 @@ export type NavigationItemDraft = Omit<
   ApiBody<typeof postApiV1AdminNavigationMenusByMenuIdItems>,
   "expectedRevision" | "parentId"
 >;
+
+/** The store's first one of a kind (a product, a collection) that shoppers can open; null when it has none. */
+export const firstNavigationResourceQueryOptions = (type: NavigationResourceType) => queryOptions({
+  queryKey: [...queryKeys.navigation.resources({ type, query: "", limit: 1, selectedId: undefined }), "first"] as const,
+  queryFn: async () => {
+    const { items } = await apiData(getApiV1AdminNavigationResources({ query: { type, q: "", limit: 1 } }));
+    return items.find((item) => item.available) ?? null;
+  },
+});
 
 export const navigationResourcesQueryOptions = (input: {
   type: NavigationResourceType;

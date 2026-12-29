@@ -149,7 +149,7 @@ settlePhotoFrame(requestTheme, recommendations);
 const editorMarks = requestTheme.preview !== null;
 const shop = shopCopy(requestTheme.language);
 const productWords = catalogCopy(requestTheme.language).product;
-const templateData = await templateSectionData("product", requestTheme);
+const templateData = await templateSectionData(Astro, "product", requestTheme);
 const productTemplate = requestTheme.resolved.pages.templates.product;
 
 // Theme -> Layout -> Product page: the gallery, the buy box's look and the

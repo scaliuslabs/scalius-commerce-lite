@@ -42,6 +42,7 @@ export const THEME_PRESENCE_KEY = presenceKey("theme", "draft");
 
 /** How long the editor waits after the last edit before saving the draft. */
 const AUTOSAVE_DELAY_MS = 800;
+const DRAFTS_KEPT = 8;
 
 /**
  * Edits autosave cannot send yet (a setting to fix holds its part back) are
@@ -124,6 +125,12 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
     revision: workspace.draft.revision,
     basePublishedRevision: workspace.draft.basePublishedRevision,
   });
+  /** The last drafts by revision: a page on the canvas says which one it was drawn from. */
+  const drafts = useRef(new Map<number, Theme>());
+  if (!drafts.current.has(saved.revision)) {
+    drafts.current.set(saved.revision, saved.theme);
+    for (const old of [...drafts.current.keys()].slice(0, -DRAFTS_KEPT)) drafts.current.delete(old);
+  }
   const [published, setPublished] = useState({ theme: workspace.published.theme as Theme, revision: workspace.published.revision });
   const [lastPublished, setLastPublished] = useState(workspace.lastPublished);
   /** The document last sent: unsaved means what can be saved differs from it. */
@@ -415,6 +422,7 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
     dispatch,
     setDraft,
     saved,
+    draftAt: useCallback((revision: number) => drafts.current.get(revision), []),
     published,
     lastPublished,
     pending,

@@ -136,7 +136,7 @@ const canonicalUrl = buildResourceCanonicalSeoUrl(
 const pagePaths = localizedPaths(page, (handle) => `/${handle}`);
 // The page template's own sections, around the page's content.
 const pageRequestTheme = await resolveRequestTheme(Astro, layoutData, resourceBindingContext(page, `/${page.slug}`));
-const templateData = await templateSectionData("page", pageRequestTheme);
+const templateData = await templateSectionData(Astro, "page", pageRequestTheme);
 const pageTemplate = pageRequestTheme.resolved.pages.templates.page;
 const templateProps = {
   template: pageTemplate,
