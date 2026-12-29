@@ -470,7 +470,8 @@ const CART_STYLES: Record<string, PrivateStyleSpec> = {
     selector: '[data-part="details-submit"]', tokens: [...BUTTON_TOKENS], kind: "control", surface: "primary", ink: "primary-foreground", on: "dock", boundary: "fill", hostSize: 16, hostWeight: 600, typeFrom: "action",
     outranks: { why: "Place order is the page's one filled action: never smaller or lighter than the store's other filled buttons", over: { action: ["size", "weight"] } },
   },
-  legal: { selector: '[data-part="legal"]', tokens: ["text", "size", "align"], kind: "text", surface: "under", ink: "muted-foreground", on: "dock" },
+  // The terms stand in the page, right before the dock's own place.
+  legal: { selector: '[data-private="cart"] [data-part="legal"]', absolute: true, tokens: ["text", "size", "align"], kind: "text", surface: "under", ink: "muted-foreground", on: "page" },
   ...CART_PAGE_STYLES.tail,
 };
 

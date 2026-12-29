@@ -33,7 +33,7 @@ const single = methods.length === 1;
   <div class="grid gap-pair" data-cart-payment-methods>
     {methods.map((method, index) => (
       <label class:list={[single ? "flex items-center gap-field" : CHOICE_ROW, method.asksFirst && !single && "not-[[data-offered]]:hidden"]} data-cart-pays={method.id} data-label={method.buyerLabel} data-hosted={method.hosted ? "" : undefined} data-asks-first={method.asksFirst ? "" : undefined}>
-        <input type="radio" name="paymentChoice" value={method.id} checked={index === 0} class:list={[CHOICE_RADIO, single && "sr-only"]} />
+        <input type="radio" name="paymentChoice" value={method.id} checked={index === 0} class={CHOICE_RADIO} hidden={single} />
         <span class="min-w-0 flex-1">
           <span class="block break-words text-base font-semibold text-foreground">{method.buyerLabel}</span>
           {method.description && <span class="block text-sm text-muted-foreground" data-pays-how>{method.description}</span>}

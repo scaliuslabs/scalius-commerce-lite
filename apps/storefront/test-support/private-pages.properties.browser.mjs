@@ -622,7 +622,7 @@ const ACCOUNT_HOSTILE = {
   rating: { text: { light: "#9a3412", dark: "#fbbf24" } },
   input: { background: { light: "#ffffff", dark: "#0f0b1c" }, text: { light: "#1a1a1a", dark: "#f5f5f5" }, border: { light: "#6b6b6b", dark: "#8575ae" }, radius: 0 },
 };
-const CARD_LOOK = { background: "card", radius: 0, "border-width": 0, shadow: "lg" };
+const CARD_LOOK = { background: "background", radius: 0, "border-width": 0, shadow: "lg" };
 const EMERALD_TOTAL = { text: "foreground", size: 20, weight: "600" };
 const RECEIPT_LOOK = {
   order: CARD_LOOK, delivery: CARD_LOOK, lines: CARD_LOOK, "summary-total": EMERALD_TOTAL,
@@ -663,10 +663,10 @@ Object.assign(REGRESSIONS, AFTER_ORDER_CASES);
 // page puts it. The checks live in `drawnAsWritten` and `dialogActions` below; each case names what it expects.
 
 /** The theme's Style corners: square everywhere, and round buttons on its softest surfaces. */
-const SQUARE = { radius: "square", buttonShape: "radius" };
-const PILL = { radius: "rounded", buttonShape: "pill" };
+const SQUARE = { radius: "sharp" };
+const PILL = { radius: "round" };
 /** The default Style's corners (the templates' own): every corner as its class draws it, as before. */
-const DEFAULT_STYLE = { radius: "subtle", buttonShape: "radius" };
+const DEFAULT_STYLE = { radius: "soft" };
 /** A theme whose filled buttons draw square while the store's button shape is the default radius. */
 const SQUARE_ACTIONS = { submit: { background: "#7c3aed", text: "#ffffff", radius: 0 }, "dialog-confirm": { background: "#7c3aed", text: "#ffffff", radius: 0 }, action: { radius: 0 }, input: { radius: 0 } };
 /** The details a buyer typed on an earlier view (the form's draft, in this browser): Dhanmondi, Dhaka. */
@@ -886,7 +886,9 @@ function walk({ rows, anatomy, uiKinds, mandatory, scope, exempt, styleTargets }
   }
   const nearestRow = (element) => { for (let at = element; at; at = at.parentElement) if (rowOf.has(at)) return at; return null; };
   const nearestClaim = (element) => { for (let at = element; at; at = at.parentElement) if (claimOf.has(at)) return at; return null; };
-  const paints = (element) => { const style = getComputedStyle(element); return !/^rgba\(\d+, \d+, \d+, 0\)$|^transparent$/.test(style.backgroundColor) || style.backgroundImage !== "none"; };
+  const paints = (element) => { const style = getComputedStyle(element); return !/^rgba\(\d+, \d+, \d+, 0\)$|^transparent$/.test(style.backgroundColor) || !noImage(style.backgroundImage); };
+  // The press effect at rest is a gradient of clear colours (theme-foundation.css `press`): it paints nothing until a finger is on it.
+  function noImage(image) { const colours = image.match(/(?:rgba?|color|oklab|oklch|color-mix)\([^()]*\)|#[0-9a-f]{3,8}\b|\btransparent\b/gi) ?? []; return image === "none" || (/^(?:linear|radial)-gradient/.test(image) && colours.length > 0 && colours.every((colour) => /[,/]\s*0(?:\.0+)?%?\)$|^transparent$/i.test(colour))); }
   const parse = (value) => {
     const hex = /^#([0-9a-f]{6})$/i.exec(value.trim());
     return hex ? `rgb(${parseInt(hex[1].slice(0, 2), 16)}, ${parseInt(hex[1].slice(2, 4), 16)}, ${parseInt(hex[1].slice(4), 16)})` : value.trim();
@@ -914,7 +916,7 @@ function walk({ rows, anatomy, uiKinds, mandatory, scope, exempt, styleTargets }
     if (!clear && !row.gradient && style.backgroundColor !== parse(row.paint ?? "")) problems.push(`${name(element)}: paints ${style.backgroundColor} where its row (${row.key}) paints ${row.paint ?? "nothing"}`);
     // A pull-down draws the store's one arrow (theme-foundation.css).
     const arrow = element.matches("select") && /^url\("data:image\/svg\+xml/.test(style.backgroundImage);
-    if (style.backgroundImage !== "none" && !arrow && !row.gradient) problems.push(`${name(element)}: paints an image its row (${row.key}) does not`);
+    if (!noImage(style.backgroundImage) && !arrow && !row.gradient) problems.push(`${name(element)}: paints an image its row (${row.key}) does not`);
   };
   // The page itself: in token mode its row paints the body (the theme's page paint included); with no
   // tokens nothing may paint it but the page colour, or what stands on it would go unchecked at save. The drawer
@@ -1018,7 +1020,7 @@ function walk({ rows, anatomy, uiKinds, mandatory, scope, exempt, styleTargets }
     control.dataset.ptControl = String(id);
     if (target !== control) target.dataset.ptControlLabel = String(id);
     const row = tokenMode ? nearestRow(control) : null;
-    controls.push({ id, label: name(control), viaLabel: target !== control, field: control.matches("input,select,textarea"), radio: control.matches("input[type=radio]") ? control.name : null, group: `${row ? rowOf.get(row).key : ""}|${nearestRow(control.parentElement ?? control) ? rowOf.get(nearestRow(control.parentElement ?? control)).key : ""}|${control.tagName}|${control.className}|${control.type ?? ""}` });
+    controls.push({ id, label: name(control), viaLabel: target !== control, twin: control.tabIndex === -1 && control.getAttribute("aria-hidden") === "true" && [...control.closest('[data-part="line"]')?.querySelectorAll("a[href]") ?? []].some((link) => link !== control && link.href === control.href && link.tabIndex === 0), field: control.matches("input,select,textarea"), radio: control.matches("input[type=radio]") ? control.name : null, group: `${row ? rowOf.get(row).key : ""}|${nearestRow(control.parentElement ?? control) ? rowOf.get(nearestRow(control.parentElement ?? control)).key : ""}|${control.tagName}|${control.className}|${control.type ?? ""}` });
   }
   return { problems, texts, controls };
 }
@@ -1535,9 +1537,9 @@ function customerChecks({ state, rows, details }) {
  * every corner exactly as its class says (`rounded-control`, `-card`, `-sheet`, `-button`: the theme's own corners).
  */
 function drawnAsWritten({ scope, style, radius, defaults }) {
-  const squareButtons = style?.radius === "square" && style.buttonShape !== "pill";
-  const pillButtons = style?.buttonShape === "pill";
-  const square = squareButtons || pillButtons || style?.radius === "square" || defaults;
+  const squareButtons = style?.radius === "sharp";
+  const pillButtons = style?.radius === "round";
+  const square = squareButtons || pillButtons || defaults;
   const problems = [];
   const CORNERS = ["borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius"];
   const name = (element) => `${element.tagName.toLowerCase()}${element.id ? `#${element.id}` : ""}[${element.dataset.part ?? element.textContent.trim().slice(0, 24)}]`;
@@ -1553,10 +1555,10 @@ function drawnAsWritten({ scope, style, radius, defaults }) {
     const clear = (colour) => /^rgba\(\d+, \d+, \d+, 0\)$|^transparent$/.test(colour);
     const seen = new Set();
     for (const root of document.querySelectorAll(scope)) {
-      const buttons = '[data-control="action"],[data-ui="button"],:is(button,a,input[type="submit"]).bg-primary';
+      const buttons = '[data-control="action"],[data-ui="button"],:is(button,a,input[type="submit"]):is(.bg-primary,.button-main,.button-line,.button-small)';
       const fields = 'input:not([type="checkbox"],[type="radio"],[type="hidden"],[type="submit"],[type="button"]),select,textarea,[data-field]';
       const every = 'button,a,[role="button"],summary,input:not([type="checkbox"],[type="radio"],[type="hidden"]),select,textarea';
-      const wanted = defaults ? [every] : [...(squareButtons || pillButtons ? [buttons] : []), ...(style?.radius === "square" ? [fields] : [])];
+      const wanted = defaults ? [every] : [...(squareButtons || pillButtons ? [buttons] : []), ...(squareButtons ? [fields] : [])];
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       const corner = (variable) => { const value = getComputedStyle(document.documentElement).getPropertyValue(variable).trim(); return value.endsWith("rem") ? Number.parseFloat(value) * rem : Number.parseFloat(value) || 0; };
       const written = { "rounded-control": "--radius", "rounded-card": "--theme-card-radius", "rounded-sheet": "--theme-sheet-radius", "rounded-button": "--theme-button-radius" };
@@ -1581,7 +1583,7 @@ function drawnAsWritten({ scope, style, radius, defaults }) {
         if (button && pillButtons) {
           const box = element.getBoundingClientRect();
           if (drawn.some((corner) => corner < Math.min(box.width, box.height) / 2 - 0.5)) problems.push(`${name(element)}: draws ${Math.min(...drawn)}px corners where the theme's buttons are pills`);
-        } else if (drawn.some((corner) => corner > 0.5) && (button ? squareButtons : style?.radius === "square" || true)) {
+        } else if (drawn.some((corner) => corner > 0.5) && (button ? squareButtons : true)) {
           problems.push(`${name(element)}: draws ${Math.max(...drawn)}px corners where the theme's ${button ? "buttons" : "fields"} are square`);
         }
       }
@@ -1972,6 +1974,8 @@ async function focusOrder(page, controls) {
   for (const control of controls) if (control.radio) groups.set(control.radio, [...(groups.get(control.radio) ?? []), control.id]);
   for (const control of controls) {
     if (control.radio ? groups.get(control.radio).some((id) => reached.has(id)) : reached.has(control.id)) continue;
+    // A line's photo leads where its name does: one stop for the two, read out once.
+    if (control.twin) continue;
     problems.push(`control ${control.label}: Tab never reaches it`);
   }
   let last = -1;
