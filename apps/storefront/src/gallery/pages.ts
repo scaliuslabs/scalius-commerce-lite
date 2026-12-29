@@ -135,7 +135,7 @@ export function galleryPaymentView(scenario: GalleryScenario) {
       subtotal, shipping: 120, discount: 0, charges: [], tax: 0, total, paid: 0, balanceDue: total,
       items: lines.map((line) => ({ productName: line.name, variantLabel: line.hasVariants ? "Bottle green" : null, quantity: 1, productImage: line.imageUrl })),
     },
-    payment: { eligible: true, gateway: gateways[0], gateways, paymentType: deposit ? "deposit" : "full", amountDue: deposit ? 5000 : total, refusal: null, requiresCardForm: false, hostedRedirect: true },
+    payment: { eligible: true, gateway: gateways[0], gateways, paymentType: deposit ? "deposit" : "full", amountDue: deposit ? 5000 : total, restDue: deposit ? "on_delivery" : null, refusal: null, requiresCardForm: false, hostedRedirect: true },
   };
 }
 

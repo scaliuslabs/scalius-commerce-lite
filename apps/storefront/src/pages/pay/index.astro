@@ -26,7 +26,7 @@ import { formatMoney, layoutCurrency } from "@/lib/currency";
 import { getCustomerSessionTokenFromCookie } from "@/lib/customer-session-cookie";
 import { clearPayLinkCookieHeader, createOrderReceiptCookieHeader, readOrderPaymentProofs, readOrderReceiptCookie } from "@/lib/order-receipt-cookie";
 import { payCopy, type PayMessage } from "@/lib/pay-copy";
-import { askProvider, openPayView, PAY_ORDER_ID, payPageState, readPayReturn, readShownAmount, startHostedPayment, type PayPageState, type PayView } from "@/lib/pay-page";
+import { askProvider, openPayView, PAY_ORDER_ID, payPageState, readPayReturn, readShownAmount, restAfterDeposit, startHostedPayment, type PayPageState, type PayView } from "@/lib/pay-page";
 import { accountCopy } from "@/lib/account-copy";
 import { notChargedLabel } from "@/lib/placed-order-rows";
 import { keepsMethodNote } from "@/lib/checkout/keeps-method";
@@ -125,8 +125,7 @@ const payment = view.link === "active" ? view.payment : null;
 const money = (amount: number) => formatMoney(amount, { code: order?.currencyCode ?? layoutCurrency(layoutData).code });
 const message: PayMessage | null = state.kind === "message" ? state.message : null;
 const amountText = payment ? money(payment.amountDue) : "";
-/** What a deposit leaves to pay later. */
-const restLater = order && payment?.paymentType === "deposit" ? order.balanceDue - payment.amountDue : 0;
+const rest = order && payment ? restAfterDeposit(payment, order.balanceDue, copy) : null;
 const checkUrl = () => {
   const url = new URL(Astro.url);
   url.searchParams.set("check", String(back.check + 1));
@@ -195,7 +194,7 @@ const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-co
           {order.firstName && <p class="text-sm text-muted-foreground">{words.greeting(order.firstName)}</p>}
           <p class={`text-sm text-muted-foreground ${order.firstName ? "mt-3" : ""}`}>{payment.paymentType === "deposit" ? words.dueDeposit : payment.paymentType === "balance" ? words.dueRest : words.dueNow}</p>
           <p class="mt-1 type-price text-foreground" data-pay-amount>{amountText}</p>
-          {restLater > 0 && <p class="mt-1 text-sm text-foreground" data-pay-rest>{words.restLater(money(restLater))}</p>}
+          {rest && <p class="mt-1 text-sm text-foreground" data-pay-rest>{rest.label} <span class="font-medium tabular-nums">{money(rest.amount)}</span></p>}
           {order.paymentMethod === "cod" && <p class="mt-2 text-sm text-muted-foreground">{words.cashNote}</p>}
 
           {methods.length > 1 ? (

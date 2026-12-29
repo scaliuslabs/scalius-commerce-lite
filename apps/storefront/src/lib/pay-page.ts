@@ -3,6 +3,7 @@
 // page says. The proof travels in request bodies between servers only: never
 // in a page URL, a log or the browser's scripts.
 import type { PaymentRefusal } from "@scalius/shared/buyer-order-view";
+import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { apiFetch } from "@/lib/api/transport";
 import { endedCheckoutOf } from "@/lib/api/orders";
 import type { CustomerPaymentRecovery } from "@/lib/api/customer-auth";
@@ -92,6 +93,17 @@ export async function openPayView(request: Request, proofs: readonly string[], o
     if (index === 0) refused = view;
   }
   return { view: refused, proof: null };
+}
+
+/** What a deposit leaves to pay and when, in the payment step's own words ("Due on delivery"); null when it leaves nothing. */
+export function restAfterDeposit(
+  { restDue, amountDue }: Pick<CustomerPaymentRecovery, "restDue" | "amountDue">,
+  balanceDue: number,
+  copy: Pick<CheckoutLanguageData, "dueLaterText" | "dueOnDeliveryText" | "dueAtPickupText" | "dueAtServiceText">,
+): { label: string; amount: number } | null {
+  if (!restDue || balanceDue <= amountDue) return null;
+  const label = { later: copy.dueLaterText, on_delivery: copy.dueOnDeliveryText, at_pickup: copy.dueAtPickupText, at_service: copy.dueAtServiceText }[restDue];
+  return { label, amount: balanceDue - amountDue };
 }
 
 /** The amount the posted form showed the buyer. */

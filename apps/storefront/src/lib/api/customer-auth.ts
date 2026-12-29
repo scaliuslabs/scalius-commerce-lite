@@ -557,6 +557,8 @@ export interface CustomerPaymentRecovery {
   gateways: string[];
   paymentType: "full" | "deposit" | "balance" | null;
   amountDue: number;
+  /** After a deposit: when the rest is paid. Null when this payment leaves nothing to pay. */
+  restDue?: "later" | "on_delivery" | "at_pickup" | "at_service" | null;
   /** Why not, a code the page words (lib/buyer-order-words.ts); null exactly when eligible. */
   refusal: import("@scalius/shared/buyer-order-view").PaymentRefusal | null;
   requiresCardForm: boolean;

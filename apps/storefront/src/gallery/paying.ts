@@ -117,6 +117,7 @@ function recovery(entry: PayingEntry) {
   const due = paid ? total - paid : now;
   return {
     eligible: due > 0, gateway: due ? "stripe" : null, gateways: due ? ["stripe", WALLET] : [], paymentType: due === 0 ? null : paid ? "balance" : now < total ? "deposit" : "full", amountDue: due,
+    restDue: paid || now === total ? null : entry.scenario.paying === "advance" ? "on_delivery" : "later",
     refusal: due ? null : "not_payable", requiresCardForm: due > 0, hostedRedirect: false, ...(paid ? {} : keeps(entry)),
   };
 }

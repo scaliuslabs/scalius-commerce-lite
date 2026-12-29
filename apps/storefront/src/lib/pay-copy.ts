@@ -9,8 +9,6 @@ export interface PayCopy {
   dueNow: string;
   dueDeposit: string;
   dueRest: string;
-  /** Under a deposit's amount: what is left once it is paid. */
-  restLater: (amount: string) => string;
   pay: (amount: string) => string;
   /** The rest of an order paid in part: on its receipt and its account page. */
   payRest: (amount: string) => string;
@@ -56,7 +54,6 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
     dueNow: "Amount to pay",
     dueDeposit: "Deposit to pay now",
     dueRest: "Left to pay",
-    restLater: (amount) => `The remaining ${amount} is paid later.`,
     pay: (amount) => `Pay ${amount}`,
     payRest: (amount) => `Pay the remaining ${amount}`,
     partReceived: (paid, rest) => `We received ${paid}. ${rest} is left to pay.`,
@@ -115,7 +112,6 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
     dueNow: "যত টাকা দিতে হবে",
     dueDeposit: "এখন অগ্রিম দিতে হবে",
     dueRest: "বাকি আছে",
-    restLater: (amount) => `বাকি ${amount} পরে দিতে হবে।`,
     pay: (amount) => `${amount} পরিশোধ করুন`,
     payRest: (amount) => `বাকি ${amount} পরিশোধ করুন`,
     partReceived: (paid, rest) => `আমরা ${paid} পেয়েছি। ${rest} বাকি আছে।`,
