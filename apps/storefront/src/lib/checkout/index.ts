@@ -955,18 +955,14 @@ function quotedPaymentMethodName(gateway: CheckoutConfig["gateways"][number]): s
 function paymentActionLabel(methodId: string): string {
   if (!checkoutConfig || !authoritativeTaxQuote) return checkoutCopy.continueText;
   if (methodId === "cod" || isSettledAtCheckout(methodId) || isDeferredMethod(methodId)) return checkoutCopy.placeOrderText;
-  if (isHostedMethod(methodId)) {
-    return checkoutText(checkoutCopy.continueToProviderText, {
-      provider: providerLabelFor(methodId),
-    });
-  }
-
-  // The card charges the amount due (after gift cards), never the full total.
+  // What is charged is the amount due (after gift cards), never the full total. A deposit's button says it for
+  // every way of paying: on a phone the summary that splits the total is folded, and shows the total alone.
   const { due } = authoritativeTaxQuote;
-  const formatted = currencyFmt(due.now, authoritativeTaxQuote);
-  return due.type === "deposit"
-    ? checkoutText(checkoutCopy.payAmountNowText, { amount: formatted })
-    : checkoutText(checkoutCopy.payAmountText, { amount: formatted });
+  const amount = currencyFmt(due.now, authoritativeTaxQuote);
+  if (due.type === "deposit") return checkoutText(checkoutCopy.payAmountNowText, { amount });
+  return isHostedMethod(methodId)
+    ? checkoutText(checkoutCopy.continueToProviderText, { provider: providerLabelFor(methodId) })
+    : checkoutText(checkoutCopy.payAmountText, { amount });
 }
 
 /**
