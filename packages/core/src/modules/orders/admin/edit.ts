@@ -84,7 +84,7 @@ async function planDeliveryChange(
     const asked = found.offered && !fixed
         ? await orderComesTo(db, { order: editable, mode, taxLabel: order.taxLabel, appTax: null, planned: planOrderEdit(editable, { lines: new Map(), added: [], deliveryMinor: found.offered.amountMinor }, mode) })
         : null;
-    const locked = fixed ?? (asked?.money.cashIssue ? "cash" as const : null);
+    const locked = fixed ?? (asked?.cashIssue ? "cash" as const : null);
     const comes = locked ? null : asked;
     return {
         change: {

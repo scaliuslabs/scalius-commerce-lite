@@ -9,7 +9,7 @@
 import { orderShopAmounts } from "@scalius/shared/money-chain";
 import { allocateCappedMinor } from "@scalius/shared/money-allocation";
 import type { orders } from "@scalius/database/schema";
-import { BUILT_IN_PAYMENT_PROVIDERS, deriveOrderPaymentState, type PaymentLedgerTotals } from "../../payments";
+import { deriveOrderPaymentState, type PaymentLedgerTotals } from "../../payments";
 import { orderChargesMinor } from "../../order-kernel";
 import { allocateMinorAmount, taxAtFrozenRates, type TaxComponentSnapshot } from "../../tax";
 
@@ -108,7 +108,7 @@ export function spreadStaffDiscount(amountMinor: number, lines: ReadonlyArray<{ 
 type OrderRow = typeof orders.$inferSelect;
 /** The order's money as it is: what `changedOrderMoney` starts from. */
 export type OrderMoneyRow = Pick<OrderRow, "currencyCode" | "currencyDecimalPlaces" | "shopCurrency" | "fxRate" | "subtotalAmountMinor" | "shippingAmountMinor" | "discountAmountMinor"
-    | "taxAmountMinor" | "totalAmountMinor" | "pricesIncludeTax" | "paymentTermsDays" | "paymentMethod" | "balanceDueMinor">;
+    | "taxAmountMinor" | "totalAmountMinor" | "pricesIncludeTax" | "paymentTermsDays">;
 
 /** What a change moves: each left out stays. */
 export interface MovedAmounts {
@@ -129,8 +129,6 @@ export interface ChangedOrderMoney {
         disputedMinor: number;
         paymentStatus: OrderRow["paymentStatus"];
     } & ReturnType<typeof orderShopAmounts>;
-    /** What is then due can't be paid in the currency's cash, and what is due now can (cash on delivery only). */
-    cashIssue: boolean;
 }
 
 /** The order's totals, its shop totals and its payment state once these amounts moved. App charges keep theirs. */
@@ -145,13 +143,11 @@ export function changedOrderMoney(order: OrderMoneyRow, moved: MovedAmounts, led
     const totalAmountMinor = amounts.subtotalAmountMinor + amounts.shippingAmountMinor - amounts.discountAmountMinor + orderChargesMinor(order)
         + (pricesIncludeTax ? 0 : amounts.taxAmountMinor);
     const { paidAmountMinor, balanceDueMinor, disputedMinor, paymentStatus } = deriveOrderPaymentState({ totalAmountMinor, deferred: order.paymentTermsDays !== null, ledger });
-    const uncollectable = (dueMinor: number) => BUILT_IN_PAYMENT_PROVIDERS.amountIssue("cod", dueMinor, order.currencyCode) !== null;
     return {
         columns: {
             ...amounts, pricesIncludeTax, totalAmountMinor, paidAmountMinor, balanceDueMinor, disputedMinor, paymentStatus,
             // The shop totals follow, at the rate the order was placed with.
             ...orderShopAmounts({ currencyCode: order.currencyCode, ...amounts, totalAmountMinor }, order),
         },
-        cashIssue: order.paymentMethod === "cod" && balanceDueMinor > 0 && uncollectable(balanceDueMinor) && !uncollectable(order.balanceDueMinor),
     };
 }

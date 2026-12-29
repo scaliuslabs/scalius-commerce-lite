@@ -247,7 +247,7 @@ export async function assertOrderEditWalk(db: Database, { seed, count, steps }: 
             await placeOrder(db, id, randomOrder(rng, step));
             await assertBooks(db, id, "placed");
             for (let step = 0; step < steps; step += 1) {
-                const name = rng.pick(["edit", "edit", "edit", "edit", "pay", "refund", "send"] as const);
+                const name = rng.pick(["edit", "edit", "edit", "edit", "pay", "pay", "refund", "refund", "send"] as const);
                 const [row] = await db.select().from(orders).where(eq(orders.id, id));
                 try {
                     let detail = "";

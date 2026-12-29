@@ -39,5 +39,6 @@ export function placedDeliveryColumns(order: OrderRow, to: DeliveryMove) {
         ...(to.requiresShipping === undefined ? {} : { requiresShipping: to.requiresShipping }),
     };
     const moved = (Object.keys(columns) as Array<keyof typeof columns>).some((key) => (order[key] ?? null) !== (columns[key] ?? null));
+    // The one place for what follows from the new method and address: when `moved`, it joins `columns` on this line.
     return { columns, moved };
 }

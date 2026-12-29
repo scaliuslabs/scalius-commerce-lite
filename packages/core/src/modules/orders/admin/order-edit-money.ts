@@ -7,7 +7,7 @@ import { nanoid } from "nanoid";
 import { buildBatchGuard, type Database } from "@scalius/database/client";
 import { codTracking, deliveryShipments, orderCharges, orders, orderTaxSnapshots, paymentPlans, PaymentPlanStatus } from "@scalius/database/schema";
 import { COD_MACHINE } from "@scalius/shared/order-state";
-import { createCODTrackingInsertValues, ledgerTotalsCondition, requestSessionCancelStatement } from "../../payments";
+import { BUILT_IN_PAYMENT_PROVIDERS, createCODTrackingInsertValues, ledgerTotalsCondition, requestSessionCancelStatement } from "../../payments";
 import { changedTaxDocumentStatements, type TaxComponentSnapshot } from "../../tax";
 import { changedOrderMoney, lineGrossMinor, type ChangedOrderMoney, type OrderPriceMode } from "./changed-order-money";
 import { readOrderAsIf, type OrderAsIf } from "./order-as-if";
@@ -31,7 +31,18 @@ export interface OrderComesTo extends PlannedMoney {
     lines: NamedLine[];
     money: ChangedOrderMoney;
     asIf: OrderAsIf;
+    /** What is then to be paid at the door can't be paid in the currency's cash, and what is now can. */
+    cashIssue: boolean;
 }
+
+/** Whether the change moves any line or the delivery charge, and not the note or the method's name alone. */
+export const moneyMoves = ({ order: { row }, planned }: Pick<PlannedMoney, "order" | "planned">) =>
+    planned.shipping.amountMinor !== row.shippingAmountMinor || planned.lines.some((line) => !line.was || line.money !== line.was.money);
+
+/** What a rider collects: a cash order's balance, or the rest of a deposit that is not paid online. */
+const atTheDoor = (paymentMethod: string | null, balanceDueMinor: number, plan: Pick<NonNullable<EditableOrder["plan"]>, "status" | "rest" | "balanceDueMinor"> | null) =>
+    plan && plan.status !== PaymentPlanStatus.CANCELLED ? plan.rest === "later" ? 0 : plan.status === PaymentPlanStatus.PENDING ? plan.balanceDueMinor : plan.status === PaymentPlanStatus.DEPOSIT_PAID ? balanceDueMinor : 0
+        : paymentMethod === "cod" ? balanceDueMinor : 0;
 
 export const asLines = (lines: readonly NamedLine[]) => lines.flatMap((line) => line.money ? [{
     id: line.id, variantId: (line.was?.row ?? line.add!.row).variantId, quantity: line.money.quantity, handedOver: line.was?.handedOver ?? 0,
@@ -39,13 +50,17 @@ export const asLines = (lines: readonly NamedLine[]) => lines.flatMap((line) => 
 }] : []);
 
 export async function orderComesTo(db: Database, plan: PlannedMoney): Promise<OrderComesTo> {
-    const { order: { row, ledger }, planned, mode: { pricesIncludeTax } } = plan;
+    const { order, order: { row, ledger }, planned, mode: { pricesIncludeTax } } = plan;
     const lines = planned.lines.map((line): NamedLine => ({ ...line, id: line.was?.id ?? `item_${nanoid()}` }));
     const amounts = { ...planned.amounts, pricesIncludeTax };
     // The total follows from the amounts alone; what of the order's money counts on it is then asked of that total.
     const { totalAmountMinor } = changedOrderMoney(row, amounts, ledger).columns;
     const asIf = await readOrderAsIf(db, row, { totalAmountMinor, shippingAmountMinor: planned.shipping.amountMinor, pricesIncludeTax }, asLines(lines));
-    return { ...plan, lines, asIf, money: changedOrderMoney(row, amounts, asIf.ledger) };
+    const money = changedOrderMoney(row, amounts, asIf.ledger);
+    const uncollectable = (minor: number) => minor > 0 && BUILT_IN_PAYMENT_PROVIDERS.amountIssue("cod", minor, row.currencyCode) !== null;
+    const cashIssue = uncollectable(atTheDoor(row.paymentMethod, money.columns.balanceDueMinor, order.plan && planAfter(order.plan, money.columns)))
+        && !uncollectable(atTheDoor(row.paymentMethod, row.balanceDueMinor, order.plan));
+    return { ...plan, lines, asIf, money, cashIssue };
 }
 
 /** At the end of the batch the rows say what was planned: what came in and goes back on the lines as they now are, and what is left to send. */
@@ -65,7 +80,9 @@ export function planAfter(plan: NonNullable<EditableOrder["plan"]>, { totalAmoun
 }
 
 /** What else asks for the order's money, on its new balance: the plan, the rider's cash record, the page the customer left open. */
-export function whatAsksStatements(db: Database, { order: { row, plan, cash }, money: { columns } }: OrderComesTo): SQLiteBatchItem[] {
+export function whatAsksStatements(db: Database, comes: OrderComesTo): SQLiteBatchItem[] {
+    const { order: { row, plan, cash }, money: { columns } } = comes;
+    if (!moneyMoves(comes)) return [];
     const orderId = row.id;
     const nowDue = columns.balanceDueMinor > 0;
     return [

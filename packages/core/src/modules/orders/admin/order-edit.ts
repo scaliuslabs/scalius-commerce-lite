@@ -38,7 +38,7 @@ import { readOrderAsIf } from "./order-as-if";
 import { appsAllowAddedUnits, resolveAddedLines, taxedByItsApp, type OrderEditServices } from "./order-edit-lines";
 import { planOrderEdit, staffDiscountOf, staffDiscountRange, type PlannedLine } from "./order-edit-plan";
 import { readEditableOrder, type EditableOrder, type LineFloorReason } from "./order-edit-read";
-import { asLines, orderCameToGuard, orderComesTo, planAfter, taxStatements, whatAsksStatements, type NamedLine, type OrderComesTo } from "./order-edit-money";
+import { asLines, moneyMoves, orderCameToGuard, orderComesTo, planAfter, taxStatements, whatAsksStatements, type NamedLine, type OrderComesTo } from "./order-edit-money";
 import { NO_DELIVERY_METHOD, placedDeliveryColumns, type DeliveryMove, type PlacedDeliveryMethod } from "./placed-delivery";
 import { orderEditLockMessage } from "./readiness";
 import { orderItemsLockSql, type SQLiteBatchItem } from "./shared";
@@ -203,10 +203,9 @@ async function workOutEdit(db: Database, orderId: string, input: OrderEditInput,
         ...(input.delivery ? { deliveryMinor: input.delivery.amountMinor } : {}),
     }, mode);
     const method = input.delivery ? await editedMethod(db, row, input.delivery) : null;
-    const itemsMove = planned.lines.some((line) => !line.was || line.money !== line.was.money);
-    const chargeMoves = planned.shipping.amountMinor !== row.shippingAmountMinor;
+    const moves = moneyMoves({ order, planned });
     let appTax: OrderComesTo["appTax"] = null;
-    if ((itemsMove || chargeMoves) && order.tax.snapshot.providerId !== SYSTEM_TAX_PROVIDER_ID) {
+    if (moves && order.tax.snapshot.providerId !== SYSTEM_TAX_PROVIDER_ID) {
         const { planned: taxed, ...calculation } = await taxedByItsApp(db, order, planned, mode, services);
         planned = taxed;
         appTax = calculation;
@@ -217,7 +216,7 @@ async function workOutEdit(db: Database, orderId: string, input: OrderEditInput,
     ]);
     const { lines, money, asIf } = comes;
     const { totalAmountMinor } = money.columns;
-    if (money.cashIssue) {
+    if (comes.cashIssue) {
         throw new ValidationError("The new total can't be paid in cash. Change the delivery charge or the discount so that it can.", { reason: "cash_on_delivery_amount", totalMinor: totalAmountMinor, balanceDueMinor: money.columns.balanceDueMinor });
     }
     const goesOn = row.status === "confirmed" ? asIf.nothingLeft : null;
@@ -231,7 +230,7 @@ async function workOutEdit(db: Database, orderId: string, input: OrderEditInput,
         ? { method: { ...NO_DELIVERY_METHOD, shippingMethodKind: null }, address: orderShippingAddressColumns(null), requiresShipping: false }
         : method ? { method } : null;
     const [commits, stock] = await Promise.all([
-        itemsMove ? appsAllowAddedUnits(order, planned, mode, services) : [],
+        moves ? appsAllowAddedUnits(order, planned, mode, services) : [],
         prepareEditedOrderStock(db, orderId, {
             kept: new Map(lines.flatMap((line) => line.was && line.money ? [[line.id, line.money.quantity] as const] : [])),
             added: lines.flatMap((line) => line.add?.row.inventoryTracked && line.add.row.variantId && line.money ? [{ variantId: line.add.row.variantId, quantity: line.money.quantity }] : []),
@@ -239,7 +238,7 @@ async function workOutEdit(db: Database, orderId: string, input: OrderEditInput,
         }),
     ]);
     const noteMoves = input.note !== undefined && (input.note?.trim() || null) !== (row.notes ?? null);
-    const changed = itemsMove || chargeMoves || noteMoves || (delivery !== null && placedDeliveryColumns(row, delivery).moved);
+    const changed = moves || noteMoves || (delivery !== null && placedDeliveryColumns(row, delivery).moved);
     const fingerprint = await sha256Hex(stableStringify({
         lines: lines.map((line) => ({ id: line.was?.id ?? null, more: line.add?.moreOf ?? null, add: line.add?.index ?? null, variant: line.add?.row.variantId ?? null, ...(line.money ?? { quantity: 0 }), parts: line.partsMinor })),
         shipping: planned.shipping, method: delivery?.method?.shippingMethodId, money: money.columns, giveBack: asIf.toReturn.minor, becomes,
@@ -330,7 +329,7 @@ function presentedWarnings(edit: WorkedEdit): OrderEditWarning[] {
         ...[...bundles.values()].filter((members) => members.some((line) => moved.includes(line))).map((members): OrderEditWarning => ({ code: "bundle_changed", title: members[0]!.was!.bundle!.title, orderItemIds: members.map((line) => line.id) })),
         ...(moved.length > 0 || lines.some((line) => line.add) ? order.charges.map((charge): OrderEditWarning => ({ code: "charge_kept", title: charge.title, amountMinor: charge.amountMinor, appIds: [charge.appId] })) : []),
         ...(answered.length > 0 ? [{ code: "app_answers_kept" as const, orderItemIds: answered.map((line) => line.id), appIds: [...new Set(answered.flatMap((line) => line.apps))] }] : []),
-        ...(order.openPaymentPage ? [{ code: "payment_page_closes" as const }] : []),
+        ...(order.openPaymentPage && moneyMoves(edit) ? [{ code: "payment_page_closes" as const }] : []),
         ...(delivery?.requiresShipping === false ? [{ code: "nothing_ships" as const }] : []),
         ...(becomes ? [{ code: "nothing_left_to_send" as const, status: becomes }] : []),
     ];
