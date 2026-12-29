@@ -17,6 +17,7 @@ import { safeBatch, type Database } from "@scalius/database/client";
 import { BACKUP_MARKET_ID } from "@scalius/database/schema";
 import { fromMinor } from "@scalius/shared/money";
 import { CARD_KEY_SPECS_MAX } from "@scalius/shared/card-facts";
+import { htmlToPlainText } from "@scalius/shared/html-sanitize";
 import { isLanguageSubfolder } from "@scalius/shared/markets";
 import {
   PRODUCT_MEDIA_QUERY_CHUNK,
@@ -25,6 +26,7 @@ import {
   resolveProductMediaProjectionRows,
   selectProductMediaProjectionRows,
 } from "../products";
+import type { TranslationScope } from "../translations";
 import { deps } from "../../cache-deps";
 
 /** Swatches a card shows per colour axis (Amazon shows three to five). */
@@ -51,6 +53,8 @@ export interface ProductCardOptionFact {
 }
 
 export interface ProductCardFacts {
+    /** The first words of its description in the shop's own language; null in another (a page speaks one language). */
+    words: string | null;
     brand: { name: string; slug: string } | null;
     /** At most CARD_KEY_SPECS_MAX key specs, in spec-table order: the attribute's handle (`key`, the same in every language) and name, its display value (a number carries its unit), the unit of a number attribute and its number (for writing it in the page's digits). */
     keySpecRows: Array<{ key: string; label: string; value: string; unit: string | null; number: number | null }>;
@@ -67,7 +71,23 @@ export interface ProductCardFacts {
     delivery: { free: true } | { free: false; feeFrom: number } | null;
 }
 
+/** The first words of a description a card may show (`words`): about two lines of a phone. */
+export const CARD_WORDS_MAX = 120;
+/** How much of the stored description they are read from. */
+const CARD_WORDS_HTML = 600;
+
+/** The first words of a description, plain, cut between two of them. */
+export function cardWords(html: string | null | undefined): string | null {
+    const cut = typeof html === "string" && html.length >= CARD_WORDS_HTML;
+    // A tag the cut split is no word.
+    const plain = htmlToPlainText(cut ? html.replace(/<[^>]*$/, "") : html).replace(/\s+/g, " ").trim();
+    if (!plain) return null;
+    if (plain.length <= CARD_WORDS_MAX) return cut ? plain.replace(/\s\S*$/, "") : plain;
+    return plain.slice(0, CARD_WORDS_MAX + 1).replace(/\s\S*$/, "");
+}
+
 export const EMPTY_PRODUCT_CARD_FACTS: ProductCardFacts = Object.freeze({
+    words: null,
     brand: null,
     keySpecRows: [],
     options: [],
@@ -75,6 +95,10 @@ export const EMPTY_PRODUCT_CARD_FACTS: ProductCardFacts = Object.freeze({
     packSize: null,
     delivery: null,
 }) as ProductCardFacts;
+
+/** A card's facts on a page in another language than the shop's own: its description's words stay out. */
+export const inPageLanguage = (facts: ProductCardFacts, translation: TranslationScope | null): ProductCardFacts =>
+    translation && facts.words !== null ? { ...facts, words: null } : facts;
 
 /**
  * One row per product: the brand (published only), units sold (from
@@ -84,6 +108,8 @@ export const EMPTY_PRODUCT_CARD_FACTS: ProductCardFacts = Object.freeze({
  */
 export interface ProductCardFactRow {
     productId: string;
+    /** The start of its description, as stored. */
+    description?: string | null;
     brandName: string | null;
     brandSlug: string | null;
     sold: number | null;
@@ -191,6 +217,7 @@ export function selectProductCardFactRows(db: Database, productIds: readonly str
     // filled value; no "Brand" row, the brand is its record), each with its unit.
     const facts = sql`(
         SELECT CAST(card_product."id" AS TEXT) AS product_id,
+            CAST(substr(card_product."description", 1, ${sql.raw(String(CARD_WORDS_HTML))}) AS TEXT) AS description,
             CAST(card_brand."name" AS TEXT) AS brand_name, CAST(card_brand."slug" AS TEXT) AS brand_slug,
             CAST(sales."sold_30d" AS INTEGER) AS sold,
             CAST((
@@ -258,6 +285,7 @@ export function selectProductCardFactRows(db: Database, productIds: readonly str
     return db
         .select({
             productId: sql<string>`card_fact.product_id`,
+            description: sql<string | null>`card_fact.description`,
             brandName: sql<string | null>`card_fact.brand_name`,
             brandSlug: sql<string | null>`card_fact.brand_slug`,
             sold: sql<number | null>`card_fact.sold`,
@@ -299,11 +327,12 @@ export function resolveProductCardFacts(
         swatches: Array<{ position: number; rank: number; label: string; hex: string | null }>;
         sold: number | null;
         packSize: string | null;
+        words: string | null;
     }>();
     const entry = (productId: string) => {
         let facts = byProduct.get(productId);
         if (!facts) {
-            facts = { brand: null, specs: [], axes: [], swatches: [], sold: null, packSize: null };
+            facts = { brand: null, specs: [], axes: [], swatches: [], sold: null, packSize: null, words: null };
             byProduct.set(productId, facts);
         }
         return facts;
@@ -311,6 +340,7 @@ export function resolveProductCardFacts(
     for (const row of rows) {
         if (!row.productId) continue;
         const facts = entry(row.productId);
+        facts.words = cardWords(row.description);
         deps.sold(row.productId);
         const brandName = clean(row.brandName);
         const brandSlug = clean(row.brandSlug);
@@ -359,6 +389,7 @@ export function resolveProductCardFacts(
             .slice(0, CARD_KEY_SPECS_MAX)
             .map(({ key, label, value, unit, number }) => ({ key, label, value, unit, number }));
         return {
+            words: facts.words,
             brand: facts.brand,
             keySpecRows,
             options: [...facts.axes]

@@ -23,6 +23,7 @@ import { formatCount } from "@/lib/store-time-zone";
 import { checkoutText } from "@/lib/checkout-text";
 import { deliveryMethodNote } from "@/lib/delivery-promise";
 import { redraw } from "@/lib/redraw";
+import { CHOICE_RADIO, CHOICE_ROW } from "./choice-row";
 import { pressEnded } from "@/lib/press-end";
 import type { ShippingMethod } from "@/lib/api";
 import type { CheckoutDeliveryMode } from "./delivery-mode";
@@ -112,7 +113,6 @@ interface ShippingMethodsCopy {
   freeOverText: string;
   waivedShippingFeeText: string;
   pickupFromText: string;
-  chooseAddressText: string;
   noDeliveryText: string;
   /** The options couldn't be read while the browser is offline: check the connection. */
   failedText: string;
@@ -217,8 +217,6 @@ function deliveryRatesFailedText(
   return online ? copy.unavailableText : copy.failedText;
 }
 
-/** One delivery option's height; its loading and empty stand-ins match it. */
-const OPTION_HEIGHT = "min-h-[4.25rem]";
 
 const addressKey = (address: DeliveryAddress) => isForeign(address)
   ? `${address.countryCode}|${address.adminArea ?? ""}|${address.postalCode ?? ""}`
@@ -237,7 +235,7 @@ export function enhanceShippingMethods(
     readMode?: () => CheckoutDeliveryMode;
     /**
      * Why the address can have no delivery rate (a country no shipping zone
-     * serves), said in place of "choose an address" and of "we don't deliver
+     * serves), said in place of "we don't deliver
      * there"; null when it can.
      */
     readNoDeliveryReason?: () => string | null;
@@ -283,7 +281,6 @@ export function enhanceShippingMethods(
     freeOverText: data.freeOverText || "",
     waivedShippingFeeText: data.waivedText || "",
     pickupFromText: data.pickupFromText || "",
-    chooseAddressText: data.chooseAddressText || "",
     noDeliveryText: data.noDeliveryText || "",
     failedText: data.failedText || "",
     unavailableText: data.unavailableText || data.failedText || "",
@@ -377,7 +374,7 @@ export function enhanceShippingMethods(
     if (retry) {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "ms-1 font-normal underline underline-offset-2";
+      button.className = "link press-area ms-tie text-foreground";
       button.textContent = copy.retryText;
       button.addEventListener("click", () => void load(true), { signal: options.signal });
       note.append(" ", button);
@@ -438,24 +435,13 @@ export function enhanceShippingMethods(
     }
   };
 
-  // Loading and "choose an address" take a delivery option's place at its
-  // size, so the options arrive without moving the page.
-  const placeholder = (text: string) => {
-    const box = document.createElement("p");
-    box.className = `${OPTION_HEIGHT} flex items-center rounded-card border border-dashed border-border px-3 text-sm text-muted-foreground`;
-    box.textContent = text;
-    // The "choose your city and thana" stand-in: hidden while the location
-    // message under the fields already says the same (CheckoutShippingMethods).
-    if (text === copy.chooseAddressText) box.dataset.chooseAddress = "";
-    return box;
-  };
   const showSkeleton = () => {
     const count = Math.max(1, list.children.length);
     list.setAttribute("aria-busy", "true");
     redraw(list, Array.from({ length: count }, () => {
       const bone = document.createElement("div");
       bone.setAttribute("aria-hidden", "true");
-      bone.className = `theme-skeleton ${OPTION_HEIGHT} rounded-card`;
+      bone.className = "theme-skeleton min-h-16 rounded-card";
       return bone;
     }));
     setNote(copy.loadingText);
@@ -464,36 +450,39 @@ export function enhanceShippingMethods(
 
   const render = () => {
     list.removeAttribute("aria-busy");
-    redraw(list, shown().map((rate) => {
+    const current = shown();
+    // One way to deliver is a fact, not a choice: its line says what and when, with no circle to press.
+    const single = current.length === 1;
+    redraw(list, current.map((rate) => {
       const option = document.createElement("label");
       option.dataset.rateId = rate.id;
-      option.className = `${OPTION_HEIGHT} flex cursor-pointer items-center gap-3 rounded-card border border-border bg-background p-3 transition-colors hover:bg-muted/50 has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring`;
+      option.className = single ? "flex items-start gap-field" : `${CHOICE_ROW} min-h-16`;
       const input = document.createElement("input");
       input.type = "radio";
       input.name = "shippingLocation";
       input.value = rate.id;
       input.checked = rate.id === selectedId;
-      input.className = "h-4 w-4 shrink-0 accent-primary";
+      input.className = single && input.checked ? "sr-only" : CHOICE_RADIO;
       // Named by the method, never by its id (the value), in every accessibility tree.
       input.setAttribute("aria-label", rate.name);
       const body = document.createElement("span");
       body.className = "min-w-0 flex-1";
       const head = document.createElement("span");
-      head.className = "flex items-start justify-between gap-2";
+      head.className = "flex items-start justify-between gap-field";
       const name = document.createElement("span");
       // A pickup point's or a method's whole name, wrapped: cut at the fee it once read "Gulshan sh…".
-      name.className = "min-w-0 text-sm font-normal text-foreground [overflow-wrap:anywhere]";
+      name.className = "min-w-0 text-base text-foreground [overflow-wrap:anywhere]";
       name.dataset.rateName = "";
       name.textContent = rate.name;
       const fee = document.createElement("span");
-      fee.className = "whitespace-nowrap text-sm font-semibold text-foreground";
+      fee.className = "whitespace-nowrap text-base font-semibold tabular-nums text-foreground";
       fee.dataset.feeLabel = "";
       head.append(name, fee);
       body.append(head);
       const line = (text: string | null, className = "text-muted-foreground") => {
         if (!text) return;
         const element = document.createElement("span");
-        element.className = `mt-0.5 block text-sm ${className}`;
+        element.className = `block text-sm ${className}`;
         element.textContent = text;
         body.append(element);
       };
@@ -510,7 +499,7 @@ export function enhanceShippingMethods(
           : rate.pickupHours);
       }
       const feeNote = document.createElement("span");
-      feeNote.className = "mt-0.5 block hidden text-sm text-muted-foreground";
+      feeNote.className = "block hidden text-sm text-muted-foreground";
       feeNote.dataset.feeNote = "";
       body.append(feeNote);
       option.append(input, body);
@@ -637,8 +626,8 @@ export function enhanceShippingMethods(
       // A single pickup location is simply chosen.
       selectedId = keptId ?? (mode === "pickup" && current.length === 1 ? current[0]!.id : null);
       render();
-      setNote("");
-      if (mode !== "pickup") list.append(placeholder(options.readNoDeliveryReason?.() ?? copy.chooseAddressText));
+      // Nothing to choose before the place is known, and nothing said: the sums name what the price waits for.
+      setNote(mode === "pickup" ? "" : options.readNoDeliveryReason?.() ?? "");
       emit();
       return;
     }
@@ -782,11 +771,7 @@ export function enhanceShippingMethods(
       choose();
       render();
       if (mode === "delivery") {
-        if (hasDeliveryDestination(address)) {
-          setNote(shown().some((rate) => rate.kind === "delivery") ? "" : options.readNoDeliveryReason?.() ?? copy.noDeliveryText);
-        } else {
-          list.append(placeholder(copy.chooseAddressText));
-        }
+        setNote(!hasDeliveryDestination(address) || shown().some((rate) => rate.kind === "delivery") ? "" : options.readNoDeliveryReason?.() ?? copy.noDeliveryText);
       }
       emit();
     },

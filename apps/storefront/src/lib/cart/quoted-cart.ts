@@ -31,7 +31,7 @@ function drawChargeRows({ charges = [], decimalPlaces, currencyCode }: CheckoutT
   if (!container) return;
   redraw(container, charges.map((charge) => {
     const row = document.createElement("div");
-    row.className = "flex justify-between gap-3 text-sm text-muted-foreground";
+    row.className = "flex justify-between gap-field text-sm text-muted-foreground";
     const title = document.createElement("span");
     title.textContent = charge.title;
     const amount = document.createElement("span");

@@ -62,32 +62,32 @@ const earlierHref = thread?.hasMore ? `${pageHref}?conversationBefore=${earliest
   <meta slot="head" name="robots" content="noindex,nofollow" />
   <div class={ACCOUNT_CONTAINER} data-private="account">
     <header data-part="heading">
-      <a href={receiptHref} data-part="heading-back" class="-ms-1 inline-flex min-h-11 items-center gap-1 px-1 text-sm font-normal text-muted-foreground hover:text-foreground">
+      <a href={receiptHref} data-part="heading-back" class="-ms-tie inline-flex min-h-control items-center gap-tie px-tie text-sm font-normal text-muted-foreground hover:text-foreground">
         <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
         {conversationCopy().viewOrder}
       </a>
-      <h1 data-part="heading-title" class="mt-2 type-page text-foreground">{title}</h1>
+      <h1 data-part="heading-title" class="mt-pair type-page text-foreground">{title}</h1>
     </header>
 
     {failure === "no_access" && (
-      <div class={`${ui.empty} mt-6`} role="alert">
+      <div class={`${ui.empty} mt-group`} role="alert">
         <p class={ui.emptyBody}>{copy.warrantyClaimReceiptExpiredText}</p>
-        <a href="/track-order" class={`${ui.primaryButton} mt-6`}>{conversationCopy().viewOrder}</a>
+        <a href="/track-order" class={`${ui.primaryButton} mt-group`}>{conversationCopy().viewOrder}</a>
       </div>
     )}
     {failure === "unavailable" && (
-      <div class={`${ui.errorNotice} mt-6`} role="alert">
+      <div class={`${ui.errorNotice} mt-group`} role="alert">
         {conversationCopy().unavailable} <a href={pageHref} class="underline">{conversationCopy().retry}</a>
       </div>
     )}
 
     {thread && target && (
-      <div id="conversation" data-conversation-panel style="overflow-anchor:none" class="mt-2">
+      <div id="conversation" data-conversation-panel style="overflow-anchor:none" class="mt-pair">
         <p class="text-sm text-muted-foreground"><span data-conversation-thread-status>{conversationStatusLabel(thread.status)}</span></p>
-        <div data-part="conversation" class={`${ui.card} ${ui.cardBody} mt-6`}>
-          {earlierHref && <a href={earlierHref} data-conversation-earlier data-before={earliestSeq} data-before-param="conversationBefore" class="inline-flex min-h-11 items-center text-sm font-normal text-primary hover:underline">{conversationCopy().earlierMessages}</a>}
+        <div data-part="conversation" class={`${ui.card} ${ui.cardBody} mt-group`}>
+          {earlierHref && <a href={earlierHref} data-conversation-earlier data-before={earliestSeq} data-before-param="conversationBefore" class="inline-flex min-h-control items-center text-sm link text-foreground">{conversationCopy().earlierMessages}</a>}
           <ol id="claimMessages" class="mx-auto max-w-3xl [overflow-anchor:none]" aria-label={conversationCopy().messagesLabel} hidden={thread.messages.length === 0} set:html={messagesHtml} />
-          {beforeSeq ? <a href={`${pageHref}#conversation`} class="mt-4 inline-flex min-h-11 items-center text-sm font-normal text-primary hover:underline">{conversationCopy().latestMessages}</a> : <ConversationReplyForm
+          {beforeSeq ? <a href={`${pageHref}#conversation`} class="mt-title inline-flex min-h-control items-center text-sm link text-foreground">{conversationCopy().latestMessages}</a> : <ConversationReplyForm
             action={`/api/warranties/orders/${encodeURIComponent(target.orderId)}/claims/${encodeURIComponent(target.claimId)}/messages`}
             readAction={`/api/warranties/orders/${encodeURIComponent(target.orderId)}/claims/${encodeURIComponent(target.claimId)}/read`}
             returnTo={pageHref}

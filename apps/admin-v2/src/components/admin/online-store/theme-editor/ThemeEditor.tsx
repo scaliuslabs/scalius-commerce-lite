@@ -671,7 +671,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
           : null;
     return [
       ...STOREFRONT_SECTION_RENDERERS.map((type) => {
-        const failed = failedFitConditions(STOREFRONT_SECTION_REGISTRY[type].requires, { facts: resolved.facts, blocks: {} });
+        const failed = failedFitConditions(STOREFRONT_SECTION_REGISTRY[type].requires, resolved.facts);
         const deliveryOnly = type === "usp_strip" && template !== null && template !== "product";
         return {
           choice: { type } as LibraryChoice,
@@ -687,6 +687,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     const { samples, pictures } = knownSectionSamples(queryClient, defaultLocale);
     const section = "type" in choice
       ? newSection(choice.type, current, samples)
+      : "products" in choice ? newSection(choice.products, current, samples)
       : newAppSection(choice.app, appSettingDefaults(appSections.get(choice.app)?.section.settings ?? []), current);
     const at = libraryAt ?? items.length;
     // Its sample pictures show in its settings at once.
@@ -841,7 +842,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   }, [named, queryClient]);
   const heldSections = useHeldSections(draft.held);
   const groups = useEditorTree({ theme, page, pageName, layoutName: shownLayout, resolved, appSections, apps: workspace.apps, heldSections, templateName, readOnly: !editable, handlers });
-  const expandTo = block ? [block.sectionId] : selectedModule(selected) ? [EDITOR_PARTS.productMain] : selected === EDITOR_PARTS.listingToolbar || selected === EDITOR_PARTS.listingFilters ? [EDITOR_PARTS.listing] : [];
+  const expandTo = block ? [block.sectionId] : selectedModule(selected) ? [EDITOR_PARTS.productMain] : selected === EDITOR_PARTS.listingFilters ? [EDITOR_PARTS.listing] : [];
 
   const names = useMemo(() => {
     const entries: Record<string, { name: string; shared?: boolean }> = {
@@ -1347,7 +1348,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
             theme={theme}
             language={defaultLocale}
             options={libraryOptions}
-            preview={{ origin: preview.origin, ready: preview.phase === "ready", path, revision: draft.saved.revision, retry: preview.retry }}
+            preview={{ origin: preview.origin, ready: preview.phase === "ready", path: path?.split("?")[0] ?? null, revision: draft.saved.revision, retry: preview.retry }}
             apps={workspace.apps}
             aiAvailable={aiAvailable}
             onAdd={addFromLibrary}

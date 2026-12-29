@@ -384,13 +384,8 @@ export function applyAppTemplate(template: AppTemplateEntry, current: Storefront
   return applyStorefrontAppTemplate(current, template.key, template.theme);
 }
 
-/** Every theme in every start, as a new store begins with it; a theme's first start is the theme itself. */
-export const START_THEMES: ReadonlyArray<{ id: StorefrontTemplateId; start: StorefrontStartId; theme: StorefrontThemeDocument }> =
-  STOREFRONT_TEMPLATES.map(({ id, start }) => ({ id, start, theme: storefrontTemplateTheme(id, start) }));
-/** The themes, each as it is. */
-export const TEMPLATE_THEMES = START_THEMES.filter(({ id }, index) => START_THEMES.findIndex((each) => each.id === id) === index);
-
-const START_LOOKS = START_THEMES.map(({ id, start, theme }) => ({ id, start, look: storefrontThemeLook(theme) }));
+/** The look of every theme in every start, as a new store begins with it; a theme's first start is the theme itself. */
+const START_LOOKS = STOREFRONT_TEMPLATES.map(({ id, start }) => ({ id, start, look: storefrontThemeLook(storefrontTemplateTheme(id, start)) }));
 
 /** The theme and start whose every choice the document still matches, if any (its content aside): the start it names first. */
 export function selectedStart(theme: StorefrontThemeDocument): { id: StorefrontTemplateId; start: StorefrontStartId } | null {

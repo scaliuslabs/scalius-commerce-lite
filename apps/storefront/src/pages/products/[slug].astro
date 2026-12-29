@@ -274,7 +274,8 @@ const productImageCandidates = [
 const primaryImageUrl = productImageCandidates[0] ?? null;
 // The gallery's own order: the preload names exactly the file the first paint
 // shows, with the srcset and sizes of its slot. A video first paints its poster.
-const openingPhoto = openingGallery(product, media, buyerVariants, openingPhotos).listed[0] ?? null;
+const { listed: galleryPhotos, total: photoCount } = openingGallery(product, media, buyerVariants, openingPhotos);
+const openingPhoto = galleryPhotos[0] ?? null;
 const openingPhotoUrl = openingPhoto?.kind === "video" ? openingPhoto.posterUrl : openingPhoto?.url;
 const openingPhotoPreload = openingPhotoUrl ? responsiveImageSources(openingPhotoUrl, productPhotoSlot(layout.photos)) : null;
 const serializedProductImageUrl = getProductImageUrl(primaryImageUrl, 640);
@@ -545,7 +546,11 @@ const shownRows = pageRows.filter(isHere);
 const cut = shownRows.indexOf("sections");
 const firstRows = cut < 0 ? shownRows : shownRows.slice(0, cut);
 const laterRows = cut < 0 ? [] : shownRows.slice(cut + 1);
-const rowsBeside = layout.rows === "beside" && !productMainMarkup;
+// Beside the photos stand the short rows; what others say is long and takes the width under both columns, unless the
+// photos go on for screens: then it stands beside them too.
+const manyPhotos = photoCount >= { one: Infinity, pairs: 5, column: 3 }[layout.photos];
+const besideEnd = layout.rows !== "beside" || productMainMarkup ? 0 : firstRows.includes("reviews") && !manyPhotos ? firstRows.indexOf("reviews") : firstRows.length;
+const [besideRows, underRows] = [firstRows.slice(0, besideEnd), firstRows.slice(besideEnd)];
 const detailsHref = shownRows.includes("spec_table") ? "#specifications" : null;
 const deliveryHref = shownRows.includes("policies") ? "#delivery" : null;
 const appsBelow = (await appSlotComponents(Astro.locals, Astro.url, "product.below")).length > 0;
@@ -885,12 +890,12 @@ const productCategoryAnalytics = productCategory
         {openingPhoto && <ProductGallery slot="photos" {...productGalleryProps} />}
         <ProductBuyBox slot="buy" {...buyBox}>
           <ProductKeyFacts slot="facts" rows={keySpecificationRows} table={layout.facts === "table"} detailsHref={detailsHref} words={productWords} />
-          {rowsBeside && firstRows.length > 0 && (
-            <div slot="rows" class="product-rows">{firstRows.map((module) => <ProductPageModule {...moduleProps(module)} />)}</div>
+          {besideRows.length > 0 && (
+            <div slot="rows" class="product-rows">{besideRows.map((module) => <ProductPageModule {...moduleProps(module)} />)}</div>
           )}
         </ProductBuyBox>
-        {!rowsBeside && firstRows.length > 0 && (
-          <div slot="rows" class="product-rows">{firstRows.map((module) => <ProductPageModule {...moduleProps(module)} />)}</div>
+        {underRows.length > 0 && (
+          <div slot="rows" class="product-rows">{underRows.map((module) => <ProductPageModule {...moduleProps(module)} />)}</div>
         )}
       </ProductPage>
     )}

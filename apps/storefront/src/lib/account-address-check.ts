@@ -21,7 +21,7 @@ export function checkAddressBeforeSending(form: HTMLFormElement): void {
     if (bangladesh) {
       // The picker drawn over a list takes its place (location-combobox.ts).
       const missing = (["city", "zone"] as const).find((name) => !control<HTMLSelectElement>(`select[name="${name}"]`)?.value);
-      if (missing) problems.push([control<HTMLInputElement>(`[data-invalid-anchor]:has(select[name="${missing}"]) > input`), missing === "city" ? words.cityText : words.zoneText]);
+      if (missing) problems.push([control<HTMLInputElement>(`[data-invalid-anchor]:has(select[name="${missing}"]) input[role="combobox"]`), missing === "city" ? words.cityText : words.zoneText]);
     }
     const said = problems.filter((entry): entry is [HTMLInputElement, string] => Boolean(entry[0] && entry[1]));
     if (said.length === 0) return;

@@ -34,7 +34,7 @@ function renderLines(list: HTMLElement, lines: readonly PreviewLine[]) {
   const copy = cartShareCopy();
   list.replaceChildren(...lines.map((line) => {
     const item = document.createElement("li");
-    item.className = "flex items-start justify-between gap-4";
+    item.className = "flex items-start justify-between gap-group";
     const label = document.createElement("span");
     label.className = "min-w-0 break-words [overflow-wrap:anywhere]";
     label.textContent = line.title || copy.noLongerAvailable;

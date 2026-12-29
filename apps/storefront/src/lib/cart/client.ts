@@ -1,5 +1,5 @@
 import { readLastPlacedOrderId } from "../checkout/submitted-cart";
-import { installCartCalls } from "./cart-calls";
+import { cartCallAttributes, installCartCalls } from "./cart-calls";
 import { checkoutText, pageOrderNumber } from "@/lib/checkout-text";
 import { holdFocus, redraw, redrawHtml } from "@/lib/redraw";
 import { buyerApiErrorTextNow, loadBuyerApiErrors } from "../buyer-api-error-text-later";
@@ -22,7 +22,6 @@ import {
   addDiscountCode,
   removeCartItemByKey,
   removeDiscountCode,
-  clearCart,
   updateCartItemByKey,
   getEffectiveCartShippingFee,
   cartShippedSubtotal,
@@ -40,6 +39,8 @@ import { purchaseOptionsField } from "./purchase-option";
 import { cartLineInputsId } from "./line-properties-view";
 import { cartEstimate, cartHasMixedFulfilment, cartLineDiscountsOf, cartLineEntries, cartLineIssues, cartLineView, cartPreviewLines, estimableCartLines, type CartLineView } from "./line-view";
 import { cartLineHtml, cartLinePending } from "./line-html";
+import { binAnswers, binAppeared } from "./stepper";
+import { REMOVED_STANDS_MS, closeRemovedLine, linePlace, withRemovedLines, type RemovedLine } from "./removed-lines";
 import { undoCartChange } from "./undo";
 import { loadLazyScript } from "@/scripts/lazy-script";
 import { cartLineInputFacts, NO_LINE_INPUTS, undecidedLineInputs, type CartLineInputFacts } from "./line-inputs";
@@ -509,15 +510,7 @@ function syncCartPagePresentation(shown: boolean): void {
   const hideOperationalPanels = !ready || !hasItems;
   cartSummary?.classList.toggle("hidden", hideOperationalPanels);
   checkoutPanel?.classList.toggle("hidden", hideOperationalPanels);
-  // The cart drawer's "Checkout" lands on the form (`#checkoutFormCard`). It is
-  // shown only now, after the browser tried the fragment, so scroll here once.
-  if (!hideOperationalPanels && !checkoutFragmentShown && window.location.hash === "#checkoutFormCard") {
-    checkoutFragmentShown = true;
-    document.getElementById("checkoutFormCard")?.scrollIntoView({ block: "start" });
-  }
 }
-
-let checkoutFragmentShown = false;
 
 async function processQuickBuy() {
   try {
@@ -563,7 +556,7 @@ function showDiscountMessage(message: string, type: "success" | "error", about: 
   messageElement.dataset.tone = type;
   messageElement.dataset.about = about;
   messageElement.textContent = message;
-  messageElement.className = `mt-1.5 text-sm ${type === "error" ? "text-destructive" : "text-primary"}`;
+  messageElement.className = `mt-tie text-sm ${type === "error" ? "text-destructive" : "text-foreground"}`;
   messageElement.hidden = !message;
   if (type === "error" && message) input?.setAttribute("aria-invalid", "true");
   else input?.removeAttribute("aria-invalid");
@@ -680,6 +673,18 @@ function formCanonicalPhoneValue(): string | null {
  * the address and a delivery rate, pickup only the pickup rate, and a cart
  * with nothing physical nothing at all (no method, no fee, store-wide tax).
  */
+/** How the buyer means to pay, as chosen on the page (payment-choice.ts). */
+let cartPaymentMethod: string | null = null;
+/** The last quote's price depends on how it is paid: another choice asks for another. */
+let pricedByPayment = false;
+
+/** The buyer chose a way to pay: the total is asked again where that moves it. */
+export function setCartPaymentMethod(method: string | null): void {
+  if (method === cartPaymentMethod) return;
+  cartPaymentMethod = method;
+  if (pricedByPayment) void updateTotals();
+}
+
 function cartTaxQuoteInput(): Record<string, unknown> | null {
   const mode = readCheckoutDeliveryMode();
   const method = window.lastShippingEventDetail;
@@ -693,6 +698,8 @@ function cartTaxQuoteInput(): Record<string, unknown> | null {
     attributes: readBuyerAttributes(),
     deliveryMode: mode,
     discountCodes: cartStore.get().discountCodes,
+    // A courier may charge for collecting cash, and a store app may price by how the buyer pays: the total is for the way chosen.
+    ...(cartPaymentMethod ? { quotedPaymentMethod: cartPaymentMethod, cod: cartPaymentMethod === "cod" } : {}),
   };
   // Nothing physical: taxed at the billing country, region and postal code (MARKETS-DESIGN, 0119).
   if (mode === "none") {
@@ -794,17 +801,15 @@ function renderShippingLine(
   const parts: Array<Node | string> = [];
   if (net < shipping.baseFee) {
     const struck = document.createElement("s");
-    struck.className = "me-1.5 font-normal text-muted-foreground";
+    struck.className = "me-tie text-muted-foreground";
     struck.textContent = formatMoney(shipping.baseFee, { code: currency });
     parts.push(struck);
   }
   const price = net === 0 ? copy.freeText : formatMoney(net, { code: currency });
   parts.push(price);
-  const beside = document.getElementById("submitButtonDelivery");
-  if (beside) beside.textContent = price;
   if (delivery.length > 0) {
     const codes = document.createElement("span");
-    codes.className = "ms-1 font-normal text-muted-foreground";
+    codes.className = "ms-tie text-muted-foreground";
     codes.textContent = `(${delivery.map(({ code, title }) => code ?? title).join(", ")})`;
     parts.push(codes);
   }
@@ -871,7 +876,8 @@ function renderAuthoritativeCartQuote(
   latestAllowedPaymentMethods = quote.allowedPaymentMethods;
   latestNoPaymentMethod = quote.noPaymentMethod && { ...quote.noPaymentMethod, currency: quote.currencyCode, amount: quote.due.now };
   latestQuotedTotal = { amountMinor: quote.totalMinor, currency: quote.currencyCode };
-  // The cart page drops the payment step when these leave cash alone (lib/checkout/payment-step.ts).
+  pricedByPayment = quote.paymentMethodPrices === true || Boolean(quote.shippingRateToken);
+  // The page's choice of how to pay keeps to these (lib/cart/payment-choice.ts).
   window.dispatchEvent(new CustomEvent("cart-quote-payment-methods", { detail: quote.allowedPaymentMethods }));
   if (quote.shippingMethod) {
     const quotedFee = quote.shippingMethod.baseAmountMinor / 10 ** quote.decimalPlaces;
@@ -904,7 +910,7 @@ function setTaxStatus(elements: TotalsElements, message: string): void {
   status.append(document.createTextNode(`${message} `));
   const retry = document.createElement("button");
   retry.type = "button";
-  retry.className = "font-normal underline underline-offset-2";
+  retry.className = "font-normal link";
   retry.textContent = activeCheckoutCopy().retryText;
   retry.addEventListener("click", () => {
     // A clear state while it asks again: the button says so and cannot be pressed twice.
@@ -1497,6 +1503,8 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
       // A quote on its way or here decides who can pay: it knows the delivery chosen since this check was sent.
       if (Array.isArray(json.data.allowedPaymentMethods) && !quoteStands) {
         latestAllowedPaymentMethods = json.data.allowedPaymentMethods;
+        // Which ways can pay for these items, before an address: the page's choice follows it before the cart is judged.
+        window.dispatchEvent(new CustomEvent("cart-check-payment-methods", { detail: latestAllowedPaymentMethods }));
         const none = readNoPaymentMethod(json.data.noPaymentMethod);
         latestNoPaymentMethod = none && { ...none, currency: json.data.currencyCode ?? cartCurrencyCode() };
       }
@@ -1622,7 +1630,7 @@ function renderCartItemIssues(cartKey: string, describedBy: string, view: CartLi
   const message = cartLineIssueText(cartKey, view);
   // Units his own unpaid order holds need no repair: that order is paid, or ended from the notice above the cart.
   const action = stock && refusalWordsNow()?.heldInOwnOrder() ? "" : renderIssueAction(cartKey, issue, describedBy);
-  return `<div class="mt-1 flex flex-wrap items-center justify-between gap-x-3" role="alert" data-cart-line-issue data-part="line-issue">
+  return `<div class="mt-tie flex flex-wrap items-center justify-between gap-x-field" role="alert" data-cart-line-issue data-part="line-issue">
         <p class="min-w-0 flex-1 basis-40 break-words text-sm font-normal text-destructive"${stock ? ` data-cart-line-stock="${view.stock!.state}"` : ""}>${escapeHtml(message)}</p>
         <div class="shrink-0">${action}</div>
       </div>`;
@@ -1899,6 +1907,7 @@ function renderCartLine(
   return cartLineHtml(view, {
     words: {
       remove: checkoutText(copy.removeFromCartText, named),
+      removeWord: cartLineCopy().remove,
       decrease: checkoutText(copy.decreaseQuantityText, named),
       increase: checkoutText(
         view.increaseBlocked === "checking"
@@ -1941,9 +1950,14 @@ function paintCartLines(): void {
   paintedLineRuleErrors = JSON.stringify(lineRules);
   // A cart that ships some lines says which ones don't (the receipt groups them the same way).
   const mixed = cartHasMixedFulfilment(items);
-  redrawHtml(container, `<ul class="divide-y divide-border">${cartLineEntries(items)
-    .map(([cartKey, item], position) => renderCartLine(cartKey, item, position, lineRules[cartKey] ?? [], mixed))
+  const lines = cartLineEntries(items).map(([cartKey, item], position) => renderCartLine(cartKey, item, position, lineRules[cartKey] ?? [], mixed));
+  redrawHtml(container, `<ul class="divide-y divide-border">${withRemovedLines(lines, removedLines)
+    .map((line) => (typeof line === "string" ? line : removedLineHtml(line)))
     .join("")}</ul>`);
+  // By the element, never in the markup: the page's policy takes no inline style.
+  for (const { key, height } of removedLines) {
+    container.querySelector<HTMLElement>(`[data-removed-key="${CSS.escape(key)}"]`)?.style.setProperty("min-block-size", `${height}px`);
+  }
   keepReservedBlockHeights(container);
   paintLineInputs();
 }
@@ -2001,7 +2015,7 @@ function lineInputBar(): void {
   const items = document.getElementById("cartItems");
   if (!items || document.querySelector("[data-cart-line-input-bulk]")) return;
   const bar = document.createElement("div");
-  bar.className = "flex flex-wrap gap-2 px-4 pt-4 group-data-[cart-state=loading]:hidden";
+  bar.className = "flex flex-wrap gap-pair px-inside pt-inside group-data-[cart-state=loading]:hidden";
   bar.dataset.cartLineInputBulk = "";
   bar.hidden = true;
   const status = document.createElement("p");
@@ -2260,7 +2274,7 @@ function offerUndo(message: string, before: ReturnType<typeof cartStore.get>): v
   redraw(status, [`${message} · `]);
   const undo = document.createElement("button");
   undo.type = "button";
-  undo.className = "font-normal text-foreground underline underline-offset-2";
+  undo.className = "link press-area font-semibold text-foreground";
   undo.textContent = activeCheckoutCopy().undoText;
   undo.addEventListener("click", () => {
     undoCartChange(before, after);
@@ -2281,11 +2295,42 @@ function hideUndo(): void {
   undoTimer = null;
 }
 
+/** The lines taken out whose places still stand among the others (removed-lines.ts). */
+let removedLines: RemovedLine[] = [];
+
+function closeRemovedPlace(cartKey: string): void {
+  removedLines = closeRemovedLine(removedLines, cartKey);
+  paintCartLines();
+}
+
 function removeLineWithUndo(cartKey: string): void {
-  const snapshot = cartStore.get();
-  const item = snapshot.items[cartKey];
-  if (!item || !removeCartItemByKey(cartKey)) return;
-  offerUndo(checkoutText(activeCheckoutCopy().itemRemovedText, { item: cartLineName(item) }), snapshot);
+  const before = cartStore.get();
+  const item = before.items[cartKey];
+  if (!item) return;
+  const list = document.getElementById("cartItems");
+  const place: RemovedLine = { key: cartKey, ...linePlace(list, cartKey), name: cartLineName(item), before, after: before };
+  const others = removedLines.filter(({ key }) => key !== cartKey);
+  const lastOne = Object.keys(before.items).length === 1;
+  const held = list?.contains(document.activeElement) === true;
+  // The last line leaves the empty cart's own words, with its way back under them.
+  removedLines = lastOne ? [] : [...others, place];
+  if (!removeCartItemByKey(cartKey)) {
+    removedLines = others;
+    return;
+  }
+  place.after = cartStore.get();
+  if (lastOne) return offerUndo(checkoutText(activeCheckoutCopy().itemRemovedText, { item: place.name }), before);
+  if (held) list?.querySelector<HTMLElement>(`[data-removed-key="${CSS.escape(cartKey)}"] button`)?.focus({ preventScroll: true });
+  setTimeout(() => {
+    // The same line may have come back and gone again since: that is another place.
+    if (removedLines.some(({ key, after }) => key === cartKey && after === place.after)) closeRemovedPlace(cartKey);
+  }, REMOVED_STANDS_MS);
+}
+
+/** A removed line's place: what went, and the way back. The way back stands at the row's end, apart from the bin and the link that removed it: a second quick press does not take it back. */
+function removedLineHtml({ key, name }: RemovedLine): string {
+  const copy = activeCheckoutCopy();
+  return `<li class="flex items-center justify-between gap-field py-field text-sm text-muted-foreground first:pt-0" data-removed-key="${escapeHtml(key)}" data-part="lines-undo"><p role="status" class="min-w-0 break-words">${escapeHtml(checkoutText(copy.itemRemovedText, { item: name }))}</p><button type="button" class="link press-area shrink-0 font-semibold text-foreground"${cartCallAttributes("undoCartRemoval", key)}>${escapeHtml(copy.undoText)}</button></li>`;
 }
 
 // --- Initialization ---
@@ -2295,6 +2340,7 @@ export async function initCartFunctionality() {
   // A page start knows no add-on rows yet: the first check's are the page's, never one the buyer just added.
   latestAddOnRows = undefined;
   addOnRowsShown.keys = undefined;
+  removedLines = [];
   hydrateCartFromStorage();
   if (Object.keys(cartStore.get().items).length > 0) loadTaxQuoteClient().catch(() => undefined);
   hostedPaymentRecoverySession = readHostedPaymentRecoverySession();
@@ -2334,13 +2380,21 @@ export async function initCartFunctionality() {
     const nextQuantity =
       typeof quantityLimit === "number" ? Math.min(qty, quantityLimit) : qty;
     clearCartValidationSummary();
+    if (nextQuantity === 1 && currentQuantity > 1) binAppeared(cartKey);
     if (nextQuantity <= 0) removeLineWithUndo(cartKey);
     else updateCartItemByKey(cartKey, { quantity: nextQuantity });
   };
   window.removeFromCart = (cartKey) => {
+    if (!binAnswers(cartKey)) return;
     clearCartValidationSummary();
     delete cartQuantityLimits[cartKey];
     removeLineWithUndo(cartKey);
+  };
+  window.undoCartRemoval = (cartKey) => {
+    const place = removedLines.find(({ key }) => key === cartKey);
+    if (!place) return;
+    removedLines = removedLines.filter((each) => each !== place);
+    undoCartChange(place.before, place.after);
   };
   window.editCartLine = (cartKey) => {
     const item = cartStore.get().items[cartKey];
@@ -2481,19 +2535,6 @@ export async function initCartFunctionality() {
   );
   const discountCodeInput = document.getElementById("discountCodeInput");
   if (discountCodeInput) onTextEdit(discountCodeInput, clearDiscountMessage, { signal: runtimeSignal });
-  // Clear cart lives on the cart page (the drawer keeps one action), with Undo.
-  document.getElementById("clearCartButton")?.addEventListener(
-    "click",
-    () => {
-      const snapshot = cartStore.get();
-      if (Object.keys(snapshot.items).length === 0) return;
-      clearCartValidationSummary();
-      clearCart();
-      offerUndo(activeCheckoutCopy().cartClearedText, snapshot);
-    },
-    { signal: runtimeSignal },
-  );
-
   document.getElementById("customerPhone-input")?.addEventListener(
     "blur",
     () => attemptToTrackInitiateCheckout(),

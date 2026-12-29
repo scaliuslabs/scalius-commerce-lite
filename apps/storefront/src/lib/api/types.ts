@@ -204,6 +204,8 @@ interface ProductCardFacts {
   /** Units sold in the last 30 days; null below 10. */
   soldLast30Days: number | null;
   packSize: string | null;
+  /** The first words of its description, in the shop's own language only. */
+  words: string | null;
   delivery: { free: true } | { free: false; feeFrom: number } | null;
 }
 

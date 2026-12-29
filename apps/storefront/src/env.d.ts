@@ -200,6 +200,7 @@ interface Window {
   updateCartQuantity?: (cartKey: string, quantity: number) => void;
   removeFromCart?: (cartKey: string) => void;
   /** Hands a line with buyer inputs to its product page; returns true to follow the link. */
+  undoCartRemoval?: (cartKey: string) => void;
   editCartLine?: (cartKey: string) => boolean;
   removeCartIssueItem?: (cartKey: string) => void;
   reduceCartIssueItem?: (cartKey: string) => void;

@@ -22,6 +22,8 @@ interface Goods {
   /** "Label: value", as the merchant keeps them. */
   specs?: string[];
   pack?: string;
+  /** The first words of its description. */
+  words?: string;
   colours?: Array<[string, string]>;
   sizes?: string[];
   rating?: [number, number];
@@ -96,14 +98,14 @@ const SHOPS: Record<GalleryShop, Shop> = {
     total: 11,
     categories: [["Honey and sweet", "মধু ও মিষ্টি"], ["Tea", "চা"], ["For the table", "খাবার টেবিলের জন্য"]],
     goods: [
-      { en: "Sundarban Honey", bn: "সুন্দরবনের মধু", in: 0, price: 780, pack: "500 g" },
-      { en: "Date Palm Gur", bn: "খেজুরের গুড়", in: 0, price: 420, pack: "1 kg" },
-      { en: "Cold-Pressed Mustard Oil", bn: "ঘানি ভাঙা সরিষার তেল", in: 0, price: 340, pack: "1 l" },
-      { en: "Mango Pickle", bn: "আমের আচার", in: 0, price: 260, pack: "400 g", photo: false },
-      { en: "Srimangal Black Tea", bn: "শ্রীমঙ্গল চা", in: 1, price: 290, pack: "250 g" },
-      { en: "Tong Tea Glass", bn: "টং চায়ের গ্লাস", in: 1, price: 240, pack: "Set of 6" },
-      { en: "Adda Teapot", bn: "আড্ডা টিপট", in: 1, price: 1650, colours: [PALM, MILK] },
-      { en: "Morning Mug", bn: "সকালের মগ", in: 1, price: 320, colours: [PALM, RUST, NAVY] },
+      { en: "Sundarban Honey", bn: "সুন্দরবনের মধু", in: 0, price: 780, pack: "500 g", words: "Raw honey from the mangroves, taken in April. 500 g jar." },
+      { en: "Date Palm Gur", bn: "খেজুরের গুড়", in: 0, price: 420, pack: "1 kg", words: "Winter date palm, boiled the same morning. Sold by the round." },
+      { en: "Cold-Pressed Mustard Oil", bn: "ঘানি ভাঙা সরিষার তেল", in: 0, price: 340, pack: "1 l", words: "Pressed in a wooden ghani, sharp and clean. 1 litre." },
+      { en: "Mango Pickle", bn: "আমের আচার", in: 0, price: 260, pack: "400 g", photo: false, words: "Green mango, mustard and garlic, two weeks in the sun." },
+      { en: "Srimangal Black Tea", bn: "শ্রীমঙ্গল চা", in: 1, price: 290, pack: "250 g", words: "Second flush from Srimangal, strong enough for milk." },
+      { en: "Tong Tea Glass", bn: "টং চায়ের গ্লাস", in: 1, price: 240, pack: "Set of 6", words: "The small ribbed glass of the tea stall, set of six." },
+      { en: "Adda Teapot", bn: "আড্ডা টিপট", in: 1, price: 1650, colours: [PALM, MILK], words: "Holds six cups, with a cane handle that stays cool." },
+      { en: "Morning Mug", bn: "সকালের মগ", in: 1, price: 320, colours: [PALM, RUST, NAVY], words: "350 ml, glazed inside and out, goes in the machine." },
       { en: "Rice Plate and Bowl", bn: "ভাতের থালা ও বাটি", in: 2, price: 890, colours: [MILK, NAVY] },
       { en: "Rickshaw Tray", bn: "রিকশা ট্রে", in: 2, price: 1150, colours: [PALM, RUST] },
       { en: "Mango Wood Board", bn: "আম কাঠের বোর্ড", in: 2, price: 740, soldOut: true },
@@ -231,6 +233,7 @@ export function shopProducts(shop: GalleryShop, count: number, offset: number, b
           ...(each.sizes ? [{ name: "Size", kind: "size" as const, count: each.sizes.length, swatches: [] }] : []),
         ],
         packSize: each.pack ?? null,
+        words: bangla ? null : each.words ?? null,
       },
     } as CardProduct;
   });

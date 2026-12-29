@@ -31,7 +31,7 @@ import { blockListSpec } from "./editor-state";
 import { useBlockName } from "./use-editor-tree";
 import type { SetTheme, Theme } from "../theme-fields";
 import { EDITOR_PARTS, isResourcePage, selectedModule, type EditorPage } from "./editor-pages";
-import { ListingFilterSettings, ListingGridSettings, ListingToolbarSettings } from "./ListingPanels";
+import { ListingFilterSettings, ListingGridSettings } from "./ListingPanels";
 import { CartContent, CmsPageContent, HomePageSettings, LandingPageSettings } from "./PagePanels";
 import { ProductAppBlocksSettings } from "./ProductAppBlocks";
 import { ProductMainSettings, ProductModuleSettings } from "./ProductPanels";
@@ -121,11 +121,11 @@ function BlockLinks({ section, onSelectBlock, onAddBlock, addSlides }: { section
   const labels = useMessages(themeSettingMessages);
   const blockName = useBlockName();
   const lists = storefrontSectionBlockLists(section.type)
-    // A list the layout has but nobody filled yet (a hero's side banners) is empty, not absent.
+    // A list nobody filled yet is empty, not absent.
     .flatMap((list) => {
       const spec = blockListSpec(section.type, list.path, section.settings);
       const items = storefrontSettingAt(section.settings, list.path);
-      if (!spec || (section.type === "hero" && list.path === "sideBanners" && section.settings.layout !== "contained-banners")) return [];
+      if (!spec) return [];
       return [{ ...list, max: spec.max, items: Array.isArray(items) ? items as unknown[] : [] }];
     });
   if (lists.length === 0) return null;
@@ -228,11 +228,10 @@ export function PartSettings({ selected, page, theme, resolved, media, apps, cms
     case EDITOR_PARTS.listing:
       return (
         <AppSkinSettings unit="listing_main" theme={theme} apps={apps} media={media} setDraft={setDraft}>
-          {() => <ListingGridSettings theme={theme} setDraft={setDraft} media={media} search={page.kind === "search"} />}
+          {() => <ListingGridSettings theme={theme} setDraft={setDraft} />}
         </AppSkinSettings>
       );
-    case EDITOR_PARTS.listingToolbar: return <ListingToolbarSettings theme={theme} setDraft={setDraft} />;
-    case EDITOR_PARTS.listingFilters: return <ListingFilterSettings theme={theme} setDraft={setDraft} search={page.kind === "search"} />;
+    case EDITOR_PARTS.listingFilters: return <ListingFilterSettings theme={theme} setDraft={setDraft} />;
     default: return null;
   }
 }

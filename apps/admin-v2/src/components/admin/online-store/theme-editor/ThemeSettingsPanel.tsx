@@ -37,7 +37,7 @@ import { STYLE_LABEL_SCOPE, styleTokensSpec } from "../schema-form/registry-form
 import { SchemaSettingsForm } from "../schema-form/SchemaSettingsForm";
 import { MediaField, type MediaPreviews, type SectionMediaPreview } from "../schema-form/resource-fields";
 import { BlockSettingsFields, ColorFields, FitNote, useFitReason, variantRenders, type SetTheme, type Theme } from "../theme-fields";
-import { CardStyleSketch, FooterSketch, HeaderSketch, MobileNavigationSketch, NavigationSketch, VisualChoice } from "../ThemeChoices";
+import { CardStyleSketch, FooterSketch, HeaderSketch, MobileNavigationSketch, VisualChoice } from "../ThemeChoices";
 import { SwitchField } from "./ListingPanels";
 import { blockFallback, darkLogoHelp, darkLogoMissing, darkLogoOffered, lightLogoOffered, setBlockVariant, THEME_FIELD_IDS, type ThemeBlockSlot } from "../theme-settings";
 import { headerTone, setHeaderTone } from "../theme-color-edits";
@@ -131,8 +131,8 @@ function useBlockChoice(theme: Theme, resolved: ResolvedStorefrontTheme, setDraf
   const fitReason = useFitReason(resolved.facts);
   // Header, menu and footer layouts this store cannot show yet say why (card styles depend on other blocks: their note stays below).
   const unavailable = (slot: ThemeBlockSlot, value: string): string | undefined => {
-    if (slot !== "header" && slot !== "desktopNav" && slot !== "mobileNav" && slot !== "footer") return undefined;
-    const failed = failedFitConditions(storefrontVariantSpec(slot, value).requires ?? [], { facts: resolved.facts, blocks: {} });
+    if (slot !== "header" && slot !== "mobileNav" && slot !== "footer") return undefined;
+    const failed = failedFitConditions(storefrontVariantSpec(slot, value).requires ?? [], resolved.facts);
     return failed.length > 0 ? fitReason({ failed }) : undefined;
   };
   return {
@@ -352,22 +352,7 @@ function BuiltInHeaderSettings({ theme, resolved, media, setDraft, place }: Omit
             }))}
             triggerClassName="w-full"
           />
-          <FitNote
-            fallback={resolved.fallbacks.find((fallback) => fallback.kind === "navigation" && fallback.key === "source") ?? null}
-            name={(source) => t(`menuSource_${source}` as MessageKey)}
-            reason={fitReason}
-          />
         </Field>
-        <VisualChoice
-          label={t("menuStyleDesktop")}
-          showLabel
-          value={theme.blocks.desktopNav.variant}
-          className="grid-cols-2"
-          options={block.options<ResolvedStorefrontThemeLayout["navigation"]>("desktopNav", "navigation", (kind) => <NavigationSketch kind={kind} />, true)}
-          onChange={block.set("desktopNav")}
-        />
-        {block.fitNote("desktopNav", "navigation")}
-        {block.fields("desktopNav")}
       </SettingsGroup>
       <SettingsGroup title={t("menuStylePhone")} onOpen={() => showDevice?.("phone")}>
         <VisualChoice
@@ -397,7 +382,7 @@ export function FooterSettings({ theme, resolved, media, apps, setDraft }: PartP
             label={t("footer")}
             value={theme.blocks.footer.variant}
             className="grid-cols-2"
-            options={block.options<ResolvedStorefrontThemeLayout["footer"]>("footer", "footer", (kind) => <FooterSketch kind={kind} />)}
+            options={block.options<"columns" | "compact">("footer", "footer", (kind) => <FooterSketch kind={kind} />)}
             onChange={block.set("footer")}
           />
           {block.fitNote("footer", "footer")}

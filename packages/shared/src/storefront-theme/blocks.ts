@@ -268,8 +268,6 @@ export const STOREFRONT_LISTING_VARIANTS = {
   rows: variant({ renders: "rows" }),
   // A category of categories: its children as pictures, then a row of goods of each.
   overview: variant({ renders: "overview" }),
-  // The whole shop on one page, in its groups.
-  "one-page": variant({ renders: "one-page" }),
 };
 
 // ─── Listing filters ──────────────────────────────────────────────────────

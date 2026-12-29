@@ -26,15 +26,15 @@ const slot = { width: 240, sizes: capPhoneSizesDensity("(max-width: 639px) 44vw,
 
 {products.length > 0 && (
   <section aria-labelledby="cartEmptyPopularTitle" class="@container">
-    <h2 id="cartEmptyPopularTitle" class="mb-3 text-base font-semibold text-foreground">{title}</h2>
-    <ul class="grid grid-cols-2 gap-3 @xl:grid-cols-4">
+    <h2 id="cartEmptyPopularTitle" class="type-group mb-title text-foreground">{title}</h2>
+    <ul class="grid grid-cols-2 gap-field @xl:grid-cols-4">
       {products.map((product) => {
         const image = productImageSources(product.imageUrl, slot);
         return (
           <li>
             <a
               href={`/products/${encodeURIComponent(product.slug)}`}
-              class="flex h-full flex-col rounded-card border border-border bg-background p-2 transition-colors hover:border-foreground/30"
+              class="press flex h-full flex-col"
             >
               <img
                 src={image.src}
@@ -45,10 +45,10 @@ const slot = { width: 240, sizes: capPhoneSizesDensity("(max-width: 639px) 44vw,
                 height="240"
                 loading="lazy"
                 decoding="async"
-                class="aspect-square w-full rounded-control bg-muted object-cover"
+                class="aspect-square w-full rounded-card bg-muted object-contain"
               />
-              <span class="mt-2 line-clamp-2 text-sm font-normal text-foreground">{product.name}</span>
-              <span class="mt-auto pt-1 text-sm font-semibold tabular-nums text-foreground">
+              <span class="type-name mt-pair line-clamp-2 text-foreground">{product.name}</span>
+              <span class="mt-auto pt-tie text-base font-semibold tabular-nums text-foreground">
                 {formatMoney(product.discountedPrice, { symbol: currencySymbol, code: currencyCode })}
               </span>
             </a>

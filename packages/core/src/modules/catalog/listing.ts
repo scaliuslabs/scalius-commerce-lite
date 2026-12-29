@@ -26,7 +26,7 @@ import type { Database } from "@scalius/database/client";
 import { marketAmountMinor, marketDecimalPlaces, marketPriceContextOf, marketShopAmounts, priceProductCards, type MarketPricing } from "../price-lists";
 import { catalogDocument, storeCurrencyCodeSql, storeDecimalPlacesFromCode } from "../settings";
 import { publicCategoryConditions, publicCategorySubtreeCondition } from "../categories";
-import { loadCatalogCardData } from "./card-facts";
+import { inPageLanguage, loadCatalogCardData } from "./card-facts";
 import { cardFieldsOfTheme, cardFieldsThemeSql } from "./card-fields";
 import {
     translationScopeOf,
@@ -918,7 +918,7 @@ async function readStorefrontCatalogResults(
             ...resolveProductCardImages(cardData.media.get(product.id) ?? [], cardData.chosen.get(product.id)?.imageId),
             ...(cardData.chosen.has(product.id) ? { chosenVariantId: cardData.chosen.get(product.id)!.skuId } : {}),
             rating: presentCardRating(ratingAvgCenti, reviewCount),
-            cardFacts: cardData.facts(product.id),
+            cardFacts: inPageLanguage(cardData.facts(product.id), translation),
             fields: cardData.fields.get(product.id) ?? {},
             category,
             ...(subtreeParentId

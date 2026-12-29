@@ -281,9 +281,12 @@ export function installPress(limits) {
       for (const group of visible('[data-sx-buy="option-group"][data-option-definition-id="color"]')) {
         const all = [...group.querySelectorAll('[data-sx-buy="option"]')];
         if (all.length < 2) continue;
-        // Colours that are only words: a row that slides and says how many reads better than six rows of buttons.
+        // Colours that are only words: up to three rows of them, or one that slides and says how many.
         const told = clean(group.querySelector("legend,label")?.textContent ?? "").replace(/[০-৯٠-٩]/g, (digit) => DIGITS[digit]).includes(String(all.length));
-        if (told && !group.querySelector("[data-option-swatch]") && new Set(all.filter(shown).map((each) => Math.round(boxOf(each).y))).size === 1) continue;
+        if (!group.querySelector("[data-option-swatch]")) {
+          const lines = new Set(all.filter(shown).map((each) => Math.round(boxOf(each).y))).size;
+          if (all.every(shown) && (lines === 1 ? told || all.every((each) => boxOf(each).x >= -1 && boxOf(each).x + boxOf(each).w <= W() + 1) : lines <= 3)) continue;
+        }
         const area = boxOf(group), rows_ = new Set(all.filter(shown).map((each) => Math.round(boxOf(each).y))).size;
         const inside = all.filter((each) => { const box = boxOf(each); return shown(each) && box.x >= -1 && box.x + box.w <= W() + 1; });
         if (all.length <= 12 && (inside.length < all.length || rows_ > 2)) say("colours-hidden", group, `${inside.length} of ${all.length} colours show, in ${rows_} rows (all, in at most two).`);
@@ -476,11 +479,13 @@ export function installPress(limits) {
     }
     // Again a little later too: what folds away is gone only when its movement ends, and nothing in the page says so.
     if (dirty && t - rec.collected > 40 || t - rec.stirred < 900 && t - rec.collected > 110) {
+      // Seen on such a second look: it came into view or folded away, nobody waits for it.
+      const again = !dirty;
       dirty = false;
       rec.collected = t;
       const current = parts();
-      for (const part of current) if (!rec.last.get(part)) { const state = read(part); rec.last.set(part, state); rec.events.push({ t, el: part, kind: "new" }); }
-      for (const [part, state] of rec.last) if (state && !current.has(part) && !(part.isConnected && part.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) { rec.last.set(part, null); rec.events.push({ t, el: part, kind: "gone" }); }
+      for (const part of current) if (!rec.last.get(part)) { const state = read(part); rec.last.set(part, state); rec.events.push({ t, el: part, kind: "new", again }); }
+      for (const [part, state] of rec.last) if (state && !current.has(part) && !(part.isConnected && part.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) { rec.last.set(part, null); rec.events.push({ t, el: part, kind: "gone", again }); }
     }
     let letters = 0;
     const images = [];
@@ -617,7 +622,7 @@ export function installPress(limits) {
     const answers = [...events.map((event) => event.t), ...(firstMove ? [firstMove] : []), ...(document.activeElement !== el && record.focused !== null && record.focused >= t0 ? [record.focused] : [])];
     const answer = answers.length ? Math.min(...answers) : null;
     // A photo takes its time on the line, and what the shop suggests besides may come later.
-    const done = events.filter((event) => !["move", "paint", "ground", "photo"].includes(event.kind) && !last.get(event.el)?.image && !event.el.querySelector?.("img") && !event.el.closest(limits.later)).reduce((latest, event) => Math.max(latest, event.t), pressed);
+    const done = events.filter((event) => !event.again && !["move", "paint", "ground", "photo"].includes(event.kind) && !last.get(event.el)?.image && !event.el.querySelector?.("img") && !event.el.closest(limits.later)).reduce((latest, event) => Math.max(latest, event.t), pressed);
 
     // Messages and refused fields: what a press that cannot go through answers with.
     const told = [...document.querySelectorAll("[role=alert],[role=status],[aria-live],[aria-invalid=true]")].filter((each) => shown(each) && boxOf(each).h > 4 && (each.matches("[aria-invalid=true]") || clean(each.textContent) && !record.told.has(clean(each.textContent))) && record.events.some((event) => event.t >= t0 && ["new", "what"].includes(event.kind) && (event.el === each || each.contains(event.el)) && first.get(event.el)?.what !== last.get(event.el)?.what));
@@ -688,7 +693,8 @@ export function installPress(limits) {
       if (cause) findings.at(-1).why = origin(cause);
     }
     const late = events.filter((event) => event.kind === "move" && event.t - pressed > limits.settled && Math.abs(event.dy) > limits.around && first.has(event.el) && !opened?.contains(event.el) && !record.frames.some((frame, index, all) => index > 0 && Math.abs(frame.t - event.t) < 20 && Math.abs(frame.y - all[index - 1].y) > 1) && !scrollerOf(event.el));
-    if (late.length > 1 && !opened && !closed) say("late-shift", `${new Set(late.map((event) => event.el)).size} parts still move ${ms(late[0].t)} ms after the press, first "${words(late[0].el)}".`, late[0].t);
+    // What a buyer types is answered when he pauses: the results may come later.
+    if (late.length > 1 && !opened && !closed && kind !== "field") say("late-shift", `${new Set(late.map((event) => event.el)).size} parts still move ${ms(late[0].t)} ms after the press, first "${words(late[0].el)}".`, late[0].t);
 
     // Photos and words that go before the next ones come.
     if (!opened && !closed) {

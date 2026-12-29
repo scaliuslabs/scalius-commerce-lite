@@ -78,12 +78,12 @@ const HOMES: Record<string, StorefrontSectionType[]> = {
   memory: ["recently_viewed", "specifications", "objects", "product_rail"],
 };
 
-const NOOR_HOMES: Record<string, Array<[StorefrontSectionType, string]>> = {
-  shelf: [["hero", "noor_hero"], ["category_tiles", "noor_tiles_categories"], ["product_rail", "noor_products_rail"], ["usp_strip", "noor_promises"]],
-  offers: [["banner_mosaic", "noor_promo_tiles"], ["deal_block", "noor_sale"], ["product_tabs", "noor_products_tabs"]],
-  story: [["lookbook", "noor_look"], ["editorial", "noor_story"], ["product_grid", "noor_products_grid"], ["newsletter", "noor_signup"]],
-  help: [["shop_by", "noor_tiles_cards"], ["faq", "noor_faq"], ["seo_text", "noor_text"]],
+/** Noor's home: its skins of the store's sections (the ones its manifest has), the store's own sections elsewhere. */
+const NOOR_HOMES: Record<string, StorefrontSectionType[]> = {
+  shelf: ["hero", "category_tiles", "product_rail", "usp_strip"],
+  story: ["lookbook", "editorial", "product_grid", "newsletter"],
 };
+const noorSkinOf = (type: StorefrontSectionType) => NOOR_EXTENSION.skins.find(({ target }) => target === `section:${type}`)?.id;
 
 /** Page states the audit reaches with real input (scripts/storefront-quality/states.mjs), and where each exists. */
 const STATES: Record<string, (place: Place) => boolean> = {
@@ -111,7 +111,7 @@ const CARTS = ["empty", "one", "three", "ten", "sold-out"] as const;
 
 /** The closed settings of one app skin of Noor, as factors on its pages. */
 function noorSkinFactors(): PlacedFactor[] {
-  const places: Record<string, readonly GalleryPage[]> = { noor_header: PUBLIC, noor_footer: PUBLIC, noor_card: CARDS, noor_product: ["product"], noor_hero: ["home"] };
+  const places: Record<string, readonly GalleryPage[]> = { noor_header: PUBLIC, noor_footer: PUBLIC, noor_card: CARDS };
   return NOOR_EXTENSION.skins.flatMap(({ id, settings }) => (places[id] ? settings.flatMap((setting) => {
     const levels = setting.type === "boolean" ? ["true", "false"]
       : setting.type === "select" ? (setting as { options: ReadonlyArray<{ value: string }> }).options.map((option) => option.value) : [];
@@ -200,7 +200,7 @@ export function combinationFactors(): PlacedFactor[] {
 const RISKY: CombinationRow[] = [
   { page: "product", look: "noor", width: "360", state: "scrolled", locale: "bn", product: "long-words", details: "dense-tabs" },
   { page: "product", look: "noor", width: "1280", state: "scrolled", locale: "en", product: "fashion", details: "dense-tabs" },
-  { page: "product", look: "store", width: "1024", state: "scrolled", desktopNav: "sticky-category-bar", details: "dense-tabs", product: "electronics" },
+  { page: "product", look: "store", width: "1024", state: "scrolled", details: "dense-tabs", product: "electronics" },
   { page: "product", look: "store", width: "320", state: "top", locale: "ar", details: "dense-tabs", product: "long-words" },
   { page: "product", look: "noor", width: "320", state: "options", locale: "ar", details: "dense-tabs", product: "huge-price" },
   { page: "product", look: "store", width: "360", state: "top", locale: "bn", product: "huge-price", "token.typography": "poster" },
@@ -211,11 +211,11 @@ const RISKY: CombinationRow[] = [
   { page: "home", look: "noor", width: "360", state: "menu", locale: "ar", menu: "large" },
   { page: "product", look: "noor", width: "360", state: "options", locale: "en", product: "long-words" },
   // The header over the opening's photo, in both schemes, and the menu opened from it.
-  { page: "home", look: "noor", width: "360", state: "top", locale: "bn", scheme: "light", home: "shelf", "noor_header.transparent_home": "true", "noor_hero.layout": "overlay" },
-  { page: "home", look: "noor", width: "1280", state: "top", locale: "en", scheme: "light", home: "shelf", "noor_header.transparent_home": "true", "noor_hero.layout": "overlay" },
-  { page: "home", look: "noor", width: "1280", state: "top", locale: "bn", scheme: "dark", home: "shelf", "noor_header.transparent_home": "true", "noor_hero.layout": "overlay", logo: "picture" },
-  { page: "home", look: "noor", width: "390", state: "scrolled", locale: "ar", scheme: "dark", home: "shelf", "noor_header.transparent_home": "true", "noor_hero.layout": "overlay" },
-  { page: "home", look: "noor", width: "1440", state: "focus", locale: "en", scheme: "light", home: "shelf", "noor_header.transparent_home": "true", "noor_hero.layout": "overlay" },
+  { page: "home", look: "noor", width: "360", state: "top", locale: "bn", scheme: "light", home: "shelf" },
+  { page: "home", look: "noor", width: "1280", state: "top", locale: "en", scheme: "light", home: "shelf" },
+  { page: "home", look: "noor", width: "1280", state: "top", locale: "bn", scheme: "dark", home: "shelf", logo: "picture" },
+  { page: "home", look: "noor", width: "390", state: "scrolled", locale: "ar", scheme: "dark", home: "shelf" },
+  { page: "home", look: "noor", width: "1440", state: "focus", locale: "en", scheme: "light", home: "shelf" },
   // Paper: an order with a payment left on it, and its receipt.
   { page: "account-order", look: "store", width: "1024", state: "print", locale: "en", scheme: "light" },
   { page: "account-order", look: "noor", width: "768", state: "print", locale: "bn", scheme: "dark" },
@@ -315,7 +315,10 @@ function homeSections(row: CombinationRow, index: number, noor: boolean): Storef
     if (words && Array.isArray(settings.slides)) settings.slides = (settings.slides as Array<Record<string, unknown>>).map((slide) => (slide.heading ? { ...slide, heading: words } : slide));
     return { ...contentSection(type, `${type}-${position}`), settings } as StorefrontSection;
   };
-  if (noor) return NOOR_HOMES[row.home!]!.map(([type, skin], position) => ({ ...pick(type, position), skin: { app: `${NOOR_ID}/${skin}`, values: {} } }) as StorefrontSection);
+  if (noor) return NOOR_HOMES[row.home!]!.map((type, position) => {
+    const skin = noorSkinOf(type);
+    return { ...pick(type, position), ...(skin ? { skin: { app: `${NOOR_ID}/${skin}`, values: {} } } : {}) } as StorefrontSection;
+  });
   return HOMES[row.home!]!.flatMap((type, position) => {
     const section = pick(type, position);
     const layout = String((section.settings as Record<string, unknown>).layout);
@@ -334,7 +337,6 @@ function rowTheme(row: CombinationRow, index: number): StorefrontThemeDocument {
   const noor = row.look === "noor";
   const locale = row.locale as "en" | "bn" | "ar";
   let theme = noor ? noorTheme(baseTheme()) : baseTheme();
-  // Its sections first: a skin's settings below go into them.
   if (row.page === "home") theme.pages.home = homeSections(row, index, noor);
   for (const slot of Object.keys(STOREFRONT_BLOCK_REGISTRY) as StorefrontBlockSlot[]) {
     if (row[slot]) theme = withBlock(theme, slot, blockLevel(slot, row[slot]!));
@@ -348,9 +350,6 @@ function rowTheme(row: CombinationRow, index: number): StorefrontThemeDocument {
       const [skin = "", key = ""] = name.split(".");
       const unit = Object.entries(theme.apps?.skins ?? {}).find(([, value]) => value?.app === `${NOOR_ID}/${skin}`)?.[1];
       if (unit) unit.values = { ...unit.values, [key]: typed(level) as string | boolean };
-      for (const section of skin === "noor_hero" ? theme.pages.home : []) {
-        if ("skin" in section && section.skin?.app === `${NOOR_ID}/${skin}`) section.skin.values = { ...section.skin.values, [key]: typed(level) as string | boolean };
-      }
     }
   }
   const colors = colours(row.colours!, theme);
@@ -417,12 +416,6 @@ function noorDefault(setting: string): boolean {
   return field?.default !== undefined && String(field.default) === level;
 }
 
-/** What a setting stands on: alone it is another setting's silence, not its own. */
-const WITH: ReadonlyArray<[RegExp, CombinationRow]> = [
-  [/^noor_(?:header\.transparent_home|hero\.position=center)/, { "noor_hero.layout": "overlay" }],
-];
-/** The store's own parts that Noor draws instead: their settings wait, folded, for the day it does not. */
-const DRAWN_BY_NOOR = /^product\./;
 let singles: SingleChange[] | null = null;
 export function singleChanges(): SingleChange[] {
   if (singles) return singles;
@@ -432,10 +425,10 @@ export function singleChanges(): SingleChange[] {
       page, look, width: String(width), state: "top", locale: "en", scheme: "light", colours: "own", menu: "large",
       ...(page === "home" ? { home: "shelf" } : page === "product" ? { product: "electronics", below: "all" } : page === "cart" ? { cart: "three" } : {}),
     };
-    const changes = combinationFactors().filter((factor) => SETTINGS.test(factor.name) && !(look === "noor" && DRAWN_BY_NOOR.test(factor.name))).flatMap((factor) =>
+    const changes = combinationFactors().filter((factor) => SETTINGS.test(factor.name)).flatMap((factor) =>
       factor.levels.filter((level) => factor.shows(place, level)).map((level) => {
         const setting = `${factor.name}=${level}`;
-        const ground = { ...base, ...WITH.find(([pattern]) => pattern.test(setting))?.[1] };
+        const ground = { ...base };
         return { setting, ground, row: { ...ground, [factor.name]: level } };
       }))
       // The theme's own value, written or left out, is no change; nor is its own block as it ships, without the words of the sample.

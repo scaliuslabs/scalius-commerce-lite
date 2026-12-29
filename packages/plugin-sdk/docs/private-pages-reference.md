@@ -10,9 +10,8 @@ The contract a test pins: a renamed or removed part, hook or label fails the sto
 
 ```text
 cart root data-private=cart frames=standard|narrow
-cart part progress hooks=progress
 cart part notices mandatory hooks=notice
-cart part lines mandatory variants=heading-inside|heading-above hooks=lines,lines-header,lines-heading,lines-intro,lines-continue,lines-loading,lines-list,lines-clear,lines-undo,cart-empty,cart-empty-icon
+cart part lines mandatory variants=heading-inside|heading-above hooks=lines,lines-header,lines-heading,lines-intro,lines-loading,lines-list,lines-undo,fold-toggle,fold-body,cart-empty,cart-empty-icon
 cart part summary mandatory variants=totals|with-items hooks=summary,summary-heading,summary-validation,summary-total-label,add-on-details,add-on-detail
 cart part discount hooks=discount
 cart part details mandatory hooks=details,details-sign-in,details-form,contact,delivery,field-label,details-errors,dock,details-submit,legal
@@ -68,7 +67,7 @@ cart style localization [data-host="localization"] tokens=text,muted,link fields
 cart.line root data-part=line
 cart.line part image hooks=line-image
 cart.line part title mandatory hooks=line-title
-cart.line part details mandatory variants=lines|values|chips hooks=line-details,line-chip
+cart.line part details mandatory variants=values|lines|chips hooks=line-details,line-chip
 cart.line part inputs mandatory hooks=line-inputs,field-label
 cart.line part quantity mandatory hooks=line-quantity
 cart.line part price mandatory hooks=line-price
@@ -126,7 +125,6 @@ cartDrawer label drawer.empty max=80 no-figures
 cartDrawer label drawer.startShopping variants=start-shopping|browse-products|continue-shopping
 cartDrawer icon drawer.empty
 checkout root data-private=checkout frames=standard|narrow
-checkout part progress hooks=progress
 checkout part empty mandatory hooks=checkout-empty
 checkout part summary mandatory variants=open-wide|folded hooks=summary,fold-toggle,summary-panel,summary-heading,summary-total-label,add-on-details,add-on-detail
 checkout part heading mandatory hooks=heading
@@ -158,15 +156,14 @@ checkout style fold-toggle <root> [data-part="fold-toggle"] tokens=background,te
 checkout style gift-card <root> [data-part="gift-card"] tokens=background,gradient,text,muted,link,error,border,border-width,border-style,radius,shadow,padding
 checkout style payment-method <root> [data-part="payment-method"] tokens=background,gradient,text,muted,link,error,border,border-width,border-style,radius,shadow,padding
 checkout style payment-chosen <root> [data-part="payment-method"][data-chosen] tokens=background,text,muted,border,border-width,shadow
-checkout style payment-details <root> [data-part="payment-details"] tokens=background,text,muted,link,error,border,border-width,radius,padding outside-when=tiles
+checkout style payment-details <root> [data-part="payment-details"] tokens=background,text,muted,link,error,border,border-width,radius,padding
 checkout style submit <root> [data-part="pay"] tokens=background,gradient,text,border,border-width,border-style,radius,shadow,ring,inset,font,weight,size,case,tracking boundary=fill outranks=action:size+weight
 checkout style legal <root> [data-part="legal"] tokens=text,size,align
 checkout style chrome :is([data-private="core-header"],[data-private="core-footer"]) tokens=background,gradient,text,muted,link,border,border-width
 checkout style scheme [data-host="scheme"] button tokens=text,ring,radius
 checkout style localization [data-host="localization"] tokens=text,muted,link fields
 receipt root data-private=receipt frames=standard|wide
-receipt part progress hooks=progress
-receipt part status mandatory hooks=status,status-mark,status-title,status-message,status-steps,status-retry,pay
+receipt part status mandatory hooks=status,status-mark,status-title,status-message,order-number,status-steps,status-retry,pay
 receipt part tracking mandatory hooks=tracking
 receipt part summary mandatory hooks=order,order-facts,order-number,status-badge,summary,summary-heading,summary-total-label,add-on-details,add-on-detail
 receipt part delivery mandatory hooks=delivery,section-heading,delivery-contact

@@ -224,6 +224,7 @@ export function cardProduct(index: number, options: { bangla?: boolean } = {}) {
     secondaryImageUrl: seed.noImage || seed.images === 1 || seed.photos?.length === 1 ? null : imageUrl(seed.photos?.[1] ?? `product-${(index + 7) % 24}`),
     rating: seed.rating ? { average: seed.rating[0], count: seed.rating[1] } : null,
     cardFacts: {
+      words: null,
       brand: brand ? { name: brand[1], slug: brand[0] } : null,
       // The seed writes each spec as "label: value", as a card shows it.
       keySpecRows: (seed.specs ?? []).map((spec) => {

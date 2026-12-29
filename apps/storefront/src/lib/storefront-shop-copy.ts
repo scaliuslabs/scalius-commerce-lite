@@ -2,6 +2,7 @@
 // checkout language catalogue (English and Bangla), keyed by the store's
 // language like lib/storefront-copy.ts. Both languages carry every key, so a
 // Bangla store never mixes English into these parts.
+import { pageLanguage } from "./store-time-zone";
 import { storefrontLanguage, type StorefrontLanguage } from "./storefront-language";
 
 export interface ShopCopy {
@@ -55,11 +56,34 @@ export interface ShopCopy {
   cart: {
     popularNow: string;
     shopByCategory: string;
-    /** Under the cart page's lines (the drawer has only Check out). */
-    clearCart: string;
-    /** The phone checkout's order summary bar, beside the total. */
-    showSummary: string;
-    hideSummary: string;
+    /** The heading over the lines on the page the order is placed from. */
+    yourOrder: string;
+    /** On to the form, where a long cart stands on a page of its own. */
+    checkout: string;
+    /** What few buyers need, each behind its own words: the field opens under them. */
+    addEmail: string;
+    addWhatsapp: string;
+    addNote: string;
+    haveCode: string;
+    /** Said by a way to pay that can't pay this order. */
+    notForThisOrder: string;
+  };
+  /** The page after an order, and the order's own page. */
+  receipt: {
+    thankYou: (name: string) => string;
+    copyNumber: string;
+    copied: string;
+    /** What the buyer has ready at the door, so that the parcel is not sent back for it. */
+    haveReady: (amount: string) => string;
+    haveReadyPickup: (amount: string) => string;
+    /** One press each, sent to the shop in the order's conversation as the buyer's own words. */
+    anotherDay: string;
+    anotherDayMessage: string;
+    callMe: string;
+    callMeMessage: string;
+    whatsapp: string;
+    /** What opens in WhatsApp: the shop reads at once which order it is. */
+    whatsappMessage: (orderNumber: string) => string;
   };
   /** A landing page's order form when it cannot take this order (buyers get the product's page instead). */
   orderForm: {
@@ -115,9 +139,26 @@ const EN: ShopCopy = {
   cart: {
     popularNow: "Popular now",
     shopByCategory: "Shop by category",
-    clearCart: "Clear cart",
-    showSummary: "Show order summary",
-    hideSummary: "Hide order summary",
+    yourOrder: "Your order",
+    checkout: "Check out",
+    addEmail: "Get the receipt by email",
+    addWhatsapp: "Add a WhatsApp number",
+    addNote: "Add a note for the shop",
+    haveCode: "Have a discount code?",
+    notForThisOrder: "Can't be used for this order",
+  },
+  receipt: {
+    thankYou: (name) => `Thank you, ${name}`,
+    copyNumber: "Copy number",
+    copied: "Copied",
+    haveReady: (amount) => `Please have ${amount} ready for the courier.`,
+    haveReadyPickup: (amount) => `Please bring ${amount} when you collect it.`,
+    anotherDay: "Another day",
+    anotherDayMessage: "The delivery day doesn't suit me. Please bring it on another day.",
+    callMe: "Call me first",
+    callMeMessage: "Please call me before you bring it.",
+    whatsapp: "WhatsApp",
+    whatsappMessage: (orderNumber) => `Hello, this is about my order ${orderNumber}.`,
   },
   orderForm: {
     unavailable: "This product can't be ordered on this page right now. Its page has all its options and details.",
@@ -168,9 +209,26 @@ const BN: ShopCopy = {
   cart: {
     popularNow: "এখন জনপ্রিয়",
     shopByCategory: "ক্যাটাগরি অনুযায়ী কিনুন",
-    clearCart: "কার্ট খালি করুন",
-    showSummary: "অর্ডারের সারাংশ দেখুন",
-    hideSummary: "অর্ডারের সারাংশ লুকান",
+    yourOrder: "আপনার অর্ডার",
+    checkout: "চেকআউট",
+    addEmail: "ইমেইলে রসিদ নিন",
+    addWhatsapp: "WhatsApp নম্বর দিন",
+    addNote: "দোকানের জন্য নোট লিখুন",
+    haveCode: "ডিসকাউন্ট কোড আছে?",
+    notForThisOrder: "এই অর্ডারে ব্যবহার করা যাবে না",
+  },
+  receipt: {
+    thankYou: (name) => `ধন্যবাদ, ${name}`,
+    copyNumber: "নম্বর কপি করুন",
+    copied: "কপি হয়েছে",
+    haveReady: (amount) => `কুরিয়ারের জন্য ${amount} প্রস্তুত রাখুন।`,
+    haveReadyPickup: (amount) => `নিতে আসার সময় ${amount} সঙ্গে আনুন।`,
+    anotherDay: "অন্য দিন",
+    anotherDayMessage: "এই দিনে ডেলিভারি নিতে পারব না। অনুগ্রহ করে অন্য দিন পাঠান।",
+    callMe: "আগে ফোন করুন",
+    callMeMessage: "পাঠানোর আগে অনুগ্রহ করে আমাকে ফোন করুন।",
+    whatsapp: "WhatsApp",
+    whatsappMessage: (orderNumber) => `আসসালামু আলাইকুম, আমার অর্ডার ${orderNumber} সম্পর্কে জানতে চাই।`,
   },
   orderForm: {
     unavailable: "এই পণ্যটি এখন এই পেজ থেকে অর্ডার করা যাচ্ছে না। পণ্যের পেজে এর সব অপশন ও বিস্তারিত আছে।",
@@ -184,4 +242,10 @@ const BN: ShopCopy = {
 
 export function shopCopy(language: StorefrontLanguage | string | null | undefined): ShopCopy {
   return (language === "bn" || storefrontLanguage(language) === "bn") ? BN : EN;
+}
+
+/** "Please have ৳6,176 ready for the courier." in the page's words, for a receipt's amounts. */
+export function haveReadyText(money: (amount: number) => string): (balanceDue: number, place: "ship" | "pickup") => string {
+  const words = shopCopy(pageLanguage()).receipt;
+  return (balanceDue, place) => (place === "ship" ? words.haveReady : words.haveReadyPickup)(money(balanceDue));
 }

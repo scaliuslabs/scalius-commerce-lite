@@ -45,6 +45,23 @@ export function installLazyGlobalUi(loaders: LazyGlobalUiLoaders = LOADERS, opti
   window.__scaliusLazyGlobalUiInstalled = true;
   installRailFocus();
 
+  // What opens on the first press loads its code then. The control that was pressed says at once that it works (its own
+  // ring, `aria-busy`), however long that takes on a slow line, and a second press on it does nothing.
+  let pressed: Element | null = null;
+  document.addEventListener("click", (event) => {
+    pressed = event.target instanceof Element ? event.target.closest("button, a, summary") : null;
+    if (pressed?.getAttribute("aria-busy") === "true") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, { capture: true });
+  const working = (load: Promise<unknown>) => {
+    const control = pressed;
+    if (!control?.isConnected) return;
+    control.setAttribute("aria-busy", "true");
+    void load.finally(() => control.removeAttribute("aria-busy"));
+  };
+
   let authLoading: Promise<unknown> | null = null;
   const loadAuth = (openModal: boolean, detail?: AuthModalOpenDetail) => {
     if (openModal) {
@@ -59,6 +76,7 @@ export function installLazyGlobalUi(loaders: LazyGlobalUiLoaders = LOADERS, opti
         delete window.__scaliusAuthModalDetailPending;
       },
     );
+    if (openModal) working(authLoading);
     return authLoading;
   };
   window.addEventListener("open-auth-modal", (event) => {
@@ -118,6 +136,7 @@ export function installLazyGlobalUi(loaders: LazyGlobalUiLoaders = LOADERS, opti
     event.stopImmediatePropagation();
     (window.__scaliusCartPendingEvents ??= []).push(pending);
     loadCart();
+    if (cartLoading) working(cartLoading);
   };
   // Start loading the drawer when a buyer reaches for an add button, so it is
   // ready the moment the line is in and opens without a visible gap.

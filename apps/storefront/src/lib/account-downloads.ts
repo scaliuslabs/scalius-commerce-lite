@@ -493,7 +493,7 @@ export interface DeliveryMarkupContext {
   nowMs?: number;
 }
 
-const BUTTON = "inline-flex min-h-11 items-center justify-center rounded-card px-4 text-sm font-normal transition-colors";
+const BUTTON = "inline-flex min-h-control items-center justify-center rounded-card px-inside text-sm font-normal transition-colors";
 const PRIMARY_BUTTON = `${BUTTON} bg-primary text-primary-foreground hover:bg-primary-hover`;
 const SECONDARY_BUTTON = `${BUTTON} border border-border bg-background text-foreground hover:bg-muted`;
 
@@ -507,7 +507,7 @@ function hiddenFields(context: DeliveryMarkupContext, fields: Record<string, str
 function reasonMarkup(state: DownloadFileState, context: DeliveryMarkupContext): string {
   if (state === "available") return "";
   if (state === "limit") {
-    return `<p class="text-sm text-foreground">${escapeHtml(downloadCopy().usedUp)} <a href="${escapeHtml(context.askHref)}" class="font-normal text-primary hover:underline">${escapeHtml(downloadCopy().askForMore)}</a></p>`;
+    return `<p class="text-sm text-foreground">${escapeHtml(downloadCopy().usedUp)} <a href="${escapeHtml(context.askHref)}" class="link text-foreground">${escapeHtml(downloadCopy().askForMore)}</a></p>`;
   }
   const copy = downloadCopy();
   const text = state === "revoked" ? copy.revoked : state === "expired" ? copy.expired : copy.notAvailable;
@@ -519,7 +519,7 @@ function noticeMarkup(file: DownloadFileView, notice: DownloadNotice | null | un
   if (notice.entitlementId !== null && notice.entitlementId !== file.entitlementId) return "";
   // Without the anchor (a server render), only the row the page scrolled to shows it.
   const visibility = notice.entitlementId === null ? "hidden group-target:block " : "";
-  return `<p role="status" class="${visibility}mt-1 text-sm font-normal text-destructive">${escapeHtml(downloadStatusText(notice.flag, notice.retryAfterSeconds))}</p>`;
+  return `<p role="status" class="${visibility}mt-tie text-sm font-normal text-destructive">${escapeHtml(downloadStatusText(notice.flag, notice.retryAfterSeconds))}</p>`;
 }
 
 /** One file row: name, usage, expiry, and a Download POST form or the reason it is off. */
@@ -530,7 +530,7 @@ export function downloadFileMarkup(file: DownloadFileView, context: DeliveryMark
   const action = state === "available"
     ? `<form method="post" action="/api/downloads/ticket" class="shrink-0">${hiddenFields(context, { entitlementId: file.entitlementId })}<button type="submit" class="${PRIMARY_BUTTON}">${escapeHtml(downloadCopy().download)}<span class="sr-only"> ${escapeHtml(file.displayName)}</span></button></form>`
     : "";
-  return `<li id="${escapeHtml(downloadRowId(file.entitlementId))}" class="group flex scroll-mt-24 flex-wrap items-center justify-between gap-3 py-3">
+  return `<li id="${escapeHtml(downloadRowId(file.entitlementId))}" class="group flex scroll-mt-24 flex-wrap items-center justify-between gap-field py-inside">
     <div class="min-w-0 flex-1">
       <p class="break-words font-normal text-foreground">${escapeHtml(file.displayName)}</p>
       <p class="text-sm text-muted-foreground">${facts.map(escapeHtml).join(" · ")}</p>
@@ -542,7 +542,7 @@ export function downloadFileMarkup(file: DownloadFileView, context: DeliveryMark
 /** One key row: masked ("•••• ABCD") with a Show key POST form. */
 export function licenceKeyMarkup(key: LicenceKeyView, context: DeliveryMarkupContext): string {
   const label = fillCopy(downloadCopy().keyEndingIn, { last4: key.last4 });
-  return `<li class="flex flex-wrap items-center justify-between gap-3 py-3">
+  return `<li class="flex flex-wrap items-center justify-between gap-field py-inside">
     <p class="min-w-0"><span class="sr-only">${escapeHtml(label)}</span><span aria-hidden="true" class="font-mono text-sm text-foreground">•••• ${escapeHtml(key.last4)}</span></p>
     <form method="post" action="/account/licence-key" class="shrink-0">${hiddenFields(context, { keyId: key.keyId })}<button type="submit" class="${SECONDARY_BUTTON}">${escapeHtml(downloadCopy().showKey)}<span class="sr-only"> (${escapeHtml(label)})</span></button></form>
   </li>`;
@@ -577,14 +577,14 @@ export function renderDownloadLines(lines: readonly BuyerDigitalLine[], options:
     };
     const delivered = formatAccountDate(line.deliveredAt, { time: false });
     const meta = [
-      `<a href="${escapeHtml(orderHref)}" class="font-normal text-primary hover:underline">${escapeHtml(fillCopy(downloadCopy().order, { number: pageOrderNumber(line.orderNumber, line.orderId) }))}</a>`,
+      `<a href="${escapeHtml(orderHref)}" class="link text-foreground">${escapeHtml(fillCopy(downloadCopy().order, { number: pageOrderNumber(line.orderNumber, line.orderId) }))}</a>`,
       delivered ? escapeHtml(fillCopy(downloadCopy().deliveredOn, { date: delivered })) : "",
     ].filter(Boolean).join(" · ");
-    return `<li data-part="card" class="rounded-card border border-border bg-background p-5">
-      <h2 data-part="card-title" class="break-words text-base font-semibold text-foreground">${escapeHtml(line.productName ?? downloadCopy().productFallback)}</h2>
+    return `<li data-part="card" class="rounded-card border border-border bg-background p-inside">
+      <h2 data-part="card-title" class="break-words type-group text-foreground">${escapeHtml(line.productName ?? downloadCopy().productFallback)}</h2>
       ${line.variantLabel ? `<p class="text-sm text-muted-foreground">${escapeHtml(line.variantLabel)}</p>` : ""}
-      <p class="mt-1 text-sm text-muted-foreground">${meta}</p>
-      <div class="mt-4 space-y-4">${digitalDeliveryListsMarkup(line.files, line.licenceKeys, context)}</div>
+      <p class="mt-tie text-sm text-muted-foreground">${meta}</p>
+      <div class="mt-title space-y-group">${digitalDeliveryListsMarkup(line.files, line.licenceKeys, context)}</div>
     </li>`;
   }).join("");
 }

@@ -76,9 +76,8 @@ function useSlotPlace() {
   return (slot: Slot, reach: HeaderMenuReach) => {
     const label = slotLabel(slot);
     if (slot.surface !== "header") return label;
-    return reach === "notDrawn" || reach === "crowdedOut" ? t("placeNotDrawn", { place: label })
-      : reach === "afterCategories" ? t("placeAfterCategories", { place: label })
-        : label;
+    return reach === "notDrawn" ? t("placeNotDrawn", { place: label })
+      : label;
   };
 }
 

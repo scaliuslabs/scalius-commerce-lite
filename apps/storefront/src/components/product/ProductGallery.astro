@@ -169,7 +169,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     overflow: hidden;
     block-size: min(100cqi / var(--shape), var(--phone-photo) - var(--strip-room, 0px));
     aspect-ratio: var(--shape);
-    background: var(--muted);
+    background: var(--photo-ground, var(--muted));
     scroll-snap-align: start;
     scroll-snap-stop: always;
   }
@@ -183,7 +183,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
 
   .gallery[data-total="1"] .gallery-track {
     justify-content: center;
-    background: var(--muted);
+    background: var(--photo-ground, var(--muted));
   }
 
   .gallery-open {
@@ -240,7 +240,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     aspect-ratio: 1;
     overflow: hidden;
     border-radius: var(--radius);
-    background: var(--muted);
+    background: var(--photo-ground, var(--muted));
     cursor: pointer;
     outline-offset: -2px;
   }
@@ -304,6 +304,12 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
       block-size: min(100cqi / var(--shape), var(--photo-room));
       aspect-ratio: auto;
       border-radius: var(--theme-card-radius);
+    }
+
+    /* Where the screen's height ends the photo, it stands whole on its ground, never cut. */
+    .gallery-open {
+      inline-size: min(100%, calc(var(--photo-room) * var(--shape)));
+      margin-inline: auto;
     }
 
     .gallery:not([data-total="1"]) .gallery-photo::after {

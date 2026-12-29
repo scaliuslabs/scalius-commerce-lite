@@ -26,7 +26,6 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "astro": "^7.5.1",
-    "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "lucide-react": "catalog:",
     "nanoid": "catalog:",

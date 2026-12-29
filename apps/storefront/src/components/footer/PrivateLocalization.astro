@@ -3,7 +3,8 @@
 // in the store's chrome where the theme places the store's controls
 // (`privatePages.controls`): the same plain POSTs to /localization as the
 // public footer's (FooterLocalization), without a stylesheet of their own, so
-// the `localization` target's tokens give them their look.
+// the `localization` target's tokens give them their look. Their letters are 16: a phone zooms the page into a
+// smaller field.
 import { MARKET_SELECTION_PATH } from "@scalius/shared/markets";
 import { LANGUAGE_FORM_FONT, languageOptions, marketCountryOptions, marketSelectorCopy, selectedMarketCountry } from "@/lib/market-selector";
 import { storefrontLanguage } from "@/lib/storefront-language";
@@ -28,7 +29,7 @@ const language = localization?.language
     {localization.markets && (
       <form method="post" action={MARKET_SELECTION_PATH}>
         <label for="private-market-country">{copy.label}</label>
-        <select id="private-market-country" name="country_code" autocomplete="country">
+        <select class="text-base" id="private-market-country" name="country_code" autocomplete="country">
           {countries.map((option) => <option value={option.code} selected={option.code === country}>{option.name} ({option.currencyCode ?? localization.currencyCode})</option>)}
         </select>
         <input type="hidden" name="return_to" value={localization.returnTo} />
@@ -38,7 +39,7 @@ const language = localization?.language
     {localization.language && (
       <form method="post" action={MARKET_SELECTION_PATH}>
         <label for="private-market-language">{copy.languageLabel}</label>
-        <select id="private-market-language" name="locale_code" style={`font-family:${LANGUAGE_FORM_FONT}`}>
+        <select class="text-base" id="private-market-language" name="locale_code" style={`font-family:${LANGUAGE_FORM_FONT}`}>
           {languages.map((option) => <option value={option.locale} lang={option.locale} selected={option.locale === language}>{option.name}</option>)}
         </select>
         <input type="hidden" name="country_code" value={localization.language.country} />

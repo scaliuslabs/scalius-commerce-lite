@@ -216,7 +216,8 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     const again = await act({ ...step, inner: true });
     if (!again?.dialog || again.leaving) return;
     await (touch ? page.touchscreen.tap(beside[0], beside[1]) : page.mouse.click(beside[0], beside[1]));
-    if (!await page.waitForFunction(() => !window.__press.dialog(), null, { timeout: 900, polling: 50 }).then(() => true, () => false)) {
+    // A sheet that closes late has closed: how late is another rule's matter.
+    if (!await page.waitForFunction(() => !window.__press.dialog(), null, { timeout: 3000, polling: 50 }).then(() => true, () => false)) {
       add([{ rule: "outside-ignored", at: dialog.at, what: dialog.what || step.key.name, message: "A press beside it leaves it open.", t: null, box: dialog.box, stills: [await still("after a press beside it")] }], []);
       await comeHome(true);
     }

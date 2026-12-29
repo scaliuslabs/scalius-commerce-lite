@@ -4,6 +4,7 @@
 // answer from that same POST response (no-store). The code is never echoed
 // into the page, never put in a URL and never redirected with. Every miss
 // reads the same, so the page can't be used to learn which codes exist.
+import FormField from "@/components/checkout/FormField.astro";
 import Layout from "@/layouts/Layout.astro";
 import { getLayoutData } from "@/lib/api";
 import { checkGiftCardBalance, type GiftCardApiResult, type GiftCardBalance } from "@/lib/api/gift-cards";
@@ -40,45 +41,40 @@ const layoutData = await getLayoutData();
 const view = giftCardBalanceView(result);
 const copy = giftCardPageCopy();
 
-const fieldClass =
-  "min-h-11 w-full rounded-control border border-input bg-background px-3 font-mono text-base text-foreground outline-none transition placeholder:normal-case placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20 aria-[invalid=true]:border-destructive";
 ---
 
 <Layout title={copy.balanceTitle} layoutData={layoutData} noindex>
-  <section class="container mx-auto px-4 py-10">
+  <section class="mx-auto w-full px-page py-section">
     <div class="mx-auto w-full max-w-md">
       <h1 class="type-page text-foreground">{copy.balanceTitle}</h1>
       {/* The answer comes first: a phone shows it without a scroll. */}
       {view.kind === "result" && (
-        <section class="mb-8 mt-4 rounded-card border border-border bg-background p-5" aria-labelledby="giftCardBalanceResult" role="status">
-          <div class="flex items-start justify-between gap-3">
-            <h2 id="giftCardBalanceResult" class="text-base font-semibold text-foreground">{giftCardTitle(view.card.last4)}</h2>
+        <section class="mb-section mt-title rounded-card border border-border bg-background p-inside" aria-labelledby="giftCardBalanceResult" role="status">
+          <div class="flex items-start justify-between gap-field">
+            <h2 id="giftCardBalanceResult" class="type-group text-foreground">{giftCardTitle(view.card.last4)}</h2>
             {/* A spent card says so with its balance: "Active" beside nothing left would mislead. */}
-            {(view.card.status !== "active" || view.card.balanceMinor > 0) && <span class:list={["rounded-control px-2 py-0.5 text-sm font-normal", giftCardStatusTone(view.card.status)]}>{giftCardStatusText(view.card.status)}</span>}
+            {(view.card.status !== "active" || view.card.balanceMinor > 0) && <span class:list={["rounded-control px-pair py-0.5 text-sm font-normal", giftCardStatusTone(view.card.status)]}>{giftCardStatusText(view.card.status)}</span>}
           </div>
-          <dl class="mt-4 space-y-2 text-sm">
-            <div class="flex justify-between gap-4">
+          <dl class="mt-title space-y-pair text-sm">
+            <div class="flex justify-between gap-group">
               <dt class="text-muted-foreground">{copy.balanceLabel}</dt>
               <dd class="type-price text-foreground">{giftCardMoney(view.card.balance, view.card.currencyCode)}</dd>
             </div>
-            <div class="flex justify-between gap-4">
+            <div class="flex justify-between gap-group">
               <dt class="text-muted-foreground">{copy.expiresLabel}</dt>
               <dd class="text-foreground">{giftCardExpiryText(view.card.expiresAt)}</dd>
             </div>
           </dl>
           {view.card.status === "active" && view.card.balanceMinor > 0 && (
             <>
-              <p class="mt-4 text-sm text-muted-foreground">{copy.useAtCheckout}</p>
-              <a href="/" class="link">{storefrontCopy(storefrontLanguage(pageLanguage())).home.shopAll}</a>
+              <p class="mt-title text-sm text-muted-foreground">{copy.useAtCheckout}</p>
+              <a href="/" class="mt-tie inline-flex min-h-control items-center text-sm font-normal text-foreground link">{storefrontCopy(storefrontLanguage(pageLanguage())).home.shopAll}</a>
             </>
           )}
         </section>
       )}
-      <p class="mt-2 text-sm text-muted-foreground">{copy.balanceIntro}</p>
-
-      <form method="post" action="/gift-card-balance" class="mt-6 space-y-4">
-        <div class="grid gap-2">
-          <label for="giftCardBalanceCode" class="text-sm font-semibold text-foreground">{copy.codeLabel}</label>
+      <form method="post" action="/gift-card-balance" class="mt-group">
+        <FormField for="giftCardBalanceCode" label={copy.codeLabel} required>
           <input
             id="giftCardBalanceCode"
             name="code"
@@ -90,19 +86,15 @@ const fieldClass =
             data-invalid-text={copy.codeRequired}
             maxlength="32"
             placeholder="XXXX-XXXX-XXXX-XXXX"
-            class={fieldClass}
+            class="font-mono"
             aria-invalid={view.kind === "error" ? "true" : undefined}
-            aria-describedby={view.kind === "error" ? "giftCardBalanceError" : undefined}
+            aria-describedby="giftCardBalanceSays"
             autofocus={view.kind !== "result"}
           />
-          {view.kind === "error" && (
-            <p id="giftCardBalanceError" class="text-sm text-destructive" role="alert">{view.message}</p>
-          )}
-        </div>
-        <button
-          type="submit"
-          class="inline-flex min-h-11 w-full items-center justify-center rounded-button bg-primary px-4 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-        >{copy.checkBalance}</button>
+          {/* What is wrong stands where the help stood, in the room of its two lines: the button never moves under the finger. */}
+          <p slot="below" id="giftCardBalanceSays" class:list={["mt-tie min-h-[2lh] text-sm", view.kind === "error" ? "text-destructive" : "text-muted-foreground"]} role={view.kind === "error" ? "alert" : undefined}>{view.kind === "error" ? view.message : copy.balanceIntro}</p>
+        </FormField>
+        <button type="submit" class="button-main mt-field w-full">{copy.checkBalance}</button>
       </form>
     </div>
   </section>

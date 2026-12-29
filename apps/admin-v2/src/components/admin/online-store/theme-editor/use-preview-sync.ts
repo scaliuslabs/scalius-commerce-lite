@@ -254,11 +254,7 @@ export function usePreviewSync({ send, reload, spoil, shown: target, working: do
     const groupChanged = (shapeChanged && [...was, ...now].some(grouped))
       || settingsChanged.some((section) => grouped(section) || was.some((old) => old.id === section.id && grouped(old)));
     const drawn = new Set(latest.current.marks);
-    // Hero placement follows category tiles. Other units keep their phone slot
-    // through replacements without rereading unrelated sibling dependencies.
-    const phoneOrdered = [...was, ...now].some((section) => !section.hidden && section.type === "hero" && section.settings.phonePlacement === "after-categories");
-    const phonePlacementChanged = settingsChanged.some((section) => section.type === "hero" || section.type === "category_tiles");
-    let regionsNeeded = groupChanged || mainMoved || (phoneOrdered && (shapeChanged || phonePlacementChanged));
+    let regionsNeeded = groupChanged || mainMoved;
     if (shapeChanged && scope && !groupChanged) {
       for (const region of storefrontScopeRegions({ ...working.pages }, scope)) {
         const order = region.sections.filter((section) => !section.hidden).map((section) => section.id);

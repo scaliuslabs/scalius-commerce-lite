@@ -55,19 +55,19 @@ export default function DrawerRecommendations({ productIds }: { productIds: read
   if (!recommendations) return null;
   const priceCopy = storefrontPriceCopy(pageLanguage());
   return (
-    <section aria-labelledby="cart-recommendations-title" className="pt-2" data-part="drawer-recommendations">
-      <h3 id="cart-recommendations-title" className="mb-2 text-sm font-semibold text-foreground">
+    <section aria-labelledby="cart-recommendations-title" className="pt-pair" data-part="drawer-recommendations">
+      <h3 id="cart-recommendations-title" className="mb-pair text-sm font-semibold text-foreground">
         {recommendationTitle(recommendations.reason)}
       </h3>
       {/* Padding inside the scroller gives the focus outline room: overflow clips it. */}
-      <ul data-h-rail className="-mx-1 flex gap-2 overflow-x-auto px-1 py-1">
+      <ul data-h-rail className="-mx-tie flex gap-pair overflow-x-auto px-tie py-tie">
         {recommendations.products.map((product) => {
           const { src, srcset, sizes } = productImageSources(product.imageUrl, CART_RECOMMENDATION_IMAGE);
           return (
             <li key={product.id} className="w-28 shrink-0">
               <a
                 href={pagePath(`/products/${encodeURIComponent(product.slug)}`)}
-                className="flex h-full flex-col rounded-card border border-border bg-background p-1.5 transition-colors hover:border-foreground/30"
+                className="flex h-full flex-col rounded-card border border-border bg-background p-tie transition-colors hover:border-foreground/30"
               >
                 <img
                   src={src}
@@ -80,7 +80,7 @@ export default function DrawerRecommendations({ productIds }: { productIds: read
                   decoding="async"
                   className="aspect-square w-full rounded-control bg-muted object-cover"
                 />
-                <span className="mt-1 line-clamp-2 text-sm font-normal text-foreground">
+                <span className="mt-tie line-clamp-2 text-sm font-normal text-foreground">
                   {product.name}
                 </span>
                 <span className="mt-auto pt-0.5 text-sm font-semibold tabular-nums text-foreground">

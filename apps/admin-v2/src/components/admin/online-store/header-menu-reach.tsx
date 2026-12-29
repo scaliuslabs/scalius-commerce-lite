@@ -1,15 +1,11 @@
 /**
  * Whether the live theme draws the header menu (QA round 1, m2). The theme's
- * "Header links from" setting (`blocks.navigation.source`, Theme editor →
- * Theme settings → Navigation) decides it: "Your menu, then categories" (what
- * a new store has) and the menu alone draw it, published categories draw no
- * menu, "Categories, then your menu" draws the menu's links after them (behind
- * More once the categories fill the header's top links, `maxTopItems`), and a
- * store without a public category draws the menu whatever the setting says
- * (the storefront's own fallback, `resolveNavigation`). The Navigation page says
- * where each menu is drawn from this, and offers to put the menu first in one
- * click: the change is saved to the theme draft and, when the draft holds
- * nothing else, published at once.
+ * menu source (`blocks.navigation.source`, Theme editor → Navigation) decides
+ * it: `auto` draws the merchant's own links and then the categories, `menu`
+ * his links alone, and `none` no menu (the whole shop is one page). The
+ * Navigation page says where each menu is drawn from this, and offers to draw
+ * it in one click: the change is saved to the theme draft and, when the draft
+ * holds nothing else, published at once.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -27,20 +23,11 @@ import { toast } from "~/lib/toast";
 import { actionErrorText } from "./action-error";
 import { useCommand } from "~/lib/use-command";
 
-/**
- * Where the header menu shows: on its own, after the categories, behind More
- * (the categories fill the top links), not at all, or not known (the theme is
- * not readable here).
- */
-export type HeaderMenuReach = "drawn" | "afterCategories" | "crowdedOut" | "notDrawn" | "unknown";
+/** Whether the header menu shows: drawn, not, or not known (the theme is not readable here). */
+export type HeaderMenuReach = "drawn" | "notDrawn" | "unknown";
 
-export function headerMenuReach(theme: StorefrontThemeDocument, topCategoryCount: number): Exclude<HeaderMenuReach, "unknown"> {
-  const { source, maxTopItems } = theme.blocks.navigation;
-  // Without a public category the storefront draws the menu (resolveNavigation's fallback).
-  if (source === "menu" || source === "menu+tree" || topCategoryCount === 0) return "drawn";
-  if (source === "category-tree") return "notDrawn";
-  return topCategoryCount >= maxTopItems ? "crowdedOut" : "afterCategories";
-}
+export const headerMenuReach = (theme: StorefrontThemeDocument): Exclude<HeaderMenuReach, "unknown"> =>
+  theme.blocks.navigation.source === "none" ? "notDrawn" : "drawn";
 
 /**
  * The live theme's reach for the header menu; never blocks the page (it loads
@@ -51,7 +38,7 @@ export function useHeaderMenuReach(): HeaderMenuReach {
   const canReadTheme = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_VIEW);
   const workspace = useQuery({ ...themeWorkspaceQueryOptions(), retry: false, enabled: canReadTheme });
   if (!workspace.data) return "unknown";
-  return headerMenuReach(workspace.data.published.theme as StorefrontThemeDocument, workspace.data.storeShape.topCategoryCount);
+  return headerMenuReach(workspace.data.published.theme as StorefrontThemeDocument);
 }
 
 /** The inline note under the Header menu field when the live theme does not draw it, with the switch. */
@@ -64,7 +51,7 @@ export function HeaderMenuNotice({ reach, canSwitch }: { reach: HeaderMenuReach;
       const draft = workspace.draft.theme as StorefrontThemeDocument;
       const theme: StorefrontThemeDocument = {
         ...draft,
-        blocks: { ...draft.blocks, navigation: { ...draft.blocks.navigation, source: "menu+tree" } },
+        blocks: { ...draft.blocks, navigation: { ...draft.blocks.navigation, source: "auto" } },
       };
       const saved = await apiData(postApiV1AdminSettingsThemeDraft({
         body: { expectedDraftRevision: workspace.draft.revision, basePublishedRevision: workspace.draft.basePublishedRevision, theme },
@@ -85,12 +72,11 @@ export function HeaderMenuNotice({ reach, canSwitch }: { reach: HeaderMenuReach;
   });
 
   if (reach === "drawn") return <p className="text-body text-muted-foreground">{t("headerMenuDrawn")}</p>;
-  if (reach === "afterCategories") return <p className="text-body text-muted-foreground">{t("headerMenuAfterCategories")}</p>;
-  if (reach !== "notDrawn" && reach !== "crowdedOut") return null;
+  if (reach !== "notDrawn") return null;
   return (
     <Alert variant="warning" data-header-menu-not-drawn>
       <AlertDescription>
-        <p>{t(reach === "notDrawn" ? "headerMenuNotDrawn" : "headerMenuCrowdedOut")}</p>
+        <p>{t("headerMenuNotDrawn")}</p>
         <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
           {canSwitch ? (
             <Button type="button" variant="outline" size="sm" loading={switchSource.isPending} onClick={() => switchSource.mutate()}>

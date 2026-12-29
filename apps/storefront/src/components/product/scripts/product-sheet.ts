@@ -14,6 +14,8 @@ import "./product-sheet.css";
 import { closeSheet, openSheet } from "@/lib/sheet";
 import { productViewed } from "@/lib/buyer-events/product-viewed";
 
+const SVG = "http://www.w3.org/2000/svg";
+
 /** The pages read, by address: a second look opens whole. */
 const pages = new Map<string, Promise<HTMLElement | null>>();
 
@@ -36,7 +38,7 @@ async function read(href: string): Promise<HTMLElement | null> {
   }
   await Promise.all(coming);
   // The page's own sections, its shelves and the way up stay on the page: the list is right behind.
-  container.replaceChildren(product, ...container.querySelectorAll('script[type="application/json"], form'));
+  container.replaceChildren(product, ...[...container.children].filter((part) => part.matches('script[type="application/json"], form')));
   for (const part of container.querySelectorAll(".product-path, .product-shelf")) part.remove();
   container.removeAttribute("class");
   container.classList.add("product-container");
@@ -75,10 +77,15 @@ export async function openProductSheet(link: HTMLAnchorElement): Promise<void> {
   cross.className = "button-icon product-sheet-close";
   cross.dataset.sheetClose = "";
   cross.setAttribute("aria-label", link.dataset.productSheet ?? "");
-  cross.textContent = "×";
   const middle = document.createElement("div");
   middle.className = "sheet-middle";
   middle.append(preview(link));
+  const svg = document.createElementNS(SVG, "svg");
+  for (const [name, value] of Object.entries({ viewBox: "0 0 24 24", class: "size-6", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "aria-hidden": "true" })) svg.setAttribute(name, value);
+  const lines = document.createElementNS(SVG, "path");
+  lines.setAttribute("d", "M18 6 6 18M6 6l12 12");
+  svg.append(lines);
+  cross.append(svg);
   dialog.append(cross, middle);
   document.body.append(dialog);
 

@@ -272,16 +272,13 @@ function withPalette(theme: StorefrontThemeDocument, colors: StorefrontThemeToke
   return { ...theme, tokens: tokens };
 }
 
-/** The header's colour as buyers see it: the store's own header wears it only when its row is told to, an app's always. */
+/** The header's colour as buyers see it. */
 export function headerTone(theme: StorefrontThemeDocument): StorefrontThemeTokens["headerTone"] {
-  return theme.apps?.skins?.header || theme.blocks.header.settings.rowTone === "header" ? theme.tokens.headerTone : "light";
+  return theme.tokens.headerTone;
 }
 
-/** The header in another colour: the token and the store's header row in one choice, so neither can say nothing alone. */
 export function setHeaderTone(theme: StorefrontThemeDocument, tone: StorefrontThemeTokens["headerTone"]): StorefrontThemeDocument {
-  const { header } = theme.blocks;
-  const settings = { ...header.settings, rowTone: tone === "light" ? "page" : "header" };
-  return { ...theme, tokens: { ...theme.tokens, headerTone: tone }, blocks: { ...theme.blocks, header: { ...header, settings } as typeof header } };
+  return { ...theme, tokens: { ...theme.tokens, headerTone: tone } };
 }
 
 /** The words that stand on a surface a field colours. */

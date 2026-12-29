@@ -93,12 +93,12 @@ export function giftCardLineDeliveryMarkup(line: OrderLine, context: LineExtrasC
   const cards = readLineGiftCards(line.extras?.giftCards);
   if (cards.length === 0) return "";
   const items = cards.map((card) => `
-      <li class="flex flex-wrap items-baseline justify-between gap-x-3">
+      <li class="flex flex-wrap items-baseline justify-between gap-x-field">
         <span class="font-normal text-foreground">${escapeHtml(lineGiftCardText(card))}</span>
         <span class="text-muted-foreground">${escapeHtml(lineGiftCardDestination(card))}</span>
       </li>`).join("");
   const link = lineGiftCardsShowCodeLink(cards, context)
-    ? `<a href="/account/gift-cards" class="inline-flex min-h-11 items-center text-sm font-normal text-primary hover:underline">${escapeHtml(giftCardLineCopy().showCode)}</a>`
+    ? `<a href="/account/gift-cards" class="inline-flex min-h-control items-center text-sm link text-foreground">${escapeHtml(giftCardLineCopy().showCode)}</a>`
     : "";
-  return `<div class="mt-2 text-sm" data-line-gift-cards><ul class="space-y-1">${items}</ul>${link}</div>`;
+  return `<div class="mt-pair text-sm" data-line-gift-cards><ul class="space-y-tie">${items}</ul>${link}</div>`;
 }
