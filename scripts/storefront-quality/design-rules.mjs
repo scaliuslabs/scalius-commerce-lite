@@ -32,6 +32,7 @@ export const DESIGN_RULES = {
   "hole": { fails: true, says: "A large empty hole stands in the page." },
   "cut-photo": { fails: true, says: "A product's own photo is cut although the theme shows photos whole." },
   "stretched-photo": { fails: true, says: "A photo is stretched out of its shape." },
+  "silent-setting": { fails: true, says: "A choice in the theme settings changes nothing on any page a buyer sees." },
 };
 
 export function measureDesign({ touch, page, state, focusOnly = false }) {
@@ -422,7 +423,8 @@ export function measureDesign({ touch, page, state, focusOnly = false }) {
     const sides = [];
     if (edgeWidth(style, "Top") > 0) sides.push({ el, y0: box.t, y1: box.t + edgeWidth(style, "Top"), l: box.l, r: box.r, layer: layerOf(el) });
     if (edgeWidth(style, "Bottom") > 0) sides.push({ el, y0: box.b - edgeWidth(style, "Bottom"), y1: box.b, l: box.l, r: box.r, layer: layerOf(el) });
-    return sides;
+    // A row scrolled out of its list draws no line.
+    return sides.filter(({ y0, y1, l, r }) => visiblePart({ l, r, t: y0, b: y1 }, el.parentElement ?? el).h > 0);
   });
   const tight = new Set();
   for (const text of texts) for (const { part } of text.visible) {
@@ -614,9 +616,11 @@ export function measureDesign({ touch, page, state, focusOnly = false }) {
   if (steps.length > 1) add("two-next-steps", steps[1], `"${steps.map(words).join('", "')}" are all filled on one screen.`, visiblePart(boxOf(steps[1]), steps[1]));
 
   // ── next-step-hidden ──
+  // A bar at the bottom edge with the filled button is that step, wherever the page's own stands.
+  const bar = filled.find((el) => { for (let node = el; node && node !== document.body; node = node.parentElement) if (/fixed|sticky/.test(styleOf(node).position)) return boxOf(node).b - scrollY > H * 0.8; return false; });
   if (page === "product" && touch && state === "top" && scrollY < 2) {
-    const price = texts.find((text) => text.size >= 16 && /[৳$€£]\s?[\d,০-৯٠-٩]/.test(text.text) && text.visible.some(({ part }) => part.b <= H && onTop(text.el, (part.l + part.r) / 2, (part.t + part.b) / 2) === true));
-    const buy = controls.find((el) => el.closest("[data-buy-part=actions],[data-sx-buy=ctas],[data-sticky-buy],[data-product-buy-form]") && el.matches("button,a") && boxOf(el).w > 90 && /\p{L}/u.test(el.textContent ?? "") && boxOf(el).b <= H + 1 && onTop(el, middleOf(el), (boxOf(el).t + boxOf(el).b) / 2) === true && !el.closest("[data-buy-part=options],fieldset"));
+    const price = texts.find((text) => text.size >= 14 && /[৳$€£]\s?[\d,০-৯٠-٩]/.test(text.text) && text.visible.some(({ part }) => part.b <= H && onTop(text.el, (part.l + part.r) / 2, (part.t + part.b) / 2) === true));
+    const buy = bar ?? controls.find((el) => el.closest("[data-buy-part=actions],[data-sx-buy=ctas],[data-sticky-buy],[data-product-buy-form]") && el.matches("button,a") && boxOf(el).w > 90 && /\p{L}/u.test(el.textContent ?? "") && boxOf(el).b <= H + 1 && onTop(el, middleOf(el), (boxOf(el).t + boxOf(el).b) / 2) === true && !el.closest("[data-buy-part=options],fieldset"));
     if (!price || !buy) add("next-step-hidden", document.querySelector("main") ?? document.body, `The first ${W} x ${H} px screen shows ${price ? "the price but no button to buy" : buy ? "the button to buy but no price" : "neither the price nor a button to buy"}.`, { l: 0, t: 0, r: W, b: H });
   }
 
@@ -625,7 +629,7 @@ export function measureDesign({ touch, page, state, focusOnly = false }) {
     const opening = [...document.querySelectorAll("main section, main [data-section-id]")].find((el) => seen(el) && boxOf(el).h > 80);
     const photo = opening && [...opening.querySelectorAll("img,video")].some((el) => seen(el) && boxOf(el).w > W * 0.7 && boxOf(el).h > 150);
     const button = photo && controls.find((el) => opening.contains(el) && el.matches("a,button") && paints(el) && boxOf(el).h >= 36 && boxOf(el).h < 80 && /\p{L}/u.test(el.textContent ?? ""));
-    if (button && boxOf(button).b > H + 1) add("next-step-hidden", button, `The opening's button "${words(button)}" ends ${Math.round(boxOf(button).b - H)} px below the first ${W} x ${H} px screen.`);
+    if (button && !bar && boxOf(button).b > H + 1) add("next-step-hidden", button, `The opening's button "${words(button)}" ends ${Math.round(boxOf(button).b - H)} px below the first ${W} x ${H} px screen.`);
   }
 
   // ── corners ──
@@ -664,8 +668,15 @@ export function measureDesign({ touch, page, state, focusOnly = false }) {
     ].filter(([t, b]) => b > t).sort((a, b) => a[0] - b[0]);
     let end = spans[0]?.[1] ?? 0;
     const limit = W < 768 ? 140 : 200;
+    // Room that is filled in time: beside a column that follows the scroll, under the shorter of slides that share a height.
+    const filled = [...main.querySelectorAll("*")].flatMap((el) => {
+      if (!seen(el)) return [];
+      const style = styleOf(el);
+      if (style.position === "sticky" && el.parentElement && boxOf(el).w < W * 0.8) return [boxOf(el.parentElement)];
+      return style.overflowX !== "visible" && el.scrollWidth > el.clientWidth + 20 && el.childElementCount > 1 || el.matches("[aria-roledescription=carousel],[data-carousel-type]") ? [boxOf(el)] : [];
+    });
     for (const [t, b] of spans) {
-      if (t - end > limit) add("hole", main, `${Math.round(t - end)} px of nothing.`, { l: 0, t: end, r: W, b: t });
+      if (t - end > limit && !filled.some((box) => box.t <= end + 4 && box.b >= t - 4)) add("hole", main, `${Math.round(t - end)} px of nothing.`, { l: 0, t: end, r: W, b: t });
       end = Math.max(end, b);
     }
   }
@@ -829,4 +840,26 @@ export async function measureFocus({ limit = 60 }) {
     scrollTo(0, 0);
   }
   return findings;
+}
+
+/**
+ * What a page looks like, as one number: every drawn element's place and
+ * look, and the markup. Two pages with the same number are the same page to a
+ * buyer, so a setting between them did nothing.
+ */
+export function pageFingerprint() {
+  let hash = 0x811c9dc5;
+  const take = (text) => { for (let i = 0; i < text.length; i += 1) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0; };
+  const KEYS = ["color", "backgroundColor", "backgroundImage", "borderTopWidth", "borderTopColor", "borderTopLeftRadius", "boxShadow", "fontFamily", "fontSize", "fontWeight", "letterSpacing", "lineHeight", "textTransform", "objectFit", "opacity", "position", "display"];
+  let count = 0;
+  for (const el of document.querySelectorAll("body *")) {
+    if (el.matches("script,style,template,noscript,svg *")) continue;
+    count += 1;
+    if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    const box = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    take(`${el.tagName}${Math.round(box.left)},${Math.round(box.top)},${Math.round(box.width)},${Math.round(box.height)}|${KEYS.map((key) => style[key]).join("|")}`);
+  }
+  // A closed menu of another kind is still another menu.
+  return `${hash.toString(16)}-${count}`;
 }

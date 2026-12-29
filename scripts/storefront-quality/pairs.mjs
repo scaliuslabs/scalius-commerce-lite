@@ -8,7 +8,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import { CLS_INIT } from "../quality-shared/page-checks.mjs";
-import { DESIGN_RULES, measureDesign, measureFocus } from "./design-rules.mjs";
+import { DESIGN_RULES, measureDesign, measureFocus, pageFingerprint } from "./design-rules.mjs";
 import { contrastFindings } from "./pixel-rules.mjs";
 import { STATES } from "./states.mjs";
 import { groupFindings, writeContactSheets, writePairsReport } from "./pairs-report.mjs";
@@ -136,7 +136,7 @@ export async function runPairs(args) {
     if (args.pairs === "quick") indexes = indexes.slice(0, args.rows ?? QUICK_ROWS);
     else if (args.rows) indexes = indexes.slice(0, args.rows);
     if (args.only.length) indexes = set.rows.flatMap((row, index) => (args.only.every((part) => (/^\d+$/.test(part) ? args.only.includes(String(index)) : part.split("|").some((each) => `${Object.entries(row).map(([key, value]) => `${key}=${value}`).join(",")},`.includes(`${each},`)))) ? [index] : []));
-    if (indexes.length === 0) throw new Error("No combination matches --only: nothing was judged.");
+    if (indexes.length === 0 && !args.only.includes("singles")) throw new Error("No combination matches --only: nothing was judged.");
     // One page of each kind through a browser, so Vite has found every dependency before the rest start.
     const warm = await workerContext(browser, first.url);
     for (const kind of ["product", "cart", "home", "sample-checkout"]) {
@@ -148,7 +148,7 @@ export async function runPairs(args) {
     await warm.close();
     servers.push(...await Promise.all(Array.from({ length: serverCount - 1 }, startServer)));
     const known = await seeds(first.url, args.seed, indexes);
-    console.log(`${indexes.length} of ${set.rows.length} combinations (seed ${args.seed}, ${Math.round((100 * set.covered[Math.max(...indexes)]) / set.pairs)}% of ${set.pairs.toLocaleString("en")} pairs), ${pages} pages at once over ${serverCount} servers; ready after ${Math.round((Date.now() - began) / 1000)}s`);
+    console.log(`${indexes.length} of ${set.rows.length} combinations (seed ${args.seed}, ${args.only.length ? "a selection" : `${Math.round((100 * set.covered[Math.max(...indexes)]) / set.pairs)}%`} of ${set.pairs.toLocaleString("en")} pairs), ${pages} pages at once over ${serverCount} servers; ready after ${Math.round((Date.now() - began) / 1000)}s`);
     const results = [];
     const cropLeft = new Map();
     let next = 0;
@@ -167,6 +167,8 @@ export async function runPairs(args) {
       }
       await Promise.all([contexts.phone.close(), contexts.computer.close()]);
     }));
+    // Every setting alone, once: which of them says nothing on any page.
+    if (args.pairs === "deep" && args.only.length === 0 || args.only.includes("singles")) results.push(...await silentSettings({ browser, servers, pages }));
     results.sort((a, b) => Number(a.id.split("-")[2]) - Number(b.id.split("-")[2]));
     const groups = groupFindings(results);
     const report = {
@@ -185,6 +187,53 @@ export async function runPairs(args) {
   } finally {
     await stop();
   }
+}
+
+/** What a still page cannot show, with the reason; every other choice must show somewhere. */
+const SEEN_IN_TIME = {
+  "noor_hero.autoplay": "slides move by themselves only as time passes",
+  "noor_header.landing_header": "campaign pages alone (a pair with `page=landing` draws them)",
+  "noor_footer.landing_footer": "campaign pages alone",
+  "sticky.desktop": "the bar comes when the buy buttons have scrolled away",
+  "desktopNav=mega-panel+promoImages": "pictures in a menu that must be open",
+  "navigation.source": "the gallery's menu and its categories hold the same links",
+  "listing.searchLayout": "the results' own layout: the same as the grid beside it",
+  "token.imageRatio=portrait": "what the automatic shape gives the gallery's photos",
+};
+
+async function silentSettings({ browser, servers, pages }) {
+  const { singles } = await (await fetch(`${servers[0].url}/__gallery/pairs.json?singles`)).json();
+  const seen = new Map();
+  let next = 0;
+  await Promise.all(Array.from({ length: pages }, async (_, worker) => {
+    const server = servers[worker % servers.length];
+    const contexts = { phone: await workerContext(browser, server.url, true), computer: await workerContext(browser, server.url) };
+    while (next < singles.length) {
+      const single = singles[next++];
+      const width = Number(single.row.width);
+      const page = await (width < 768 ? contexts.phone : contexts.computer).newPage();
+      try {
+        await page.setViewportSize({ width, height: HEIGHTS[width] });
+        await page.addInitScript((storage) => { try { localStorage.clear(); for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, value); } catch { /* storage is off */ } }, single.storage);
+        await page.goto(`${server.url}/__gallery/e/${single.id}`, { waitUntil: "load", timeout: 90_000 });
+        await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(250);
+        seen.set(single.id, await page.evaluate(pageFingerprint));
+      } catch { /* a page that does not draw is a pair's finding */ }
+      await page.close();
+    }
+    await Promise.all([contexts.phone.close(), contexts.computer.close()]);
+  }));
+  const bases = new Map(singles.filter((single) => single.setting === null).map((single) => [single.ground, seen.get(single.id)]));
+  const settings = Map.groupBy(singles.filter((single) => single.setting !== null), (single) => `${single.row.look}: ${single.setting}`);
+  const findings = [...settings].flatMap(([name, places]) => {
+    if (Object.keys(SEEN_IN_TIME).some((known) => name.split(": ")[1].startsWith(known))) return [];
+    return places.some((single) => seen.get(single.id) !== bases.get(single.ground)) ? []
+      : [{ rule: "silent-setting", at: name, what: name, message: `Changes nothing on ${[...new Set(places.map(({ row }) => `${row.page} ${row.width}`))].join(", ")}.` }];
+  });
+  console.log(`  ${singles.length} pages with one setting changed: ${settings.size} choices, ${findings.length} say nothing`);
+  return findings.length ? [{ id: "one-0-0", row: singles[0].row, state: "reached", findings, error: null, shot: null, ms: 0 }] : [];
 }
 
 /** The browser storage each combination starts with (its cart, what the buyer viewed). */

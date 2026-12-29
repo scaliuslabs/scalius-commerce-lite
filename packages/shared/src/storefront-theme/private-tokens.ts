@@ -1548,10 +1548,10 @@ const UI_WORDS_CSS = /* @__PURE__ */ (() => {
 
 export const PRIVATE_TOKEN_MODE_CSS = {
   // Words inherit their row's colour (no store rule picks a palette colour for them, a long answer's toggle
-  // included); the store's one focus ring (theme-foundation.css) reads `--focus-ring-color`: the row's ring.
-  before: `${classRules(SURFACE_CLASSES)}${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}){color:inherit;--focus-ring-color:var(--pt-r)}`
+  // included); the store's one focus ring (theme-foundation.css) reads `--focus-ring-color` and `--focus-ring-ink`: the row's ring.
+  before: `${classRules(SURFACE_CLASSES)}${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}){color:inherit;--focus-ring-color:var(--pt-r);--focus-ring-ink:var(--pt-r)}`
     // A part on the store's own look stands on its own surface with the palette's words, never the row around it.
-    + `${PRIVATE_TOKEN_MODE} :where(${PRIVATE_OWN_LOOK_HOOKS.map((hook) => `[data-part="${hook}"]`).join(",")}){color:var(--color-foreground);--focus-ring-color:var(--color-ring)}`
+    + `${PRIVATE_TOKEN_MODE} :where(${PRIVATE_OWN_LOOK_HOOKS.map((hook) => `[data-part="${hook}"]`).join(",")}){color:var(--color-foreground);--focus-ring-color:var(--color-ring);--focus-ring-ink:var(--color-ring)}`
     // The recommendations paint the palette's page under them: the store's own cards on the store's own page.
     + `${PRIVATE_TOKEN_MODE} :where([data-part="recommendations"]){background-color:var(--color-background)}`
     + `${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}:focus-visible){outline-color:var(--pt-r)}${UI_WORDS_CSS}`

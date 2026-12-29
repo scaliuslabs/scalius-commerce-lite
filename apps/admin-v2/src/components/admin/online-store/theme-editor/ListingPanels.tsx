@@ -4,6 +4,7 @@
  * are the theme's `blocks.listing` (and the store-wide grid density), so one
  * change shows on every listing page.
  */
+import { useContext } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import {
   STOREFRONT_LISTING_FILTER_STYLES,
@@ -23,6 +24,7 @@ import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import type { MediaPreviews } from "../schema-form/resource-fields";
 import { BlockSettingsFields, type SetTheme, type Theme } from "../theme-fields";
+import { ShowPreviewDeviceContext } from "../theme-reveal";
 import { Sketch, VisualChoice } from "../ThemeChoices";
 import { Field, ChoiceField } from "~/components/ui/field";
 
@@ -123,6 +125,7 @@ function toggleToolbarPiece(toolbar: readonly StorefrontListingToolbarPiece[], p
 export function ListingToolbarSettings({ theme, setDraft }: { theme: Theme; setDraft: SetTheme }) {
   const t = useMessages(themeEditorFull);
   const store = useMessages(onlineStoreMessages);
+  const showDevice = useContext(ShowPreviewDeviceContext);
   const listing = theme.blocks.listing;
   return (
     <div className="space-y-4" data-listing-toolbar>
@@ -143,7 +146,10 @@ export function ListingToolbarSettings({ theme, setDraft }: { theme: Theme; setD
           label={t("phoneBanner")}
           help={t("phoneBannerHelp")}
           checked={listing.phoneBanner}
-          onCheckedChange={(phoneBanner) => setListing(setDraft, (current) => ({ ...current, phoneBanner }))}
+          onCheckedChange={(phoneBanner) => {
+            setListing(setDraft, (current) => ({ ...current, phoneBanner }));
+            showDevice?.("phone");
+          }}
         />
       ) : null}
       <Field id="theme-listing-description-placement" label={store("listingDescriptionPlacement")} help={store("listingDescriptionPlacementHelp")}>
@@ -248,6 +254,7 @@ export function ListingFilterSettings({ theme, setDraft, search }: { theme: Them
 export function ListingGridSettings({ theme, setDraft, media, search }: { theme: Theme; setDraft: SetTheme; media: MediaPreviews; search: boolean }) {
   const t = useMessages(onlineStoreMessages);
   const editor = useMessages(themeEditorFull);
+  const showDevice = useContext(ShowPreviewDeviceContext);
   const listing = theme.blocks.listing;
   return (
     <div className="space-y-4" data-listing-default>
@@ -291,7 +298,10 @@ export function ListingGridSettings({ theme, setDraft, media, search }: { theme:
           { value: "grid", label: t("listingPhoneGrid") },
           { value: "list-row", label: t("listingPhoneRows") },
         ] as const).map((option) => ({ ...option, sketch: <ListingLayoutSketch layout={option.value === "grid" ? "grid" : "list"} theme={theme} /> }))}
-        onChange={(phoneLayout) => setListing(setDraft, (current) => ({ ...current, phoneLayout }))}
+        onChange={(phoneLayout) => {
+          setListing(setDraft, (current) => ({ ...current, phoneLayout }));
+          showDevice?.("phone");
+        }}
       />
       <Field id="theme-listing-paging" label={editor("paging")}>
         <SearchableSelect

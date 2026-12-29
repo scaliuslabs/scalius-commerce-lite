@@ -4,7 +4,7 @@
 // misses its bad page or reports a good one. A new rule starts here, and a
 // false alarm on a real page becomes a good page here.
 import { CLS_INIT } from "../quality-shared/page-checks.mjs";
-import { DESIGN_RULES, measureDesign, measureFocus } from "./design-rules.mjs";
+import { DESIGN_RULES, measureDesign, measureFocus, pageFingerprint } from "./design-rules.mjs";
 import { contrastFindings } from "./pixel-rules.mjs";
 
 const BASE = `<style>
@@ -19,6 +19,12 @@ const colours = (width) => `<fieldset style="border:0;padding:0;margin:0;display
 const words = "Woven on a pit loom over three weeks by families in Narayanganj, each piece is a little different from the next one.";
 
 const TALL_PHOTO = `<img alt="" style="width:100%;height:100%;object-fit:contain" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='600'%3E%3Crect width='300' height='600' fill='%23cbd'/%3E%3C/svg%3E">`;
+
+/** `silent-setting` compares two pages: what a changed setting draws, beside the page without the change. */
+export const SILENT_CASES = {
+  same: [`<p>Jamdani</p>`, `<style>:root{--unused:red}</style><p>Jamdani</p>`],
+  other: [`<p>Jamdani</p>`, `<p style="border-radius:8px;background:#eee">Jamdani</p>`],
+};
 
 /** rule: { bad, good }: each a page, or `{ html, ...options }`. */
 export const KNOWN_CASES = {
@@ -46,7 +52,7 @@ export const KNOWN_CASES = {
   },
   "tight-line": {
     bad: [page(`<ul style="margin:0;padding:0;list-style:none"><li style="line-height:20px">Cotton and silk, woven by hand</li></ul><div style="margin-top:0;border-top:1px solid #7f8a83;padding-top:12px">Size and fit</div>`)],
-    good: [page(`<ul style="margin:0;padding:0;list-style:none"><li>Cotton and silk, woven by hand</li></ul><div style="margin-top:12px;border-top:1px solid #7f8a83;padding-top:12px">Size and fit</div>`), page(`<p>Read the <a href="#1" style="border-bottom:1px solid">return policy</a> before you order.</p>`)],
+    good: [page(`<div style="height:100px;overflow-y:auto"><div style="height:40px"></div><p style="border-bottom:1px solid #7f8a83;margin-top:58px;height:60px">Sarees</p></div><p style="margin-top:12px">Help</p>`), page(`<ul style="margin:0;padding:0;list-style:none"><li>Cotton and silk, woven by hand</li></ul><div style="margin-top:12px;border-top:1px solid #7f8a83;padding-top:12px">Size and fit</div>`), page(`<p>Read the <a href="#1" style="border-bottom:1px solid">return policy</a> before you order.</p>`)],
   },
   "sliver": {
     bad: [page(`<div style="margin:0 -16px;background:#e3ede6;padding:24px 16px">Stories</div><div style="margin:12px -16px 0;background:#e3ede6;padding:24px 16px">Stay in touch</div>`)],
@@ -89,7 +95,7 @@ export const KNOWN_CASES = {
   "next-step-hidden": {
     kind: "product",
     bad: [page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`)],
-    good: [page(`<div style="height:360px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`)],
+    good: [page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><div data-sticky-buy style="position:fixed;inset:auto 0 0;padding:8px 16px;background:#fff" class="row"><span>৳6,500</span><button class="btn main" style="flex:1">Add to cart</button></div>`), page(`<div style="height:360px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`)],
   },
   "layout-shift": {
     shift: true,
@@ -105,7 +111,11 @@ export const KNOWN_CASES = {
     bad: [page(`<div style="width:200px;height:200px;border:1px solid #7f8a83;border-radius:14px"><div style="width:100%;height:100px;background:#17493a"></div></div>`), page(`<div style="width:200px;padding:4px;border-radius:8px;background:#e3ede6"><div style="height:60px;border-radius:14px;background:#17493a"></div></div>`)],
     good: [page(`<div style="width:200px;height:200px;border:1px solid #7f8a83;border-radius:14px;overflow:hidden"><div style="width:100%;height:100px;background:#17493a"></div></div>`), page(`<div style="width:200px;padding:4px;border-radius:12px;background:#e3ede6"><div style="height:60px;border-radius:8px;background:#17493a"></div></div>`)],
   },
-  "hole": { bad: [page(`<h2>Reviews</h2><div style="height:260px"></div><h2>You may also like</h2>`)], good: [page(`<h2>Reviews</h2><div style="height:80px"></div><h2>You may also like</h2>`)] },
+  "hole": { bad: [page(`<h2>Reviews</h2><div style="height:260px"></div><h2>You may also like</h2>`)], good: [
+    page(`<h2>Reviews</h2><div style="height:80px"></div><h2>You may also like</h2>`),
+    // Slides share the tallest one's height.
+    page(`<div style="display:flex;overflow-x:auto"><p style="flex:none;width:320px;height:300px">Eid edit</p><p style="flex:none;width:320px;height:300px">${words}</p></div><h2>You may also like</h2>`),
+  ] },
   "cut-photo": {
     // A photo's name says what it is: the gallery's product photos are `product-<n>`.
     bad: [page(`<style>:root{--theme-image-fit:contain}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:cover">`)],
@@ -123,7 +133,14 @@ export async function runKnownCases() {
   const wrong = [];
   let drawn = 0;
   try {
-    for (const rule of Object.keys(DESIGN_RULES)) if (!KNOWN_CASES[rule]) wrong.push(`${rule}: no known-bad page`);
+    for (const [name, pair] of Object.entries(SILENT_CASES)) {
+      const page = await browser.newPage();
+      const seen = [];
+      for (const body of pair) { await page.setContent(`<!doctype html><body>${body}`); seen.push((await page.evaluate(pageFingerprint)).split("-")[0]); }
+      if ((seen[0] === seen[1]) !== (name === "same")) wrong.push(`silent-setting: ${name === "same" ? "sees a change where there is none" : "misses a change"}`);
+      await page.close();
+    }
+    for (const rule of Object.keys(DESIGN_RULES)) if (!KNOWN_CASES[rule] && rule !== "silent-setting") wrong.push(`${rule}: no known-bad page`);
     for (const [rule, { width = 360, kind = "page", focus = false, shift = false, bad, good }] of Object.entries(KNOWN_CASES)) {
       for (const [expected, pages] of [[true, bad], [false, good]]) for (const [index, html] of pages.entries()) {
         const page = await browser.newPage({ viewport: { width, height: 660 } });
