@@ -32,7 +32,7 @@ if (custom) {
     lines: async () => {
       const header = await slot("linesHeader");
       const above = plan.variants.lines === "heading-above";
-      const card = `<section aria-labelledby="cartHeading" class="overflow-hidden rounded-card border border-border bg-card" data-part="lines">${above ? "" : header}${await slot("lines")}</section>`;
+      const card = `<section aria-labelledby="cartHeading" class="@container overflow-hidden rounded-card border border-border bg-card" data-part="lines">${above ? "" : header}${await slot("lines")}</section>`;
       return above ? `<div class="flex min-w-0 flex-col gap-4">${header}${card}</div>` : card;
     },
     summary: async () => `<div id="cartSummary" class="hidden space-y-2 rounded-card border border-border bg-card p-4" data-part="summary">${await slot("summary")}${await slot("summaryEnd")}</div>`,
@@ -84,7 +84,7 @@ const lineTemplate = plan.items.line
 
 {lineTemplate && <template data-cart-line-template set:html={lineTemplate}></template>}
 {custom ? (
-  <div class="@container grid min-h-[100svh] content-start gap-4 lg:gap-6" data-cart-grid data-layout="page"><Fragment set:html={html} /></div>
+  <div class="@container grid content-start gap-4 lg:gap-6" data-cart-grid data-layout="page"><Fragment set:html={html} /></div>
 ) : (
   <Fragment>
     <slot name="progress" />
@@ -93,9 +93,7 @@ const lineTemplate = plan.items.line
         on phones the order summary bar and cart come first, then the form; on
         wide screens the form is on the start side and the cart beside it, so
         the script after the grid moves the cart column after the form there. */}
-    {/* The grid holds a screen of space from first paint, so the footer stays
-        below the fold and does not move when the lines render (CLS). */}
-    <div class="grid min-h-[100svh] content-start gap-4 lg:grid-cols-12 lg:gap-8" data-cart-grid>
+    <div class="grid content-start gap-4 lg:grid-cols-12 lg:gap-8" data-cart-grid>
       <div
         id="cartColumn"
         class="min-w-0 lg:col-span-5 lg:sticky lg:self-start group-data-[cart-state=empty]:lg:col-span-12"
@@ -105,7 +103,7 @@ const lineTemplate = plan.items.line
         <div id="orderSummaryBody" data-summary-body data-part="fold-body">
         <section
           aria-labelledby="cartHeading"
-          class="overflow-hidden rounded-card border border-border bg-card group-data-[cart-state=empty]:mx-auto group-data-[cart-state=empty]:max-w-lg"
+          class="@container overflow-hidden rounded-card border border-border bg-card group-data-[cart-state=empty]:mx-auto group-data-[cart-state=empty]:max-w-lg"
           data-part="lines"
         >
           <slot name="linesHeader" />
