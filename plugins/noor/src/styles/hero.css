@@ -63,8 +63,7 @@
 
 /* Slides: the photos move under a finger, and their controls stand below them, on no photo. */
 .noor-slideshow-island { display: block; }
-.noor-slides { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
-.noor-slides::-webkit-scrollbar { display: none; }
+.noor-slides { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
 .noor-slide { flex: 0 0 100%; min-inline-size: 0; scroll-snap-align: start; scroll-snap-stop: always; }
 .noor-slides-nav { display: flex; align-items: center; gap: 0.5rem; padding-block: 0.75rem; }
 .noor-slides-nav[hidden] { visibility: hidden; }
@@ -81,7 +80,6 @@
 /* It stands still; one longer than the screen moves under a finger. */
 .noor-marquee { color: var(--n-ink); background: var(--n-bg); }
 .noor-marquee.style-plain { background: transparent; border-block: 1px solid var(--n-line); }
-.noor-marquee ul { display: flex; justify-content: safe center; overflow-x: auto; scrollbar-width: none; padding-inline: var(--n-gutter); }
-.noor-marquee ul::-webkit-scrollbar { display: none; }
+.noor-marquee ul { display: flex; justify-content: safe center; overflow-x: auto; padding-inline: var(--n-gutter); }
 .noor-marquee li { flex: none; padding: 0.75rem 1.25rem; font-size: var(--n-14); line-height: 1.6; white-space: nowrap; }
 .noor-marquee li + li { background: linear-gradient(var(--n-line), var(--n-line)) no-repeat 0 50% / 1px 1rem; }

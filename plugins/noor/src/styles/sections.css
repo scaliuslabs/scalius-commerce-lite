@@ -11,8 +11,7 @@
 /* ── Products ──────────────────────────────────────────────────────────────── */
 
 .noor-tabs { display: grid; }
-.noor-tablist { display: flex; gap: 1.5rem; margin-block: -0.5rem 1.25rem; overflow-x: auto; scrollbar-width: none; }
-.noor-tablist::-webkit-scrollbar { display: none; }
+.noor-tablist { display: flex; gap: 1.5rem; margin-block: -0.5rem 1.25rem; overflow-x: auto; }
 .noor-tab { position: relative; flex: none; }
 .noor-tab-input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; }
 .noor-tab span { display: inline-flex; align-items: center; min-block-size: 2.75rem; border-block-end: 2px solid transparent; font-size: var(--n-16); color: var(--n-muted); transition: color var(--n-press), border-color var(--n-press); }
@@ -235,7 +234,7 @@
 @media (min-width: 64rem) { .noor-rail .noor-reviews.is-row { --r-cols: 3; } }
 /* On a phone more than three are read one by one, sideways. */
 @media (max-width: 47.99rem) {
-  .noor-reviews.is-many { display: flex; gap: var(--n-gap); margin-inline: calc(var(--n-gutter) * -1); padding-inline: var(--n-gutter); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--n-gutter); scrollbar-width: none; }
+  .noor-reviews.is-many { display: flex; gap: var(--n-gap); margin-inline: calc(var(--n-gutter) * -1); padding-inline: var(--n-gutter); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--n-gutter); }
   .noor-reviews.is-many .noor-review { flex: 0 0 84%; scroll-snap-align: start; }
 }
 .noor-reviews.is-grid { column-gap: var(--n-gap); }

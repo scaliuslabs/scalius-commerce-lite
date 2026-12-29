@@ -105,9 +105,8 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
-  scrollbar-width: none;
+ 
 }
-.noor-rail [data-track]::-webkit-scrollbar { display: none; }
 .noor-rail [data-track] > * { scroll-snap-align: start; min-inline-size: 0; }
 /* The row cuts what leaves it, so a ring in it is drawn inside. */
 .noor-rail [data-track] :is(a, button):focus-visible { outline-offset: -2px; }

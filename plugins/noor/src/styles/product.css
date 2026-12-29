@@ -23,8 +23,7 @@
 /* ── The photos ─────────────────────────────────────────────────────────── */
 
 .noor-photos-island { position: relative; display: block; margin-inline: calc(var(--n-gutter) * -1); }
-.noor-photos { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x pan-y; }
-.noor-photos::-webkit-scrollbar { display: none; }
+.noor-photos { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; touch-action: pan-x pan-y; }
 .noor-photos > li { scroll-snap-align: start; scroll-snap-stop: always; }
 .noor-photos > li:only-child { aspect-ratio: var(--shape, var(--theme-image-ratio, 4 / 5)); }
 .noor-photos a { position: absolute; inset: 0; cursor: zoom-in; -webkit-tap-highlight-color: transparent; }
@@ -203,8 +202,7 @@
 .noor-zoom { position: fixed; inset: 0; inline-size: 100%; block-size: 100%; max-inline-size: none; max-block-size: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--n-table-ink); }
 .noor-zoom::backdrop { background: none; }
 .noor-zoom-ground { position: absolute; inset: 0; background: var(--n-table); }
-.noor-zoom > ul { position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x; container-type: size; }
-.noor-zoom > ul::-webkit-scrollbar { display: none; }
+.noor-zoom > ul { position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain; scroll-snap-type: x mandatory; touch-action: pan-x; container-type: size; }
 .noor-zoom[data-closer] > ul { overflow: hidden; touch-action: none; }
 .noor-zoom li { flex: none; display: grid; place-items: center; inline-size: 100%; block-size: 100%; scroll-snap-align: center; scroll-snap-stop: always; }
 .noor-zoom img { inline-size: min(100cqw, 100cqh * var(--shape)); block-size: auto; max-inline-size: none; aspect-ratio: var(--shape); object-fit: contain; mix-blend-mode: multiply; cursor: zoom-in; user-select: none; -webkit-touch-callout: none; will-change: transform; }

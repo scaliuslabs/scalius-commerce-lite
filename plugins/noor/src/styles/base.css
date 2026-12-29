@@ -159,6 +159,9 @@
   object-fit: cover;
 }
 
+/* What moves sideways under a finger shows no bar. */
+:is(.noor-slides, .noor-marquee ul, .noor-tablist, .noor-rail [data-track], .noor-reviews, .noor-photos, .noor-zoom > ul, .noor-lhero-photos, .noor-thumbs) { scrollbar-width: none; }
+
 /* ── Type ───────────────────────────────────────────────────────────────── */
 
 /* The display face, from 28 px up. */
