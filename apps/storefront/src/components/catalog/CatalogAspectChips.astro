@@ -20,7 +20,7 @@ const copy = catalogCopy(language).filters;
 ---
 
 {chips.length > 0 && (
-  <nav aria-label={copy.filterBy} class={inline ? "flex shrink-0 gap-2" : "catalog-chip-row -mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:hidden"}>
+  <nav aria-label={copy.filterBy} class={inline ? "flex shrink-0 gap-2" : "catalog-chip-row -mx-4 mb-4 flex gap-2 overflow-x-auto scroll-px-4 px-4 pb-1 lg:hidden"}>
     {chips.map((chip) => (
       <a
         href={`#${chip.anchor}`}
