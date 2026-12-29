@@ -169,7 +169,7 @@ export function themePreviewSampleCheckout(
       requiresShipping: true,
       pickup: null,
       allowedPaymentMethods: gateways.map((gateway) => gateway.id),
-      due: { type: "full", nowMinor: amounts.total, now: major(amounts.total), onDeliveryMinor: 0, onDelivery: 0 },
+      due: { type: "full", nowMinor: amounts.total, now: major(amounts.total), onDeliveryMinor: 0, onDelivery: 0, laterMinor: 0, later: 0 },
       noPaymentMethod: null,
       discounts: [],
       offers: [],

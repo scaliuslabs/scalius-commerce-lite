@@ -59,6 +59,7 @@ const APP_PACED_POINTS: ReadonlySet<PluginRunPoint> = new Set<PluginRunPoint>([
   "checkout.shipping_rates",
   "checkout.payment_methods",
   "checkout.charges",
+  "checkout.deposit",
 ]);
 /** A signed-in buyer's app-running checkout requests a minute: a buyer makes a handful. */
 export const APP_RUNS_PER_BUYER_MINUTE = 60;

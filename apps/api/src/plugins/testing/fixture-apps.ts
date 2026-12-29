@@ -54,6 +54,7 @@
 //   in the order's own write and given back when the order ends.
 //
 // - acme.charges: checkout.charges as its settings name them (the charge tests).
+// - acme.deposits, acme.deposits-strict: checkout.deposit as their settings name it (the deposit tests).
 // - acme.cash-fee, acme.pay-discount: the examples that price by the payment method.
 //
 // Each fingerprint is a fixed test value: an installation made from an entry
@@ -83,6 +84,7 @@ import { manifest as posManifest } from "../../../../../packages/plugin-sdk/exam
 import { manifest as rwandaManifest } from "../../../../../packages/plugin-sdk/examples/country/src/index";
 import { manifest as vouchersManifest } from "./apps/vouchers/src/index";
 import { manifest as chargesManifest } from "./apps/charges/src/index";
+import { manifest as depositsManifest } from "./apps/deposits/src/index";
 import { manifest as cashFeeManifest } from "../../../../../packages/plugin-sdk/examples/cash-fee/src/index";
 import { manifest as payDiscountManifest } from "../../../../../packages/plugin-sdk/examples/pay-discount/src/index";
 import type { BundledPluginEntry } from "../loaders/bundled";
@@ -118,6 +120,11 @@ export const FIXTURE_APPS: Readonly<Record<string, BundledPluginEntry>> = {
   "acme.rwanda": { version: rwandaManifest.version, sha256: "42a0".repeat(16), load: () => import("../../../../../packages/plugin-sdk/examples/country/src/index") },
   "acme.vouchers": { version: vouchersManifest.version, sha256: "70c4".repeat(16), load: () => import("./apps/vouchers/src/index") },
   "acme.charges": { version: chargesManifest.version, sha256: "c4a9".repeat(16), load: () => import("./apps/charges/src/index") },
+  "acme.deposits": { version: depositsManifest.version, sha256: "de90".repeat(16), load: () => import("./apps/deposits/src/index") },
+  "acme.deposits-strict": {
+    version: depositsManifest.version, sha256: "de91".repeat(16),
+    load: async () => { const { strict, strictManifest } = await import("./apps/deposits/src/index"); return { default: strict, manifest: strictManifest }; },
+  },
   "acme.cash-fee": { version: cashFeeManifest.version, sha256: "ca5f".repeat(16), load: () => import("../../../../../packages/plugin-sdk/examples/cash-fee/src/index") },
   "acme.pay-discount": { version: payDiscountManifest.version, sha256: "9a7d".repeat(16), load: () => import("../../../../../packages/plugin-sdk/examples/pay-discount/src/index") },
 };

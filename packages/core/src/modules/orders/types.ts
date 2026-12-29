@@ -792,6 +792,8 @@ export interface StorefrontOrderCommitPayload {
     appDiscounts?: AppliedAppDiscount[];
     /** An app priced the order by its payment method: this online method alone pays it. */
     pricedForMethod?: string;
+    /** An app's deposit (`checkout.deposit`): what is paid now, and what stays owed on the order. */
+    deposit?: { nowMinor: number; laterMinor: number };
     /**
      * App snapshot writes (a loyalty balance the discount spends), written in
      * the commit batch at the revision each app saw: a concurrent change

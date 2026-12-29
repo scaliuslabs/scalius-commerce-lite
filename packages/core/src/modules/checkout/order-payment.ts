@@ -57,11 +57,13 @@ export function pricedPaymentMethod(
 }
 
 /**
- * What the order owes now and what stays for the delivery. The rest of an
+ * What the order owes now and what is paid after it. The rest of the store's
  * advance is cash, so it is asked only where cash fits every line
  * (`allowsCashOnDelivery`): an order with a download or a gift card is paid in
- * full online and delivers them at once. With gift cards no advance is taken,
- * and an order at or below the advance is paid in full.
+ * full online and delivers them at once. An app's deposit (`checkout.deposit`)
+ * comes before the advance: its rest stays owed on the order, so it needs no
+ * cash, no country and no delivery. With gift cards neither is taken, and an
+ * order at or below what is asked is paid in full.
  */
 export function orderDue(input: {
     /** The order's own (`orderPaymentFlow`). */
@@ -70,13 +72,19 @@ export function orderDue(input: {
     totalMinor: number;
     giftCardMinor?: number;
     cashFits: boolean;
+    /** What the apps ask now (`resolveAppDeposit`); null or absent: they ask nothing. */
+    appDepositMinor?: number | null;
 }): OrderDue {
     const giftCardMinor = input.giftCardMinor ?? 0;
-    if (giftCardMinor > 0) return { type: "balance", nowMinor: input.totalMinor - giftCardMinor, onDeliveryMinor: 0 };
+    if (giftCardMinor > 0) return { type: "balance", nowMinor: input.totalMinor - giftCardMinor, onDeliveryMinor: 0, laterMinor: 0 };
+    const appDepositMinor = input.appDepositMinor ?? 0;
+    if (appDepositMinor > 0 && appDepositMinor < input.totalMinor) {
+        return { type: "deposit", nowMinor: appDepositMinor, onDeliveryMinor: 0, laterMinor: input.totalMinor - appDepositMinor };
+    }
     const advanceMinor = orderAdvanceMinor(input);
     return advanceMinor > 0 && advanceMinor < input.totalMinor
-        ? { type: "deposit", nowMinor: advanceMinor, onDeliveryMinor: input.totalMinor - advanceMinor }
-        : { type: "full", nowMinor: input.totalMinor, onDeliveryMinor: 0 };
+        ? { type: "deposit", nowMinor: advanceMinor, onDeliveryMinor: input.totalMinor - advanceMinor, laterMinor: 0 }
+        : { type: "full", nowMinor: input.totalMinor, onDeliveryMinor: 0, laterMinor: 0 };
 }
 
 export interface OrderPaymentFacts {
@@ -105,8 +113,9 @@ export interface MethodRefusal {
 /**
  * Why this method can't pay the order, or null when it can. A deferred method
  * (net terms, an app's invoice) reaches only the buyer `deferredOffered`
- * names, never a guest; cash pays only where every line is handed over in
- * person, in the countries it serves, and never beside an advance.
+ * names, never a guest, and takes no deposit; cash pays only where every line
+ * is handed over in person, in the countries it serves, and never beside an
+ * advance or a deposit, which are paid now.
  */
 export function methodRefusal(
     method: string,
@@ -117,6 +126,9 @@ export function methodRefusal(
     const deferred = providers.isDeferred(method);
     if (!isCheckoutGatewayUsableForFlow({ ...facts.flow, gatewayId: method })) {
         return { reason: "store", message: `${label()} is not available for the current checkout settings.` };
+    }
+    if ((facts.due?.laterMinor ?? 0) > 0 && providers.paymentKind(method) === "cash_on_delivery") {
+        return { reason: "store", message: "This order takes a deposit now. Choose an online payment method." };
     }
     const currencyIssue = providers.currencyIssue(method, facts.currencyCode);
     if (currencyIssue) return { reason: "currency", message: currencyIssue };

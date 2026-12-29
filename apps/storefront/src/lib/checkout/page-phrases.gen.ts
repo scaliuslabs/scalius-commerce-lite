@@ -228,6 +228,7 @@ export const PAGE_PHRASES = {
     "deliveryReviewText",
     "discountText",
     "dueAtPickupText",
+    "dueLaterText",
     "dueNowText",
     "dueOnDeliveryText",
     "emailInvalidText",

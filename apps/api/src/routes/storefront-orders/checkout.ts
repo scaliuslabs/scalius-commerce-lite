@@ -810,6 +810,7 @@ export async function submitContextCheckout(
         result.shippingMethod,
         result.linePropertiesHashes,
         readCheckoutAttributes(result.commitPayload.orderData.attributes),
+        result.due,
       ),
     );
     // Then the gift cards: still usable, and the amount due the buyer reviewed.

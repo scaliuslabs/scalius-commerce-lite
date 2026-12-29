@@ -1473,7 +1473,12 @@ export const paymentPlans = sqliteTable("payment_plans", {
     depositPaidAt: integer("deposit_paid_at", { mode: "timestamp" }),
     balancePaidAt: integer("balance_paid_at", { mode: "timestamp" }),
     balanceDueDate: text("balance_due_date"),
-    /** Valid: pending | deposit_paid | completed | cancelled (see PaymentPlanStatus enum) */
+    /**
+     * Valid: pending | deposit_paid | completed | cancelled (see PaymentPlanStatus enum).
+     * `deposit_paid` waits for the rest in cash at the door. A plan whose rest is
+     * paid `later` is completed by its deposit: what the order still owes is then a
+     * plain balance, as on any part-paid order.
+     */
     status: text("status").notNull().default(PaymentPlanStatus.PENDING),
     createdAt: integer("created_at", { mode: "timestamp" })
         .notNull()
@@ -1481,6 +1486,8 @@ export const paymentPlans = sqliteTable("payment_plans", {
     updatedAt: integer("updated_at", { mode: "timestamp" })
         .notNull()
         .default(UNIX_NOW),
+    /** How the rest is paid: `later` after a deposit an app asked for (`checkout.deposit`); null is the store's advance, whose rest is cash at the door. */
+    rest: text("rest", { enum: ["later"] }),
 });
 
 export const codTracking = sqliteTable("cod_tracking", {

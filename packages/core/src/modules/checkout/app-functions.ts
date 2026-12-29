@@ -168,6 +168,7 @@ const CART_POINTS: readonly PluginRunPoint[] = [
   "checkout.shipping_rates",
   "checkout.payment_methods",
   "checkout.charges",
+  "checkout.deposit",
   PLUGIN_EXTENSION_RUN,
 ];
 
@@ -998,6 +999,33 @@ export function resolveAppCharges(
     const amountMinor = charge.amountMinor === 0 ? 0 : Math.max(incrementMinor, roundToIncrementMinor(inCart, incrementMinor));
     return amountMinor > 0 ? [{ appId: pluginId, key: charge.key, title: charge.title, amountMinor, taxable: charge.taxable }] : [];
   }));
+}
+
+// ── checkout.deposit ────────────────────────────────────────────────────────
+
+/**
+ * What the apps ask now of an order of `totalMinor`, in its currency: the
+ * largest answer, which meets every app's. Rounded half up to the market's
+ * price increment, never to nothing. Null: all of it is paid now.
+ */
+export function resolveAppDeposit(
+  results: ReadonlyArray<CheckoutAppFunctionResult<"checkout.deposit">>,
+  totalMinor: number,
+  conversion: StoreAmountConversion,
+): number | null {
+  const { incrementMinor } = conversion.money;
+  const asked = results.flatMap(({ output: { deposit } }) => {
+    if (!deposit) return [];
+    if ("percent" in deposit) return [shareOfMinor(totalMinor, deposit.percent)];
+    return [deposit.currency === "store" ? storeAmountMinor(deposit.amountMinor, conversion, "fee") : deposit.amountMinor];
+  }).map((minor) => Math.max(incrementMinor, roundToIncrementMinor(minor, incrementMinor)));
+  const largest = Math.max(0, ...asked);
+  return largest > 0 && largest < totalMinor ? largest : null;
+}
+
+/** A share of an amount in whole minor units, half up: the percent in hundredths, so no fraction is ever computed in floating point. */
+function shareOfMinor(amountMinor: number, percent: number): number {
+  return Number((BigInt(amountMinor) * BigInt(Math.round(percent * 100)) + 5_000n) / 10_000n);
 }
 
 // ── checkout.shipping_rates ─────────────────────────────────────────────────

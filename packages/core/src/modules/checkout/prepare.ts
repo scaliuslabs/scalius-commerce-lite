@@ -971,7 +971,7 @@ export async function createStorefrontOrder(
     // (pricing.ts: the same rule as the tax quote the buyer reviewed).
     // Typed codes fail closed; an app rule the cart breaks blocks the order.
     // ------------------------------------------------------------------
-    const { pricing, giftCardTender } = await priceStorefrontCheckoutForMethod(storefrontDb, {
+    const { pricing, giftCardTender, appDepositMinor } = await priceStorefrontCheckoutForMethod(storefrontDb, {
         paymentMethod: pricedPaymentMethod(data.paymentMethod, { flow, currencyCode: orderCurrencyCode, cashFits: allowsCashOnDelivery }, paymentProviders),
         attributes,
         cartValidation,
@@ -1062,15 +1062,17 @@ export async function createStorefrontOrder(
             ? "This store takes an advance payment online. Pay the rest online, or cover the whole order with gift cards."
             : "Advance deposit is required. COD cannot be selected for the full amount directly.");
     }
+    // What the quote said, whatever the method: a deferred one charges none of it now.
     const due = orderDue({
         flow,
         currencyCode: taxQuote.currencyCode,
         totalMinor: taxQuote.totalMinor,
         giftCardMinor: giftCardTender.appliedTotalMinor,
-        // The advance's rest is cash; a deferred method takes no advance.
-        cashFits: depositApplies,
+        // The advance's rest is cash.
+        cashFits: allowsCashOnDelivery,
+        appDepositMinor,
     });
-    const requiresCashCollection = paymentMethod === PaymentMethod.COD || due.type === "deposit";
+    const requiresCashCollection = paymentMethod === PaymentMethod.COD || (due.onDeliveryMinor > 0 && !deferred);
     // An order that costs nothing keeps its free delivery whichever way it was quoted: no cash is collected.
     if (deliveryPreflight.rateToken && !nothingToPay && deliveryPreflight.rateCod !== requiresCashCollection) {
         throw new ValidationError("The payment choice changed the delivery requirements. Review delivery again.", {
@@ -1086,7 +1088,8 @@ export async function createStorefrontOrder(
         customerEmail: contact.customerEmail,
         lines: cartValidation.items,
         paymentMethod,
-        depositPlan: depositApplies && !giftCardsApplied,
+        // The rest of an app's deposit is no cash at the door.
+        depositPlan: depositApplies && !giftCardsApplied && due.laterMinor === 0,
         deferred,
         // Where the order is placed: its shipping country, else its billing country.
         countryCode: deliveryPreflight.address?.countryCode ?? billing.address?.countryCode ?? null,
@@ -1221,6 +1224,8 @@ export async function createStorefrontOrder(
         // An app priced it by its method: an order still to be paid online is paid by that method alone.
         ...(pricing.usesPaymentMethod && !settled && paymentProviders.get(paymentMethod) && !deferred ? { pricedForMethod: paymentMethod } : {}),
         ...(pricing.appObjectCommits.length > 0 ? { appObjectCommits: pricing.appObjectCommits } : {}),
+        // An app's deposit is the order's own from now on: no app is asked again when the buyer pays.
+        ...(due.laterMinor > 0 && !deferred ? { deposit: { nowMinor: due.nowMinor, laterMinor: due.laterMinor } } : {}),
         ...(giftCardsApplied
             ? {
                 giftCardRedemptions: giftCardTender.applied.map(({ giftCardId, appliedMinor, card }) => ({
@@ -1242,7 +1247,7 @@ export async function createStorefrontOrder(
         commitPayload,
         requiresShipping,
         due,
-        depositPlan: depositApplies && !giftCardsApplied,
+        depositPlan: depositApplies && !giftCardsApplied && due.laterMinor === 0,
         linePropertiesHashes: await storefrontLinePropertiesHashes(cartValidation),
         giftCardTender,
         shippingMethod,

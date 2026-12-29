@@ -39,7 +39,7 @@ A function is pure: `(input, settings) => output`, with no I/O. The store valida
 
 ### Points
 
-They run in the table's order, `cart.validate`, `checkout.discounts` and `checkout.shipping_rates` together. They run for the online store and for buyer agents. Staff orders run all but the first two, because staff set lines and prices.
+They run in the table's order, `cart.validate`, `checkout.discounts` and `checkout.shipping_rates` together. They run for the online store and for buyer agents. Staff orders run all but the first two, because staff set lines and prices, and `checkout.deposit`, because staff record what was paid.
 
 | Point | Input beyond `cart` and `reads` | Answer |
 | --- | --- | --- |
@@ -49,6 +49,7 @@ They run in the table's order, `cart.validate`, `checkout.discounts` and `checko
 | `checkout.discounts` | | `{ discounts: [{ title, code?, target, value, combinesWith, maxAmountMinor? }], claims?, commit? }` (10 discounts, 10 claims) |
 | `checkout.shipping_rates` | `rates: [{ rateId, name, amountMinor, kind }]` | `{ operations: [hide \| rename \| price \| reorder] }` |
 | `checkout.charges` | `discountMinor`, `shippingMinor`, `dueMinor` | `{ charges: [{ key, title, amountMinor, currency?, taxable }] }` (5 charges) |
+| `checkout.deposit` | `totalMinor` | `{ deposit: { amountMinor, currency? } \| { percent } \| null }` ([Deposits](#deposits)) |
 | `checkout.payment_methods` | `methods: [{ methodId, name, gated? }]` | `{ operations: [hide \| allow \| rename \| reorder] }` |
 
 From `cart.validate` on, every point reads the same `cart`, on the cart page, in the quote and at the order: the codes, the buyer, where it ships and what the store's own discounts take off each line. Two exceptions: a cart check not asked for discounts names no codes and takes nothing off, and `cart.validate` and Buyer UI get `destination: null` until a delivery is priced.
@@ -144,6 +145,24 @@ functions: [{ point: "checkout.charges", uses: ["paymentMethod"] }],
 - **Refunds.** Refunding everything gives the charges back; refunding goods does not ([Refunds](#5-line-facts-and-refunds)).
 
 Two whole apps: [`cash-fee`](../examples/cash-fee/src/index.ts) and [`pay-discount`](../examples/pay-discount/src/index.ts).
+
+### Deposits
+
+A booking's deposit now and the rest later: answer `checkout.deposit` with what is paid now.
+
+```ts fragment
+functions: [{ point: "checkout.deposit" }],
+
+"checkout.deposit": ({ cart }) => ({ deposit: cart.lines.some((line) => line.properties["acme.rentals.from"]) ? { percent: 30 } : null }),
+```
+
+- `{ percent }` (at most two decimals) is a share of `totalMinor`, everything the order comes to with delivery, charges and tax. `{ amountMinor }` is in the cart's currency or, with `currency: "store"`, in the store's. Both round half up to `cart.priceIncrementMinor`. `null`, or as much as the total: all of it is paid now.
+- Read what decides it yourself: a product's own deposit is a custom field of yours (a declared [read](#declared-reads)), never a store setting.
+- The buyer sees both amounts before they pay, and the order keeps them: no app is asked again. A deposit that changes before the order is placed asks the buyer to look again.
+- **The rest is owed on the order and paid online later**, never in cash at the door, so it works for a service, in any currency and in any country. It is `order.balanceDueMinor`. Send the pay link (`ctx.messaging.send` with `payLink`), charge a [kept card](#charging-without-the-buyer), or record money received (`payments.create`). Core sends no reminder: that is your cron job.
+- Only a method that charges online now can pay it, so cash on delivery is not offered. A buyer who may pay by invoice still may, and pays nothing now. With a gift card no deposit is asked: the card pays first and the rest is paid now.
+- `order.paid` fires when nothing is due. Until then `paymentStatus` is `partial`, and a download is not handed over.
+- A cancelled booking's deposit goes back with `refunds.create`, like any payment.
 
 ### The buyer's language
 
@@ -265,6 +284,7 @@ Several apps at one point run and merge in one order: the merchant's (Apps → C
 | `cart.line_prices` | `first` | The first app that prices a one-time line wins it; both apps' logs say which price was used. Add-ons from every app apply. |
 | `cart.validate` | `all` | Every app's errors block; every app's holds commit. |
 | `checkout.charges` | `all` | Every app's charges apply, each its own row. |
+| `checkout.deposit` | `largest` | The largest deposit is asked: it meets every app's. |
 | `checkout.discounts` | `stack` | Each discount from what the ones before left. |
 | `checkout.shipping_rates`, `checkout.payment_methods` | `sequence` | Operations in order, a later rename, price or reorder over an earlier; a hide always wins. |
 
@@ -332,7 +352,7 @@ A hit never stops a checkout:
 ### Failure policy and limits
 
 - A function that throws, times out, answers invalidly (`function_invalid_output`) or exceeds its read bounds is left out: `onError: "skip"`, the default.
-- Only `cart.transform`, `cart.line_prices`, `cart.validate` and `checkout.payment_methods` may declare `onError: "block"`: checkout then stops with the store's buyer-safe text. The merchant approves it as access of its own ("can pause checkout"). After an update that adds it, that function runs as `"skip"` until a Super Admin approves it.
+- Only `cart.transform`, `cart.line_prices`, `cart.validate`, `checkout.payment_methods` and `checkout.deposit` may declare `onError: "block"`: checkout then stops with the store's buyer-safe text. The merchant approves it as access of its own ("can pause checkout"). After an update that adds it, that function runs as `"skip"` until a Super Admin approves it.
 
 | Limit | Value |
 | --- | --- |

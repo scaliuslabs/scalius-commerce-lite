@@ -28,7 +28,7 @@ const functionPointAppSchema = z.object({
 
 const functionPointOrderSchema = z.object({
   point: z.enum(PLUGIN_FUNCTION_POINTS),
-  composition: z.enum(["first", "all", "stack", "sequence"]).openapi({
+  composition: z.enum(["first", "all", "stack", "sequence", "largest"]).openapi({
     description: "How the apps' answers combine here, in this order. first: the first app that decides an item (a line's price, a line's bundle) wins it. all: every app's answer applies (any rule error blocks). stack: discounts in order, each from what the ones before left. sequence: operations in order, a later one over an earlier; a hide always wins.",
   }),
   ordered: z.boolean().openapi({ description: "Whether the merchant set this order (false: the apps' own priorities decide)." }),

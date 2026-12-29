@@ -234,7 +234,7 @@ export interface CheckoutTaxQuote extends CheckoutDiscountFacts, CheckoutGiftCar
   /** Payment methods this cart may use (no cash on delivery when nothing is handed over). */
   allowedPaymentMethods: string[];
   /** What a payment started now charges, and what is left for the delivery (in cash); the page only draws it. */
-  due: OrderDue & { now: number; onDelivery: number };
+  due: OrderDue & { now: number; onDelivery: number; later: number };
   /** Why no method can pay this order; null when one can. */
   noPaymentMethod: NoMethodFacts | null;
   /**
@@ -594,7 +594,7 @@ export function parseTaxQuoteEnvelope(value: unknown): CheckoutTaxQuote {
   const bundleLine = parseBundleDiscountLine(data, decimalPlaces);
   if (bundleLine) discountFacts.discounts = [...discountFacts.discounts, bundleLine];
   const giftCardFacts = parseGiftCardQuoteFacts(data, totalMinor, decimalPlaces);
-  if (due.nowMinor + due.onDeliveryMinor !== (giftCardFacts.amountDueMinor ?? totalMinor)) fail();
+  if (due.nowMinor + due.onDeliveryMinor + due.laterMinor !== (giftCardFacts.amountDueMinor ?? totalMinor)) fail();
 
   if (!Array.isArray(data.items) || data.items.length === 0) fail();
   if (data.items.length > TAX_QUOTE_MAX_ITEMS) fail();
@@ -677,8 +677,12 @@ function parseDue(value: unknown, decimalPlaces: number): CheckoutTaxQuote["due"
   const onDelivery = nonNegativeAmount(value.onDelivery);
   assertAmountMatchesMinor(now, nowMinor, decimalPlaces);
   assertAmountMatchesMinor(onDelivery, onDeliveryMinor, decimalPlaces);
-  if (value.type !== "deposit" && onDeliveryMinor !== 0) fail();
-  return { type: value.type, nowMinor, now, onDeliveryMinor, onDelivery };
+  // What stays owed after an app's deposit; an API before it sends none.
+  const laterMinor = value.laterMinor === undefined ? 0 : nonNegativeSafeInteger(value.laterMinor);
+  const later = value.later === undefined ? 0 : nonNegativeAmount(value.later);
+  assertAmountMatchesMinor(later, laterMinor, decimalPlaces);
+  if (value.type !== "deposit" && (onDeliveryMinor !== 0 || laterMinor !== 0)) fail();
+  return { type: value.type, nowMinor, now, onDeliveryMinor, onDelivery, laterMinor, later };
 }
 
 /**

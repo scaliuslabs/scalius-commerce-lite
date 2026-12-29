@@ -88,6 +88,7 @@ async function getPaymentPlan(db: Database, orderId: string) {
       depositAmountMinor: paymentPlans.depositAmountMinor,
       balanceDueMinor: paymentPlans.balanceDueMinor,
       status: paymentPlans.status,
+      rest: paymentPlans.rest,
     })
     .from(paymentPlans)
     .where(eq(paymentPlans.orderId, orderId))
@@ -113,7 +114,7 @@ async function paymentOwed(
   currency: OrderCurrencySnapshot,
   readSettings: () => Promise<PartialPaymentSettings | null>,
   readCurrentCurrencyCode: (() => Promise<string>) | undefined,
-): Promise<{ owed: PaymentSessionPolicy; planned: boolean }> {
+): Promise<{ owed: PaymentSessionPolicy; planned: boolean; restLater?: boolean }> {
   const present = (minor: number) => fromMinor(minor, currency.decimalPlaces);
   const orderTotalMinor = assertPositiveMinor(order.totalAmountMinor, "Order total");
   const paidAmountMinor = Number(order.paidAmountMinor ?? 0);
@@ -142,7 +143,7 @@ async function paymentOwed(
     }
     if (plan.status === PaymentPlanStatus.PENDING) {
       if (paidAmountMinor > 0) throw new ValidationError("Order already has a partial payment; use a balance payment");
-      return { owed: deposit(planDeposit, false), planned: true };
+      return { owed: deposit(planDeposit, false), planned: true, restLater: plan.rest === "later" };
     }
     return { owed: balance(assertPositiveMinor(order.balanceDueMinor, "Balance due")), planned: true };
   }
@@ -197,11 +198,11 @@ export async function loadCurrentCurrencyCode(db: Database): Promise<string> {
 
 /**
  * What a message asks the buyer for: what the payment page asks now
- * (`paymentOwed`), and what is left for the order's cash after it.
+ * (`paymentOwed`), and what is left after it: for the order's cash, or `inCash: false` for a later payment.
  */
-export async function orderAsksFor(db: Database, order: PaymentSessionOrder): Promise<{ nowMinor: number; laterMinor: number }> {
-  const { owed } = await paymentOwed(db, order, resolveOrderCurrencySnapshot(order), () => checkoutDocument.read(db), () => loadCurrentCurrencyCode(db));
-  return { nowMinor: owed.chargeAmountMinor, laterMinor: owed.paymentType === "deposit" ? owed.balanceDueMinor : 0 };
+export async function orderAsksFor(db: Database, order: PaymentSessionOrder): Promise<{ nowMinor: number; laterMinor: number; inCash: boolean }> {
+  const { owed, restLater } = await paymentOwed(db, order, resolveOrderCurrencySnapshot(order), () => checkoutDocument.read(db), () => loadCurrentCurrencyCode(db));
+  return { nowMinor: owed.chargeAmountMinor, laterMinor: owed.paymentType === "deposit" ? owed.balanceDueMinor : 0, inCash: restLater !== true };
 }
 
 /**

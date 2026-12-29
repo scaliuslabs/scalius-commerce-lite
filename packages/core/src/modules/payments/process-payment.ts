@@ -52,6 +52,7 @@ import {
   unsettledGoodsMinorSql,
   writeOrderRow,
   writeOrderRows,
+  planAfterDepositSql,
 } from "../order-kernel";
 import { chargeKind, PAYMENT_MACHINE } from "@scalius/shared/payment-record-state";
 import { buildPaidOrderMetaPurchaseInsert, isOrderEligibleForMetaPurchase } from "../../integrations/meta/purchase-outbox";
@@ -821,7 +822,7 @@ export async function processPaymentConfirmed(
 
       if (paymentType === "deposit") {
         batchStatements.push(db.update(paymentPlans)
-          .set({ status: PaymentPlanStatus.DEPOSIT_PAID, depositPaidAt: sql`unixepoch()`, updatedAt: sql`unixepoch()` })
+          .set({ status: planAfterDepositSql(), depositPaidAt: sql`unixepoch()`, updatedAt: sql`unixepoch()` })
           .where(and(eq(paymentPlans.orderId, params.orderId), eq(paymentPlans.status, PaymentPlanStatus.PENDING))));
       } else if (paymentType === "balance" && isFullyPaid && balancePlanExists) {
         batchStatements.push(db.update(paymentPlans)

@@ -46,6 +46,7 @@ export const APP_FUNCTION_POINTS = [
   "checkout.shipping_rates",
   "checkout.payment_methods",
   "checkout.charges",
+  "checkout.deposit",
 ] as const;
 export type AppFunctionPoint = (typeof APP_FUNCTION_POINTS)[number];
 

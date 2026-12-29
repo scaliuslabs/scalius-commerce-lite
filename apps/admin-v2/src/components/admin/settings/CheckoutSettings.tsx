@@ -103,6 +103,7 @@ export const APP_TEXT_FIELDS = ["checkoutAppUnavailableText", "checkoutAppOfferC
 export const CARD_TEXT_FIELDS = [
   "cardFormFailedText",
   "keepsPaymentMethodText",
+  "dueLaterText",
   "cardFormLoadingText",
   "cardDetailsIncompleteText",
   "cardNumberInvalidText",

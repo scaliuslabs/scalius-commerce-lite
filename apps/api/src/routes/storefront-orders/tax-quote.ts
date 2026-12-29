@@ -159,8 +159,10 @@ const taxQuoteResponseSchema = z.object({
     now: z.number().nonnegative(),
     onDeliveryMinor: z.number().int().nonnegative(),
     onDelivery: z.number().nonnegative(),
+    laterMinor: z.number().int().nonnegative(),
+    later: z.number().nonnegative(),
   }).openapi({
-    description: "What an online payment started now charges, in the quote's currency: the whole order (`full`), the store's advance (`deposit`, the rest `onDelivery` in cash) or what gift cards left (`balance`). The order and its payment ask exactly this.",
+    description: "What an online payment started now charges, in the quote's currency: the whole order (`full`), a `deposit`, or what gift cards left (`balance`). After the store's advance the rest is `onDelivery`, in cash; after a deposit an app asked for it is `later`: owed on the order and paid online afterwards. The order and its payment ask exactly this.",
   }),
   noPaymentMethod: noPaymentMethodSchema,
   keepsPaymentMethod: keepsPaymentMethodSchema,
@@ -369,7 +371,7 @@ export async function quoteContextCheckout(
   // store that needs the store's country, so the tax authority is read before the price, not after.
   const billing = billingTaxLocation(data);
   const taxAuthority = apps.usesPaymentMethod && countryAtStore ? await readStorefrontTaxAuthority(db, [billing?.countryCode]) : undefined;
-  const { pricing, giftCardTender } = await priceStorefrontCheckoutForMethod(db, {
+  const { pricing, giftCardTender, appDepositMinor } = await priceStorefrontCheckoutForMethod(db, {
     paymentMethod: apps.usesPaymentMethod
       ? pricedPaymentMethod(data.paymentMethod, { flow: quoteFlow(taxAuthority?.originCountry ?? null), currencyCode: quoteCurrencyCode, cashFits }, paymentProviders)
       : null,
@@ -441,7 +443,7 @@ export async function quoteContextCheckout(
   // Where the order is handed over: the delivery's country, else the store's (cash on delivery: Bangladesh).
   const paymentCountryCode = paymentCountryOf(delivery.fulfilment, delivery.address?.countryCode, pricing.storeCountryCode);
   const flow = quoteFlow(pricing.storeCountryCode);
-  const due = orderDue({ flow, currencyCode: quote.currencyCode, totalMinor: quote.totalMinor, giftCardMinor: giftCardTender.appliedTotalMinor, cashFits });
+  const due = orderDue({ flow, currencyCode: quote.currencyCode, totalMinor: quote.totalMinor, giftCardMinor: giftCardTender.appliedTotalMinor, cashFits, appDepositMinor });
   const payable = payableMethods(paymentMethods.enabledMethods, {
     flow,
     currencyCode: quote.currencyCode,
@@ -479,6 +481,7 @@ export async function quoteContextCheckout(
       pricing.shippingMethod,
       linePropertiesHashes,
       attributes,
+      due,
     ),
     displayLabel: quote.displayLabel,
     pricesIncludeTax: quote.pricesIncludeTax,
@@ -514,7 +517,7 @@ export async function quoteContextCheckout(
     allowedPaymentMethods: settled
       ? [nothingToPay ? NO_PAYMENT_METHOD : GIFT_CARD_PAYMENT_METHOD]
       : payment.methods.map((method) => method.methodId),
-    due: { ...due, now: toAmount(due.nowMinor), onDelivery: toAmount(due.onDeliveryMinor) },
+    due: { ...due, now: toAmount(due.nowMinor), onDelivery: toAmount(due.onDeliveryMinor), later: toAmount(due.laterMinor) },
     noPaymentMethod: settled || payment.methods.length > 0
       ? null
       : presentNoPaymentMethod(payable.none ?? { reason: "store", atLeastMinor: null, atMostMinor: null }, quote.decimalPlaces),

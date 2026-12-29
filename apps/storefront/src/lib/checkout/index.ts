@@ -872,8 +872,8 @@ export function renderOrderSummaryDetails(
     ).dataset.summaryRow = "due";
     appendSummaryRow(
       details,
-      checkoutCopy.dueOnDeliveryText,
-      currencyFmt(quote.due.onDelivery, quote),
+      quote.due.laterMinor > 0 ? checkoutCopy.dueLaterText : checkoutCopy.dueOnDeliveryText,
+      currencyFmt(quote.due.laterMinor > 0 ? quote.due.later : quote.due.onDelivery, quote),
       "flex justify-between px-2 text-xs text-muted-foreground",
     ).dataset.summaryRow = "due";
   }
@@ -1131,7 +1131,7 @@ async function selectMethod(
   // Courier rates may charge differently for cash collection, and a store app
   // may price by the method (a cash fee, 5% off with bKash). Review that
   // quote before enabling the selected payment method.
-  const courierCod = methodId === "cod" || authoritativeTaxQuote?.due.type === "deposit";
+  const courierCod = methodId === "cod" || (authoritativeTaxQuote?.due.onDeliveryMinor ?? 0) > 0;
   const courierMoves = Boolean(authoritativeTaxQuote?.shippingRateToken) && (checkoutData?.cod === true) !== courierCod;
   const methodMoves = authoritativeTaxQuote?.paymentMethodPrices === true && checkoutData?.quotedPaymentMethod !== methodId;
   if (checkoutData && (courierMoves || methodMoves)) {

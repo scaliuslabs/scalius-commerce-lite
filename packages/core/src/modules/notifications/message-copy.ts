@@ -62,6 +62,8 @@ export interface MessageCopy {
   payOnlineInstead: (amount: string) => string;
   /** A deposit asked for now, and the rest paid where the order's cash is. */
   nowAndLater: (now: string, later: string, at: CashCollectionPoint) => string;
+  /** A deposit asked for now, and the rest paid later. */
+  nowAndRest: (now: string, later: string) => string;
   /** Heads the buyer's name and phone when nothing is delivered. */
   contact: string;
   viewOrder: string;
@@ -205,6 +207,7 @@ const EN: MessageCopy = {
   payNow: (amount) => `Pay ${amount} now`,
   payOnlineInstead: (amount) => `Pay ${amount} online instead of cash`,
   nowAndLater: (now, later, at) => `${now} now, ${later} ${{ delivery: "on delivery", pickup: "at pickup", service: "on service" }[at]}`,
+  nowAndRest: (now, later) => `${now} now, ${later} later`,
   contact: "Contact",
   viewOrder: "View your order",
   trackOrder: "Track your order",
@@ -370,6 +373,7 @@ const BN: MessageCopy = {
   payNow: (amount) => `এখনই ${amount} পরিশোধ করুন`,
   payOnlineInstead: (amount) => `নগদের বদলে অনলাইনে ${amount} দিন`,
   nowAndLater: (now, later, at) => `এখন ${now}, ${{ delivery: "ডেলিভারির সময়", pickup: "সংগ্রহের সময়", service: "সেবার সময়" }[at]} ${later}`,
+  nowAndRest: (now, later) => `এখন ${now}, পরে ${later}`,
   contact: "যোগাযোগ",
   viewOrder: "আপনার অর্ডার দেখুন",
   trackOrder: "অর্ডার ট্র্যাক করুন",

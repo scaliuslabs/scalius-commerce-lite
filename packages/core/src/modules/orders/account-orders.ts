@@ -1173,7 +1173,7 @@ export async function getCustomerOrderDetailForOrder(
             totalAmount: amount(plan.totalAmountMinor),
             depositAmount: amount(plan.depositAmountMinor),
             // A deposit's rest is what the order owes now, whatever it was when the plan was made.
-            balanceDue: amount(plan.status === PaymentPlanStatus.DEPOSIT_PAID ? orderDueMinor(order) : plan.balanceDueMinor),
+            balanceDue: amount(plan.depositPaidAt !== null && plan.balancePaidAt === null ? orderDueMinor(order) : plan.balanceDueMinor),
             balanceDueDate: plan.balanceDueDate,
             status: plan.status,
             depositPaidAt: timestampToIso(plan.depositPaidAt),

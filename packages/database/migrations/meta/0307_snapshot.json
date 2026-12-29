@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4b31963f-ac58-4f2d-978f-0a3639cb7268",
-  "prevId": "7c7371f4-0674-4a54-ab97-76567153e50a",
+  "id": "1b042a99-283b-4e26-a6c9-12ef2d610e44",
+  "prevId": "4b31963f-ac58-4f2d-978f-0a3639cb7268",
   "tables": {
     "account": {
       "name": "account",
@@ -14665,6 +14665,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": "(cast(strftime('%s','now') as int))"
+        },
+        "rest": {
+          "name": "rest",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {

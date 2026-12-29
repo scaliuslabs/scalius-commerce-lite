@@ -574,14 +574,15 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
   };
 }
 
-/** What a message asks the buyer to pay: the amount, or a deposit now and the rest where the order's cash is paid. */
+/** What a message asks the buyer to pay: the amount, or a deposit now and the rest where the order's cash is paid (`inCash`), else later. */
 export function amountToPayText(
   order: { currencyCode: string; currencyDecimalPlaces: number; shippingMethodKind?: string | null; requiresShipping?: boolean | null },
-  owed: { nowMinor: number; laterMinor: number },
+  owed: { nowMinor: number; laterMinor: number; inCash: boolean },
   { language, reader }: Pick<BuyerMessageScope, "language" | "reader">,
 ): string {
   const { money: written } = readerFormat(reader);
   const money = (minor: number) => written(fromMinor(minor, order.currencyDecimalPlaces), order.currencyCode);
+  if (owed.laterMinor > 0 && !owed.inCash) return MESSAGE_COPY[language].nowAndRest(money(owed.nowMinor), money(owed.laterMinor));
   return owed.laterMinor > 0
     ? MESSAGE_COPY[language].nowAndLater(money(owed.nowMinor), money(owed.laterMinor), cashCollectionPoint(order))
     : money(owed.nowMinor);
