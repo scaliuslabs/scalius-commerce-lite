@@ -69,15 +69,14 @@ export function everySectionTheme() {
     else sections.push(section);
   };
   set("hero", {
-    layout: "contained-banners",
+    layout: "strip",
     slides: [
       { image: "media_hero", phoneImage: "media_side", focalPoint: { x: 40, y: 60 }, alt: "Eid", heading: "Eid", buttonLabel: "Shop", link: "/collections/col_manual" },
       { image: "media_banner", focalPoint: { x: 50, y: 50 }, alt: "Banner", link: null },
     ],
-    sideBanners: [{ mediaId: "media_side", alt: "Side", href: "/sale" }],
   });
   // A draft category among the tiles: publishing it later must show it.
-  set("category_tiles", { style: "photo", title: "Shop by category", categoryIds: ["cat_panjabi", "cat_saree", "cat_draft"] });
+  set("category_tiles", { style: "tall", title: "Shop by category", categoryIds: ["cat_panjabi", "cat_saree", "cat_draft"] });
   set("collections", { carousel: "large", collectionIds: ["col_manual", "col_dynamic", "col_hidden"] });
   set("product_rail", { title: "", source: { kind: "popular" }, limit: 12 });
   set("product_grid", { title: "", source: { kind: "category", categoryId: "cat_panjabi" }, columns: 4, rows: 2 });
