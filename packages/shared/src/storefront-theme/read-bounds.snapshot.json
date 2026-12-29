@@ -2687,27 +2687,27 @@
   "kind": "min",
   "value": 1
  },
- "$.layouts{}|collection.skin.bindings{key} max_length": {
+ "$.layouts{}|collection.skin|0.bindings{key} max_length": {
   "kind": "max",
   "value": 160
  },
- "$.layouts{}|collection.skin.values{}|0 max_length": {
+ "$.layouts{}|collection.skin|0.values{}|0 max_length": {
   "kind": "max",
   "value": 5000
  },
- "$.layouts{}|collection.skin.values{}|3 max_length": {
+ "$.layouts{}|collection.skin|0.values{}|3 max_length": {
   "kind": "max",
   "value": 50
  },
- "$.layouts{}|collection.skin.values{}|3[] max_length": {
+ "$.layouts{}|collection.skin|0.values{}|3[] max_length": {
   "kind": "max",
   "value": 64
  },
- "$.layouts{}|collection.skin.values{}|4 max_length": {
+ "$.layouts{}|collection.skin|0.values{}|4 max_length": {
   "kind": "max",
   "value": 24
  },
- "$.layouts{}|collection.skin.values{}|4[]{}|0 max_length": {
+ "$.layouts{}|collection.skin|0.values{}|4[]{}|0 max_length": {
   "kind": "max",
   "value": 5000
  },
@@ -9271,27 +9271,27 @@
   "kind": "min",
   "value": 1
  },
- "$.layouts{}|product.skin.bindings{key} max_length": {
+ "$.layouts{}|product.skin|0.bindings{key} max_length": {
   "kind": "max",
   "value": 160
  },
- "$.layouts{}|product.skin.values{}|0 max_length": {
+ "$.layouts{}|product.skin|0.values{}|0 max_length": {
   "kind": "max",
   "value": 5000
  },
- "$.layouts{}|product.skin.values{}|3 max_length": {
+ "$.layouts{}|product.skin|0.values{}|3 max_length": {
   "kind": "max",
   "value": 50
  },
- "$.layouts{}|product.skin.values{}|3[] max_length": {
+ "$.layouts{}|product.skin|0.values{}|3[] max_length": {
   "kind": "max",
   "value": 64
  },
- "$.layouts{}|product.skin.values{}|4 max_length": {
+ "$.layouts{}|product.skin|0.values{}|4 max_length": {
   "kind": "max",
   "value": 24
  },
- "$.layouts{}|product.skin.values{}|4[]{}|0 max_length": {
+ "$.layouts{}|product.skin|0.values{}|4[]{}|0 max_length": {
   "kind": "max",
   "value": 5000
  },
@@ -9538,30 +9538,6 @@
  "$.removedLayouts{}.name|1.en min_length": {
   "kind": "min",
   "value": 1
- },
- "$.tokens.pagePaint|linear.angle greater_than": {
-  "kind": "min",
-  "value": 0
- },
- "$.tokens.pagePaint|linear.angle less_than": {
-  "kind": "max",
-  "value": 359
- },
- "$.tokens.pagePaint|linear.stops max_length": {
-  "kind": "max",
-  "value": 4
- },
- "$.tokens.pagePaint|linear.stops min_length": {
-  "kind": "min",
-  "value": 2
- },
- "$.tokens.pagePaint|radial.stops max_length": {
-  "kind": "max",
-  "value": 4
- },
- "$.tokens.pagePaint|radial.stops min_length": {
-  "kind": "min",
-  "value": 2
  },
  "$.translations max_length": {
   "kind": "max",

@@ -56,7 +56,6 @@ function variant<Shape extends z.ZodRawShape = Record<never, never>, const Rende
     defaults: Object.freeze(spec.defaults ?? ({} as z.infer<z.ZodObject<Shape>>)),
     requires: spec.requires ?? [],
     fallback: spec.fallback ?? null,
-    contrastPairs: spec.contrastPairs ?? [],
     renders: (typeof renders === "function"
       ? renders
       : () => renders) as (settings: z.infer<z.ZodObject<Shape>>) => Render,
@@ -150,7 +149,6 @@ export const STOREFRONT_TOP_BAR_VARIANTS = {
   announcement: variant({
     settings: { text: z.string().trim().max(STOREFRONT_ANNOUNCEMENT_MAX_LENGTH), link: storefrontLinkSchema.nullable() },
     defaults: { text: "", link: null },
-    contrastPairs: [["accent-foreground", "accent"]],
     renders: true,
   }),
 };
@@ -172,7 +170,7 @@ export const STOREFRONT_HEADER_VARIANTS = {
   // The logo first, the names beside it, then what one does.
   "inline-nav": variant({ ...talk, renders: "classic" }),
   // A search field always open, on a phone in a row of its own that stays; the names in a row below.
-  "search-first": variant({ ...talk, contrastPairs: [["foreground", "muted"]], renders: "marketplace" }),
+  "search-first": variant({ ...talk, renders: "marketplace" }),
   // The logo in the middle, the names to its left.
   "centered-logo": variant({ ...talk, renders: "centered" }),
 };
@@ -461,14 +459,12 @@ export const STOREFRONT_FOOTER_VARIANTS = {
   columns: variant({
     settings: { tone: z.enum(STOREFRONT_FOOTER_TONES), about: z.string().trim().max(STOREFRONT_FOOTER_ABOUT_MAX_LENGTH) },
     defaults: { tone: "light", about: "" },
-    contrastPairs: [["foreground", "muted"], ["background", "foreground"]],
     renders: "columns",
   }),
   // One block: how to reach the shop and the law, for a shop of a few pages.
   compact: variant({
     settings: { tone: z.enum(STOREFRONT_FOOTER_TONES), about: z.string().trim().max(STOREFRONT_FOOTER_ABOUT_MAX_LENGTH) },
     defaults: { tone: "light", about: "" },
-    contrastPairs: [["foreground", "muted"], ["background", "foreground"]],
     renders: "compact",
   }),
 };

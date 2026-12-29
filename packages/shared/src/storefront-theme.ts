@@ -7,6 +7,7 @@ export * from "./storefront-theme/tokens";
 export * from "./storefront-theme/product-grid";
 export * from "./storefront-theme/paint";
 export * from "./storefront-theme/brand-palette";
+export * from "./storefront-theme/logo-color";
 export * from "./storefront-theme/fit";
 export * from "./storefront-theme/links";
 export * from "./storefront-theme/brand";

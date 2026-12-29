@@ -102,7 +102,7 @@ const productPageContentBlockSchema = z.discriminatedUnion(
 
 /** The product page's merchandising facts. */
 export const productPageMerchandisingFields = {
-  /** The product page template id from the theme; null renders the theme's default (today's classic page). */
+  /** The product page template id from the theme; null is the theme's own product page. */
   pageTemplate: z.string().nullable(),
   contentBlocks: z.array(productPageContentBlockSchema).max(PRODUCT_CONTENT_BLOCKS_MAX).openapi({
     description: "Blocks other than the tabs (`additionalInfo`), in placement then page order.",

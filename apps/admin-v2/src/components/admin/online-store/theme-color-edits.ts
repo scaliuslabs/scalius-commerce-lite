@@ -137,16 +137,16 @@ function searchSwatches(): { greys: Swatch[]; edge: Swatch[] } {
  * nearest it (the ends of the readable bands are the furthest from any
  * error colour, so only they are tried). Null when no pair exists.
  */
-function errorApartFromMuted(muted: string, preferred: string, mutedSurfaces: readonly string[], errorSurfaces: readonly string[]): { muted: string; error: string } | null {
+function errorApartFromMuted(muted: string, preferred: string, surfaces: readonly string[]): { muted: string; error: string } | null {
   const { greys, edge } = searchSwatches();
-  const lights = (surfaces: readonly string[]) => surfaces.map(storefrontThemeLuminance);
-  const [mutedOn, errorOn] = [lights(mutedSurfaces), lights(errorSurfaces)];
-  const readableGrey = greys.map((grey) => mutedOn.every((surface) => readsLuminance(grey.luminance, surface)));
+  const lights = surfaces.map(storefrontThemeLuminance);
+  const readsOn = (luminance: number) => lights.every((surface) => readsLuminance(luminance, surface));
+  const readableGrey = greys.map((grey) => readsOn(grey.luminance));
   const ends = greys.filter((_, level) => readableGrey[level] && !(readableGrey[level - 1] && readableGrey[level + 1]));
   const current = swatch(muted);
   const candidates = [current, ...ends.sort((left, right) => Math.abs(left.lab[0] - current.lab[0]) - Math.abs(right.lab[0] - current.lab[0]))];
   const target = storefrontThemeLab(preferred);
-  const errors = edge.filter((error) => errorOn.every((surface) => readsLuminance(error.luminance, surface)))
+  const errors = edge.filter((error) => readsOn(error.luminance))
     .sort((left, right) => labDistance(left.lab, target) - labDistance(right.lab, target));
   for (const grey of candidates) {
     const error = errors.find((each) => labDistance(each.lab, grey.lab) >= STOREFRONT_THEME_MIN_MUTED_ERROR_DISTANCE);
@@ -158,17 +158,16 @@ function errorApartFromMuted(muted: string, preferred: string, mutedSurfaces: re
 /**
  * The colour set with every colour no field shows made from the six fields,
  * so any readable choice of the fields saves:
- * - Surfaces (cards, menus, shaded panels, light buttons, borders) keep their
+ * - Surfaces (panels, borders) keep their
  *   place between the page and the text, with their tint, as `reference` has
- *   them, then step back toward the page until the text, the buttons (on
- *   cards) and black or white read on them as they do on the page.
+ *   them, then step back toward the page until the text and black or white
+ *   read on them as they do on the page.
  * - Lighter text keeps its place between text and page, moving toward the
- *   text until it reads on the page, panels and cards; a tinted one turns
+ *   text until it reads on the page and panels; a tinted one turns
  *   to the grey as light as it.
  * - The error colour is the reference's, deepened or lightened until it reads
- *   on the page and cards and reddened until it stands apart from lighter
- *   text (on a mid-tone page, the nearest colour that does); text on it is
- *   black or white when its own does not read.
+ *   on the page and panels and reddened until it stands apart from lighter
+ *   text (on a mid-tone page, the nearest colour that does).
  * Lighter text is placed anew when the page or the text changed from
  * `previous`, surfaces when the page did or the text crossed to the page's
  * other side; otherwise every colour keeps its value while it reads (a
@@ -198,19 +197,18 @@ function fitThemeColors(
   const onPage = (texts: readonly string[]) => texts.filter((each) => reads(each, page));
   next.muted = untilRead(next.muted, onPage([text, ink]), page);
   if (page !== previous.background || text !== previous.foreground) next.input = storefrontThemeFieldBorder(next);
-  const surfaces = [page, next.muted];
-  let muted = readableOn(next["muted-foreground"], surfaces, text);
-  if (storefrontThemeChroma(muted) > STOREFRONT_THEME_MAX_MUTED_CHROMA) muted = readableOn(greyLike(muted), surfaces, ink);
-  const errorSurfaces = [page];
-  const apart = (error: string) => storefrontThemeColorDistance(muted, error) >= STOREFRONT_THEME_MIN_MUTED_ERROR_DISTANCE;
-  let error = readableOn(next.destructive, errorSurfaces, ink);
-  for (let step = 1; step <= 10 && !apart(error); step += 1) error = readableOn(storefrontThemeMix(next.destructive, "#ff0000", step / 10), errorSurfaces, ink);
-  if (!apart(error)) {
-    const found = errorApartFromMuted(muted, next.destructive, surfaces, errorSurfaces);
-    if (found) ({ muted, error } = found);
+  // Where a mid-tone page and its panels leave an error no colour of its own, the panels take the page's.
+  for (const panel of new Set([next.muted, page])) {
+    const surfaces = [page, panel];
+    let muted = readableOn(next["muted-foreground"], surfaces, text);
+    if (storefrontThemeChroma(muted) > STOREFRONT_THEME_MAX_MUTED_CHROMA) muted = readableOn(greyLike(muted), surfaces, ink);
+    const apart = (error: string) => storefrontThemeColorDistance(muted, error) >= STOREFRONT_THEME_MIN_MUTED_ERROR_DISTANCE && surfaces.every((surface) => reads(error, surface));
+    let error = readableOn(next.destructive, surfaces, ink);
+    for (let step = 1; step <= 10 && !apart(error); step += 1) error = readableOn(storefrontThemeMix(next.destructive, "#ff0000", step / 10), surfaces, ink);
+    const found = apart(error) ? { muted, error } : errorApartFromMuted(muted, next.destructive, surfaces);
+    if (!found && panel !== page) continue;
+    return { ...next, muted: panel, "muted-foreground": found?.muted ?? muted, destructive: found?.error ?? error };
   }
-  next["muted-foreground"] = muted;
-  next.destructive = error;
   return next;
 }
 

@@ -78,11 +78,27 @@ function stripeClient(secretKey: string): Stripe {
   return new Stripe(secretKey, { apiVersion: STRIPE_API_VERSION, httpClient: Stripe.createFetchHttpClient() });
 }
 
+/** Stripe's own sentence: its library puts the request's id before it ("[req_…] Your card was declined."). */
+const stripeWords = (message: string | null | undefined) => message?.replace(/^\[req_\w+\]\s*/, "");
+
 function providerError(error: unknown, fallback: string): PaymentProviderError {
   if (isProviderTimeoutError(error)) {
     return new PaymentProviderError("Stripe did not respond before the payment timeout. Please try again.", { timedOut: true });
   }
-  return new PaymentProviderError(error instanceof Stripe.errors.StripeError ? error.message : fallback);
+  return new PaymentProviderError((error instanceof Stripe.errors.StripeError && stripeWords(error.message)) || fallback);
+}
+
+/** Stripe read the request and refused it, so nothing happened. A 409 is no answer: the first request under its key still runs. */
+const refusedByStripe = (error: unknown): error is InstanceType<typeof Stripe.errors.StripeInvalidRequestError> =>
+  error instanceof Stripe.errors.StripeInvalidRequestError && error.statusCode !== 409 && error.code !== "idempotency_key_in_use";
+
+/** A refusal that came before anything ran (the store's key, too many requests); null for any other error. */
+function notStarted(error: unknown): ProviderError | null {
+  const { errors } = Stripe;
+  if (error instanceof errors.StripeAuthenticationError || error instanceof errors.StripePermissionError) {
+    return new ProviderError("misconfigured", "Stripe refused the store's key.", { code: "stripe_key_refused" });
+  }
+  return error instanceof errors.StripeRateLimitError ? new ProviderError("retryable", "Stripe is busy.", { code: "stripe_rate_limited" }) : null;
 }
 
 export interface StripeKeyCheck {
@@ -100,7 +116,7 @@ async function askStripe(name: string, key: string, read: (stripe: Stripe) => Pr
     const { errors } = Stripe;
     if (error instanceof errors.StripeAuthenticationError) {
       return { ok: false, // Stripe quotes the key it refused.
-        reason: `${name}: ${safeProviderText(error.message, [key]) ?? "Stripe does not know this key."}` };
+        reason: `${name}: ${safeProviderText(stripeWords(error.message), [key]) ?? "Stripe does not know this key."}` };
     }
     if (!(error instanceof errors.StripePermissionError || error instanceof errors.StripeInvalidRequestError)) {
       return { ok: false, reason: "", timedOut: true };
@@ -224,7 +240,7 @@ function declineOf(error: StripeDecline | null | undefined): { reason: string; c
   }
   const code = error?.decline_code ?? error?.code ?? "card_declined";
   if (DISCREET_DECLINES.has(code) || !/^[a-z][a-z0-9_.-]{0,63}$/.test(code)) return { code: "card_declined", reason: "The card was declined." };
-  return { code, reason: safeProviderText(error?.message ?? undefined)?.slice(0, 300) || "The card was declined." };
+  return { code, reason: safeProviderText(stripeWords(error?.message))?.slice(0, 300) || "The card was declined." };
 }
 
 /** What an off-session PaymentIntent became. Nobody holds its secret, so one that waits for the buyer never completes. */
@@ -249,20 +265,17 @@ function chargeOutcome(intent: Stripe.PaymentIntent): PaymentCharge {
   }
 }
 
+const CARD_REMOVED: PaymentCharge = { status: "declined", code: "payment_method_removed", reason: "Stripe no longer keeps this card." };
+
 /** Why no payment came of an off-session charge: declined, not sent, or not known (`uncertain`). */
-function chargeRefusal(error: unknown): PaymentCharge {
-  const { errors } = Stripe;
+async function chargeRefusal(error: unknown, stripe: Stripe, method: string): Promise<PaymentCharge> {
   if (error instanceof ProviderError) throw error;
-  if (error instanceof errors.StripeCardError) return { status: "declined", ...declineOf(error) };
-  if (error instanceof errors.StripeAuthenticationError || error instanceof errors.StripePermissionError) {
-    throw new ProviderError("misconfigured", "Stripe refused the store's key.", { code: "stripe_key_refused" });
-  }
-  // Refused before anything ran: the same request may be sent again.
-  if (error instanceof errors.StripeRateLimitError) throw new ProviderError("retryable", "Stripe is busy.", { code: "stripe_rate_limited" });
-  if (error instanceof errors.StripeInvalidRequestError) {
-    return error.code === "resource_missing"
-      ? { status: "declined", code: "payment_method_removed", reason: "Stripe no longer keeps this card." }
-      : { status: "declined", ...declineOf(error) };
+  if (error instanceof Stripe.errors.StripeCardError) return { status: "declined", ...declineOf(error) };
+  const refusal = notStarted(error);
+  if (refusal) throw refusal;
+  if (refusedByStripe(error)) {
+    // Stripe refuses a card it let go in words alone, with no code: the card itself says it.
+    return await cardIsKept(stripe, method).catch(() => true) ? { status: "declined", ...declineOf(error) } : CARD_REMOVED;
   }
   // No answer, a fault at Stripe, or the first request under this key still running: it may have charged.
   throw new ProviderError("retryable", "Stripe did not answer.", { uncertain: true, code: "stripe_no_answer" });
@@ -290,9 +303,10 @@ async function findKeptCardCharge(input: PaymentFindChargeInput, settings: Strip
 
 async function chargeKeptCard(input: PaymentChargeInput, settings: StripeSettings): Promise<PaymentCharge> {
   const card = readCardRef(input.methodRef);
-  if (!card) return { status: "declined", code: "payment_method_removed", reason: "Stripe no longer keeps this card." };
+  if (!card) return CARD_REMOVED;
+  const stripe = stripeClient(settings.secretKey);
   try {
-    return chargeOutcome(await stripeClient(settings.secretKey).paymentIntents.create({
+    return chargeOutcome(await stripe.paymentIntents.create({
       amount: input.wireAmount.minor,
       currency: input.currency.toLowerCase(),
       customer: card.customer,
@@ -304,7 +318,7 @@ async function chargeKeptCard(input: PaymentChargeInput, settings: StripeSetting
       metadata: { orderId: input.orderId, paymentType: input.paymentType, correlationId: input.correlationId, attemptKey: input.attemptKey },
     }, { idempotencyKey: input.attemptKey, ...timeLeft(Date.now(), input.requestTimeoutMs) }));
   } catch (error) {
-    return chargeRefusal(error);
+    return chargeRefusal(error, stripe, card.method);
   }
 }
 
@@ -708,7 +722,10 @@ export const stripeGateway: PaymentGateway<StripeSettings> = {
         metadata: input.metadata,
       }, { idempotencyKey: input.idempotencyKey });
     } catch (error) {
-      throw providerError(error, "Failed to create refund");
+      // Its plain no (more than is left of the charge, a disputed one) ends the refund: only a lost answer is unknown.
+      throw notStarted(error) ?? (refusedByStripe(error)
+        ? new ProviderError("declined", safeProviderText(stripeWords(error.message)) ?? "Stripe refused the refund.", { code: "stripe_refund_refused" })
+        : providerError(error, "Failed to create refund"));
     }
     // Only `succeeded` is done. `pending` (it waits on the balance, up to 45 days)
     // and `requires_action` (it waits on the buyer's bank details) may still fail.

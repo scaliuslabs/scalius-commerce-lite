@@ -67,7 +67,6 @@ const scriptCopy = JSON.stringify({ sending: copy.sending, status: copy.status, 
         autocomplete="tel"
         required={short || model.email !== "optional"}
         maxlength="32"
-        placeholder={copy.phonePlaceholder}
         class="field"
       />
     </div>}
@@ -82,7 +81,6 @@ const scriptCopy = JSON.stringify({ sending: copy.sending, status: copy.status, 
           autocomplete="email"
           required={short || model.email === "required"}
           maxlength="254"
-          placeholder={copy.emailPlaceholder}
           class="field"
         />
       </div>
@@ -99,7 +97,7 @@ const scriptCopy = JSON.stringify({ sending: copy.sending, status: copy.status, 
   </div>
   {/* Off-screen, never focusable: only a bot fills it. */}
   <div class="newsletter-hp" aria-hidden="true">
-    <label for={ids.honeypot}>Company website</label>
+    <label for={ids.honeypot}>{copy.honeypotLabel}</label>
     <input id={ids.honeypot} name={NEWSLETTER_HONEYPOT_FIELD} type="text" tabindex="-1" autocomplete="off" />
   </div>
   <p id={ids.message} class="newsletter-said" role="status" aria-live="polite" tabindex="-1" data-newsletter-message hidden></p>

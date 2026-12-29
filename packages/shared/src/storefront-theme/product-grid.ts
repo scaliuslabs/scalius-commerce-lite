@@ -43,14 +43,14 @@ export function productGridCss(layout: ProductGridLayout): string {
       few.add(count);
       rules.push(`[data-few="${count}"]>.product-grid{--across:${count}}`);
     }
-    css.push(from === 0 ? rules.join("") : `@container product-grid (width>=${rem(from)}){${rules.join("")}}`);
+    css.push(from === 0 ? rules.join("") : `@container product-grid (min-width:${rem(from)}){${rules.join("")}}`);
     if (across < 2) return;
     const until = steps[at + 1]?.[0];
-    const range = [from > 0 ? `${rem(from)}<=` : "", "width", until ? `<${rem(until)}` : ""].join("");
+    const range = [...(from > 0 ? [`(min-width:${rem(from)})`] : []), ...(until ? [`(max-width:${rem(until - 0.16)})`] : [])].join(" and ");
     // The goods of a last row that starts a line and does not fill it; two across keep the third of three.
     const start = `[data-whole-rows]>.product-grid>:nth-child(${across}n+${across === 2 ? 5 : across + 1}):nth-last-child(-n+${across - 1})`;
     const rule = `${start}${across > 2 ? `,${start}~*` : ""}{display:none}`;
-    css.push(range === "width" ? rule : `@container product-grid (${range}){${rule}}`);
+    css.push(range ? `@container product-grid ${range}{${rule}}` : rule);
   });
   return css.join("");
 }

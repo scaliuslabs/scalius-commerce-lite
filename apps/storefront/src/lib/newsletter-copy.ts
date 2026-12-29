@@ -65,7 +65,8 @@ export interface NewsletterCopy {
   phonePlaceholder: string;
   emailLabel: string;
   emailOptionalLabel: string;
-  emailPlaceholder: string;
+  /** The label of the field only a bot fills. */
+  honeypotLabel: string;
   button: string;
   sending: string;
   status: Record<NewsletterStatus, NewsletterStatusCopy>;
@@ -109,7 +110,7 @@ const ENGLISH: NewsletterCopy = {
   phonePlaceholder: "01XXXXXXXXX",
   emailLabel: "Email",
   emailOptionalLabel: "Email (optional)",
-  emailPlaceholder: "you@example.com",
+  honeypotLabel: "Company website",
   button: "Subscribe",
   sending: "Subscribing…",
   status: {
@@ -184,7 +185,7 @@ const BANGLA: NewsletterCopy = {
   phonePlaceholder: "01XXXXXXXXX",
   emailLabel: "ইমেইল",
   emailOptionalLabel: "ইমেইল (ঐচ্ছিক)",
-  emailPlaceholder: "you@example.com",
+  honeypotLabel: "কোম্পানির ওয়েবসাইট",
   button: "সাবস্ক্রাইব করুন",
   sending: "সাবস্ক্রাইব হচ্ছে…",
   status: {

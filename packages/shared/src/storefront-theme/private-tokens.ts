@@ -194,11 +194,11 @@ export const PRIVATE_TOKEN_SPECS: Record<PrivateTokenName, TokenSpec> = /* @__PU
   inset: { schema: px(0, 32), write: (value: number) => `padding-inline:min(${value}px,4vw)` },
   font: choice({ body: "font-family:var(--theme-font-body)", heading: "font-family:var(--theme-font-heading)", mono: "font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,Liberation Mono,monospace" }),
   // On the words inside too, as a size is (the store's type classes set their own): a weight the check ranks is a weight drawn.
-  weight: { ...choice({ 400: "font-weight:400", 500: "font-weight:500", 600: "font-weight:600", 700: "font-weight:700", 800: "font-weight:800" }), on: ["", " :where(.text-foreground,.text-card-foreground)"] },
+  weight: { ...choice({ 400: "font-weight:400", 500: "font-weight:500", 600: "font-weight:600", 700: "font-weight:700", 800: "font-weight:800" }), on: ["", " :where(.text-foreground)"] },
   // Scaled down on a narrow page, never in a narrow column: 7% of the page's width (`PAGE_FIT`), never under 12px.
-  size: { schema: px(12, 40), write: (value: number) => `font-size:min(${value}px,max(12px,${PAGE_FIT}))`, on: ["", " :where(.text-foreground,.text-card-foreground)"] },
+  size: { schema: px(12, 40), write: (value: number) => `font-size:min(${value}px,max(12px,${PAGE_FIT}))`, on: ["", " :where(.text-foreground)"] },
   // Never under 1.25: lines never overlap. On the words inside too (the store's type classes set their own).
-  leading: { ...choice({ tight: "line-height:1.25", snug: "line-height:1.375", normal: "line-height:1.5", relaxed: "line-height:1.625" }), on: ["", " :where(.text-foreground,.text-card-foreground)"] },
+  leading: { ...choice({ tight: "line-height:1.25", snug: "line-height:1.375", normal: "line-height:1.5", relaxed: "line-height:1.625" }), on: ["", " :where(.text-foreground)"] },
   case: choice({ none: "text-transform:none", uppercase: "text-transform:uppercase" }),
   tracking: choice({ normal: "letter-spacing:normal", wide: "letter-spacing:0.04em", wider: "letter-spacing:0.08em" }),
   align: choice({ start: "text-align:start", center: "text-align:center", end: "text-align:end" }),
@@ -1419,12 +1419,16 @@ const IN_SCOPE = /* @__PURE__ */ (() => `:is(${[...TOKEN_SCOPE, ...TOKEN_SCOPE.m
  * classes). A class missing here fails the storefront's vocabulary test.
  */
 export const PRIVATE_TOKEN_MODE_CLASSES: Readonly<Record<string, readonly [declaration: string, state?: string]>> = /* @__PURE__ */ (() => Object.fromEntries([
-  ...["bg-background", "bg-card", "bg-muted", "bg-muted/40", "bg-muted/50", "bg-muted/60", "bg-primary", "bg-primary/10", "bg-primary/5", "bg-destructive", "bg-destructive/10",
-    "bg-success/10", "bg-warning/10", "dark:bg-card",
+  ...["bg-background", "bg-muted", "bg-muted/40", "bg-muted/50", "bg-muted/60", "bg-primary", "bg-primary/10", "bg-primary/5", "bg-destructive", "bg-destructive/10",
+    "bg-success/10", "bg-warning/10", "dark:bg-background",
+    // The foundation's own (theme-foundation.css): a button, a field, a box. Their lines and states: FOUNDATION_CSS.
+    "button-main", "button-line", "button-small", "chip", "field", "field-form", "box-fill", "lg:box-fill",
   ].map((name) => [name, ["background-color:transparent"]] as const),
+  ["box-line", ["border-color:var(--pt-b)"]],
+  ["chosen", ["box-shadow:inset 0 0 0 2px var(--pt-t)"]],
   // A hover surface is the nearest row's: visibly not its surface, its words readable on it.
   ...["hover:bg-background/70", "hover:bg-muted", "hover:bg-muted/40", "hover:bg-muted/50", "hover:bg-primary-hover", "sm:hover:bg-muted/60"].map((name) => [name, ["background-color:var(--pt-h)", ":hover"]] as const),
-  ...["text-foreground", "text-card-foreground", "text-primary-foreground", "text-destructive-foreground"].map((name) => [name, ["color:var(--pt-t)"]] as const),
+  ...["text-foreground", "text-primary-foreground", "text-background"].map((name) => [name, ["color:var(--pt-t)"]] as const),
   ...["text-muted-foreground", "text-muted-foreground/60", "text-muted-foreground/40"].map((name) => [name, ["color:var(--pt-m)"]] as const),
   ...["text-primary", "text-primary-ink"].map((name) => [name, ["color:var(--pt-l)"]] as const),
   // A filled button's words are its row's own words (`text`), whatever its role; the error words are a row's `error`.
@@ -1537,6 +1541,16 @@ const UI_WORDS_CSS = /* @__PURE__ */ (() => {
     .map(([cell, selectors]) => `${PRIVATE_TOKEN_MODE} :where([data-buyer-ui-target] :is(${selectors.join(",")})){color:var(${CELL_PROPERTY[cell as PrivateRowColour]})}`).join("");
 })();
 
+/** What the foundation's classes draw beside their surface, in the row's colours: a line, a chosen chip, a field being written in, a busy ring. */
+const FOUNDATION_CSS = /* @__PURE__ */ (() => {
+  const rule = (selector: string, declarations: string) => `${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}${selector}){${declarations}}`;
+  return rule(":is(.button-line,.button-small,.chip,.field,.field-form)", "border-color:var(--pt-b)")
+    + rule(':is(.chip,.chosen):is([aria-pressed="true"],[aria-checked="true"],[aria-current]:not([aria-current="false"]),:has(>input:checked))', "border-color:var(--pt-t);box-shadow:inset 0 0 0 1px var(--pt-t)")
+    + rule(":is(.field:focus-visible,.field-form:focus-within)", "border-color:var(--pt-r);outline-color:var(--pt-r)")
+    + rule(':is(.field[aria-invalid="true"],.field-form:has([aria-invalid="true"]))', "border-color:var(--pt-i)")
+    + rule(".button-main", "--press-ink:currentColor");
+})();
+
 export const PRIVATE_TOKEN_MODE_CSS = {
   // Words inherit their row's colour (no store rule picks a palette colour for them, a long answer's toggle
   // included); the store's one focus ring (theme-foundation.css) reads `--focus-ring-color` and `--focus-ring-ink`: the row's ring.
@@ -1548,7 +1562,7 @@ export const PRIVATE_TOKEN_MODE_CSS = {
     + `${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}:focus-visible){outline-color:var(--pt-r)}${UI_WORDS_CSS}`
     // A rating's stars (rating-stars.css): the filled ones its row's colour, the empty ones its muted colour.
     + `${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}[data-part="rating"]){--sc-star-on:var(--pt-t);--sc-star-off:var(--pt-m)}`,
-  after: `${classRules(Object.keys(PRIVATE_TOKEN_MODE_CLASSES).filter((name) => !SURFACE_CLASSES.includes(name)))}`
+  after: `${classRules(Object.keys(PRIVATE_TOKEN_MODE_CLASSES).filter((name) => !SURFACE_CLASSES.includes(name)))}${FOUNDATION_CSS}`
     // A hovered control whose row has no hover surface that keeps its words readable: underlined instead (`--pt-hd`).
     + `@media (hover:hover){${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}:is(${HOVER_SURFACE_CLASSES.map(classSelector).join(",")}):hover){text-decoration-line:var(--pt-hd,none)}}`
     // A mark the store fills with its action colour that is no button and no part of its own (an unread dot, a progress
