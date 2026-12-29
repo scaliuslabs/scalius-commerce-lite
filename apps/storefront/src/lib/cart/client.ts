@@ -194,8 +194,6 @@ let cartQuantityLimits: Record<string, number | null> = {};
 let preserveCartValidationSummaryOnce = false;
 /** The check in flight; a newer cart change cancels it. */
 let cartValidationAbort: AbortController | null = null;
-/** True while the last check failed in transit, so the message offers "Try again". */
-let cartValidationRetryable = false;
 let cartValidationTimer: ReturnType<typeof setTimeout> | null = null;
 let cartValidationSequence = 0;
 let isApplyingCartSnapshot = false;
@@ -371,7 +369,6 @@ function resetCartRuntimeListeners(): AbortSignal {
   cartRuntimeAbortController = new AbortController();
   cartValidationAbort?.abort();
   cartValidationAbort = null;
-  cartValidationRetryable = false;
 
   for (const timer of [abandonedCheckoutTimer, cartValidationTimer, undoTimer]) {
     if (timer !== null) clearTimeout(timer);
@@ -1330,19 +1327,6 @@ function paintCartValidationMessage() {
   const rulesOnly = ruleBannerShown && !cartValidationGlobalError && cartIssueCount() === 0 && !paymentRefusedForCart();
   if (hasBlockingCartIssues() && !rulesOnly) {
     message.textContent = cartBlockedMessage();
-    if (cartValidationGlobalError && cartValidationRetryable) {
-      const retry = document.createElement("button");
-      retry.type = "button";
-      retry.dataset.cartValidationRetry = "true";
-      retry.className = "ms-1 font-medium underline underline-offset-2";
-      retry.textContent = activeCheckoutCopy().retryText;
-      retry.addEventListener("click", () => {
-        retry.disabled = true;
-        retry.textContent = activeCheckoutCopy().calculatingText;
-        void validateCartSnapshot({ renderUnchanged: false });
-      });
-      message.append(retry);
-    }
     if (!cartValidationGlobalError) {
       message.insertAdjacentHTML(
         "beforeend",
@@ -1457,7 +1441,6 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
     latestCartBuyerUi = [];
     latestAddOnRows = [];
     void renderBuyerUiWhenNeeded([]);
-    cartValidationRetryable = false;
     cartValidationIssues = {};
     validationRuleErrors = [];
     quoteRuleErrors = [];
@@ -1490,7 +1473,6 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
     if (sequence !== cartValidationSequence) {
       return !hasBlockingCartIssues();
     }
-    cartValidationRetryable = false;
     // The cart's discounts, for the estimate (and a code being applied), before the lines redraw it.
     if (discountKey) {
       const preview = await readCartCheckDiscount(response, json, payloadItems.length);
@@ -1582,7 +1564,6 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
           updateCartValidationMessage();
         });
       }
-      cartValidationRetryable = Boolean(cartValidationGlobalError) && (response.status >= 500 || response.status === 429);
       if (issues.length === 0) clearCartValidationSummary();
       updateCartValidationMessage();
     }
@@ -1615,7 +1596,6 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
       redrawEstimateFor(pricedCodes);
     }
     console.warn("Could not refresh cart availability before checkout.", error);
-    cartValidationRetryable = true;
     cartValidationIssues = {};
     validationRuleErrors = [];
     clearCartValidationSummary();
