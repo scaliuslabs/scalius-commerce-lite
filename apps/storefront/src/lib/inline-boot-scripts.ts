@@ -114,6 +114,23 @@ export const HOMEPAGE_PHONE_REORDER_SCRIPT = `(() => {
   phone.addEventListener("change", sync);
 })();`;
 
+/**
+ * The account's links stand in one row, before they paint: where it runs past the screen, the last link in sight is cut
+ * through its middle (the gaps take up the difference), so a buyer sees that there is more, and the current one is in view.
+ */
+export const ACCOUNT_NAV_SCRIPT = `(() => {
+  const row = document.querySelector("[data-account-nav]");
+  if (!row || row.scrollWidth <= row.clientWidth) return;
+  const box = row.getBoundingClientRect();
+  const from = (each) => { const at = each.getBoundingClientRect(); return row.matches(":dir(rtl)") ? box.right - at.right : at.left - box.left; };
+  const middle = (each) => from(each) + each.offsetWidth / 2;
+  const links = [...row.children];
+  const cut = links.findLastIndex((each) => middle(each) <= row.clientWidth);
+  if (cut > 0) row.style.columnGap = (row.clientWidth - middle(links[cut])) / cut + "px";
+  const current = row.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+  if (current && (current.left < box.left || current.right > box.right)) row.scrollLeft += current.left + current.width / 2 - box.left - box.width / 2;
+})();`;
+
 /** Measures the account workspace's top before it paints, and keeps it measured. */
 export const ACCOUNT_WORKSPACE_MEASURE_SCRIPT = `(() => {
   const shell = document.querySelector('[data-account-workspace="true"]');
