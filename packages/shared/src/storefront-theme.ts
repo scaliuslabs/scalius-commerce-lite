@@ -4,6 +4,8 @@
 export * from "./storefront-theme/contrast";
 export * from "./storefront-theme/photo-frame";
 export * from "./storefront-theme/tokens";
+export * from "./storefront-theme/product-grid";
+export * from "./storefront-theme/paint";
 export * from "./storefront-theme/brand-palette";
 export * from "./storefront-theme/fit";
 export * from "./storefront-theme/links";
@@ -27,6 +29,7 @@ export * from "./storefront-theme/section-media";
 export * from "./storefront-theme/section-samples";
 export * from "./storefront-theme/skins";
 export * from "./storefront-theme/home-data";
+export * from "./storefront-theme/starts";
 export * from "./storefront-theme/document";
 export * from "./storefront-theme/upgrade";
 export * from "./storefront-theme/read-repair";

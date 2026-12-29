@@ -46,33 +46,12 @@ import {
 } from "./tokens";
 import { storefrontThemeTranslationsSchema } from "./text";
 import { storefrontPrivatePagesSchema } from "./private-schema";
+import { STOREFRONT_START_IDS, STOREFRONT_TEMPLATE_IDS } from "./starts";
 import { STOREFRONT_THEME_DOCUMENT_VERSION } from "./version";
 import { storefrontLayoutIdSchema } from "./layout-ids";
 import { storefrontLayoutsSchemasOf } from "./layouts";
 
 export { STOREFRONT_THEME_DOCUMENT_VERSION };
-
-/**
- * The looks, each a set of token values and block choices on the one design
- * system: Department (the default: many kinds of goods), Boutique (one
- * brand) and One product (a seller of one to ten).
- */
-export const STOREFRONT_TEMPLATE_IDS = ["department", "boutique", "one-product"] as const;
-export type StorefrontTemplateId = (typeof STOREFRONT_TEMPLATE_IDS)[number];
-
-/** The styles, by the look each belongs to; a look's first is its default. A style is colours, type and a few settings chosen together. */
-export const STOREFRONT_TEMPLATE_STYLES = {
-  department: ["ink", "grocer", "signal"],
-  boutique: ["linen", "blush", "loom", "midnight"],
-  "one-product": ["paper", "bold"],
-} as const satisfies Record<StorefrontTemplateId, readonly string[]>;
-export type StorefrontStyleId = (typeof STOREFRONT_TEMPLATE_STYLES)[StorefrontTemplateId][number];
-export const STOREFRONT_STYLE_IDS = STOREFRONT_TEMPLATE_IDS.flatMap((id) => [...STOREFRONT_TEMPLATE_STYLES[id]]) as [StorefrontStyleId, ...StorefrontStyleId[]];
-
-/** The look a style belongs to. */
-export function storefrontStyleTemplate(style: StorefrontStyleId): StorefrontTemplateId {
-  return STOREFRONT_TEMPLATE_IDS.find((id) => (STOREFRONT_TEMPLATE_STYLES[id] as readonly string[]).includes(style))!;
-}
 
 /**
  * A variant and every variant it can fall back to: the resolver picks one
@@ -188,8 +167,8 @@ export function buildStorefrontThemeDocumentSchemas(name: StorefrontSchemaNamer 
      * blocks from any template (or a builder) mix freely.
      */
     template: z.enum(STOREFRONT_TEMPLATE_IDS),
-    /** The style the tokens and blocks started from: a label too. */
-    style: z.enum(STOREFRONT_STYLE_IDS),
+    /** The start the tokens and blocks came from (starts.ts, "What do you sell?"): a label too. */
+    start: z.enum(STOREFRONT_START_IDS),
     tokens,
     /** The logo, its width, the footer logo and the tab icon (media ids). */
     brand: storefrontThemeBrandSchema,

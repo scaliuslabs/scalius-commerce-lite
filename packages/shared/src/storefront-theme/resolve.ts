@@ -28,7 +28,8 @@ import {
   type StorefrontThemeBlocks,
 } from "./blocks";
 import type { StorefrontThemeBrand } from "./brand";
-import type { StorefrontStyleId, StorefrontTemplateId, StorefrontThemeDocument, StorefrontThemePages } from "./document";
+import type { StorefrontThemeDocument, StorefrontThemePages } from "./document";
+import type { StorefrontStartId, StorefrontTemplateId } from "./starts";
 import {
   atLeast,
   failedFitConditions,
@@ -120,7 +121,7 @@ export type ResolvedStorefrontCard = ResolvedStorefrontThemeLayout["productCard"
 
 export interface ResolvedStorefrontTheme {
   template: StorefrontTemplateId;
-  style: StorefrontStyleId;
+  start: StorefrontStartId;
   tokens: StorefrontThemeTokens;
   /** The facts every fit rule was judged on: the store shape plus the rendered navigation. */
   facts: StorefrontFitFacts;
@@ -306,7 +307,7 @@ export function resolveStorefrontTheme(document: StorefrontThemeDocument, shape:
   return {
     // A label only: what the theme is based on. Nothing below reads it.
     template: document.template,
-    style: document.style,
+    start: document.start,
     tokens,
     facts,
     blocks: {

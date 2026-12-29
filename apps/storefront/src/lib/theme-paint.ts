@@ -8,16 +8,17 @@
  * grid edit shows without a reload. CSS comes only from shared
  * constants and schema-validated hex colours.
  */
-import type { ResolvedStorefrontTheme, StorefrontColorScheme, StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
+import type { StorefrontColorScheme, StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 import {
   STOREFRONT_PHOTO_FRAME_CSS,
   buildStorefrontColorCss,
-  buildStorefrontThemeTokens,
+  storefrontPaintAttributes,
+  storefrontPaintGridCss,
+  storefrontPaintVars,
   storefrontThemeColorsAreDark,
   storefrontThemeShowsDarkColors,
 } from "@scalius/shared/storefront-theme";
 import { sectionFrameCss } from "@/lib/section-frame";
-import { productGridCss } from "@/lib/product-card-layout";
 import { themeFontAssets, type ThemeFontAssets } from "@/lib/theme-fonts";
 
 /** A theme that shows its dark colours: its scheme and whether buyers may switch. */
@@ -48,12 +49,11 @@ function darkBlock(root: string, colors: Record<string, string>, dark: boolean):
 }
 
 /** `canvas`: the theme editor's frame, which also holds every section style, so one the merchant picks shows at once. */
-export function themePaint(theme: StorefrontThemeDocument, resolved: ResolvedStorefrontTheme, canvas = false): ThemePaint {
-  const layout = resolved.layout;
+export function themePaint(theme: StorefrontThemeDocument, canvas = false): ThemePaint {
   const tokens = theme.tokens;
   // Colours that are dark themselves only ask for the browser's dark controls.
-  const light = declarations(buildStorefrontThemeTokens(theme));
-  let css = `:root, .site-root { ${storefrontThemeColorsAreDark(tokens.colors) ? "color-scheme: dark; " : ""}${light}; }${productGridCss(layout)}`;
+  const light = declarations(storefrontPaintVars(theme));
+  let css = `:root, .site-root { ${storefrontThemeColorsAreDark(tokens.colors) ? "color-scheme: dark; " : ""}${light}; }${storefrontPaintGridCss(theme)}`;
   const darkColors = storefrontThemeShowsDarkColors(tokens) ? tokens.darkColors : null;
   if (darkColors) {
     const colors = buildStorefrontColorCss(darkColors, tokens.headerTone);
@@ -70,11 +70,7 @@ export function themePaint(theme: StorefrontThemeDocument, resolved: ResolvedSto
   }
   return {
     css,
-    attributes: {
-      "data-theme-grid": layout.grid,
-      "data-theme-typography": tokens.typography,
-      "data-theme-radius": tokens.radius,
-    },
+    attributes: storefrontPaintAttributes(theme),
     fonts: themeFontAssets(tokens.typography),
     colorScheme: darkColors ? { scheme: tokens.colorScheme, toggle: tokens.colorSchemeToggle } : null,
   };

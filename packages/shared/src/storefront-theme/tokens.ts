@@ -21,6 +21,7 @@ import {
   type StorefrontThemeColors,
   type StorefrontThemeHeaderTone,
 } from "./contrast";
+import type { StorefrontTemplateId } from "./starts";
 import { STOREFRONT_IMAGE_RATIOS, STOREFRONT_PHOTO_FRAME_CSS, type StorefrontImageRatio, type StorefrontPhotoFrame } from "./photo-frame";
 
 /**
@@ -89,6 +90,8 @@ export const STOREFRONT_TYPE_ROLES = {
   price: { size: [22, 22], line: [1.25, 1.3], face: "text", weight: 600 },
   /** Running text and every field (a phone zooms into a field under 16). */
   body: { size: [16, 16], line: [1.5, 1.65], face: "text", weight: 400 },
+  /** A page or a post one reads through, in a column of 560 (`max-w-text`): 28 between lines on a computer. */
+  reading: { size: [16, 18], line: [1.55, 1.7], face: "text", weight: 400 },
   /** Facts, helper lines, rows of links, the law. */
   small: { size: [14, 14], line: [1.45, 1.55], face: "text", weight: 400 },
   /** The name on a card: as small, set tighter. */
@@ -361,96 +364,44 @@ export function storefrontThemeFieldBorder(colors: Pick<StorefrontThemeColors, "
 }
 
 /**
- * The colours of each style (templates.ts `STOREFRONT_STYLES`), and the
- * ready-made colours the theme editor offers: ink, one restrained action
- * colour, neutrals tinted toward the palette's hue, and the error colour,
- * never close to the action colour. Each passes every AA pair of every block
- * and the helper-vs-error rule, in light and in dark (tested).
+ * The colours of each built-in theme, and the ready-made ones the theme
+ * editor offers beside the merchant's own (brand-palette.ts). Every page is
+ * white: merchants' photos have white grounds, and on any other page each
+ * becomes a white box. Each set passes every AA pair of every block and the
+ * helper-vs-error rule, in light and in dark (tested).
  */
 export const STOREFRONT_THEME_PALETTES = {
-  // Department. A white shelf, charcoal ink and buttons, sand under the goods.
-  ink: palette({
-    background: "#ffffff", foreground: "#1d1c1a",
-    primary: "#1d1c1a", "primary-foreground": "#fbfaf7",
-    muted: "#f1eee8", "muted-foreground": "#5d5850",
-    accent: "#e9e3d8", "accent-foreground": "#1d1c1a",
-    destructive: "#b42318",
-    border: "#e5e0d6", input: "#d3ccbf",
+  // Cool grey panels and one blue that means "press here".
+  market: palette({
+    background: "#ffffff", foreground: "#14171c", muted: "#f3f4f6", "muted-foreground": "#535b66",
+    border: "#d9dde3", input: "#c5ccd6", primary: "#1450c4", "primary-foreground": "#ffffff",
+    accent: "#dfe8fb", "accent-foreground": "#0f3a8c", destructive: "#b3261e",
   }),
-  // Department. Leaf green for buying, a breath of it under the produce.
-  grocer: palette({
-    background: "#ffffff", foreground: "#15231b",
-    primary: "#0b7a3e", "primary-foreground": "#ffffff",
-    muted: "#f1f6f1", "muted-foreground": "#4b5a51",
-    accent: "#e3f4e6", "accent-foreground": "#0b4f2a",
-    destructive: "#c0262d",
-    border: "#dde8de", input: "#c6d6c8",
+  // Leaf green for buying, a breath of it under the goods.
+  daily: palette({
+    background: "#ffffff", foreground: "#14211a", muted: "#f1f6f1", "muted-foreground": "#4b5a51",
+    border: "#dbe6dc", input: "#c6d6c8", primary: "#0b7a3e", "primary-foreground": "#ffffff",
+    accent: "#e3f4e6", "accent-foreground": "#0b4f2a", destructive: "#c0262d",
   }),
-  // Department. A dark header over cool grey, one blue that means "press here".
-  signal: palette({
-    background: "#ffffff", foreground: "#10151d",
-    primary: "#1450c4", "primary-foreground": "#ffffff",
-    muted: "#f1f3f6", "muted-foreground": "#525c69",
-    accent: "#dfe8fb", "accent-foreground": "#0f3a8c",
-    destructive: "#b3261e",
-    border: "#dfe3e9", input: "#c5ccd6",
+  // Warm ink; the shop's colour comes from its logo.
+  simple: palette({
+    background: "#ffffff", foreground: "#1b1a17", muted: "#f5f4f1", "muted-foreground": "#5a564f",
+    border: "#e4e1da", input: "#d3cec3", primary: "#1b1a17", "primary-foreground": "#ffffff",
+    accent: "#ebe8e1", "accent-foreground": "#1b1a17", destructive: "#b3261e",
   }),
-  // Boutique. Linen page, espresso ink, no colour at all.
-  linen: palette({
-    background: "#f6f4ef", foreground: "#242220",
-    primary: "#242220", "primary-foreground": "#f6f4ef",
-    muted: "#ebe7df", "muted-foreground": "#5a554d",
-    accent: "#e3ddd2", "accent-foreground": "#242220",
-    destructive: "#9b1c1c",
-    border: "#d9d3c7", input: "#c9c1b3",
+  // Black on white: the goods are the colour.
+  boutique: palette({
+    background: "#ffffff", foreground: "#111111", muted: "#f4f4f3", "muted-foreground": "#5c5c5a",
+    border: "#e4e4e2", input: "#cfcfcc", primary: "#111111", "primary-foreground": "#ffffff",
+    accent: "#ebebe9", "accent-foreground": "#111111", destructive: "#b3261e",
   }),
-  // Boutique. Black type on white, blush on surfaces and never on words.
-  blush: palette({
-    background: "#ffffff", foreground: "#1f191b",
-    primary: "#1f191b", "primary-foreground": "#ffffff",
-    muted: "#faf0ef", "muted-foreground": "#665b5d",
-    accent: "#f6dcdb", "accent-foreground": "#5c1f2a",
-    destructive: "#b4232c",
-    border: "#efe0df", input: "#e2cfcd",
+  // Black on white over one loud yellow.
+  "one-product": palette({
+    background: "#ffffff", foreground: "#141414", muted: "#fff6cf", "muted-foreground": "#55503d",
+    border: "#e8e2c8", input: "#cfc7a4", primary: "#141414", "primary-foreground": "#ffffff",
+    accent: "#ffdd33", "accent-foreground": "#141414", destructive: "#b3180f",
   }),
-  // Boutique. Hand-made paper, umber ink, a deep alta red for buying: the sale red is brighter, so the two never mix.
-  loom: palette({
-    background: "#faf6ef", foreground: "#2a2018",
-    primary: "#6e1f22", "primary-foreground": "#fffdf8",
-    muted: "#f2eadd", "muted-foreground": "#665646",
-    accent: "#ecdfc9", "accent-foreground": "#4a2c14",
-    destructive: "#b3261e",
-    border: "#e2d5bf", input: "#d2c2a6",
-  }),
-  // Boutique. Layered near-blacks with a warm white ink and white buttons.
-  midnight: palette({
-    background: "#0f0e0d", foreground: "#f3f0ea",
-    primary: "#f3f0ea", "primary-foreground": "#0f0e0d",
-    muted: "#1f1d1b", "muted-foreground": "#aaa49b",
-    accent: "#2a2724", "accent-foreground": "#f3f0ea",
-    // Error text sits on the dark page, so the red must be light.
-    destructive: "#f08a80",
-    border: "#2d2a27", input: "#3a3733",
-  }),
-  // One product. A quiet sheet of paper and a bottle-green order button.
-  paper: palette({
-    background: "#fdfcf9", foreground: "#1d211f",
-    primary: "#175443", "primary-foreground": "#ffffff",
-    muted: "#f2f0e8", "muted-foreground": "#575c57",
-    accent: "#dfe9e2", "accent-foreground": "#123f33",
-    destructive: "#b42318",
-    border: "#e4e1d6", input: "#cdcabd",
-  }),
-  // One product. Black on white over one loud yellow.
-  bold: palette({
-    background: "#ffffff", foreground: "#141414",
-    primary: "#141414", "primary-foreground": "#ffffff",
-    muted: "#fff6cf", "muted-foreground": "#55503d",
-    accent: "#ffdd33", "accent-foreground": "#141414",
-    destructive: "#b3180f",
-    border: "#e8e2c8", input: "#cfc7a4",
-  }),
-} as const satisfies Record<string, Palette>;
+} as const satisfies Record<StorefrontTemplateId, Palette>;
 
 export type StorefrontThemePaletteKey = keyof typeof STOREFRONT_THEME_PALETTES;
 export const STOREFRONT_THEME_PALETTE_KEYS = Object.keys(STOREFRONT_THEME_PALETTES) as StorefrontThemePaletteKey[];

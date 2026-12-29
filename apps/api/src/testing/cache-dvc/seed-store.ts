@@ -57,7 +57,7 @@ export const DVC_IDS = {
 
 /** The seeded published theme: every section type and every kind of theme content. */
 function everySectionTheme() {
-  const theme = storefrontTemplateTheme("department");
+  const theme = storefrontTemplateTheme("market");
   const sections: StorefrontSection[] = STOREFRONT_SECTION_TYPES.map((type, index) => storefrontSectionDefault(type, `s${index}`));
   const set = (type: string, settings: Record<string, unknown>, id = type) => {
     const section = { id, type, version: 1, settings } as StorefrontSection;
