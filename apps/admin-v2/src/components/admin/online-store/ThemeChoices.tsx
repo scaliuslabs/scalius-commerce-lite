@@ -4,7 +4,6 @@ import { Check } from "lucide-react";
 import type {
   ResolvedStorefrontThemeLayout,
   StorefrontFooterRenderer,
-  StorefrontProductLayoutId,
   StorefrontHeaderRenderer,
   StorefrontMobileNavigationRenderer,
   StorefrontNavigationRenderer,
@@ -431,35 +430,3 @@ export function CardStyleSketch({ card }: { card: CardFacts }) {
     </Sketch>
   );
 }
-
-const Details = () => (
-  <span className="flex flex-1 flex-col gap-1">
-    <Logo className="w-full" />
-    <Line className="w-2/3" />
-    <Line className="w-1/2" />
-    <span className="mt-0.5 h-2 w-full rounded-xs bg-(--sk-accent)" />
-  </span>
-);
-
-const Thumbs = ({ className }: { className?: string }) => (
-  <span className={cn("flex shrink-0 gap-0.5", className)}>
-    <Block className="size-2" />
-    <Block className="size-2" />
-    <Block className="size-2" />
-  </span>
-);
-
-export function ProductPageSketch({ layout }: { layout: StorefrontProductLayoutId }) {
-  const { photos, columns } = STOREFRONT_PRODUCT_LAYOUTS[layout];
-  return (
-    <Sketch className="flex-row gap-1.5">
-      <span className={cn("grid shrink-0 gap-0.5", photos === "one" ? "w-2/5" : "w-3/5", photos === "pairs" && "grid-cols-2")}>
-        {photos === "one" ? <><Block className="aspect-square" /><Thumbs /></>
-          : Array.from({ length: photos === "pairs" ? 4 : 2 }, (_, index) => <Block key={index} className={photos === "pairs" ? "aspect-3/4" : "h-5"} />)}
-      </span>
-      {columns === 3 && <span className="flex flex-1 flex-col gap-1"><Line className="w-full" /><Line className="w-2/3" /><Line className="w-full" /></span>}
-      <Details />
-    </Sketch>
-  );
-}
-
