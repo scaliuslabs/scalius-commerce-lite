@@ -2,7 +2,7 @@
 // Assembles the public checkout configuration from DB + gateway registry.
 
 import type { Database } from "@scalius/database/client";
-import { giftCards } from "@scalius/database/schema";
+import { giftCards, pluginInstallations, pluginRegistrations, promotionCodes, promotions, promotionUsage } from "@scalius/database/schema";
 import { sql, type SQL } from "drizzle-orm";
 import { deps } from "../../cache-deps";
 import {
@@ -100,6 +100,13 @@ export interface CheckoutConfig {
      * there; false on any other store.
      */
     giftCardsLive: boolean;
+    /**
+     * Whether a buyer could use some discount code now, in any market: a code
+     * of the store's that is on, within its discount's dates and not used up,
+     * or one of an active app (an app that gives discounts may give out codes
+     * the store does not know). A code for some customers only counts.
+     */
+    discountCodesLive: boolean;
 }
 
 /**
@@ -122,6 +129,35 @@ function giftCardsLiveUntilSql(nowSeconds: number, currencyCodes: readonly strin
     } AND card.status = 'active' AND card.balance_minor > 0`;
     return sql<number | null>`CASE WHEN EXISTS (SELECT 1 FROM ${live} AND card.expires_at IS NULL) THEN 0
         ELSE (SELECT MAX(card.expires_at) FROM ${live} AND card.expires_at > ${nowSeconds}) END`;
+}
+
+/**
+ * Until when some discount code can be used, `giftCardsLiveUntilSql`'s way:
+ * 0 with no end known (one never ends, or an active app gives discounts),
+ * else the latest end among the codes on now. When none is, the negated next
+ * start, the instant the answer turns true with no write; null when none is
+ * planned. The codes on now are sought from the last end backwards
+ * (`promotions_automatic_live_idx`), the next one by its start
+ * (`promotions_evaluation_idx`), so ended discounts are never walked. `promo:*`
+ * follows every edit of a discount and the use that spends a code (0310),
+ * `plg:*` the active apps. Only the evaluator says what a code gives a cart.
+ */
+function discountCodesLiveUntilSql(nowSeconds: number): SQL<number | null> {
+    // A discount given by code, turned on, with a code that is on and uses and budget left.
+    const usable = sql`${promotions} AS promo WHERE promo.method = 'code' AND promo.status = 'active' AND promo.deleted_at IS NULL
+        AND EXISTS (SELECT 1 FROM ${promotionCodes} AS own_code WHERE own_code.promotion_id = promo.id AND own_code.is_active = 1)
+        AND (promo.max_redemptions IS NULL OR promo.max_redemptions >
+            coalesce((SELECT sum(used.uses) FROM ${promotionUsage} AS used WHERE used.promotion_id = promo.id), 0))
+        AND (promo.max_discount_spend_minor IS NULL OR promo.max_discount_spend_minor >
+            coalesce((SELECT used.discount_minor FROM ${promotionUsage} AS used WHERE used.promotion_id = promo.id AND used.currency_code = promo.budget_currency_code), 0))`;
+    const started = sql`(promo.starts_at IS NULL OR promo.starts_at <= ${nowSeconds})`;
+    return sql<number | null>`CASE
+        WHEN EXISTS (SELECT 1 FROM ${usable} AND ${started} AND promo.ends_at IS NULL) THEN 0
+        WHEN EXISTS (SELECT 1 FROM ${pluginRegistrations} AS app_function JOIN ${pluginInstallations} AS app ON app.plugin_id = app_function.plugin_id
+            WHERE app_function.kind = 'function' AND app_function.name = 'checkout.discounts' AND app.status = 'active') THEN 0
+        ELSE coalesce(
+            (SELECT promo.ends_at FROM ${usable} AND ${started} AND promo.ends_at > ${nowSeconds} ORDER BY promo.ends_at DESC LIMIT 1),
+            (SELECT -promo.starts_at FROM ${usable} AND promo.starts_at > ${nowSeconds} ORDER BY promo.starts_at LIMIT 1)) END`;
 }
 
 function liveUntilOf(value: unknown): number | null {
@@ -216,21 +252,30 @@ export async function getCheckoutConfig(
     const currencyDecimalPlaces = getDecimalPlaces(localCurrencyCode);
     const { checkoutMode, partialPaymentAmount } = checkout;
     const { partialPaymentEnabled } = orderPaymentFlow(checkout, { currencyCode: localCurrencyCode, shopCurrencyCode: currency.currencyCode, paymentCountryCode: null });
+    // Whether a discount code works now rides the same statement on every store.
     // Gift card liveness, only on a store whose every method is cash or the
     // invoice (the one case a page uses it): read beside readiness, in the wave
     // it already waits for, and declared (`gc`) only there. A store with a gateway
     // neither reads nor depends on it, so a gift card sale there invalidates no page.
     const noGateway = await enablesNoGateway(rows);
     const nowSeconds = Math.floor(Date.now() / 1000);
-    const [customerIdentity, { readiness: checkoutReadiness, alongside: liveRead }] = await Promise.all([
+    const [customerIdentity, { readiness: checkoutReadiness, alongside: live }] = await Promise.all([
         getOfferedCustomerIdentity(db, customerAuth, { encryptionKey, runtimeEnv, appProviders }),
         // This projection has no cart. Physical carts validate their chosen
         // option and destination in delivery preflight, for both quote and order.
-        // The live gift cards ride its shipping statement: no D1 call of their own.
-        getCheckoutReadinessAlongside(db, { encryptionKey, runtimeEnv, appProviders, requireDeliverySetup: false },
-            noGateway ? giftCardsLiveUntilSql(nowSeconds, [...new Set([currency.currencyCode, ...marketCurrencies])]) : undefined),
+        // The live codes and gift cards ride its shipping statement: no D1 call of their own.
+        getCheckoutReadinessAlongside(db, { encryptionKey, runtimeEnv, appProviders, requireDeliverySetup: false }, {
+            discountCodes: discountCodesLiveUntilSql(nowSeconds),
+            ...(noGateway ? { giftCards: giftCardsLiveUntilSql(nowSeconds, [...new Set([currency.currencyCode, ...marketCurrencies])]) } : {}),
+        }),
     ]);
-    const liveUntil = noGateway ? liveUntilOf(liveRead) : null;
+    deps.anyPromotion();
+    deps.anyPlugin();
+    const codesUntil = liveUntilOf(live.discountCodes);
+    const discountCodesLive = codesUntil !== null && codesUntil >= 0;
+    // The last code's end and the next one's start pass with no write either.
+    if (codesUntil) deps.validUntil(Math.abs(codesUntil) * 1000);
+    const liveUntil = liveUntilOf(live.giftCards);
     if (noGateway) deps.giftCardsLive();
     const giftCardsLive = liveUntil !== null;
     // The last live card's expiry passes with no write: the answer is never served at or after it.
@@ -260,6 +305,7 @@ export async function getCheckoutConfig(
             marketingConsent,
             ...(market === undefined ? {} : { market }),
             giftCardsLive,
+            discountCodesLive,
         };
     }
 
@@ -365,5 +411,6 @@ export async function getCheckoutConfig(
         marketingConsent,
         ...(market === undefined ? {} : { market }),
         giftCardsLive,
+        discountCodesLive,
     };
 }

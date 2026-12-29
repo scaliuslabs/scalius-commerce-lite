@@ -103,4 +103,6 @@ export interface CheckoutConfig {
   unavailableMessage?: string;
   /** The store holds a live gift card (one can pay what cash can't); absent: not known to. */
   giftCardsLive?: boolean;
+  /** A buyer could use some discount code now; absent: not known to. */
+  discountCodesLive?: boolean;
 }

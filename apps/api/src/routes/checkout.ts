@@ -126,6 +126,9 @@ const checkoutConfigSchema = z.object({
   giftCardsLive: z.boolean().openapi({
     description: "The store holds a live gift card (active, unexpired, with a balance, in the shop's or a market's currency). Read only when every enabled method is cash on delivery or the invoice (a guest there has cash alone, or nothing, and a gift card is their other way to pay); false on any other store.",
   }),
+  discountCodesLive: z.boolean().openapi({
+    description: "A buyer could use some discount code now, in any market: one of the store's that is on, within its dates and not used up, or an active app gives discounts and may give out codes. False: a page needs no field for a code.",
+  }),
 });
 
 // ─── GET /config ─────────────────────────────────────────────────────────────
