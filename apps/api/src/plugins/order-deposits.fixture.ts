@@ -6,9 +6,9 @@
 // taka. The amounts were worked out by hand, in poisha.
 import { eq, sql } from "drizzle-orm";
 import { expect, it } from "vitest";
+import { createCourierProviders, getDeliveryProviderReadinessSummary } from "@scalius/core/modules/delivery";
 import { createDigitalAsset, importLicenceKeys } from "@scalius/core/modules/digital";
-import { autoFulfilOrder, processCodAction, recordOrderFulfilment } from "@scalius/core/modules/fulfilment";
-import { orderPaymentPlanStatusSql } from "@scalius/core/modules/order-kernel";
+import { autoFulfilOrder, bulkShipOrders, processCodAction } from "@scalius/core/modules/fulfilment";
 import { archiveStaleIncompleteOrders, orderActionFactsSelection, orderActionsFromFacts, updateOrderStatus } from "@scalius/core/modules/orders";
 import { orders } from "@scalius/database/schema";
 import { listPluginLogs, writePluginSettings } from "@scalius/core/modules/plugins";
@@ -184,21 +184,32 @@ export function orderDepositTests(open: () => Promise<UnpaidCodeStore> | UnpaidC
     expect(await money(shop, orderId)).toMatchObject({ payment: "paid", paid: 56_000, due: 0 });
   });
 
-  const ship = (shop: Shop, orderId: string, sendUnpaid?: true) => recordOrderFulfilment(shop.db, orderId, { kind: "ship", requestKey: `send-${orderId}`, ...(sendUnpaid ? { sendUnpaid } : {}) } as never, { type: "admin", id: null });
   const collects = (shop: Shop, orderId: string, amountMinor: number) => processCodAction(shop.db, orderId, { action: "collected", collectedBy: "Rider", collectedAmountMinor: amountMinor });
-  /** Whether a courier booked now is told to collect what is due (delivery.service.ts asks exactly this). */
-  const atDoor = async (shop: Shop, orderId: string) => {
-    const [row] = await shop.db.select({ paymentMethod: orders.paymentMethod, paymentPlanStatus: orderPaymentPlanStatusSql(orderId) }).from(orders).where(eq(orders.id, orderId));
-    return takesCashAtDoor(row!);
+  /** Books a courier; the cash its rider is told to collect, or why the order is not sent. */
+  const courierCollects = async (shop: Shop, orderId: string, sendUnpaid?: true) => {
+    const told: number[] = [];
+    const couriers = createCourierProviders([{
+      id: "acme.parcel:parcel", label: "Parcel", countries: ["BD"], bookingOptions: [], trackingUrl: () => null,
+      setup: async (provider) => ({ settings: {}, readiness: getDeliveryProviderReadinessSummary({ type: provider.type, activationBlockers: [], isActive: provider.isActive }) }),
+      createShipment: async (input) => {
+        told.push(input.codAmountMinor);
+        return { externalId: `X-${orderId}`, trackingId: null, status: "pending", rawStatus: "Pending", chargeMinor: null, label: null };
+      },
+      trackShipment: async () => ({ status: "in_transit", rawStatus: "In transit", updatedAt: "2026-01-01T00:00:00.000Z" }),
+      testConnection: async () => ({ ok: true, message: "" }),
+    }]);
+    if (await shop.count("delivery_providers") === 0) await shop.run("INSERT INTO delivery_providers (id, name, type, is_active, credentials, config) VALUES ('prov_parcel', 'Parcel', 'acme.parcel:parcel', 1, '{}', '{}')");
+    const [booked] = await bulkShipOrders(shop.db, [orderId], "prov_parcel", sendUnpaid ? { sendUnpaid } : {}, undefined, couriers);
+    return booked!.success ? told : booked!.code;
   };
 
   it("lets the courier collect the rest once staff switched it to cash, and books it as any cash order", async () => {
     const { shop, orderId } = await deposited();
     await updateOrderStatus(shop.db, orderId, "confirmed");
-    expect(await atDoor(shop, orderId)).toBe(false);
+    // Until then the parcel is not sent with money still owed.
+    expect(await courierCollects(shop, orderId)).toBe("money_due");
     await processCodAction(shop.db, orderId, { action: "start" });
-    expect(await atDoor(shop, orderId)).toBe(true);
-    await ship(shop, orderId);
+    expect(await courierCollects(shop, orderId)).toEqual([LATER]);
     await collects(shop, orderId, LATER);
     expect(await money(shop, orderId)).toEqual({ status: "delivered", payment: "paid", paid: 56_000, due: 0 });
   });
@@ -206,7 +217,8 @@ export function orderDepositTests(open: () => Promise<UnpaidCodeStore> | UnpaidC
   it("records no cash on an order whose rest is paid later and was never switched to cash", async () => {
     const { shop, orderId } = await deposited();
     await updateOrderStatus(shop.db, orderId, "confirmed");
-    await ship(shop, orderId, true);
+    // Staff send it all the same: the rider asks for nothing.
+    expect(await courierCollects(shop, orderId, true)).toEqual([0]);
     await expect(collects(shop, orderId, LATER)).rejects.toThrow();
     const [facts] = await shop.db.select({ ...orderActionFactsSelection(), version: orders.version }).from(orders).where(eq(orders.id, orderId));
     expect(orderActionsFromFacts(facts as never).cod.collect).toMatchObject({ available: false });
@@ -223,8 +235,7 @@ export function orderDepositTests(open: () => Promise<UnpaidCodeStore> | UnpaidC
       await shop.run(`INSERT INTO payment_plans (id, order_id, total_amount_minor, deposit_amount_minor, balance_due_minor, status) VALUES ('plan_adv_${orderId}', '${orderId}', 56000, 20000, 36000, 'pending')`);
       expect(await pays(shop, orderId, 20_000, `adv_${orderId}`)).toMatchObject({ success: true, paymentType: "deposit" });
       await updateOrderStatus(shop.db, orderId, "confirmed");
-      expect(await atDoor(shop, orderId)).toBe(true);
-      await ship(shop, orderId);
+      expect(await courierCollects(shop, orderId)).toEqual([36_000]);
       return { shop, orderId };
     };
     const cash = await advance();
