@@ -86,6 +86,10 @@ export interface GalleryScenario {
   /** The cart check answers this many milliseconds late (a slow API): the private pages' gate draws the slow path. */
   slowCheckMs?: number;
   product?: ProductScenario;
+  /** A difficult good instead (goods.ts `goodIndex`), with what the store's apps add to it. */
+  good?: number;
+  /** Every list starts with twenty of the difficult goods, from this page of them. */
+  goodsShelf?: number;
   /** Merchant-authored product detail panels alongside the description. */
   productInfo?: "tabs" | "dense-tabs";
   /** What these pages hold (gallery/pages.ts). */

@@ -9,6 +9,8 @@
  * lib/api/storefront.ts); `api.ts` serves them.
  */
 
+import { goodOf, goodProduct, goodSeed, goodVariant } from "./goods";
+
 export const STORE_NAME = "Nakshi Bazar";
 export const BANGLA_STORE_NAME = "নকশি বাজার";
 
@@ -29,6 +31,12 @@ const MEDIA_SHAPES: Record<string, GalleryMediaShape> = {
   tall: { width: 700, height: 2100 },
   flat: { width: 2400, height: 700 },
   tiny: { width: 240, height: 240 },
+  // The photo sets of the difficult goods (goods.ts): a phone's video frame, a cinema still, and grounds that hide an edge.
+  story: { width: 1080, height: 1920 },
+  cinema: { width: 2520, height: 1080 },
+  clear: { width: 1200, height: 1200 },
+  white: { width: 1600, height: 1600 },
+  dark: { width: 1600, height: 1600 },
 };
 
 /** The media kind is the id's prefix (`product-12`, `banner-eid`). */
@@ -63,7 +71,7 @@ export const BANGLA_SHORT = "জামদানি শাড়ি";
 const LONG_NAME = "Handwoven Dhakai Jamdani Saree in Cotton-Silk Blend with Nakshi Kantha Border, Festive Limited Edition (Bottle Green)";
 export const ARABIC_TEXT = "تشكيلة العيد من الساري المنسوج يدويًا";
 
-interface ProductSeed {
+export interface ProductSeed {
   name: string;
   bangla?: string;
   category: string;
@@ -77,6 +85,8 @@ interface ProductSeed {
   photos?: string[];
   colors?: Array<[string, string]>;
   sizes?: string[];
+  /** The options themselves, instead of `colors` and `sizes` (goods.ts). */
+  axes?: Array<{ name: string; mapping: "color" | "size" | "material"; values: Array<{ label: string; colour: string | null; photo: string | null }> }>;
   specs?: string[];
   rating?: [number, number];
   sold?: number;
@@ -162,14 +172,25 @@ const EXTREME_SEEDS: Record<number, ProductSeed> = {
 };
 export const EXTREME_PRODUCT_INDEXES = Object.keys(EXTREME_SEEDS).map(Number);
 
+/** The options of a seed: its own, or its colours and sizes. */
+function axesOf(seed: ProductSeed): NonNullable<ProductSeed["axes"]> {
+  return seed.axes ?? [
+    ...(seed.colors ? [{ name: "Colour", mapping: "color" as const, values: seed.colors.map(([label, colour]) => ({ label, colour, photo: null })) }] : []),
+    ...(seed.sizes ? [{ name: "Size", mapping: "size" as const, values: seed.sizes.map((label) => ({ label, colour: null, photo: null })) }] : []),
+  ];
+}
+
 function seedFor(index: number): ProductSeed {
+  if (goodOf(index)) return goodSeed(index);
   return EXTREME_SEEDS[index] ?? SEEDS[index % SEEDS.length]!;
 }
 
 /** A card product (the listing and homepage card projection). */
 export function cardProduct(index: number, options: { bangla?: boolean } = {}) {
   const seed = seedFor(index);
-  const round = EXTREME_SEEDS[index] ? 0 : Math.floor(index / SEEDS.length);
+  const good = goodOf(index);
+  const axes = axesOf(seed);
+  const round = EXTREME_SEEDS[index] || good ? 0 : Math.floor(index / SEEDS.length);
   const photo = seed.photos?.[0] ?? `product-${index % 24}`;
   const name = options.bangla && seed.bangla ? seed.bangla : round === 0 ? seed.name : `${seed.name} ${round + 1}`;
   const onSale = seed.sale !== undefined;
@@ -184,9 +205,9 @@ export function cardProduct(index: number, options: { bangla?: boolean } = {}) {
     discountPercentage: onSale ? Math.round((1 - seed.sale! / seed.price) * 100) : 0,
     discountAmount: onSale ? seed.price - seed.sale! : 0,
     discountedPrice: seed.sale ?? seed.price,
-    priceVaries: Boolean(seed.sizes && seed.sizes.length > 3),
+    priceVaries: good ? good.price === "range" && axes.length > 0 : Boolean(seed.sizes && seed.sizes.length > 3),
     availableForSale: !seed.soldOut,
-    quickAddEligible: !seed.soldOut && !seed.colors && !seed.sizes,
+    quickAddEligible: !seed.soldOut && axes.length === 0 && (!good || (good.fields === "none" && good.kind === "plain")),
     freeDelivery: seed.price > 20000,
     isActive: true,
     metaTitle: null,
@@ -196,11 +217,11 @@ export function cardProduct(index: number, options: { bangla?: boolean } = {}) {
     createdAt: "2026-09-01T00:00:00.000Z",
     updatedAt: "2026-09-20T00:00:00.000Z",
     deletedAt: null,
-    hasVariants: Boolean(seed.colors || seed.sizes),
+    hasVariants: axes.length > 0,
     imageUrl: seed.noImage ? null : imageUrl(photo),
     imageMediaId: seed.noImage ? null : photo,
     imageAlt: seed.noImage ? null : name,
-    secondaryImageUrl: seed.noImage || seed.images === 1 ? null : imageUrl(seed.photos?.[1] ?? `product-${(index + 7) % 24}`),
+    secondaryImageUrl: seed.noImage || seed.images === 1 || seed.photos?.length === 1 ? null : imageUrl(seed.photos?.[1] ?? `product-${(index + 7) % 24}`),
     rating: seed.rating ? { average: seed.rating[0], count: seed.rating[1] } : null,
     cardFacts: {
       brand: brand ? { name: brand[1], slug: brand[0] } : null,
@@ -209,10 +230,7 @@ export function cardProduct(index: number, options: { bangla?: boolean } = {}) {
         const [label = "", ...value] = spec.split(": ");
         return { key: slugify(label), label, value: value.join(": "), unit: null };
       }),
-      options: [
-        ...(seed.colors ? [{ name: "Colour", kind: "color" as const, count: seed.colors.length, swatches: seed.colors.slice(0, 5).map(([label, hex]) => ({ label, hex })) }] : []),
-        ...(seed.sizes ? [{ name: "Size", kind: "size" as const, count: seed.sizes.length, swatches: [] }] : []),
-      ],
+      options: axes.map(({ name, mapping, values }) => ({ name, kind: mapping === "material" ? "other" as const : mapping, count: values.length, swatches: values.slice(0, 5).flatMap(({ label, colour }) => (colour ? [{ label, hex: colour }] : [])) })),
       soldLast30Days: seed.sold ?? null,
       packSize: seed.pack ?? null,
       delivery: seed.price > 20000 ? { free: true as const } : { free: false as const, feeFrom: 60 },
@@ -386,6 +404,7 @@ const SCENARIO_SEED: Record<ProductScenario, number> = {
 };
 
 function fixtureSlug(index: number): string {
+  if (goodOf(index)) return `good-${index}`;
   const scenario = (Object.keys(SCENARIO_SEED) as ProductScenario[]).find((key) => SCENARIO_SEED[key] === index);
   return scenario ? PRODUCT_SCENARIO_SLUGS[scenario] : `${slugify(seedFor(index).name).slice(0, 48)}-${index}`;
 }
@@ -393,6 +412,8 @@ function fixtureSlug(index: number): string {
 export function fixtureProductIndexOf(slug: string): number | null {
   const scenario = productScenarioOf(slug);
   if (scenario) return SCENARIO_SEED[scenario];
+  const good = /^good-(\d+)$/.exec(slug);
+  if (good) return goodOf(Number(good[1])) ? Number(good[1]) : null;
   const suffix = /-(\d+)$/.exec(slug);
   const index = suffix ? Number(suffix[1]) : -1;
   return Number.isSafeInteger(index) && index >= 0 && fixtureSlug(index) === slug ? index : null;
@@ -412,61 +433,68 @@ export function productDetail(scenario: ProductScenario | number, flags: { bangl
   const index = typeof scenario === "number" ? scenario : SCENARIO_SEED[scenario];
   const seed = seedFor(index);
   const card = cardProduct(index, { bangla: flags.bangla ?? scenario === "bangla" });
-  const colors = seed.colors ?? [];
-  const sizes = seed.sizes ?? [];
-  const options = [
-    ...(colors.length ? [{ id: "color", name: "Colour", position: 0, standardMapping: "color" as const, values: colors.map(([label, hex], position) => ({ id: slugify(label), value: label, position, swatch: { color: hex, mediaId: null, imageUrl: null } })) }] : []),
-    ...(sizes.length ? [{ id: "size", name: "Size", position: 1, standardMapping: "size" as const, values: sizes.map((label, position) => ({ id: slugify(label), value: label, position })) }] : []),
-  ];
+  const good = goodOf(index);
+  const options = axesOf(seed).map(({ name, mapping, values }, position) => ({
+    id: mapping, name, position, standardMapping: mapping,
+    values: values.map(({ label, colour, photo }, at) => ({
+      id: good ? `v${at + 1}` : slugify(label), value: label, position: at,
+      ...(colour || photo ? { swatch: { color: photo ? null : colour, mediaId: photo, imageUrl: photo ? imageUrl(photo) : null } } : {}),
+    })),
+  }));
   const combos: Array<Array<{ axis: (typeof options)[number]; value: { id: string; value: string; position: number } }>> = options.reduce<Array<Array<{ axis: (typeof options)[number]; value: { id: string; value: string; position: number } }>>>(
     (rows, axis) => rows.flatMap((row) => axis.values.map((value) => [...row, { axis, value }])),
     [[]],
   );
   const imageIds = seed.photos ?? (seed.noImage ? [] : [0, 1, 2, 3, 4].slice(0, seed.images ?? 5).map((offset) => `product-${(index + offset * 5) % 24}`));
-  const variants = combos.map((combo, position) => ({
+  const extra = good ? goodProduct(index, flags.bangla === true) : null;
+  /** The SKU's own photo: a good's, or the second photo on the second SKU. */
+  const photoOf = (goods: number | null | undefined, choices: number, position: number) => (typeof goods === "number" ? imageIds[goods] : !good && choices && position === 1 ? imageIds[1] : undefined);
+  const own = combos.map((combo) => (good ? goodVariant(index, combo.map((part) => part.value.position)) : undefined));
+  const variants = combos.flatMap((combo, position) => own[position] === null ? [] : [{
     id: combo.length ? `sku_${index}_${combo.map((part) => part.value.id).join("_")}` : `sku_${index}`,
     productId: card.id,
     optionCombinationKey: combo.length ? combo.map((part) => `${part.axis.id}=${part.value.id}`).join("&") : null,
-    imageId: combo.length && position === 1 && imageIds[1] ? `pm_${imageIds[1]}` : null,
+    imageId: photoOf(own[position]?.photo, combo.length, position) ? `pm_${photoOf(own[position]?.photo, combo.length, position)}` : null,
     imageMediaId: null,
-    imageUrl: combo.length && position === 1 && imageIds[1] ? imageUrl(imageIds[1]) : card.imageUrl,
+    imageUrl: photoOf(own[position]?.photo, combo.length, position) ? imageUrl(photoOf(own[position]?.photo, combo.length, position)!) : card.imageUrl,
     selectedOptions: combo.map((part) => ({
       optionDefinitionId: part.axis.id, optionValueId: part.value.id, name: part.axis.name, value: part.value.value,
       position: part.axis.position, valuePosition: part.value.position, standardMapping: part.axis.standardMapping,
     })),
     weight: null,
     sku: `NB-${index}-${position}`,
-    price: seed.price,
-    stock: seed.soldOut ? 0 : 5,
+    price: own[position]?.price ?? seed.price,
+    stock: (own[position]?.band ?? (seed.soldOut ? "out_of_stock" : "in_stock")) === "out_of_stock" ? 0 : own[position]?.band === "low_stock" ? 2 : 5,
     reservedStock: 0,
-    availabilityBand: seed.soldOut ? "out_of_stock" : position % 5 === 4 ? "low_stock" : "in_stock",
+    availabilityBand: own[position]?.band ?? (seed.soldOut ? "out_of_stock" : position % 5 === 4 ? "low_stock" : "in_stock"),
     isDefault: combo.length === 0,
-    trackInventory: true,
+    trackInventory: own[position]?.band !== "untracked",
     lowStockThreshold: 2,
     barcode: null,
     barcodeType: null,
     discountType: card.discountType,
     discountPercentage: card.discountPercentage,
     discountAmount: card.discountAmount,
-    fulfillmentKind: "physical",
+    fulfillmentKind: extra?.online ? "digital" : "physical",
+    ...(extra?.online ? { cashPayable: false } : {}),
     // Products with specifications sell under the brand's warranty (every SKU inherits it).
     warrantyId: seed.specs ? GALLERY_WARRANTY.id : null,
     createdAt: "2026-09-01T00:00:00.000Z",
     updatedAt: "2026-09-01T00:00:00.000Z",
     deletedAt: null,
-  }));
-  const attributes = (seed.specs ?? ["Fabric: Cotton-silk", "Weave: Jamdani", "Length: 5.5 m", "Origin: Narayanganj"]).map((line) => {
+  }]);
+  const attributes = extra?.attributes ?? (seed.specs ?? ["Fabric: Cotton-silk", "Weave: Jamdani", "Length: 5.5 m", "Origin: Narayanganj"]).map((line) => {
     const [name, value] = line.split(": ");
     return { name: name!, value: value ?? "", slug: slugify(name!), group: seed.specs ? "Key specifications" : "Details", unit: null, keySpec: true };
   });
   const product = {
     ...card,
-    description: flags.bangla ?? scenario === "bangla"
+    description: extra ? extra.description : flags.bangla ?? scenario === "bangla"
       ? `<p>${BANGLA_LONG}।</p><p>প্রতিটি পিস হাতে তৈরি, তাই রঙে সামান্য পার্থক্য থাকতে পারে।</p>`
       : "<p>Woven on a pit loom over three weeks. Each piece is unique, so small variations in the motif are part of the craft.</p><ul><li>Dry clean only</li><li>Blouse piece included</li></ul>",
     hasVariants: options.length > 0,
     options,
-    features: ["Made in Bangladesh", "Cash on delivery across 64 districts", "7-day easy return"],
+    features: extra?.features ?? ["Made in Bangladesh", "Cash on delivery across 64 districts", "7-day easy return"],
     attributes,
     brand: card.cardFacts.brand ? { id: `brd_${card.cardFacts.brand.slug}`, name: card.cardFacts.brand.name, slug: card.cardFacts.brand.slug, canonicalPath: null } : null,
     noIndex: false,
@@ -474,33 +502,38 @@ export function productDetail(scenario: ProductScenario | number, flags: { bangl
     pageTemplate: null,
     warranties: seed.specs ? [GALLERY_WARRANTY] : [],
     emi: seed.price > 20000 ? { provider: "City Bank", months: 12, monthly: Math.round(seed.price / 12), monthlyMinor: Math.round(seed.price / 12) * 100 } : null,
-    bundles: index === SCENARIO_SEED.simple ? [{ quantity: 2, discountType: "percentage", discountPercentage: 10, price: null, label: "Buy 2, save 10%", isActive: true }] : [],
+    ...(extra?.isGiftCard ? { isGiftCard: true } : {}),
+    bundles: extra ? extra.bundles : index === SCENARIO_SEED.simple ? [{ quantity: 2, discountType: "percentage", discountPercentage: 10, price: null, label: "Buy 2, save 10%", isActive: true }] : [],
     offers: [],
-    customization: null,
+    customization: extra?.customization ?? null,
+    requiresCustomization: extra?.customization?.fields.some((field) => field.required) ?? false,
     contentBlocks: [],
     contentBlockMedia: [],
     customFields: [],
     reviews: seed.rating
       ? {
           summary: { average: seed.rating[0], count: seed.rating[1], histogram: [5, 4, 3, 2, 1].map((rating) => ({ rating, count: rating === 5 ? Math.round(seed.rating![1] * 0.7) : rating === 4 ? Math.round(seed.rating![1] * 0.2) : 2 })) },
-          items: REVIEW_BODIES.map((body, review) => ({
+          items: REVIEW_BODIES.slice(0, seed.rating[1]).map((body, review) => ({
             id: `review_${review}`, rating: 5 - review, title: review === 0 ? "Exactly as pictured" : null, body,
-            authorName: ["Farhana R.", "তানভীর আহমেদ", "S. Karim"][review]!, variantLabel: colors[0]?.[0] ?? null,
+            authorName: ["Farhana R.", "তানভীর আহমেদ", "S. Karim"][review]!, variantLabel: options[0]?.values[0]?.value ?? null,
             verifiedPurchase: true as const, publishedAt: `2026-09-${10 + review}T08:00:00.000Z`, editedAt: null,
             reply: review === 2 ? { body: "Thank you, we have added the blouse length to the description.", repliedAt: "2026-09-14T08:00:00.000Z" } : null,
           })),
-          nextCursor: "next",
+          nextCursor: seed.rating[1] > REVIEW_BODIES.length ? "next" : null,
         }
       : null,
   };
   return {
     product,
     category: { ...categoryDetail(seed.category), name: CATEGORY_NAMES[seed.category] ?? "Category", slug: seed.category },
-    media: imageIds.map((id, sortOrder) => ({
+    media: [...imageIds.map((id, sortOrder) => ({
       id: `pm_${id}`, mediaId: id, kind: "image", url: imageUrl(id), posterMediaId: null, posterUrl: null,
       altText: `${card.name}, photo ${sortOrder + 1}`, caption: null, ...mediaShape(id), durationMs: null,
       isPrimary: sortOrder === 0, sortOrder, status: "ready",
-    })),
+    })), ...(extra?.video ? [{
+      id: "pm_video", mediaId: "video", kind: "video", url: `${mediaOrigin}/__gallery/media/weaving.webm`, posterMediaId: "wide-loom", posterUrl: imageUrl("wide-loom"),
+      altText: "The loom at work", caption: null, width: 1920, height: 1080, durationMs: 1000, isPrimary: false, sortOrder: imageIds.length, status: "ready",
+    }] : [])],
     variants,
     recommendations: { reason: "also_bought", products: cardProducts(8, index + 1, { bangla: flags.bangla ?? scenario === "bangla" }) },
   };

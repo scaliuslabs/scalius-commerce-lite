@@ -10,7 +10,7 @@
  *   /__gallery/index.json  the entries as data (the quality audit reads it)
  *   /__gallery/e/<id>      one entry: a real page rendered with its theme
  *   /__gallery/media/<id>  the fixture images (generated SVG)
- *   /__gallery/pairs.json?seed=1&rows=200  setting combinations (gallery/combinations.ts)
+ *   /__gallery/pairs.json?seed=1&set=pair  setting combinations, or the difficult goods with set=goods (gallery/combinations.ts)
  *
  * No secrets, no API, no Wrangler: it never runs in a deployed Worker and
  * nothing in the production build imports it (docs/STOREFRONT-QUALITY.md).
@@ -451,10 +451,10 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
       if (url.pathname === `${GALLERY_PREFIX}/pairs.json`) {
         const { combinations, singleChanges } = await vite.ssrLoadModule("/src/gallery/combinations.ts");
         if (url.searchParams.has("singles")) return sendJson(response, 200, { singles: singleChanges().map((single) => ({ ...single, storage: gallery.galleryStorage(single.id, origin) })) });
-        return sendJson(response, 200, combinations(Number(url.searchParams.get("seed") ?? 1)));
+        return sendJson(response, 200, combinations(Number(url.searchParams.get("seed") ?? 1), url.searchParams.get("set") ?? "pair"));
       }
       if (url.pathname === `${GALLERY_PREFIX}/pairs-storage.json`) {
-        const ids = (url.searchParams.get("rows") ?? "").split(",").map((row) => `pair-${Number(url.searchParams.get("seed") ?? 1)}-${row}`);
+        const ids = (url.searchParams.get("rows") ?? "").split(",").map((row) => `${url.searchParams.get("set") ?? "pair"}-${Number(url.searchParams.get("seed") ?? 1)}-${row}`);
         return sendJson(response, 200, { entries: ids.map((id) => ({ id, storage: gallery.galleryStorage(id, origin) })) });
       }
       if (url.pathname === GALLERY_PREFIX || url.pathname === `${GALLERY_PREFIX}/`) {
