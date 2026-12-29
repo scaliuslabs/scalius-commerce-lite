@@ -3,7 +3,8 @@
 // header's field on a computer. It stands in every page's HTML, so that a press
 // opens it at once and the first letter lands in its field, whatever the line
 // is worth; what it answers comes with lib/search-answers.ts. Before a letter
-// is typed it shows the last searches of this browser and the categories.
+// is typed it shows the last searches of this browser, the categories and what
+// sells or is new.
 // Without a script nobody comes here: the field and the lens lead to /search.
 import type { NavigationItem } from "@/lib/api";
 import type { CategoryTreeNode } from "@/components/header/nav-tree";
@@ -46,6 +47,7 @@ const pictured = categories.length > 2 && categories.every((item) => item.imageU
           </ul>
         </section>
       )}
+      <section data-search-goods hidden><h2></h2><ul></ul></section>
     </div>
     <p class="sr-only" role="status" data-search-status></p>
   </div>

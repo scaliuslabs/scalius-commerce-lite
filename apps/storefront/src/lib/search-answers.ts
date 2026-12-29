@@ -10,6 +10,7 @@ import { formatMoney } from "./currency";
 import { pagePath } from "./presence-url";
 import { getProductImageUrl, hasProductImage } from "./product-media";
 import { PredictiveSearchBusyError, cachedPredictiveSearch, fetchPredictiveSearch, predictiveSearchDelay, type PredictiveSearchItem, type PredictiveSearchResponse } from "./predictive-search";
+import { fetchRecommendationsFromBrowser, recommendationTitle } from "./recommendations";
 import { normalizeSearchQuery } from "./search-query";
 import { formatCount, pageLanguage } from "./store-time-zone";
 import { storefrontCopy, storefrontLanguage } from "./storefront-copy";
@@ -223,5 +224,13 @@ export function startSearchAnswers(dialog: HTMLDialogElement): void {
     }
   });
   drawRecent();
+  // What sells, or is new, stands under the categories: read once, with the first opening.
+  void fetchRecommendationsFromBrowser([], 4).then((found) => {
+    const goods = opening.querySelector<HTMLElement>("[data-search-goods]")!;
+    if (!found?.products.length) return;
+    goods.querySelector("h2")!.textContent = recommendationTitle(found.reason);
+    goods.querySelector("ul")!.replaceChildren(...found.products.map((product) => good(product as PredictiveSearchItem)));
+    goods.hidden = false;
+  });
   refresh();
 }

@@ -41,12 +41,13 @@ const { menus, storeName, social, policies, business, localization } = Astro.pro
 const { theme, resolved, brand, language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).chrome;
 const { variant, settings } = resolved.blocks.footer;
-const compact = variant === "compact";
 const dark = settings.tone === "dark";
 const model = footerModel({
   about: typeof settings.about === "string" ? settings.about : "", logo: brand.footerLogo, darkPagesLogo: footerDarkPagesLogo(theme.tokens, dark ? "ink" : "muted", brand),
   menus, storeName, social, policies, business, trackOrderLabel: copy.nav.trackOrder,
 });
+// One block only while its links are few; more of them fold into their groups as everywhere.
+const compact = variant === "compact" && model.flatLinks.length <= 6;
 const reach = storeContactLinks(business);
 const chat = social.find((link) => /(^|\.)(m\.me|messenger\.com)$/.test(new URL(link.url, "https://store.invalid").hostname));
 // Three at most: a call, WhatsApp, and Messenger or mail.
@@ -64,7 +65,7 @@ const year = formatPageYear(new Date().getFullYear());
 
 {/* The footer's styles, unless the head linked them (lib/surface-sheets.ts). */}
 <SurfaceSheet surface="footer" />
-<footer class="ft" data-footer-variant={variant} data-footer-tone={dark ? "ink" : "muted"}>
+<footer class="ft" data-footer-variant={compact ? "compact" : "columns"} data-footer-tone={dark ? "ink" : "muted"}>
   <Container>
     <div class="ft-main">
       <div class="ft-shop">
@@ -138,7 +139,7 @@ const year = formatPageYear(new Date().getFullYear());
 
 <style is:global>
   .ft {
-    padding-block: 1.5rem max(1.5rem, var(--safe-area-inset-bottom, 0px));
+    padding-block: 1rem max(0.5rem, var(--safe-area-inset-bottom, 0px));
     background: var(--muted);
     color: var(--foreground);
     font-size: var(--theme-text-small);
@@ -192,7 +193,7 @@ const year = formatPageYear(new Date().getFullYear());
   .ft-shop {
     display: grid;
     gap: 0.75rem;
-    padding-block-end: 1rem;
+    padding-block-end: 0.75rem;
   }
 
   .ft-logo {
@@ -262,7 +263,10 @@ const year = formatPageYear(new Date().getFullYear());
     align-items: center;
     justify-content: space-between;
     gap: 0.25rem 1.5rem;
-    padding-block-start: 0.5rem;
+  }
+
+  .ft-law > ul:not(.ft-social) {
+    inline-size: 100%;
   }
 
   .ft-law > ul {
@@ -289,12 +293,22 @@ const year = formatPageYear(new Date().getFullYear());
 
   /* On a phone the shop's own name stands above already, and its address waits in the page it links. */
   @media (max-width: 63.99rem) {
-    .ft:not([data-footer-variant="compact"]) .ft-logo {
+    .ft :is(.ft-logo, .ft-where > a) {
       display: none;
     }
 
-    .ft:not([data-footer-variant="compact"]) .ft-where > a {
+    .ft-where:not(:has(> span)) {
       display: none;
+    }
+
+    .ft-law > p {
+      flex: 1;
+      inline-size: auto;
+    }
+
+    .ft-law > .ft-social {
+      order: 1;
+      margin: 0 -0.75rem 0 0;
     }
   }
 
@@ -358,8 +372,9 @@ const year = formatPageYear(new Date().getFullYear());
       order: -1;
     }
 
-    .ft-law > ul:first-child {
+    .ft-law > ul:not(.ft-social) {
       flex: 1;
+      inline-size: auto;
     }
   }
 </style>
