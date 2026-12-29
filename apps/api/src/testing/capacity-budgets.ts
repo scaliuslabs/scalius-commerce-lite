@@ -514,6 +514,10 @@
  *
  * The tax settings, and a product put in a class, ask in their own write that the class they name is still there
  * (2026-12-28): a statement and a row more, no call.
+ *
+ * An email offers paying online only when a method can take the money (2026-12-30): in a store with an online method
+ * chosen that is the order, its payment plan and its session count, one call each, and the link (one more reads the
+ * payment apps): notification-order-created-payable. A store that takes cash alone makes no call for it.
  */
 import type { Capacity } from "@scalius/shared/capacity";
 
@@ -663,6 +667,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-3-line-commit-tracking": { d1Calls: 23, d1Statements: 85, externalFetches: 3, rowsWritten: 65, rowsRead: 80, fullScans: 19 },
     "payment-webhook-confirmed": { d1Calls: 27, d1Statements: 53, externalFetches: 1, rowsWritten: 17, rowsRead: 35, fullScans: 0 },
     "notification-order-created": { d1Calls: 9, d1Statements: 20, externalFetches: 0, rowsWritten: 10, rowsRead: 14, fullScans: 3 },
+    "notification-order-created-payable": { d1Calls: 13, d1Statements: 25, externalFetches: 0, rowsWritten: 11, rowsRead: 19, fullScans: 3 },
     "event-drain-5-apps-3-webhooks": { d1Calls: 23, d1Statements: 38, externalFetches: 3, rowsWritten: 567, rowsRead: 867, fullScans: 0 },
     "event-drain-lapsed-backlog": { d1Calls: 21, d1Statements: 32, externalFetches: 2, rowsWritten: 12, rowsRead: 16, fullScans: 0 },
     "event-drain-lapsed-backlog-5-apps-3-webhooks": { d1Calls: 30, d1Statements: 48, externalFetches: 3, rowsWritten: 39, rowsRead: 53, fullScans: 0 },
@@ -805,6 +810,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-3-line-commit-tracking": { d1Calls: 23, d1Statements: 85, externalFetches: 3, rowsWritten: 65, rowsRead: 80, fullScans: 19 },
     "payment-webhook-confirmed": { d1Calls: 27, d1Statements: 53, externalFetches: 1, rowsWritten: 17, rowsRead: 35, fullScans: 0 },
     "notification-order-created": { d1Calls: 9, d1Statements: 20, externalFetches: 0, rowsWritten: 10, rowsRead: 14, fullScans: 3 },
+    "notification-order-created-payable": { d1Calls: 13, d1Statements: 25, externalFetches: 0, rowsWritten: 11, rowsRead: 19, fullScans: 3 },
     "event-drain-5-apps-3-webhooks": { d1Calls: 106, d1Statements: 164, externalFetches: 25, rowsWritten: 825, rowsRead: 974, fullScans: 0 },
     "event-drain-lapsed-backlog": { d1Calls: 94, d1Statements: 137, externalFetches: 10, rowsWritten: 60, rowsRead: 90, fullScans: 0 },
     "event-drain-lapsed-backlog-5-apps-3-webhooks": { d1Calls: 161, d1Statements: 237, externalFetches: 25, rowsWritten: 225, rowsRead: 304, fullScans: 0 },

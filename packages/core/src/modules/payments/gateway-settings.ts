@@ -13,6 +13,7 @@ import type { PaymentGateway } from "./gateways/port";
 import type { PaymentProviders, PaymentProvidersSource } from "./gateways/registry";
 import { checkoutDocument, paymentMethodsDocument, stripeDocument, type CheckoutFlowSettings } from "../settings";
 import {
+  readSettingsDocuments,
   selectSettingsDocuments,
   type SettingsDocumentRow,
 } from "../../settings-store";
@@ -50,7 +51,7 @@ export interface StripeCheckoutReadiness {
 export type GatewaySettingsStoredRow = SettingsDocumentRow;
 
 async function readGatewayRows(db: Database): Promise<GatewaySettingsStoredRow[]> {
-  return selectSettingsDocuments(db, [paymentMethodsDocument, stripeDocument]);
+  return readSettingsDocuments(db, [paymentMethodsDocument, stripeDocument]);
 }
 const STRIPE_PLACEHOLDER_VALUES = new Set([
   "dummy",

@@ -285,8 +285,8 @@ export const LIMITS = /* @__PURE__ */ (() => ({
     }),
     notificationsPerDrain: limit({
       means: "Order messages one drain sends, each to all its channels.",
-      costs: { dbCallsPerRun: [TICK, 12], outsideCallsPerRun: [30, 5] },
-      from: `${BUDGETS}, notification-order-created`,
+      costs: { dbCallsPerRun: [TICK, 14], outsideCallsPerRun: [30, 5] },
+      from: `${BUDGETS}, notification-order-created-payable`,
       floor: 1, ceiling: 20, ceilingWhy: "a request sends them in the half minute it has after its answer",
     }),
     notificationsPerTick: limit({

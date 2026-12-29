@@ -54,6 +54,7 @@ import { AppError, ForbiddenError, NotFoundError, UnauthorizedError } from "../.
 import { payLinkShownFor, readPayableOrder } from "../../notification-content/message-pay-link";
 import { PAY_LINK_MARK, PLUGIN_MESSAGE_LIMITS } from "@scalius/shared/plugins/messaging";
 import { keysetRowsPage, resourcePageQueryWith, updatedOrder } from "../../utils/resource-page";
+import { executionContextOf } from "../../background/after-response";
 import { notificationSender } from "../../background/notification-sender";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -206,13 +207,13 @@ async function assertPayLinkOfThread(c: Context, thread: ThreadRow, orderId: str
   if (!contact) {
     throw new AppError(422, "pay_link_refused", "The buyer reads this thread on their order page, which has its own way to pay: leave payLink out.", { reason: "no_chat_channel" });
   }
-  const found = await readPayableOrder(db, orderId, { ...(thread.channel === "whatsapp" ? { phone: contact.contactKey } : {}), conversationId: thread.id });
+  const found = await readPayableOrder({ db, env: c.env, ctx: executionContextOf(c) }, orderId, { ...(thread.channel === "whatsapp" ? { phone: contact.contactKey } : {}), conversationId: thread.id });
   if ("refused" in found) throw new AppError(422, "pay_link_refused", PAY_LINK_REFUSED[found.refused], { reason: found.refused });
 }
 const PAY_LINK_REFUSED = {
   not_their_order: "That order is not this buyer's.",
   nothing_to_pay: "That order is paid or closed: there is nothing to pay.",
-  not_payable: "That order can't be paid by a link now: the store has no online payment method on, a card is held for it, or its checkout ran out.",
+  not_payable: "That order can't be paid by a link now: no online payment method the store has on can take it, a card is held for it, or its checkout ran out.",
   links_off: "Staff turned that order's payment links off.",
 } as const;
 
