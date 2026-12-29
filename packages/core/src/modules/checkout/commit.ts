@@ -19,6 +19,8 @@ import {
     notificationOutbox,
     OrderStatus,
     promotionRedemptions,
+    paymentPlans,
+    PaymentPlanStatus,
 } from "@scalius/database/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
@@ -233,6 +235,22 @@ function checkoutOrderFacts(
                 id: orderCreatedNotificationOutboxId(od.id),
             }),
         );
+    }
+
+    // An app that asked for all of it leaves nothing to plan: its row, done from the start, says that the payment
+    // page asks for all of it whatever the store's own advance is by then.
+    if (payload.deposit) {
+        writes.push(db.insert(paymentPlans).values({
+            id: `plan_${od.id}`,
+            orderId: od.id,
+            totalAmountMinor: od.totalAmountMinor,
+            depositAmountMinor: payload.deposit.nowMinor,
+            balanceDueMinor: payload.deposit.laterMinor,
+            status: payload.deposit.laterMinor > 0 ? PaymentPlanStatus.PENDING : PaymentPlanStatus.COMPLETED,
+            rest: "later",
+            createdAt: sql`unixepoch()`,
+            updatedAt: sql`unixepoch()`,
+        }));
     }
 
     // An order is priced by its promotion or by its quantity bundles, never

@@ -39,7 +39,7 @@ A function is pure: `(input, settings) => output`, with no I/O. The store valida
 
 ### Points
 
-They run in the table's order, `cart.validate`, `checkout.discounts` and `checkout.shipping_rates` together. They run for the online store and for buyer agents. Staff orders run all but the first two, because staff set lines and prices.
+They run in the table's order, `cart.validate`, `checkout.discounts` and `checkout.shipping_rates` together. They run for the online store and for buyer agents. Staff orders run all but the first two, because staff set lines and prices, and `checkout.deposit`, because staff record what was paid.
 
 | Point | Input beyond `cart` and `reads` | Answer |
 | --- | --- | --- |
@@ -49,6 +49,7 @@ They run in the table's order, `cart.validate`, `checkout.discounts` and `checko
 | `checkout.discounts` | | `{ discounts: [{ title, code?, target, value, combinesWith, maxAmountMinor? }], claims?, commit? }` (10 discounts, 10 claims) |
 | `checkout.shipping_rates` | `rates: [{ rateId, name, amountMinor, kind }]` | `{ operations: [hide \| rename \| price \| reorder] }` |
 | `checkout.charges` | `discountMinor`, `shippingMinor`, `dueMinor` | `{ charges: [{ key, title, amountMinor, currency?, taxable }] }` (5 charges) |
+| `checkout.deposit` | `totalMinor` | `{ deposit: { amountMinor, currency? } \| { percent } \| null }` ([Deposits](#deposits)) |
 | `checkout.payment_methods` | `methods: [{ methodId, name, gated? }]` | `{ operations: [hide \| allow \| rename \| reorder] }` |
 
 From `cart.validate` on, every point reads the same `cart`, on the cart page, in the quote and at the order: the codes, the buyer, where it ships and what the store's own discounts take off each line. Two exceptions: a cart check not asked for discounts names no codes and takes nothing off, and `cart.validate` and Buyer UI get `destination: null` until a delivery is priced.
@@ -144,6 +145,25 @@ functions: [{ point: "checkout.charges", uses: ["paymentMethod"] }],
 - **Refunds.** Refunding everything gives the charges back; refunding goods does not ([Refunds](#5-line-facts-and-refunds)).
 
 Two whole apps: [`cash-fee`](../examples/cash-fee/src/index.ts) and [`pay-discount`](../examples/pay-discount/src/index.ts).
+
+### Deposits
+
+A booking's deposit now and the rest later: answer `checkout.deposit` with what is paid now.
+
+```ts fragment
+functions: [{ point: "checkout.deposit" }],
+
+"checkout.deposit": ({ cart }) => ({ deposit: cart.lines.some((line) => line.properties["acme.rentals.from"]) ? { percent: 30 } : null }),
+```
+
+- `{ percent }` (at most two decimals) is a share of `totalMinor`, everything the order comes to with delivery, charges and tax. `{ amountMinor }` is in the cart's currency or, with `currency: "store"`, in the store's. Both round half up to `cart.priceIncrementMinor`. As much as the total, or more: all of it is paid now. `null`: you ask nothing, and the order is paid as any other.
+- Read what decides it yourself: a product's own deposit is a custom field of yours (a declared [read](#declared-reads)), never a store setting.
+- The buyer sees both amounts before they pay, and the order keeps them: no app is asked again. A deposit that changes before the order is placed asks the buyer to look again.
+- **The rest is owed on the order and paid online later**, never in cash at the door, so it works for a service, in any currency and in any country. It is `order.balanceDueMinor`. Send the pay link (`ctx.messaging.send` with `payLink`), charge a [kept card](#charging-without-the-buyer), or record money received (`payments.create`). Core sends no reminder: that is your cron job.
+- Only a method that charges online now can pay it, so cash on delivery is not offered. A buyer who may pay by invoice still may, and pays nothing now. With a gift card the card pays first and the rest is paid now. Asking at all is what counts: ask for `{ percent: 100 }`, or beside a gift card, and cash on delivery and the store's own advance stay closed.
+- The amount is rounded to what a card can be charged (ten minor units in KWD, BHD, JOD, OMR and TND). When the deposit or its rest is too small for every online method, all of it is asked now.
+- `order.paid` fires when nothing is due. Until then `paymentStatus` is `partial`, and a download is not handed over.
+- A cancelled booking's deposit goes back with `refunds.create`, like any payment.
 
 ### The buyer's language
 
@@ -265,6 +285,7 @@ Several apps at one point run and merge in one order: the merchant's (Apps → C
 | `cart.line_prices` | `first` | The first app that prices a one-time line wins it; both apps' logs say which price was used. Add-ons from every app apply. |
 | `cart.validate` | `all` | Every app's errors block; every app's holds commit. |
 | `checkout.charges` | `all` | Every app's charges apply, each its own row. |
+| `checkout.deposit` | `largest` | The largest deposit is asked: it meets every app's. |
 | `checkout.discounts` | `stack` | Each discount from what the ones before left. |
 | `checkout.shipping_rates`, `checkout.payment_methods` | `sequence` | Operations in order, a later rename, price or reorder over an earlier; a hide always wins. |
 
@@ -332,7 +353,7 @@ A hit never stops a checkout:
 ### Failure policy and limits
 
 - A function that throws, times out, answers invalidly (`function_invalid_output`) or exceeds its read bounds is left out: `onError: "skip"`, the default.
-- Only `cart.transform`, `cart.line_prices`, `cart.validate` and `checkout.payment_methods` may declare `onError: "block"`: checkout then stops with the store's buyer-safe text. The merchant approves it as access of its own ("can pause checkout"). After an update that adds it, that function runs as `"skip"` until a Super Admin approves it.
+- Only `cart.transform`, `cart.line_prices`, `cart.validate`, `checkout.payment_methods` and `checkout.deposit` may declare `onError: "block"`: checkout then stops with the store's buyer-safe text. The merchant approves it as access of its own ("can pause checkout"). After an update that adds it, that function runs as `"skip"` until a Super Admin approves it.
 
 | Limit | Value |
 | --- | --- |
@@ -634,12 +655,15 @@ An order can be placed unpaid and paid later (net terms). It commits `pending` a
 
 ### Charging without the buyer
 
-For a renewal, or a deposit now and the rest later. Core runs no subscription logic: a renewal is your `orders.create` plus `payments.charge`. The provider needs the [`vault` or `manualCapture` capability](providers.md#saved-methods-and-authorizations).
+For a renewal, or a deposit now and the rest later. Core runs no subscription logic: a renewal is your `orders.create` plus `payments.charge`. The provider needs the [`vault` or `manualCapture` capability](providers.md#saved-methods-and-authorizations); the built-in Stripe gateway has `vault`.
+
+- **What the buyer agrees to.** Paying for a line with your purchase option keeps a signed-in buyer's method. Checkout says so beside the pay button and adds your option's `description`, and the order line keeps those words (`confirmation.text`). Law and card rules expect them to say how often you charge, how you find the amount and how to end it: "Every month, 1,200 BDT, until you cancel in your account." Charge for nothing else.
+- **A decline** is 422 `payment_declined`; `details.declineCode` says why. `authentication_required`: the bank wants the buyer, so charging again without them will not help. Send them the order's pay link: `ctx.messaging.send` with `payLink: orderId` and `{payLink}` in the words. `payment_method_removed`: the provider let the card go; ask for a new one. Any other code: try later, under a new Idempotency-Key.
 
 - `payments.charge` charges a saved method: an amount, or `"balance"` for all that is due. `capture: "manual"` only authorizes. `payments.capture` takes what the order still owes of an authorization, and releases it (`voided`) when that is nothing; `payments.void` releases it. `payment_methods.list` and `.delete` manage the methods.
 - All need the Sensitive `write_payment_methods`. They reach only the methods kept for your own purchase options, and capture or void only what your own `payments.charge` holds: any other payment is 404.
 - An `authorized` payment holds money without counting as paid. A held order cannot be cancelled or switched until it is captured or voided. A hold the order cannot use (it is cancelled, paid, or holds another payment) is released at once; one that cannot be is put before staff with its amount and `heldUntil`.
-- An unanswered call stays uncertain (`payment_outcome_unknown`): a repeat under the same key asks again instead of charging twice.
+- An unanswered call stays uncertain (`payment_outcome_unknown`): a repeat under the same key asks again instead of charging twice. When nothing was taken and the order owes it no more (paid by link, cancelled, another amount), the repeat answers `declined` with `charge_not_sent`.
 
 ## 5. Line facts and refunds
 
@@ -655,6 +679,23 @@ For a renewal, or a deposit now and the rest later. Core runs no subscription lo
 | For | A way to buy the line that bills later: a subscription, a rental | Something the buyer fills in or picks: a message, a player ID, a protection plan paid once |
 | Declared in | `checkout.purchaseOptions` (up to 10) | `checkout.lineInputs` (up to 10) |
 | You must answer it in `cart.line_prices` | Yes, or checkout is refused | Only if it costs something |
+
+### Changing your answer after the order
+
+`orders.update_line_inputs` (scope `write_orders`) changes your own line inputs on one line of a placed order, paid or not: a booking's date, an engraving. Nothing else moves, so it is refused when the new answer would cost otherwise (`line_input_changes_price`) and once anything was sent, the order is closed or its invoice issued (`order_line_locked`, `details.reason`).
+
+```ts fragment
+await ctx.api.call("orders.update_line_inputs", {
+  path: { id: orderId, lineId },
+  body: { expectedRevision: order.revision, inputs: { from: "2027-01-20", to: "2027-01-23" } },
+  idempotencyKey: `move:${lineId}:2027-01-20`,
+});
+```
+
+- `inputs` takes your manifest's own keys. `null` clears an optional answer, which you may give again later; those you leave out stay. Only answers the line was sold with can change, never a buyer's files nor a choice the buyer must agree to.
+- The answer passes the input's own checks. Your `cart.validate` does not run: check your own records first.
+- The order's history names your app with both answers, `order.updated` fires, and the receipt, the account and later messages show the new one.
+- **Your record and the order are two writes.** Hold the new thing in your record, then change the order, then let the old thing go. Stopped anywhere, both are held and running it again finishes; when the order refuses, give the new one back. [`rentals`](../examples/rentals/src/index.ts) does exactly this in a job, whose tries are the running again (`move_booking`).
 
 ### Purchase options
 

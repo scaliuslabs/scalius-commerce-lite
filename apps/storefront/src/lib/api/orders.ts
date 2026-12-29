@@ -233,6 +233,8 @@ type CreateOrderOptions = {
   customerSessionToken?: string | null;
   /** The buyer's request cookies: the order is placed from their storefront context. */
   cookieHeader?: string | null;
+  /** The buyer's own request: the order speaks the page's language, as its quote did. */
+  buyerHeaders?: Headers | null;
   /** The context revision of the quote the buyer reviewed (absent: the revision this request's cart leaves). */
   expectedRevision?: number;
 };
@@ -281,7 +283,10 @@ export async function createOrder(
       { ...payload, visit: checkoutVisit(options.cookieHeader) },
       {
         cookieHeader: options.cookieHeader,
-        headers: options.customerSessionToken ? { "X-Customer-Session": options.customerSessionToken } : {},
+        headers: {
+          ...await buyerUiLocaleHeaders(options.buyerHeaders ?? undefined),
+          ...(options.customerSessionToken ? { "X-Customer-Session": options.customerSessionToken } : {}),
+        },
         ...(options.expectedRevision !== undefined ? { expectedRevision: options.expectedRevision } : {}),
         timeout: 15_000,
       },

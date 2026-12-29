@@ -38,6 +38,7 @@ import {
     runStorefrontOrderPostCommitSideEffects,
     assertCheckoutPhoneCountry,
     assertStorefrontCheckoutPolicy,
+    checkoutKeepsMethod,
     loadStorefrontCheckoutReads,
     offeredDeferredMethods,
     orderPaymentFlow,
@@ -636,8 +637,8 @@ export async function submitContextCheckout(
         // trusts the quote's app outcome; the fingerprint compares the totals).
         apps: (registrations) => createCheckoutAppFunctions({
           env: c.env,
-          // The buyer's language: every app word and function run speaks it.
-          language: requestBuyerLanguage(data.presence),
+          // The buyer's language, as their quote read it: every app word and function run speaks it.
+          language: requestBuyerLanguage(data.presence, c.req.header("x-storefront-language")),
           ctx: getOptionalExecutionContext(c) as ExecutionContext | undefined,
           db,
           registrations,
@@ -762,7 +763,7 @@ export async function submitContextCheckout(
       }),
       checkoutAuthority.taxAuthority,
       { masterSecret: readMasterSecret(c.env) },
-      { apps, channel: call.channel, paymentProviders, appProviders: requestAppProviders(c) },
+      { apps, channel: call.channel, paymentProviders, enabledMethods: checkoutAuthority.activePaymentMethods.enabledMethods, appProviders: requestAppProviders(c) },
     );
 
     const trackingRequest = data.trackingSignals
@@ -810,6 +811,11 @@ export async function submitContextCheckout(
         result.shippingMethod,
         result.linePropertiesHashes,
         readCheckoutAttributes(result.commitPayload.orderData.attributes),
+        result.due,
+        checkoutKeepsMethod({
+          apps, items: cartValidation.items, customerId: checkoutCustomerIdentity?.customerId, channel: call.channel,
+          methods: checkoutAuthority.activePaymentMethods.enabledMethods, providers: paymentProviders,
+        }),
       ),
     );
     // Then the gift cards: still usable, and the amount due the buyer reviewed.

@@ -7,7 +7,7 @@ import { SESSION_STATUSES } from "@scalius/shared/payment-session-state";
 import { isLineInputEntry, readLinePurchaseOptions, readOrderLineBundle, readOrderLineProperties } from "@scalius/shared/line-properties";
 import { fromMinor } from "@scalius/shared/money";
 import type { SavedCart, SavedCartLine } from "@scalius/shared/saved-cart";
-import { abandonedCheckouts, orderDiscountAllocations, orderItems, orderPayments, orders, OrderStatus, paymentSessionAttempts, PaymentRecordStatus, products } from "@scalius/database/schema";
+import { abandonedCheckouts, orderDiscountAllocations, orderItems, currentLineEntries, orderPayments, orders, OrderStatus, paymentSessionAttempts, PaymentRecordStatus, products } from "@scalius/database/schema";
 import { and, asc, eq, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Database } from "@scalius/database/client";
@@ -30,7 +30,7 @@ async function savedCartOf(db: Database, order: typeof orders.$inferSelect): Pro
     const [items, codes] = await db.batch([
         db.select({
             productId: orderItems.productId, variantId: orderItems.variantId, slug: products.slug, name: buyerLineNames().productName, kitTitle: buyerLineNames().kitTitle,
-            quantity: orderItems.quantity, unitPriceMinor: orderItems.unitPriceMinor, imageMediaId: orderItems.productImageMediaId, properties: orderItems.properties,
+            quantity: orderItems.quantity, unitPriceMinor: orderItems.unitPriceMinor, imageMediaId: orderItems.productImageMediaId, properties: currentLineEntries,
         }).from(orderItems).leftJoin(products, eq(products.id, orderItems.productId)).where(eq(orderItems.orderId, order.id)).orderBy(asc(orderItems.id)),
         db.selectDistinct({ code: orderDiscountAllocations.promotionCode }).from(orderDiscountAllocations)
             .where(and(eq(orderDiscountAllocations.orderId, order.id), isNotNull(orderDiscountAllocations.promotionCode))),

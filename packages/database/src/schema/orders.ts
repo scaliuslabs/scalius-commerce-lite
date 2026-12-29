@@ -541,8 +541,13 @@ export const orderItems = sqliteTable("order_items", {
      * Only the ledger moves it; never write it directly.
      */
     fulfilledQuantity: integer("fulfilled_quantity").notNull().default(0),
-    /** Frozen buyer inputs `[{key,type,label,value,displayValue,priceMinor}]` (JSON); immutable. */
-    properties: text("properties"),
+    /**
+     * Buyer inputs as they were sold `[{key,type,label,value,displayValue,priceMinor}]` (JSON); immutable.
+     * What they say now is `currentLineEntries`: every reader takes that.
+     */
+    soldProperties: text("properties"),
+    /** The same entries once an app changed its own answer on the placed order (orders/line-answers.ts); null: as sold. */
+    answers: text("answers"),
     /** Sum of the property surcharges in `unitPriceMinor`; immutable. */
     propertiesPriceMinor: integer("properties_price_minor").notNull().default(0),
     /** Unit price before surcharges (the product/variant sale applies to it only). */
@@ -564,7 +569,7 @@ export const orderItems = sqliteTable("order_items", {
     ),
     check(
         "order_items_properties_check",
-        sql`${table.properties} IS NULL OR (json_valid(${table.properties}) AND length(${table.properties}) <= 65536)`,
+        sql`${table.soldProperties} IS NULL OR (json_valid(${table.soldProperties}) AND length(${table.soldProperties}) <= 65536)`,
     ),
     check("order_items_properties_price_nonnegative", sql`${table.propertiesPriceMinor} >= 0`),
     // Live recommendations read a co-buy order's products from this covering index.
@@ -582,6 +587,9 @@ export const orderItems = sqliteTable("order_items", {
         .where(sql`${table.fulfillmentType} IN ('digital', 'gift_card') AND ${table.fulfilledQuantity} < ${table.quantity}`),
     // Trigger: order_items_warranty_immutable.
 ]);
+
+/** A line's entries as they are now (receipt, account, messages, packing, invoice, apps): in the column's place in a select. */
+export const currentLineEntries = sql<string | null>`COALESCE(${orderItems.answers}, ${orderItems.soldProperties})`;
 
 /** One live real-order/product pair, independent of duplicate order lines. */
 export const recommendationOrderProducts = sqliteTable("recommendation_order_products", {
@@ -1419,6 +1427,8 @@ export const paymentSessionAttempts = sqliteTable("payment_session_attempts", {
     providerStartedAt: integer("provider_started_at"),
     /** The app that charged a saved card with this attempt; only it, and staff, may capture or void what the charge holds. Null for staff and a buyer's own payment. */
     appId: text("app_id"),
+    /** The saved method a charge without the buyer takes from (`customer_payment_methods`): a charge whose answer was lost is looked up by it. */
+    savedMethodId: text("saved_method_id"),
 }, (table) => [
     uniqueIndex("payment_session_attempts_attempt_key_unique").on(table.attemptKey),
     index("payment_session_attempts_order_id_idx").on(table.orderId),
@@ -1473,7 +1483,12 @@ export const paymentPlans = sqliteTable("payment_plans", {
     depositPaidAt: integer("deposit_paid_at", { mode: "timestamp" }),
     balancePaidAt: integer("balance_paid_at", { mode: "timestamp" }),
     balanceDueDate: text("balance_due_date"),
-    /** Valid: pending | deposit_paid | completed | cancelled (see PaymentPlanStatus enum) */
+    /**
+     * Valid: pending | deposit_paid | completed | cancelled (see PaymentPlanStatus enum).
+     * `deposit_paid` waits for the rest in cash at the door. A plan whose rest is
+     * paid `later` is completed by its deposit: what the order still owes is then a
+     * plain balance, as on any part-paid order.
+     */
     status: text("status").notNull().default(PaymentPlanStatus.PENDING),
     createdAt: integer("created_at", { mode: "timestamp" })
         .notNull()
@@ -1481,6 +1496,8 @@ export const paymentPlans = sqliteTable("payment_plans", {
     updatedAt: integer("updated_at", { mode: "timestamp" })
         .notNull()
         .default(UNIX_NOW),
+    /** How the rest is paid: `later` after a deposit an app asked for (`checkout.deposit`); null is the store's advance, whose rest is cash at the door. */
+    rest: text("rest", { enum: ["later"] }),
 });
 
 export const codTracking = sqliteTable("cod_tracking", {

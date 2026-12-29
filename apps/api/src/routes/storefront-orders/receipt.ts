@@ -4,7 +4,7 @@ import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, pricedForMetho
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
 import { createRoute } from "../../openapi/route";
-import { orders, orderItems, media } from "@scalius/database/schema";
+import { orders, orderItems, currentLineEntries, media } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "@scalius/core/modules/promotions";
 import { orderChargeSchema, orderDiscountLineSchema, presentOrderDiscountLines } from "../../schemas/storefront-discounts";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -353,7 +353,7 @@ app.openapi(orderLookupStatusRoute, async (c) => {
       .select({
         id: orderItems.id,
         variantId: orderItems.variantId,
-        properties: orderItems.properties,
+        properties: currentLineEntries,
         unitPriceMinor: orderItems.unitPriceMinor,
         ...buyerLineNames(),
         quantity: orderItems.quantity,
@@ -661,7 +661,7 @@ app.openapi(getOrderReceiptRoute, async (c) => {
         fulfillmentType: orderItems.fulfillmentType,
         fulfilledQuantity: orderItems.fulfilledQuantity,
         fulfillableQuantity: unitsLeftSql(),
-        properties: orderItems.properties,
+        properties: currentLineEntries,
         propertiesPriceMinor: orderItems.propertiesPriceMinor,
         baseUnitPriceMinor: orderItems.baseUnitPriceMinor,
       })

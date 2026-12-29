@@ -5,6 +5,7 @@ import { fromMinor, toMinor } from "@scalius/shared/money";
 import { isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
 import {
   orderItems,
+  currentLineEntries,
   invoiceIssueCommands,
   invoiceSequences,
   orderInvoices,
@@ -162,7 +163,7 @@ async function notToPack(db: Database, orderId: string): Promise<Pick<InvoiceDoc
   // The document's rows: a kit's item split into two lines is one, under the first one's id.
   const lines = foldBuyerOrderLines(await db
     .select({
-      id: orderItems.id, variantId: orderItems.variantId, quantity: orderItems.quantity, properties: orderItems.properties, unitPriceMinor: orderItems.unitPriceMinor,
+      id: orderItems.id, variantId: orderItems.variantId, quantity: orderItems.quantity, properties: currentLineEntries, unitPriceMinor: orderItems.unitPriceMinor,
       sent: orderItems.fulfilledQuantity, left: unitsLeftSql(),
     })
     .from(orderItems)

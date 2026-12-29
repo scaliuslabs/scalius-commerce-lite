@@ -561,6 +561,8 @@ export interface CustomerPaymentRecovery {
   refusal: import("@scalius/shared/buyer-order-view").PaymentRefusal | null;
   requiresCardForm: boolean;
   hostedRedirect: boolean;
+  /** Which methods this payment keeps for later charges, and what for; null: none. */
+  keepsPaymentMethod?: import("@/lib/checkout/keeps-method").KeepsPaymentMethod | null;
 }
 
 export type CustomerOrderSupportRequestType = "cancel_pre_shipment" | "return" | "refund";

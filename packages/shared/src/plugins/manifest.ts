@@ -121,6 +121,7 @@ export const PLUGIN_FUNCTION_POINTS = [
   "checkout.shipping_rates",
   "checkout.payment_methods",
   "checkout.charges",
+  "checkout.deposit",
 ] as const;
 /** What a function may ask for beside its cart: `paymentMethod` (`cart.paymentMethod`), at the points that price. */
 export const PLUGIN_FUNCTION_USES = ["paymentMethod"] as const;
@@ -139,6 +140,7 @@ export const PLUGIN_BLOCKING_FUNCTION_POINTS = [
   "cart.line_prices",
   "cart.validate",
   "checkout.payment_methods",
+  "checkout.deposit",
 ] as const satisfies readonly PluginFunctionPoint[];
 
 /** Provider ports a plugin can fill: the same ports the platform's own adapters implement (providers.ts). */

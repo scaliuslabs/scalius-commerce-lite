@@ -102,6 +102,8 @@ export const APP_TEXT_FIELDS = ["checkoutAppUnavailableText", "checkoutAppOfferC
 /** The card form and the card payment: what a buyer reads when the form fails, a field is wrong or the bank says no (never the card processor's own words). */
 export const CARD_TEXT_FIELDS = [
   "cardFormFailedText",
+  "keepsPaymentMethodText",
+  "dueLaterText",
   "cardFormLoadingText",
   "cardDetailsIncompleteText",
   "cardNumberInvalidText",

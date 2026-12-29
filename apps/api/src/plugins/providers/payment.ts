@@ -180,6 +180,9 @@ export function appPaymentGateway(
   if (operations.has("chargeSavedMethod")) {
     gateway.chargeSavedMethod = (input, { signal }) => invoke("chargeSavedMethod", input, { signal, wallMs: input.requestTimeoutMs });
   }
+  if (operations.has("findCharge")) {
+    gateway.findCharge = (input, { signal }) => invoke("findCharge", input, { signal, wallMs: input.requestTimeoutMs });
+  }
   if (operations.has("capture")) gateway.capture = (input, { signal }) => invoke("capture", input, { signal });
   if (operations.has("void")) gateway.void = (input, { signal }) => invoke("void", input, { signal });
   if (operations.has("deleteSavedMethod")) gateway.deleteSavedMethod = (input, { signal }) => invoke("deleteSavedMethod", input, { signal });

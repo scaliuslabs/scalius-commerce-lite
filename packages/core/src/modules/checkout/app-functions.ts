@@ -168,6 +168,7 @@ const CART_POINTS: readonly PluginRunPoint[] = [
   "checkout.shipping_rates",
   "checkout.payment_methods",
   "checkout.charges",
+  "checkout.deposit",
   PLUGIN_EXTENSION_RUN,
 ];
 
@@ -182,6 +183,15 @@ export function checkoutPurchaseOptions(apps: Pick<CheckoutAppFunctions, "purcha
     for (const option of app.options) options.set(purchaseOptionId(app.appId, option.key), option.title);
   }
   return options;
+}
+
+/** What each option's app says of it (how often it bills, how it ends): shown before a payment method is kept for it, and frozen with it. */
+export function purchaseOptionTexts(apps: Pick<CheckoutAppFunctions, "purchaseOptions"> | undefined): ReadonlyMap<string, string> {
+  const texts = new Map<string, string>();
+  for (const app of apps?.purchaseOptions ?? []) {
+    for (const option of app.options) if (option.description) texts.set(purchaseOptionId(app.appId, option.key), option.description);
+  }
+  return texts;
 }
 
 /**
@@ -989,6 +999,37 @@ export function resolveAppCharges(
     const amountMinor = charge.amountMinor === 0 ? 0 : Math.max(incrementMinor, roundToIncrementMinor(inCart, incrementMinor));
     return amountMinor > 0 ? [{ appId: pluginId, key: charge.key, title: charge.title, amountMinor, taxable: charge.taxable }] : [];
   }));
+}
+
+// ── checkout.deposit ────────────────────────────────────────────────────────
+
+/**
+ * What the apps ask now of an order of `totalMinor`, in its currency: the
+ * largest answer, which meets every app's, at most the whole total. Rounded
+ * half up to the market's price increment (and, in a currency of three
+ * decimals, to ten minor units: card networks and Stripe take no smaller
+ * step), never to nothing. Null: no app asks, which is not the same as an app
+ * that asks for all of it (`OrderDue.prepaid`).
+ */
+export function resolveAppDeposit(
+  results: ReadonlyArray<CheckoutAppFunctionResult<"checkout.deposit">>,
+  totalMinor: number,
+  conversion: StoreAmountConversion,
+): number | null {
+  const { incrementMinor: priced, decimalPlaces } = conversion.money;
+  const incrementMinor = decimalPlaces === 3 && priced % 10 !== 0 ? priced * 10 : priced;
+  const asked = results.flatMap(({ output: { deposit } }) => {
+    if (!deposit) return [];
+    if ("percent" in deposit) return [shareOfMinor(totalMinor, deposit.percent)];
+    return [deposit.currency === "store" ? storeAmountMinor(deposit.amountMinor, conversion, "fee") : deposit.amountMinor];
+  }).map((minor) => Math.max(incrementMinor, roundToIncrementMinor(minor, incrementMinor)));
+  const largest = Math.max(0, ...asked);
+  return largest > 0 ? Math.min(largest, totalMinor) : null;
+}
+
+/** A share of an amount in whole minor units, half up: the percent in hundredths, so no fraction is ever computed in floating point. */
+function shareOfMinor(amountMinor: number, percent: number): number {
+  return Number((BigInt(amountMinor) * BigInt(Math.round(percent * 100)) + 5_000n) / 10_000n);
 }
 
 // ── checkout.shipping_rates ─────────────────────────────────────────────────

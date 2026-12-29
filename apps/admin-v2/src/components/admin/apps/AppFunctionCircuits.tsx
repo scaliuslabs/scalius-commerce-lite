@@ -55,6 +55,7 @@ const UNUSED_TITLES: Record<string, UnusedTitleKey> = {
   "checkout.shipping_rates": "unusedTitle_checkout_shipping_rates",
   "checkout.payment_methods": "unusedTitle_checkout_payment_methods",
   "checkout.charges": "unusedTitle_checkout_charges",
+  "checkout.deposit": "unusedTitle_checkout_deposit",
   "buyer.ui": "unusedTitle_buyer_ui",
 };
 

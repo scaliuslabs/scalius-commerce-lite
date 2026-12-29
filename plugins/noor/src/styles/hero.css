@@ -1,9 +1,10 @@
 /* ── The opening ───────────────────────────────────────────────────────────── */
 
-.h-s { --h: min(56svh, 28rem); }
-.h-m { --h: min(66svh, 34rem); }
-.h-l { --h: min(76svh, 42rem); }
-.h-screen { --h: max(30rem, calc(100svh - var(--header-height, 4.5rem))); }
+/* (Names of Noor's own: `h-screen` is the store's utility too, and gave the opening a second height.) */
+.high-s { --h: min(56svh, 28rem); }
+.high-m { --h: min(66svh, 34rem); }
+.high-l { --h: min(76svh, 42rem); }
+.high-screen { --h: max(30rem, calc(100svh - var(--header-height, 4.5rem))); }
 
 .noor-open { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
 /* On phones the photo leaves room for the words and the button: one screen says what it is and what to press. */
@@ -66,7 +67,6 @@
 .noor-slides { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
 .noor-slide { flex: 0 0 100%; min-inline-size: 0; scroll-snap-align: start; scroll-snap-stop: always; }
 .noor-slides-nav { display: flex; align-items: center; gap: 0.5rem; padding-block: 0.75rem; }
-.noor-slides-nav[hidden] { visibility: hidden; }
 .noor-dots { display: flex; margin-inline: -0.125rem auto; }
 .noor-dots { min-inline-size: 0; }
 .noor-dots li { flex: 0 1 auto; inline-size: 2.75rem; min-inline-size: 1.5rem; }

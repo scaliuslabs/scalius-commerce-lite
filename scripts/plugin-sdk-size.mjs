@@ -111,7 +111,8 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // An app route open to devices, and full screens in the manifest's types and rules (+2).
     // The codes, scopes and words of rights, totals, ranges, files, floats and order margins (+1.4): an app bundles none it does not name.
     // The words of a chat's photos and of a changed conversation (+0.4).
-    ".": 99, // 98.4; 97.3 with the part of the day Bangla times say; 95.6 (94.9)
+    // A deposit and an app's changed answer: their point, operation and codes (+0.9).
+    ".": 100, // 99.3; 98.4; 97.3 with the part of the day Bangla times say; 95.6 (94.9)
     // Nobody loads this entry by itself: its size is the generated wrapper's, minified, which every sandbox loads.
     "./runtime": 22, // 21.1
     // Image's phone density cap (@scalius/shared/responsive-sizes, +3.1 unminified, about 1 minified in a theme)
@@ -135,7 +136,8 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // An app's files and chat messages in the test kit, checked as the store checks them, and the contract that grew with them.
     // It reads another app's records and sends to an address the merchant types as the store does, and knows two more theme operations (+17).
     // Conversations an app assigns, and photos in a chat (+8); a past order's day (+0.4).
-    "./testing": 2452, // 2447.9; 2439.9 (2352.9), a developer's own tests: the sealed contract is most of it
+    // Deposits, kept cards and changed answers in the sealed contract (+4.3).
+    "./testing": 2456, // 2452.2; 2447.9; 2439.9 (2352.9), a developer's own tests: the sealed contract is most of it
     "./storefront/testing": 1030, // 981.8 (980.8)
   },
   // Apps bundled against the packed SDK: `plugin.js` (unminified) and `storefront.js` (minified).
@@ -158,6 +160,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "example marketplace plugin.js": 36, // 33.8 (52.9)
     "example pay-discount plugin.js": 21, // 19.4
     "example pixel plugin.js": 12, // 9.9 (30.1)
+    "example rentals plugin.js": 22.5, // 21.0; 15.1 before it took a deposit and moved a booking on a placed order (a job of its own)
     "example pos plugin.js": 16.5, // 14.4 (33.8)
     "example returns plugin.js": 33, // 31.2
     "example reviews plugin.js": 24, // 21.8 (40.1)

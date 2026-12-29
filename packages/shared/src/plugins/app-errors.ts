@@ -106,6 +106,8 @@ export const APP_ERROR_CODES = {
   purchase_order_revision_conflict: { status: 409, meaning: "The purchase order changed since its revision was read." },
   purchase_order_state_conflict: { status: 409, meaning: "The purchase order's status refuses the write (an ordered one's lines, a received or cancelled one)." },
   inventory_transfer_revision_conflict: { status: 409, meaning: "The stock transfer changed since its revision was read." },
+  order_line_locked: { status: 409, meaning: "The order's line can no longer be changed: details.reason says why. `shipped` and `part_sent`: something was sent; `closed`, `archived`; `busy`: a courier booking is running, try again in a minute; `invoiced`: its invoice is issued and names the old answer.", details: fields({ reason: { type: "string", enum: ["shipped", "part_sent", "closed", "archived", "busy", "invoiced"] } }) },
+  line_input_changes_price: { status: 409, meaning: "The new answer would change what the apps charge for the order, so nothing changed." },
   order_revision_conflict: { status: 409, meaning: "The order changed since the revision the write named (`expectedRevision`) was read, or before the write committed." },
   stock_version_conflict: { status: 409, meaning: "The SKU's stock changed since the stockVersion the write named (`expectedStockVersion`) was read (a stock write, a counted line of a stock command); a bulk run lists the SKU in its failures with this code.", details: fields({ variantId: id }, ["variantId"]) },
   admin_order_create_request_mismatch: {
@@ -155,7 +157,8 @@ export const APP_ERROR_CODES = {
   template_unavailable: { status: 422, meaning: "The template does not fit the store's theme." },
   object_type_taken: { status: 409, meaning: "An object type with that name exists." },
   object_limit: { status: 409, meaning: "The store holds the most object types it may." },
-  payment_declined: { status: 422, meaning: "The provider declined the charge; nothing was taken." },
+  // `declineCode`: why, in the provider's short code; `authentication_required` is the bank asking for the buyer (docs/commerce-hooks.md).
+  payment_declined: { status: 422, meaning: "The provider declined the charge; nothing was taken.", details: fields({ declineCode: { type: "string" } }, ["declineCode"]) },
   payment_outcome_unknown: { status: 503, meaning: "The provider's answer is unknown; retry with the same Idempotency-Key to learn it." },
   payment_in_progress: { status: 409, meaning: "Another payment of the order is still open: a charge or a payment page being set up right now (retry shortly), or a payment page the buyer could still pay (payments.create names it in details.paymentAttemptId and records anyway with allowOpenAttempt).", details: fields({ paymentAttemptId: id, status: { type: "string" } }, ["paymentAttemptId", "status"]) },
   payment_not_possible: { status: 409, meaning: "The order or saved method cannot be charged now." },

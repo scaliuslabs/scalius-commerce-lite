@@ -2,7 +2,7 @@ import { isEmailAddress } from "@scalius/shared/text-scan";
 import { countryDisplayName, usesDeliveryHierarchy } from "@scalius/shared/address";
 import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-metadata";
 import { safeBatch, type Database } from "@scalius/database/client";
-import { deliveryShipments, orderPayments, orderReturnLines, orders, orderItems, paymentPlans } from "@scalius/database/schema";
+import { deliveryShipments, orderPayments, orderReturnLines, orders, orderItems, currentLineEntries, paymentPlans } from "@scalius/database/schema";
 import { asBuyerReads, buyerLineNames, cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readOrderCharges, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, returnOwedMinorSql, unitsLeftSql } from "../order-kernel";
 import { orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "../gift-cards";
 import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
@@ -202,7 +202,7 @@ function orderFactStatements(db: Database, input: OrderMessageInput) {
     quantity: orderItems.quantity,
     unitPriceMinor: orderItems.unitPriceMinor,
     lineSubtotalMinor: orderItems.lineSubtotalMinor,
-    properties: orderItems.properties,
+    properties: currentLineEntries,
     fulfillmentType: orderItems.fulfillmentType,
     // Null with the line's other columns when the order has none.
     left: sql<number>`CASE WHEN ${orderItems.id} IS NOT NULL THEN ${unitsLeftSql()} END`.mapWith(Number),
@@ -574,14 +574,15 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
   };
 }
 
-/** What a message asks the buyer to pay: the amount, or a deposit now and the rest where the order's cash is paid. */
+/** What a message asks the buyer to pay: the amount, or a deposit now and the rest where the order's cash is paid (`inCash`), else later. */
 export function amountToPayText(
   order: { currencyCode: string; currencyDecimalPlaces: number; shippingMethodKind?: string | null; requiresShipping?: boolean | null },
-  owed: { nowMinor: number; laterMinor: number },
+  owed: { nowMinor: number; laterMinor: number; inCash: boolean },
   { language, reader }: Pick<BuyerMessageScope, "language" | "reader">,
 ): string {
   const { money: written } = readerFormat(reader);
   const money = (minor: number) => written(fromMinor(minor, order.currencyDecimalPlaces), order.currencyCode);
+  if (owed.laterMinor > 0 && !owed.inCash) return MESSAGE_COPY[language].nowAndRest(money(owed.nowMinor), money(owed.laterMinor));
   return owed.laterMinor > 0
     ? MESSAGE_COPY[language].nowAndLater(money(owed.nowMinor), money(owed.laterMinor), cashCollectionPoint(order))
     : money(owed.nowMinor);

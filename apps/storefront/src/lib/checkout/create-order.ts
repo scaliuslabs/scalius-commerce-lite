@@ -17,6 +17,7 @@ import { marketingConsentOrderField } from "./marketing-consent";
 import { termsAcceptedOrderField } from "./terms-text";
 import { isRecord } from "@/lib/is-record";
 import { currentPresence } from "@/lib/presence-url";
+import { buyerUiLocaleHeaders } from "@/lib/buyer-ui/locale";
 
 /**
  * The order body the storefront sends: the generated request plus the
@@ -214,7 +215,7 @@ export async function createOrder(
 
   const res = await fetch("/api/checkout/create-order", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { ...await buyerUiLocaleHeaders(), "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
 

@@ -26,6 +26,7 @@ import { buildStorefrontCheckoutQuoteFingerprint } from "@scalius/core/modules/c
 import {
     assertNoCheckoutRuleErrors,
     checkoutLineInputs,
+    checkoutKeepsMethod,
     validateCheckoutAttributes,
     presentTransformedCartLines,
     presentedLineTypes,
@@ -40,6 +41,7 @@ import {
     resolveAppPaymentMethods,
     orderPaymentFlow,
     orderDue,
+    payableDue,
     payableMethods,
     paymentCountryIsStore,
     paymentCountryOf,
@@ -67,6 +69,7 @@ import {
     deliveryMethodKindSchema,
     fulfillmentTypeSchema,
     cartInputBudget,
+    keepsPaymentMethodSchema,
     linePurchaseOptionsSchema,
     orderLinePropertySchema,
 } from "../../schemas/order-lines";
@@ -157,10 +160,13 @@ const taxQuoteResponseSchema = z.object({
     now: z.number().nonnegative(),
     onDeliveryMinor: z.number().int().nonnegative(),
     onDelivery: z.number().nonnegative(),
+    laterMinor: z.number().int().nonnegative(),
+    later: z.number().nonnegative(),
   }).openapi({
-    description: "What an online payment started now charges, in the quote's currency: the whole order (`full`), the store's advance (`deposit`, the rest `onDelivery` in cash) or what gift cards left (`balance`). The order and its payment ask exactly this.",
+    description: "What an online payment started now charges, in the quote's currency: the whole order (`full`), a `deposit`, or what gift cards left (`balance`). After the store's advance the rest is `onDelivery`, in cash; after a deposit an app asked for it is `later`: owed on the order and paid online afterwards. The order and its payment ask exactly this.",
   }),
   noPaymentMethod: noPaymentMethodSchema,
+  keepsPaymentMethod: keepsPaymentMethodSchema,
   discounts: z.array(quotedDiscountLineSchema).openapi({
     description: "One line per applied discount (automatic and code), with its own amount.",
   }),
@@ -366,7 +372,7 @@ export async function quoteContextCheckout(
   // store that needs the store's country, so the tax authority is read before the price, not after.
   const billing = billingTaxLocation(data);
   const taxAuthority = apps.usesPaymentMethod && countryAtStore ? await readStorefrontTaxAuthority(db, [billing?.countryCode]) : undefined;
-  const { pricing, giftCardTender } = await priceStorefrontCheckoutForMethod(db, {
+  const { pricing, giftCardTender, appDepositMinor } = await priceStorefrontCheckoutForMethod(db, {
     paymentMethod: apps.usesPaymentMethod
       ? pricedPaymentMethod(data.paymentMethod, { flow: quoteFlow(taxAuthority?.originCountry ?? null), currencyCode: quoteCurrencyCode, cashFits }, paymentProviders)
       : null,
@@ -438,19 +444,28 @@ export async function quoteContextCheckout(
   // Where the order is handed over: the delivery's country, else the store's (cash on delivery: Bangladesh).
   const paymentCountryCode = paymentCountryOf(delivery.fulfilment, delivery.address?.countryCode, pricing.storeCountryCode);
   const flow = quoteFlow(pricing.storeCountryCode);
-  const due = orderDue({ flow, currencyCode: quote.currencyCode, totalMinor: quote.totalMinor, giftCardMinor: giftCardTender.appliedTotalMinor, cashFits });
+  const { prepaid, ...due } = payableDue(
+    orderDue({ flow, currencyCode: quote.currencyCode, totalMinor: quote.totalMinor, giftCardMinor: giftCardTender.appliedTotalMinor, cashFits, appDepositMinor }),
+    paymentMethods.enabledMethods, { flow, currencyCode: quote.currencyCode, cashFits, paymentCountryCode }, paymentProviders,
+  );
   const payable = payableMethods(paymentMethods.enabledMethods, {
     flow,
     currencyCode: quote.currencyCode,
     cashFits,
     paymentCountryCode,
     deferredOffered: offeredDeferredMethods(deferred),
-    due,
+    due: prepaid ? { ...due, prepaid } : due,
   }, paymentProviders);
   // Apps narrow and present the methods checkout allows; gift-card cover is tender, not a method.
   const payment = settled
     ? { methods: [], changed: false }
     : await resolveAppPaymentMethods(apps, pricing.appCart, payable.methods, paymentProviders, deferred.gated);
+  // A signed-in browser's payment for a purchase option keeps the method: the order asks the same.
+  const keeps = checkoutKeepsMethod({
+    apps, items: cartValidation.items, customerId: sessionCustomer?.customerId, channel: call.channel,
+    methods: paymentMethods.enabledMethods, providers: paymentProviders,
+  });
+  const keepers = payment.methods.map((method) => method.methodId).filter((id) => keeps?.methods.includes(id));
   const toAmount = (minor: number) => fromMinor(minor, quote.decimalPlaces);
   // Each priced line's share of the discounts, by its allocation id (what the order line keeps).
   const discountByLine = new Map(quote.lines.map((line) => [line.lineId, line.discountMinor]));
@@ -467,6 +482,8 @@ export async function quoteContextCheckout(
       pricing.shippingMethod,
       linePropertiesHashes,
       attributes,
+      due,
+      keeps,
     ),
     displayLabel: quote.displayLabel,
     pricesIncludeTax: quote.pricesIncludeTax,
@@ -502,10 +519,11 @@ export async function quoteContextCheckout(
     allowedPaymentMethods: settled
       ? [nothingToPay ? NO_PAYMENT_METHOD : GIFT_CARD_PAYMENT_METHOD]
       : payment.methods.map((method) => method.methodId),
-    due: { ...due, now: toAmount(due.nowMinor), onDelivery: toAmount(due.onDeliveryMinor) },
+    due: { ...due, now: toAmount(due.nowMinor), onDelivery: toAmount(due.onDeliveryMinor), later: toAmount(due.laterMinor) },
     noPaymentMethod: settled || payment.methods.length > 0
       ? null
       : presentNoPaymentMethod(payable.none ?? { reason: "store", atLeastMinor: null, atMostMinor: null }, quote.decimalPlaces),
+    keepsPaymentMethod: keeps && keepers.length > 0 ? { methods: keepers, options: keeps.options } : null,
     paymentMethods: payment.changed
       ? payment.methods.map((method) => ({ id: method.methodId, name: method.name }))
       : null,

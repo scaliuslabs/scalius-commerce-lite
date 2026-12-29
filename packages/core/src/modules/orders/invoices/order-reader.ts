@@ -5,6 +5,7 @@ import { and, asc, eq, notInArray, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import {
   orderItems,
+  currentLineEntries,
   orderPayments,
   orderReturnLines,
   orderReturns,
@@ -121,7 +122,7 @@ export async function readInvoiceOrderSource(
       discountAmountMinor: orderItems.discountAmountMinor,
       taxableAmountMinor: orderItems.taxableAmountMinor,
       taxAmountMinor: orderItems.taxAmountMinor,
-      properties: orderItems.properties,
+      properties: currentLineEntries,
     })
     .from(orderItems)
     .where(eq(orderItems.orderId, orderId))

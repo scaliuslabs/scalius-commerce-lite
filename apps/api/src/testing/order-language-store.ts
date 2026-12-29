@@ -5,7 +5,7 @@ import { getDb } from "@scalius/database/client";
 import { createSqliteD1Database } from "@scalius/database/testing/sqlite-d1";
 import { sendOrderNotificationEmail } from "@scalius/core/modules/notifications";
 import { paymentMethodsDocument } from "@scalius/core/modules/settings";
-import { trackBackground } from "../../../../scripts/test-background.mjs";
+import { settleTestBackground, trackBackground } from "../../../../scripts/test-background.mjs";
 import { storefrontCheckoutApp } from "./storefront-checkout";
 
 export async function createOrderLanguageStore(storefrontUrl: string) {
@@ -39,6 +39,9 @@ export async function createOrderLanguageStore(storefrontUrl: string) {
       const outbox = sqlite.prepare("SELECT id FROM notification_outbox WHERE order_id = ? AND audience = 'customer' LIMIT 1").get(orderId) as { id: string } | undefined;
       await sendOrderNotificationEmail(to, name, orderId, "order_created", undefined, getDb(env), { ...(outbox ? { outboxId: outbox.id } : {}), env: env as never });
     },
-    close: () => sqlite.close(),
+    async close() {
+      await settleTestBackground();
+      sqlite.close();
+    },
   };
 }

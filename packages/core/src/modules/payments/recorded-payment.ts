@@ -38,7 +38,7 @@ import { chargeKind } from "@scalius/shared/payment-record-state";
 import { RECORDED_PAYMENT_METHOD, RECORDED_PAYMENT_VIAS, type RecordedPaymentVia } from "@scalius/shared/payment-terms";
 import { deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotalsSql, withReceived } from "./payment-state";
 import { resolveOrderCurrencySnapshot } from "./order-currency";
-import { bookingNowCondition, checkoutPlacedLine, courierBookedUntil, keepPlacedLine, orderWriteConflict, turnOffPayLinksStatements, writeOrderRows } from "../order-kernel";
+import { bookingNowCondition, checkoutPlacedLine, planAfterDepositSql, courierBookedUntil, keepPlacedLine, orderWriteConflict, turnOffPayLinksStatements, writeOrderRows } from "../order-kernel";
 import { buildOrderCreatedNotificationDedupeKey, buildOrderNotificationOutboxInsertOnce, orderCreatedNotificationOutboxId } from "../notifications";
 import { buildMetaPurchaseOutboxClaimInsert, isOrderEligibleForMetaPurchase } from "../../integrations/meta/purchase-outbox";
 import { formatOrderMoney } from "./cod";
@@ -295,7 +295,7 @@ function settleWhatAsked(
       depositPaidAt: sql`coalesce(${paymentPlans.depositPaidAt}, unixepoch())`,
       ...(paidInFull
         ? { status: PaymentPlanStatus.COMPLETED, balancePaidAt: sql`unixepoch()` }
-        : { status: PaymentPlanStatus.DEPOSIT_PAID, depositAmountMinor: next.paidAmountMinor, balanceDueMinor: next.balanceDueMinor }),
+        : { status: planAfterDepositSql(), depositAmountMinor: next.paidAmountMinor, balanceDueMinor: next.balanceDueMinor }),
       updatedAt: sql`unixepoch()`,
     }).where(openPlan) as unknown as SQLiteBatchItem,
     ...(paidInFull ? [

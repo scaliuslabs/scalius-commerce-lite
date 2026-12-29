@@ -55,6 +55,14 @@ import { sendOrderRefundNotification } from "../utils/order-notifications";
 import { runOrderAutoFulfil } from "./auto-fulfil";
 import { appPaymentProvidersLoader } from "../plugins/providers/payment";
 
+/** Why a failed event says its payment failed (`details.failureCode`, `failureMessage`), for the charge it declines. */
+function failureOf(event: PaymentEvent): { reason: string; code: string } | null {
+  const { failureCode, failureMessage } = event.details ?? {};
+  return typeof failureCode === "string" && /^[a-z][a-z0-9_.-]{0,63}$/.test(failureCode)
+    ? { code: failureCode, reason: typeof failureMessage === "string" && failureMessage ? failureMessage.slice(0, 300) : "The provider reported the payment failed." }
+    : null;
+}
+
 /** What a claimed payment event's row stores as its payload. */
 export interface PaymentEventPayload {
   provider: string;
@@ -358,11 +366,13 @@ async function applyPaymentEvent(
       // order keeps its stock for the buyer's retry (released only when the
       // order is cancelled).
       const outcome = event.kind === "failed" ? "failed" : "canceled";
+      const failure = failureOf(event);
       const { applied } = await processPaymentFailed(db, {
         orderId: event.orderId,
         provider,
         providerRef: event.providerRef,
         correlationId: event.correlationId,
+        ...(failure ? { failure } : {}),
       });
       if (!applied) {
         console.log(`[payments] ${provider} ${outcome} event for order ${event.orderId} does not name its current payment attempt; ignored`);

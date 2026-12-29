@@ -6,6 +6,7 @@ import {
 } from "@scalius/shared/fulfilment";
 import { isMarketSubfolder } from "@scalius/shared/markets";
 import type { OrderDue } from "@scalius/shared/checkout-payment";
+import type { KeepsPaymentMethod } from "./keeps-method";
 import { readNoPaymentMethod, type NoMethodFacts } from "./no-payment-method";
 import { parseCheckoutAttributeValues } from "@/lib/buyer-ui/checkout-attributes";
 import { ADD_ON_ROWS_MAX, ADD_ON_TITLE_MAX, readAddOnDetails, type AddOnTotalRow, type AddOnTotals } from "@scalius/shared/add-on-totals";
@@ -214,6 +215,8 @@ export interface CheckoutTaxQuote extends CheckoutDiscountFacts, CheckoutGiftCar
   discountAmount: number;
   /** The charges store apps add (a cash fee, a gift box), each its own row, in the total; absent, none. */
   charges?: Array<{ title: string; amountMinor: number }>;
+  /** The methods this payment would keep for later charges, and what for: said beside the pay button. Absent: none. */
+  keepsPaymentMethod?: KeepsPaymentMethod;
   /** A store app prices the order by the payment method: the page asks for the quote again with each one chosen. */
   paymentMethodPrices?: true;
   taxMinor: number;
@@ -231,7 +234,7 @@ export interface CheckoutTaxQuote extends CheckoutDiscountFacts, CheckoutGiftCar
   /** Payment methods this cart may use (no cash on delivery when nothing is handed over). */
   allowedPaymentMethods: string[];
   /** What a payment started now charges, and what is left for the delivery (in cash); the page only draws it. */
-  due: OrderDue & { now: number; onDelivery: number };
+  due: OrderDue & { now: number; onDelivery: number; later: number };
   /** Why no method can pay this order; null when one can. */
   noPaymentMethod: NoMethodFacts | null;
   /**
@@ -591,7 +594,7 @@ export function parseTaxQuoteEnvelope(value: unknown): CheckoutTaxQuote {
   const bundleLine = parseBundleDiscountLine(data, decimalPlaces);
   if (bundleLine) discountFacts.discounts = [...discountFacts.discounts, bundleLine];
   const giftCardFacts = parseGiftCardQuoteFacts(data, totalMinor, decimalPlaces);
-  if (due.nowMinor + due.onDeliveryMinor !== (giftCardFacts.amountDueMinor ?? totalMinor)) fail();
+  if (due.nowMinor + due.onDeliveryMinor + due.laterMinor !== (giftCardFacts.amountDueMinor ?? totalMinor)) fail();
 
   if (!Array.isArray(data.items) || data.items.length === 0) fail();
   if (data.items.length > TAX_QUOTE_MAX_ITEMS) fail();
@@ -632,6 +635,7 @@ export function parseTaxQuoteEnvelope(value: unknown): CheckoutTaxQuote {
     discountAmount,
     ...(charges.length > 0 ? { charges } : {}),
     ...(data.paymentMethodPrices === true ? { paymentMethodPrices: true as const } : {}),
+    ...(data.keepsPaymentMethod ? { keepsPaymentMethod: data.keepsPaymentMethod as KeepsPaymentMethod } : {}),
     taxMinor,
     taxAmount,
     totalMinor,
@@ -673,8 +677,12 @@ function parseDue(value: unknown, decimalPlaces: number): CheckoutTaxQuote["due"
   const onDelivery = nonNegativeAmount(value.onDelivery);
   assertAmountMatchesMinor(now, nowMinor, decimalPlaces);
   assertAmountMatchesMinor(onDelivery, onDeliveryMinor, decimalPlaces);
-  if (value.type !== "deposit" && onDeliveryMinor !== 0) fail();
-  return { type: value.type, nowMinor, now, onDeliveryMinor, onDelivery };
+  // What stays owed after an app's deposit; an API before it sends none.
+  const laterMinor = value.laterMinor === undefined ? 0 : nonNegativeSafeInteger(value.laterMinor);
+  const later = value.later === undefined ? 0 : nonNegativeAmount(value.later);
+  assertAmountMatchesMinor(later, laterMinor, decimalPlaces);
+  if (value.type !== "deposit" && (onDeliveryMinor !== 0 || laterMinor !== 0)) fail();
+  return { type: value.type, nowMinor, now, onDeliveryMinor, onDelivery, laterMinor, later };
 }
 
 /**

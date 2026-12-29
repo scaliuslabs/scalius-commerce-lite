@@ -19,7 +19,7 @@
 //   returned, not on hold and not deleted. Anyone else learns nothing, not
 //   even that one exists.
 import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
-import { orderItems, orderLineMessages, orders } from "@scalius/database/schema";
+import { orderItems, currentLineEntries, orderLineMessages, orders } from "@scalius/database/schema";
 import { DIGITAL_ACCESS_ENDED_ORDER_STATUSES } from "@scalius/shared/digital";
 import {
     parseOrderLineMessageBody,
@@ -88,7 +88,7 @@ async function readOrderLines(db: Database, orderId: string): Promise<OrderLine[
         id: orderItems.id,
         variantId: orderItems.variantId,
         quantity: orderItems.quantity,
-        properties: orderItems.properties,
+        properties: currentLineEntries,
     }).from(orderItems).where(eq(orderItems.orderId, orderId)).orderBy(asc(orderItems.id)).all();
 }
 

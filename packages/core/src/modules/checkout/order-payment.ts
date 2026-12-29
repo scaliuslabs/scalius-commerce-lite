@@ -57,11 +57,14 @@ export function pricedPaymentMethod(
 }
 
 /**
- * What the order owes now and what stays for the delivery. The rest of an
+ * What the order owes now and what is paid after it. The rest of the store's
  * advance is cash, so it is asked only where cash fits every line
  * (`allowsCashOnDelivery`): an order with a download or a gift card is paid in
- * full online and delivers them at once. With gift cards no advance is taken,
- * and an order at or below the advance is paid in full.
+ * full online and delivers them at once. An app's deposit (`checkout.deposit`)
+ * comes before the advance: its rest stays owed on the order, so it needs no
+ * cash, no country and no delivery. With gift cards neither is taken, and an
+ * order at or below what is asked is paid in full. An order an app asked a
+ * deposit of is `prepaid` in every one of these cases.
  */
 export function orderDue(input: {
     /** The order's own (`orderPaymentFlow`). */
@@ -70,13 +73,36 @@ export function orderDue(input: {
     totalMinor: number;
     giftCardMinor?: number;
     cashFits: boolean;
+    /** What the apps ask now (`resolveAppDeposit`), up to all of it; null or absent: they ask nothing. */
+    appDepositMinor?: number | null;
 }): OrderDue {
     const giftCardMinor = input.giftCardMinor ?? 0;
-    if (giftCardMinor > 0) return { type: "balance", nowMinor: input.totalMinor - giftCardMinor, onDeliveryMinor: 0 };
+    const appDepositMinor = input.appDepositMinor ?? null;
+    const prepaid = appDepositMinor === null ? {} : { prepaid: true as const };
+    if (giftCardMinor > 0) return { type: "balance", nowMinor: input.totalMinor - giftCardMinor, onDeliveryMinor: 0, laterMinor: 0, ...prepaid };
+    if (appDepositMinor !== null) {
+        const laterMinor = Math.max(0, input.totalMinor - appDepositMinor);
+        return { type: laterMinor > 0 ? "deposit" : "full", nowMinor: input.totalMinor - laterMinor, onDeliveryMinor: 0, laterMinor, ...prepaid };
+    }
     const advanceMinor = orderAdvanceMinor(input);
     return advanceMinor > 0 && advanceMinor < input.totalMinor
-        ? { type: "deposit", nowMinor: advanceMinor, onDeliveryMinor: input.totalMinor - advanceMinor }
-        : { type: "full", nowMinor: input.totalMinor, onDeliveryMinor: 0 };
+        ? { type: "deposit", nowMinor: advanceMinor, onDeliveryMinor: input.totalMinor - advanceMinor, laterMinor: 0 }
+        : { type: "full", nowMinor: input.totalMinor, onDeliveryMinor: 0, laterMinor: 0 };
+}
+
+/**
+ * An app's deposit as some method can take it: a part no online method takes
+ * (Stripe charges no less than 0.50 USD) would leave the buyer nothing to pay
+ * with now, or a rest nobody can pay online later. When one of them takes the
+ * whole order instead, all of it is due now. The quote and the order ask this
+ * of the same enabled methods.
+ */
+export function payableDue(due: OrderDue, enabledMethods: readonly string[], facts: Omit<OrderPaymentFacts, "due" | "deferredOffered">, providers: MethodProviders = BUILT_IN_PAYMENT_PROVIDERS): OrderDue {
+    if (due.laterMinor === 0) return due;
+    const online = enabledMethods.filter((method) => providers.get(method) && !providers.isDeferred(method));
+    const taken = (asked: OrderDue) => online.some((method) => methodRefusal(method, { ...facts, due: asked }, providers) === null);
+    const whole: OrderDue = { ...due, type: "full", nowMinor: due.nowMinor + due.laterMinor, laterMinor: 0 };
+    return !taken(due) && taken(whole) ? whole : due;
 }
 
 export interface OrderPaymentFacts {
@@ -105,8 +131,9 @@ export interface MethodRefusal {
 /**
  * Why this method can't pay the order, or null when it can. A deferred method
  * (net terms, an app's invoice) reaches only the buyer `deferredOffered`
- * names, never a guest; cash pays only where every line is handed over in
- * person, in the countries it serves, and never beside an advance.
+ * names, never a guest, and takes no deposit; cash pays only where every line
+ * is handed over in person, in the countries it serves, and never beside an
+ * advance or a deposit, which are paid now.
  */
 export function methodRefusal(
     method: string,
@@ -117,6 +144,9 @@ export function methodRefusal(
     const deferred = providers.isDeferred(method);
     if (!isCheckoutGatewayUsableForFlow({ ...facts.flow, gatewayId: method })) {
         return { reason: "store", message: `${label()} is not available for the current checkout settings.` };
+    }
+    if (facts.due?.prepaid && providers.paymentKind(method) === "cash_on_delivery") {
+        return { reason: "store", message: "This order is paid now, not at the door. Choose an online payment method." };
     }
     const currencyIssue = providers.currencyIssue(method, facts.currencyCode);
     if (currencyIssue) return { reason: "currency", message: currencyIssue };
@@ -131,7 +161,11 @@ export function methodRefusal(
     if (!facts.due) return null;
     // Cash collects all of it at the door; a gateway charges what is due now.
     const chargeMinor = providers.get(method) ? facts.due.nowMinor : facts.due.nowMinor + facts.due.onDeliveryMinor;
-    const chargeIssue = providers.chargeIssue(method, chargeMinor, facts.currencyCode);
+    // The rest of a deposit is an online payment of its own: not one too small for the method.
+    const gateway = facts.due.laterMinor > 0 ? providers.get(method) : undefined;
+    const smallest = gateway ? gatewayAmountLimits(gateway, facts.currencyCode)?.minMinor ?? 0 : 0;
+    const chargeIssue = providers.chargeIssue(method, chargeMinor, facts.currencyCode)
+        ?? (gateway && facts.due.laterMinor < smallest ? providers.chargeIssue(method, facts.due.laterMinor, facts.currencyCode) : null);
     return chargeIssue ? { reason: "amount", message: chargeIssue } : null;
 }
 

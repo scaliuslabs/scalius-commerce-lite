@@ -2,7 +2,7 @@
 
 # Stable app API reference
 
-Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 284 operations in 69 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
+Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 285 operations in 69 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
 
 ## Operations
 
@@ -45,7 +45,7 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | order_margins | [`list`](#order_marginslist) |
 | order_timeline | [`list`](#order_timelinelist) |
 | order_uploads | [`list`](#order_uploadslist) |
-| orders | [`bulk_tag`](#ordersbulk_tag), [`create`](#orderscreate), [`get`](#ordersget), [`list`](#orderslist), [`mark_delivered`](#ordersmark_delivered), [`mark_pickup_ready`](#ordersmark_pickup_ready), [`quote`](#ordersquote), [`release_hold`](#ordersrelease_hold), [`set_status`](#ordersset_status), [`set_tags`](#ordersset_tags), [`update`](#ordersupdate) |
+| orders | [`bulk_tag`](#ordersbulk_tag), [`create`](#orderscreate), [`get`](#ordersget), [`list`](#orderslist), [`mark_delivered`](#ordersmark_delivered), [`mark_pickup_ready`](#ordersmark_pickup_ready), [`quote`](#ordersquote), [`release_hold`](#ordersrelease_hold), [`set_status`](#ordersset_status), [`set_tags`](#ordersset_tags), [`update`](#ordersupdate), [`update_line_inputs`](#ordersupdate_line_inputs) |
 | pages | [`create`](#pagescreate), [`get`](#pagesget), [`list`](#pageslist), [`update`](#pagesupdate) |
 | payment_methods | [`delete`](#payment_methodsdelete), [`list`](#payment_methodslist) |
 | payments | [`capture`](#paymentscapture), [`charge`](#paymentscharge), [`create`](#paymentscreate), [`list`](#paymentslist), [`void`](#paymentsvoid) |
@@ -3875,6 +3875,33 @@ Response `data`:
 | --- | --- | --- | --- |
 | `order` | [OrderResource](#orderresource) | yes |  |
 | `deliveryChange` | { currencyCode: string, currentMinor: integer, currentMethodName: string \| null, offered: { methodId, methodName, methodDescription, baseMinor, amountMinor } \| null, applied: boolean, locked: "invoice" \| "deposit" \| "refunded" \| "held" \| "paying" \| "tax" \| "discount" \| "cash" \| null \| null, after: { totalAmountMinor, balanceDueMinor, giveBackMinor } \| null } \| null | yes | Set when the address belongs to another delivery method than the order's; null otherwise |
+
+### orders.update_line_inputs
+
+`PATCH /api/v1/admin/resources/orders/{id}/lines/{lineId}/inputs`. Scopes: any one of `write_orders`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 128 characters |
+| `lineId` | path | string | yes | 1 to 128 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The order `revision` you read; a change since is refused with 409 `order_revision_conflict`. The same answers again change nothing and are never refused for it; at least 1 |
+| `inputs` | Record<string, string \| null> | yes | Your own line inputs by the key your manifest gives them (`from`, not `<app id>.from`): the new answer, or null to clear one that is optional. Those left out stay |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `order` | [OrderResource](#orderresource) | yes |  |
 
 ## pages
 

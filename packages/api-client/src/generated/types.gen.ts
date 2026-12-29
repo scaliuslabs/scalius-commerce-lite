@@ -2276,7 +2276,7 @@ export type StorefrontCheckoutQuote = {
      */
     allowedPaymentMethods: Array<string>;
     /**
-     * What an online payment started now charges, in the quote's currency: the whole order (`full`), the store's advance (`deposit`, the rest `onDelivery` in cash) or what gift cards left (`balance`). The order and its payment ask exactly this.
+     * What an online payment started now charges, in the quote's currency: the whole order (`full`), a `deposit`, or what gift cards left (`balance`). After the store's advance the rest is `onDelivery`, in cash; after a deposit an app asked for it is `later`: owed on the order and paid online afterwards. The order and its payment ask exactly this.
      */
     due: {
         type: 'full' | 'deposit' | 'balance';
@@ -2284,6 +2284,8 @@ export type StorefrontCheckoutQuote = {
         now: number;
         onDeliveryMinor: number;
         onDelivery: number;
+        laterMinor: number;
+        later: number;
     };
     /**
      * Why no payment method can take this order; null when one can. `amount`: outside what the methods charge (`atLeast`, `atMost`, in this answer's currency, when known); `currency`: none charges it; `country`: none serves the delivery country; `lines`: only cash is left and an item is sent once paid; `buyer`: only for buyers the store approved; `store`: the store takes no payment.
@@ -2292,6 +2294,17 @@ export type StorefrontCheckoutQuote = {
         reason: 'amount' | 'currency' | 'country' | 'lines' | 'buyer' | 'store';
         atLeast: number | null;
         atMost: number | null;
+    } | null;
+    /**
+     * Paying with one of `methods` keeps it, so the store can charge it again without the buyer for each of `options` (`description`: the app's words on how often, how much and how to end it). Say so before the payment starts. Null: nothing is kept.
+     */
+    keepsPaymentMethod: {
+        methods: Array<string>;
+        options: Array<{
+            id: string;
+            title: string;
+            description: string | null;
+        }>;
     } | null;
     /**
      * One line per applied discount (automatic and code), with its own amount.
@@ -3666,6 +3679,17 @@ export type BuyerPaymentRecovery = {
     refusal: 'not_payable' | 'payment_held' | 'no_online_method' | 'checkout_expired' | 'payment_attempts_exhausted' | 'payment_window_ended' | 'method_not_accepted' | 'payment_in_progress' | 'order_busy' | 'method_unavailable' | null;
     requiresCardForm: boolean;
     hostedRedirect: boolean;
+    /**
+     * Paying with one of `methods` keeps it, so the store can charge it again without the buyer for each of `options` (`description`: the app's words on how often, how much and how to end it). Say so before the payment starts. Null: nothing is kept.
+     */
+    keepsPaymentMethod: {
+        methods: Array<string>;
+        options: Array<{
+            id: string;
+            title: string;
+            description: string | null;
+        }>;
+    } | null;
 };
 
 export type BuyerOrderDetailView = BuyerOrderView & {
@@ -9692,7 +9716,7 @@ export type AppSummary = {
      * The checkout function points the app implements (cart rules, prices, discounts, delivery options, payment methods).
      */
     functions: Array<{
-        point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods' | 'checkout.charges';
+        point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods' | 'checkout.charges' | 'checkout.deposit';
         /**
          * Lower runs first among apps at the same point.
          */
@@ -10138,7 +10162,7 @@ export type AppDetail = AppSummary & {
      * Function points the app asks to block checkout at where the store lets checkout continue when they fail (dashboard.apps.function_blocking_update). Not part of `request` or `added`: only the store gives the blocking back.
      */
     checkoutContinues?: Array<{
-        point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods' | 'checkout.charges';
+        point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods' | 'checkout.charges' | 'checkout.deposit';
         /**
          * When the store turned its blocking off (ISO 8601).
          */
@@ -10800,11 +10824,11 @@ export type RemovedAppData = {
 };
 
 export type AppFunctionPointOrder = {
-    point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods' | 'checkout.charges';
+    point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods' | 'checkout.charges' | 'checkout.deposit';
     /**
      * How the apps' answers combine here, in this order. first: the first app that decides an item (a line's price, a line's bundle) wins it. all: every app's answer applies (any rule error blocks). stack: discounts in order, each from what the ones before left. sequence: operations in order, a later one over an earlier; a hide always wins.
      */
-    composition: 'first' | 'all' | 'stack' | 'sequence';
+    composition: 'first' | 'all' | 'stack' | 'sequence' | 'largest';
     /**
      * Whether the merchant set this order (false: the apps' own priorities decide).
      */
@@ -34636,6 +34660,95 @@ export type PutApiV1AdminResourcesPriceListsByIdPricesResponses = {
 };
 
 export type PutApiV1AdminResourcesPriceListsByIdPricesResponse = PutApiV1AdminResourcesPriceListsByIdPricesResponses[keyof PutApiV1AdminResourcesPriceListsByIdPricesResponses];
+
+export type PatchApiV1AdminResourcesOrdersByIdLinesByLineIdInputsData = {
+    body: {
+        /**
+         * The order `revision` you read; a change since is refused with 409 `order_revision_conflict`. The same answers again change nothing and are never refused for it.
+         */
+        expectedRevision: number;
+        /**
+         * Your own line inputs by the key your manifest gives them (`from`, not `<app id>.from`): the new answer, or null to clear one that is optional. Those left out stay.
+         */
+        inputs: {
+            [key: string]: string | null;
+        };
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+        lineId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/orders/{id}/lines/{lineId}/inputs';
+};
+
+export type PatchApiV1AdminResourcesOrdersByIdLinesByLineIdInputsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PatchApiV1AdminResourcesOrdersByIdLinesByLineIdInputsError = PatchApiV1AdminResourcesOrdersByIdLinesByLineIdInputsErrors[keyof PatchApiV1AdminResourcesOrdersByIdLinesByLineIdInputsErrors];
+
+export type PatchApiV1AdminResourcesOrdersByIdLinesByLineIdInputsResponses = {
+    /**
+     * The order
+     */
+    200: {
+        success: true;
+        data: {
+            order: OrderResource;
+        };
+    };
+};
+
+export type PatchApiV1AdminResourcesOrdersByIdLinesByLineIdInputsResponse = PatchApiV1AdminResourcesOrdersByIdLinesByLineIdInputsResponses[keyof PatchApiV1AdminResourcesOrdersByIdLinesByLineIdInputsResponses];
 
 export type PutApiV1AdminResourcesOrdersByIdTagsData = {
     body: {
@@ -95774,7 +95887,7 @@ export type GetApiV1AdminAppsFunctionOrderResponse = GetApiV1AdminAppsFunctionOr
 
 export type PutApiV1AdminAppsFunctionOrderData = {
     body: {
-        point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods' | 'checkout.charges';
+        point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods' | 'checkout.charges' | 'checkout.deposit';
         appIds: Array<string> | null;
         /**
          * The point's revision as read (GET /function-order).
@@ -96287,7 +96400,7 @@ export type PostApiV1AdminAppsByIdFunctionsByPointBlockingData = {
         /**
          * The function point (`cart.validate`, `cart.line_prices`, …).
          */
-        point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods' | 'checkout.charges';
+        point: 'cart.transform' | 'cart.line_prices' | 'cart.validate' | 'checkout.discounts' | 'checkout.shipping_rates' | 'checkout.payment_methods' | 'checkout.charges' | 'checkout.deposit';
     };
     query?: never;
     url: '/api/v1/admin/apps/{id}/functions/{point}/blocking';

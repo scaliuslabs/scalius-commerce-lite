@@ -92,6 +92,7 @@ import {
   type StoredGiftCard,
 } from "./gift-cards";
 import { logicalPathname, pagePath } from "@/lib/presence-url";
+import { keepsMethodSentences } from "./keeps-method";
 import { checkTermsAgreement, TERMS_ACCEPTED_FIELD } from "./terms-text";
 import { createSubmit, onHistoryRestore, submitBusy, withinStepLimit } from "./submit-machine";
 import { checkoutLineGroups, showsOrderLineGroupHeadings } from "../order-line-groups";
@@ -871,8 +872,8 @@ export function renderOrderSummaryDetails(
     ).dataset.summaryRow = "due";
     appendSummaryRow(
       details,
-      checkoutCopy.dueOnDeliveryText,
-      currencyFmt(quote.due.onDelivery, quote),
+      quote.due.laterMinor > 0 ? checkoutCopy.dueLaterText : checkoutCopy.dueOnDeliveryText,
+      currencyFmt(quote.due.laterMinor > 0 ? quote.due.later : quote.due.onDelivery, quote),
       "flex justify-between px-2 text-xs text-muted-foreground",
     ).dataset.summaryRow = "due";
   }
@@ -954,18 +955,14 @@ function quotedPaymentMethodName(gateway: CheckoutConfig["gateways"][number]): s
 function paymentActionLabel(methodId: string): string {
   if (!checkoutConfig || !authoritativeTaxQuote) return checkoutCopy.continueText;
   if (methodId === "cod" || isSettledAtCheckout(methodId) || isDeferredMethod(methodId)) return checkoutCopy.placeOrderText;
-  if (isHostedMethod(methodId)) {
-    return checkoutText(checkoutCopy.continueToProviderText, {
-      provider: providerLabelFor(methodId),
-    });
-  }
-
-  // The card charges the amount due (after gift cards), never the full total.
+  // What is charged is the amount due (after gift cards), never the full total. A deposit's button says it for
+  // every way of paying: on a phone the summary that splits the total is folded, and shows the total alone.
   const { due } = authoritativeTaxQuote;
-  const formatted = currencyFmt(due.now, authoritativeTaxQuote);
-  return due.type === "deposit"
-    ? checkoutText(checkoutCopy.payAmountNowText, { amount: formatted })
-    : checkoutText(checkoutCopy.payAmountText, { amount: formatted });
+  const amount = currencyFmt(due.now, authoritativeTaxQuote);
+  if (due.type === "deposit") return checkoutText(checkoutCopy.payAmountNowText, { amount });
+  return isHostedMethod(methodId)
+    ? checkoutText(checkoutCopy.continueToProviderText, { provider: providerLabelFor(methodId) })
+    : checkoutText(checkoutCopy.payAmountText, { amount });
 }
 
 /**
@@ -989,6 +986,14 @@ function hostedRedirectMessage(methodId: string): string | null {
     : null;
 }
 
+/** A method as this order's buyer reads it: localized, with an app's quoted name. */
+function choicePresentation(gw: CheckoutConfig["gateways"][number]): GatewayPresentation {
+  const known = getGatewayPresentation(gw.id, gw, checkoutCopy);
+  const localized = gw.flow === "deferred" ? deferredPresentation(gw, known) : localizedGatewayPresentation(gw.id, known);
+  const quotedName = quotedPaymentMethodName(gw);
+  return quotedName ? { ...localized, buyerLabel: quotedName } : localized;
+}
+
 /**
  * The methods drawn into the page, in the theme's style (payment-choices.ts):
  * each as the buyer reads it (localized, with an app's quoted name), and what
@@ -1010,12 +1015,7 @@ function drawPaymentChoices(
     if (gateway) choose(gateway);
   };
   shown.forEach((gw, index) => {
-    const known = getGatewayPresentation(gw.id, gw, checkoutCopy);
-    const localized = gw.flow === "deferred"
-      ? deferredPresentation(gw, known)
-      : localizedGatewayPresentation(gw.id, known);
-    const quotedName = quotedPaymentMethodName(gw);
-    const presentation = quotedName ? { ...localized, buyerLabel: quotedName } : localized;
+    const presentation = choicePresentation(gw);
     const parts = buildPaymentChoice({
       id: gw.id,
       presentation,
@@ -1127,7 +1127,7 @@ async function selectMethod(
   // Courier rates may charge differently for cash collection, and a store app
   // may price by the method (a cash fee, 5% off with bKash). Review that
   // quote before enabling the selected payment method.
-  const courierCod = methodId === "cod" || authoritativeTaxQuote?.due.type === "deposit";
+  const courierCod = methodId === "cod" || (authoritativeTaxQuote?.due.onDeliveryMinor ?? 0) > 0;
   const courierMoves = Boolean(authoritativeTaxQuote?.shippingRateToken) && (checkoutData?.cod === true) !== courierCod;
   const methodMoves = authoritativeTaxQuote?.paymentMethodPrices === true && checkoutData?.quotedPaymentMethod !== methodId;
   if (checkoutData && (courierMoves || methodMoves)) {
@@ -1170,6 +1170,13 @@ async function selectMethod(
   if (redirectNote) {
     redirectNote.textContent = redirectMessage ?? "";
     redirectNote.classList.toggle("hidden", !redirectMessage);
+  }
+
+  const keepsNote = document.getElementById("keepsMethodNote");
+  if (keepsNote) {
+    const sentences = keepsMethodSentences(authoritativeTaxQuote?.keepsPaymentMethod, { id: methodId, label: choicePresentation(gw).buyerLabel }, checkoutCopy);
+    keepsNote.textContent = sentences.join(" ");
+    keepsNote.classList.toggle("hidden", sentences.length === 0);
   }
 
   if (methodId === "stripe") {

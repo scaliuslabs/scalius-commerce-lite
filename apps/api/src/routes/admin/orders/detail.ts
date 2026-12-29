@@ -1,7 +1,7 @@
 // One order: detail, items, payments, timeline and comments, notifications, edits, restore, recovery links and form data.
 import { readOrderLineBundle } from "@scalius/shared/line-properties";
 import { checkoutAttributeAppsSchema } from "../../../schemas/checkout-attribute-apps";
-import { orderLineBuyerName, readCheckoutAttributeApps, unitsLeftSql } from "@scalius/core/modules/order-kernel";
+import { orderLineBuyerName, orderSplitPlan, readCheckoutAttributeApps, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
@@ -43,6 +43,7 @@ import {
     orderPayments,
     paymentPlans,
     orderItems,
+    currentLineEntries,
     products,
     productVariants,
     media,
@@ -632,7 +633,7 @@ app.openapi(getItemsRoute, async (c) => {
             fulfillmentType: orderItems.fulfillmentType,
             fulfilledQuantity: orderItems.fulfilledQuantity,
             fulfillableQuantity: unitsLeftSql(),
-            properties: orderItems.properties,
+            properties: currentLineEntries,
             propertiesPriceMinor: orderItems.propertiesPriceMinor,
             baseUnitPriceMinor: orderItems.baseUnitPriceMinor,
         })
@@ -735,7 +736,7 @@ app.openapi(getPaymentsRoute, (async (c: AdminRouteContext<typeof getPaymentsRou
             updatedAt: orderPayments.updatedAt,
             metadata: orderPayments.metadata,
         }).from(orderPayments).where(eq(orderPayments.orderId, orderId)).all(),
-        db.select().from(paymentPlans).where(eq(paymentPlans.orderId, orderId)).get(),
+        db.select().from(paymentPlans).where(orderSplitPlan(orderId)).get(),
         listOrderRefundAttempts(db, orderId),
         listPaymentWebhookIssuesForOrder(db, orderId),
         listOrderPaymentSessionAttempts(db, orderId),
@@ -1014,7 +1015,7 @@ app.openapi(getFormDataRoute, (async (c: AdminRouteContext<typeof getFormDataRou
             productName: orderItems.productName,
             variantLabel: orderItems.variantLabel,
             fulfillmentType: orderItems.fulfillmentType,
-            properties: orderItems.properties,
+            properties: currentLineEntries,
             propertiesPriceMinor: orderItems.propertiesPriceMinor,
             fulfilledQuantity: orderItems.fulfilledQuantity,
             baseUnitPriceMinor: orderItems.baseUnitPriceMinor,

@@ -45,6 +45,7 @@ import {
   discountCodeClaims,
   platformDiscountClasses,
   resolveAppCharges,
+  resolveAppDeposit,
   type AppliedAppDiscount,
   type AppliedOrderCharge,
   type AppObjectCommit,
@@ -366,7 +367,7 @@ export async function priceStorefrontCheckout(
     : null;
   const wantsRates = Boolean(apps?.points.has("checkout.shipping_rates")) && delivery.kind !== null && shippingMethod !== null;
   const [appCart, rateOptions] = await Promise.all([
-    readAppCart(db, apps, ["cart.validate", "checkout.discounts", "checkout.shipping_rates", "checkout.payment_methods", "checkout.charges", PLUGIN_EXTENSION_RUN], {
+    readAppCart(db, apps, ["cart.validate", "checkout.discounts", "checkout.shipping_rates", "checkout.payment_methods", "checkout.charges", "checkout.deposit", PLUGIN_EXTENSION_RUN], {
       cart: { ...cartValidation, money },
       channel: input.channel,
       customerId: input.customerId,
@@ -571,8 +572,37 @@ type QuoteTender<Tender> = (taxQuote: TaxQuote) => Promise<Tender>;
  * that cover the order priced for a gift card, or an order whose only cost
  * would be a charge for its method, take no cash fee and no bKash discount.
  * Without an app that prices by the method this is one price and one tender.
+ *
+ * An app's deposit (`checkout.deposit`) is asked last, of the whole total: it
+ * splits the price and never moves it. Its rest is not cash, so a price made
+ * for the store's advance is made again without it, and the deposit asked of
+ * that one. It is asked beside gift cards too: they pay first, but whether an
+ * app asked decides what may be left to cash (`orderDue`).
  */
 export async function priceStorefrontCheckoutForMethod<Tender extends { appliedTotalMinor: number; amountDueMinor: number }>(
+  db: Database,
+  input: StorefrontCheckoutPricingInput,
+  tender: QuoteTender<Tender>,
+): Promise<{ pricing: StorefrontCheckoutPricing; giftCardTender: Tender; appDepositMinor: number | null }> {
+  const priced = await priceForMethod(db, input, tender);
+  const appDepositMinor = await askAppDeposit(input, priced);
+  if (appDepositMinor === null || !(input.paymentMethod?.advanceMinor && priced.pricing.usesPaymentMethod)) return { ...priced, appDepositMinor };
+  const later = await priceForMethod(db, { ...input, paymentMethod: { ...input.paymentMethod, advanceMinor: null } }, tender);
+  return { ...later, appDepositMinor: await askAppDeposit(input, later) };
+}
+
+/** What the apps ask now of the priced order; null: they ask nothing. */
+async function askAppDeposit(
+  { apps, cartValidation, currency }: StorefrontCheckoutPricingInput,
+  { pricing }: { pricing: StorefrontCheckoutPricing },
+): Promise<number | null> {
+  const { totalMinor } = pricing.taxQuote;
+  if (!apps?.points.has("checkout.deposit") || !pricing.appCart || totalMinor === 0) return null;
+  const results = await apps.run("checkout.deposit", { cart: pricing.appCart, totalMinor });
+  return resolveAppDeposit(results, totalMinor, { money: cartValidation.money ?? shopPresentment(currency), fx: null });
+}
+
+async function priceForMethod<Tender extends { appliedTotalMinor: number; amountDueMinor: number }>(
   db: Database,
   input: StorefrontCheckoutPricingInput,
   tender: QuoteTender<Tender>,

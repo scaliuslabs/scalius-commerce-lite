@@ -97,13 +97,14 @@ function budgetCall(record: ToolCallRecord): BudgetCall & ApprovalCall {
   };
 }
 
+/** Every row of the store. `refreshed_at` is a derived row's own clock: work after a response may rewrite equal values. */
 function tableRows(sqlite: DatabaseSync): Map<string, string[]> {
   const tables = sqlite.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
     AND sql NOT LIKE 'CREATE VIRTUAL%' ORDER BY name`).all() as Array<{ name: string }>;
   const rows = new Map<string, string[]>();
   for (const { name } of tables) {
     try {
-      rows.set(name, sqlite.prepare(`SELECT * FROM "${name}"`).all().map((row) => JSON.stringify(row)));
+      rows.set(name, sqlite.prepare(`SELECT * FROM "${name}"`).all().map((row) => JSON.stringify({ ...row, refreshed_at: undefined })));
     } catch {
       // Shadow tables of virtual tables are not directly readable.
     }
@@ -112,18 +113,7 @@ function tableRows(sqlite: DatabaseSync): Map<string, string[]> {
 }
 
 export function tableDigests(sqlite: DatabaseSync): Map<string, string> {
-  const tables = sqlite.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
-    AND sql NOT LIKE 'CREATE VIRTUAL%' ORDER BY name`).all() as Array<{ name: string }>;
-  const digests = new Map<string, string>();
-  for (const { name } of tables) {
-    try {
-      const rows = sqlite.prepare(`SELECT * FROM "${name}"`).all();
-      digests.set(name, createHash("sha256").update(JSON.stringify(rows)).digest("hex"));
-    } catch {
-      // Shadow tables of virtual tables are not directly readable.
-    }
-  }
-  return digests;
+  return new Map([...tableRows(sqlite)].map(([name, rows]) => [name, createHash("sha256").update(rows.join("\n")).digest("hex")]));
 }
 
 export function matchesTable(table: string, patterns: readonly string[]): boolean {

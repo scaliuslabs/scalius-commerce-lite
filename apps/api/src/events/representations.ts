@@ -27,6 +27,7 @@ import {
   orderFulfillmentLines,
   orderFulfillments,
   orderItems,
+  currentLineEntries,
   orderPayments,
   orderRefundLines,
   orderRefunds,
@@ -208,7 +209,7 @@ export async function readOrderRepresentations(db: Database, ids: readonly strin
       discountMinor: orderItems.discountAmountMinor,
       taxMinor: orderItems.taxAmountMinor,
       // The line's frozen inputs, in the same read: its add-ons and purchase options ride there.
-      properties: orderItems.properties,
+      properties: currentLineEntries,
     }).from(orderItems).where(inArray(orderItems.orderId, [...ids]))
       .orderBy(asc(orderItems.orderId), asc(orderItems.createdAt), asc(orderItems.id)),
   ]);

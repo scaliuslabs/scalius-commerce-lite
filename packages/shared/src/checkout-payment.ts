@@ -5,8 +5,16 @@ export interface OrderDue {
   /** What an online payment started now is: the whole order, the advance, or what gift cards left. */
   type: "full" | "deposit" | "balance";
   nowMinor: number;
-  /** Collected in cash on delivery after an advance; else 0. */
+  /** Collected in cash on delivery after the store's advance; else 0. */
   onDeliveryMinor: number;
+  /** Owed on the order after a deposit an app asked for, paid later and never in cash at the door; else 0. */
+  laterMinor: number;
+  /**
+   * An app asked for a deposit, however much it came to and whatever else pays
+   * (a gift card): what is due now is paid now, and nothing is left to cash at
+   * the door nor to the store's own advance.
+   */
+  prepaid?: true;
 }
 
 /** Why no method can pay an order, by what the buyer can do about it. */

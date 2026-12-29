@@ -8,6 +8,7 @@ import type { Database } from "@scalius/database/client";
 import {
     orders,
     orderItems,
+    currentLineEntries,
     customers,
     media,
     deliveryShipments,
@@ -179,7 +180,7 @@ async function getOrderDetailsOnce(
                 taxAmountMinor: orderItems.taxAmountMinor,
                 fulfillmentType: orderItems.fulfillmentType,
                 fulfilledQuantity: orderItems.fulfilledQuantity,
-                properties: orderItems.properties,
+                properties: currentLineEntries,
                 propertiesPriceMinor: orderItems.propertiesPriceMinor,
                 baseUnitPriceMinor: orderItems.baseUnitPriceMinor,
                 refundedQuantity: refundedUnitsSql(),

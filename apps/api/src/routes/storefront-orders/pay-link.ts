@@ -10,7 +10,7 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { eq } from "drizzle-orm";
-import { media, orderItems, orders } from "@scalius/database/schema";
+import { media, orderItems, currentLineEntries, orders } from "@scalius/database/schema";
 import { maskPhone } from "@scalius/core/modules/notifications";
 import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
 import { buyerLineNames, foldBuyerOrderLines, readOrderCharges, refundedMinorSql, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
@@ -144,7 +144,7 @@ app.openapi(createRoute({
     db.select({
       id: orderItems.id,
       variantId: orderItems.variantId,
-      properties: orderItems.properties,
+      properties: currentLineEntries,
       unitPriceMinor: orderItems.unitPriceMinor,
       ...buyerLineNames(),
       quantity: orderItems.quantity,

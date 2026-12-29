@@ -482,6 +482,26 @@ export const checkoutChargesOutputSchema = z.object({
     .refine((charges) => new Set(charges.map((charge) => charge.key)).size === charges.length, "Each charge has its own key."),
 }).strict();
 
+// ── checkout.deposit ──────────────────────────────────────────────────────
+
+/**
+ * What the buyer pays now, when that is not all of it: a booking's deposit, a
+ * rental's first part. `null`, or an answer of the whole total or more: all of
+ * it now. The rest is owed on the order and paid later (its pay link, a kept
+ * card, or recorded); it is never cash a courier collects.
+ */
+export const checkoutDepositOutputSchema = z.object({
+  deposit: z.union([
+    z.object({
+      amountMinor: z.number().int().positive().max(FUNCTION_CHARGE_MAX_MINOR),
+      /** `store`: the amount is in the store's own currency and is converted once, at the order's rate. */
+      currency: z.enum(["cart", "store"]).optional(),
+    }).strict(),
+    /** A share of `totalMinor`, with at most two decimals. */
+    z.object({ percent: z.number().positive().max(100).refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6, "At most two decimals.") }).strict(),
+  ]).nullable(),
+}).strict();
+
 // ── checkout.shipping_rates ───────────────────────────────────────────────
 
 export const functionShippingRateSchema = z.object({
@@ -738,6 +758,8 @@ export const cartLinePricesOutputSchema = z.object({
  *   discount that does not combine with one already applied is skipped.
  * - `sequence`: operations apply in order, a later one over an earlier (a
  *   rename, a price, a reorder); a hide always wins.
+ * - `largest`: the largest answer applies, whatever the order: it meets
+ *   every app's.
  */
 export const PLUGIN_FUNCTION_COMPOSITION = {
   "cart.transform": "first",
@@ -747,7 +769,8 @@ export const PLUGIN_FUNCTION_COMPOSITION = {
   "checkout.shipping_rates": "sequence",
   "checkout.payment_methods": "sequence",
   "checkout.charges": "all",
-} as const satisfies Record<PluginFunctionPoint, "first" | "all" | "stack" | "sequence">;
+  "checkout.deposit": "largest",
+} as const satisfies Record<PluginFunctionPoint, "first" | "all" | "stack" | "sequence" | "largest">;
 export type PluginFunctionComposition = (typeof PLUGIN_FUNCTION_COMPOSITION)[PluginFunctionPoint];
 
 // ── Registry ──────────────────────────────────────────────────────────────
@@ -940,6 +963,15 @@ export const PLUGIN_FUNCTION_SCHEMAS = {
       reads, now, language,
     }).strict(),
     output: checkoutChargesOutputSchema,
+  },
+  "checkout.deposit": {
+    input: z.object({
+      cart: functionCartSchema,
+      /** What the order comes to: goods, delivery, charges and tax, after every discount. A share is of this. */
+      totalMinor: nonNegativeMinor,
+      reads, now, language,
+    }).strict(),
+    output: checkoutDepositOutputSchema,
   },
 } as const satisfies Record<PluginFunctionPoint, { input: z.ZodType; output: z.ZodType }>;
 

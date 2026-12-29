@@ -16,13 +16,18 @@
 //   callers can capture one hold twice.
 // - A call that may have reached the provider but gave no answer leaves the
 //   attempt `uncertain` and answers 503 `payment_outcome_unknown`. Repeating
-//   the same request asks the provider again under the same key (it answers
-//   its first outcome); while the outcome is unknown, or a command is
+//   the same request asks again; while the outcome is unknown, or a command is
 //   `pending` its webhook, the order takes no other charge.
+// - Repeating a charge first looks the earlier one up (`findCharge`): what it
+//   finds stands. It is sent again, under the same key, only while the order
+//   still owes exactly that, proven as for a first charge. When the provider
+//   has none and the order owes it no more, it closes as declined
+//   (`charge_not_sent`) and nothing goes out; a provider that cannot look up
+//   leaves it unknown then.
 // - An open command always ends (command-attempts.ts): the provider's fact
 //   settles it as the kernel applies it, a repeat after a minute asks the
-//   provider again under the same key, the scheduled sweep looks the
-//   payment up, and after three days without an answer it is expired.
+//   provider again, the scheduled sweep looks the payment up, and after
+//   three days without an answer it is expired.
 // - A provider-authenticated outcome goes through the one payment kernel:
 //   the event is claimed once in `webhook_events` and applied
 //   (`processPaymentConfirmed` / `processPaymentAuthorized`), exactly as a
@@ -45,7 +50,7 @@ import {
 import { buildBatchGuard, isBatchGuardError, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
 import { AppError, NotFoundError, OrderRevisionConflictError, ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
 import { sha256Hex } from "@scalius/shared/hash";
-import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
+import { ProviderError, providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
 import type { PaymentType } from "./types";
 import { buildPaymentCorrelationId } from "./gateways/correlation";
 import {
@@ -261,6 +266,8 @@ async function claimAttempt(
     correlationId: string;
     /** The app whose charge this is; absent for staff and for a capture or a void. */
     appId?: string;
+    /** The saved method a charge takes from: what the sweep looks it up by. */
+    savedMethodId?: string;
     guard: SQL;
     guardMessage: string;
   },
@@ -285,6 +292,7 @@ async function claimAttempt(
         status: "processing",
         providerCorrelationId: input.correlationId,
         appId: input.appId ?? null,
+        savedMethodId: input.savedMethodId ?? null,
         attempts: 1,
         claimId,
         claimExpiresAt: lease,
@@ -351,10 +359,14 @@ async function finishAttempt(
   }).where(and(eq(paymentSessionAttempts.id, attempt.id), eq(paymentSessionAttempts.claimId, attempt.claimId)));
 }
 
-/** A provider failure after the claim: certain ones end the attempt, anything else leaves its outcome unknown. */
-async function providerFailure(db: Database, attempt: ClaimedAttempt, error: unknown, label: string): Promise<never> {
+/**
+ * A provider failure after the claim: certain ones end the attempt, anything
+ * else leaves its outcome unknown. `sentBefore`: an earlier call under this key
+ * may have charged, and a call that failed now says nothing about that one.
+ */
+async function providerFailure(db: Database, attempt: ClaimedAttempt, error: unknown, label: string, sentBefore = false): Promise<never> {
   const failure = providerErrorOf(error);
-  if (failure && !failure.uncertain && failure.category !== "declined") {
+  if (failure && !sentBefore && !failure.uncertain && failure.category !== "declined") {
     await finishAttempt(db, attempt, "failed", { error: failure.message });
     throw failure.category === "misconfigured"
       ? new ServiceUnavailableError(`${label} is not configured to take this payment: ${failure.message}`)
@@ -444,21 +456,10 @@ function assertSameCharge(existing: AttemptRow | undefined, requestHash: string)
   }
 }
 
-/**
- * What a charge would take and from whom, or its refusal; writes nothing and
- * calls no provider. `existing` is the same key's earlier attempt.
- */
-async function chargeTerms(
-  db: Database,
-  input: ChargeSavedPaymentMethodInput,
-  capture: "automatic" | "manual",
-  existing: AttemptRow | undefined,
-) {
+/** The method a charge takes from and the order it pays, which are its customer's both. */
+async function chargeParties(db: Database, input: ChargeSavedPaymentMethodInput) {
   const method = await readCustomerPaymentMethod(db, input.paymentMethodId);
   if (!method || !savedMethodVisibleTo(method, input.actor)) throw new NotFoundError("Saved payment method not found");
-  // A charge whose outcome is unknown, or still pending, is asked again exactly as it was sent.
-  const resuming = existing !== undefined && existing.status !== "failed";
-
   const order = await db.select({
     id: orders.id,
     status: orders.status,
@@ -481,46 +482,110 @@ async function chargeTerms(
   if (!order.accountOwnerCustomerId || order.accountOwnerCustomerId !== method.customerId) {
     throw new AppError(422, "payment_method_customer_mismatch", "This saved payment method belongs to another customer than the order's.");
   }
-  const currency = resolveOrderCurrencySnapshot(order).code;
+  return { method, order, currency: resolveOrderCurrencySnapshot(order).code };
+}
 
-  let paymentType: PaymentType;
-  let amountMinor: number;
-  if (existing && resuming) {
-    paymentType = existing.paymentType as PaymentType;
-    amountMinor = existing.amountMinor;
-  } else {
-    if (method.status !== "active") throw new NotFoundError("Saved payment method not found");
-    if (input.expectedVersion !== undefined && input.expectedVersion !== order.version) {
-      throw new OrderRevisionConflictError("This order changed. Read it again before charging it.");
-    }
-    if (hasActiveShipmentClaim(order)) throw new AppError(409, "conflict", SHIPMENT_CLAIM_CONFLICT_MESSAGE);
-    const unpayable = getUnpayableOrderReason(order);
-    if (unpayable) throw new ValidationError(unpayable);
-    if (order.balanceDueMinor <= 0) throw new ValidationError("Nothing is due on this order.");
-    if (!takesSavedMethodCharge(order, method.providerId)) {
-      throw new ValidationError(order.paidAmountMinor > 0 && order.paymentMethod !== method.providerId
-        ? "This order is partly paid another way; record the rest of its payments instead."
-        : "This order's payment method does not take a payment from this provider.");
-    }
-    amountMinor = input.amountMinor ?? order.balanceDueMinor;
-    const inferred = await inferPaymentType(db, order, amountMinor);
-    if (!inferred) throw new ValidationError(`Charge an amount the order takes: its balance due is ${order.balanceDueMinor} minor units of ${currency}.`);
-    const stateError = await validateIncomingPaymentState(db, order, inferred, amountMinor);
-    if (stateError) throw new ValidationError(stateError);
-    paymentType = inferred;
+/** What a charge was first sent with; a repeat asks for exactly that. */
+type SentCharge = { paymentType: PaymentType; amountMinor: number };
+
+/**
+ * What a charge would take now, or its refusal; writes nothing and calls no
+ * provider. `sent`: a repeat takes what it was first sent with, or nothing.
+ */
+async function chargeTerms(
+  db: Database,
+  input: ChargeSavedPaymentMethodInput,
+  capture: "automatic" | "manual",
+  { method, order, currency }: Awaited<ReturnType<typeof chargeParties>>,
+  sent: SentCharge | null = null,
+) {
+  if (method.status !== "active") throw new NotFoundError("Saved payment method not found");
+  if (input.expectedVersion !== undefined && input.expectedVersion !== order.version) {
+    throw new OrderRevisionConflictError("This order changed. Read it again before charging it.");
   }
+  if (hasActiveShipmentClaim(order)) throw new AppError(409, "conflict", SHIPMENT_CLAIM_CONFLICT_MESSAGE);
+  const unpayable = getUnpayableOrderReason(order);
+  if (unpayable) throw new ValidationError(unpayable);
+  if (order.balanceDueMinor <= 0) throw new ValidationError("Nothing is due on this order.");
+  if (!takesSavedMethodCharge(order, method.providerId)) {
+    throw new ValidationError(order.paidAmountMinor > 0 && order.paymentMethod !== method.providerId
+      ? "This order is partly paid another way; record the rest of its payments instead."
+      : "This order's payment method does not take a payment from this provider.");
+  }
+  const amountMinor = sent?.amountMinor ?? input.amountMinor ?? order.balanceDueMinor;
+  const paymentType = await inferPaymentType(db, order, amountMinor);
+  if (!paymentType || (sent && paymentType !== sent.paymentType)) {
+    throw new ValidationError(`Charge an amount the order takes: its balance due is ${order.balanceDueMinor} minor units of ${currency}.`);
+  }
+  const stateError = await validateIncomingPaymentState(db, order, paymentType, amountMinor);
+  if (stateError) throw new ValidationError(stateError);
 
   const { gateway, providers, settings } = await commandGateway(db, input, method.providerId, "vault", "newPayment");
   if (capture === "manual" && !gatewayHasCapability(gateway, "manualCapture")) {
     throw new ValidationError(`${gateway.label} cannot authorize now and capture later.`);
   }
-  if (!resuming) {
-    const issue = providers.currencyIssue(gateway.id, currency)
-      ?? getGatewayAmountIssue(gateway, amountMinor, currency)
-      ?? providers.amountIssue(gateway.id, amountMinor, currency);
-    if (issue) throw new ValidationError(issue);
+  const issue = providers.currencyIssue(gateway.id, currency)
+    ?? getGatewayAmountIssue(gateway, amountMinor, currency)
+    ?? providers.amountIssue(gateway.id, amountMinor, currency);
+  if (issue) throw new ValidationError(issue);
+  return { paymentType, amountMinor, gateway, providers, settings };
+}
+
+const CHARGE_BLOCKED_MESSAGE = "This order changed, or another payment for it is still being settled. Read the order and try again.";
+
+/**
+ * What must hold in the batch before a charge goes out, the first or one sent
+ * again: the order still reads as it did, holds no money in flight, and no
+ * other command is open on it or calling its provider now (a deposit and a
+ * full charge are different payment types, so the single-flight index alone
+ * does not keep them apart).
+ */
+function chargeGuard(orderId: string, version: number, attemptKey: string): SQL {
+  return sql`EXISTS (
+      SELECT 1 FROM ${orders}
+      WHERE ${orders.id} = ${orderId}
+        AND ${orders.version} = ${version}
+        AND ${orders.deletedAt} IS NULL
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM ${orderPayments}
+      WHERE ${orderPayments.orderId} = ${orderId}
+        AND ${inArray(orderPayments.status, [...PAYMENT_IN_FLIGHT_STATUSES])}
+        AND NOT ${setAsideRowSql()}
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM ${paymentSessionAttempts}
+      WHERE ${paymentSessionAttempts.orderId} = ${orderId}
+        AND ${paymentSessionAttempts.attemptKey} <> ${attemptKey}
+        AND (
+          ${paymentSessionAttempts.status} IN (${sql.join(OPEN_COMMAND_STATUSES.map((status) => sql`${status}`), sql`, `)})
+          OR (${paymentSessionAttempts.status} = 'processing' AND ${commandAttemptKeyCondition()})
+        )
+    )`;
+}
+
+/**
+ * Whether a charge that was sent before may go out again: the order still owes
+ * exactly it, under the first charge's own checks and guard. Null when it may
+ * (this call's claim is renewed in the guard's batch); else why not.
+ */
+async function resendRefusal(db: Database, input: ChargeSavedPaymentMethodInput, capture: "automatic" | "manual", sent: SentCharge, attempt: ClaimedAttempt): Promise<string | null> {
+  try {
+    const parties = await chargeParties(db, input);
+    await chargeTerms(db, input, capture, parties, sent);
+    const [, renewed] = await writeOrderRows(db, input.orderId, [
+      buildBatchGuard(db, chargeGuard(input.orderId, parties.order.version, attempt.attemptKey), CLAIM_GUARD),
+      db.update(paymentSessionAttempts).set({ claimExpiresAt: sql`unixepoch() + ${LEASE_SECONDS}`, updatedAt: sql`unixepoch()` })
+        .where(and(eq(paymentSessionAttempts.id, attempt.id), eq(paymentSessionAttempts.claimId, attempt.claimId), eq(paymentSessionAttempts.status, "processing")))
+        .returning({ id: paymentSessionAttempts.id }),
+    ]) as [unknown, Array<{ id: string }>];
+    if (renewed.length === 0) throw inProgress();
+    return null;
+  } catch (error) {
+    if (isBatchGuardError(error, CLAIM_GUARD)) return CHARGE_BLOCKED_MESSAGE;
+    if (error instanceof AppError && error.status < 500 && error.code !== "payment_in_progress") return error.message;
+    throw error;
   }
-  return { method, order, currency, paymentType, amountMinor, resuming, gateway, providers, settings };
 }
 
 /**
@@ -532,7 +597,7 @@ export async function prepareSavedMethodCharge(db: Database, input: ChargeSavedP
   const existing = await readAttempt(db, attemptKey);
   assertSameCharge(existing, requestHash);
   if (existing && existing.status !== "failed") return;
-  await chargeTerms(db, input, capture, existing);
+  await chargeTerms(db, input, capture, await chargeParties(db, input));
 }
 
 /**
@@ -555,16 +620,25 @@ export async function chargeSavedPaymentMethod(
     existing = (await readAttempt(db, attemptKey)) ?? existing;
   }
 
-  const { method, order, currency, paymentType, amountMinor, resuming, gateway, providers, settings } = await chargeTerms(db, input, capture, existing);
+  // A charge whose outcome is unknown, or still pending, is asked about before anything goes out again.
+  const sentBefore: SentCharge | null = existing && existing.status !== "failed"
+    ? { paymentType: existing.paymentType as PaymentType, amountMinor: existing.amountMinor }
+    : null;
+  const parties = await chargeParties(db, input);
+  const { method, order, currency } = parties;
+  // Asking needs only readable keys; a charge needs the gateway on for payments.
+  const { paymentType, amountMinor, gateway, providers, settings } = sentBefore
+    ? { ...sentBefore, ...await commandGateway(db, input, method.providerId, "vault", "existingPayment") }
+    : await chargeTerms(db, input, capture, parties);
   // Commands whose provider facts already landed (before this journal
   // converged, or by an invocation that died after its batch) no longer
   // hold the order.
-  if (!resuming) await convergePaymentCommands(db, { orderId: input.orderId });
+  if (!sentBefore) await convergePaymentCommands(db, { orderId: input.orderId });
   const encoded = providers.encodeAmount(gateway.id, amountMinor, currency);
-  const correlationId = buildPaymentCorrelationId(input.orderId, paymentType, attemptKey.slice(-8));
+  const correlationId = existing?.providerCorrelationId ?? buildPaymentCorrelationId(input.orderId, paymentType, attemptKey.slice(-8));
 
   const attempt = await claimAttempt(db, {
-    expectedVersion: resuming ? undefined : input.expectedVersion,
+    expectedVersion: sentBefore ? undefined : input.expectedVersion,
     attemptKey,
     requestHash,
     orderId: input.orderId,
@@ -573,52 +647,41 @@ export async function chargeSavedPaymentMethod(
     amountMinor,
     currency,
     correlationId,
+    savedMethodId: method.id,
     ...(input.actor.kind === "app" ? { appId: input.actor.pluginId } : {}),
-    // The order still reads as it did, holds no money in flight, and no
-    // other command is open on it or calling its provider now (a deposit
-    // and a full charge are different payment types, so the single-flight
-    // index alone does not keep them apart).
-    guard: resuming
-      ? sql`1 = 1`
-      : sql`EXISTS (
-          SELECT 1 FROM ${orders}
-          WHERE ${orders.id} = ${input.orderId}
-            AND ${orders.version} = ${order.version}
-            AND ${orders.deletedAt} IS NULL
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM ${orderPayments}
-          WHERE ${orderPayments.orderId} = ${input.orderId}
-            AND ${inArray(orderPayments.status, [...PAYMENT_IN_FLIGHT_STATUSES])}
-            AND NOT ${setAsideRowSql()}
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM ${paymentSessionAttempts}
-          WHERE ${paymentSessionAttempts.orderId} = ${input.orderId}
-            AND ${paymentSessionAttempts.attemptKey} <> ${attemptKey}
-            AND (
-              ${paymentSessionAttempts.status} IN (${sql.join(OPEN_COMMAND_STATUSES.map((status) => sql`${status}`), sql`, `)})
-              OR (${paymentSessionAttempts.status} = 'processing' AND ${commandAttemptKeyCondition()})
-            )
-        )`,
-    guardMessage: "This order changed, or another payment for it is still being settled. Read the order and try again.",
+    // Claiming a repeat sends nothing yet: `resendRefusal` guards that.
+    guard: sentBefore ? sql`1 = 1` : chargeGuard(input.orderId, order.version, attemptKey),
+    guardMessage: CHARGE_BLOCKED_MESSAGE,
   });
 
   const base = { orderId: input.orderId, providerId: gateway.id, amountMinor, currency, declineReason: null, declineCode: null };
-  let answer: Awaited<ReturnType<NonNullable<PaymentGateway["chargeSavedMethod"]>>>;
+  const send = () => withProviderDeadline((signal, requestTimeoutMs) => gateway.chargeSavedMethod!({
+    attemptKey,
+    correlationId,
+    orderId: input.orderId,
+    paymentType,
+    amountMinor,
+    currency,
+    wireAmount: encoded.wire,
+    methodRef: method.providerMethodRef,
+    capture,
+    requestTimeoutMs,
+  }, { settings, signal }));
+  const sendAgain = async (sent: SentCharge): ReturnType<typeof send> => {
+    const found = gateway.findCharge
+      ? await withProviderDeadline((signal, requestTimeoutMs) => gateway.findCharge!({
+        attemptKey, correlationId, orderId: input.orderId, methodRef: method.providerMethodRef, requestTimeoutMs,
+      }, { settings, signal }))
+      : null;
+    if (found && found.status !== "not_found") return found;
+    const refusal = await resendRefusal(db, input, capture, sent, attempt);
+    if (refusal === null) return send();
+    if (found) return { status: "declined", code: "charge_not_sent", reason: `Nothing was taken. ${refusal}`.slice(0, 500) };
+    throw new ProviderError("retryable", `${gateway.label} cannot say whether it took this payment.`, { uncertain: true, code: "charge_unknown" });
+  };
+  let answer: Awaited<ReturnType<typeof send>>;
   try {
-    answer = await withProviderDeadline((signal, requestTimeoutMs) => gateway.chargeSavedMethod!({
-      attemptKey,
-      correlationId,
-      orderId: input.orderId,
-      paymentType,
-      amountMinor,
-      currency,
-      wireAmount: encoded.wire,
-      methodRef: method.providerMethodRef,
-      capture,
-      requestTimeoutMs,
-    }, { settings, signal }));
+    answer = sentBefore ? await sendAgain(sentBefore) : await send();
   } catch (error) {
     const failure = providerErrorOf(error);
     if (failure?.category === "declined" && !failure.uncertain) {
@@ -626,7 +689,7 @@ export async function chargeSavedPaymentMethod(
       await finishAttempt(db, attempt, "created", { outcome: declined, error: failure.message });
       return { ...stripRef(declined), replayed: false };
     }
-    return providerFailure(db, attempt, error, gateway.label);
+    return providerFailure(db, attempt, error, gateway.label, sentBefore !== null);
   }
 
   if (answer.status === "declined") {
@@ -947,8 +1010,10 @@ export type PaymentCommandSweepOutcome = "settled" | "expired" | "open" | "skipp
 /**
  * One open command's look: settled from the ledger when its fact landed;
  * else, with a provider reference, the gateway's status lookup
- * (`queryPayment`) applies a captured payment through the kernel; past
- * `COMMAND_EXPIRY_SECONDS` since it was last answered it is expired (below);
+ * (`queryPayment`) applies a captured payment through the kernel, and without
+ * one a charge is looked up by its key (`findCharge`); past
+ * `COMMAND_EXPIRY_SECONDS` since it was last answered it is expired (below),
+ * a charge its provider could not be asked about only after twice that;
  * otherwise it is looked at again later. Never calls a command again: a
  * charge, capture or void is sent only by its caller's request.
  */
@@ -964,9 +1029,12 @@ export async function reconcilePaymentCommand(db: Database, deps: PaymentCommand
     if (!current || !isOpenCommandStatus(current.status) || await settleCommandFromLedger(db, current)) return "settled";
   }
 
+  const asked = row.providerSessionId ? "none" : await findOpenCharge(db, deps, row);
+  if (asked === "settled" || asked === "open") return asked;
+
   const now = nowSeconds();
   const age = now - Number(row.updatedAt);
-  if (age >= COMMAND_EXPIRY_SECONDS) return (await expireCommand(db, row)) ? "expired" : "skipped";
+  if (age >= COMMAND_EXPIRY_SECONDS * (asked === "unknown" ? 2 : 1)) return (await expireCommand(db, row)) ? "expired" : "skipped";
   const delay = Math.min(SWEEP_MAX_DELAY_SECONDS, Math.max(SWEEP_MIN_DELAY_SECONDS, Math.floor(age / 2)));
   await db.update(paymentSessionAttempts)
     .set({ claimExpiresAt: sql`unixepoch() + ${delay}` })
@@ -992,6 +1060,49 @@ async function lookUpCommandPayment(db: Database, deps: PaymentCommandDeps, row:
   } catch (error) {
     console.warn(`[payments] Looking up the ${row.gateway} payment of an open command failed; the sweep asks again:`, error instanceof Error ? error.name : "error");
     return false;
+  }
+}
+
+/**
+ * Asks the provider what became of a charge whose answer was lost, by its own
+ * key, and records it. `open`: the provider is still at it, and its reference
+ * is looked up from now on. `none`: it has no such charge, or cannot say what
+ * it has. `unknown`: asked, without an answer.
+ */
+async function findOpenCharge(db: Database, deps: PaymentCommandDeps, row: AttemptRow): Promise<"settled" | "open" | "none" | "unknown"> {
+  if (commandKindOf(row.attemptKey) !== "charge" || !row.savedMethodId || !row.providerCorrelationId) return "none";
+  const method = await readCustomerPaymentMethod(db, row.savedMethodId);
+  const gateway = (await paymentProvidersFor(deps.providers, row.gateway)).get(row.gateway);
+  if (!method || !gateway?.findCharge) return "none";
+  try {
+    const settings = await gateway.loadSettings(db, deps.encryptionKey);
+    if (!canOperateExistingPayments(gateway, settings)) return "unknown";
+    const found = await withProviderDeadline((signal, requestTimeoutMs) => gateway.findCharge!({
+      attemptKey: row.attemptKey, correlationId: row.providerCorrelationId!, orderId: row.orderId, methodRef: method.providerMethodRef, requestTimeoutMs,
+    }, { settings, signal }));
+    if (found.status === "not_found") return "none";
+    if (found.status === "declined") {
+      const outcome = commandOutcomeOf(row, { outcome: "declined", declineReason: found.reason, declineCode: found.code ?? null }, null, null);
+      await closeCommandAttempt(db, row, "created", { outcome, error: found.reason });
+      return "settled";
+    }
+    const providerRef = found.status === "event" ? found.event.providerRef : found.providerRef ?? null;
+    if (found.status === "event") {
+      if (found.event.orderId !== row.orderId) return "unknown";
+      await deps.applyEvent({ provider: gateway.id, event: found.event, source: "payment_command_reconciliation" });
+    }
+    const current = await db.select().from(paymentSessionAttempts).where(eq(paymentSessionAttempts.id, row.id)).get();
+    if (!current || !isOpenCommandStatus(current.status) || await settleCommandFromLedger(db, current, { providerRef })) return "settled";
+    // Answered now: its three days begin again.
+    await db.update(paymentSessionAttempts).set({
+      ...(providerRef ? { providerSessionId: providerRef } : {}),
+      claimExpiresAt: sql`unixepoch() + ${SWEEP_MIN_DELAY_SECONDS}`,
+      updatedAt: sql`unixepoch()`,
+    }).where(and(eq(paymentSessionAttempts.id, row.id), inArray(paymentSessionAttempts.status, [...OPEN_COMMAND_STATUSES])));
+    return "open";
+  } catch (error) {
+    console.warn(`[payments] Looking up an open ${row.gateway} charge failed; the sweep asks again:`, error instanceof Error ? error.name : "error");
+    return "unknown";
   }
 }
 

@@ -488,6 +488,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/resources/orders": { GET: "orders.view", POST: "orders.create" },
   "/api/v1/admin/resources/orders/*": { GET: "orders.view", PATCH: "orders.edit" },
   "/api/v1/admin/resources/orders/*/fulfillments": { GET: "orders.view", POST: "orders.manage_shipments" },
+  "/api/v1/admin/resources/orders/*/lines/*/inputs": { PATCH: "orders.edit" },
   "/api/v1/admin/resources/orders/*/payments": { GET: "orders.view", POST: "orders.record_payment" },
   "/api/v1/admin/resources/orders/*/payments/charge": { POST: "orders.charge_saved_methods" },
   "/api/v1/admin/resources/orders/*/refunds": { GET: "orders.view", POST: "orders.refund" },

@@ -54,7 +54,8 @@ import { DELIVERY_HIERARCHY_COUNTRY, isMarketSubfolder } from "@scalius/shared/m
 import { resolveAddressWithLocation, type ResolvedAddress } from "../customers";
 import { checkoutDocument } from "../settings";
 import { assertTermsAccepted } from "./terms-acceptance";
-import { orderDue, orderPaymentFlow, pricedPaymentMethod } from "./order-payment";
+import { orderDue, orderPaymentFlow, payableDue, pricedPaymentMethod } from "./order-payment";
+import { checkoutKeepsMethod } from "./kept-method";
 import { ValidationError } from "@scalius/core/errors";
 import {
   orderBillingAddressColumns,
@@ -739,6 +740,8 @@ export async function createStorefrontOrder(
         apps?: CheckoutAppFunctions;
         channel?: "online_store" | "agent";
         paymentProviders?: PaymentProviders;
+        /** The store's enabled methods, as the quote read them (`payableDue`). */
+        enabledMethods?: readonly string[];
         /** The request's app providers (an app tax provider). */
         appProviders?: AppProviders;
     } = {},
@@ -907,6 +910,12 @@ export async function createStorefrontOrder(
     const accountOwnerCustomer = customerIdentity ? { id: customerIdentity.customerId } : null;
 
     const validatedItemByIndex = new Map(cartValidation.items.map((item) => [item.index, item]));
+    const paymentProviders = appOptions.paymentProviders ?? BUILT_IN_PAYMENT_PROVIDERS;
+    // The order keeps an option's words only where the buyer read them: paying this way keeps their method for it.
+    const readTexts = new Map(checkoutKeepsMethod({
+        apps: appOptions.apps, items: cartValidation.items, customerId: accountOwnerCustomer?.id, channel: appOptions.channel,
+        methods: data.paymentMethod ? [data.paymentMethod] : [], providers: paymentProviders,
+    })?.options.map((option) => [option.id, option.description ?? undefined]));
 
     // Stable allocation identities are established before either promotion or
     // tax evaluation. Commit-time re-evaluation uses these same ids.
@@ -934,7 +943,7 @@ export async function createStorefrontOrder(
                 ...(lineBundles.get(validatedItem.index)?.anchor ? validatedItem.bundle?.properties ?? [] : []),
                 ...bundleLineProperties(lineBundles.get(validatedItem.index)),
                 ...(validatedItem.adjustments ?? []),
-                ...(validatedItem.purchaseOptions ?? []).map((option) => linePurchaseOptionProperty(option.id, option.title)),
+                ...(validatedItem.purchaseOptions ?? []).map((option) => linePurchaseOptionProperty(option.id, option.title, readTexts.get(option.id))),
             ]),
             fulfillmentType: lineTypeByIndex.get(idx)!,
             productName: validatedItem.productName,
@@ -963,14 +972,13 @@ export async function createStorefrontOrder(
         paymentCountryCode: paymentCountry,
     });
     const isPartialEnabled = flow.partialPaymentEnabled;
-    const paymentProviders = appOptions.paymentProviders ?? BUILT_IN_PAYMENT_PROVIDERS;
 
     // ------------------------------------------------------------------
     // PRICE: promotions or bundles, then the apps' functions, then tax
     // (pricing.ts: the same rule as the tax quote the buyer reviewed).
     // Typed codes fail closed; an app rule the cart breaks blocks the order.
     // ------------------------------------------------------------------
-    const { pricing, giftCardTender } = await priceStorefrontCheckoutForMethod(storefrontDb, {
+    const { pricing, giftCardTender, appDepositMinor } = await priceStorefrontCheckoutForMethod(storefrontDb, {
         paymentMethod: pricedPaymentMethod(data.paymentMethod, { flow, currencyCode: orderCurrencyCode, cashFits: allowsCashOnDelivery }, paymentProviders),
         attributes,
         cartValidation,
@@ -1061,15 +1069,22 @@ export async function createStorefrontOrder(
             ? "This store takes an advance payment online. Pay the rest online, or cover the whole order with gift cards."
             : "Advance deposit is required. COD cannot be selected for the full amount directly.");
     }
-    const due = orderDue({
+    // What the quote said, whatever the method: a deferred one charges none of it now.
+    const due = payableDue(orderDue({
         flow,
         currencyCode: taxQuote.currencyCode,
         totalMinor: taxQuote.totalMinor,
         giftCardMinor: giftCardTender.appliedTotalMinor,
-        // The advance's rest is cash; a deferred method takes no advance.
-        cashFits: depositApplies,
-    });
-    const requiresCashCollection = paymentMethod === PaymentMethod.COD || due.type === "deposit";
+        // The advance's rest is cash.
+        cashFits: allowsCashOnDelivery,
+        appDepositMinor,
+    }), appOptions.enabledMethods ?? [], {
+        flow: { checkoutMode: null, ...flow },
+        currencyCode: taxQuote.currencyCode,
+        cashFits: allowsCashOnDelivery,
+        paymentCountryCode: paymentCountry,
+    }, paymentProviders);
+    const requiresCashCollection = paymentMethod === PaymentMethod.COD || (due.onDeliveryMinor > 0 && !deferred);
     // An order that costs nothing keeps its free delivery whichever way it was quoted: no cash is collected.
     if (deliveryPreflight.rateToken && !nothingToPay && deliveryPreflight.rateCod !== requiresCashCollection) {
         throw new ValidationError("The payment choice changed the delivery requirements. Review delivery again.", {
@@ -1085,7 +1100,8 @@ export async function createStorefrontOrder(
         customerEmail: contact.customerEmail,
         lines: cartValidation.items,
         paymentMethod,
-        depositPlan: depositApplies && !giftCardsApplied,
+        // The rest of an app's deposit is no cash at the door.
+        depositPlan: depositApplies && !giftCardsApplied && !due.prepaid,
         deferred,
         // Where the order is placed: its shipping country, else its billing country.
         countryCode: deliveryPreflight.address?.countryCode ?? billing.address?.countryCode ?? null,
@@ -1220,6 +1236,8 @@ export async function createStorefrontOrder(
         // An app priced it by its method: an order still to be paid online is paid by that method alone.
         ...(pricing.usesPaymentMethod && !settled && paymentProviders.get(paymentMethod) && !deferred ? { pricedForMethod: paymentMethod } : {}),
         ...(pricing.appObjectCommits.length > 0 ? { appObjectCommits: pricing.appObjectCommits } : {}),
+        // An app's deposit is the order's own from now on: no app is asked again when the buyer pays.
+        ...(due.prepaid && !giftCardsApplied && !deferred && !settled ? { deposit: { nowMinor: due.nowMinor, laterMinor: due.laterMinor } } : {}),
         ...(giftCardsApplied
             ? {
                 giftCardRedemptions: giftCardTender.applied.map(({ giftCardId, appliedMinor, card }) => ({
@@ -1241,7 +1259,7 @@ export async function createStorefrontOrder(
         commitPayload,
         requiresShipping,
         due,
-        depositPlan: depositApplies && !giftCardsApplied,
+        depositPlan: depositApplies && !giftCardsApplied && !due.prepaid,
         linePropertiesHashes: await storefrontLinePropertiesHashes(cartValidation),
         giftCardTender,
         shippingMethod,

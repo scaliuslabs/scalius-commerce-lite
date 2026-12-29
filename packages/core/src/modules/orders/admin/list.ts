@@ -5,6 +5,7 @@ import { chunkForD1, type Database, getDatabaseProviderForClient, safeBatch } fr
 import {
     orders,
     orderItems,
+    currentLineEntries,
     orderSupportRequests,
     deliveryShipments,
     deliveryProviders,
@@ -1161,7 +1162,7 @@ export async function loadOrderExportDetails(db: Database, orderIds: readonly st
                 quantity: orderItems.quantity,
                 unitPriceMinor: orderItems.unitPriceMinor,
                 lineSubtotalMinor: orderItems.lineSubtotalMinor,
-                properties: orderItems.properties,
+                properties: currentLineEntries,
             }).from(orderItems).where(inArray(orderItems.orderId, chunk)).orderBy(orderItems.createdAt, orderItems.id).all(),
             db.select({
                 orderId: deliveryShipments.orderId,

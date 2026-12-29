@@ -497,7 +497,7 @@ const WITH: ReadonlyArray<[RegExp, CombinationRow]> = [
   [/^listing\.band=inline/, { "listing.filters.style": "bar-dropdowns" }],
   [/^listing\.(?:band=beside-filters|filters\.(?:ruled|searchPlacement))/, { "listing.filters.style": "sidebar-dense" }],
   [/^listing\.(?:links|phoneBanner)/, { toolbar: "all" }],
-  [/^noor_header\.transparent_home/, { "noor_hero.layout": "overlay" }],
+  [/^noor_(?:header\.transparent_home|hero\.position=center)/, { "noor_hero.layout": "overlay" }],
 ];
 /** The store's own parts that Noor draws instead: their settings wait, folded, for the day it does not. */
 const DRAWN_BY_NOOR = /^(?:gallery|buyBox\.)/;
@@ -516,8 +516,14 @@ export function singleChanges(): SingleChange[] {
         const ground = { ...base, ...WITH.find(([pattern]) => pattern.test(setting))?.[1] };
         return { setting, ground, row: { ...ground, [factor.name]: level } };
       }))
-      // The theme's own value, written or left out, is no change.
-      .filter(({ setting, ground, row }) => !noorDefault(setting) && JSON.stringify(rowTheme(row, 0)) !== JSON.stringify(rowTheme(ground, 0)));
+      // The theme's own value, written or left out, is no change; nor is its own block as it ships, without the words of the sample.
+      .filter(({ setting, ground, row }) => {
+        const slot = setting.split("=")[0]!;
+        const own = (rowTheme(ground, 0).blocks as Record<string, { variant?: string }>)[slot]?.variant;
+        const shipped = own ? { ...ground, [slot]: own } : ground;
+        const changed = JSON.stringify(rowTheme(row, 0));
+        return !noorDefault(setting) && changed !== JSON.stringify(rowTheme(ground, 0)) && changed !== JSON.stringify(rowTheme(shipped, 0));
+      });
     const grounds = new Map([base, ...changes.map(({ ground }) => ground)].map((ground) => [JSON.stringify(ground), ground]));
     return [...[...grounds.values()].map((row) => ({ setting: null, row, ground: row })), ...changes].map(({ setting, row, ground }) => ({ id: "", setting, row, ground: JSON.stringify(ground) }));
   }))).map((change, index) => ({ ...change, id: `one-0-${index}` }));

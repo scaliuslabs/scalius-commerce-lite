@@ -79,7 +79,8 @@ export function commandAttemptKeyCondition(): SQL {
  * the correlation id for one answered without a reference): the payment and
  * its commands move together, at no extra round trip. The row keeps its stored `pending` outcome; a
  * replay reads what it became from the ledger (`refreshFromLedger`).
- * `uncertain` rows are left to the readers (they carry no outcome yet).
+ * An `uncertain` row carries no outcome yet: it learns the reference, and the
+ * next reader (a repeat, another charge, the sweep, due now) closes it from the ledger.
  */
 export function buildSettlePendingCommands(
   db: Database,
@@ -87,7 +88,7 @@ export function buildSettlePendingCommands(
 ) {
   const attempts = paymentSessionAttempts;
   return db.update(attempts).set({
-    status: "created",
+    status: sql`CASE WHEN ${attempts.status} = 'pending' THEN 'created' ELSE ${attempts.status} END`,
     providerSessionId: sql`COALESCE(${attempts.providerSessionId}, ${input.providerRef})`,
     claimId: null,
     claimExpiresAt: null,
@@ -96,7 +97,7 @@ export function buildSettlePendingCommands(
   }).where(and(
     eq(attempts.orderId, input.orderId),
     eq(attempts.gateway, input.provider),
-    eq(attempts.status, "pending"),
+    inArray(attempts.status, [...OPEN_COMMAND_STATUSES]),
     input.chargesOnly ? sql`substr(${attempts.attemptKey}, 1, 8) = 'pcharge_'` : commandAttemptKeyCondition(),
     input.correlationId
       ? sql`(${attempts.providerSessionId} = ${input.providerRef} OR ${attempts.providerCorrelationId} = ${input.correlationId})`
@@ -196,13 +197,13 @@ export async function closeCommandAttempt(
  * Settle one open command from the ledger: the payment row under its
  * provider reference decides it. `failedFact` is a provider-authenticated
  * failure naming this command: a charge that left no payment row is then
- * declined. Returns the outcome it closed with; null while it is still open,
+ * declined, for the reason the provider gave (`failure`). Returns the outcome it closed with; null while it is still open,
  * or when another closer won (read the row again).
  */
 export async function settleCommandFromLedger(
   db: Database,
   row: CommandAttemptRow,
-  options: { providerRef?: string | null; failedFact?: boolean } = {},
+  options: { providerRef?: string | null; failedFact?: boolean; failure?: CommandFailure | null } = {},
 ): Promise<StoredCommandOutcome | null> {
   const kind = commandKindOf(row.attemptKey);
   if (!kind || !isOpenCommandStatus(row.status)) return null;
@@ -220,9 +221,16 @@ export async function settleCommandFromLedger(
     verdict = declined("The provider reported the payment failed.", "payment_failed");
   }
   if (!verdict) return null;
+  if (options.failure && verdict.declineCode === "payment_failed") verdict = declined(options.failure.reason, options.failure.code);
   const outcome = commandOutcomeOf(row, verdict, own ?? null, providerRef);
   if (await closeCommandAttempt(db, row, "created", { outcome })) return outcome;
   return null;
+}
+
+/** Why a provider says a payment failed, as a decline records it. */
+export interface CommandFailure {
+  reason: string;
+  code: string;
 }
 
 export interface CommandFact {
@@ -234,6 +242,8 @@ export interface CommandFact {
   correlationId?: string | null;
   /** A failed or cancelled fact. */
   failed?: boolean;
+  /** Its reason, when the provider gave one. */
+  failure?: CommandFailure | null;
 }
 
 /**
@@ -259,6 +269,7 @@ export async function convergePaymentCommands(db: Database, fact: Omit<CommandFa
       // A ref-less pending charge the fact names by its correlation id learns its reference here.
       providerRef: byCorrelation ? fact.providerRef ?? null : null,
       failedFact: named && fact.failed === true,
+      failure: named ? fact.failure ?? null : null,
     });
     if (settled) closed += 1;
   }

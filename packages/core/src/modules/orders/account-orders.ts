@@ -20,6 +20,7 @@ import {
     media,
     notificationOutbox,
     orderItems,
+    currentLineEntries,
     orderPayments,
     orderSupportRequests,
     orders,
@@ -38,7 +39,7 @@ import { fromMinor } from "@scalius/shared/money";
 import { orderDueMinor } from "@scalius/shared/order-due";
 import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
 import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
-import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, pricedForMethodSql, type ParcelItem, parcelItemsSql, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, unitsLeftSql } from "../order-kernel";
+import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, orderSplitPlan, pricedForMethodSql, type ParcelItem, parcelItemsSql, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, unitsLeftSql } from "../order-kernel";
 import { presentBuyerPaymentTerms } from "./payment-terms-columns";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { storedObjectKeyUrl } from "../../integrations/storage";
@@ -110,7 +111,7 @@ export function buildCustomerOrderItemDetailProjection() {
         fulfillmentType: orderItems.fulfillmentType,
         fulfilledQuantity: orderItems.fulfilledQuantity,
         fulfillableQuantity: unitsLeftSql(),
-        properties: orderItems.properties,
+        properties: currentLineEntries,
         propertiesPriceMinor: orderItems.propertiesPriceMinor,
         baseUnitPriceMinor: orderItems.baseUnitPriceMinor,
         createdAt: sql<number>`CAST(${orderItems.createdAt} AS INTEGER)`,
@@ -613,7 +614,7 @@ export async function getCustomerOrders(
                     productSlug: products.slug,
                     productImageObjectKey: publishedMediaObjectKey(),
                     productImageStatus: media.status,
-                    properties: orderItems.properties,
+                    properties: currentLineEntries,
                 })
                 .from(orderItems)
                 .leftJoin(products, eq(products.id, orderItems.productId))
@@ -782,6 +783,7 @@ export async function getCustomerOwnedOrderForDetail(
             updatedAt: sql<number>`CAST(${orders.updatedAt} AS INTEGER)`,
             holdExpired: checkoutHoldExpiredSql(),
             paymentHeld: paymentHeldSql(orderId),
+            accountOwnerCustomerId: orders.accountOwnerCustomerId,
             pricedForMethod: pricedForMethodSql(orderId),
             // Whether the order may take a deposit plan (payment recovery), in this statement.
             lineTypes: orderLineTypesSql(),
@@ -808,7 +810,7 @@ export type CustomerOwnedOrderForDetail = Awaited<ReturnType<typeof getCustomerO
 export function getCustomerPaymentSessionOrderForDetail(order: Pick<CustomerOwnedOrderForDetail,
     | "id" | "totalAmountMinor" | "currencyCode" | "shopCurrency" | "fxLockedUntil" | "version"
     | "currencyDecimalPlaces" | "status" | "paymentStatus" | "paidAmountMinor" | "balanceDueMinor"
-    | "deletedAt" | "paymentMethod" | "shipmentClaimId" | "shipmentClaimExpiresAt" | "lineTypes" | "holdExpired" | "paymentHeld" | "pricedForMethod"
+    | "deletedAt" | "paymentMethod" | "shipmentClaimId" | "shipmentClaimExpiresAt" | "lineTypes" | "holdExpired" | "paymentHeld" | "pricedForMethod" | "accountOwnerCustomerId"
 >) {
     return {
         id: order.id,
@@ -831,6 +833,7 @@ export function getCustomerPaymentSessionOrderForDetail(order: Pick<CustomerOwne
         holdExpired: order.holdExpired,
         paymentHeld: order.paymentHeld,
         pricedForMethod: order.pricedForMethod,
+        accountOwnerCustomerId: order.accountOwnerCustomerId,
     };
 }
 
@@ -995,7 +998,7 @@ export async function getCustomerOrderDetailForOrder(
                 updatedAt: sql<number>`CAST(${paymentPlans.updatedAt} AS INTEGER)`,
             })
             .from(paymentPlans)
-            .where(eq(paymentPlans.orderId, orderId))
+            .where(orderSplitPlan(orderId))
             .limit(1),
         db
             .select({
@@ -1171,7 +1174,7 @@ export async function getCustomerOrderDetailForOrder(
             totalAmount: amount(plan.totalAmountMinor),
             depositAmount: amount(plan.depositAmountMinor),
             // A deposit's rest is what the order owes now, whatever it was when the plan was made.
-            balanceDue: amount(plan.status === PaymentPlanStatus.DEPOSIT_PAID ? orderDueMinor(order) : plan.balanceDueMinor),
+            balanceDue: amount(plan.depositPaidAt !== null && plan.balancePaidAt === null ? orderDueMinor(order) : plan.balanceDueMinor),
             balanceDueDate: plan.balanceDueDate,
             status: plan.status,
             depositPaidAt: timestampToIso(plan.depositPaidAt),

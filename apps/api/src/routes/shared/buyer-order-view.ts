@@ -11,6 +11,7 @@ import {
 } from "@scalius/shared/buyer-order-view";
 import { ORDER_PAYMENT_WORDS } from "@scalius/shared/order-payment-words";
 import { buyerOrderFacts, type BuyerOrderFactsRow } from "@scalius/core/modules/orders";
+import { keepsPaymentMethodSchema } from "../../schemas/order-lines";
 import { PAYMENT_RECOVERY_REFUSALS, type CustomerPaymentSessionRecovery } from "../payment/payment-session-create";
 
 export const buyerOrderViewSchema = z.object({
@@ -35,6 +36,7 @@ export const buyerPaymentRecoverySchema = z.object({
   refusal: z.enum(PAYMENT_RECOVERY_REFUSALS).nullable().openapi({ description: "Why no session would start, a code the storefront words; null exactly when eligible." }),
   requiresCardForm: z.boolean(),
   hostedRedirect: z.boolean(),
+  keepsPaymentMethod: keepsPaymentMethodSchema,
 }).openapi("BuyerPaymentRecovery");
 
 /** The receipt's and the account order's view, from the order row, its payment recovery and its refunds. */

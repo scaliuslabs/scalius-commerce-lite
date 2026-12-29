@@ -26,7 +26,7 @@ import {
 import { PROVIDER_TIMEOUT_MS } from "../../../integrations/provider-fetch";
 import { safeProviderText } from "../../../integrations/provider-text";
 import type { ServiceCheck } from "../../../integrations/service-check";
-import type { PaymentDispute, PaymentDisputeStatus } from "@scalius/shared/plugins/providers";
+import type { PaymentCharge, PaymentChargeInput, PaymentDispute, PaymentFindCharge, PaymentFindChargeInput, PaymentDisputeStatus, SavedPaymentMethod } from "@scalius/shared/plugins/providers";
 
 /**
  * Stripe's wire forms where they differ from ISO 4217 (Stripe's currency
@@ -163,7 +163,168 @@ function idOf(value: string | { id?: string } | null | undefined): string | unde
   return typeof value === "string" ? value : value?.id ?? undefined;
 }
 
-function confirmedEvent(intent: Stripe.PaymentIntent, eventType: string, eventId: string): PaymentEvent | null {
+/** What is left of a call's time: two requests to Stripe share one deadline. */
+function timeLeft(startedAt: number, budgetMs: number) {
+  return { timeout: Math.max(1, budgetMs - (Date.now() - startedAt)), maxNetworkRetries: 0 };
+}
+
+// ── Kept cards ──────────────────────────────────────────────────────────────
+
+/** How long reading a kept card's brand and last four digits may hold up the payment that kept it. */
+const KEPT_CARD_READ_TIMEOUT_MS = 5_000;
+
+/** Declines Stripe asks a store to report only as declined: the word itself would warn a thief. */
+const DISCREET_DECLINES = new Set(["fraudulent", "lost_card", "merchant_blacklist", "stolen_card"]);
+
+/**
+ * A kept card's reference: the Stripe Customer it hangs on and its
+ * PaymentMethod, because Stripe charges the two only together. Worth nothing
+ * without the store's secret key.
+ */
+function readCardRef(ref: string): { customer: string; method: string } | null {
+  const [customer, method, ...rest] = ref.split("/");
+  return customer?.startsWith("cus_") && method && rest.length === 0 ? { customer, method } : null;
+}
+
+/**
+ * The card a payment kept, when its session asked for that. The payment names
+ * it; what buyers see of it (brand, last four digits, expiry) is read from
+ * Stripe. A read that fails keeps the card without them, so the money never waits.
+ */
+async function keptCardOf(intent: Stripe.PaymentIntent, stripe: Stripe): Promise<SavedPaymentMethod | undefined> {
+  const customer = idOf(intent.customer);
+  const method = idOf(intent.payment_method);
+  if (intent.setup_future_usage !== "off_session" || !customer || !method) return undefined;
+  const ref = `${customer}/${method}`;
+  let kept: Stripe.PaymentMethod;
+  try {
+    kept = typeof intent.payment_method === "object" && intent.payment_method !== null
+      ? intent.payment_method
+      : await stripe.paymentMethods.retrieve(method, {}, { timeout: KEPT_CARD_READ_TIMEOUT_MS, maxNetworkRetries: 0 });
+  } catch {
+    return { ref };
+  }
+  const card = kept.card;
+  if (!card) return { ref };
+  return {
+    ref,
+    ...(/^[a-z0-9_-]{1,40}$/.test(card.brand) && card.brand !== "unknown" ? { brand: card.brand } : {}),
+    ...(/^\d{4}$/.test(card.last4) ? { last4: card.last4 } : {}),
+    expiryMonth: card.exp_month,
+    expiryYear: card.exp_year,
+  };
+}
+
+type StripeDecline = { code?: string | null; decline_code?: string | null; message?: string | null };
+
+/** Why Stripe declined, as the port says it; `authentication_required` whichever way Stripe words it. */
+function declineOf(error: StripeDecline | null | undefined): { reason: string; code: string } {
+  if (error?.code === "authentication_required" || error?.decline_code === "authentication_required") {
+    return { code: "authentication_required", reason: "The buyer's bank asks them to confirm this payment themselves." };
+  }
+  const code = error?.decline_code ?? error?.code ?? "card_declined";
+  if (DISCREET_DECLINES.has(code) || !/^[a-z][a-z0-9_.-]{0,63}$/.test(code)) return { code: "card_declined", reason: "The card was declined." };
+  return { code, reason: safeProviderText(error?.message ?? undefined)?.slice(0, 300) || "The card was declined." };
+}
+
+/** What an off-session PaymentIntent became. Nobody holds its secret, so one that waits for the buyer never completes. */
+function chargeOutcome(intent: Stripe.PaymentIntent): PaymentCharge {
+  switch (intent.status) {
+    case "succeeded": {
+      const event = confirmedEvent(intent, "payment_intent.succeeded", `charge:${intent.id}`);
+      if (event) return { status: "event", event };
+      throw new ProviderError("retryable", "Stripe answered with a payment of no order.", { uncertain: true, code: "stripe_invalid_response" });
+    }
+    case "processing":
+    case "requires_capture":
+      return { status: "pending", providerRef: intent.id };
+    case "requires_action":
+      return { status: "declined", ...declineOf({ code: "authentication_required" }) };
+    case "canceled":
+      return { status: "declined", ...declineOf(intent.last_payment_error) };
+    default:
+      // A failed try leaves its error here. Without one nobody has tried it yet, so nothing is decided.
+      if (intent.last_payment_error) return { status: "declined", ...declineOf(intent.last_payment_error) };
+      throw new ProviderError("retryable", "Stripe has not tried this payment yet.", { uncertain: true, code: "stripe_undecided" });
+  }
+}
+
+/** Why no payment came of an off-session charge: declined, not sent, or not known (`uncertain`). */
+function chargeRefusal(error: unknown): PaymentCharge {
+  const { errors } = Stripe;
+  if (error instanceof ProviderError) throw error;
+  if (error instanceof errors.StripeCardError) return { status: "declined", ...declineOf(error) };
+  if (error instanceof errors.StripeAuthenticationError || error instanceof errors.StripePermissionError) {
+    throw new ProviderError("misconfigured", "Stripe refused the store's key.", { code: "stripe_key_refused" });
+  }
+  // Refused before anything ran: the same request may be sent again.
+  if (error instanceof errors.StripeRateLimitError) throw new ProviderError("retryable", "Stripe is busy.", { code: "stripe_rate_limited" });
+  if (error instanceof errors.StripeInvalidRequestError) {
+    return error.code === "resource_missing"
+      ? { status: "declined", code: "payment_method_removed", reason: "Stripe no longer keeps this card." }
+      : { status: "declined", ...declineOf(error) };
+  }
+  // No answer, a fault at Stripe, or the first request under this key still running: it may have charged.
+  throw new ProviderError("retryable", "Stripe did not answer.", { uncertain: true, code: "stripe_no_answer" });
+}
+
+/**
+ * What became of the request sent under this key, if Stripe got it. Stripe
+ * forgets an idempotency key after 24 hours and repeats a fault it answered
+ * under one, so the payments themselves are read: the list is complete at
+ * once, unlike Stripe's search, and newest first, so the 100 latest of one
+ * card's Customer hold every charge of the last days.
+ */
+async function findKeptCardCharge(input: PaymentFindChargeInput, settings: StripeSettings): Promise<PaymentFindCharge> {
+  const card = readCardRef(input.methodRef);
+  if (!card) return { status: "not_found" };
+  let intents: Stripe.PaymentIntent[];
+  try {
+    ({ data: intents } = await stripeClient(settings.secretKey).paymentIntents.list({ customer: card.customer, limit: 100 }, timeLeft(Date.now(), input.requestTimeoutMs)));
+  } catch {
+    throw new ProviderError("retryable", "Stripe did not say whether it took this payment.", { uncertain: true, code: "stripe_no_answer" });
+  }
+  const earlier = intents.find((intent) => intent.metadata?.attemptKey === input.attemptKey);
+  return earlier ? chargeOutcome(earlier) : { status: "not_found" };
+}
+
+async function chargeKeptCard(input: PaymentChargeInput, settings: StripeSettings): Promise<PaymentCharge> {
+  const card = readCardRef(input.methodRef);
+  if (!card) return { status: "declined", code: "payment_method_removed", reason: "Stripe no longer keeps this card." };
+  try {
+    return chargeOutcome(await stripeClient(settings.secretKey).paymentIntents.create({
+      amount: input.wireAmount.minor,
+      currency: input.currency.toLowerCase(),
+      customer: card.customer,
+      payment_method: card.method,
+      // No page to come back to: the buyer is not here.
+      automatic_payment_methods: { enabled: true, allow_redirects: "never" },
+      confirm: true,
+      off_session: true,
+      metadata: { orderId: input.orderId, paymentType: input.paymentType, correlationId: input.correlationId, attemptKey: input.attemptKey },
+    }, { idempotencyKey: input.attemptKey, ...timeLeft(Date.now(), input.requestTimeoutMs) }));
+  } catch (error) {
+    return chargeRefusal(error);
+  }
+}
+
+/** Whether Stripe still has the card on its Customer. */
+async function cardIsKept(stripe: Stripe, method: string): Promise<boolean> {
+  try {
+    return Boolean((await stripe.paymentMethods.retrieve(method, {}, { timeout: PROVIDER_TIMEOUT_MS, maxNetworkRetries: 0 })).customer);
+  } catch (error) {
+    if (error instanceof Stripe.errors.StripeInvalidRequestError && error.code === "resource_missing") return false;
+    throw error;
+  }
+}
+
+/** The merchant reference of an off-session charge: it settles a charge whose answer was lost. */
+function correlationOf(intent: Stripe.PaymentIntent): { correlationId?: string } {
+  const correlationId = intent.metadata?.correlationId;
+  return correlationId ? { correlationId } : {};
+}
+
+function confirmedEvent(intent: Stripe.PaymentIntent, eventType: string, eventId: string, savedPaymentMethod?: SavedPaymentMethod): PaymentEvent | null {
   const orderId = intent.metadata?.orderId;
   if (!orderId) return null;
   return {
@@ -176,14 +337,16 @@ function confirmedEvent(intent: Stripe.PaymentIntent, eventType: string, eventId
     amountMinor: isoMinor(intent.amount_received, intent.currency),
     currency: intent.currency.toUpperCase(),
     paymentType: paymentTypeOf(intent.metadata),
+    ...correlationOf(intent),
+    ...(savedPaymentMethod ? { savedPaymentMethod } : {}),
   };
 }
 
 /** The payment events applied (`STRIPE_WEBHOOK_EVENTS`, the list setup help names, with the dispute events above); any other is ignored. */
-function toEvent(event: Stripe.Event): PaymentEvent | null {
+async function toEvent(event: Stripe.Event, secretKey: string): Promise<PaymentEvent | null> {
   switch (event.type) {
     case "payment_intent.succeeded":
-      return confirmedEvent(event.data.object, event.type, event.id);
+      return confirmedEvent(event.data.object, event.type, event.id, await keptCardOf(event.data.object, stripeClient(secretKey)));
     case "payment_intent.processing": {
       // A delayed method (a bank debit) is being completed: the order waits for it.
       const intent = event.data.object;
@@ -194,16 +357,15 @@ function toEvent(event: Stripe.Event): PaymentEvent | null {
     case "payment_intent.canceled": {
       const intent = event.data.object;
       if (!intent.metadata?.orderId) return null;
+      const decline = intent.last_payment_error ? declineOf(intent.last_payment_error) : null;
       return {
         kind: event.type === "payment_intent.canceled" ? "cancelled" : "failed",
         eventType: event.type,
         eventId: event.id,
         orderId: intent.metadata.orderId,
         providerRef: intent.id,
-        details: {
-          failureCode: intent.last_payment_error?.code ?? null,
-          failureMessage: intent.last_payment_error?.message ?? null,
-        },
+        ...correlationOf(intent),
+        details: { failureCode: decline?.code ?? null, failureMessage: decline?.reason ?? null },
       };
     }
     case "charge.refunded": {
@@ -389,8 +551,8 @@ export const stripeGateway: PaymentGateway<StripeSettings> = {
   amountLimitsFor: stripeAmountLimits,
   amountCodecs: STRIPE_AMOUNT_CODECS,
   supportsRefund: true,
-  // Its dispute webhooks (`charge.dispute.*`) report every dispute.
-  capabilities: ["disputes"],
+  // It keeps cards for charges without the buyer, and its dispute webhooks (`charge.dispute.*`) report every dispute.
+  capabilities: ["vault", "disputes"],
 
   loadSettings: getStripeSettings,
   readiness: getStripeCheckoutReadiness,
@@ -402,17 +564,24 @@ export const stripeGateway: PaymentGateway<StripeSettings> = {
   }),
 
   async createSession(input, { settings }) {
+    const startedAt = Date.now();
+    const stripe = stripeClient(settings.secretKey);
     try {
-      const intent = await stripeClient(settings.secretKey).paymentIntents.create({
+      // Stripe keeps a card only on a Customer. It gets the store's customer id
+      // and no name or address: nothing of the buyer is left there to erase.
+      const customer = input.savePaymentMethod
+        ? await stripe.customers.create(
+          { metadata: { customerId: input.savePaymentMethod.customerId } },
+          { idempotencyKey: `customer:${input.attemptKey}`, ...timeLeft(startedAt, input.requestTimeoutMs) },
+        )
+        : null;
+      const intent = await stripe.paymentIntents.create({
         amount: input.wireAmount.minor,
         currency: input.currency.toLowerCase(),
         capture_method: "automatic",
+        ...(customer ? { customer: customer.id, setup_future_usage: "off_session" as const } : {}),
         metadata: { orderId: input.orderId, paymentType: input.paymentType },
-      }, {
-        idempotencyKey: input.attemptKey,
-        timeout: input.requestTimeoutMs,
-        maxNetworkRetries: 0,
-      });
+      }, { idempotencyKey: input.attemptKey, ...timeLeft(startedAt, input.requestTimeoutMs) });
       return {
         providerRef: intent.id,
         clientSecret: intent.client_secret ?? undefined,
@@ -448,18 +617,19 @@ export const stripeGateway: PaymentGateway<StripeSettings> = {
         ? { status: "event", event: change }
         : { status: "ignored", reason: `Stripe ${event.type} names no refund that turned back on a Scalius order` };
     }
-    const normalized = toEvent(event);
+    const normalized = await toEvent(event, settings.secretKey);
     return normalized
       ? { status: "event", event: normalized }
       : { status: "ignored", reason: `Unhandled Stripe event ${event.type}` };
   },
 
   async queryPayment(input, { settings }) {
+    const stripe = stripeClient(settings.secretKey);
     let intent: Stripe.PaymentIntent;
     try {
-      intent = await stripeClient(settings.secretKey).paymentIntents.retrieve(
+      intent = await stripe.paymentIntents.retrieve(
         input.providerRef,
-        {},
+        { expand: ["payment_method"] },
         { timeout: input.requestTimeoutMs },
       );
     } catch (error) {
@@ -471,8 +641,26 @@ export const stripeGateway: PaymentGateway<StripeSettings> = {
     if (intent.status !== "succeeded") return { providerStatus: intent.status };
     return {
       providerStatus: intent.status,
-      event: confirmedEvent(intent, "payment_intent.succeeded", `buyer-reconcile:${intent.id}`) ?? undefined,
+      event: confirmedEvent(intent, "payment_intent.succeeded", `buyer-reconcile:${intent.id}`, await keptCardOf(intent, stripe)) ?? undefined,
     };
+  },
+
+  chargeSavedMethod: (input, { settings }) => chargeKeptCard(input, settings),
+  findCharge: (input, { settings }) => findKeptCardCharge(input, settings),
+
+  async deleteSavedMethod({ ref, idempotencyKey }, { settings }) {
+    const card = readCardRef(ref);
+    if (!card) return { status: "not_found" };
+    const stripe = stripeClient(settings.secretKey);
+    try {
+      await stripe.paymentMethods.detach(card.method, {}, { idempotencyKey, timeout: PROVIDER_TIMEOUT_MS, maxNetworkRetries: 0 });
+      return { status: "deleted" };
+    } catch {
+      // Refused, or an old refusal repeated under its key: what Stripe has now decides.
+      const kept = await cardIsKept(stripe, card.method).catch(() => true);
+      if (!kept) return { status: "not_found" };
+      throw new ProviderError("retryable", "Stripe did not confirm removing the card.", { code: "stripe_detach_failed" });
+    }
   },
 
   async cancelSession(input, { settings, signal }) {

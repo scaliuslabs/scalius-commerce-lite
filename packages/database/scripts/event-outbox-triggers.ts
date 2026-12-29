@@ -843,19 +843,28 @@ const AMENDED_ORDER = (column: string) => lookup("orders", column, "id", NEW("or
  * packs or ships the order must read it again. A change of the total is that
  * trigger's own event.
  */
+const AMENDED_ORDER_FACTS: EventTriggerSpec["facts"] = [
+  ["orderId", NEW("order_id")],
+  ["previousStatus", AMENDED_ORDER("status")],
+  ["status", AMENDED_ORDER("status")],
+  ["previousPaymentStatus", AMENDED_ORDER("payment_status")],
+  ["paymentStatus", AMENDED_ORDER("payment_status")],
+  ["previousFulfillmentStatus", AMENDED_ORDER("fulfillment_status")],
+  ["fulfillmentStatus", AMENDED_ORDER("fulfillment_status")],
+];
 const LINE_CHANGE_EVENT_TRIGGER_SPECS: EventTriggerSpec[] = [{
   name: "order_amendments_created", table: "order_amendments", event: "insert",
   when: eq(json(NEW("before_snapshot"), "order", "totalAmountMinor"), json(NEW("after_snapshot"), "order", "totalAmountMinor")),
   topic: "order.updated", resourceId: NEW("order_id"),
-  facts: [
-    ["orderId", NEW("order_id")],
-    ["previousStatus", AMENDED_ORDER("status")],
-    ["status", AMENDED_ORDER("status")],
-    ["previousPaymentStatus", AMENDED_ORDER("payment_status")],
-    ["paymentStatus", AMENDED_ORDER("payment_status")],
-    ["previousFulfillmentStatus", AMENDED_ORDER("fulfillment_status")],
-    ["fulfillmentStatus", AMENDED_ORDER("fulfillment_status")],
-  ],
+  facts: AMENDED_ORDER_FACTS,
+}];
+
+/** An app changed its own answer on a line (`orders.update_line_inputs`): no column of the order itself says so. */
+const LINE_ANSWER_EVENT_TRIGGER_SPECS: EventTriggerSpec[] = [{
+  name: "order_items_answered", table: "order_items", event: "update",
+  when: changed("answers"),
+  topic: "order.updated", resourceId: NEW("order_id"),
+  facts: AMENDED_ORDER_FACTS,
 }];
 
 /** An online checkout that ends before its order was placed: `orders_cancelled` leaves an `incomplete` order out. */
@@ -899,6 +908,7 @@ export const EVENT_TRIGGER_SPECS: readonly EventTriggerSpec[] = [
   ...PAYOUT_REVERSAL_EVENT_TRIGGER_SPECS,
   ...WARRANTY_EVENT_TRIGGER_SPECS,
   ...LINE_CHANGE_EVENT_TRIGGER_SPECS,
+  ...LINE_ANSWER_EVENT_TRIGGER_SPECS,
   ...ORDER_EXPIRED_EVENT_TRIGGER_SPECS,
   ...RULE_START_EVENT_TRIGGER_SPECS,
 ];
@@ -1145,6 +1155,10 @@ const EVENT_WHEN_BEFORE_PAYMENT_FEE: Readonly<Record<string, EventCondition>> = 
 const RULE_START_MIGRATION = "0298_what_rules_start_from";
 const INSTALLED_IN_0298: ReadonlySet<string> = new Set(RULE_START_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
 
+/** 0308 installed the event of an app's changed answer (no earlier form exists). */
+export const LINE_ANSWER_MIGRATION = "0308_order_line_answers";
+const INSTALLED_IN_0308: ReadonlySet<string> = new Set(LINE_ANSWER_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
+
 const current = (spec: EventTriggerSpec): RenderedSpec => ({ ...spec, resourceType: EVENT_TOPIC_RESOURCE[spec.topic] });
 const earlierWhen = (name: string) => EVENT_WHEN_BEFORE_0179[name] ?? EVENT_WHEN_BEFORE_0254[name] ?? EVENT_WHEN_BEFORE_PAYMENT_FEE[name];
 /** A spec as the migrations before its guard changed installed it: with its earlier guard. */
@@ -1169,6 +1183,7 @@ export const EVENT_TRIGGER_MIGRATIONS: Readonly<Record<string, string>> = Object
 
 /** The migration file name (without `.sql`) that installs the current trigger. */
 export function eventTriggerMigration(spec: Pick<EventTriggerSpec, "name">): string {
+  if (INSTALLED_IN_0308.has(spec.name)) return LINE_ANSWER_MIGRATION;
   if (INSTALLED_IN_0298.has(spec.name)) return RULE_START_MIGRATION;
   if (EVENT_WHEN_BEFORE_PAYMENT_FEE[spec.name]) return PAYMENT_FEE_MIGRATION;
   if (INSTALLED_IN_0263.has(spec.name)) return ONE_HANDOVER_EVENT_MIGRATION;

@@ -339,7 +339,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
               />
               <Row
                 label={t("plan.balance")}
-                value={`${fmt(plan.status === "deposit_paid" ? presentation.amountDue : plan.balanceDue)} · ${plan.balancePaidAt
+                value={`${fmt(plan.depositPaidAt && !plan.balancePaidAt ? presentation.amountDue : plan.balanceDue)} · ${plan.balancePaidAt || (plan.depositPaidAt && presentation.amountDue <= 0)
                   ? t("plan.paid")
                   : presentation.collectionClosed
                     ? t("plan.closed")
