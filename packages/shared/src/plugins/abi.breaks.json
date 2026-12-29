@@ -5822,5 +5822,96 @@
     "change": "sdk.packages/shared/src/storefront-theme/blocks.d.ts#TypeAliasDeclaration:StorefrontThemeBlocks: an existing signature changed or gained a required member.",
     "reason": "Pre-release (layouts for each thing, Dec 30, 2026): the blocks gain `page` and `post`, how a content page's and a post's words are set. A stored document without them reads as the defaults, which draw what was drawn before.",
     "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "755ad7b4cdacc9fd",
+    "change": "storefront.STOREFRONT_PRODUCT_MODULE_EMBEDS: \"key_attributes\" was removed.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the key facts and the features belong to the buying part of the product page, so no skin places them as modules of their own.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "755ad7b4cdacc9fd",
+    "change": "storefront.STOREFRONT_PRODUCT_MODULE_EMBEDS: \"about_bullets\" was removed.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the key facts and the features belong to the buying part of the product page, so no skin places them as modules of their own.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#variable:STOREFRONT_PRODUCT_MODULE_EMBEDS: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a skin reads the sections as the merchant can set them now: a banner is a strip, a cover or a photo beside its words, without side banners, phone heights or a look; pictures of categories are round, tiles, tall or wide; a delivery strip has icons or is a line; an offer has no picture of its own; a template states the blocks' settings that are left.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#InterfaceDeclaration:StorefrontHeroSkinSettings: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a skin reads the sections as the merchant can set them now: a banner is a strip, a cover or a photo beside its words, without side banners, phone heights or a look; pictures of categories are round, tiles, tall or wide; a delivery strip has icons or is a line; an offer has no picture of its own; a template states the blocks' settings that are left.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#InterfaceDeclaration:StorefrontUspStripSkinSettings: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a skin reads the sections as the merchant can set them now: a banner is a strip, a cover or a photo beside its words, without side banners, phone heights or a look; pictures of categories are round, tiles, tall or wide; a delivery strip has icons or is a line; an offer has no picture of its own; a template states the blocks' settings that are left.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#InterfaceDeclaration:StorefrontCategoryTilesSkinSettings: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a skin reads the sections as the merchant can set them now: a banner is a strip, a cover or a photo beside its words, without side banners, phone heights or a look; pictures of categories are round, tiles, tall or wide; a delivery strip has icons or is a line; an offer has no picture of its own; a template states the blocks' settings that are left.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#InterfaceDeclaration:StorefrontDealBlockSkinSettings: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a skin reads the sections as the merchant can set them now: a banner is a strip, a cover or a photo beside its words, without side banners, phone heights or a look; pictures of categories are round, tiles, tall or wide; a delivery strip has icons or is a line; an offer has no picture of its own; a template states the blocks' settings that are left.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#TypeAliasDeclaration:StorefrontAppSectionsDeclaration: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a skin reads the sections as the merchant can set them now: a banner is a strip, a cover or a photo beside its words, without side banners, phone heights or a look; pictures of categories are round, tiles, tall or wide; a delivery strip has icons or is a line; an offer has no picture of its own; a template states the blocks' settings that are left.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#TypeAliasDeclaration:WordKey: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a skin reads the sections as the merchant can set them now: a banner is a strip, a cover or a photo beside its words, without side banners, phone heights or a look; pictures of categories are round, tiles, tall or wide; a delivery strip has icons or is a line; an offer has no picture of its own; a template states the blocks' settings that are left.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/blocks.d.ts#InterfaceDeclaration:StorefrontGalleryRenderer: the declaration was removed.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): how a product's photos stand belongs to its page's one layout (product-layouts.ts), so no arrangement of them is chosen.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/fit.d.ts#TypeAliasDeclaration:FitCondition: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a condition asks for facts of the shop alone; how menus are browsed follows from its categories and is no choice to fit.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/fit.d.ts#TypeAliasDeclaration:StoreShapeCountFact: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a condition asks for facts of the shop alone; how menus are browsed follows from its categories and is no choice to fit.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/sections.d.ts#TypeAliasDeclaration:StorefrontPlatformSection: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a skin reads the sections as the merchant can set them now: a banner is a strip, a cover or a photo beside its words, without side banners, phone heights or a look; pictures of categories are round, tiles, tall or wide; a delivery strip has icons or is a line; an offer has no picture of its own; a template states the blocks' settings that are left.",
+    "type": "break"
   }
 ]

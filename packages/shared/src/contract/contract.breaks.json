@@ -404,5 +404,432 @@
   "change": "checkout style payment-details outside-when: the value changed from tiles to none.",
   "reason": "Pre-release (the order on one page, Dec 30, 2026): what a method asks and Pay stand in one place under all the methods in every style, so choosing one never moves another and Pay never comes under the finger.",
   "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/compat.snapshot.json",
+  "from": "0a2c89894794f390",
+  "change": "sections.hero.text: \"sideBanners.*.alt\" was removed.",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a banner has no side banners, and a footer has one text of the merchant's, who the shop is; its name and address come from Business settings.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/compat.snapshot.json",
+  "from": "0a2c89894794f390",
+  "change": "text.blocks.footer: \"tagline\" was removed.",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a banner has no side banners, and a footer has one text of the merchant's, who the shop is; its name and address come from Business settings.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/compat.snapshot.json",
+  "from": "0a2c89894794f390",
+  "change": "text.blocks.footer: \"copyright\" was removed.",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a banner has no side banners, and a footer has one text of the merchant's, who the shop is; its name and address come from Business settings.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.desktopNav|cascading.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.desktopNav|departments-rail.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.desktopNav|drill-in-drawer.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.desktopNav|dropdown.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.desktopNav|mega-panel.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.desktopNav|sticky-category-bar.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.footer|centered-compact.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.footer|centered-compact.settings.about max_length: the max of 1000 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.footer|centered-compact.settings.copyright max_length: the max of 120 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.footer|centered-compact.settings.tagline max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.footer|columns.settings.copyright max_length: the max of 120 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.footer|columns.settings.tagline max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.footer|directory.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.footer|directory.settings.about max_length: the max of 1000 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.footer|directory.settings.copyright max_length: the max of 120 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.footer|directory.settings.tagline max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.listing.filters.column greater_than: the min of 180 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.listing.filters.column less_than: the max of 340 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.listing.filters.label greater_than: the min of 12 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.listing.filters.label less_than: the max of 18 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.listing.filters.order length_equals: the max of 6 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.listing.filters.rowPitch greater_than: the min of 24 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.listing.filters.rowPitch less_than: the max of 36 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.listing.layout|grid.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.listing.layout|list.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.listing.layout|quick-grid.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.listing.layout|shelves.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.listing.layout|shelves.settings.maxShelves greater_than: the min of 1 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.listing.layout|shelves.settings.maxShelves less_than: the max of 8 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.listing.maxColumns greater_than: the min of 3 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.listing.maxColumns less_than: the max of 6 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.listing.toolbar max_length: the max of 11 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.mobileNav|accordion-drawer.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.mobileNav|drill-in-drawer.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.navigation.linkBudget greater_than: the min of 20 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.navigation.linkBudget less_than: the max of 150 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.navigation.maxTopItems greater_than: the min of 1 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.navigation.maxTopItems less_than: the max of 18 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.product.buyBox|classic.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.product.gallery|classic.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.product.gallery|image-grid.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.product.gallery|portrait.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.product.gallery|stacked.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.product.gallery|thumbs-below.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.product.gallery|thumbs-left.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.topBar|none.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.topBar|utility.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.topBar|utility.settings.link max_length: the max of 2048 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.topBar|utility.settings.text max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "section|deal_block.settings.mediaId max_length: the max of 64 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "section|deal_block.settings.mediaId min_length: the min of 1 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "section|hero.settings.sideBanners max_length: the max of 2 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "section|hero.settings.sideBanners[].alt max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "section|hero.settings.sideBanners[].bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "section|hero.settings.sideBanners[].href max_length: the max of 300 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "section|hero.settings.sideBanners[].mediaId max_length: the max of 64 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "section|hero.settings.sideBanners[].mediaId min_length: the min of 1 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the setting that held this value is gone (upgrade.ts moves a stored theme to the choice nearest to it), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "8392079d3019295a",
+  "change": "$.blocks.product.below max_length: the max tightened from 10 to 9.",
+  "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): two modules became part of the buying part, so nine are left to place; a stored list loses those two on read.",
+  "type": "break"
  }
 ]

@@ -33,7 +33,7 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
   <slot name="buy" />
   {layout === "facts" && <slot name="rows" />}
 </Container>
-{layout !== "facts" && Astro.slots.has("rows") && <Container><slot name="rows" /></Container>}
+{layout !== "facts" && Astro.slots.has("rows") && <Container class="product-under"><slot name="rows" /></Container>}
 
 <style is:global>
   .product-page {
@@ -99,7 +99,7 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
       margin-block-start: var(--theme-space-group);
     }
 
-    .product-page:has(.buy > .product-rows) + * > .product-rows {
+    .product-page:has(.buy > .product-rows) ~ .product-under > .product-rows {
       margin: 0;
       border-block-start: 0;
     }

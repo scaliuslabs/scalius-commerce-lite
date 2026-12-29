@@ -513,6 +513,11 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
     display: contents;
   }
 
+  /* What a set holds is a part of the buying, not the first of the rows under it. */
+  .buy .kit-contents {
+    border-block-end: 0;
+  }
+
   .buy-price {
     display: flex;
     flex-wrap: wrap;
