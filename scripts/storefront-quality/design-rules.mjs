@@ -517,7 +517,8 @@ export function measureDesign({ touch, page, state, focusOnly = false }) {
       else if (heights <= 1 && middles > 1.5) add("uneven-row", b.el, `"${words(a.el)}" and "${words(b.el)}" beside it sit ${round(middles)} px apart in height.`, { l: a.box.l, t: Math.min(a.box.t, b.box.t), r: b.box.r, b: Math.max(a.box.b, b.box.b) });
     }
   }
-  const PRICE = /^[^\p{L}]*[৳$€£]\s?[\d,.০-৯٠-٩]+$/u;
+  // The sign before the number, or after it on a right-to-left page.
+  const PRICE = /^[^\p{L}]*(?:[৳$€£]\s?[\d,.০-৯٠-٩]+|[\d,.০-৯٠-٩]+\s?[৳$€£])[^\p{L}\p{N}]*$/u;
   for (let i = 1; i < texts.length; i += 1) {
     const [a, b] = [texts[i - 1], texts[i]];
     if (a.lines.length !== 1 || b.lines.length !== 1 || a.layer !== b.layer) continue;
@@ -619,9 +620,11 @@ export function measureDesign({ touch, page, state, focusOnly = false }) {
   // A bar at the bottom edge with the filled button is that step, wherever the page's own stands.
   const bar = filled.find((el) => { for (let node = el; node && node !== document.body; node = node.parentElement) if (/fixed|sticky/.test(styleOf(node).position)) return boxOf(node).b - scrollY > H * 0.8; return false; });
   if (page === "product" && touch && state === "top" && scrollY < 2) {
-    const price = texts.find((text) => text.size >= 14 && /[৳$€£]\s?[\d,০-৯٠-٩]/.test(text.text) && text.visible.some(({ part }) => part.b <= H && onTop(text.el, (part.l + part.r) / 2, (part.t + part.b) / 2) === true));
+    const price = texts.find((text) => text.size >= 14 && /[৳$€£]\s?[\d,০-৯٠-٩]|[\d,০-৯٠-٩]\s?[৳$€£]/.test(text.text) && text.visible.some(({ part }) => part.b <= H && onTop(text.el, (part.l + part.r) / 2, (part.t + part.b) / 2) === true));
     const buy = bar ?? controls.find((el) => el.closest("[data-buy-part=actions],[data-sx-buy=ctas],[data-sticky-buy],[data-product-buy-form]") && el.matches("button,a") && boxOf(el).w > 90 && /\p{L}/u.test(el.textContent ?? "") && boxOf(el).b <= H + 1 && onTop(el, middleOf(el), (boxOf(el).t + boxOf(el).b) / 2) === true && !el.closest("[data-buy-part=options],fieldset"));
-    if (!price || !buy) add("next-step-hidden", document.querySelector("main") ?? document.body, `The first ${W} x ${H} px screen shows ${price ? "the price but no button to buy" : buy ? "the button to buy but no price" : "neither the price nor a button to buy"}.`, { l: 0, t: 0, r: W, b: H });
+    // Sold out, or a store that does not deliver yet: there is no step to show.
+    const sells = document.querySelector(":is([data-buy-part=actions],[data-sx-buy=ctas],[data-product-buy-form]) :is(button:not(:disabled,[aria-disabled=true]),a)");
+    if (sells && (!price || !buy)) add("next-step-hidden", document.querySelector("main") ?? document.body, `The first ${W} x ${H} px screen shows ${price ? "the price but no button to buy" : buy ? "the button to buy but no price" : "neither the price nor a button to buy"}.`, { l: 0, t: 0, r: W, b: H });
   }
 
   if ((page === "home" || page === "landing") && touch && state === "top" && scrollY < 2) {
