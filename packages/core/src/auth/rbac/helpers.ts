@@ -1,5 +1,5 @@
 // src/lib/rbac/helpers.ts
-import { eq, and, count, desc, exists, inArray, ne, not, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { eq, and, asc, count, desc, exists, inArray, ne, not, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { type Database } from "@scalius/database/client";
 import { NotFoundError } from "@scalius/core/errors";
@@ -262,7 +262,8 @@ export async function getUserPermissionContext(
     })
     .from(userPermissions)
     .innerJoin(permissions, eq(userPermissions.permissionId, permissions.id))
-    .where(eq(userPermissions.userId, userId));
+    .where(eq(userPermissions.userId, userId))
+    .orderBy(asc(permissions.name));
 
   const grants: PermissionName[] = [];
   const denials: PermissionName[] = [];
@@ -330,7 +331,8 @@ export async function getAllRolesWithPermissions(
       })
       .from(rolePermissions)
       .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
-      .where(inArray(rolePermissions.roleId, allRoles.map(({ id }) => id)));
+      .where(inArray(rolePermissions.roleId, allRoles.map(({ id }) => id)))
+      .orderBy(asc(permissions.name));
   const permissionNamesByRoleId = new Map<string, string[]>();
   for (const row of permissionRows) {
     const names = permissionNamesByRoleId.get(row.roleId) ?? [];
@@ -364,7 +366,8 @@ export async function getRolePermissions(
     .select({ name: permissions.name })
     .from(rolePermissions)
     .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
-    .where(eq(rolePermissions.roleId, roleId));
+    .where(eq(rolePermissions.roleId, roleId))
+    .orderBy(asc(permissions.name));
 
   return perms.map((p) => p.name);
 }
