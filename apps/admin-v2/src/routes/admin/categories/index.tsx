@@ -1,8 +1,7 @@
-import { cn } from "@scalius/shared/utils";
 import { useMemo, useState } from "react";
 import { createDateColumn } from "~/components/admin/data-table/columns/column-factories";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { FolderTree } from "lucide-react";
 import {
   postApiV1AdminCategoriesBulkDelete,
@@ -25,6 +24,8 @@ import {
   type CategoryListItem,
 } from "~/lib/api-query-options/categories";
 import { categoryPathLabel, indexCategories } from "~/lib/category-tree";
+import { treeLines } from "~/lib/tree-lines";
+import { TreeNode } from "~/components/admin/shared/TreeNode";
 import { MoveCategoryDialog, type MoveTarget } from "~/components/admin/catalog/MoveCategoryDialog";
 import { categoryFormMessages } from "~/i18n/category-form";
 import { useStorefrontUrl } from "~/hooks/use-storefront-url";
@@ -38,8 +39,6 @@ import { useMessages } from "~/i18n";
 import { catalogMessages } from "~/i18n/catalog";
 import { pageHead } from "~/i18n/page-titles";
 
-/** Children sit under their parent when the list is in tree order. */
-const TREE_INDENT = ["", "ps-5", "ps-9", "ps-14"] as const;
 const STATUSES = ["published", "draft", "internal"] as const;
 const validateBase = createListSearchValidator(["tree", "name", "status", "createdAt", "updatedAt"] as const, { sort: "tree", order: "asc", list: "categories" });
 
@@ -86,6 +85,13 @@ function CategoriesPage() {
   // The dialog stays mounted; each opening gets a fresh picker by bumping its key.
   const [moving, setMoving] = useState<{ key: number; target: MoveTarget | null }>({ key: 0, target: null });
   const byId = useMemo(() => indexCategories(lookup?.categories ?? []), [lookup]);
+  // In tree order the rows on show are tied to their parents by lines. The list below loads the rows; this only reads them.
+  const inTreeOrder = search.sort === "tree" && search.order !== "desc";
+  const { data: shown } = useQuery({ ...listQuery(search, term), placeholderData: keepPreviousData, refetchOnMount: false });
+  const lines = useMemo(
+    () => (inTreeOrder ? treeLines(shown?.categories ?? [], (id) => byId.get(id)?.parentId) : null),
+    [inTreeOrder, shown, byId],
+  );
 
   const columns = useMemo<ColumnDef<CategoryListItem, unknown>[]>(() => [
     {
@@ -94,13 +100,31 @@ function CategoriesPage() {
       meta: { mobile: "primary", minWidth: 240 },
       cell: ({ row }) => {
         const parent = row.original.parentId && byId.has(row.original.parentId) ? categoryPathLabel(row.original.parentId, byId) : "";
-        return (
-          <div className={cn("flex min-w-0 items-center gap-3", search.sort === "tree" && TREE_INDENT[Math.min(row.original.depth ?? 0, 3)])}>
-            <Thumb src={row.original.imageUrl ? mediaImageUrl(row.original.imageUrl, 160) : null} icon={FolderTree} />
+        const tree = lines?.get(row.original.id);
+        const thumb = <Thumb small={Boolean(tree)} src={row.original.imageUrl ? mediaImageUrl(row.original.imageUrl, 160) : null} icon={FolderTree} />;
+        const to = search.trashed ? undefined : editTo(row.original);
+        const title = [row.original.name, parent].filter(Boolean).join(" · ");
+        // The lines say what a row is under; its path is written out only where they can't: the parent is on another page or filtered away, and on phone cards.
+        return tree ? (
+          <div className="flex min-w-0 items-center">
+            <TreeNode lines={tree}>{thumb}</TreeNode>
+            <div className="min-w-0 ps-2">
+              <ResourceRowLink to={to} title={title}>
+                <span className="block h-lh truncate in-data-row-card:h-auto in-data-row-card:whitespace-normal">
+                  {row.original.name}
+                  {parent && !tree.underParent ? <span className="ps-2 font-normal text-muted-foreground in-data-row-card:hidden">{parent}</span> : null}
+                </span>
+                {parent ? <span className="hidden h-lh truncate font-normal text-muted-foreground in-data-row-card:block">{parent}</span> : null}
+              </ResourceRowLink>
+            </div>
+          </div>
+        ) : (
+          <div className="flex min-w-0 items-center gap-3">
+            {thumb}
             <div className="min-w-0">
-              <ResourceRowLink to={search.trashed ? undefined : editTo(row.original)} title={[row.original.name, parent].filter(Boolean).join(" · ")}>
-                <span title={row.original.name} className="block h-lh truncate">{row.original.name}</span>
-                <span title={parent || undefined} className="block h-lh truncate font-normal text-muted-foreground">{parent}</span>
+              <ResourceRowLink to={to} title={title}>
+                <span className="block h-lh truncate in-data-row-card:h-auto in-data-row-card:whitespace-normal">{row.original.name}</span>
+                {parent ? <span className="block h-lh truncate font-normal text-muted-foreground">{parent}</span> : null}
               </ResourceRowLink>
             </div>
           </div>
@@ -138,13 +162,13 @@ function CategoriesPage() {
     },
     createDateColumn("updatedAt", t("updated")),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [t, search.trashed, search.sort, can.canEdit, byId]);
+  ], [t, search.trashed, lines, can.canEdit, byId]);
 
   return (
     <>
     <ResourceListPage<CategoryListItem>
       title={t("categories")}
-      actions={can.canCreate ? <Button asChild><Link to="/admin/categories/new">{t("addCategory")}</Link></Button> : null}
+      primaryAction={can.canCreate ? <Button asChild><Link to="/admin/categories/new">{t("addCategory")}</Link></Button> : null}
       search={search}
       list="categories"
       appActions="category"

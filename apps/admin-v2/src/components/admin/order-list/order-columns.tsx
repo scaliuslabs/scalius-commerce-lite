@@ -76,18 +76,21 @@ function Line({ text, className }: { text: string; className?: string }) {
   return <span data-part="value" className={cn("block truncate", className)} title={text}>{text}</span>;
 }
 
-/** An empty cell says so the same way on every row. */
-function Empty() {
-  return <span data-part="value" className="block whitespace-nowrap text-muted-foreground" aria-hidden="true">—</span>;
+/** An empty cell says so the same way on every row; an empty second line (`folded`) only keeps its place. */
+function Empty({ folded = false }: { folded?: boolean }) {
+  return folded ? <span data-part="value" className="h-lh" aria-hidden="true" /> : <span data-part="value" className="block whitespace-nowrap text-muted-foreground" aria-hidden="true">—</span>;
 }
 
-function OrderNumberLink({ order }: { order: OrderName }) {
+function OrderNumberLink({ order, overNote = false }: { order: OrderName; overNote?: boolean }) {
   return (
     <Link
       to="/admin/orders/$orderId"
       params={{ orderId: order.id }}
       data-part="number"
-      className="whitespace-nowrap rounded-sm font-mono text-body font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className={cn(
+        "whitespace-nowrap rounded-sm font-mono text-body font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        overNote && "over-note",
+      )}
     >
       {orderName(order)}
     </Link>
@@ -143,6 +146,20 @@ export function AttentionMarker({ order, plain = false }: {
   );
 }
 
+/** The order's number over its date: the Order and Date columns in one, someone who has it open beside the number. */
+function OrderDateCell({ order, people, dateField }: { order: OrderListItem; people?: readonly RealtimePresence[]; dateField: OrderRowHandlers["dateField"] }) {
+  return (
+    <div data-part="order-date" className="min-w-0">
+      <span className="flex items-center gap-1.5">
+        <OrderNumberLink order={order} overNote />
+        <AttentionMarker order={order} />
+        <RowPresence people={people} className="w-0 grow" />
+      </span>
+      <ListDate value={order[dateField]} className="block" />
+    </div>
+  );
+}
+
 function OrderCell({ order, people }: { order: OrderListItem; people?: readonly RealtimePresence[] }) {
   return (
     <div data-part="order" className="flex min-w-0 flex-col">
@@ -178,24 +195,30 @@ function CameBackMark({ count }: { count: number }) {
   );
 }
 
+/**
+ * The name over the phone, two lines on every row. What is known of the buyer
+ * stands beside what it is about: parcels that came back by the name, the
+ * courier history by the phone it is looked up with. The column gives way
+ * before others step aside: a long name is cut, the phone never is.
+ */
 function CustomerCell({ order }: { order: OrderListItem }) {
   const o = useMessages(orderMessages);
   return (
-    <div data-part="customer" className="flex items-center gap-1">
-      {/* Two lines on every row, even without a name or a phone. */}
-      <div className="min-w-0 flex-1">
-        <Line text={shownText(order.customerName, o("erasedCustomer"))} className="font-medium" />
-        {order.customerPhone ? (
-          <Line text={formatPhone(order.customerPhone)} className="font-mono text-muted-foreground" />
-        ) : (
-          <Line text={order.customerEmail ?? ""} className="text-muted-foreground" />
-        )}
-      </div>
-      <CameBackMark count={order.buyerUnpaidReturns ?? 0} />
-      {/* The courier history check needs a phone; an order placed without one shows none. */}
+    <div data-part="customer" className="grid grid-cols-[minmax(8.8125rem,max-content)]">
+      <span className="flex min-w-0 items-center gap-1">
+        <Line text={shownText(order.customerName, o("erasedCustomer"))} className="min-w-0 font-medium" />
+        <CameBackMark count={order.buyerUnpaidReturns ?? 0} />
+      </span>
       {order.customerPhone ? (
-        <LazyFraudCheckIndicator phone={order.customerPhone} customerName={order.customerName} countryCode={order.shippingCountryCode} compact />
-      ) : null}
+        <span className="flex min-w-0 items-center gap-1">
+          <Line text={formatPhone(order.customerPhone)} className="min-w-0 font-mono text-muted-foreground" />
+          <span className="-mx-2 -my-3 shrink-0 sm:pointer-fine:mx-0 sm:pointer-fine:-my-1">
+            <LazyFraudCheckIndicator phone={order.customerPhone} customerName={order.customerName} countryCode={order.shippingCountryCode} compact />
+          </span>
+        </span>
+      ) : (
+        <Line text={order.customerEmail ?? ""} className="text-muted-foreground" />
+      )}
     </div>
   );
 }
@@ -228,15 +251,21 @@ type PaymentCellOrder = Pick<OrderListItem, "status" | "paymentStatus" | "paymen
  * due and nothing was paid, or when it would repeat the Status column's words
  * (a refunded order reads "Refunded" once, as its status).
  */
-function PaymentCell({ order }: { order: PaymentCellOrder }) {
+function PaymentCell({ order, folded }: { order: PaymentCellOrder; folded?: boolean }) {
   const t = useMessages(orderMessages);
   const badge = paymentBadgeBesideStatus(order);
-  if (!badge) return <Empty />;
+  if (!badge) return <Empty folded={folded} />;
   // An app's method (`<plugin id>:<provider id>`) is named by its provider; only those rows read the names.
   if (isQualifiedProviderId(order.paymentMethod)) return <AppPaymentBadge badge={badge} method={order.paymentMethod} />;
+  return <PaymentBadge badge={badge} method={paymentMethodLabel(t, order.paymentMethod, order)} />;
+}
+
+/** The longest words ("Partly lost to dispute, rest refunded") are cut; all of them and the method on hover. */
+function PaymentBadge({ badge, method }: { badge: OrderBadge; method: string }) {
+  const t = useMessages(orderMessages);
   return (
-    <Badge data-part="value" variant={badge.variant} title={paymentMethodLabel(t, order.paymentMethod, order)}>
-      {t(badge.key)}
+    <Badge data-part="value" variant={badge.variant} title={`${t(badge.key)} · ${method}`} className="max-w-full">
+      <span className="truncate">{t(badge.key)}</span>
     </Badge>
   );
 }
@@ -244,18 +273,14 @@ function PaymentCell({ order }: { order: PaymentCellOrder }) {
 function AppPaymentBadge({ badge, method }: { badge: OrderBadge; method: string }) {
   const t = useMessages(orderMessages);
   const appNames = useAppPaymentMethodNames(true);
-  return (
-    <Badge data-part="value" variant={badge.variant} title={paymentMethodLabel(t, method, null, appNames)}>
-      {t(badge.key)}
-    </Badge>
-  );
+  return <PaymentBadge badge={badge} method={paymentMethodLabel(t, method, null, appNames)} />;
 }
 
 /** Fulfilment ("Ready for pickup" once staff said so), or an empty cell on a closed order. */
-function FulfilmentCell({ order }: { order: Pick<OrderListItem, "status" | "fulfillmentStatus" | "shippingMethodKind" | "pickupReadyAt"> }) {
+function FulfilmentCell({ order, folded }: { order: Pick<OrderListItem, "status" | "fulfillmentStatus" | "shippingMethodKind" | "pickupReadyAt">; folded?: boolean }) {
   const t = useMessages(orderMessages);
   const badge = fulfilmentBadge(order);
-  if (!badge) return <Empty />;
+  if (!badge) return <Empty folded={folded} />;
   return <Badge data-part="value" variant={badge.variant}>{t(badge.key)}</Badge>;
 }
 
@@ -361,40 +386,51 @@ function OrderRowActions({ order, handlers }: { order: OrderListItem; handlers: 
 
 /**
  * Each column's layout. `minWidth` is the widest its content gets in the
- * dashboard's language (longest badge, date, a capped name) plus the cell's
- * 6px each side, so fitting by it never overflows; `list-layout.test.tsx`
- * measures the content against these. `maxWidth` caps free text, which is
- * cut with an ellipsis there, the whole value on hover.
+ * dashboard's language (longest badge, date, amount) plus the cell's 6px each
+ * side, so fitting by it never overflows; `list-layout.test.tsx` measures the
+ * content against these. `maxWidth` caps free text, which is cut with an
+ * ellipsis there, the whole value on hover.
+ *
+ * Where the columns don't fit side by side, two that say one thing become the
+ * two lines of one cell (every row has two lines anyway), as far as needed:
+ * when (Order, Date), then how far along (Status, Fulfillment), then the money
+ * (Total, Payment). So the narrowest table still says who, when, how much, how
+ * it is paid and what is left to do.
  */
 export const ORDER_COLUMN_LAYOUT = {
   order: { primary: true, minWidth: { en: 104, bn: 108 } },
   // When the order came in identifies it with its number: never stepped aside.
   date: { keep: true, minWidth: LIST_DATE_WIDTH },
-  customer: { priority: 96, maxWidth: 176, minWidth: 188 },
+  orderDate: { primary: true, minWidth: LIST_DATE_WIDTH, priority: 70, combines: ["order", "date"] },
+  customer: { priority: 96, maxWidth: 176, minWidth: { en: 152, bn: 153 } },
   channel: { priority: 40, maxWidth: 140, minWidth: 152 },
   // Money never steps aside (T8: ORD-3).
   total: { minWidth: 120, money: true },
   moneyToReturn: { minWidth: 120, money: true },
-  payment: { priority: 92, minWidth: { en: 136, bn: 178 } },
-  fulfillment: { priority: 90, minWidth: { en: 132, bn: 156 } },
-  // Payment over fulfilment in one cell, where the two don't fit side by side.
-  paymentFulfillment: { priority: 92, minWidth: { en: 136, bn: 178 }, combines: ["payment", "fulfillment"] },
+  payment: { priority: 92, maxWidth: 182, minWidth: { en: 149, bn: 195 } },
+  fulfillment: { priority: 90, minWidth: { en: 129, bn: 146 } },
+  totalPayment: { priority: 90, maxWidth: 182, minWidth: { en: 149, bn: 195 }, money: true, combines: ["total", "payment"] },
+  returnPayment: { priority: 90, maxWidth: 182, minWidth: { en: 149, bn: 195 }, money: true, combines: ["moneyToReturn", "payment"] },
   items: { priority: 30, minWidth: { en: 100, bn: 108 }, numeric: true },
   deliveryStatus: { priority: 70, maxWidth: 176, minWidth: 188 },
   deliveryMethod: { priority: 20, maxWidth: 128, minWidth: 140 },
-  status: { priority: 95, minWidth: { en: 112, bn: 148 } },
+  status: { priority: 95, minWidth: { en: 112, bn: 144 } },
+  statusFulfillment: { priority: 90, minWidth: { en: 129, bn: 146 }, combines: ["status", "fulfillment"] },
 } as const;
+
+/** The folded columns with the checkbox and the menu: a narrower list is cards, which leave nothing out either. */
+export const ORDER_TABLE_MIN_WIDTH = { en: 696, bn: 710 } as const;
 
 type OrderColumnKey = keyof typeof ORDER_COLUMN_LAYOUT;
 
 /**
  * Shopify's orders columns: Order (presence beneath its number), Date,
  * Customer (name over phone on every row), Channel, Total (on Money to return
- * how much goes back instead), Payment,
- * Fulfillment, Items, Delivery
- * status, Delivery method and Status, then any data-backed columns `extra`
- * (apps' fields). Badges are the same size everywhere; an empty cell reads
- * "—". Narrow screens drop the lowest priority first; Order and Date stay.
+ * how much goes back instead), Payment, Fulfillment, Items, Delivery status,
+ * Delivery method and Status, then any data-backed columns `extra` (apps'
+ * fields). Badges are the same size everywhere; an empty cell reads "—".
+ * Narrow screens drop the lowest priority first and fold the rest in pairs
+ * (`ORDER_COLUMN_LAYOUT`); Order, Date and Total stay.
  */
 export function getOrderColumns(handlers: OrderRowHandlers, extra: ColumnDef<OrderListItem, unknown>[] = []): ColumnDef<OrderListItem, unknown>[] {
   const column = (
@@ -424,12 +460,6 @@ export function getOrderColumns(handlers: OrderRowHandlers, extra: ColumnDef<Ord
       : column("total", ({ row }) => <TotalCell order={row.original} />),
     column("payment", ({ row }) => <div data-part="payment"><PaymentCell order={row.original} /></div>),
     column("fulfillment", ({ row }) => <div data-part="fulfillment"><FulfilmentCell order={row.original} /></div>),
-    column("paymentFulfillment", ({ row }) => (
-      <div data-part="payment-fulfillment" className="flex flex-col items-start">
-        <PaymentCell order={row.original} />
-        <FulfilmentCell order={row.original} />
-      </div>
-    )),
     column("items", ({ row }) => (
       <div data-part="items" className="flex justify-end tabular-nums">
         <LazyOrderItemsPopover orderId={row.original.id} itemCount={row.original.itemCount} />
@@ -438,6 +468,20 @@ export function getOrderColumns(handlers: OrderRowHandlers, extra: ColumnDef<Ord
     column("deliveryStatus", ({ row }) => <DeliveryStatusCell order={row.original} handlers={handlers} />),
     column("deliveryMethod", ({ row }) => <DeliveryMethodCell order={row.original} />),
     column("status", ({ row }) => <StatusCell order={row.original} handlers={handlers} />),
+    // The stand-ins, in the order they fold.
+    column("orderDate", ({ row }) => <OrderDateCell order={row.original} people={handlers.presence?.get(row.original.id)} dateField={handlers.dateField} />),
+    column("statusFulfillment", ({ row }) => (
+      <div data-part="status-fulfillment" className="-my-px flex flex-col items-start gap-0.5">
+        <StatusCell order={row.original} handlers={handlers} />
+        <FulfilmentCell order={row.original} folded />
+      </div>
+    )),
+    column(handlers.showsMoneyToReturn ? "returnPayment" : "totalPayment", ({ row }) => (
+      <div data-part="total-payment" className="-my-px ms-auto flex flex-col items-end gap-0.5">
+        {handlers.showsMoneyToReturn ? <MoneyToReturnCell order={row.original} /> : <TotalCell order={row.original} />}
+        <PaymentCell order={row.original} folded />
+      </div>
+    )),
     ...extra,
     {
       id: "actions",

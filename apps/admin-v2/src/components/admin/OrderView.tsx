@@ -240,11 +240,12 @@ export function OrderView({ order }: { order: Order }) {
             <div className="contents lg:block lg:space-y-4">
               <div className="order-1 lg:order-none"><OrderStatusCard order={order} request={request} /></div>
               <div className="order-6 lg:order-none"><OrderCustomerCard order={order} /></div>
+              {/* What the buyer asked for ("Leave with the guard") stands with the address it is about. */}
+              {order.notes ? <div className="order-6 lg:order-none"><OrderNotesCard notes={order.notes} /></div> : null}
               <div className="order-7 empty:hidden lg:order-none"><LazyOrderTagsCard orderId={order.id} tags={order.tags ?? []} canEdit={canEditCustomData} /></div>
               <div className="order-7 empty:hidden lg:order-none"><LazyCustomFieldsCard ownerType="order" ownerId={order.id} canEdit={canEditCustomData} /></div>
               <div className="order-7 empty:hidden lg:order-none"><LazyOrderAttributesCard attributes={order.attributes} apps={order.attributeApps} /></div>
               <div className="order-7 empty:hidden lg:order-none"><RelatedObjectsCard records={order.relatedObjects} /></div>
-              {order.notes ? <div className="order-7 lg:order-none"><OrderNotesCard notes={order.notes} /></div> : null}
               <AppResourceCards target="order" id={order.id} className="order-7 space-y-4 lg:order-none" />
             </div>
           </div>

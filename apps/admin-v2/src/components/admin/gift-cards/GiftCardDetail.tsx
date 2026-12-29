@@ -10,7 +10,7 @@ import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { useActorText } from "~/components/admin/shared/ActorName";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { Card, CardContent, CardHeader, CardRow, CardTitle } from "~/components/ui/card";
 import { standaloneLinkClassName } from "~/components/ui/link";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { formatDateTime, useMessages } from "~/i18n";
@@ -241,19 +241,13 @@ export function GiftCardDetail({ card, transactions }: { card: GiftCardDetailRec
               </div>
             </CardContent>
           </Card>
-          <Card>
-            <CardHeader className="flex-row items-center justify-between gap-2">
-              <CardTitle>{t("noteTitle")}</CardTitle>
-              {canManage ? (
-                <Button type="button" variant="link" size="sm" onClick={() => setDialog("details")}>{t("edit")}</Button>
-              ) : null}
-            </CardHeader>
-            <CardContent>
-              <p className={card.note ? "whitespace-pre-wrap break-words text-body" : "text-body text-muted-foreground"}>
-                {card.note ?? t("noNote")}
-              </p>
-            </CardContent>
-          </Card>
+          <CardRow
+            title={t("noteTitle")}
+            note={card.note ? undefined : t("noNote")}
+            action={canManage ? <Button type="button" variant="link" size="sm" onClick={() => setDialog("details")}>{t("edit")}</Button> : undefined}
+          >
+            {card.note ? <p className="whitespace-pre-wrap break-words text-body">{card.note}</p> : null}
+          </CardRow>
         </div>
       </div>
 

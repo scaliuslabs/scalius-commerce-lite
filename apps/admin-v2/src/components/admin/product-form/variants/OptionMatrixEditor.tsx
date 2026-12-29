@@ -973,7 +973,7 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
             ))}
           </div>
         ) : null}
-        {!readOnly ? <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-3 text-body">
+        {!readOnly ? <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 text-body", options.length && "pt-3")}>
           {options.length < MAX_AXES ? (
             <Button
               type="button"

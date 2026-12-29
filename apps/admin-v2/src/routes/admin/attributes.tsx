@@ -142,12 +142,8 @@ function AttributesPage() {
       <ResourceListPage<AttributeDto>
         title={t("attributes")}
         defaultSortLabel={tableCopy("nameAZ")}
-        actions={(
-          <>
-            <Button variant="outline" onClick={() => setGroupsOpen(true)}>{a("groups")}</Button>
-            {can.canCreate ? <Button onClick={() => setEditing("new")}>{t("addAttribute")}</Button> : null}
-          </>
-        )}
+        actions={<Button variant="outline" onClick={() => setGroupsOpen(true)}>{a("groups")}</Button>}
+        primaryAction={can.canCreate ? <Button onClick={() => setEditing("new")}>{t("addAttribute")}</Button> : null}
         search={search}
         list="attributes"
         countLabel={(count) => t("attributeCount", { count })}

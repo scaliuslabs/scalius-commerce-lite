@@ -29,7 +29,6 @@ import { formatNumber, useMessages } from "~/i18n";
 import { ReadOnlyValue } from "~/components/ui/field";
 import { announceSave, PresenceSlot, presenceKey } from "~/lib/realtime/store";
 import { priceListMessages } from "~/i18n/price-lists";
-import { saveBarMessages } from "~/i18n/save-bar";
 import { getServerFnError } from "~/lib/api-helpers";
 import {
   priceListKeys,
@@ -65,7 +64,6 @@ export function PriceListEditor({ priceList }: { priceList: PriceList }) {
 
 function PriceListEditorPage({ initial }: { initial: PriceList }) {
   const t = useMessages(priceListMessages);
-  const bar = useMessages(saveBarMessages);
   const queryClient = useQueryClient();
   const key = presenceKey("price-list", initial.id);
   const canEdit = usePermissions().hasPermission(PERMISSIONS.PRODUCTS_EDIT);
@@ -247,12 +245,10 @@ function PriceListEditorPage({ initial }: { initial: PriceList }) {
             </Card>
           </fieldset>
         </div>
+        {/* Saving is the save bar's alone (P4); what is left here is deleting. */}
         {canEdit ? (
-          <div className="flex flex-wrap justify-between gap-2 border-t pt-4">
+          <div className="border-t pt-4">
             <Button type="button" variant="destructive" onClick={() => setDeleting(true)}>{t("deleteAction")}</Button>
-            <Button type="button" loading={Boolean(scope?.busy)} disabled={!scope?.dirty} onClick={() => void scope?.saveAll()}>
-              {bar("save")}
-            </Button>
           </div>
         ) : null}
       </div>

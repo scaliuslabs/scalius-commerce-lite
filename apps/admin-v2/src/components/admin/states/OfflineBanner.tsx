@@ -13,7 +13,7 @@ export function OfflineBanner({ waiting = false }: { waiting?: boolean }) {
     <div
       data-slot="offline-banner"
       role="status"
-      className="flex items-start gap-2 border-b border-warning bg-warning-surface px-3 py-2 text-body text-foreground sm:px-4 md:px-6"
+      className="flex items-start gap-2 border-b border-warning bg-warning-surface px-3 py-2 text-body text-foreground sm:px-4 lg:px-6"
     >
       <span className="flex h-lh items-center">
         <CloudOff aria-hidden className="size-4 text-warning" />

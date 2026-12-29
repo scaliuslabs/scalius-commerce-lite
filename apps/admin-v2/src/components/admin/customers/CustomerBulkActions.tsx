@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { CUSTOMER_TAG_MAX_LENGTH, CUSTOMER_TAGS_PER_REQUEST_MAX } from "@scalius/shared/customer-marketing";
+import { CUSTOMER_TAGS_PER_REQUEST_MAX } from "@scalius/shared/customer-marketing";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -118,7 +118,7 @@ export function CustomerBulkActions({
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{b("bulkTagsHelp", { count: CUSTOMER_TAGS_PER_REQUEST_MAX })}</DialogDescription>
           </DialogHeader>
-          <Field id="customer-bulk-tags" label={t("tags")} help={t("tagsHelp", { count: CUSTOMER_TAG_MAX_LENGTH })}>
+          <Field id="customer-bulk-tags" label={t("tags")} help={t("tagsHelp")}>
             <CustomerTagField
               id="customer-bulk-tags"
               value={tags}

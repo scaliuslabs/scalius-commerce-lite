@@ -17,6 +17,7 @@ export const productMerchandisingMessages = defineMessages({
 
     bundles: "Quantity bundles",
     bundlesHelp: "Offer a price for buying more, such as 2 for 10% off or 3 for one set price. Checkout charges exactly this.",
+    bundlesExample: "Such as 2 for 10% off",
     bundleCount: "Bundles: {count}",
     noBundles: "No bundles yet.",
     addBundle: "Add bundle",
@@ -134,6 +135,7 @@ export const productMerchandisingMessages = defineMessages({
 
     bundles: "পরিমাণভিত্তিক বান্ডেল",
     bundlesHelp: "বেশি কিনলে দাম কমান, যেমন ২টিতে ১০% ছাড় বা ৩টির একটি নির্দিষ্ট দাম। চেকআউটে ঠিক এটিই নেওয়া হয়।",
+    bundlesExample: "যেমন ২টিতে ১০% ছাড়",
     bundleCount: "বান্ডেল: {count}",
     noBundles: "এখনও কোনো বান্ডেল নেই।",
     addBundle: "বান্ডেল যোগ করুন",

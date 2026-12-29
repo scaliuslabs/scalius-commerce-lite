@@ -64,19 +64,15 @@ export function DataTableInitialRows<TData extends TableRowData>({
   ));
 }
 
+/** A card as `DataTable` draws it: the title's line, then its facts. */
 export function DataTableInitialCards({ count }: { count: number }) {
   return Array.from({ length: Math.max(1, Math.min(count, MAX_SKELETON_CARDS)) }, (_, cardIndex) => (
-    <div
-      key={`initial-loading-card-${cardIndex}`}
-      aria-hidden="true"
-      data-slot="skeleton"
-      className="pointer-events-none flex items-start gap-3 px-3 py-2.5"
-    >
-      <div className="min-w-0 flex-1 space-y-2">
-        <Skeleton className="h-4 w-3/5" />
+    <div key={`initial-loading-card-${cardIndex}`} aria-hidden="true" data-slot="skeleton" className="pointer-events-none px-3 py-1">
+      <div className="flex h-11 items-center"><Skeleton className="h-4 w-3/5" /></div>
+      <div className="-mt-1 flex h-7 items-center gap-3 pb-2">
+        <Skeleton className="h-5 w-14" />
         <Skeleton className="h-3.5 w-2/5" />
       </div>
-      <Skeleton className="h-5 w-16 shrink-0" />
     </div>
   ));
 }

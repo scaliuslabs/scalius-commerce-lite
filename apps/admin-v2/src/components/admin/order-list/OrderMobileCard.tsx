@@ -20,12 +20,14 @@ import { ListDate, listDateLabel } from "~/components/admin/data-table/ListDate"
 import { dataTableMessages } from "~/i18n/data-table";
 import { unixToDate } from "@scalius/shared/timestamps";
 import { shownText } from "~/lib/erased-text";
+import { cashForDue } from "~/lib/typed-money";
 
 /**
  * Phone row, the table's hierarchy in four lines that every card has:
  * "#1001 [!]" and the total; the customer and phone; the status, payment
  * and fulfilment badges; then one muted line with when, where the parcel is
- * (or how it's delivered) and cash still to collect. Tap opens the order.
+ * (or how it's delivered) and cash still to collect, where that is not the
+ * whole total. Tap opens the order.
  */
 export const OrderMobileCard = memo(function OrderMobileCard({
   order,
@@ -50,7 +52,9 @@ export const OrderMobileCard = memo(function OrderMobileCard({
   const tr = useMessages(resourceMessages);
   const to = useMessages(orderMessages);
   const customerName = shownText(order.customerName, to("erasedCustomer"));
-  const collect = codToCollect(order);
+  const due = codToCollect(order);
+  // The whole total due says itself ("Due on delivery"); only another amount is worth a word.
+  const collect = due === cashForDue(order.totalAmount, order.currencyCode) ? 0 : due;
   const sh = useMessages(shipmentStatusMessages);
   const delivery = deliveryStatus(order, t, sh);
   const reason = explainsParcels ? delivery : null;
@@ -77,7 +81,7 @@ export const OrderMobileCard = memo(function OrderMobileCard({
       <Link
         to="/admin/orders/$orderId"
         params={{ orderId: order.id }}
-        className="min-w-0 flex-1 space-y-1 rounded-sm py-2 ps-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className={cn("min-w-0 flex-1 space-y-1 rounded-sm py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", !selectable && "ps-3")}
       >
         <span className="flex items-center justify-between gap-3 text-body">
           <span className="flex min-w-0 items-center gap-1.5">

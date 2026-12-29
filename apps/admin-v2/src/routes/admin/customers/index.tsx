@@ -129,9 +129,9 @@ function CustomersPage() {
               <Button variant="outline" onClick={() => setImporting(true)}>{r("import")}</Button>
             ) : null}
             <Button variant="outline" onClick={() => canExport ? setExporting({ open: true, ids: [] }) : toast.error(t("exportNeedsRight"), { duration: 10_000 })}>{t("export")}</Button>
-            {hasPermission(PERMISSIONS.CUSTOMERS_CREATE) ? <Button asChild><Link to="/admin/customers/new">{t("addCustomer")}</Link></Button> : null}
           </>
         }
+        primaryAction={hasPermission(PERMISSIONS.CUSTOMERS_CREATE) ? <Button asChild><Link to="/admin/customers/new">{t("addCustomer")}</Link></Button> : null}
         search={search}
         list="customers"
         appActions="customer"

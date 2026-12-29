@@ -7,7 +7,7 @@ import { ChevronDown } from "lucide-react";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Form } from "../ui/form";
 import { Button } from "../ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
+import { Card, CardContent, CardHeader, CardRows, CardTitle } from "../ui/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +37,7 @@ import {
   useSaveScope,
 } from "./shared/SaveBar";
 import { PageHeader } from "./resource/PageHeader";
+import { SideColumn } from "./resource/Page";
 import { ReadOnlyNotice } from "./resource/ReadOnlyNotice";
 import { appActionKey, useAppActionRunner } from "./apps/ui/AppActions";
 import { AppResourceCards } from "./apps/ui/AppResourceCards";
@@ -580,10 +581,11 @@ function ProductEditor({
                   <ProductVariants form={form} optionManager={optionManager} onPricesChange={setVariantPrices} enteredPrice={enteredPrice} readOnly={readOnly} />
                 </CardContent>
               </Card>
+              <CardRows>
               <LazyDigitalDeliveryCard form={form} productId={productId} readOnly={readOnly} />
               <LazyGiftCardProductCard form={form} productId={productId} readOnly={readOnly} />
               {isEdit && productId ? (
-                <React.Suspense fallback={<LoadingFallback height="h-20" />}>
+                <React.Suspense fallback={<LoadingFallback height="h-12" />}>
                   <BundlesCard productId={productId} readOnly={readOnly} />
                 </React.Suspense>
               ) : (
@@ -591,7 +593,7 @@ function ProductEditor({
               )}
               {isEdit && productId ? (
                 <>
-                  <React.Suspense fallback={<LoadingFallback height="h-20" />}>
+                  <React.Suspense fallback={<LoadingFallback height="h-12" />}>
                     <BundleOffersCard
                       productId={productId}
                       productName={productName}
@@ -602,7 +604,7 @@ function ProductEditor({
                       revision={sectionRevision}
                     />
                   </React.Suspense>
-                  <React.Suspense fallback={<LoadingFallback height="h-20" />}>
+                  <React.Suspense fallback={<LoadingFallback height="h-12" />}>
                     <PageOffersCard productId={productId} count={pageOfferCount} readOnly={readOnly} pageSaving={isSubmitting || optionMatrixSaving} revision={sectionRevision} />
                   </React.Suspense>
                 </>
@@ -612,7 +614,7 @@ function ProductEditor({
                   <AfterSaveCard title={t("pageOffers")} />
                 </>
               )}
-              <React.Suspense fallback={<LoadingFallback height="h-20" />}>
+              <React.Suspense fallback={<LoadingFallback height="h-12" />}>
                 <BuyerInputsCard
                   form={form}
                   readOnly={readOnly}
@@ -623,7 +625,7 @@ function ProductEditor({
                 />
               </React.Suspense>
               {isEdit && productId ? (
-                <React.Suspense fallback={<LoadingFallback height="h-20" />}>
+                <React.Suspense fallback={<LoadingFallback height="h-12" />}>
                   <ContentBlocksCard productId={productId} readOnly={readOnly} onTabsMoved={() => { tabsMoved.current = true; }} />
                 </React.Suspense>
               ) : (
@@ -632,13 +634,13 @@ function ProductEditor({
               )}
               <LazyAttributesSection form={form} defaultOpen={readOnly} readOnly={readOnly} />
               <fieldset disabled={readOnly} className="min-w-0"><LazyProductSearchListing form={form} disabled={readOnly} /></fieldset>
+              </CardRows>
             </div>
-            {/* On phones the status comes first; the rest of the side column follows the main cards.
-                A flex gap, not space-y: space-y's margins would stack on the grid's gap once the column is `contents`. */}
-            <div className="flex min-w-0 flex-col gap-4 max-lg:contents">
-              <fieldset disabled={readOnly} className="min-w-0 space-y-4 max-lg:order-first">
+            <SideColumn first={
+              <fieldset disabled={readOnly} className="min-w-0">
                 <ProductStatusCard form={form} isEdit={isEdit} getStorefrontPath={getStorefrontPath} readOnly={readOnly} />
               </fieldset>
+            }>
               <fieldset disabled={readOnly} className="min-w-0 space-y-4">
               <PublishingCard form={form} readOnly={readOnly} />
               <OrganizationCard form={form} categories={categories} brandName={brandName} readOnly={readOnly} />
@@ -656,7 +658,7 @@ function ProductEditor({
               {isEdit && productId ? <RelatedObjectsCard records={relatedObjects} /> : null}
               {isEdit && productId ? <AppResourceCards target="product" id={productId} /> : null}
               </fieldset>
-            </div>
+            </SideColumn>
           </div>
           </KitSkuIdsContext.Provider>
           </ProductEditorSlotsContext.Provider>
@@ -798,10 +800,9 @@ function ProductVariants({ form, optionManager, onPricesChange, enteredPrice, re
 /** An advanced card a new product gets once it is saved: listed by title, so it is never a surprise. */
 function AfterSaveCard({ title }: { title: string }) {
   const t = useMessages(productMessages);
-  const note = <p className="text-body text-muted-foreground">{t("availableAfterSave")}</p>;
   return (
-    <CollapsibleCard title={title} summary={note}>
-      {note}
+    <CollapsibleCard title={title} summary={t("availableAfterSave")}>
+      <p className="text-body text-muted-foreground">{t("availableAfterSave")}</p>
     </CollapsibleCard>
   );
 }

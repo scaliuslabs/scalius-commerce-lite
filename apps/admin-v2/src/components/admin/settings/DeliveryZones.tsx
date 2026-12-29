@@ -46,7 +46,7 @@ import { deliveryZonesQuery, type ShippingRate as Rate, type ShippingZone as Zon
 import { queryKeys } from "~/lib/query-keys";
 import { addressCountriesQueryOptions, addressRulesQueryOptions } from "~/lib/api-query-options/address-rules";
 import { countryName } from "~/lib/country-name";
-import { CountryChecklist } from "~/components/admin/shared/CountryChecklist";
+import { CHECK_ROW, CountryChecklist } from "~/components/admin/shared/CountryChecklist";
 import { formatNumber, useMessages } from "~/i18n";
 import { getStoreRegion, useStoreDefaultsVersion } from "~/lib/store-time-zone";
 import { locationMessages } from "~/i18n/location";
@@ -55,7 +55,9 @@ import { shippingMessages } from "~/i18n/settings-shipping";
 import { cn } from "@scalius/shared/utils";
 import { PLACE_ADDRESS_COUNTRY, deliveryHierarchyField } from "@scalius/shared/places";
 import { DELIVERY_ZONE_TEMPLATE_FEES } from "@scalius/shared/delivery-zone-templates";
+import type { TreeRowLines } from "~/lib/tree-lines";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
+import { TreeNode } from "../shared/TreeNode";
 import { useSaveBar, problemsAt } from "../shared/SaveBar";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { InlineError } from "~/components/admin/states/InlineError";
@@ -374,7 +376,7 @@ function RatesEditor({
 function PlaceRow({
   place,
   label,
-  depth,
+  lines,
   selected,
   takenBy,
   onToggle,
@@ -383,7 +385,7 @@ function PlaceRow({
 }: {
   place: DeliveryLocation;
   label: string;
-  depth: number;
+  lines: TreeRowLines;
   selected: boolean;
   takenBy: string | undefined;
   onToggle: (checked: boolean) => void;
@@ -392,62 +394,78 @@ function PlaceRow({
 }) {
   const t = useMessages(shippingMessages);
   return (
-    <li className={cn("flex min-h-11 items-center gap-2 pe-3", depth === 0 ? "ps-2" : depth === 1 ? "ps-8" : "ps-14")}>
-      {onExpand ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-expanded={expanded}
-          aria-label={t("showPlaces", { name: place.name })}
-          onClick={onExpand}
-        >
+    <PlaceLine
+      lines={lines}
+      node={onExpand ? (
+        <Button type="button" variant="ghost" size="icon-sm" aria-expanded={expanded} aria-label={t("showPlaces", { name: place.name })} onClick={onExpand}>
           <ChevronRight aria-hidden="true" className={cn("transition-transform", expanded && "rotate-90")} />
         </Button>
-      ) : (
-        <span className="w-7 shrink-0" aria-hidden="true" />
-      )}
-      <label className="flex min-w-0 flex-1 items-center gap-3 text-body">
+      ) : null}
+    >
+      <label className="flex min-w-0 flex-1 items-center gap-3 self-stretch ps-1">
         <Checkbox checked={selected} disabled={Boolean(takenBy)} onCheckedChange={(checked) => onToggle(checked === true)} />
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {takenBy ? <span className="shrink-0 text-muted-foreground">{t("inZone", { zone: takenBy })}</span> : null}
       </label>
+    </PlaceLine>
+  );
+}
+
+type PlaceListProps = {
+  places: DeliveryLocation[];
+  /** For each level above this list down to the places it is under: whether another follows, so its line runs on. Empty for the cities. */
+  above?: boolean[];
+  /** The cities: the list starts at its edge, with no line before it. */
+  top?: boolean;
+  /** Read: an opened place without places of its own says so. */
+  loaded: boolean;
+  isSelected: (id: string) => boolean;
+  takenBy: (id: string) => string | undefined;
+  toggle: (place: DeliveryLocation, checked: boolean) => void;
+  /** What a place opens on, given the lines that run past it. */
+  children?: (place: DeliveryLocation, above: boolean[]) => { expanded: boolean; onExpand: () => void; nested: ReactNode } | null;
+};
+
+/** A thana's areas, read when it is opened. */
+function AreasOf({ zoneId, ...list }: { zoneId: string } & Omit<PlaceListProps, "places" | "loaded">) {
+  const areas = useQuery(deliveryLocationsQueryOptions({ ...addressPlaceQuery("area"), parentId: zoneId, isActive: "true", limit: 500 }));
+  return <PlaceList {...list} places={areas.data?.locations ?? []} loaded={areas.isSuccess} />;
+}
+
+/** A row of the places tree: its lines, then what stands on it. */
+function PlaceLine({ lines, node, children }: { lines: TreeRowLines; node?: ReactNode; children: ReactNode }) {
+  return (
+    <li className="flex min-h-11 items-center ps-1 pe-3 text-body hover:bg-muted/50 sm:pointer-fine:min-h-8">
+      <div className="flex shrink-0 items-center self-stretch [--tree-node:2.75rem] [--tree-reach:-0.375rem] sm:pointer-fine:[--tree-node:1.75rem] sm:pointer-fine:[--tree-reach:0.25rem]">
+        {/* What opens is 44px by touch, a level 28px: a place that does not open keeps its box under the one it is in. */}
+        <TreeNode lines={lines}>{node ?? <span className="w-4 sm:pointer-fine:hidden" />}</TreeNode>
+      </div>
+      {children}
     </li>
   );
 }
 
-function AreasOf({ zoneId, ...row }: { zoneId: string } & Omit<Parameters<typeof PlaceList>[0], "places" | "depth">) {
-  const areas = useQuery(deliveryLocationsQueryOptions({ ...addressPlaceQuery("area"), parentId: zoneId, isActive: "true", limit: 500 }));
-  return <PlaceList {...row} places={areas.data?.locations ?? []} depth={2} />;
-}
-
-function PlaceList({
-  places,
-  depth,
-  isSelected,
-  takenBy,
-  toggle,
-  children,
-  label,
-}: {
-  places: DeliveryLocation[];
-  depth: number;
-  isSelected: (id: string) => boolean;
-  takenBy: (id: string) => string | undefined;
-  toggle: (place: DeliveryLocation, checked: boolean) => void;
-  children?: (place: DeliveryLocation) => { expanded: boolean; onExpand: () => void; nested: ReactNode } | null;
-  label?: (place: DeliveryLocation) => string;
-}) {
+/** One level of the places tree, drawn with the navigation's lines (`TreeNode`), each open place followed by its own. */
+function PlaceList({ places, above = [], top = false, loaded, isSelected, takenBy, toggle, children }: PlaceListProps) {
+  const t = useMessages(shippingMessages);
+  if (loaded && !top && places.length === 0) {
+    return (
+      <PlaceLine lines={{ open: [...above, false], hasChildren: false, underParent: true }}>
+        <span className="ps-1 text-muted-foreground">{t("noPlacesInZone")}</span>
+      </PlaceLine>
+    );
+  }
   return (
     <>
-      {places.map((place) => {
-        const nested = children?.(place) ?? null;
+      {places.map((place, index) => {
+        const open = top ? [] : [...above, index < places.length - 1];
+        const nested = children?.(place, open) ?? null;
         return (
           <Fragment key={place.id}>
             <PlaceRow
               place={place}
-              label={label?.(place) ?? place.name}
-              depth={depth}
+              label={place.name}
+              lines={{ open, hasChildren: nested?.expanded === true, underParent: true }}
               selected={isSelected(place.id)}
               takenBy={takenBy(place.id)}
               onToggle={(checked) => toggle(place, checked)}
@@ -462,7 +480,7 @@ function PlaceList({
   );
 }
 
-function PlacePicker({
+export function PlacePicker({
   selected,
   onChange,
   taken,
@@ -476,7 +494,8 @@ function PlacePicker({
   const place = useMessages(locationMessages);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const cities = useQuery(allDeliveryLocationsQueryOptions({ type: "city" })).data?.locations ?? [];
-  const zones = useQuery(allDeliveryLocationsQueryOptions({ type: "zone" })).data?.locations ?? [];
+  const zoneList = useQuery(allDeliveryLocationsQueryOptions({ type: "zone" }));
+  const zones = zoneList.data?.locations ?? [];
   const cityName = new Map(cities.map((city) => [city.id, city.name]));
   const zoneById = new Map(zones.map((zone) => [zone.id, zone]));
   // A zone holds Bangladesh places: City (level 1), Thana (2), Area (3).
@@ -552,19 +571,21 @@ function PlacePicker({
           <PlaceList
             {...rowProps}
             places={cities}
-            depth={0}
-            children={(city) => ({
+            loaded
+            top
+            children={(city, above) => ({
               expanded: open.has(city.id),
               onExpand: () => flip(city.id),
               nested: (
                 <PlaceList
                   {...rowProps}
                   places={zones.filter((zone) => zone.parentId === city.id)}
-                  depth={1}
-                  children={(zone) => ({
+                  loaded={zoneList.isSuccess}
+                  above={above}
+                  children={(zone, under) => ({
                     expanded: open.has(zone.id),
                     onExpand: () => flip(zone.id),
-                    nested: <AreasOf {...rowProps} zoneId={zone.id} />,
+                    nested: <AreasOf {...rowProps} zoneId={zone.id} above={under} />,
                   })}
                 />
               ),
@@ -664,7 +685,7 @@ function RegionChecklist({
         {areas.map((area) => {
           const zone = taken.get(`${country}|${area.code}`);
           return (
-            <label key={area.code} className="flex min-h-11 items-center gap-3 px-3 text-body hover:bg-muted/50">
+            <label key={area.code} className={CHECK_ROW}>
               <Checkbox
                 checked={selected.includes(area.code)}
                 disabled={Boolean(zone)}

@@ -341,11 +341,12 @@
 
 @theme {
   /*
-   * The navigation panel shows from here (Shopify's); narrower windows open it
-   * as the menu drawer, so a 1024px laptop gives lists the full width. JS:
-   * NAV_PANEL_QUERY in components/admin/layout/nav-button.ts.
+   * The navigation panel shows from `nav`, its icon rail from `rail`; narrower
+   * windows open it as the menu drawer. Why these widths, and the same in JS:
+   * NAV_PANEL_QUERY and NAV_RAIL_QUERY in components/admin/layout/nav-button.ts.
    */
-  --breakpoint-nav: 68.75rem;
+  --breakpoint-rail: 51.5rem;
+  --breakpoint-nav: 61.5rem;
   --font-sans: "Inter Variable", "Inter Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-weight-normal: 450;
@@ -911,11 +912,23 @@ body.editor-fullscreen-active [data-slot="dialog-content"] {
 @layer components {
   :is([data-slot="table"], [data-slot="index-table"]) :is(a[href], button) {
     display: inline-block;
+    /* One line stands in the middle of the taller target, level with the row's plain text. */
+    align-content: center;
     min-height: 2.75rem;
     min-width: 1.5rem;
     @media (min-width: 40rem) and (pointer: fine) {
       min-height: 1.5rem;
     }
+  }
+}
+
+/* A one-line title link with the row's second line under it: the press area above
+   reaches over what is around the line instead of making the row taller, so a
+   two-line row is 52px with a mouse and on touch alike (T3). */
+@utility over-note {
+  margin-block: calc((1lh - 2.75rem) / 2);
+  @media (min-width: 40rem) and (pointer: fine) {
+    margin-block: calc((1lh - 1.5rem) / 2);
   }
 }
 

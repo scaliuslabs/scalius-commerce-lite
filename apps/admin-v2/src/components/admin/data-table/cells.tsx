@@ -35,13 +35,13 @@ export function IdText({
       <span title={value} className={cn("min-w-0 font-mono", wrap ? "break-all" : "max-w-48 truncate whitespace-nowrap")}>
         {value}
       </span>
-      {/* A 44px target on phones that overlaps the lines around it instead of making this one 44px tall. */}
+      {/* A 44px target on phones that overlaps the lines around it and the room beside it, so the line keeps its height and the code its width. */}
       {copy ? (
         <button
           type="button"
           aria-label={copied ? t("copied") : t("copy", { value })}
           data-row-click-ignore=""
-          className="-my-3 flex size-11 shrink-0 items-center justify-center rounded-md sm:pointer-fine:size-6 text-muted-foreground opacity-0 outline-none hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/id:opacity-100 touch-reveal"
+          className="-mx-3 -my-3 flex size-11 shrink-0 items-center justify-center rounded-md sm:pointer-fine:mx-0 sm:pointer-fine:size-6 text-muted-foreground opacity-0 outline-none hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/id:opacity-100 touch-reveal"
           onClick={() => {
             void navigator.clipboard?.writeText(value).then(() => {
               setCopied(true);

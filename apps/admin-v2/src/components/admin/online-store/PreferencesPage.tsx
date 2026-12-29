@@ -425,7 +425,7 @@ function ListingOrderCard() {
   useSaveBar({ ...entry, label: t("productListings") });
   return (
     <SectionCard title={t("productListings")} description={t("productListingsHelp")}>
-      <Field id="preferences-listing-sort" label={t("defaultListingSort")} help={t("defaultListingSortHelp")}>
+      <Field short id="preferences-listing-sort" label={t("defaultListingSort")} help={t("defaultListingSortHelp")}>
         <SearchableSelect
           id="preferences-listing-sort"
           value={draft.defaultListingSort}

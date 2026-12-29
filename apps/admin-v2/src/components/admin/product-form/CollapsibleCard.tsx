@@ -1,6 +1,6 @@
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
-import { Card, CardContent, CardHeader } from "../../ui/card";
+import { CardContent, CardFrame } from "../../ui/card";
 import { cn } from "@scalius/shared/utils";
 
 const REVEAL_EVENT = "scalius:reveal-card";
@@ -15,9 +15,10 @@ export function revealCard(id: string) {
 
 interface CollapsibleCardProps {
   title: string;
+  /** What the section is for: read while it is open, and while closed when there is no `summary`. */
   description?: string;
   children: React.ReactNode;
-  /** One muted line under the title while the card is closed ("2 bundles", "Not set up"). */
+  /** The section's state beside its title while it is closed ("2 bundles", "Not set up"): text, not blocks. */
   summary?: React.ReactNode;
   defaultOpen?: boolean;
   /** Anchor for `revealCard(id)` and in-page links. */
@@ -27,9 +28,10 @@ interface CollapsibleCardProps {
 
 /**
  * An advanced section of an editor: its title is always visible, its body
- * opens from the title row. It starts closed when empty (the caller decides).
- * Once opened, the body stays mounted while closed, so an upload or a typed
- * draft inside it survives closing the card.
+ * opens from the title row. It starts closed when empty (the caller decides),
+ * as one line; inside `CardRows` it is a row of that card. Once opened, the
+ * body stays mounted while closed, so an upload or a typed draft inside it
+ * survives closing the card.
  */
 export function CollapsibleCard({
   title,
@@ -65,34 +67,30 @@ export function CollapsibleCard({
     setIsOpen((open) => !open);
     setSeen(true);
   };
+  const note = isOpen ? description : summary ?? description;
 
   return (
-    <Card ref={cardRef} id={id} className={cn("scroll-mt-4", className)}>
-      <CardHeader>
-        <button
-          ref={toggleRef}
-          type="button"
-          // The whole title row is the toggle: 8px of padding above and below the text makes a 36px target (44px on phones, C6) without moving it.
-          className="-my-2 flex min-h-11 items-start justify-between gap-3 rounded-lg py-2 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:pointer-fine:min-h-0"
-          aria-expanded={isOpen}
-          aria-controls={contentId}
-          onClick={toggle}
-        >
-          <span className="min-w-0 space-y-1">
-            <span className="block text-heading-sm">{title}</span>
-            {description ? <span className="block text-body text-muted-foreground">{description}</span> : null}
-          </span>
-          <span className="flex h-lh shrink-0 items-center">
-            <ChevronDown aria-hidden="true" className={cn("size-4 text-muted-foreground", isOpen && "rotate-180")} />
-          </span>
-        </button>
-      </CardHeader>
-      {!isOpen && summary ? <CardContent>{summary}</CardContent> : null}
+    <CardFrame ref={cardRef} id={id} className={cn("scroll-mt-4", className)}>
+      {/* The whole row is the toggle. */}
+      <button
+        ref={toggleRef}
+        type="button"
+        className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl px-4 py-2 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        aria-expanded={isOpen}
+        aria-controls={contentId}
+        onClick={toggle}
+      >
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
+          <span className="text-heading-sm">{title}</span>
+          {note ? <span className={cn("min-w-0 text-body text-muted-foreground", isOpen && "basis-full")}>{note}</span> : null}
+        </span>
+        <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground", isOpen && "rotate-180")} />
+      </button>
       {seen ? (
-        <CardContent id={contentId} hidden={!isOpen} className="space-y-4">
+        <CardContent id={contentId} hidden={!isOpen} className="space-y-4 pt-2">
           {children}
         </CardContent>
       ) : null}
-    </Card>
+    </CardFrame>
   );
 }

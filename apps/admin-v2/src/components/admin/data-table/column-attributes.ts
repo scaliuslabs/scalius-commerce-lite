@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { PINNED_SELECT_WIDTH } from "~/components/ui/table-pins";
-import { ACTIONS_COLUMN, SELECT_COLUMN, isPrimaryColumn } from "./column-layout";
+import { ACTIONS_COLUMN, SELECT_COLUMN, isPrimaryColumn, layoutColumnOf } from "./column-layout";
 import type { Column, TableRowData } from "./table-config";
 
 type ColumnAttributes = {
@@ -25,6 +25,9 @@ export function isNumericColumn<TData extends TableRowData>(column: Column<TData
  */
 const INDEX_CELL = "px-1.5 first:ps-3 last:pe-3";
 
+/** The narrowest a title column gets, unless its list says its titles are shorter (an order's number). */
+const PRIMARY_MIN_WIDTH = 160;
+
 /**
  * A column's layout, as data attributes the table cells style themselves by
  * (`components/ui/table.tsx`): numbers right aligned and unwrapped, the
@@ -41,7 +44,11 @@ export function columnAttributes<TData extends TableRowData>(
   const pin =
     column.id === SELECT_COLUMN ? "select" : column.id === ACTIONS_COLUMN ? "actions" : isPrimaryColumn(column) ? "primary" : undefined;
   const maxWidth = column.columnDef.meta?.maxWidth;
-  const style = { ...pinGeometry(pin, hasSelect), ...(maxWidth ? { "--column-max": `${maxWidth}px` } : {}) } as CSSProperties;
+  const style = {
+    ...pinGeometry(pin, hasSelect),
+    ...(pin === "primary" ? { "--primary-min": `${Math.min(layoutColumnOf(column).minWidth, PRIMARY_MIN_WIDTH)}px` } : {}),
+    ...(maxWidth ? { "--column-max": `${maxWidth}px` } : {}),
+  } as CSSProperties;
   return {
     className: INDEX_CELL,
     ...(isNumericColumn(column) ? { "data-numeric": "" as const } : {}),

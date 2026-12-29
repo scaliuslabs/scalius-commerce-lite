@@ -69,7 +69,7 @@ function DiscountsPage() {
     <>
       <ResourceListPage<DiscountListItem>
         title={t("pageTitle")}
-        actions={create}
+        primaryAction={create}
         search={search}
         list="discounts"
         query={listQuery(search, term)}

@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { CardRow } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
 import { CustomerCell } from "~/components/admin/CustomerCell";
 import { useDebounce } from "~/hooks/use-debounce";
@@ -34,14 +34,9 @@ export function SegmentPreview({ definition }: { definition: CustomerSegmentDefi
   const waiting = current !== null && (settled !== current || preview.isFetching);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("preview")}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {current === null ? (
-          <p className="text-body text-muted-foreground">{t("previewIncomplete")}</p>
-        ) : preview.isError && !waiting ? (
+    <CardRow title={t("preview")} note={current === null ? t("previewIncomplete") : undefined}>
+      {current === null ? null : <div className="space-y-3">
+        {preview.isError && !waiting ? (
           <div className="space-y-2">
             <p className="text-body text-destructive">{t("previewFailed")}</p>
             <Button type="button" variant="outline" size="sm" onClick={() => void preview.refetch()}>{t("retry")}</Button>
@@ -70,7 +65,7 @@ export function SegmentPreview({ definition }: { definition: CustomerSegmentDefi
             )}
           </>
         )}
-      </CardContent>
-    </Card>
+      </div>}
+    </CardRow>
   );
 }

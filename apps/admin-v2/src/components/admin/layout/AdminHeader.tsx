@@ -44,7 +44,7 @@ function HelpButton({ label, onShortcuts }: { label: string; onShortcuts: () => 
 }
 
 /**
- * Menu (phones to 1099px), with Shopify's unread dot while the inbox has
+ * Menu (up to 815px, where the rail has its own), with Shopify's unread dot while the inbox has
  * unread messages, and the rail icon's name after its own ("Menu, Inbox, 3
  * unread"). `inbox`: this staff member sees the Inbox.
  */
@@ -58,7 +58,7 @@ function MenuButton({ inbox }: { inbox: boolean }) {
       onClick={() => setDrawerOpen(true)}
       aria-label={unread > 0 ? `${t("toggleSidebar")}, ${t("inboxWithUnread", { count: unread })}` : t("toggleSidebar")}
       aria-expanded={drawerOpen}
-      className={cn(TOP_BAR_BUTTON, "relative nav:hidden")}
+      className={cn(TOP_BAR_BUTTON, "relative rail:hidden")}
     >
       <Menu aria-hidden />
       {unread > 0 ? <span aria-hidden data-unread-dot="" className="absolute end-2 top-2 size-2 rounded-full bg-topbar-progress" /> : null}
@@ -81,9 +81,9 @@ export function AdminHeader({ user, inbox = false }: { user: UserMenuUser; inbox
     <header
       id="admin-top-bar"
       data-slot="topbar"
-      className="relative flex h-14 shrink-0 items-center gap-1 px-2 text-topbar-foreground md:grid md:grid-cols-[1fr_minmax(0,40rem)_1fr] md:gap-2 nav:ps-0 print:hidden"
+      className="relative flex h-14 shrink-0 items-center gap-1 px-2 text-topbar-foreground md:grid md:grid-cols-[1fr_minmax(0,40rem)_1fr] md:gap-2 rail:ps-0 print:hidden"
     >
-      {/* No min-w-0: the 1fr track keeps the Menu button's width, so the pill never covers it (768-1099px). */}
+      {/* No min-w-0: the 1fr track keeps the Menu button's width, so the pill never covers it (768-815px). */}
       <div className="flex"><MenuButton inbox={inbox} /></div>
       <div className="flex min-w-0 flex-1">
         <button

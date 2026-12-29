@@ -13,6 +13,7 @@ import { IndexBulkBar } from "~/components/admin/data-table/DataTableToolbar";
 import { BulkMenuItem } from "~/components/admin/data-table/BulkMenuItem";
 import { BulkSelectionStatus, useMatchingRun } from "~/components/admin/data-table/BulkSelection";
 import { EmptyState, FilteredEmptyState } from "~/components/admin/states";
+import { localeWidth } from "~/components/admin/data-table/column-layout";
 import { useServerTable } from "~/components/admin/data-table/useServerTable";
 import type { Row } from "~/components/admin/data-table/table-config";
 import { APP_BULK_ACTION_MAX_IDS, appActionKey, useAppActionRunner } from "~/components/admin/apps/ui/AppActions";
@@ -29,7 +30,7 @@ import { lazy } from "~/lib/lazy";
 import { translate, useLocale, useMessages } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
 import { orderListMessages } from "~/i18n/order-list";
-import { getOrderColumns } from "./order-columns";
+import { getOrderColumns, ORDER_COLUMN_LAYOUT, ORDER_TABLE_MIN_WIDTH } from "./order-columns";
 import { getOrderRefreshPause, planOrderBulkAction, type OrderBulkAction } from "./order-bulk-actions";
 import { OrdersFirstRunContext, useOrderExportDialog } from "./order-export";
 import {
@@ -349,6 +350,8 @@ export function OrderList({
           onPrevious: (startCursor) => onChange({ before: startCursor, after: undefined, page: 1 }),
         }}
         layoutKey="orders"
+        // Parcels to check also keeps why each order is there.
+        cardLayoutBelow={localeWidth(ORDER_TABLE_MIN_WIDTH) + (explainsParcels ? ORDER_COLUMN_LAYOUT.deliveryStatus.minWidth : 0)}
         toolbar={<OrderListToolbar
             search={search}
             term={term}

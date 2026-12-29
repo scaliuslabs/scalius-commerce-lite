@@ -3,7 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Smartphone } from "lucide-react";
 import { deleteApiV1AdminAppSignInsAppsByAppIdById, deleteApiV1AdminAppSignInsById } from "@scalius/api-client/sdk";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
-import { Button } from "~/components/ui/button";
+import { DataTableRowActions } from "~/components/admin/data-table/DataTableRowActions";
+import { resourceMessages } from "~/i18n/resource";
 import { formatDateTime, useMessages } from "~/i18n";
 import { appDevicesMessages } from "~/i18n/app-devices";
 import { apiData } from "~/lib/api";
@@ -29,6 +30,7 @@ export function MyAppDevices({ signIns }: { signIns: AppSignIn[] }) {
  */
 export function AppDeviceList({ signIns, of }: { signIns: AppSignIn[]; of: "me" | { appId: string } }) {
   const t = useMessages(appDevicesMessages);
+  const r = useMessages(resourceMessages);
   const queryClient = useQueryClient();
   const [confirm, setConfirm] = useState<AppSignIn | null>(null);
   const signOut = useCommand({
@@ -58,16 +60,11 @@ export function AppDeviceList({ signIns, of }: { signIns: AppSignIn[]; of: "me" 
                 {t("lastUsed", { date: formatDateTime(new Date(signIn.lastUsedAt), { dateStyle: "medium" }) })}
               </span>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={signOut.isPending}
-              loading={signOut.isPending && signOut.variables === signIn.id}
-              onClick={() => setConfirm(signIn)}
-            >
-              {t("signOut")}
-            </Button>
+            <DataTableRowActions
+              menuLabel={r("actionsFor", { name: signIn.deviceName })}
+              isLoading={signOut.isPending && signOut.variables === signIn.id}
+              extraActions={[{ label: t("signOut"), onClick: () => setConfirm(signIn) }]}
+            />
           </li>
         ))}
       </ul>

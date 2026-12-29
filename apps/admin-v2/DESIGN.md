@@ -45,7 +45,7 @@ Font: Inter at weights 450 (normal), 550 (`font-medium`) and 650 (`font-semibold
 - **Money:** `useCurrency().fmt()` for the store's own amounts. An order or a checkout keeps its own currency: order screens format with `~/hooks/use-order-currency` (lint). Use `tabular-nums` outside tables.
 - **Numbers, dates, lists, weights, phones:** `formatNumber` and `formatDateTime` (`~/i18n`), `formatList` (`@scalius/shared/locale-words`), `formatWeight`, `formatPhoneForDisplay(phone, getStoreRegion())`. Never call `Intl` formatters or `toLocaleString` (lint).
 - **Counts** use the plural syntax in the catalogue: `{count, plural, one {# variant} other {# variants}}`. Pass the number itself, never `formatNumber(count)` (lint). Bangla needs no branches.
-- **When something happened** reads as `ListDate` writes it ("41 min ago", "Today at 3:42 PM", "Oct 3, 2025"). A date field is `DateInput`, its month a word; a date with a time is `DateTimeInput` or `StoreInstantInput`. What is typed is the store's time, never the laptop's (lint). Never a numeric date ("07/10/2026").
+- **When something happened** reads as `ListDate` writes it ("41 min ago", "Today at 3:42 PM", "Wed at 3:42 PM", "Oct 3, 2025"). A date field is `DateInput`, its month a word; a date with a time is `DateTimeInput` or `StoreInstantInput`. What is typed is the store's time, never the laptop's (lint). Never a numeric date ("07/10/2026").
 - Order and payment status words are the storefront's. An unpaid cash-on-delivery order is "Due on delivery".
 - The dashboard language belongs to the staff member: it is saved to their account.
 - Bangla switches the same classes to the Bangla sizes. Controls size to their line, so vowel signs never clip, and buttons grow instead of truncating. Truncate only with CSS, never by slicing strings. Keep Latin digits in inputs, SKUs, phones and IDs.
@@ -94,11 +94,12 @@ One word per thing, in everything a merchant or a buyer reads (a test refuses th
 
 | Need | Use |
 | --- | --- |
-| Action | `Button`. Variants: `default` primary, `outline` secondary, `secondary` neutral, `ghost` tertiary and icon, `link` plain, `destructive` critical. Sizes (touch / from `sm` with a mouse): `default` 44/36px, `sm` 44/32, `lg` 44, `icon` 44/36, `icon-sm` 44/28. |
-| Section | `Card` with `CardHeader`, `CardTitle`, `CardDescription`, `CardContent`, `CardFooter` |
+| Action | `Button`. Variants: `default` primary, `outline` secondary, `secondary` neutral, `ghost` tertiary and icon, `link` plain, without a box, so its words line up with the card's edge at either side (never a negative margin), `destructive` critical. Sizes (touch / from `sm` with a mouse): `default` 44/36px, `sm` 44/32, `lg` 44, `icon` 44/36, `icon-sm` 44/28. |
+| Section | `Card` with `CardHeader`, `CardTitle`, `CardDescription`, `CardContent`, `CardFooter`. A section with one line to say is a `CardRow` (title, muted note, action; a body only when it has one), never a card with room to spare. A page's short optional sections share one card in `CardRows`. |
 | Status | `Badge`: `default` (strong) only for counts, the tone variants per the status table below |
 | Page message | `Alert`, with a tone variant |
 | Fields | [Fields](#fields) |
+| Choosing one of 2 to 4 short options that need no help | `Segmented`: one line while the choices fit, else a line each. Choices with their own help are a `RadioGroup` |
 | Choosing one option | `SearchableSelect`: `options` for a loaded list, or `load` and `queryKey` for a large one (searches on the server and pages). Its search never goes in the page URL. Never `NativeSelect`, Radix Select or a raw `<select>` (lint). A delivery address uses `LocationPicker`. |
 | A list of short values (tags, addresses, e-mails, codes) | `TagField` (`tag-field.tsx`), with `TagRules` for what parts and checks an entry; chips of values picked elsewhere are `TagList`. Never a row per value, a comma-separated input or a one-per-line box. A value that carries its own state or actions is a row |
 | Small edit or confirmation | `Dialog`: a bottom sheet on phones, centred from `sm` |
@@ -112,10 +113,14 @@ One word per thing, in everything a merchant or a buyer reads (a test refuses th
 
 Code: `components/admin/data-table/` (the index-table kit). A list screen is `ResourceListPage` over a list API. A list inside a page composes the same parts: `DataTable`, `DataTableToolbar`, `IndexBulkBar`, `DataTableSortMenu` and `useStaticTable` (a short list the API returns whole). The kit handles the pager, skeletons, refetch line, sticky header and phone cards. What a screen decides:
 
-- **Row height:** `density="default"` (52px: a two-line title or a thumbnail) or `"compact"` (40px). Every cell is at most two lines, so rows never change height with their data. An empty cell reads "—".
-- **Columns:** `meta.minWidth` is the widest content in the dashboard's language plus padding (`localeWidth({ en, bn })`). Too narrow a table drops the lowest `meta.priority` first; the title, money (`meta.money`) and `meta.keep` columns never go. `meta.combines` names a stand-in for two columns that no longer fit side by side.
-- **Phone cards** have no headings, so a card writes the column's name before a number ("Used 3"), unless the cell names it itself (`meta.named`).
+- **Row height:** leave `density` out and the table picks it: 40px, or 52px when a cell has two lines or a picture (`row-density.ts`); a list may name it. Every cell is at most two lines, so rows never change height with their data. An empty cell reads "—". A title link over a second line is `ResourceRowLink lines={1}`: its press area reaches over the line around it, so the row stays 52px on touch too.
+- **Columns:** `meta.minWidth` is the widest content in the dashboard's language plus padding (`localeWidth({ en, bn })`). Too narrow a table drops the lowest `meta.priority` first; the title, money (`meta.money`) and `meta.keep` columns never go. Before one a merchant works by has to go, two columns that say one thing become the two lines of one cell (`meta.combines`, folded in the order given): an order's date goes under its number, its fulfilment under its status, its payment under its total. So an order's row says who, when, how much, how it is paid and how far along it is at every width; where even that does not fit, `cardLayoutBelow` makes it a card.
+- **Phone toolbar:** search, "Filters" and sort share one row. The buttons are icons and the search placeholder is one word, its full hint staying the field's name. Cards show the same fields whatever the columns, so they offer no columns menu.
+- **Row actions:** the row (its name) is the link to the record; its other actions are in the row's menu (`DataTableRowActions`), reordering and deleting included. An editor's list of picks keeps up, down and remove on the row, and on a phone puts them in the row's menu: three buttons would leave the name a few letters. A control stays on the row only for what staff press all day: an order's status and courier check, a SKU's available count, the selection box.
+- **Trees** (categories, menu items, the places of a delivery zone) are drawn with the navigation's line: `treeLines` works out from the rows on show which lines pass each one, `TreeNode` draws them. Rows stay one line; a row's path is written out only where its parent is not on show, and on phone cards.
+- **Phone cards** (`DataTable`'s own; a list with its own card keeps the same order): the title with the whole width between the checkbox and the row menu, then one line of facts under it, the status first. Two facts beside the status are enough (`meta.mobile: "secondary"`): a product card says its stock and price, not its category and channels. A card has no headings, so it writes the column's name before a number ("Used 3"), unless the cell names it itself (`meta.named`).
 - **View switches:** a view whose rows mean something else (Trash, Archived) sets `useServerTable`'s `rowScope`, so it loads like a first load and no row offers the other view's actions.
+- **A few orders inside another page** (Home, a customer) are `OrderRow` (`components/admin/shared/`): on a phone the total stands beside the name and the status beside the date, so the name stays whole. A name the page is about is left out. An order's phone card says what is to collect only where that is not its whole total.
 - **Bulk actions:** a list whose actions accept it (`matchingBulk`, `lifecycle.runMatching`) offers "Select all N matching" and sends the list's filter, never ids (T11). An action that takes ticked rows only stays in the menu, greyed, with one line that says so (`BulkMenuItem`).
 - **Apps' columns** are data-backed (`useAppListColumns`, at most 5, sent only when an active app has one) and have a priority below every list's working set.
 - Any wrapper between a table and the page uses `overflow-clip`, never `overflow-hidden` or `overflow-auto`: otherwise sticky stops working.
@@ -134,18 +139,20 @@ Code: `components/ui/field.tsx`. The reference is the expanded variant row on th
 - `Field` draws the label, the control, then the help or, while the value is wrong, the error in its place. It gives the control its `id`, `aria-describedby` and `aria-invalid`. One control per field; a second control inside it passes its own `id`. `optional` adds "(optional)"; `hideLabel` keeps the label for screen readers; `labelAction` puts a `FieldAction` ("Generate code") at the end of the label line. With react-hook-form: `<FormField render={({ field, fieldState }) => <Field label=… error={fieldState.error?.message}><Input {...field} /></Field>} />`.
 - `FieldGroup` stacks fields. `FieldRow` puts them side by side on one grid (2, or `columns={3}`) that folds by itself. Both take `inset` inside an `Inset`, the quiet box for detail that belongs to one row (K3).
 - `ChoiceField` is one checkbox, switch or radio with its label after it; `controlAt="end"` puts a switch for a setting that applies at once at the end of the row. `FieldSet` labels a group that is not one input. `ReadOnlyValue` shows a value that cannot change here.
+- A field that opens a list looks like any other field whatever its list draws (`selectTriggerClassName` in `components/ui/input.tsx`), never an outline button.
 - `MoneyInput` shows the currency symbol inside the field, `CostInput` a unit cost that keeps paisa, `PercentInput` a "%"; other units pass `suffix`.
 
 ### Page patterns
 
-- `PageHeader` holds an optional back link, a title that wraps and never truncates, status badges and the `presence` slot on the title line, one `meta` line, then secondary `actions` (two at most, the rest in "More actions") and the one `primaryAction` last.
+- `PageHeader` holds an optional back link, a title that wraps and never truncates, status badges and the `presence` slot on the title line, one `meta` line, then secondary `actions` (two at most, the rest in "More actions") and the one `primaryAction` last. A list passes what creates a record as `primaryAction`: on a phone, secondary actions that would push it off the title's line fold into "More actions", so the header stays one row.
 - `Page width="index|detail|form|settings|task"` sets the page column (S8).
 - A settings page is one column of cards (`SettingsPage`) with no in-page navigation. A page whose parts serve different jobs (Integrations, Notifications) lists its parts as rows with their state (`SettingsSubPages`), and each part is its own page at `?part=` with a back link and its own save bar; a search parameter, not new routes, so the first download every page pays for stays the same. Every card has an `id` in `SETTINGS_CARDS`, so search and links land on it.
+- A badge is a word or two. A sentence (what a payment method charges) is part of the row's muted line, which wraps: a `SettingsRow`'s state takes two lines before it is cut.
 - Help text is `text-body text-muted-foreground`. Error text is `text-body text-destructive`.
 
 ### Navigation shell
 
-Code: `components/admin/layout/`. A near-black frame holds the navigation and a 56px top bar, and the page sits on a rounded canvas inside it. From 1100px (`nav:`) the navigation is a panel that collapses to an icon rail; narrower windows get a drawer. On the rail and the panel a section with sub-pages opens a flyout; touch and the drawer never do.
+Code: `components/admin/layout/`. A near-black frame holds the navigation and a 56px top bar, and the page sits on a rounded canvas inside it. From 984px (`nav:`) the navigation is a 216px panel that collapses to an icon rail; from 824px (`rail:`) only the rail has room and its Menu button opens the panel over the page; narrower windows get the drawer alone. 216px cuts no label in either language, so a longer one is reworded, not the panel widened. On the rail and the panel a section with sub-pages opens a flyout; touch and the drawer never do.
 
 - Navigation rows use `NAV_ROW` (`nav-button.ts`). Every control in the frame is 44px on phones and touch screens, compact only with a mouse (`md:pointer-fine:`).
 - While a form is dirty, the contextual save bar takes over the whole top bar: message, Discard, Save.
@@ -206,7 +213,7 @@ The harness selects by the `data-slot` names the shared components carry (`page-
 | S3 | Control to help or error: 4px. Error replaces help; it never stacks under it. | harness |
 | S4 | Field to field in a card: 16px (`gap-4`). In an inset card: 12px (`gap-3`). | harness → vertical gap between sibling `field` slots |
 | S5 | Fields side by side share one grid: equal columns, 16px gap (12px inset), tops aligned. Never mix a ½ and a ⅓ column in one card section. | harness → equal width and `top` ±1 |
-| S6 | Card padding 16px; card to card 16px; page side padding 12/16/24px (`px-3 sm:px-4 md:px-6`). | harness |
+| S6 | Card padding 16px; card to card 16px; page side padding 12/16/24px (`px-3 sm:px-4 lg:px-6`). | harness |
 | S7 | Inside one card, every section and row starts at the same inline edge as the card title. | harness → `left` of the first text in each row ±1 |
 | S8 | Page widths: index `max-w-7xl`; detail and form `max-w-5xl` (⅔ + ⅓ from 1024px); settings `max-w-3xl`; one-card task `max-w-2xl`. | harness |
 | S9 | Help text aligns to the field's start edge. | harness |
@@ -218,7 +225,7 @@ The harness selects by the `data-slot` names the shared components carry (`page-
 | F1 | One `Field` primitive. Never a local `Field`, a label stack with `space-y-*`, or a bare `<Label>` beside a control. | lint |
 | F2 | The label is above the control, sentence case, 1–3 words, `text-body font-medium`. A single checkbox or switch puts its label after the control on the same line. | review |
 | F3 | Units and currency are a prefix or suffix inside the control (`৳`, `g`, `%`), never in the label. | harness |
-| F4 | A typed number has one reader, which knows the store's decimal mark: `MoneyInput`, `NumberInput`, `PercentInput` (`NumberTextInput` when the form keeps text). Fixed width (`w-40`, `w-32` for quantities) in dense rows, full column width in forms. No `type="number"`, no removing of commas. | lint |
+| F4 | A typed number has one reader, which knows the store's decimal mark: `MoneyInput`, `NumberInput`, `PercentInput` (`NumberTextInput` when the form keeps text). Fixed width (`w-40`, `w-32` for quantities) in dense rows, full column width in forms, except a value short by nature (a code, one of a few choices, a scan), whose field is `short` (288px). No `type="number"`, no removing of commas. | lint |
 | F5 | Codes (SKU, barcode, order number, tracking) are `font-mono` in fields and subtitles, never bold. | review |
 | F6 | Placeholder shows an example, never the label or an instruction. | review |
 | F7 | Optional fields say "(optional)" in the label; required fields have no star. | review |
@@ -242,10 +249,10 @@ The harness selects by the `data-slot` names the shared components carry (`page-
 
 | ID | Rule | Check |
 | --- | --- | --- |
-| K1 | A card has a title (`text-heading-sm`) and at most one sentence of description. Its one action sits in the title row (`CardHeading`). | review |
+| K1 | A card has a title (`text-heading-sm`) and at most one sentence of description. Its one action sits in the title row, at the card's end edge and level with the title, everywhere (`CardHeading`, `CardRow`); only actions too wide to share the line wrap under it. Rows and fields wider than a card column keep an action beside what it belongs to. | review |
 | K2 | Sections inside a card are separated by `border-t` and 16px, never by nested cards. | lint |
 | K3 | A quiet inset (`Inset`: light fill, an edge, no shadow) holds detail that belongs to one row (expanded variant, address, line item). | review |
-| K4 | A collapsible card shows its state in one line when closed ("Not a gift card", "2 bundles"). | review |
+| K4 | A collapsible card (`CollapsibleCard`) is one row when closed: its title, then its state ("Not a gift card", "2 bundles"), or what it is for where there is no state yet. Its `summary` is text, not blocks, short enough for one line of a phone. | review |
 | K5 | Never place text directly on the page background, except the page title and the empty first-run card. | review |
 
 ### Index table
@@ -265,7 +272,7 @@ The harness selects by the `data-slot` names the shared components carry (`page-
 | T11 | "Select all N" selects the whole filtered set by query: the bulk action sends the list's filter and the API walks the matches in slices of at most 90 (`lib/bulk-selection.ts`). The label reads "All 52,341 matching selected", or "All 1,000+ matching selected" past the count cap. | review |
 | T12 | Default page size 50 (20, 50, 100), kept per list. One pagination component: range label, then Previous/Next, hidden when there is one page. | harness → no `pagination` buttons when total ≤ page size |
 | T13 | Counts above 1,000 that the API caps read "1,000+". Never a client-side count of a partial page. | harness → mocked capped total: the range label ends with "+" |
-| T14 | Phones (<640px container) show cards: title, one secondary line, then status; the row menu stays. The name keeps priority over the phone number. | review |
+| T14 | Phones (<640px container) show cards: the title, then one line with the status and the facts; the row menu stays. Nothing shares the title's line but the checkbox and the menu, so names are whole: a card grows by a line for a long one. The name keeps priority over the phone number. | review |
 | T15 | Rows open by a real link (`<a href>`), so Cmd-click and middle-click open a new tab. | harness |
 
 ### Detail and form page
@@ -273,7 +280,7 @@ The harness selects by the `data-slot` names the shared components carry (`page-
 | ID | Rule | Check |
 | --- | --- | --- |
 | P1 | Header: back link, title, status badges, one meta line ("Placed Oct 8 at 3:42 PM · Online store"), then secondary actions, "More actions", previous/next. | review |
-| P2 | Two columns from 1024px: main ⅔ (the record's content), side ⅓ (status, organization, notes). On phones the side column's status card comes first, the rest after. | harness → at 1440: side / main width = 0.5 ±0.05 |
+| P2 | Two columns from 1024px: main ⅔ (the record's content), side ⅓ (status, organization, notes). Below 1024px the side column's status card comes first, the rest after the main cards (`SideColumn`). | harness → at 1440: side / main width = 0.5 ±0.05 |
 | P3 | One composer per purpose: a record has one place to write a team note. | review |
 | P4 | Save is only in the contextual save bar (and Cmd/Ctrl+S). No second Save at the page bottom. | harness → no visible `main` button named Save while `[data-save-bar]` exists |
 | P5 | A create page shows its create action (save bar or a footer primary) before the first edit. | review |
@@ -314,7 +321,7 @@ Route boundaries come from the router defaults (`lib/route-error.tsx`): a failed
 | --- | --- | --- |
 | E1 | First-run empty: one card, icon, an action title ("Add your first product"), one sentence, one primary action, a help link. No table headers, tabs, search or totals around it. | harness → mocked empty list |
 | E2 | Filtered empty: inside the table, "No orders match these filters", one sentence, "Clear filters". | harness → search a nonsense term |
-| E3 | Section empty: one muted line, no icon, no illustration. | review |
+| E3 | Section empty: one muted line beside the title (`CardRow`'s `note`), no icon, no illustration; the card's action stays in that row. | review |
 | L1 | Cold load (a deep link): the shell, the page title and a skeleton paint within 300ms of the app's first render, before data arrives. Never a blank page with a spinner. | harness → API delayed 3s: within 1s of navigation the top bar and `h1` are visible |
 | L2 | Skeleton shape equals content: the real page title, card titles and table headings; rows to the page size or the viewport; no layout shift on arrival. | harness → API delayed 2s: CLS of `main` at most 0.02 |
 | L3 | Show a skeleton or spinner only after 300ms; keep it at least 300ms once shown. | harness → API delayed 200ms: none ever visible |

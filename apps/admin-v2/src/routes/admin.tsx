@@ -155,7 +155,7 @@ function AdminLayout() {
           <AppSidebar nav={sidebarNav} user={user} showSettings={canOpen(SETTINGS_ITEM.to)} />
           <div data-shell-column="" className="flex min-w-0 flex-1 flex-col">
             <AdminHeader user={user} inbox={sidebarNav.some((item) => item.badge === "inbox")} />
-            <div data-shell-canvas="" className="relative flex min-h-0 flex-1 flex-col overflow-clip rounded-t-xl bg-background text-foreground md:mb-2 md:ms-2 md:me-2 md:rounded-xl nav:ms-0 print:m-0 print:overflow-visible">
+            <div data-shell-canvas="" className="relative flex min-h-0 flex-1 flex-col overflow-clip rounded-t-xl bg-background text-foreground md:mb-2 md:ms-2 md:me-2 md:rounded-xl rail:ms-0 print:m-0 print:overflow-visible">
               <AdminNavigationProgress />
               {offlineBanner}
               <main
@@ -165,7 +165,7 @@ function AdminLayout() {
                 className={`relative min-h-0 min-w-0 flex-1 outline-none print:overflow-visible ${paneWorkspace ? "flex flex-col overflow-clip" : "overflow-y-auto overscroll-contain lg:[scrollbar-gutter:stable]"}`}
               >
                 {/* Padding sits inside the scroller so sticky table headers meet the canvas' top edge. */}
-                <div className={`px-3 py-4 sm:px-4 md:px-6 ${paneWorkspace ? "flex min-h-0 flex-1 flex-col" : ""}`}>
+                <div className={`px-3 py-4 sm:px-4 lg:px-6 ${paneWorkspace ? "flex min-h-0 flex-1 flex-col" : ""}`}>
                   <div className={`mx-auto max-w-7xl ${paneWorkspace ? "flex w-full min-h-0 flex-1 flex-col" : ""}`}>
                     <Outlet />
                   </div>

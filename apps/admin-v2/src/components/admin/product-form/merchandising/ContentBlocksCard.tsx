@@ -205,11 +205,7 @@ export default function ContentBlocksCard({ productId, readOnly, onTabsMoved }: 
       title={t("content")}
       description={t("contentHelp")}
       defaultOpen={readOnly}
-      summary={shown === undefined ? <Skeleton className="h-5 w-40" /> : (
-        <p className="text-body text-muted-foreground">
-          {blocks.length > 0 ? t("blockCount", { count: blocks.length }) : t("noBlocks")}
-        </p>
-      )}
+      summary={shown === undefined ? "" : blocks.length > 0 ? t("blockCount", { count: blocks.length }) : t("noBlocks")}
     >
       {shown === undefined ? <Skeleton className="h-24 w-full" /> : (
         <div className="space-y-4">

@@ -6,8 +6,7 @@ import { cn } from "@scalius/shared/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormField } from "@/components/ui/form";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, selectTriggerClassName } from "@/components/ui/input";
 import { categoryPathLabel, indexCategories } from "@/lib/category-tree";
 import { useMessages } from "~/i18n";
 import { productMessages } from "~/i18n/products";
@@ -127,20 +126,20 @@ function CategoryCombobox({
   return (
     <Popover open={open} onOpenChange={(next) => { typedEarly.current = ""; setOpen(next); }}>
       <PopoverTrigger asChild>
-        <Button
-          variant="outline"
+        <button
+          type="button"
           role="combobox"
           {...control}
           aria-invalid={invalid || control["aria-invalid"] || undefined}
-          className="w-full justify-between"
+          className={selectTriggerClassName}
           onPointerEnter={() => void loadCategoryPickerList().catch(() => {})}
           onFocus={() => void loadCategoryPickerList().catch(() => {})}
         >
-          <span className={cn("truncate", !selected && "text-muted-foreground")} title={selectedLabel}>
+          <span className={cn("min-w-0 flex-1 truncate", !selected && "text-muted-foreground")} title={selectedLabel}>
             {selectedLabel ?? t(selectedId ? "savedValueUnavailable" : "chooseCategory")}
           </span>
-          <ChevronsUpDown className="ms-2 h-4 w-4 shrink-0 opacity-50" />
-        </Button>
+          <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+        </button>
       </PopoverTrigger>
       <PopoverContent className="w-72 p-0" align="start">
         {/* The field is here at once: letters typed while the list still loads are carried into it. */}
