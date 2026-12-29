@@ -11,6 +11,7 @@ import { Button } from "~/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import { Textarea } from "~/components/ui/textarea";
+import { TagList } from "~/components/ui/tag-list";
 import { useMessages } from "~/i18n";
 import { inboxMessages } from "~/i18n/inbox";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
@@ -232,7 +233,13 @@ function AccountComposer({ conversationId, orderId, onPosted, primary = true, al
           ) : null}
         </ul>
       ) : null}
-      {products.length && mode === "public" ? <ul className="flex flex-wrap gap-2">{products.map((product) => <li key={product.skuId} className="flex min-w-0 max-w-full items-center gap-1 rounded-lg bg-muted px-2 py-1"><span className="min-w-0 truncate text-body">{product.title}{product.variantLabel ? ` · ${product.variantLabel}` : ""}</span><Button size="icon-sm" variant="ghost" aria-label={t("removeProduct")} onClick={() => update("public", (current) => ({ ...current, products: current.products.filter((item) => item.skuId !== product.skuId) }))}><X aria-hidden /></Button></li>)}</ul> : null}
+      {mode === "public" ? (
+        <TagList
+          label={t("product")}
+          items={products.map((product) => ({ id: product.skuId, label: product.variantLabel ? `${product.title} · ${product.variantLabel}` : product.title }))}
+          onRemove={(skuId) => update("public", (current) => ({ ...current, products: current.products.filter((item) => item.skuId !== skuId) }))}
+        />
+      ) : null}
       {drafts.storageFailed ? <p role="status" className="text-body text-muted-foreground">{t("draftNotStored")}</p> : null}
       {draft.omittedImages > 0 ? <p role="status" className="text-body text-muted-foreground">{t(restoredAttachments?.length ? "draftRetryImages" : "draftReselectImages", { count: draft.omittedImages })}</p> : null}
       {changedAfterAttempt ? <p role="status" className="text-body text-muted-foreground">{t("draftEarlierSend")}</p> : null}

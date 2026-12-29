@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { ImageIcon, Search, X } from "lucide-react";
+import { ImageIcon, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { mediaImageUrl } from "@scalius/shared/media-variants";
 
@@ -17,6 +17,7 @@ import {
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
+import { TagList } from "~/components/ui/tag-list";
 import { useCurrency } from "~/hooks/use-currency";
 import { useDebounce } from "~/hooks/use-debounce";
 import { useMessages } from "~/i18n";
@@ -62,23 +63,6 @@ export function useScopeItems(scope: Scope): Map<string, Option> {
   const collections = useQuery({ ...collectionsByIdsQueryOptions(ids), enabled: kind === "collections" && ids.length > 0 });
   const rows: Option[] = kind === "products" ? products.data?.products ?? [] : collections.data?.collections ?? [];
   return new Map(rows.map((row) => [row.id, row]));
-}
-
-/** "Panjabi, Attar and 1 more"; "3 products" until the names load. */
-export function useScopeLabel(): (scope: Scope, items: Map<string, Option>) => string {
-  const t = useMessages(discountsMessages);
-  return (scope, items) => {
-    const names = scope.ids.map((id) => items.get(id)?.name).filter((name): name is string => Boolean(name));
-    if (names.length < scope.ids.length) {
-      const count = scope.ids.length;
-      return scope.kind === "products"
-        ? count === 1 ? t("countProduct") : t("countProducts", { count })
-        : count === 1 ? t("countCollection") : t("countCollections", { count });
-    }
-    return names.length <= 2
-      ? names.join(", ")
-      : t("namesMore", { names: names.slice(0, 2).join(", "), count: names.length - 2 });
-  };
 }
 
 /**
@@ -156,25 +140,11 @@ export function ScopeField({
         </Button>
       </div>
       {error ? <p data-slot="field-error" className="text-body text-destructive">{error}</p> : null}
-      {scope.ids.length > 0 ? (
-        <ul className="flex flex-wrap gap-2">
-          {scope.ids.map((id) => (
-            <li key={id} className="flex items-center gap-1 rounded-md border bg-muted px-2 py-1 text-body">
-              <span className="max-w-60 truncate">{names.get(id) ?? "…"}</span>
-              {disabled ? null : (
-                <button
-                  type="button"
-                  className="rounded-sm p-0.5 text-muted-foreground hover:text-foreground"
-                  aria-label={t("remove", { name: names.get(id) ?? id })}
-                  onClick={() => onChange({ ...scope, ids: scope.ids.filter((item) => item !== id) })}
-                >
-                  <X className="size-4" />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <TagList
+        label={t("appliesTo")}
+        items={scope.ids.map((id) => ({ id, label: names.get(id) ?? "…" }))}
+        onRemove={disabled ? undefined : (id) => onChange({ ...scope, ids: scope.ids.filter((item) => item !== id) })}
+      />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>

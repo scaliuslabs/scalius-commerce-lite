@@ -85,6 +85,24 @@ export function storeClosedResponse(request: Request, file = false): Response {
   return messagePage(lang, CLOSED_COPY[lang], 503, "60");
 }
 
+/** The language a page says it is in, as far as these texts go: Bangla or not; null when it names none. */
+export function pageLanguage(html: string): "bn" | "en" | null {
+  const lang = /<html\b[^>]*\slang=["']?([a-z]+)/i.exec(html)?.[1]?.toLowerCase();
+  return lang ? (lang === "bn" ? "bn" : "en") : null;
+}
+
+/**
+ * The answer while the store's database is silent and nothing stored may be shown: in the shop's language where one of
+ * its pages is still at hand (`lang`), else in the browser's. A line for a file.
+ */
+export function storeSilentResponse(request: Request, lang: "bn" | "en" | null, file = false): Response {
+  const response = file
+    ? new Response("The store does not answer. Try again in a moment.\n", { status: 503, headers: { ...NO_STORE_HEADERS, "Content-Type": "text/plain; charset=utf-8", "Retry-After": "30" } })
+    : storefrontDataUnavailableResponse(undefined, { lang: lang ?? request.headers.get("Accept-Language")?.trim() });
+  response.headers.set("X-Cache-Status", "UNAVAILABLE");
+  return response;
+}
+
 /**
  * A stored page of a closed store, with the closed store's sentence above it in the page's language. The browser keeps
  * no copy and gets no tag, so the sentence is gone with the first page after the opening.
@@ -97,7 +115,7 @@ export async function withStoreClosedNotice(page: Response): Promise<Response> {
   headers.delete("Content-Length");
   if (!page.body) return new Response(null, { status: page.status, headers });
   const html = await page.text();
-  const lang = /<html\b[^>]*\slang=["']?bn/i.test(html) ? "bn" : "en";
+  const lang = pageLanguage(html) ?? "en";
   const notice = `<div role="status" lang="${lang}" style="position:relative;z-index:2147483647;padding:.75rem 1rem;background:#1a1a1a;color:#fff;font:600 1rem/1.5 system-ui,sans-serif;text-align:center">${CLOSED_COPY[lang].message}</div>`;
   return new Response(html.replace(/<body\b[^>]*>/i, (body) => body + notice), { status: page.status, headers });
 }

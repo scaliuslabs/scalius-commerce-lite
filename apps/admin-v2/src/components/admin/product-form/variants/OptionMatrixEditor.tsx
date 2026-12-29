@@ -87,6 +87,7 @@ import { digitalAssetsQueryOptions, digitalSkuStock } from "../digital-stock";
 import { useProductEditorSlots } from "../editor-slots";
 import { usePublishSkuCostRows, useSkuCosts, type SkuCostRow } from "../sku-costs";
 import { Field, FieldRow, ReadOnlyValue } from "~/components/ui/field";
+import { splitTags } from "~/components/ui/tag-values";
 import { barcodePatch, InventoryQuantityInput, type IncomingUnits, type IssueFor, type StockElsewhere } from "./variant-fields";
 import { VariantTable, type VariantCosts } from "./VariantTable";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -1140,10 +1141,10 @@ function OptionRow({ readOnly, option, index, canMoveUp, canMoveDown, onMove, on
     if (moved.current) values.current?.querySelector<HTMLButtonElement>(`[data-move-value="${moved.current}"]`)?.focus();
     moved.current = null;
   });
-  const addValues = () => {
+  const addValues = (typed = valueInput) => {
     const existing = new Set(option.values.map((value) => normalized(value.value)));
     const repeated: string[] = [];
-    const nextValues = valueInput.split(/[,\n]/).map((value) => value.trim()).filter(Boolean)
+    const nextValues = splitTags(typed)
       .flatMap((value) => {
         const identity = normalized(value);
         if (existing.has(identity)) {
@@ -1266,7 +1267,14 @@ function OptionRow({ readOnly, option, index, canMoveUp, canMoveDown, onMove, on
             setValueInput(event.target.value);
             setDuplicate(null);
           }}
-          onBlur={addValues}
+          onBlur={() => addValues()}
+          // A pasted column: a one-line input would drop its line breaks, so it is read here.
+          onPaste={(event) => {
+            const pasted = event.clipboardData.getData("text");
+            if (splitTags(pasted).length < 2) return;
+            event.preventDefault();
+            addValues(`${valueInput}${pasted}`);
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === ",") {
               event.preventDefault();

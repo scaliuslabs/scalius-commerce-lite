@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { X } from "lucide-react";
 import { toast } from "~/lib/toast";
 import {
   getApiV1AdminSettingsPlatform,
@@ -20,11 +19,11 @@ import {
   cspSourcesAllowOrigin,
   normalizeMerchantCspSource,
   serializeMerchantCspSources,
-  type CspSourceProblem,
 } from "@scalius/shared/security-csp";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { Textarea } from "~/components/ui/textarea";
+import { TagField } from "~/components/ui/tag-field";
+import { WORD_SEPARATOR, type TagRules } from "~/components/ui/tag-values";
 import { useHasPermission, usePermissions } from "~/contexts/PermissionContext";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
@@ -55,97 +54,23 @@ function useCanEdit() {
   return useHasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT);
 }
 
-/** Add/remove list of website origins, with inline validation. */
-function OriginList({
-  id,
-  label,
-  origins,
-  onChange,
-  normalize,
-  max,
-  disabled,
-}: {
-  id: string;
-  label: string;
-  origins: string[];
-  onChange: (next: string[]) => void;
-  /** The canonical origin, or what's wrong with the entry. */
-  normalize: (raw: string) => { value: string | null; error?: CspSourceProblem | null };
-  max?: number;
-  disabled?: boolean;
-}) {
+/** How a phone's keyboard and the browser treat a web address. */
+const ADDRESS_INPUT = { inputMode: "url", autoCapitalize: "none", autoCorrect: "off", spellCheck: false } as const;
+const withoutScheme = (origin: string) => origin.replace(/^https:\/\//, "");
+/** The most old image hosts the media settings take. */
+const IMAGE_HOSTS_MAX = 24;
+
+/** A trusted website or image host: an https origin, or a wildcard the merchant typed. */
+function useWebsiteRules(): TagRules {
   const t = useMessages(advancedSettingsMessages);
-  const common = useMessages(settingsMessages);
-  const [draft, setDraft] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  function add() {
-    const { value: origin, error: problem } = normalize(draft);
-    if (!origin) return setError(t(problem === "https" ? "trustedHttps" : problem === "path" ? "trustedPath" : "trustedInvalid"));
-    if (origins.includes(origin)) return setError(t("trustedDuplicate"));
-    if (max !== undefined && origins.length >= max) return setError(t("corsLimit", { count: max }));
-    onChange([...origins, origin]);
-    setDraft("");
-    setError(null);
-  }
-
-  return (
-    <div className="space-y-3">
-      <SettingsField id={id} label={label}>
-        <div className="flex gap-2">
-          <Input
-            id={id}
-            type="url"
-            inputMode="url"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            value={draft}
-            disabled={disabled}
-            placeholder={t("trustedPlaceholder")}
-            aria-invalid={Boolean(error)}
-            aria-describedby={`${id}-note`}
-            onChange={(event) => {
-              setDraft(event.target.value);
-              setError(null);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                add();
-              }
-            }}
-          />
-          <Button type="button" variant="outline" disabled={disabled || !draft.trim()} onClick={add}>
-            {common("add")}
-          </Button>
-        </div>
-        {/* Add is an explicit action, so its verdict shows at once (Enter or the button). */}
-        {error ? <p id={`${id}-note`} role="alert" className="text-body text-destructive">{error}</p> : null}
-      </SettingsField>
-      {origins.length > 0 ? (
-        <ul className="divide-y divide-border border-y border-border">
-          {origins.map((origin) => (
-            <li key={origin} className="flex min-h-11 items-center justify-between gap-3">
-              <span className="min-w-0 truncate text-body">{origin}</span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                disabled={disabled}
-                aria-label={`${common("remove")} ${origin}`}
-                onClick={() => onChange(origins.filter((item) => item !== origin))}
-              >
-                <X aria-hidden="true" />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-body text-muted-foreground">{t("trustedEmpty")}</p>
-      )}
-    </div>
-  );
+  return {
+    separator: WORD_SEPARATOR,
+    read: (entry) => {
+      const { value, error } = normalizeMerchantCspSource(entry);
+      return value ? { value } : { problem: t(error === "https" ? "trustedHttps" : error === "path" ? "trustedPath" : "trustedInvalid") };
+    },
+    show: withoutScheme,
+  };
 }
 
 // ── Trusted websites (storefront content security policy) ───────────────
@@ -154,6 +79,7 @@ export function TrustedWebsitesCard() {
   const t = useMessages(advancedSettingsMessages);
   const common = useMessages(settingsMessages);
   const canEdit = useCanEdit();
+  const websiteRules = useWebsiteRules();
   const { values, setValue, isLoadError, refetch } = useSettingsForm<{ sources: string[]; images: string[] }>({
     label: t("trustedTitle"),
     queryKey: trustedWebsitesQuery.queryKey,
@@ -177,22 +103,23 @@ export function TrustedWebsitesCard() {
   if (isLoadError) return <SettingsLoadFailure title={t("trustedLoad")} onRetry={refetch} />;
   return (
     <SettingsCard id="trustedWebsites" title={t("trustedTitle")} description={t("trustedDescription")}>
-      <OriginList
-        id="trusted-website"
-        label={t("websiteLabel")}
-        origins={values.sources}
-        disabled={!canEdit}
-        normalize={normalizeMerchantCspSource}
-        onChange={(sources) => setValue("sources", sources)}
-      />
-      <OriginList
-        id="image-host"
-        label={t("imageHostsLabel")}
-        origins={values.images}
-        disabled={!canEdit}
-        normalize={normalizeMerchantCspSource}
-        onChange={(images) => setValue("images", images)}
-      />
+      {([
+        ["trusted-website", t("websiteLabel"), "sources"],
+        ["image-host", t("imageHostsLabel"), "images"],
+      ] as const).map(([id, label, key]) => (
+        <SettingsField key={id} id={id} label={label}>
+          <TagField
+            id={id}
+            label={label}
+            value={values[key]}
+            readOnly={!canEdit}
+            rules={websiteRules}
+            placeholder={t("trustedPlaceholder")}
+            {...ADDRESS_INPUT}
+            onChange={(next) => setValue(key, next)}
+          />
+        </SettingsField>
+      ))}
       {blocked.length > 0 ? (
         <div className="space-y-2" data-blocked-image-hosts>
           <p className="text-body font-medium">{t("imageHostsTitle")}</p>
@@ -219,16 +146,23 @@ export function TrustedWebsitesCard() {
 
 // ── Image delivery ──────────────────────────────────────────────────────
 
-function hostsFromLines(value: string): string[] {
-  return value
-    .split(/[\n,]/)
-    .map((item) => item.trim().replace(/^https?:\/\//, "").replace(/\/$/, "").toLowerCase())
-    .filter(Boolean);
+/** A host a picture's old link came from, as the media settings keep it: the name alone. */
+function useHostRules(): TagRules {
+  const t = useMessages(advancedSettingsMessages);
+  return {
+    separator: WORD_SEPARATOR,
+    read: (entry) => {
+      const { value, error } = normalizeMerchantCspSource(entry.replace(/^https?:\/\//i, ""));
+      if (!value || value.includes("*")) return { problem: t(error === "path" ? "trustedPath" : "imagesAliasInvalid") };
+      return { value: new URL(value).hostname };
+    },
+  };
 }
 
 function ImageDeliveryFields() {
   const t = useMessages(advancedSettingsMessages);
   const common = useMessages(settingsMessages);
+  const hostRules = useHostRules();
   const { values, setValue } = useSettingsForm<MediaValues>({
     queryKey: mediaQuery.queryKey,
     fetchFn: mediaQuery.queryFn,
@@ -236,10 +170,10 @@ function ImageDeliveryFields() {
       apiData(postApiV1AdminSettingsMedia({
         body: {
           expectedRevision,
-          ...changed((draft) => ({ canonicalCdnUrl: draft.canonicalCdnUrl.trim(), canonicalHostAliases: hostsFromLines(draft.aliases) })),
+          ...changed((draft) => ({ canonicalCdnUrl: draft.canonicalCdnUrl.trim(), canonicalHostAliases: draft.aliases })),
         },
       })),
-    defaultValues: { canonicalCdnUrl: "", aliases: "" },
+    defaultValues: { canonicalCdnUrl: "", aliases: [] },
     errorMessage: common("saveFailed"),
     canEdit: useCanEdit(),
   });
@@ -255,12 +189,15 @@ function ImageDeliveryFields() {
         />
       </SettingsField>
       <SettingsField id="media-aliases" label={t("imagesAliases")} help={t("imagesAliasesHelp")}>
-        <Textarea
+        <TagField
           id="media-aliases"
-          rows={3}
+          label={t("imagesAliases")}
           value={values.aliases}
-          aria-describedby="media-aliases-note"
-          onChange={(event) => setValue("aliases", event.target.value)}
+          rules={hostRules}
+          max={IMAGE_HOSTS_MAX}
+          placeholder="old.yourshop.com"
+          {...ADDRESS_INPUT}
+          onChange={(aliases) => setValue("aliases", aliases)}
         />
       </SettingsField>
     </>
@@ -408,14 +345,25 @@ function ConnectedSitesFields() {
           onChange={(event) => setValue("customerAuthCookieDomain", event.target.value)}
         />
       </SettingsField>
-      <OriginList
-        id="cors-origin"
-        label={t("corsLabel")}
-        origins={values.corsAllowedOrigins}
-        max={PLATFORM_CORS_ORIGINS_MAX_COUNT}
-        normalize={(raw) => ({ value: normalizePlatformOriginUrl(raw.trim()) })}
-        onChange={(origins) => setValue("corsAllowedOrigins", origins)}
-      />
+      <SettingsField id="cors-origin" label={t("corsLabel")}>
+        <TagField
+          id="cors-origin"
+          label={t("corsLabel")}
+          value={values.corsAllowedOrigins}
+          rules={{
+            separator: WORD_SEPARATOR,
+            read: (entry) => {
+              const value = normalizePlatformOriginUrl(entry);
+              return value ? { value } : { problem: t("trustedInvalid") };
+            },
+            show: withoutScheme,
+          }}
+          max={PLATFORM_CORS_ORIGINS_MAX_COUNT}
+          placeholder={t("trustedPlaceholder")}
+          {...ADDRESS_INPUT}
+          onChange={(origins) => setValue("corsAllowedOrigins", origins)}
+        />
+      </SettingsField>
     </>
   );
 }

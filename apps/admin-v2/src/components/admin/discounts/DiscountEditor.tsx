@@ -32,7 +32,8 @@ import {
   type SummaryFormat,
 } from "./discount-form";
 import type { DiscountType } from "./discount-kinds";
-import { ScopeField, useScopeItems, useScopeLabel } from "./ScopeField";
+import { ScopeField, useScopeItems } from "./ScopeField";
+import { useScopeLabel } from "./scope-label";
 import { SegmentField, useSegmentLabel, useSegmentNames } from "./SegmentField";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";

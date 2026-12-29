@@ -5,8 +5,9 @@
 // country is picked, and the chip row keeps the height of one row (it shows a
 // hint while empty) so the first pick doesn't push what follows.
 import { useMemo, useState } from "react";
-import { Search, X } from "lucide-react";
+import { Search } from "lucide-react";
 import { Input } from "~/components/ui/input";
+import { TagList } from "~/components/ui/tag-list";
 import { countryName } from "~/lib/country-name";
 import { getStoreRegion } from "~/lib/store-time-zone";
 
@@ -14,7 +15,6 @@ export interface CountryChecklistCopy {
   search: string;
   none: string;
   noneSelected: string;
-  remove: (country: string) => string;
 }
 
 export function CountryChecklist({
@@ -102,25 +102,14 @@ export function CountryChecklist({
           })
         )}
       </div>
-      <div data-slot="country-chips" className="flex min-h-9 max-h-24 flex-wrap items-center gap-1.5 overflow-y-auto sm:min-h-7">
-        {selected.length === 0 ? (
-          <p className="text-body text-muted-foreground">{copy.noneSelected}</p>
-        ) : (
-          selected.map((code) => (
-            <span key={code} className="inline-flex items-center gap-1 rounded-lg bg-secondary py-0.5 ps-2 pe-0.5 text-body text-secondary-foreground">
-              {countryName(code)}
-              <button
-                type="button"
-                disabled={disabled}
-                aria-label={copy.remove(countryName(code))}
-                className="grid size-11 place-items-center rounded-full hover:bg-muted-foreground/20 disabled:pointer-events-none disabled:opacity-50 sm:pointer-fine:size-6"
-                onClick={() => toggle(code)}
-              >
-                <X className="size-3.5" aria-hidden="true" />
-              </button>
-            </span>
-          ))
-        )}
+      <div data-slot="country-chips" className="flex min-h-9 flex-col justify-center sm:min-h-7">
+        <TagList
+          label={copy.search}
+          emptyText={copy.noneSelected}
+          disabled={disabled}
+          items={selected.map((code) => ({ id: code, label: countryName(code) }))}
+          onRemove={toggle}
+        />
       </div>
     </div>
   );

@@ -4,19 +4,14 @@
 // never see it, so with nobody named it stays off.
 import { useQuery } from "@tanstack/react-query";
 import { NET_TERMS_DAYS, NET_TERMS_SEGMENTS_MAX, NET_TERMS_TAGS_MAX, type NetTermsSettings } from "@scalius/shared/net-terms";
-import { Input } from "~/components/ui/input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { FieldGroup, Inset } from "~/components/ui/field";
 import { customerSegmentsQueryOptions } from "~/lib/api-query-options/customers";
+import { CustomerTagField } from "~/components/admin/customers/CustomerTagField";
 import { formatNumber, useMessages } from "~/i18n";
 import { paymentsMessages } from "~/i18n/settings-payments";
 import { SettingsField } from "./SettingsPage";
 import { SettingsCheckbox } from "./SettingsCheckbox";
-
-/** "wholesale, B2B " → ["wholesale", "b2b"]: Customers → Tags are lowercase. */
-export function parseNetTermsTags(text: string): string[] {
-  return [...new Set(text.split(",").map((tag) => tag.trim().toLowerCase()).filter(Boolean))].slice(0, NET_TERMS_TAGS_MAX);
-}
 
 export function NetTermsPanel({ value, disabled, onChange }: {
   value: NetTermsSettings;
@@ -45,14 +40,12 @@ export function NetTermsPanel({ value, disabled, onChange }: {
         />
       </SettingsField>
       <SettingsField id="net-terms-tags" label={t("netTermsTags")} help={t("netTermsTagsHelp")}>
-        <Input
+        <CustomerTagField
           id="net-terms-tags"
-          // Remounts when the saved tags change (a discard or a save), so it never shows stale text.
-          key={value.customerTags.join(",")}
-          defaultValue={value.customerTags.join(", ")}
+          value={value.customerTags}
+          max={NET_TERMS_TAGS_MAX}
           disabled={disabled}
-          placeholder={t("netTermsTagsPlaceholder")}
-          onBlur={(event) => onChange({ ...value, customerTags: parseNetTermsTags(event.currentTarget.value) })}
+          onChange={(customerTags) => onChange({ ...value, customerTags })}
         />
       </SettingsField>
       <fieldset className="space-y-2">

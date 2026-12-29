@@ -5,17 +5,16 @@
 // minor units, a list of chosen values or ids.
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { X } from "lucide-react";
 import { cn } from "@scalius/shared/utils";
 import type { PluginUiInput, PluginUiPickerResource } from "@scalius/shared/plugins/ui";
 import type { PluginUiInputDraft } from "@scalius/shared/plugins/ui-form";
 import { getDecimalPlaces } from "@scalius/shared/currency";
-import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { ChoiceField } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { NumberInput, parseLocaleNumber } from "~/components/ui/number-input";
 import { SEARCH_MIN_OPTIONS, SearchableSelect, type SearchableSelectOption } from "~/components/ui/searchable-select";
+import { TagList } from "~/components/ui/tag-list";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { formatNumber, useMessages } from "~/i18n";
 import { appUiMessages } from "~/i18n/app-ui";
@@ -39,24 +38,6 @@ interface ControlProps<T extends PluginUiInput["type"]> {
 }
 
 const list = (value: PluginUiInputDraft): readonly string[] => (Array.isArray(value) ? value : []);
-
-/** Chosen values as chips, each with its own remove button, above the picker that adds one. */
-function Chips({ items, label, disabled, onRemove }: { items: Array<{ value: string; label: string }>; label: string; disabled: boolean; onRemove: (value: string) => void }) {
-  const t = useMessages(appUiMessages);
-  if (items.length === 0) return null;
-  return (
-    <ul className="flex flex-wrap gap-1.5" aria-label={label}>
-      {items.map((item) => (
-        <li key={item.value} className="flex min-w-0 items-center gap-1 rounded-lg bg-secondary py-0.5 ps-2 text-body">
-          <span className="min-w-0 break-words">{item.label}</span>
-          <Button type="button" variant="ghost" size="icon-sm" disabled={disabled} aria-label={t("removeChoice", { name: item.label })} onClick={() => onRemove(item.value)}>
-            <X aria-hidden="true" />
-          </Button>
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 /**
  * Several of a fixed list: a tick per option while the list is short (read,
@@ -96,8 +77,8 @@ export function MultiSelectControl({ node, value, set, field }: ControlProps<"mu
   const labels = new Map(node.options.map((option) => [option.value, option.label]));
   return (
     <div className="space-y-2">
-      <Chips
-        items={node.options.filter((option) => chosen.includes(option.value))}
+      <TagList
+        items={node.options.filter((option) => chosen.includes(option.value)).map((option) => ({ id: option.value, label: option.label }))}
         label={node.label}
         disabled={field.disabled}
         onRemove={(option) => toggle(option, false)}
@@ -313,8 +294,8 @@ export function ResourcePickerControl({ node, value, set, field }: ControlProps<
   return (
     <div className="space-y-2">
       {node.multiple ? (
-        <Chips
-          items={ids.map((id) => ({ value: id, label: nameOf(id) }))}
+        <TagList
+          items={ids.map((id) => ({ id, label: nameOf(id) }))}
           label={node.label}
           disabled={field.disabled || !canView}
           onRemove={(id) => set(ids.filter((entry) => entry !== id))}

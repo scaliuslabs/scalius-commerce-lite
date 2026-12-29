@@ -51,6 +51,30 @@ The expected time adds the minute in which running requests end, and two assumpt
 
 After a move, an ordinary deploy needs `--database-provider postgres --database-target-host <host>`, and a release with migrations needs [`upgrade:schema`](#release-ledger-and-schema-upgrades) first.
 
+## Load a copy of a shop into any of the three
+
+`pnpm store:import` takes a shop from a copy of it into an **empty** D1, TursoDB or PostgreSQL database. The copy is a shop's export (a `.tar`, or its folder: `database.sql` with PostgreSQL rows, `files.json` and `files/`; a large export comes as `…-part-1-of-N.tar` and so on: keep them in one folder and name any of them), a `pg_dump --data-only` file, a SQLite file (`turso db export`, or a local D1 database), or the folder `export:d1-portable` writes. That folder, and a remote D1 target, need the `sqlite3` program.
+
+```bash
+# Cloudflare D1: create the database first, and do not migrate it.
+pnpm store:import export.tar --to d1 --database <name> --files-bucket --owner you@example.com
+# The local development database.
+pnpm store:import export.tar --to d1 --state .wrangler/state --files ./files
+# TursoDB: TURSO_DATABASE_URL and TURSO_AUTH_TOKEN of an empty database, or --file shop.db.
+pnpm store:import export.tar --to turso --files ./files
+# PostgreSQL: POSTGRES_DATABASE_URL of an empty database, the direct address.
+pnpm store:import export.tar --to postgres --files-bucket
+```
+
+- **Release.** A copy of an earlier release is brought to this one by the migrations. A newer one is refused: update the checkout first.
+- **Proof.** It compares every table's rows and the sum of every whole-number column, after the loader's own comparison of every row, and prints orders, totals, payments, refunds, stock, customers and products.
+- **Files.** `--files <folder>`, `--files-bucket` (an R2 or S3 bucket: `MEDIA_S3_URL`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY`) or `--no-files`. A file the export leaves out is fetched from its address while the old shop still answers there, so run this before the domain moves. Missing files are listed, and it exits with 2. A database copy holds no files: keep the bucket, or copy it.
+- **Keys.** The new shop opens everything only with the old `SCALIUS_SECRET` and `CREDENTIAL_ENCRYPTION_KEY`. With new keys staff passwords and two-step sign-in stop working, payment, courier, mail and webhook secrets must be entered again, gift card codes can no longer be redeemed, stored licence keys cannot be read, and everyone is signed out. `--owner <email>` sets a new password for one staff account (asked for, or `STORE_OWNER_PASSWORD`) and turns off its two-step sign-in.
+- **Again after a stop.** Run the same command. PostgreSQL goes on where it was; D1 and TursoDB take each file or the whole load at once or not at all. A database that holds anything else is refused, never emptied. The working folder (`~/.scalius/store-imports/`) holds the shop's data in the clear until the run succeeds.
+- **Afterwards** install the database and the keys on the Workers, deploy, set the shop's addresses, give the payment and courier companies the new ones, and stop the old shop before the new one's schedule runs: waiting messages and webhooks go out again from whichever runs.
+
+Proven with a local D1, a local TursoDB engine and PostgreSQL 15. The loads into a remote D1 and a hosted Turso database have not been run yet.
+
 ## Provider tiers
 
 | | D1 | TursoDB | PostgreSQL |

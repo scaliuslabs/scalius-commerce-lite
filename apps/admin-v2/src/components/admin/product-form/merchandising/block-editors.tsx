@@ -141,12 +141,18 @@ function MediaSlot({ label, mediaId, kind, media, onChange, onMediaChosen, disab
   );
 }
 
-/** Rows of small objects (FAQ items, features, table rows): edit, add, remove. */
+/** A table row's cells once its columns are `count`: the cell of a removed column goes with it, the others stay under theirs. */
+const cellsFor = (cells: readonly string[], count: number, removed?: number): string[] => {
+  const kept = removed === undefined ? cells : cells.filter((_, at) => at !== removed);
+  return Array.from({ length: count }, (_, at) => kept[at] ?? "");
+};
+
+/** Rows of small objects (FAQ items, features, table rows): edit, add, remove. `removed`: which one just went. */
 function Rows<T>({ items, max, min, onChange, render, addLabel, blank, removeLabel, disabled }: {
   items: T[];
   max: number;
   min: number;
-  onChange: (items: T[]) => void;
+  onChange: (items: T[], removed?: number) => void;
   render: (item: T, update: (next: T) => void, index: number) => ReactNode;
   addLabel: string;
   removeLabel: (index: number) => string;
@@ -168,7 +174,7 @@ function Rows<T>({ items, max, min, onChange, render, addLabel, blank, removeLab
                 variant="ghost"
                 size="icon"
                 aria-label={removeLabel(index)}
-                onClick={() => onChange(items.filter((_, at) => at !== index))}
+                onClick={() => onChange(items.filter((_, at) => at !== index), index)}
               >
                 <X className="h-4 w-4" />
               </Button>
@@ -348,9 +354,9 @@ export function BlockSettingsEditor({ type, settings, onChange, media, onMediaCh
     case "comparison": {
       const columns = list<{ label: string }>(settings.columns);
       const rows = list<{ label: string; values: string[] }>(settings.rows);
-      const setColumns = (next: Array<{ label: string }>) => set({
+      const setColumns = (next: Array<{ label: string }>, removed?: number) => set({
         columns: next,
-        rows: rows.map((row) => ({ ...row, values: next.map((_, index) => row.values[index] ?? "") })),
+        rows: rows.map((row) => ({ ...row, values: cellsFor(row.values, next.length, removed) })),
       });
       return (
         <div className="space-y-3">
@@ -475,7 +481,7 @@ export function BlockSettingsEditor({ type, settings, onChange, media, onMediaCh
             addLabel={t("addColumn")}
             removeLabel={(index) => t("removeColumn", { column: index + 1 })}
             blank={() => ""}
-            onChange={(next) => set({ columns: next, rows: rows.map((row) => next.map((_, index) => row[index] ?? "")) })}
+            onChange={(next, removed) => set({ columns: next, rows: rows.map((row) => cellsFor(row, next.length, removed)) })}
             render={(column, update, index) => (
               <TextField label={t("columnName", { column: index + 1 })} value={column} max={80} disabled={disabled} onChange={update} />
             )}

@@ -65,7 +65,7 @@ export const PROFILES = Object.freeze({
 });
 
 /**
- * The storefront frontier's bounds (apps/storefront/src/lib/cache-frontier.ts):
+ * The storefront frontier's bounds (packages/shared/src/cache-frontier-check.ts, apps/storefront/src/lib/cache-frontier.ts):
  * a public page hit is validated against a frontier up to
  * `CACHE_FRONTIER_STALE_MS` old and refreshes it in the background once it is
  * older than Δ/2 (`CACHE_FRONTIER_DELTA_MS`, also the bound for `_sv` and the

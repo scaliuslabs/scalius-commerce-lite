@@ -73,11 +73,13 @@ A request uses the shared page cache (`getPublicStorefrontCachePolicy`) when all
 | Lane | Meaning |
 | --- | --- |
 | `HIT`, `MISS` | Served from the cache; rendered (and stored) now |
+| `STALE` | The database does not answer: served as last checked, `checked=123s-ago` |
+| `UNAVAILABLE` | The same, with nothing to show: a 503 |
 | `BYPASS`, `NO_CACHE` | Not a cacheable request |
 | `BYPASS_AUTH` | A theme preview |
 | `BYPASS_DEGRADED` | Rendered from a failed read (`markRenderUncacheable`), or with the default theme because the API sent a theme document this storefront cannot read. Never stored |
 
-A request that waited says how long after its lane: `HIT; frontier-wait=183ms`, `MISS; slow-check=95ms`. Direct API reads report `HIT`, `MISS`, `REFRESH` or `BYPASS`.
+A request that waited says how long after its lane: `HIT; frontier-wait=183ms`, `MISS; slow-check=95ms`. Direct API reads report `HIT`, `MISS`, `REFRESH`, `STALE` or `BYPASS`.
 
 ### Key
 
@@ -95,9 +97,9 @@ A request that waited says how long after its lane: `HIT; frontier-wait=183ms`, 
 A page entry is valid by committed dependencies, not by age, so an unchanged entry can hit for months. The registry, proofs, `_sv` links and `validUntil` are in [packages/core/src/cache-deps/README.md](../packages/core/src/cache-deps/README.md). Facts that shape performance:
 
 - A page entry carries the union of its parts' dependency hashes (at most 1,024). A page is stored only when every API read of its render came through a batch part with a proof.
-- The gateway validates a hit against a frontier of its data center that is at most 15 s old (1 s for a request carrying `_sv` and for the cart and checkout shells). It refreshes the frontier in the background after 0.5 s. Past the bound the refresh blocks; if it cannot finish in 1.5 s, the page renders. An entry older than the frontier's horizon takes a slow check at the API, bounded at 1 s. One refresh and one slow check run per isolate.
+- The gateway validates a hit against a frontier of its data center that is at most 15 s old (1 s for a request carrying `_sv` and for the cart and checkout shells). It refreshes the frontier in the background after 0.5 s. Past the bound the refresh blocks; if it gets no answer in 1.5 s, the page is served as last checked, for at most 10 minutes (`packages/shared/src/cache-frontier-check.ts`); one request every 5 s asks again, and a page that would need a render is a quick 503. An entry older than the frontier's horizon takes a slow check at the API, bounded at 1 s. One refresh and one slow check run per isolate.
 - A stored page carries `Link` preloads of its own build stylesheets and preloaded fonts (`pageEarlyHintLinks`, at most six). Cloudflare answers the next request with them as 103 Early Hints before the Worker runs. Only files named by their content qualify (`/_astro/…`, and app release files under `/_x/<id>/<SHA-256>/…`): a hint remembered from an older deploy costs at most a wasted fetch.
-- A scheduled change (a promotion start or end) sets `validUntil`, and the gateway never serves the entry at or after it. Buyer facts have no stale-if-error allowance.
+- A scheduled change (a promotion start or end) sets `validUntil`, and the gateway never serves the entry at or after it. The cart, the checkout and a signed-in buyer have no such allowance.
 - Public product, search and feed data carry `availabilityBand`; `stock` and `reservedStock` there are never exact quantities. A write inside one band changes no bytes and no dependency. Cart and checkout stay the live authority.
 
 ### A limit on made-up addresses

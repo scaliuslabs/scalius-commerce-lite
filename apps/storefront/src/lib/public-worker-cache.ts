@@ -21,17 +21,19 @@ import { STOREFRONT_ROUTE_SEGMENTS } from "@scalius/shared/storefront-route-segm
 import { applyBrowserCachePolicyForPublicResponse, getPublicDiscoveryCacheControl, pageEntityTag } from "@/lib/public-discovery-cache";
 import {
   CACHE_FRONTIER_DELTA_MS,
-  CACHE_FRONTIER_STALE_MS,
-  CACHE_FRONTIER_TIMEOUT_MS,
-  StoreClosedError,
-  cacheFrontierKey,
+  countSilentAnswer,
+  databaseIsSilent,
+  freshFrontier,
+  holdsUnchecked,
   isCacheFrontierFresh,
-  readStoredCacheFrontier,
-  refreshCacheFrontier,
   singleFlight,
-  storeCacheFrontier,
+  storedFrontier,
+  uncheckedStatus,
+  unlessSilent,
   type CacheFrontierClient,
-} from "@/lib/cache-frontier";
+  type FrontierWatch,
+} from "@scalius/shared/cache-frontier-check";
+import { CACHE_FRONTIER_STALE_MS, cacheFrontierKey } from "@/lib/cache-frontier";
 import {
   collectPageDependencies,
   createPageDependencies,
@@ -39,14 +41,17 @@ import {
   pageEntryFromDependencies,
 } from "@/lib/page-dependencies";
 import { presenceOfPath } from "@scalius/shared/markets";
+import { appFormSessionOfCookie } from "@scalius/shared/plugins/app-form";
 import { parseStorefrontExtensionPath } from "@scalius/shared/plugins/storefront-protocol";
 import { logicalUrl, withPresencePrefix } from "@/lib/market-presence";
-import { storefrontBusyResponse, storeClosedResponse, withStoreClosedNotice } from "@/lib/storefront-unavailable-response";
+import { pageLanguage, storefrontBusyResponse, storeClosedResponse, storeSilentResponse, withStoreClosedNotice } from "@/lib/storefront-unavailable-response";
 
 // Anonymous public pages carry dependency proofs and are validated against a
 // frontier at most 15 seconds old (one second for a request carrying `_sv` and
-// for the buyer shells). Worker versions separate deployed code; unchanged
-// content has no routine age expiry. Cloudflare may evict storage.
+// for the buyer shells). While the database is silent an anonymous visitor gets
+// the page the last check proved, at most ten minutes after it. Worker versions
+// separate deployed code; unchanged content has no routine age expiry.
+// Cloudflare may evict storage.
 
 /** Internal headers of a stored dependency-validated entry; never sent to a browser. */
 export const PAGE_DEPENDENCY_HEADERS = {
@@ -362,7 +367,7 @@ function cacheStatusWithWaits(lane: string, waits: CacheWaits): string {
   return [lane, ...token("frontier-wait", waits.frontierMs), ...token("slow-check", waits.slowCheckMs)].join("; ");
 }
 
-/** The lane of an `X-Cache-Status` value (`HIT`, `MISS`, `BYPASS`...), without its waits. */
+/** The lane of an `X-Cache-Status` value (`HIT`, `STALE`, `MISS`, `BYPASS`...), without its waits. */
 export function cacheStatusLane(value: string | null): string {
   return (value ?? "").split(";", 1)[0]!.trim();
 }
@@ -563,12 +568,22 @@ export async function servePublicStorefrontRequest(
   return unlessClosed(request, await context.render(request), context);
 }
 
+/** This data center's frontier for the pages of `origin`. */
+function frontierWatch(origin: string, workerVersion: string, context: PublicStorefrontCacheContext, client: CacheFrontierClient): FrontierWatch {
+  return {
+    cache: context.cache,
+    key: cacheFrontierKey(origin, context.buildId, workerVersion),
+    client,
+    waitUntil: (work) => context.waitUntil(work),
+    now: context.now,
+  };
+}
+
 /** Whether the API says that the store is closed. Asked only after a page failed, so a store that sells never pays for it. */
 async function storeIsClosed(origin: string, context: PublicStorefrontCacheContext): Promise<boolean> {
   if (!context.frontier || !context.workerVersion) return false;
-  const key = cacheFrontierKey(origin, context.buildId, context.workerVersion);
-  const stored = readStoredCacheFrontier(context.cache, key).catch(() => null);
-  const { frontier, closed } = await freshFrontier(context, context.frontier, key, null, CACHE_FRONTIER_DELTA_MS, stored);
+  const watch = frontierWatch(origin, context.workerVersion, context, context.frontier);
+  const { frontier, closed } = await freshFrontier(watch, { stored: storedFrontier(watch), maxAgeMs: CACHE_FRONTIER_DELTA_MS });
   return closed || frontier?.frozen !== undefined;
 }
 
@@ -589,26 +604,6 @@ async function unlessClosed(request: Request, response: Response, context: Publi
 }
 
 /**
- * One refresh of this data center's frontier per isolate at a time, stored
- * once by the request that started it. Concurrent requests join it instead of
- * each asking the API (and D1) for the same delta.
- */
-function refreshFrontierOnce(
-  context: PublicStorefrontCacheContext,
-  client: CacheFrontierClient,
-  key: string,
-  stored: CacheFrontier | null,
-) {
-  const now = context.now ?? Date.now;
-  return singleFlight(`frontier:${key}`, () => refreshCacheFrontier(stored, client, now), {
-    now,
-    waitUntil: (work) => context.waitUntil(work),
-    maxWaitMs: CACHE_FRONTIER_TIMEOUT_MS,
-    onDone: (next) => next ? storeCacheFrontier(context.cache, key, next) : undefined,
-  });
-}
-
-/**
  * How old a frontier may be to validate a hit on this request: Δ for a
  * request carrying `_sv` (its visitor's own write must show at once) and for
  * the buyer shells (cart and checkout stay strict); `CACHE_FRONTIER_STALE_MS`
@@ -619,50 +614,38 @@ function frontierMaxAgeMs(pathname: string, seenSeq: number | null): number {
 }
 
 /**
- * The data center's frontier, fresh enough to validate a hit now
- * (stale-while-revalidate): refreshed (blocking) when missing, older than
- * `maxAgeMs`, or behind the request's `_sv`; refreshed ahead in the
- * background (`waitUntil`) once it is older than Δ/2. Null when it cannot be
- * refreshed: the page then renders. At most one refresh runs per isolate; a
- * request whose `_sv` is newer than the refresh it joined (the write it saw
- * may postdate that refresh's start) asks for one more.
+ * Whether this visitor may get a stored page that no check could prove just now: an anonymous one, on a public page.
+ * The cart and the checkout, a signed-in buyer and any request with a credential get a checked page or none.
  */
-async function freshFrontier(
-  context: PublicStorefrontCacheContext,
-  client: CacheFrontierClient,
-  key: string,
-  seenSeq: number | null,
-  maxAgeMs: number,
-  storedFrontier: Promise<CacheFrontier | null>,
-): Promise<{ frontier: CacheFrontier | null; waitedMs: number | null; closed: boolean }> {
-  const now = context.now ?? Date.now;
-  const stored = await storedFrontier;
-  const started = now();
-  if (isCacheFrontierFresh(stored, started, seenSeq, stored?.frozen ? CACHE_FRONTIER_DELTA_MS : maxAgeMs)) {
-    if (started - stored.sentAt > CACHE_FRONTIER_DELTA_MS / 2) {
-      refreshFrontierOnce(context, client, key, stored);
-    }
-    return { frontier: stored, waitedMs: null, closed: false };
+function mayGetUnchecked(request: Request, pathname: string): boolean {
+  const { headers } = request;
+  return !isBuyerShellPathname(pathname)
+    && appFormSessionOfCookie(headers.get("Cookie")) === null
+    && !requestBypassesPublicStorefrontCache(headers)
+    && !headers.has("Authorization") && !headers.has("X-API-Token");
+}
+
+/** The 503 of a silent database, in the language of the shop's own stored pages (this one, else its home page). */
+async function silentStoreResponse(request: Request, policy: PublicStorefrontCachePolicy, workerVersion: string, context: PublicStorefrontCacheContext, watch: FrontierWatch): Promise<Response> {
+  countSilentAnswer(watch, "refused");
+  const url = new URL(policy.canonicalUrl);
+  if (getPublicDiscoveryCacheControl(logicalUrl(url).pathname) !== null) return storeSilentResponse(request, null, true);
+  const home = getPublicStorefrontCachePolicy(new Request(new URL(withPresencePrefix(presenceOfPath(url.pathname), "/"), url.origin)));
+  for (const page of [policy, home]) {
+    const stored = page ? await readCachedPage(context.cache, publicStorefrontDvcCacheKey(page.canonicalUrl, context.buildId, workerVersion)) : undefined;
+    const lang = stored ? pageLanguage(await stored.text().catch(() => "")) : null;
+    if (lang) return storeSilentResponse(request, lang);
   }
-  try {
-    let flight = refreshFrontierOnce(context, client, key, stored);
-    let next = await flight.wait();
-    if (next && !flight.created && seenSeq !== null && next.S < seenSeq) {
-      flight = refreshFrontierOnce(context, client, key, next);
-      next = await flight.wait();
-    }
-    const finished = now();
-    // An `_sv` still ahead of a fresh frontier names no commit yet: ignore it.
-    return { frontier: next && isCacheFrontierFresh(next, finished, null, maxAgeMs) ? next : null, waitedMs: finished - started, closed: false };
-  } catch (error) {
-    return { frontier: null, waitedMs: now() - started, closed: error instanceof StoreClosedError };
-  }
+  return storeSilentResponse(request, null);
 }
 
 /**
  * The page cache: a stored page is served only after the
  * hit rule proves none of its dependencies changed after its s0; the slow
- * path asks the API for an entry older than the frontier's horizon. A miss
+ * path asks the API for an entry older than the frontier's horizon. While the
+ * database is silent, an anonymous visitor gets the page if the last check
+ * proved it (`holdsUnchecked`, lane `STALE`), and whatever would need a render
+ * is a quick 503. A miss
  * renders inside a dependency collector and is stored, once its body has
  * streamed to the end, only when every API read of the render carried a proof.
  */
@@ -678,18 +661,26 @@ async function serveFrontierValidated(
   const pathname = logicalUrl(canonical).pathname;
   const key = publicStorefrontDvcCacheKey(policy.canonicalUrl, context.buildId, workerVersion);
   const waits: CacheWaits = { frontierMs: null, slowCheckMs: null };
-  const frontierKey = cacheFrontierKey(canonical.origin, context.buildId, workerVersion);
+  const watch = frontierWatch(canonical.origin, workerVersion, context, client);
   // The page and this data center's frontier are read together: a hit needs
   // both, and the second read no longer waits for the first.
-  const storedFrontier = readStoredCacheFrontier(context.cache, frontierKey).catch(() => null);
+  const lastFrontier = storedFrontier(watch);
   const stored = await readCachedPage(context.cache, key);
   const entry = stored ? readStoredPageEntry(stored.headers) : null;
   if (stored && entry) {
     const seenSeq = readStorefrontSeenSeq(new URL(request.url));
     const maxAgeMs = frontierMaxAgeMs(pathname, seenSeq);
-    const { frontier, waitedMs, closed } = await freshFrontier(context, client, frontierKey, seenSeq, maxAgeMs, storedFrontier);
+    // A write its visitor made (`_sv`) and the last check did not see is a known change.
+    const servable = (last: CacheFrontier) => mayGetUnchecked(request, pathname) && (seenSeq === null || last.S >= seenSeq)
+      && holdsUnchecked(entry, last, (context.now ?? Date.now)());
+    const { frontier, waitedMs, closed, outage } = await freshFrontier(watch, { stored: lastFrontier, seenSeq, maxAgeMs, servable });
     waits.frontierMs = waitedMs;
     const now = (context.now ?? Date.now)();
+    if (outage?.last && servable(outage.last)) {
+      countSilentAnswer(watch, "unchecked");
+      const page = fromStoredResponse(stored, request, pathname, waits, uncheckedStatus(outage.last, now));
+      return outage.last.frozen ? withStoreClosedNotice(page) : page;
+    }
     const decision = frontier && isCacheFrontierFresh(frontier, now, null, maxAgeMs)
       ? decideCacheFrontierHit(entry, frontier, now) : "render";
     if (decision === "serve") {
@@ -736,6 +727,9 @@ async function serveFrontierValidated(
   // cancellation of a tee branch: another cache reader can still own its peer.
   if (stored) void stored.body?.cancel().catch(() => undefined);
 
+  // Two checks in a row found the database silent: a render would only wait for it too.
+  if (await databaseIsSilent(watch, await lastFrontier)) return silentStoreResponse(request, policy, workerVersion, context, watch);
+
   const now = context.now ?? Date.now;
   const coalesce = request.method === "GET" && readStorefrontSeenSeq(new URL(request.url)) === null;
   const running = coalesce ? joinableRender(key, now()) : null;
@@ -757,14 +751,19 @@ async function serveFrontierValidated(
   ));
   let share: (page: SharedRender | null) => void = () => undefined;
   if (coalesce && !running) leadRender(key, startedAt, new Promise((resolve) => { share = resolve; }));
-  let response: Response;
+  let rendered: Response | null;
   try {
-    response = await rendering;
+    rendered = await unlessSilent(rendering, watch);
   } catch (error) {
     share(null);
     throw error;
   }
-  response = await unlessClosed(request, response, context, dependencies.degraded);
+  if (!rendered) {
+    share(null);
+    void rendering.then((late) => late.body?.cancel()).catch(() => undefined);
+    return silentStoreResponse(request, policy, workerVersion, context, watch);
+  }
+  let response = await unlessClosed(request, rendered, context, dependencies.degraded);
   const storable = request.method === "GET" && isStorableResponse(response);
   // A rejected entry's wait still delayed this answer.
   const status = response.headers.get("X-Cache-Status");
@@ -777,11 +776,11 @@ async function serveFrontierValidated(
       const body = await copy.arrayBuffer();
       const proven = pageEntryFromDependencies(dependencies);
       // A 404 page is stored only when the API's own bounded not-found cache served its lookup.
-      const rendered = copy.status !== 404 ? proven
+      const provenPage = copy.status !== 404 ? proven
         : proven && notFoundReadsAdmitted(dependencies) ? boundNotFoundEntry(proven, startedAt) : null;
       const isHtml = copy.headers.get("Content-Type")?.toLowerCase().includes("text/html") ?? false;
       const html = isHtml ? new TextDecoder().decode(body) : "";
-      const page = toStoredResponse(copy, rendered, body, pageEarlyHintLinks(html.slice(0, EARLY_HINT_HEAD_BYTES)));
+      const page = toStoredResponse(copy, provenPage, body, pageEarlyHintLinks(html.slice(0, EARLY_HINT_HEAD_BYTES)));
       const policy = page.headers.get("Content-Security-Policy");
       if (isHtml && policy) {
         // Loaded on a render only: a cache hit needs none of these scripts.
@@ -793,7 +792,7 @@ async function serveFrontierValidated(
       // start), but never a render that fell back on a failed read: that page is its buyer's only.
       share(dependencies.degraded ? null : { status: page.status, headers: [...page.headers], body: body.slice(0) });
       // Only a proven render is stored.
-      if (rendered) await storeCachedPage(context.cache, key, page);
+      if (provenPage) await storeCachedPage(context.cache, key, page);
     })().catch(() => share(null)));
   } else {
     share(null);

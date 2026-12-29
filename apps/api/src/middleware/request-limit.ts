@@ -9,10 +9,11 @@ import type { Context, MiddlewareHandler } from "hono";
 import { matchedRoutes } from "hono/route";
 import { storeLimits } from "@scalius/shared/capacity";
 import { RateLimitError } from "../utils/api-error";
-import { getClientNetworkForLog, getTrustedClientAddress, getTrustedClientIp } from "../utils/client-ip";
+import { getClientNetworkForLog, getTrustedClientAddress, getTrustedClientIp, type ClientIpRuntime } from "../utils/client-ip";
 import { enforceCheckoutStepLimit } from "../utils/checkout-rate-limit";
 import { isWithinRateLimit, RATE_LIMIT_WINDOW_SECONDS, rateLimitKey } from "../utils/rate-limit";
-import { routeLimitOf, type RouteLimit } from "../runtime/route-limits";
+import { publicRenderCharged } from "../runtime/public-render-context";
+import { routeLimitOf, routeLimitRule, type RouteLimit } from "../runtime/route-limits";
 
 /** The wait every refusal names: both limiter namespaces count per 60 s. */
 const REQUEST_LIMIT_RETRY_SECONDS = RATE_LIMIT_WINDOW_SECONDS;
@@ -62,7 +63,7 @@ function answeringRoute(c: LimitContext): { method: string; path: string } | nul
  * every call it makes for a buyer (lib/api/transport.ts); one with none is
  * its own work (a page render's public reads, its service token).
  */
-function clientAddress(c: LimitContext): string | null {
+function clientAddress(c: ClientIpRuntime): string | null {
   const address = getTrustedClientAddress(c);
   return address === "unknown" ? null : address;
 }
@@ -78,6 +79,8 @@ const ADDRESSLESS_SUBJECT = "service-binding-without-address";
 function isLoopback(address: string): boolean {
   return address === "::1" || address.startsWith("127.");
 }
+
+const TOO_MANY_REQUESTS = "Too many requests. Please try again in a minute.";
 
 /** A refusal is never stored by any cache, and names the wait (`Retry-After`). */
 function refuse(c: LimitContext, message: string): never {
@@ -96,6 +99,26 @@ async function withinReadBudget(env: Env, subject: string): Promise<boolean> {
   } catch {
     return true;
   }
+}
+
+/**
+ * Charges a public cached read that must be rendered to its client, before anything is read for it: a refused read
+ * then costs the database nothing. The render's own middleware sees that it was charged (`publicRenderCharged`).
+ * Throws the refusal. Nothing is charged for the storefront's own reads, which carry no address.
+ */
+export async function chargePublicRead(request: Request, env: Env): Promise<void> {
+  const { origin, pathname } = new URL(request.url);
+  // The Platform settings are not read yet: a client's request names the API's own address.
+  const store = { ...env, PUBLIC_API_BASE_URL: env.PUBLIC_API_BASE_URL ?? origin } as Env;
+  const runtime: ClientIpRuntime = { req: { header: (name) => request.headers.get(name) ?? undefined, url: request.url }, env: store };
+  const address = clientAddress(runtime);
+  if (!address) return;
+  const budget = routeLimitRule("GET", pathname.replace(/\/$/, ""))?.[1].budget;
+  const subject = getTrustedClientIp(runtime);
+  const within = budget?.kind === "standard"
+    ? await isWithinRateLimit(store, "RL_STANDARD", `request:${budget.bucket ?? `GET ${pathname}`}`, subject)
+    : isLoopback(address) || await withinReadBudget(store, subject);
+  if (!within) throw new RateLimitError(TOO_MANY_REQUESTS, REQUEST_LIMIT_RETRY_SECONDS);
 }
 
 /** One parameter of the matched template, read from the request's path (middleware runs before Hono names them). */
@@ -117,7 +140,7 @@ async function chargeBudget(c: LimitContext, limit: RouteLimit, route: { method:
       // A page render's public reads come over the service binding without
       // an address; local development reads from loopback. Neither is charged.
       if (!address || isLoopback(address)) return;
-      if (!(await withinReadBudget(c.env, getTrustedClientIp(c)))) refuse(c, "Too many requests. Please try again in a minute.");
+      if (!(await withinReadBudget(c.env, getTrustedClientIp(c)))) refuse(c, TOO_MANY_REQUESTS);
       return;
     }
     case "standard": {
@@ -125,14 +148,14 @@ async function chargeBudget(c: LimitContext, limit: RouteLimit, route: { method:
       if (!address) return;
       const purpose = `request:${budget.bucket ?? `${route.method} ${route.path}`}`;
       if (!(await isWithinRateLimit(c.env, "RL_STANDARD", purpose, getTrustedClientIp(c)))) {
-        refuse(c, "Too many requests. Please try again in a minute.");
+        refuse(c, TOO_MANY_REQUESTS);
       }
       return;
     }
     case "strict": {
       const purpose = `request:${budget.bucket ?? `${route.method} ${route.path}`}`;
       if (!(await isWithinRateLimit(c.env, "RL_STRICT", purpose, address ? getTrustedClientIp(c) : ADDRESSLESS_SUBJECT))) {
-        refuse(c, "Too many requests. Please try again in a minute.");
+        refuse(c, TOO_MANY_REQUESTS);
       }
       return;
     }
@@ -209,7 +232,7 @@ async function chargeKeptBody(c: LimitContext, route: { method: string; path: st
   const kilobytes = Math.ceil((await c.req.arrayBuffer()).byteLength / 1_000);
   const perMinute = storeLimits().requests.savedCartKilobytesPerMinute;
   if (kilobytes > 0 && !(await isWithinRateLimit(c.env, "RL_STANDARD", `kept:${route.method} ${route.path}`, getTrustedClientIp(c), perMinute, kilobytes))) {
-    refuse(c, "Too many requests. Please try again in a minute.");
+    refuse(c, TOO_MANY_REQUESTS);
   }
 }
 
@@ -226,7 +249,7 @@ function createRequestLimitMiddleware(deps: RequestLimitDeps = {}): MiddlewareHa
     const limit = route ? routeLimitOf(route.method, route.path) : null;
     if (!route || !limit) return next();
     const address = clientAddress(c);
-    await chargeBudget(c, limit, route, address);
+    if (!publicRenderCharged()) await chargeBudget(c, limit, route, address);
     if (limit.keepsBody && address) await chargeKeptBody(c, route);
     if (limit.guesses) await chargeGuesses(c, limit.guesses, memoOf(), address);
     await next();

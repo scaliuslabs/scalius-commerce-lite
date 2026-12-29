@@ -46,7 +46,6 @@ export function MarketCountryPicker({
         search: t("countrySearch"),
         none: t("countryNone"),
         noneSelected: t("countryNoneSelected"),
-        remove: (country) => t("removeCountry", { country }),
       }}
       onChange={onChange}
     />

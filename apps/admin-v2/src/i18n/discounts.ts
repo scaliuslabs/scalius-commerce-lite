@@ -229,7 +229,6 @@ const en = {
   loadMore: "Show more",
   loadFailed: "Couldn't load. Try again.",
   selectedCount: "{count} selected",
-  remove: "Remove {name}",
 };
 
 export const discountsMessages = defineMessages({
@@ -463,7 +462,6 @@ export const discountsMessages = defineMessages({
     loadMore: "আরও দেখুন",
     loadFailed: "লোড হয়নি। আবার চেষ্টা করুন।",
     selectedCount: "{count}টি বাছাই করা",
-    remove: "{name} সরান",
   },
 });
 

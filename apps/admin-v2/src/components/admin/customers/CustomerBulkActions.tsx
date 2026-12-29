@@ -18,7 +18,8 @@ import { useMessages } from "~/i18n";
 import { customerBulkMessages } from "~/i18n/customer-bulk";
 import { customersMessages } from "~/i18n/customers";
 import { resourceMessages } from "~/i18n/resource";
-import { TagInput, type TagInputHandle } from "./TagInput";
+import type { TagFieldHandle } from "~/components/ui/tag-field";
+import { CustomerTagField } from "./CustomerTagField";
 import { Field } from "~/components/ui/field";
 
 type Mode = "add" | "remove";
@@ -55,7 +56,7 @@ export function CustomerBulkActions({
   const [mode, setMode] = useState<Mode | null>(null);
   const [tags, setTags] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
-  const input = useRef<TagInputHandle>(null);
+  const input = useRef<TagFieldHandle>(null);
   const count = target.kind === "rows" ? target.rows.length : target.count;
 
   const change = useResourceMutation(async ({ mode: action, tags: chosen }: { mode: Mode; tags: string[] }) => {
@@ -84,8 +85,8 @@ export function CustomerBulkActions({
   };
   const apply = () => {
     // Text still in the field counts: it becomes a tag first, and one too long to be a tag waits to be shortened.
-    const flushed = input.current?.flush() ?? { tags, rejected: false };
-    const chosen = flushed.tags;
+    const flushed = input.current?.flush() ?? { values: tags, rejected: false };
+    const chosen = flushed.values;
     if (!mode || flushed.rejected || chosen.length === 0) return;
     change.mutate(
       { variables: { mode, tags: chosen }, success: b(mode === "add" ? "tagsAdded" : "tagsRemoved") },
@@ -118,7 +119,7 @@ export function CustomerBulkActions({
             <DialogDescription>{b("bulkTagsHelp", { count: CUSTOMER_TAGS_PER_REQUEST_MAX })}</DialogDescription>
           </DialogHeader>
           <Field id="customer-bulk-tags" label={t("tags")} help={t("tagsHelp", { count: CUSTOMER_TAG_MAX_LENGTH })}>
-            <TagInput
+            <CustomerTagField
               id="customer-bulk-tags"
               value={tags}
               onChange={setTags}

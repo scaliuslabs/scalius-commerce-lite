@@ -123,10 +123,13 @@ function sqliteLiteral(value: unknown): string {
   return `'${String(value).replaceAll("'", "''")}'`;
 }
 
+/** A foreign key may point at a unique index, so one has to be there before the rows that are checked against it. */
+export const isUniqueIndex = ({ type, sql }: { type: string; sql: string }) => type === "index" && /^CREATE\s+UNIQUE\s/i.test(sql);
+
 /**
  * Statements that recreate `database` (its schema and rows) on an empty
- * SQLite-dialect target: tables, their rows, indexes, then triggers, so the
- * copied rows fire none. A fresh store gets the schema the migration chain
+ * SQLite-dialect target: tables, unique indexes (a foreign key may point at
+ * one), rows, the other indexes, then triggers, so the copied rows fire none. A fresh store gets the schema the migration chain
  * ends in, with the chain's seed rows and ledger, without replaying its table
  * rebuilds and backfills.
  */
@@ -145,8 +148,9 @@ export function sqliteSchemaStatements(database: DatabaseSync): string[] {
     }));
   return [
     ...tables.map((object) => object.sql),
+    ...objects.filter(isUniqueIndex).map((object) => object.sql),
     ...rows,
-    ...objects.filter((object) => object.type === "index" || object.type === "view").map((object) => object.sql),
+    ...objects.filter((object) => (object.type === "index" && !isUniqueIndex(object)) || object.type === "view").map((object) => object.sql),
     ...objects.filter((object) => object.type === "trigger").map((object) => object.sql),
   ];
 }

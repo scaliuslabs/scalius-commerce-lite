@@ -54,7 +54,6 @@ export const settingsMarketsMessages = defineMessages({
     countrySearch: "Search countries",
     countryNone: "No country found.",
     countryNoneSelected: "No countries added yet.",
-    removeCountry: "Remove {country}",
     inMarket: "In {market}",
 
     currencyTitle: "Currency",
@@ -203,7 +202,6 @@ export const settingsMarketsMessages = defineMessages({
     countrySearch: "দেশ খুঁজুন",
     countryNone: "কোনো দেশ পাওয়া যায়নি।",
     countryNoneSelected: "এখনো কোনো দেশ যোগ করা হয়নি।",
-    removeCountry: "{country} সরান",
     inMarket: "{market} মার্কেটে",
 
     currencyTitle: "কারেন্সি",
