@@ -50,10 +50,10 @@ const lineBlocks = new Set(((order as { buyerUi?: Array<{ target?: unknown; line
     class="order-success-print-card order-success-print-order border-t border-border pt-group"
     data-part="order"
   >
-    <h2 class="type-group mb-title" data-part="summary-heading">{copy.orderReceiptOrderDetailsText}
-    </h2>
+    <h2 class="type-group mb-title" data-part="summary-heading">{copy.orderReceiptOrderDetailsText}</h2>
+    {/* The number, the state and what is paid stand in the page's heading; here they are for the paper. */}
     <div class="space-y-pair text-sm">
-      <div class="flex justify-between gap-field" data-part="order-facts">
+      <div class="hidden justify-between gap-field print:flex" data-part="order-facts">
         <span class="text-muted-foreground">{copy.orderReceiptOrderNumberText}</span>
         <span class="break-all text-end text-foreground" data-part="order-number">{orderNumber}</span>
       </div>
@@ -61,7 +61,7 @@ const lineBlocks = new Set(((order as { buyerUi?: Array<{ target?: unknown; line
         <span class="text-muted-foreground">{copy.orderReceiptPlacedText}</span>
         <span class="text-end text-foreground">{orderPlacedAt}</span>
       </div>}
-      <div class="flex justify-between gap-field" data-part="order-facts">
+      <div class="hidden justify-between gap-field print:flex" data-part="order-facts">
         <span class="text-muted-foreground">{copy.orderReceiptStatusText}</span>
         <span
           data-part="status-badge"
@@ -73,7 +73,7 @@ const lineBlocks = new Set(((order as { buyerUi?: Array<{ target?: unknown; line
         <span class="text-muted-foreground">{copy.orderReceiptPaymentText}</span>
         <span class="text-end text-foreground">{formatOrderSuccessPaymentMethod(order.paymentMethod, copy, order, checkoutConfig.gateways?.map(gatewayInPageLanguage))}</span>
       </div>
-      <div class="flex justify-between gap-field" data-part="order-facts">
+      <div class="hidden justify-between gap-field print:flex" data-part="order-facts">
         <span class="text-muted-foreground">{copy.orderReceiptPaymentStatusText}</span>
         <span
           data-part="status-badge"

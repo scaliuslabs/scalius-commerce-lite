@@ -31,16 +31,16 @@ const returnTo = currentReturnPath(Astro.url);
 {(wishes.length > 0 || whatsapp) && (
   <div class:list={["no-print flex flex-wrap gap-pair", className]} data-order-wishes>
     {wishes.map(({ label, body }) => (
-      <form method="post" action={action} enctype="multipart/form-data" class="min-w-0 flex-1">
+      <form method="post" action={action} enctype="multipart/form-data" class="flex-1">
         <input type="hidden" name="clientMessageKey" value={newClientMessageKey()} />
         <input type="hidden" name="returnTo" value={returnTo} />
         <input type="hidden" name="language" value={pageLanguage()} />
         <input type="hidden" name="body" value={body} />
-        <button type="submit" class="button-line h-full w-full">{label}</button>
+        <button type="submit" class="button-line w-full whitespace-nowrap">{label}</button>
       </form>
     ))}
     {whatsapp && (
-      <a href={`${whatsapp.href}?text=${encodeURIComponent(words.whatsappMessage(orderNumber))}`} target="_blank" rel="noopener noreferrer" class="button-line min-w-0 flex-1">{words.whatsapp}</a>
+      <a href={`${whatsapp.href}?text=${encodeURIComponent(words.whatsappMessage(orderNumber))}`} target="_blank" rel="noopener noreferrer" class="button-line flex-1 whitespace-nowrap">{words.whatsapp}</a>
     )}
   </div>
 )}
