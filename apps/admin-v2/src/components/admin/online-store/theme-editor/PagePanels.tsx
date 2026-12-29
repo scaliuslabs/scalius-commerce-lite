@@ -19,7 +19,7 @@ import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import { productsByIdsQueryOptions } from "~/lib/api-query-options/products";
 import type { MediaPreviews } from "../schema-form/media-previews";
-import { READING_LABEL_SCOPE, readingSpec } from "../schema-form/registry-forms";
+import { READING_LABEL_SCOPE, readingSettingSpec } from "../schema-form/registry-forms";
 import { ProductSelect } from "../schema-form/resource-fields";
 import { SchemaSettingsForm } from "../schema-form/SchemaSettingsForm";
 import { Field } from "../shared";
@@ -142,7 +142,7 @@ export function CmsPageContent({ theme, setDraft, media, pageId, post }: { theme
       <SchemaSettingsForm
         idPrefix="theme-reading"
         scope={READING_LABEL_SCOPE}
-        spec={readingSpec(kind)}
+        spec={readingSettingSpec(kind)}
         value={theme.blocks[kind]}
         onChange={(settings) => setDraft((current) => ({ ...current, blocks: { ...current.blocks, [kind]: settings } }))}
         media={media}
