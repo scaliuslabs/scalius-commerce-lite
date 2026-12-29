@@ -52,6 +52,7 @@ import type { COMPARED, GIFT_CARDS, JOURNALS, OFFERS, PAYMENTS } from "./pages";
 import { settingVariants, settingChoices, settingWith, type SettingsSchema } from "./variants";
 import { NOOR_ID, noorLandingSections, noorTheme } from "./noor";
 import { combinationEntry } from "./combinations";
+import { GALLERY_SHOPS, shopTagline, type GalleryShop } from "./shops";
 import { NOOR_SECTION_FIXTURES, NOOR_REPEATED_FIXTURES, repeatedNoorValues } from "./noor-content";
 
 export type GalleryPage =
@@ -81,6 +82,8 @@ export interface GalleryFocus {
 }
 
 export interface GalleryScenario {
+  /** One whole shop, with its own goods, categories and words (shops.ts). */
+  shop?: GalleryShop;
   /** An app's block of every kind in the cart drawer's footer (five lines in a crowded drawer). */
   drawerFooterKinds?: boolean;
   /** The cart check answers this many milliseconds late (a slow API): the private pages' gate draws the slow path. */
@@ -294,6 +297,23 @@ function templateEntries(): GalleryEntry[] {
       scenario: { product: TECH_LOOKS.has(template) ? "electronics" : "fashion", logo: true },
     })),
   );
+}
+
+/** The look each shop starts with. */
+const SHOP_LOOKS: Record<GalleryShop, StorefrontTemplateId | typeof NOOR_ID> = { electronics: "department", grocery: "department", kitchen: "department", clothes: "boutique", home: NOOR_ID, honey: "one-product", new: "boutique" };
+
+/** Every kind of shop in the look made for it, on the pages a buyer finds things by, in both languages. */
+function shopEntries(): GalleryEntry[] {
+  const pages: GalleryPage[] = ["home", "category", "search"];
+  return GALLERY_SHOPS.flatMap((shop) => pages.flatMap((page) => (["en", "bn"] as const).map((language) => {
+    const look = SHOP_LOOKS[shop];
+    const theme = look === NOOR_ID ? noorTheme(storefrontTemplateTheme("boutique")) : storefrontTemplateTheme(look);
+    theme.blocks.footer = { ...theme.blocks.footer, settings: { ...theme.blocks.footer.settings, about: shopTagline(shop) } } as typeof theme.blocks.footer;
+    return {
+      id: entryId("shop", shop, page, ...(language === "bn" ? ["bn"] : [])), family: `shop:${shop}`, title: `The ${shop} shop, ${page}, ${language}`, page, theme, focus: WHOLE_PAGE,
+      scenario: { shop, ...(language === "bn" ? { locale: "bn" as const } : {}), ...(look === NOOR_ID ? { noor: "active" as const } : {}) },
+    };
+  })));
 }
 
 /** Public product identities and same-origin images survive the post-paint availability check. */
@@ -959,6 +979,7 @@ export function galleryEntries(): GalleryEntry[] {
   if (cached) return cached;
   const entries = [
     ...templateEntries(),
+    ...shopEntries(),
     ...sectionEntries(),
     ...blockEntries(),
     ...cardEntries(),

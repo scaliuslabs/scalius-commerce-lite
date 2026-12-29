@@ -45,6 +45,7 @@ import { galleryArticle, galleryArticles, galleryComparison, galleryGiftCardBala
 import { NOOR_EXTENSION, noorSectionSurfaces } from "./noor";
 import { GALLERY_LISTING_EXTENSION } from "./listing-app-extension";
 import { galleryFloatExtensions } from "./float-app-extension";
+import { shopCategories, shopCategory, shopFacets, shopMenu, shopName, shopProducts, shopTotal } from "./shops";
 import { GALLERY_CHROME_EXTENSION, GALLERY_FORGED_CHROME_EXTENSION, galleryProbeChromeApp } from "./chrome-app-extension";
 
 /**
@@ -72,7 +73,12 @@ export function entryTheme(entry: GalleryEntry): StorefrontThemeDocument {
   return { ...entry.theme, brand: { ...entry.theme.brand, logo: GALLERY_LOGO_ID } };
 }
 
+const inBangla = (entry: GalleryEntry) => entry.scenario.locale === "bn";
+/** The store's categories: a whole shop's own, else the 1,000+ link tree. */
+const categoryTree = (entry: GalleryEntry) => entry.scenario.shop ? { nodes: shopCategories(entry.scenario.shop, inBangla(entry)), truncated: false } : fixtureCategoryTree();
+
 export function galleryNavigation(entry: GalleryEntry) {
+  if (entry.scenario.shop) return shopMenu(entry.scenario.shop, inBangla(entry));
   const menu = fixtureMenu();
   return entry.scenario.menu === "compact"
     ? menu.slice(0, 5).map((item) => ({ ...item, subMenu: item.subMenu?.slice(0, 3).map((group) => ({ ...group, subMenu: group.subMenu?.slice(0, 3) })) }))
@@ -80,6 +86,16 @@ export function galleryNavigation(entry: GalleryEntry) {
 }
 
 export function galleryStoreShape(entry: GalleryEntry) {
+  if (entry.scenario.shop) {
+    const categories = shopCategories(entry.scenario.shop, false);
+    const roots = categories.filter((node) => !node.parentId).length;
+    const total = shopTotal(entry.scenario.shop);
+    return storeShapeFromFacts({
+      productCount: total, skuCount: total * 3, topCategoryCount: roots, categoryDepth: categories.length > roots ? 2 : roots ? 1 : 0, categoryGroups: categories.length - roots,
+      menu: galleryNavigation(entry), brandCount: 0, hasCollections: false, hasDeliveryMethods: true, hasKeySpecs: total > 20, hasEmiPlans: false, hasDigitalLines: false,
+      hasReviews: entry.scenario.shop !== "new", hasContentBlocks: false,
+    });
+  }
   return storeShapeFromFacts({
     productCount: entry.scenario.catalogSize ?? 1240,
     skuCount: entry.scenario.catalogSize ?? 4800,
@@ -132,7 +148,7 @@ function layout(entry: GalleryEntry) {
   return {
     analytics: [],
     navigation: galleryNavigation(entry),
-    categoryTree: fixtureCategoryTree(),
+    categoryTree: categoryTree(entry),
     footerMenus: fixtureFooterMenus(),
     currency: { code: "BDT", symbol: "৳", decimalPlaces: 2, priceIncrementMinor: 100 },
     ...(markets(entry) ? { markets: markets(entry) } : {}),
@@ -152,7 +168,7 @@ function layout(entry: GalleryEntry) {
     storeShape: galleryStoreShape(entry),
     // The slots the entry's apps draw blocks at, as the API names an active app's approved extensions.
     buyerUiSlots: [...new Set(checkoutApps(entry).map((block) => block.target))],
-    business: entry.scenario.locale === "bn" ? { ...business, companyName: BANGLA_STORE_NAME } : business,
+    business: entry.scenario.shop ? { ...business, companyName: shopName(entry.scenario.shop, inBangla(entry)) } : entry.scenario.locale === "bn" ? { ...business, companyName: BANGLA_STORE_NAME } : business,
     seo: { socialImage: "", returnPolicy: { enabled: true, category: "finite", returnWindowDays: 7, returnFees: "free" } },
     // The API serves the store language; a Bangla store speaks Bangla in its chrome too.
     ...(entry.scenario.locale === "bn" ? { storefrontCopy: { languageCode: "bn" } } : {}),
@@ -199,6 +215,7 @@ async function browserPostAnswer(entry: GalleryEntry, path: string, request: Req
 
 /** Finite entries never wrap or invent products after the last identity. */
 function catalogProducts(entry: GalleryEntry, count: number, offset = 0) {
+  if (entry.scenario.shop) return shopProducts(entry.scenario.shop, count, offset, inBangla(entry));
   const total = entry.scenario.catalogSize;
   // The catalogue's worst first: its longest name, highest price and odd photos lead every list.
   if (entry.scenario.extremes && total === undefined) {
@@ -227,14 +244,16 @@ function sectionData(entry: GalleryEntry, sections: readonly StorefrontSection[]
   return {
     lists: requests.lists.map((list, index) => ({
       key: list.key,
-      products: catalogProducts(entry, Math.min(list.limit, HOME_PRODUCT_LIST_LIMIT), entry.scenario.catalogSize === undefined ? index * 5 : 0),
+      products: entry.scenario.shop && list.source.kind === "on-sale"
+        ? catalogProducts(entry, 200).filter((product) => product.discountedPrice < product.price).slice(0, Math.min(list.limit, HOME_PRODUCT_LIST_LIMIT))
+        : catalogProducts(entry, Math.min(list.limit, HOME_PRODUCT_LIST_LIMIT), entry.scenario.catalogSize === undefined && !entry.scenario.shop ? index * 5 : 0),
       category: list.source.kind === "category" ? { id: list.source.categoryId, name: "Sarees", slug: "sarees", canonicalPath: null } : null,
       collection: list.source.kind === "collection" ? { id: list.source.collectionId, title: "Eid edit" } : null,
     })),
     media: entry.scenario.missingSectionMedia ? [] : [...new Set([...requests.mediaIds, ...objectMediaIds(objects)])].map((id) => mediaAsset(id, `Photo: ${id.replace(/-/g, " ")}`)),
     brands: requests.brandLimit > 0 ? fixtureBrands(requests.brandLimit) : [],
     promotions: requests.promotionIds.map((id) => ({ id, endsAt: "2026-12-31T18:00:00.000Z" })),
-    categories: [...requests.categoryIds.map(homeCategory), ...FIXTURE_CATEGORY_IDS.slice(0, requests.topCategories ?? 0).map((id) => ({ ...homeCategory(id), top: true as const }))],
+    categories: entry.scenario.shop ? shopCategories(entry.scenario.shop, inBangla(entry)).filter((node) => !node.parentId).slice(0, requests.topCategories ?? 12).map((node) => ({ ...node, description: null, top: true as const })) : [...requests.categoryIds.map(homeCategory), ...FIXTURE_CATEGORY_IDS.slice(0, requests.topCategories ?? 0).map((id) => ({ ...homeCategory(id), top: true as const }))],
     collections: requests.collectionIds.map((id, index) => catalogCollection(entry, id, index % 2 === 0 ? "carousel" : "grid")),
     homeProduct: null,
     objects,
@@ -249,7 +268,7 @@ function positiveInteger(value: string | null, fallback: number): number {
 
 function listing(entry: GalleryEntry, search: URLSearchParams) {
   const size = entry.scenario.listing ?? "large";
-  const total = search.get("q") === "zzz-nothing" || size === "empty" ? 0 : entry.scenario.catalogSize ?? (size === "small" ? 5 : 1240);
+  const total = search.get("q") === "zzz-nothing" || size === "empty" ? 0 : entry.scenario.shop ? shopTotal(entry.scenario.shop) : entry.scenario.catalogSize ?? (size === "small" ? 5 : 1240);
   if (search.has("ids")) {
     const products = [...new Set((search.get("ids") ?? "").split(","))].flatMap((id) => {
       const match = /^prod_(\d+)$/.exec(id);
@@ -268,7 +287,7 @@ function listing(entry: GalleryEntry, search: URLSearchParams) {
     products: catalogProducts(entry, Math.min(limit, Math.max(0, total - offset)), offset),
     pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
     priceRange: prices ? { min: prices.length ? Math.min(...prices) : 0, max: prices.length ? Math.max(...prices) : 0 } : { min: 250, max: 98500 },
-    facets: finiteProducts ? [] : size === "large" ? fixtureFacets() : [],
+    facets: entry.scenario.shop ? (total > 0 ? shopFacets(entry.scenario.shop) : []) : finiteProducts ? [] : size === "large" ? fixtureFacets() : [],
     ratingFacet: finiteProducts
       ? [4, 3, 2, 1].map((min) => ({ min, count: finiteProducts.filter((product) => product.rating && product.rating.average >= min).length }))
       : [{ min: 4, count: 820 }, { min: 3, count: 1010 }, { min: 2, count: 1100 }, { min: 1, count: 1140 }],
@@ -565,7 +584,7 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
   if (category) {
     return {
       ...listing(entry, search),
-      category: categoryDetail(decodeURIComponent(category[1]!)),
+      category: entry.scenario.shop ? shopCategory(entry.scenario.shop, inBangla(entry), 1) : categoryDetail(decodeURIComponent(category[1]!)),
       // Four of each sub-category's own products (categoryDetail's children), as the API samples them.
       shelfProducts: catalogProducts(entry, 16, entry.scenario.catalogSize === undefined ? 3 : 0).map((product, index) => ({ ...product, subcategoryId: `cat-0-${Math.floor(index / 4)}` })),
     };
@@ -593,7 +612,7 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
   if (path === "/api/v1/locations/cities") return [{ id: "dhaka", name: "Dhaka" }, { id: "chattogram", name: "Chattogram" }, { id: "sylhet", name: "Sylhet" }];
   // A Bangla store's checkout speaks Bangla, as the API serves a store's one checkout language; any other has none saved.
   if (path === "/api/v1/checkout-languages/active") return { language: entry.scenario.locale === "bn" ? { id: "bn", name: "বাংলা", code: "bn", languageData: BANGLA_CHECKOUT_LANGUAGE_DATA, fieldVisibility: { showOrderNotesField: true, showAreaField: true }, isActive: true, isDefault: true } : null };
-  if (path === "/api/v1/navigation/categories") return fixtureCategoryTree();
+  if (path === "/api/v1/navigation/categories") return categoryTree(entry);
   if (path === "/api/v1/navigation") return fixtureMenu();
   const rules = /^\/api\/v1\/address-rules\/([A-Z]{2})$/.exec(path);
   if (rules) {
@@ -604,7 +623,7 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
       labels: { adminArea: "district", locality: "city", dependentLocality: "suburb", postalCode: "postal" }, adminAreas: [],
     };
   }
-  if (path === "/api/v1/categories") return { categories: fixtureCategoryTree().nodes.slice(0, 18).map((node) => ({ ...node, description: null, metaTitle: null, metaDescription: null, createdAt: null })) };
+  if (path === "/api/v1/categories") return { categories: categoryTree(entry).nodes.filter((node) => !node.parentId).slice(0, 18).map((node) => ({ ...node, description: null, metaTitle: null, metaDescription: null, createdAt: null })) };
   return undefined;
 }
 
