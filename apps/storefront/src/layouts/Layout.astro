@@ -689,7 +689,7 @@ const pageStoreTimeZone = storeTimeZone();
           span the column, never the sidebar. */}
       <div class="site-shell" data-site-shell={showNavigationSidebar ? "sidebar" : undefined}>
         {showNavigationSidebar && <SidebarNav navigation={navigationData} categoryTree={categoryTree} />}
-        <main id="main-content" tabindex="-1" class="w-full h-full mb-3 focus:outline-none">
+        <main id="main-content" tabindex="-1" class="w-full focus:outline-none">
           <slot />
         </main>
       </div>

@@ -103,6 +103,14 @@ export function checkoutInformationFields(
     // The words come with the choice of a number's country (scripts/phone-country-choice.ts), which only such a page loads.
     return (typed.message === "country" && root.querySelector<HTMLElement>("#customerWhatsapp")?.dataset.countryMissing) || copy.whatsappInvalidText;
   });
+  // City and zone share one message; the zone is marked only once a city is chosen.
+  add("checkout-city", "shippingLocationError", () =>
+    !required("city") || value(root, "city") ? "" : copy.cityZoneRequiredText);
+  add("checkout-zone", "shippingLocationError", () => {
+    if (!required("zone")) return "";
+    if (!value(root, "city")) return copy.cityZoneRequiredText;
+    return value(root, "zone") ? "" : copy.zoneRequiredText;
+  });
   add("shippingAddress", "shippingAddressError", () => {
     if (!required("shippingAddress")) return "";
     const address = value(root, "shippingAddress");
@@ -111,14 +119,6 @@ export function checkoutInformationFields(
     return isLocationCountry(country()) && address.length < MIN_SHIPPING_ADDRESS_LENGTH
       ? checkoutText(copy.addressIncompleteText, { minimum: MIN_SHIPPING_ADDRESS_LENGTH })
       : "";
-  });
-  // City and zone share one message; the zone is marked only once a city is chosen.
-  add("checkout-city", "shippingLocationError", () =>
-    !required("city") || value(root, "city") ? "" : copy.cityZoneRequiredText);
-  add("checkout-zone", "shippingLocationError", () => {
-    if (!required("zone")) return "";
-    if (!value(root, "city")) return copy.cityZoneRequiredText;
-    return value(root, "zone") ? "" : copy.zoneRequiredText;
   });
   // Another country's address: its own rules.
   fields.push(...countryRuleFields(root, copy, [...root.querySelectorAll<HTMLInputElement>("[data-foreign-address] input")], FOREIGN_FIELD_RULE, (values) => {

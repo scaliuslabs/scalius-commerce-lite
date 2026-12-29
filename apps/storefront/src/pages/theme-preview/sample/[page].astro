@@ -13,7 +13,6 @@ import WindowGlobals from "@/components/WindowGlobals.astro";
 import Layout from "@/layouts/Layout.astro";
 import CheckoutHeader from "@/components/CheckoutHeader.astro";
 import CheckoutLoadingOverlay from "@/components/CheckoutLoadingOverlay.astro";
-import CheckoutProgress from "@/components/CheckoutProgress.astro";
 import CheckoutPaymentStep from "@/components/checkout/CheckoutPaymentStep.astro";
 import AccountShell from "@/components/account/AccountShell.astro";
 import AccountOrderCards from "@/components/account/AccountOrderCards.astro";
@@ -140,7 +139,6 @@ const noticeClass = "mx-auto mt-3 w-fit max-w-[calc(100%-2rem)] rounded-full bor
   {page === "receipt" && receiptOrder && receiptState && receiptView && (
     <section class={blocks.receipt.layout === "split" ? "container mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8" : "container mx-auto max-w-3xl px-4 py-6 sm:py-8"} data-private="receipt" data-order-success-print="receipt" data-order-success-state={receiptState.kind} data-theme-section-id={THEME_EDITOR_MARKS.receipt}>
       <p class={`${noticeClass} mb-4`} role="note" data-theme-preview-sample>{words.notice}</p>
-      <CheckoutProgress current="confirmation" paymentRequired={false} copy={copy} />
       <ReceiptStatusHeader
         merchantReceiptName={layoutData?.business?.companyName?.trim() || null}
         statusView={false}

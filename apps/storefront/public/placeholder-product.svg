@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640" aria-hidden="true">
   <!-- The one no-photo picture of every surface (cards, drawer, cart, search, orders). Transparent:
-       the surface's own muted colour shows behind it, in light and dark themes alike. -->
-  <g fill="none" stroke="#a1a1aa" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" opacity="0.8">
+       the surface's own muted colour shows behind it, in light and dark themes alike. About a quarter of the box: a sign, not a picture. -->
+  <g transform="translate(320 320) scale(.62) translate(-320 -320)" fill="none" stroke="#a1a1aa" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" opacity="0.8">
     <rect x="176" y="192" width="288" height="256" rx="28"/>
     <path d="M176 392l84-84 64 64 44-44 96 96"/>
     <circle cx="396" cy="262" r="24"/>

@@ -342,10 +342,10 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
             </div>
             <div class="grid gap-2">
               <label for="trackOrderContact" class="text-sm font-medium text-foreground">{copy.trackOrderContactLabelText}</label>
-              <input id="trackOrderContact" name="contact" value={contact} autocomplete="off" required maxlength="254" class={fieldClass} {...invalid("contact", "trackOrderContactError")} />
+              <input id="trackOrderContact" name="contact" value={contact} autocomplete="off" autocapitalize="none" required maxlength="254" class={fieldClass} {...invalid("contact", "trackOrderContactError")} />
               <p id="trackOrderContactError" class="text-sm text-destructive" hidden={!fieldErrors.contact}>{fieldErrors.contact}</p>
             </div>
-            <p aria-live="polite" class={`min-h-5 text-sm ${failed ? "text-destructive" : "text-muted-foreground"}`}>{message}</p>
+            <p aria-live="polite" class={`text-sm empty:hidden ${failed ? "text-destructive" : "text-muted-foreground"}`}>{message}</p>
             <StoreContact layoutData={layoutData} hidden={!needsStoreContact} label={copy.storeContactLabelText} />
             {offerCode && <button type="submit" name="intent" value="send" class={primaryButton}>{copy.trackOrderSendCodeText}</button>}
             <button type="submit" class={offerCode ? secondaryButton : primaryButton}>{copy.trackOrderFindText}</button>

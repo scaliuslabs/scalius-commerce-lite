@@ -23,7 +23,6 @@ import { DEFAULT_CUSTOMER_IDENTITY, checkoutContactFields } from "@scalius/share
 import BuyerField from "@/components/apps/BuyerField.astro";
 import Layout from "@/layouts/Layout.astro";
 import CheckoutHeader from "@/components/CheckoutHeader.astro";
-import CheckoutProgress from "@/components/CheckoutProgress.astro";
 import LocationFields from "@/components/checkout/LocationFields.astro";
 import ShippingCountryField from "@/components/checkout/ShippingCountryField.astro";
 import ForeignAddressFields from "@/components/checkout/ForeignAddressFields.astro";
@@ -508,7 +507,6 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
 >
   <CheckoutHeader layoutData={layoutData} copy={copy} />
   <div class="container mx-auto max-w-6xl px-4 pb-8 pt-5 sm:px-6 sm:pt-7 lg:px-8">
-    <CheckoutProgress current="information" paymentRequired={false} copy={copy} />
     <h1 class="sr-only">{copy.pageTitle}</h1>
 
     {notPlacedText && (
@@ -543,15 +541,15 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
           <h2 id="quickContactHeading" class="text-base font-semibold text-foreground">{copy.contactHeadingText}</h2>
           <div class="grid gap-3 sm:grid-cols-2">
             <div>
-              <label for="customerName" class={labelClass}>{copy.customerNameLabel}<span aria-hidden="true" class="ms-0.5 text-destructive">*</span></label>
-              <input id="customerName" name="customerName" type="text" autocomplete="name" maxlength="100" required value={form.customerName} placeholder={copy.customerNamePlaceholder} aria-invalid={errorFor("customerName") ? "true" : undefined} aria-describedby="customerName-error" class={fieldClass} />
-              {errorFor("customerName") && <p id="customerName-error" class={errorClass}>{errorFor("customerName")}</p>}
-            </div>
-            <div>
               <label for="customerPhone" class={labelClass}>{copy.customerPhoneLabel}<span aria-hidden="true" class="ms-0.5 text-destructive">*</span></label>
               <input id="customerPhone" name="customerPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" required value={form.customerPhone} placeholder={phoneWords.placeholder} aria-invalid={errorFor("customerPhone") ? "true" : undefined} aria-describedby="customerPhone-help customerPhone-error" class={fieldClass} />
               <p id="customerPhone-help" class="mt-1 text-sm text-muted-foreground">{phoneWords.hints[mode]}</p>
               {errorFor("customerPhone") && <p id="customerPhone-error" class={errorClass}>{errorFor("customerPhone")}</p>}
+            </div>
+            <div>
+              <label for="customerName" class={labelClass}>{copy.customerNameLabel}<span aria-hidden="true" class="ms-0.5 text-destructive">*</span></label>
+              <input id="customerName" name="customerName" type="text" autocomplete="name" maxlength="100" required value={form.customerName} placeholder={copy.customerNamePlaceholder} aria-invalid={errorFor("customerName") ? "true" : undefined} aria-describedby="customerName-error" class={fieldClass} />
+              {errorFor("customerName") && <p id="customerName-error" class={errorClass}>{errorFor("customerName")}</p>}
             </div>
             {contactFields.email !== "hidden" && (
               <div class="sm:col-span-2">
@@ -605,27 +603,7 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                   labelClass={labelClass}
                   fieldClass={fieldClass}
                 />
-                <div>
-                  <label for="shippingAddress" class={labelClass}>{copy.shippingAddressLabel}<span aria-hidden="true" class="ms-0.5 text-destructive">*</span></label>
-                  <textarea id="shippingAddress" name="shippingAddress" rows={2} maxlength="500" autocomplete="street-address" required placeholder={copy.shippingAddressPlaceholder} aria-invalid={errorFor("shippingAddress") ? "true" : undefined} class={`${fieldClass} h-auto min-h-16 resize-none py-2`}>{form.shippingAddress}</textarea>
-                  {errorFor("shippingAddress") && <p class={errorClass}>{errorFor("shippingAddress")}</p>}
-                </div>
-                {abroad ? (
-                  <>
-                    <ForeignAddressFields
-                      idPrefix="quick"
-                      labels={foreignLabels}
-                      values={form.foreign}
-                      errors={foreignErrors}
-                      autofocus={fieldErrors.length === 0 ? FOREIGN_ADDRESS_FIELDS.find((field) => foreignErrors[field]) : null}
-                      labelClass={labelClass}
-                      fieldClass={fieldClass}
-                      errorClass={`hidden ${errorClass}`}
-                    />
-                    {/* The region and postal code pick the shipping zone: its options come with the next step. */}
-                    <button type="submit" name="intent" value="review" class={secondaryButtonClass}>{copy.continueText}</button>
-                  </>
-                ) : (
+                {!abroad && (
                   <>
                     <LocationFields
                       idPrefix="quick"
@@ -646,6 +624,27 @@ if (pendingContextCookie) Astro.response.headers.append("Set-Cookie", pendingCon
                         <p class="text-sm text-muted-foreground">{form.city ? copy.zoneRequiredText : copy.chooseAddressForDeliveryText}</p>
                       </div>
                     )}
+                  </>
+                )}
+                <div>
+                  <label for="shippingAddress" class={labelClass}>{copy.shippingAddressLabel}<span aria-hidden="true" class="ms-0.5 text-destructive">*</span></label>
+                  <textarea id="shippingAddress" name="shippingAddress" rows={2} maxlength="500" autocomplete="street-address" required placeholder={copy.shippingAddressPlaceholder} aria-invalid={errorFor("shippingAddress") ? "true" : undefined} class={`${fieldClass} field-sizing-content h-auto max-h-48 min-h-17 resize-none py-2`}>{form.shippingAddress}</textarea>
+                  {errorFor("shippingAddress") && <p class={errorClass}>{errorFor("shippingAddress")}</p>}
+                </div>
+                {abroad && (
+                  <>
+                    <ForeignAddressFields
+                      idPrefix="quick"
+                      labels={foreignLabels}
+                      values={form.foreign}
+                      errors={foreignErrors}
+                      autofocus={fieldErrors.length === 0 ? FOREIGN_ADDRESS_FIELDS.find((field) => foreignErrors[field]) : null}
+                      labelClass={labelClass}
+                      fieldClass={fieldClass}
+                      errorClass={`hidden ${errorClass}`}
+                    />
+                    {/* The region and postal code pick the shipping zone: its options come with the next step. */}
+                    <button type="submit" name="intent" value="review" class={secondaryButtonClass}>{copy.continueText}</button>
                   </>
                 )}
               </div>

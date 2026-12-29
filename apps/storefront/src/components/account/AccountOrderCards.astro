@@ -47,7 +47,7 @@ const { cards, words } = Astro.props;
             href={`${card.href}#buy-again`}
             data-buy-again={card.buyAgain}
             data-control="action"
-            class="relative z-10 inline-flex min-h-9 items-center rounded-button border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted sm:min-h-10 sm:text-sm"
+            class="relative z-10 inline-flex min-h-11 items-center rounded-button border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted sm:min-h-10 sm:text-sm"
           >{words.buyAgain}</a>
         </div>
         <p class="relative z-10 hidden w-full text-xs text-muted-foreground empty:hidden sm:order-4" role="status" data-buy-again-status></p>

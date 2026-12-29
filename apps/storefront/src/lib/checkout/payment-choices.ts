@@ -44,7 +44,7 @@ function appendProviderIdentity(parent: HTMLElement, presentation: GatewayPresen
   if (!presentation.markSrc) return;
   const identity = document.createElement("span");
   identity.className =
-    `flex h-8 w-16 shrink-0 items-center justify-center rounded-control border border-border bg-white px-1.5${presentation.darkMarkSrc ? " dark:bg-card" : ""}`;
+    `flex h-8 w-12 shrink-0 items-center justify-center rounded-control border border-border bg-white px-1 sm:w-16 sm:px-1.5${presentation.darkMarkSrc ? " dark:bg-card" : ""}`;
   identity.setAttribute("aria-hidden", "true");
   const wordmark = presentation.markKind === "wordmark";
   const light = document.createElement("img");
@@ -91,11 +91,11 @@ function appendPaymentChoiceContent(
     appendTextElement(copy, "p", "mt-0.5 text-xs leading-4 text-muted-foreground", presentation.description);
   }
   if (style === "tiles") {
-    // A tile: the mark on top, the words under it, the radio at the top corner.
+    // A tile: the mark on top, the words under it, the radio at the top corner; on a phone, one tile wide, a row.
     appendProviderIdentity(control, presentation);
     control.appendChild(copy);
     if (showRadio) {
-      appendRadioMark(control, "method-check absolute end-3 top-3 flex h-5 w-5 items-center justify-center rounded-full border-2 border-input");
+      appendRadioMark(control, "method-check absolute end-4 top-1/2 flex h-5 w-5 -translate-y-1/2 sm:end-3 sm:top-3 sm:translate-y-0 items-center justify-center rounded-full border-2 border-input");
     }
   } else {
     control.appendChild(copy);
@@ -134,7 +134,7 @@ export function buildPaymentChoice(input: {
   control.className = single
     ? "flex min-h-16 w-full items-center gap-3 px-4 py-3 text-start"
     : tiles
-      ? "payment-method-control flex h-full min-h-24 w-full appearance-none flex-col items-start gap-2 px-4 py-3 pe-10 text-start transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-wait"
+      ? "payment-method-control flex h-full min-h-16 w-full appearance-none items-center gap-3 px-4 py-3 pe-12 text-start sm:min-h-24 sm:flex-col sm:items-start sm:gap-2 sm:pe-10 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-wait"
       : "payment-method-control flex min-h-16 w-full appearance-none items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-wait";
   if (control instanceof HTMLButtonElement) {
     control.type = "button";
