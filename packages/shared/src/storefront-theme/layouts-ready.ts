@@ -64,19 +64,25 @@ export const STOREFRONT_READY_LAYOUTS: readonly StorefrontReadyLayout[] = [
     id: "pictures", kind: "collection",
     name: { en: "Pictures", bn: "ছবি" },
     for: { en: "Goods told apart by sight", bn: "যেসব পণ্য দেখেই চেনা যায়" },
-    listing: { layout: { variant: "grid", settings: {} } },
+    listing: { layout: { variant: "pictures", settings: {} } },
   },
   {
     id: "rows", kind: "collection",
     name: { en: "Rows", bn: "সারি" },
     for: { en: "Goods told apart by facts", bn: "যেসব পণ্য তথ্য দেখে চেনা যায়" },
-    listing: { layout: { variant: "list", settings: {} } },
+    listing: { layout: { variant: "rows", settings: {} } },
   },
   {
     id: "overview", kind: "collection",
     name: { en: "Overview", bn: "এক নজরে" },
     for: { en: "A main category with several categories in it", bn: "ভেতরে কয়েকটি ক্যাটাগরি আছে এমন মূল ক্যাটাগরি" },
-    listing: { layout: { variant: "shelves", settings: { maxShelves: 8, spacing: "standard" } } },
+    listing: { layout: { variant: "overview", settings: {} } },
+  },
+  {
+    id: "one-page", kind: "collection",
+    name: { en: "One page", bn: "এক পেজ" },
+    for: { en: "The whole shop in its groups, up to about 60 things", bn: "পুরো দোকান ভাগ করে সাজানো, প্রায় ৬০টি পর্যন্ত জিনিস" },
+    listing: { layout: { variant: "one-page", settings: {} } },
   },
   // ── Pages ──
   {

@@ -42,28 +42,13 @@ const tokens = {
  */
 const blocks = {
   topBar: { variant: "announcement", settings: { text: "", link: null } },
-  header: { variant: "inline-nav", settings: { search: "icon", rowTone: "page", cartTotal: false } },
-  navigation: { source: "menu", maxTopItems: 7, linkBudget: 150 },
-  desktopNav: { variant: "mega-panel", settings: { promoImages: false } },
-  mobileNav: { variant: "accordion-drawer", settings: {} },
-  card: { variant: "standard", settings: { facts: "swatches", action: "quick-add", hoverImage: true } },
-  listing: {
-    layout: { variant: "grid", settings: {} },
-    searchLayout: "same",
-    descriptionPlacement: "above",
-    filters: {
-      style: "bar-dropdowns", openByDefault: false, order: ["category", "price", "availability", "brand", "rating", "other"],
-      column: 262, rowPitch: 36, label: 16, searchPlacement: "same", ruled: false,
-    },
-    toolbar: ["breadcrumb", "result-count", "sort", "applied-chips"],
-    phoneLayout: "grid",
-    paging: "numbered",
-    surface: "page",
-    band: "standard",
-    links: "chips",
-    phoneBanner: false,
-    maxColumns: 4,
-  },
+  // Few things that are dear: one asks before one buys.
+  header: { variant: "inline-nav", settings: { talk: "ask" } },
+  navigation: { source: "auto" },
+  mobileNav: { variant: "menu", settings: {} },
+  // The measure or the material under the name; nothing is added from a list.
+  card: { variant: "standard", settings: { line: "facts", action: "none" } },
+  listing: { layout: { variant: "pictures", settings: {} }, filters: "above" },
   product: {
     gallery: { variant: "stacked", settings: {} },
     buyBox: { variant: "classic", settings: { cta: "stack", features: false, details: "below", emi: false, whatsapp: false } },
@@ -71,7 +56,7 @@ const blocks = {
     below: ["about_bullets", "content_blocks", "reviews", "related", "recently_viewed"],
     sticky: { phone: "buy-bar", desktop: "none" },
   },
-  footer: { variant: "columns", settings: { tone: "muted", tagline: "", about: "", copyright: "" } },
+  footer: { variant: "columns", settings: { tone: "light", about: "" } },
   checkout: { summary: "side", paymentChoices: "list" },
   receipt: { layout: "split", sections: ["order", "delivery", "items"] },
   account: { navigation: "sidebar" },
@@ -88,9 +73,6 @@ export const templates = [{
     privatePages,
     apps: {
       skins: {
-        header: { app: "scalius.noor/noor_header", values: {} },
-        footer: { app: "scalius.noor/noor_footer", values: {} },
-        product_card: { app: "scalius.noor/noor_card", values: {} },
         product_main: { app: "scalius.noor/noor_product", values: {} },
       },
     },
@@ -100,13 +82,13 @@ export const templates = [{
       // The shop's name beside its newest products, until the merchant adds a photo.
       {
         id: "noor-hero", type: "hero", version: 1,
-        settings: { layout: "split", slides: [] },
+        settings: { layout: "beside", slides: [] },
         skin: { app: "scalius.noor/noor_hero", values: {} },
       },
       // The shop's own top categories, until the merchant picks.
       {
         id: "noor-tiles", type: "category_tiles", version: 1,
-        settings: { style: "photo", title: STARTS.byCategory, categoryIds: [], cta: { label: STARTS.seeAll, href: "/categories" } },
+        settings: { style: "wide", title: STARTS.byCategory, categoryIds: [], cta: { label: STARTS.seeAll, href: "/categories" } },
         skin: { app: "scalius.noor/noor_tiles_categories", values: {} },
       },
       {

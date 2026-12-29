@@ -86,7 +86,6 @@ export function storefrontBlockSample(type: StorefrontSectionType, path: string,
         image, focalPoint: { ...STOREFRONT_DEFAULT_FOCAL_POINT }, alt: "",
         ...(index === 0 ? { heading: words.banner[0], text: words.banner[1], buttonLabel: words.shop } : {}), link: SHOP_LINK,
       } : null;
-    case "hero.sideBanners":
     case "banner_mosaic.tiles":
       return image ? { mediaId: image, alt: "", href: SHOP_LINK } : null;
     case "shop_by.cards":

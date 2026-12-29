@@ -16,7 +16,7 @@ import type { StorefrontSectionType } from "./sections";
  * choices are never text.
  */
 export const STOREFRONT_SECTION_TEXT = {
-  hero: ["slides.*.alt", "slides.*.eyebrow", "slides.*.heading", "slides.*.text", "slides.*.buttonLabel", "sideBanners.*.alt"],
+  hero: ["slides.*.alt", "slides.*.eyebrow", "slides.*.heading", "slides.*.text", "slides.*.buttonLabel"],
   "usp_strip": ["heading", "eyebrow", "text", "source.items.*.title", "source.items.*.detail"],
   "category_tiles": ["title", "eyebrow", "text", "cta.label"],
   collections: ["title"],

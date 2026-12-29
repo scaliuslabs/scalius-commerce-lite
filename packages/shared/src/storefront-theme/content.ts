@@ -30,18 +30,18 @@ export const STOREFRONT_BLOCK_CONTENT_KEYS = {
  * out. Everything else (layout, style, columns, a skin) is the look's.
  */
 const OWN_CONTENT_KEYS: Record<StorefrontSectionType, readonly string[]> = {
-  hero: ["slides", "sideBanners", "look"],
+  hero: ["slides"],
   "usp_strip": ["source"],
   "category_tiles": ["categoryIds", "title"],
   collections: ["collectionIds", "title"],
   "product_rail": ["title", "source"],
   "product_grid": ["title", "source"],
-  "deal_block": ["title", "source", "promotionId", "mediaId"],
+  "deal_block": ["title", "source", "promotionId"],
   "product_tabs": ["title", "tabs"],
   "shop_by": ["title", "cards"],
   "banner_mosaic": ["tiles"],
   lookbook: ["title", "mediaId", "source"],
-  banner: ["heading", "text", "mediaId", "cta", "look"],
+  banner: ["heading", "text", "mediaId", "cta"],
   "brand_wall": ["title"],
   editorial: ["heading", "body", "mediaId", "columns", "quotes"],
   specifications: ["heading", "objectField", "rows"],

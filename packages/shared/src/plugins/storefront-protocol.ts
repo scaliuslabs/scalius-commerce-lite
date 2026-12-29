@@ -1175,8 +1175,8 @@ export interface StorefrontSectionWords {
 }
 
 export interface StorefrontHeroSkinSettings {
-  /** The list may grow: treat an unknown value as `full-bleed`. */
-  layout: "full-bleed" | "contained-banners" | "split" | "full-screen" | "wide-editorial";
+  /** A low strip inside the page's margins, a photo from edge to edge, or one beside its words. The list may grow: treat an unknown value as `strip`. */
+  layout: "strip" | "cover" | "beside";
   slides: Array<{
     image: StorefrontImage | null;
     phoneImage?: StorefrontImage | null;
@@ -1191,24 +1191,20 @@ export interface StorefrontHeroSkinSettings {
     /** The product the slide shows (title, photo, price and old price, availability); null when it is not public. */
     product?: StorefrontProductCard | null;
   }>;
-  phonePlacement?: "after-categories";
-  sideBanners?: Array<{ image: StorefrontImage | null; alt: string; href: string | null }>;
-  /** The list may grow: treat an unknown value as `screen`. */
-  phoneHeight?: "screen" | "compact";
 }
 
 export interface StorefrontUspStripSkinSettings {
   eyebrow?: string; text?: string;
   heading?: string;
   /** The list may grow: treat an unknown value as `icons`. */
-  style: "icons" | "ticker";
+  style: "icons" | "line";
   source: StorefrontDeliveryFacts | { kind: "custom"; items: Array<{ title: string; detail: string }> };
 }
 
 export interface StorefrontCategoryTilesSkinSettings {
   eyebrow?: string; text?: string; cta?: { label: string; href: string } | null;
-  /** The list may grow: treat an unknown value as `photo`. */
-  style: "photo" | "photo-grid" | "round" | "round-small" | "round-row" | "icons" | "square";
+  /** The list may grow: treat an unknown value as `round`. */
+  style: "round" | "tiles" | "tall" | "wide";
   title: string;
   categories: StorefrontTile[];
 }
@@ -1241,7 +1237,6 @@ export interface StorefrontDealBlockSkinSettings {
   title: string;
   products: StorefrontProductList;
   promotion?: StorefrontPromotionEnd | null;
-  image?: StorefrontImage | null;
 }
 
 export interface StorefrontProductTabsSkinSettings {

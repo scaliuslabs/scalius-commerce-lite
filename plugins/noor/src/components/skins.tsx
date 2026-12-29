@@ -176,14 +176,14 @@ export function LookSkin({ settings, data, context, instanceId }: SectionSkinPro
 
 /** A deal block: its words and photo with the time to its promotion's end, then its products. */
 export function SaleSkin({ settings, data, context, instanceId }: SectionSkinProps<"deal_block", Shell>) {
-  const { title, products: source, promotion, image, ...words } = data.settings;
+  const { title, products: source, promotion, ...words } = data.settings;
   const end = promotion ? Date.parse(promotion.endsAt) : Number.NaN;
   const shown = { ...listWords(title, words, source, context) };
-  const banner = Number.isFinite(end) || image;
+  const banner = Number.isFinite(end);
   const products = listOf(source?.cards);
   return (
     <>
-      {banner ? <PromoCountdown objects={{}} instanceId={instanceId} context={context} settings={{ ...shown, ...settings, image: image ?? null, end: Number.isFinite(end) ? end : null }} /> : null}
+      {banner ? <PromoCountdown objects={{}} instanceId={instanceId} context={context} settings={{ ...shown, ...settings, image: null, end }} /> : null}
       <ProductShowcase objects={{}} instanceId={`${instanceId}-products`} context={context} settings={{
         ...(banner ? { eyebrow: null, heading: null, text: null, label: null, link: null } : shown),
         tabs: [{ label: null, products }], layout: "row", columns: 4, tone: banner ? "plain" : settings.tone, spacing: settings.spacing, eager: !banner && data.aboveFold === true,
