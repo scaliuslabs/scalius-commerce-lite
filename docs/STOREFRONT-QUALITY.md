@@ -85,6 +85,7 @@ To add a rule, write a bad and a good page for it in `known-cases.mjs` first. Wh
 
 - Motion is reduced and only Chromium runs. The entries clear storage at every navigation and are drawn at the top of the page; scrolling and session recovery belong to the combinations' states.
 - Pairs, not triples: a fault that needs three settings at once shows only by luck or as a named risky row.
+- `paying:*` draws the real payment step, payment page, receipt and account order of an order paid in parts or by a kept card (`gallery/paying.ts`), with an empty frame where the card provider's own form stands.
 - `integration:noor` loads a real packed app (its module, stylesheet and islands) through the production host. It covers product tabs, listing, cart, landing checkout and headers, not scroll, anchor, focus or recovery journeys.
 
 ## How to add a section

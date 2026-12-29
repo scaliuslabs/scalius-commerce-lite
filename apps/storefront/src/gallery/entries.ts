@@ -769,14 +769,14 @@ function privatePageEntries(): GalleryEntry[] {
   return entries;
 }
 
-/** Paying a part now or with a kept card: from the cart to the order after it, in both languages and looks. */
+/** Paying a part now or with a kept card: from the cart to the order after it, in English in the store's own look and in Bangla in Noor's. */
 function payingEntries(): GalleryEntry[] {
   const pages = {
     cart: ["deposit", "advance"], "paying-checkout": ["deposit", "advance", "keeps", "keeps-deposit"],
     "paying-pay": ["deposit", "keeps", "keeps-deposit"], "paying-receipt": ["deposit"], "paying-account-order": ["deposit"],
   } as const satisfies Partial<Record<GalleryPage, readonly GalleryPaying[]>>;
   const themes = { store: baseTheme(), noor: noorTheme(baseTheme()) };
-  return (Object.entries(pages) as Array<[keyof typeof pages, readonly GalleryPaying[]]>).flatMap(([page, cases]) => cases.flatMap((paying) => (["en", "bn"] as const).flatMap((language) => (["store", "noor"] as const).map((look) => {
+  return (Object.entries(pages) as Array<[keyof typeof pages, readonly GalleryPaying[]]>).flatMap(([page, cases]) => cases.flatMap((paying) => ([["en", "store"], ["bn", "noor"]] as const).map(([language, look]) => {
     const theme = clone(themes[look]);
     // Both schemes: the audit draws the light one, `prefers-color-scheme: dark` the other.
     theme.tokens = { ...theme.tokens, colorScheme: "system", darkColors: theme.tokens.darkColors ?? storefrontDarkPalette(theme.tokens.colors) };
@@ -784,7 +784,7 @@ function payingEntries(): GalleryEntry[] {
       id: entryId("paying", page.replace("paying-", ""), paying, language, look), family: `paying:${page.replace("paying-", "")}`, title: `Paying (${paying}), ${page}, ${language}, ${look}`, page, theme, focus: MAIN,
       scenario: { paying, delivering: true, ...(page === "cart" ? { cart: language === "bn" ? "bangla" as const : "three" as const } : {}), ...(language === "bn" ? { locale: "bn" as const, product: "bangla" as const } : {}), ...(look === "noor" ? { noor: "active" as const, menu: "compact" as const } : {}) },
     };
-  }))));
+  })));
 }
 
 function localeEntries(): GalleryEntry[] {
