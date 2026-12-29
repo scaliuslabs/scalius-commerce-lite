@@ -20,7 +20,7 @@ import {
   type StorefrontProductCard,
 } from "@scalius/plugin-sdk/storefront";
 import { ICON_NAMES, Icon, type IconName } from "../icons";
-import { Empty, Section, SectionHead, Stars, choice, cx, digits, hand, ratingLabel, ratingValue, reviewCount, saleBadge, text, type Context } from "../ui";
+import { Empty, Section, SectionHead, Stars, choice, cx, digits, hand, nameStyle, ratingLabel, ratingValue, reviewCount, saleBadge, text, type Context } from "../ui";
 import { Countdown, countdownEnd } from "./commerce";
 
 function iconOf(value: unknown): IconName {
@@ -93,7 +93,7 @@ export function LandingHero({ settings, context, instanceId }: SectionProps<Land
         </Island>
         <div class="noor-lhero-info">
           {text(settings.badge) ? <p class="noor-eyebrow" {...editable(context, "badge")}>{settings.badge}</p> : null}
-          <h1 class={cx("noor-h1", hand(text(settings.heading) ?? product.title))} {...editable(context, "heading")}>{text(settings.heading) ?? product.title}</h1>
+          <h1 class={nameStyle(text(settings.heading) ?? product.title)} {...editable(context, "heading")}>{text(settings.heading) ?? product.title}</h1>
           {product.rating ? (
             <p class="noor-rating-line">
               <Stars value={product.rating.average} label={ratingLabel(context, product.rating.average, product.rating.count)} />

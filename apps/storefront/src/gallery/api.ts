@@ -39,6 +39,7 @@ import {
   FIXTURE_CATEGORY_IDS,
 } from "./fixtures";
 import { fixtureObject, objectMediaIds } from "./objects";
+import { galleryArticle, galleryArticles, galleryComparison, galleryGiftCardBalance, GALLERY_ONLINE_GATEWAYS, galleryPaymentView, withGalleryOffers } from "./pages";
 import { NOOR_EXTENSION, noorSectionSurfaces } from "./noor";
 import { GALLERY_LISTING_EXTENSION } from "./listing-app-extension";
 import { galleryFloatExtensions } from "./float-app-extension";
@@ -184,6 +185,8 @@ const RESOLVED_ADDRESSES: Record<string, Record<string, string>> = {
 async function browserPostAnswer(entry: GalleryEntry, path: string, request: Request): Promise<unknown | null> {
   if (request.method !== "POST") return null;
   if (path === "/api/v1/abandoned-checkouts") return { saved: true };
+  if (path === "/api/v1/checkout/gift-cards/balance") return galleryGiftCardBalance(entry.scenario);
+  if (entry.page === "pay" && path === "/api/v1/orders/payment-view") return galleryPaymentView(entry.scenario);
   if (!entry.scenario.addressApp) return null;
   const body = (await request.json().catch(() => ({}))) as { id?: string };
   if (path === "/api/v1/address-rules/autocomplete/suggest") return { suggestions: ADDRESS_SUGGESTIONS };
@@ -496,12 +499,15 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
   }
   if (path === "/api/v1/shipping-methods") return { shippingMethods: entry.scenario.delivering ? deliveringMethods(entry) : fixtureShippingMethods() };
   if (path === "/api/v1/checkout/config") {
-    const gateways = entry.scenario.checkout === "no-cod" ? [] : [{ id: "cod", name: "Cash on delivery", countries: ["BD"] }];
+    const gateways = entry.page === "pay" ? GALLERY_ONLINE_GATEWAYS : entry.scenario.checkout === "no-cod" ? [] : [{ id: "cod", name: "Cash on delivery", countries: ["BD"] }];
     // A store that delivers: a Bangladesh zone serves every address and a city has its thanas, so Place order is on.
     // A store that asks for its terms to be accepted (`requireTerms`): the required box, not the sentence.
     const terms = entry.scenario.requireTerms ? { requireTermsAcceptance: true } : {};
     return entry.scenario.delivering ? { gateways, ...terms, checkoutReadiness: { status: "ready", issues: [], hasActiveShippingMethod: true, hasActiveDeliveryHierarchy: true } } : { gateways, ...terms };
   }
+  if (path === "/api/v1/products/compare") return galleryComparison((search.get("ids") ?? "").split(",").filter(Boolean), entry.scenario.locale === "bn");
+  if (path === "/api/v1/articles") return galleryArticles(entry.scenario, positiveInteger(search.get("page"), 1), positiveInteger(search.get("limit"), 12));
+  if (path.startsWith("/api/v1/articles/slug/")) return galleryArticle(entry.scenario);
   if (path === "/api/v1/products/recommendations") {
     const limit = Math.min(positiveInteger(search.get("limit"), 8), 20);
     const sources = new Set((search.get("productIds") ?? "").split(",").filter(Boolean));
@@ -514,7 +520,7 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
   if (product) {
     const index = fixtureProductIndexOf(decodeURIComponent(product[1]!));
     if (index === null || index >= (entry.scenario.catalogSize ?? 1240)) return undefined;
-    const detail = productDetail(index, { bangla: entry.scenario.locale === "bn" });
+    const detail = withGalleryOffers(productDetail(index, { bangla: entry.scenario.locale === "bn" }), entry.scenario);
     if (entry.scenario.productContent) {
       return { ...detail, product: { ...detail.product, contentBlocks: [
         { id: "pcb_story", type: "rich-text", version: 1, placement: "after-description", settings: { title: "Made with care", html: "<p>Each motif is woven into the fabric on a pit loom, then checked before packing.</p>" } },

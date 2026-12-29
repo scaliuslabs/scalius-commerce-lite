@@ -1,13 +1,15 @@
 ---
 // src/pages/compare.astro
 // Up to four products side by side (Star Tech's compare): their specs
-// grouped by attribute group, rows that differ highlighted, missing values
-// "—", and a buy action per column. One public read joins the render's
+// grouped by attribute group, what is the same on all of them muted, missing
+// values "—", and a buy action per column. One public read joins the render's
 // storefront batch. The page is a tool, not content: noindex,follow, never
 // in a sitemap, and canonical to /compare without the ids.
 import { priceLineClaim } from "@scalius/shared/money";
 import { namedActionLabel } from "@/lib/action-label";
 import Layout from "@/layouts/Layout.astro";
+import Container from "@/components/ui/Container.astro";
+import Price from "@/components/ui/Price.astro";
 import {
   compareRowDiffers,
   getComparison,
@@ -61,63 +63,61 @@ const photo = (product: CompareProduct) =>
   canonicalUrl={canonicalUrl}
   noindex={true}
 >
-  <section class="compare-page container mx-auto px-4 py-6 sm:py-8">
+  <Container as="section" class="py-6 sm:py-8">
     <h1 class="type-page text-foreground">{copy.title}</h1>
 
     {
       products.length === 0 ? (
-        <div class="mt-6 rounded-control border border-border p-6 text-muted-foreground">
-          <p>{canStartCompare ? copy.emptyHow : copy.empty}</p>
-          <a href="/" class="mt-3 inline-flex min-h-11 items-center text-primary underline underline-offset-4">{copy.continueShopping}</a>
+        <div class="mt-4 max-w-xl">
+          <p class="text-base text-muted-foreground">{canStartCompare ? copy.emptyHow : copy.empty}</p>
+          <a href="/" class="mt-6 inline-flex min-h-12 items-center rounded-button bg-primary px-6 text-base font-semibold text-primary-foreground hover:bg-primary-hover">{copy.continueShopping}</a>
         </div>
       ) : (
-        <div class="compare-scroll mt-6" role="region" aria-label={copy.region} tabindex="0">
-          <table class="compare-table">
+        <div class="compare-scroll mt-4 overflow-x-auto" role="region" aria-label={copy.region} tabindex="0">
+          {/* Rows are grids, so every part of a product stands level with its neighbour's; the roles keep it a table to a screen reader. */}
+          <table class="compare-table" role="table" style={`--compare-count: ${products.length}`}>
             <caption class="sr-only">{copy.caption(formatList(products.map((product) => product.name), language))}</caption>
-            <thead>
-              <tr>
-                <td class="compare-label"></td>
+            <thead role="rowgroup">
+              <tr class="compare-products" role="row">
+                <td class="compare-corner" role="cell"></td>
                 {products.map((product) => {
                   const image = photo(product);
                   const claim = priceLineClaim({ current: product.discountedPrice, regular: product.price });
-                  const discounted = claim.compareAt !== null;
+                  const named = (label: string) => namedActionLabel(label, product.name);
                   return (
-                    <th scope="col" class="compare-product">
-                      <a href={`/products/${product.slug}`} class="compare-photo">
-                        {image ? (
-                          <img
-                            src={image.src}
-                            srcset={image.srcset}
-                            sizes={image.srcset ? "(max-width: 639px) 44vw, 220px" : undefined}
-                            alt={product.imageAlt || product.name}
-                            width="220"
-                            height="220"
-                            loading="lazy"
-                            decoding="async"
-                          />
-                        ) : (
-                          <span aria-hidden="true" class="compare-placeholder">{product.name.trim().charAt(0)}</span>
-                        )}
+                    <th scope="col" role="columnheader" class="compare-product">
+                      <a href={`/products/${product.slug}`} class="compare-open">
+                        <span class="compare-photo">
+                          {image ? (
+                            <img
+                              src={image.src}
+                              srcset={image.srcset}
+                              sizes={image.srcset ? "(max-width: 767px) 44vw, 220px" : undefined}
+                              alt=""
+                              width="220"
+                              height="220"
+                              loading="lazy"
+                              decoding="async"
+                            />
+                          ) : (
+                            <span aria-hidden="true" class="compare-placeholder">{product.name.trim().charAt(0)}</span>
+                          )}
+                        </span>
+                        <span class="compare-name">{product.name}</span>
                       </a>
-                      <a href={`/products/${product.slug}`} class="compare-name">{product.name}</a>
-                      {product.brand && <span class="compare-brand">{product.brand.name}</span>}
-                      <span class="compare-price">
-                        <span class="sr-only">{discounted ? words.price.sale : words.price.price} </span>
-                        {product.priceVaries ? words.price.from(money(product.discountedPrice)) : money(product.discountedPrice)}
-                        {claim.compareAt !== null && <s class="compare-regular"><span class="sr-only">{words.price.regular} </span>{money(claim.compareAt)}</s>}
-                      </span>
+                      <span class="compare-brand">{product.brand?.name}</span>
+                      <Price as="span" class="compare-price" amount={money(product.discountedPrice)} compareAt={claim.compareAt === null ? null : money(claim.compareAt)} from={product.priceVaries} />
                       {!product.availableForSale ? (
-                        <span class="compare-action compare-action-muted">{words.stock.soldOut}</span>
-                      ) : product.hasVariants ? (
-                        <a href={`/products/${product.slug}`} class="compare-action compare-action-outline" aria-label={namedActionLabel(words.card.chooseOptions, product.name)}>
-                          {words.card.chooseOptions}
-                        </a>
+                        <span class="compare-action flex min-h-11 items-center text-sm text-muted-foreground">{words.stock.soldOut}</span>
                       ) : (
-                        <a href={`/buy/${encodeURIComponent(product.slug)}`} rel="nofollow" class="compare-action" aria-label={namedActionLabel(words.productEmbed.buyNow, product.name)}>
-                          {words.productEmbed.buyNow}
-                        </a>
+                        <a
+                          href={product.hasVariants ? `/products/${product.slug}` : `/buy/${encodeURIComponent(product.slug)}`}
+                          rel={product.hasVariants ? undefined : "nofollow"}
+                          class="compare-action flex min-h-11 w-full items-center justify-center rounded-button border border-primary bg-background px-2 py-1 text-center text-sm font-medium text-primary hover:bg-primary-soft-hover"
+                          aria-label={named(product.hasVariants ? words.card.chooseOptions : words.productEmbed.buyNow)}
+                        >{product.hasVariants ? words.card.chooseOptions : words.productEmbed.buyNow}</a>
                       )}
-                      <a href={withoutProduct(product.id)} rel="nofollow" class="compare-remove" aria-label={namedActionLabel(copy.remove, product.name)}>
+                      <a href={withoutProduct(product.id)} rel="nofollow" class="compare-remove inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground" aria-label={named(copy.remove)}>
                         {copy.remove}
                       </a>
                     </th>
@@ -126,21 +126,23 @@ const photo = (product: CompareProduct) =>
               </tr>
             </thead>
             {groups.map((group) => (
-              <tbody>
-                <tr class="compare-group">
-                  <th scope="rowgroup" colspan={products.length + 1}>{group.name ?? copy.other}</th>
+              <tbody role="rowgroup">
+                <tr role="row">
+                  <th scope="rowgroup" role="rowheader" colspan={products.length + 1}><span>{group.name ?? copy.other}</span></th>
                 </tr>
                 {group.rows.map((row) => {
                   const differs = products.length > 1 && compareRowDiffers(row.values);
                   return (
-                    <tr class:list={["compare-row", differs && "compare-row-differs"]}>
-                      <th scope="row" class="compare-label">
-                        {row.name}
-                        {differs && <span class="sr-only"> {copy.differs}</span>}
+                    <tr class:list={[products.length > 1 && !differs && "is-same"]} role="row">
+                      <th scope="row" role="rowheader">
+                        <span>
+                          {row.name}
+                          {differs && <span class="sr-only"> {copy.differs}</span>}
+                        </span>
                       </th>
                       {products.map((_, index) => {
                         const value = row.values[index]?.trim();
-                        return <td>{value || <span aria-label={copy.notListed}>—</span>}</td>;
+                        return <td role="cell">{value ? <bdi>{value}</bdi> : <span aria-label={copy.notListed} role="img">—</span>}</td>;
                       })}
                     </tr>
                   );
@@ -154,7 +156,7 @@ const photo = (product: CompareProduct) =>
         </div>
       )
     }
-  </section>
+  </Container>
 </Layout>
 
 <script>
@@ -168,135 +170,180 @@ const photo = (product: CompareProduct) =>
 </script>
 
 <style>
+  /* Words for screen readers only are placed in here, not in the page: they made it scroll sideways. */
   .compare-scroll {
-    overflow-x: auto;
+    position: relative;
     overscroll-behavior-x: contain;
   }
 
-  .compare-scroll:focus-visible {
-    outline: 3px solid var(--ring);
-    outline-offset: 2px;
-  }
-
+  /* Two products stand side by side on the smallest phone; a third shows its edge and is swiped to. */
   .compare-table {
-    width: 100%;
-    min-width: calc(9rem + 11rem * 2);
-    border-collapse: collapse;
+    display: block;
+    min-inline-size: calc(var(--compare-count) * 8.5rem);
     font-size: var(--theme-text-small);
+    line-height: 1.5;
     color: var(--foreground);
   }
 
-  .compare-table th,
-  .compare-table td {
-    padding: 0.625rem 0.75rem;
-    border-bottom: 1px solid var(--border);
-    text-align: start;
-    vertical-align: top;
+  .compare-table :is(thead, tbody) {
+    display: block;
   }
 
-  .compare-label {
-    width: 12rem;
-    color: var(--muted-foreground);
-    font-weight: 500;
+  .compare-table tr {
+    display: grid;
+    grid-template-columns: repeat(var(--compare-count), minmax(0, 1fr));
+    column-gap: 0.75rem;
+    border-block-end: 1px solid var(--border);
+  }
+
+  .compare-table :is(th, td) {
+    min-inline-size: 0;
+    padding: 0;
+    text-align: start;
+    font-weight: 400;
+    overflow-wrap: break-word;
+  }
+
+  .compare-table tr.compare-products {
+    grid-template-rows: repeat(6, auto);
+    row-gap: 0.375rem;
+    padding-block-end: 0.5rem;
+  }
+
+  .compare-corner {
+    display: none;
   }
 
   .compare-product {
-    font-weight: 400;
+    display: grid;
+    grid-row: 1 / span 6;
+    grid-template-rows: subgrid;
+    justify-items: start;
   }
 
-  .compare-product > * + * {
-    margin-top: 0.5rem;
+  .compare-open {
+    display: grid;
+    grid-row: 1 / span 2;
+    grid-template-rows: subgrid;
+    inline-size: 100%;
   }
 
   .compare-photo {
     display: block;
     aspect-ratio: 1;
-    max-width: 13.75rem;
-    background: var(--card);
+    inline-size: 100%;
+    max-inline-size: 13.75rem;
   }
 
   .compare-photo img {
-    width: 100%;
-    height: 100%;
+    inline-size: 100%;
+    block-size: 100%;
     object-fit: contain;
+    /* Any shape of photo stands on its name, at its edge. */
+    object-position: left bottom;
+  }
+
+  .compare-photo img:dir(rtl) {
+    object-position: right bottom;
   }
 
   .compare-placeholder {
     display: grid;
     place-items: center;
-    height: 100%;
+    block-size: 100%;
     background: var(--muted);
     color: var(--muted-foreground);
     font-size: var(--theme-text-section);
   }
 
-  .compare-name,
-  .compare-brand,
-  .compare-price,
-  .compare-remove {
-    display: block;
-  }
-
   .compare-name {
+    display: -webkit-box;
+    overflow: hidden;
+    align-self: start;
+    margin-block-start: 0.375rem;
     font-weight: 600;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
   }
 
-  .compare-brand {
-    color: var(--muted-foreground);
-  }
-
-  .compare-price {
-    font-size: var(--theme-text-body);
-    font-weight: 600;
-    color: var(--destructive);
-  }
-
-  .compare-regular {
-    margin-inline-start: 0.5rem;
-    font-size: var(--theme-text-small);
-    font-weight: 500;
-    color: var(--muted-foreground);
-  }
-
-  .compare-action {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 2.75rem;
-    width: 100%;
-    max-width: 13.75rem;
-    border-radius: var(--radius);
-    background: var(--primary);
-    color: var(--primary-foreground);
-    font-weight: 600;
-  }
-
-  .compare-action-outline {
-    background: transparent;
-    color: var(--primary);
-    box-shadow: inset 0 0 0 1px var(--primary);
-  }
-
-  .compare-action-muted {
-    background: var(--muted);
-    color: var(--muted-foreground);
-  }
-
-  .compare-remove {
-    font-size: var(--theme-text-small);
-    color: var(--muted-foreground);
+  .compare-open:hover .compare-name {
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
 
-  .compare-group th {
-    background: var(--muted);
-    color: var(--foreground);
+  .compare-brand {
+    grid-row: 3;
+    color: var(--muted-foreground);
+  }
+
+  .compare-price {
+    grid-row: 4;
+  }
+
+  .compare-action {
+    grid-row: 5;
+    align-self: start;
+    margin-block-start: 0.25rem;
+    max-inline-size: 13.75rem;
+  }
+
+  .compare-remove {
+    grid-row: 6;
+  }
+
+  .compare-table th[scope^="row"] {
+    grid-column: 1 / -1;
+  }
+
+  /* On a phone a fact's name stands over its values, and stays in view while the products are swiped. */
+  .compare-table th[scope^="row"] > span {
+    display: inline-block;
+    position: sticky;
+    inset-inline-start: 0;
+  }
+
+  .compare-table th[scope="rowgroup"] {
+    padding: 1.5rem 0 0.5rem;
+    font-size: var(--theme-text-block);
     font-weight: 600;
   }
 
-  .compare-row-differs td {
-    background: color-mix(in oklab, var(--primary) 7%, var(--background));
-    font-weight: 600;
+  .compare-table th[scope="row"] {
+    padding-block-start: 0.625rem;
+    color: var(--muted-foreground);
+  }
+
+  .compare-table tbody td {
+    padding-block: 0.125rem 0.625rem;
+  }
+
+  /* What is the same everywhere steps back; what differs decides. */
+  .compare-table .is-same td {
+    color: var(--muted-foreground);
+  }
+
+  @media (min-width: 48rem) {
+    .compare-table {
+      min-inline-size: calc(9rem + var(--compare-count) * 9rem);
+      max-inline-size: calc(12rem + var(--compare-count) * 18rem);
+    }
+
+    .compare-table tr {
+      grid-template-columns: minmax(8rem, 12rem) repeat(var(--compare-count), minmax(0, 1fr));
+      column-gap: 1.25rem;
+    }
+
+    .compare-corner {
+      display: block;
+      grid-row: 1 / span 6;
+    }
+
+    .compare-table th[scope="row"] {
+      grid-column: 1;
+    }
+
+    .compare-table tbody :is(th[scope="row"], td) {
+      padding-block: 0.625rem;
+    }
   }
 </style>

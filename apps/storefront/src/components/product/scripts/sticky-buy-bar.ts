@@ -1,5 +1,12 @@
 import { BUY_FORM_PLACED_PART, buyFormPart, buyFormQueryAll, buyFormScopes } from "../lib/buy-scope";
 
+/**
+ * An observer speaks only when what it watches enters or leaves its root. A jump (the End key, a link down the page)
+ * takes the form from below the screen to above it in one step, never through it: so each root reaches far past the
+ * screen on one side, and that step crosses its other edge.
+ */
+const FAR = "100000px";
+
 type BoundBar = HTMLElement & { __stickyBuyCleanup?: () => void };
 
 /**
@@ -134,7 +141,7 @@ export function bindStickyBuyBar(bar: BoundBar, root: Document): void {
   const visibility = new IntersectionObserver((entries) => {
     for (const entry of entries) above = !entry.isIntersecting && entry.boundingClientRect.bottom < 0;
     place();
-  });
+  }, { rootMargin: `0px 0px ${FAR} 0px` });
   visibility.observe(actions);
   // The bar's line: the viewport less the bar's own height, rebuilt when the bar's height changes.
   let reach: IntersectionObserver | null = null;
@@ -150,7 +157,7 @@ export function bindStickyBuyBar(bar: BoundBar, root: Document): void {
       // Every option axis (a skin may place them apart), or the button, is still below the line.
       unreached = below.size > 0 && [...below.values()].every(Boolean);
       place();
-    }, { rootMargin: `0px 0px -${margin}px 0px`, threshold: [0, 1] });
+    }, { rootMargin: `${FAR} 0px -${margin}px 0px`, threshold: [0, 1] });
     for (const target of choices.length > 0 ? choices : [main]) reach.observe(target);
   };
   watchReach();

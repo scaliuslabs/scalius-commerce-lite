@@ -541,6 +541,8 @@ const productPageProjection = (): StorefrontProductPage => pageProjection ??= pr
   page: { currencyCode, currencySymbol },
   // An offer cash can't pay for is off where nothing could pay for it, as on its own page.
   cashUnpayableOff: cashUnpayableHere(false, checkoutConfig) === "stopped",
+  // So is one the store could not bring to this page's buyers.
+  noDelivery: shippingMethods !== null && checkoutTakesOrders(checkoutConfig) && !physicalDeliveryOffered(shippingMethods, pageCountries, bangladeshAddressesOffered(checkoutConfig)),
   warrantyCopy: productPageCopy,
   // The form's inputs: the product's, then the apps' line inputs shown on it.
   buyerInputs: productBuyerInputFields(product, layoutData.lineInputs, productPageCopy),

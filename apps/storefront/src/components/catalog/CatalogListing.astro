@@ -322,7 +322,7 @@ const bandTools = {
 {/* One chip row on phones: the sub-categories. Popular filters are in the Filters sheet. */}
 <CatalogChipLinks label={copy.listing.popularFilters} links={popularFilters} class="mb-3 pb-1 max-lg:hidden" />
 
-<div class:list={["flex flex-col", placement === "sidebar" ? "gap-6 lg:flex-row" : "gap-3"]} data-catalog-layout={placement} data-catalog-kind={kind} data-catalog-rail={ruledRail ? "fashion" : undefined} data-catalog-boutique={boutiqueBar ? "" : undefined}>
+<div class:list={["flex flex-col", placement === "sidebar" ? "gap-6 lg:flex-row" : "gap-3"]} data-catalog-layout={placement} data-catalog-kind={kind} data-catalog-rail={ruledRail ? "fashion" : undefined} data-catalog-boutique={boutiqueBar ? "" : undefined} style={boutiqueBar ? `--catalog-filter-by:"${copy.filters.filterBy}"` : undefined}>
   {showFilters && (
     <aside
       id="filter-section"

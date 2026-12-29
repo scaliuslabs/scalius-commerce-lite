@@ -69,10 +69,10 @@
 .noor-pdp-buy > .noor-eyebrow a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 .noor-pdp-buy > .noor-h1 { overflow-wrap: anywhere; }
 /* A very long name is a sentence, not a poster. */
-.noor-pdp-buy > .noor-h1.is-long { font-family: var(--n-text); font-size: var(--n-20); font-weight: 600; line-height: 1.35; text-wrap: pretty; }
+.noor-h1.is-long { font-family: var(--n-text); font-size: var(--n-20); font-weight: 600; line-height: 1.35; text-wrap: pretty; }
 @media (min-width: 64rem) {
-  .noor-pdp-buy > .noor-h1.is-long { font-family: var(--n-display); font-size: var(--n-28); font-weight: var(--theme-heading-weight, 400); line-height: 1.2; }
-  .noor-pdp-buy > .noor-h1.is-long.is-bangla { line-height: 1.4; }
+  .noor-h1.is-long { font-family: var(--n-display); font-size: var(--n-28); font-weight: var(--theme-heading-weight, 400); line-height: 1.2; }
+  .noor-h1.is-long.is-bangla { line-height: 1.4; }
 }
 
 /* The store's form, by its hooks: one column, one distance, lines instead of boxes. */

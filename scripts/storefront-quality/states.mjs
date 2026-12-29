@@ -83,6 +83,15 @@ export const STATES = {
     await settle(page, 600);
     return "reached";
   },
+  // On paper, once the order is there.
+  print: async (page) => {
+    await appears(page, "#orderContent, [data-order-success-print]", 8000);
+    await page.emulateMedia({ media: "print" });
+    await settle(page);
+    return "reached";
+  },
+  // Its scripts are taken out on the way (pairs.mjs `withoutScripts`): the page as the server sent it.
+  scriptless: async () => "reached",
   // The cart's prices come late: what the buyer sees meanwhile.
   loading: async () => "reached",
   returned: async (page) => {

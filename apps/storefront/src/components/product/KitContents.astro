@@ -22,12 +22,15 @@ interface Props {
   hidden?: boolean;
   /** Open from the start (a page whose one SKU is the kit). */
   open?: boolean;
+  /** Inside another card (a placed offer): lines instead of a box of its own. */
+  plain?: boolean;
   /** The kit's own page, for the items a placed offer's summary leaves out. */
   moreUrl?: string;
   class?: string;
 }
 
-const { kit, words, language, variantId, hidden = false, open = false, moreUrl, class: className } = Astro.props;
+const { kit, words, language, variantId, hidden = false, open = false, plain = false, moreUrl, class: className } = Astro.props;
+const room = plain ? "" : "px-3";
 const count = kit.componentCount;
 // A summary (a placed offer on a host page) lists the first items; the kit's own page lists them all.
 const unlisted = count - kit.unavailableItems - kit.components.length;
@@ -36,8 +39,8 @@ const deliveryWords = (kind: string) =>
 ---
 
 {count > 0 && (
-  <details class:list={["group kit-contents rounded-card border border-border bg-card", className]} data-kit-contents data-sx-sku={variantId} hidden={hidden} open={open}>
-    <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-sm font-semibold text-foreground [&::-webkit-details-marker]:hidden" data-kit-part="summary">
+  <details class:list={["group kit-contents border-border", plain ? "border-y" : "rounded-card border bg-card", className]} data-kit-contents data-sx-sku={variantId} hidden={hidden} open={open}>
+    <summary class:list={["flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-2 text-sm font-semibold text-foreground [&::-webkit-details-marker]:hidden", room]} data-kit-part="summary">
       <span>{words.included(formatCount(count), count === 1)}</span>
       <svg class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
     </summary>
@@ -46,7 +49,7 @@ const deliveryWords = (kind: string) =>
         const facts = item.options.map((option) => option.value).filter(Boolean).join(" / ");
         const delivery = deliveryWords(item.delivery);
         return (
-          <li class="flex items-start gap-3 px-3 py-2.5" data-kit-part="item" data-kit-delivery={item.delivery}>
+          <li class:list={["flex items-start gap-3 py-2.5", room]} data-kit-part="item" data-kit-delivery={item.delivery}>
             {item.image ? (
               <img
                 src={item.image.url}
@@ -77,13 +80,13 @@ const deliveryWords = (kind: string) =>
       })}
     </ul>
     {kit.unavailableItems > 0 && (
-      <p class="border-t border-border px-3 py-2 text-sm text-muted-foreground" data-kit-part="unavailable">{words.unavailable(formatCount(kit.unavailableItems), kit.unavailableItems === 1)}</p>
+      <p class:list={["border-t border-border py-2 text-sm text-muted-foreground", room]} data-kit-part="unavailable">{words.unavailable(formatCount(kit.unavailableItems), kit.unavailableItems === 1)}</p>
     )}
     {unlisted > 0 && moreUrl && (
-      <p class="border-t border-border px-3 py-2 text-sm"><a href={moreUrl} class="font-medium underline underline-offset-2" data-kit-part="more">{words.seeAll(formatCount(count))}</a></p>
+      <p class:list={["border-t border-border py-2 text-sm", room]}><a href={moreUrl} class="font-medium underline underline-offset-2" data-kit-part="more">{words.seeAll(formatCount(count))}</a></p>
     )}
     {kit.saving.amountMinor > 0 && (
-      <p class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-2 text-sm" data-kit-part="saving">
+      <p class:list={["flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border py-2 text-sm", room]} data-kit-part="saving">
         <span class="text-muted-foreground">{words.worth(kit.compareAt.formatted)}</span>
         <span class="font-semibold text-primary-ink">{words.save(kit.saving.formatted, formatCount(kit.savingPercent))}</span>
       </p>

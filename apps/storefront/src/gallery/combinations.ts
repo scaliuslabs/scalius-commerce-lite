@@ -46,6 +46,7 @@ import {
   type GalleryEntry, type GalleryPage, type GalleryScenario,
 } from "./entries";
 import { NOOR_EXTENSION, NOOR_ID, noorLandingSections, noorTheme } from "./noor";
+import { COMPARED, GIFT_CARDS, JOURNALS, OFFERS, PAYMENTS } from "./pages";
 import { settingChoices, settingWith, type SettingsSchema } from "./variants";
 
 const COMBINATION_WIDTHS = [320, 360, 390, 768, 1024, 1280, 1440] as const;
@@ -61,8 +62,8 @@ interface Factor {
   shows: (place: Place, level: string) => boolean;
 }
 
-const PAGES = ["home", "category", "search", "product", "cart", "page", "landing", "sample-checkout", "sample-receipt", "sample-account"] as const satisfies readonly GalleryPage[];
-/** Pages where the chosen header, cards and footer of a theme draw (the buyer's own pages have the store's). */
+const PAGES = ["home", "category", "search", "product", "cart", "page", "landing", "compare", "journal", "article", "gift-card", "pay", "sample-checkout", "sample-receipt", "sample-account", "account-order"] as const satisfies readonly GalleryPage[];
+/** Pages where the chosen header, cards and footer of a theme draw (the buyer's own pages have the store's). The comparison, the journal and the gift card stand under the same ones as `page`: drawn there in every variant, here in the theme's. */
 const PUBLIC: readonly GalleryPage[] = ["home", "category", "search", "product", "page", "landing"];
 const CARDS: readonly GalleryPage[] = ["home", "category", "search", "product"];
 const LISTINGS: readonly GalleryPage[] = ["category", "search"];
@@ -104,6 +105,10 @@ const STATES: Record<string, (place: Place) => boolean> = {
   errors: ({ page }) => page === "cart",
   loading: ({ page }) => page === "cart",
   returned: ({ page }) => page === "cart",
+  // A browser that runs no script: the cart says so and leads on.
+  scriptless: ({ page }) => page === "cart",
+  // On paper, which is never as narrow as a phone: an order a buyer keeps.
+  print: ({ page, width }) => width >= 768 && (page === "sample-receipt" || page === "account-order"),
 };
 
 const PRODUCTS = ["fashion", "electronics", "sold-out", "no-image", "simple", "one-image", "long-words", "huge-price", "odd-photos"] as const satisfies readonly ProductScenario[];
@@ -175,6 +180,11 @@ export function combinationFactors(): Factor[] {
     { name: "goods", levels: ["ordinary", "extremes"], shows: ({ page }) => page === "home" },
     { name: "home", levels: Object.keys(HOMES), shows: ({ page, look }, level) => page === "home" && (look === "store" || level in NOOR_HOMES) },
     { name: "product", levels: [...PRODUCTS], shows: ({ page }) => page === "product" },
+    { name: "offers", levels: [...OFFERS], shows: ({ page }) => page === "product" },
+    { name: "compared", levels: [...COMPARED], shows: ({ page }) => page === "compare" },
+    { name: "journal", levels: [...JOURNALS], shows: ({ page }, level) => page === "journal" || (page === "article" && level !== "none") },
+    { name: "giftCard", levels: [...GIFT_CARDS], shows: ({ page }) => page === "gift-card" },
+    { name: "payment", levels: [...PAYMENTS], shows: ({ page }) => page === "pay" },
     { name: "details", levels: ["plain", "tabs", "dense-tabs"], shows: ({ page }) => page === "product" },
     { name: "below", levels: ["chosen", "all"], shows: ({ page }) => page === "product" },
     { name: "sticky.phone", levels: ["none", "buy-bar"], shows: ({ page, width }) => page === "product" && width < 768 },
@@ -225,6 +235,21 @@ const RISKY: CombinationRow[] = [
   { page: "category", look: "noor", width: "360", state: "top", locale: "bn", results: "extremes" },
   { page: "home", look: "noor", width: "360", state: "menu", locale: "ar", menu: "large" },
   { page: "product", look: "noor", width: "360", state: "options", locale: "en", product: "long-words" },
+  // The header over the opening's photo, in both schemes, and the menu opened from it.
+  { page: "home", look: "noor", width: "360", state: "top", locale: "bn", scheme: "light", home: "shelf", "noor_header.transparent_home": "true", "noor_hero.layout": "overlay" },
+  { page: "home", look: "noor", width: "1280", state: "top", locale: "en", scheme: "light", home: "shelf", "noor_header.transparent_home": "true", "noor_hero.layout": "overlay" },
+  { page: "home", look: "noor", width: "1280", state: "top", locale: "bn", scheme: "dark", home: "shelf", "noor_header.transparent_home": "true", "noor_hero.layout": "overlay", logo: "picture" },
+  { page: "home", look: "noor", width: "390", state: "scrolled", locale: "ar", scheme: "dark", home: "shelf", "noor_header.transparent_home": "true", "noor_hero.layout": "overlay" },
+  { page: "home", look: "noor", width: "1440", state: "focus", locale: "en", scheme: "light", home: "shelf", "noor_header.transparent_home": "true", "noor_hero.layout": "overlay" },
+  // Paper: an order with a payment left on it, and its receipt.
+  { page: "account-order", look: "store", width: "1024", state: "print", locale: "en", scheme: "light" },
+  { page: "account-order", look: "noor", width: "768", state: "print", locale: "bn", scheme: "dark" },
+  { page: "sample-receipt", look: "store", width: "768", state: "print", locale: "bn", scheme: "dark" },
+  { page: "cart", look: "store", width: "360", state: "scriptless", locale: "bn" },
+  { page: "cart", look: "noor", width: "1280", state: "scriptless", locale: "en" },
+  { page: "product", look: "store", width: "360", state: "added", locale: "bn", offers: "sets" },
+  { page: "product", look: "noor", width: "360", state: "top", locale: "bn", offers: "sets" },
+  { page: "product", look: "noor", width: "1280", state: "top", locale: "en", offers: "own-set" },
   // Every kind of page as most buyers first meet it: a phone in Bangla, a computer in English.
   ...PAGES.flatMap((page) => (["store", "noor"] as const).flatMap((look) => [
     { page, look, width: "360", state: "top", locale: "bn" },
@@ -440,6 +465,11 @@ function rowScenario(row: CombinationRow, index: number): GalleryScenario {
     ...(results === "extremes" || row.goods === "extremes" ? { extremes: true } : {}),
     ...(row.details && row.details !== "plain" ? { productInfo: row.details as "tabs" | "dense-tabs" } : {}),
     ...(row.below === "all" ? { productContent: true } : {}),
+    ...(row.offers ? { offers: row.offers as GalleryScenario["offers"] } : {}),
+    ...(row.compared ? { compared: row.compared as GalleryScenario["compared"] } : {}),
+    ...(row.journal ? { journal: row.journal as GalleryScenario["journal"] } : {}),
+    ...(row.giftCard ? { giftCard: row.giftCard as GalleryScenario["giftCard"] } : {}),
+    ...(row.payment ? { payment: row.payment as GalleryScenario["payment"] } : {}),
     ...(row.home === "memory" ? { storage: recentStorage() } : {}),
     ...(cart && cart !== "empty" ? { cart: row.locale === "bn" && cart === "three" ? "bangla" as const : cart as "one" | "three" | "ten" | "sold-out" } : {}),
     // Most rows are a store that delivers; every eighth has not set its delivery up, and says so.
