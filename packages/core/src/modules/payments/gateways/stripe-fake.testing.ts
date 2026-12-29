@@ -1,6 +1,6 @@
 // Stripe as the adapter meets it, in memory behind `fetch`: customers, kept
-// cards, PaymentIntents, an answer lost on its way, and signed webhooks. No
-// network, no account.
+// cards, PaymentIntents, refunds, an answer lost on its way, and signed
+// webhooks. No network, no account.
 //
 // Idempotency keys as docs.stripe.com/error-low-level and /api/idempotent_requests
 // say: a key answers its first result (a 500 too) and is forgotten after a day;
@@ -41,6 +41,7 @@ export function createFakeStripe() {
   const customers = new Map<string, { id: string; object: "customer"; metadata: Record<string, string> }>();
   const cards = new Map<string, { id: string; object: "payment_method"; type: "card"; customer: string | null; card: Record<string, unknown> }>();
   const intents = new Map<string, Intent>();
+  const refunds: Array<{ id: string; object: "refund"; status: "succeeded"; amount: number; currency: string; charge: string; payment_intent: string; metadata: Record<string, string> }> = [];
   /** `answer` is absent while the key's first request still runs. */
   const keys = new Map<string, { at: number; request: string; answer?: { body: string; status: number } }>();
   let running: (() => Promise<void>) | null = null;
@@ -102,6 +103,19 @@ export function createFakeStripe() {
       pay(intent, String(cards.get(card!)!.card.last4), false);
       return intent.status === "requires_payment_method" ? declineBody(intent) : json(intent);
     }
+    if (path === "/v1/refunds") {
+      const charge = form.get("charge");
+      const paid = [...intents.values()].find((each) => each.id === form.get("payment_intent") || (charge !== null && each.latest_charge === charge));
+      if (!paid?.latest_charge) return missing("charge", charge ?? String(form.get("payment_intent")));
+      const given = refunds.filter((each) => each.payment_intent === paid.id);
+      if (method === "GET") return json({ object: "list", has_more: false, data: given.reverse() });
+      const left = paid.amount_received - given.reduce((sum, each) => sum + each.amount, 0);
+      const amount = Number(form.get("amount") ?? left);
+      if (amount > left) return json({ error: { type: "invalid_request_error", code: "charge_already_refunded", message: "The charge has already been refunded." } }, 400);
+      const refund = { id: id("re"), object: "refund" as const, status: "succeeded" as const, amount, currency: paid.currency, charge: paid.latest_charge, payment_intent: paid.id, metadata };
+      refunds.push(refund);
+      return json(refund);
+    }
     const intent = intents.get(/^\/v1\/payment_intents\/([^/]+)/.exec(path)?.[1] ?? "");
     if (path.startsWith("/v1/payment_intents/")) {
       if (!intent) return missing("payment_intent", path);
@@ -162,6 +176,7 @@ export function createFakeStripe() {
     customers,
     cards,
     intents,
+    refunds,
     /** What happens to the next request: it never arrives, it runs and its answer is lost, Stripe answers 500 after running it, or Stripe still runs it when we stop waiting (`finishRunning`). */
     failNext(next: NonNullable<typeof fault>) { fault = next; },
     setDown(value: boolean) { down = value; },

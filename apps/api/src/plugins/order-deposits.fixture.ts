@@ -189,7 +189,7 @@ export function orderDepositTests(open: () => Promise<UnpaidCodeStore> | UnpaidC
   const courierCollects = async (shop: Shop, orderId: string, sendUnpaid?: true) => {
     const told: number[] = [];
     const couriers = createCourierProviders([{
-      id: "acme.parcel:parcel", label: "Parcel", countries: ["BD"], bookingOptions: [], trackingUrl: () => null,
+      id: "acme.parcel:parcel", label: "Parcel", countries: ["BD"], bookingOptions: [], trackingUrl: (trackingId) => `https://parcel.test/t/${trackingId}`,
       setup: async (provider) => ({ settings: {}, readiness: getDeliveryProviderReadinessSummary({ type: provider.type, activationBlockers: [], isActive: provider.isActive }) }),
       createShipment: async (input) => {
         told.push(input.codAmountMinor);

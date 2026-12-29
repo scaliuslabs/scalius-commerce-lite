@@ -7,6 +7,7 @@ import { createFakeStripe, STRIPE_TEST_SETTINGS, type StripeTestCard } from "./g
 import { stripeGateway } from "./gateways/stripe";
 import { BUILT_IN_PAYMENT_PROVIDERS } from "./gateways/registry";
 import type { PaymentEvent } from "./gateways/port";
+import { refundLatePayment } from "./late-payment";
 import { processPaymentConfirmed, processPaymentFailed } from "./process-payment";
 import { chargeSavedPaymentMethod, reconcilePaymentCommand, type ApplyProviderPaymentEvent } from "./saved-method-charges";
 import { COMMAND_EXPIRY_SECONDS } from "./command-attempts";
@@ -232,6 +233,24 @@ export function keptCardsCases(open: () => KeptCardsStore) {
     expect(await shop.charge("renewal-running")).toMatchObject({ outcome: "succeeded" });
     expect(shop.taken()).toHaveLength(1);
     expect(await shop.recorded()).toHaveLength(1);
+  });
+
+  it("sets money aside to go back that Stripe still took after the repeat closed as not sent", async () => {
+    const shop = await subscribed("4242");
+    shop.stripe.failNext("still_running");
+    await expect(shop.charge("renewal-overtaken")).rejects.toMatchObject({ code: "payment_outcome_unknown" });
+    await shop.paysByLink();
+    await shop.later();
+    // Stripe does not know the running charge yet, and the order owes nothing: nothing more goes out.
+    expect(await shop.charge("renewal-overtaken")).toMatchObject({ outcome: "declined", declineCode: "charge_not_sent" });
+    await shop.stripe.finishRunning();
+    const landed = await shop.hears("payment_intent.succeeded", shop.taken()[0]!.id) as { latePayment?: { paymentId: string } };
+    expect(landed).toMatchObject({ success: true, latePayment: { paymentId: expect.any(String) } });
+    // As the payment drain sends it back: the order is left paid once.
+    expect(await refundLatePayment(open().db, { orderId: shop.renewal, paymentId: landed.latePayment!.paymentId }, { encryptionKey: ENCRYPTION_KEY, providers: BUILT_IN_PAYMENT_PROVIDERS })).toMatchObject({ status: "refunded" });
+    expect(shop.taken()).toHaveLength(1);
+    expect(shop.stripe.refunds).toEqual([expect.objectContaining({ amount: 2500, payment_intent: shop.taken()[0]!.id })]);
+    expect(await shop.money()).toEqual(PAID);
   });
 
   it("reads a key Stripe knows with other values as unknown, never as declined", async () => {
