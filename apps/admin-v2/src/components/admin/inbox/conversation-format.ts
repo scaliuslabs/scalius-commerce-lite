@@ -54,12 +54,22 @@ export function threadTitleWithTopic(t: T, thread: ThreadTitleSource & { topic?:
   return topic ? `${threadTitle(t, thread)} · ${topic}` : threadTitle(t, thread);
 }
 
+/** A chat line that is only its files is stored by their kinds (`[image, video]`): staff read what they are. */
+function previewText(t: T, preview: string): string {
+  const kinds = /^\[([a-z]+(?:, [a-z]+)*)\]$/.exec(preview)?.[1]?.split(", ");
+  return kinds?.every((kind) => hasMessage(inboxMessages, `file.${kind}`)) ? kinds.map((kind) => t(`file.${kind}` as "file.file")).join(", ") : preview;
+}
+
 /** The list's second line: the last text, or who acted last when it was an event or an image. */
 export function threadPreview(
   t: T,
-  item: { preview: string | null; lastAuthorType: string | null; lastMessageVisibility?: string | null },
+  item: { preview: string | null; lastAuthorType: string | null; lastMessageVisibility?: string | null; lastMessageFailed?: boolean },
 ): string {
-  if (item.preview) return item.lastMessageVisibility === "internal" ? t("notePreview", { body: item.preview }) : item.lastAuthorType === "staff" ? t("teamPreview", { body: item.preview }) : item.preview;
+  if (item.preview) {
+    const body = previewText(t, item.preview);
+    if (item.lastMessageFailed) return t("failedPreview", { body });
+    return item.lastMessageVisibility === "internal" ? t("notePreview", { body }) : item.lastAuthorType === "staff" ? t("teamPreview", { body }) : body;
+  }
   switch (item.lastAuthorType) {
     case "customer":
     case "guest_receipt":
@@ -74,9 +84,14 @@ export function threadPreview(
 /** What came with a chat line and is no picture here: what it is, and where staff find it. */
 export function channelFileText(t: T, file: NonNullable<StaffMessage["channelFiles"]>[number], channel: string): string {
   if (file.state === "on_its_way") return t("file.onItsWay");
-  if (file.state === "not_kept") return t(`file.${file.reason ?? "unavailable"}`, { channel });
+  if (file.state === "not_kept") return t(`file.${file.reason ?? "unavailable"}`, { channel, count: CONVERSATION_LIMITS.chatPhotosPerDay });
   const kind = t(hasMessage(inboxMessages, `file.${file.kind}`) ? `file.${file.kind}` as "file.file" : "file.file");
   return t("file.onChannel", { kind: file.name ? `${kind} (${file.name})` : kind, channel });
+}
+
+/** Under a chat reply the customer does not have: what happened and what to do. */
+export function deliveryText(t: T, delivery: NonNullable<StaffMessage["delivery"]>, channel: string): string {
+  return t(delivery.state === "waiting" ? "delivery.waiting" : `delivery.${delivery.reason ?? "undelivered"}`, { channel });
 }
 
 export interface EventSource {
@@ -106,18 +121,22 @@ export function eventText(
   return t("event.other");
 }
 
+/** Who wrote a store line: the app that did, else the colleague (`staffActor`); null for everyone else's. */
+export function lineActor(message: { authorType: string; authorName: string | null; authorAppId?: string }): Actor | null {
+  if (message.authorType !== "staff") return null;
+  return message.authorAppId ? { kind: "app", appId: message.authorAppId } : staffActor(message.authorName);
+}
+
 /** `actorText` words a colleague (`useActorText`): their name, or "Former admin" for a removed account. */
 export function authorName(
   t: T,
-  message: { authorType: string; authorUserId: string | null; authorName: string | null },
+  message: { authorType: string; authorUserId: string | null; authorName: string | null; authorAppId?: string },
   currentUserId: string | null,
   customerName: string | null,
   actorText: (actor: Actor) => string,
 ): string {
-  if (message.authorType === "staff") {
-    if (currentUserId && message.authorUserId === currentUserId) return t("you");
-    return actorText(staffActor(message.authorName));
-  }
+  const actor = lineActor(message);
+  if (actor) return currentUserId && message.authorUserId === currentUserId && !message.authorAppId ? t("you") : actorText(actor);
   if (message.authorType === "customer" || message.authorType === "guest_receipt") {
     return customerName?.trim() || t("unknownCustomer");
   }

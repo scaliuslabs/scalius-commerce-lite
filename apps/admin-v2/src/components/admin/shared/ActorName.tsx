@@ -48,15 +48,6 @@ export function useActorText(actors: Actor | null | undefined | ReadonlyArray<Ac
   return useCallback((actor: Actor) => formatActor(actor, t, appName), [appName, t]);
 }
 
-/**
- * Words staff actors only (a colleague, or "Former admin"), for a screen no
- * app writes to: it reads no apps, so it needs no query client.
- */
-export function useStaffActorText(): (actor: Actor) => string {
-  const t = useMessages(actorMessages);
-  return useCallback((actor: Actor) => formatActor(actor, t, () => UNKNOWN), [t]);
-}
-
 /** Who did something, as text: a staff name, "Former admin", an app's name or "System". */
 export function ActorName({ actor }: { actor: Actor }) {
   return <>{useActorText(actor)(actor)}</>;

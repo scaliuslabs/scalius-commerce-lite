@@ -84789,6 +84789,7 @@ export type GetApiV1AdminConversationsResponses = {
                 lastAuthorType: 'customer' | 'guest_receipt' | 'staff' | 'system' | null;
                 preview: string | null;
                 lastMessageVisibility: 'public' | 'internal' | null;
+                lastMessageFailed: boolean;
                 unread: number;
                 version: number;
                 channel: string | null;
@@ -85203,6 +85204,7 @@ export type PostApiV1AdminConversationsQueryResponses = {
                 lastAuthorType: 'customer' | 'guest_receipt' | 'staff' | 'system' | null;
                 preview: string | null;
                 lastMessageVisibility: 'public' | 'internal' | null;
+                lastMessageFailed: boolean;
                 unread: number;
                 version: number;
                 channel: string | null;
@@ -85653,6 +85655,7 @@ export type GetApiV1AdminConversationsOrderByOrderIdResponses = {
                 lastAuthorType: 'customer' | 'guest_receipt' | 'staff' | 'system' | null;
                 preview: string | null;
                 lastMessageVisibility: 'public' | 'internal' | null;
+                lastMessageFailed: boolean;
                 unread: number;
                 version: number;
                 channel: string | null;
@@ -85702,8 +85705,13 @@ export type GetApiV1AdminConversationsOrderByOrderIdResponses = {
                         kind: string;
                         name: string | null;
                         state: 'on_its_way' | 'not_kept' | 'on_channel';
-                        reason: 'too_large' | 'not_a_photo' | 'unavailable' | null;
+                        reason: 'too_large' | 'not_a_photo' | 'unavailable' | 'daily_limit' | null;
                     }>;
+                    delivery?: {
+                        state: 'waiting' | 'failed';
+                        reason: 'no_app' | 'no_words' | 'pay_link' | 'no_photos' | 'no_address' | 'refused' | 'unconfirmed' | 'undelivered' | 'gave_up' | null;
+                    };
+                    authorAppId?: string;
                 }>;
                 hasMore: boolean;
                 hasNewer?: boolean;
@@ -85830,6 +85838,7 @@ export type PostApiV1AdminConversationsOrderByOrderIdMessagesResponses = {
                 lastAuthorType: 'customer' | 'guest_receipt' | 'staff' | 'system' | null;
                 preview: string | null;
                 lastMessageVisibility: 'public' | 'internal' | null;
+                lastMessageFailed: boolean;
                 unread: number;
                 version: number;
                 channel: string | null;
@@ -85879,8 +85888,13 @@ export type PostApiV1AdminConversationsOrderByOrderIdMessagesResponses = {
                         kind: string;
                         name: string | null;
                         state: 'on_its_way' | 'not_kept' | 'on_channel';
-                        reason: 'too_large' | 'not_a_photo' | 'unavailable' | null;
+                        reason: 'too_large' | 'not_a_photo' | 'unavailable' | 'daily_limit' | null;
                     }>;
+                    delivery?: {
+                        state: 'waiting' | 'failed';
+                        reason: 'no_app' | 'no_words' | 'pay_link' | 'no_photos' | 'no_address' | 'refused' | 'unconfirmed' | 'undelivered' | 'gave_up' | null;
+                    };
+                    authorAppId?: string;
                 }>;
                 hasMore: boolean;
                 hasNewer?: boolean;
@@ -85986,6 +86000,7 @@ export type GetApiV1AdminConversationsByIdResponses = {
                 lastAuthorType: 'customer' | 'guest_receipt' | 'staff' | 'system' | null;
                 preview: string | null;
                 lastMessageVisibility: 'public' | 'internal' | null;
+                lastMessageFailed: boolean;
                 unread: number;
                 version: number;
                 channel: string | null;
@@ -86035,8 +86050,13 @@ export type GetApiV1AdminConversationsByIdResponses = {
                         kind: string;
                         name: string | null;
                         state: 'on_its_way' | 'not_kept' | 'on_channel';
-                        reason: 'too_large' | 'not_a_photo' | 'unavailable' | null;
+                        reason: 'too_large' | 'not_a_photo' | 'unavailable' | 'daily_limit' | null;
                     }>;
+                    delivery?: {
+                        state: 'waiting' | 'failed';
+                        reason: 'no_app' | 'no_words' | 'pay_link' | 'no_photos' | 'no_address' | 'refused' | 'unconfirmed' | 'undelivered' | 'gave_up' | null;
+                    };
+                    authorAppId?: string;
                 }>;
                 hasMore: boolean;
                 hasNewer?: boolean;
@@ -86158,6 +86178,7 @@ export type PatchApiV1AdminConversationsByIdResponses = {
                 lastAuthorType: 'customer' | 'guest_receipt' | 'staff' | 'system' | null;
                 preview: string | null;
                 lastMessageVisibility: 'public' | 'internal' | null;
+                lastMessageFailed: boolean;
                 unread: number;
                 version: number;
                 channel: string | null;
@@ -86207,8 +86228,13 @@ export type PatchApiV1AdminConversationsByIdResponses = {
                         kind: string;
                         name: string | null;
                         state: 'on_its_way' | 'not_kept' | 'on_channel';
-                        reason: 'too_large' | 'not_a_photo' | 'unavailable' | null;
+                        reason: 'too_large' | 'not_a_photo' | 'unavailable' | 'daily_limit' | null;
                     }>;
+                    delivery?: {
+                        state: 'waiting' | 'failed';
+                        reason: 'no_app' | 'no_words' | 'pay_link' | 'no_photos' | 'no_address' | 'refused' | 'unconfirmed' | 'undelivered' | 'gave_up' | null;
+                    };
+                    authorAppId?: string;
                 }>;
                 hasMore: boolean;
                 hasNewer?: boolean;
@@ -86335,6 +86361,7 @@ export type PostApiV1AdminConversationsByIdMessagesResponses = {
                 lastAuthorType: 'customer' | 'guest_receipt' | 'staff' | 'system' | null;
                 preview: string | null;
                 lastMessageVisibility: 'public' | 'internal' | null;
+                lastMessageFailed: boolean;
                 unread: number;
                 version: number;
                 channel: string | null;
@@ -86384,8 +86411,13 @@ export type PostApiV1AdminConversationsByIdMessagesResponses = {
                         kind: string;
                         name: string | null;
                         state: 'on_its_way' | 'not_kept' | 'on_channel';
-                        reason: 'too_large' | 'not_a_photo' | 'unavailable' | null;
+                        reason: 'too_large' | 'not_a_photo' | 'unavailable' | 'daily_limit' | null;
                     }>;
+                    delivery?: {
+                        state: 'waiting' | 'failed';
+                        reason: 'no_app' | 'no_words' | 'pay_link' | 'no_photos' | 'no_address' | 'refused' | 'unconfirmed' | 'undelivered' | 'gave_up' | null;
+                    };
+                    authorAppId?: string;
                 }>;
                 hasMore: boolean;
                 hasNewer?: boolean;

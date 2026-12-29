@@ -8,6 +8,7 @@ import type {
   ConversationStatus,
   ConversationSubjectType,
   ConversationProductCard,
+  ReplyFailureCode,
 } from "@scalius/shared/conversation";
 
 export interface ConversationAttachmentView {
@@ -29,7 +30,13 @@ export interface ChannelFileView {
   name: string | null;
   /** `on_its_way`: being fetched, or tried again; `not_kept`: given up, `reason` says why; `on_channel`: only there. */
   state: "on_its_way" | "not_kept" | "on_channel";
-  reason: "too_large" | "not_a_photo" | "unavailable" | null;
+  reason: "too_large" | "not_a_photo" | "unavailable" | "daily_limit" | null;
+}
+
+/** A chat reply of the store that is not out: still being tried (`waiting`), or over (`failed`, with why). */
+export interface ChannelDeliveryView {
+  state: "waiting" | "failed";
+  reason: ReplyFailureCode | null;
 }
 
 /** One stored line: everything a staff view may show. */
@@ -49,6 +56,10 @@ export interface ConversationMessageRecord {
   attachments: ConversationAttachmentView[];
   /** What came with a chat-channel line and is not among `attachments`; absent when nothing did. */
   channelFiles?: ChannelFileView[];
+  /** A chat reply that did not go, or not yet; absent on every other line. */
+  delivery?: ChannelDeliveryView;
+  /** The app that wrote a staff line (staff views only); `authorUserId` is who approved it. */
+  authorAppId?: string;
 }
 
 /** A line as a buyer sees it: public only, no staff identity beyond "the store". */
@@ -111,6 +122,8 @@ export interface StaffConversationSummary {
   /** The last line's text, trimmed for the list; null for events and attachment-only lines. */
   preview: string | null;
   lastMessageVisibility: ConversationMessageVisibility | null;
+  /** The newest line is a chat reply that did not reach the buyer. */
+  lastMessageFailed: boolean;
   unread: number;
   version: number;
   /** The chat channel of a channel thread (`whatsapp`, … or an app's own `<app id>:<key>`); null otherwise. */

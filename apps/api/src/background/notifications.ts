@@ -19,6 +19,7 @@ import {
   claimNotificationOutboxForProcessing,
   findOrderMessageContext,
   heldTooLong,
+  NOTIFICATION_QUEUE,
   holdNotificationOutbox,
   listDueNotificationOutbox,
   listEarlierNotifications,
@@ -521,6 +522,7 @@ async function dispatchClaimedNotification(
       ...(typeof claim.data.payLink === "string" ? { payLink: claim.data.payLink } : {}),
     }, {
       ...messagingRuntime(db, env, ctx),
+      lastAttempt: claim.attempts >= NOTIFICATION_QUEUE.maxAttempts,
       photoAddress: async (attachmentId) => {
         const origin = env.PUBLIC_API_BASE_URL?.trim().replace(/\/$/, "");
         if (!origin?.startsWith("https://")) return null;

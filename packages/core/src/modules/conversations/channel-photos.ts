@@ -10,6 +10,9 @@
 // had is given up after about a day and a half, with a short code staff read
 // in words; the provider's address is never shown or linked.
 //
+// One chat brings at most `CONVERSATION_LIMITS.chatPhotosPerDay` in 24 hours:
+// a stranger can write there without end, and must not fill the storage.
+//
 // Out: a staff photo leaves as a signed address of this store that lives
 // `CHANNEL_PHOTO_LINK.ttlSeconds`. Only a photo staff sent in a public channel
 // reply can be read by one, never a buyer's.
@@ -33,7 +36,8 @@ import { inJsonArray } from "../../utils/in-json-array";
 import { leasedQueue } from "../../utils/leased-queue";
 import type { SignedFileKind } from "../../utils/signed-file-link";
 import { newConversationAttachmentId } from "./attachments";
-import type { ChannelFileView, ConversationAttachmentView } from "./types";
+import { replyFailureCode } from "../notifications";
+import type { ChannelDeliveryView, ChannelFileView, ConversationAttachmentView } from "./types";
 
 /** A photo's fetch on the queue kernel (utils/leased-queue.ts). */
 export const CHANNEL_PHOTO_QUEUE = leasedQueue(conversationChannelPhotos, {
@@ -73,11 +77,14 @@ export interface ChannelPhotoRequest {
 /** Reads one photo from its channel, at most `maxBytes`; throws a `ChannelPhotoError` when there is none to have. */
 export type ChannelPhotoFetcher = (request: ChannelPhotoRequest, maxBytes: number) => Promise<Uint8Array>;
 
-function attachmentsOf(json: string | null): MessagingAttachment[] {
+/** An attachment as its message keeps it; `overLimit`: a photo past the chat's daily limit, never fetched. */
+type StoredAttachment = MessagingAttachment & { overLimit?: true };
+
+function attachmentsOf(json: string | null): StoredAttachment[] {
   if (!json) return [];
   try {
     const parsed = JSON.parse(json) as unknown;
-    return Array.isArray(parsed) ? parsed.filter((entry) => entry && typeof entry === "object") as MessagingAttachment[] : [];
+    return Array.isArray(parsed) ? parsed.filter((entry) => entry && typeof entry === "object") as StoredAttachment[] : [];
   } catch {
     return [];
   }
@@ -86,13 +93,31 @@ function attachmentsOf(json: string | null): MessagingAttachment[] {
 /** The text of a line that is only its attachments (`[image]`). */
 export const attachmentsOnlyBody = (attachments: ReadonlyArray<{ kind: string }>) => `[${[...new Set(attachments.map(({ kind }) => kind))].join(", ")}]`;
 
+/** Whether the store can fetch it: the provider says where a photo is, or it came with an address. */
+const isFetchable = (attachment: MessagingAttachment, locates: boolean) => attachment.kind === "image" && (locates || attachment.url !== undefined);
+
+/**
+ * The message's attachments, its photos past the chat's daily limit marked.
+ * Read after the thread's `last_seq` and written with the line that advances
+ * it: a message filed meanwhile refuses this one, which counts again, so the
+ * limit holds however many pushes arrive at once.
+ */
+export async function withinDailyPhotos(db: Database, conversationId: string | null, attachments: readonly MessagingAttachment[], locates: boolean): Promise<StoredAttachment[]> {
+  if (!attachments.some((attachment) => isFetchable(attachment, locates))) return [...attachments];
+  const today = conversationId === null ? [] : await db.select({ id: conversationChannelPhotos.id }).from(conversationChannelPhotos)
+    .where(and(eq(conversationChannelPhotos.conversationId, conversationId), sql`${conversationChannelPhotos.createdAt} > unixepoch() - 86400`))
+    .limit(CONVERSATION_LIMITS.chatPhotosPerDay).all();
+  let room = CONVERSATION_LIMITS.chatPhotosPerDay - today.length;
+  return attachments.map((attachment) => isFetchable(attachment, locates) && (room -= 1) < 0 ? { ...attachment, overLimit: true as const } : attachment);
+}
+
 /**
  * The rows of a message's photos, for the batch that files it. `locates`: the
  * provider says where a photo is; without that only one that came with an
  * address can be fetched.
  */
 export function planChannelPhotos(db: Database, message: { id: string; conversationId: string; attachments: string | null; locates: boolean }) {
-  const rows = attachmentsOf(message.attachments).flatMap((attachment, position) => attachment.kind === "image" && (message.locates || attachment.url)
+  const rows = attachmentsOf(message.attachments).flatMap((attachment, position) => isFetchable(attachment, message.locates) && !attachment.overLimit
     ? [{ id: newConversationAttachmentId(), messageId: message.id, conversationId: message.conversationId, position }]
     : []);
   return rows.length > 0 ? [db.insert(conversationChannelPhotos).values(rows)] : [];
@@ -179,23 +204,53 @@ async function keepOne(db: Database, bucket: R2Bucket, fetchPhoto: ChannelPhotoF
 
 const FAILURES = new Set(["too_large", "not_a_photo"]);
 
-/** What buyers sent with these channel lines: the photos kept, as any photo of the thread, and in words everything else. */
-export async function readChannelFiles(db: Database, messageIds: readonly string[]): Promise<Map<string, { photos: ConversationAttachmentView[]; files: ChannelFileView[]; body: string }>> {
+/** A reply still not out this long after it was written is shown as waiting: a normal send takes a second or two. */
+const REPLY_WAITS_AFTER_SECONDS = 60;
+
+interface ChannelLineView {
+  photos: ConversationAttachmentView[];
+  files: ChannelFileView[];
+  /** The body of a line that is only its files; null when it has none. */
+  filesBody: string | null;
+  delivery: ChannelDeliveryView | null;
+}
+
+/**
+ * What a thread shows of its channel lines beside their words. A buyer's: the
+ * photos kept, as any photo of the thread, and in words everything else. The
+ * store's: only one that did not go, and why.
+ */
+export async function readChannelLines(db: Database, messageIds: readonly string[]): Promise<Map<string, ChannelLineView>> {
   const rows = await db.select({
     messageId: conversationChannelMessages.messageId,
+    direction: conversationChannelMessages.direction,
+    status: conversationChannelMessages.status,
+    failure: conversationChannelMessages.failure,
+    createdAt: conversationChannelMessages.createdAt,
     attachments: conversationChannelMessages.attachments,
     photo: conversationChannelPhotos,
   }).from(conversationChannelMessages)
     .leftJoin(conversationChannelPhotos, eq(conversationChannelPhotos.messageId, conversationChannelMessages.messageId))
-    .where(and(inJsonArray(conversationChannelMessages.messageId, messageIds), eq(conversationChannelMessages.direction, "inbound"), sql`${conversationChannelMessages.attachments} IS NOT NULL`))
+    .where(and(
+      inJsonArray(conversationChannelMessages.messageId, messageIds),
+      sql`(${conversationChannelMessages.status} IN ('pending', 'failed') OR ${conversationChannelMessages.attachments} IS NOT NULL)`,
+    ))
     .all();
-  const byMessage = new Map<string, { attachments: MessagingAttachment[]; photos: Map<number, typeof conversationChannelPhotos.$inferSelect> }>();
-  for (const { messageId, attachments, photo } of rows) {
+  const lines = new Map<string, ChannelLineView>();
+  const byMessage = new Map<string, { attachments: StoredAttachment[]; photos: Map<number, typeof conversationChannelPhotos.$inferSelect> }>();
+  for (const { messageId, direction, status, failure, createdAt, attachments, photo } of rows) {
+    if (direction === "outbound") {
+      const waits = status === "pending" && createdAt < Math.floor(Date.now() / 1000) - REPLY_WAITS_AFTER_SECONDS;
+      if (status === "failed" || waits) {
+        lines.set(messageId, { photos: [], files: [], filesBody: null, delivery: waits ? { state: "waiting", reason: null } : { state: "failed", reason: replyFailureCode(failure) } });
+      }
+      continue;
+    }
     const entry = byMessage.get(messageId) ?? { attachments: attachmentsOf(attachments), photos: new Map() };
     if (photo) entry.photos.set(photo.position, photo);
     byMessage.set(messageId, entry);
   }
-  return new Map([...byMessage].map(([messageId, entry]) => {
+  for (const [messageId, entry] of byMessage) {
     const photos: ConversationAttachmentView[] = [];
     const files: ChannelFileView[] = [];
     entry.attachments.forEach((attachment, position) => {
@@ -204,16 +259,17 @@ export async function readChannelFiles(db: Database, messageIds: readonly string
         photos.push({ id: photo.id, mediaType: photo.mediaType!, sizeBytes: photo.sizeBytes!, width: photo.width, height: photo.height });
         return;
       }
-      const state = !photo ? "on_channel" : photo.status === "given_up" ? "not_kept" : "on_its_way";
+      const state = attachment.overLimit || photo?.status === "given_up" ? "not_kept" : photo ? "on_its_way" : "on_channel";
       files.push({
         kind: attachment.kind,
         name: typeof attachment.name === "string" && attachment.name ? attachment.name : null,
         state,
-        reason: state === "not_kept" ? (FAILURES.has(photo!.lastError ?? "") ? photo!.lastError as "too_large" | "not_a_photo" : "unavailable") : null,
+        reason: attachment.overLimit ? "daily_limit" : state === "not_kept" ? (FAILURES.has(photo!.lastError ?? "") ? photo!.lastError as "too_large" | "not_a_photo" : "unavailable") : null,
       });
     });
-    return [messageId, { photos, files, body: attachmentsOnlyBody(entry.attachments) }];
-  }));
+    lines.set(messageId, { photos, files, filesBody: attachmentsOnlyBody(entry.attachments), delivery: null });
+  }
+  return lines;
 }
 
 // ── Out ──

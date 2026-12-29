@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Lock, Paperclip } from "lucide-react";
+import { Lock, Paperclip, TriangleAlert } from "lucide-react";
 import { flushSync } from "react-dom";
 import { Button } from "~/components/ui/button";
 import { commerceCalendarDateKey } from "@scalius/shared/commerce-time";
@@ -11,8 +11,8 @@ import { inboxMessages } from "~/i18n/inbox";
 import { orderDetailLabel, orderDetailMessages } from "~/i18n/order-detail";
 import { orderMessages } from "~/i18n/orders";
 import { formatOrderTimestamp } from "../orderview/formatters";
-import { authorName, channelFileText, channelLabel, eventText } from "./conversation-format";
-import { useStaffActorText } from "~/components/admin/shared/ActorName";
+import { authorName, channelFileText, channelLabel, deliveryText, eventText, lineActor } from "./conversation-format";
+import { useActorText } from "~/components/admin/shared/ActorName";
 import { fetchOlderMessages, fetchMessagesAround, type StaffMessage, type StaffThread } from "~/lib/api-query-options/inbox";
 import { ConversationProductCards } from "./ConversationProductCards";
 import { attachmentUrl } from "./inbox-api";
@@ -51,8 +51,6 @@ export function ConversationMessages(props: ConversationMessagesProps) {
 
 function ThreadMessages({ thread, currentUserId, className, restoreFocus, active = true, onReadFrontier, followRequest, finding = false, findRequest, onCloseFind }: ConversationMessagesProps & { restoreFocus: { current: boolean } }) {
   const t = useMessages(inboxMessages);
-  // Only colleagues author here (an app cannot write in the Inbox), so no app names are read.
-  const actorText = useStaffActorText();
   const od = useMessages(orderDetailMessages);
   const o = useMessages(orderMessages);
   const [history, setHistory] = useState(() => ({ messages: mergeMessages([], thread.messages).slice(-MAX_RENDERED_MESSAGES), hasMore: thread.hasMore || thread.messages.length > MAX_RENDERED_MESSAGES }));
@@ -77,6 +75,8 @@ function ThreadMessages({ thread, currentUserId, className, restoreFocus, active
   const newestSeq = useRef(0);
   const anchor = useRef<{ seq: number; offset: number; trigger: HTMLButtonElement | null } | null>(null);
   const { messages, hasMore } = history;
+  // Colleagues and apps write here; the apps' names are read only when one did.
+  const actorText = useActorText(messages.map(lineActor));
   const renderedSeq = messages.at(-1)?.seq ?? 0;
   const hasNewerWindow = thread.lastSeq > renderedSeq || finding && findHasNewer;
   const grouped = groupConversationMessages(messages, { dayKey: (seconds) => commerceCalendarDateKey(getStoreTimeZone(), new Date(seconds * 1_000)) });
@@ -354,7 +354,7 @@ function ThreadMessages({ thread, currentUserId, className, restoreFocus, active
                       internal
                         ? "rounded-xl bg-caution-surface px-3 py-2 text-body"
                         : fromStore
-                          ? "rounded-xl bg-info-surface px-3 py-2 text-body"
+                          ? cn("rounded-xl bg-info-surface px-3 py-2 text-body", message.delivery && "self-end")
                           : "rounded-xl bg-muted px-3 py-2 text-body"
                     }
                   >
@@ -390,6 +390,12 @@ function ThreadMessages({ thread, currentUserId, className, restoreFocus, active
                       </div>
                     ) : null}
                   </div>
+                  {message.delivery ? (
+                    <p className={cn("flex items-start justify-end gap-1 pb-1 text-body", message.delivery.state === "failed" ? "text-destructive" : "text-muted-foreground")}>
+                      <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+                      <span className="min-w-0">{deliveryText(t, message.delivery, channelLabel(t, thread.channel ?? "", thread.channelName))}</span>
+                    </p>
+                  ) : null}
                 </div>
               </div>
               </li>

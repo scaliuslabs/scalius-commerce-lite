@@ -7,18 +7,16 @@
 // never sees the bytes. First tried right after the webhook's answer, then by
 // the scheduled drain.
 import type { Database } from "@scalius/database/client";
-import { runWithReadObserver } from "@scalius/database/read-observer";
 import { ChannelPhotoError, keepChannelPhotos, type ChannelPhotoFetcher } from "@scalius/core/modules/conversations";
 import { PluginError, getPluginInstallation, writePluginLogs } from "@scalius/core/modules/plugins";
 import { storeLimits } from "@scalius/shared/capacity";
 import { parseQualifiedProviderId, providerErrorOf, type MessagingMediaAddress } from "@scalius/shared/plugins/providers";
-import { createEventWriteObserver } from "../middleware/event-dispatch";
 import { requestForApp } from "../plugins/app-request";
 import { pluginBridgeAuthority } from "../plugins/host";
 import { backgroundAppProviders } from "../plugins/providers/app-providers";
-import { publishRealtime, tableChanges } from "../realtime/publish";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import { afterResponse, executionContextOf, type BackgroundCaller } from "./after-response";
+import { tellingTheDashboard } from "./realtime-notices";
 
 const LOCATE_TIMEOUT_MS = 8_000;
 const FETCH_TIMEOUT_MS = 15_000;
@@ -98,10 +96,8 @@ export async function keepPhotosAfterResponse(caller: BackgroundCaller & { env: 
   if (messageIds.length === 0) return;
   await afterResponse(caller, "channel photos", async () => {
     const { env } = caller;
-    const writes = createEventWriteObserver();
-    await runWithReadObserver(writes, () => keepChannelPhotos(db, env.BUCKET, channelPhotoFetcher(env, db, executionContextOf(caller)), {
+    await tellingTheDashboard(env, () => keepChannelPhotos(db, env.BUCKET, channelPhotoFetcher(env, db, executionContextOf(caller)), {
       limit: storeLimits().background.channelPhotosPerDrain, messageIds,
     }));
-    await publishRealtime(env, tableChanges(writes.realtimeTopics));
   });
 }

@@ -16871,7 +16871,8 @@
         "conversation_channel_photos_conversation_idx": {
           "name": "conversation_channel_photos_conversation_idx",
           "columns": [
-            "conversation_id"
+            "conversation_id",
+            "created_at"
           ],
           "isUnique": false
         },

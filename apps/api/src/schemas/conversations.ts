@@ -2,7 +2,7 @@
 // carry internal notes or staff identity (C4); staff shapes do.
 import { z } from "@hono/zod-openapi";
 import { characterText } from "./text";
-import { CONVERSATION_LIMITS, CONVERSATION_TOPIC_LIMITS } from "@scalius/shared/conversation";
+import { CONVERSATION_LIMITS, CONVERSATION_TOPIC_LIMITS, REPLY_FAILURE_CODES } from "@scalius/shared/conversation";
 import { protectedField as pii } from "./protected";
 import { buyerText } from "@scalius/shared/buyer-text";
 
@@ -127,6 +127,8 @@ export const staffConversationSummarySchema = z.object({
   lastAuthorType: authorTypeSchema.nullable(),
   preview: buyerText(z.string().nullable()),
   lastMessageVisibility: z.enum(["public", "internal"]).nullable(),
+  /** The newest line is a chat reply that did not reach the buyer. */
+  lastMessageFailed: z.boolean(),
   unread: z.number().int(),
   version: z.number().int(),
   /** A chat thread's channel: a built-in (`whatsapp`, …) or an app's own `<app id>:<key>`; null otherwise. */
@@ -140,7 +142,7 @@ const channelFileSchema = z.object({
   kind: z.string().openapi({ description: "image, video, audio, file, sticker or location." }),
   name: z.string().nullable(),
   state: z.enum(["on_its_way", "not_kept", "on_channel"]),
-  reason: z.enum(["too_large", "not_a_photo", "unavailable"]).nullable(),
+  reason: z.enum(["too_large", "not_a_photo", "unavailable", "daily_limit"]).nullable(),
 });
 
 const staffConversationMessageSchema = z.object({
@@ -158,6 +160,13 @@ const staffConversationMessageSchema = z.object({
   createdAt: z.number().int(),
   attachments: z.array(conversationAttachmentSchema),
   channelFiles: z.array(channelFileSchema).optional(),
+  /** A chat reply of the store the buyer does not have: still being tried, or failed and why. Absent when it went. */
+  delivery: z.object({
+    state: z.enum(["waiting", "failed"]),
+    reason: z.enum(REPLY_FAILURE_CODES).nullable(),
+  }).optional(),
+  /** The app that wrote the line, with `authorUserId`'s approval; absent when a person did. */
+  authorAppId: z.string().optional(),
 });
 
 export const staffConversationThreadSchema = staffConversationSummarySchema.extend({

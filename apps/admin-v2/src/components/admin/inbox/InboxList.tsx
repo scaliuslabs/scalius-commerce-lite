@@ -278,7 +278,7 @@ function InboxRow({ item, search, selected, outOfView }: {
           <span className={item.unread > 0 ? "min-w-0 flex-1 truncate font-semibold" : "min-w-0 flex-1 truncate font-medium"}>{title}</span>
           <ListDate value={item.lastMessageAt} compact className="shrink-0 text-caption" />
         </div>
-        <p className="truncate text-body text-muted-foreground">{threadPreview(t, item) || t("attachmentOnly")}</p>
+        <p className={item.lastMessageFailed ? "truncate text-body text-destructive" : "truncate text-body text-muted-foreground"}>{threadPreview(t, item) || t("attachmentOnly")}</p>
         <div className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate text-body text-muted-foreground">{threadTitleWithTopic(t, item, locale)}</span>
           {item.unread > 0 ? <Badge variant="info">{t("unread", { count: item.unread })}</Badge> : null}

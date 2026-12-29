@@ -31,10 +31,10 @@ CREATE TABLE "conversation_channel_photos" (
 --> statement-breakpoint
 CREATE UNIQUE INDEX "conversation_channel_photos_message_unique" ON "conversation_channel_photos" ("message_id","position");
 --> statement-breakpoint
-CREATE INDEX "conversation_channel_photos_conversation_idx" ON "conversation_channel_photos" ("conversation_id");
+CREATE INDEX "conversation_channel_photos_conversation_idx" ON "conversation_channel_photos" ("conversation_id","created_at");
 --> statement-breakpoint
 CREATE INDEX "conversation_channel_photos_due_idx" ON "conversation_channel_photos" ("status","next_attempt_at");
 --> statement-breakpoint
 CREATE INDEX "conversation_channel_photos_claim_idx" ON "conversation_channel_photos" ("status","claim_expires_at");
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (306, '0306_channel_photos', '1108ae4f8eb2ccb333f90ce97aef8983accae1100df648d9c91b4848f8b7dd6c');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (306, '0306_channel_photos', 'be039b85f2f496b31f3df5633bc4a2382f6fba34b49b834da940328e83533483');

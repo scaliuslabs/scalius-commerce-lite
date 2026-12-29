@@ -45,7 +45,7 @@ import { containsText } from "../../utils/text-match";
 import { staffUnreadMessageCondition } from "../../utils/conversation-unread";
 import { MESSAGING_PHOTO_TYPE } from "@scalius/shared/plugins/providers";
 import { nanoid } from "nanoid";
-import { readChannelFiles } from "./channel-photos";
+import { readChannelLines } from "./channel-photos";
 import {
   AppError,
   ConflictError,
@@ -819,7 +819,7 @@ async function readMessagePage(
     byMessage.set(messageId, list);
   }
 
-  const channel = options.channelFiles ? await readChannelFiles(db, page.map((row) => row.id)) : null;
+  const channel = options.channelFiles ? await readChannelLines(db, page.map((row) => row.id)) : null;
 
   const names = new Map<string, string>();
   if (options.withAuthorNames) {
@@ -842,12 +842,14 @@ async function readMessagePage(
       authorUserId: options.withAuthorNames ? row.authorUserId : null,
       authorName: row.authorUserId ? names.get(row.authorUserId) ?? null : null,
       // A line that is only its files says so by showing them.
-      body: channel?.has(row.id) && channel.get(row.id)!.body === row.body ? null : row.body,
+      body: row.body !== null && channel?.get(row.id)?.filesBody === row.body ? null : row.body,
       eventKind: row.eventKind,
       eventData: parseEventData(row.eventData),
       createdAt: row.createdAt,
       attachments: [...(byMessage.get(row.id) ?? []), ...(channel?.get(row.id)?.photos ?? [])],
       ...(channel?.get(row.id)?.files.length ? { channelFiles: channel.get(row.id)!.files } : {}),
+      ...(channel?.get(row.id)?.delivery ? { delivery: channel.get(row.id)!.delivery! } : {}),
+      ...(options.withAuthorNames && row.authorAppId ? { authorAppId: row.authorAppId } : {}),
     })),
   };
 }
@@ -1103,6 +1105,7 @@ async function staffSummaries(db: Database, rows: Array<{
       kind: conversationMessages.kind,
       visibility: conversationMessages.visibility,
       body: conversationMessages.body,
+      delivery: conversationChannelMessages.status,
       unread: sql<number>`(SELECT count(*) FROM ${conversationMessages} AS unread_message WHERE ${staffUnreadMessageCondition(unreadMessages)})`,
     })
     .from(conversationMessages)
@@ -1110,6 +1113,7 @@ async function staffSummaries(db: Database, rows: Array<{
       eq(conversations.id, conversationMessages.conversationId),
       eq(conversations.lastSeq, conversationMessages.seq),
     ))
+    .leftJoin(conversationChannelMessages, eq(conversationChannelMessages.messageId, conversationMessages.id))
     .where(inArray(conversationMessages.conversationId, rows.map((row) => row.thread.id)))
     .all();
   const previewById = new Map(previews.map((row) => [
@@ -1117,6 +1121,7 @@ async function staffSummaries(db: Database, rows: Array<{
     {
       preview: row.kind === "message" && row.body ? row.body.replace(/\s+/g, " ").trim().slice(0, PREVIEW_LENGTH) : null,
       visibility: row.visibility,
+      failed: row.delivery === "failed",
       unread: Number(row.unread),
     },
   ]));
@@ -1138,6 +1143,7 @@ async function staffSummaries(db: Database, rows: Array<{
     lastAuthorType: thread.lastAuthorType,
     preview: previewById.get(thread.id)?.preview ?? null,
     lastMessageVisibility: previewById.get(thread.id)?.visibility ?? null,
+    lastMessageFailed: previewById.get(thread.id)?.failed ?? false,
     unread: previewById.get(thread.id)?.unread ?? 0,
     version: thread.version,
     channel: thread.channel,

@@ -351,7 +351,8 @@ export const conversationChannelPhotos = sqliteTable("conversation_channel_photo
     updatedAt: integer("updated_at").notNull().default(UNIX_NOW),
 }, (table) => [
     uniqueIndex("conversation_channel_photos_message_unique").on(table.messageId, table.position),
-    index("conversation_channel_photos_conversation_idx").on(table.conversationId),
+    // A chat's photos of the last day (its daily limit), and all of them when their buyer goes.
+    index("conversation_channel_photos_conversation_idx").on(table.conversationId, table.createdAt),
     index("conversation_channel_photos_due_idx").on(table.status, table.nextAttemptAt),
     index("conversation_channel_photos_claim_idx").on(table.status, table.claimExpiresAt),
     check("conversation_channel_photos_id_shape", sql`substr(${table.id}, 1, 4) = 'att_' AND length(${table.id}) BETWEEN 12 AND 68`),

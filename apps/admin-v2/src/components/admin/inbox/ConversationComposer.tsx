@@ -44,8 +44,8 @@ type ComposerProps = {
   primary?: boolean;
   allowInternalNotes?: boolean;
   focusRequest?: { mode: DraftMode; serial: number };
-  /** A chat-channel thread: a reply carries one photo at most, and none where the app takes words only. */
-  chat?: { sendsPhotos: boolean };
+  /** A chat-channel thread: a reply carries no product cards, one photo at most, and none where the app takes words only. */
+  chat?: { sendsPhotos: boolean; /** What staff call the channel. */ channel: string };
 };
 
 export function ConversationComposer(props: ComposerProps) {
@@ -208,7 +208,7 @@ function AccountComposer({ conversationId, orderId, onPosted, primary = true, al
           className="min-h-11 max-h-36 resize-none py-1 sm:pointer-fine:min-h-9 sm:max-h-[min(16rem,35dvh)]"
         />
         <p id={helpId} className="sr-only">
-          {t(mode === "public" ? "replyHelp" : "noteHelp")} · {t("sendShortcut")}
+          {mode === "internal" ? t("noteHelp") : chat ? t("replyHelpChat", { channel: chat.channel }) : t("replyHelp")} · {t("sendShortcut")}
         </p>
       </div>
       {images.length > 0 || uploading > 0 ? (
@@ -273,7 +273,7 @@ function AccountComposer({ conversationId, orderId, onPosted, primary = true, al
             <DropdownMenuContent align="start">
               <DropdownMenuItem disabled={images.length + uploading >= maxImages} onSelect={() => fileInput.current?.click()}>{t(maxImages === 0 ? "attachNone" : "attach")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={openReplies}>{t("savedReplies")}</DropdownMenuItem>
-              {mode === "public" && canViewProducts ? <DropdownMenuItem disabled={products.length >= 3} onSelect={() => setProductsOpen(true)}>{t("addProduct")}</DropdownMenuItem> : null}
+              {mode === "public" && canViewProducts && !chat ? <DropdownMenuItem disabled={products.length >= 3} onSelect={() => setProductsOpen(true)}>{t("addProduct")}</DropdownMenuItem> : null}
             </DropdownMenuContent>
           </DropdownMenu>
           {maxImages > 0 ? <div className="hidden @lg/composer:block"><Tooltip><TooltipTrigger asChild><Button

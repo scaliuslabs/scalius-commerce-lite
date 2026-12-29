@@ -5,6 +5,8 @@ export interface GroupableConversationMessage {
   visibility: string;
   authorType: string;
   authorUserId?: string | null;
+  /** An app's line is its own, whoever approved the app. */
+  authorAppId?: string | null;
   /** API timestamp in seconds. */
   createdAt: number;
 }
@@ -26,6 +28,7 @@ export function groupConversationMessages<T extends GroupableConversationMessage
     const grouped = Boolean(before && !startsDay && message.kind === "message" && before.kind === "message"
       && message.seq === before.seq + 1 && message.authorType === before.authorType
       && (message.authorUserId ?? null) === (before.authorUserId ?? null)
+      && (message.authorAppId ?? null) === (before.authorAppId ?? null)
       && message.visibility === before.visibility && elapsed >= 0 && elapsed <= windowMs);
     before = message;
     return { message, groupStart: !grouped, showAuthor: message.kind === "message" && !grouped, startsDay };

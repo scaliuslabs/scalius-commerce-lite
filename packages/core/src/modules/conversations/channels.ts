@@ -34,8 +34,8 @@ import type {
 } from "@scalius/shared/plugins/providers";
 import { and, eq, inArray, notLike, sql } from "drizzle-orm";
 import { ConflictError } from "../../errors";
-import { setChannelDelivery, type NotificationSender } from "../notifications";
-import { attachmentsOnlyBody, planChannelPhotos } from "./channel-photos";
+import { REPLY_FAILURES, setChannelDelivery, type NotificationSender } from "../notifications";
+import { attachmentsOnlyBody, planChannelPhotos, withinDailyPhotos } from "./channel-photos";
 import {
   newConversationId,
   planConversationAppend,
@@ -96,7 +96,7 @@ export function channelMessageBody(message: Pick<MessagingInboundMessage, "text"
 }
 
 /** The references kept for a message, within the column's bound: URLs go before references do. */
-export function storedChannelAttachments(attachments: readonly MessagingAttachment[] | undefined): string | null {
+export function storedChannelAttachments(attachments: ReadonlyArray<MessagingAttachment & { overLimit?: true }> | undefined): string | null {
   if (!attachments?.length) return null;
   const kept = attachments.slice(0, CONVERSATION_LIMITS.attachmentsPerMessage * 4).map((attachment) => ({
     kind: attachment.kind,
@@ -105,6 +105,7 @@ export function storedChannelAttachments(attachments: readonly MessagingAttachme
     ...(attachment.mediaType ? { mediaType: attachment.mediaType } : {}),
     ...(attachment.name ? { name: attachment.name } : {}),
     ...(attachment.sizeBytes !== undefined ? { sizeBytes: attachment.sizeBytes } : {}),
+    ...(attachment.overLimit ? { overLimit: true } : {}),
   }));
   let json = JSON.stringify(kept);
   if (json.length <= ATTACHMENTS_JSON_MAX) return json;
@@ -208,7 +209,6 @@ export async function receiveChannelMessage(
   const { providerId, message } = input;
   const contact: ChannelContact = { channel: message.channel, address: message.from.address, name: message.from.name ?? null };
   const body = channelMessageBody(message);
-  const attachments = storedChannelAttachments(message.attachments);
   const now = nowSeconds();
   // When the buyer wrote it, not when the push came: a channel may push hours late, and its 24-hour window counts from the message.
   const wroteAt = message.sentAt ? Math.min(now, Math.floor(Date.parse(message.sentAt) / 1000)) : now;
@@ -224,6 +224,8 @@ export async function receiveChannelMessage(
     if (!thread) customerId ??= await input.customerFor(contact);
     const owner = thread?.customerId ?? customerId!;
     const id = thread?.id ?? newConversationId();
+    const locates = input.locatesMedia === true;
+    const attachments = storedChannelAttachments(await withinDailyPhotos(db, thread?.id ?? null, message.attachments ?? [], locates));
     const line: ConversationLine = {
       kind: "message",
       visibility: "public",
@@ -275,7 +277,7 @@ export async function receiveChannelMessage(
       attachments,
       createdAt: now,
       updatedAt: now,
-    }), ...planChannelPhotos(db, { id: posted.id, conversationId: id, attachments, locates: input.locatesMedia === true }));
+    }), ...planChannelPhotos(db, { id: posted.id, conversationId: id, attachments, locates }));
     try {
       await db.batch(statements as unknown as BatchStatements);
     } catch (error) {
@@ -313,7 +315,7 @@ export async function applyChannelReceipt(
   );
   const moved = await setChannelDelivery(db, and(target, inArray(conversationChannelMessages.status, [...RECEIPT_FROM[receipt.status]]))!, {
     status: receipt.status,
-    ...(receipt.status === "failed" ? { failure: "The channel reported the message undelivered." } : {}),
+    ...(receipt.status === "failed" ? { failure: REPLY_FAILURES.undelivered } : {}),
   });
   if (moved > 0) return "applied";
   const known = await db.select({ messageId: conversationChannelMessages.messageId })
