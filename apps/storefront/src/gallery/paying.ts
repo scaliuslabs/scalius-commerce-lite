@@ -101,19 +101,20 @@ function order(entry: PayingEntry) {
   const [first, second] = [line(entry, 0), line(entry, 1)];
   const goods = first.discountedPrice + second.discountedPrice * 2;
   const total = goods + SHIPPING;
-  const now = payingQuoteFacts(entry, total * 100).due.now;
+  const { now, onDelivery, later } = payingQuoteFacts(entry, total * 100).due;
   // The payment page asks for what is due now; the receipt and the account show the order once that is paid.
   const paid = entry.page === "paying-pay" ? 0 : now;
+  const balance = paid ? onDelivery + later : total;
   const facts = {
     status: paid ? "pending" : "incomplete", paymentStatus: paid === 0 ? "unpaid" : paid === total ? "paid" : "partial", paymentMethod: "stripe", shippingMethodKind: "delivery", requiresShipping: true,
     paidAmount: paid, checkoutOpen: !paid, onlinePayment: true, paidLater: false,
   };
-  return { first, second, goods, total, now, paid, facts };
+  return { first, second, goods, total, now, paid, balance, facts };
 }
 
 function recovery(entry: PayingEntry) {
-  const { total, now, paid } = order(entry);
-  const due = paid ? total - paid : now;
+  const { total, now, paid, balance } = order(entry);
+  const due = paid ? balance : now;
   return {
     eligible: due > 0, gateway: due ? "stripe" : null, gateways: due ? ["stripe", WALLET] : [], paymentType: due === 0 ? null : paid ? "balance" : now < total ? "deposit" : "full", amountDue: due,
     restDue: paid || now === total ? null : entry.scenario.paying === "advance" ? "on_delivery" : "later",
@@ -134,9 +135,9 @@ function lines(entry: PayingEntry) {
 }
 
 function placed(entry: PayingEntry) {
-  const { goods, total, paid, facts } = order(entry);
+  const { goods, total, paid, balance, facts } = order(entry);
   return {
-    id: GALLERY_PAYING_ORDER_ID, orderNumber: 1057, invoiceNumber: null, status: facts.status, statusLabel: "Pending", totalAmount: total, paidAmount: paid, balanceDue: total - paid, shippingCharge: SHIPPING, discountAmount: 0,
+    id: GALLERY_PAYING_ORDER_ID, orderNumber: 1057, invoiceNumber: null, status: facts.status, statusLabel: "Pending", totalAmount: total, paidAmount: paid, balanceDue: balance, shippingCharge: SHIPPING, discountAmount: 0,
     currencyCode: "BDT", currencyDecimalPlaces: 2, subtotalAmountMinor: goods * 100, shippingAmountMinor: SHIPPING * 100, discountAmountMinor: 0, taxAmountMinor: 0, totalAmountMinor: total * 100, taxLabel: "VAT", pricesIncludeTax: false,
     shippingMethodId: "ship_dhaka", shippingMethodName: "Inside Dhaka", shippingMethodDescription: "1-2 days", shippingMethodBaseAmountMinor: SHIPPING * 100, shippingFeeWaived: false, shippingMethodKind: "delivery", requiresShipping: true,
     paymentStatus: facts.paymentStatus, paymentMethod: "stripe", fulfillmentStatus: "unfulfilled", expectedDelivery: "1-2 days", customerName: bangla(entry) ? "রহিম উদ্দিন" : "Rahim Uddin", customerPhone: "+8801712345678", customerEmail: "rahim@example.test",
@@ -148,7 +149,7 @@ function placed(entry: PayingEntry) {
 /** A read or post only these entries answer, or undefined. */
 export function payingAnswer(entry: PayingEntry, path: string): unknown {
   if (!entry.scenario.paying) return undefined;
-  const { goods, total, paid, facts } = order(entry);
+  const { goods, total, paid, balance, facts } = order(entry);
   const shared = { supportRequests: [], supportRequestActions: [], supportRequestIntro: "", buyerUi: [], appAnswers: {}, attributeApps: [], giftCardTenders: [], discounts: [], paymentRecovery: recovery(entry) };
   if (path === "/api/v1/orders/payment-view") {
     return {
@@ -160,12 +161,12 @@ export function payingAnswer(entry: PayingEntry, path: string): unknown {
       payment: recovery(entry),
     };
   }
-  const view = (proof: "receipt" | "account") => buyerOrderDetailView(facts, proof, { refundInFlight: false, paymentRecoverable: total > paid });
+  const view = (proof: "receipt" | "account") => buyerOrderDetailView(facts, proof, { refundInFlight: false, paymentRecoverable: balance > 0 });
   if (path === `/api/v1/orders/receipt/${GALLERY_PAYING_ORDER_ID}`) return { order: { ...placed(entry), ...shared, items: lines(entry), buyerView: view("receipt") } };
   if (path === `/api/v1/customer-auth/orders/${GALLERY_PAYING_ORDER_ID}`) {
     return {
       ...shared, order: placed(entry), items: lines(entry), shipments: [], payments: [], refundAttempts: [], activeRefundOperation: null, cod: null,
-      paymentPlan: { totalAmount: total, depositAmount: paid, balanceDue: total - paid, balanceDueDate: null, status: "deposit_paid", depositPaidAt: "2026-09-12T08:00:00.000Z", balancePaidAt: null, createdAt: null, updatedAt: null }, buyerView: view("account"),
+      paymentPlan: { totalAmount: total, depositAmount: paid, balanceDue: balance, balanceDueDate: null, status: "deposit_paid", depositPaidAt: "2026-09-12T08:00:00.000Z", balancePaidAt: null, createdAt: null, updatedAt: null }, buyerView: view("account"),
       progress: { steps: [{ key: "placed", label: "Order placed", done: true, happenedAt: "2026-09-12T08:00:00.000Z" }, { key: "delivered", label: "Delivered", done: false, happenedAt: null }], outcome: null },
       timeline: [{ id: "t1", type: "order", status: "placed", label: "Order placed", happenedAt: "2026-09-12T08:00:00.000Z", details: null }],
     };
