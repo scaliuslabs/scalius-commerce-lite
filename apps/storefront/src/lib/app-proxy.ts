@@ -37,7 +37,7 @@ import { parsePluginPageOutput, type PluginPageOutput } from "@scalius/shared/pl
 import { hasControlCharacter } from "@scalius/shared/plugins/html";
 import { setOwnCsp } from "@/lib/middleware-helper/own-csp";
 import { ANSWER_CSP } from "@scalius/shared/http-security";
-import { limitedBodyStream, readBoundedBytes, readBoundedText } from "@/lib/bounded-body";
+import { limitedBodyStream, readBoundedBytes, readBoundedText, watchedBodyStream } from "@/lib/bounded-body";
 import { isPrivateStorefrontPathname } from "@/lib/cache-policy";
 import { readOrderReceiptCookie } from "@/lib/order-receipt-cookie";
 import { STOREFRONT_CORE_ROUTES } from "@scalius/shared/storefront-routes";
@@ -215,15 +215,11 @@ function requestClock() {
     timed(body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
       const [whole, silent] = [setTimeout(gone, UPLOAD_TIMEOUT_MS), setTimeout(gone, UPLOAD_STALL_MS)];
       sending = [whole, silent];
-      return body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
-        transform(chunk, controller) {
-          controller.enqueue(chunk);
-          if (answering !== null) return;
-          clearTimeout(sending[1]);
-          sending[1] = setTimeout(gone, UPLOAD_STALL_MS);
-        },
-        flush: sent,
-      }));
+      return watchedBodyStream(body, () => {
+        if (answering !== null) return;
+        clearTimeout(sending[1]);
+        sending[1] = setTimeout(gone, UPLOAD_STALL_MS);
+      }, sent);
     },
   };
 }
