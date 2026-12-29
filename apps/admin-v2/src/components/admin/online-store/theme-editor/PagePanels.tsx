@@ -131,14 +131,16 @@ export function CartContent() {
 }
 
 /** A CMS page's words are a page in Content; the editor shows it in the store's header and footer. */
-export function CmsPageContent({ pageId }: { pageId: string | null }) {
+export function CmsPageContent({ pageId, post }: { pageId: string | null; post: boolean }) {
   const t = useMessages(themeEditorFull);
   return (
     <div className="space-y-3">
       <p className="text-body text-muted-foreground">{t("pageContentHelp")}</p>
       {pageId ? (
         <Button asChild variant="outline">
-          <Link to="/admin/pages/$pageId/edit" params={{ pageId }}>{t("editPageContent")}</Link>
+          {post
+            ? <Link to="/admin/articles/$articleId/edit" params={{ articleId: pageId }}>{t("editPostContent")}</Link>
+            : <Link to="/admin/pages/$pageId/edit" params={{ pageId }}>{t("editPageContent")}</Link>}
         </Button>
       ) : null}
     </div>

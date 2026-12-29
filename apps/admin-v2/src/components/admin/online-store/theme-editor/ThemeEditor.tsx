@@ -24,16 +24,20 @@ import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-quer
 import { useRouteContext } from "@tanstack/react-router";
 import { Plus, Rows3, SlidersHorizontal } from "lucide-react";
 import {
-  STOREFRONT_PAGE_TEMPLATES,
+  STOREFRONT_DEFAULT_LAYOUT,
   STOREFRONT_SECTION_REGISTRY,
   STOREFRONT_SECTION_RENDERERS,
+  addStorefrontLayout,
   failedFitConditions,
   isStorefrontAppSection,
   storefrontSectionBlockLists,
+  removeStorefrontLayout,
+  setStorefrontSearchLayout,
+  storefrontLayoutList,
   storefrontSettingAt,
+  storefrontThemeSectionLists,
   storefrontThemeShowsDarkColors,
   withStorefrontPartTranslations,
-  type StorefrontPageTemplate,
   type StorefrontPlatformSection,
   type StorefrontSection,
   type StorefrontThemeColorSet,
@@ -77,6 +81,7 @@ import { appBlocksByKey, appSkinsByKey, resolveThemeForStore, toggleProductModul
 import { actionErrorText } from "../action-error";
 import { useTemplateName } from "../use-template-name";
 import { PreviewColorSetContext, ShowPreviewDeviceContext, themeProblemTarget, type ThemeRevealRequest } from "../theme-reveal";
+import type { SetTheme } from "../theme-fields";
 import { useOpenThemePreview } from "../theme-preview";
 import type { AiPage } from "./AiDraftDialog";
 import { DESKTOP_WIDTHS, type DesktopWidth, type FrameBox, type PreviewDevice, type PreviewZoom } from "./canvas-geometry";
@@ -84,13 +89,17 @@ import { CanvasStructure } from "./CanvasStructure";
 import { EditorCanvas, type SelectionActions, type PreviewNotice } from "./EditorCanvas";
 import {
   EDITOR_PARTS,
+  editPageView,
   isResourcePage,
   isSamplePage,
   moduleId,
+  pageExists,
   pageFixedPart,
   pageMain,
+  pageOfPlace,
   pageSections,
   pageTemplate,
+  pageView,
   previewPath,
   productCardsMark,
   samePage,
@@ -124,7 +133,7 @@ import { EditorTopBar, MarketSwitcher, TopBarButton } from "./EditorTopBar";
 import { ShortcutsDialog, matchesEditorShortcut } from "./EditorShortcuts";
 import { LayerTree } from "./LayerTree";
 import { landingPresetSections, landingPresets } from "./landing-presets";
-import { CreateLandingDialog, PagePicker, PreviewedWith, useDefaultResources, usePageName } from "./PagePicker";
+import { CreateLandingDialog, PageHead, PagePicker, layoutName, useDefaultResources, usePageName } from "./PagePicker";
 import type { LibraryChoice, LibraryOption } from "./SectionLibrary";
 import { SettingsEmpty, SettingsPane, partHasSettings, usePartTitle, type PaneActions } from "./SettingsPanel";
 import { themeVersionDocumentQuery } from "./theme-history-queries";
@@ -153,6 +162,9 @@ const BlockPane = lazy(() => loadPanes().then((module) => ({ default: module.Blo
 const PartSettings = lazy(() => loadPanes().then((module) => ({ default: module.PartSettings })));
 const AppSectionSettings = lazy(() => loadPanes().then((module) => ({ default: module.AppSectionSettings })));
 const SectionLeftOutNotice = lazy(() => loadPanes().then((module) => ({ default: module.SectionLeftOutNotice })));
+const LayoutPane = lazy(() => loadPanes().then((module) => ({ default: module.LayoutPane })));
+const NewLayoutDialog = lazy(() => import("./LayoutDialogs").then((module) => ({ default: module.NewLayoutDialog })));
+const RemoveLayoutDialog = lazy(() => import("./LayoutDialogs").then((module) => ({ default: module.RemoveLayoutDialog })));
 const ThemeTranslations = lazy(() => loadPanes().then((module) => ({ default: module.ThemeTranslations })));
 const WordsContrastNotice = lazy(() => loadPanes().then((module) => ({ default: module.WordsContrastNotice })));
 const SectionStyleSettings = lazy(() => loadPanes().then((module) => ({ default: module.SectionStyleSettings })));
@@ -176,13 +188,8 @@ function PhoneBottomBar({ label, children }: { label: string; children: ReactNod
 
 /** The section a document path points into (`pages.home.3.settings.app`), if it is one. */
 function sectionAtPath(theme: StorefrontThemeDocument, path: string): StorefrontSection | null {
-  const home = /^pages\.home\.(\d+)\./.exec(path);
-  if (home) return theme.pages.home[Number(home[1])] ?? null;
-  const landing = /^pages\.landing\.(.+)\.sections\.(\d+)\./.exec(path);
-  if (landing) return theme.pages.landing[landing[1]!]?.sections[Number(landing[2])] ?? null;
-  const template = /^pages\.templates\.(\w+)\.sections\.(\d+)\./.exec(path);
-  if (template) return theme.pages.templates[template[1] as keyof StorefrontThemeDocument["pages"]["templates"]]?.sections[Number(template[2])] ?? null;
-  return null;
+  const list = storefrontThemeSectionLists(theme).find((each) => path.startsWith(`${each.path}.`));
+  return list?.sections[Number(path.slice(list.path.length + 1).split(".")[0])] ?? null;
 }
 
 /** Puts the cursor in a field once the (lazy) pane draws it: its code may take a few seconds on a slow connection. */
@@ -277,7 +284,10 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   }), [appSections, workspace.apps]);
   const draft = useThemeDraft({ workspace, refetch, canEdit, apps: draftApps, staffId });
   const conflictActorText = useActorText(draft.conflict?.by);
-  const theme = draft.working;
+  const whole = draft.working;
+  const [page, setPageState] = useState<EditorPage>({ kind: "home" });
+  // What everything below edits and shows: the document as this page sees it, a named layout in the default's place.
+  const theme = useMemo(() => pageView(whole, page), [whole, page]);
   const storeShape = workspace.storeShape;
   const resolved = useMemo(() => resolveThemeForStore(theme, storeShape as Parameters<typeof resolveThemeForStore>[1]), [theme, storeShape]);
   const sectionName = useSectionName(appSections);
@@ -312,7 +322,6 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const sidebarShown = desktop ? view.sidebar : drawerOpen;
 
   // ── Page, resource and market ────────────────────────────────────────────
-  const [page, setPageState] = useState<EditorPage>({ kind: "home" });
   const [resources, setResources] = useState<Partial<Record<ResourcePageKind, NavigationResourceOption>>>({});
   const resourceKind = isResourcePage(page) ? page.kind : null;
   const [canvasUp, setCanvasUp] = useState(false);
@@ -379,10 +388,10 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     setTab("sections");
     setSelectedField(null);
   });
-  // A landing page undone or restored away: back to the homepage.
+  // A landing page undone or restored away: back to the homepage; a layout: back to the theme's default.
   useEffect(() => {
-    if (page.kind === "landing" && !theme.pages.landing[page.slug]) setPage({ kind: "home" });
-  }, [page, theme.pages.landing]); // eslint-disable-line react-hooks/exhaustive-deps -- setPage is stable in effect
+    if (!pageExists(whole, page)) setPage(isResourcePage(page) ? { kind: page.kind } : { kind: "home" });
+  }, [page, whole]); // eslint-disable-line react-hooks/exhaustive-deps -- setPage is stable in effect
   // A selection that is gone (undo, a removal elsewhere) is dropped.
   useEffect(() => {
     if (!selected) return;
@@ -413,10 +422,9 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
       if (from === "preview") setSheet("half");
     }
   }, [sections, draft, desktop]);
-  // A landing page the merchant just made has no address until the draft
-  // that holds it is saved: the preview waits for it instead of a 404.
-  const pageSaved = page.kind !== "landing" || previewRevision !== null
-    || Boolean((draft.saved.theme as Theme | null)?.pages.landing[page.slug]);
+  // A landing page or a layout the merchant just made is the storefront's to draw
+  // once the draft that holds it is saved: the preview waits for that.
+  const pageSaved = previewRevision !== null || !draft.saved.theme || pageExists(draft.saved.theme, page);
   const preview = usePreview({
     draftRevision: draft.saved.revision,
     sourceRevision: previewRevision,
@@ -443,7 +451,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     shown: previewRevision === null && onCanvas?.shows.kind === "draft" ? onCanvas : null,
     resyncAt: preview.resyncAt,
     fieldsEnabled: preview.fieldsEnabled,
-    working: theme,
+    working: whole,
     sendable: draft.pending,
     savedTheme: draft.saved.theme,
     draftAt: draft.draftAt,
@@ -459,7 +467,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   // The pages a merchant is likely to open next are drawn while this one stands still under his eyes, on a machine and a line that carry it.
   const reachPage = (target: EditorPage) => {
     const address = addressOf(target);
-    if (address && (target.kind !== "landing" || draft.saved.theme.pages.landing[target.slug])) preview.prepare([address]);
+    if (address && pageExists(draft.saved.theme, target)) preview.prepare([address]);
   };
   const ahead = LIKELY_PAGES.filter((kind) => kind !== page.kind).slice(0, previewPagesMax() - 2).flatMap((kind) => addressOf({ kind }) ?? []).join("\n");
   /** The store has nothing of this page's kind yet: the canvas says what to add, not another page. */
@@ -545,7 +553,9 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   useEffect(() => { textControl.current?.finish(); }, [preview.activeId, phone]);
 
   // ── Edits ────────────────────────────────────────────────────────────────
-  const { setDraft } = draft;
+  const { setDraft: setDocument } = draft;
+  // Every panel's edit is made on the page's view and goes back where it came from: the layout's parts to it, the rest to the theme.
+  const setDraft = useCallback<SetTheme>((next) => setDocument((current) => editPageView(current, page, (view) => (typeof next === "function" ? next(view) : next))), [setDocument, page]);
   const editItems = useCallback((update: (items: PageItem[]) => PageItem[]) => setDraft((current) => {
     const now = pageSections(current, page);
     if (!now) return current;
@@ -662,7 +672,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     return [
       ...STOREFRONT_SECTION_RENDERERS.map((type) => {
         const failed = failedFitConditions(STOREFRONT_SECTION_REGISTRY[type].requires, { facts: resolved.facts, blocks: {} });
-        const deliveryOnly = type === "usp_strip" && (template === "collection" || template === "page");
+        const deliveryOnly = type === "usp_strip" && template !== null && template !== "product";
         return {
           choice: { type } as LibraryChoice,
           blocked: reason(addBlockedReason(current, type)),
@@ -712,6 +722,8 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   }, []);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [creatingLanding, setCreatingLanding] = useState(false);
+  const [addingLayout, setAddingLayout] = useState(false);
+  const [removingLayout, setRemovingLayout] = useState(false);
   const [removingLanding, setRemovingLanding] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [pendingRestore, setPendingRestore] = useState<{ version: number } | { point: string } | null>(null);
@@ -730,6 +742,12 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const showProblem = () => {
     const part = draft.held[0];
     if (!part) return;
+    const heldLayout = part.startsWith("layout:") ? storefrontThemeSectionLists(whole).find((each) => each.key === `layout/${part.slice("layout:".length)}`) : undefined;
+    if (heldLayout) {
+      const where = pageOfPlace(heldLayout.place);
+      setPageState(where);
+      return select(pageFixedPart(where), "tree");
+    }
     if (!part.startsWith("section:")) {
       const target = themeProblemTarget(theme, part);
       if (target.kind === "part") {
@@ -747,12 +765,10 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     }
     const rest = part.slice("section:".length);
     const sectionId = rest.slice(rest.lastIndexOf(":") + 1);
-    const list = rest.slice(0, rest.lastIndexOf(":"));
-    const where: EditorPage = list === "home" ? { kind: "home" }
-      : list.startsWith("landing:") ? { kind: "landing", slug: list.slice("landing:".length) }
-        : { kind: list.slice("template:".length) as StorefrontPageTemplate };
-    const section = pageSections(theme, where)?.find((each) => each.id === sectionId);
-    if (!section) return;
+    const list = storefrontThemeSectionLists(whole).find((each) => each.key === rest.slice(0, rest.lastIndexOf(":")));
+    const section = list?.sections.find((each) => each.id === sectionId);
+    if (!list || !section) return;
+    const where = pageOfPlace(list.place);
     if (!samePage(where, page)) setPageState(where);
     if (isStorefrontAppSection(section)) {
       // An app's section: its first setting the app would refuse (the form marks every one).
@@ -816,9 +832,10 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   }
 
   // ── The tree, the selection's settings and the canvas' chrome ───────────
-  const pageName = pageNameOf(page, theme);
+  const pageName = pageNameOf(page, whole);
+  const shownLayout = layoutName(whole, page);
   const heldSections = useHeldSections(draft.held);
-  const groups = useEditorTree({ theme, page, pageName, resolved, appSections, apps: workspace.apps, heldSections, templateName, readOnly: !editable, handlers });
+  const groups = useEditorTree({ theme, page, pageName, layoutName: shownLayout, resolved, appSections, apps: workspace.apps, heldSections, templateName, readOnly: !editable, handlers });
   const expandTo = block ? [block.sectionId] : selectedModule(selected) ? [EDITOR_PARTS.productMain] : selected === EDITOR_PARTS.listingToolbar || selected === EDITOR_PARTS.listingFilters ? [EDITOR_PARTS.listing] : [];
 
   const names = useMemo(() => {
@@ -947,6 +964,18 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
       onDuplicate: () => duplicate(selectedSection.id),
       onRemove: () => remove(selectedSection.id),
     };
+  } else if (selected === EDITOR_PARTS.page && isResourcePage(page) && page.layout) {
+    paneContent = (
+      <LayoutPane
+        key={page.layout}
+        theme={whole}
+        kind={pageTemplate(page)!}
+        id={page.layout}
+        published={pageExists(draft.published.theme, page)}
+        onTheme={setDocument}
+        onRemove={() => setRemovingLayout(true)}
+      />
+    );
   } else if (selected && partHasSettings(selected, page)) {
     paneContent = (
       <PartSettings
@@ -956,7 +985,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         resolved={resolved}
         media={media}
         apps={workspace.apps}
-        cmsPageId={page.kind === "page" ? resource?.id ?? null : null}
+        cmsPageId={page.kind === "page" || page.kind === "post" ? resource?.id ?? null : null}
         setDraft={setDraft}
         onRemoveLanding={setRemovingLanding}
       />
@@ -995,7 +1024,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     >
       <StarterLanguage.Provider value={defaultLocale ?? "en"}>
         <LandingPageLinks.Provider value={landingPages}>
-          <DynamicSourceResource.Provider value={resourceKind}><Suspense fallback={null}>{paneContent}</Suspense></DynamicSourceResource.Provider>
+          <DynamicSourceResource.Provider value={resourceKind === "post" ? "page" : resourceKind}><Suspense fallback={null}>{paneContent}</Suspense></DynamicSourceResource.Provider>
         </LandingPageLinks.Provider>
       </StarterLanguage.Provider>
     </SettingsPane>
@@ -1003,13 +1032,17 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
 
   const tree = (
     <div className="flex h-full min-h-0 flex-col">
-      {resourceKind ? (
-        <PreviewedWith
-          kind={resourceKind}
-          shown={{ ...defaults[resourceKind], resource }}
-          onChange={(next) => afterText(() => setResources((current) => ({ ...current, [resourceKind]: next })))}
-        />
-      ) : null}
+      <PageHead
+        theme={whole}
+        page={page}
+        shown={resourceKind ? { ...defaults[resourceKind], resource } : null}
+        onLayout={(id) => {
+          if (isResourcePage(page)) setPage({ kind: page.kind, ...(id ? { layout: id } : {}) });
+          else setDocument((current) => setStorefrontSearchLayout(current, id));
+        }}
+        onNewLayout={editable ? () => afterText(() => setAddingLayout(true)) : undefined}
+        onResource={(next) => afterText(() => setResources((current) => ({ ...current, [next.contentType === "article" ? "post" : resourceKind!]: next })))}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6">
         <LayerTree groups={groups} selected={selected} onSelect={(id) => select(id, "tree")} onHover={(id) => setHovered(id)} onMove={onTreeMove} expandTo={expandTo} />
       </div>
@@ -1040,7 +1073,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   // Hover from the tree outlines the part in the preview; the preview's own hover too.
   const outlined = hovered ? selectionMark(hovered) : null;
   const settleConflict = () => void draft.settleConflict(async (clashes) => (await import("./settle-clashes"))
-    .settleClashes(clashes, [theme, ...(draft.conflict?.theirs ? [draft.conflict.theirs] : [])], sectionName));
+    .settleClashes(clashes, [whole, ...(draft.conflict?.theirs ? [draft.conflict.theirs] : [])], sectionName));
   const notice: PreviewNotice | null = draft.conflict ? {
     id: JSON.stringify(["conflict", draft.conflict]), tone: "warning", content: (
       <Alert variant="warning">
@@ -1102,10 +1135,10 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     if (noticeId !== null || !preview.loading) setCollapsedNotice((current) => current === noticeId ? current : null);
   }, [noticeId, preview.loading]);
 
-  const unopened = useMemo(() => unopenedAiSections(theme), [theme]);
+  const unopened = useMemo(() => unopenedAiSections(whole), [whole]);
   // With a setting to fix, Publish still opens: its dialog says what waits and links to it.
   const publishable = canEdit && draft.differsFromLive && !draft.conflict && !draft.busy;
-  const heldCount = useMemo(() => Math.max(1, heldSettingCount(theme, draft.held, draftApps)), [theme, draft.held, draftApps]);
+  const heldCount = useMemo(() => Math.max(1, heldSettingCount(whole, draft.held, draftApps)), [whole, draft.held, draftApps]);
 
   return (
     <ShowPreviewDeviceContext.Provider value={setDevice}>
@@ -1124,7 +1157,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         onToggleSidebar={toggleSidebar}
         pagePicker={(
           <PagePicker
-            theme={theme}
+            theme={whole}
             page={page}
             onPage={setPage}
             onReach={reachPage}
@@ -1344,14 +1377,12 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
             unopenedAi={unopened}
             sectionName={sectionName}
             publishing={draft.publishing}
-            notShown={themePartsNotShown(theme, workspace)}
+            notShown={themePartsNotShown(whole, workspace)}
             settingsMissing={draft.settingsMissing?.map((path) => ({ path, section: sectionAtPath(draft.saved.theme, path) })) ?? null}
             onOpenSection={(id) => {
               setPublishOpen(false);
-              const at = (Object.entries(theme.pages.landing).find(([, landing]) => landing.sections.some((section) => section.id === id))?.[0]);
-              const where: EditorPage = theme.pages.home.some((section) => section.id === id) ? { kind: "home" }
-                : at ? { kind: "landing", slug: at }
-                  : STOREFRONT_PAGE_TEMPLATES.map((kind) => ({ kind })).find(({ kind }) => theme.pages.templates[kind].sections.some((section) => section.id === id)) ?? page;
+              const list = storefrontThemeSectionLists(whole).find((each) => each.sections.some((section) => section.id === id));
+              const where = list ? pageOfPlace(list.place) : page;
               if (!samePage(where, page)) setPageState(where);
               select(id);
             }}
@@ -1368,7 +1399,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
           <ThemeHistory
             open={historyOpen}
             onOpenChange={setHistoryOpen}
-            draft={theme}
+            draft={whole}
             liveRevision={draft.published.revision}
             previewRevision={previewRevision}
             busy={draft.busy || !canEdit}
@@ -1392,7 +1423,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         onCreate={(slug, title, start) => {
           const sections = start ? landingPresetSections(start.preset, workspace.apps, start.productId) : [];
           const translations = start?.preset.translations;
-          setDraft((current) => ({
+          setDocument((current) => ({
             ...current,
             ...(translations?.length ? { translations: withStorefrontPartTranslations(current.translations, translations) } : {}),
             pages: { ...current.pages, landing: { ...current.pages.landing, [slug]: { title, description: "", sections } } },
@@ -1403,6 +1434,40 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
           setPage({ kind: "landing", slug });
         }}
       />
+      {addingLayout && isResourcePage(page) ? (
+        <Suspense fallback={null}>
+          <NewLayoutDialog
+            theme={whole}
+            kind={pageTemplate(page)!}
+            from={page.layout ?? STOREFRONT_DEFAULT_LAYOUT}
+            onClose={() => setAddingLayout(false)}
+            onCreate={(name, from) => {
+              const added = addStorefrontLayout(whole, { kind: pageTemplate(page)!, name, from });
+              setAddingLayout(false);
+              if ("refused" in added) return;
+              setDocument(() => added.theme);
+              // Saved at once, so the storefront draws the new layout without waiting for the next pause.
+              draft.saveSoon();
+              setPage({ kind: page.kind, layout: added.id });
+              select(EDITOR_PARTS.page, "tree");
+            }}
+          />
+        </Suspense>
+      ) : null}
+      {removingLayout && isResourcePage(page) && page.layout ? (
+        <Suspense fallback={null}>
+          <RemoveLayoutDialog
+            theme={whole}
+            layout={storefrontLayoutList(whole, pageTemplate(page)!).find((each) => each.id === page.layout)!}
+            onClose={() => setRemovingLayout(false)}
+            onRemove={(inUse, use) => {
+              const id = page.layout!;
+              setRemovingLayout(false);
+              setDocument((current) => removeStorefrontLayout(current, id, { inUse, use }));
+            }}
+          />
+        </Suspense>
+      ) : null}
       <ConfirmDialog
         open={confirmDiscard}
         onOpenChange={setConfirmDiscard}
@@ -1452,7 +1517,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
           const slug = removingLanding;
           setRemovingLanding(null);
           if (!slug) return;
-          setDraft((current) => {
+          setDocument((current) => {
             const { [slug]: _removed, ...landing } = current.pages.landing;
             return { ...current, pages: { ...current.pages, landing } };
           });

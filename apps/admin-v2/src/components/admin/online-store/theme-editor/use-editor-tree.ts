@@ -111,10 +111,12 @@ export function useBlockName() {
   };
 }
 
-export function useEditorTree({ theme, page, pageName, resolved, appSections, apps, heldSections, templateName, readOnly, handlers }: {
+export function useEditorTree({ theme, page, pageName, layoutName, resolved, appSections, apps, heldSections, templateName, readOnly, handlers }: {
   theme: Theme;
   page: EditorPage;
   pageName: string;
+  /** The named layout being edited; null: the theme's default, or a page without layouts. */
+  layoutName: string | null;
   resolved: ResolvedStorefrontTheme;
   appSections: ReadonlyMap<string, AppSectionEntry>;
   /** The running apps the theme may draw with. */
@@ -266,8 +268,8 @@ export function useEditorTree({ theme, page, pageName, resolved, appSections, ap
     pageRows.push({ id: "add-section", name: t("addSection"), add: () => handlers.addSectionAt(items.length) });
   }
   // Set once, if ever: after what the merchant came for.
-  if (page.kind === "home" || page.kind === "landing") {
-    pageRows.push(part(EDITOR_PARTS.page, Settings2, t(page.kind === "home" ? "homeSettings" : "pageSettings")));
+  if (page.kind === "home" || page.kind === "landing" || layoutName !== null) {
+    pageRows.push(part(EDITOR_PARTS.page, Settings2, t(page.kind === "home" ? "homeSettings" : page.kind === "landing" ? "pageSettings" : "layoutSettings")));
   }
 
   const shared = pageShowsSharedParts(page);
@@ -286,8 +288,8 @@ export function useEditorTree({ theme, page, pageName, resolved, appSections, ap
     }] : []),
     {
       id: "page",
-      // A template's sections are on every product (collection, page) at once: the heading says so before the first edit.
-      label: template ? t(`groupTemplate_${template}`) : t("groupPage"),
+      // A layout's sections are on every product (collection, page) that has it: the heading says so before the first edit.
+      label: layoutName !== null ? t("groupLayout", { name: layoutName }) : template ? t(`groupTemplate_${template}`) : t("groupPage"),
       treeLabel: t("treeSections", { page: pageName }),
       note: homeIsProduct ? t("homeIsProduct") : page.kind === "search" ? t("searchNoSections") : isSamplePage(page) ? t("sampleNote") : undefined,
       items: pageRows,

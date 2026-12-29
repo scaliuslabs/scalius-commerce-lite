@@ -33,7 +33,7 @@ import {
 } from "@scalius/shared/storefront-theme";
 import { canvasTextField } from "./canvas-text";
 import type { AppSectionEntry } from "./section-names";
-import { pageScope, pageSections, type EditorPage } from "./editor-pages";
+import { pageScope, pageSections, pageView, type EditorPage } from "./editor-pages";
 import type { PreviewCommand, ShownPage } from "./use-preview";
 import { sameFormValue } from "~/lib/form-values";
 
@@ -99,6 +99,8 @@ const PAGE_BLOCKS: Partial<Record<Block, readonly EditorPage["kind"][]>> = {
   checkout: ["checkout"],
   receipt: ["receipt"],
   account: ["account"],
+  page: ["page"],
+  post: ["post"],
 };
 
 /**
@@ -128,7 +130,7 @@ function textFieldOf(section: StorefrontSection, path: string): string | null {
   return key && !key.includes(".") ? key : null;
 }
 
-export function usePreviewSync({ send, reload, spoil, shown: target, working, sendable, savedTheme, draftAt, layout, page, presence, marks, appSections, onNeedSave, fieldsEnabled = false, resyncAt = 0, colorSet = "colors" }: {
+export function usePreviewSync({ send, reload, spoil, shown: target, working: document, sendable, savedTheme, draftAt, layout, page, presence, marks, appSections, onNeedSave, fieldsEnabled = false, resyncAt = 0, colorSet = "colors" }: {
   send: (command: PreviewCommand) => void;
   /** Draws the page anew behind the shown one; `everywhere`: the pages kept for later too. */
   reload: (everywhere: boolean) => void;
@@ -144,6 +146,7 @@ export function usePreviewSync({ send, reload, spoil, shown: target, working, se
   fieldsEnabled?: boolean;
   /** A stale response needs the latest complete document once, after edits settle. */
   resyncAt?: number;
+  /** The whole working document; the page's own parts are compared as the page sees them (`pageView`). */
   working: Theme;
   /** What can be saved now: every part valid (the render and paint routes accept only that). */
   sendable: Theme | null;
@@ -182,8 +185,9 @@ export function usePreviewSync({ send, reload, spoil, shown: target, working, se
   };
 
   const renderBody = (extra: Record<string, unknown>) => {
-    const { sendable: document, page: current, presence: market } = latest.current;
-    if (!document) return null;
+    const { sendable, page: current, presence: market } = latest.current;
+    if (!sendable) return null;
+    const document = pageView(sendable, current);
     const scope = pageScope(document, current);
     const sections = pageSections(document, current);
     if (!scope || !sections) return null;
@@ -192,7 +196,7 @@ export function usePreviewSync({ send, reload, spoil, shown: target, working, se
 
   /** Draws one changed section, or leaves it for when its settings are valid. */
   const renderSection = (section: StorefrontSection) => {
-    const document = latest.current.sendable;
+    const document = latest.current.sendable && pageView(latest.current.sendable, latest.current.page);
     const valid = document && pageSections(document, latest.current.page)?.find((each) => each.id === section.id);
     if (!document || !valid || !sameDrawing(valid, section)) return;
     const scope = pageScope(document, latest.current.page);
@@ -207,7 +211,7 @@ export function usePreviewSync({ send, reload, spoil, shown: target, working, se
   /** The page drawn anew, once the draft it is drawn from holds the change. */
   const redrawWhenSaved = () => {
     const document = latest.current.sendable;
-    if (redraw.current === "no" || !document || redraws(savedTheme, document, page) !== "no") return;
+    if (redraw.current === "no" || !document || redraws(pageView(savedTheme, page), pageView(document, page), page) !== "no") return;
     const everywhere = redraw.current === "everywhere";
     redraw.current = "no";
     reload(everywhere);
@@ -220,11 +224,13 @@ export function usePreviewSync({ send, reload, spoil, shown: target, working, se
 
   useEffect(() => {
     if (!target) return;
-    const before = documents.current.get(target.id) ?? savedTheme;
+    const shownDocument = documents.current.get(target.id) ?? savedTheme;
     documents.current.delete(target.id);
-    documents.current.set(target.id, working);
+    documents.current.set(target.id, document);
     for (const old of [...documents.current.keys()].slice(0, -SHOWN_DOCUMENTS_MAX)) documents.current.delete(old);
-    if (before === working) return;
+    if (shownDocument === document) return;
+    const before = pageView(shownDocument, page);
+    const working = pageView(document, page);
     revision.current += 1;
 
     // Theme tokens: at once in the page, then the storefront's exact paint (fonts, every section's colours).
@@ -291,7 +297,7 @@ export function usePreviewSync({ send, reload, spoil, shown: target, working, se
       onNeedSave();
       redrawWhenSaved();
     }
-  }, [working, target]); // eslint-disable-line react-hooks/exhaustive-deps -- runs per edit and per page that comes up; the rest is read through refs
+  }, [document, target]); // eslint-disable-line react-hooks/exhaustive-deps -- runs per edit and per page that comes up; the rest is read through refs
 
   // A discarded cross-kind response may contain an edit another unit did not.
   // Reconcile one latest snapshot; no stale-response loop between sibling units.

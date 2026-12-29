@@ -566,6 +566,10 @@ export function usePreview({ draftRevision, sourceRevision, path, inspector, onS
         case "key":
           if (id === active) latest.current.onKey(message);
           break;
+        // The embed page speaks through the frame that opened the session (preview-session.ts).
+        case "embed":
+        case "session":
+          break;
       }
     };
     window.addEventListener("message", receive);

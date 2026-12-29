@@ -38,6 +38,7 @@ import { AnnouncementSettings, FooterSettings, HeaderSettings } from "./ThemeSet
 import { AppSkinSettings, SectionSkinSettings } from "./AppSkinSettings";
 
 export { AppSectionSettings } from "./AppSectionSettings";
+export { LayoutPane } from "./LayoutPane";
 export { ThemeTranslations } from "./ThemeTranslations";
 export { SectionLeftOutNotice, WordsContrastNotice } from "./SectionLeftOutNotice";
 export { addBlock, newSection } from "./new-content";
@@ -205,7 +206,7 @@ export function PartSettings({ selected, page, theme, resolved, media, apps, cms
       if (page.kind === "home") return <HomePageSettings theme={theme} setDraft={setDraft} />;
       if (page.kind === "landing") return <LandingPageSettings theme={theme} slug={page.slug} setDraft={setDraft} onRemove={() => onRemoveLanding(page.slug)} />;
       return null;
-    case EDITOR_PARTS.pageContent: return <CmsPageContent pageId={cmsPageId} />;
+    case EDITOR_PARTS.pageContent: return <CmsPageContent post={page.kind === "post"} pageId={cmsPageId} />;
     case EDITOR_PARTS.cart:
       return (
         <div className="space-y-6">

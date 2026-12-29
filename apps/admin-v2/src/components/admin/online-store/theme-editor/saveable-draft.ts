@@ -12,6 +12,7 @@ import {
   STOREFRONT_SECTION_REGISTRY,
   storefrontThemeDocumentPolicyIssues,
   storefrontThemeDocumentSchema,
+  storefrontThemeSectionLists,
   type StorefrontSection,
   type StorefrontThemeDocument,
 } from "@scalius/shared/storefront-theme";
@@ -34,7 +35,7 @@ import { appSectionInvalid } from "./editor-state";
 type Theme = StorefrontThemeDocument;
 type Path = ReadonlyArray<string | number>;
 
-/** One independently saved part, by key: `tokens`, `brand`, `block:<slot>`, `skin:<unit>`, `apps`, `section:<list>:<id>`, `list:<list>`, `landing:<slug>`, `homeMode`. */
+/** One independently saved part, by key: `tokens`, `brand`, `block:<slot>`, `skin:<unit>`, `apps`, `section:<list>:<id>`, `list:<list>`, `landing:<slug>`, `layout:<id>`, `homeMode`. */
 export type DraftPart = string;
 
 /** What the store's active apps offer, by key: their values are checked against what each declares. */
@@ -44,30 +45,31 @@ export interface DraftApps {
   skins: ReadonlyMap<string, AppSkinEntry>;
 }
 
-/** Section lists by key: `home`, `landing:<slug>`, `template:<kind>`. */
-function sectionList(theme: Theme, list: string): StorefrontSection[] | null {
-  if (list === "home") return theme.pages.home;
-  if (list.startsWith("landing:")) return theme.pages.landing[list.slice(8)]?.sections ?? null;
-  if (list.startsWith("template:")) return theme.pages.templates[list.slice(9) as keyof Theme["pages"]["templates"]]?.sections ?? null;
-  return null;
-}
+/** A section list by its change key: `home`, `landing/<slug>`, `template/<kind>`, `layout/<id>` (section-lists.ts). */
+const sectionList = (theme: Theme, key: string): StorefrontSection[] | null => storefrontThemeSectionLists(theme).find((list) => list.key === key)?.sections ?? null;
 
-function withSectionList(theme: Theme, list: string, sections: StorefrontSection[]): Theme {
-  if (list === "home") return { ...theme, pages: { ...theme.pages, home: sections } };
-  if (list.startsWith("landing:")) {
-    const slug = list.slice(8);
-    const page = theme.pages.landing[slug];
-    return page ? { ...theme, pages: { ...theme.pages, landing: { ...theme.pages.landing, [slug]: { ...page, sections } } } } : theme;
+function withSectionList(theme: Theme, key: string, sections: StorefrontSection[]): Theme {
+  const list = storefrontThemeSectionLists(theme).find((each) => each.key === key);
+  if (!list) return theme;
+  const { pages, layouts } = theme;
+  const place = list.place;
+  switch (place.page) {
+    case "home": return { ...theme, pages: { ...pages, home: sections } };
+    case "landing": return { ...theme, pages: { ...pages, landing: { ...pages.landing, [place.slug]: { ...pages.landing[place.slug]!, sections } } } };
+    case "template": {
+      const template = pages.templates[place.template];
+      return { ...theme, pages: { ...pages, templates: { ...pages.templates, [place.template]: { sections, main: Math.min(template.main, sections.length) } } } };
+    }
+    case "layout": {
+      const layout = layouts![place.layout]!;
+      return { ...theme, layouts: { ...layouts, [place.layout]: { ...layout, sections, main: Math.min(layout.main, sections.length) } } };
+    }
   }
-  const kind = list.slice(9) as keyof Theme["pages"]["templates"];
-  const template = theme.pages.templates[kind];
-  const main = Math.min(template.main, sections.length);
-  return { ...theme, pages: { ...theme.pages, templates: { ...theme.pages.templates, [kind]: { sections, main } } } };
 }
 
 /** The part a schema issue's path falls in. */
 export function draftPartOf(theme: Theme, path: Path): DraftPart {
-  const [area, second, third, fourth, fifth] = path;
+  const [area, second, third] = path;
   if (area === "tokens") return "tokens";
   if (area === "brand") return "brand";
   if (area === "apps") return second === "skins" && typeof third === "string" ? `skin:${third}` : "apps";
@@ -75,24 +77,16 @@ export function draftPartOf(theme: Theme, path: Path): DraftPart {
     if (second === "product" && (third === "gallery" || third === "buyBox" || third === "apps")) return `block:product.${third}`;
     return `block:${String(second)}`;
   }
+  const list = storefrontThemeSectionLists(theme).find((each) => path.join(".").startsWith(`${each.path}.`) || path.join(".") === each.path);
+  if (list) {
+    const at = path[list.path.split(".").length];
+    const section = typeof at === "number" ? list.sections[at] : undefined;
+    return section ? `section:${list.key}:${section.id}` : `list:${list.key}`;
+  }
+  if (area === "layouts" && typeof second === "string") return `layout:${second}`;
   if (area === "pages") {
     if (second === "homeMode") return "homeMode";
-    if (second === "home") {
-      const section = typeof third === "number" ? theme.pages.home[third] : undefined;
-      return section ? `section:home:${section.id}` : "list:home";
-    }
-    if (second === "landing" && typeof third === "string") {
-      if (fourth === "sections") {
-        const section = typeof fifth === "number" ? theme.pages.landing[third]?.sections[fifth] : undefined;
-        return section ? `section:landing:${third}:${section.id}` : `list:landing:${third}`;
-      }
-      return `landing:${third}`;
-    }
-    if (second === "templates" && typeof third === "string") {
-      const kind = third as keyof Theme["pages"]["templates"];
-      const section = fourth === "sections" && typeof fifth === "number" ? theme.pages.templates[kind]?.sections[fifth] : undefined;
-      return section ? `section:template:${third}:${section.id}` : `list:template:${third}`;
-    }
+    if (second === "landing" && typeof third === "string") return `landing:${third}`;
   }
   return "document";
 }
@@ -140,6 +134,17 @@ function withSavedPart(working: Theme, saved: Theme, part: DraftPart): Theme | n
     else delete landing[slug];
     return { ...working, pages: { ...working.pages, landing } };
   }
+  if (part.startsWith("layout:")) {
+    // A layout's own choices as saved, around its sections as edited; a new one waits whole.
+    const id = part.slice("layout:".length);
+    const layout = working.layouts?.[id];
+    const before = saved.layouts?.[id];
+    if (!layout) return working;
+    const { [id]: _held, ...others } = working.layouts!;
+    if (before) return { ...working, layouts: { ...working.layouts, [id]: { ...before, sections: layout.sections, main: layout.main } } };
+    const { layouts: _layouts, ...document } = working;
+    return Object.keys(others).length > 0 ? { ...document, layouts: others } : document;
+  }
   if (part.startsWith("list:")) {
     const list = part.slice(5);
     const before = sectionList(saved, list);
@@ -168,14 +173,9 @@ function checkedParts(theme: Theme, apps: DraftApps): DraftPart[] {
   if (announcementLinkInvalid(theme)) parts.push("block:topBar");
   if (productAppBlocksInvalid(theme, apps.blocks)) parts.push("block:product.apps");
   for (const unit of invalidAppSkins(theme, apps.skins)) parts.push(`skin:${unit}`);
-  const lists: Array<[string, StorefrontSection[]]> = [
-    ["home", theme.pages.home],
-    ...Object.entries(theme.pages.landing).map(([slug, page]) => [`landing:${slug}`, page.sections] as [string, StorefrontSection[]]),
-    ...Object.entries(theme.pages.templates).map(([kind, template]) => [`template:${kind}`, template.sections] as [string, StorefrontSection[]]),
-  ];
-  for (const [list, sections] of lists) {
+  for (const { key, sections } of storefrontThemeSectionLists(theme)) {
     for (const section of sections) {
-      if (appSectionInvalid(section, apps.sections) || sectionSkinInvalid(section, apps.skins)) parts.push(`section:${list}:${section.id}`);
+      if (appSectionInvalid(section, apps.sections) || sectionSkinInvalid(section, apps.skins)) parts.push(`section:${key}:${section.id}`);
     }
   }
   return parts;
