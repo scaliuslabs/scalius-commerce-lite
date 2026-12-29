@@ -856,22 +856,11 @@ function renderAddOnRows(subtotal: HTMLElement, addOns: AddOnTotals, currency: s
   else void import("@/lib/add-on-row").then((rows) => show(addOnRowsModule = rows));
 }
 
-/** The store apps' charges on the quoted total, each its own row; none hides them. */
-function renderChargeRows(charges: NonNullable<CheckoutTaxQuote["charges"]>, currency: string): void {
-  const container = document.getElementById("chargeRows");
-  if (!container) return;
-  redraw(container, charges.map((charge) => {
-    const row = document.createElement("div");
-    row.className = "flex justify-between gap-3 text-sm text-muted-foreground";
-    const title = document.createElement("span");
-    title.textContent = charge.title;
-    const amount = document.createElement("span");
-    amount.className = "text-end font-medium tabular-nums text-foreground";
-    amount.textContent = formatMoney(fromMinor(charge.amountMinor, getDecimalPlaces(currency)), { code: currency });
-    row.append(title, amount);
-    return row;
-  }));
-  container.hidden = charges.length === 0;
+/** What only a quote says (the apps' charges, a part due now) goes while the page shows its own estimate. */
+function forgetQuoted(): void {
+  document.getElementById("cartPageRoot")?.removeAttribute("data-deposit");
+  const charges = document.getElementById("chargeRows");
+  if (charges) charges.hidden = true;
 }
 
 function renderAuthoritativeCartQuote(
@@ -879,7 +868,6 @@ function renderAuthoritativeCartQuote(
   elements: TotalsElements,
 ): void {
   elements.taxRow?.classList.toggle("hidden", quote.taxMinor === 0);
-  renderChargeRows(quote.charges ?? [], quote.currencyCode);
   renderAddOnRows(elements.subtotal, addOnRowsOver(quote.subtotalMinor, quote.addOns), quote.currencyCode, true);
   latestAllowedPaymentMethods = quote.allowedPaymentMethods;
   latestNoPaymentMethod = quote.noPaymentMethod && { ...quote.noPaymentMethod, currency: quote.currencyCode, amount: quote.due.now };
@@ -1276,8 +1264,7 @@ function oneLineBlockedMessage(): string {
   const generic = activeCheckoutCopy().cartItemChangedText;
   const cartKey = Object.keys(cartValidationIssues)[0]!;
   const item = cartStore.get().items[cartKey];
-  const words = item?.name ? cartLineIssueText(cartKey, currentCartLineView(cartKey, item, false)) : generic;
-  return words === generic ? generic : refusalWordsNow()?.stoppedLineText(item!.name, words) ?? generic;
+  return item && refusalWordsNow()?.stoppedLineText(item.name, cartLineIssueText(cartKey, currentCartLineView(cartKey, item, false)), generic) || generic;
 }
 
 /** Why the cart stops; `named`: a single line by its name and its own words, where there is room for them. */
@@ -1730,12 +1717,9 @@ async function quoteCartForOrder(): Promise<boolean> {
 async function takeMovedPrices(): Promise<string | null> {
   if (hasCartRuleErrors() || paymentRefusedForCart()) return null;
   await loadRefusalWords();
-  const moved = refusalWords?.movedPrices(cartValidationIssues, cartStore.get().items);
-  if (!moved) return null;
-  for (const cartKey of moved.keys) window.refreshCartIssueItem?.(cartKey);
-  await validateCartSnapshot();
-  await cartTotalsSettled();
-  return moved.said;
+  const said = refusalWords?.takeMovedPrices(cartValidationIssues);
+  if (said) await validateCartSnapshot().then(cartTotalsSettled);
+  return said || null;
 }
 
 /** The last quote prices a line otherwise than the cart does: only the cart check can name it. */
@@ -1795,7 +1779,7 @@ async function refreshTotals() {
   if (Object.keys(items).length === 0) {
     // Nothing left to buy: the total says so instead of keeping a stale amount.
     elements.taxRow?.classList.add("hidden");
-    renderChargeRows([], currency);
+    forgetQuoted();
     if (Object.keys(cartItems).length > 0) showTotal(elements, 0);
     return;
   }
@@ -1818,9 +1802,7 @@ async function refreshTotals() {
       setLineDiscounts(cartLineDiscountsOf(previewLines, previewLines.map(([key]) => sharesByKey.get(key) ?? 0)));
     }
     elements.taxRow?.classList.add("hidden");
-    renderChargeRows([], currency);
-    // What is due now is the quote's to say.
-    document.getElementById("cartPageRoot")?.removeAttribute("data-deposit");
+    forgetQuoted();
     showTotal(elements, Math.max(0, totalAmount + shippingFee - discount));
     changesSinceTotal = 0;
     // No quote, so no buyer's methods: the cart page keeps its payment step.
@@ -1843,7 +1825,7 @@ async function refreshTotals() {
   try {
     if (changesSinceTotal > 0) await new Promise((resolve) => setTimeout(resolve, QUOTE_REST_MS));
     if (signal.aborted) return;
-    const { fetchAuthoritativeTaxQuote, drawButtonDue, quoteMovesPrices } = await loadTaxQuoteClient();
+    const { fetchAuthoritativeTaxQuote, drawQuoted, quoteMovesPrices } = await loadTaxQuoteClient();
     const quote = await fetchAuthoritativeTaxQuote(quoteInput, fetch, QUOTE_RETRY_DELAYS_MS, signal);
     if (!refusalWords && noMethodForCart(quote.allowedPaymentMethods)) await loadRefusalWords();
     if (quoteSequence !== cartTaxQuoteSequence) return;
@@ -1857,7 +1839,7 @@ async function refreshTotals() {
     // The address moved the cart to another market: the check brings its lines and discounts into the quote's prices.
     if (quote.currencyCode !== cartCurrencyCode()) scheduleCartValidation();
     renderAuthoritativeCartQuote(quote, elements);
-    drawButtonDue(quote, activeCheckoutCopy());
+    drawQuoted(quote, activeCheckoutCopy());
     // Who can pay is the quote's answer: the message and the button say it now.
     updateCartValidationMessage();
     setQuotedLineDiscounts(quote);

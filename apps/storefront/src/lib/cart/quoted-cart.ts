@@ -1,17 +1,18 @@
 // The cart page's quote, loaded with the first one and never with the page: its
-// client (checkout/tax-quote-client.ts), what the next step asks now and after
-// it, and whether the store moved a line's price.
+// client (checkout/tax-quote-client.ts), the apps' charges, what the next step
+// asks now and after it, and whether the store moved a line's price.
 import { dueParts } from "@/lib/checkout/due-parts";
 import type { CheckoutTaxQuote } from "@/lib/checkout/tax-quote-contract";
 import { formatMoney } from "@/lib/currency";
 import { redraw } from "@/lib/redraw";
+import { fromMinor } from "@scalius/shared/money";
 import type { CartItem } from "@/store/cart";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 
 export * from "@/lib/checkout/tax-quote-client";
 
 /** The checkout button says a part due now and the rest in place of the total (`data-deposit`, cart.astro's styles). */
-export function drawButtonDue(quote: CheckoutTaxQuote, copy: CheckoutLanguageData): void {
+function drawButtonDue(quote: CheckoutTaxQuote, copy: CheckoutLanguageData): void {
   const slot = document.getElementById("submitButtonDue");
   if (!slot) return;
   const parts = dueParts(quote, copy);
@@ -22,6 +23,30 @@ export function drawButtonDue(quote: CheckoutTaxQuote, copy: CheckoutLanguageDat
     part.textContent = `${label} ${formatMoney(amount, { code: quote.currencyCode })}`;
     return part;
   }));
+}
+
+/** The store apps' charges on the quoted total, each its own row; none hides them. */
+function drawChargeRows({ charges = [], decimalPlaces, currencyCode }: CheckoutTaxQuote): void {
+  const container = document.getElementById("chargeRows");
+  if (!container) return;
+  redraw(container, charges.map((charge) => {
+    const row = document.createElement("div");
+    row.className = "flex justify-between gap-3 text-sm text-muted-foreground";
+    const title = document.createElement("span");
+    title.textContent = charge.title;
+    const amount = document.createElement("span");
+    amount.className = "text-end font-medium tabular-nums text-foreground";
+    amount.textContent = formatMoney(fromMinor(charge.amountMinor, decimalPlaces), { code: currencyCode });
+    row.append(title, amount);
+    return row;
+  }));
+  container.hidden = charges.length === 0;
+}
+
+/** What only a quote says, drawn with it. */
+export function drawQuoted(quote: CheckoutTaxQuote, copy: CheckoutLanguageData): void {
+  drawChargeRows(quote);
+  drawButtonDue(quote, copy);
 }
 
 /** The quote prices a line otherwise than the cart does: only the cart check can name it. */

@@ -10,7 +10,7 @@ import { numberLocale } from "@scalius/shared/locale-format";
 import { formatList } from "@scalius/shared/locale-words";
 
 export { cartLineStockText, heldInOwnOrder } from "@/lib/cart-line-stock-copy";
-export { movedPrices, stoppedLineText } from "./stopped-lines";
+export { stoppedLineText, takeMovedPrices } from "./stopped-lines";
 
 /**
  * What can pay for this cart, in words that name the lines and what to do
