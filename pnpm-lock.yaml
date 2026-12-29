@@ -15,18 +15,6 @@ catalogs:
     '@fontsource-variable/noto-sans-bengali':
       specifier: 5.3.0
       version: 5.3.0
-    '@fontsource/anek-bangla':
-      specifier: ^5.3.0
-      version: 5.3.1
-    '@fontsource/figtree':
-      specifier: ^5.3.0
-      version: 5.3.1
-    '@fontsource/hind-siliguri':
-      specifier: ^5.3.0
-      version: 5.3.0
-    '@fontsource/tiro-bangla':
-      specifier: ^5.3.0
-      version: 5.3.1
     '@modelcontextprotocol/server':
       specifier: 2.5.0
       version: 2.5.0
@@ -234,18 +222,6 @@ importers:
       '@fontsource-variable/noto-sans-bengali':
         specifier: 'catalog:'
         version: 5.3.0
-      '@fontsource/anek-bangla':
-        specifier: 'catalog:'
-        version: 5.3.1
-      '@fontsource/figtree':
-        specifier: 'catalog:'
-        version: 5.3.1
-      '@fontsource/hind-siliguri':
-        specifier: 'catalog:'
-        version: 5.3.0
-      '@fontsource/tiro-bangla':
-        specifier: 'catalog:'
-        version: 5.3.1
       '@hookform/resolvers':
         specifier: ^5.9.1
         version: 5.9.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(react-hook-form@7.90.0(@types/react@19.3.0)(react@19.2.8))(zod@4.6.7)
@@ -491,18 +467,6 @@ importers:
       '@astrojs/runtime':
         specifier: ^0.1.4
         version: 0.1.4
-      '@fontsource/anek-bangla':
-        specifier: 'catalog:'
-        version: 5.3.1
-      '@fontsource/figtree':
-        specifier: 'catalog:'
-        version: 5.3.1
-      '@fontsource/hind-siliguri':
-        specifier: 'catalog:'
-        version: 5.3.0
-      '@fontsource/tiro-bangla':
-        specifier: 'catalog:'
-        version: 5.3.1
       '@nanostores/react':
         specifier: ^1.1.0
         version: 1.1.0(nanostores@1.5.5)(react@19.2.8)
@@ -1583,18 +1547,6 @@ packages:
 
   '@fontsource-variable/noto-sans-bengali@5.3.0':
     resolution: {integrity: sha512-035m0mzOcsVC1GHFH1ioeXjIFqVhuflGvnn8Xvr6esaZlGErNe1d+Jx2sEN/2WGPhjrT+5wwKPPSO8rbBeQo3w==}
-
-  '@fontsource/anek-bangla@5.3.1':
-    resolution: {integrity: sha512-yTe2BKBTF6Ke3G4EnknQsQwNGA+OITDdl5bfkbQ6GExTC6tdUqCuQRfIy4hwhJea7V8lYyogc2BAj4TVL8O8kg==}
-
-  '@fontsource/figtree@5.3.1':
-    resolution: {integrity: sha512-gFL+iWf8pq4tHWaeRzPyQlZZF/0hqDOUhkg1y+6pRmVFmOUGn7GqasNFTmlWoiolxzAvEVjUdHD39Qio8zcK8Q==}
-
-  '@fontsource/hind-siliguri@5.3.0':
-    resolution: {integrity: sha512-jTxXVXLTUYpiCqQ8zGzX9gK4pHkJ6nOn05nKqFjPEpqf3VY6gGREKAIvHfHprE/6N4ittSudnHsMPT10QQfgtw==}
-
-  '@fontsource/tiro-bangla@5.3.1':
-    resolution: {integrity: sha512-YglSSNeciu9ok6Ovy8fKdb6INVr4JCKPeRMHpCOXPGTW1NvLANnmR3T29r00ZdxZLkCnqPy1eYkuqSSnoSSXUQ==}
 
   '@hey-api/codegen-core@0.9.1':
     resolution: {integrity: sha512-s97jL1dgTMuiMHv2BZ1X4Tgd99Mf9GOvGdNqNcGwIMmnR+PgYNoraj4Zvp134MKsNCap/m7k0r0vKKnl56pj4w==}
@@ -7287,14 +7239,6 @@ snapshots:
   '@fontsource-variable/inter@5.3.0': {}
 
   '@fontsource-variable/noto-sans-bengali@5.3.0': {}
-
-  '@fontsource/anek-bangla@5.3.1': {}
-
-  '@fontsource/figtree@5.3.1': {}
-
-  '@fontsource/hind-siliguri@5.3.0': {}
-
-  '@fontsource/tiro-bangla@5.3.1': {}
 
   '@hey-api/codegen-core@0.9.1(magicast@0.5.5)':
     dependencies:

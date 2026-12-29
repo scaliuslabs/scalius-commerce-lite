@@ -308,11 +308,10 @@ export function storefrontPairingFonts(pairing: StorefrontTypePairing): Storefro
 }
 
 /**
- * The storefront's local Bengali face (`apps/storefront/src/lib/theme-fonts.ts`):
- * the installed system Bengali font under one name, right after the Bengali
- * web family. Without it, Bangla text while that font loads falls to the
- * platform's font search on the first layout: about 35 ms on a laptop, 4x on
- * a phone.
+ * The device's Bengali font under one name, last of the Bengali families in
+ * every stack (`apps/storefront/src/lib/theme-fonts.ts`). Without it, Bangla
+ * text while a font loads falls to the platform's font search on the first
+ * layout: about 35 ms on a laptop, 4x on a phone.
  */
 export const STOREFRONT_BENGALI_SYSTEM_FONT = "Bengali System";
 
@@ -324,11 +323,19 @@ export const STOREFRONT_BENGALI_SYSTEM_FONT = "Bengali System";
  */
 export const STOREFRONT_TAKA_FONT = "Taka Sign";
 
-/** A face, then the one its Bangla is set in, the Taka sign, the device's Bengali and the measured fallback. */
+/**
+ * The device's own Bengali fonts, each stretched to the family it stands in
+ * for (`<family> Noto`, `<family> Sangam`: Android and Linux, then Apple), so
+ * the web font's arrival moves nothing in Bangla either.
+ */
+export const STOREFRONT_BENGALI_FALLBACKS = ["Noto", "Sangam"] as const;
+
+/** A face, then the one its Bangla is set in, the Taka sign, the device's Bengali and Latin fallbacks. */
 export function storefrontFontStack(font: StorefrontFontKey): string {
   const { family, bangla, fallback } = STOREFRONT_FONTS[font];
-  const bengali = bangla ? "" : `"${STOREFRONT_FONTS[STOREFRONT_BANGLA_FONT].family}", `;
-  return `"${family}", ${bengali}"${STOREFRONT_TAKA_FONT}", "${STOREFRONT_BENGALI_SYSTEM_FONT}", ${fallback}`;
+  const bengali = bangla ? family : STOREFRONT_FONTS[STOREFRONT_BANGLA_FONT].family;
+  const names = [...new Set([family, bengali]), STOREFRONT_TAKA_FONT, ...STOREFRONT_BENGALI_FALLBACKS.map((name) => `${bengali} ${name}`), STOREFRONT_BENGALI_SYSTEM_FONT];
+  return `${names.map((name) => `"${name}"`).join(", ")}, ${fallback}`;
 }
 
 // ─── Palettes ─────────────────────────────────────────────────────────────
