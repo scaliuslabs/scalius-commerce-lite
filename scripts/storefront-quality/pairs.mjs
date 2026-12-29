@@ -61,6 +61,7 @@ async function judge({ contexts, server, row, id, known, out, cropLeft }) {
     }, { id, storage: known.storage });
     const response = await page.goto(`${server.url}/__gallery/e/${id}`, { waitUntil: "load", timeout: 90_000 });
     if (!response || response.status() >= 400) throw new Error(`The page answered ${response?.status() ?? 0}.`);
+    if (!/\S/.test(await page.evaluate(() => document.body?.innerText ?? ""))) throw new Error("The page draws no words.");
     if (row.state !== "loading") await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
     await page.evaluate(() => document.fonts.ready).catch(() => {});
     await page.waitForTimeout(row.state === "loading" ? 700 : 250);

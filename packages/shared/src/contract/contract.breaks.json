@@ -61,5 +61,19 @@
   "change": "$.blocks.product.buyBox|marketplace-3col.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
   "reason": "Pre-release (the standard design, Dec 26, 2026): the marketplace buy box is gone; a stored one reads as the classic box (upgrade step 16 to 17).",
   "type": "break"
- }
+ },
+  {
+    "snapshot": "storefront-theme/private-compile.golden.json",
+    "from": "c4b44948b2a57492",
+    "change": "private compile golden: the compiled output or a verdict changed.",
+    "reason": "Compiler version 14: a padding a theme sets on the cart's lines, a summary or the gift card is all the room the part has. The 16px the store's own rows kept inside it (`--part-room`) no longer add to it, so a padding of 0 lines the part up with the page's other edges. A theme that sets no padding there draws as before. No token, name or refusal changed.",
+    "type": "break"
+  },
+  {
+    "snapshot": "storefront-theme/save-reasons.snapshot.json",
+    "from": "00390bc6f8a50947",
+    "change": "checker: the version changed from 13 to 14: every stored private page is checked again.",
+    "reason": "The compiler writes other CSS (see private-compile.golden.json's entry), so maintenance compiles each stored look again; until then its pages draw the store's own look. No refusal was added or removed.",
+    "type": "break"
+  }
 ]

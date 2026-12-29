@@ -55,7 +55,7 @@ export type PrivateTokens = Partial<Record<PrivatePageKey, Record<string, Partia
  * layout node's columns open by the room the node itself has, and its padding
  * and border never take a part under its floor.
  */
-export const PRIVATE_CHECKER_VERSION = 13;
+export const PRIVATE_CHECKER_VERSION = 14;
 
 /**
  * Two versions of the private pages' compile, because they fail differently:
