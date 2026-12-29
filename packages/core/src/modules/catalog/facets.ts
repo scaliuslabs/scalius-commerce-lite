@@ -29,7 +29,7 @@ import { POINT_DECIMAL } from "@scalius/shared/number-text";
 import { normalizeProductOptionIdentity } from "@scalius/shared/product-options";
 import { ValidationError } from "@scalius/core/errors";
 import type { Database } from "@scalius/database/client";
-import { skuInStockSql, type CatalogFacetFilter } from "../products";
+import { skuInStockSql, type CatalogFacetFilter, type SearchRanking } from "../products";
 import { publicCategorySubtreeCondition } from "../categories";
 import { buyerState, publicBuyerStateCondition } from "./buyer-state";
 import { buildStorefrontBuyerStateConditions, productMinRatingCondition, reviewStats } from "./shared";
@@ -1808,12 +1808,13 @@ export async function getPublicSearchFacets(
     db: Database,
     search: string,
     category?: string,
+    ranking: SearchRanking | null = null,
 ): Promise<{ facets: PublicProductFacet[] }> {
     deps.listFacets("all");
     deps.listMembership("all");
     deps.search();
     deps.anyCategory();
-    const { conditions, needsProducts } = buildStorefrontBuyerStateConditions(db, { search, category });
+    const { conditions, needsProducts } = buildStorefrontBuyerStateConditions(db, { search, category, ranking });
     const rows = await buildCatalogFacetCountQuery(db, {
         baseConditions: conditions,
         needsProducts,

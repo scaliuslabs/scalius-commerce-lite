@@ -977,7 +977,7 @@ export async function getLayoutData(
     // The buyer UI slots where an active app draws a block: the cart reserves room (or waits a moment) for a
     // line's or the summary's block only where one may come.
     buyerUiSlots: activePluginBuyerUiSlots(activeApps.values()),
-    // Buyer services apps provide (search, address autocomplete, sign-in): the pages call them only when named.
+    // Buyer services apps provide (address autocomplete, sign-in): the pages call them only when named.
     appServices: activePluginStorefrontServices(activeApps.values()),
   };
 }

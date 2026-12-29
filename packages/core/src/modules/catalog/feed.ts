@@ -17,6 +17,7 @@ import {
   resolveSkuImageRepresentation,
   type StorefrontFeedProduct,
   type StorefrontFeedProductAttribute,
+  type SearchRanking,
   type StorefrontFeedProductFilterInput,
   type StorefrontFeedProductPage,
   type StorefrontFeedProductVariant,
@@ -66,6 +67,9 @@ import {
 } from "../translations";
 import type { TranslationRow } from "@scalius/shared/translations";
 import { presentCardRating, reviewStats, reviewStatsJoin } from "./shared";
+import { BUILTIN_RANKING_ID } from "./search-app";
+import { rankedProducts } from "./search-relevance";
+import { invalidCursor } from "../../utils/keyset";
 
 /**
  * What one feed page depends on. Beyond the public set, the feed filters
@@ -191,6 +195,22 @@ function decodeFeedCursor(cursor: string): { createdAt: number; id: string } {
     } catch {
         throw new ValidationError("Invalid product feed cursor.");
     }
+}
+
+/**
+ * A search a search app ranked (agents, UCP) pages by place in that ranking,
+ * which its cursor names (`rank<id>.<place>`): a search never changes order,
+ * or who answers it, between two pages.
+ */
+const encodeRankedFeedCursor = (ranking: SearchRanking, position: number) => `${STOREFRONT_FEED_CURSOR_PREFIX}rank${ranking.id}.${position}`;
+function rankedFeedPosition(cursor: string): { rankingId: string; position: number } | null {
+    const match = /^feed-v1\.rank([0-9a-z]{6,8})\.(\d{1,4})$/.exec(cursor);
+    return match ? { rankingId: match[1]!, position: Number(match[2]) } : null;
+}
+
+/** The ranking a feed cursor continues; `builtin` for any other cursor. */
+export function feedCursorRankingId(cursor: string): string {
+    return rankedFeedPosition(cursor)?.rankingId ?? BUILTIN_RANKING_ID;
 }
 
 type StorefrontFeedVariantRow = Omit<
@@ -409,7 +429,12 @@ export async function getStorefrontFeedProducts(
     }
     const feedCreatedAt = sql<number>`CAST(${products.createdAt} AS INTEGER)`;
     const conditions: SQL[] = [];
-    if (cursor) {
+    const rankedAfter = cursor ? rankedFeedPosition(cursor) : null;
+    if (rankedAfter && params.ranking?.id !== rankedAfter.rankingId) throw invalidCursor("This search's order is gone. Start it again without a cursor.");
+    const ranking = params.search && (!cursor || rankedAfter) ? params.ranking : null;
+    if (rankedAfter) {
+        conditions.push(sql`ranked.position > ${rankedAfter.position}`);
+    } else if (cursor) {
         // The keyset compares the stored column, never a CAST, so the page
         // seeks products_public_newest_idx instead of sorting the catalogue.
         // `<=` is the index range; the OR only breaks created_at ties.
@@ -444,6 +469,7 @@ export async function getStorefrontFeedProducts(
     if (priceBounds.marketListPrices) deps.table("price_list_prices");
     conditions.push(...buildStorefrontProductConditions(db, {
         ...params,
+        ranking,
         ...priceBounds,
     }, {
         includeLookupHandles: true,
@@ -482,6 +508,7 @@ export async function getStorefrontFeedProducts(
             brandName: brands.name,
             brandSlug: brands.slug,
             createdAt: feedCreatedAt.as("createdAt"),
+            ...(ranking ? { rankedPosition: sql<number>`ranked.position`.as("feed_ranked_position") } : {}),
             updatedAt: sql<number>`CAST(${products.updatedAt} AS INTEGER)`.as("updatedAt"),
             storeCurrencyCode: storeCurrencyCodeSql(),
             storePriceIncrementMinor: storePriceIncrementSql(),
@@ -502,7 +529,9 @@ export async function getStorefrontFeedProducts(
         })
         .from(products)
         .leftJoin(brands, publicBrandJoinCondition(products.brandId))
-        .where(and(...conditions));
+        .where(and(...conditions))
+        .$dynamic();
+    if (ranking) query.innerJoin(rankedProducts(ranking), sql`ranked.product_id = ${products.id}`);
 
     // The public eligibility conditions already guarantee a buyer SKU, so the
     // page needs no pricing join; the page's own availability is read with
@@ -510,7 +539,7 @@ export async function getStorefrontFeedProducts(
     const scannedProducts = await query
         // Every row's deleted_at is NULL here, so it orders nothing. PostgreSQL walks products_public_newest_idx only when
         // the order names its columns in turn; without this one it sorted every product of the store for each page.
-        .orderBy(products.deletedAt, desc(products.createdAt), desc(products.id))
+        .orderBy(...(ranking ? [sql`ranked.position`] : [products.deletedAt, desc(products.createdAt), desc(products.id)]))
         .limit(limit + 1)
         .all();
     const hasNextPage = scannedProducts.length > limit;
@@ -649,7 +678,7 @@ export async function getStorefrontFeedProducts(
             limit,
             hasNextPage,
             ...(hasNextPage && productsList.length > 0
-                ? { cursor: encodeFeedCursor(productsList[productsList.length - 1]!) }
+                ? { cursor: ranking ? encodeRankedFeedCursor(ranking, Number((productsList.at(-1) as { rankedPosition?: number }).rankedPosition)) : encodeFeedCursor(productsList[productsList.length - 1]!) }
                 : {}),
         },
     };

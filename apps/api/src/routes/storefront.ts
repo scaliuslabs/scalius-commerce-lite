@@ -497,7 +497,6 @@ const layoutDataSchema = z.object({
     description: "The buyer UI slots where an active app draws a block (an extension the app declares and its grant covers): a page reserves room for a slot's block only where one may come.",
   }),
   appServices: z.object({
-    search: z.string().nullable().openapi({ description: "The search app predictive search passes as `provider` to /search; null: built-in search." }),
     address: z.object({
       id: z.string(),
       countries: z.union([z.literal("any"), z.array(z.string())]),

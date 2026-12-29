@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b5b4b496-c0db-43eb-b977-6ae450e3c1f8",
-  "prevId": "1b042a99-283b-4e26-a6c9-12ef2d610e44",
+  "id": "0b3d050f-4fd7-4d46-b66d-3035b859ffd8",
+  "prevId": "b5b4b496-c0db-43eb-b977-6ae450e3c1f8",
   "tables": {
     "account": {
       "name": "account",
@@ -34659,6 +34659,21 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "asks_day": {
+          "name": "asks_day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "asks": {
+          "name": "asks",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
         }
       },
       "indexes": {
@@ -34708,6 +34723,142 @@
         "plugin_registrations_priority_range": {
           "name": "plugin_registrations_priority_range",
           "value": "\"plugin_registrations\".\"priority\" BETWEEN 0 AND 1000"
+        }
+      }
+    },
+    "search_rankings": {
+      "name": "search_rankings",
+      "columns": {
+        "plugin_id": {
+          "name": "plugin_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "presence": {
+          "name": "presence",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "words": {
+          "name": "words",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kept_at": {
+          "name": "kept_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "installation_revision": {
+          "name": "installation_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "product_ids": {
+          "name": "product_ids",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "has_more": {
+          "name": "has_more",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "corrected_query": {
+          "name": "corrected_query",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "fresh_until": {
+          "name": "fresh_until",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "search_rankings_expires_idx": {
+          "name": "search_rankings_expires_idx",
+          "columns": [
+            "expires_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "search_rankings_plugin_id_provider_presence_words_kept_at_pk": {
+          "columns": [
+            "plugin_id",
+            "provider",
+            "presence",
+            "words",
+            "kept_at"
+          ],
+          "name": "search_rankings_plugin_id_provider_presence_words_kept_at_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "search_rankings_plugin_id_shape": {
+          "name": "search_rankings_plugin_id_shape",
+          "value": "length(\"search_rankings\".\"plugin_id\") BETWEEN 3 AND 100 AND \"search_rankings\".\"plugin_id\" NOT GLOB '*[^a-z0-9.-]*' AND instr(\"search_rankings\".\"plugin_id\", '.') > 1 AND instr(\"search_rankings\".\"plugin_id\", '.') < length(\"search_rankings\".\"plugin_id\")"
+        },
+        "search_rankings_provider_length": {
+          "name": "search_rankings_provider_length",
+          "value": "length(\"search_rankings\".\"provider\") <= 160"
+        },
+        "search_rankings_presence_length": {
+          "name": "search_rankings_presence_length",
+          "value": "length(\"search_rankings\".\"presence\") <= 40"
+        },
+        "search_rankings_words_length": {
+          "name": "search_rankings_words_length",
+          "value": "length(\"search_rankings\".\"words\") BETWEEN 1 AND 120"
+        },
+        "search_rankings_product_ids_array": {
+          "name": "search_rankings_product_ids_array",
+          "value": "\"search_rankings\".\"product_ids\" IS NULL OR (json_valid(\"search_rankings\".\"product_ids\") AND json_type(\"search_rankings\".\"product_ids\") = 'array' AND length(\"search_rankings\".\"product_ids\") <= 131072)"
+        },
+        "search_rankings_corrected_length": {
+          "name": "search_rankings_corrected_length",
+          "value": "\"search_rankings\".\"corrected_query\" IS NULL OR length(\"search_rankings\".\"corrected_query\") BETWEEN 1 AND 120"
+        },
+        "search_rankings_times": {
+          "name": "search_rankings_times",
+          "value": "\"search_rankings\".\"fresh_until\" <= \"search_rankings\".\"expires_at\""
         }
       }
     },

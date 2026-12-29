@@ -9,6 +9,7 @@ import { PRODUCT_CONDITION_VALUES } from "@scalius/shared/product-condition";
 import { BUYER_AVAILABILITY_BANDS } from "@scalius/shared/buyer-availability";
 import {
   getStorefrontFeedProducts,
+  feedCursorRankingId,
   getFeedFile,
   getStorefrontSitemapProducts,
   getStorefrontSitemapOutline,
@@ -73,6 +74,7 @@ import {
   normalizePublicListingSearchParam,
   readRepeatedPublicQueryValues,
 } from "../utils/public-search-query";
+import { storeSearchRanking } from "../plugins/providers/search-ranking";
 import { optionalProductCardFacts } from "../schemas/product-card-facts";
 import { storefrontCustomFieldsSchema, storefrontCardFieldsSchema } from "../schemas/custom-fields";
 import { majorMoney } from "@scalius/shared/money-field";
@@ -677,7 +679,8 @@ app.openapi(listProductsRoute, async (c) => {
   ]);
 
   const { presence: _presence, ...filters } = params;
-  const result = await getStorefrontProducts(db, { ...filters, sort, search, attributeFilters }, publicMarketPricing(c));
+  const ranked = await storeSearchRanking(c, search, publicMarketPresence(c));
+  const result = await getStorefrontProducts(db, { ...filters, sort, search, ...ranked, attributeFilters }, publicMarketPricing(c));
   // The HTTP schema keeps custom JSON opaque instead of recursively expanding the codec type.
   const response: z.infer<typeof listProductsRoute.responses[200]["content"]["application/json"]["schema"]>["data"] = result;
   return ok(c, response);
@@ -782,6 +785,7 @@ app.openapi(feedProductsRoute, async (c) => {
   const result = await getStorefrontFeedProducts(db, {
     ...filters,
     search,
+    ...await storeSearchRanking(c, search, publicMarketPresence(c), cursor ? feedCursorRankingId(cursor) : null),
     ...(cursor ? { cursor } : {}),
     ...(file ? { fileFrom: parseFeedFileStart(file.from)!, ...(file.to === null ? {} : { fileBefore: parseFeedFileStart(file.to)! }) } : {}),
   }, publicMarketPricing(c));
