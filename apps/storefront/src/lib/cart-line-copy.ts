@@ -23,6 +23,9 @@ export interface CartLineCopy {
   removeUnavailable: (count: string) => string;
   updateQuantities: (count: string) => string;
   refreshPrices: (count: string) => string;
+  /** Place order found a line at a new price, and what to do about it (after the last such line). */
+  priceMoved: (line: string, from: string, to: string) => string;
+  priceMovedNext: string;
   /** A line its own discount pays in full (a free gift), as a screen reader hears its struck price and zero. */
   freeLine: (price: string) => string;
   /** After one unit's price on a line of several: "৳150 each". */
@@ -52,6 +55,8 @@ const EN: CartLineCopy = {
   removeUnavailable: (count) => `Remove unavailable (${count})`,
   updateQuantities: (count) => `Update quantities (${count})`,
   refreshPrices: (count) => `Update prices (${count})`,
+  priceMoved: (line, from, to) => `${line} now costs ${to}, not ${from}.`,
+  priceMovedNext: "Check the new total, then press again.",
   freeLine: (price) => `Free, was ${price}`,
   each: "each",
   digital: "Digital item, no delivery needed",
@@ -76,6 +81,8 @@ const BN: CartLineCopy = {
   removeUnavailable: (count) => `অনুপলভ্য পণ্য সরান (${count})`,
   updateQuantities: (count) => `পরিমাণ হালনাগাদ করুন (${count})`,
   refreshPrices: (count) => `দাম হালনাগাদ করুন (${count})`,
+  priceMoved: (line, from, to) => `${line}-এর দাম এখন ${to}, আগে ছিল ${from}।`,
+  priceMovedNext: "নতুন মোট টাকা দেখে আবার চাপুন।",
   freeLine: (price) => `ফ্রি, আগে ছিল ${price}`,
   each: "প্রতিটি",
   digital: "ডিজিটাল পণ্য, ডেলিভারি লাগবে না",

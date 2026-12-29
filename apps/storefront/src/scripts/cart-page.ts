@@ -985,6 +985,9 @@ export function startCartPage(abroad: Abroad | null = null): void {
           || await answer(press, window.validateCartSnapshot?.() ?? true);
         if (isDiscountValidationPending()) return fail("discount_pending");
         if (!cartIsValid || window.hasCartValidationIssues?.() === true) {
+          // A price moved and nothing else: the lines take it, the page says so, and the next press confirms the new total.
+          const pricesMoved = await answer(press, window.takeMovedPrices?.() ?? null);
+          if (pricesMoved) return fail("total_changed", pricesMoved);
           fail("cart_invalid");
           // A removed thana is asked for again at its own field.
           const locationControl = document.querySelector<HTMLElement>(

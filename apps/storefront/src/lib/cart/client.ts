@@ -1718,8 +1718,33 @@ async function quoteCartForOrder(): Promise<boolean> {
   if (checkedLines !== pricedLines() || hasBlockingCartIssues() || !cartTaxQuoteInput()) return false;
   void updateTotals();
   await cartTotalsSettled();
-  return quoteStands && !hasBlockingCartIssues();
+  return quoteStands && !quoteMovedPrices && !hasBlockingCartIssues();
 }
+
+/**
+ * Place order found lines whose price the store changed since the buyer put them in the cart, and nothing else
+ * wrong: they take the new price at once, and the answer says which and how (the next press confirms the new
+ * total). Null: something else needs the buyer first.
+ */
+async function takeMovedPrices(): Promise<string | null> {
+  const lines = Object.entries(cartValidationIssues).filter(([, issues]) => issues.length > 0);
+  const moved = lines.flatMap(([cartKey, issues]) => {
+    const item = cartStore.get().items[cartKey];
+    const price = issues.length === 1 && issues[0]!.action === "refresh_item" ? issues[0]!.currentPrice : undefined;
+    return item && typeof price === "number" ? [{ cartKey, name: item.name, from: item.price, to: price }] : [];
+  });
+  if (moved.length === 0 || moved.length < lines.length || hasCartRuleErrors() || paymentRefusedForCart()) return null;
+  const money = (amount: number) => formatMoney(amount, { code: cartCurrencyCode() });
+  const copy = cartLineCopy();
+  const said = [...moved.map(({ name, from, to }) => copy.priceMoved(name, money(from), money(to))), copy.priceMovedNext].join(" ");
+  for (const { cartKey } of moved) window.refreshCartIssueItem?.(cartKey);
+  await validateCartSnapshot();
+  await cartTotalsSettled();
+  return said;
+}
+
+/** The last quote prices a line otherwise than the cart does: only the cart check can name it. */
+let quoteMovedPrices = false;
 
 async function refreshTotals() {
   const quoteSequence = ++cartTaxQuoteSequence;
@@ -1829,6 +1854,10 @@ async function refreshTotals() {
       expectedQuoteFingerprintInput.value = quote.quoteFingerprint;
     }
     writeReviewedCheckoutQuote(quote);
+    quoteMovedPrices = quote.currencyCode === cartCurrencyCode() && quote.items.some(({ cartKey, unitPrice }) => {
+      const item = cartKey ? cartStore.get().items[cartKey] : undefined;
+      return item !== undefined && !item.repricing && item.price !== unitPrice;
+    });
     setQuoteRuleErrors([]);
     // The address moved the cart to another market: the check brings its lines and discounts into the quote's prices.
     if (quote.currencyCode !== cartCurrencyCode()) scheduleCartValidation();
@@ -2343,6 +2372,7 @@ export async function initCartFunctionality() {
   window.validateCartSnapshot = validateCartSnapshot;
   window.cartTotalsSettled = cartTotalsSettled;
   window.quoteCartForOrder = quoteCartForOrder;
+  window.takeMovedPrices = takeMovedPrices;
   window.hasCartValidationIssues = () => hasBlockingCartIssues();
   window.hasCartRuleErrors = () => hasCartRuleErrors();
   window.getCartBlockedMessage = () => cartBlockedMessage();

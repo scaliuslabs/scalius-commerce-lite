@@ -195,6 +195,7 @@ interface Window {
   cartTotalsSettled?: () => Promise<void>;
   /** Asks a fresh quote for the order; false: the cart check must say what is wrong. */
   quoteCartForOrder?: () => Promise<boolean>;
+  takeMovedPrices?: () => Promise<string | null>;
   hasCartValidationIssues?: () => boolean;
   /** A store app's rule blocks the order (said on its line or above the checkout action). */
   hasCartRuleErrors?: () => boolean;
