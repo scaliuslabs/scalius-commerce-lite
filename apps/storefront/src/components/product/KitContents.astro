@@ -39,7 +39,7 @@ const deliveryWords = (kind: string) =>
 ---
 
 {count > 0 && (
-  <details class:list={["group kit-contents border-border", plain ? "border-y" : "rounded-card border bg-card", className]} data-kit-contents data-sx-sku={variantId} hidden={hidden} open={open}>
+  <details class:list={["group kit-contents border-border", plain ? "border-y" : "rounded-card border bg-background", className]} data-kit-contents data-sx-sku={variantId} hidden={hidden} open={open}>
     <summary class:list={["flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-2 text-sm font-semibold text-foreground [&::-webkit-details-marker]:hidden", room]} data-kit-part="summary">
       <span>{words.included(formatCount(count), count === 1)}</span>
       <svg class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
@@ -67,8 +67,8 @@ const deliveryWords = (kind: string) =>
             )}
             <div class="min-w-0 flex-1 text-sm">
               {item.url
-                ? <a href={item.url} class="font-medium text-foreground underline-offset-2 hover:underline" data-kit-part="title">{item.title}</a>
-                : <span class="font-medium text-foreground" data-kit-part="title">{item.title}</span>}
+                ? <a href={item.url} class="font-normal text-foreground underline-offset-2 hover:underline" data-kit-part="title">{item.title}</a>
+                : <span class="font-normal text-foreground" data-kit-part="title">{item.title}</span>}
               {facts && <p class="text-muted-foreground" data-kit-part="options">{facts}</p>}
               <p class="flex flex-wrap gap-x-3 text-muted-foreground">
                 <span data-kit-part="quantity">{words.quantity(formatCount(item.quantity))}</span>
@@ -83,7 +83,7 @@ const deliveryWords = (kind: string) =>
       <p class:list={["border-t border-border py-2 text-sm text-muted-foreground", room]} data-kit-part="unavailable">{words.unavailable(formatCount(kit.unavailableItems), kit.unavailableItems === 1)}</p>
     )}
     {unlisted > 0 && moreUrl && (
-      <p class:list={["border-t border-border py-2 text-sm", room]}><a href={moreUrl} class="font-medium underline underline-offset-2" data-kit-part="more">{words.seeAll(formatCount(count))}</a></p>
+      <p class:list={["border-t border-border py-2 text-sm", room]}><a href={moreUrl} class="font-normal underline underline-offset-2" data-kit-part="more">{words.seeAll(formatCount(count))}</a></p>
     )}
     {kit.saving.amountMinor > 0 && (
       <p class:list={["flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border py-2 text-sm", room]} data-kit-part="saving">

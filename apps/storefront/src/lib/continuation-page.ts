@@ -45,7 +45,7 @@ export async function prepareContinuationPage(astro: {
   // The store's theme: its tokens and colour scheme, as every page paints them
   // (the layout read is the request's one, shared with the middleware).
   const requestTheme = await resolveRequestTheme(astro, await getLayoutData().catch(() => null));
-  const paint = themePaint(requestTheme.theme, requestTheme.resolved);
+  const paint = themePaint(requestTheme.theme);
   const preview = requestTheme.preview !== null;
   // This page allows no inline script but the colour scheme's own, by its hash.
   const scriptSource = await colorSchemeScriptSource(colorSchemeBootScript(paint.colorScheme, !preview));

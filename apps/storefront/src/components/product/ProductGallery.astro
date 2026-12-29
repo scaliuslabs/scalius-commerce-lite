@@ -211,7 +211,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
               decoding="sync"
             />
             <span
-              class="pointer-events-none absolute inset-e-3 bottom-3 flex items-center gap-1 rounded-full bg-black/40 p-2 text-xs font-medium text-white opacity-0 backdrop-blur-md transition-opacity duration-slow group-hover/main:opacity-100 motion-reduce:transition-none"
+              class="pointer-events-none absolute inset-e-3 bottom-3 flex items-center gap-1 rounded-full bg-black/40 p-2 text-sm font-normal text-white opacity-0 backdrop-blur-md transition-opacity duration-slow group-hover/main:opacity-100 motion-reduce:transition-none"
             >
               <Icon name="maximize-2" class="h-3 w-3" />
               {words.zoom}
@@ -308,7 +308,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
                   ))}
                 </div>
               ) : (
-                <span data-gallery-position-count class="rounded-full bg-background/85 px-2 py-1 text-xs font-medium text-foreground" aria-hidden="true">{count(initialImageIndex + 1)} / {count(galleryImages.length)}</span>
+                <span data-gallery-position-count class="rounded-full bg-background/85 px-2 py-1 text-sm font-normal text-foreground" aria-hidden="true">{count(initialImageIndex + 1)} / {count(galleryImages.length)}</span>
               )}
               <span data-gallery-position-label data-template={positionLabel("{position}", "{total}")} class="sr-only" role="status" aria-live="polite">{positionLabel(count(initialImageIndex + 1), count(galleryImages.length))}</span>
             </div>
@@ -387,7 +387,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
                               <Icon name="play" class="ms-0.5 h-4 w-4 fill-current" />
                             </span>
                           </span>
-                          <span class="absolute bottom-1 inset-s-1 rounded-control bg-black/70 px-1 py-0.5 text-xs font-semibold leading-none text-white">
+                          <span class="absolute bottom-1 inset-s-1 rounded-control bg-black/70 px-1 py-0.5 text-sm font-semibold leading-none text-white">
                             {words.video}
                             {itemData.duration ? ` · ${clock(itemData.duration)}` : ""}
                           </span>
@@ -493,7 +493,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
                         <Icon name="play" class="ms-0.5 h-4 w-4 fill-current" />
                       </span>
                     </span>
-                    <span class="absolute bottom-1 inset-s-1 rounded-control bg-black/70 px-1.5 py-0.5 text-xs font-semibold leading-none text-white">
+                    <span class="absolute bottom-1 inset-s-1 rounded-control bg-black/70 px-1.5 py-0.5 text-sm font-semibold leading-none text-white">
                       {words.video}{itemData.duration ? ` · ${clock(itemData.duration)}` : ""}
                     </span>
                   </>
@@ -624,7 +624,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
         class="max-h-full max-w-full origin-center object-contain transition-transform will-change-transform motion-reduce:transition-none"
       />
     </div>
-    <div class="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2 text-xs text-white/70">
+    <div class="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2 text-sm text-white/70">
       {galleryImages.length > 1 && (
         <div class="pointer-events-auto flex items-center gap-4" data-zoom-steps>
           {([-1, 1] as const).map((step) => (
@@ -632,7 +632,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
               <Icon name={step < 0 ? "chevron-left" : "chevron-right"} class="h-5 w-5" />
             </button>
           ))}
-          <span data-zoom-count class="order-2 min-w-12 text-center text-sm font-medium tabular-nums text-white" aria-hidden="true"></span>
+          <span data-zoom-count class="order-2 min-w-12 text-center text-sm font-normal tabular-nums text-white" aria-hidden="true"></span>
           <span data-zoom-place data-template={positionLabel("{position}", "{total}")} class="sr-only" role="status"></span>
         </div>
       )}
@@ -663,7 +663,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
     transition-property: all;
     transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
     --tw-duration: 0.2s;
-    transition-duration: 0.2s;
+    transition-duration: var(--theme-duration-base);
   }
 
   :where(.thumbnail-btn):focus-visible {
@@ -691,7 +691,7 @@ const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
     transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to;
     transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
     --tw-duration: 0.2s;
-    transition-duration: 0.2s;
+    transition-duration: var(--theme-duration-base);
   }
 
   @media (prefers-reduced-motion: reduce) {

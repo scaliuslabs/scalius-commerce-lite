@@ -81,14 +81,13 @@ export function storefrontBrandPalette(brand: string): StorefrontThemeColors {
     && storefrontThemeColorDistance(mutedForeground, error) >= STOREFRONT_THEME_MIN_MUTED_ERROR_DISTANCE;
   const destructive = ERROR_COLORS.find((error) => clear(error) && storefrontThemeColorDistance(error, primary) >= MIN_ERROR_ACTION_DISTANCE) ?? ERROR_COLORS[0];
   const border = storefrontThemeMix(muted, ink, 0.08);
-  const input = storefrontThemeFieldBorder({ input: storefrontThemeMix(muted, ink, 0.2), background, card: background, foreground: ink });
+  const input = storefrontThemeFieldBorder({ input: storefrontThemeMix(muted, ink, 0.2), background, foreground: ink });
   return {
-    background, foreground: ink, card: background, "card-foreground": ink, popover: background, "popover-foreground": ink,
+    background, foreground: ink,
     primary, "primary-foreground": inkOn(primary, background),
-    secondary: muted, "secondary-foreground": ink,
     muted, "muted-foreground": mutedForeground,
     accent, "accent-foreground": accentInk,
-    destructive, "destructive-foreground": "#ffffff",
+    destructive,
     border, input,
   };
 }

@@ -103,9 +103,9 @@ const items: Array<{ title: string; detail: string; icon: LucideIconName; href?:
     margin: 0;
     padding: 0;
     list-style: none;
-    border: var(--theme-surface-border, 1px solid var(--border));
+    border: 1px solid var(--border);
     border-radius: var(--theme-card-radius);
-    background: var(--card);
+    background: var(--background);
   }
 
   /* One pixel gap on a border-coloured ground draws the dividers, whatever
@@ -119,7 +119,7 @@ const items: Array<{ title: string; detail: string; icon: LucideIconName; href?:
   }
 
   .usp-grid > li {
-    background: var(--card);
+    background: var(--background);
   }
 
   /* An odd last item spans the row rather than leaving a hole. */
@@ -150,18 +150,18 @@ const items: Array<{ title: string; detail: string; icon: LucideIconName; href?:
     display: block;
     font-size: var(--theme-text-small);
     font-weight: 600;
-    line-height: 1.3;
+    line-height: var(--theme-line-small);
   }
 
   .usp-detail {
     display: block;
     color: var(--muted-foreground);
     font-size: var(--theme-text-small);
-    line-height: 1.4;
+    line-height: var(--theme-line-small);
   }
 
   @media (hover: hover) {
-    .usp-link:hover { background: color-mix(in oklab, var(--muted) 50%, var(--card)); }
+    .usp-link:hover { background: color-mix(in oklab, var(--muted) 50%, var(--background)); }
   }
 
   @media (min-width: 40rem) {

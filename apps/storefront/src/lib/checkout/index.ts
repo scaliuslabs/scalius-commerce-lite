@@ -472,7 +472,7 @@ function appendOrderItems(
   const section = document.createElement("div");
   section.className = "space-y-3 border-b border-border pb-3";
   for (const group of groups) {
-    if (headed) appendTextElement(section, "p", "text-xs font-semibold text-muted-foreground", group.heading);
+    if (headed) appendTextElement(section, "p", "text-sm font-semibold text-muted-foreground", group.heading);
     const list = document.createElement("ul");
     list.className = "space-y-3";
     appendOrderItemRows(list, group.items, quote, shipsFreeLines);
@@ -496,13 +496,13 @@ function appendOrderItemRows(
     appendTextElement(
       itemCopy,
       "p",
-      "font-medium leading-5 text-foreground",
+      "font-normal text-foreground",
       item.productName,
     );
     appendTextElement(
       itemCopy,
       "p",
-      "text-xs leading-5 text-muted-foreground",
+      "text-sm text-muted-foreground",
       [
         item.variantLabel,
         checkoutText(checkoutCopy.quantityShortText, {
@@ -512,11 +512,11 @@ function appendOrderItemRows(
     );
     // A free-delivery product's own delivery is free, as the cart said.
     if (item.fulfillmentType !== "digital" && item.fulfillmentType !== "service" && shipsFreeLines.has(item.cartKey)) {
-      appendTextElement(itemCopy, "p", "text-xs font-medium leading-5 text-foreground", checkoutCopy.cartLineShipsFreeText);
+      appendTextElement(itemCopy, "p", "text-sm font-normal text-foreground", checkoutCopy.cartLineShipsFreeText);
     }
     // How the line is bought, when apps' options ("Subscribe and save", a protection plan).
     for (const option of item.purchaseOptions ?? []) {
-      appendTextElement(itemCopy, "p", "break-words text-xs font-medium leading-5 text-foreground", option.title);
+      appendTextElement(itemCopy, "p", "break-words text-sm font-normal text-foreground", option.title);
     }
     // Buyer inputs as the order will keep them: "Engraving: Anika (+৳200)",
     // then the apps' add-ons: "Add-on: Gift wrap (+৳50)"; an app-drawn choice
@@ -526,7 +526,7 @@ function appendOrderItemRows(
       appendTextElement(
         itemCopy,
         "p",
-        "break-words text-xs leading-5 text-muted-foreground",
+        "break-words text-sm text-muted-foreground",
         cartLinePropertyText(property, checkoutCopy.customizationSurchargeText, checkoutCopy, quote.currencyCode),
       );
     }
@@ -535,7 +535,7 @@ function appendOrderItemRows(
     appendTextElement(
       row,
       "span",
-      "shrink-0 font-medium tabular-nums text-foreground",
+      "shrink-0 font-normal tabular-nums text-foreground",
       currencyFmt(item.unitPrice * item.quantity, quote),
     );
     list.appendChild(row);
@@ -555,7 +555,7 @@ function appendReviewRow(parent: HTMLElement, label: string, lines: string[]): v
   row.appendChild(body);
   const change = document.createElement("a");
   change.href = pagePath("/cart");
-  change.className = "shrink-0 text-sm font-medium text-foreground underline underline-offset-2 hover:text-primary";
+  change.className = "shrink-0 text-sm font-normal text-foreground underline underline-offset-2 hover:text-primary";
   change.textContent = checkoutCopy.changeText;
   change.setAttribute("aria-label", `${checkoutCopy.changeText}: ${label}`);
   row.appendChild(change);
@@ -1553,7 +1553,7 @@ function renderGiftCardChips(): void {
     appendTextElement(
       chip,
       "span",
-      "font-medium tabular-nums text-foreground",
+      "font-normal tabular-nums text-foreground",
       tender && quote ? `${label} −${currencyFmt(tender.applied, quote)}` : label,
     );
     const remove = document.createElement("button");

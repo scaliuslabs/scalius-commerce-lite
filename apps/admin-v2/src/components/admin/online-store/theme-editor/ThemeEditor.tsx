@@ -455,7 +455,6 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     sendable: draft.pending,
     savedTheme: draft.saved.theme,
     draftAt: draft.draftAt,
-    layout: resolved.layout,
     page,
     presence: presence || null,
     marks: preview.marks,

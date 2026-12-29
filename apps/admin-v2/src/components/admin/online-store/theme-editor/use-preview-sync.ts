@@ -21,12 +21,12 @@ import { useEffect, useRef } from "react";
 import {
   isStorefrontThemeHexColor,
   storefrontPaintAttributes,
+  storefrontPaintGridCss,
   storefrontPaintVars,
   storefrontScopeRegions,
   storefrontSectionFrameCss,
   storefrontSectionStyleScheme,
   storefrontThemeShowsDarkColors,
-  type ResolvedStorefrontThemeLayout,
   type StorefrontSection,
   type StorefrontThemeColorSet,
   type StorefrontThemeDocument,
@@ -82,13 +82,13 @@ export function previewColorDocument(theme: Theme, set: StorefrontThemeColorSet)
 }
 
 /** What the canvas takes at once: the tokens of the set it shows, and the attributes its styles select on. */
-function instantPaint(theme: Theme, layout: ResolvedStorefrontThemeLayout): { vars: Record<string, string>; attributes: Record<string, string> } | null {
+function instantPaint(theme: Theme): { vars: Record<string, string>; attributes: Record<string, string>; grid: string } | null {
   const colors = theme.tokens.colorScheme === "dark" ? theme.tokens.darkColors : theme.tokens.colors;
   if (!colors || !Object.values(colors).every((color) => isStorefrontThemeHexColor(color))) return null;
-  const vars = storefrontPaintVars({ tokens: { ...theme.tokens, colors } }, layout);
-  // The page's own photos choose an automatic shape, and the grid follows it: only the storefront knows them.
-  if (theme.tokens.imageRatio === "auto") for (const name of ["theme-image-ratio", "theme-card-min-tablet", "theme-card-min-desktop", "grid-card-min-fluid"]) delete vars[name];
-  return { vars, attributes: storefrontPaintAttributes(theme, layout) };
+  const vars = storefrontPaintVars({ tokens: { ...theme.tokens, colors } });
+  // The page's own photos choose an automatic shape: only the storefront knows them.
+  if (theme.tokens.imageRatio === "auto") delete vars["theme-image-ratio"];
+  return { vars, attributes: storefrontPaintAttributes(theme), grid: storefrontPaintGridCss(theme) };
 }
 
 type Block = keyof Theme["blocks"];
@@ -130,7 +130,7 @@ function textFieldOf(section: StorefrontSection, path: string): string | null {
   return key && !key.includes(".") ? key : null;
 }
 
-export function usePreviewSync({ send, reload, spoil, shown: target, working: document, sendable, savedTheme, draftAt, layout, page, presence, marks, appSections, onNeedSave, fieldsEnabled = false, resyncAt = 0, colorSet = "colors" }: {
+export function usePreviewSync({ send, reload, spoil, shown: target, working: document, sendable, savedTheme, draftAt, page, presence, marks, appSections, onNeedSave, fieldsEnabled = false, resyncAt = 0, colorSet = "colors" }: {
   send: (command: PreviewCommand) => void;
   /** Draws the page anew behind the shown one; `everywhere`: the pages kept for later too. */
   reload: (everywhere: boolean) => void;
@@ -153,8 +153,6 @@ export function usePreviewSync({ send, reload, spoil, shown: target, working: do
   savedTheme: Theme;
   /** The draft a page was drawn from, by its revision, while the editor still has it. */
   draftAt: (revision: number) => Theme | undefined;
-  /** What the working document renders in this store. */
-  layout: ResolvedStorefrontThemeLayout;
   page: EditorPage;
   presence: string | null;
   /** The marks the shown page has (a moved or shown section already drawn needs no render). */
@@ -235,7 +233,7 @@ export function usePreviewSync({ send, reload, spoil, shown: target, working: do
 
     // Theme tokens: at once in the page, then the storefront's exact paint (fonts, every section's colours).
     if (!sameFormValue(before.tokens, working.tokens)) {
-      const paint = instantPaint(previewColorDocument(working, colorSet), layout);
+      const paint = instantPaint(previewColorDocument(working, colorSet));
       if (paint) emit({ type: "tokens", ...paint });
       if (sendable && sameFormValue(sendable.tokens, working.tokens)) emit({ type: "paint", theme: paintable()! });
     }
@@ -325,7 +323,7 @@ export function usePreviewSync({ send, reload, spoil, shown: target, working: do
     // A new page shows the draft as stored: paint only when the canvas shows another set.
     if (!switched && document === latest.current.sendable) return;
     revision.current += 1;
-    const paint = instantPaint(document, layout);
+    const paint = instantPaint(document);
     if (paint) emit({ type: "tokens", ...paint });
     emit({ type: "paint", theme: document });
   }, [colorSet, target]); // eslint-disable-line react-hooks/exhaustive-deps -- the latest document through refs

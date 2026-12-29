@@ -1,18 +1,19 @@
 /**
  * What a theme paints without changing the page's markup: the custom
- * properties of `:root` (tokens and the fluid grid), the data attributes
+ * properties of `:root` (tokens and the grid's columns), the data attributes
  * on `.site-root` that CSS selects on, the font faces of its type pairing,
  * and its colour scheme (`<html data-color-scheme>`, lib/color-scheme.ts).
  * The Layout writes them into every page; the theme editor's preview-only
  * paint route returns them for an unsaved document, so a colour, font or
- * density edit shows without a reload. CSS comes only from shared
+ * grid edit shows without a reload. CSS comes only from shared
  * constants and schema-validated hex colours.
  */
-import type { ResolvedStorefrontTheme, StorefrontColorScheme, StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
+import type { StorefrontColorScheme, StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 import {
   STOREFRONT_PHOTO_FRAME_CSS,
   buildStorefrontColorCss,
   storefrontPaintAttributes,
+  storefrontPaintGridCss,
   storefrontPaintVars,
   storefrontThemeColorsAreDark,
   storefrontThemeShowsDarkColors,
@@ -33,7 +34,7 @@ export interface ThemePaint {
    * JavaScript, under `prefers-color-scheme: dark`).
    */
   css: string;
-  /** The body's theme attributes (density, type, radius...). */
+  /** The body's theme attributes (grid, type, radius...). */
   attributes: Record<string, string>;
   fonts: ThemeFontAssets;
   /** Null for a light-only theme: no attribute, no script, no dark CSS. */
@@ -47,15 +48,15 @@ function darkBlock(root: string, colors: Record<string, string>, dark: boolean):
   return `${root}, ${root} .site-root { color-scheme: ${dark ? "dark" : "light"}; ${declarations(colors)}; }`;
 }
 
+/** Where the grid's rules stand in the canvas' own CSS: a grid the merchant picks takes their place at once (theme-preview-bridge.ts). */
+export const CANVAS_GRID = ["/*grid*/", "/*end of grid*/"] as const;
+
 /** `canvas`: the theme editor's frame, which also holds every section style, so one the merchant picks shows at once. */
-export function themePaint(theme: StorefrontThemeDocument, resolved: ResolvedStorefrontTheme, canvas = false): ThemePaint {
-  const { layout } = resolved;
-  const { tokens } = theme;
-  // The colours' tokens exactly as before colour schemes (the ink surface is the
-  // text colour, the CSS default); colours that are dark themselves only ask
-  // for the browser's dark controls.
-  const light = declarations(storefrontPaintVars(theme, layout));
-  let css = `:root, .site-root { ${storefrontThemeColorsAreDark(tokens.colors) ? "color-scheme: dark; " : ""}${light}; }`;
+export function themePaint(theme: StorefrontThemeDocument, canvas = false): ThemePaint {
+  const tokens = theme.tokens;
+  // Colours that are dark themselves only ask for the browser's dark controls.
+  const light = declarations(storefrontPaintVars(theme));
+  let css = `:root, .site-root { ${storefrontThemeColorsAreDark(tokens.colors) ? "color-scheme: dark; " : ""}${light}; }${canvas ? CANVAS_GRID[0] + storefrontPaintGridCss(theme) + CANVAS_GRID[1] : storefrontPaintGridCss(theme)}`;
   const darkColors = storefrontThemeShowsDarkColors(tokens) ? tokens.darkColors : null;
   if (darkColors) {
     const colors = buildStorefrontColorCss(darkColors, tokens.headerTone);
@@ -72,7 +73,7 @@ export function themePaint(theme: StorefrontThemeDocument, resolved: ResolvedSto
   }
   return {
     css,
-    attributes: storefrontPaintAttributes(theme, layout),
+    attributes: storefrontPaintAttributes(theme),
     fonts: themeFontAssets(tokens.typography),
     colorScheme: darkColors ? { scheme: tokens.colorScheme, toggle: tokens.colorSchemeToggle } : null,
   };

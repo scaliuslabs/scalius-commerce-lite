@@ -44,7 +44,7 @@ function appendProviderIdentity(parent: HTMLElement, presentation: GatewayPresen
   if (!presentation.markSrc) return;
   const identity = document.createElement("span");
   identity.className =
-    `flex h-8 w-12 shrink-0 items-center justify-center rounded-control border border-border bg-white px-1 sm:w-16 sm:px-1.5${presentation.darkMarkSrc ? " dark:bg-card" : ""}`;
+    `flex h-8 w-12 shrink-0 items-center justify-center rounded-control border border-border bg-white px-1 sm:w-16 sm:px-1.5${presentation.darkMarkSrc ? " dark:bg-background" : ""}`;
   identity.setAttribute("aria-hidden", "true");
   const wordmark = presentation.markKind === "wordmark";
   const light = document.createElement("img");
@@ -88,7 +88,7 @@ function appendPaymentChoiceContent(
   copy.className = "min-w-0 flex-1";
   appendTextElement(copy, "p", "text-sm font-semibold text-foreground", label);
   if (presentation.description) {
-    appendTextElement(copy, "p", "mt-0.5 text-xs leading-snug text-muted-foreground", presentation.description);
+    appendTextElement(copy, "p", "mt-0.5 text-sm text-muted-foreground", presentation.description);
   }
   if (style === "tiles") {
     // A tile: the mark on top, the words under it, the radio at the top corner; on a phone, one tile wide, a row.
@@ -125,8 +125,8 @@ export function buildPaymentChoice(input: {
   const tiles = style === "tiles";
   const card = document.createElement("div");
   card.className = tiles
-    ? "payment-method-card relative overflow-hidden rounded-card border border-border bg-card transition-colors"
-    : "payment-method-card overflow-hidden rounded-card border border-border bg-card transition-colors";
+    ? "payment-method-card relative overflow-hidden rounded-card border border-border bg-background transition-colors"
+    : "payment-method-card overflow-hidden rounded-card border border-border bg-background transition-colors";
   card.dataset.method = id;
   card.dataset.part = "payment-method";
 
@@ -152,7 +152,7 @@ export function buildPaymentChoice(input: {
   details.id = `payment-details-${id}`;
   details.dataset.part = "payment-details";
   details.className = tiles
-    ? "payment-method-details hidden space-y-3 rounded-card border border-border bg-card px-4 py-4"
+    ? "payment-method-details hidden space-y-3 rounded-card border border-border bg-background px-4 py-4"
     : "payment-method-details hidden space-y-3 border-t border-border px-4 py-4";
   if (!single) details.setAttribute("aria-labelledby", `payment-method-${id}`);
   return { card, control, details };

@@ -190,8 +190,8 @@ export function storefrontThemeTemplateKey(theme: Pick<StorefrontThemeDocument, 
 }
 
 /** The homepage the document's built-in look starts with, in its style; null on an app's template. */
-export function storefrontTemplateHome(theme: Pick<StorefrontThemeDocument, "template" | "style" | "apps">): readonly StorefrontSection[] | null {
-  return storefrontThemeTemplateKey(theme) === theme.template ? storefrontTemplateTheme(theme.template, theme.style).pages.home : null;
+export function storefrontTemplateHome(theme: Pick<StorefrontThemeDocument, "template" | "start" | "apps">): readonly StorefrontSection[] | null {
+  return storefrontThemeTemplateKey(theme) === theme.template ? storefrontTemplateTheme(theme.template, theme.start).pages.home : null;
 }
 
 /** A section a theme switch kept from another theme, still hidden (`keptFrom`). */

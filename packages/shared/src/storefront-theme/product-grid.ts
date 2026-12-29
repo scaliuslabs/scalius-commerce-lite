@@ -1,122 +1,55 @@
-import { STOREFRONT_PHOTO_FRAMES, type StorefrontPhotoFrame } from "./photo-frame";
-import type { StorefrontDensitySpec } from "./tokens";
+// How many goods stand across, from the theme's grid (tokens.ts
+// `STOREFRONT_GRIDS`): the CSS the storefront writes and the theme editor's
+// canvas sets anew, and the numbers image `sizes` are made from
+// (apps/storefront/src/lib/product-card-layout.ts), so none of them can say
+// another number of columns than the page draws.
+//
+// It follows the width of the grid's own container (`.product-grid-frame`),
+// so a grid beside the filters has fewer.
+import { storefrontGridAcross, type StorefrontCardSize, type StorefrontGridId } from "./tokens";
+
+/** A theme's grid and the merchant's size for its cards. */
+export interface ProductGridLayout {
+  grid: StorefrontGridId;
+  cardSize: StorefrontCardSize;
+}
+
+/** A list with fewer goods than fit across stands that many across; from this many on it never does. */
+export const FEW_PRODUCTS_MAX = 7;
+
+/** Columns in a grid container `width` px wide; `count` is how many goods the list holds. */
+export function productGridAcross(layout: ProductGridLayout, width: number, count = Infinity): number {
+  const across = [...storefrontGridAcross(layout.grid, layout.cardSize)].reverse().find(([from]) => width >= from)![1];
+  return Math.min(across, Math.max(count, Math.min(2, across)));
+}
 
 /**
- * The fluid product grid (theme-foundation.css `.product-grid`), modelled in
- * px so image `sizes`, eager-loading and tests use the same numbers as CSS, and
- * the theme editor can lay the grid out anew without asking the storefront.
- *
- * Columns are `repeat(auto-fill, minmax(min(var(--card-min), 100%), 1fr))`
- * inside a `.product-grid-frame` inline-size container. The density's
- * minimum card width steps phone -> tablet -> desktop with the container
- * width. Hard steps would drop a column at each step (a wider minimum fits
- * fewer cards), so between the steps the minimum and the gap grow linearly
- * with the container (`cqi`): it equals the phone value up to 36rem, the
- * tablet value at 48rem and the desktop value from 60rem. Any minimum of the
- * form `a + b * width` with a >= 0 and b < 1 keeps the column count
- * monotonic with width (tested from 320px to 2560px).
+ * The CSS of a theme's grid: how many stand across from each width on, a
+ * short list as many across as it has goods, and (`data-whole-rows`) a last
+ * row with a hole left out, unless it is the only one or the third of three
+ * on a phone. Built only from constants.
  */
-export const PX_PER_REM = 16;
-
-/**
- * Portrait photos make tall cards: their grid keeps wider minimum cards from
- * the tablet step, so a dense density never packs six portrait cards across
- * a laptop (mix rule 7). Phones keep the density's two columns.
- */
-const PORTRAIT_CARD_MIN = { tablet: "12rem", desktop: "15rem" } as const;
-
-/** The grid a store's cards use: the density's, widened for portrait photos. */
-export function productGridSpec<Grid extends StorefrontDensitySpec>(grid: Grid, imageRatio: StorefrontPhotoFrame): Grid {
-  if (STOREFRONT_PHOTO_FRAMES[imageRatio] >= 1) return grid;
-  const wider = (value: string, min: string) => (remToPx(value) >= remToPx(min) ? value : min);
-  return {
-    ...grid,
-    cardMin: {
-      phone: grid.cardMin.phone,
-      tablet: wider(grid.cardMin.tablet, PORTRAIT_CARD_MIN.tablet),
-      desktop: wider(grid.cardMin.desktop, PORTRAIT_CARD_MIN.desktop),
-    },
-  };
-}
-
-/** Container widths (rem) where the grid's minimum card width steps. */
-export const PRODUCT_GRID_STEPS_REM = { tablet: 36, tabletFull: 48, desktop: 60 } as const;
-
-function remToPx(value: string): number {
-  const match = /^(\d+(?:\.\d+)?)rem$/.exec(value);
-  if (!match) throw new Error(`Expected a rem length, got ${value}`);
-  return Number(match[1]) * PX_PER_REM;
-}
-
-interface Line {
-  /** px at container width 0. */
-  intercept: number;
-  /** px per px of container width. */
-  slope: number;
-}
-
-function lineThrough(x1: number, y1: number, x2: number, y2: number): Line {
-  const slope = (y2 - y1) / (x2 - x1);
-  return { intercept: y1 - slope * x1, slope };
-}
-
-function gridLines(grid: StorefrontDensitySpec) {
-  const steps = {
-    tablet: PRODUCT_GRID_STEPS_REM.tablet * PX_PER_REM,
-    tabletFull: PRODUCT_GRID_STEPS_REM.tabletFull * PX_PER_REM,
-    desktop: PRODUCT_GRID_STEPS_REM.desktop * PX_PER_REM,
-  };
-  const card = {
-    phone: remToPx(grid.cardMin.phone),
-    tablet: remToPx(grid.cardMin.tablet),
-    desktop: remToPx(grid.cardMin.desktop),
-  };
-  const gap = { phone: remToPx(grid.gap.phone), desktop: remToPx(grid.gap.desktop) };
-  const cardLow = lineThrough(steps.tablet, card.phone, steps.tabletFull, card.tablet);
-  const cardHigh = lineThrough(steps.tabletFull, card.tablet, steps.desktop, card.desktop);
-  return {
-    card,
-    gap,
-    cardLow,
-    cardHigh,
-    // Concave (slope falls): the lower line wins; convex: the higher one.
-    concave: cardLow.slope >= cardHigh.slope,
-    gapLine: lineThrough(steps.tablet, gap.phone, steps.desktop, gap.desktop),
-  };
-}
-
-const at = (line: Line, width: number) => line.intercept + line.slope * width;
-const clamp = (min: number, value: number, max: number) => Math.min(Math.max(value, min), max);
-
-/** The minimum card width (px) in a grid container `width` px wide. */
-export function productGridCardMin(grid: StorefrontDensitySpec, width: number): number {
-  const lines = gridLines(grid);
-  const between = lines.concave
-    ? Math.min(at(lines.cardLow, width), at(lines.cardHigh, width))
-    : Math.max(at(lines.cardLow, width), at(lines.cardHigh, width));
-  return clamp(lines.card.phone, between, lines.card.desktop);
-}
-
-/** The grid gap (px) in a grid container `width` px wide. */
-export function productGridGap(grid: StorefrontDensitySpec, width: number): number {
-  const lines = gridLines(grid);
-  return clamp(lines.gap.phone, at(lines.gapLine, width), lines.gap.desktop);
-}
-
-const rem = (px: number) => `${Number((px / PX_PER_REM).toFixed(4))}rem`;
-const cqi = (slope: number) => `${Number((slope * 100).toFixed(4))}cqi`;
-const linear = (line: Line) => `${rem(line.intercept)} + ${cqi(line.slope)}`;
-
-/**
- * The CSS for the fluid minimum card width and gap between the steps
- * (`--grid-card-min-fluid` and `--grid-gap-fluid`, paint.ts).
- * Built only from the density constants.
- */
-export function productGridFluidCss(grid: StorefrontDensitySpec): { cardMin: string; gap: string } {
-  const lines = gridLines(grid);
-  const pick = lines.concave ? "min" : "max";
-  return {
-    cardMin: `clamp(${grid.cardMin.phone}, ${pick}(${linear(lines.cardLow)}, ${linear(lines.cardHigh)}), ${grid.cardMin.desktop})`,
-    gap: `clamp(${grid.gap.phone}, ${linear(lines.gapLine)}, ${grid.gap.desktop})`,
-  };
+export function productGridCss(layout: ProductGridLayout): string {
+  const steps = storefrontGridAcross(layout.grid, layout.cardSize);
+  const rem = (px: number) => `${px / 16}rem`;
+  const css: string[] = [];
+  const few = new Set<number>();
+  steps.forEach(([from, across], at) => {
+    const rules = [`.product-grid{--across:${across}}`];
+    // Two stand beside each other everywhere; three and more once that many fit.
+    for (let count = 2; count < Math.min(across, FEW_PRODUCTS_MAX); count += 1) {
+      if (few.has(count)) continue;
+      few.add(count);
+      rules.push(`[data-few="${count}"]>.product-grid{--across:${count}}`);
+    }
+    css.push(from === 0 ? rules.join("") : `@container product-grid (width>=${rem(from)}){${rules.join("")}}`);
+    if (across < 2) return;
+    const until = steps[at + 1]?.[0];
+    const range = [from > 0 ? `${rem(from)}<=` : "", "width", until ? `<${rem(until)}` : ""].join("");
+    // The goods of a last row that starts a line and does not fill it; two across keep the third of three.
+    const start = `[data-whole-rows]>.product-grid>:nth-child(${across}n+${across === 2 ? 5 : across + 1}):nth-last-child(-n+${across - 1})`;
+    const rule = `${start}${across > 2 ? `,${start}~*` : ""}{display:none}`;
+    css.push(range === "width" ? rule : `@container product-grid (${range}){${rule}}`);
+  });
+  return css.join("");
 }

@@ -27,6 +27,7 @@ export * from "./storefront-theme/section-media";
 export * from "./storefront-theme/section-samples";
 export * from "./storefront-theme/skins";
 export * from "./storefront-theme/home-data";
+export * from "./storefront-theme/starts";
 export * from "./storefront-theme/document";
 export * from "./storefront-theme/upgrade";
 export * from "./storefront-theme/read-repair";

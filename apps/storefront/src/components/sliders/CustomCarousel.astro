@@ -656,7 +656,7 @@ if (images.length === 0) return;
   /* Ensure smooth transitions */
   .slide {
     will-change: opacity;
-    transition: opacity 0.5s ease;
+    transition: opacity var(--theme-duration-slow) var(--theme-ease);
   }
 
   /* Prevent layout shifts */

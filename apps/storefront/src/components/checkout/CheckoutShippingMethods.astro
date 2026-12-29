@@ -64,15 +64,15 @@ const { shippingMethods, shippingMethodLabel, pickupLocationLabel, modeSwitch, .
 >
   <script is:inline type="application/json" data-shipping-rates set:html={serializeJsonForInlineScript(shippingMethods)} />
   <fieldset id="shippingMethods" class="rounded-card" aria-describedby="shippingMethodNotice shippingMethodNote shippingMethodError">
-    <legend class="mb-2 block text-sm font-medium text-foreground" data-shipping-legend data-part="field-label">{shippingMethodLabel}</legend>
+    <legend class="mb-2 block text-sm font-normal text-foreground" data-shipping-legend data-part="field-label">{shippingMethodLabel}</legend>
     <p id="shippingMethodNote" class="mb-2 hidden text-sm text-muted-foreground" role="status" data-shipping-note></p>
-    <p id="shippingMethodNotice" class="mb-2 hidden rounded-control border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert" data-shipping-notice></p>
+    <p id="shippingMethodNotice" class="mb-2 hidden rounded-control border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-normal text-destructive" role="alert" data-shipping-notice></p>
     {/* The same stand-in `enhanceShippingMethods` shows until an address is chosen. */}
     <div class="grid grid-cols-1 gap-2 sm:grid-cols-2" data-shipping-options>
       <p class="flex min-h-[4.25rem] items-center sm:col-span-2 rounded-card border border-dashed border-border px-3 text-sm text-muted-foreground" data-choose-address>{copy.chooseAddressText}</p>
     </div>
   </fieldset>
-  <p id="shippingMethodError" class="mt-1 hidden text-sm font-medium text-destructive" role="alert"></p>
+  <p id="shippingMethodError" class="mt-1 hidden text-sm font-normal text-destructive" role="alert"></p>
 </div>
 
 <style is:global>

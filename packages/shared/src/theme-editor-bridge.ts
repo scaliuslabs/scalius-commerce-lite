@@ -114,8 +114,8 @@ export type ThemeEditorCommand =
   | { source: typeof THEME_EDITOR_SOURCE; type: "inspector"; on: boolean }
   /** Bring a mark into view only when it is outside the view, to the nearest edge; `slide`: its carousel shows that slide while the part is edited. */
   | { source: typeof THEME_EDITOR_SOURCE; type: "reveal"; id: string; slide?: number }
-  /** Theme tokens as custom properties (`--name: value`) and the body's theme attributes, applied at once. */
-  | { source: typeof THEME_EDITOR_SOURCE; type: "tokens"; vars: Record<string, string>; attributes: Record<string, string> }
+  /** Theme tokens as custom properties (`--name: value`), the body's theme attributes and the product grid's rules, applied at once. */
+  | { source: typeof THEME_EDITOR_SOURCE; type: "tokens"; vars: Record<string, string>; attributes: Record<string, string>; grid: string }
   /** A section's own style on the frame around it, applied at once (its picture comes with the render that follows). */
   | { source: typeof THEME_EDITOR_SOURCE; type: "frame"; id: string; scheme: string | null; hideOn: string | null; css: string }
   /** The whole unsaved document: the storefront paints tokens, fonts and card attributes from it. */

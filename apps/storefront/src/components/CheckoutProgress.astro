@@ -31,7 +31,7 @@ const allSteps = [
     </noscript>
   )}
   {/* The steps' padding is their hit and focus area; the list pulls back by it so the first label's text lines up with the cards below. */}
-  <ol class="-ms-1.5 flex flex-wrap items-center gap-1.5 text-xs sm:text-sm" role="list">
+  <ol class="-ms-1.5 flex flex-wrap items-center gap-1.5 text-sm" role="list">
     {
       allSteps.map((step, index) => {
         const isCurrent = step.id === current;
@@ -45,7 +45,7 @@ const allSteps = [
             {canReturnToInformation ? (
               <a
                 href="/cart"
-                class="inline-flex min-h-11 items-center rounded-button px-1.5 font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:py-1"
+                class="inline-flex min-h-11 items-center rounded-button px-1.5 font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:py-1"
               >
                 {step.label}
               </a>
@@ -55,7 +55,7 @@ const allSteps = [
                   "rounded-control px-1.5 py-1",
                   {
                     "font-semibold text-foreground": isCurrent,
-                    "font-medium text-muted-foreground": !isCurrent,
+                    "font-normal text-muted-foreground": !isCurrent,
                   },
                 ]}
                 aria-current={isCurrent ? "step" : undefined}

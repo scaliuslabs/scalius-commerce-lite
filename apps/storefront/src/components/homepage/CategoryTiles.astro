@@ -173,8 +173,8 @@ const named = photo && categories.every((category) => !category.imageUrl);
     margin-block-start: 0.5rem;
     color: var(--foreground);
     font-size: var(--theme-text-small);
-    font-weight: 500;
-    line-height: 1.3;
+    font-weight: 400;
+    line-height: var(--theme-line-small);
     text-align: center;
     overflow-wrap: break-word;
     hyphens: auto;
@@ -188,9 +188,9 @@ const named = photo && categories.every((category) => !category.imageUrl);
   .cat-photos {
     display: flex;
     gap: 0.75rem;
-    margin-inline: calc(var(--theme-gutter-phone, 1rem) * -1);
-    padding-inline: var(--theme-gutter-phone, 1rem);
-    scroll-padding-inline: var(--theme-gutter-phone, 1rem);
+    margin-inline: calc(var(--theme-gutter) * -1);
+    padding-inline: var(--theme-gutter);
+    scroll-padding-inline: var(--theme-gutter);
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
@@ -227,7 +227,7 @@ const named = photo && categories.every((category) => !category.imageUrl);
     color: #fff;
     font-size: var(--theme-text-small);
     font-weight: 600;
-    line-height: 1.25;
+    line-height: var(--theme-line-small);
     overflow-wrap: break-word;
   }
 
@@ -265,13 +265,13 @@ const named = photo && categories.every((category) => !category.imageUrl);
     justify-content: space-between;
     gap: 0.5rem;
     padding: 0.75rem 1rem;
-    border: var(--theme-surface-border, 1px solid var(--border));
+    border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--card);
+    background: var(--background);
     color: var(--foreground);
     font-size: var(--theme-text-small);
     font-weight: 600;
-    line-height: 1.3;
+    line-height: var(--theme-line-small);
   }
 
   .cat-name-text { min-inline-size: 0; overflow-wrap: break-word; }
@@ -304,9 +304,9 @@ const named = photo && categories.every((category) => !category.imageUrl);
     flex-direction: column;
     align-items: center;
     padding: 0.75rem 0.5rem;
-    border: var(--theme-surface-border, 1px solid var(--border));
+    border: 1px solid var(--border);
     border-radius: var(--theme-card-radius);
-    background: var(--card);
+    background: var(--background);
     text-align: center;
   }
 
@@ -369,8 +369,8 @@ const named = photo && categories.every((category) => !category.imageUrl);
   /* Target's row: one scrolling row on phones. */
   .cat-round-row {
     display: flex;
-    margin-inline: calc(var(--theme-gutter-phone, 1rem) * -1);
-    padding-inline: var(--theme-gutter-phone, 1rem);
+    margin-inline: calc(var(--theme-gutter) * -1);
+    padding-inline: var(--theme-gutter);
     overflow-x: auto;
     scrollbar-width: none;
   }

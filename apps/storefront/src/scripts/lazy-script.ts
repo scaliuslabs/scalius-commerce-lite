@@ -86,7 +86,7 @@ export function showStalePageNotice(options: { draftRestores?: boolean } = {}, d
   reload.addEventListener("click", () => doc.defaultView?.location.reload());
   const dismiss = doc.createElement("button");
   dismiss.type = "button";
-  dismiss.className = "min-h-11 shrink-0 rounded-button px-3 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  dismiss.className = "min-h-11 shrink-0 rounded-button px-3 font-semibold text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
   dismiss.textContent = copy.dismiss;
   dismiss.addEventListener("click", () => notice.remove());
   notice.append(status, reload, dismiss);

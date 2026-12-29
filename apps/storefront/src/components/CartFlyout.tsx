@@ -66,7 +66,7 @@ const DRAWER_OVERLAY =
  * pinned total and Check out. From `sm`: a side sheet, its width the theme's.
  */
 const DRAWER_SHEET =
-  "z-[var(--scalius-z-overlay,70)] w-full flex flex-col p-0 bg-card shadow-float gap-0 transition-transform duration-slow border-s border-none focus:outline-none"
+  "z-[var(--scalius-z-overlay,70)] w-full flex flex-col p-0 bg-background shadow-float gap-0 transition-transform duration-slow border-s border-none focus:outline-none"
   + " data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-slow"
   + " fixed inset-x-0 bottom-0 h-[calc(100dvh-3rem)] max-h-[calc(100dvh-3rem)] top-auto rounded-t-sheet border-t-0"
   + " [@media(max-height:37.5rem)_and_(max-width:39.99rem)]:h-[calc(100dvh-1.5rem)] [@media(max-height:37.5rem)_and_(max-width:39.99rem)]:max-h-[calc(100dvh-1.5rem)]"
@@ -602,7 +602,7 @@ export default function CartFlyout({ onReady }: Props) {
   };
   const header = (
     <div
-      className="flex items-center justify-between px-4 pb-2 pt-0 sm:pt-4 sm:px-5 sm:pb-4 border-b border-border bg-card shrink-0 z-20 h-auto"
+      className="flex items-center justify-between px-4 pb-2 pt-0 sm:pt-4 sm:px-5 sm:pb-4 border-b border-border bg-background shrink-0 z-20 h-auto"
       {...dragZone}
       data-part="drawer-header"
     >
@@ -627,7 +627,7 @@ export default function CartFlyout({ onReady }: Props) {
   );
   // Confirmation of an add, like Shopify's cart notification. A fixed strip in the sheet, never in the page.
   const added = addedItem && (
-    <div className="flex shrink-0 items-center gap-2 border-b border-border bg-card px-4 py-2 text-sm font-medium text-foreground sm:px-5" data-cart-added data-part="drawer-added">
+    <div className="flex shrink-0 items-center gap-2 border-b border-border bg-background px-4 py-2 text-sm font-normal text-foreground sm:px-5" data-cart-added data-part="drawer-added">
       <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
         <Check className="h-3 w-3" strokeWidth={3} />
       </span>
@@ -645,7 +645,7 @@ export default function CartFlyout({ onReady }: Props) {
   );
   const emptyState = (
     <div className="flex flex-col items-center justify-center h-full py-8 sm:py-12 text-center space-y-3" data-part="drawer-empty">
-      <div className="h-12 w-12 sm:h-16 sm:w-16 bg-card rounded-full flex items-center justify-center border border-border">
+      <div className="h-12 w-12 sm:h-16 sm:w-16 bg-background rounded-full flex items-center justify-center border border-border">
         {plan.icons["drawer.empty"]
           ? <img src={plan.icons["drawer.empty"]} alt="" width={24} height={24} className="h-5 w-5 object-contain sm:h-6 sm:w-6" data-part="drawer-empty-icon" />
           : <ShoppingBag className="h-5 w-5 sm:h-6 sm:w-6 text-muted-foreground" data-part="drawer-empty-icon" />}
@@ -661,7 +661,7 @@ export default function CartFlyout({ onReady }: Props) {
         data-theme-component="button"
         data-theme-variant="default"
         data-theme-size="sm"
-        className={`${DRAWER_BUTTON} inline-flex items-center justify-center gap-2 mt-1 h-11 rounded-full px-5 text-xs hover:bg-primary-hover sm:h-9 cursor-pointer`}
+        className={`${DRAWER_BUTTON} inline-flex items-center justify-center gap-2 mt-1 h-11 rounded-full px-5 text-sm hover:bg-primary-hover sm:h-9 cursor-pointer`}
       >
         {label("drawer.startShopping", copy.startShopping)}
       </button>
@@ -710,7 +710,7 @@ export default function CartFlyout({ onReady }: Props) {
       details: (
         <>
           {view.options.length > 0 && (
-            <div className="text-xs text-muted-foreground" data-part="line-details">
+            <div className="text-sm text-muted-foreground" data-part="line-details">
               {view.options.map((option) => (
                 <span key={`${option.name}:${option.label}`} className="block" data-cart-line-option>
                   {option.name}: {option.label}
@@ -719,12 +719,12 @@ export default function CartFlyout({ onReady }: Props) {
             </div>
           )}
           {view.purchaseOptions.map((option) => (
-            <p key={option.id} className="text-xs font-medium text-foreground" data-cart-line-purchase-option data-part="line-details">
+            <p key={option.id} className="text-sm font-normal text-foreground" data-cart-line-purchase-option data-part="line-details">
               {option.title}
             </p>
           ))}
           {(view.inputs.length > 0 || view.components.length > 0) && (
-            <div className="text-xs text-muted-foreground" data-cart-line-properties data-part="line-details">
+            <div className="text-sm text-muted-foreground" data-cart-line-properties data-part="line-details">
               <ul id={describedBy}>
                 {view.inputs.map((input) => (
                   <li key={input.key} className="break-words" data-property-key={input.key}>
@@ -749,7 +749,7 @@ export default function CartFlyout({ onReady }: Props) {
                 <a
                   data-cart-line-edit=""
                   href={view.editHref}
-                  className="inline-flex min-h-9 items-center font-medium text-foreground underline underline-offset-2"
+                  className="inline-flex min-h-9 items-center font-normal text-foreground underline underline-offset-2"
                   aria-label={copy.editItem(view.lineName)}
                   aria-describedby={describedBy}
                   onClick={() => {
@@ -771,7 +771,7 @@ export default function CartFlyout({ onReady }: Props) {
           )}
           {view.fulfilment && (
             <p
-              className={view.fulfilment === "ships-free" ? "text-xs font-medium text-foreground" : "text-xs text-muted-foreground"}
+              className={view.fulfilment === "ships-free" ? "text-sm font-normal text-foreground" : "text-sm text-muted-foreground"}
               data-cart-line-fulfilment={view.fulfilment}
               data-part="line-details"
             >
@@ -785,14 +785,14 @@ export default function CartFlyout({ onReady }: Props) {
       target: <div className="mt-1.5 grid gap-2 text-sm" data-buyer-ui-target="cart.line.after" data-buyer-ui-line={key} data-buyer-ui-line-name={view.lineName} hidden />,
       issue: issues[key] && (
         <div className="space-y-1" role="alert" data-part="line-issue">
-          <p className="text-sm font-medium text-destructive" data-cart-line-stock={view.stock && view.stock.state !== "at-limit" ? view.stock.state : undefined}>
+          <p className="text-sm font-normal text-destructive" data-cart-line-stock={view.stock && view.stock.state !== "at-limit" ? view.stock.state : undefined}>
             {view.stock && view.stock.state !== "at-limit" ? stockText : buyerApiErrorTextNow(issues[key]) ?? copy.fixToCheckout}
           </p>
           {issues[key].action === "reduce_quantity" && (issues[key].availableQuantity ?? 0) >= 1 ? (
             <button
               type="button"
               data-control="action"
-              className="min-h-9 rounded-button border border-border px-2 text-sm font-medium text-foreground hover:bg-muted cursor-pointer"
+              className="min-h-9 rounded-button border border-border px-2 text-sm font-semibold text-foreground hover:bg-muted cursor-pointer"
               aria-label={lineCopy.updateQuantityFor(formatCount(Math.floor(issues[key].availableQuantity!)), view.lineName)}
               aria-describedby={describedBy}
               onClick={() => {
@@ -805,7 +805,7 @@ export default function CartFlyout({ onReady }: Props) {
             <button
               type="button"
               data-control="action"
-              className="min-h-9 rounded-button border border-border px-2 text-sm font-medium text-foreground hover:bg-muted cursor-pointer"
+              className="min-h-9 rounded-button border border-border px-2 text-sm font-semibold text-foreground hover:bg-muted cursor-pointer"
               aria-label={lineCopy.removeFor(view.lineName)}
               aria-describedby={describedBy}
               onClick={remove}
@@ -816,7 +816,7 @@ export default function CartFlyout({ onReady }: Props) {
         </div>
       ),
       rule: (rules.lines[key] ?? []).map((rule, position) => (
-        <p key={`${rule.code}:${position}`} className="text-sm font-medium text-destructive" role="alert" data-part="line-rule">
+        <p key={`${rule.code}:${position}`} className="text-sm font-normal text-destructive" role="alert" data-part="line-rule">
           {rule.message}
         </p>
       )),
@@ -835,7 +835,7 @@ export default function CartFlyout({ onReady }: Props) {
             ) : <span data-cart-line-amount>{view.linePrice}</span>}
           </div>
           {view.unitPrice && (
-            <div className="text-xs font-normal text-muted-foreground" data-cart-line-unit-price>
+            <div className="text-sm font-normal text-muted-foreground" data-cart-line-unit-price>
               {view.unitPrice} {lineCopy.each}
             </div>
           )}
@@ -884,13 +884,13 @@ export default function CartFlyout({ onReady }: Props) {
         </button>
       ),
       limit: view.stock?.state === "at-limit" && (
-        <p className="mt-1 text-xs text-muted-foreground" data-cart-line-limit data-part="line-limit">{stockText}</p>
+        <p className="mt-1 text-sm text-muted-foreground" data-cart-line-limit data-part="line-limit">{stockText}</p>
       ),
     };
     const ring = key === addedKey ? "border-primary ring-1 ring-primary" : "border-border";
     if (plan.line) {
       return (
-        <div key={key} data-line-key={key} aria-current={key === addedKey ? "true" : undefined} className={`relative min-w-0 bg-card p-2 sm:p-2.5 rounded-card border ${ring}`} data-part="line">
+        <div key={key} data-line-key={key} aria-current={key === addedKey ? "true" : undefined} className={`relative min-w-0 bg-background p-2 sm:p-2.5 rounded-card border ${ring}`} data-part="line">
           {drawerNodes(titleFirst(plan.line), parts)}
         </div>
       );
@@ -903,7 +903,7 @@ export default function CartFlyout({ onReady }: Props) {
       key={key}
       data-line-key={key}
       aria-current={key === addedKey ? "true" : undefined}
-      className={`group relative bg-card p-2 sm:p-2.5 rounded-card border ${ring}`}
+      className={`group relative bg-background p-2 sm:p-2.5 rounded-card border ${ring}`}
       data-part="line"
     >
       <div className="flex gap-2.5 sm:gap-3">
@@ -948,26 +948,26 @@ export default function CartFlyout({ onReady }: Props) {
     </div>
   );
   const undoPart = undo && (
-    <p className="shrink-0 border-t border-border bg-card px-4 py-2 text-sm text-muted-foreground" role="status" data-part="drawer-undo">
+    <p className="shrink-0 border-t border-border bg-background px-4 py-2 text-sm text-muted-foreground" role="status" data-part="drawer-undo">
       {undo.message} ·{" "}
-      <button type="button" onClick={undoRemoval} className="font-medium text-foreground underline underline-offset-2 cursor-pointer">
+      <button type="button" onClick={undoRemoval} className="font-normal text-foreground underline underline-offset-2 cursor-pointer">
         {copy.undo}
       </button>
     </p>
   );
   // Savings and offers the cart already qualifies for.
   const offers = cart.totalItems > 0 && discounts && discounts.offers.length > 0 && (
-    <div className="shrink-0 space-y-1 border-t border-border bg-card px-3 py-2 text-sm sm:px-5" data-part="drawer-offers">
+    <div className="shrink-0 space-y-1 border-t border-border bg-background px-3 py-2 text-sm sm:px-5" data-part="drawer-offers">
       {discounts.offers.map((offer) => (
         <div key={offer.promotionId} className="flex items-center justify-between gap-2 text-foreground">
           <span className="line-clamp-2 min-w-0 break-words">
-            <span className="font-medium">{offer.title}:</span>{" "}
+            <span className="font-normal">{offer.title}:</span>{" "}
             {offer.products.map(({ name }) => name).join(" / ")} {offerSaving(offer.percentOff, copy)}
           </span>
           {offer.products[0]?.variantId && offer.products[0].price !== null ? (
             <button
               type="button"
-              className="shrink-0 rounded-button border border-border px-2 py-1 text-sm font-medium hover:bg-muted cursor-pointer"
+              className="shrink-0 rounded-button border border-border px-2 py-1 text-sm font-semibold hover:bg-muted cursor-pointer"
               onClick={() => {
                 const product = offer.products[0]!;
                 void addToCart({
@@ -984,7 +984,7 @@ export default function CartFlyout({ onReady }: Props) {
               {copy.add}
             </button>
           ) : offer.products[0] ? (
-            <a href={pagePath(`/products/${encodeURIComponent(offer.products[0].slug)}`)} className="shrink-0 text-sm font-medium underline underline-offset-2">
+            <a href={pagePath(`/products/${encodeURIComponent(offer.products[0].slug)}`)} className="shrink-0 text-sm font-normal underline underline-offset-2">
               {copy.view}
             </a>
           ) : null}
@@ -1025,7 +1025,7 @@ export default function CartFlyout({ onReady }: Props) {
           {/* Subtotal is the items alone wherever add-on rows show: the sum below them is the total. */}
           {delivers ? copy.beforeDelivery(totalLabel) : totalLabel}
         </div>
-        <div className="type-block text-foreground tabular-nums" data-cart-total aria-busy={discountsPending || undefined}>
+        <div className="type-group text-foreground tabular-nums" data-cart-total aria-busy={discountsPending || undefined}>
           {discountsPending ? copy.updating : formatMoney(estimate.total)}
         </div>
       </div>
@@ -1074,7 +1074,7 @@ export default function CartFlyout({ onReady }: Props) {
         <a
           href={cartHref}
           onClick={() => setCartOpen(false)}
-          className="inline-flex min-h-11 items-center text-sm font-medium text-foreground underline underline-offset-2 hover:text-primary sm:min-h-9"
+          className="inline-flex min-h-11 items-center text-sm font-normal text-foreground underline underline-offset-2 hover:text-primary sm:min-h-9"
           data-part="drawer-view-cart"
         >
           {label("drawer.viewCart", copy.viewCart)}
@@ -1097,7 +1097,7 @@ export default function CartFlyout({ onReady }: Props) {
    * sheet, nothing is ever squeezed or clipped to a sliver, and only the total and Check out stay pinned under it.
    */
   const extrasBox = (children: React.ReactNode) => (
-    <div className="mt-auto shrink-0 space-y-3 border-t border-border bg-card p-3 sm:space-y-4 sm:p-5 [&:not(:has(>:not([hidden])))]:hidden" data-drawer-extras>{children}</div>
+    <div className="mt-auto shrink-0 space-y-3 border-t border-border bg-background p-3 sm:space-y-4 sm:p-5 [&:not(:has(>:not([hidden])))]:hidden" data-drawer-extras>{children}</div>
   );
   /** The scrolling region between the drawer's fixed parts (its rows above the total last), with its fade when more lies below. */
   const scrollRegion = (children: React.ReactNode, key?: number, extras?: React.ReactNode) => (
@@ -1114,13 +1114,13 @@ export default function CartFlyout({ onReady }: Props) {
       {/* More below: a soft fade only, so nothing covers a price or a button. */}
       <div
         aria-hidden="true"
-        className={`absolute bottom-0 inset-s-0 inset-e-0 h-6 bg-linear-to-t from-card to-transparent pointer-events-none transition-opacity duration-slow ${canScrollMore ? "opacity-100" : "opacity-0"}`}
+        className={`absolute bottom-0 inset-s-0 inset-e-0 h-6 bg-linear-to-t from-background to-transparent pointer-events-none transition-opacity duration-slow ${canScrollMore ? "opacity-100" : "opacity-0"}`}
       />
     </div>
   );
   /** The total and Check out with View cart, pinned at the sheet's foot. */
   const pinned = (children: React.ReactNode) => (
-    <div className="shrink-0 z-30 space-y-3 border-t border-border bg-card p-3 safe-area-pb sm:space-y-4 sm:p-5" data-layout="group" data-drawer-pinned>{children}</div>
+    <div className="shrink-0 z-30 space-y-3 border-t border-border bg-background p-3 safe-area-pb sm:space-y-4 sm:p-5" data-layout="group" data-drawer-pinned>{children}</div>
   );
   /**
    * A theme's arrangement of the drawer, with the same guarantee as the host's: what it places after its scrolling region
@@ -1184,7 +1184,7 @@ export default function CartFlyout({ onReady }: Props) {
           Visible drag handle; its chevron says which way
         */}
         <div
-          className="w-full flex flex-col items-center justify-center pt-2 pb-0 sm:hidden cursor-grab active:cursor-grabbing touch-none z-30 bg-card rounded-t-sheet"
+          className="w-full flex flex-col items-center justify-center pt-2 pb-0 sm:hidden cursor-grab active:cursor-grabbing touch-none z-30 bg-background rounded-t-sheet"
           {...dragZone}
         >
           <div className="w-8 h-1 rounded-full bg-muted-foreground/30" />

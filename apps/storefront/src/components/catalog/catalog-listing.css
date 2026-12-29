@@ -31,9 +31,8 @@
 }
 
 .catalog-band-title {
-  font: var(--theme-heading-weight) var(--theme-text-page) / var(--theme-heading-leading) var(--theme-font-heading);
-  letter-spacing: var(--theme-heading-tracking);
-  text-transform: var(--theme-heading-transform);
+  font: var(--theme-title-weight) var(--theme-text-page) / var(--theme-line-section) var(--theme-font-heading);
+  letter-spacing: var(--theme-title-tracking);
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -98,7 +97,7 @@
    the page's full width and solid, so no name shows around or through it. */
 @media (max-width: 63.99rem) {
   [data-catalog-phone-bar].sticky:not(.catalog-marketplace-phone-bar) {
-    --bar-gutter: var(--theme-gutter-phone, 1rem);
+    --bar-gutter: var(--theme-gutter);
     top: var(--header-height, 3.5rem);
     margin-inline: calc(var(--bar-gutter) * -1);
     padding: 0.5rem var(--bar-gutter);
@@ -111,7 +110,7 @@
 
 @media (min-width: 40rem) and (max-width: 63.99rem) {
   [data-catalog-phone-bar].sticky:not(.catalog-marketplace-phone-bar) {
-    --bar-gutter: var(--theme-gutter-tablet, 1.5rem);
+    --bar-gutter: var(--theme-gutter);
   }
 }
 
@@ -353,7 +352,7 @@
 }
 
 .catalog-facet-selected {
-  font-weight: 500;
+  font-weight: 400;
   color: var(--muted-foreground);
 }
 
@@ -387,7 +386,7 @@
   gap: 0.5rem;
   min-height: var(--catalog-row);
   font-size: var(--catalog-label);
-  line-height: 1.25;
+  line-height: var(--theme-line-small);
   color: var(--foreground);
   cursor: pointer;
 }
@@ -618,47 +617,6 @@
   display: none;
 }
 
-/* A listing's column cap (`blocks.listing.maxColumns`, or the card's) gives
-   each desktop photo room while preserving the density's natural column
-   count on narrower screens. */
-@container product-grid (min-width: 36rem) {
-  .product-grid-frame[data-catalog-grid-columns="3"]:not([data-catalog-results="list"]) .product-grid {
-    grid-template-columns: repeat(
-      auto-fill,
-      minmax(
-        max(min(var(--card-min), 100%), calc((100% - 2 * var(--theme-grid-gap-desktop, 1.5rem)) / 3)),
-        1fr
-      )
-    );
-  }
-
-  .product-grid-frame[data-catalog-grid-columns="4"]:not([data-catalog-results="list"]) .product-grid {
-    grid-template-columns: repeat(
-      auto-fill,
-      minmax(
-        max(min(var(--card-min), 100%), calc((100% - 3 * var(--theme-grid-gap-desktop, 1.5rem)) / 4)),
-        1fr
-      )
-    );
-  }
-
-  .product-grid-frame[data-catalog-grid-columns="6"]:not([data-catalog-results="list"]) .product-grid {
-    grid-template-columns: repeat(
-      auto-fill,
-      minmax(
-        max(min(var(--card-min), 100%), calc((100% - 5 * var(--theme-grid-gap-desktop, 1.5rem)) / 6)),
-        1fr
-      )
-    );
-  }
-}
-
-@container product-grid (min-width: 72rem) {
-  .product-grid-frame[data-catalog-grid-columns="5"]:not([data-catalog-results="list"]) .product-grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-}
-
 /* ─── Computers ──────────────────────────────────────────────────────── */
 @media (min-width: 64rem) {
   /* The column: sidebar-dense (Amazon, Daraz, Star Tech) is flat rows under
@@ -730,7 +688,7 @@
     padding-inline: 0.875rem;
     border: 1px solid var(--border);
     border-radius: var(--theme-card-radius);
-    background: var(--card, var(--background));
+    background: var(--background, var(--background));
   }
 
   .catalog-filter-form[data-filter-style="sidebar-comfortable"] .catalog-facet-summary {
@@ -815,7 +773,7 @@
     border-radius: var(--radius);
     background: var(--background);
     font-size: var(--theme-text-small);
-    font-weight: 500;
+    font-weight: 400;
     white-space: nowrap;
   }
 
@@ -940,7 +898,7 @@
    only. 2.1 cards show on phones (the next card peeks), then 3 and 4 where
    the results have the room, whatever stands beside them. */
 .catalog-shelf-track {
-  --shelf-gap: var(--theme-grid-gap-phone, 0.75rem);
+  --shelf-gap: 0.75rem;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 46%;
@@ -981,7 +939,7 @@
 
 @container product-grid (min-width: 36rem) {
   .catalog-shelf-track {
-    --shelf-gap: var(--theme-grid-gap-desktop, 1rem);
+    --shelf-gap: 1rem;
     grid-auto-columns: calc((100% - 2 * var(--shelf-gap)) / 3);
   }
 
@@ -1019,7 +977,7 @@
   gap: 0;
   flex-wrap: nowrap;
   border: 1px solid var(--border);
-  background: var(--card);
+  background: var(--background);
 }
 
 .catalog-showcase-tabs a {
@@ -1029,10 +987,8 @@
   border-inline-end: 1px solid var(--border);
   border-radius: 0;
   background: transparent;
-  font-size: var(--theme-text-note);
+  font-size: var(--theme-text-small);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .catalog-showcase-tabs a:last-child {
@@ -1077,7 +1033,7 @@
     border-radius: 9999px;
     background: var(--background);
     font-size: var(--theme-text-small);
-    font-weight: 500;
+    font-weight: 400;
     white-space: nowrap;
   }
 

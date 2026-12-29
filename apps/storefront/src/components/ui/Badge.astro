@@ -26,13 +26,13 @@ const text = label || (kind === "sold-out" ? copy.soldOut : kind === "new" ? cop
   .site-root .sf-badge {
     display: inline-flex;
     align-items: center;
-    min-block-size: 1.5rem;
+    min-block-size: 1.25rem;
     padding-inline: 0.5rem;
     border-radius: var(--radius);
     font-family: var(--theme-font-body);
-    font-size: var(--theme-text-note);
+    font-size: var(--theme-text-badge);
     font-weight: 600;
-    line-height: 1;
+    line-height: var(--theme-line-badge);
     letter-spacing: 0;
     text-transform: none;
     white-space: nowrap;
@@ -41,7 +41,7 @@ const text = label || (kind === "sold-out" ? copy.soldOut : kind === "new" ? cop
 
   .site-root .sf-badge[data-kind="sale"] {
     background: var(--destructive);
-    color: var(--destructive-foreground);
+    color: var(--background);
   }
 
   .site-root .sf-badge[data-kind="sold-out"] {
@@ -56,7 +56,7 @@ const text = label || (kind === "sold-out" ? copy.soldOut : kind === "new" ? cop
   }
 
   .site-root .sf-badge[data-kind="custom"] {
-    background: var(--secondary);
-    color: var(--secondary-foreground);
+    background: var(--muted);
+    color: var(--foreground);
   }
 </style>

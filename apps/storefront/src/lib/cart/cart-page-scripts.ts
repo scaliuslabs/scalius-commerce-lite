@@ -56,7 +56,7 @@ export const CART_LOADING_LINES_SCRIPT = `(function () {
       var name = row.querySelector("[data-cart-loading-name]");
       var text = lines[key] && typeof lines[key].name === "string" ? lines[key].name.slice(0, 200) : "";
       if (name && text) {
-        name.className = "line-clamp-2 text-sm font-medium text-foreground sm:text-base";
+        name.className = "line-clamp-2 text-sm font-normal text-foreground sm:text-base";
         name.textContent = text;
       }
       if (index > 0) box.appendChild(row);

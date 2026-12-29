@@ -262,7 +262,7 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   const attribute = (name, value) => {
     if (/^data-(theme|card)-[a-z0-9-]+$/.test(name) && typeof value === "string") document.body.setAttribute(name, value);
   };
-  const tokens = (vars, attributes) => {
+  const tokens = (vars, attributes, grid) => {
     if (!vars || typeof vars !== "object") return;
     const entries = Object.entries(vars).slice(0, MAX_MARKS);
     for (const target of [document.documentElement, document.body]) {
@@ -271,6 +271,14 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
       }
     }
     for (const [name, value] of Object.entries(attributes || {})) attribute(name, value);
+    const style = document.querySelector("style[data-theme-tokens]");
+    const [start, end] = ${json(CANVAS_GRID)};
+    const css = style ? style.textContent : "";
+    const at = css.indexOf(start);
+    // The rules are the dashboard's own constants with the theme's choices; nothing in them loads or leaves the page.
+    if (at >= 0 && typeof grid === "string" && grid.length < 20000 && !grid.includes("url(") && !grid.includes("@import") && !css.includes(start + grid + end)) {
+      style.textContent = css.slice(0, at + start.length) + grid + css.slice(css.indexOf(end, at));
+    }
     report();
   };
   const patchText = (id, field, value) => {
@@ -561,7 +569,7 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
         report();
         break;
       case "tokens":
-        tokens(message.vars, message.attributes);
+        tokens(message.vars, message.attributes, message.grid);
         break;
       case "frame":
         styleFrame(message);

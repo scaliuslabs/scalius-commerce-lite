@@ -30,11 +30,11 @@ const columns = [
     aria-label={label}
     data-product-facts={variant === "list" ? "delivery" : undefined}
   >
-    <div class={variant === "strip" ? "mx-auto max-w-7xl px-4 sm:px-6 lg:px-8" : ""}>
+    <div class={variant === "strip" ? "mx-auto max-w-7xl px-page" : ""}>
       <ul
         class={variant === "strip"
-          ? `grid divide-y divide-border rounded-card border border-border bg-card ${columns}`
-          : "divide-y divide-border rounded-card border border-border bg-card"}
+          ? `grid divide-y divide-border rounded-card border border-border bg-background ${columns}`
+          : "divide-y divide-border rounded-card border border-border bg-background"}
       >
         {facts.map((fact) => {
           const content = (
@@ -45,7 +45,7 @@ const columns = [
               <span class="min-w-0">
                 <span data-fact-part="title" class="block text-sm font-semibold text-foreground">{fact.title}</span>
                 {fact.detail && (
-                  <span data-fact-part="detail" class="block text-sm leading-relaxed text-muted-foreground">{fact.detail}</span>
+                  <span data-fact-part="detail" class="block text-sm text-muted-foreground">{fact.detail}</span>
                 )}
               </span>
             </>

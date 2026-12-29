@@ -228,8 +228,7 @@ const link = (item: NavigationItem) => ({
     padding-inline: 0.75rem;
     border-radius: var(--radius);
     font-size: var(--theme-text-small);
-    font-weight: 500;
-    letter-spacing: 0.01em;
+    font-weight: 400;
     white-space: nowrap;
     color: var(--nav-ink, var(--foreground));
     background-image: linear-gradient(currentColor, currentColor);
@@ -325,8 +324,8 @@ const link = (item: NavigationItem) => ({
     padding: 0.5rem;
     border: 1px solid var(--border);
     border-radius: var(--theme-sheet-radius);
-    background: var(--card);
-    color: var(--card-foreground);
+    background: var(--background);
+    color: var(--foreground);
     box-shadow: var(--theme-float-shadow);
   }
 
@@ -364,10 +363,10 @@ const link = (item: NavigationItem) => ({
     width: 100%;
     height: auto;
     padding: 0.5rem 0.75rem;
-    line-height: 1.25rem;
+    line-height: var(--theme-line-small);
     background-image: none;
-    color: var(--card-foreground);
-    font-weight: 500 !important;
+    color: var(--foreground);
+    font-weight: 400 !important;
     letter-spacing: normal !important;
     text-transform: none !important;
     white-space: normal;

@@ -45,7 +45,7 @@ const tabbed = tabs.length > 1;
       class="mt-6 border-t border-border pt-4"
     >
       <div class="product-details-tabs" data-product-details-tabs>
-        {!tabbed && <h2 id={`details-tab-${tabs[0]!.id}`} class:list={["text-foreground", section ? "type-section mb-4" : "mb-2 type-block"]}>{tabs[0]!.label}</h2>}
+        {!tabbed && <h2 id={`details-tab-${tabs[0]!.id}`} class:list={["text-foreground", section ? "type-section mb-4" : "mb-2 type-group"]}>{tabs[0]!.label}</h2>}
         {tabbed && <div
           class="product-details-tab-rail sticky z-[var(--scalius-z-content-bar,40)] flex border-b border-border bg-background"
           data-tab-rail
@@ -69,7 +69,7 @@ const tabbed = tabs.length > 1;
                   aria-controls={`details-panel-${tab.id}`}
                   tabindex={index === 0 ? 0 : -1}
                   class:list={[
-                    "flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-1.5 py-2.5 text-sm font-medium transition-colors md:px-1 md:py-3",
+                    "flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-1.5 py-2.5 text-sm font-normal transition-colors md:px-1 md:py-3",
                     index === 0
                       ? "border-foreground text-foreground"
                       : "border-transparent text-muted-foreground hover:text-foreground hover:border-muted-foreground",
@@ -250,7 +250,7 @@ const tabbed = tabs.length > 1;
     #tab-nav,
     [role="tab"] {
       scroll-behavior: auto;
-      transition-duration: 0.01ms;
+      transition-duration: 0ms;
     }
   }
 </style>

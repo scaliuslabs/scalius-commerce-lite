@@ -18,12 +18,12 @@ const headingId = `home-${sectionId}-title`;
 {(fields.length > 0 || rows.length > 0) && <section class="home-section w-full" aria-labelledby={heading ? headingId : undefined}>
   <Container width="text">
     <SectionWords settings={data.settings}>{heading && <h2 id={headingId} class="type-section mb-3 text-foreground md:mb-5">{heading}</h2>}</SectionWords>
-    <dl class="divide-y divide-border rounded-card border border-border bg-card px-4 md:px-5">
+    <dl class="divide-y divide-border rounded-card border border-border bg-background px-4 md:px-5">
       {fields.length > 0 ? fields.map((view) => <div class="grid grid-cols-2 gap-4 py-3 text-sm [overflow-wrap:anywhere]">
-        <dt class="font-medium text-foreground">{view.name}</dt>
+        <dt class="font-normal text-foreground">{view.name}</dt>
         <dd class="text-muted-foreground"><ObjectFieldValue view={view} title={heading} /></dd>
       </div>) : rows.map((row) => <div class="grid grid-cols-2 gap-4 py-3 text-sm [overflow-wrap:anywhere]">
-        <dt class="font-medium text-foreground">{row.label}</dt>
+        <dt class="font-normal text-foreground">{row.label}</dt>
         <dd class="whitespace-pre-line text-muted-foreground">{row.value}</dd>
       </div>)}
     </dl>

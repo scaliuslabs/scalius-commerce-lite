@@ -25,7 +25,7 @@ const blocks = seoTextBlocks(section.settings.body);
 
 <section class="home-section w-full" aria-labelledby={heading ? headingId : undefined} aria-label={heading ? undefined : copy.aboutStore}>
   <Container>
-    <div class="max-w-[75ch] text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+    <div class="max-w-[75ch] text-sm text-muted-foreground [overflow-wrap:anywhere]">
       <SectionWords settings={{ eyebrow }}>{heading && <h2 id={headingId} class="mb-3 type-section text-foreground">{heading}</h2>}</SectionWords>
       {blocks.map((block) => (
         <Fragment>

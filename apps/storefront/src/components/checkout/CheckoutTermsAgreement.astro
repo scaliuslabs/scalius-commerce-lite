@@ -54,10 +54,10 @@ const linkClass = "underline underline-offset-2 hover:text-foreground";
         )}
       </span>
     </label>
-    <p id={`${id}-error`} data-text={errorText} class="text-sm font-medium text-destructive empty:hidden" role="alert">{error ? errorText : ""}</p>
+    <p id={`${id}-error`} data-text={errorText} class="text-sm font-normal text-destructive empty:hidden" role="alert">{error ? errorText : ""}</p>
   </div>
 ) : (
-  <p id={wrapperId} class={note ? "text-center text-xs text-muted-foreground" : "mt-3 text-center text-sm text-muted-foreground"} hidden={inactive} data-part={part}>
+  <p id={wrapperId} class={note ? "text-center text-sm text-muted-foreground" : "mt-3 text-center text-sm text-muted-foreground"} hidden={inactive} data-part={part}>
     {agreement.segments.map((segment) =>
       segment.href ? <a href={segment.href} target="_blank" rel="noopener" class={linkClass}>{segment.text}</a> : segment.text,
     )}

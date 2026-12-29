@@ -291,6 +291,61 @@ function threeLooks(document: Json): Json {
   }) : list);
 }
 
+/** The lettering version 17 named, each as the pair nearest to it. */
+const V17_TYPOGRAPHY: Readonly<Record<string, string>> = {
+  retail: "plain", market: "plain", fresh: "plain", tech: "plain", editorial: "modern", beauty: "modern", heritage: "modern", bilingual: "book",
+};
+const V17_RADIUS: Readonly<Record<string, string>> = { square: "sharp", subtle: "soft", rounded: "round" };
+/** The styles version 17 named, each as the theme and the start for the same goods. */
+const V17_STARTS: Readonly<Record<string, readonly [template: string, start: string]>> = {
+  ink: ["market", "general"], signal: ["market", "electronics"], grocer: ["daily", "grocery"],
+  linen: ["boutique", "clothes"], blush: ["boutique", "beauty"], loom: ["boutique", "clothes"], midnight: ["boutique", "clothes"],
+  paper: ["one-product", "single"], bold: ["one-product", "single"],
+};
+/** A theme named without its style (a section a switch kept from another theme). */
+const V17_TEMPLATES: Readonly<Record<string, string>> = { department: "market" };
+/** The colours version 17 stored beside the eleven, each as the one it repeated. */
+const V17_COLORS: Readonly<Record<string, string>> = {
+  card: "background", popover: "background", secondary: "muted", "destructive-foreground": "background",
+  "card-foreground": "foreground", "popover-foreground": "foreground", "secondary-foreground": "foreground",
+};
+
+/** A private page's token values with the colours that went named as the one each repeated. */
+function elevenColorNames(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(elevenColorNames);
+  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, elevenColorNames(entry)]));
+  return typeof value === "string" ? V17_COLORS[value] ?? value : value;
+}
+
+/** Version 17 → 18: one foundation for every theme. The tokens that said how large, how dense and how framed become `grid`. */
+function oneFoundation(document: Json): Json {
+  const next: Json = { ...document };
+  if (typeof next.template === "string") {
+    const [template, start] = V17_STARTS[String(next.style)] ?? ["market", "general"];
+    delete next.style;
+    Object.assign(next, { template, start });
+  }
+  if (isRecord(next.tokens)) {
+    const { typeScale: _scale, headingCase: _case, pagePaint: _paint, density, surface, imageFit: _fit, buttonShape, ...tokens } = next.tokens;
+    const eleven = (colors: unknown) => isRecord(colors) ? Object.fromEntries(Object.entries(colors).filter(([key]) => !Object.hasOwn(V17_COLORS, key))) : colors;
+    const named = (value: unknown, names: Readonly<Record<string, string>>) => typeof value === "string" ? names[value] ?? value : value;
+    next.tokens = {
+      ...tokens,
+      ...("colors" in tokens ? { colors: eleven(tokens.colors) } : {}),
+      ...("darkColors" in tokens ? { darkColors: eleven(tokens.darkColors) } : {}),
+      ...("typography" in tokens ? { typography: named(tokens.typography, V17_TYPOGRAPHY) } : {}),
+      ...("radius" in tokens ? { radius: buttonShape === "pill" ? "round" : named(tokens.radius, V17_RADIUS) } : {}),
+      grid: surface !== "flat" ? "shelf" : density === "dense" || density === "compact" ? "basket" : "gallery",
+      cardSize: "normal",
+    };
+  }
+  const { privatePages } = next;
+  if (isRecord(privatePages) && "tokens" in privatePages) next.privatePages = { ...privatePages, tokens: elevenColorNames(privatePages.tokens) };
+  return mapSectionLists(next, (list) => Array.isArray(list)
+    ? list.map((section) => isRecord(section) && typeof section.keptFrom === "string" ? { ...section, keptFrom: V17_TEMPLATES[section.keptFrom] ?? section.keptFrom } : section)
+    : list);
+}
+
 /**
  * The document steps by the version they upgrade from: entry `n` turns a
  * version `n` document into version `n + 1`. compat.test.ts requires one for
@@ -328,6 +383,10 @@ function threeLooks(document: Json): Json {
  *   phones and one for computers (the section links are gone); the listing's
  *   one phone bar needs no name; the facts column reads as the one buy box,
  *   the four-in-one tiles as square ones.
+ * - 17 → 18: one foundation (`oneFoundation`): `template` and `start` name the
+ *   theme and the goods the look stood for; four pairs of lettering, three
+ *   corners, eleven colours, and `grid` in place of density, surface, photo
+ *   fit, title size, capitals, button shape and page paint.
  */
 export const STOREFRONT_THEME_DOCUMENT_UPGRADES: Readonly<Record<number, StorefrontThemeDocumentUpgrade>> = {
   10: (document) => snakeAppKeys(document) as Json,
@@ -337,6 +396,7 @@ export const STOREFRONT_THEME_DOCUMENT_UPGRADES: Readonly<Record<number, Storefr
   14: (document) => unstoredFocusRing(privatePageLayouts(document)),
   15: mobileTabObjects,
   16: threeLooks,
+  17: oneFoundation,
 };
 
 /** A chain: the versions it reads, its document steps and each section type's own. */

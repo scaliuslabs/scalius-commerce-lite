@@ -35,11 +35,11 @@ const headingId = `home-${section.id}-title`;
               href={card.href}
               target={external ? "_blank" : undefined}
               rel={external ? "noopener noreferrer" : undefined}
-              class="flex h-full min-h-20 items-center gap-3 rounded-card border border-border bg-card px-3 py-3 transition-colors hover:border-primary md:px-4"
+              class="flex h-full min-h-20 items-center gap-3 rounded-card border border-border bg-background px-3 py-3 transition-colors hover:border-primary md:px-4"
             >
               <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 <span class="block text-sm font-semibold text-foreground md:text-base">{card.title}</span>
-                {card.text && <span class="mt-0.5 block text-xs leading-snug text-muted-foreground md:text-sm">{card.text}</span>}
+                {card.text && <span class="mt-0.5 block text-sm text-muted-foreground">{card.text}</span>}
               </span>
               <span class="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-foreground" aria-hidden="true"><Icon name="chevron-right" class="size-4" /></span>
             </a>

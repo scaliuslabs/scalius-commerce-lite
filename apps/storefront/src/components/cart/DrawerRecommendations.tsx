@@ -56,7 +56,7 @@ export default function DrawerRecommendations({ productIds }: { productIds: read
   const priceCopy = storefrontPriceCopy(pageLanguage());
   return (
     <section aria-labelledby="cart-recommendations-title" className="pt-2" data-part="drawer-recommendations">
-      <h3 id="cart-recommendations-title" className="mb-2 text-xs font-semibold text-foreground sm:text-sm">
+      <h3 id="cart-recommendations-title" className="mb-2 text-sm font-semibold text-foreground">
         {recommendationTitle(recommendations.reason)}
       </h3>
       {/* Padding inside the scroller gives the focus outline room: overflow clips it. */}
@@ -67,7 +67,7 @@ export default function DrawerRecommendations({ productIds }: { productIds: read
             <li key={product.id} className="w-28 shrink-0">
               <a
                 href={pagePath(`/products/${encodeURIComponent(product.slug)}`)}
-                className="flex h-full flex-col rounded-card border border-border bg-card p-1.5 transition-colors hover:border-foreground/30"
+                className="flex h-full flex-col rounded-card border border-border bg-background p-1.5 transition-colors hover:border-foreground/30"
               >
                 <img
                   src={src}
@@ -80,10 +80,10 @@ export default function DrawerRecommendations({ productIds }: { productIds: read
                   decoding="async"
                   className="aspect-square w-full rounded-control bg-muted object-cover"
                 />
-                <span className="mt-1 line-clamp-2 text-xs font-medium leading-tight text-foreground">
+                <span className="mt-1 line-clamp-2 text-sm font-normal text-foreground">
                   {product.name}
                 </span>
-                <span className="mt-auto pt-0.5 text-xs font-semibold tabular-nums text-foreground">
+                <span className="mt-auto pt-0.5 text-sm font-semibold tabular-nums text-foreground">
                   {product.priceVaries
                     ? priceCopy.from(formatMoney(product.discountedPrice))
                     : formatMoney(product.discountedPrice)}

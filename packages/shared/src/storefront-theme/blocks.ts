@@ -386,8 +386,6 @@ export const STOREFRONT_CARD_VARIANTS = {
       hoverImage: z.boolean(),
     },
     defaults: { facts: "none", action: "none", hoverImage: false },
-    // A discounted price is drawn in the sale colour on the card.
-    contrastPairs: [["destructive", "card"]],
     renders: (settings): StorefrontCardRenderer => ({ facts: settings.facts, action: settings.action, hoverImage: settings.hoverImage }),
   }),
 };
