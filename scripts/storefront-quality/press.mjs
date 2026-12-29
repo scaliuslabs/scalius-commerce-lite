@@ -16,6 +16,8 @@ const RUNS = {
   quick: { goods: 60, pair: 76, spread: 2, core: 60, seconds: 60, films: 1 },
   deep: { goods: Infinity, pair: Infinity, spread: 6, core: Infinity, seconds: 90, films: 2 },
 };
+/** A cart holds the most to use: every line, the summary and a form. */
+const secondsFor = (row, seconds) => (row.page === "cart" ? seconds * 1.8 : seconds);
 /** A photo's way over a buyer's line, the first time. */
 const PHOTO_MS = 120;
 /** Findings a busy machine makes: they count only when they happen again on a quiet one. */
@@ -119,8 +121,8 @@ export async function runPress(args) {
       try {
         const opened = await openEntry(contexts, server, job);
         page = opened.page;
-        const visitor = await buyer(page, { touch: opened.touch, row: job.row, deep: args.press === "deep", take: takeFor(job.row), until: Date.now() + run.seconds * 1000 });
-        try { await within(run.seconds * 2 + 60, page, () => visitor.usePage()); } finally { result.findings = visitor.found; result.uses = visitor.done.uses; result.left = visitor.done.left; result.spent = visitor.done.spent; }
+        const visitor = await buyer(page, { touch: opened.touch, row: job.row, deep: args.press === "deep", take: takeFor(job.row), until: Date.now() + secondsFor(job.row, run.seconds) * 1000 });
+        try { await within(secondsFor(job.row, run.seconds) * 2 + 60, page, () => visitor.usePage()); } finally { result.findings = visitor.found; result.uses = visitor.done.uses; result.left = visitor.done.left; result.spent = visitor.done.spent; }
       } catch (error) {
         result.error = String(error?.message ?? error).split("\n")[0].slice(0, 300);
       } finally { await page?.close().catch(() => {}); }
