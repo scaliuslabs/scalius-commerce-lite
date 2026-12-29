@@ -9,6 +9,11 @@ import { themeEditorMessages } from "./theme-editor";
  */
 const panes = defineMessages({
   en: {
+    sectionDescription_products: "New, on sale, best sellers, a category or your own choice.",
+    productsFill: "Which products",
+    productsStand: "How they stand",
+    productsAsGrid: "Grid",
+    productsAsRow: "One row",
     layoutName: "Name",
     layoutNameHelp: "Only you and your staff see it.",
     layoutNameExample_product: "Phones",
@@ -240,6 +245,11 @@ const panes = defineMessages({
     clashSettings: "Other settings",
   },
   bn: {
+    sectionDescription_products: "নতুন, ছাড়ে, বেস্ট সেলার, একটি ক্যাটাগরি বা আপনার বাছাই।",
+    productsFill: "কোন পণ্য",
+    productsStand: "যেভাবে থাকবে",
+    productsAsGrid: "গ্রিড",
+    productsAsRow: "এক সারি",
     layoutName: "নাম",
     layoutNameHelp: "শুধু আপনি ও আপনার স্টাফ দেখেন।",
     layoutNameExample_product: "ফোন",

@@ -162,7 +162,7 @@ interface RequestPreview {
 
 /** The sections a page's draft shows, as far as its address tells: the homepage's, a landing page's or a layout's (the one it names, else the default). */
 function previewSectionsAt({ pathname, searchParams }: URL): ThemePreviewSectionsRead | null {
-  const [root = "", handle, ...rest] = pathname.replace(/^\/|\/$/g, "").split("/");
+  const [root = "", handle, ...rest] = pathname.split("/").filter(Boolean);
   if (rest.length > 0) return null;
   if (!handle && root === "") return {};
   if (handle && root === "pages") return { pageSlug: handle };

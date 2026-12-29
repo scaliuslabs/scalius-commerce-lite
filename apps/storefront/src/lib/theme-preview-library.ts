@@ -1,7 +1,7 @@
 /** Library choices are read-only render inputs, never URLs to fetch or draft writes. */
 import { presenceOfPath, stripPresencePath } from "@scalius/shared/markets";
 import { parsePluginSurfaceKey } from "@scalius/shared/plugins/storefront";
-import { STOREFRONT_SECTION_RENDERERS, storefrontSectionSample, type StorefrontPreviewScope, type StorefrontSection, type StorefrontSectionType } from "@scalius/shared/storefront-theme";
+import { storefrontLibrarySample, type StorefrontPreviewScope, type StorefrontSection } from "@scalius/shared/storefront-theme";
 import { isPrivateStorefrontPathname } from "./cache-policy";
 import { normalizeThemePreviewRoutePath } from "./theme-preview-route";
 
@@ -39,15 +39,15 @@ export function readLibrarySelection(url: URL): { section: StorefrontSection; sc
   else if (first === "pages" && second) scope = { kind: "landing", slug: second };
   else if (first === "products" && second) scope = { kind: "template", template: "product", main: 0 };
   else if ((first === "categories" || first === "collections" || first === "brands") && second) scope = { kind: "template", template: "collection", main: 0 };
+  else if (first === "blog" && second) scope = { kind: "template", template: "post", main: 0 };
   else if (first && !second && /^[A-Za-z0-9_-]+$/.test(first) && !["search", "products", "categories", "collections", "blog", "compare"].includes(first)) scope = { kind: "template", template: "page", main: 0 };
   else return null;
-  const section: StorefrontSection | null = key !== "app" && (STOREFRONT_SECTION_RENDERERS as readonly string[]).includes(key)
-    ? storefrontSectionSample(key as StorefrontSectionType, "library-section", { language, images: records.images, categoryIds: records.categories, collectionIds: records.collections })
-    : parsePluginSurfaceKey(key)
+  const section: StorefrontSection | null = storefrontLibrarySample(key, "library-section", { language, images: records.images, categoryIds: records.categories, collectionIds: records.collections })
+    ?? (parsePluginSurfaceKey(key)
       // The preview API resolves these through resolvePluginSettingValues,
       // exactly the defaults the dashboard inserts, including media/lists.
       ? { id: "library-section", type: "app", version: 1, settings: { app: key, values: {} } }
-      : null;
+      : null);
   return section ? { section, scope, path, presence, nonce } : null;
 }
 

@@ -134,8 +134,9 @@ function ThemeOverview({ workspace, refetch }: {
   const selected = appTemplate?.key ?? builtIn;
   const templateName = useTemplateName(workspace.apps);
   // What he sells, as his categories and goods say it: the start marked as the suggestion.
-  const categories = useQuery(navigationResourcesListOptions("category"));
-  const goods = useQuery(navigationResourcesListOptions("product"));
+  const maySuggest = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_HEADER_EDIT);
+  const categories = useQuery({ ...navigationResourcesListOptions("category"), enabled: maySuggest });
+  const goods = useQuery({ ...navigationResourcesListOptions("product"), enabled: maySuggest });
   const suggested = useMemo(() => (categories.data && goods.data
     ? suggestStorefrontStart({ categories: categories.data, goods: goods.data, goodsCount: storeShape.productCount }) : null), [categories.data, goods.data, storeShape]);
   const [allStarts, setAllStarts] = useState(false);
@@ -238,7 +239,7 @@ function ThemeOverview({ workspace, refetch }: {
       <SectionCard title={editor("currentTheme")}>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start" data-current-theme>
           <div className="w-36 shrink-0">
-            <ShopPicture theme={draft} draftRevision={workspace.draft.revision} sketch={sketch(draft)} />
+            <ShopPicture name={currentName()} theme={draft} draftRevision={workspace.draft.revision} sketch={sketch(draft)} />
           </div>
           <div className="min-w-0 flex-1 space-y-3">
             <div className="space-y-1">
@@ -306,7 +307,7 @@ function ThemeOverview({ workspace, refetch }: {
               label: words(STOREFRONT_STARTS[start].name),
               badge: start === suggested ? <Badge variant="secondary">{editor("startFits")}</Badge> : undefined,
               help: words(STOREFRONT_STARTS[start].help),
-              sketch: <ShopPicture theme={shops.get(start)!} draftRevision={workspace.draft.revision} className="aspect-390/480" sketch={sketch(shops.get(start)!)} />,
+              sketch: <ShopPicture name={words(STOREFRONT_STARTS[start].name)} theme={shops.get(start)!} draftRevision={workspace.draft.revision} className="aspect-390/480" sketch={sketch(shops.get(start)!)} />,
             })),
             ...fromApps.map(({ template, theme }) => ({
               value: template.key,
@@ -314,7 +315,7 @@ function ThemeOverview({ workspace, refetch }: {
               label: template.sells.length > 0 ? template.sells.join("; ") : template.name,
               badge: <Badge variant="secondary">{editor("appBadge")}</Badge>,
               help: [template.sells.length > 0 ? `${template.name}.` : null, template.description, editor("appFrom", { app: template.app.name })].filter(Boolean).join(" "),
-              sketch: <ShopPicture theme={theme} draftRevision={workspace.draft.revision} className="aspect-390/480" sketch={sketch(theme)} />,
+              sketch: <ShopPicture name={template.name} theme={theme} draftRevision={workspace.draft.revision} className="aspect-390/480" sketch={sketch(theme)} />,
             })),
           ]}
           onChange={(chosen) => {

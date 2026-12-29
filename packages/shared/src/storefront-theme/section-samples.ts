@@ -8,7 +8,7 @@
 // (`storefrontThemeWithoutSamples`), and the publish window names it.
 import { mapStorefrontThemeSections, storefrontThemeSections } from "./section-lists";
 import type { StorefrontThemeDocument } from "./document";
-import { STOREFRONT_COLLECTIONS_LIMIT, STOREFRONT_DEFAULT_FOCAL_POINT, storefrontSectionBlockLists, storefrontSectionDefault, storefrontSectionNeedsContent, storefrontSettingAt, storefrontSettingWith, storefrontVisibleSection, type StorefrontSection, type StorefrontSectionOf, type StorefrontSectionType } from "./sections";
+import { STOREFRONT_COLLECTIONS_LIMIT, STOREFRONT_DEFAULT_FOCAL_POINT, STOREFRONT_SECTION_RENDERERS, storefrontSectionBlockLists, storefrontSectionDefault, storefrontSectionNeedsContent, storefrontSettingAt, storefrontSettingWith, storefrontVisibleSection, type StorefrontSection, type StorefrontSectionOf, type StorefrontSectionType } from "./sections";
 
 export interface StorefrontSampleRecords {
   /** The store's language (`bn`, `en`...); another language starts in English. */
@@ -214,4 +214,66 @@ export function storefrontSectionsWithSamples(theme: StorefrontThemeDocument): S
     const visible = storefrontVisibleSection(section);
     return sectionWithoutSamples(visible) !== visible;
   });
+}
+
+/**
+ * What fills "Products", the one entry of a section library for every section
+ * that shows goods, and the type that draws it. A merchant thinks of what is
+ * shown; which of the types that is stays the document's.
+ */
+export const STOREFRONT_PRODUCT_FILLS = {
+  newest: "product_grid",
+  "on-sale": "product_grid",
+  popular: "product_grid",
+  category: "product_grid",
+  collection: "product_grid",
+  products: "product_grid",
+  collections: "collections",
+  seen: "recently_viewed",
+  tabs: "product_tabs",
+  deal: "deal_block",
+  more: "endless_grid",
+} as const satisfies Record<string, StorefrontSectionType>;
+export type StorefrontProductFill = keyof typeof STOREFRONT_PRODUCT_FILLS;
+export const STOREFRONT_PRODUCT_FILL_IDS = Object.keys(STOREFRONT_PRODUCT_FILLS) as StorefrontProductFill[];
+/** The types that stand under "Products". */
+export const STOREFRONT_PRODUCT_SECTIONS: readonly StorefrontSectionType[] = ["product_rail", ...new Set(Object.values(STOREFRONT_PRODUCT_FILLS))];
+
+/** What fills a section of goods; null for another section. */
+export function storefrontProductFillOf(section: StorefrontSection): StorefrontProductFill | null {
+  if (section.type === "product_grid" || section.type === "product_rail") return section.settings.source.kind;
+  return STOREFRONT_PRODUCT_FILL_IDS.find((fill) => STOREFRONT_PRODUCT_FILLS[fill] === section.type) ?? null;
+}
+
+/** Whether goods of this fill stand as one row or as a grid, as the merchant likes. */
+export const storefrontFillStandsAsRow = (fill: StorefrontProductFill): boolean => STOREFRONT_PRODUCT_FILLS[fill] === "product_grid";
+
+/** A library entry's key: a section type, or "Products" with its fill (`products.on-sale`, as one row `products.on-sale.row`). */
+export const storefrontProductsKey = (fill: StorefrontProductFill, row: boolean): string => `products.${fill}${row && storefrontFillStandsAsRow(fill) ? ".row" : ""}`;
+
+/** The type a library entry adds; null for a key that is none. */
+export function storefrontLibraryType(key: string): StorefrontSectionType | null {
+  const [entry, fill, row, ...rest] = key.split(".");
+  if (entry !== "products") return (STOREFRONT_SECTION_RENDERERS as readonly string[]).includes(key) ? key as StorefrontSectionType : null;
+  if (rest.length > 0 || !fill || !Object.hasOwn(STOREFRONT_PRODUCT_FILLS, fill) || (row !== undefined && (row !== "row" || !storefrontFillStandsAsRow(fill as StorefrontProductFill)))) return null;
+  return row ? "product_rail" : STOREFRONT_PRODUCT_FILLS[fill as StorefrontProductFill];
+}
+
+/** Whether the store has what a fill names (its first category, its first collection). */
+export const storefrontFillHasRecords = (fill: StorefrontProductFill, records: StorefrontSampleRecords): boolean =>
+  fill === "category" ? records.categoryIds.length > 0 : fill === "collection" || fill === "collections" ? records.collectionIds.length > 0 : true;
+
+/** The new section a library entry adds, as its preview shows it. */
+export function storefrontLibrarySample(key: string, id: string, records: StorefrontSampleRecords): StorefrontSection | null {
+  const type = storefrontLibraryType(key);
+  if (!type) return null;
+  const section = storefrontSectionSample(type, id, records) as StorefrontSection;
+  if (section.type !== "product_grid" && section.type !== "product_rail") return section;
+  const fill = key.split(".")[1] as StorefrontProductFill | undefined;
+  const source = fill === undefined || !storefrontFillHasRecords(fill, records) ? section.settings.source
+    : fill === "category" ? { kind: fill, categoryId: records.categoryIds[0]! }
+      : fill === "collection" ? { kind: fill, collectionId: records.collectionIds[0]! }
+        : fill === "products" ? { kind: fill, productIds: [] }
+          : { kind: fill as "newest" | "on-sale" | "popular" };
+  return { ...section, settings: { ...section.settings, source } } as StorefrontSection;
 }
