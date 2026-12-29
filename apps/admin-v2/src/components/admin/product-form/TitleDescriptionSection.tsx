@@ -32,7 +32,7 @@ export function TitleDescriptionSection({ form, readOnly }: SectionProps) {
   const t = useMessages(productMessages);
   return (
     <Card>
-      <CardContent className="space-y-4 pt-6">
+      <CardContent className="space-y-4 pt-4">
         <FormField
           control={form.control}
           name="name"

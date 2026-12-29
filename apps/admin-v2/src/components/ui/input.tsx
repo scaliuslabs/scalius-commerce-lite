@@ -7,6 +7,9 @@ import { useFieldControl } from "./field-context";
 export const fieldClassName =
   "w-full min-w-0 rounded-lg border border-input bg-card px-3 text-body-lg text-foreground placeholder:text-muted-foreground hover:border-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 aria-invalid:border-destructive aria-invalid:bg-critical-surface sm:text-body";
 
+/** A field that opens a list: one look for every select, whatever its list draws. */
+export const selectTriggerClassName = cn(fieldClassName, "flex h-11 w-full items-center gap-2 text-start sm:pointer-fine:h-9");
+
 type InputProps = Omit<React.ComponentProps<"input">, "prefix"> & {
   /** Inside the field before the value: a currency symbol ("৳"). Never put it in the label (F3). */
   prefix?: React.ReactNode;

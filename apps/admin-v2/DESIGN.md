@@ -139,6 +139,7 @@ Code: `components/ui/field.tsx`. The reference is the expanded variant row on th
 - `Field` draws the label, the control, then the help or, while the value is wrong, the error in its place. It gives the control its `id`, `aria-describedby` and `aria-invalid`. One control per field; a second control inside it passes its own `id`. `optional` adds "(optional)"; `hideLabel` keeps the label for screen readers; `labelAction` puts a `FieldAction` ("Generate code") at the end of the label line. With react-hook-form: `<FormField render={({ field, fieldState }) => <Field label=… error={fieldState.error?.message}><Input {...field} /></Field>} />`.
 - `FieldGroup` stacks fields. `FieldRow` puts them side by side on one grid (2, or `columns={3}`) that folds by itself. Both take `inset` inside an `Inset`, the quiet box for detail that belongs to one row (K3).
 - `ChoiceField` is one checkbox, switch or radio with its label after it; `controlAt="end"` puts a switch for a setting that applies at once at the end of the row. `FieldSet` labels a group that is not one input. `ReadOnlyValue` shows a value that cannot change here.
+- A field that opens a list looks like any other field whatever its list draws (`selectTriggerClassName` in `components/ui/input.tsx`), never an outline button.
 - `MoneyInput` shows the currency symbol inside the field, `CostInput` a unit cost that keeps paisa, `PercentInput` a "%"; other units pass `suffix`.
 
 ### Page patterns
@@ -250,7 +251,7 @@ The harness selects by the `data-slot` names the shared components carry (`page-
 | K1 | A card has a title (`text-heading-sm`) and at most one sentence of description. Its one action sits in the title row, at the card's end edge and level with the title, everywhere (`CardHeading`, `CardRow`); only actions too wide to share the line wrap under it. Rows and fields wider than a card column keep an action beside what it belongs to. | review |
 | K2 | Sections inside a card are separated by `border-t` and 16px, never by nested cards. | lint |
 | K3 | A quiet inset (`Inset`: light fill, an edge, no shadow) holds detail that belongs to one row (expanded variant, address, line item). | review |
-| K4 | A collapsible card (`CollapsibleCard`) is one row when closed: its title, then its state ("Not a gift card", "2 bundles"), or what it is for where there is no state yet. Its `summary` is text, not blocks. | review |
+| K4 | A collapsible card (`CollapsibleCard`) is one row when closed: its title, then its state ("Not a gift card", "2 bundles"), or what it is for where there is no state yet. Its `summary` is text, not blocks, short enough for one line of a phone. | review |
 | K5 | Never place text directly on the page background, except the page title and the empty first-run card. | review |
 
 ### Index table
