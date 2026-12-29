@@ -17,6 +17,8 @@
   isolation: isolate;
   container-type: inline-size;
 }
+/* The merchant's thin line (Style, Card edges) runs round the photo: its white ground shows where it ends. */
+.noor-card .noor-table::after { content: ""; position: absolute; inset: 0; border: var(--theme-surface-border, 0 solid transparent); border-radius: inherit; pointer-events: none; }
 /* Whole, never cut, unless the merchant asks for photos that fill. Half a pixel over each edge, so one of the frame's own shape leaves no hairline. */
 .noor-photo { position: absolute; inset: -0.5px; inline-size: calc(100% + 1px); block-size: calc(100% + 1px); object-fit: var(--theme-image-fit, contain); mix-blend-mode: multiply; filter: brightness(1.05); transition: opacity var(--n-change); }
 /* A photo that did not load leaves the clean table, not the browser's broken mark. */
@@ -30,10 +32,14 @@
 }
 
 /* No photo: the product's name, set like the cover of a book, a shade off the ground it lies on: only a photo needs the light table. */
-.noor-plate { position: absolute; inset: 0; background: color-mix(in oklab, var(--n-ink) 6%, var(--n-ground, var(--n-bg))); color: var(--n-ink); display: flex; align-items: flex-end; padding: 8%; font-family: var(--n-display); font-size: var(--n-20); line-height: 1.2; overflow-wrap: anywhere; }
+.noor-plate { position: absolute; inset: 0; background: color-mix(in oklab, var(--n-ink) 6%, var(--n-ground, var(--n-bg))); color: var(--n-ink); display: flex; align-items: flex-end; padding: 8%; font-family: var(--n-display); font-size: var(--n-16); line-height: 1.2; overflow-wrap: anywhere; }
 .noor-plate > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; text-wrap: balance; }
 .noor-plate.is-bangla { line-height: 1.4; }
-@container (min-width: 14rem) { .noor-plate { font-size: var(--n-28); } }
+/* Its words end above the round button. */
+.noor-table:has(~ .noor-card-add) .noor-plate { padding-block-end: 3.25rem; }
+/* As large as the frame lets two words stand on a line. */
+@container (min-width: 11rem) { .noor-plate { font-size: var(--n-20); } }
+@container (min-width: 16rem) { .noor-plate { font-size: var(--n-28); } }
 
 /* ── Product card ───────────────────────────────────────────────────────── */
 
@@ -41,7 +47,7 @@
 /* Above the title's whole-card link, so the photo's own link and add to cart take their clicks. */
 .noor-card-media { position: relative; z-index: 2; }
 
-.noor-card-body { display: grid; gap: 0.25rem; }
+.noor-card-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
 /* In the store's own grids, whose rows stand as close as their columns, a card keeps its words clear of the photo below. */
 .noor-card:not(.noor-s *) { padding-block-end: 1.25rem; }
 @media (min-width: 64rem) { .noor-card:not(.noor-s *) { padding-block-end: 1.5rem; } }
@@ -51,6 +57,8 @@
 .noor-card:hover .noor-card-title a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
 .noor-card-price, .noor-card-more { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.75rem; }
 .noor-card-more { align-items: center; min-block-size: 1.5rem; }
+/* A long fact shortens, so the rating keeps its place on the line. */
+.noor-card-more > .noor-card-note { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .noor-card-note, .noor-card-rating { font-size: var(--n-14); line-height: 1.5; color: var(--n-muted); }
 .noor-card-rating { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .noor-card-rating b { font-weight: 400; color: var(--n-star); }
@@ -97,10 +105,11 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
-  scrollbar-width: none;
+ 
 }
-.noor-rail [data-track]::-webkit-scrollbar { display: none; }
 .noor-rail [data-track] > * { scroll-snap-align: start; min-inline-size: 0; }
+/* The row cuts what leaves it, so a ring in it is drawn inside. */
+.noor-rail [data-track] :is(a, button):focus-visible { outline-offset: -2px; }
 @media (min-width: 40rem) { .noor-rail [data-track] { --r-cols: 3.2; } }
 @media (min-width: 64rem) {
   .noor-rail [data-track] { --r-cols: var(--noor-cols, 4); margin-inline: 0; padding-inline: 0; scroll-padding-inline: 0; }
@@ -120,22 +129,3 @@
   .noor-rail-nav .noor-round { pointer-events: auto; box-shadow: var(--n-shadow); }
   .noor-rail-nav .noor-round:disabled { opacity: 0; }
 }
-
-/* ── The store's own photos, on the same table ──────────────────────────── */
-
-/* The product page's gallery: the stage, the stacked photos and the thumbnails. */
-.noor-pdp-media :is([data-image-stage], .gallery-list > li, .thumbnail-btn) { isolation: isolate; }
-.noor-pdp-media :is([data-image-stage], .gallery-list > li, .thumbnail-btn) img { background: none; mix-blend-mode: multiply; filter: brightness(1.05); }
-
-/* The cart drawer: lines on the page with a thin rule between them, not cards on a tinted ground. */
-[data-private="cart-drawer"] [data-part="drawer-scroll"] { background: none; }
-[data-private="cart-drawer"] [data-part="line"] { padding: 0 0 1rem; border: 0; border-block-end: 1px solid var(--n-line); border-radius: 0; background: none; box-shadow: none; }
-[data-private="cart-drawer"] [data-part="line-image"] { inline-size: 4rem; block-size: auto; aspect-ratio: var(--theme-image-ratio, 4 / 5); border: 0; border-radius: 0; background: var(--n-table); isolation: isolate; }
-[data-private="cart-drawer"] [data-part="line-image"] img { mix-blend-mode: multiply; filter: brightness(1.05); }
-[data-private="cart-drawer"] [data-part="line-title"] { font-family: var(--n-text); font-size: var(--n-16); font-weight: 400; line-height: 1.4; }
-[data-private="cart-drawer"] [data-part="line-price"] { font-size: var(--n-16); font-weight: 600; }
-[data-private="cart-drawer"] [data-part="drawer-recommendations"] h3 { font-family: var(--n-text); font-size: var(--n-16); font-weight: 600; }
-[data-private="cart-drawer"] [data-part="drawer-recommendations"] ul { gap: 0.75rem; }
-/* The photo and its words share one link, so the link paints the table as tall as the photo's frame. */
-[data-private="cart-drawer"] [data-part="drawer-recommendations"] li > a { padding: 0; border: 0; border-radius: 0; background: linear-gradient(var(--n-table) 0 0) no-repeat 0 0 / 100% calc(7rem / (var(--theme-image-ratio, 4 / 5))); isolation: isolate; }
-[data-private="cart-drawer"] [data-part="drawer-recommendations"] li img { aspect-ratio: var(--theme-image-ratio, 4 / 5); border-radius: 0; background: none; object-fit: var(--theme-image-fit, contain); mix-blend-mode: multiply; filter: brightness(1.05); }

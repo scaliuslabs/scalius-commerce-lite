@@ -5,6 +5,8 @@
   /* The light table: the ground of every product photo, on the page's root so the store's own parts lie on it too. */
   --noor-table: var(--secondary);
   --noor-table-ink: var(--foreground);
+  /* The rating's amber, toward the page's ink until it shows (3 to 1). */
+  --noor-star: color-mix(in srgb, var(--theme-rating) 72%, var(--foreground));
 }
 /* Light in every colour scheme, since a photo is multiplied into it: the soft ground's own hue, never darker than this. */
 @supports (color: oklch(from red l c h)) {
@@ -37,32 +39,36 @@
   /* The rating's amber, toward the ink of its ground until it shows (3 to 1). */
   --n-star: color-mix(in srgb, var(--theme-rating) 72%, var(--n-ink));
   --n-focus: var(--n-ink);
+  /* The store's own parts on this ground (a country, a language) draw their rings in it too. */
+  --focus-ring-color: var(--n-focus);
   --n-table: var(--noor-table);
   --n-table-ink: var(--noor-table-ink);
   /* Words on a photo, and the veil that is there because of them. */
   --n-photo-ink: #fff;
   --n-photo-veil: 24 32 28;
 
-  /* Seven sizes. The two pairs run between their ends. */
+  /* Five sizes of its own, and the two of the merchant's type scale: the opening's line and every other heading. */
   --n-12: 0.75rem;
   --n-14: 0.875rem;
   --n-16: 1rem;
   --n-20: 1.25rem;
   --n-28: 1.75rem;
-  --n-28-40: clamp(1.75rem, 1.456rem + 1.304vw, 2.5rem);
-  --n-40-64: clamp(2.5rem, 1.913rem + 2.609vw, 4rem);
+  --n-title: var(--theme-text-page, 2.5rem);
+  --n-banner: var(--theme-text-banner, 3.75rem);
   --n-display: var(--theme-font-heading, Georgia, serif);
   --n-text: var(--theme-font-body, system-ui, sans-serif);
 
   --n-gutter: var(--theme-gutter-phone, 1rem);
   --n-max: var(--theme-container-width, 85rem);
-  --n-gap: 0.75rem;
-  --n-gap-down: 2rem;
-  --n-section: 4rem;
+  /* The theme's density: the space between cards, and from it the space below them and between sections. */
+  --n-gap: var(--theme-grid-gap-phone, 0.75rem);
+  --n-gap-down: calc(var(--n-gap) * 8 / 3);
+  --n-section: calc(var(--n-gap) * 16 / 3);
   --n-head: 1.5rem;
 
-  /* Corners: square for what is looked at, the theme's radius for what is pressed or typed into, round for an icon. */
+  /* Corners: the theme's radius for what is pressed or typed into, round for an icon. What is looked at is square, unless the merchant wants the shop round. */
   --n-radius: var(--theme-button-radius, 0.4rem);
+  --n-corner: 0px;
   --n-shadow: 0 12px 32px -12px rgb(24 32 28 / 0.22);
 
   --n-press: 120ms ease-out;
@@ -79,23 +85,36 @@
 @media (min-width: 64rem) {
   .noor-s, .noor-header-shell, .noor-footer, .noor-marquee, .noor-card:not(.noor-s *), [data-private="cart-drawer"] {
     --n-gutter: var(--theme-gutter-desktop, 2rem);
-    --n-gap: 1.5rem;
-    --n-gap-down: 3rem;
-    --n-section: 6rem;
+    --n-gap: var(--theme-grid-gap-desktop, 1.5rem);
+    --n-gap-down: calc(var(--n-gap) * 2);
+    --n-section: var(--theme-section-gap-desktop, 6rem);
     --n-head: 2rem;
   }
 }
 
+/* Capitals stand wider than letters: a headline in them is set smaller, so two words keep a line on phones. */
+[data-theme-heading-case="uppercase"] :is(.noor-s, .noor-marquee) { --n-banner: var(--theme-text-page, 2.5rem); }
+
+[data-theme-radius="rounded"] :is(.noor-s, .noor-header-shell, .noor-card:not(.noor-s *)), [data-theme-radius="rounded"] [data-private="cart-drawer"] { --n-corner: var(--theme-card-radius, 0.75rem); }
+:is(.noor-table, .noor-split-media, .noor-tile-photo, .noor-promo > *, .noor-wall li, .noor-video-frame, .noor-feature-photo, .noor-thumbs button, .noor-review-photo, .noor-panel-photo, .noor-spot-card, .noor-panel:not(.is-wide)) { border-radius: var(--n-corner); }
+.noor-look-media .noor-cover { border-radius: inherit; }
+/* A photo that runs to the screen's edges, or joins another, keeps its own. */
+:is(.noor-open-media, .noor-open-products .noor-table), .noor-lhero-photos .noor-table, .noor-photos .noor-table { border-radius: 0; }
+@media (min-width: 48rem) { :is(.noor-lhero-photos, .noor-photos) .noor-table { border-radius: var(--n-corner); } }
+
+/* The bar has the theme's header colours: its rings are in the bar's own ink. */
+.noor-header { --n-focus: var(--theme-header-foreground, var(--n-ink)); --focus-ring-color: var(--n-focus); }
+
 /* A dark ground and the brand's ground give the same roles other colours, so nothing on them needs a rule of its own. */
-.noor-s[data-tone="ink"], .noor-footer.tone-ink, .noor-marquee.style-solid, .noor-sale.is-ink, .noor-callout.is-ink {
+.noor-s[data-tone="ink"], .noor-footer.tone-ink, .noor-marquee.style-solid {
   --n-ink: var(--theme-ink-foreground, var(--background));
   --n-bg: var(--theme-ink, var(--foreground));
 }
-.noor-s[data-tone="accent"], .noor-sale.is-accent, .noor-callout.is-accent {
+.noor-s[data-tone="accent"] {
   --n-ink: var(--primary-foreground);
   --n-bg: var(--primary);
 }
-:is(.noor-s[data-tone="ink"], .noor-s[data-tone="accent"], .noor-footer.tone-ink, .noor-marquee.style-solid, .noor-sale:is(.is-ink, .is-accent), .noor-callout:is(.is-ink, .is-accent)) {
+:is(.noor-s:is([data-tone="ink"], [data-tone="accent"]), .noor-footer.tone-ink, .noor-marquee.style-solid) {
   --n-muted: color-mix(in oklab, var(--n-ink) 78%, var(--n-bg));
   --n-line: color-mix(in oklab, var(--n-ink) 20%, var(--n-bg));
   --n-field: color-mix(in oklab, var(--n-ink) 55%, var(--n-bg));
@@ -140,6 +159,9 @@
   object-fit: cover;
 }
 
+/* What moves sideways under a finger shows no bar. */
+:is(.noor-slides, .noor-marquee ul, .noor-tablist, .noor-rail [data-track], .noor-reviews, .noor-photos, .noor-zoom > ul, .noor-lhero-photos, .noor-thumbs) { scrollbar-width: none; }
+
 /* ── Type ───────────────────────────────────────────────────────────────── */
 
 /* The display face, from 28 px up. */
@@ -152,8 +174,8 @@
   text-wrap: balance;
   overflow-wrap: break-word;
 }
-.noor-display { font-size: var(--n-40-64); }
-.noor-h1, .noor-h2 { font-size: var(--n-28-40); }
+.noor-display { font-size: var(--n-banner); }
+.noor-h1, .noor-h2 { font-size: var(--n-title); }
 .noor-h3 { font-size: var(--n-28); }
 /* Bangla hangs marks above and below its line, whatever the page's language: the words choose their leading. */
 :is(.noor-display, .noor-h1, .noor-h2, .noor-h3, .noor-tile-title, .noor-promo-title).is-bangla { line-height: 1.35; letter-spacing: 0; }
@@ -172,10 +194,9 @@
 
 .noor-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.75rem 1.5rem; margin-block-end: var(--n-head); }
 .noor-head-copy { display: grid; gap: 0.5rem; min-inline-size: 0; max-inline-size: 44rem; }
+/* The link keeps its place at the row's end: a wide heading takes a second line. */
+@media (max-width: 47.99rem) { .noor-head:has(> .noor-head-copy) { flex-wrap: nowrap; } .noor-head > .noor-head-side { flex: none; max-inline-size: 50%; } }
 .noor-head-side { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; }
-.noor-head.is-center { flex-direction: column; align-items: center; text-align: center; }
-.noor-head.is-center .noor-head-copy { justify-items: center; }
-.noor-head.is-center .noor-lede { margin-inline: auto; }
 
 .noor-more {
   display: inline-flex;
@@ -225,13 +246,9 @@
 .noor-btn:hover { --b-bg: color-mix(in oklab, var(--n-brand) 88%, var(--n-ink)); }
 .noor-btn.is-outline { --b-bg: transparent; --b-ink: currentColor; --b-line: var(--n-field); }
 .noor-btn.is-outline:hover { --b-bg: transparent; --b-line: currentColor; }
-/* On a photo, or on a ground that takes the page's colour for its button. */
-.noor-btn.is-light { --b-bg: var(--n-photo-ink); --b-ink: rgb(var(--n-photo-veil)); }
-.noor-btn.is-light:hover { --b-bg: color-mix(in oklab, var(--n-photo-ink) 90%, rgb(var(--n-photo-veil))); }
 .noor-btn.is-small { min-block-size: 2.75rem; padding: 0.5rem 1rem; font-size: var(--n-14); }
 
 .noor-actions-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
-.noor-actions-row.is-center { justify-content: center; }
 
 .noor-round {
   display: inline-grid;
@@ -247,8 +264,6 @@
 }
 .noor-round:hover:not(:disabled) { border-color: var(--n-ink); }
 .noor-round:disabled { opacity: 0.35; cursor: default; }
-.noor-round.is-glass { border-color: transparent; background: rgb(var(--n-photo-veil) / 0.62); color: var(--n-photo-ink); }
-.noor-round.is-glass:hover { background: rgb(var(--n-photo-veil) / 0.8); }
 
 .noor-icon { flex: none; }
 
@@ -265,6 +280,7 @@
   inset-inline-start: 0.5rem;
   z-index: 2;
   padding: 0.125rem 0.375rem;
+  border-radius: min(var(--n-corner), 0.375rem);
   background: var(--n-bg);
   color: var(--n-ink);
   font-size: var(--n-12);
@@ -272,7 +288,6 @@
   line-height: 1.5;
 }
 .noor-badge.is-sale { color: var(--n-sale); }
-.noor-badge.is-inline { position: static; }
 
 .noor-stars { display: inline-flex; color: var(--n-line); font-size: var(--n-14); }
 .noor-stars .is-on { color: var(--n-star); }
@@ -281,14 +296,11 @@
 .noor-price [data-price-current] { font-weight: 600; }
 .noor-price [data-price-regular] { font-size: var(--n-14); color: var(--n-muted); }
 .noor-price:has([data-price-regular]) [data-price-current] { color: var(--n-sale); }
-.noor-price:is(.is-large, .is-xl) { font-size: var(--n-20); }
+/* The amount speaks, not the word before it. */
+.noor-price [data-price-from] { color: var(--n-muted); font-size: var(--n-14); font-weight: 400; }
+.noor-price.is-large { font-size: var(--n-20); }
 
-.noor-save { color: var(--n-sale); font-size: var(--n-14); font-weight: 600; }
 .noor-rating-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: var(--n-14); color: var(--n-muted); }
-
-.noor-checks { display: grid; gap: 0.5rem; }
-.noor-checks li { display: flex; gap: 0.75rem; align-items: flex-start; }
-.noor-checks .noor-icon { margin-block-start: 0.3em; }
 
 .noor-empty { padding: 1.5rem; border: 1px dashed var(--n-field); color: var(--n-muted); text-align: center; font-size: var(--n-14); }
 

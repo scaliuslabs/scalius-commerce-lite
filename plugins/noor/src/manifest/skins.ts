@@ -2,7 +2,7 @@
 // the unit's data from the store (its products, slides, questions) and adds
 // a setting only for what the store has no field for. Each `id` is a key of
 // `skins` in storefront.tsx.
-import { heading, heroHeight, photoSide, points, POSITIONS, secondsPerSlide, spacing, text, tone } from "./fields";
+import { heading, heroHeight, photoSide, points, POSITIONS, spacing, text, tone } from "./fields";
 import { COMMON, DEFAULTS, HELP, PARTS } from "./words";
 
 const { header, footer, card, product, hero, products, tiles, look, sale, promises, story, textBlock, specifications, faq, signup } = PARTS;
@@ -20,7 +20,6 @@ export const skins = [
     id: "noor_header", target: "header", name: header.name, description: header.description, buyerPages: true,
     settings: [
       { key: "layout", label: header.logo, type: "select", default: "start", options: [{ value: "start", label: header.logoFirst }, { value: "center", label: header.logoCentre }] },
-      { key: "menu_style", label: header.menus, type: "select", default: "mega", options: [{ value: "mega", label: header.mega }, { value: "simple", label: header.simple }] },
       { key: "sticky", label: header.sticky, type: "boolean", default: true },
       { key: "transparent_home", label: header.overHero, type: "boolean", default: false, help: HELP.overHero },
       { key: "show_search", label: header.search, type: "boolean", default: true },
@@ -81,7 +80,7 @@ export const skins = [
       { key: "second_label", label: hero.secondLabel, type: "text", maxLength: 40 },
       { key: "second_link", label: hero.secondLink, type: "link" },
       { key: "autoplay", label: hero.autoplay, type: "boolean", default: false },
-      secondsPerSlide, tone("plain"),
+      tone("plain"),
       { ...heading, help: HELP.shopName },
       { ...text, label: hero.plainText, maxLength: 240 },
       { key: "label", label: hero.plainButton, type: "text", maxLength: 40 },

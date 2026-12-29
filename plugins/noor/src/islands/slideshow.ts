@@ -4,7 +4,10 @@
 
 import { defineIsland } from "@scalius/plugin-sdk/island";
 
-export default defineIsland<{ autoplay?: boolean; interval?: number }>((element, props) => {
+/** Long enough to read a headline and its line. */
+const SECONDS = 6;
+
+export default defineIsland<{ autoplay?: boolean }>((element, props) => {
   const track = element.querySelector<HTMLElement>("[data-track]");
   const slides = track ? [...track.querySelectorAll<HTMLElement>("[data-slide]")] : [];
   if (!track || slides.length < 2) return;
@@ -62,10 +65,9 @@ export default defineIsland<{ autoplay?: boolean; interval?: number }>((element,
   const onMotion = () => { if (motion.matches) stop(); };
   updateToggle();
   if (props?.autoplay) {
-    const seconds = Math.max(3, Math.min(12, Number(props.interval) || 6));
     timer = setInterval(() => {
       if (!stopped && !hovering && !focused && document.visibilityState === "visible") go(current + 1);
-    }, seconds * 1000);
+    }, SECONDS * 1000);
   }
   const enter = () => { hovering = true; };
   const leave = () => { hovering = false; };

@@ -1,5 +1,7 @@
-// One phone bar follows the next order form. Hide it while a form is on
-// screen; without JavaScript the page's product links and forms still work.
+// One phone bar follows the next order form. It keeps the price and the order
+// button in reach from the first screen on, and steps aside while the page's own
+// order button or the form is on screen; without JavaScript the page's product
+// links and forms still work.
 import { defineIsland } from "@scalius/plugin-sdk/island";
 
 export default defineIsland<{ target?: string }>((element, props) => {
@@ -12,7 +14,11 @@ export default defineIsland<{ target?: string }>((element, props) => {
       .map((order) => ({ order, bounds: order.getBoundingClientRect() }));
     const next = orders.find(({ bounds }) => bounds.bottom > 0) ?? orders.at(-1);
     const atForm = next && next.bounds.top < window.innerHeight * 0.85 && next.bounds.bottom > 0;
-    const hidden = !next || next.order !== target || Boolean(atForm) || window.scrollY <= window.innerHeight * 0.7;
+    const atButton = Array.from(document.querySelectorAll<HTMLElement>("main [data-noor-order-link]:not([hidden])")).some((button) => {
+      const { top, bottom } = button.getBoundingClientRect();
+      return bottom > 0 && bottom < window.innerHeight - element.offsetHeight && top < bottom;
+    });
+    const hidden = !next || next.order !== target || Boolean(atForm) || atButton;
     element.toggleAttribute("data-hidden", hidden);
     element.inert = hidden;
     element.setAttribute("aria-hidden", String(hidden));

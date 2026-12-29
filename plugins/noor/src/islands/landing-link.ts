@@ -25,5 +25,14 @@ export default defineIsland<{ productId?: string }>((element, props) => {
   };
   update();
   link.addEventListener("click", onClick);
-  return () => link.removeEventListener("click", onClick);
+  // The header's button waits while the page's own is on screen: one at a time.
+  const own = element.closest("main") ? null : document.querySelector("main [data-noor-order-link]");
+  const observer = own && "IntersectionObserver" in window
+    ? new IntersectionObserver((entries) => link.toggleAttribute("data-shown", !entries.at(-1)!.isIntersecting)) : null;
+  if (own && observer) observer.observe(own);
+  else link.setAttribute("data-shown", "");
+  return () => {
+    link.removeEventListener("click", onClick);
+    observer?.disconnect();
+  };
 });

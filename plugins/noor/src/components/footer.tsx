@@ -1,7 +1,7 @@
 // The footer: who the shop is, how to reach it, its menus and the sign-up,
 // side by side on computers, then one legal line with the payment methods it
 // takes. Few parts stand in one row; with three menus or more the menus get a
-// row of their own. A landing page in campaign mode gets only the legal line.
+// row of their own, on the same columns. A landing page in campaign mode gets only the legal line.
 
 import { Image, Slot, editable, t, type FooterProps } from "@scalius/plugin-sdk/storefront";
 import { Logo, MenuLinks } from "./header";
@@ -49,10 +49,12 @@ export function Footer({ data, settings, context }: FooterProps<Settings>) {
     </section>
   ) : null;
   const rowOfMenus = data.menus.length > 2;
+  const columns = data.menus.length > 3 ? 4 : 3;
   return (
     <footer class={cx("noor-footer", `tone-${tone}`)}>
       <div class="noor-wrap">
-        <div class={cx("noor-footer-main", rowOfMenus && "has-menu-row")}>
+        <div class={cx("noor-footer-main", rowOfMenus && "has-menu-row")}
+          style={rowOfMenus ? { "--cols": columns, "--lead": columns - Number(contact.length > 0) - Number(letter !== null) } : undefined}>
           <div class="noor-footer-brand">
             <Logo store={{ ...store, logo: own ?? store.logo, darkLogo: ink && own ? own : store.darkLogo }} home={data.routes.home} class="noor-footer-logo" dark={ink} />
             {tagline ? <p class="noor-footer-tagline" {...(ownTagline ? editable(context, "tagline") : {})}>{tagline}</p> : null}

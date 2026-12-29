@@ -1,23 +1,30 @@
 /* ── The cart drawer: the store's parts, in Noor's hand ────────────────────── */
 
 [data-private="cart-drawer"] { background: var(--background); }
-[data-private="cart-drawer"] :is([data-part="drawer-title"], [data-part="drawer-recommendations"] h3, [data-part="line-title"]) { font-family: var(--theme-font-body); letter-spacing: 0; }
+[data-private="cart-drawer"] :is([data-part="drawer-title"], [data-part="drawer-recommendations"] h3, [data-part="line-title"]) { font-family: var(--n-text); letter-spacing: 0; }
 [data-private="cart-drawer"] [data-part="drawer-title"] { font-size: var(--n-20); font-weight: 600; }
-[data-private="cart-drawer"] [data-part="drawer-count"] { background: var(--accent); color: var(--accent-foreground); font-size: var(--n-14); font-weight: 600; }
+[data-private="cart-drawer"] [data-part="drawer-count"] { background: var(--n-tint); color: var(--n-tint-ink); font-size: var(--n-14); font-weight: 600; }
 [data-private="cart-drawer"] :is([data-part="drawer-header"], [data-part="drawer-scroll"], [data-drawer-pinned], [data-drawer-extras]) { background: var(--background); box-shadow: none; }
-/* Lines, not cards: the photo in the shop's one frame, a rule between two products. */
-[data-private="cart-drawer"] [data-part="line"] { padding: 1rem 0; border-width: 0 0 1px; border-color: var(--border); border-radius: 0; background: none; box-shadow: none; }
-[data-private="cart-drawer"] [data-part="line-image"] { inline-size: 4.5rem; block-size: 5.625rem; border: 0; border-radius: 0; background: var(--secondary); }
-[data-private="cart-drawer"] [data-part="line-image"] img { object-fit: cover; }
+/* Lines, not cards: the photo whole on the shop's light table, a rule between two products. */
+[data-private="cart-drawer"] [data-part="line"] { padding: 1rem 0; border-width: 0 0 1px; border-color: var(--n-line); border-radius: 0; background: none; box-shadow: none; }
+[data-private="cart-drawer"] [data-part="line-image"] { inline-size: 4.5rem; block-size: auto; aspect-ratio: var(--theme-image-ratio, 4 / 5); border: 0; border-radius: 0; background: var(--n-table); isolation: isolate; }
+[data-private="cart-drawer"] :is([data-part="line-image"], [data-part="drawer-recommendations"] li) img { background: none; object-fit: var(--theme-image-fit, contain); mix-blend-mode: multiply; filter: brightness(1.05); }
 [data-private="cart-drawer"] [data-part="line-title"] { font-size: var(--n-16); font-weight: 400; line-height: 1.4; }
 [data-private="cart-drawer"] [data-part="line-details"] { font-size: var(--n-14); }
 [data-private="cart-drawer"] [data-part="line-price"] { font-size: var(--n-16); font-weight: 600; }
 [data-private="cart-drawer"] [data-part="drawer-recommendations"] { padding-block-start: 1.5rem; }
 [data-private="cart-drawer"] [data-part="drawer-recommendations"] h3 { margin-block-end: 0.75rem; font-size: var(--n-16); font-weight: 600; }
-[data-private="cart-drawer"] [data-part="drawer-recommendations"] li > a { padding: 0; border: 0; border-radius: 0; background: none; }
-[data-private="cart-drawer"] [data-part="drawer-recommendations"] img { aspect-ratio: 4 / 5; border-radius: 0; }
+[data-private="cart-drawer"] [data-part="drawer-recommendations"] ul { gap: 0.75rem; }
+/* The photo and its words share one link, so the link paints the table as tall as the photo's frame. */
+[data-private="cart-drawer"] [data-part="drawer-recommendations"] li > a { padding: 0; border: 0; border-radius: 0; background: linear-gradient(var(--n-table) 0 0) no-repeat 0 0 / 100% calc(7rem / (var(--theme-image-ratio, 4 / 5))); isolation: isolate; }
+[data-private="cart-drawer"] [data-part="drawer-recommendations"] li img { aspect-ratio: var(--theme-image-ratio, 4 / 5); border-radius: 0; }
 [data-private="cart-drawer"] [data-part="drawer-recommendations"] li > a > span { font-size: var(--n-14); font-weight: 400; line-height: 1.4; }
 [data-private="cart-drawer"] [data-part="drawer-recommendations"] li > a > span:last-child { font-weight: 600; }
+/* Nothing in it yet: the bag, a word and the one way on, a button like every other. */
+[data-private="cart-drawer"] [data-part="drawer-empty"] > :first-child { border: 0; background: none; }
+[data-private="cart-drawer"] [data-part="drawer-empty-icon"] { inline-size: 2rem; block-size: 2rem; }
+[data-private="cart-drawer"] [data-part="drawer-empty"] h3 { font-family: var(--n-text); font-size: var(--n-16); letter-spacing: 0; }
+[data-private="cart-drawer"] [data-part="drawer-empty"] button { block-size: 3rem; border-radius: var(--n-radius); font-size: var(--n-16); font-weight: 600; }
 /* One margin from the title to the last button. */
 [data-private="cart-drawer"] [data-part="drawer-actions"] { padding-inline: 0; }
 @media (max-width: 39.99rem) {
