@@ -51,7 +51,6 @@ export const COMMON = {
   brand: say("Brand colour", "ব্র্যান্ডের রং"),
   grid: say("Grid", "গ্রিড"),
   row: say("Scrolling row", "পাশে সরানো সারি"),
-  cards: say("Cards", "কার্ড"),
 };
 
 export const ICONS = {
@@ -87,7 +86,7 @@ export const HELP = {
   urgency: say("Shown with the countdown. Empty: “Offer ends in”.", "সময় গোনার সঙ্গে দেখা যায়। খালি রাখলে: “অফার শেষ হবে”।"),
   callButton: say("Shows a “Call to order” button.", "“কল করে অর্ডার” বাটন দেখায়।"),
   whatsapp: say("With the country code, such as 8801XXXXXXXXX.", "দেশের কোডসহ, যেমন 8801XXXXXXXXX।"),
-  iconOrPhoto: say("Replaces the icon on cards; beside the words on rows.", "কার্ডে আইকনের জায়গায়, সারিতে লেখার পাশে বসে।"),
+  iconOrPhoto: say("Stands in the icon's place; large beside the words on photo rows.", "আইকনের জায়গায় বসে; ছবির সারিতে লেখার পাশে বড় করে।"),
   noButton: say("Empty: no button.", "খালি রাখলে বাটন থাকবে না।"),
   overHero: say("The header sits on the first photo until the page scrolls.", "পেজ স্ক্রল না করা পর্যন্ত হেডার প্রথম ছবির ওপরে থাকে।"),
   announcements: say("One at a time above the header. Empty: the theme's announcement.", "হেডারের ওপরে একটি একটি করে। খালি রাখলে থিমের ঘোষণা।"),
@@ -142,8 +141,8 @@ export const PARTS = {
   },
   landingFeatures: {
     name: say("Landing: features", "ল্যান্ডিং: সুবিধা"),
-    description: say("Why to buy: icon cards, photo rows or numbered steps, with an “Order now” button.", "কেন কিনবেন: আইকনের কার্ড, ছবির সারি বা ধাপে ধাপে, সঙ্গে “এখনই অর্ডার করুন” বাটন।"),
-    rows: say("Photo rows", "ছবির সারি"), steps: say("Numbered steps", "নম্বর দেওয়া ধাপ"),
+    description: say("Why to buy: short points with icons, photo rows or numbered steps, with an “Order now” button.", "কেন কিনবেন: আইকনসহ ছোট পয়েন্ট, ছবির সারি বা ধাপে ধাপে, সঙ্গে “এখনই অর্ডার করুন” বাটন।"),
+    points: say("Points with icons", "আইকনসহ পয়েন্ট"), rows: say("Photo rows", "ছবির সারি"), steps: say("Numbered steps", "নম্বর দেওয়া ধাপ"),
   },
   landingOrder: {
     name: say("Landing: order form", "ল্যান্ডিং: অর্ডার ফর্ম"),

@@ -92,57 +92,41 @@ export function Empty({ context, words }: { context: Context; words: { en: strin
   return context.preview ? <Section name="landing-empty" space="s"><p class="noor-empty">{t(context, words)}</p></Section> : null;
 }
 
-export function SectionHead({ eyebrow, heading, body, link, linkLabel, level = 2, context, children }: {
+export function SectionHead({ eyebrow, heading, body, link, linkLabel, context }: {
   eyebrow?: string | null;
   heading?: string | null;
   body?: string | null;
   link?: string | null;
   linkLabel?: string | null;
-  level?: 1 | 2;
   context: Context;
-  children?: Renderable;
 }) {
-  if (!eyebrow && !heading && !body && !(link && linkLabel) && !children) return null;
-  const Heading = level === 1 ? "h1" : "h2";
+  if (!eyebrow && !heading && !body && !(link && linkLabel)) return null;
   return (
     <header class="noor-head">
       <div class="noor-head-copy">
         {eyebrow ? <p class="noor-eyebrow" {...editable(context, "eyebrow")}>{eyebrow}</p> : null}
-        {heading ? <Heading class={cx("noor-h2", hand(heading))} {...editable(context, "heading")}>{heading}</Heading> : null}
+        {heading ? <h2 class={cx("noor-h2", hand(heading))} {...editable(context, "heading")}>{heading}</h2> : null}
         {body ? <p class="noor-lede" {...editable(context, "text")}>{body}</p> : null}
       </div>
-      {children || (link && linkLabel) ? (
+      {link && linkLabel ? (
         <div class="noor-head-side">
-          {children}
-          {link && linkLabel ? (
-            <a class="noor-more" href={link}>
-              <span {...editable(context, "link_label")}>{linkLabel}</span>
-              <Icon name="arrow" size={16} />
-            </a>
-          ) : null}
+          <a class="noor-more" href={link}>
+            <span {...editable(context, "link_label")}>{linkLabel}</span>
+            <Icon name="arrow" size={16} />
+          </a>
         </div>
       ) : null}
     </header>
   );
 }
 
-export function Button({ href, children, variant = "solid", size, editableKey, context, icon, attrs = {} }: {
+export function Button({ href, children, variant = "solid" }: {
   href: string;
   children: Renderable;
-  /** solid: the brand colour, or the ground's own words on a dark ground; outline; light: white on photos. */
-  variant?: "solid" | "outline" | "light";
-  size?: "small";
-  editableKey?: string;
-  context: Context;
-  icon?: boolean;
-  attrs?: Record<string, string>;
+  /** solid: the brand colour, or the ground's own words on a dark ground; outline. */
+  variant?: "solid" | "outline";
 }) {
-  return (
-    <a class={cx("noor-btn", `is-${variant}`, size && `is-${size}`)} href={href} {...attrs}>
-      <span {...(editableKey ? editable(context, editableKey) : {})}>{children}</span>
-      {icon ? <Icon name="arrow" size={16} /> : null}
-    </a>
-  );
+  return <a class={cx("noor-btn", `is-${variant}`)} href={href}><span>{children}</span></a>;
 }
 
 export function Stars({ value, label }: { value: number; label: string }) {

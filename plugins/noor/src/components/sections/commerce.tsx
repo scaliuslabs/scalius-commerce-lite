@@ -327,7 +327,7 @@ export function PromoCountdown({ settings, context }: SectionProps<CountdownSett
             {text(settings.text) ? <p class="noor-lede">{settings.text}</p> : null}
           </div>
           {settings.end ? <Countdown end={settings.end} context={context} /> : null}
-          {text(settings.label) && text(settings.link) ? <Button href={settings.link!} context={context}>{settings.label}</Button> : null}
+          {text(settings.label) && text(settings.link) ? <Button href={settings.link!}>{settings.label}</Button> : null}
         </div>
       </div>
     </Section>

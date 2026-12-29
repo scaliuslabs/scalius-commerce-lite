@@ -36,7 +36,7 @@
 /* Its words end above the round button. */
 .noor-table:has(~ .noor-card-add) .noor-plate { padding-block-end: 3.25rem; }
 /* As large as the frame lets two words stand on a line. */
-@container (min-width: 10rem) { .noor-plate { font-size: var(--n-20); } }
+@container (min-width: 11rem) { .noor-plate { font-size: var(--n-20); } }
 @container (min-width: 16rem) { .noor-plate { font-size: var(--n-28); } }
 
 /* ── Product card ───────────────────────────────────────────────────────── */

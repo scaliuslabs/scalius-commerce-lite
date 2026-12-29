@@ -58,8 +58,8 @@ function Copy({ slide, context }: { slide: Opening; context: Context }) {
       ) : null}
       {(label && link) || (second && secondLink) ? (
         <div class="noor-actions-row">
-          {label && link ? <Button href={link} context={context}>{label}</Button> : null}
-          {second && secondLink ? <Button href={secondLink} variant="outline" context={context}>{second}</Button> : null}
+          {label && link ? <Button href={link}>{label}</Button> : null}
+          {second && secondLink ? <Button href={secondLink} variant="outline">{second}</Button> : null}
         </div>
       ) : null}
     </div>
@@ -172,7 +172,7 @@ export function NamedOpening({ settings, context, eager = true }: { settings: Na
             <p class="noor-open-text">{open
               ? text(settings.text) ?? t(context, { en: "Everything we sell, in one place.", bn: "আমাদের সব পণ্য, এক জায়গায়।" })
               : t(context, { en: "We are setting up the shop. Please come back soon.", bn: "দোকান সাজানো চলছে। শিগগিরই আবার আসুন।" })}</p>
-            {open ? <div class="noor-actions-row"><Button href={text(settings.link) ?? "/search"} context={context}>{text(settings.label) ?? t(context, { en: "See all products", bn: "সব পণ্য দেখুন" })}</Button></div> : null}
+            {open ? <div class="noor-actions-row"><Button href={text(settings.link) ?? "/search"}>{text(settings.label) ?? t(context, { en: "See all products", bn: "সব পণ্য দেখুন" })}</Button></div> : null}
           </div>
         </div>
       </div>

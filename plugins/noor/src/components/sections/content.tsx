@@ -43,9 +43,9 @@ export interface Words {
 }
 
 /** A link of a section that is read rather than bought from. */
-function Onward({ words, context, solid = false }: { words: Pick<Words, "label" | "link">; context: Context; solid?: boolean }) {
+function Onward({ words, solid = false }: { words: Pick<Words, "label" | "link">; solid?: boolean }) {
   return text(words.label) && text(words.link)
-    ? <div class="noor-actions-row"><Button href={words.link!} variant={solid ? "solid" : "outline"} context={context}>{words.label}</Button></div>
+    ? <div class="noor-actions-row"><Button href={words.link!} variant={solid ? "solid" : "outline"}>{words.label}</Button></div>
     : null;
 }
 
@@ -122,7 +122,7 @@ export function Story({ settings, context }: SectionProps<StorySettings>) {
           {body.length > 0 ? <Prose blocks={body} /> : null}
           {points.length > 0 ? <ul class="noor-points">{points.map((point) => <li>{point}</li>)}</ul> : null}
           {stats.length > 0 ? <dl class={cx("noor-stats", `count-${stats.length}`)}>{stats.map((stat) => <div><dt>{stat.label}</dt><dd>{digits(context, stat.value!)}</dd></div>)}</dl> : null}
-          <Onward words={settings} context={context} />
+          <Onward words={settings} />
         </div>
       </div>
     </Section>
@@ -151,7 +151,7 @@ export function RichText({ settings, context }: SectionProps<RichTextSettings>) 
           {heading ? <h2 class={cx(large ? "noor-display" : "noor-h2", hand(heading))}>{heading}</h2> : null}
         </div>
         {body.length > 0 ? <Prose blocks={body} /> : null}
-        <Onward words={settings} context={context} />
+        <Onward words={settings} />
       </div>
     </Section>
   );
@@ -222,7 +222,7 @@ export function Faq({ settings, context }: SectionProps<FaqSettings>) {
         {words ? (
           <div class="noor-faq-head">
             <SectionHead eyebrow={text(settings.eyebrow)} heading={text(settings.heading)} body={text(settings.text)} context={context} />
-            <Onward words={settings} context={context} />
+            <Onward words={settings} />
           </div>
         ) : null}
         <div class="noor-faq-list">
@@ -276,7 +276,7 @@ export function VideoFeature({ settings, context }: SectionProps<VideoSettings>)
   const copy = (
     <>
       <SectionHead eyebrow={text(settings.eyebrow)} heading={text(settings.heading)} body={text(settings.text)} context={context} />
-      <Onward words={{ label: settings.cta_label, link: settings.cta_link }} context={context} />
+      <Onward words={{ label: settings.cta_label, link: settings.cta_link }} />
     </>
   );
   return (
@@ -358,7 +358,7 @@ export function SignupCall({ settings, context }: SectionProps<SignupSettings>) 
             <h2 class={cx("noor-h2", hand(heading))}>{heading}</h2>
             {text(settings.text) ? <p class="noor-lede">{settings.text}</p> : null}
           </div>
-          <Button href="/newsletter" context={context}>{text(settings.button) ?? t(context, { en: "Sign up", bn: "সাইন আপ করুন" })}</Button>
+          <Button href="/newsletter">{text(settings.button) ?? t(context, { en: "Sign up", bn: "সাইন আপ করুন" })}</Button>
         </div>
       </div>
     </Section>

@@ -104,15 +104,15 @@
 .noor-header { --n-focus: var(--theme-header-foreground, var(--n-ink)); }
 
 /* A dark ground and the brand's ground give the same roles other colours, so nothing on them needs a rule of its own. */
-.noor-s[data-tone="ink"], .noor-footer.tone-ink, .noor-marquee.style-solid, .noor-sale.is-ink, .noor-callout.is-ink {
+.noor-s[data-tone="ink"], .noor-footer.tone-ink, .noor-marquee.style-solid {
   --n-ink: var(--theme-ink-foreground, var(--background));
   --n-bg: var(--theme-ink, var(--foreground));
 }
-.noor-s[data-tone="accent"], .noor-sale.is-accent, .noor-callout.is-accent {
+.noor-s[data-tone="accent"] {
   --n-ink: var(--primary-foreground);
   --n-bg: var(--primary);
 }
-:is(.noor-s[data-tone="ink"], .noor-s[data-tone="accent"], .noor-footer.tone-ink, .noor-marquee.style-solid, .noor-sale:is(.is-ink, .is-accent), .noor-callout:is(.is-ink, .is-accent)) {
+:is(.noor-s:is([data-tone="ink"], [data-tone="accent"]), .noor-footer.tone-ink, .noor-marquee.style-solid) {
   --n-muted: color-mix(in oklab, var(--n-ink) 78%, var(--n-bg));
   --n-line: color-mix(in oklab, var(--n-ink) 20%, var(--n-bg));
   --n-field: color-mix(in oklab, var(--n-ink) 55%, var(--n-bg));
@@ -241,13 +241,9 @@
 .noor-btn:hover { --b-bg: color-mix(in oklab, var(--n-brand) 88%, var(--n-ink)); }
 .noor-btn.is-outline { --b-bg: transparent; --b-ink: currentColor; --b-line: var(--n-field); }
 .noor-btn.is-outline:hover { --b-bg: transparent; --b-line: currentColor; }
-/* On a photo, or on a ground that takes the page's colour for its button. */
-.noor-btn.is-light { --b-bg: var(--n-photo-ink); --b-ink: rgb(var(--n-photo-veil)); }
-.noor-btn.is-light:hover { --b-bg: color-mix(in oklab, var(--n-photo-ink) 90%, rgb(var(--n-photo-veil))); }
 .noor-btn.is-small { min-block-size: 2.75rem; padding: 0.5rem 1rem; font-size: var(--n-14); }
 
 .noor-actions-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
-.noor-actions-row.is-center { justify-content: center; }
 
 .noor-round {
   display: inline-grid;
@@ -263,8 +259,6 @@
 }
 .noor-round:hover:not(:disabled) { border-color: var(--n-ink); }
 .noor-round:disabled { opacity: 0.35; cursor: default; }
-.noor-round.is-glass { border-color: transparent; background: rgb(var(--n-photo-veil) / 0.62); color: var(--n-photo-ink); }
-.noor-round.is-glass:hover { background: rgb(var(--n-photo-veil) / 0.8); }
 
 .noor-icon { flex: none; }
 
@@ -289,7 +283,6 @@
   line-height: 1.5;
 }
 .noor-badge.is-sale { color: var(--n-sale); }
-.noor-badge.is-inline { position: static; }
 
 .noor-stars { display: inline-flex; color: var(--n-line); font-size: var(--n-14); }
 .noor-stars .is-on { color: var(--n-star); }
@@ -300,7 +293,7 @@
 .noor-price:has([data-price-regular]) [data-price-current] { color: var(--n-sale); }
 /* The amount speaks, not the word before it. */
 .noor-price [data-price-from] { color: var(--n-muted); font-size: var(--n-14); font-weight: 400; }
-.noor-price:is(.is-large, .is-xl) { font-size: var(--n-20); }
+.noor-price.is-large { font-size: var(--n-20); }
 
 .noor-rating-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: var(--n-14); color: var(--n-muted); }
 

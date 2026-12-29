@@ -127,7 +127,7 @@ export const sections = [
           { key: "text", label: COMMON.text, type: "textarea", maxLength: 400 },
         ],
       },
-      { key: "style", label: COMMON.style, type: "select", default: "cards", options: [{ value: "cards", label: COMMON.cards }, { value: "rows", label: landingFeatures.rows }, { value: "steps", label: landingFeatures.steps }] },
+      { key: "style", label: COMMON.style, type: "select", default: "cards", options: [{ value: "cards", label: landingFeatures.points }, { value: "rows", label: landingFeatures.rows }, { value: "steps", label: landingFeatures.steps }] },
       { key: "cta_label", label: COMMON.orderButtonText, type: "text", maxLength: 40, help: HELP.noButton },
       tone("plain"), spacing("m"),
     ],
