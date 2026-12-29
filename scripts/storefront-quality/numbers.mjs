@@ -11,7 +11,7 @@ import { LIMITS } from "./limits.mjs";
 const SCREENS = { phone: { width: 390, height: 844 }, computer: { width: 1440, height: 900 } };
 
 /** Runs in the page (keep it self-contained): what a buyer sees of a product or a shop before the first scroll. */
-export function firstScreen({ kind, phone }) {
+function firstScreen({ kind, phone }) {
   const H = innerHeight;
   const seen = (selector) => [...document.querySelectorAll(selector)].filter((el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !el.closest("[inert],[aria-hidden=true]")).map((el) => el.getBoundingClientRect()).filter((box) => box.width > 1 && box.height > 1 && box.top >= -1 && box.left < innerWidth && box.right > 0);
   const whole = (selector) => seen(selector).some((box) => box.bottom <= H + 1);
@@ -31,7 +31,7 @@ export function firstScreen({ kind, phone }) {
 }
 
 /** Runs in the page (keep it self-contained): where the things a buyer comes for stand, and every space between neighbours. */
-export function measurePage({ rhythm }) {
+function measurePage({ rhythm }) {
   const main = document.querySelector("#main-content, main") ?? document.body;
   const H = innerHeight;
   const clean = (text) => (text ?? "").replace(/\s+/g, " ").trim();
