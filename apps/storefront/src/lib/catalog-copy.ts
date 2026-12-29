@@ -206,6 +206,8 @@ export interface CatalogCopy {
     /** Beside an option's name, where its values slide: "20 in all". */
     optionCount: (count: string) => string;
     showAllValues: (count: string) => string;
+    /** Where the stepper stops: "Only 3 left". */
+    onlyLeft: (count: string) => string;
     /** An option value's name for screen readers ("Colour: Black"). */
     optionValue: (option: string, value: string) => string;
     /** A sold-out option value (still choosable, like Dawn's). */
@@ -500,6 +502,7 @@ const EN: CatalogCopy = {
     deliveryAndReturns: "Delivery and returns",
     optionCount: (count) => `${count} in all`,
     showAllValues: (count) => `Show all ${count}`,
+    onlyLeft: (count) => `Only ${count} left`,
     deliveryFacts: "Delivery, payment and returns",
   },
   delivery: {
@@ -741,6 +744,7 @@ const BN: CatalogCopy = {
     deliveryAndReturns: "ডেলিভারি ও ফেরত",
     optionCount: (count) => `মোট ${count}টি`,
     showAllValues: (count) => `সব ${count}টি দেখুন`,
+    onlyLeft: (count) => `আর ${count}টি আছে`,
     deliveryFacts: "ডেলিভারি, পেমেন্ট ও রিটার্ন",
   },
   delivery: {

@@ -14,6 +14,7 @@ import {
 
 import { toLatinDigits } from "@scalius/shared/phone-input";
 import {
+  CHOOSE_PARAM,
   filterVariantsBySelection,
   getVariantOptionAvailabilityMap,
   loadOptionsFromDOM,
@@ -22,6 +23,7 @@ import {
   resolveExactVariantSelection,
   shouldShowStartingVariantPrice,
   validateSelection,
+  selectionWithNamedValues,
   variantInView,
   type Variant,
   type VariantSelection,
@@ -237,11 +239,14 @@ export function init() {
       ? requested.variant
       : null;
   // A link to a sold-out combination still shows that combination, marked sold out.
-  // What the page opens with is the server's decision (lib/variant-state-machine.ts), written beside each option.
+  // What the page opens with is the server's decision (lib/variant-state-machine.ts), written beside each option;
+  // a link may name values ("brown bag" in the search, a colour of the filter), which are chosen over it.
   const remembered = requested ? null : rememberedChoice();
-  if (remembered) state.hasVariantSelectionInteraction = true;
+  const named = new URLSearchParams(window.location.search).getAll(CHOOSE_PARAM);
+  if (remembered || named.length > 0) state.hasVariantSelectionInteraction = true;
   state.selection = requested?.selection ?? remembered ??
     Object.fromEntries((state.options as Array<ProductOptionDefinition & { opens?: string }>).flatMap(({ id, opens }) => (opens ? [[id, opens]] : [])));
+  if (!requested && !remembered) state.selection = selectionWithNamedValues(state.options, state.variants, state.selection, named);
   hideExpiredOffers();
   installPlacedOfferButtons();
   warranty = readWarranty();
@@ -426,18 +431,24 @@ function currentQuantity(): number {
   return clampQuantity(Number.isFinite(typed) ? typed : 1);
 }
 
-/** The quantity the field means, written back to it, with the limit's message when the buyer typed past it. */
+/** "Only 3 left", where the live check has said so and it is less than one order takes. */
+function stockLeftText(): string {
+  const most = mostOfIt();
+  return most < QUANTITY_CONSTRAINTS.MAX ? checkoutText(cache.actions?.dataset.stockLeftText ?? "", { count: pageDigits(String(most)) }) : "";
+}
+
+/** The quantity the field means, written back to it, with the limit's message when the buyer wanted more. */
 function readQuantity(): number {
   const input = cache.quantity;
   const message = part("quantity-message");
   if (!input) return fieldlessQuantity();
   const typed = typedQuantity(input.value);
-  const quantity = currentQuantity();
+  const quantity = Math.min(currentQuantity(), mostOfIt());
   input.value = pageDigits(String(quantity));
-  const capped = Number.isFinite(typed) && typed > QUANTITY_CONSTRAINTS.MAX;
+  const capped = Number.isFinite(typed) && typed > mostOfIt();
   if (message) {
     message.textContent = capped
-      ? checkoutText(cache.actions?.dataset.quantityLimitText ?? "", { count: QUANTITY_CONSTRAINTS.MAX })
+      ? stockLeftText() || checkoutText(cache.actions?.dataset.quantityLimitText ?? "", { count: pageDigits(String(QUANTITY_CONSTRAINTS.MAX)) })
       : "";
     message.hidden = !capped;
   }
@@ -480,8 +491,38 @@ function dropRefusal() {
   if (state.error === "unavailable" || state.error === "quantity_limit" || state.error === "failed") withdrawError();
 }
 
+/**
+ * How many of a SKU can be had, by its id, as the store's live check answered.
+ * The page itself never holds the number: it is cached and shared
+ * (buyer-availability.ts). Asked as soon as more than one is wanted, so the
+ * stepper stops where the stock does.
+ */
+const canBeHad = new Map<string, number>();
+let stockAsked = 0;
+
+async function askStock() {
+  const variant = exactVariant();
+  if (!variant || !cache.quantity || currentQuantity() < 2 || variant.trackInventory === false || variant.availabilityBand === "untracked" || canBeHad.has(variant.id)) return;
+  const mine = ++stockAsked;
+  const { validateCartLinesInBrowser } = await import("@/lib/cart/new-line");
+  const answer = await validateCartLinesInBrowser([{
+    cartKey: "new", productId: cache.container?.dataset.productId ?? "", variantId: variant.id, quantity: currentQuantity(),
+    productName: cache.container?.dataset.productName ?? "", variantLabel: null,
+  }]);
+  if (mine !== stockAsked || !answer || !("items" in answer)) return;
+  const available = answer.issues.find((issue) => issue.availableQuantity !== undefined)?.availableQuantity ?? answer.items[0]?.availableQuantity;
+  if (typeof available !== "number" || available < 1) return;
+  canBeHad.set(variant.id, available);
+  readQuantity();
+  changed();
+}
+
+/** The most this line can hold: what is there of the chosen SKU, else what one order takes. */
+const mostOfIt = () => Math.min(QUANTITY_CONSTRAINTS.MAX, canBeHad.get(exactVariant()?.id ?? "") ?? Infinity);
+
 /** A change islands hear at once (the quantity, the purchase option). */
 function changed() {
+  void askStock().catch(() => undefined);
   dropRefusal();
   updateQuantity();
   updatePrice();
@@ -495,12 +536,16 @@ function quantitySteps(): HTMLElement[] {
 
 /** Minus is off at one; the step the quantity has reached is marked. */
 function updateQuantity() {
+  if (cache.quantity && currentQuantity() > mostOfIt()) readQuantity();
   const quantity = currentQuantity();
   const minus = part<HTMLButtonElement>("quantity-minus");
   if (minus) minus.disabled = quantity <= 1;
+  const plus = part<HTMLButtonElement>("quantity-plus");
+  if (plus) plus.disabled = quantity >= mostOfIt();
   const steps = quantitySteps();
   const reached = steps.findLast((step) => Number(step.dataset.quantityStep) <= quantity);
   for (const step of steps) step.setAttribute("aria-pressed", String(step === reached));
+  updateStock();
 }
 
 /**
@@ -733,6 +778,7 @@ function replaceVariantUrl() {
   )?.variant;
   if (exact) url.searchParams.set("variant", exact.id);
   else url.searchParams.delete("variant");
+  url.searchParams.delete(CHOOSE_PARAM);
   // Half a choice has no SKU to name: this entry of the history remembers it for a reload and the way back.
   history.replaceState({ ...historyState(), choice: state.selection }, "", url.toString());
 }
@@ -751,9 +797,11 @@ function refresh(revealSelection = false) {
     if (field) field.value = exactVariant()?.id ?? "";
     updateOptionButtons();
     if (revealSelection) revealSelectedOptions();
-    updateStockAndActions();
     updateSkuParts();
     updateQuantity();
+    updateStockAndActions();
+    // Another SKU, another stock.
+    void askStock().catch(() => undefined);
     updatePrice();
     updatePhotos();
     updateWarrantyRows();
@@ -856,6 +904,15 @@ function shownVariants(): { exact: Variant | null; candidates: Variant[] } {
   };
 }
 
+/** Plenty says nothing, the end of it how many there are; sold out is the button's own word. */
+function updateStock(summary = getBuyerStockSummary(shownVariants().candidates)) {
+  if (!cache.stock) return;
+  const copy = cache.actions?.dataset;
+  const left = summary.canPurchaseAny && currentQuantity() >= mostOfIt() ? stockLeftText() : "";
+  cache.stock.dataset.stockTone = summary.tone;
+  cache.stock.textContent = left || (summary.text === "In Stock" ? "" : summary.text === "Low Stock" ? copy?.stockLowText ?? "" : copy?.unavailableText ?? "");
+}
+
 function updateStockAndActions() {
   const summary = getBuyerStockSummary(shownVariants().candidates);
   const copy = cache.actions?.dataset;
@@ -878,11 +935,7 @@ function updateStockAndActions() {
       : "";
     cache.unavailableNotice.hidden = !linked;
   }
-  if (cache.stock) {
-    // Plenty says nothing; sold out is the button's own word.
-    cache.stock.dataset.stockTone = summary.tone;
-    cache.stock.textContent = summary.text === "In Stock" ? "" : summary.text === "Low Stock" ? copy?.stockLowText ?? "" : copy?.unavailableText ?? "";
-  }
+  updateStock(summary);
   setButton(cache.addButton, cache.addLabel, actions.addToCart);
   setButton(cache.buyButton, cache.buyLabel, actions.buyNow);
   // Which buttons stand there never depends on the choice; of two, only the filled one says "Sold out".

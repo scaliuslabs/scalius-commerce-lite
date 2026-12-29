@@ -128,6 +128,19 @@ export function createInitialSelection(
   return selection;
 }
 
+/** The query key of a link that names values to open on: `/products/bag?choose=Brown`. */
+export const CHOOSE_PARAM = "choose";
+
+/** The opening choice with the values a link names, found by their words whatever the case; a word no option has is ignored. */
+export function selectionWithNamedValues(options: readonly Pick<ProductOptionDefinition, "id">[], variants: Variant[], selection: VariantSelection, named: readonly string[]): VariantSelection {
+  const same = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+  const order = options.map(({ id }) => id);
+  return named.reduce((chosen, word) => {
+    const value = variants.flatMap(({ selectedOptions }) => selectedOptions).find((option) => same(option.value, word));
+    return value ? reconcileSelectionForValue(variants, value.optionDefinitionId, value.optionValueId, chosen, order) : chosen;
+  }, selection);
+}
+
 /**
  * The SKU whose own parts (a set's contents, its prices by quantity) stand on
  * the page: the chosen one, else the first the choice still allows, so

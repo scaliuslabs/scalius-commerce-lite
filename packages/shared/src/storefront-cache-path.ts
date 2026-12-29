@@ -64,13 +64,13 @@ export function isStorefrontTrackingQueryParam(key: string): boolean {
 
 /**
  * Variant selection on a product page: `variant=<sku id>` (feed rows, shared
- * links, the buy box's own URL) and the retired `size`/`color` links. The
- * server renders one page per product whatever they say, and a pre-paint
+ * links, the buy box's own URL) and `choose=<value>` (the colour a buyer
+ * searched or filtered for). The server renders one page per product whatever they say, and a pre-paint
  * script in the buy box picks the SKU from the browser URL (ProductSummary),
  * so they never split the page cache and never reach a render: every variant
  * link is the product page's edge hit.
  */
-const PRODUCT_HTML_IGNORED_QUERY_PARAMS = ["variant", "size", "color"] as const;
+const PRODUCT_HTML_IGNORED_QUERY_PARAMS = ["variant", "choose"] as const;
 
 /**
  * Discovery files (feeds, sitemaps, robots, llms.txt, the UCP profile) read a
