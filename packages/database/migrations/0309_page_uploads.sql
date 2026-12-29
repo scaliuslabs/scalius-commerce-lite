@@ -2,7 +2,7 @@
 -- `page`: whose they are (`customer_id`, or the `order_id` they proved), and an end of their own. `expires_at` now
 -- says of every upload no order holds what the 72 hours said. SQLite cannot alter a CHECK, so the table is rebuilt
 -- (no foreign key names it); its indexes and the identity guard are recreated, the guard with the new columns: who a
--- page's file belongs to never changes, and an end only moves closer.
+-- page's file belongs to never changes, and an end only moves closer. `stored_at` says that the object is there.
 -- rewrites __new_buyer_uploads: one row a file buyers and staff gave apps in the last year
 -- rewrites buyer_uploads: at most four index entries for each of them
 CREATE TABLE `__new_buyer_uploads` (
@@ -19,6 +19,7 @@ CREATE TABLE `__new_buyer_uploads` (
 	`uploader_key` text NOT NULL,
 	`order_id` text,
 	`order_item_id` text,
+	`stored_at` integer,
 	`attached_at` integer,
 	`customer_id` text,
 	`expires_at` integer NOT NULL,
@@ -33,11 +34,11 @@ CREATE TABLE `__new_buyer_uploads` (
 	CONSTRAINT "buyer_uploads_filename_length" CHECK(length("__new_buyer_uploads"."filename") BETWEEN 1 AND 120),
 	CONSTRAINT "buyer_uploads_sha256_shape" CHECK(length("__new_buyer_uploads"."sha256") = 64),
 	CONSTRAINT "buyer_uploads_uploader_key_shape" CHECK(length("__new_buyer_uploads"."uploader_key") = 64),
-	CONSTRAINT "buyer_uploads_attach_shape" CHECK(("__new_buyer_uploads"."attached_at" IS NULL AND "__new_buyer_uploads"."order_item_id" IS NULL AND ("__new_buyer_uploads"."order_id" IS NULL OR "__new_buyer_uploads"."target" = 'page')) OR ("__new_buyer_uploads"."attached_at" IS NOT NULL AND "__new_buyer_uploads"."order_id" IS NOT NULL AND "__new_buyer_uploads"."target" IN ('line', 'attribute') AND ("__new_buyer_uploads"."target" = 'line') = ("__new_buyer_uploads"."order_item_id" IS NOT NULL))),
+	CONSTRAINT "buyer_uploads_attach_shape" CHECK(("__new_buyer_uploads"."attached_at" IS NULL AND "__new_buyer_uploads"."order_item_id" IS NULL AND ("__new_buyer_uploads"."order_id" IS NULL OR "__new_buyer_uploads"."target" = 'page')) OR ("__new_buyer_uploads"."attached_at" IS NOT NULL AND "__new_buyer_uploads"."stored_at" IS NOT NULL AND "__new_buyer_uploads"."order_id" IS NOT NULL AND "__new_buyer_uploads"."target" IN ('line', 'attribute') AND ("__new_buyer_uploads"."target" = 'line') = ("__new_buyer_uploads"."order_item_id" IS NOT NULL))),
 	CONSTRAINT "buyer_uploads_page_person" CHECK(("__new_buyer_uploads"."target" = 'page' AND ("__new_buyer_uploads"."customer_id" IS NOT NULL OR "__new_buyer_uploads"."order_id" IS NOT NULL)) OR ("__new_buyer_uploads"."target" <> 'page' AND "__new_buyer_uploads"."customer_id" IS NULL))
 );
 --> statement-breakpoint
-INSERT INTO `__new_buyer_uploads`("id", "app_id", "field_key", "target", "product_id", "r2_key", "media_type", "size_bytes", "filename", "sha256", "uploader_key", "order_id", "order_item_id", "attached_at", "customer_id", "expires_at", "created_at") SELECT "id", "app_id", "field_key", "target", "product_id", "r2_key", "media_type", "size_bytes", "filename", "sha256", "uploader_key", "order_id", "order_item_id", "attached_at", NULL, "created_at" + 259200, "created_at" FROM `buyer_uploads`;
+INSERT INTO `__new_buyer_uploads`("id", "app_id", "field_key", "target", "product_id", "r2_key", "media_type", "size_bytes", "filename", "sha256", "uploader_key", "order_id", "order_item_id", "stored_at", "attached_at", "customer_id", "expires_at", "created_at") SELECT "id", "app_id", "field_key", "target", "product_id", "r2_key", "media_type", "size_bytes", "filename", "sha256", "uploader_key", "order_id", "order_item_id", "created_at", "attached_at", NULL, "created_at" + 259200, "created_at" FROM `buyer_uploads`;
 --> statement-breakpoint
 DROP TABLE `buyer_uploads`;
 --> statement-breakpoint
@@ -47,7 +48,7 @@ CREATE INDEX `buyer_uploads_orphan_idx` ON `buyer_uploads` (`expires_at`) WHERE 
 --> statement-breakpoint
 CREATE INDEX `buyer_uploads_uploader_idx` ON `buyer_uploads` (`uploader_key`,`expires_at`,`size_bytes`) WHERE "buyer_uploads"."attached_at" IS NULL;
 --> statement-breakpoint
-CREATE INDEX `buyer_uploads_page_idx` ON `buyer_uploads` (`app_id`,`expires_at`,`size_bytes`) WHERE "buyer_uploads"."target" = 'page';
+CREATE INDEX `buyer_uploads_page_idx` ON `buyer_uploads` (`app_id`,`expires_at`,`size_bytes`,`customer_id`) WHERE "buyer_uploads"."target" = 'page';
 --> statement-breakpoint
 CREATE INDEX `buyer_uploads_customer_idx` ON `buyer_uploads` (`customer_id`) WHERE "buyer_uploads"."customer_id" IS NOT NULL;
 --> statement-breakpoint
@@ -70,7 +71,7 @@ WHEN NEW.`id` IS NOT OLD.`id`
   OR NEW.`uploader_key` IS NOT OLD.`uploader_key`
   OR NEW.`created_at` IS NOT OLD.`created_at`
   OR NEW.`customer_id` IS NOT OLD.`customer_id`
-  OR NEW.`expires_at` > OLD.`expires_at`
+  OR (OLD.`stored_at` IS NOT NULL AND (NEW.`stored_at` IS NOT OLD.`stored_at` OR NEW.`expires_at` > OLD.`expires_at`))
   OR (OLD.`target` = 'page' AND NEW.`order_id` IS NOT OLD.`order_id`)
   OR (OLD.`order_id` IS NOT NULL AND (
     NEW.`order_id` IS NOT OLD.`order_id`
@@ -101,4 +102,13 @@ BEGIN
   SELECT RAISE(ABORT, 'CUSTOMER_ERASED');
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_page_uploads', '381a6b6ee63f9519c57f1e3dc5fb1527109161e81dcdc7305cc5caa993c0e61e');
+-- No order takes an upload that ended, or whose bytes never came: its object is about to go. The order's commit reads
+-- this as its own refusal (`refuseRacedBuyerUploads`).
+CREATE TRIGGER `buyer_uploads_ended_blocked`
+BEFORE UPDATE OF `attached_at` ON `buyer_uploads`
+WHEN OLD.`attached_at` IS NULL AND NEW.`attached_at` IS NOT NULL AND (OLD.`stored_at` IS NULL OR OLD.`expires_at` <= unixepoch())
+BEGIN
+  SELECT RAISE(ABORT, 'BUYER_UPLOAD_UNAVAILABLE');
+END;
+--> statement-breakpoint
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_page_uploads', '6f5a26cb7f88aaafb6560c0e45861f4b97a2d79d46a9d44c35eebeb3dee84071');

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "03ec8c31-d8c0-4d6a-88a0-4155f3df328a",
+  "id": "44aff258-9e5e-42ed-8d69-3d3f91aa33ae",
   "prevId": "b5b4b496-c0db-43eb-b977-6ae450e3c1f8",
   "tables": {
     "account": {
@@ -30256,6 +30256,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "stored_at": {
+          "name": "stored_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "attached_at": {
           "name": "attached_at",
           "type": "integer",
@@ -30310,7 +30317,8 @@
           "columns": [
             "app_id",
             "expires_at",
-            "size_bytes"
+            "size_bytes",
+            "customer_id"
           ],
           "isUnique": false,
           "where": "\"buyer_uploads\".\"target\" = 'page'"
@@ -30387,7 +30395,7 @@
         },
         "buyer_uploads_attach_shape": {
           "name": "buyer_uploads_attach_shape",
-          "value": "(\"buyer_uploads\".\"attached_at\" IS NULL AND \"buyer_uploads\".\"order_item_id\" IS NULL AND (\"buyer_uploads\".\"order_id\" IS NULL OR \"buyer_uploads\".\"target\" = 'page')) OR (\"buyer_uploads\".\"attached_at\" IS NOT NULL AND \"buyer_uploads\".\"order_id\" IS NOT NULL AND \"buyer_uploads\".\"target\" IN ('line', 'attribute') AND (\"buyer_uploads\".\"target\" = 'line') = (\"buyer_uploads\".\"order_item_id\" IS NOT NULL))"
+          "value": "(\"buyer_uploads\".\"attached_at\" IS NULL AND \"buyer_uploads\".\"order_item_id\" IS NULL AND (\"buyer_uploads\".\"order_id\" IS NULL OR \"buyer_uploads\".\"target\" = 'page')) OR (\"buyer_uploads\".\"attached_at\" IS NOT NULL AND \"buyer_uploads\".\"stored_at\" IS NOT NULL AND \"buyer_uploads\".\"order_id\" IS NOT NULL AND \"buyer_uploads\".\"target\" IN ('line', 'attribute') AND (\"buyer_uploads\".\"target\" = 'line') = (\"buyer_uploads\".\"order_item_id\" IS NOT NULL))"
         },
         "buyer_uploads_page_person": {
           "name": "buyer_uploads_page_person",

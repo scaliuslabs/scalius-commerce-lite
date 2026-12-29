@@ -3,7 +3,9 @@ ALTER TABLE "buyer_uploads" ADD COLUMN "customer_id" text COLLATE "C";
 --> statement-breakpoint
 ALTER TABLE "buyer_uploads" ADD COLUMN "expires_at" bigint;
 --> statement-breakpoint
-UPDATE "buyer_uploads" SET "expires_at" = "created_at" + 259200;
+ALTER TABLE "buyer_uploads" ADD COLUMN "stored_at" bigint;
+--> statement-breakpoint
+UPDATE "buyer_uploads" SET "expires_at" = "created_at" + 259200, "stored_at" = "created_at";
 --> statement-breakpoint
 ALTER TABLE "buyer_uploads" ALTER COLUMN "expires_at" SET NOT NULL;
 --> statement-breakpoint
@@ -17,7 +19,7 @@ ALTER TABLE "buyer_uploads" ADD CONSTRAINT "buyer_uploads_target_product" CHECK(
 --> statement-breakpoint
 ALTER TABLE "buyer_uploads" DROP CONSTRAINT "buyer_uploads_attach_shape";
 --> statement-breakpoint
-ALTER TABLE "buyer_uploads" ADD CONSTRAINT "buyer_uploads_attach_shape" CHECK(("buyer_uploads"."attached_at" IS NULL AND "buyer_uploads"."order_item_id" IS NULL AND ("buyer_uploads"."order_id" IS NULL OR "buyer_uploads"."target" = 'page')) OR ("buyer_uploads"."attached_at" IS NOT NULL AND "buyer_uploads"."order_id" IS NOT NULL AND "buyer_uploads"."target" IN ('line', 'attribute') AND ("buyer_uploads"."target" = 'line') = ("buyer_uploads"."order_item_id" IS NOT NULL)));
+ALTER TABLE "buyer_uploads" ADD CONSTRAINT "buyer_uploads_attach_shape" CHECK(("buyer_uploads"."attached_at" IS NULL AND "buyer_uploads"."order_item_id" IS NULL AND ("buyer_uploads"."order_id" IS NULL OR "buyer_uploads"."target" = 'page')) OR ("buyer_uploads"."attached_at" IS NOT NULL AND "buyer_uploads"."stored_at" IS NOT NULL AND "buyer_uploads"."order_id" IS NOT NULL AND "buyer_uploads"."target" IN ('line', 'attribute') AND ("buyer_uploads"."target" = 'line') = ("buyer_uploads"."order_item_id" IS NOT NULL)));
 --> statement-breakpoint
 ALTER TABLE "buyer_uploads" ADD CONSTRAINT "buyer_uploads_page_person" CHECK(("buyer_uploads"."target" = 'page' AND ("buyer_uploads"."customer_id" IS NOT NULL OR "buyer_uploads"."order_id" IS NOT NULL)) OR ("buyer_uploads"."target" <> 'page' AND "buyer_uploads"."customer_id" IS NULL));
 --> statement-breakpoint
@@ -29,7 +31,7 @@ CREATE INDEX "buyer_uploads_orphan_idx" ON "buyer_uploads" ("expires_at") WHERE 
 --> statement-breakpoint
 CREATE INDEX "buyer_uploads_uploader_idx" ON "buyer_uploads" ("uploader_key","expires_at","size_bytes") WHERE "buyer_uploads"."attached_at" IS NULL;
 --> statement-breakpoint
-CREATE INDEX "buyer_uploads_page_idx" ON "buyer_uploads" ("app_id","expires_at","size_bytes") WHERE "buyer_uploads"."target" = 'page';
+CREATE INDEX "buyer_uploads_page_idx" ON "buyer_uploads" ("app_id","expires_at","size_bytes","customer_id") WHERE "buyer_uploads"."target" = 'page';
 --> statement-breakpoint
 CREATE INDEX "buyer_uploads_customer_idx" ON "buyer_uploads" ("customer_id") WHERE "buyer_uploads"."customer_id" IS NOT NULL;
 --> statement-breakpoint
@@ -51,7 +53,7 @@ BEGIN
   OR NEW."uploader_key" IS DISTINCT FROM OLD."uploader_key"
   OR NEW."created_at" IS DISTINCT FROM OLD."created_at"
   OR NEW."customer_id" IS DISTINCT FROM OLD."customer_id"
-  OR NEW."expires_at" > OLD."expires_at"
+  OR (OLD."stored_at" IS NOT NULL AND (NEW."stored_at" IS DISTINCT FROM OLD."stored_at" OR NEW."expires_at" > OLD."expires_at"))
   OR (OLD."target" = 'page' AND NEW."order_id" IS DISTINCT FROM OLD."order_id")
   OR (OLD."order_id" IS NOT NULL AND (
     NEW."order_id" IS DISTINCT FROM OLD."order_id"
@@ -96,4 +98,20 @@ CREATE TRIGGER "buyer_uploads_erased_owner_blocked"
 BEFORE INSERT ON "buyer_uploads"
 FOR EACH ROW EXECUTE FUNCTION scalius_compat."buyer_uploads_erased_owner_blocked_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_page_uploads', '381a6b6ee63f9519c57f1e3dc5fb1527109161e81dcdc7305cc5caa993c0e61e');
+CREATE OR REPLACE FUNCTION scalius_compat."buyer_uploads_ended_blocked_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  IF NOT coalesce((OLD."attached_at" IS NULL AND NEW."attached_at" IS NOT NULL AND (OLD."stored_at" IS NULL OR OLD."expires_at" <= unixepoch())), false) THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'BUYER_UPLOAD_UNAVAILABLE';
+  RETURN NEW;
+END
+$trigger_function$;
+CREATE TRIGGER "buyer_uploads_ended_blocked"
+BEFORE UPDATE OF "attached_at" ON "buyer_uploads"
+FOR EACH ROW EXECUTE FUNCTION scalius_compat."buyer_uploads_ended_blocked_fn"();
+--> statement-breakpoint
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_page_uploads', '6f5a26cb7f88aaafb6560c0e45861f4b97a2d79d46a9d44c35eebeb3dee84071');

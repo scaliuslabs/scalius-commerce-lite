@@ -18,8 +18,13 @@ import { readLimitedBytes } from "@scalius/shared/request-body-limit";
 import { BODY_LIMITS } from "../runtime/route-limits";
 import { isWithinRateLimit } from "../utils/rate-limit";
 
-/** Forms with files a minute: one person's at one app, one app's, the store's. */
-const FORMS_PER_MINUTE = { person: 10, app: 120, store: 240 } as const;
+/**
+ * Forms with files one person sends one app a minute. The address they come
+ * from has its own count (routes.ts); there is none for an app or the store:
+ * a few people could use it up for everybody, and what files may take of the
+ * storage is what bounds them together.
+ */
+const FORMS_PER_PERSON_A_MINUTE = 10;
 
 /** A person at one app's page. */
 export interface PageFileGiver extends PageFilePerson {
@@ -27,12 +32,9 @@ export interface PageFileGiver extends PageFilePerson {
   route: string;
 }
 
-/** Whether this person, this app and the store may take one more form with files now: asked before the form is read. */
+/** Whether this person may send one more form with files now: asked before the form is read. */
 export async function withinPageFileRate(env: Env, giver: PageFileGiver): Promise<boolean> {
-  const person = await pageUploadPersonKey(env, giver.appId, giver);
-  return await isWithinRateLimit(env, "RL_STANDARD", "page-files-person", person, FORMS_PER_MINUTE.person)
-    && await isWithinRateLimit(env, "RL_STANDARD", "page-files-app", giver.appId, FORMS_PER_MINUTE.app)
-    && await isWithinRateLimit(env, "RL_STANDARD", "page-files-store", "all", FORMS_PER_MINUTE.store);
+  return isWithinRateLimit(env, "RL_STANDARD", "page-files-person", await pageUploadPersonKey(env, giver.appId, giver), FORMS_PER_PERSON_A_MINUTE);
 }
 
 export interface PageForm {

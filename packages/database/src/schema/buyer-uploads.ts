@@ -10,12 +10,15 @@
 //   (`routes.public[].files`): `customer_id` is who was signed in, `order_id`
 //   the order they proved. It is theirs alone and is never attached.
 //
-// What no order holds ends at `expires_at`; the sweep deletes it. Customer
+// The row comes before the object and leaves after it, so no object is ever
+// without a row that finds it; `stored_at` says that the object is there, and
+// until then nobody reads the upload. What no order holds ends at `expires_at`,
+// one never stored after a quarter of an hour; the sweep deletes both. Customer
 // erasure deletes a person's own pages' files and those of their orders.
 //
 // buyer_uploads_identity_guard refuses any change of what an upload is and any
 // second attach; an attach names a line of the same order for a line input and
-// none for an attribute. The end only ever moves closer.
+// none for an attribute. Once stored, its end only ever moves closer.
 import { sql, type InferSelectModel } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { UNIX_NOW } from "./shared";
@@ -45,6 +48,8 @@ export const buyerUploads = sqliteTable("buyer_uploads", {
     /** The order that holds it, or that the person proved on an app's page. */
     orderId: text("order_id"),
     orderItemId: text("order_item_id"),
+    /** When its object was stored; null while the bytes are on their way, or never came. */
+    storedAt: integer("stored_at"),
     /** When the order took it; null for as long as none did. */
     attachedAt: integer("attached_at"),
     /** Who was signed in on the app's page. */
@@ -55,7 +60,7 @@ export const buyerUploads = sqliteTable("buyer_uploads", {
 }, (table) => [
     index("buyer_uploads_orphan_idx").on(table.expiresAt).where(sql`${table.attachedAt} IS NULL`),
     index("buyer_uploads_uploader_idx").on(table.uploaderKey, table.expiresAt, table.sizeBytes).where(sql`${table.attachedAt} IS NULL`),
-    index("buyer_uploads_page_idx").on(table.appId, table.expiresAt, table.sizeBytes).where(sql`${table.target} = 'page'`),
+    index("buyer_uploads_page_idx").on(table.appId, table.expiresAt, table.sizeBytes, table.customerId).where(sql`${table.target} = 'page'`),
     index("buyer_uploads_customer_idx").on(table.customerId).where(sql`${table.customerId} IS NOT NULL`),
     index("buyer_uploads_order_idx").on(table.orderId, table.id).where(sql`${table.orderId} IS NOT NULL`),
     index("buyer_uploads_retention_idx").on(table.attachedAt).where(sql`${table.attachedAt} IS NOT NULL`),
@@ -69,7 +74,7 @@ export const buyerUploads = sqliteTable("buyer_uploads", {
     check("buyer_uploads_filename_length", sql`length(${table.filename}) BETWEEN 1 AND 120`),
     check("buyer_uploads_sha256_shape", sql`length(${table.sha256}) = 64`),
     check("buyer_uploads_uploader_key_shape", sql`length(${table.uploaderKey}) = 64`),
-    check("buyer_uploads_attach_shape", sql`(${table.attachedAt} IS NULL AND ${table.orderItemId} IS NULL AND (${table.orderId} IS NULL OR ${table.target} = 'page')) OR (${table.attachedAt} IS NOT NULL AND ${table.orderId} IS NOT NULL AND ${table.target} IN ('line', 'attribute') AND (${table.target} = 'line') = (${table.orderItemId} IS NOT NULL))`),
+    check("buyer_uploads_attach_shape", sql`(${table.attachedAt} IS NULL AND ${table.orderItemId} IS NULL AND (${table.orderId} IS NULL OR ${table.target} = 'page')) OR (${table.attachedAt} IS NOT NULL AND ${table.storedAt} IS NOT NULL AND ${table.orderId} IS NOT NULL AND ${table.target} IN ('line', 'attribute') AND (${table.target} = 'line') = (${table.orderItemId} IS NOT NULL))`),
     check("buyer_uploads_page_person", sql`(${table.target} = 'page' AND (${table.customerId} IS NOT NULL OR ${table.orderId} IS NOT NULL)) OR (${table.target} <> 'page' AND ${table.customerId} IS NULL)`),
 ]);
 

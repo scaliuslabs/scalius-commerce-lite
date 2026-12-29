@@ -324,45 +324,52 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
 
   const user = target.surface === "admin" ? (c.get("user") as { id?: string } | undefined) : undefined;
   const proxied = target.surface === "public" && Boolean(c.req.header(PLUGIN_APP_PROXY_HEADER)) && installation.manifest.storefront.proxy;
-  const customer = proxied ? await proxiedCustomer(c, db, target.pluginId) : null;
   const { needs, files: fileFields } = (target.surface === "public" && installation.manifest.routes.public.find((entry) => entry.name === target.name)) || {};
-  let order: string | null = null;
-  if (needs) {
-    if (needs === "order" && proxied) {
-      const { proveBuyerOrder } = await import("@scalius/core/modules/orders");
-      order = await proveBuyerOrder(db, { orderId: url.searchParams.get("order"), receiptToken: c.req.header(RECEIPT_TOKEN_HEADER), customerId: customer?.id });
-    }
-    if (needs === "order" ? !order : !customer) return privateError(401, PROOF_NEEDED[needs].code, PROOF_NEEDED[needs].message);
-  }
+  /** Who asks, as it stands now; null when they do not prove what the route needs. */
+  const prove = async (): Promise<{ customer: Awaited<ReturnType<typeof proxiedCustomer>>; order: string | null } | null> => {
+    const customer = proxied ? await proxiedCustomer(c, db, target.pluginId) : null;
+    if (needs !== "order") return needs && !customer ? null : { customer, order: null };
+    if (!proxied) return null;
+    const { proveBuyerOrder } = await import("@scalius/core/modules/orders");
+    const order = await proveBuyerOrder(db, { orderId: url.searchParams.get("order"), receiptToken: c.req.header(RECEIPT_TOKEN_HEADER), customerId: customer?.id });
+    return order ? { customer, order } : null;
+  };
+  const unproven = () => privateError(401, PROOF_NEEDED[needs!].code, PROOF_NEEDED[needs!].message);
+  let proven = await prove();
+  if (!proven) return unproven();
 
   const contentType = c.req.header("content-type") ?? "";
   // The person is proven: from here on their form may be larger, and hold files.
-  const giver: PageFileGiver | null = fileFields && method === "POST" && isMultipartForm(contentType)
-    ? { appId: target.pluginId, route: target.name, customerId: customer?.id ?? null, orderId: order } : null;
-  if (giver && !(await withinPageFileRate(c.env, giver))) {
+  const withFiles = fileFields !== undefined && method === "POST" && isMultipartForm(contentType);
+  const giver = (): PageFileGiver => ({ appId: target.pluginId, route: target.name, customerId: proven!.customer?.id ?? null, orderId: proven!.order });
+  if (withFiles && !(await withinPageFileRate(c.env, giver()))) {
     return privateError(429, "rate_limited", "Too many files. Try again in a minute.", { "Retry-After": String(RATE_LIMIT_WINDOW_SECONDS) });
   }
   let raw: string | null = null;
   let form: PageForm | null = null;
   try {
-    if (giver) form = await readPageForm(c.req.raw, fileFields!);
+    if (withFiles) form = await readPageForm(c.req.raw, fileFields!);
     else raw = (await readLimitedText(c.req.raw, PLUGIN_ROUTE_BODY_LIMITS[target.surface])) || null;
   } catch (error) {
     if (error instanceof PayloadTooLargeError) return jsonError(413, "payload_too_large", "The request body is too large.");
     throw error;
   }
-  if (giver && !form) return privateError(400, "invalid_form", "The form could not be read.");
+  if (withFiles && !form) return privateError(400, "invalid_form", "The form could not be read.");
   const parsed = form ? { ok: true as const, body: form.body } : parseBody(raw, contentType);
   if (!parsed.ok) return jsonError(400, "invalid_json", "The request body is not valid JSON.");
   if (proxied && !(await appFormVerified(c.env as unknown as Record<string, unknown>, target.pluginId, method, c.req.header("cookie"), contentType, parsed.body))) {
     return jsonError(403, "form_expired", "This form has expired. Reload the page and try again.");
   }
+  // Such a form may take minutes to arrive: a sign-in or a role that ended meanwhile counts.
+  if (withFiles) proven = await prove();
+  if (!proven) return unproven();
+  const { customer, order } = proven;
   const { PluginHost } = await import("./host");
   const host = new PluginHost({ env: c.env, ctx: c.executionCtx as unknown as ExecutionContext, db, ...(deps.loaderFor ? { loaderFor: deps.loaderFor } : {}) });
   let files: Record<string, PluginFile[]> | undefined = fileFields && noPageFiles(fileFields);
-  if (giver && form!.given.size > 0) {
+  if (form && form.given.size > 0) {
     try {
-      files = await keepPageFiles(db, c.env, giver, fileFields!, form!.given);
+      files = await keepPageFiles(db, c.env, giver(), fileFields!, form.given);
     } catch (error) {
       const refusal = pageFileRefusal(error);
       if (!refusal) throw error;
@@ -386,8 +393,8 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
   };
 
   const outcome = await host.invokeRoute(installation, target.surface, target.name, request, user?.id ? { operator: { userId: user.id } } : {});
-  // A form the app refused leaves nothing behind.
-  if (files && (outcome.value?.status ?? 500) >= 400) await dropPageFiles(db, c.env, files);
+  // A form the app refused leaves nothing behind; the buyer does not wait for that.
+  if (files && (outcome.value?.status ?? 500) >= 400) c.executionCtx.waitUntil(dropPageFiles(db, c.env, files));
   if (!outcome.ok || !outcome.value) {
     const failure = FAILURE_STATUS[outcome.failure ?? "error"];
     // Staff see the app's own reason (masked like its log); buyers never do.

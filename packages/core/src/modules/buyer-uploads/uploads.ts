@@ -11,7 +11,7 @@ import {
 } from "@scalius/shared/buyer-uploads";
 import { ERASURE_BLOCKING_ORDER_STATUSES } from "@scalius/shared/customer-erasure";
 import { storeLimits } from "@scalius/shared/capacity";
-import { and, asc, eq, gt, isNotNull, isNull, lt, lte, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, lte, notInArray, sql, type SQL } from "drizzle-orm";
 import { NotFoundError } from "../../errors";
 import { deleteUploads, storeUpload } from "./store";
 
@@ -60,7 +60,7 @@ export async function removeStagedBuyerUpload(
     input: { id: string; uploaderKey: string },
 ): Promise<void> {
     const removed = await deleteUploads(db, bucket, and(eq(buyerUploads.id, input.id), eq(buyerUploads.uploaderKey, input.uploaderKey), isNull(buyerUploads.attachedAt))!);
-    if (removed.length === 0) throw new NotFoundError("Upload not found");
+    if (removed.ended.length === 0) throw new NotFoundError("Upload not found");
 }
 
 export interface OrderBuyerUpload {
@@ -171,11 +171,8 @@ export async function sweepBuyerUploads(
     if (!bucket) return { orphans: 0, retained: 0 };
     const now = options.now ?? Math.floor(Date.now() / 1000);
     const limit = Math.max(1, options.limit ?? storeLimits().uploads.sweepPerRun);
-    const remove = async (rows: readonly { id: string }[], stillDue: SQL): Promise<number> => {
-        let deleted = 0;
-        for (const { id } of rows) deleted += (await deleteUploads(db, bucket, and(eq(buyerUploads.id, id), stillDue)!).catch(() => [])).length;
-        return deleted;
-    };
+    const remove = async (rows: readonly { id: string }[], stillDue: SQL): Promise<number> => rows.length === 0 ? 0
+        : (await deleteUploads(db, bucket, and(inArray(buyerUploads.id, rows.map(({ id }) => id)), stillDue)!)).removed;
     const orphanRows = await db.select({ id: buyerUploads.id }).from(buyerUploads)
         .where(ended(now))
         .orderBy(asc(buyerUploads.expiresAt))

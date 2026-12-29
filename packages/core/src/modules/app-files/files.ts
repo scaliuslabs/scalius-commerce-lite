@@ -21,7 +21,7 @@ import {
 } from "@scalius/shared/plugins/uploads";
 import { PLUGIN_FILE_LIMITS, isTextFile, pluginFileTypeProblem, type CheckedPluginFile } from "@scalius/shared/plugins/app-files";
 import { PLUGIN_FILE_ID_PATTERN, PLUGIN_FILE_ID_RULE } from "@scalius/shared/plugins/ids";
-import { and, asc, count, eq, gt, inArray, lt, sql, sum } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNotNull, lt, sql, sum } from "drizzle-orm";
 import { AppError } from "../../errors";
 import { deleteUploads, newBuyerUploadId } from "../buyer-uploads";
 
@@ -97,7 +97,7 @@ function viewOf(row: AppFileRow): PluginFile {
 }
 
 /** A file somebody gave the app itself: staff its admin form, a person its page. A buyer's answer at checkout is read with its order. */
-const givenTo = (appId: string, id: string) => and(eq(buyerUploads.id, id), eq(buyerUploads.appId, appId), inArray(buyerUploads.target, ["admin", "page"]))!;
+const givenTo = (appId: string, id: string) => and(eq(buyerUploads.id, id), eq(buyerUploads.appId, appId), inArray(buyerUploads.target, ["admin", "page"]), isNotNull(buyerUploads.storedAt))!;
 
 /** One of the app's files with where its bytes are, or null. */
 export async function findAppFile(db: Database, appId: string, idInput: unknown, now = nowSeconds()): Promise<OwnAppFile | null> {
@@ -302,14 +302,15 @@ const endFiles = (db: Database, which: ReturnType<typeof and>) => {
 export async function deleteAppFile(db: Database, bucket: R2Bucket | undefined, appId: string, idInput: unknown): Promise<boolean> {
     const id = requireFileId(idInput);
     if (id.startsWith("fil_")) return (await endFiles(db, and(eq(appFiles.id, id), eq(appFiles.pluginId, appId), gt(appFiles.revision, 0)))).length > 0;
-    return (await deleteUploads(db, bucket, givenTo(appId, id))).length > 0;
+    return (await deleteUploads(db, bucket, and(givenTo(appId, id), gt(buyerUploads.expiresAt, nowSeconds()))!)).ended.length > 0;
 }
 
 /** Ends every file the app made or was given on its pages, in the batch that deletes the app's data; the sweeps remove them. */
 export const endAppFilesStatements = (db: Database, appId: string) => [
     db.update(appFiles).set({ expiresAt: sql`unixepoch()` }).where(and(eq(appFiles.pluginId, appId), gt(appFiles.expiresAt, sql`unixepoch()`))),
     db.update(buyerUploads).set({ expiresAt: sql`unixepoch()` })
-        .where(and(eq(buyerUploads.appId, appId), eq(buyerUploads.target, sql.raw("'page'")), gt(buyerUploads.expiresAt, sql`unixepoch()`))),
+        // One still on its way ends by itself: it finds the app gone when its bytes are there (buyer-uploads/store.ts).
+        .where(and(eq(buyerUploads.appId, appId), eq(buyerUploads.target, sql.raw("'page'")), isNotNull(buyerUploads.storedAt), gt(buyerUploads.expiresAt, sql`unixepoch()`))),
 ];
 
 /** Whether a file waits to be removed: one column of the cron's one due-work statement, one step of an index. */

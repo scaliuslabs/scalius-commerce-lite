@@ -218,14 +218,15 @@ async function readBlockingOrder(db: Database, scope: ErasureScope) {
 /**
  * The files people gave apps, for their orders' inputs or on an app's page:
  * one `delete_file` task each (`upload:<id>`, a repeat is a no-op), then the
- * rows. A form still on its way is refused by the database after this
+ * rows. One whose bytes are on their way may land after its row went, so its
+ * task waits; a form that comes later is refused by the database
  * (`buyer_uploads_erased_owner_blocked`).
  */
 export function deleteUploadsOf(db: Database, customerId: SQLWrapper, theirs: SQL): SQLiteBatchItem[] {
   return [
     db.insert(customerErasureTasks).select(sql`
       SELECT 'upload:' || ${buyerUploads.id}, ${customerId}, 'delete_file', NULL, ${buyerUploads.r2Key},
-        0, unixepoch(), NULL, unixepoch()
+        0, unixepoch() + CASE WHEN ${buyerUploads.storedAt} IS NULL THEN ${LATE_FILE_SECONDS} ELSE 0 END, NULL, unixepoch()
       FROM ${buyerUploads}
       WHERE ${theirs}
     `).onConflictDoNothing(),

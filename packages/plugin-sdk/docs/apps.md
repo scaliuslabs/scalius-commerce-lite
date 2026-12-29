@@ -318,7 +318,8 @@ The store's capacity sets each app's ceilings. Your manifest's `limits` apply in
 | Stored data (records and key/value) | 50 MiB | 1 GiB |
 | One file (`ctx.files`) | 10 MiB | 100 MiB |
 | Files together | 500 MiB | 500 MiB |
-| Files people gave your pages: one form, one person, together | 5 MiB, 50 MiB (20 files), 1 GiB | 20 MiB, 50 MiB (60 files), 1 GiB |
+| Files people gave your pages: one form, one person, together (guests share half of it) | 5 MiB, 50 MiB (20 files), 1 GiB | 20 MiB, 50 MiB (60 files), 1 GiB |
+| Photos you made of your files (`media.import_file`), together | 4 GiB | 4 GiB |
 | Event, route and cron runs per minute | 600 | 6,000 |
 | `ctx.api.call` calls per minute | 60 | 300 |
 | `ctx.http.fetch` requests per minute | 60 | 300 |
