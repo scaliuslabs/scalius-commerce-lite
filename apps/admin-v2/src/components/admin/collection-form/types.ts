@@ -44,6 +44,8 @@ export const collectionFormSchema = z.object({
   canonicalPath: z.string().nullable(),
   noIndex: z.boolean(),
   excludeFromSitemap: z.boolean(),
+  /** The layout of its page; null is the theme's default. */
+  layout: z.string().nullable().default(null),
   metaTitle: z.string().trim().max(70, message("metaTitleTooLong")).nullable().default(null),
   metaDescription: z.string().trim().max(200, message("metaDescriptionTooLong")).nullable().default(null),
   config: z.object({

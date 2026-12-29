@@ -910,7 +910,7 @@ async function productSaveChanges(
             freeDelivery: products.freeDelivery,
             shippingProfileId: products.shippingProfileId,
             customizationSchema: products.customizationSchema,
-            pageTemplate: products.pageTemplate,
+            layout: products.layout,
             emiEligible: products.emiEligible,
         }).from(products).where(eq(products.id, id)),
         db.select({
@@ -967,7 +967,7 @@ async function productSaveChanges(
             ? undefined
             : (data.shippingProfileId?.trim() || DEFAULT_SHIPPING_PROFILE_ID) === DEFAULT_SHIPPING_PROFILE_ID ? null : data.shippingProfileId!.trim(),
         customizationSchema: plan.customizationSchema,
-        pageTemplate: data.pageTemplate,
+        layout: data.layout,
         emiEligible: data.emiEligible,
     };
     const stored = current as unknown as Record<string, unknown>;
@@ -1394,7 +1394,7 @@ export async function updateProduct(
                 ...(data.isGiftCard !== undefined ? { isGiftCard: data.isGiftCard } : {}),
                 ...(customizationSchema !== undefined ? { customizationSchema } : {}),
                 // Omitted keeps the template and the EMI line.
-                ...(data.pageTemplate !== undefined ? { pageTemplate: data.pageTemplate } : {}),
+                ...(data.layout !== undefined ? { layout: data.layout } : {}),
                 ...(data.emiEligible !== undefined ? { emiEligible: data.emiEligible } : {}),
                 aggregateRevision: sql`${products.aggregateRevision} + 1`,
                 updatedAt: sql`unixepoch()`,
@@ -1781,7 +1781,7 @@ export async function duplicateProduct(
         buildProductContentBlockCopyStatements(db, id, copy.id),
         buildProductBundleCopyStatements(db, id, copy.id),
         db.select({
-            pageTemplate: products.pageTemplate,
+            layout: products.layout,
             emiEligible: products.emiEligible,
             // An archived tax class is not offered to new products.
             taxClassId: sql<string | null>`(SELECT ${taxClasses.id} FROM ${taxClasses} WHERE ${taxClasses.id} = ${qualifiedColumn(products.taxClassId)} AND ${taxClasses.deletedAt} IS NULL)`,
@@ -1801,9 +1801,9 @@ export async function duplicateProduct(
         ...blocks,
         ...bundles,
         ...namesLive(db, "tax_class", [settings?.taxClassId, ...skuSettings.taxClassIds]),
-        ...(settings && (settings.pageTemplate || settings.emiEligible || settings.taxClassId)
+        ...(settings && (settings.layout || settings.emiEligible || settings.taxClassId)
             ? [db.update(products).set({
-                pageTemplate: settings.pageTemplate,
+                layout: settings.layout,
                 emiEligible: settings.emiEligible,
                 taxClassId: settings.taxClassId,
             }).where(eq(products.id, copy.id))]

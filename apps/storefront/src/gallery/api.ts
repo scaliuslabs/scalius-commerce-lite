@@ -581,7 +581,7 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
     const record = fixtureBrands(24).find((each) => each.slug === decodeURIComponent(brand[1]!)) ?? fixtureBrands(1)[0]!;
     return {
       ...listing(entry, search),
-      brand: { ...record, description: "Official partner since 2019. Every device carries the brand warranty.", metaTitle: null, metaDescription: null, noIndex: false, excludeFromSitemap: false, listingTemplate: null, createdAt: null, updatedAt: null },
+      brand: { ...record, description: "Official partner since 2019. Every device carries the brand warranty.", metaTitle: null, metaDescription: null, noIndex: false, excludeFromSitemap: false, layout: null, createdAt: null, updatedAt: null },
     };
   }
   if (path === "/api/v1/products") return listing(entry, search);

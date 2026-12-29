@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b5b4b496-c0db-43eb-b977-6ae450e3c1f8",
-  "prevId": "1b042a99-283b-4e26-a6c9-12ef2d610e44",
+  "id": "04766e58-706b-4523-be0f-0e1decb7783a",
+  "prevId": "b5b4b496-c0db-43eb-b977-6ae450e3c1f8",
   "tables": {
     "account": {
       "name": "account",
@@ -2306,6 +2306,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "product_layout": {
+          "name": "product_layout",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -2381,6 +2388,10 @@
         "categories_listing_template_shape": {
           "name": "categories_listing_template_shape",
           "value": "\"listing_template\" IS NULL OR (length(\"listing_template\") BETWEEN 1 AND 40 AND \"listing_template\" = lower(\"listing_template\") AND \"listing_template\" NOT GLOB '*[^A-Za-z0-9_-]*' AND instr(\"listing_template\", '_') = 0)"
+        },
+        "categories_product_layout_shape": {
+          "name": "categories_product_layout_shape",
+          "value": "\"product_layout\" IS NULL OR (length(\"product_layout\") BETWEEN 1 AND 40 AND \"product_layout\" = lower(\"product_layout\") AND \"product_layout\" NOT GLOB '*[^A-Za-z0-9_-]*' AND instr(\"product_layout\", '_') = 0)"
         }
       }
     },
@@ -4333,6 +4344,14 @@
             "\"created_at\" DESC"
           ],
           "isUnique": false
+        },
+        "products_page_template_idx": {
+          "name": "products_page_template_idx",
+          "columns": [
+            "page_template"
+          ],
+          "isUnique": false,
+          "where": "\"products\".\"page_template\" IS NOT NULL"
         },
         "products_shipping_profile_idx": {
           "name": "products_shipping_profile_idx",
@@ -24021,6 +24040,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "layout": {
+          "name": "layout",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -24080,6 +24106,10 @@
         "pages_revision_positive": {
           "name": "pages_revision_positive",
           "value": "\"revision\" >= 1"
+        },
+        "pages_layout_shape": {
+          "name": "pages_layout_shape",
+          "value": "\"layout\" IS NULL OR (length(\"layout\") BETWEEN 1 AND 40 AND \"layout\" = lower(\"layout\") AND \"layout\" NOT GLOB '*[^A-Za-z0-9_-]*' AND instr(\"layout\", '_') = 0)"
         }
       }
     },

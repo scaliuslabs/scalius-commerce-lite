@@ -154,7 +154,7 @@ const collectionJsonLd =
         ...(pagination.totalIsCapped ? {} : { numberOfItems: pagination.total }),
       })
     : null;
-settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingContext(collection, `/collections/${collection.id}`)), products);
+settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingContext(collection, `/collections/${collection.id}`), { kind: "collection", named: [collection.layout] }), products);
 
 ---
 
@@ -217,7 +217,6 @@ settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingCon
       currencyCode,
       listingName: collection.name,
       subListings: catalogCategoryLinks(categories),
-      listingTemplate: collection.listingTemplate ?? null,
     }}
     content={!hasListingQuery && collectionContent ? { html: collectionContent, label: copy.listing.guide(collection.name) } : null}
   >

@@ -1,0 +1,61 @@
+---
+// A content page's or post's words as its layout sets them (content-blocks.ts):
+// a list of contents once there are enough headings (folded above the words on
+// phones, beside them on computers), and headings that stand open or each fold
+// their own words (questions and answers). No script: a fold is a <details>.
+import { STOREFRONT_CONTENTS_MIN_HEADINGS, type StorefrontPageBlock } from "@scalius/shared/storefront-theme";
+import RichContentPieces from "@/components/RichContentPieces.astro";
+import type { RichFoldedHeading, RichHtml } from "@/lib/rich-html";
+import type { RichContentPiece } from "@/lib/shortcodes";
+import { pagesCopy } from "@/lib/pages-copy";
+import { pageLanguage } from "@/lib/store-time-zone";
+
+interface Props {
+  words: RichHtml;
+  look: Pick<StorefrontPageBlock, "contents">;
+  /** One shortcode and nothing else: the card alone, without a reading column. */
+  bare?: boolean;
+}
+
+const { words: { pieces, headings }, look, bare = false } = Astro.props;
+const contents = look.contents && headings.length >= STOREFRONT_CONTENTS_MIN_HEADINGS ? headings : [];
+const title = pagesCopy(pageLanguage()).reading.contents;
+/** The words before the first folded heading, then each heading with its own. */
+const folds: Array<{ heading: RichFoldedHeading | null; pieces: RichContentPiece[] }> = [{ heading: null, pieces: [] }];
+for (const piece of pieces) {
+  if (piece.kind === "heading") folds.push({ heading: piece, pieces: [] });
+  else folds.at(-1)!.pieces.push(piece);
+}
+---
+
+{bare ? <RichContentPieces pieces={folds[0]!.pieces} /> : <div class:list={[contents.length > 0 && "lg:grid lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:gap-x-12"]}>
+  {contents.length > 0 && (
+    <nav aria-label={title} data-reading-contents>
+      <details class="mb-6 border-y border-border lg:hidden">
+        <summary class="flex min-h-11 cursor-pointer items-center text-base font-medium text-foreground">{title}</summary>
+        <ol class="pb-2">
+          {contents.map((heading) => <li class:list={[heading.level > 2 && "ps-4"]}><a class="flex min-h-11 items-center text-base text-foreground underline-offset-4 hover:underline" href={`#${heading.id}`}>{heading.text}</a></li>)}
+        </ol>
+      </details>
+      <div class="sticky top-[calc(var(--header-height,4rem)+1rem)] hidden max-h-[calc(100vh-var(--header-height,4rem)-2rem)] overflow-y-auto lg:block">
+        <p class="text-sm font-medium text-foreground">{title}</p>
+        <ol class="mt-2">
+          {contents.map((heading) => <li class:list={[heading.level > 2 && "ps-3"]}><a class="block py-1.5 text-sm text-muted-foreground hover:text-foreground" href={`#${heading.id}`}>{heading.text}</a></li>)}
+        </ol>
+      </div>
+    </nav>
+  )}
+  <div class="min-w-0">
+    {folds.map(({ heading, pieces: own }) => heading === null
+      ? own.length > 0 && <div data-article class="prose"><RichContentPieces pieces={own} /></div>
+      : (
+        <details class="group border-b border-border first-of-type:border-t" id={heading.id} data-reading-fold>
+          <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 py-3 text-foreground [&::-webkit-details-marker]:hidden">
+            <h2 class="type-block">{heading.text}</h2>
+            <svg aria-hidden="true" class="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" /></svg>
+          </summary>
+          <div data-article class="prose pb-5"><RichContentPieces pieces={own} /></div>
+        </details>
+      ))}
+  </div>
+</div>}

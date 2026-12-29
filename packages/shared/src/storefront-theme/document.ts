@@ -183,7 +183,7 @@ export function buildStorefrontThemeDocumentSchemas(name: StorefrontSchemaNamer 
   const product = name("StorefrontProductBlock", plainBlocks.shape.product);
   const listing = name("StorefrontListingBlock", plainBlocks.shape.listing);
   const blocks = plainBlocks.extend({ product, listing });
-  const { layout, layouts, removed } = storefrontLayoutsSchemasOf({ product, listing, page: storefrontPageBlockSchema, post: storefrontPostBlockSchema, skin, sections });
+  const { layouts, removed } = storefrontLayoutsSchemasOf({ product, listing, page: storefrontPageBlockSchema, post: storefrontPostBlockSchema, skin, sections });
   const tokens = storefrontThemeTokensSchemaOf(name("StorefrontThemeColors", storefrontThemeColorsSchema));
   const document = z.object({
     version: z.literal(STOREFRONT_THEME_DOCUMENT_VERSION),
@@ -240,7 +240,7 @@ export function buildStorefrontThemeDocumentSchemas(name: StorefrontSchemaNamer 
      */
     privatePages: name("StorefrontPrivatePages", storefrontPrivatePagesSchema),
   }).strict();
-  return { document, sections, landingPage, pageTemplate, layout };
+  return { document, sections, landingPage, pageTemplate, layoutParts: { product, listing, page: storefrontPageBlockSchema, post: storefrontPostBlockSchema, skin } };
 }
 
 /**

@@ -1,6 +1,5 @@
-// The listing template (category, search, collection and brand pages share
-// it): what the resolved theme's listing block, and a listing's own
-// `listing_template`, mean for one listing, as data the catalog components
+// What the resolved listing block (the layout a category, search, collection
+// or brand page uses) means for one listing, as data the catalog components
 // render.
 //
 // The adapters below read the catalogue data: the category tree (`children`
@@ -9,10 +8,7 @@
 // range, swatches or a searchable list), which catalogFacetDisplay turns
 // into what the filter form renders.
 import {
-  STOREFRONT_LISTING_FILTER_SPECS,
-  STOREFRONT_LISTING_FILTER_STYLES,
-  STOREFRONT_LISTING_VARIANTS,
-  failedFitConditions,
+  type STOREFRONT_LISTING_VARIANTS,
   storefrontListingFiltersShown,
   type ResolvedStorefrontTheme,
   type StorefrontListingFilterSpec,
@@ -83,8 +79,6 @@ const LAYOUTS: Record<CatalogListingLayout, Pick<CatalogListingPresentation, "re
 };
 
 const isLayout = (value: string): value is CatalogListingLayout => Object.hasOwn(LAYOUTS, value);
-const isFilterStyle = (value: string): value is StorefrontListingFilterStyle =>
-  (STOREFRONT_LISTING_FILTER_STYLES as readonly string[]).includes(value);
 
 /** The column width catalog-listing.css gives a sidebar whose spec names none. */
 const SIDEBAR_FALLBACK_COLUMN_PX = 270;
@@ -98,12 +92,7 @@ function filterStyleVars(spec: StorefrontListingFilterSpec): string {
   ].filter(Boolean).join(";");
 }
 
-function filterPresentation(
-  style: StorefrontListingFilterStyle,
-  openByDefault: boolean,
-  theme: Pick<ResolvedListing["filters"], "searchPlacement" | "ruled">,
-  spec: StorefrontListingFilterSpec = STOREFRONT_LISTING_FILTER_SPECS[style],
-): CatalogFilterPresentation {
+function filterPresentation({ style, openByDefault, searchPlacement, ruled, spec }: ResolvedListing["filters"]): CatalogFilterPresentation {
   return {
     style,
     placement: spec.placement,
@@ -112,8 +101,8 @@ function filterPresentation(
     barFacets: spec.barFacets ?? 0,
     styleVars: filterStyleVars(spec),
     columnPx: spec.placement === "sidebar" ? spec.column ?? SIDEBAR_FALLBACK_COLUMN_PX : 0,
-    searchPlacement: theme.searchPlacement,
-    ruled: theme.ruled,
+    searchPlacement,
+    ruled,
   };
 }
 
@@ -126,46 +115,21 @@ export function catalogEmbeddedFilters(filters: CatalogFilterPresentation): Cata
   return filters.placement === "drawer" ? { ...filters, placement: "sidebar" } : filters;
 }
 
-/**
- * The resolved listing block as the catalog components render it, for one
- * listing. `listingTemplate` is the category's, collection's or brand's own
- * `listing_template`: a layout (grid, list, shelves, quick-grid) or a filter
- * style (sidebar-dense, sidebar-comfortable, bar-dropdowns, drawer) that
- * overrides the theme for that listing when the store fits it (shelves need
- * a tree or collections, the quick grid the quick-add card). Anything else,
- * or null, is the theme's own listing.
- */
+/** The resolved listing block (the layout the page uses) as the catalog components render it. */
 export function catalogListingPresentation(
-  resolved: Pick<ResolvedStorefrontTheme, "facts"> & {
-    blocks: Pick<ResolvedStorefrontTheme["blocks"], "listing" | "card">;
-  },
-  listingTemplate?: string | null,
+  resolved: { blocks: Pick<ResolvedStorefrontTheme["blocks"], "listing"> },
 ): CatalogListingPresentation {
-  const listing = resolved.blocks.listing;
-  let layout: CatalogListingLayout = isLayout(listing.layout.variant) ? listing.layout.variant : "grid";
-  let settings = listing.layout.settings;
-  // The theme's style with the template's own numbers (Daraz's 190px column, 18px rows).
-  let filters = filterPresentation(listing.filters.style, listing.filters.openByDefault, listing.filters, listing.filters.spec);
-  const own = listingTemplate?.trim() ?? "";
-  if (isLayout(own) && own !== layout) {
-    const fits = failedFitConditions(STOREFRONT_LISTING_VARIANTS[own].requires, {
-      facts: resolved.facts,
-      blocks: { card: resolved.blocks.card.variant },
-    }).length === 0;
-    if (fits) {
-      layout = own;
-      settings = STOREFRONT_LISTING_VARIANTS[own].defaults;
-    }
-  } else if (isFilterStyle(own)) {
-    filters = filterPresentation(own, STOREFRONT_LISTING_FILTER_SPECS[own].placement === "sidebar" || listing.filters.openByDefault, listing.filters);
-  }
-  const maxShelves = Number((settings as { maxShelves?: unknown }).maxShelves ?? 8);
+  const { listing } = resolved.blocks;
+  const layout: CatalogListingLayout = isLayout(listing.layout.variant) ? listing.layout.variant : "grid";
+  const settings = listing.layout.settings as { maxShelves?: unknown; spacing?: unknown };
+  const maxShelves = Number(settings.maxShelves ?? 8);
   return {
     layout,
     ...LAYOUTS[layout],
     maxShelves: Number.isInteger(maxShelves) && maxShelves > 0 ? maxShelves : 8,
-    shelfSpacing: (settings as { spacing?: unknown }).spacing === "airy" ? "airy" : "standard",
-    filters,
+    shelfSpacing: settings.spacing === "airy" ? "airy" : "standard",
+    // The style with the layout's own numbers (a 190px column, 18px rows).
+    filters: filterPresentation(listing.filters),
     toolbar: new Set(listing.toolbar),
     phoneLayout: listing.phoneLayout,
     paging: listing.paging,

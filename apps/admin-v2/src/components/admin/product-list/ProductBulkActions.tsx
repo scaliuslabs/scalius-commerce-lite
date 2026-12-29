@@ -24,6 +24,7 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import { SearchableSelect } from "~/components/ui/searchable-select";
+import { LayoutField } from "~/components/admin/layouts/LayoutField";
 import { inChunks, useResourceMutation } from "~/components/admin/resource/ResourceListPage";
 import { BulkMenuItem } from "~/components/admin/data-table/BulkMenuItem";
 import type { BulkRun } from "~/components/admin/data-table/BulkSelection";
@@ -50,7 +51,7 @@ const BULK_EDIT_MAX = 50;
 // Sales channels (MARKETS-DESIGN D6): the publish dialog loads with its first use.
 const PublicationsDialog = lazy(() => import("./PublicationsDialog").then((module) => ({ default: module.PublicationsDialog })));
 
-type Picker = "category" | "addToCollection" | "removeFromCollection";
+type Picker = "category" | "addToCollection" | "removeFromCollection" | "layout";
 
 const INVALIDATE = [
   queryKeys.products.all,
@@ -67,7 +68,7 @@ const claims = (rows: ProductListItem[]) =>
  * actions and a menu for collections and category, each in a small dialog.
  * On "all matching" products the status, category and channel actions send
  * the list's `filter` and the API walks the products itself; collections and
- * labels act on ticked rows only.
+ * labels act on ticked rows only. A layout goes the way a category does.
  */
 export function ProductBulkActions({ target, filter, done, run }: {
   target: BulkTarget<ProductListItem>;
@@ -80,6 +81,7 @@ export function ProductBulkActions({ target, filter, done, run }: {
   const [picker, setPicker] = useState<Picker | null>(null);
   const [publishing, setPublishing] = useState<"publish" | "unpublish" | null>(null);
   const [choice, setChoice] = useState("");
+  const [layout, setLayout] = useState<string | null>(null);
   const rows = target.kind === "rows" ? target.rows : [];
   const matching = target.kind === "matching";
   // Collections, labels, the editor and the file take the ticked rows: on every match they stay, and say so.
@@ -88,7 +90,7 @@ export function ProductBulkActions({ target, filter, done, run }: {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   /** Runs one change on the selection: ticked rows by claim, or every match on the server. */
-  const update = async (changes: { isActive?: boolean; categoryId?: string }, label: string) => {
+  const update = async (changes: { isActive?: boolean; categoryId?: string; layout?: string | null }, label: string) => {
     let changed = 0;
     const skipped: string[] = [];
     if (matching) {
@@ -154,6 +156,7 @@ export function ProductBulkActions({ target, filter, done, run }: {
     : manualCollections.map((collection) => ({ value: collection.id, label: collection.name }));
 
   const change = useResourceMutation(async ({ kind, id }: { kind: Picker; id: string }) => {
+    if (kind === "layout") return update({ layout }, t("changingLayout"));
     if (kind === "category") {
       return update({ categoryId: id }, t("changingCategory"));
     }
@@ -170,6 +173,7 @@ export function ProductBulkActions({ target, filter, done, run }: {
 
   const open = (next: Picker) => {
     setChoice("");
+    setLayout(null);
     setPicker(next);
   };
   const busy = setStatus.isPending || change.isPending;
@@ -236,6 +240,7 @@ export function ProductBulkActions({ target, filter, done, run }: {
           <BulkMenuItem label={t("addToCollection")} hint={tickedOnly} onSelect={() => open("addToCollection")} />
           <BulkMenuItem label={t("removeFromCollection")} hint={tickedOnly} onSelect={() => open("removeFromCollection")} />
           <DropdownMenuItem onSelect={() => open("category")}>{t("changeCategory")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => open("layout")}>{t("changeLayout")}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setPublishing("publish")}>{t("makeAvailable")}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setPublishing("unpublish")}>{t("makeUnavailable")}</DropdownMenuItem>
           <BulkMenuItem label={t("printLabels")} hint={tickedOnly} disabled={printLabels.isPending} onSelect={() => printLabels.mutate()} />
@@ -263,17 +268,21 @@ export function ProductBulkActions({ target, filter, done, run }: {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {picker === "category"
+              {picker === "layout"
+                ? t("changeLayoutTitle", { count })
+                : picker === "category"
                 ? t("changeCategoryTitle", { count })
                 : picker === "removeFromCollection"
                   ? t("removeFromCollectionTitle", { count })
                   : t("addToCollectionTitle", { count })}
             </DialogTitle>
             <DialogDescription>
-              {picker === "category" ? t("changeCategoryHelp") : t("manualCollectionsHelp")}
+              {picker === "layout" ? t("changeLayoutHelp") : picker === "category" ? t("changeCategoryHelp") : t("manualCollectionsHelp")}
             </DialogDescription>
           </DialogHeader>
-          <SearchableSelect
+          {picker === "layout" ? (
+            <LayoutField kind="product" value={layout} onChange={setLayout} follows={{ categories: null, label: "sameAsCategory" }} />
+          ) : <SearchableSelect
             value={choice}
             onValueChange={setChoice}
             options={options}
@@ -282,18 +291,18 @@ export function ProductBulkActions({ target, filter, done, run }: {
             emptyMessage={picker === "category" ? r("noResults") : t("noManualCollections")}
             ariaLabel={picker === "category" ? t("category") : t("collection")}
             triggerClassName="w-full"
-          />
+          />}
           <DialogFooter>
             <Button variant="outline" disabled={change.isPending} onClick={() => setPicker(null)}>
               {r("cancel")}
             </Button>
             <Button
-              disabled={!choice}
+              disabled={picker !== "layout" && !choice}
               loading={change.isPending}
               onClick={() => picker && change.mutate(
                 {
                   variables: { kind: picker, id: choice },
-                  success: picker === "category"
+                  success: picker === "layout" ? t("layoutChanged") : picker === "category"
                     ? t("categoryChanged")
                     : picker === "addToCollection" ? t("addedToCollection") : t("removedFromCollection"),
                 },

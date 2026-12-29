@@ -136,7 +136,7 @@ const categoryBreadcrumbItemSchema = categoryLinkSchema.extend({
 const storefrontCategoryDetailSchema = storefrontCategorySchema.extend({
   ...localizedHandleFields,
   content: z.string().nullable(),
-  listingTemplate: z.string().nullable(),
+  layout: z.string().nullable(),
   customFields: storefrontCustomFieldsSchema,
   children: z.array(categoryChildSchema).max(CATEGORY_CHILDREN_LIMIT)
     .openapi({ description: "Published sub-categories, name order (sub-category pills and shelves)." }),
@@ -562,7 +562,7 @@ app.openapi(getCategoryProductsRoute, async (c) => {
     excludeFromSitemap: category.excludeFromSitemap,
     parentId: category.parentId,
     depth: category.depth,
-    listingTemplate: category.listingTemplate,
+    layout: category.layout,
     children: category.children,
     breadcrumb: category.breadcrumb,
     customFields: category.customFields,

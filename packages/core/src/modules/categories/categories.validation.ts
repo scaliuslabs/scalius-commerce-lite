@@ -7,7 +7,7 @@ import {
 } from "@scalius/shared/seo-canonical";
 import { isCatalogDiscoveryImageSource } from "@scalius/shared/catalog-discovery-media";
 import { categoryStatusSchema } from "@scalius/shared/category-publication";
-import { templateAssignmentSchema } from "@scalius/shared/catalog-tree";
+import { layoutChoiceSchema } from "@scalius/shared/catalog-tree";
 
 export const CATEGORY_BATCH_LIMIT = 90;
 
@@ -75,13 +75,15 @@ export const categoryParentIdSchema = z.string().trim().min(1).max(180).nullable
     .describe("The parent category's id, or null for a top-level category. The tree has at most four levels.");
 
 /**
- * Tree placement and listing template on create and edit. Omitted keeps the
- * current value (a top-level category and the theme's listing on create).
+ * Tree placement and layouts on create and edit. Omitted keeps the current
+ * value (a top-level category and the theme's layouts on create).
  */
 const categoryPlacementFields = {
     parentId: categoryParentIdSchema.optional(),
-    listingTemplate: templateAssignmentSchema.optional()
-        .describe("A listing template id from the theme, or null for the theme's default category listing."),
+    layout: layoutChoiceSchema.optional()
+        .describe("The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default."),
+    productLayout: layoutChoiceSchema.optional()
+        .describe("The layout the products in it use, sub-categories included, unless a product or a nearer category names one: an id from dashboard.theme.layouts_list, \"default\" for the theme's own, or null for none."),
 };
 
 export const categoryRevisionClaimSchema = z.object({

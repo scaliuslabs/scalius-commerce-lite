@@ -711,6 +711,7 @@ export async function createPage(
         hideHeader: data.hideHeader,
         hideFooter: data.hideFooter,
         hideTitle: data.hideTitle,
+        layout: data.layout,
         featuredImage: serializedFeaturedImage,
         revision: 1,
         createdAt: sql`unixepoch()`,

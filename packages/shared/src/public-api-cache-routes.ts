@@ -82,7 +82,7 @@ export const PUBLIC_API_CACHE_ROUTES: readonly PublicApiCacheRoute[] = [
   // A landing page's product lists are priced in the page's market.
   { path: "/api/v1/storefront/landing", isEligible: presenceOnly, market: { keyed: true } },
   // A page template's product lists are priced in the page's market, like a landing page's.
-  { path: "/api/v1/storefront/template", isEligible: (url) => [...url.searchParams.keys()].every((key) => key === MARKET_PRESENCE_QUERY_PARAM || key === "resource")
+  { path: "/api/v1/storefront/template", isEligible: (url) => [...url.searchParams.keys()].every((key) => key === MARKET_PRESENCE_QUERY_PARAM || key === "resource" || key === "layout")
     && url.searchParams.getAll(MARKET_PRESENCE_QUERY_PARAM).length <= 1 && url.searchParams.getAll("resource").length <= 1
     && (!url.searchParams.has("resource") || Boolean(parseBindingResourceSelector(url.searchParams.get("resource")))), market: { keyed: true } },
   // The layout: the whole presence matrix (the same everywhere), and the
@@ -170,7 +170,7 @@ export const PUBLIC_API_QUERY_KEYS: ReadonlyArray<{
   { template: "/api/v1/navigation/{id}", keys: [] },
   { template: "/api/v1/storefront/pages/slug/{slug}", keys: [] },
   { template: "/api/v1/storefront/landing/{slug}", keys: [] },
-  { template: "/api/v1/storefront/template/{kind}", keys: ["resource"] },
+  { template: "/api/v1/storefront/template/{kind}", keys: ["resource", "layout"] },
   { template: "/api/v1/storefront/layout", keys: [] },
   { template: "/api/v1/storefront/redirect", keys: ["path"] },
   { template: "/api/v1/storefront/markets", keys: [] },

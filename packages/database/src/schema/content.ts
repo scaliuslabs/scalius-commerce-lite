@@ -12,7 +12,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import type { InferSelectModel } from "drizzle-orm";
-import { UNIX_NOW } from "./shared";
+import { UNIX_NOW, layoutIdCheck } from "./shared";
 
 export type PageFeaturedImage = {
   id: string;
@@ -94,6 +94,8 @@ export const pages = sqliteTable(
       .notNull()
       .default(UNIX_NOW),
     deletedAt: integer("deleted_at", { mode: "timestamp" }),
+    /** The layout it is drawn in (`@scalius/shared/storefront-theme`, layouts.ts); NULL is the theme's default for its type. */
+    layout: text("layout"),
   },
   (table) => [
     // A page's address is /<slug> and an article's /blog/<slug>: the two never
@@ -123,6 +125,7 @@ export const pages = sqliteTable(
       ),
     ),
     check("pages_revision_positive", sql.raw(`"revision" >= 1`)),
+    check("pages_layout_shape", sql.raw(layoutIdCheck("layout"))),
   ],
 );
 

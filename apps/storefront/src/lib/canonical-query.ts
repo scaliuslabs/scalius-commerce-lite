@@ -1,10 +1,11 @@
 import {
+  STOREFRONT_LAYOUT_PREVIEW_QUERY,
   isStorefrontTrackingQueryParam,
   normalizeStorefrontCacheQueryValue,
 } from "@scalius/shared/storefront-cache-path";
 
-/** Ad-click and campaign parameters: never part of a page's state or canonical. */
-export const isStorefrontIgnoredQueryParam = isStorefrontTrackingQueryParam;
+/** Ad-click and campaign parameters, and the layout a theme preview asks for: never part of a page's state or canonical. */
+export const isStorefrontIgnoredQueryParam = (key: string): boolean => isStorefrontTrackingQueryParam(key) || key === STOREFRONT_LAYOUT_PREVIEW_QUERY;
 
 type QueryValue =
   | string

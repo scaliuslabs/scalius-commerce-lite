@@ -13,8 +13,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 export interface SearchableSelectOption {
   value: string;
   label: string;
-  /** Muted text after the label, e.g. a place's parents ("Mirpur-2 · Dhaka"). */
+  /** Muted text after the label, e.g. a place's parents ("Mirpur-2 · Dhaka"); under it beside a picture. */
   description?: string;
+  /** A small picture of the option, before its label; hidden from a screen reader, which hears the label. */
+  picture?: React.ReactNode;
   /** Options with the same group sit under one heading, in the order given. */
   group?: string;
   keywords?: string[];
@@ -369,10 +371,20 @@ function ComboboxView({
             data-selected={option.value === value || undefined}
             className="size-3.5 shrink-0 opacity-0 data-[selected]:opacity-100"
           />
-          <span className="min-w-0 truncate">
-            {option.label}
-            {option.description ? <span className="text-muted-foreground"> · {option.description}</span> : null}
-          </span>
+          {option.picture ? (
+            <>
+              <span aria-hidden="true">{option.picture}</span>
+              <span className="min-w-0">
+                <span className="block truncate">{option.label}</span>
+                {option.description ? <span className="line-clamp-2 text-muted-foreground">{option.description}</span> : null}
+              </span>
+            </>
+          ) : (
+            <span className="min-w-0 truncate">
+              {option.label}
+              {option.description ? <span className="text-muted-foreground"> · {option.description}</span> : null}
+            </span>
+          )}
         </button>
       </React.Fragment>
     );

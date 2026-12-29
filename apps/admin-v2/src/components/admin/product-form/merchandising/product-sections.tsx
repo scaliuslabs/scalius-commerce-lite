@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import type { UpdateProductInput } from "~/lib/api-query-options/products";
 
 /** What a section adds to the product's one write (only what changed). */
-export type ProductSectionChanges = Partial<Pick<UpdateProductInput, "contentBlocks" | "bundles" | "pageTemplate" | "emiEligible">>;
+export type ProductSectionChanges = Partial<Pick<UpdateProductInput, "contentBlocks" | "bundles" | "layout" | "emiEligible">>;
 
 /**
  * A product editor section with its own draft (content blocks, bundles,

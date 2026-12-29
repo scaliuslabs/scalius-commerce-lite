@@ -104,7 +104,8 @@ if (products.length === 0) {
   categories = (allCategories ?? []).slice(0, 12);
 }
 
-settlePhotoFrame(await resolveRequestTheme(Astro, layoutData), products, suggestions);
+const requestTheme = await resolveRequestTheme(Astro, layoutData, undefined, { kind: "collection", named: (theme) => [theme.pages.searchLayout] });
+settlePhotoFrame(requestTheme, products, suggestions);
 
 // The store's words, in its language (the layout read set it).
 const copy = catalogCopy(pageLanguage());
@@ -138,6 +139,7 @@ const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData
 >
   <CatalogListingPage
     kind="search"
+    template={requestTheme.layoutId !== null}
     data={{
       "data-search-query": query,
     }}

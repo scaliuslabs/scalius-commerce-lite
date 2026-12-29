@@ -50,6 +50,8 @@ import {
   HOME_MAX_PROMOTIONS,
   HOME_PRODUCT_LIST_LIMIT,
   STOREFRONT_PAGE_TEMPLATES,
+  storefrontLayoutIdSchema,
+  storefrontThemeWithLayout,
   STOREFRONT_SKIN_IMAGES_MAX,
   homeSectionRequests,
   productComponentRequests,
@@ -608,12 +610,12 @@ const templateSectionsRoute = createRoute({
   summary: "Get what a page template's sections show",
   description:
     "The published theme's sections around a page's fixed content. Accepts its market presence and an optional public resource selector for dynamic bindings; a template without sections answers empty sections.",
-  request: { params: z.object({ kind: z.enum(STOREFRONT_PAGE_TEMPLATES) }), query: marketPresenceQuerySchema.extend({ resource: z.string().refine((value) => Boolean(parseBindingResourceSelector(value)), "Use a public resource type and id.").optional() }).strict() },
+  request: { params: z.object({ kind: z.enum(STOREFRONT_PAGE_TEMPLATES) }), query: marketPresenceQuerySchema.extend({ resource: z.string().refine((value) => Boolean(parseBindingResourceSelector(value)), "Use a public resource type and id.").optional(), layout: storefrontLayoutIdSchema.optional().openapi({ description: "A named layout of that kind; absent: the kind's default. One the live theme does not hold answers the default's." }) }).strict() },
   responses: { 200: jsonResponse("The template's section data", successEnvelope(z.object({ sections: homepageSectionsSchema }))) },
   onlyErrors: [400, 500],
 });
 app.openapi(templateSectionsRoute, async (c) => {
-  const sections = await getTemplateSectionsData(c.get("db"), c.req.valid("param").kind, { renderApps: homeAppRenderer(c), pricing: publicMarketPricing(c), resource: parseBindingResourceSelector(c.req.valid("query").resource) });
+  const sections = await getTemplateSectionsData(c.get("db"), c.req.valid("param").kind, { renderApps: homeAppRenderer(c), pricing: publicMarketPricing(c), resource: parseBindingResourceSelector(c.req.valid("query").resource), layout: c.req.valid("query").layout });
   const response: z.infer<typeof templateSectionsRoute.responses[200]["content"]["application/json"]["schema"]>["data"] = { sections };
   return ok(c, response);
 });
@@ -944,6 +946,8 @@ const themePreviewHomepageRoute = createRoute({
             pageSlug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100).optional(),
             /** A page template's sections (`pages.templates[template]`) instead of the homepage's. */
             template: z.enum(STOREFRONT_PAGE_TEMPLATES).optional(),
+            /** A named layout of that kind, instead of its default. */
+            layout: storefrontLayoutIdSchema.optional(),
             /** The editor's unsaved sections of the page, instead of the saved draft's. */
             sections: storefrontSectionListApiSchema.optional(),
             /** The previewed market presence (`en-in`); none: the root. */
@@ -959,9 +963,10 @@ app.openapi(themePreviewHomepageRoute, async (c) => {
   c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
   c.header("Referrer-Policy", "no-referrer");
   const db = c.get("db");
-  const preview = await resolveThemePreviewSession(db, c.req.valid("json").token);
-  if (!preview) throw new NotFoundError("Theme preview is unavailable or expired");
-  const { pageSlug, template, sections, presence, resource } = c.req.valid("json");
+  const session = await resolveThemePreviewSession(db, c.req.valid("json").token);
+  if (!session) throw new NotFoundError("Theme preview is unavailable or expired");
+  const { pageSlug, template, layout, sections, presence, resource } = c.req.valid("json");
+  const preview = template ? { ...session, theme: storefrontThemeWithLayout(session.theme, template, layout ?? null) } : session;
   const landing = pageSlug ? preview.theme.pages.landing[pageSlug] : null;
   if (pageSlug && !landing && !sections) throw new NotFoundError("Landing page not found");
   const sectionRequests = sections
