@@ -52,6 +52,7 @@ import type { COMPARED, GIFT_CARDS, JOURNALS, OFFERS, PAYMENTS } from "./pages";
 import { settingVariants, settingChoices, settingWith, type SettingsSchema } from "./variants";
 import { NOOR_ID, noorLandingSections, noorTheme } from "./noor";
 import { combinationEntry } from "./combinations";
+import { themeEntry } from "./themes";
 import { NOOR_SECTION_FIXTURES, NOOR_REPEATED_FIXTURES, repeatedNoorValues } from "./noor-content";
 
 export type GalleryPage =
@@ -86,6 +87,10 @@ export interface GalleryScenario {
   /** The cart check answers this many milliseconds late (a slow API): the private pages' gate draws the slow path. */
   slowCheckMs?: number;
   product?: ProductScenario;
+  /** A difficult good instead (goods.ts `goodIndex`), with what the store's apps add to it. */
+  good?: number;
+  /** Every list starts with twenty of the difficult goods, from this page of them. */
+  goodsShelf?: number;
   /** Merchant-authored product detail panels alongside the description. */
   productInfo?: "tabs" | "dense-tabs";
   /** What these pages hold (gallery/pages.ts). */
@@ -993,7 +998,7 @@ export function galleryEntries(): GalleryEntry[] {
 const registered = new Map<string, GalleryEntry>();
 
 export function galleryEntry(id: string): GalleryEntry | null {
-  return registered.get(id) ?? combinationEntry(id) ?? galleryEntries().find((entry) => entry.id === id) ?? null;
+  return registered.get(id) ?? combinationEntry(id) ?? themeEntry(id) ?? galleryEntries().find((entry) => entry.id === id) ?? null;
 }
 
 /** The states the private pages' rendered tests draw a theme in (each a cart the buyer can hold). */
