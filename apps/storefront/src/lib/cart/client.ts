@@ -867,7 +867,6 @@ function renderAuthoritativeCartQuote(
   quote: CheckoutTaxQuote,
   elements: TotalsElements,
 ): void {
-  elements.taxRow?.classList.toggle("hidden", quote.taxMinor === 0);
   renderAddOnRows(elements.subtotal, addOnRowsOver(quote.subtotalMinor, quote.addOns), quote.currencyCode, true);
   latestAllowedPaymentMethods = quote.allowedPaymentMethods;
   latestNoPaymentMethod = quote.noPaymentMethod && { ...quote.noPaymentMethod, currency: quote.currencyCode, amount: quote.due.now };
@@ -876,20 +875,6 @@ function renderAuthoritativeCartQuote(
   window.dispatchEvent(new CustomEvent("cart-quote-payment-methods", { detail: quote.allowedPaymentMethods }));
   if (quote.shippingMethod) {
     const quotedFee = quote.shippingMethod.baseAmountMinor / 10 ** quote.decimalPlaces;
-    // The merchant changed this rate since the options were read: the options
-    // re-read the rates and say "Delivery fee changed…" now, so the option label
-    // and the summary never disagree.
-    const chosen = window.lastShippingEventDetail;
-    // A store app's options carry this quote's own fees (applied below).
-    if (
-      !quote.shippingRates &&
-      chosen &&
-      !chosen.quoted &&
-      chosen.id === quote.shippingMethod.id &&
-      chosen.fee !== quotedFee
-    ) {
-      window.dispatchEvent(new CustomEvent("delivery-rate-changed"));
-    }
     renderShippingLine(elements.shipping, {
       baseFee: quotedFee,
       charged: quote.shippingAmount,
@@ -901,25 +886,8 @@ function renderAuthoritativeCartQuote(
   }
   renderFreeDeliveryProgress(quote.shippingAmount);
   showTotal(elements, quote.totalAmount, quote.currencyCode);
-  if (elements.totalLabel) {
-    elements.totalLabel.textContent =
-      elements.totalLabel.dataset.finalLabel || activeCheckoutCopy().totalText;
-  }
-  if (elements.taxLabel) {
-    elements.taxLabel.textContent = quote.pricesIncludeTax
-      ? `${quote.displayLabel} (${activeCheckoutCopy().includedText})`
-      : quote.displayLabel;
-  }
-  if (elements.taxAmount) {
-    elements.taxAmount.textContent = formatMoney(quote.taxAmount, { code: quote.currencyCode });
-  }
   setTaxStatus(elements, "");
   renderDiscountFacts(quote);
-  // The delivery options as a store app left them for this cart; null keeps
-  // the store's own (and takes back an earlier app change).
-  window.dispatchEvent(new CustomEvent("delivery-rates-quoted", {
-    detail: { shippingRates: quote.shippingRates ?? null },
-  }));
 }
 
 function showTotal({ total }: TotalsElements, amount: number, currency = cartCurrencyCode()): void {
@@ -1825,7 +1793,7 @@ async function refreshTotals() {
   try {
     if (changesSinceTotal > 0) await new Promise((resolve) => setTimeout(resolve, QUOTE_REST_MS));
     if (signal.aborted) return;
-    const { fetchAuthoritativeTaxQuote, drawQuoted, quoteMovesPrices } = await loadTaxQuoteClient();
+    const { fetchAuthoritativeTaxQuote, drawQuoted, quotedLineShares, quoteMovesPrices } = await loadTaxQuoteClient();
     const quote = await fetchAuthoritativeTaxQuote(quoteInput, fetch, QUOTE_RETRY_DELAYS_MS, signal);
     if (!refusalWords && noMethodForCart(quote.allowedPaymentMethods)) await loadRefusalWords();
     if (quoteSequence !== cartTaxQuoteSequence) return;
@@ -1839,10 +1807,10 @@ async function refreshTotals() {
     // The address moved the cart to another market: the check brings its lines and discounts into the quote's prices.
     if (quote.currencyCode !== cartCurrencyCode()) scheduleCartValidation();
     renderAuthoritativeCartQuote(quote, elements);
-    drawQuoted(quote, activeCheckoutCopy());
+    drawQuoted(quote, activeCheckoutCopy(), elements);
     // Who can pay is the quote's answer: the message and the button say it now.
     updateCartValidationMessage();
-    setQuotedLineDiscounts(quote);
+    setLineDiscounts(quotedLineShares(quote));
     void renderBuyerUiWhenNeeded(quote.buyerUi, { onChange: refreshBuyerUi, targets: QUOTE_SLOTS, lineInputs: () => latestLineInputs });
   } catch (error) {
     if (quoteSequence !== cartTaxQuoteSequence) return;
@@ -1884,19 +1852,11 @@ function setQuoteRuleErrors(next: CartRuleError[]): void {
 /** Each line's share of the discounts on the latest quote, by cart key, for the quantity it was quoted at. */
 let quotedLineDiscounts = new Map<string, { discountMinor: number; quantity: number; currency: string }>();
 
-/** Keeps the latest quote's line shares; the lines repaint when one changes (a gift turning free). */
-function setQuotedLineDiscounts(quote: CheckoutTaxQuote): void {
-  setLineDiscounts(new Map(quote.items.flatMap((line) => (typeof line.discountMinor === "number"
-    ? [[line.cartKey, { discountMinor: line.discountMinor, quantity: line.quantity, currency: quote.currencyCode }] as const]
-    : []))));
-}
-
 /**
- * Before an address the cart check names the same shares by line, so a free
- * gift reads free before the quote, as it does once the quote answers.
+ * Keeps the line shares of the latest quote, or before an address the cart
+ * check's, so a free gift reads free before the quote too; the lines repaint
+ * when one changes.
  */
-
-
 function setLineDiscounts(next: Map<string, { discountMinor: number; quantity: number; currency: string }>): void {
   const changed = JSON.stringify([...next]) !== JSON.stringify([...quotedLineDiscounts]);
   quotedLineDiscounts = next;
