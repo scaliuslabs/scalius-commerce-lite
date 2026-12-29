@@ -1,10 +1,14 @@
+import { crc32 } from "node:zlib";
+
 /**
  * What a stored photo is made of. The browser shrinks and re-encodes a photo
  * before it is sent (`browser-image.ts`); the API stores no byte it does not
  * know: it reads the container end to end and writes the photo again from the
  * parts a still picture needs. Everything else (where and when it was taken,
  * its maker's blocks, an embedded preview, anything after the picture) is
- * left out. No decoder: the picture data itself is copied as it came.
+ * left out. No decoder: the picture data itself is copied as it came, so a
+ * photo may still be broken inside. A PNG says so with its checksums; a JPEG
+ * and a WebP have none.
  *
  * WebKit cannot encode WebP, so an iPhone sends JPEG, and Apple's encoder
  * writes an EXIF and a Photoshop block of its own into every one: a check
@@ -22,18 +26,21 @@ export interface StillPhoto<T extends string = StillPhotoType> {
 
 /** The photo written again from its own parts, or null when it is not a whole still WebP or JPEG. */
 export function cleanStillPhoto(bytes: Uint8Array): StillPhoto | null {
-  return cleanWebp(bytes) ?? cleanJpeg(bytes);
+  return sane(cleanWebp(bytes) ?? cleanJpeg(bytes));
 }
 
 /** What a chat channel may bring: no browser of ours has re-encoded it, and a screenshot is a PNG. */
 export type ChannelPhotoType = StillPhotoType | "image/png";
-/** More picture than any phone takes: a small file that opens into gigabytes would stop the browser of who reads it. */
-const CHANNEL_PHOTO_MAX_PIXELS = 100_000_000;
+/**
+ * The most picture a phone takes by itself (50 megapixels, some 64): it opens into 260 MB, and a file of a hundred
+ * bytes may say it does. More would stop the browser of whoever looks at it.
+ */
+const PHOTO_MAX_PIXELS = 65_000_000;
+const sane = <T extends string>(photo: StillPhoto<T> | null) => photo && photo.width * photo.height <= PHOTO_MAX_PIXELS ? photo : null;
 
 /** `cleanStillPhoto` for a photo a chat channel brought, or null when it is not a whole still JPEG, PNG or WebP of a sane size. */
 export function cleanChannelPhoto(bytes: Uint8Array): StillPhoto<ChannelPhotoType> | null {
-  const photo = cleanStillPhoto(bytes) ?? cleanPng(bytes);
-  return photo && photo.width * photo.height <= CHANNEL_PHOTO_MAX_PIXELS ? photo : null;
+  return cleanStillPhoto(bytes) ?? sane(cleanPng(bytes));
 }
 
 const ascii = (bytes: Uint8Array, offset: number, length: number) =>
@@ -77,7 +84,9 @@ function cleanWebp(bytes: Uint8Array): StillPhoto | null {
     } else if (kind === "VP8 " || kind === "VP8L") {
       const picture = kind === "VP8 " ? lossySize(view, data, length) : losslessSize(view, data, length);
       if (!picture || (pictures += 1) > 1) return null;
-      size ??= picture;
+      // A still picture fills its canvas: a page must not keep room for one size and draw another.
+      if (size && (size.width !== picture.width || size.height !== picture.height)) return null;
+      size = picture;
     } else if (kind !== "ALPH") {
       offset = end;
       continue;
@@ -214,6 +223,9 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 /** What the picture is drawn from. An animation's frames, text, time and EXIF are left out: it becomes its still picture. */
 const PNG_PARTS: ReadonlySet<string> = new Set(["IHDR", "PLTE", "tRNS", "IDAT", "IEND"]);
 
+/** A zlib header as a PNG has it: deflate, a window of at most 32 KiB, no dictionary, its own check right. */
+const isPacked = (header: number) => ((header >>> 8) & 0x0f) === 8 && header >>> 12 <= 7 && (header & 0x20) === 0 && header % 31 === 0;
+
 function cleanPng(bytes: Uint8Array): StillPhoto<"image/png"> | null {
   if (PNG_SIGNATURE.some((byte, index) => bytes[index] !== byte)) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -231,8 +243,12 @@ function cleanPng(bytes: Uint8Array): StillPhoto<"image/png"> | null {
       size = { width: view.getUint32(offset + 8), height: view.getUint32(offset + 12) };
       if (size.width < 1 || size.height < 1) return null;
     }
-    if (kind === "IDAT") picture = true;
-    if (PNG_PARTS.has(kind)) parts.push(bytes.subarray(offset, end));
+    // The picture is one packed stream, and its first two bytes say so.
+    if (kind === "IDAT" && !picture) picture = length >= 2 && isPacked(view.getUint16(offset + 8));
+    if (PNG_PARTS.has(kind)) {
+      if (crc32(bytes.subarray(offset + 4, end - 4)) !== view.getUint32(end - 4)) return null;
+      parts.push(bytes.subarray(offset, end));
+    }
     // An unknown chunk with a capital first letter is one the picture cannot be drawn without.
     else if (/^[A-Z]/.test(kind)) return null;
     if (kind === "IEND") return size && picture && length === 0 ? { mediaType: "image/png", bytes: join(parts), ...size } : null;
