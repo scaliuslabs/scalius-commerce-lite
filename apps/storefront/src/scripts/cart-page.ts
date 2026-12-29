@@ -364,6 +364,18 @@ export function startCartPage(abroad: Abroad | null = null): void {
     if (el?.value) openFoldOf(el);
   };
 
+  /** The signed-in account whose billing place this browser may keep and take (last-billing.ts). */
+  let billedAccount: string | null = null;
+  const takeBilling = async (saved: CustomerAutofillProfile["defaultAddress"]): Promise<void> => {
+    const form = document.querySelector<HTMLFormElement>("#checkoutForm");
+    if (!form || !billedAccount || requireFullBillingAddress || readCheckoutDeliveryMode() !== "none") return;
+    const owner = billedAccount;
+    await loadLazyScript(() => import("@/lib/checkout/last-billing"), { needed: false }).then(({ takeLastBilling }) => {
+      if (cartPageSignal.aborted || owner !== billedAccount) return;
+      if (takeLastBilling(form, owner, saved ?? null, checkoutCopy)) void updateTotals();
+    }, () => undefined);
+  };
+
   /** Empty fields take the account's saved details; the buyer's own edits win. */
   const fillBasicCustomerFields = (customer: CustomerAutofillProfile, overwrite = false) => {
     const draft = overwrite ? null : readCheckoutFormDraft();
@@ -380,6 +392,9 @@ export function startCartPage(abroad: Abroad | null = null): void {
         () => undefined,
       );
     }
+    // Nothing ships and the tax needs a place: the last one, as one line.
+    billedAccount = ownerOf(customer);
+    void takeBilling(saved);
     const phone = pick("customerPhone", customer.phone);
     if (phone && !buyerEditedFields.has("customerPhone")) {
       // The field validates the profile phone against the store's policy.
@@ -631,6 +646,8 @@ export function startCartPage(abroad: Abroad | null = null): void {
       clearCheckoutFormDraft();
       discardCheckoutFormDraftOfOtherOwner("guest");
       clearCustomerFields();
+      billedAccount = null;
+      void loadLazyScript(() => import("@/lib/checkout/last-billing"), { needed: false }).then(({ forgetBilling }) => forgetBilling(), () => undefined);
     },
     { signal: cartPageSignal },
   );
@@ -1144,6 +1161,7 @@ export function startCartPage(abroad: Abroad | null = null): void {
           return false;
         }
         emitCheckoutFormSubmitted(checkoutData);
+        await keepBilling();
         // The next page opens on what was chosen here.
         const method = payment.chosen();
         if (method) writeCheckoutPaymentSelection(method);
@@ -1162,12 +1180,19 @@ export function startCartPage(abroad: Abroad | null = null): void {
         if (typeof value === "string") postedFields[key] = value;
       });
       emitCheckoutFormSubmitted({ ...postedFields, customerPhone: phoneValidation.value });
+      await keepBilling();
       rememberSubmittedCart(submittedCart);
       submit.move("place", {
         overlay: { title: checkoutCopy.processingOrderTitle, message: checkoutCopy.processingOrderMessage },
       });
       form.requestSubmit();
       return false;
+    };
+
+    /** A service's billing place, for this account's next order; an order that ships has none of its own. */
+    const keepBilling = async (): Promise<void> => {
+      if (!billedAccount || readCheckoutDeliveryMode() !== "none") return;
+      await loadLazyScript(() => import("@/lib/checkout/last-billing"), { needed: false }).then(({ rememberBilling }) => rememberBilling(form, billedAccount), () => undefined);
     };
 
     // An answer that moved the button or switched it off under the finger loses no press.
