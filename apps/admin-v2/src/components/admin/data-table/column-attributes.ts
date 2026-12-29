@@ -3,6 +3,14 @@ import { PINNED_SELECT_WIDTH } from "~/components/ui/table-pins";
 import { ACTIONS_COLUMN, SELECT_COLUMN, isPrimaryColumn, layoutColumnOf } from "./column-layout";
 import type { Column, TableRowData } from "./table-config";
 
+/** What a column hands `ui/table.tsx` as custom properties. */
+interface ColumnVariables {
+  "--pin-min"?: string;
+  "--pin-start"?: string;
+  "--primary-min"?: string;
+  "--column-max"?: string;
+}
+
 type ColumnAttributes = {
   className: string;
   "data-numeric"?: "";
@@ -10,7 +18,7 @@ type ColumnAttributes = {
   "data-after-select"?: "";
   "data-after-numeric"?: "";
   "data-capped"?: "";
-  style?: CSSProperties;
+  style?: CSSProperties & ColumnVariables;
 };
 
 /** Money, counts and quantities: end-aligned with tabular digits (`meta.numeric` or `meta.money`). */
@@ -44,11 +52,11 @@ export function columnAttributes<TData extends TableRowData>(
   const pin =
     column.id === SELECT_COLUMN ? "select" : column.id === ACTIONS_COLUMN ? "actions" : isPrimaryColumn(column) ? "primary" : undefined;
   const maxWidth = column.columnDef.meta?.maxWidth;
-  const style = {
+  const style: ColumnVariables = {
     ...pinGeometry(pin, hasSelect),
     ...(pin === "primary" ? { "--primary-min": `${Math.min(layoutColumnOf(column).minWidth, PRIMARY_MIN_WIDTH)}px` } : {}),
     ...(maxWidth ? { "--column-max": `${maxWidth}px` } : {}),
-  } as CSSProperties;
+  };
   return {
     className: INDEX_CELL,
     ...(isNumericColumn(column) ? { "data-numeric": "" as const } : {}),
@@ -67,7 +75,7 @@ export function columnAttributes<TData extends TableRowData>(
  * in, so it never covers the column after it. Applies while the table
  * scrolls sideways, as `--pin-min` and `--pin-start` that `ui/table.tsx` reads.
  */
-export function pinGeometry(pin: ColumnAttributes["data-pin"], hasSelect: boolean): { "--pin-min"?: string; "--pin-start"?: string } {
+function pinGeometry(pin: ColumnAttributes["data-pin"], hasSelect: boolean): ColumnVariables {
   if (pin === "select") return { "--pin-min": `${PINNED_SELECT_WIDTH}px` };
   if (pin === "primary") return { "--pin-start": `${hasSelect ? PINNED_SELECT_WIDTH : 0}px` };
   return {};

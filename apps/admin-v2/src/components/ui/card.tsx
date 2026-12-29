@@ -64,8 +64,10 @@ CardFrame.displayName = "CardFrame";
 /** Short sections of one page in one card, a divided row each. */
 function CardRows({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <Card className={cn("min-w-0 [&>*+*]:border-t", className)}>
-      <CardRowsContext.Provider value={true}>{children}</CardRowsContext.Provider>
+    <Card className={cn("min-w-0", className)}>
+      <div className="[&>*+*]:border-t">
+        <CardRowsContext.Provider value={true}>{children}</CardRowsContext.Provider>
+      </div>
     </Card>
   );
 }

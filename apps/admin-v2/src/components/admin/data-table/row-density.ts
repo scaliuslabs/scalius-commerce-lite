@@ -28,7 +28,7 @@ function keepDensity(layoutKey: string, density: RowDensity): void {
 }
 
 /** Whether any cell holds two lines or a picture, which need the 52px row. */
-export function hasTallCell(body: Element): boolean {
+function hasTallCell(body: Element): boolean {
   const range = document.createRange();
   for (const cell of body.querySelectorAll("td")) {
     range.selectNodeContents(cell);
