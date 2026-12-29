@@ -39,6 +39,8 @@
   /* The rating's amber, toward the ink of its ground until it shows (3 to 1). */
   --n-star: color-mix(in srgb, var(--theme-rating) 72%, var(--n-ink));
   --n-focus: var(--n-ink);
+  /* The store's own parts on this ground (a country, a language) draw their rings in it too. */
+  --focus-ring-color: var(--n-focus);
   --n-table: var(--noor-table);
   --n-table-ink: var(--noor-table-ink);
   /* Words on a photo, and the veil that is there because of them. */
@@ -101,7 +103,7 @@
 @media (min-width: 48rem) { :is(.noor-lhero-photos, .noor-photos) .noor-table { border-radius: var(--n-corner); } }
 
 /* The bar has the theme's header colours: its rings are in the bar's own ink. */
-.noor-header { --n-focus: var(--theme-header-foreground, var(--n-ink)); }
+.noor-header { --n-focus: var(--theme-header-foreground, var(--n-ink)); --focus-ring-color: var(--n-focus); }
 
 /* A dark ground and the brand's ground give the same roles other colours, so nothing on them needs a rule of its own. */
 .noor-s[data-tone="ink"], .noor-footer.tone-ink, .noor-marquee.style-solid {

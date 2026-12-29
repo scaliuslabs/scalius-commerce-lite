@@ -17,6 +17,8 @@
   isolation: isolate;
   container-type: inline-size;
 }
+/* The merchant's thin line (Style, Card edges) runs round the photo: its white ground shows where it ends. */
+.noor-card .noor-table::after { content: ""; position: absolute; inset: 0; border: var(--theme-surface-border, 0 solid transparent); border-radius: inherit; pointer-events: none; }
 /* Whole, never cut, unless the merchant asks for photos that fill. Half a pixel over each edge, so one of the frame's own shape leaves no hairline. */
 .noor-photo { position: absolute; inset: -0.5px; inline-size: calc(100% + 1px); block-size: calc(100% + 1px); object-fit: var(--theme-image-fit, contain); mix-blend-mode: multiply; filter: brightness(1.05); transition: opacity var(--n-change); }
 /* A photo that did not load leaves the clean table, not the browser's broken mark. */

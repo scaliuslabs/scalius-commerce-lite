@@ -88,7 +88,7 @@ export const HELP = {
   whatsapp: say("With the country code, such as 8801XXXXXXXXX.", "দেশের কোডসহ, যেমন 8801XXXXXXXXX।"),
   iconOrPhoto: say("Stands in the icon's place; large beside the words on photo rows.", "আইকনের জায়গায় বসে; ছবির সারিতে লেখার পাশে বড় করে।"),
   noButton: say("Empty: no button.", "খালি রাখলে বাটন থাকবে না।"),
-  overHero: say("The header sits on the first photo until the page scrolls.", "পেজ স্ক্রল না করা পর্যন্ত হেডার প্রথম ছবির ওপরে থাকে।"),
+  overHero: say("Where the homepage starts with a photo that has its words over it, until the page scrolls.", "হোমপেজ যখন এমন ছবি দিয়ে শুরু হয় যার ওপরে লেখা আছে, পেজ স্ক্রল না করা পর্যন্ত।"),
   announcements: say("One at a time above the header. Empty: the theme's announcement.", "হেডারের ওপরে একটি একটি করে। খালি রাখলে থিমের ঘোষণা।"),
 };
 
