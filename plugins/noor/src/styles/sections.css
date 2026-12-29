@@ -170,8 +170,8 @@
 /* ── Large photo links ─────────────────────────────────────────────────────── */
 
 .noor-promos { --p-h: clamp(17rem, 36vw, 30rem); display: grid; gap: var(--n-gap); }
-.noor-promos.h-s { --p-h: clamp(14rem, 26vw, 21rem); }
-.noor-promos.h-l { --p-h: clamp(21rem, 46vw, 38rem); }
+.noor-promos.high-s { --p-h: clamp(14rem, 26vw, 21rem); }
+.noor-promos.high-l { --p-h: clamp(21rem, 46vw, 38rem); }
 .noor-promo > * { position: relative; display: block; block-size: var(--p-h); overflow: hidden; color: inherit; text-decoration: none; background: var(--n-table); }
 .noor-promo .noor-cover { position: absolute; inset: 0; }
 .noor-promo-title { font-family: var(--n-display); font-size: var(--n-28); line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; }

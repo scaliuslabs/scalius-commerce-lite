@@ -16,8 +16,8 @@
 }
 .noor-lhero-photos { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; }
 .noor-lhero-photos li { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; }
-.noor-thumbs:not([hidden]) { display: flex; gap: 0.5rem; margin: 0; padding: 0 var(--n-gutter); overflow-x: auto; list-style: none; }
-@media (min-width: 48rem) { .noor-thumbs:not([hidden]) { padding: 0; } }
+.noor-thumbs { display: flex; gap: 0.5rem; margin: 0; padding: 0 var(--n-gutter); overflow-x: auto; list-style: none; }
+@media (min-width: 48rem) { .noor-thumbs { padding: 0; } }
 .noor-thumbs button { position: relative; display: block; inline-size: 3.5rem; block-size: 3.5rem; overflow: hidden; background: var(--n-table); cursor: pointer; }
 .noor-thumbs button::after { content: ""; position: absolute; inset: 0; border: 2px solid transparent; transition: border-color var(--n-press); }
 .noor-thumbs button:hover::after { border-color: var(--n-field); }

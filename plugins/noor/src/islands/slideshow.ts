@@ -13,7 +13,7 @@ export default defineIsland<{ autoplay?: boolean }>((element, props) => {
   if (!track || slides.length < 2) return;
   const controls = element.querySelector<HTMLElement>("[data-controls]");
   const dots = [...element.querySelectorAll<HTMLButtonElement>("[data-dot]")];
-  controls?.removeAttribute("hidden");
+  controls?.removeAttribute("inert");
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   let current = 0;
