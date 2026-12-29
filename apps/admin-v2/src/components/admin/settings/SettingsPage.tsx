@@ -141,12 +141,8 @@ export function SettingsCard({
         {header || title || description || action ? (
           <CardHeading
             action={action}
-            heading={header ?? (
-              <div className="space-y-1">
-                {title ? <h2 className="text-heading-sm">{title}</h2> : null}
-                {description ? <p className="text-body text-muted-foreground">{description}</p> : null}
-              </div>
-            )}
+            heading={header ?? (title ? <h2 className="text-heading-sm">{title}</h2> : null)}
+            description={header || !description ? undefined : <p>{description}</p>}
           />
         ) : null}
         {children ? <div className={cn("space-y-4 px-4 pb-4", !(header || title || description || action) && "pt-4")}>{children}</div> : null}

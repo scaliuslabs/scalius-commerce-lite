@@ -49,7 +49,7 @@ export function HomeAnalytics() {
 
   return (
     <section className="space-y-3" aria-label={t("analytics")}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex flex-wrap gap-1" role="group" aria-label={t("dateRange")}>
           {HOME_PRESETS.map((key) => (
             <Button key={key} size="sm" variant={preset === key ? "secondary" : "ghost"} aria-pressed={preset === key} onClick={() => setPreset(key)}>

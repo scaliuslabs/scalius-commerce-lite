@@ -86,12 +86,8 @@ export function CustomDataSettings() {
       <RemovedAppDataCard show={(group) => group.customFields > 0} />
       <SettingsCard
         id="customData"
-        header={
-          <div className="min-w-0 flex-1 space-y-1">
-            <h2 className="text-heading-sm">{t(`owner.${ownerType}` as CustomFieldMessageKey)}</h2>
-            <p className="text-body text-muted-foreground">{t("fieldCount", { count: definitions.length })}</p>
-          </div>
-        }
+        title={t(`owner.${ownerType}` as CustomFieldMessageKey)}
+        description={t("fieldCount", { count: definitions.length })}
         action={
           <>
             <SearchableSelect

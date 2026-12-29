@@ -37,7 +37,7 @@ import { customerSegmentQueryOptions, type CustomerSegment } from "~/lib/api-que
 import { queryKeys } from "~/lib/query-keys";
 import { useMessages } from "~/i18n";
 import { customerSegmentMessages, type CustomerSegmentMessageKey } from "~/i18n/customer-segments";
-import { fieldErrorMessages, saveBarMessages } from "~/i18n/save-bar";
+import { fieldErrorMessages } from "~/i18n/save-bar";
 import { DeleteSegmentDialog, useSegmentExport } from "./segment-actions";
 import { SegmentConditionRow, conditionNoteId, conditionProblemText } from "./SegmentConditionRow";
 import { SegmentPreview } from "./SegmentPreview";
@@ -79,7 +79,6 @@ const segmentBody = (draft: SegmentDraft) => ({
 
 function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
   const t = useMessages(customerSegmentMessages);
-  const bar = useMessages(saveBarMessages);
   const fieldError = useMessages(fieldErrorMessages);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -274,19 +273,10 @@ function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
             </div>
           </div>
         </fieldset>
-        {canEdit ? (
-          <div className="flex flex-wrap justify-between gap-2 border-t pt-4">
-            {segment ? (
-              <Button type="button" variant="destructive" onClick={() => setDeleting(true)}>{t("delete")}</Button>
-            ) : <span />}
-            <Button
-              type="button"
-              loading={Boolean(scope?.busy)}
-              disabled={!scope?.dirty}
-              onClick={() => void scope?.saveAll()}
-            >
-              {bar("save")}
-            </Button>
+        {/* Saving is the save bar's alone (P4); what is left here is deleting. */}
+        {canEdit && segment ? (
+          <div className="border-t pt-4">
+            <Button type="button" variant="destructive" onClick={() => setDeleting(true)}>{t("delete")}</Button>
           </div>
         ) : null}
       </div>

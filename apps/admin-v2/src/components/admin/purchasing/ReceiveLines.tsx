@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ScanBarcode, Search } from "lucide-react";
 import { IndexPager } from "~/components/admin/data-table/DataTablePagination";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { Card, CardContent, CardHeading, CardTitle } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import { Field } from "~/components/ui/field";
 import { parseLocaleNumber } from "~/components/ui/number-input";
@@ -237,9 +237,9 @@ export function ReceiveLines({
 
   return (
     <Card ref={rowsRef}>
-      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-        <CardTitle>{t("products")}</CardTitle>
-        <div className="flex gap-2">
+      <CardHeading
+        heading={<CardTitle>{t("products")}</CardTitle>}
+        action={<>
           <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => { setRaw({}); onChange({}); }}>
             {t("clearCounts")}
           </Button>
@@ -252,8 +252,8 @@ export function ReceiveLines({
           >
             {t("receiveAll")}
           </Button>
-        </div>
-      </CardHeader>
+        </>}
+      />
       <CardContent className="space-y-1">
         <Field short id="receive-scan" label={t("scanLabel")} help={t("scanHelp")}>
           <Input

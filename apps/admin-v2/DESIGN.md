@@ -245,7 +245,7 @@ The harness selects by the `data-slot` names the shared components carry (`page-
 
 | ID | Rule | Check |
 | --- | --- | --- |
-| K1 | A card has a title (`text-heading-sm`) and at most one sentence of description. Its one action sits in the title row (`CardHeading`). | review |
+| K1 | A card has a title (`text-heading-sm`) and at most one sentence of description. Its one action sits in the title row, at the card's end edge and level with the title, everywhere (`CardHeading`, `CardRow`); only actions too wide to share the line wrap under it. Rows and fields wider than a card column keep an action beside what it belongs to. | review |
 | K2 | Sections inside a card are separated by `border-t` and 16px, never by nested cards. | lint |
 | K3 | A quiet inset (`Inset`: light fill, an edge, no shadow) holds detail that belongs to one row (expanded variant, address, line item). | review |
 | K4 | A collapsible card (`CollapsibleCard`) is one row when closed: its title, then its state ("Not a gift card", "2 bundles"), or what it is for where there is no state yet. Its `summary` is text, not blocks. | review |
