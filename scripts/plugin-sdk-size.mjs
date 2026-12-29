@@ -160,7 +160,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "example marketplace plugin.js": 36, // 33.8 (52.9)
     "example pay-discount plugin.js": 21, // 19.4
     "example pixel plugin.js": 12, // 9.9 (30.1)
-    "example rentals plugin.js": 16.5, // 15.1
+    "example rentals plugin.js": 22.5, // 21.0; 15.1 before it took a deposit and moved a booking on a placed order (a job of its own)
     "example pos plugin.js": 16.5, // 14.4 (33.8)
     "example returns plugin.js": 33, // 31.2
     "example reviews plugin.js": 24, // 21.8 (40.1)
