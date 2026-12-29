@@ -270,6 +270,9 @@ function compare(before: Side, after: Side, direction: SchemaDirection, path: st
   }
   if (direction === "request") {
     for (const name of aRequired) {
+      // A field with a default is filled where it is missing: what was accepted without it still is.
+      const field = aProps[name];
+      if (isRecord(field) && "default" in field) continue;
       if (!bRequired.has(name)) out.push(`${path ? `${path}.${name}` : name}: a new required field.`);
     }
   }

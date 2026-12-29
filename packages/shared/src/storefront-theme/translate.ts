@@ -5,6 +5,8 @@
 // `translateStorefrontTheme` then replaces the words in place, so every
 // renderer and skin reads translated text from the document it already has.
 
+import type { StorefrontSkinRef } from "./apps";
+import { mapStorefrontThemeSections } from "./section-lists";
 import { resolveTranslatedField, translationChain, type TranslationContext } from "../translations";
 import { translatePluginSettingValues, type PluginSettingsSchema } from "../plugins/settings-schema";
 import { storefrontThemeDocumentSchema, type StorefrontThemeDocument } from "./document";
@@ -95,39 +97,42 @@ function mapRecord<Value>(record: Record<string, Value>, map: (value: Value) => 
 
 /** Every declared word of the document translated (no validation; the same document when nothing changes). */
 function translatedDocument(document: StorefrontThemeDocument, text: StorefrontThemeText, apps: StorefrontThemeAppSchemas | null): StorefrontThemeDocument {
-  const { pages, blocks } = document;
-  const home = translateSections(pages.home, text, apps);
-  const landing = mapRecord(pages.landing, (page) => {
-    const words = translatePaths(page, STOREFRONT_LANDING_TEXT, text) as typeof page;
-    const sections = translateSections(page.sections, text, apps);
-    return words === page && sections === page.sections ? page : { ...words, sections };
-  });
-  const templates = mapRecord(pages.templates as Record<string, StorefrontThemeDocument["pages"]["templates"][keyof StorefrontThemeDocument["pages"]["templates"]]>, (template) => {
-    const sections = translateSections(template.sections, text, apps);
-    return sections === template.sections ? template : { ...template, sections };
-  }) as StorefrontThemeDocument["pages"]["templates"];
+  const source = mapStorefrontThemeSections(document, (sections) => translateSections(sections, text, apps));
+  const { pages, blocks } = source;
+  const landing = mapRecord(pages.landing, (page) => translatePaths(page, STOREFRONT_LANDING_TEXT, text) as typeof page);
   const topBar = translatePaths(blocks.topBar, STOREFRONT_BLOCK_TEXT.topBar.map((key) => `settings.${key}`), text) as typeof blocks.topBar;
   const footer = translatePaths(blocks.footer, STOREFRONT_BLOCK_TEXT.footer.map((key) => `settings.${key}`), text) as typeof blocks.footer;
   const mobileNav = translatePaths(blocks.mobileNav, STOREFRONT_BLOCK_TEXT.mobileNav.map((key) => `settings.${key}`), text) as typeof blocks.mobileNav;
-  const productApps = blocks.product.apps;
-  const appBlocks = productApps?.map((block) => {
-    const values = translateValues("component", block.app, block.values, text, apps);
-    return values === block.values ? block : { ...block, values: values as typeof block.values };
-  });
-  const product = appBlocks && appBlocks.some((block, index) => block !== productApps![index]) ? { ...blocks.product, apps: appBlocks } : blocks.product;
-  const skins = document.apps?.skins;
-  const translatedSkins = skins ? mapRecord(skins as Record<string, NonNullable<typeof skins[keyof typeof skins]>>, (skin) => {
+  const translateProduct = (product: typeof blocks.product): typeof blocks.product => {
+    const appBlocks = product.apps?.map((block) => {
+      const values = translateValues("component", block.app, block.values, text, apps);
+      return values === block.values ? block : { ...block, values: values as typeof block.values };
+    });
+    return appBlocks?.some((block, index) => block !== product.apps![index]) ? { ...product, apps: appBlocks } : product;
+  };
+  const translateSkin = (skin: StorefrontSkinRef): StorefrontSkinRef => {
     const values = translateValues("skin", skin.app, skin.values, text, apps);
     return values === skin.values ? skin : { ...skin, values: values as typeof skin.values };
-  }) : skins;
-  const pagesChanged = home !== pages.home || landing !== pages.landing || templates !== pages.templates;
+  };
+  const product = translateProduct(blocks.product);
+  const layouts = source.layouts && mapRecord(source.layouts, (layout) => {
+    const skin = "skin" in layout && layout.skin ? translateSkin(layout.skin) : undefined;
+    const translated = skin && skin !== (layout as { skin?: unknown }).skin ? { ...layout, skin } as typeof layout : layout;
+    if (translated.kind !== "product") return translated;
+    const own = translateProduct(translated.product);
+    return own === translated.product ? translated : { ...translated, product: own };
+  });
+  const skins = source.apps?.skins;
+  const translatedSkins = skins ? mapRecord(skins as Record<string, StorefrontSkinRef>, translateSkin) : skins;
+  const pagesChanged = landing !== pages.landing;
   const blocksChanged = topBar !== blocks.topBar || footer !== blocks.footer || mobileNav !== blocks.mobileNav || product !== blocks.product;
-  if (!pagesChanged && !blocksChanged && translatedSkins === skins) return document;
+  if (!pagesChanged && !blocksChanged && translatedSkins === skins && layouts === source.layouts) return source;
   return {
-    ...document,
+    ...source,
     ...(blocksChanged ? { blocks: { ...blocks, topBar, footer, mobileNav, product } } : {}),
-    ...(translatedSkins !== skins ? { apps: { ...document.apps, skins: translatedSkins } } : {}),
-    ...(pagesChanged ? { pages: { ...pages, home, landing, templates } } : {}),
+    ...(translatedSkins !== skins ? { apps: { ...source.apps, skins: translatedSkins } } : {}),
+    ...(layouts !== source.layouts ? { layouts } : {}),
+    ...(pagesChanged ? { pages: { ...pages, landing } } : {}),
   };
 }
 

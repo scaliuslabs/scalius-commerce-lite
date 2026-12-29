@@ -181,6 +181,19 @@
      "copyright": "Nakshi Bazar Limited"
     }
    },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
    "checkout": {
     "summary": "top",
     "paymentChoices": "tiles"
@@ -320,6 +333,10 @@
      "main": 0
     },
     "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
      "sections": [],
      "main": 0
     }

@@ -94,8 +94,9 @@ function listEntry(path: readonly PropertyKey[], name: string): { list: readonly
   return at_ >= 0 && typeof index === "number" ? { list: path.slice(0, at_ + 1), index } : null;
 }
 
-/** A section list's entry: the homepage, a landing page's or a page template's. */
+/** A section list's entry: the homepage, a landing page's, a page template's or a named layout's. */
 function sectionEntry(path: readonly PropertyKey[]): { list: readonly PropertyKey[]; index: number } | null {
+  if (path[0] === "layouts") return path[2] === "sections" && typeof path[3] === "number" ? { list: path.slice(0, 3), index: path[3] } : null;
   if (path[0] !== "pages") return null;
   const list = path[1] === "home" ? path.slice(0, 2) : (path[1] === "landing" || path[1] === "templates") && path[3] === "sections" ? path.slice(0, 4) : null;
   if (!list) return null;
@@ -288,6 +289,11 @@ export function repairStoredStorefrontTheme(
       unknown = true;
       done = drop(sectionEntry(path)!);
     }
+    if (!done && (path[0] === "layouts" || path[0] === "removedLayouts") && path.length > 1) {
+      // A layout this build cannot read whole is left out: what names it draws the next choice or the theme's default.
+      unknown = true;
+      done = remove(path.slice(0, 2));
+    }
     if (!done) {
       // A field a missing-field repair filled that the rest of its object refuses (a choice another one rules out):
       // that whole object reads as the default theme's.
@@ -317,7 +323,7 @@ export function repairStoredStorefrontTheme(
     }
     set(list, kept);
     // A page template's fixed part keeps its place among the sections that stay.
-    const template = list[1] === "templates" ? at(next, list.slice(0, -1)) : null;
+    const template = list[1] === "templates" || list[0] === "layouts" ? at(next, list.slice(0, -1)) : null;
     if (isRecord(template) && typeof template.main === "number") {
       template.main -= [...indexes].filter((index) => index < (template.main as number)).length;
     }
