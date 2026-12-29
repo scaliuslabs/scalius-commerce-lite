@@ -40,7 +40,10 @@ export function ProductMainSettings({ theme, setDraft }: { theme: Theme; setDraf
           label: name[locale],
           sketch: <ProductPageSketch layout={id as StorefrontProductLayoutId} />,
         }))}
-        onChange={(layout) => setProduct(setDraft, (current) => ({ ...current, ...storefrontProductLayoutStart(layout as StorefrontProductLayoutId) }))}
+        onChange={(layout) => setProduct(setDraft, ({ fewFacts: _fewFacts, ...current }) => {
+          const { fewFacts, ...start } = storefrontProductLayoutStart(layout as StorefrontProductLayoutId);
+          return { ...current, ...start, ...(fewFacts ? { fewFacts } : {}) };
+        })}
       />
       <div className="space-y-4 border-t border-border pt-4">
         {(["quantity", "secondButton", "emi", "whatsapp"] as const).map((key) => (
