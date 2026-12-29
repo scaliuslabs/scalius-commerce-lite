@@ -27,6 +27,8 @@ const SHRINKING = (style) => page(`<header id="bar" style="position:sticky;top:0
 export const SILENT_CASES = {
   same: [`<p>Jamdani</p>`, `<style>:root{--unused:red}</style><p>Jamdani</p>`],
   other: [`<p>Jamdani</p>`, `<p style="border-radius:8px;background:#eee">Jamdani</p>`],
+  // Noor's card edge, 29 December 2026: a line drawn beside the markup.
+  edge: [`<p>Jamdani</p>`, `<style>p{position:relative}p::after{content:"";position:absolute;inset:0;border:1px solid #ddd}</style><p>Jamdani</p>`],
 };
 
 /** rule: { bad, good }: each a page, or `{ html, ...options }`. */
@@ -83,8 +85,12 @@ export const KNOWN_CASES = {
     good: [page([12, 14, 16, 24, 28].map((size) => `<p style="font-size:${size}px">Jamdani</p>`).join(""))],
   },
   "contrast": {
-    bad: [page(`<p style="color:#9a9a9a">Delivery in two days</p>`), page(`<div style="width:300px;height:160px;padding:24px;color:#fff;background:linear-gradient(#eee,#ccc)"><h2>Eid edit</h2></div>`), page(`<label>Phone<br><input type="text" style="border-color:#e5e5e5"></label>`)],
-    good: [page(`<p style="color:#59635d">Delivery in two days</p>`), page(`<div style="width:300px;height:160px;padding:24px;color:#fff;background:linear-gradient(#333,#111)"><h2>Eid edit</h2></div>`), page(`<label>Phone<br><input type="text"></label>`)],
+    bad: [page(`<p style="color:#9a9a9a">Delivery in two days</p>`), page(`<div style="width:300px;height:160px;padding:24px;color:#fff;background:linear-gradient(#eee,#ccc)"><h2>Eid edit</h2></div>`), page(`<label>Phone<br><input type="text" style="border-color:#e5e5e5"></label>`), page(`<div style="position:relative;width:300px;height:160px;padding:120px 16px 0;background:#2b2b2b;color:#fff">Eid edit<span style="position:absolute;inset:auto 0 0;height:40px;background:linear-gradient(to bottom,transparent,#fff);pointer-events:none"></span></div>`)],
+    good: [
+      // What scrolls fades out: over a bar that stays, and at the foot of a box that scrolls.
+      page(`<style>.bar{position:sticky;bottom:0;background:#fff}.bar::before{content:"";position:absolute;inset-inline:0;bottom:100%;height:24px;background:linear-gradient(to bottom,transparent,#fff);pointer-events:none}</style><div style="height:572px"></div><p style="background:#111;color:#fff;margin:0">Free size with blouse piece</p><div class="bar"><button class="btn">Add to cart</button></div><div style="height:120px"></div>`),
+      page(`<div style="position:relative;height:120px"><div style="height:120px;overflow-y:auto"><div style="height:98px"></div><p style="background:#111;color:#fff">Size: M</p><div style="height:120px"></div></div><div style="position:absolute;inset:auto 0 0;height:24px;background:linear-gradient(to top,#fff,transparent);pointer-events:none"></div></div>`),
+      page(`<p style="color:#59635d">Delivery in two days</p>`), page(`<div style="width:300px;height:160px;padding:24px;color:#fff;background:linear-gradient(#333,#111)"><h2>Eid edit</h2></div>`), page(`<label>Phone<br><input type="text"></label>`)],
   },
   "focus-ring": {
     focus: true,
@@ -97,8 +103,8 @@ export const KNOWN_CASES = {
   },
   "next-step-hidden": {
     kind: "product",
-    bad: [page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`)],
-    good: [page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn" disabled style="width:100%">Sold out</button></div>`), page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><div data-sticky-buy style="position:fixed;inset:auto 0 0;padding:8px 16px;background:#fff" class="row"><span>৳6,500</span><button class="btn main" style="flex:1">Add to cart</button></div>`), page(`<div style="height:360px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`)],
+    bad: [{ buyBar: false, html: page(`<div style="height:680px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`) }, page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`)],
+    good: [{ buyBar: false, html: page(`<div style="height:520px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`) }, page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn" disabled style="width:100%">Sold out</button></div>`), page(`<div style="height:620px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><div data-sticky-buy style="position:fixed;inset:auto 0 0;padding:8px 16px;background:#fff" class="row"><span>৳6,500</span><button class="btn main" style="flex:1">Add to cart</button></div>`), page(`<div style="height:360px;background:#dde"></div><h1 style="font-size:26px">Saree</h1><p style="font-size:22px">৳6,500</p><div data-buy-part="actions"><button class="btn main" style="width:100%">Add to cart</button></div>`)],
   },
   "layout-shift": {
     shift: true,
@@ -112,7 +118,7 @@ export const KNOWN_CASES = {
   },
   "corners": {
     bad: [page(`<div style="width:200px;height:200px;border:1px solid #7f8a83;border-radius:14px"><div style="width:100%;height:100px;background:#17493a"></div></div>`), page(`<div style="width:200px;padding:4px;border-radius:8px;background:#e3ede6"><div style="height:60px;border-radius:14px;background:#17493a"></div></div>`)],
-    good: [page(`<div style="width:200px;height:200px;border:1px solid #7f8a83;border-radius:14px;overflow:hidden"><div style="width:100%;height:100px;background:#17493a"></div></div>`), page(`<div style="width:200px;padding:4px;border-radius:12px;background:#e3ede6"><div style="height:60px;border-radius:8px;background:#17493a"></div></div>`)],
+    good: [page(`<div style="width:300px;border-radius:20px 20px 0 0;background:#e3ede6"><div style="height:26px;border-radius:20px 20px 0 0;background:#dbe6df"></div><p style="padding:8px 16px">Cart</p></div>`), page(`<div style="width:200px;height:200px;border:1px solid #7f8a83;border-radius:14px;overflow:hidden"><div style="width:100%;height:100px;background:#17493a"></div></div>`), page(`<div style="width:200px;padding:4px;border-radius:12px;background:#e3ede6"><div style="height:60px;border-radius:8px;background:#17493a"></div></div>`)],
   },
   "hole": { bad: [page(`<h2>Reviews</h2><div style="height:260px"></div><h2>You may also like</h2>`)], good: [
     page(`<h2>Reviews</h2><div style="height:80px"></div><h2>You may also like</h2>`),
@@ -145,7 +151,8 @@ export async function runKnownCases() {
     }
     for (const rule of Object.keys(DESIGN_RULES)) if (!KNOWN_CASES[rule] && rule !== "silent-setting") wrong.push(`${rule}: no known-bad page`);
     for (const [rule, { width = 360, kind = "page", focus = false, shift = false, bad, good }] of Object.entries(KNOWN_CASES)) {
-      for (const [expected, pages] of [[true, bad], [false, good]]) for (const [index, html] of pages.entries()) {
+      for (const [expected, pages] of [[true, bad], [false, good]]) for (const [index, drawing] of pages.entries()) {
+        const { html, ...told } = typeof drawing === "string" ? { html: drawing } : drawing;
         const page = await browser.newPage({ viewport: { width, height: 660 } });
         await page.addInitScript(CLS_INIT);
         // A document of its own, so the init script and layout shifts work as on a real page.
@@ -153,7 +160,7 @@ export async function runKnownCases() {
         await page.route("http://known.test/media/*", (route) => route.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="600"><rect width="300" height="600" fill="#cbd"/></svg>` }));
         await page.goto("http://known.test/");
         if (shift) await page.waitForTimeout(400);
-        const measured = await page.evaluate(measureDesign, { touch: width < 768, page: kind, state: "top" });
+        const measured = await page.evaluate(measureDesign, { touch: width < 768, page: kind, state: "top", ...told });
         measured.scrollY = 0;
         const rules = new Set([...measured.findings, ...await contrastFindings(page, measured)].map((finding) => finding.rule));
         if (focus) { await page.keyboard.press("Tab"); for (const finding of await page.evaluate(measureFocus, {})) rules.add(finding.rule); }

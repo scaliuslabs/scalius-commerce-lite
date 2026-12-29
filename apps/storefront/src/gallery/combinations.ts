@@ -379,6 +379,8 @@ function rowTheme(row: CombinationRow, index: number): StorefrontThemeDocument {
   const noor = row.look === "noor";
   const locale = row.locale as "en" | "bn" | "ar";
   let theme = noor ? noorTheme(baseTheme()) : baseTheme();
+  // Its sections first: a skin's settings below go into them.
+  if (row.page === "home") theme.pages.home = homeSections(row, index, noor);
   for (const slot of Object.keys(STOREFRONT_BLOCK_REGISTRY) as StorefrontBlockSlot[]) {
     if (row[slot]) theme = withBlock(theme, slot, blockLevel(slot, row[slot]!));
   }
@@ -415,7 +417,6 @@ function rowTheme(row: CombinationRow, index: number): StorefrontThemeDocument {
   if (row["account.navigation"]) theme.blocks.account = { navigation: row["account.navigation"] } as typeof theme.blocks.account;
   const arrangement = row["cart.summary"] && !noor ? privateCartPresetArrangement(row["cart.summary"] as (typeof PRIVATE_CART_PRESETS)[number]) : null;
   if (arrangement) theme.privatePages = { ...theme.privatePages, pages: { ...theme.privatePages.pages, cart: arrangement } };
-  if (row.page === "home") theme.pages.home = homeSections(row, index, noor);
   if (row.page === "landing") {
     theme.pages.landing = { "eid-sale": {
       title: locale === "bn" ? BANGLA_LONG : "Eid sale 2026", description: WORDS.tagline[locale],
@@ -466,7 +467,7 @@ const WITH: ReadonlyArray<[RegExp, CombinationRow]> = [
   [/^listing\.band=inline/, { "listing.filters.style": "bar-dropdowns" }],
   [/^listing\.(?:band=beside-filters|filters\.(?:ruled|searchPlacement))/, { "listing.filters.style": "sidebar-dense" }],
   [/^listing\.(?:links|phoneBanner)/, { toolbar: "all" }],
-  [/^noor_header\.transparent_home/, { "noor_hero.layout": "overlay" }],
+  [/^noor_(?:header\.transparent_home|hero\.position=center)/, { "noor_hero.layout": "overlay" }],
 ];
 /** The store's own parts that Noor draws instead: their settings wait, folded, for the day it does not. */
 const DRAWN_BY_NOOR = /^(?:gallery|buyBox\.)/;

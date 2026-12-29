@@ -35,7 +35,7 @@ export const DESIGN_RULES = {
   "silent-setting": { fails: true, says: "A choice in the theme settings changes nothing on any page a buyer sees." },
 };
 
-export function measureDesign({ touch, page, state, focusOnly = false }) {
+export function measureDesign({ touch, page, state, buyBar = true, focusOnly = false }) {
   const root = document.documentElement;
   const W = root.clientWidth;
   const H = window.innerHeight;
@@ -624,7 +624,8 @@ export function measureDesign({ touch, page, state, focusOnly = false }) {
     const buy = bar ?? controls.find((el) => el.closest("[data-buy-part=actions],[data-sx-buy=ctas],[data-sticky-buy],[data-product-buy-form]") && el.matches("button,a") && boxOf(el).w > 90 && /\p{L}/u.test(el.textContent ?? "") && boxOf(el).b <= H + 1 && onTop(el, middleOf(el), (boxOf(el).t + boxOf(el).b) / 2) === true && !el.closest("[data-buy-part=options],fieldset"));
     // Sold out, or a store that does not deliver yet: there is no step to show.
     const sells = document.querySelector(":is([data-buy-part=actions],[data-sx-buy=ctas],[data-product-buy-form]) :is(button:not(:disabled,[aria-disabled=true]),a)");
-    if (sells && (!price || !buy)) add("next-step-hidden", document.querySelector("main") ?? document.body, `The first ${W} x ${H} px screen shows ${price ? "the price but no button to buy" : buy ? "the button to buy but no price" : "neither the price nor a button to buy"}.`, { l: 0, t: 0, r: W, b: H });
+    // A merchant who turned the phone's buy bar off chose the buttons' own place, under the photo: the price is still there.
+    if (sells && (!price || (!buy && buyBar))) add("next-step-hidden", document.querySelector("main") ?? document.body, `The first ${W} x ${H} px screen shows ${price ? "the price but no button to buy" : buy ? "the button to buy but no price" : "neither the price nor a button to buy"}.`, { l: 0, t: 0, r: W, b: H });
   }
 
   if ((page === "home" || page === "landing") && touch && state === "top" && scrollY < 2) {
@@ -636,7 +637,14 @@ export function measureDesign({ touch, page, state, focusOnly = false }) {
   }
 
   // ── corners ──
-  const cornerOf = (el) => { const value = Number.parseFloat(styleOf(el)[rtl ? "borderTopRightRadius" : "borderTopLeftRadius"]) || 0; const box = boxOf(el); return Math.min(value, box.w / 2, box.h / 2); };
+  // A corner shrinks only when it and its neighbour do not both fit the side they share (a strip rounded at its top alone keeps them).
+  const cornerOf = (el) => {
+    const style = styleOf(el);
+    const box = boxOf(el);
+    const radius = (name) => Number.parseFloat(style[`border${name}Radius`]) || 0;
+    const [value, beside, below] = rtl ? [radius("TopRight"), radius("TopLeft"), radius("BottomRight")] : [radius("TopLeft"), radius("TopRight"), radius("BottomLeft")];
+    return value * Math.min(1, box.w / (value + beside || 1), box.h / (value + below || 1));
+  };
   for (const outer of document.querySelectorAll("body *")) {
     if (outer.matches("svg *,html,body") || !paints(outer) || !seen(outer)) continue;
     const box = boxOf(outer);
@@ -709,8 +717,22 @@ export function measureDesign({ touch, page, state, focusOnly = false }) {
   const disabled = (el) => Boolean(el.closest(":disabled,[aria-disabled=true],[data-disabled]"));
   const opacityOf = (el) => { let value = 1; for (let node = el; node; node = node.parentElement) value *= Number(styleOf(node).opacity); return value; };
   const report = (el) => ({ at: origin(el), what: words(el) });
+  // What scrolls fades out at a bar's edge or its own box's: words there are on their way, and the scroll brings them whole.
+  const fades = [...document.querySelectorAll("body *")].flatMap((el) => {
+    const bar = /sticky|fixed/.test(styleOf(el).position);
+    const scroller = [...(el.parentElement?.children ?? [])].some((other) => other !== el && /auto|scroll/.test(styleOf(other).overflowY) && other.scrollHeight > other.clientHeight + 1);
+    return [bar && "::before", bar && "::after", scroller && null].filter((pseudo) => pseudo !== false).flatMap((pseudo) => {
+      const style = pseudo ? getComputedStyle(el, pseudo) : styleOf(el);
+      if (style.position !== "absolute" || style.pointerEvents !== "none" || !/linear-gradient\(.*(?:transparent|, 0\)|\/ 0\))/.test(style.backgroundImage) || Number(style.opacity) < 0.5) return [];
+      const height = Number.parseFloat(style.height);
+      if (!(height <= 40)) return [];
+      const [box, bottom] = [boxOf(el), Number.parseFloat(style.bottom)];
+      return [pseudo ? { l: box.l, r: box.r, t: box.b - bottom - height, b: box.b - bottom } : box];
+    });
+  });
+  const fading = (part) => fades.some((fade) => part.l < fade.r && part.r > fade.l && part.t < fade.b && part.b > fade.t);
   const sampleTexts = texts.filter((text) => !disabled(text.el) && text.visible.length > 0).flatMap((text) => {
-    const part = text.visible.find((line) => onScreen(line.part) && onTop(text.el, (line.part.l + line.part.r) / 2, (line.part.t + line.part.b) / 2) === true)?.part;
+    const part = text.visible.find((line) => onScreen(line.part) && !fading(line.part) && onTop(text.el, (line.part.l + line.part.r) / 2, (line.part.t + line.part.b) / 2) === true)?.part;
     if (!part) return [];
     const color = rgba(text.style.color);
     return [{ ...report(text.el), what: text.text.slice(0, 48), rect: toView(part), color: [...color.slice(0, 3), color[3] * opacityOf(text.el)], need: text.size >= 24 || (text.size >= 18.6 && text.weight >= 700) || !/[\p{L}\p{N}]/u.test(text.text) ? 3 : 4.5 }];
@@ -884,6 +906,11 @@ export function pageFingerprint() {
     if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
     const box = el.getBoundingClientRect();
     const style = getComputedStyle(el);
+    // What a theme draws beside the markup: a card's edge, a shade over a photo.
+    for (const pseudo of ["::before", "::after"]) {
+      const drawn = getComputedStyle(el, pseudo);
+      if (drawn.content !== "none" && drawn.display !== "none") take(`${pseudo}${drawn.width},${drawn.height}|${KEYS.map((key) => drawn[key]).join("|")}`);
+    }
     take(`${el.tagName}${Math.round(box.left)},${Math.round(box.top)},${Math.round(box.width)},${Math.round(box.height)}|${KEYS.map((key) => style[key]).join("|")}`);
   }
   // A closed menu of another kind is still another menu.
