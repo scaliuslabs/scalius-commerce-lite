@@ -20,8 +20,8 @@
 //
 // The store asks once for a search and reads every page, sort and filter from
 // that one answer for some minutes. It waits 800 ms; then its own search
-// answers. So one request, no retry, and an error at once when the service is
-// down.
+// answers. So one request, no retry, an error at once when the service is down,
+// and `declined` for words the service cannot take.
 
 import {
   defineSearchProvider,
@@ -83,6 +83,9 @@ async function service<T>(ctx: PluginContext, path: string, body: unknown): Prom
   if (response.status === 401 || response.status === 403) {
     throw new ProviderError("misconfigured", { en: "Acme Search refused the API key.", bn: "Acme Search API কী গ্রহণ করেনি।" });
   }
+  // The service cannot take this very request. For a search that means these words: the store's own search answers
+  // them. Never `retryable`, which says the service is down: after a few buyers the store would stop asking.
+  if (response.status === 400 || response.status === 422) throw new ProviderError("declined", "Acme Search cannot take this request.");
   if (!response.ok) throw new ProviderError("retryable", `Acme Search answered HTTP ${response.status}.`);
   return JSON.parse(await response.text()) as T;
 }

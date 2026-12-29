@@ -193,7 +193,8 @@ export const pluginRegistrations = sqliteTable("plugin_registrations", {
     /**
      * How often the store asked this app's search on one day (migration 0311,
      * core/modules/catalog/search-app.ts): `asks` on `asks_day`, days since
-     * the epoch in UTC. The merchant's daily limit is held against it.
+     * the epoch in UTC. Counted before each question, within what the
+     * merchant's daily limit has released by then.
      */
     asksDay: integer("asks_day"),
     asks: integer("asks").notNull().default(0),
@@ -214,35 +215,42 @@ export const pluginRegistrations = sqliteTable("plugin_registrations", {
  * the app had no answer: built-in search answers those words.
  */
 export const searchRankings = sqliteTable("search_rankings", {
+    /** The words, as the app is asked them. */
+    words: text("words").notNull(),
+    /** The page's market and language: its presence, empty at the root. */
+    presence: text("presence").notNull(),
     // An uninstalled app leaves no buyer's words behind.
     pluginId: text("plugin_id").notNull().references(() => pluginInstallations.pluginId, { onDelete: "cascade" }),
     /** The provider the merchant chose (`<plugin id>:<provider id>`), or empty for the app that answers without a choice. */
     provider: text("provider").notNull(),
-    /** The page's market and language: its presence, empty at the root. */
-    presence: text("presence").notNull(),
-    /** The words, as the app is asked them. */
-    words: text("words").notNull(),
     /** Unix seconds: with the search, the ranking's id. */
     keptAt: integer("kept_at").notNull(),
-    /** The installation's revision when it answered: another release or other settings ask again. */
+    /** The installation's revision when it was asked: another release or other settings ask again. */
     installationRevision: integer("installation_revision").notNull(),
-    /** Product ids, best first: a JSON array. */
-    productIds: text("product_ids"),
-    /** The app knows more matches than it named. */
-    hasMore: integer("has_more", { mode: "boolean" }).notNull().default(false),
-    correctedQuery: text("corrected_query"),
     /** New searches read it until then; the next first page asks the app again. */
     freshUntil: integer("fresh_until").notNull(),
     expiresAt: integer("expires_at").notNull(),
+    /**
+     * Only when the app failed to answer: who had asked, as four hex digits of
+     * the client address's hash (thousands of addresses share them), empty for
+     * a page's own read, which carries no address. Null: it answered.
+     */
+    failedBy: text("failed_by"),
+    /** The app knows more matches than it named. */
+    hasMore: integer("has_more", { mode: "boolean" }).notNull().default(false),
+    correctedQuery: text("corrected_query"),
+    /** Product ids, best first: a JSON array. Last, so that reading the columns above never reads it. */
+    productIds: text("product_ids"),
 }, (table) => [
-    primaryKey({ columns: [table.pluginId, table.provider, table.presence, table.words, table.keptAt] }),
+    primaryKey({ columns: [table.words, table.presence, table.pluginId, table.provider, table.keptAt] }),
+    index("search_rankings_plugin_idx").on(table.pluginId, table.keptAt),
     index("search_rankings_expires_idx").on(table.expiresAt),
-    check("search_rankings_plugin_id_shape", pluginIdShape(table.pluginId)),
     check("search_rankings_provider_length", sql`length(${table.provider}) <= 160`),
     check("search_rankings_presence_length", sql`length(${table.presence}) <= 40`),
     check("search_rankings_words_length", sql`length(${table.words}) BETWEEN 1 AND 120`),
     check("search_rankings_product_ids_array", sql`${table.productIds} IS NULL OR (json_valid(${table.productIds}) AND json_type(${table.productIds}) = 'array' AND length(${table.productIds}) <= 131072)`),
     check("search_rankings_corrected_length", sql`${table.correctedQuery} IS NULL OR length(${table.correctedQuery}) BETWEEN 1 AND 120`),
+    check("search_rankings_failed_by_shape", sql`${table.failedBy} IS NULL OR length(${table.failedBy}) IN (0, 4)`),
     check("search_rankings_times", sql`${table.freshUntil} <= ${table.expiresAt}`),
 ]);
 

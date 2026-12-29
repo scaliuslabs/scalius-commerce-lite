@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "feedbe49-7043-40dc-a232-f21a172f5e20",
+  "id": "6ded2670-9868-49a8-9e15-ecdd4936ff2f",
   "prevId": "b5b4b496-c0db-43eb-b977-6ae450e3c1f8",
   "tables": {
     "account": {
@@ -34729,15 +34729,8 @@
     "search_rankings": {
       "name": "search_rankings",
       "columns": {
-        "plugin_id": {
-          "name": "plugin_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "provider": {
-          "name": "provider",
+        "words": {
+          "name": "words",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -34750,8 +34743,15 @@
           "notNull": true,
           "autoincrement": false
         },
-        "words": {
-          "name": "words",
+        "plugin_id": {
+          "name": "plugin_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "provider": {
+          "name": "provider",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -34771,8 +34771,22 @@
           "notNull": true,
           "autoincrement": false
         },
-        "product_ids": {
-          "name": "product_ids",
+        "fresh_until": {
+          "name": "fresh_until",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "failed_by": {
+          "name": "failed_by",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -34793,22 +34807,23 @@
           "notNull": false,
           "autoincrement": false
         },
-        "fresh_until": {
-          "name": "fresh_until",
-          "type": "integer",
+        "product_ids": {
+          "name": "product_ids",
+          "type": "text",
           "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         }
       },
       "indexes": {
+        "search_rankings_plugin_idx": {
+          "name": "search_rankings_plugin_idx",
+          "columns": [
+            "plugin_id",
+            "kept_at"
+          ],
+          "isUnique": false
+        },
         "search_rankings_expires_idx": {
           "name": "search_rankings_expires_idx",
           "columns": [
@@ -34833,23 +34848,19 @@
         }
       },
       "compositePrimaryKeys": {
-        "search_rankings_plugin_id_provider_presence_words_kept_at_pk": {
+        "search_rankings_words_presence_plugin_id_provider_kept_at_pk": {
           "columns": [
+            "words",
+            "presence",
             "plugin_id",
             "provider",
-            "presence",
-            "words",
             "kept_at"
           ],
-          "name": "search_rankings_plugin_id_provider_presence_words_kept_at_pk"
+          "name": "search_rankings_words_presence_plugin_id_provider_kept_at_pk"
         }
       },
       "uniqueConstraints": {},
       "checkConstraints": {
-        "search_rankings_plugin_id_shape": {
-          "name": "search_rankings_plugin_id_shape",
-          "value": "length(\"search_rankings\".\"plugin_id\") BETWEEN 3 AND 100 AND \"search_rankings\".\"plugin_id\" NOT GLOB '*[^a-z0-9.-]*' AND instr(\"search_rankings\".\"plugin_id\", '.') > 1 AND instr(\"search_rankings\".\"plugin_id\", '.') < length(\"search_rankings\".\"plugin_id\")"
-        },
         "search_rankings_provider_length": {
           "name": "search_rankings_provider_length",
           "value": "length(\"search_rankings\".\"provider\") <= 160"
@@ -34869,6 +34880,10 @@
         "search_rankings_corrected_length": {
           "name": "search_rankings_corrected_length",
           "value": "\"search_rankings\".\"corrected_query\" IS NULL OR length(\"search_rankings\".\"corrected_query\") BETWEEN 1 AND 120"
+        },
+        "search_rankings_failed_by_shape": {
+          "name": "search_rankings_failed_by_shape",
+          "value": "\"search_rankings\".\"failed_by\" IS NULL OR length(\"search_rankings\".\"failed_by\") IN (0, 4)"
         },
         "search_rankings_times": {
           "name": "search_rankings_times",

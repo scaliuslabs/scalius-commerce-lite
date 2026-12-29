@@ -53,15 +53,8 @@ export function functionCircuitDirty(circuit: FunctionCircuitState | null | unde
   return Boolean(circuit && (circuit.failures > 0 || circuit.openUntil !== null));
 }
 
-/** A registration by its app and name; a function's point, or with `kind: "provider"` a port (the store's search asks through the same circuit). */
-export interface CircuitOf {
-  pluginId: string;
-  point: string;
-  kind?: "function" | "provider";
-}
-
-const registration = (pluginId: string, point: string, kind: CircuitOf["kind"] = "function") => and(
-  eq(pluginRegistrations.kind, kind),
+const registration = (pluginId: string, point: string) => and(
+  eq(pluginRegistrations.kind, "function"),
   eq(pluginRegistrations.name, point),
   eq(pluginRegistrations.pluginId, pluginId),
 );
@@ -73,7 +66,7 @@ const registration = (pluginId: string, point: string, kind: CircuitOf["kind"] =
  */
 export async function recordFunctionFailure(
   db: Database,
-  input: CircuitOf,
+  input: { pluginId: string; point: string },
 ): Promise<{ opened: boolean; failures: number; openUntil: number | null }> {
   const { failures, windowSeconds, openSeconds } = FUNCTION_CIRCUIT;
   const inWindow = sql`(${pluginRegistrations.circuitWindowAt} IS NOT NULL AND ${pluginRegistrations.circuitWindowAt} > unixepoch() - ${windowSeconds})`;
@@ -88,7 +81,7 @@ export async function recordFunctionFailure(
         WHEN ${pluginRegistrations.circuitOpenUntil} IS NOT NULL OR ${counted} >= ${failures} THEN unixepoch() + ${openSeconds}
         ELSE NULL END`,
     })
-    .where(registration(input.pluginId, input.point, input.kind))
+    .where(registration(input.pluginId, input.point))
     .returning({
       failures: pluginRegistrations.circuitFailures,
       openUntil: pluginRegistrations.circuitOpenUntil,
@@ -109,14 +102,14 @@ export async function recordFunctionFailure(
  * counted). At any point but `cart.validate` (whose answers keep their own
  * streak) it also ends the refusals a blocking failure counted.
  */
-export async function recordFunctionSuccess(db: Database, input: CircuitOf): Promise<void> {
+export async function recordFunctionSuccess(db: Database, input: { pluginId: string; point: string }): Promise<void> {
   await db.update(pluginRegistrations)
     .set({
       circuitFailures: 0, circuitWindowAt: null, circuitOpenUntil: null,
       ...(input.point === "cart.validate" ? {} : { refusalCount: 0, refusingSince: null, lastRefusalAt: null, lastRefusal: null }),
     })
     .where(and(
-      registration(input.pluginId, input.point, input.kind),
+      registration(input.pluginId, input.point),
       or(gt(pluginRegistrations.circuitFailures, 0), isNotNull(pluginRegistrations.circuitOpenUntil)),
     ));
 }

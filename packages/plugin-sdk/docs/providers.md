@@ -305,8 +305,9 @@ Your app ranks every search of the store: the results page, a category's, brand'
 - `hasMore: true`, or an answer of `limit` ids, says that more products match. The count then reads "300+", and a filter works on the ids you named: name as many as you can.
 - `correctedQuery` is what you searched for instead of the buyer's words: "Showing results for …".
 - **You are asked once** for some words in one market and language, for five minutes, whatever pages, sorts and filters buyers open. A search keeps the order it began in for half an hour, also when your index changes.
-- **Answer within 800 ms**: the store's own search answers after that, for all pages of that search. Make one request, never retry, and throw at once when your service is down. After five failures in two minutes the store asks again five minutes later. The same happens when you name nothing the store sells, so an index still being filled empties no page. Your log says so.
-- **The merchant decides** which search app answers and how many questions a day the store may ask it (10,000 by default). A spent day falls back to the store's own search.
+- **Answer within 800 ms**: the store's own search answers after that, for all pages of that search. Make one request, never retry, and throw at once when your service is down. Once you have failed five different buyers over different words within two minutes, with no good answer between, the store leaves you alone for five minutes. When you name nothing the store sells its own search answers too, so an index still being filled empties no page. Your log says so.
+- **Words you cannot search** (too long for you, a language you do not know) are no failure: throw `ProviderError("declined", …)`. The store's own search answers them and does not ask about them again for five minutes. A throw of any other kind counts as your service being down.
+- **The merchant decides** which search app answers and how many questions a day the store may ask it (10,000 by default). A tenth is there at midnight (UTC) and the rest is released through the day; when it is used up the store's own search answers.
 
 **Keep your index right.**
 

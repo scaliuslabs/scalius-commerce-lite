@@ -583,7 +583,7 @@ export interface CatalogSettings {
 
 /** The merchant's choice of the store's own search. */
 export const BUILTIN_SEARCH_PROVIDER = "builtin";
-export const SEARCH_APP_DAILY_ASKS = { min: 100, max: 1_000_000, default: 10_000 } as const;
+export const SEARCH_APP_DAILY_ASKS = { min: 100, max: 100_000, default: 10_000 } as const;
 
 export const catalogDocument = defineSettingsDocument<CatalogSettings>({
   key: "catalog",

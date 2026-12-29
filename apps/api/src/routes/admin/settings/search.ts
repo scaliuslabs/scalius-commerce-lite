@@ -4,8 +4,7 @@
 // app's keys are its own settings. The apps to choose from, with their
 // readiness, are `GET /settings/providers?kind=search`.
 import { z } from "@hono/zod-openapi";
-import { answeringSearchApp, readStoreSearchApps, searchAppAsksLeft } from "@scalius/core/modules/catalog";
-import { functionCircuitOpen } from "@scalius/core/modules/plugins";
+import { answeringSearchApp, readStoreSearchApps, searchAppAsksReleased, searchAppAsksToday, searchAppPaused } from "@scalius/core/modules/catalog";
 import { BUILTIN_SEARCH_PROVIDER, catalogDocument, SEARCH_APP_DAILY_ASKS } from "@scalius/core/modules/settings";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { resolveAppProvider } from "@scalius/core/integrations/provider-port";
@@ -24,7 +23,7 @@ const TAGS = ["Admin - Settings"];
 
 const providerChoiceSchema = z.union([z.literal(BUILTIN_SEARCH_PROVIDER), z.string().max(160).refine(isQualifiedProviderId, "Name an app provider as <plugin id>:<provider id>.")]);
 const dailyAsksSchema = z.number().int().min(SEARCH_APP_DAILY_ASKS.min).max(SEARCH_APP_DAILY_ASKS.max).openapi({
-  description: "The most questions a day (UTC) the store puts to a search app. One answer serves every page, sort and filter of a search for five minutes, so this counts new searches, not visitors; past it built-in search answers.",
+  description: "The most questions a day (UTC) the store puts to a search app. One answer serves every page, sort and filter of a search for five minutes, so this counts new searches, not visitors. A tenth is there at midnight and the rest is released through the day; when it is used up built-in search answers.",
 });
 
 const searchSettingsSchema = z.object({
@@ -32,7 +31,7 @@ const searchSettingsSchema = z.object({
   answers: z.string().max(160).openapi({ description: "Who answers now: `builtin` or an app's provider." }),
   issue: z.string().max(1_000).nullable().openapi({ description: "Why the app does not answer at the moment, in the reader's language; built-in search answers meanwhile. Null when all is well." }),
   dailyAsks: dailyAsksSchema,
-  asksToday: z.number().int().nonnegative().openapi({ description: "Questions put to the answering app today." }),
+  asksToday: z.number().int().nonnegative().openapi({ description: "Questions put to the answering app today (UTC), more than `dailyAsks` after the limit was lowered." }),
   revision: z.number().int().nonnegative(),
 });
 
@@ -44,22 +43,22 @@ async function readSearchSettings(c: SearchContext): Promise<z.infer<typeof sear
   const answering = answeringSearchApp(store);
   const nowSeconds = Math.floor(Date.now() / 1000);
   const say = (text: AppText) => appTextIn(text, staffLanguage(c.req.raw));
-  const left = answering && searchAppAsksLeft(answering, value, nowSeconds).left;
+  const asksToday = answering ? searchAppAsksToday(answering, nowSeconds) : 0;
   const id = answering && await searchAppProviderId(db, answering);
   // The chosen app's own reason first; an app that is off is no answering app, and its choice still says why.
   const asked = id ?? (isQualifiedProviderId(value.searchProvider) ? value.searchProvider : null);
   const notReady = asked ? (await resolveAppProvider(requestAppProviders(c), "search", asked)).issue : null;
-  const issue = notReady ?? (answering && functionCircuitOpen(answering, nowSeconds)
-    ? say({ en: "The app failed several searches in a row. The store asks it again every five minutes.", bn: "অ্যাপটি পরপর কয়েকটি সার্চে উত্তর দিতে পারেনি। স্টোর পাঁচ মিনিট পরপর আবার চেষ্টা করছে।" })
-    : left === 0
-      ? say({ en: "Today's limit of searches sent to the app is used up. It starts again at 00:00 UTC.", bn: "আজ অ্যাপে যত সার্চ পাঠানোর সীমা ছিল তা শেষ। UTC রাত ১২টায় আবার শুরু হবে।" })
+  const issue = notReady ?? (answering && searchAppPaused(answering, nowSeconds)
+    ? say({ en: "The app failed several buyers in a row. The store asks it again in a few minutes.", bn: "অ্যাপটি পরপর কয়েকজন কাস্টমারের সার্চে উত্তর দিতে পারেনি। স্টোর কয়েক মিনিট পর আবার চেষ্টা করবে।" })
+    : answering && asksToday >= searchAppAsksReleased(value, nowSeconds)
+      ? say({ en: "The searches the app may be sent by this time of day are used up. More are released through the day.", bn: "দিনের এই সময় পর্যন্ত অ্যাপে যত সার্চ পাঠানো যায় তা শেষ। দিন এগোলে আরও পাঠানো যাবে।" })
       : null);
   return {
     provider: value.searchProvider ? value.searchProvider as z.infer<typeof providerChoiceSchema> : null,
     answers: issue || !id ? BUILTIN_SEARCH_PROVIDER : id,
     issue,
     dailyAsks: value.searchAppDailyAsks,
-    asksToday: left === null ? 0 : value.searchAppDailyAsks - left,
+    asksToday,
     revision,
   };
 }

@@ -21,28 +21,34 @@ import {
   BUILTIN_RANKING_ID,
   declareSearchApps,
   keepSearchRanking,
+  noteSearchAppAnswer,
+  noteSearchAppFailure,
   readSearchRanking,
   readStoreSearchApps,
   SEARCH_APP_FAILED_SECONDS,
   SEARCH_RANKING_SECONDS,
   searchAppAnswerOf,
-  searchAppAsksLeft,
+  searchAppPaused,
   searchAppWords,
   searchRankingLimit,
   storeSearchAppsOf,
+  takeSearchAppAsk,
   type AnsweringSearchApp,
+  type KeptSearchRanking,
+  type SearchAppAnswer,
   type SearchRankingKey,
 } from "@scalius/core/modules/catalog";
 import type { SearchRanking } from "@scalius/core/modules/products";
-import { resolveAppProvider } from "@scalius/core/integrations/provider-port";
-import { functionCircuitDirty, functionCircuitOpen, getPluginInstallation, recordFunctionFailure, recordFunctionSuccess, writePluginLogs } from "@scalius/core/modules/plugins";
+import { resolveAppProvider, type BoundProvider } from "@scalius/core/integrations/provider-port";
+import { getPluginInstallation, writePluginLogs } from "@scalius/core/modules/plugins";
 import { deps } from "@scalius/core/cache-deps";
 import type { Database } from "@scalius/database/client";
+import { providerErrorOf, type SearchQueryOutput } from "@scalius/shared/plugins/providers";
 import { qualifiedProviderId } from "@scalius/shared/plugins/providers/ids";
 import { executionContextOf } from "../../background/after-response";
 import { preloadedSearchApps } from "../../runtime/public-render-context";
 import { getTrustedClientAddress, getTrustedClientIp } from "../../utils/client-ip";
-import { isWithinRateLimit } from "../../utils/rate-limit";
+import { isWithinRateLimit, rateLimitKey } from "../../utils/rate-limit";
 import { requestAppProviders } from "./app-providers";
 
 /**
@@ -51,15 +57,11 @@ import { requestAppProviders } from "./app-providers";
  * connection (about 600 ms) and then answers in a few tens; a buyer who has
  * typed was given the suggestions from the same ranking, so the results page
  * seldom waits at all. Past this the page would wait for a service that is
- * down, and five such pages open the circuit.
+ * down (`SEARCH_APP_PAUSE`).
  */
 const SEARCH_APP_WAIT_MS = 800;
-/** New searches one client address may put to the app a minute; a page's own reads carry no address and spend the store's budget. */
+/** New searches one client address may put to the app a minute, where a request carries one; every other bound is the day's (`takeSearchAppAsk`). */
 const ASKS_PER_ADDRESS_PER_MINUTE = 60;
-/** The part of a day's questions one minute may spend, so a flood takes hours to use the day up, not seconds. */
-const MINUTE_SHARE_OF_DAY = 100;
-const MIN_ASKS_PER_MINUTE = 30;
-const MAX_ASKS_PER_MINUTE = 1_000;
 
 type SearchContext = Context<{ Bindings: Env }>;
 
@@ -111,29 +113,48 @@ export async function storeSearchRanking(c: SearchContext, query: string | null 
     if (!market) return {};
     if (continues) return builtIn;
 
-    if (functionCircuitOpen(app, nowSeconds)) return serve(null, app.openUntil!);
-    const { left, resetsIn } = searchAppAsksLeft(app, store.settings, nowSeconds);
-    if (left === 0) {
-      notice(c, app, "The store's daily limit of questions to this app is spent: built-in search answers until 00:00 UTC. Raise the limit in the search settings if these are real buyers.");
-      return serve(null, nowSeconds + Math.min(SEARCH_RANKING_SECONDS, resetsIn));
-    }
-    if (!(await mayAsk(c, store.settings.searchAppDailyAsks))) {
+    if (searchAppPaused(app, nowSeconds)) return serve(null, app.openUntil);
+    if (!(await addressMayAsk(c))) {
       // This caller's budget, not the words': nothing built from it serves anyone else.
       deps.uncacheable("search-app-busy");
       return builtIn;
     }
-    const limit = searchRankingLimit();
-    const { asked, answer } = await ask(c, app, { query: words, ...market, limit });
-    const usable = answer ? await searchAppAnswerOf(db, answer, limit) : null;
-    if (answer && answer.productIds.length > 0 && !usable) {
-      notice(c, app, "The app answered a search with products this store does not sell: built-in search answered. Fill its index again.");
+    const id = await searchAppProviderId(db, app);
+    const choice = id ? await resolveAppProvider(requestAppProviders(c), "search", id) : null;
+    if (!choice?.provider) {
+      // Nothing was asked, so nothing is kept: the page changes with the app's settings (`plg:<id>`).
+      notice(c, app, `Built-in search answers the store's search: ${choice?.issue ?? "this app has no search provider."}`);
+      return builtIn;
     }
-    const now = await keepSearchRanking(db, key, usable, {
-      nowSeconds: Math.floor(Date.now() / 1000),
-      freshSeconds: answer ? SEARCH_RANKING_SECONDS : SEARCH_APP_FAILED_SECONDS,
-      asked,
-      last: kept,
-    });
+    if (!(await takeSearchAppAsk(db, app, store.settings, nowSeconds))) {
+      notice(c, app, "The questions released so far today are used up: built-in search answers until more are. A day's limit is released over the day; raise it in the search settings if these are real buyers.");
+      return serve(null, nowSeconds + SEARCH_APP_FAILED_SECONDS);
+    }
+    const limit = searchRankingLimit();
+    const said = await ask(c, app, choice.provider, { query: words, ...market, limit });
+    const answeredAt = Math.floor(Date.now() / 1000);
+    const keep = (answer: SearchAppAnswer | null, freshSeconds: number, failedBy: string | null = null) =>
+      keepSearchRanking(db, key, answer, { nowSeconds: answeredAt, freshSeconds, failedBy, last: kept });
+    let now: KeptSearchRanking;
+    if (said.failed) {
+      now = await keep(null, SEARCH_APP_FAILED_SECONDS, await callerOf(c));
+      if (await noteSearchAppFailure(db, app, answeredAt)) {
+        notice(c, app, "The app failed several buyers in a row: built-in search answers, and the store asks the app again in five minutes.");
+      }
+    } else {
+      await noteSearchAppAnswer(db, app, answeredAt);
+      try {
+        const usable = said.answer && await searchAppAnswerOf(db, said.answer, limit);
+        if (said.answer?.productIds.length && !usable) {
+          notice(c, app, "The app answered a search with products this store does not sell: built-in search answered. Fill its index again.");
+        }
+        now = await keep(usable, SEARCH_RANKING_SECONDS);
+      } catch {
+        // An answer the database refuses is no answer, and that is kept: the next request must not ask again.
+        notice(c, app, "The app gave an answer the store could not keep: built-in search answered.");
+        now = await keep(null, SEARCH_APP_FAILED_SECONDS);
+      }
+    }
     return serve(now.ranking, now.freshUntil);
   } catch (error) {
     console.warn("[search] The search app's ranking could not be read or kept:", error instanceof Error ? error.name : "error");
@@ -142,34 +163,26 @@ export async function storeSearchRanking(c: SearchContext, query: string | null 
   }
 }
 
-type SearchAnswer = Parameters<typeof searchAppAnswerOf>[1];
-
-/** One question to the app. `answer` null: it could not say; `asked`: a question left the store. */
+/**
+ * One question to the app. `failed`: it could not say (down, slow, a broken
+ * answer). `declined` is an answer about these words, "none from me", and says
+ * nothing against the app.
+ */
 async function ask(
   c: SearchContext,
   app: AnsweringSearchApp,
+  provider: BoundProvider<"search">,
   input: { query: string; marketId: string; locale: string; limit: number },
-): Promise<{ asked: boolean; answer: SearchAnswer | null }> {
-  const db = c.get("db") as Database;
-  const circuit = { pluginId: app.pluginId, point: "search", kind: "provider" } as const;
-  const id = await searchAppProviderId(db, app);
-  const choice = id ? await resolveAppProvider(requestAppProviders(c), "search", id) : null;
-  if (!choice?.provider) {
-    notice(c, app, `Built-in search answers the store's search: ${choice?.issue ?? "this app has no search provider."}`);
-    return { asked: false, answer: null };
-  }
+): Promise<{ failed: boolean; answer: SearchQueryOutput | null }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SEARCH_APP_WAIT_MS);
   try {
-    const answer = await choice.provider.search(input, { signal: controller.signal });
-    if (functionCircuitDirty(app)) await recordFunctionSuccess(db, circuit);
-    return { asked: true, answer };
-  } catch {
+    return { failed: false, answer: await provider.search(input, { signal: controller.signal }) };
+  } catch (error) {
+    if (providerErrorOf(error)?.category === "declined") return { failed: false, answer: null };
     // The host logged what the app raised; only the store knows that it stopped waiting.
     if (controller.signal.aborted) notice(c, app, `Built-in search answered: the app took longer than ${SEARCH_APP_WAIT_MS} ms.`);
-    const { opened, openUntil } = await recordFunctionFailure(db, circuit);
-    if (opened && openUntil !== null) notice(c, app, "The app failed several searches in a row: built-in search answers, and the store asks the app again every five minutes.");
-    return { asked: true, answer: null };
+    return { failed: true, answer: null };
   } finally {
     clearTimeout(timer);
   }
@@ -183,17 +196,20 @@ export async function searchAppProviderId(db: Database, { pluginId, provider: ch
   return provider ? qualifiedProviderId(pluginId, provider.id) : null;
 }
 
-/** Whether one more question may be put to the app now: this client's budget, then the store's minute. */
-async function mayAsk(c: SearchContext, dailyAsks: number): Promise<boolean> {
-  const perMinute = Math.min(MAX_ASKS_PER_MINUTE, Math.max(MIN_ASKS_PER_MINUTE, Math.floor(dailyAsks / MINUTE_SHARE_OF_DAY)));
-  try {
-    if (getTrustedClientAddress(c) !== "unknown"
-      && !(await isWithinRateLimit(c.env, "RL_STANDARD", "search-app:address", getTrustedClientIp(c), ASKS_PER_ADDRESS_PER_MINUTE))) return false;
-    return await isWithinRateLimit(c.env, "RL_STANDARD", "search-app", "store", perMinute);
-  } catch {
-    // Without a limiter the daily limit still holds.
-    return true;
-  }
+const addressOf = (c: SearchContext) => (getTrustedClientAddress(c) === "unknown" ? null : getTrustedClientIp(c));
+
+/** Whether this client's own budget has a question left. A page's own read carries no address. */
+async function addressMayAsk(c: SearchContext): Promise<boolean> {
+  const address = addressOf(c);
+  if (!address) return true;
+  // Without a limiter the day's release still holds.
+  return isWithinRateLimit(c.env, "RL_STANDARD", "search-app", address, ASKS_PER_ADDRESS_PER_MINUTE).catch(() => true);
+}
+
+/** Who asked, as a failed answer keeps it: too short to name an address, long enough to tell a few callers apart. */
+async function callerOf(c: SearchContext): Promise<string> {
+  const address = addressOf(c);
+  return address ? (await rateLimitKey(c.env, "search-app:failed", address)).slice(0, 4) : "";
 }
 
 /** One line in the app's log, after the answer, the same line at most once an hour. */

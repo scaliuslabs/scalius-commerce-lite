@@ -12,7 +12,10 @@ import { deleteResourceTranslation, saveTranslations } from "../translations";
 import { getPublicSearchFacets, resolvePublicAttributeFilters } from "./facets";
 import { feedCursorRankingId, getStorefrontFeedProducts } from "./feed";
 import { getStorefrontBrandProducts, getStorefrontCategoryProducts, getStorefrontCollectionProducts, getStorefrontProducts } from "./listing";
-import { answeringSearchApp, keepSearchRanking, readSearchRanking, readStoreSearchApps, searchAppAnswerOf, searchAppAsksLeft, type SearchAppAnswer, type SearchRankingKey } from "./search-app";
+import {
+  answeringSearchApp, keepSearchRanking, noteSearchAppAnswer, noteSearchAppFailure, readSearchRanking, readStoreSearchApps, searchAppAnswerOf, searchAppAsksReleased,
+  searchAppAsksToday, searchAppPaused, takeSearchAppAsk, type SearchAppAnswer, type SearchRankingKey,
+} from "./search-app";
 import { search } from "./site-search";
 
 const PRODUCTS = 90;
@@ -109,6 +112,7 @@ export async function walkSearchApp(db: Database, exec: (statement: string) => P
   expect(agents).toEqual(VISIBLE);
 
   await walkKeptRankings(db, exec);
+  await walkAppBounds(db);
   await walkTranslationEvents(db, exec);
 }
 
@@ -140,7 +144,7 @@ async function walkKeptRankings(db: Database, exec: (statement: string) => Promi
   const key: SearchRankingKey = { app, presence: "", words: "quiet evening" };
   const read = async (from: SearchRankingKey, nowSeconds = NOW, rankingId: string | null = null) => (await readSearchRanking(db, from, nowSeconds, rankingId)).kept;
   const keep = (answer: SearchAppAnswer | null, nowSeconds: number, more: Partial<Parameters<typeof keepSearchRanking>[3]> = {}) =>
-    keepSearchRanking(db, key, answer, { nowSeconds, freshSeconds: 300, asked: false, ...more });
+    keepSearchRanking(db, key, answer, { nowSeconds, freshSeconds: 300, ...more });
   expect(await readSearchRanking(db, key, NOW)).toEqual({ kept: null, market: { marketId: "mkt_backup", locale: "en" } });
   // The answer only names what buyers see: strangers and drafts alone are no answer.
   expect(await searchAppAnswerOf(db, { productIds: ["p_009", "p_gone"] }, 100)).toBeNull();
@@ -150,17 +154,16 @@ async function walkKeptRankings(db: Database, exec: (statement: string) => Promi
 
   // Two first pages at the same moment: both draw the ranking that was kept first.
   const answers: SearchAppAnswer[] = [{ productIds: ["p_001", "p_002"], correctedQuery: "evening", hasMore: true }, { productIds: ["p_002", "p_001"], correctedQuery: null, hasMore: false }];
-  const [left, right] = await Promise.all(answers.map((answer) => keep(answer, NOW, { asked: true })));
+  const [left, right] = await Promise.all(answers.map((answer) => keep(answer, NOW)));
   expect(left).toEqual(right);
   const first = left!.ranking!;
   expect(left).toEqual({ ranking: { id: NOW.toString(36), ...answers.find((answer) => answer.hasMore === first.hasMore) }, freshUntil: NOW + 300, expiresAt: NOW + 1_800, current: true });
   expect(await read(key)).toEqual(left);
-  expect(searchAppAsksLeft((await answering())!, await catalogDocument.read(db), NOW)).toMatchObject({ left: 98 });
   // Another language and other words are other searches; another release's answer is not this one's.
   for (const other of [{ ...key, presence: "bn-bd" }, { ...key, words: "quiet" }]) expect(await read(other)).toBeNull();
   expect(await read({ ...key, app: { ...app, revision: app.revision + 1 } })).toMatchObject({ current: false });
   // A late "no answer" does not take a live one's place.
-  expect(await keep(null, NOW + 10, { freshSeconds: 60, asked: true })).toEqual(left);
+  expect(await keep(null, NOW + 10, { freshSeconds: 60 })).toEqual(left);
 
   // Asked again, the app says the same: the ranking lives on, and no page loses its place.
   expect(await keep(first, NOW + 300, { last: left })).toEqual({ ...left, freshUntil: NOW + 600, expiresAt: NOW + 2_100 });
@@ -177,12 +180,55 @@ async function walkKeptRankings(db: Database, exec: (statement: string) => Promi
   expect(await keep(null, NOW + 900, { freshSeconds: 60, last: second })).toEqual({ ranking: null, freshUntil: NOW + 960, expiresAt: NOW + 2_700, current: true });
   expect((await read(key, NOW + 901, second.ranking!.id))?.ranking).toEqual(second.ranking);
 
-  // The next day counts from one again, and what ended is cleared away.
-  const tomorrow = NOW + 86_400;
-  await keepSearchRanking(db, { ...key, words: "evening" }, answers[1]!, { nowSeconds: tomorrow, freshSeconds: 300, asked: true });
-  expect(searchAppAsksLeft((await answering())!, await catalogDocument.read(db), tomorrow).left).toBe(99);
+  // What ended is cleared away.
+  await keepSearchRanking(db, { ...key, words: "evening" }, answers[1]!, { nowSeconds: NOW + 86_400, freshSeconds: 300 });
   const [count] = await db.all<unknown>(sql`SELECT count(*) AS n FROM search_rankings`);
   expect(Number(Array.isArray(count) ? count[0] : (count as { n: number }).n)).toBe(1);
+}
+
+/** The day's questions are released over the day and counted before they are asked; several callers' failures pause the app. */
+async function walkAppBounds(db: Database): Promise<void> {
+  const settings = { ...(await catalogDocument.read(db)), searchAppDailyAsks: 100 };
+  const app = async () => answeringSearchApp(await readStoreSearchApps(db))!;
+  const midnight = Math.floor(NOW / 86_400) * 86_400 + 86_400;
+  const take = async (nowSeconds: number) => takeSearchAppAsk(db, await app(), settings, nowSeconds);
+  const takeAll = async (nowSeconds: number) => { let taken = 0; while (await take(nowSeconds)) taken += 1; return taken; };
+  expect([0, 6, 12, 21, 22, 23.99].map((hour) => searchAppAsksReleased(settings, midnight + hour * 3_600))).toEqual([10, 35, 60, 97, 100, 100]);
+  // Taken together, never more than there are.
+  expect((await Promise.all(Array.from({ length: 25 }, () => take(midnight)))).filter(Boolean)).toHaveLength(10);
+  expect(await takeAll(midnight + 6 * 3_600)).toBe(25);
+  expect(searchAppAsksToday(await app(), midnight + 6 * 3_600)).toBe(35);
+  expect(await takeAll(midnight + 86_399)).toBe(65);
+  // The next day begins again; a lowered limit does not change what was asked.
+  expect(searchAppAsksToday(await app(), midnight + 86_400)).toBe(0);
+  expect(await takeAll(midnight + 86_400)).toBe(10);
+
+  let at = midnight + 90_000;
+  const fail = async (words: string, failedBy: string, nowSeconds: number) => {
+    await keepSearchRanking(db, { app: await app(), presence: "", words }, null, { nowSeconds, freshSeconds: 60, failedBy });
+    return noteSearchAppFailure(db, await app(), nowSeconds);
+  };
+  // One caller, however many words; pages count for two; the same word is one failure.
+  for (let index = 0; index < 8; index += 1) expect(await fail(`one ${index}`, "aaaa", at)).toBe(false);
+  for (let index = 0; index < 8; index += 1) expect(await fail(`page ${index}`, "", at)).toBe(false);
+  expect(await app()).toMatchObject({ failures: 3, openUntil: null });
+  expect(await fail("four", "bbbb", at)).toBe(false);
+  // Two minutes on, those are forgotten.
+  at += 121;
+  for (const [index, caller] of ["aaaa", "bbbb", "cccc", "dddd"].entries()) expect(await fail(`late ${index}`, caller, at)).toBe(false);
+  expect(await fail("late 5", "eeee", at)).toBe(true);
+  expect(await app()).toMatchObject({ failures: 5, openUntil: at + 300 });
+  expect(searchAppPaused(await app(), at + 299)).toBe(true);
+  expect(searchAppPaused(await app(), at + 300)).toBe(false);
+  // After the pause one failure is one failure.
+  at += 301;
+  expect(await fail("again", "aaaa", at)).toBe(false);
+  expect(searchAppPaused(await app(), at)).toBe(false);
+  // A good answer: what failed before it counts no more.
+  for (const [index, caller] of ["bbbb", "cccc", "dddd"].entries()) expect(await fail(`more ${index}`, caller, at)).toBe(false);
+  await noteSearchAppAnswer(db, await app(), at + 1);
+  expect(await app()).toMatchObject({ failures: 0, openUntil: null });
+  expect(await fail("last", "eeee", at + 2)).toBe(false);
 }
 
 /** An index follows a product's text in every language. */

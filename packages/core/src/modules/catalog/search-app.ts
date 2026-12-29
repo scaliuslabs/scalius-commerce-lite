@@ -13,8 +13,12 @@
 //   read that very list for half an hour, whatever the app's index did since.
 //   "No answer" is kept the same way, and its id is `builtin`: a search that
 //   began in built-in search ends there. Only a first page ever asks.
-// - What it may cost: each question is counted on the app's registration row,
-//   and past the merchant's daily limit built-in search answers.
+// - What it may cost: every question is counted on the app's registration row
+//   before it is asked. The day's limit is released over the day, so a flood
+//   in the morning leaves questions for the evening.
+// - When the app is down: several callers' failures over different words pause
+//   it. The failed answers are the evidence (`failed_by`), so one visitor, or
+//   one word the app cannot take, never switches it off for the store.
 import { desc, getTableColumns, sql } from "drizzle-orm";
 import { safeBatch, type Database } from "@scalius/database/client";
 import { marketPresences, pluginRegistrations, searchRankings } from "@scalius/database/schema";
@@ -38,6 +42,16 @@ export const SEARCH_APP_FAILED_SECONDS = 60;
 export const SEARCH_RANKING_HELD_SECONDS = 1_800;
 /** The `rankingId` of a search built-in search answered while a search app is on. */
 export const BUILTIN_RANKING_ID = "builtin";
+/** What pauses an app: this many callers it failed within the window, each over words of its own, and no good answer since. */
+export const SEARCH_APP_PAUSE = {
+  callers: 5,
+  /** A page's own read carries no address: all of them together count as this many callers at most. */
+  unknownCallers: 2,
+  windowSeconds: 120,
+  pauseSeconds: 300,
+} as const;
+/** The part of a day's questions there is from midnight on; the rest comes with the hours. */
+const DAY_HEAD_START = 0.1;
 /** Ended answers one new answer clears away. */
 const ENDED_ROWS_CLEARED = 10;
 const MAX_WORDS_LENGTH = 120;
@@ -48,13 +62,16 @@ export function searchRankingLimit(): number {
   return Math.min(SEARCH_PROVIDER_RESULTS_MAX, searchBestMatchLimit());
 }
 
+/** Text every database stores as it is: no control character (a NUL ends SQLite's `length`, and PostgreSQL refuses it), no half of a pair, single spaces. */
+const storable = (text: string) => text.replace(/[\p{Cc}\s]+/gu, " ").slice(0, MAX_WORDS_LENGTH).replace(/\p{Cs}/gu, "").trim();
+
 /**
  * The words an app is asked, and the ranking's key: one spelling for one
  * search, so "Red  Shirt" and "red shirt" are one question. Null when there
  * is nothing to ask (a lone letter, punctuation).
  */
 export function searchAppWords(query: string | null | undefined): string | null {
-  const words = (query ?? "").normalize("NFC").toLowerCase().trim().replace(/\s+/g, " ").slice(0, MAX_WORDS_LENGTH).trim();
+  const words = storable((query ?? "").normalize("NFC").toLowerCase().trim());
   return isSearchableQuery(words) ? words : null;
 }
 
@@ -66,8 +83,9 @@ export interface SearchAppState {
   /** The installation's revision: another release or other settings make its kept answers old. */
   revision: number;
   installedAt: number;
-  /** The failure circuit (`modules/plugins` function-circuit.ts), unix seconds. */
+  /** The callers it failed lately (`SEARCH_APP_PAUSE`), as last counted; 0 after a good answer. */
   failures: number;
+  /** Unix seconds until which the store does not ask it, or null. */
   openUntil: number | null;
   asksDay: number | null;
   asks: number;
@@ -135,16 +153,68 @@ export function answeringSearchApp({ settings: { searchProvider }, apps }: Store
   return first ? { ...first, provider: "" } : null;
 }
 
+const registration = (pluginId: string) => sql`${pluginRegistrations.kind} = 'provider' AND ${pluginRegistrations.name} = 'search' AND ${pluginRegistrations.pluginId} = ${pluginId}`;
+
 /** The UTC day of an instant, in days since the epoch: what `asks` counts. */
 const dayOf = (nowSeconds: number) => Math.floor(nowSeconds / DAY_SECONDS);
 
-/** The questions left today, and the seconds until the next day's. */
-export function searchAppAsksLeft(app: SearchAppState, settings: CatalogSettings, nowSeconds: number): { left: number; resetsIn: number } {
+/** The questions of the day's limit released by now: a tenth at midnight (UTC), then as the day goes by. */
+export function searchAppAsksReleased({ searchAppDailyAsks }: Pick<CatalogSettings, "searchAppDailyAsks">, nowSeconds: number): number {
+  return Math.min(searchAppDailyAsks, Math.floor(searchAppDailyAsks * (DAY_HEAD_START + (nowSeconds % DAY_SECONDS) / DAY_SECONDS)));
+}
+
+/** The questions put to the app today. */
+export function searchAppAsksToday(app: SearchAppState, nowSeconds: number): number {
+  return app.asksDay === dayOf(nowSeconds) ? app.asks : 0;
+}
+
+/**
+ * Takes one question of those released by now, before it is asked: whatever
+ * becomes of the answer, the question was counted. False when none is left.
+ */
+export async function takeSearchAppAsk(db: Database, app: Pick<SearchAppState, "pluginId">, settings: CatalogSettings, nowSeconds: number): Promise<boolean> {
   const day = dayOf(nowSeconds);
-  return {
-    left: Math.max(0, settings.searchAppDailyAsks - (app.asksDay === day ? app.asks : 0)),
-    resetsIn: (day + 1) * DAY_SECONDS - nowSeconds,
-  };
+  const taken = await db.update(pluginRegistrations).set({
+    asks: sql`CASE WHEN ${pluginRegistrations.asksDay} = ${day} THEN ${pluginRegistrations.asks} + 1 ELSE 1 END`,
+    asksDay: day,
+  }).where(sql`${registration(app.pluginId)} AND (${pluginRegistrations.asksDay} IS NULL OR ${pluginRegistrations.asksDay} <> ${day}
+      OR ${pluginRegistrations.asks} < ${searchAppAsksReleased(settings, nowSeconds)})`)
+    .returning({ asks: pluginRegistrations.asks });
+  return taken.length > 0;
+}
+
+/** Whether the store leaves the app alone now. */
+export function searchAppPaused(app: SearchAppState, nowSeconds: number): app is SearchAppState & { openUntil: number } {
+  return app.openUntil !== null && app.openUntil > nowSeconds;
+}
+
+/**
+ * Counts the callers the app failed, from the failed answers kept, and pauses
+ * it when they are enough. True when this failure began the pause.
+ */
+export async function noteSearchAppFailure(db: Database, app: SearchAppState, nowSeconds: number): Promise<boolean> {
+  const failed = await db.select({
+    words: sql<number>`COUNT(DISTINCT ${searchRankings.words})`,
+    known: sql<number>`COUNT(DISTINCT CASE WHEN ${searchRankings.failedBy} <> '' THEN ${searchRankings.failedBy} END)`,
+    unknown: sql<number>`COUNT(DISTINCT CASE WHEN ${searchRankings.failedBy} = '' THEN ${searchRankings.words} END)`,
+  }).from(searchRankings).where(sql`${searchRankings.pluginId} = ${app.pluginId} AND ${searchRankings.failedBy} IS NOT NULL
+    AND ${searchRankings.keptAt} > ${nowSeconds - SEARCH_APP_PAUSE.windowSeconds}
+    AND ${searchRankings.keptAt} > COALESCE((SELECT good.circuit_window_at FROM plugin_registrations AS good
+      WHERE good.kind = 'provider' AND good.name = 'search' AND good.plugin_id = ${app.pluginId}), 0)`).get();
+  const callers = Math.min(Number(failed?.words ?? 0), Number(failed?.known ?? 0) + Math.min(SEARCH_APP_PAUSE.unknownCallers, Number(failed?.unknown ?? 0)));
+  const pause = callers >= SEARCH_APP_PAUSE.callers;
+  const counted = await db.update(pluginRegistrations)
+    .set({ circuitFailures: callers, ...(pause ? { circuitOpenUntil: nowSeconds + SEARCH_APP_PAUSE.pauseSeconds } : {}) })
+    // One failure begins the pause, however many arrive together.
+    .where(sql`${registration(app.pluginId)} AND (${pluginRegistrations.circuitOpenUntil} IS NULL OR ${pluginRegistrations.circuitOpenUntil} <= ${nowSeconds})`)
+    .returning({ failures: pluginRegistrations.circuitFailures });
+  return pause && counted.length > 0;
+}
+
+/** A good answer: the failures before it were about their words or a moment, and count no more. Writes only when some were counted. */
+export async function noteSearchAppAnswer(db: Database, app: SearchAppState, nowSeconds: number): Promise<void> {
+  if (app.failures === 0 && app.openUntil === null) return;
+  await db.update(pluginRegistrations).set({ circuitFailures: 0, circuitOpenUntil: null, circuitWindowAt: nowSeconds }).where(registration(app.pluginId));
 }
 
 // ── What it answered ──────────────────────────────────────────────────────
@@ -238,7 +308,7 @@ export async function searchAppAnswerOf(db: Database, answer: SearchQueryOutput,
     .where(sql`${publicBuyerStateCondition({ drivenByIdSet: true })}
       AND ${buyerState.productId} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)}))`)
     .limit(1).get();
-  return visible ? { productIds: ids, hasMore: answer.hasMore === true || named.length >= limit, correctedQuery: answer.correctedQuery ?? null } : null;
+  return visible ? { productIds: ids, hasMore: answer.hasMore === true || named.length >= limit, correctedQuery: storable(answer.correctedQuery ?? "") || null } : null;
 }
 
 const sameAnswer = (left: SearchAppAnswer | null, right: SearchAppAnswer | null) => left === null || right === null
@@ -251,17 +321,16 @@ const sameAnswer = (left: SearchAppAnswer | null, right: SearchAppAnswer | null)
  * searches now: the first kept, when another request's came a moment
  * earlier. An answer that says what `last`, the newest kept, said is that
  * ranking living on under its own id, so an app asked again costs no page its
- * place. With `asked`, one question of the day is counted in the same batch.
+ * place. `failedBy`: the app failed to answer this caller (`failed_by`).
  */
 export async function keepSearchRanking(
   db: Database,
   key: SearchRankingKey,
   answer: SearchAppAnswer | null,
-  input: { nowSeconds: number; freshSeconds: number; asked: boolean; last?: KeptSearchRanking | null },
+  input: { nowSeconds: number; freshSeconds: number; failedBy?: string | null; last?: KeptSearchRanking | null },
 ): Promise<KeptSearchRanking> {
   const { app, presence, words } = key;
   const { nowSeconds, last } = input;
-  const day = dayOf(nowSeconds);
   const freshUntil = nowSeconds + input.freshSeconds;
   const expiresAt = nowSeconds + SEARCH_RANKING_HELD_SECONDS;
   const livesOn = last?.ranking && sameAnswer(last.ranking, answer) ? keptAtOf(last.ranking.id) : null;
@@ -269,14 +338,10 @@ export async function keepSearchRanking(
     livesOn !== null
       ? db.update(searchRankings).set({ freshUntil, expiresAt, installationRevision: app.revision }).where(sql`${searchIdentity(key)} AND ${searchRankings.keptAt} = ${livesOn}`)
       // Only while none is fresh: of two first pages at one moment, both read the ranking that came first.
-      : db.insert(searchRankings).select(sql`SELECT ${app.pluginId}, ${app.provider}, ${presence}, ${words}, CAST(${nowSeconds} AS INTEGER), CAST(${app.revision} AS INTEGER),
-            ${answer ? JSON.stringify(answer.productIds) : null}, CAST(${answer?.hasMore ? 1 : 0} AS INTEGER), ${answer?.correctedQuery ?? null}, CAST(${freshUntil} AS INTEGER), CAST(${expiresAt} AS INTEGER)
+      : db.insert(searchRankings).select(sql`SELECT ${words}, ${presence}, ${app.pluginId}, ${app.provider}, CAST(${nowSeconds} AS INTEGER), CAST(${app.revision} AS INTEGER),
+            CAST(${freshUntil} AS INTEGER), CAST(${expiresAt} AS INTEGER), ${input.failedBy ?? null}, CAST(${answer?.hasMore ? 1 : 0} AS INTEGER), ${answer?.correctedQuery ?? null}, ${answer ? JSON.stringify(answer.productIds) : null}
           WHERE NOT EXISTS (SELECT 1 FROM search_rankings AS fresh WHERE fresh.plugin_id = ${app.pluginId} AND fresh.provider = ${app.provider}
             AND fresh.presence = ${presence} AND fresh.words = ${words} AND fresh.fresh_until > ${nowSeconds} AND fresh.installation_revision = ${app.revision})`).onConflictDoNothing(),
-    ...(input.asked ? [db.update(pluginRegistrations).set({
-      asks: sql`CASE WHEN ${pluginRegistrations.asksDay} = ${day} THEN ${pluginRegistrations.asks} + 1 ELSE 1 END`,
-      asksDay: day,
-    }).where(sql`${pluginRegistrations.kind} = 'provider' AND ${pluginRegistrations.name} = 'search' AND ${pluginRegistrations.pluginId} = ${app.pluginId}`)] : []),
     // What ended goes with what comes, so the table holds little more than the live answers.
     db.delete(searchRankings).where(sql`(${searchRankings.pluginId}, ${searchRankings.provider}, ${searchRankings.presence}, ${searchRankings.words}, ${searchRankings.keptAt}) IN (
       SELECT ended.plugin_id, ended.provider, ended.presence, ended.words, ended.kept_at FROM search_rankings AS ended
