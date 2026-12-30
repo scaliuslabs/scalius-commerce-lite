@@ -105,4 +105,3 @@ export function groupSpecificationRows(
 export function keyFactsLine(rows: NonNullable<Product["attributes"]>): string {
   return rows.slice(0, KEY_FACTS.least).map(specificationText).join(" · ");
 }
-
