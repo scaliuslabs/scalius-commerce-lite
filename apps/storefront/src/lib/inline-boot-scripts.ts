@@ -104,7 +104,9 @@ export const SKIN_CHOICE_PREPAINT_SCRIPT =
  */
 export const ACCOUNT_NAV_SCRIPT = `(() => {
   const row = document.querySelector("[data-account-nav]");
-  if (!row || row.scrollWidth <= row.clientWidth) return;
+  const fit = () => {
+  row.style.columnGap = "";
+  if (row.scrollWidth <= row.clientWidth) return;
   const box = row.getBoundingClientRect();
   const from = (each) => { const at = each.getBoundingClientRect(); return row.matches(":dir(rtl)") ? box.right - at.right : at.left - box.left; };
   const middle = (each) => from(each) + each.offsetWidth / 2;
@@ -113,6 +115,12 @@ export const ACCOUNT_NAV_SCRIPT = `(() => {
   if (cut > 0) row.style.columnGap = (row.clientWidth - middle(links[cut])) / cut + "px";
   const current = row.querySelector('[aria-current="page"]')?.getBoundingClientRect();
   if (current && (current.left < box.left || current.right > box.right)) row.scrollLeft += current.left + current.width / 2 - box.left - box.width / 2;
+  };
+  if (!row) return;
+  fit();
+  // The words take their own width once their font is here, and another room when the phone is turned.
+  document.fonts?.ready.then(fit);
+  window.addEventListener("resize", fit, { passive: true });
 })();`;
 
 /** Measures the account workspace's top before it paints, and keeps it measured. */

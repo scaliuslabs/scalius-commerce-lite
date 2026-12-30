@@ -235,7 +235,9 @@ export const PRESS_CASES = {
     good: [{ row: { page: "page" }, html: product({ below: `${ADD()}${filler(3)}`, after: `<nav style="position:fixed;inset:auto 0 0;height:48px;background:#fff"><button type="button" onclick="this.style.color=this.style.color?'':'#444'">Home</button></nav>` }) }],
   },
   "quiet-outlined": { bad: [two("background:#18201c;border:0;color:#fff").replace("background:#eee;border:0", "background:transparent")], good: [two("background:#18201c;border:0;color:#fff")] },
-  "cart-form-place": { bad: [cartPage(3, 1, true), cartPage(2, 2, false), cartPage(4, 4, true)], good: [cartPage(3, 3, true), cartPage(4, 4, false), { ...cartPage(4, 4, true), touch: false }] },
+  "cart-form-place": { bad: [cartPage(3, 1, true), cartPage(2, 2, false), cartPage(4, 4, true)], good: [cartPage(3, 3, true), cartPage(4, 4, false), { ...cartPage(4, 4, true), touch: false },
+    // A shop that does not deliver yet: its form stands there, without an address.
+    { ...cartPage(1, 1, true), html: cartPage(1, 1, true).html.replace(/name="[^"]*ddress[^"]*"/, 'name="customerPhone" autocomplete="tel"') }] },
   "dead-minus": { bad: [cartPage(1, 1, true, "Less")], good: [cartPage(1, 1, true)] },
   "facts-differ": { bad: [list(facts(["ram", "screen"]) + facts(["ram"])), list(facts(["ram", "screen"]) + facts(["screen", "ram"]))], good: [list(facts(["ram", "screen"]) + facts(["ram", "screen"]))] },
   "chips-name-filters": { bad: [list(`<p><button type="button" data-catalog-aspect onclick="this.textContent+='.'">Brand</button></p>${filters(["Price", "Brand"])}`)], good: [list(`<p><button type="button" data-catalog-aspect onclick="this.textContent+='.'">Samsung</button></p>${filters(["Price", "Brand"])}`)] },
@@ -252,7 +254,9 @@ export const PRESS_CASES = {
   },
   "card-forgets": {
     bad: [page(`<h1>Shop</h1><ul><li>Tee <button type="button" onclick="${cart("'tee'").replace(/this\.textContent=.*$/, "this.textContent='Added'")}">Add</button></li></ul>`)],
-    good: [page(`<h1>Shop</h1><ul><li>Tee <button type="button" onclick="${cart("'tee'").replace(/this\.textContent=.*$/, "this.textContent=cart.items[at].quantity")}">Add</button></li></ul>`)],
+    good: [page(`<h1>Shop</h1><ul><li>Tee <button type="button" onclick="${cart("'tee'").replace(/this\.textContent=.*$/, "this.textContent=cart.items[at].quantity")}">Add</button></li></ul>`),
+      // A line of the cart is no card: its number stands between its buttons.
+      page(`<h1>Cart</h1><ul><li data-part="line">Tee <span>1</span> <button type="button" aria-label="More" onclick="${cart("'tee'").replace(/this\.textContent=.*$/, "this.previousElementSibling.textContent=cart.items[at].quantity")}">+</button></li></ul>`)],
   },
   "stars-without-number": { bad: [page(`<h1>Tee</h1><p><span role="img" aria-label="4.6 out of 5">*****</span></p>`)], good: [page(`<h1>Tee</h1><p>4.6 <span role="img" aria-label="4.6 out of 5">*****</span></p>`)] },
   "payment-first": {

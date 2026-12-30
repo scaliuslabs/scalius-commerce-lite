@@ -189,7 +189,7 @@ let cartQuoteAbort: AbortController | null = null;
 /** How often the buyer changed the lines since a total was shown (what a check adopts is not a change of theirs). */
 let changesSinceTotal = 0;
 /** A cart being changed is quoted once it rests this long: taps on plus are one quote, not one each. */
-const QUOTE_REST_MS = 300;
+const QUOTE_REST_MS = 220;
 let cartTotalsInFlight: Promise<void> = Promise.resolve();
 /**
  * The cart lines a refused quote already sent back to the availability check.
