@@ -646,7 +646,7 @@
     padding-block: 0;
   }
 
-  .lst > .lst-head {
+  .lst > .lst-head[data-head="words"] {
     min-block-size: 3.25rem;
     padding-inline-end: 16rem;
   }
