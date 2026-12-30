@@ -191,6 +191,12 @@ function pageHref(nextPage: number): string {
     scrollbar-width: none;
   }
 
+  @media (min-width: 64rem) {
+    .posts-tags {
+      flex-wrap: wrap;
+    }
+  }
+
   .posts-tags > a {
     flex: none;
     color: var(--foreground);

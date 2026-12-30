@@ -1,12 +1,10 @@
 ---
-// Goods side by side in one row that slides: under a finger, on a trackpad, by
-// the keyboard, and with a mouse by an arrow at each end, at half the photo's
-// height, that is gone where nothing more follows. On a phone the last card is
+// Goods side by side in one row that slides (components/ui/Rail.astro). On a phone the last card is
 // always cut, so one sees that there is more. One or two stand beside each other
 // at a phone's full width; on a computer up to three share the row, each its photo beside its words.
 import type { Product } from "@/lib/api";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
-import { storefrontCopy } from "@/lib/storefront-copy";
+import Rail from "@/components/ui/Rail.astro";
 import ProductCard from "./ProductCard.astro";
 import { cardFactNames } from "./card-model";
 
@@ -21,62 +19,13 @@ interface Props {
 }
 
 const { title, products, currencySymbol, currencyCode, aboveFold = false } = Astro.props;
-const { layout, language } = await currentRequestTheme(Astro.locals);
-const copy = storefrontCopy(language).home;
+const { layout } = await currentRequestTheme(Astro.locals);
 const facts = cardFactNames(products);
 const { across, acrossPhone } = layout.grid;
 ---
 
-<div class="product-row" data-product-row>
+<Rail title={title}>
   <div class="product-row-track" data-h-rail data-stands="pictures" data-across={across} data-phone={acrossPhone} data-pair={products.length < 3 ? "" : undefined} data-few={products.length < 4 ? "" : undefined} style={`--n:${products.length}`} data-over={[3, 4, 5, 6].filter((fit) => products.length > fit).join(" ") || undefined}>
     {products.map((product, index) => <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold={aboveFold} context="row" count={products.length} facts={facts} />)}
   </div>
-  <button type="button" class="product-row-arrow" data-way="previous" aria-label={copy.previousProducts(title)} hidden><svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="m15 5-7 7 7 7" /></svg></button>
-  <button type="button" class="product-row-arrow" data-way="next" aria-label={copy.nextProducts(title)} hidden><svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="m9 5 7 7-7 7" /></svg></button>
-</div>
-
-<script>
-  /** Which arrow of a row still leads somewhere. */
-  const mark = (row: HTMLElement) => {
-    const track = row.querySelector<HTMLElement>(".product-row-track")!;
-    const [previous, next] = row.querySelectorAll<HTMLElement>(".product-row-arrow");
-    const at = Math.abs(track.scrollLeft);
-    previous!.hidden = at < 8;
-    next!.hidden = at > track.scrollWidth - track.clientWidth - 8;
-  };
-  /** Whole cards at a time, one of the old ones kept in sight, there in 280 ms whatever the way. */
-  const slide = (track: HTMLElement, way: 1 | -1, forward: 1 | -1) => {
-    const [first, second] = [...track.children] as HTMLElement[];
-    const card = second ? Math.abs(second.offsetLeft - first!.offsetLeft) : track.clientWidth;
-    const from = Math.abs(track.scrollLeft);
-    const to = Math.max(0, Math.min(track.scrollWidth - track.clientWidth, Math.round((from + way * Math.max(card, track.clientWidth * 0.8)) / card) * card));
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return void (track.scrollLeft = forward * to);
-    const began = performance.now();
-    track.style.scrollSnapType = "none";
-    const step = (now: number) => {
-      const done = Math.min(1, Math.max(0, now - began) / 280);
-      track.scrollLeft = forward * (from + (to - from) * (1 - (1 - done) ** 3));
-      if (done < 1) requestAnimationFrame(step);
-      else track.style.removeProperty("scroll-snap-type");
-    };
-    requestAnimationFrame(step);
-  };
-  const start = () => {
-    if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
-    document.querySelectorAll<HTMLElement>("[data-product-row]:not([data-bound])").forEach((row) => {
-      row.dataset.bound = "";
-      const track = row.querySelector<HTMLElement>(".product-row-track")!;
-      const forward = getComputedStyle(track).direction === "rtl" ? -1 : 1;
-      track.addEventListener("scroll", () => mark(row), { passive: true });
-      new ResizeObserver(() => mark(row)).observe(track);
-      row.addEventListener("click", (event) => {
-        const way = (event.target as Element).closest<HTMLElement>("[data-way]")?.dataset.way;
-        if (way) slide(track, way === "next" ? 1 : -1, forward);
-      });
-      // The next photos are here when the pointer that comes near presses.
-      row.addEventListener("pointerenter", () => track.querySelectorAll<HTMLImageElement>('img[loading="lazy"]').forEach((image) => { image.loading = "eager"; }), { once: true });
-    });
-  };
-  document.addEventListener("DOMContentLoaded", start);
-  document.addEventListener("astro:page-load", start);
-</script>
+</Rail>

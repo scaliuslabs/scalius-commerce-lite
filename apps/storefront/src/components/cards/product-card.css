@@ -659,12 +659,7 @@
   border-radius: var(--theme-niche-open-radius);
 }
 
-/* ─── A row that slides ────────────────────────────────────────────────── */
-.product-row {
-  container: product-row / inline-size;
-  position: relative;
-}
-
+/* ─── A row that slides (components/ui/Rail.astro) ──────────────────────── */
 /* The theme's own gap, and one more gap than whole cards in sight (lib/product-card-layout.ts says the same to the photos). */
 .product-row-track {
   --seen: 2.35;
@@ -690,63 +685,25 @@
 }
 
 /* One or two share a phone's width; where a phone shows one good across, the next one peeks. */
-@container product-row (width < 37rem) {
+@container rail (width < 37rem) {
   .product-row-track[data-phone="1"] { --seen: 1.25; --whole: 1; }
   .product-row-track[data-pair] { --seen: 2; --whole: 1; }
 }
 
-@container product-row (width >= 37rem) {
+@container rail (width >= 37rem) {
   .product-row-track { --seen: 3.4; --whole: 3; --row-gap: var(--theme-grid-gap-tablet); }
 }
 
 /* What fits stands whole from edge to edge; where there is more (`data-over`), the last in sight is cut here too. */
-@container product-row (width >= 57rem) {
+@container rail (width >= 57rem) {
   .product-row-track { --seen: max(3, min(4, var(--n))); --cut: 0; --row-gap: var(--theme-grid-gap-desktop); grid-auto-columns: calc((100% - (var(--seen) - 1 + var(--cut) * 3.334) * var(--row-gap)) / (var(--seen) + var(--cut))); }
   .product-row-track[data-across="3"] { --seen: 3; }
   .product-row-track[data-across="3"][data-over~="3"],
   .product-row-track:not([data-across="3"])[data-over~="4"] { --cut: 0.3; }
 }
 
-@container product-row (width >= 74rem) {
+@container rail (width >= 74rem) {
   .product-row-track[data-across="5"] { --seen: max(3, min(5, var(--n))); }
   .product-row-track[data-across="6"] { --seen: max(4, min(6, var(--n))); }
   .product-row-track[data-across="5"]:not([data-over~="5"]), .product-row-track[data-across="6"]:not([data-over~="6"]) { --cut: 0; }
-}
-
-.product-row-arrow {
-  position: absolute;
-  inset-block-start: 6rem;
-  inset-inline-end: -1.375rem;
-  z-index: 3;
-  display: grid;
-  place-items: center;
-  inline-size: var(--theme-control);
-  block-size: var(--theme-control);
-  border: 1px solid var(--border);
-  border-radius: 9999px;
-  background: var(--background);
-  color: var(--foreground);
-  cursor: pointer;
-}
-
-.product-row-arrow[data-way="previous"] {
-  inset-inline: -1.375rem auto;
-}
-
-.product-row-arrow[hidden] {
-  display: none;
-}
-
-.product-row-arrow:hover {
-  border-color: var(--foreground);
-}
-
-.product-row-arrow svg {
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.75;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }

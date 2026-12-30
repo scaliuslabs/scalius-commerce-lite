@@ -12,6 +12,7 @@ import Container from "@/components/ui/Container.astro";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
 import { catalogCopy } from "@/lib/catalog-copy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import Rail from "@/components/ui/Rail.astro";
 
 interface Props {
   section: StorefrontSectionOf<"recently_viewed">;
@@ -26,7 +27,9 @@ const title = section.settings.title.trim() || catalogCopy((await currentRequest
 <section id={rootId} class="home-section" aria-labelledby={headingId} hidden data-recently-viewed>
   <Container>
     <SectionHeader id={headingId} title={title} />
-    <ul data-h-rail class="flex gap-pair overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-recently-viewed-list></ul>
+    <Rail title={title}>
+      <ul data-h-rail class="flex gap-pair overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-recently-viewed-list></ul>
+    </Rail>
   </Container>
 </section>
 <script is:inline set:html={RECENTLY_VIEWED_RENDER_SCRIPT} {...recentlyViewedRenderAttributes(rootId)} />
