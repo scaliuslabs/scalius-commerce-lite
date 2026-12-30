@@ -972,7 +972,9 @@ const CACHE_DEP_TABLE_RULES = {
     kinds: ["plg"],
     // 0179: a function's circuit is checkout bookkeeping, re-read with every checkout; no cached page shows it.
     // 0211: an app's refusal streak is the same bookkeeping, shown to staff only.
-    noise: ["circuit_failures", "circuit_window_at", "circuit_open_until", "circuit_inflight_at", "circuit_inflight_shared", "refusal_count", "refusing_since", "last_refusal_at", "last_refusal"],
+    noise: ["circuit_failures", "circuit_window_at", "circuit_open_until", "circuit_inflight_at", "circuit_inflight_shared", "refusal_count", "refusing_since", "last_refusal_at", "last_refusal",
+      // 0311: how often the store asked a search app today; the ranking it gave carries its own end.
+      "asks_day", "asks"],
     note: "Derived from the manifest in the batch of every installation write; read with the installation (which providers and functions an active app has).",
     rules: everyChange(own("plg", "plugin_id")),
   },
@@ -1178,6 +1180,7 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   categories_fts: FTS,
   pages_fts: "FTS index maintained by triggers from pages title and content, which advance pg:<id> and pg:*, and by the scheduled FTS5 fill after 0219, which advances pg:* in its own batch.",
   search_fts_terms: "The FTS index of Turso and PostgreSQL, maintained by triggers from the same columns as the FTS5 tables, whose rules advance srch and pg:<id>/pg:*.",
+  search_rankings: "What a search app answered, kept a few minutes: no change of the store makes it wrong, so an answer that reads it ends with it (deps.softOrdering).",
   cache_clock: MACHINERY,
   cache_dep: MACHINERY,
   scalius_schema_migrations: "Schema ledger; a release changes the Worker version, which is in every cache key.",

@@ -18,7 +18,8 @@ import {
 import { ok } from "../utils/api-response";
 import { getPublicCollectionCatalog, getPublicCollectionSitemapEntries, listPublicCollectionDirectory } from "@scalius/core/modules/catalog";
 import { marketPresenceQueryField } from "../schemas/markets";
-import { publicMarketPricing, publicTranslation } from "../utils/public-market";
+import { publicMarketPresence, publicMarketPricing, publicTranslation } from "../utils/public-market";
+import { storeSearchRanking } from "../plugins/providers/search-ranking";
 import { NAME_FIELDS, translateRows, translationColumns } from "@scalius/core/modules/translations";
 import { deps } from "@scalius/core/cache-deps";
 import { resolvePublicAttributeFilters } from "@scalius/core/modules/catalog";
@@ -313,16 +314,20 @@ app.openapi(getCollectionByIdRoute, async (c) => {
   const { id } = c.req.valid("param");
   const params = c.req.valid("query");
   const search = normalizePublicListingSearchParam(params.search);
-  const attributeFilters = await resolvePublicAttributeFilters(
-    db,
-    readRepeatedPublicQueryValues(c.req.url),
-    Object.keys(params),
-  );
+  const [attributeFilters, ranked] = await Promise.all([
+    resolvePublicAttributeFilters(
+      db,
+      readRepeatedPublicQueryValues(c.req.url),
+      Object.keys(params),
+    ),
+    storeSearchRanking(c, search, publicMarketPresence(c)),
+  ]);
   const { presence: _presence, ...filters } = params;
   // Without `sort`, the collection read applies the store's default order (in its first batch).
   const result = await getPublicCollectionCatalog(db, id, {
     ...filters,
     search,
+    ...ranked,
     attributeFilters,
   }, publicMarketPricing(c));
 

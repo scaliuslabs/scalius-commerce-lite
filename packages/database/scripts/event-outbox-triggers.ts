@@ -73,6 +73,8 @@ export type EventCondition =
   | { kind: "eq" | "ne"; left: EventExpr; right: EventExpr }
   /** Null-safe: the two values differ (SQLite `IS NOT`, PostgreSQL `IS DISTINCT FROM`). */
   | { kind: "distinct"; left: EventExpr; right: EventExpr }
+  /** Two JSON objects hold other keys or values; their order in the text says nothing. */
+  | { kind: "json_distinct"; left: EventExpr; right: EventExpr }
   | { kind: "null" | "not_null"; expr: EventExpr }
   | { kind: "in" | "not_in"; expr: EventExpr; values: readonly string[] }
   | { kind: "and" | "or"; conditions: readonly EventCondition[] };
@@ -900,6 +902,19 @@ const RULE_START_EVENT_TRIGGER_SPECS: EventTriggerSpec[] = [
   },
 ];
 
+/** A product's text in another language: a search index, a marketplace feed and a print shop keep it beside the source. */
+const translationEvent = (name: string, event: EventTriggerSpec["event"], row: typeof NEW, also?: EventCondition): EventTriggerSpec => ({
+  name, table: "translations", event,
+  when: also ? and(eq(row("resource_type"), text("product")), also) : eq(row("resource_type"), text("product")),
+  topic: "product.translation_changed", resourceId: row("resource_id"),
+  facts: [["productId", row("resource_id")], ["locale", row("locale")], ["marketId", row("market_id")]],
+});
+const TRANSLATION_EVENT_TRIGGER_SPECS: EventTriggerSpec[] = [
+  translationEvent("translations_added", "insert", NEW),
+  translationEvent("translations_changed", "update", NEW, and(changed("fields"), { kind: "json_distinct", left: OLD("fields"), right: NEW("fields") })),
+  translationEvent("translations_removed", "delete", OLD),
+];
+
 export const EVENT_TRIGGER_SPECS: readonly EventTriggerSpec[] = [
   ...LEGACY_EVENT_TRIGGER_SPECS,
   ...BETA_EVENT_TRIGGER_SPECS,
@@ -911,6 +926,7 @@ export const EVENT_TRIGGER_SPECS: readonly EventTriggerSpec[] = [
   ...LINE_ANSWER_EVENT_TRIGGER_SPECS,
   ...ORDER_EXPIRED_EVENT_TRIGGER_SPECS,
   ...RULE_START_EVENT_TRIGGER_SPECS,
+  ...TRANSLATION_EVENT_TRIGGER_SPECS,
 ];
 
 /**
@@ -1159,6 +1175,10 @@ const INSTALLED_IN_0298: ReadonlySet<string> = new Set(RULE_START_EVENT_TRIGGER_
 export const LINE_ANSWER_MIGRATION = "0308_order_line_answers";
 const INSTALLED_IN_0308: ReadonlySet<string> = new Set(LINE_ANSWER_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
 
+/** 0311 installed the event of a product's text in another language (no earlier form exists). */
+const TRANSLATION_EVENT_MIGRATION = "0311_search_app_answers";
+const INSTALLED_IN_0311: ReadonlySet<string> = new Set(TRANSLATION_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
+
 const current = (spec: EventTriggerSpec): RenderedSpec => ({ ...spec, resourceType: EVENT_TOPIC_RESOURCE[spec.topic] });
 const earlierWhen = (name: string) => EVENT_WHEN_BEFORE_0179[name] ?? EVENT_WHEN_BEFORE_0254[name] ?? EVENT_WHEN_BEFORE_PAYMENT_FEE[name];
 /** A spec as the migrations before its guard changed installed it: with its earlier guard. */
@@ -1183,6 +1203,7 @@ export const EVENT_TRIGGER_MIGRATIONS: Readonly<Record<string, string>> = Object
 
 /** The migration file name (without `.sql`) that installs the current trigger. */
 export function eventTriggerMigration(spec: Pick<EventTriggerSpec, "name">): string {
+  if (INSTALLED_IN_0311.has(spec.name)) return TRANSLATION_EVENT_MIGRATION;
   if (INSTALLED_IN_0308.has(spec.name)) return LINE_ANSWER_MIGRATION;
   if (INSTALLED_IN_0298.has(spec.name)) return RULE_START_MIGRATION;
   if (EVENT_WHEN_BEFORE_PAYMENT_FEE[spec.name]) return PAYMENT_FEE_MIGRATION;
@@ -1267,6 +1288,12 @@ function renderCondition(dialect: Dialect, condition: EventCondition): string {
       return `${renderExpr(dialect, condition.left)} <> ${renderExpr(dialect, condition.right)}`;
     case "distinct":
       return `${renderExpr(dialect, condition.left)} ${dialect === "sqlite" ? "IS NOT" : "IS DISTINCT FROM"} ${renderExpr(dialect, condition.right)}`;
+    case "json_distinct": {
+      const [left, right] = [renderExpr(dialect, condition.left), renderExpr(dialect, condition.right)];
+      if (dialect === "postgres") return `${left}::jsonb IS DISTINCT FROM ${right}::jsonb`;
+      const only = (from: string, other: string) => `EXISTS (SELECT key, value FROM json_each(${from}) EXCEPT SELECT key, value FROM json_each(${other}))`;
+      return `(${only(left, right)} OR ${only(right, left)})`;
+    }
     case "null":
       return `${renderExpr(dialect, condition.expr)} IS NULL`;
     case "not_null":
@@ -1386,6 +1413,7 @@ function conditionHasLookup(condition: EventCondition): boolean {
     case "eq":
     case "ne":
     case "distinct":
+    case "json_distinct":
       return exprHasLookup(condition.left) || exprHasLookup(condition.right);
     default:
       return exprHasLookup(condition.expr);

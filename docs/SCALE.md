@@ -119,7 +119,7 @@ Small capacity; the standard budgets are in the same file. The table is generate
 | `order-refund-gift-card` | 23 | 60 | 22 | 40 | 2 | - |
 | `sku-stock-change` | 9 | 17 | 6 | 14 | 2 | - |
 | `market-currency-change` | 21 | 28 | 6,672 | 3,357 | 3 | - |
-| `cron-idle` | 10 | 19 | 92 | 7,020 | 7 | 0 / 1.65 |
+| `cron-idle` | 10 | 20 | 92 | 7,020 | 7 | 0 / 1.65 |
 | `cron-nightly` | 26 | 50 | 197 | 20,316 | 38 | - |
 | `drain-busy` | 8 | 19 | 13 | 620 | 13 | - |
 | `drain-idle-pages` | 10 | 12 | 2 | 3 | 0 | - |
