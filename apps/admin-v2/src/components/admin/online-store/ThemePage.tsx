@@ -25,6 +25,7 @@ import {
   storefrontTemplateStarts,
   suggestStorefrontStart,
   storefrontThemeTemplateKey,
+  storefrontThemeWithLogoSeen,
   switchStorefrontTemplate,
   type ResolvedStorefrontThemeLayout,
   type StoreShape,
@@ -57,6 +58,7 @@ import { apiData } from "~/lib/api";
 import { navigationResourcesListOptions } from "~/lib/api-query-options/navigation";
 import { themeWorkspaceQueryOptions, type ThemeWorkspaceDocument } from "~/lib/api-query-options/online-store";
 import { lazy } from "~/lib/lazy";
+import { useLogo, useReadLogo } from "./logo-color";
 import { OnlineStorePage, SectionCard, actionErrorText } from "./shared";
 import { ShopPicture } from "./ShopPicture";
 import { HeaderRows, ProductTile, Sketch, VisualChoice } from "./ThemeChoices";
@@ -116,6 +118,10 @@ function ThemeOverview({ workspace, refetch }: {
   const canEdit = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_THEME_EDIT);
   const storeShape = workspace.storeShape as StoreShape;
   const draft = workspace.draft.theme as Theme;
+  // A theme is shown and chosen with a header the store's logo is seen on.
+  const logoUrl = draft.brand.logo ? workspace.media.find((image) => image.id === draft.brand.logo)?.url : null;
+  const { drawing } = useLogo(logoUrl);
+  const readLogo = useReadLogo();
   /** A built-in theme's id with a start of it, or an app template's key (`<app id>/<template id>`). */
   const [pending, setPending] = useState<{ template: string; start?: StorefrontStartId } | null>(null);
   const pendingTemplate = pending?.template ?? null;
@@ -126,7 +132,7 @@ function ThemeOverview({ workspace, refetch }: {
   const words = (own: StorefrontOwnWords) => (getLocale() === "bn" ? own.bn : own.en);
   // Each app template as this draft would look with it applied.
   const offered = useMemo(() => appTemplates(workspace.apps), [workspace.apps]);
-  const fromApps = useMemo(() => offered.map((template) => ({ template, theme: applyAppTemplate(template, draft) })), [offered, draft]);
+  const fromApps = useMemo(() => offered.map((template) => ({ template, theme: storefrontThemeWithLogoSeen(applyAppTemplate(template, draft), drawing) })), [offered, draft, drawing]);
   // An applied app template is the current one while the draft names it; otherwise the built-in one its look matches.
   const appTemplate = draft.apps?.template ? fromApps.find((each) => each.template.key === draft.apps?.template)?.template : undefined;
   const match = draft.apps?.template ? null : selectedStart(draft);
@@ -151,8 +157,8 @@ function ThemeOverview({ workspace, refetch }: {
   /** His own shop as each start would make it: the draft with its content carried over, as the switch does. */
   const shops = useMemo(() => new Map(STOREFRONT_START_IDS.map((start) => {
     const id = storefrontStartTemplate(start);
-    return [start, start === current ? draft : switchStorefrontTemplate(draft, { kind: "core", key: id, start }).theme] as const;
-  })), [draft, current]);
+    return [start, start === current ? draft : switchStorefrontTemplate(draft, { kind: "core", key: id, start }, { logo: drawing }).theme] as const;
+  })), [draft, current, drawing]);
   /** The theme by name. An app's keeps the app's name while the app is off: it is still that theme, and comes back with it. */
   const currentName = () => {
     // What he sells, as the pictures below name it, with the theme's own name.
@@ -192,12 +198,14 @@ function ThemeOverview({ workspace, refetch }: {
   const chooseTemplate = async (id: string, start?: StorefrontStartId) => {
     setBusy("template");
     try {
+      const logo = (await readLogo(logoUrl)).drawing;
       const switched = await apiData(postApiV1AdminSettingsThemeTemplate({
         body: {
           expectedDraftRevision: workspace.draft.revision,
           basePublishedRevision: workspace.draft.basePublishedRevision,
           template: id,
           ...(start ? { start } : {}),
+          ...(logo ? { logo } : {}),
         },
       }));
       toast.success(switched.plan.restored ? editor("templateRestored", { name: templateName(id) }) : editor("templateApplied"));

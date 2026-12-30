@@ -84,6 +84,7 @@ import {
   type PrivatePageKey,
   type PrivatePageRefusal,
   type StorefrontLandingPage,
+  type StorefrontLogoDrawing,
   type StorefrontPageTemplate,
   type StorefrontSection,
   type StorefrontTemplateChoice,
@@ -1227,6 +1228,8 @@ export async function switchThemeTemplate(
     fromTheme?: (template: string) => Promise<StorefrontAppTemplateTheme | null>;
     /** An app template's declaration as its release ships it: recorded as the template's base when the switch applies it (not when it brings a remembered design back). */
     declaration?: ThemeTemplateDeclaration;
+    /** How the store's logo is drawn, as the dashboard read it from the file: the header takes a tone it is seen on. */
+    logo?: StorefrontLogoDrawing;
   } = {},
 ): Promise<ThemeDraftDocument & { plan: StorefrontTemplateSwitchPlan }> {
   const workspace = await getThemeWorkspace(db);
@@ -1241,7 +1244,7 @@ export async function switchThemeTemplate(
     leaving ? readThemeTemplateDesign(db, choice.key) : null,
     options.fromTheme && from.includes("/") ? options.fromTheme(from) : undefined,
   ]);
-  const switched = switchStorefrontTemplate(current, choice, { remembered, fromTheme });
+  const switched = switchStorefrontTemplate(current, choice, { remembered, fromTheme, logo: options.logo });
   const theme = storefrontThemeWithoutMedia(switched.theme, await readMissingThemeImages(db, switched.theme));
   const saved = await writeThemeDraft(db, theme, expectedDraftRevision, basePublishedRevision, basePublishedRevision, actorId, {
     previous: current,

@@ -61,7 +61,7 @@ import {
   themeColorFix,
   themePalette,
 } from "./theme-color-edits";
-import { useLogoColor } from "./logo-color";
+import { useLogo } from "./logo-color";
 import { PreviewColorSetContext, useThemeReveal } from "./theme-reveal";
 import { ChoiceField, Field } from "~/components/ui/field";
 import { Button } from "~/components/ui/button";
@@ -273,7 +273,7 @@ function BrandColorField({ theme, setDraft, logoUrl }: { theme: Theme; setDraft:
   const [picked, setPicked] = useState<string | null>(null);
   // A set the merchant edited, or a ready-made one, has no single brand colour: the field shows its action colour.
   const brand = useMemo(() => (picked && themeHasBrandColor(colors, picked) ? picked : storefrontBrandOf(colors)), [colors, picked]);
-  const logo = useLogoColor(logoUrl);
+  const logo = useLogo(logoUrl).color;
   const pick = (value: string) => {
     setPicked(value);
     setDraft((current) => setThemeBrandColor(current, value));

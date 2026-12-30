@@ -29,7 +29,9 @@ import {
   storefrontDarkPalette,
   storefrontTemplateTheme,
   storefrontThemeShowsDarkColors,
+  storefrontLogoOnHeader,
   storefrontThemeLook,
+  type StorefrontLogoDrawing,
   storefrontThemeWithContent,
   type ResolvedStorefrontTheme,
   type StoreShape,
@@ -256,8 +258,9 @@ export function lightLogoOffered(theme: StorefrontThemeDocument): boolean {
     && (themeColorSets(theme).includes("darkColors") || tokens.headerTone !== "light" || storefrontThemeColorsAreDark(tokens.colors));
 }
 
-/** Dark pages can show while the header logo has no dark version: it may not show on them. */
-export function darkLogoMissing(theme: StorefrontThemeDocument): boolean {
+/** The header logo has no version for a dark surface it can stand on: it may not show there. Read (`drawing`), a logo that shows on the header is missing on dark pages alone. */
+export function darkLogoMissing(theme: StorefrontThemeDocument, drawing: StorefrontLogoDrawing | null = null): boolean {
+  if (drawing && !themeColorSets(theme).includes("darkColors") && storefrontLogoOnHeader(theme, drawing) === "own") return false;
   return lightLogoOffered(theme) && !theme.brand.lightLogo && !storefrontThemeColorsAreDark(theme.tokens.colors);
 }
 
@@ -384,7 +387,9 @@ const START_LOOKS = STOREFRONT_TEMPLATES.map(({ id, start }) => ({ id, start, lo
 /** The theme and start whose every choice the document still matches, if any (its content aside): the start it names first. */
 export function selectedStart(theme: StorefrontThemeDocument): { id: StorefrontTemplateId; start: StorefrontStartId } | null {
   const look = storefrontThemeLook(theme);
-  const found = [...START_LOOKS].sort((a, b) => Number(b.start === theme.start) - Number(a.start === theme.start)).find((each) => sameLook(each.look, look));
+  // A logo may have brought another header than the start's own (`storefrontThemeWithLogoSeen`): it is still that start.
+  const matches = (each: StorefrontThemeDocument) => sameLook(each, theme.brand.logo === null ? look : { ...look, tokens: { ...look.tokens, headerTone: each.tokens.headerTone } });
+  const found = [...START_LOOKS].sort((a, b) => Number(b.start === theme.start) - Number(a.start === theme.start)).find((each) => matches(each.look));
   return found ? { id: found.id, start: found.start } : null;
 }
 
