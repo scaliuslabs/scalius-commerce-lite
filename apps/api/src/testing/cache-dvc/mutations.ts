@@ -381,6 +381,10 @@ export class RowMutator {
         source.type = `${String(source.type).slice(0, 40)}_${suffix}`;
         source.id = `oty_${source.namespace}.${source.type}`;
       }
+      if (tableName === "places" && attempt >= 4) {
+        // The walk may have moved every parent a clone fits below (PLACE_PARENT_INVALID): a top-level place needs none.
+        Object.assign(source, { level: 1, parent_id: null });
+      }
       normalizeCompanions(table, source);
       if (tableName === "gift_cards") {
         // A card is born empty with its own code; its last four and currency keep their fixed shapes.
