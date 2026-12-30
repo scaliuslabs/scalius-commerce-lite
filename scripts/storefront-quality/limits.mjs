@@ -12,6 +12,8 @@ export const LIMITS = {
     done: 400,
     /** Nothing moves by itself after this. */
     settled: 500,
+    /** What a press opens (a drawer, a sheet, a menu, a dialog) stands in the window by then (ms). */
+    stands: 500,
     /** The page, and the pressed control under the pointer, may move this much (px). */
     page: 4,
     control: 4,

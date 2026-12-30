@@ -17,6 +17,7 @@ export const PRESS_RULES = {
   "script-error": "A press ends in a script error.",
   "control-covered": "Something lies over a control.",
   "answer-hidden": "The answer to a press is out of sight or covered.",
+  "opens-out-of-sight": "What a press opens does not stand in the window in time, or the page goes dim and nothing stands there.",
   "refusal-unclear": "A refused press does not lead to what is missing.",
   "sold-out-silent": "A sold-out choice is not told in words.",
   "button-changes": "The buy button changes its size with the choice, or goes.",
@@ -140,6 +141,16 @@ export function installPress(limits) {
   };
   /** The dialog, sheet or menu in front of the page, or null. */
   const front = () => [...document.querySelectorAll(DIALOG)].findLast((el) => { const r = el.getBoundingClientRect(); return shown(el) && r.width > 40 && r.height > 40 && r.right > 8 && r.left < W() - 8 && r.bottom > 8 && r.top < H() - 8; }) ?? null;
+  /** Every layer that is drawn, wherever: a browser calls one at the foot of a long page visible, a buyer does not. */
+  const layers = () => new Set([...document.querySelectorAll(DIALOG)].filter((el) => { const r = el.getBoundingClientRect(); return shown(el) && r.width > 40 && r.height > 40; }));
+  /** A shade lies over the whole window, and nothing in front of it. */
+  const dim = () => {
+    const over_ = document.elementFromPoint(W() / 2, H() / 2);
+    if (!over_ || front()) return false;
+    const style = getComputedStyle(over_), box = boxOf(over_);
+    const alpha = /rgba?\([^)]*[,/]\s*([\d.]+)\)$|\/\s*([\d.]+)\)$/.exec(style.backgroundColor);
+    return style.position === "fixed" && box.w >= W() * 0.95 && box.h >= H() * 0.95 && clean(over_.textContent) === "" && alpha !== null && Number(alpha[1] ?? alpha[2]) > 0.1 && Number(alpha[1] ?? alpha[2]) < 1;
+  };
   /** What lies over the middle of a control: null when the control itself. */
   const over = (el, box = boxOf(el)) => {
     const x = Math.min(W() - 1, Math.max(0, box.x + box.w / 2)), y = Math.min(H() - 1, Math.max(0, box.y + box.h / 2));
@@ -466,7 +477,7 @@ export function installPress(limits) {
       sold: el?.getAttribute("data-option-availability") === "sold_out", lines: P.truth().keys, held: P.truth().lines,
       leads: Boolean(el?.matches("[data-sticky-buy-action]")) && clean(el.textContent) === clean(el.dataset.chooseLabel),
       el, target: el ? targetOf(el) : null, grounds: grounds(first.keys()), stirred: 0, first, last: new Map(first), events: [], frames: [], t0: null, click: null, y0: scrollY, high: document.documentElement.scrollHeight,
-      chosen: el ? isChosen(el) : null, active: document.activeElement, focus: document.activeElement, focused: null, signed: null, front: front(), collected: now(), shifts: [], strips: new Map([...document.querySelectorAll("*")].filter((each) => each.scrollLeft > 0 || each.scrollTop > 0).map((each) => [each, each.scrollLeft + each.scrollTop])),
+      chosen: el ? isChosen(el) : null, active: document.activeElement, focus: document.activeElement, focused: null, signed: null, front: front(), layers: layers(), dim: dim(), stands: null, collected: now(), shifts: [], strips: new Map([...document.querySelectorAll("*")].filter((each) => each.scrollLeft > 0 || each.scrollTop > 0).map((each) => [each, each.scrollLeft + each.scrollTop])),
       photos: [...first].filter(([, state]) => state.image && state.loaded && state.w >= 96 && state.h >= 96).map(([img, state]) => ({ img, x: state.x + state.w / 2, y: state.y + state.h / 2, w: state.w, h: state.h, gaps: [] })),
       box: el ? boxOf(targetOf(el)) : null,
     };
@@ -514,6 +525,7 @@ export function installPress(limits) {
       const ring = busy && getComputedStyle(busy, "::after");
       if (ring && ring.content !== "none" && Number(ring.opacity) > 0.5) rec.signed = t;
     }
+    if (rec.stands === null && rec.t0 !== null) { const layer = front(); if (layer && layer !== rec.front && !rec.layers.has(layer)) rec.stands = t; }
     if (document.activeElement !== rec.focus) { rec.focus = document.activeElement; if (rec.focus !== document.body) rec.focused = t; }
     if (rec.point && rec.t0 !== null && t - rec.t0 <= limits.guard && !rec.costly) {
       const there = underFinger(rec.point);
@@ -608,6 +620,11 @@ export function installPress(limits) {
     const inFront = front();
     const opened = inFront && inFront !== record.front ? inFront : null;
     const closed = record.front && !shown(record.front);
+    // Whatever a press opens, a drawer, a sheet, a menu, the search or the sign-in, stands where the buyer is.
+    const away = opened ? null : [...layers()].find((layer) => !record.layers.has(layer));
+    if (away) say("opens-out-of-sight", `It opens at ${Math.round(boxOf(away).x)}, ${Math.round(boxOf(away).y)}, outside the window of ${W()} x ${H()}.`, undefined, away);
+    else if (!opened && !record.dim && dim()) say("opens-out-of-sight", "The page goes dim and nothing stands in the window.");
+    else if (opened && record.stands !== null && record.stands - pressed > limits.stands) say("opens-out-of-sight", `It stands in the window after ${ms(record.stands)} ms (at most ${limits.stands}).`, record.stands, opened);
 
     // What changed for good, without what moves by itself and what only a finger's touch coloured.
     const events = record.events.filter((event) => {
