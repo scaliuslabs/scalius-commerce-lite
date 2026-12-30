@@ -1133,8 +1133,9 @@ html {
 }
 
 /* What a photo of a thing lies on. Of photo and table the darker stays: a studio's ground, white or nearly, goes into
-   the table, all the rest is as it was taken (a room never paler or darker). On a dark page the table is a lit one and
-   takes a little of its light from the photo. */
+   the table, all the rest is as it was taken (a room never paler or darker). On a dark page the table is one even light
+   grey and the photo is seen through it whole: a studio's white never glares, a pale thing on it keeps its shape, and
+   no photo has a shadow over it. */
 @utility photo-table {
   background: var(--photo-ground, var(--theme-card-ground));
 
@@ -1170,27 +1171,9 @@ html {
   --photo-ground: var(--theme-card-ground);
 }
 
-/* On a dark page a lamp stands over the photo: bright where the thing is, falling away to the card's own dark at its
-   edges, so that no white box is ever the brightest thing on the page. A photo with a clear ground stands on the card. */
-:where(:root[data-color-scheme="dark"] .site-root .photo-table) {
-  position: relative;
-}
-
-:root[data-color-scheme="dark"] .site-root .photo-table::before {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background: radial-gradient(ellipse 74% 74% at 50% 46%, transparent, color-mix(in srgb, var(--background) 34%, transparent) 52%, color-mix(in srgb, var(--background) 82%, transparent) 100%), rgb(0 0 0 / 0.1);
-  content: "";
-  pointer-events: none;
-}
-
-:root[data-color-scheme="dark"] .site-root:not([data-theme-photo$="tints"]) .photo-table:has(> .photo[data-fills], > a > .photo[data-fills]) {
-  background: var(--card);
-}
-
+/* Not on a ground of its own colour: seen through that, a person or a room would take the colour on. */
 :root[data-color-scheme="dark"] .site-root:not([data-theme-photo$="tints"]) .photo-table img {
-  mix-blend-mode: normal;
+  mix-blend-mode: multiply;
 }
 
 /* In a niche: a half circle over the photo, the theme's corner under it. */
@@ -1211,13 +1194,9 @@ html {
   visibility: hidden;
 }
 
-/* No photo, no lamp: on a dark page such a frame is one quiet step above its card, whatever the card's shape. */
+/* No photo: on a dark page such a frame is one quiet step above its card, whatever the card's shape. */
 :root[data-color-scheme="dark"] .site-root .photo-table:is([data-letter], :has(> .product-card-initial)) {
   --photo-ground: color-mix(in srgb, var(--foreground) 7%, var(--card));
-}
-
-:root[data-color-scheme="dark"] .site-root .photo-table:is([data-letter], :has(> .product-card-initial))::before {
-  content: none;
 }
 
 .photo-table[data-letter]::after {

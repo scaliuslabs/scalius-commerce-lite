@@ -615,12 +615,12 @@ export function storefrontCardSurface(colors: Pick<StorefrontThemeColors, "backg
   return storefrontThemeColorsAreDark(colors) ? storefrontThemeMix(colors.background, colors.foreground, 0.055) : "#ffffff";
 }
 
-/** Under photos on a dark page: a table with a lamp over it in the palette's own light, never a white box. */
-const litTable = (light: string) => `radial-gradient(circle at 50% 38%, ${storefrontThemeMix(light, "#000000", 0.03)}, ${storefrontThemeMix(light, "#000000", 0.16)} 78%)`;
+/** How far the light under photos on a dark page is turned down from the palette's own white: calm beside the page, and a photo loses no light that anybody misses. */
+const PHOTO_LIGHT_ON_DARK = 0.08;
 
-/** What a photo of a thing lies on where the theme gives it a ground: the page's soft one, or on a dark page a lit table. */
+/** What a photo of a thing lies on where the theme gives it a ground: the page's soft one, or on a dark page one even light grey. */
 export function storefrontPhotoGround(colors: Pick<StorefrontThemeColors, "background" | "foreground" | "muted">): string {
-  return storefrontThemeColorsAreDark(colors) ? litTable(colors.foreground) : colors.muted;
+  return storefrontThemeColorsAreDark(colors) ? storefrontThemeMix(colors.foreground, "#000000", PHOTO_LIGHT_ON_DARK) : colors.muted;
 }
 
 function oklchHex(lightness: number, chroma: number, hue: number): string {
