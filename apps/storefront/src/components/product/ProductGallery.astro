@@ -46,7 +46,7 @@ const place = (at: number) => `${formatCount(at + 1)}/${formatCount(total)}`;
 // It fills its frame where nothing of the product is lost by it.
 const fills = (own: number | null, shape: number) => own !== null && Math.max(own / shape, shape / own) - 1 < STOREFRONT_PHOTO_FILL_WITHIN;
 /** How many small ones stand whole beside a photo of that frame, half of the next after them. */
-const STRIP_ROWS: Record<StorefrontPhotoFrame, number> = { landscape: 4, square: 5, portrait: 7, phone: 7 };
+const STRIP_ROWS: Record<StorefrontPhotoFrame, number> = { wide: 4, square: 5, tall: 7 };
 const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
 ---
 
@@ -351,7 +351,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
       margin-inline: auto;
     }
 
-    .gallery.gallery .gallery-photo::after {
+    .gallery.gallery.gallery:not([data-total="1"]) .gallery-photo::after {
       content: none;
     }
 
@@ -454,7 +454,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
       inset-inline-end: 0.25rem;
     }
 
-    /* All of them: two across, an odd one leading alone, or one under another, each in its own shape. */
+    /* All of them: two across, or one under another, each in its own shape. */
     .gallery:is([data-photos="grid"], [data-photos="stack"]) .gallery-track {
       display: grid;
       gap: var(--photo-gap);
@@ -474,7 +474,8 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
       inline-size: 100%;
     }
 
-    .gallery[data-photos="grid"][data-odd] .gallery-photo:first-child {
+    /* An odd one ends them, as wide as two: the page always begins with a pair. */
+    .gallery[data-photos="grid"][data-odd]:not([data-total="1"]) .gallery-photo:nth-last-child(1 of :not([hidden], [data-more])) {
       grid-column: 1 / -1;
       block-size: min(100cqi / var(--shape), 100svh);
     }

@@ -472,7 +472,7 @@ function photoAspects(read: unknown, found: number[] = []): number[] {
  */
 export function settlePhotoFrame(requestTheme: RequestTheme, ...reads: unknown[]): void {
   if (requestTheme.theme.tokens.imageRatio !== "auto") return;
-  const imageRatio = storefrontPhotoFrameOf(reads.flatMap((read) => photoAspects(read)), ["square", "portrait", "phone", "landscape"]);
+  const imageRatio = storefrontPhotoFrameOf(reads.flatMap((read) => photoAspects(read)), ["square", "tall", "wide"]);
   requestTheme.theme = { ...requestTheme.theme, tokens: { ...requestTheme.theme.tokens, imageRatio } };
   requestTheme.layout = { ...requestTheme.layout, productCard: { ...requestTheme.layout.productCard, imageRatio } };
   requestTheme.resolved = { ...requestTheme.resolved, layout: requestTheme.layout };

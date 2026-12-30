@@ -38,7 +38,7 @@ const [middle, across] = many < 6 ? [many, many] : many < 8 ? [many === 6 ? 3 : 
 const own = section.settings.title.trim() || section.settings.text || section.settings.cta;
 ---
 
-<section class="home-section cats" data-style={style} data-many={many} data-odd={many % 2 === 1 ? "" : undefined} style={large ? `--middle:${middle};--across:${across}` : undefined} aria-labelledby={headingId}>
+<section class="home-section cats" data-style={style} data-many={many} data-odd={many % 2 === 1 ? "" : undefined} style={large ? `--middle:${middle};--across:${across}` : `--many:${many}`} aria-labelledby={headingId}>
   <Container>
     {quiet && !own ? <h2 id={headingId} class="sr-only">{title}</h2> : <SectionHeader id={headingId} title={title} words={section.settings} href={section.settings.cta === undefined ? "/categories" : undefined} />}
     <ul class="cats-list" data-pictured={pictured ? "" : undefined}>
@@ -106,7 +106,12 @@ const own = section.settings.title.trim() || section.settings.text || section.se
   .cats-photo {
     display: block;
     overflow: hidden;
-    background: var(--muted);
+    border-radius: var(--theme-card-radius);
+    background: var(--photo-ground, var(--theme-card-ground));
+  }
+
+  .site-root[data-theme-gap="touching"] .cats-photo {
+    border-radius: 0;
   }
 
   .cats-photo > b {
@@ -296,7 +301,7 @@ const own = section.settings.title.trim() || section.settings.text || section.se
     }
 
     .cats[data-style="tiles"] .cats-list[data-pictured] {
-      grid-template-columns: repeat(8, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
       gap: 0.75rem;
     }
 

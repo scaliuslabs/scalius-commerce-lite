@@ -150,7 +150,7 @@ const STUDIO: Look = {
   tokens: {
     typography: "line", titles: "small", titleSide: "middle", capitals: true, radius: "sharp", room: "medium",
     buttonShape: "square", buttonEffect: "swap", secondButton: "line",
-    across: 4, acrossPhone: 2, gap: "touching", imageRatio: "phone", photoFit: "fill", photoGround: "soft", headerTone: "light",
+    across: 4, acrossPhone: 2, gap: "touching", imageRatio: "tall", photoFit: "fill", photoGround: "soft", headerTone: "light",
   },
   blocks: {
     header: ["centered-logo", { over: true, menu: "panel", phoneMenu: "large" }],
@@ -178,7 +178,7 @@ const NEST: Look = {
   tokens: {
     typography: "soft", titles: "large", titleSide: "start", capitals: false, radius: "round", room: "airy",
     buttonShape: "pill", buttonEffect: "shade", secondButton: "soft",
-    across: 3, acrossPhone: 2, gap: "wide", imageRatio: "portrait", photoFit: "whole", photoGround: "soft", headerTone: "light",
+    across: 3, acrossPhone: 2, gap: "wide", imageRatio: "tall", photoFit: "whole", photoGround: "soft", headerTone: "light",
   },
   blocks: {
     header: ["inline-nav", { menu: "panel", phoneMenu: "pictures" }],
@@ -255,7 +255,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
   volt: VOLT,
   fresh: over(BAZAAR, {
     palette: "fresh",
-    tokens: { typography: "round", radius: "round", buttonShape: "pill", secondButton: "soft", across: 6, imageRatio: "landscape", photoGround: "soft", headerTone: "brand" },
+    tokens: { typography: "round", radius: "round", buttonShape: "pill", secondButton: "soft", across: 6, imageRatio: "wide", photoGround: "soft", headerTone: "brand" },
     blocks: {
       card: { shape: "plain", line: "pack", price: "loud", button: "plus" },
       listing: { filters: "above", groups: "pictures" },
@@ -273,7 +273,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
   }),
   shelf: over(BAZAAR, {
     palette: "shelf",
-    tokens: { typography: "book", radius: "sharp", buttonShape: "square", across: 6, imageRatio: "phone", photoGround: "soft", headerTone: "light", room: "medium" },
+    tokens: { typography: "book", radius: "sharp", buttonShape: "square", across: 6, imageRatio: "tall", photoGround: "soft", headerTone: "light", room: "medium" },
     blocks: {
       header: ["search-first", { menu: "list" }],
       mobileNav: ["menu"],
@@ -298,7 +298,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
   }),
   atelier: over(STUDIO, {
     palette: "atelier",
-    tokens: { typography: "book", titles: "medium", capitals: false, room: "airy", across: 3, gap: "wide", imageRatio: "portrait", photoFit: "whole" },
+    tokens: { typography: "book", titles: "medium", capitals: false, room: "airy", across: 3, gap: "wide", imageRatio: "tall", photoFit: "whole" },
     blocks: {
       header: ["two-rows", { menu: "panel", phoneMenu: "words" }],
       card: { shape: "plain", words: "middle", line: "none", button: "none" },
@@ -345,7 +345,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
   }),
   arcade: over(VOLT, {
     palette: "arcade",
-    tokens: { typography: "poster", titles: "medium", radius: "soft", buttonShape: "soft", buttonEffect: "shade", across: 5, acrossPhone: 2, imageRatio: "phone", photoFit: "fill" },
+    tokens: { typography: "poster", titles: "medium", radius: "soft", buttonShape: "soft", buttonEffect: "shade", across: 5, acrossPhone: 2, imageRatio: "tall", photoFit: "fill" },
     blocks: {
       card: { shape: "box", line: "none", price: "loud", button: "none" },
       listing: { filters: "left", head: "words" },

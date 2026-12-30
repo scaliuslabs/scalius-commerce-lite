@@ -170,7 +170,7 @@ const SHOPS: Record<GalleryShop, Shop> = {
     banner: { photo: "#banners/1", heading: ["A desk that gets out of the way", "যে ডেস্ক কাজে বাধা দেয় না"], text: ["Seven tools, one drawer of cables less", "সাতটি জিনিস, এক ড্রয়ার তার কম"], button: ["See the tools", "দেখুন"] },
     goods: [
       { en: "Echo Mini Bluetooth Speaker", bn: "ইকো মিনি ব্লুটুথ স্পিকার", in: 0, price: 1650, specs: ["Battery: 14 hours", "Weight: 180 g", "Water: IP67"], colours: [["Sand", "#b9a68c"], ["Blue", "#2f4d73"], ["Black", "#1c1c1c"]], rating: [4.7, 318] },
-      { en: "QuietKey Wireless Keyboard", bn: "কোয়ায়েটকি ওয়্যারলেস কিবোর্ড", in: 1, price: 2890, specs: ["Battery: 8 months", "Weight: 620 g", "Link: 2.4 GHz"], colours: [["Mist", "#e6e5e1"], ["Graphite", "#4a4c50"]], sizes: ["English", "English + বাংলা"], size: "Layout", rating: [4.6, 214] },
+      { en: "QuietKey Wireless Keyboard", bn: "কোয়ায়েটকি ওয়্যারলেস কিবোর্ড", in: 1, price: 2890, specs: ["Battery: 8 months", "Weight: 620 g", "Link: 2.4 GHz"], colours: [["Mist", "#e6e5e1"], ["Graphite", "#4a4c50"]], sizes: ["English only", "With বাংলা"], size: "Layout", rating: [4.6, 214] },
       { en: "Pebble Silent Mouse", bn: "পেবল সাইলেন্ট মাউস", in: 1, price: 990, specs: ["Battery: 12 months", "Weight: 74 g", "Link: Bluetooth 5.3"], colours: [["Mist", "#e6e5e1"], ["Graphite", "#4a4c50"], ["Sage", "#b9c4ae"]], rating: [4.5, 640] },
       { en: "Halo Magnetic Phone Stand", bn: "হ্যালো ম্যাগনেটিক ফোন স্ট্যান্ড", in: 1, price: 1290, specs: ["Weight: 340 g"], colours: [["Silver", "#d6d6d8"], ["Black", "#1c1c1c"]] },
       { en: "Beam Magnetic Desk Light", bn: "বিম ম্যাগনেটিক ডেস্ক লাইট", in: 1, price: 1780, specs: ["Light: 2700 to 6500 K"], colours: [["White", "#f4f4f2"], ["Black", "#1c1c1c"]] },
@@ -283,7 +283,7 @@ export function shopSlides(shop: GalleryShop, bangla: boolean, count = 1) {
 export function shopMedia(id: string) {
   const [, of, nth] = /^shopgood-([a-z]+)-(\d)$/.exec(id) ?? [];
   if (of && nth) {
-    const good = SHOPS[of as GalleryShop].goods[Number(nth)]!;
+    const good = SHOPS[of as GalleryShop].goods[Number(nth)] ?? SHOPS[of as GalleryShop].goods[0]!;
     const photos = shopPhotos(good.en);
     // The photo of it in use, where it has one.
     return { id, url: photos[3] ?? photos.at(-1) ?? imageUrl("banner-eid"), alt: "", width: 1600, height: 1600 };
@@ -369,7 +369,7 @@ export function shopProductPage(shop: GalleryShop, handle: string, bangla: boole
     name: card.name, category: "", brand: "", price: each.old ?? each.price, soldOut: each.soldOut,
     ...(photos.length ? { photos } : each.photo === false ? { noImage: true } : {}), specs: each.specs, rating: each.rating,
     axes: [
-      ...(each.colours ? [{ name: "Colour", mapping: "color" as const, values: each.colours.map(([label, colour], at) => ({ label, colour: each.look === "photo" ? null : colour, photo: each.look === "photo" ? photos[at % photos.length] ?? null : null })) }] : []),
+      ...(each.colours ? [{ name: "Colour", mapping: "color" as const, values: each.colours.map(([label, colour], at) => ({ label, colour: each.look === "photo" ? null : colour, photo: photos[each.look === "photo" || at === 0 ? at : photos.length - each.colours!.length + at] ?? null })) }] : []),
       ...(each.sizes ? [{ name: each.size ?? "Size", mapping: "size" as const, values: each.sizes.map((label) => ({ label, colour: null, photo: null })) }] : []),
     ],
   };

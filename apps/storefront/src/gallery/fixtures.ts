@@ -446,7 +446,7 @@ export function productDetail(scenario: ProductScenario | number, flags: { bangl
     id: mapping, name, position, standardMapping: mapping,
     values: values.map(({ label, colour, photo }, at) => ({
       id: good ? `v${at + 1}` : slugify(label), value: label, position: at,
-      ...(colour || photo ? { swatch: { color: photo ? null : colour, mediaId: photo, imageUrl: photo ? imageUrl(photo) : null } } : {}),
+      ...(colour || photo ? { swatch: { color: colour, mediaId: photo, imageUrl: photo ? imageUrl(photo) : null } } : {}),
     })),
   }));
   const combos: Array<Array<{ axis: (typeof options)[number]; value: { id: string; value: string; position: number } }>> = options.reduce<Array<Array<{ axis: (typeof options)[number]; value: { id: string; value: string; position: number } }>>>(

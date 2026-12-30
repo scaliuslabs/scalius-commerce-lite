@@ -151,7 +151,7 @@ export const STOREFRONT_STATUS_COLORS = {
 export const STOREFRONT_CORNERS = {
   sharp: { control: 0, card: 0, sheet: 0 },
   soft: { control: 8, card: 10, sheet: 14 },
-  round: { control: 12, card: 20, sheet: 28 },
+  round: { control: 12, card: 24, sheet: 28 },
   arch: { control: 14, card: 24, sheet: 28 },
 } as const satisfies Record<StorefrontThemeRadius, { control: number; card: number; sheet: number }>;
 export const STOREFRONT_BUTTON_CORNERS = { square: 0, soft: 10, pill: 9999 } as const satisfies Record<StorefrontButtonShape, number>;
@@ -182,7 +182,7 @@ export const STOREFRONT_ROOMS = {
 export const STOREFRONT_GAPS = {
   touching: [[2, 2], [2, 2], [2, 2]],
   close: [[8, 8], [12, 12], [16, 16]],
-  wide: [[12, 24], [16, 28], [28, 44]],
+  wide: [[14, 28], [24, 36], [40, 56]],
 } as const satisfies Record<StorefrontGapId, readonly [phone: readonly [number, number], tablet: readonly [number, number], computer: readonly [number, number]]>;
 
 /** What decides how goods stand. `rows`: one under the other, the photo beside the words. */
@@ -579,7 +579,7 @@ export function buildStorefrontColorCss(colors: StorefrontThemeColors, headerTon
     // The button's colour where it is written as text.
     "primary-text": storefrontThemeReadableOn(colors.primary, [colors.background, storefrontCardSurface(colors), colors.muted], colors.foreground),
     // The button held down, and the layer that slides over it.
-    "primary-held": storefrontThemeMix(colors.primary, dark === (storefrontThemeLuminance(colors.primary) > 0.4) ? "#000000" : "#ffffff", 0.22),
+    "primary-held": buttonShade(colors, 0.26),
     "primary-layer": storefrontThemeLuminance(colors.primary) < 0.02 ? colors.accent : colors.foreground,
     "primary-layer-foreground": storefrontThemeLuminance(colors.primary) < 0.02 ? colors["accent-foreground"] : colors.background,
     "theme-success": statusColor("success", colors),
@@ -590,11 +590,21 @@ export function buildStorefrontColorCss(colors: StorefrontThemeColors, headerTon
     "theme-ink-foreground": dark ? colors.foreground : colors.background,
     // The default look's hovers, made so their words keep 4.5:1: a filled button's under its own words, an
     // outlined one's tint under the action colour, on the page.
-    "primary-hover": storefrontThemeHoverSurface([colors.primary], [colors["primary-foreground"]]),
+    "primary-hover": buttonShade(colors, 0.13),
     "primary-soft-hover": storefrontThemeHoverSurface([colors.background], [colors.primary]),
     // A link's hover: the action colour toward the page, so it shows, then back toward the ink until it reads 4.5:1.
     "primary-link-hover": storefrontThemeReadableOn(storefrontThemeMix(colors.primary, colors.background, 0.25), [colors.background], colors.foreground),
   };
+}
+
+/** The main button a step darker (a nearly black one lighter), never so far that its words stop reading on it. */
+function buttonShade(colors: Pick<StorefrontThemeColors, "primary" | "primary-foreground">, share: number): string {
+  const toward = storefrontThemeLuminance(colors.primary) < 0.03 ? "#ffffff" : "#000000";
+  for (let part = share; part > 0; part -= 0.02) {
+    const shade = storefrontThemeMix(colors.primary, toward, part);
+    if (storefrontThemeContrast(colors["primary-foreground"], shade) >= STOREFRONT_THEME_MIN_CONTRAST) return shade;
+  }
+  return colors.primary;
 }
 
 /** The surface of a card, a sheet or a field on this page. */
@@ -602,12 +612,12 @@ export function storefrontCardSurface(colors: Pick<StorefrontThemeColors, "backg
   return storefrontThemeColorsAreDark(colors) ? storefrontThemeMix(colors.background, colors.foreground, 0.055) : "#ffffff";
 }
 
-/** Under photos on a dark page: a table with a lamp over it, never a white box. */
-const LIT_TABLE = "radial-gradient(circle at 50% 38%, #eceef1, #cdd1d8 78%)";
+/** Under photos on a dark page: a table with a lamp over it in the palette's own light, never a white box. */
+const litTable = (light: string) => `radial-gradient(circle at 50% 38%, ${storefrontThemeMix(light, "#000000", 0.03)}, ${storefrontThemeMix(light, "#000000", 0.16)} 78%)`;
 
 /** What a photo of a thing lies on where the theme gives it a ground: the page's soft one, or on a dark page a lit table. */
 export function storefrontPhotoGround(colors: Pick<StorefrontThemeColors, "background" | "foreground" | "muted">): string {
-  return storefrontThemeColorsAreDark(colors) ? LIT_TABLE : colors.muted;
+  return storefrontThemeColorsAreDark(colors) ? litTable(colors.foreground) : colors.muted;
 }
 
 function oklchHex(lightness: number, chroma: number, hue: number): string {

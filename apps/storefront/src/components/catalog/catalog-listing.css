@@ -53,6 +53,7 @@
 .lst-head:not([data-head="words"]) {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
   inline-size: 100vw;
   margin-inline: calc(50% - 50vw);

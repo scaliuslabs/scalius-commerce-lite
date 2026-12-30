@@ -18,7 +18,7 @@ export const isOneAtATime = (photos: Photos["photos"]): boolean => photos === "l
 
 /** The one frame of a product's photos: the nearest to its first photo's shape, the theme's when that is unknown. */
 export function productPhotoFrame(first: number | null, theme: StorefrontPhotoFrame): StorefrontPhotoFrame {
-  return first ? storefrontPhotoFrameOf([first], ["square", "portrait", "landscape"]) : theme;
+  return first ? storefrontPhotoFrameOf([first], ["square", "tall", "wide"]) : theme;
 }
 
 /** A photo of a `column` keeps its own shape, between 2:3 and 16:9. */

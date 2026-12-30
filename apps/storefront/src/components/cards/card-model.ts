@@ -28,9 +28,8 @@ const SWATCHES_MAX = 4;
 /** Intrinsic `width`/`height` per photo frame (the box's CSS ratio). */
 export const CARD_IMAGE_DIMENSIONS = {
   square: { width: 400, height: 400 },
-  portrait: { width: 400, height: 500 },
-  phone: { width: 400, height: 533 },
-  landscape: { width: 400, height: 300 },
+  tall: { width: 400, height: 533 },
+  wide: { width: 400, height: 300 },
 } as const satisfies Record<StorefrontPhotoFrame, { width: number; height: number }>;
 
 interface ProductCardFactValues {
