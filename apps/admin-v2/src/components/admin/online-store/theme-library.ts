@@ -26,6 +26,8 @@ export interface AppTemplateEntry {
   description: string | null;
   /** What it is for, as the merchant would say it ("Furniture, home, light"); none: its name says it. */
   sells: readonly string[];
+  /** Its home page as the app pictures it; null: none. */
+  pictures: { computer: string; phone: string | null } | null;
   app: ThemeApp;
   theme: StorefrontAppTemplateTheme;
   /** Card fields the template names that this store cannot show: left out of `theme`. */
@@ -43,6 +45,7 @@ export function appTemplates(apps: readonly ThemeApp[]): AppTemplateEntry[] {
     name: template.name,
     description: template.description,
     sells: template.sells,
+    pictures: template.pictures,
     app,
     theme: template.theme as StorefrontAppTemplateTheme,
     omittedCardFields: template.omittedCardFields,

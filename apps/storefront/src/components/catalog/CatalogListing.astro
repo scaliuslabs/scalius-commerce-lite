@@ -11,6 +11,8 @@ import ProductGrid from "@/components/cards/ProductGrid.astro";
 import { cardFactNames } from "@/components/cards/card-model";
 import CatalogBreadcrumb from "./CatalogBreadcrumb.astro";
 import CatalogFilters from "./CatalogFilters.astro";
+import CategoryBranch from "./CategoryBranch.astro";
+import { getLayoutData } from "@/lib/api";
 import CatalogMore from "./CatalogMore.astro";
 import CatalogPagination from "./CatalogPagination.astro";
 import CatalogShelves from "./CatalogShelves.astro";
@@ -74,6 +76,7 @@ const copy = catalogCopy(language);
 const hasReviews = resolved.facts.hasReviews;
 const controls = catalogControls({ facets, ratingFacet, priceRange, currentFilters, query, total: pagination.total, hasReviews, storeShown: resolved.blocks.listing.filters.shown });
 const presentation = catalogListingPresentation(resolved.blocks);
+const categoryTree = kind === "category" ? (await getLayoutData())?.categoryTree?.nodes ?? [] : [];
 const { refinementCount } = controls;
 
 // The categories in this one that hold goods (the category facet names them), from three on, on a computer
@@ -148,6 +151,7 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
   <div class="lst-body">
     {showFilters && (
       <div class="lst-filters" data-theme-section-id={preview ? THEME_EDITOR_MARKS.listingFilters : undefined}>
+        {kind === "category" && presentation.filters === "left" && <CategoryBranch nodes={categoryTree} pathname={pathname} />}
         <CatalogFilters
           groups={groups} priceRange={priceRange} showsPrice={controls.showsPrice} ratingRows={controls.ratingRows} currentFilters={currentFilters} refinementCount={refinementCount}
           query={query} total={pagination.total} totalIsCapped={pagination.totalIsCapped} pathname={pathname} resetPath={resetPath} countEndpoint={countEndpoint}

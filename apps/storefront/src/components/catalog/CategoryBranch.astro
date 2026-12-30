@@ -1,0 +1,115 @@
+---
+// Where a category stands: the main category it belongs to, open down to it,
+// drawn with thin lines like a tree. It stands over the filters beside a list
+// on a computer; a phone has the row of categories instead.
+import type { CategoryTreeNode } from "@/components/header/nav-tree";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { storefrontCopy } from "@/lib/storefront-copy";
+import { categoryBranch } from "./category-branch";
+
+interface Props {
+  nodes: readonly CategoryTreeNode[];
+  /** The page's address. */
+  pathname: string;
+}
+
+const branch = categoryBranch(Astro.props.nodes, Astro.props.pathname);
+const { language } = await currentRequestTheme(Astro.locals);
+---
+
+{branch && (
+  <nav class="cat-tree" aria-label={storefrontCopy(language).chrome.nav.categories}>
+    {/* One list: the depth is in the lines, and a screen reader hears the names in order. */}
+    <ul>
+      {branch.map(({ name, href, depth, current, last, through }) => (
+        <li data-depth={depth} data-last={last ? "" : undefined} style={`--depth:${depth}`}>
+          {through.map((passes, level) => passes && <i style={`--level:${level}`} aria-hidden="true" />)}
+          <a href={href} aria-current={current ? "page" : undefined}>{name}</a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+)}
+
+<style is:global>
+  .cat-tree {
+    display: none;
+  }
+
+  @media (min-width: 64rem) {
+    .cat-tree {
+      --step: 1.125rem;
+      display: block;
+      margin-block-end: var(--theme-space-group);
+      padding-block-end: var(--theme-space-group);
+      border-block-end: 1px solid var(--border);
+    }
+
+    .cat-tree li {
+      position: relative;
+      padding-inline-start: calc(var(--depth) * var(--step));
+    }
+
+    .cat-tree a {
+      display: block;
+      padding-block: 0.3125rem;
+      color: var(--muted-foreground);
+      font-size: var(--theme-text-small);
+      line-height: var(--theme-line-small);
+      overflow-wrap: anywhere;
+    }
+
+    .cat-tree li[data-depth="0"] > a {
+      color: var(--foreground);
+      font-weight: 600;
+    }
+
+    .cat-tree a[aria-current] {
+      color: var(--foreground);
+      font-weight: 600;
+    }
+
+    .cat-tree a:hover {
+      color: var(--foreground);
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+
+    /* A line down past the rows of its level, and a short one to each name; the last name ends it. */
+    .cat-tree li:not([data-depth="0"])::before,
+    .cat-tree li:not([data-depth="0"])::after,
+    .cat-tree i {
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline-start: calc((var(--depth) - 1) * var(--step) + 0.25rem);
+      inline-size: 1px;
+      block-size: 100%;
+      background: var(--border);
+      content: "";
+    }
+
+    .cat-tree li[data-last]:not([data-depth="0"])::before {
+      block-size: 1rem;
+    }
+
+    .cat-tree li:not([data-depth="0"])::after {
+      inset-block-start: 1rem;
+      inline-size: 0.5rem;
+      block-size: 1px;
+    }
+
+    .cat-tree i {
+      inset-inline-start: calc(var(--level) * var(--step) + 0.25rem);
+    }
+
+    /* Its own line parts it from the first group of filters. */
+    .cat-tree + .flt[data-place="left"]:not([open]) .flt-group:first-of-type {
+      border-block-start: 0;
+    }
+
+    /* The same categories do not stand twice; pictures of them are more than their names. */
+    .lst:has(.cat-tree) > .lst-near:not([data-as="pictures"]) {
+      display: none;
+    }
+  }
+</style>

@@ -6,6 +6,7 @@
  * Dev and test only. Nothing in the production build imports this folder,
  * and a production build refuses to evaluate it.
  */
+import { shopCategory } from "./shops";
 import { resolveStorefrontTheme } from "@scalius/shared/storefront-theme";
 import { answerFixtureApi, entryTheme, galleryApiBase, galleryStoreShape, GALLERY_API_PREFIX, unansweredReads } from "./api";
 import { galleryEntries, galleryEntry, GALLERY_ACCOUNT_PAGES, type GalleryEntry, type GalleryPage } from "./entries";
@@ -32,6 +33,8 @@ if (import.meta.env.PROD) {
 
 export { answerFixtureApi, galleryEntry, GALLERY_API_PREFIX };
 
+/** The category a sample page shows: a whole shop's second one, else the fixtures'. */
+const categorySlug = (entry: GalleryEntry) => (entry.scenario.shop ? shopCategory(entry.scenario.shop, false, 1).slug : "women");
 const productSlug = ({ scenario }: GalleryEntry) => scenario.handle ?? (scenario.good === undefined ? PRODUCT_SCENARIO_SLUGS[scenario.product ?? "fashion"] : `good-${scenario.good}`);
 const SAMPLE_PAGE = "/src/pages/theme-preview/sample/[page].astro";
 
@@ -44,7 +47,7 @@ const PAGES: Record<GalleryPage, { module: string; path: (entry: GalleryEntry) =
     path: (entry) => `/products/${productSlug(entry)}`,
     params: (entry) => ({ slug: productSlug(entry) }),
   },
-  category: { module: "/src/pages/categories/[slug].astro", path: () => "/categories/women", params: () => ({ slug: "women" }) },
+  category: { module: "/src/pages/categories/[slug].astro", path: (entry) => `/categories/${categorySlug(entry)}`, params: (entry) => ({ slug: categorySlug(entry) }) },
   collection: { module: "/src/pages/collections/[id].astro", path: () => "/collections/col-eid", params: () => ({ id: "col-eid" }) },
   brand: { module: "/src/pages/brands/[slug].astro", path: () => "/brands/samsung", params: () => ({ slug: "samsung" }) },
   search: {

@@ -273,6 +273,8 @@ const themeAppSurfacesSchema = z.object({
     description: z.string().nullable(),
     /** What a shop on it sells: its answers to "What do you sell?", in this language. */
     sells: z.array(z.string()).max(6),
+    /** Its home page as a computer and as a phone shows it (dashboard paths); null: the app brings none. */
+    pictures: z.object({ computer: z.string(), phone: z.string().nullable() }).nullable(),
     theme: z.record(z.string(), z.unknown()),
     /** Card fields (`<namespace>.<key>`) the template names that are not storefront-visible product fields here: left out of `theme`. */
     omittedCardFields: z.array(z.string()).max(3),
@@ -346,6 +348,7 @@ function themeAppSurfaces(
     .map((installation) => {
       const { storefront } = installation.manifest;
       const name = appNameIn(installation, reader);
+      const picture = (path: string) => pluginAssetUrl(installation.pluginId, `screenshot-${installation.manifest.screenshots.indexOf(path)}`, installation.bundleSha256);
       return {
         id: installation.pluginId,
         name,
@@ -374,6 +377,7 @@ function themeAppSurfaces(
             id: template.id,
             ...named(template),
             sells: (template.sells ?? []).map(said),
+            pictures: template.pictures ? { computer: picture(template.pictures.computer), phone: template.pictures.phone ? picture(template.pictures.phone) : null } : null,
             theme: theme as Record<string, unknown>,
             omittedCardFields: omitted,
           }];

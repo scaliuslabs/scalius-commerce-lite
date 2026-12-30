@@ -101,7 +101,7 @@ function ThemeOverview({ workspace, refetch }: {
       return [id, { id, name: own(name), line: own(help), sells: own(sells), tokens: storefrontTemplateTheme(storefrontStartTemplate(id), id).tokens, app: null }];
     }),
     ...offered.map((template): [string, LookCard] => [template.key, {
-      id: template.key, name: template.name, line: template.description ?? "", sells: template.sells.join(", "),
+      id: template.key, name: template.name, line: template.description ?? "", sells: template.sells.join(", "), pictures: template.pictures,
       tokens: { ...storefrontTemplateTheme("bazaar").tokens, ...template.theme.tokens }, app: template.app.name,
     }]),
   ]), [offered]);

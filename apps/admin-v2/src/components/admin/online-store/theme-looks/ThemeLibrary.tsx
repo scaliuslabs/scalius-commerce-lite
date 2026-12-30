@@ -19,11 +19,12 @@ export interface LookCard {
   /** What such a shop sells. */
   sells: string;
   tokens: LookTokens;
+  pictures?: { computer: string; phone: string | null } | null;
   /** The installed app it comes from. */
   app: string | null;
 }
 
-export function ThemeInUse({ look, name, badge, actions, children }: { look: Pick<LookCard, "id" | "tokens">; name: string; badge: ReactNode; actions: ReactNode; children: ReactNode }) {
+export function ThemeInUse({ look, name, badge, actions, children }: { look: Pick<LookCard, "id" | "tokens" | "pictures">; name: string; badge: ReactNode; actions: ReactNode; children: ReactNode }) {
   return (
     <Card className="overflow-hidden p-0" data-current-theme>
       <div className="flex items-end justify-center gap-4 bg-muted px-4 pt-6 sm:gap-8 sm:px-10 sm:pt-10">
@@ -68,7 +69,7 @@ export function LookGrid({ id, title, help, looks, large = false, current, sugge
           <li key={look.id}>
             <button type="button" data-look={look.id} onClick={() => onOpen(look.id)} className="group flex w-full flex-col gap-2 rounded-xl text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
               <span className={cn("block w-full overflow-hidden rounded-xl bg-muted shadow-card group-hover:shadow-popover", look.id === current && "ring-2 ring-ring")}>
-                <LookPicture id={look.id} name={look.name} tokens={look.tokens} className="aspect-[4/3] transition-transform group-hover:scale-[1.02] motion-reduce:transition-none" />
+                <LookPicture id={look.id} name={look.name} tokens={look.tokens} pictures={look.pictures ?? null} className="aspect-[4/3] transition-transform group-hover:scale-[1.02] motion-reduce:transition-none" />
               </span>
               <span className="flex w-full flex-col px-0.5">
                 <span className="flex w-full flex-wrap items-center gap-x-1.5 gap-y-1 text-body font-medium">
@@ -109,8 +110,8 @@ export function LookDialog({ look, open, onOpenChange, labels, device, onDevice,
         <Segmented aria-label={labels.shownAs} value={device} onValueChange={onDevice} options={[{ value: "computer", label: labels.computer }, { value: "phone", label: labels.phone }]} />
         <div className="flex aspect-[16/10] w-full shrink-0 justify-center overflow-hidden rounded-xl bg-muted">
           {device === "computer"
-            ? <LookPicture id={look.id} name={look.name} tokens={look.tokens} eager className="h-full" />
-            : <span className="mt-6 block w-2/5 shrink-0 overflow-hidden rounded-t-2xl shadow-card"><LookPicture id={look.id} name={look.name} tokens={look.tokens} device="phone" eager className="aspect-[39/78]" /></span>}
+            ? <LookPicture id={look.id} name={look.name} tokens={look.tokens} pictures={look.pictures ?? null} eager className="h-full" />
+            : <span className="mt-6 block w-2/5 shrink-0 overflow-hidden rounded-t-2xl shadow-card"><LookPicture id={look.id} name={look.name} tokens={look.tokens} pictures={look.pictures ?? null} device="phone" eager className="aspect-[39/78]" /></span>}
         </div>
         {children}
         <DialogFooter>{actions}</DialogFooter>

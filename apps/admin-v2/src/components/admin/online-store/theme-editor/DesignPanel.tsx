@@ -35,7 +35,7 @@ export type DesignView = (typeof DESIGN_GROUPS)[number] | "colors" | "logo";
 /** Looks in sight before "All looks". */
 const LOOKS_IN_SIGHT = 6;
 
-interface Look { id: string; name: string; tokens: LookTokens; choice: StorefrontTemplateChoice }
+interface Look { id: string; name: string; tokens: LookTokens; pictures?: { computer: string; phone: string | null } | null; choice: StorefrontTemplateChoice }
 
 /** Every look a shop can take: the built-in ones, then the installed theme apps'. */
 export function useLooks(apps: PartProps["apps"]): Look[] {
@@ -45,7 +45,7 @@ export function useLooks(apps: PartProps["apps"]): Look[] {
       const template = storefrontStartTemplate(id);
       return { id, name: STOREFRONT_STARTS[id].name[locale], tokens: storefrontTemplateTheme(template, id).tokens, choice: { kind: "core", key: template, start: id } };
     }),
-    ...appTemplates(apps).map(({ key, name, theme }): Look => ({ id: key, name, tokens: { ...storefrontTemplateTheme("bazaar").tokens, ...theme.tokens }, choice: { kind: "app", key, theme } })),
+    ...appTemplates(apps).map(({ key, name, theme, pictures }): Look => ({ id: key, name, pictures, tokens: { ...storefrontTemplateTheme("bazaar").tokens, ...theme.tokens }, choice: { kind: "app", key, theme } })),
   ], [apps, locale]);
 }
 
@@ -65,6 +65,7 @@ export function DesignPanel({ theme, media, apps, setDraft, reveal = null, onLoo
   const [view, setView] = useState<DesignView | null>(null);
   const back = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
+  const wasAt = useRef(0);
   const parts = { theme, media, apps, setDraft };
 
   // The samples of letters are set in the shop's own fonts, fetched once this tab shows.
@@ -79,16 +80,25 @@ export function DesignPanel({ theme, media, apps, setDraft, reveal = null, onLoo
     if (reveal.group === "colors") showSet.current?.(reveal.colorSet ?? "colors");
   }, [reveal]);
 
+  /** What scrolls is the tab: a group opens at its top, and the way back leads to where one was. */
+  const scroller = (inside: HTMLElement | null) => inside?.closest<HTMLElement>("[role=tabpanel]");
   const open = (next: DesignView) => {
+    wasAt.current = scroller(root.current)?.scrollTop ?? 0;
     setView(next);
     onView?.(next);
-    requestAnimationFrame(() => back.current?.focus());
+    requestAnimationFrame(() => {
+      scroller(back.current)?.scrollTo({ top: 0 });
+      back.current?.focus({ preventScroll: true });
+    });
   };
   // Back to the button that opened it.
   const close = () => {
     const from = view;
     setView(null);
-    requestAnimationFrame(() => root.current?.querySelector<HTMLButtonElement>(`[data-design-open="${from}"]`)?.focus());
+    requestAnimationFrame(() => {
+      scroller(root.current)?.scrollTo({ top: wasAt.current });
+      root.current?.querySelector<HTMLButtonElement>(`[data-design-open="${from}"]`)?.focus({ preventScroll: true });
+    });
   };
 
   if (view) {
@@ -156,7 +166,7 @@ function LookRow({ theme, apps, onLook }: Pick<PartProps, "theme" | "apps"> & { 
           <Button type="button" variant="link" size="sm" aria-expanded={shown === inOrder} onClick={() => setAll(!all)}>{t(shown === inOrder ? "lookFewer" : "lookAll")}</Button>
         ) : undefined}
         value={current}
-        choices={shown.map(({ id, name, tokens }): Choice => ({ value: id, label: name, picture: <LookPicture id={id} name={name} tokens={tokens} className="aspect-[4/3]" /> }))}
+        choices={shown.map(({ id, name, tokens, pictures }): Choice => ({ value: id, label: name, picture: <LookPicture id={id} name={name} tokens={tokens} pictures={pictures ?? null} className="aspect-[4/3]" /> }))}
         onChoose={(id) => {
           const look = looks.find((each) => each.id === id);
           if (look) onLook(look.choice);

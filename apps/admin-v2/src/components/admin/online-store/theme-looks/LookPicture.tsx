@@ -1,7 +1,7 @@
 /**
  * A look as a still picture (`scripts/theme-pictures.mjs` makes them from the
- * real storefront; they are stored with the build). Where there is none, an
- * app's theme or a build without them, the look is drawn from its own colours,
+ * real storefront; they are stored with the build), or as the app pictures its
+ * own theme (`pictures`). Where there is none the look is drawn from its own colours,
  * corners and letters. Nothing here loads a shop.
  */
 import type { CSSProperties } from "react";
@@ -18,8 +18,8 @@ export type LookTokens = Pick<StorefrontThemeTokens, "colors" | "darkColors" | "
 export const shownColors = ({ colors, darkColors, colorScheme }: Pick<LookTokens, "colors" | "darkColors" | "colorScheme">) =>
   (colorScheme === "dark" ? darkColors ?? storefrontDarkPalette(colors) : colors);
 
-export function LookPicture({ id, name, tokens, device = "computer", className, eager = false }: { id: string; name: string; tokens: LookTokens; device?: "computer" | "phone"; className?: string; eager?: boolean }) {
-  const file = fileOf(id, device);
+export function LookPicture({ id, name, tokens, device = "computer", className, eager = false, pictures = null }: { pictures?: { computer: string; phone: string | null } | null; id: string; name: string; tokens: LookTokens; device?: "computer" | "phone"; className?: string; eager?: boolean }) {
+  const file = fileOf(id, device) ?? pictures?.[device];
   if (file) {
     const [width, height] = device === "computer" ? [1200, 900] : [390, 780];
     return <img src={file} alt="" width={width} height={height} loading={eager ? "eager" : "lazy"} decoding="async" className={cn("block w-full object-cover object-top", className)} />;
