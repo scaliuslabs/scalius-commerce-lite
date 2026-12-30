@@ -11,6 +11,8 @@ import { formatDiscountBadge } from "@/components/product/lib/pricing-engine";
 import { getProductImageSrcSet, getProductImageUrl, hasProductImage, resolveProductImageUrl } from "@/lib/product-media";
 import { isUnrenderedMediaOriginal } from "@scalius/shared/media-variants";
 import { CARD_KEY_SPECS_MAX } from "@scalius/shared/card-facts";
+import { CHOOSE_PARAM } from "@/components/product/lib/variant-state-machine";
+import { getRuntimePresence } from "@/lib/api/runtime";
 import { priceLineClaim } from "@scalius/shared/money";
 import { capImageSrcSet } from "@/lib/responsive-image";
 import type { ProductCondition } from "@scalius/shared/product-condition";
@@ -18,7 +20,7 @@ import { storefrontCopy, storefrontLanguage } from "@/lib/storefront-copy";
 import { pageLanguage } from "@/lib/store-time-zone";
 import type { StorefrontPhotoFrame } from "@scalius/shared/storefront-theme";
 
-export type ProductCardProduct = Product & { secondaryImageUrl?: string | null; imageAspect?: number | null; chosenVariantId?: string };
+export type ProductCardProduct = Product & { secondaryImageUrl?: string | null; imageAspect?: number | null; chosenVariantId?: string; chosenValue?: string };
 
 /** Colour swatches a card draws before "+N". */
 const SWATCHES_MAX = 4;
@@ -161,6 +163,18 @@ export function cardCondition(condition: ProductCondition | null | undefined): c
   return condition === "used" || condition === "refurbished";
 }
 
+/**
+ * What a filter or the search asked for is what the product opens on: the
+ * values by their own words, so that nothing the buyer did not name is chosen
+ * for him. In another language of the shop the option says them in other
+ * words: there the SKU that carries the colour is named.
+ */
+function openedOn(product: ProductCardProduct, choose: readonly string[] = []): string {
+  if (getRuntimePresence()) return product.chosenVariantId ? `?variant=${encodeURIComponent(product.chosenVariantId)}` : "";
+  const values = [...new Set([...(product.chosenValue ? [product.chosenValue] : []), ...choose])];
+  return values.length > 0 ? `?${values.map((value) => `${CHOOSE_PARAM}=${encodeURIComponent(value)}`).join("&")}` : "";
+}
+
 export function productCardModel(
   product: ProductCardProduct,
   options: {
@@ -170,6 +184,8 @@ export function productCardModel(
     imageMaxWidth?: number;
     /** False while the store has no published review or reviews are off (`hasReviews`): no card shows a rating. */
     ratings?: boolean;
+    /** Values the list was cut down to, one an option ("42"): the card opens on them. */
+    choose?: readonly string[];
     /** The request's language, so prices and the sale badge read in its digits wherever the card renders. */
     language?: string;
   },
@@ -189,8 +205,7 @@ export function productCardModel(
     name: product.name,
     words: nonEmpty(product.cardFacts?.words) ?? null,
     condition: cardCondition(product.productCondition) ? storefrontCopy(storefrontLanguage(pageLanguage())).card.condition[product.productCondition!] : null,
-    // A listing filtered by a colour opens the product in that colour.
-    href: `/products/${product.slug}${product.chosenVariantId ? `?variant=${encodeURIComponent(product.chosenVariantId)}` : ""}`,
+    href: `/products/${product.slug}${openedOn(product, options.choose)}`,
     soldOut,
     image: photo
       ? {

@@ -53,11 +53,13 @@ interface Props {
   filterColumnPx?: number;
   /** The facts every card of its list shows (card-model.ts `cardFactNames`); without a list, the product's own first three. */
   facts?: readonly CardFactName[];
+  /** Values its list was cut down to (card-model.ts `choose`). */
+  choose?: readonly string[];
   /** An app fills the `product_card.badges` slot. */
   appBadges?: boolean;
 }
 
-const { product, currencySymbol, currencyCode, index, aboveFold = false, context = "grid", grid, sizes: sizesOverride, headingLevel: TitleTag = "h3", count, filterColumnPx = FILTER_COLUMN_PX, facts: listFacts, appBadges = false } = Astro.props;
+const { product, currencySymbol, currencyCode, index, aboveFold = false, context = "grid", grid, sizes: sizesOverride, headingLevel: TitleTag = "h3", count, filterColumnPx = FILTER_COLUMN_PX, facts: listFacts, choose, appBadges = false } = Astro.props;
 const { resolved, layout: themeLayout, language } = await currentRequestTheme(Astro.locals);
 const layout = grid ? { ...themeLayout, grid } : themeLayout;
 const card = layout.productCard;
@@ -75,6 +77,7 @@ const model = productCardModel(product, {
   imageMaxWidth: sizesOverride ? undefined : Math.ceil(productCardImageMaxCssWidth(layout, slot) * 2),
   // Stars show only while the store takes reviews and has a published one.
   ratings: resolved.facts.hasReviews,
+  choose,
   language,
 });
 const { facts } = model;
