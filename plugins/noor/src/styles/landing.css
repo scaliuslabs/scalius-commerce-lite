@@ -15,8 +15,10 @@
   .noor-lhero-gallery, .noor-lhero-info { position: sticky; inset-block-start: var(--noor-sticky); }
 }
 .noor-lhero-photos { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; }
+/* On a phone the price and the way to order share the first screen with it. */
+@media (max-width: 47.99rem) { .noor-lhero-photos .noor-table { max-block-size: 52svh; } }
 .noor-lhero-photos li { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; }
-.noor-thumbs { display: flex; gap: 0.5rem; margin: 0; padding: 0 var(--n-gutter); overflow-x: auto; list-style: none; }
+.noor-thumbs { --focus-ring-offset: -2px; display: flex; gap: 0.5rem; margin: 0; padding: 0 var(--n-gutter); overflow-x: auto; list-style: none; }
 @media (min-width: 48rem) { .noor-thumbs { padding: 0; } }
 .noor-thumbs button { position: relative; display: block; inline-size: 3.5rem; block-size: 3.5rem; overflow: hidden; background: var(--n-table); cursor: pointer; }
 .noor-thumbs button::after { content: ""; position: absolute; inset: 0; border: 2px solid transparent; transition: border-color var(--n-press); }
@@ -103,5 +105,6 @@
 .noor-bar-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; max-inline-size: 36rem; margin: 0 auto; }
 .noor-bar .noor-btn { flex: 1; max-inline-size: 14rem; }
 body:has(.noor-bar) { padding-block-end: 4rem; }
+html:has(.noor-bar) { scroll-padding-block-end: 5rem; }
 @media (min-width: 48rem) { .noor-bar[data-ready] { display: none; } body:has(.noor-bar) { padding-block-end: 0; } }
 /* One order button at a time: where the bar carries it, the header above keeps only the name; on computers the header's shows (`data-shown`, the landing-link island) once the page's own has left the screen. */

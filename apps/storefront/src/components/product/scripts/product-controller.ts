@@ -1,3 +1,4 @@
+import { CHOOSE_PARAM } from "@/lib/product-link";
 import { checkoutText, pageDigits } from "@/lib/checkout-text";
 import { addToCart, cartLineKeyFor, replaceCartLine, startBuyNow, type CartAddFailureReason, type CartItemOption } from "@/store/cart";
 import { clearCartLineEdit, readCartLineEdit, type CartLineEdit } from "@/lib/cart/line-edit";
@@ -14,7 +15,6 @@ import {
 
 import { toLatinDigits } from "@scalius/shared/phone-input";
 import {
-  CHOOSE_PARAM,
   filterVariantsBySelection,
   getVariantOptionAvailabilityMap,
   loadOptionsFromDOM,

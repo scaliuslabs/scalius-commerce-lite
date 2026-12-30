@@ -444,6 +444,11 @@ function chosenCardSku(rows: readonly ChosenCardSkuRow[]): ChosenCardSku | null 
     return { skuId: best.skuId, value: best.value, imageId: best.imageId ?? ranked.find((row) => row.value === best.value && row.imageId)?.imageId ?? null };
 }
 
+/** The SKUs of a colour asked for where the cards' facts are not read (the suggestions of a search). */
+const selectChosenCardSkus = (db: Database, productIds: readonly string[], chosen: SQL) => db
+    .select({ productId: sql<string>`card_sku.product_id`, chosen: sql<string | null>`card_sku.chosen` })
+    .from(sql`(SELECT CAST(card_product."id" AS TEXT) AS product_id, ${chosen} AS chosen FROM "products" card_product WHERE card_product."id" IN ${cardIds(productIds)}) AS card_sku`);
+
 /**
  * The card media of `productIds`, with their facts and the merchant's fields
  * where `reads` asks, in one batch per chunk of 90 products (the media
@@ -467,6 +472,7 @@ export async function readCatalogCardRows(
             selectProductMediaProjectionRows(db, chunk),
             ...(reads.facts ? [selectProductCardFactRows(db, chunk, reads.chosen)] : []),
             ...(reads.facts && index === 0 ? [selectCardDeliveryFee(db, presence)] : []),
+            ...(reads.chosen && !reads.facts ? [selectChosenCardSkus(db, chunk, reads.chosen)] : []),
             ...(reads.fields.length ? [selectProductCardFields(db, chunk, reads.fields)] : []),
         ] as unknown as Parameters<typeof safeBatch>[1]) as unknown[];
         const [mediaRows, ...rest] = batch;
@@ -474,7 +480,7 @@ export async function readCatalogCardRows(
             media.set(productId, [...(media.get(productId) ?? []), ...projections]);
         }
         if (reads.facts) factRows.push(...(rest[0] as ProductCardFactRow[]));
-        if (reads.chosen) for (const { productId, chosen: skus } of (rest[0] as ProductCardFactRow[])) {
+        if (reads.chosen) for (const { productId, chosen: skus } of (rest[0] as Array<Pick<ProductCardFactRow, "productId" | "chosen">>)) {
             const sku = chosenCardSku(jsonRows(skus).map(([value, skuId, imageId, unitsLeft, fits]) => ({
                 value: String(value), skuId: String(skuId), imageId: text(imageId), unitsLeft: Number(unitsLeft), fits: Number(fits) === 1,
             })));
@@ -484,6 +490,14 @@ export async function readCatalogCardRows(
         if (reads.fields.length) fieldRows.push(...(rest.at(-1) as StorefrontCustomFieldRow[]));
     }
     return { media, factRows, deliveryFeeMinor, fields: resolveProductCardFields(fieldRows), chosen };
+}
+
+/** The photo of a colour asked for may stand anywhere in its product's gallery: its file is a key of its own. */
+export function declareChosenPhotos({ media, chosen }: Pick<CatalogCardRows, "media" | "chosen">): void {
+    for (const [productId, { imageId }] of chosen) {
+        const photo = imageId ? media.get(productId)?.find((item) => item.id === imageId) : undefined;
+        if (photo) deps.mediaItems([photo.mediaId]);
+    }
 }
 
 /** Each product's facts of `rows`, its delivery fee in the page's market. */
