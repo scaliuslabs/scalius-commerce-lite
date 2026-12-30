@@ -27,6 +27,7 @@ import {
 } from "@scalius/shared/plugins/app-form";
 import { presenceOfPath, stripPresencePath } from "@scalius/shared/markets";
 import { storefrontAppPage } from "./app-scripts";
+import { workersRewriter } from "./html-rewriter";
 
 /** The minimum of the Workers HTMLRewriter this module uses. */
 export interface AppFormElement {
@@ -36,12 +37,6 @@ export interface AppFormElement {
 export interface AppFormRewriter {
   on(selector: string, handlers: { element(element: AppFormElement): void | Promise<void> }): AppFormRewriter;
   transform(response: Response): Response;
-}
-
-function workersRewriter(): AppFormRewriter {
-  const Rewriter = (globalThis as { HTMLRewriter?: new () => AppFormRewriter }).HTMLRewriter;
-  if (!Rewriter) throw new Error("HTMLRewriter is not available outside the Workers runtime.");
-  return new Rewriter();
 }
 
 /** The app a form posts to on this store (its action, or the page itself), or null. */

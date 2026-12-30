@@ -34,6 +34,7 @@ import {
 import { PRIVATE_NO_STORE_CACHE_CONTROL } from "./cache-policy";
 import { canonicalRedirect } from "./canonical-redirect";
 import { PRESENCE_HEADER } from "./render-presence";
+import { workersRewriter } from "./html-rewriter";
 
 /** The request without any presence header a client sent. */
 export function withoutInboundPresence(request: Request): Request {
@@ -109,12 +110,6 @@ export interface PresenceElement {
 export interface PresenceRewriter {
   on(selector: string, handlers: { element(element: PresenceElement): void }): PresenceRewriter;
   transform(response: Response): Response;
-}
-
-function workersRewriter(): PresenceRewriter {
-  const Rewriter = (globalThis as { HTMLRewriter?: new () => PresenceRewriter }).HTMLRewriter;
-  if (!Rewriter) throw new Error("HTMLRewriter is not available outside the Workers runtime.");
-  return new Rewriter();
 }
 
 /**
