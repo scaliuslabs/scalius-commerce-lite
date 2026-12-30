@@ -40,3 +40,10 @@ export function catalogControls(input: CatalogControlsInput) {
   });
   return { ...controls, refinementCount, facets, groups, showsPrice, ratingRows };
 }
+
+/**
+ * Where a listing skin finds the filters, in the words it was promised
+ * (host-contract.ts `catalogFilters`): its data and the embed's wrapper say the
+ * same, whatever the store's own markup calls its places.
+ */
+export const skinFilterPlacement = (placement: "left" | "above"): "sidebar" | "bar" => (placement === "left" ? "sidebar" : "bar");

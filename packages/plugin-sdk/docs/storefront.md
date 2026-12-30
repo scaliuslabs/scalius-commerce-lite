@@ -240,11 +240,11 @@ A specification's `key` is the attribute's handle (`author`), the same on every 
 
 `listing_main` draws the listing between the collection template's sections. Page links are numbered links on every listing, so crawlers reach every product. A category listing carries `children` (published child categories with photos).
 
-**Filter placement is the merchant's.** `data.filters.placement` (`sidebar` or `bar`) says where `<Filters />` draws the form: lay the page out around it, a column beside the results or a full-width row above them. A skin cannot pick another placement; a `drawer` style draws as a sidebar. `data.filters` is absent when the listing shows no filters, and `<Filters />` then draws nothing, so leave no column for it.
+**Filter placement is the merchant's.** `data.filters.placement` (`sidebar` or `bar`) says where `<Filters />` draws the form: lay the page out around it, a column beside the results or a full-width row above them. A skin cannot pick another placement. `data.filters` is absent when the listing shows no filters, and `<Filters />` then draws nothing, so leave no column for it.
 
 - Style the wrapper with `[data-catalog-embed="filters"][data-placement="sidebar"]` and `[data-catalog-embed="filters"][data-placement="bar"]`. A skin that puts `<Filters />` in a fixed-width column needs a `[data-placement="bar"]` rule that lets it run across the results.
-- The wrapper carries the style's numbers as `--catalog-filter-column` (a sidebar's width), `--catalog-filter-row` (a row's height) and `--catalog-filter-label` (the label size). A missing one means the theme's density token applies.
-- Below 64rem a sidebar stays a column, and a bar is one sideways-scrolling row of closed dropdowns (about 52px tall), each opening as a modal sheet with its "Show N products" button. Without JavaScript the bar shows all its groups in that row.
+- The wrapper carries the style's numbers as `--catalog-filter-column` (a sidebar's width), `--catalog-filter-row` (a row's height) and `--catalog-filter-label` (the label size). The bar carries none.
+- Below 64rem either is one "Filter" button that opens the store's own sheet, so the products start on the first screen. Without JavaScript the filters stand open above the products.
 
 ### Cards
 
