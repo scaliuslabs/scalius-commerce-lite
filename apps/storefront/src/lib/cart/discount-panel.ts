@@ -199,7 +199,7 @@ export function renderDiscountPanel(
     );
     chip.dataset.itemKey = code;
     chip.append(element("span", "font-mono", code));
-    const remove = element("button", "inline-flex h-9 min-w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring");
+    const remove = element("button", "press-area inline-flex h-9 min-w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring");
     remove.type = "button";
     remove.setAttribute("aria-label", checkoutText(copy.removeDiscountCodeText, { code }));
     remove.textContent = "×";
