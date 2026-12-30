@@ -4,6 +4,7 @@
 // every category at the left and what is in it beside it, or one name's own.
 // It is a `<dialog popover>`: its buttons open it without script, and
 // site-menu.ts makes it modal on a phone and gives it its place on a computer.
+import LanguageButtons from "@/components/markets/LanguageButtons.astro";
 import type { StoreContactLink } from "@/lib/store-contact";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
@@ -54,6 +55,8 @@ const { offers, categories, links, pictures } = menu;
         <li><button type="button" class="menu-row" data-color-scheme-toggle data-sx-host-color-scheme-toggle><SchemeRow label={copy.header.darkColors} /></button></li>
       )}
     </ul>
+    {/* Another language of the buyer's market, where it has one. */}
+    <LanguageButtons class="menu-language" />
   </nav>
 </dialog>
 
@@ -158,6 +161,11 @@ const { offers, categories, links, pictures } = menu;
     border-block-start: 1px solid var(--border);
   }
 
+  .menu-language {
+    padding-inline: calc(var(--theme-gutter-phone, 1rem) - 0.75rem);
+    border-block-start: 1px solid var(--border);
+  }
+
   .menu-middle > .menu-help:first-child {
     margin: 0;
     border: 0;
@@ -255,7 +263,7 @@ const { offers, categories, links, pictures } = menu;
       display: none;
     }
 
-    .menu:is(.menu) :is(.menu-head, .menu-own) {
+    .menu:is(.menu) :is(.menu-head, .menu-own, .menu-language) {
       display: none;
     }
 
