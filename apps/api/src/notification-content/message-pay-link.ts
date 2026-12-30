@@ -10,8 +10,7 @@ import { orderPhoneDoubted } from "@scalius/core/modules/customers";
 import { buyerLanguage, buyerStorefrontLink } from "@scalius/core/modules/notifications";
 import { orderConversationSql } from "@scalius/core/modules/order-kernel";
 import { issuePayLink, payLinksOf } from "@scalius/core/modules/orders";
-import { checkoutHoldExpiredSql, getUnpayableOrderReason, isOnlinePaymentMethod, paymentHeldSql } from "@scalius/core/modules/payments";
-import { paymentMethodsDocument } from "@scalius/core/modules/settings";
+import { getUnpayableOrderReason } from "@scalius/core/modules/payments";
 import { orderDueMinor } from "@scalius/shared/order-due";
 import { readPhoneNumber } from "@scalius/core/utils/store-country";
 import { compactPhone } from "@scalius/shared/phone-input";
@@ -40,15 +39,18 @@ const mailbox = (email: string | null | undefined) => email?.trim().toLowerCase(
 
 type Refused = { refused: Extract<PluginMessageRefusal, "not_their_order" | "nothing_to_pay" | "not_payable" | "links_off"> };
 
+/** What the link is made with: a request has it, and so has background work. */
+interface PayLinkWork { db: Database; env: Env; ctx: ExecutionContext }
+
 /** The order, when the reader may be sent a link to pay it now; else why not. Writes nothing. */
-export async function readPayableOrder(db: Database, orderId: string, reader: PayLinkReader): Promise<{ order: { presence: string | null } } | Refused> {
+export async function readPayableOrder(work: PayLinkWork, orderId: string, reader: PayLinkReader): Promise<{ order: { presence: string | null } } | Refused> {
+  const { db } = work;
   const order = await db.select({
     status: orders.status,
     paymentStatus: orders.paymentStatus,
     totalAmountMinor: orders.totalAmountMinor,
     paidAmountMinor: orders.paidAmountMinor,
     balanceDueMinor: orders.balanceDueMinor,
-    paymentMethod: orders.paymentMethod,
     deletedAt: orders.deletedAt,
     presence: orders.presence,
     email: orders.customerEmail,
@@ -58,8 +60,6 @@ export async function readPayableOrder(db: Database, orderId: string, reader: Pa
     provenEmail: sql<string | null>`CASE WHEN ${customers.emailVerifiedAt} IS NOT NULL THEN ${customers.email} END`,
     provenPhone: sql<string | null>`CASE WHEN ${customers.phoneVerifiedAt} IS NOT NULL THEN ${customers.phone} END`,
     conversationId: orderConversationSql(),
-    held: paymentHeldSql(orderId),
-    expired: checkoutHoldExpiredSql(),
   }).from(orders).leftJoin(customers, eq(customers.id, orders.accountOwnerCustomerId)).where(eq(orders.id, orderId)).get();
   const email = mailbox(reader.email);
   const phone = await phoneNumberOf(db, reader.phone);
@@ -69,20 +69,20 @@ export async function readPayableOrder(db: Database, orderId: string, reader: Pa
   // An order nobody has, and one in the trash, is nobody's.
   if (!order || !theirs || order.deletedAt) return { refused: "not_their_order" };
   if (orderDueMinor(order) <= 0 || getUnpayableOrderReason(order)) return { refused: "nothing_to_pay" };
-  if (order.held || Number(order.expired) === 1) return { refused: "not_payable" };
-  const online = isOnlinePaymentMethod(order.paymentMethod)
-    || ((await paymentMethodsDocument.read(db)).enabledMethods ?? []).some((method) => isOnlinePaymentMethod(method));
-  if (!online) return { refused: "not_payable" };
+  // What the page behind the link answers: a held card, a checkout that ran out, no method that can take it.
+  const { orderTakesOnlinePayment } = await import("../routes/payment/payment-session-create");
+  if (!await orderTakesOnlinePayment(work, orderId)) return { refused: "not_payable" };
   return (await payLinksOf(db, orderId)).off ? { refused: "links_off" } : { order: { presence: order.presence } };
 }
 
 /** A fresh link for the message that is leaving now, or why there is none. */
-export async function makeMessagePayLink(db: Database, storefrontUrl: string | undefined, orderId: string, reader: PayLinkReader): Promise<{ url: string } | Refused> {
-  const found = await readPayableOrder(db, orderId, reader);
+export async function makeMessagePayLink(work: PayLinkWork, orderId: string, reader: PayLinkReader): Promise<{ url: string } | Refused> {
+  const storefrontUrl = work.env.STOREFRONT_URL;
+  const found = await readPayableOrder(work, orderId, reader);
   if ("refused" in found) return found;
   // Without a Store URL no link opens anything.
   if (!buyerStorefrontLink(storefrontUrl, found.order.presence, "/")) return { refused: "not_payable" };
-  const link = await issuePayLink(db, { orderId, for: "message" });
+  const link = await issuePayLink(work.db, { orderId, for: "message" });
   return link ? { url: buyerStorefrontLink(storefrontUrl, found.order.presence, link.path)! } : { refused: "links_off" };
 }
 
