@@ -544,7 +544,7 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
       const rendered = await currentEntry.run(plan.entry, () =>
         runtimeModule.requestRuntime.run(plan.runtime, () =>
           container.renderToResponse(modulePath.endsWith(".ts") ? loaded : loaded.default, {
-            request: new Request(cleanUrl.href, { method: request.method, headers: { cookie: String(request.headers.cookie ?? ""), "content-type": String(request.headers["content-type"] ?? "") }, body }),
+            request: new Request(cleanUrl.href, { method: request.method, headers: { cookie: String(request.headers.cookie ?? ""), accept: String(request.headers.accept ?? "*/*"), "content-type": String(request.headers["content-type"] ?? "") }, body }),
             params: route.params,
             locals: {},
             ...(modulePath.endsWith(".ts") ? { routeType: "endpoint" } : {}),

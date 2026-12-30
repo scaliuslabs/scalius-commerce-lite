@@ -125,7 +125,7 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
             </div>
             <p id="orderSubtitle" data-part="heading-intro" class="mt-tie text-sm text-muted-foreground"></p>
           </div>
-          {receiptHref && <a href={receiptHref} data-order-receipt class={`${ui.secondaryButton} no-print min-h-10`}>{orderWords.receipt}</a>}
+          {receiptHref && <a href={receiptHref} data-order-receipt class="button-small no-print">{orderWords.receipt}</a>}
         </header>
 
         <div id="orderRefundNotice" role="status" class={`${ui.notice} mb-title hidden`}></div>
@@ -143,7 +143,7 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
               <h2 id="statusHeading" data-part="card-title" class={heading}>{orderWords.status}</h2>
               <div id="orderProgress"></div>
               <details class="group mt-title border-t border-border pt-pair" open>
-                <summary class="flex min-h-control cursor-pointer list-none items-center justify-between text-sm font-semibold text-foreground">
+                <summary class="press-area flex min-h-control cursor-pointer list-none items-center justify-between text-sm font-semibold text-foreground">
                   {orderWords.updates}
                   <svg aria-hidden="true" class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                 </summary>
@@ -154,7 +154,7 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
             <section class={card} aria-labelledby="summaryHeading" data-part="card">
               <div class="mb-field flex items-center justify-between gap-field">
                 <h2 id="summaryHeading" data-part="card-title" class={ui.cardTitle}>{checkoutCopy.orderReceiptItemsText}</h2>
-                <button type="button" id="orderBuyAgain" class={`${ui.secondaryButton} min-h-10`}>{words.orders.buyAgain}</button>
+                <button type="button" id="orderBuyAgain" class="button-small">{words.orders.buyAgain}</button>
               </div>
               <p id="orderBuyAgainMessage" role="status" class="mb-field text-sm text-muted-foreground empty:hidden"></p>
               <ul id="orderItems" class="divide-y divide-border"></ul>

@@ -142,7 +142,7 @@ if (view.link === "unavailable") Astro.response.status = 503;
 // The card form reports its own success; hosted methods come back here through the API.
 const done = serverPagePath(`/pay?${new URLSearchParams({ orderId, payment: "stripe", paymentType: payment?.paymentType ?? "full" })}`);
 const button = "w-full disabled:cursor-not-allowed disabled:opacity-60 button-main";
-const quietButton = "button-line";
+const quietButton = "button-line press-area";
 const row = "flex justify-between gap-field";
 /** A method's mark as the payment step draws it (lib/checkout/payment-choices.ts): marks are drawn for white, in the dark colours too. */
 const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-control border border-border bg-white px-tie";

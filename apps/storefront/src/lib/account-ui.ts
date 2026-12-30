@@ -13,7 +13,7 @@ export const accountUi = {
   muted: "text-sm text-muted-foreground",
   primaryButton: "button-main disabled:cursor-not-allowed disabled:opacity-60",
   secondaryButton: "button-line disabled:cursor-not-allowed disabled:opacity-60",
-  textButton: "link inline-flex min-h-control items-center gap-tie text-sm text-foreground",
+  textButton: "link press-area inline-flex min-h-control items-center gap-tie text-sm text-foreground",
   field: "field disabled:opacity-50",
   label: "mb-pair block text-sm text-foreground",
   fieldError: "mt-tie text-sm text-destructive",

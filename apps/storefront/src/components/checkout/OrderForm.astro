@@ -239,7 +239,9 @@ const missing = !data
     font-size: var(--theme-text-small);
     font-weight: 400;
   }
-  :where(.scalius-order-form) :where(input:not([type="radio"], [type="checkbox"], [type="hidden"]), select, textarea) {
+  /* Never the store's own field (`field-form`), whose box holds its label: these rules stand outside the layers, so they
+     would take the label's room and lay it on what is typed. */
+  :where(.scalius-order-form) :where(input:not([type="radio"], [type="checkbox"], [type="hidden"]), select, textarea):where(:not([data-field] *)) {
     box-sizing: border-box;
     inline-size: 100%;
     min-block-size: 2.75rem;
@@ -252,8 +254,8 @@ const missing = !data
     font-size: var(--theme-text-body);
   }
   :where(.scalius-order-form) :where([data-part="field-label"], [data-part="field-label"] > *, [data-marketing-consent] *, [data-location-retry]) { color: inherit; }
-  :where(.scalius-order-form) :where(textarea) { min-block-size: 4.5rem; resize: vertical; }
-  :where(.scalius-order-form) :where(input, select, textarea):focus {
+  :where(.scalius-order-form) :where(textarea) { resize: vertical; }
+  :where(.scalius-order-form) :where(input, select, textarea):where(:not([data-field] *)):focus {
     border-color: var(--of-focus);
     outline: 2px solid color-mix(in oklab, var(--of-focus) 30%, transparent);
     outline-offset: 0;
