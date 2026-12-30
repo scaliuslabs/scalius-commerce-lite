@@ -15,13 +15,15 @@ interface Props {
   from?: boolean;
   /** The amount saved, formatted; shows "Save ৳600" after the struck price. */
   saving?: string | null;
+  /** The discount in words after the prices ("-15%"), where no badge says it. */
+  percent?: string | null;
   /** `card` 16/600 (cards, rails, cart lines); `page` 22/600 (the product page). */
   size?: "card" | "page";
   as?: "p" | "div" | "span";
   class?: string;
 }
 
-const { amount, compareAt = null, from = false, saving = null, size = "card", as: Tag = "p", class: className } = Astro.props;
+const { amount, compareAt = null, from = false, saving = null, percent = null, size = "card", as: Tag = "p", class: className } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).price;
 const discounted = Boolean(compareAt);
@@ -34,6 +36,7 @@ const discounted = Boolean(compareAt);
   {compareAt && (
     <span class="sf-price-compare"><span class="sr-only">{copy.regular} </span><s>{compareAt}</s></span>
   )}
+  {discounted && percent && <span class="sf-price-save" dir="ltr">{percent}</span>}
   {discounted && saving && <span class="sf-price-save">{copy.save(saving)}</span>}
 </Tag>
 

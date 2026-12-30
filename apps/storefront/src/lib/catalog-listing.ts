@@ -8,10 +8,8 @@ import {
   STOREFRONT_LISTING_VARIANTS,
   storefrontListingFiltersShown,
   type ResolvedStorefrontTheme,
-  type StorefrontGridId,
   type StorefrontListingFilters,
 } from "@scalius/shared/storefront-theme";
-import { CARD_KEY_SPECS_MAX } from "@scalius/shared/card-facts";
 import type { BuyerPriceRange, Product, ProductFacet } from "@/lib/api";
 import { FILTER_COLUMN_PX, type ProductGridContext } from "@/lib/product-card-layout";
 import {
@@ -30,25 +28,13 @@ export interface CatalogListingPresentation {
   layout: CatalogListingLayout;
   /** One a row with its facts, or the theme's grid. */
   show: "rows" | "pictures";
-  /** The buyer may change it: the shop left it to the goods. */
-  switch: boolean;
   filters: StorefrontListingFilters;
 }
 
-/** Goods are read by facts once this many of them have their three. */
-const ROWS_SHARE = 0.6;
-
-/** The resolved listing block for the goods of one listing. */
-export function catalogListingPresentation(resolved: Pick<ResolvedStorefrontTheme["blocks"], "listing">, grid: StorefrontGridId, products: readonly Pick<Product, "cardFacts">[], total: number): CatalogListingPresentation {
+/** The resolved listing block. */
+export function catalogListingPresentation(resolved: Pick<ResolvedStorefrontTheme["blocks"], "listing">): CatalogListingPresentation {
   const layout = resolved.listing.layout.variant as CatalogListingLayout;
-  const byFacts = products.length > 0 && products.filter(({ cardFacts }) => (cardFacts?.keySpecRows.length ?? 0) >= CARD_KEY_SPECS_MAX).length >= products.length * ROWS_SHARE;
-  return {
-    layout,
-    show: layout === "rows" || (layout === "auto" && byFacts) ? "rows" : "pictures",
-    // A theme whose goods stand one a row everywhere has no pictures to change to.
-    switch: layout === "auto" && grid !== "rows" && grid !== "menu" && products.length > 1 && total >= STOREFRONT_FILTER_MIN_RESULTS,
-    filters: resolved.listing.filters.placement,
-  };
+  return { layout, show: layout === "rows" ? "rows" : "pictures", filters: resolved.listing.filters.placement };
 }
 
 /**

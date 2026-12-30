@@ -123,12 +123,6 @@ export function resolveStorefrontLayout(
   const suited = STOREFRONT_READY_LAYOUTS.find((each) => each.kind === kind && storefrontLayoutSuits(theme, kind, each.id).some((suit) => facts.suits?.includes(suit)))?.id ?? null;
   const { id, from, unknown } = chooseStorefrontLayout({ named, means: (named) => lookUp(theme, kind, named), suited });
   const layout = id === null ? storefrontDefaultLayout(theme, kind) : storefrontLayoutOf(theme, kind, id)!;
-  const few = layout.kind === "product" && !drawnByApp(theme, kind, layout) ? layout.product.fewFacts : undefined;
-  if (few && facts.count !== undefined && facts.count < few.below) {
-    const other = lookUp(theme, kind, few.use);
-    if (other === "default") return { id: null, layout: storefrontDefaultLayout(theme, kind), from, unknown };
-    if (other !== null && other !== "follow") return { ...other, from, unknown };
-  }
   return { id, layout, from, unknown };
 }
 

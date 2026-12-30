@@ -32,7 +32,7 @@ if (import.meta.env.PROD) {
 
 export { answerFixtureApi, galleryEntry, GALLERY_API_PREFIX };
 
-const productSlug = ({ scenario }: GalleryEntry) => (scenario.good === undefined ? PRODUCT_SCENARIO_SLUGS[scenario.product ?? "fashion"] : `good-${scenario.good}`);
+const productSlug = ({ scenario }: GalleryEntry) => scenario.handle ?? (scenario.good === undefined ? PRODUCT_SCENARIO_SLUGS[scenario.product ?? "fashion"] : `good-${scenario.good}`);
 const SAMPLE_PAGE = "/src/pages/theme-preview/sample/[page].astro";
 
 /** Each gallery page: its module, URL and route params, and (`form`) a form the request posts there. */

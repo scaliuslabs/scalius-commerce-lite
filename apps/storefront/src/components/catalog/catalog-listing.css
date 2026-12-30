@@ -457,6 +457,7 @@
   padding-inline: 0.75rem;
   border: 1px solid var(--input);
   border-radius: var(--radius);
+  background: var(--card);
   color: var(--muted-foreground);
 }
 

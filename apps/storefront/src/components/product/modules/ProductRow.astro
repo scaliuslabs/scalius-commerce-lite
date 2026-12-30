@@ -1,9 +1,13 @@
 ---
-// One row under the buying part of the product page: a heading of 48 that
-// opens what it names. Every part is this one pattern, so a buyer learns it
-// once; no script (`<details>`), and a link to its anchor opens it (the anchor
-// stands inside, which is what makes a browser open it).
+// One part under the buying part of the product page: a title and what it
+// names, in the way the theme chose for all of them (`blocks.product.details`):
+// `open`, one after another; `folds`, rows that open, the first one open;
+// `tabs`, their titles in one line and one of them in sight; `more`, the
+// description with "Read more" and the others as folds. No script draws them:
+// a fold and a tab are a `<details>`, and a link to their anchor opens them
+// (the anchor stands inside, which is what makes a browser open it).
 import Icon from "@/components/icons/Icon.astro";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
 
 interface Props {
   /** The part's anchor (`#description`). */
@@ -17,18 +21,46 @@ interface Props {
 }
 
 const { id, module = id, title, note = null, open = false } = Astro.props;
+const { details } = (await currentRequestTheme(Astro.locals)).resolved.blocks.product;
+const standsOpen = details === "open" || (details === "more" && module === "description");
 ---
 
-<details class="product-row" data-product-part={module} data-product-module={module} open={open}>
-  <summary>
-    <h2 class="type-group">{title}</h2>
-    {note && <span class="text-muted-foreground tabular-nums">{note}</span>}
-    <Icon name="chevron-down" class="product-row-sign" aria-hidden="true" />
-  </summary>
-  <div id={id} class="product-row-body"><slot /></div>
-</details>
+{standsOpen ? (
+  <section class="product-part" data-product-part={module} data-product-module={module}>
+    <h2 class="product-part-title">{title}{note && <span class="text-muted-foreground tabular-nums"> {note}</span>}</h2>
+    <div id={id} class="product-row-body"><slot /></div>
+  </section>
+) : (
+  <details class="product-row" name={details === "tabs" ? "product-parts" : undefined} data-product-part={module} data-product-module={module} open={open}>
+    <summary>
+      <h2 class="type-group">{title}</h2>
+      {note && <span class="text-muted-foreground tabular-nums">{note}</span>}
+      <Icon name="plus" class="product-row-sign" aria-hidden="true" />
+    </summary>
+    <div id={id} class="product-row-body"><slot /></div>
+  </details>
+)}
 
 <style is:global>
+  .product-part {
+    padding-block: var(--theme-space-group);
+  }
+
+  .product-part + .product-part {
+    border-block-start: 1px solid var(--border);
+  }
+
+  .product-part-title {
+    margin-block-end: var(--theme-space-field);
+    font: var(--theme-title-weight) var(--theme-text-section) / var(--theme-line-section) var(--theme-font-heading);
+    letter-spacing: var(--theme-title-tracking);
+    text-transform: var(--theme-caps, none);
+  }
+
+  .buy .product-part-title {
+    font-size: clamp(1rem, var(--theme-text-section), 1.375rem);
+  }
+
   .product-row {
     border-block-end: 1px solid var(--border);
   }
@@ -37,30 +69,109 @@ const { id, module = id, title, note = null, open = false } = Astro.props;
     display: flex;
     align-items: center;
     gap: var(--theme-space-pair);
-    min-block-size: var(--theme-control-main);
+    min-block-size: 3.375rem;
     padding-block: var(--theme-space-pair);
     cursor: pointer;
     list-style: none;
+  }
+
+  .product-row > summary > h2 {
+    letter-spacing: var(--theme-caps-tracking, 0);
+    text-transform: var(--theme-caps, none);
+  }
+
+  .site-root[data-theme-typography]:has([data-details]) .product-row > summary > h2 {
+    font-size: var(--theme-text-body);
   }
 
   .product-row > summary::-webkit-details-marker {
     display: none;
   }
 
+  /* A plus that turns into a minus: its upright stroke lies down. */
   .product-row-sign {
     flex: none;
-    inline-size: 1.25rem;
-    block-size: 1.25rem;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
     margin-inline-start: auto;
-    transition: rotate var(--theme-duration-fast) var(--theme-ease);
   }
 
-  .product-row[open] > summary > .product-row-sign {
-    rotate: 180deg;
+  .product-row-sign > :last-child {
+    transform-origin: center;
+    transition: transform var(--theme-duration-base) var(--theme-ease);
+  }
+
+  .product-row[open] > summary > .product-row-sign > :last-child {
+    transform: scaleY(0);
   }
 
   .product-row-body {
-    padding-block-end: var(--theme-space-title);
+    padding-block-end: 1.25rem;
     scroll-margin-block-start: calc(var(--header-height, 0px) + var(--theme-control-main));
   }
+
+  .product-part > .product-row-body {
+    padding-block-end: 0;
+  }
+
+  /* ── Tabs: their titles in one line, one of them in sight ── */
+  @supports selector(::details-content) {
+    .product-rows[data-details="tabs"] {
+      display: flex;
+      flex-wrap: wrap;
+      column-gap: 1.75rem;
+      border-block-start: 0;
+    }
+
+    .product-rows[data-details="tabs"] > *:not(.product-row, details),
+    .product-rows[data-details="tabs"] > :has(> .product-row) {
+      display: contents;
+    }
+
+    .product-rows[data-details="tabs"] .product-row {
+      display: contents;
+    }
+
+    .product-rows[data-details="tabs"] .product-row > summary {
+      order: 1;
+      color: var(--muted-foreground);
+      box-shadow: inset 0 -1px 0 0 var(--border);
+    }
+
+    .product-rows[data-details="tabs"] .product-row > summary:hover {
+      color: var(--foreground);
+    }
+
+    .product-rows[data-details="tabs"] .product-row[open] > summary {
+      color: var(--foreground);
+      box-shadow: inset 0 -2px 0 0 var(--foreground);
+    }
+
+    .product-rows[data-details="tabs"] .product-row-sign {
+      display: none;
+    }
+
+    .product-rows[data-details="tabs"] .product-row::details-content {
+      order: 2;
+      inline-size: 100%;
+    }
+
+    .product-rows[data-details="tabs"] .product-row[open]::details-content {
+      padding-block-start: 1.25rem;
+    }
+
+    .product-rows[data-details="tabs"] .product-shelf {
+      order: 3;
+      inline-size: 100%;
+    }
+  }
 </style>
+
+<script>
+  // One tab is always in sight: a press on the open one does not shut it.
+  document.addEventListener("click", (event) => {
+    const summary = (event.target as Element | null)?.closest?.("summary");
+    const row = summary?.parentElement;
+    if (row instanceof HTMLDetailsElement && row.name === "product-parts" && row.open && row.closest('[data-details="tabs"]')) event.preventDefault();
+  });
+</script>

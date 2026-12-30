@@ -6,10 +6,10 @@
  * A photo is a drawn one unless SCALIUS_GALLERY_PHOTOS names a JSON file of
  * `{ "<shop>/<name of the goods>": "<address of a photo>" }`.
  */
-import { cardProduct, imageUrl, type CardProduct, type MenuItem } from "./fixtures";
+import { cardProduct, imageUrl, productDetail, REAL_SHAPES, type CardProduct, type MenuItem } from "./fixtures";
 import { existsSync, readFileSync } from "node:fs";
 
-export const GALLERY_SHOPS = ["electronics", "grocery", "kitchen", "clothes", "home", "honey", "new"] as const;
+export const GALLERY_SHOPS = ["electronics", "grocery", "kitchen", "clothes", "home", "honey", "new", "maker"] as const;
 export type GalleryShop = (typeof GALLERY_SHOPS)[number];
 
 interface Goods {
@@ -29,6 +29,10 @@ interface Goods {
   rating?: [number, number];
   soldOut?: true;
   photo?: false;
+  /** Its colours are chosen by their photos. */
+  look?: "photo";
+  /** What its sizes are called, "Size" else. */
+  size?: string;
 }
 
 interface Shop {
@@ -54,6 +58,7 @@ const SHOPS: Record<GalleryShop, Shop> = {
     name: ["Volt Gadgets", "ভোল্ট গ্যাজেটস"],
     tagline: "Genuine gadgets with official warranty, delivered to all 64 districts.",
     total: 1240,
+    banner: { photo: "#banners/1", heading: ["Desk week: up to 20% off", "ডেস্ক সপ্তাহ: ২০% পর্যন্ত ছাড়"], text: ["Keyboards, stands and chargers, until Sunday", "কিবোর্ড, স্ট্যান্ড ও চার্জার, রবিবার পর্যন্ত"], button: ["See the offers", "অফার দেখুন"] },
     categories: [
       ["Keyboards & mice", "কিবোর্ড ও মাউস", ["Wireless keyboards", "Mechanical", "Mice", "Desk mats"]], ["Chargers & cables", "চার্জার ও ক্যাবল", ["GaN chargers", "USB-C cables", "Car chargers"]],
       ["Power banks", "পাওয়ার ব্যাংক"], ["Speakers", "স্পিকার", ["Bluetooth", "Soundbars"]], ["Laptop stands", "ল্যাপটপ স্ট্যান্ড"], ["Hubs & docks", "হাব ও ডক"], ["Lights", "লাইট"], ["Sleeves & bags", "স্লিভ ও ব্যাগ"],
@@ -116,10 +121,11 @@ const SHOPS: Record<GalleryShop, Shop> = {
     tagline: "Bags, shoes and cotton made in Dhaka.",
     total: 184,
     categories: [["Bags", "ব্যাগ"], ["Shoes", "জুতা"], ["Clothes", "পোশাক"], ["New in", "নতুন"], ["Under ৳2,000", "২,০০০ টাকার নিচে"]],
-    banner: { photo: "Khadi Panjabi", heading: ["Cotton for the hot months", "গরমের দিনের সুতি"], text: ["Cut and sewn in Dhaka", "ঢাকায় কাটা ও সেলাই"], button: ["See the new pieces", "নতুনগুলো দেখুন"] },
+    banner: { photo: "#banners/0", heading: ["Cotton for the hot months", "গরমের দিনের সুতি"], text: ["Cut and sewn in Dhaka", "ঢাকায় কাটা ও সেলাই"], button: ["See the new pieces", "নতুনগুলো দেখুন"] },
     goods: [
       { en: "Khadi Panjabi", bn: "খাদি পাঞ্জাবি", in: 2, price: 2450, colours: [MILK, NAVY, RUST], sizes: ["S", "M", "L", "XL"] },
       { en: "Orin Commuter Tote", bn: "ওরিন কমিউটার টোট", in: 0, price: 3290, colours: [SAND, INK] },
+      { en: "Block Print Wool Shawl - 2027", bn: "ব্লক প্রিন্ট উলের শাল", in: 2, price: 1850, colours: [RUST, PALM, INK, NAVY, SAND, MILK], look: "photo" },
       { en: "Ridge Chelsea Boots", bn: "রিজ চেলসি বুট", in: 1, price: 5890, old: 6900, colours: [RUST, INK], sizes: ["40", "41", "42", "43"] },
       { en: "Tidal Rolltop Backpack", bn: "টাইডাল রোলটপ ব্যাকপ্যাক", in: 0, price: 4150, colours: [NAVY, INK, PALM] },
       { en: "Aster Studio Clogs", bn: "অ্যাস্টার স্টুডিও ক্লগ", in: 1, price: 2241, old: 2641, colours: [MILK, INK], sizes: ["38", "39", "40", "41", "42"] },
@@ -137,7 +143,7 @@ const SHOPS: Record<GalleryShop, Shop> = {
     tagline: "Lamps, wood and cloth for rooms people live in.",
     total: 46,
     categories: [["Living room", "বসার ঘর"], ["Bedroom", "শোবার ঘর"], ["Lights", "আলো"]],
-    banner: { photo: "Clay Table Lamp", heading: ["Light a room by hand", "হাতে গড়া আলো"], text: ["Clay, cane and linen from workshops we visit", "মাটি, বেত ও লিনেন, আমাদের চেনা কারিগরের হাতে"], button: ["See the lamps", "ল্যাম্প দেখুন"] },
+    banner: { photo: "#banners/3", heading: ["Light a room by hand", "হাতে গড়া আলো"], text: ["Clay, cane and linen from workshops we visit", "মাটি, বেত ও লিনেন, আমাদের চেনা কারিগরের হাতে"], button: ["See the lamps", "ল্যাম্প দেখুন"] },
     goods: [
       { en: "Arka Round Wall Mirror", bn: "আর্কা গোল দেয়াল আয়না", in: 0, price: 7490, specs: ["Size: 60 cm", "Material: Brass"] },
       { en: "Mira Pleated Bedside Lamp", bn: "মীরা প্লিটেড বেডসাইড ল্যাম্প", in: 2, price: 4850, specs: ["Size: 38 x 24 cm", "Material: Linen, oak"] },
@@ -158,6 +164,25 @@ const SHOPS: Record<GalleryShop, Shop> = {
     categories: [],
     goods: [{ en: "Sundarban Honey", bn: "সুন্দরবনের মধু", in: 0, price: 780, old: 950, pack: "500 g", rating: [4.9, 312] }],
   },
+  // One maker of a few dear things.
+  maker: {
+    name: ["Halo", "হ্যালো"],
+    tagline: "Quiet tools for a desk you like to sit at.",
+    total: 9,
+    categories: [["Sound", "শব্দ"], ["Desk", "ডেস্ক"], ["Power", "পাওয়ার"]],
+    banner: { photo: "#banners/1", heading: ["A desk that gets out of the way", "যে ডেস্ক কাজে বাধা দেয় না"], text: ["Seven tools, one drawer of cables less", "সাতটি জিনিস, এক ড্রয়ার তার কম"], button: ["See the tools", "দেখুন"] },
+    goods: [
+      { en: "Echo Mini Bluetooth Speaker", bn: "ইকো মিনি ব্লুটুথ স্পিকার", in: 0, price: 1650, specs: ["Battery: 14 hours", "Weight: 180 g", "Water: IP67"], colours: [["Sand", "#b9a68c"], ["Blue", "#2f4d73"], ["Black", "#1c1c1c"]], rating: [4.7, 318] },
+      { en: "QuietKey Wireless Keyboard", bn: "কোয়ায়েটকি ওয়্যারলেস কিবোর্ড", in: 1, price: 2890, specs: ["Battery: 8 months", "Weight: 620 g", "Link: 2.4 GHz"], colours: [["Mist", "#e6e5e1"], ["Graphite", "#4a4c50"]], sizes: ["English", "English + বাংলা"], size: "Layout", rating: [4.6, 214] },
+      { en: "Pebble Silent Mouse", bn: "পেবল সাইলেন্ট মাউস", in: 1, price: 990, specs: ["Battery: 12 months", "Weight: 74 g", "Link: Bluetooth 5.3"], colours: [["Mist", "#e6e5e1"], ["Graphite", "#4a4c50"], ["Sage", "#b9c4ae"]], rating: [4.5, 640] },
+      { en: "Halo Magnetic Phone Stand", bn: "হ্যালো ম্যাগনেটিক ফোন স্ট্যান্ড", in: 1, price: 1290, specs: ["Weight: 340 g"], colours: [["Silver", "#d6d6d8"], ["Black", "#1c1c1c"]] },
+      { en: "Beam Magnetic Desk Light", bn: "বিম ম্যাগনেটিক ডেস্ক লাইট", in: 1, price: 1780, specs: ["Light: 2700 to 6500 K"], colours: [["White", "#f4f4f2"], ["Black", "#1c1c1c"]] },
+      { en: "Vault 10K Power Bank", bn: "ভল্ট ১০কে পাওয়ার ব্যাংক", in: 2, price: 1990, specs: ["Charge: 10,000 mAh"], colours: [["White", "#f4f4f2"], ["Navy", "#26324f"], ["Black", "#1c1c1c"]] },
+      { en: "Orbit GaN Charger 65W", bn: "অরবিট গ্যান চার্জার ৬৫ ওয়াট", in: 2, price: 2450, specs: ["Power: 65 W"], colours: [["White", "#f4f4f2"], ["Black", "#1c1c1c"]] },
+      { en: "Frame Aluminum Laptop Stand", bn: "ফ্রেম অ্যালুমিনিয়াম ল্যাপটপ স্ট্যান্ড", in: 1, price: 2150, specs: ["Weight: 860 g"], colours: [["Silver", "#d6d6d8"], ["Graphite", "#4a4c50"]] },
+      { en: "Loom Braided USB-C Cable", bn: "লুম ব্রেইডেড ইউএসবি-সি ক্যাবল", in: 2, price: 490, sizes: ["1 m", "2 m"], size: "Length", colours: [["Stone", "#cfc9bf"], ["Black", "#1c1c1c"]] },
+    ],
+  },
   // The first evening of a shop: three things, no photo, no category.
   new: {
     name: ["Mitu's Shop", "মিতুর দোকান"],
@@ -172,31 +197,64 @@ const SHOPS: Record<GalleryShop, Shop> = {
   },
 };
 
-let photos: Record<string, string> | null = null;
-/** A named photo's address, where the run names a file of them. */
-function shopPhoto(shop: GalleryShop, name: string): string | null {
-  const file = process.env.SCALIUS_GALLERY_PHOTOS;
-  photos ??= file && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) as Record<string, string> : {};
-  return photos[`${shop}/${name}`] ?? photos[name] ?? null;
+interface PhotoFile {
+  /** Name of the goods, or "<shop>/<name>" -> the address of its photo. */
+  [name: string]: string | string[] | Record<string, [number, number]> | undefined;
+  /** Address -> width and height. */
+  "#sizes"?: Record<string, [number, number]>;
 }
+let photos: PhotoFile | null = null;
+function photoFile(): PhotoFile {
+  if (photos) return photos;
+  const file = process.env.SCALIUS_GALLERY_PHOTOS;
+  photos = file && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) as PhotoFile : {};
+  for (const [address, [width, height]] of Object.entries(photos["#sizes"] ?? {})) REAL_SHAPES.set(address, { width: Math.round(1600 * Math.min(1, width / height)), height: Math.round(1600 * Math.min(1, height / width)) });
+  return photos;
+}
+/** A named photo's address, where the run names a file of them; `#banners/2` the third of its wide ones. */
+function shopPhoto(shop: GalleryShop, name: string): string | null {
+  const file = photoFile();
+  const [list, at] = name.split("/");
+  const found = name.startsWith("#") ? (file[list!] as string[] | undefined)?.[Number(at)] : file[`${shop}/${name}`] ?? file[name];
+  return typeof found === "string" ? found : null;
+}
+/** Every photo of the goods of that name. */
+const shopPhotos = (name: string): string[] => (photoFile()[`all/${name.split(",")[0]}`] ?? []) as string[];
+
+/** A photo's width over its height, where the file says it. */
+const shapeOf = (address: string | null) => {
+  const shape = address ? REAL_SHAPES.get(address) : undefined;
+  return shape ? { imageAspect: shape.width / shape.height } : {};
+};
 
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 export function shopName(shop: GalleryShop, bangla: boolean): string {
   return SHOPS[shop].name[bangla ? 1 : 0];
 }
-/** The shop's opening photo as the slides of its home page's banner. */
-export function shopSlides(shop: GalleryShop, bangla: boolean) {
-  const banner = SHOPS[shop].banner;
+/** The shop's opening photos as the slides of its home page's banner: its own, and two of its goods. */
+export function shopSlides(shop: GalleryShop, bangla: boolean, count = 1) {
+  const { banner, goods } = SHOPS[shop];
   if (!banner) return [];
   const at = bangla ? 1 : 0;
-  return [{ image: `shop-${shop}`, focalPoint: { x: 50, y: 50 }, alt: "", heading: banner.heading[at], text: banner.text[at], buttonLabel: banner.button[at], link: "/search" }];
+  const slide = (image: string, heading: string, text = "", buttonLabel = "") => ({ image, focalPoint: { x: 50, y: 50 }, alt: "", heading, text, buttonLabel, link: "/search" });
+  return [
+    slide(`shop-${shop}`, banner.heading[at], banner.text[at], banner.button[at]),
+    ...[1, 2].map((each) => slide(`shopgood-${shop}-${each}`, goods[each]![bangla ? "bn" : "en"].split(",")[0]!)),
+  ].slice(0, count);
 }
 /** That photo as the API sends it. */
 export function shopMedia(id: string) {
+  const [, of, nth] = /^shopgood-([a-z]+)-(\d)$/.exec(id) ?? [];
+  if (of && nth) {
+    const good = SHOPS[of as GalleryShop].goods[Number(nth)]!;
+    const photos = shopPhotos(good.en);
+    // The photo of it in use, where it has one.
+    return { id, url: photos[3] ?? photos.at(-1) ?? imageUrl("banner-eid"), alt: "", width: 1600, height: 1600 };
+  }
   const shop = GALLERY_SHOPS.find((each) => id === `shop-${each}`);
   const banner = shop && SHOPS[shop].banner;
-  return banner ? { id, url: shopPhoto(shop, banner.photo) ?? imageUrl("banner-eid"), alt: "", width: 1200, height: 1200 } : null;
+  return banner ? { id, url: shopPhoto(shop, banner.photo) ?? imageUrl("banner-eid"), alt: "", width: 1600, height: 1000 } : null;
 }
 export const shopTagline = (shop: GalleryShop): string => SHOPS[shop].tagline;
 export const shopTotal = (shop: GalleryShop): number => SHOPS[shop].total;
@@ -222,8 +280,9 @@ export function shopProducts(shop: GalleryShop, count: number, offset: number, b
       quickAddEligible: !each.soldOut && !each.colours && !each.sizes, freeDelivery: false,
       categoryId: parent,
       category: { id: parent ?? "", name: category?.[bangla ? 1 : 0] ?? "", slug: slug(category?.[0] ?? ""), canonicalPath: null },
-      imageUrl: image, imageMediaId: image ? `shop-${index}` : null, imageAlt: image ? name : null, secondaryImageUrl: null,
+      imageUrl: image, imageMediaId: image ? `shop-${index}` : null, imageAlt: image ? name : null, secondaryImageUrl: shopPhotos(each.en)[2] ?? null,
       rating: each.rating ? { average: each.rating[0], count: each.rating[1] } : null,
+      ...shapeOf(image),
       cardFacts: {
         ...base.cardFacts,
         brand: null,
@@ -260,6 +319,33 @@ export function shopCategory(shop: GalleryShop, bangla: boolean, at = 0) {
 /** One of the shop's goods by its address. */
 export const shopProductOf = (shop: GalleryShop, handle: string, bangla: boolean): CardProduct | undefined =>
   shopProducts(shop, SHOPS[shop].total, 0, bangla).find((product) => product.slug === handle);
+
+/** What such a shop writes under its goods. */
+const STORY = "<p>Made in small runs by people we know, and checked by hand before it is packed. It is built to be used every day: the parts that wear can be replaced, and it gets better with age.</p><h3>Material</h3><p>Chosen for how it feels after a year, not on the first day. It takes a knock, wipes clean with a damp cloth and keeps its colour.</p><ul><li>Repairable for five years</li><li>Packed without plastic</li><li>Sent from Dhaka the next working day</li></ul><h3>Care</h3><p>Keep it dry, out of the midday sun, and give it a wipe now and then. Marks fade with use and become part of it.</p>";
+
+/** The page of one of the shop's goods, with every photo of it and its own choices. */
+export function shopProductPage(shop: GalleryShop, handle: string, bangla: boolean) {
+  const card = shopProductOf(shop, handle, bangla);
+  const each = card && SHOPS[shop].goods.find(({ en }) => handle === slug(en) || handle.startsWith(`${slug(en)}-`));
+  if (!card || !each) return undefined;
+  const photos = shopPhotos(each.en);
+  const seed = {
+    name: card.name, category: "", brand: "", price: each.old ?? each.price, soldOut: each.soldOut,
+    ...(photos.length ? { photos } : each.photo === false ? { noImage: true } : {}), specs: each.specs, rating: each.rating,
+    axes: [
+      ...(each.colours ? [{ name: "Colour", mapping: "color" as const, values: each.colours.map(([label, colour], at) => ({ label, colour: each.look === "photo" ? null : colour, photo: each.look === "photo" ? photos[at % photos.length] ?? null : null })) }] : []),
+      ...(each.sizes ? [{ name: each.size ?? "Size", mapping: "size" as const, values: each.sizes.map((label) => ({ label, colour: null, photo: null })) }] : []),
+    ],
+  };
+  const detail = productDetail(0, { bangla, of: { seed, card, story: each.words ? `<p>${each.words}</p>${STORY}` : STORY } });
+  const category = SHOPS[shop].categories[each.in];
+  return {
+    ...detail,
+    product: { ...detail.product, emi: null, brand: null },
+    category: category ? { ...detail.category, id: `cat-${each.in}`, name: category[bangla ? 1 : 0], slug: slug(category[0]) } : detail.category,
+    recommendations: { reason: "also_bought", products: shopRow(shop, 8, false, 3, bangla) },
+  };
+}
 
 /** What a home row reads: the shop's own goods, each once; \`from\` is where the row starts, so that two rows differ. */
 export function shopRow(shop: GalleryShop, limit: number, offers: boolean, from: number, bangla: boolean): CardProduct[] {

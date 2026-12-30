@@ -5,6 +5,7 @@
 // today's storefront components read. The dashboard preview and the live
 // store run this same function on the same inputs, so they always agree.
 import {
+  STOREFRONT_BESIDE_ACROSS,
   STOREFRONT_BLOCK_SLOTS,
   STOREFRONT_FILTER_MIN_RESULTS,
   STOREFRONT_PRODUCT_MODULES,
@@ -33,8 +34,7 @@ import { STOREFRONT_SECTION_REGISTRY, storefrontVisibleSection, type StorefrontS
 import { STOREFRONT_PAGE_TEMPLATES, type StorefrontPageTemplateValue } from "./pages";
 import {
   storefrontThemePhotoFrame,
-  type StorefrontCardSize,
-  type StorefrontGridId,
+  type StorefrontGridChoices,
   type StorefrontThemeTokens,
 } from "./tokens";
 import type { StorefrontPhotoFrame } from "./photo-frame";
@@ -83,9 +83,8 @@ export interface ResolvedStorefrontThemeLayout {
   productCard: StorefrontCardRenderer & {
     imageRatio: StorefrontPhotoFrame;
   };
-  /** How products stand (tokens.ts `STOREFRONT_GRIDS`) and the merchant's size for them. */
-  grid: StorefrontGridId;
-  cardSize: StorefrontCardSize;
+  /** How goods stand side by side. */
+  grid: StorefrontGridChoices;
 }
 
 /** The card as renderers read it: its settings and the tokens it draws with. */
@@ -103,9 +102,10 @@ export interface ResolvedStorefrontTheme {
     navigation: StorefrontNavigation;
     mobileNav: ResolvedStorefrontBlock;
     card: ResolvedStorefrontBlock;
-    listing: { layout: ResolvedStorefrontBlock; filters: ResolvedStorefrontListingFilters };
+    listing: { layout: ResolvedStorefrontBlock; filters: ResolvedStorefrontListingFilters } & Pick<StorefrontThemeBlocks["listing"], "head" | "groups" | "more">;
     /** The product page's own choices (product-layouts.ts says what its layout fixes); `below` holds the modules that fit. */
-    product: Omit<StorefrontThemeBlocks["product"], "apps" | "fewFacts">;
+    product: Omit<StorefrontThemeBlocks["product"], "apps">;
+    cart: StorefrontThemeBlocks["cart"];
     footer: ResolvedStorefrontBlock;
     /** How a content page and a blog post set their words, as the document states them. */
     page: StorefrontThemeBlocks["page"];
@@ -238,9 +238,10 @@ export function resolveStorefrontTheme(document: StorefrontThemeDocument, shape:
       navigation,
       mobileNav: resolved.mobileNav,
       card: resolved.card,
-      listing: { layout: resolved.listing, filters },
+      listing: { layout: resolved.listing, filters, head: listing.head, groups: listing.groups, more: listing.more },
       // The EMI line needs the store's EMI plans (Settings -> EMI).
-      product: { layout: product.layout, quantity: product.quantity, secondButton: product.secondButton, emi: product.emi && facts.hasEmiPlans, whatsapp: product.whatsapp, below },
+      product: { ...(({ apps: _apps, ...own }) => own)(product), emi: product.emi && facts.hasEmiPlans, below },
+      cart: document.blocks.cart,
       footer: resolved.footer,
       page: document.blocks.page,
       post: document.blocks.post,
@@ -265,8 +266,9 @@ export function resolveStorefrontTheme(document: StorefrontThemeDocument, shape:
       header: renders<StorefrontHeaderRenderer>("header", resolved.header),
       mobileNavigation: renders<StorefrontMobileNavigationRenderer>("mobileNav", resolved.mobileNav),
       productCard: { ...card, imageRatio: storefrontThemePhotoFrame(tokens) },
-      grid: tokens.grid,
-      cardSize: tokens.cardSize,
+      grid: card.shape === "beside"
+        ? { across: Math.min(tokens.across, STOREFRONT_BESIDE_ACROSS) as 3, acrossPhone: 1, gap: tokens.gap, room: tokens.room }
+        : { across: tokens.across, acrossPhone: tokens.acrossPhone, gap: tokens.gap, room: tokens.room },
     },
   };
 }

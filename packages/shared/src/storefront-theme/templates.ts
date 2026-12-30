@@ -5,12 +5,11 @@
 import {
   storefrontBlockDefault,
   type StorefrontBlockSlot,
-  type StorefrontListingFilters,
   type StorefrontNavigation,
   type StorefrontProductModule,
   type StorefrontThemeBlocks,
 } from "./blocks";
-import { storefrontProductLayoutStart, type StorefrontProductLayoutId } from "./product-layouts";
+import { STOREFRONT_PRODUCT_CHOICES } from "./product-layouts";
 import { STOREFRONT_PAGE_BLOCK_DEFAULT, STOREFRONT_POST_BLOCK_DEFAULT } from "./content-blocks";
 import { DEFAULT_STOREFRONT_THEME_BRAND } from "./brand";
 import { storefrontPrivatePageDefaults } from "./private-pages";
@@ -24,14 +23,17 @@ import {
   type StorefrontSectionType,
 } from "./sections";
 import {
-  STOREFRONT_LIGHT_COLOR_SCHEME,
   STOREFRONT_THEME_PALETTES,
+  type StorefrontThemePaletteKey,
   type StorefrontThemeTokens,
 } from "./tokens";
 
 type LookTokens = Readonly<Omit<StorefrontThemeTokens, "colors" | "colorScheme" | "darkColors" | "colorSchemeToggle">>;
 
 export interface StorefrontTemplate {
+  /** Its colours (STOREFRONT_THEME_PALETTES), and whether it starts in the dark ones. */
+  readonly palette: StorefrontThemePaletteKey;
+  readonly dark: boolean;
   readonly id: StorefrontTemplateId;
   readonly start: StorefrontStartId;
   readonly tokens: LookTokens;
@@ -65,23 +67,23 @@ interface BlocksSpec {
   navigation?: StorefrontNavigation;
   mobileNav?: [string, Record<string, unknown>?];
   card: Record<string, unknown>;
-  listing: { layout?: string; filters: StorefrontListingFilters };
-  product: Partial<Omit<StorefrontThemeBlocks["product"], "layout">> & { layout: StorefrontProductLayoutId };
+  listing: { layout?: string } & Partial<Omit<StorefrontThemeBlocks["listing"], "layout">>;
+  product: Partial<StorefrontThemeBlocks["product"]>;
+  cart?: StorefrontThemeBlocks["cart"];
   footer: [string, Record<string, unknown>?];
 }
 
-/** Without the keys that only say "none": a theme in memory is the one that is stored. */
-const stated = <Value extends object>(value: Value): Value => Object.fromEntries(Object.entries(value).filter(([, each]) => each !== undefined)) as Value;
-
 function blocks(spec: BlocksSpec): StorefrontThemeBlocks {
+  const { layout = "pictures", ...listing } = spec.listing;
   return {
     topBar: pick("topBar", "announcement"),
     header: pick("header", ...spec.header),
     navigation: spec.navigation ?? { source: "auto" },
     mobileNav: pick("mobileNav", ...(spec.mobileNav ?? ["menu"] as [string])),
     card: pick("card", "standard", spec.card),
-    listing: { layout: pick("listing", spec.listing.layout ?? "pictures"), filters: spec.listing.filters },
-    product: stated({ ...storefrontProductLayoutStart(spec.product.layout), below: PRODUCT_ROWS, ...spec.product }),
+    listing: { layout: pick("listing", layout), filters: "left", head: "words", groups: "pills", more: "button", ...listing },
+    product: { ...STOREFRONT_PRODUCT_CHOICES, emi: false, whatsapp: false, below: PRODUCT_ROWS, ...spec.product },
+    cart: spec.cart ?? { after: "drawer" },
     footer: pick("footer", ...spec.footer),
     page: { ...STOREFRONT_PAGE_BLOCK_DEFAULT },
     post: { ...STOREFRONT_POST_BLOCK_DEFAULT },
@@ -99,190 +101,265 @@ function deepFreeze<Value>(value: Value): Value {
 }
 
 interface Look {
+  palette: StorefrontThemePaletteKey;
+  dark?: true;
   tokens: LookTokens;
   blocks: BlocksSpec;
   home: StorefrontSection[];
-  homeMode?: StorefrontHomeMode;
 }
-/** What a start changes in its theme: a token, whole blocks, or the homepage. */
-interface StartChange { tokens?: Partial<LookTokens>; blocks?: Partial<BlocksSpec>; home?: StorefrontSection[] }
 
-/**
- * Market: many kinds of goods, a hundred to a hundred thousand. The buyer
- * searches, filters and compares: a search field always open, the filters in
- * a column, facts and price on a card with a thin line round it.
- */
-const MARKET: Look = {
-  tokens: { typography: "plain", radius: "soft", grid: "shelf", cardSize: "normal", imageRatio: "auto", headerTone: "light" },
+const story = (id: string, imageSide: "start" | "end" = "end") => home("editorial", id, { layout: "image-with-text", heading: "", body: "", mediaId: null, imageSide });
+
+// ─── The four themes ──────────────────────────────────────────────────────
+
+/** Many goods and offers. The buyer searches, compares and counts: white boxes on a pale page, all facts on the card. */
+const BAZAAR: Look = {
+  palette: "bazaar",
+  tokens: {
+    typography: "plain", titles: "medium", titleSide: "start", capitals: false, radius: "soft", room: "close",
+    buttonShape: "soft", buttonEffect: "shade", secondButton: "line",
+    across: 5, acrossPhone: 2, gap: "close", imageRatio: "square", photoFit: "whole", photoGround: "none", headerTone: "dark",
+  },
   blocks: {
-    header: ["search-first"],
-    card: { line: "facts", action: "add" },
-    listing: { layout: "auto", filters: "left" },
-    product: { layout: "facts", emi: false, below: ["description", "spec_table", "content_blocks", "policies", "reviews", "compare_similar", "related", "recently_viewed"] },
-    footer: ["columns"],
+    header: ["search-first", { menu: "side", phoneMenu: "words" }],
+    mobileNav: ["bottom-tabs"],
+    card: { shape: "box", line: "facts", price: "loud", button: "full" },
+    listing: { filters: "left", groups: "pictures", more: "button" },
+    product: {
+      photos: "below", width: "half", phonePhotos: "small", optionWords: "soft", optionColours: "named", facts: "table",
+      details: "tabs", detailsAt: "below", buttons: "side", amount: "above", bar: "phone", emi: true,
+      below: ["description", "spec_table", "content_blocks", "policies", "reviews", "compare_similar", "related", "recently_viewed"],
+    },
+    footer: ["columns", { tone: "dark" }],
   },
   home: [
+    home("hero", "hero", { layout: "trio" }),
     home("category_tiles", "categories", { style: "round" }),
-    home("hero", "hero", { layout: "strip" }),
     home("product_rail", "offers", { source: { kind: "on-sale" } }),
     home("product_grid", "newest", { source: { kind: "newest" }, columns: 5, rows: 2 }),
+    home("usp_strip", "delivery"),
     home("collections", "collections", { carousel: "compact" }),
     home("brand_wall", "brands", { style: "rail" }),
-    home("usp_strip", "delivery"),
     home("recently_viewed", "recent"),
   ],
 };
 
-/**
- * Daily: the same things every week. The buyer adds, adds, adds and pays:
- * the most goods on a screen, a press adds without leaving the list, and the
- * cart under the thumb.
- */
-const DAILY: Look = {
-  tokens: { typography: "plain", radius: "round", grid: "basket", cardSize: "normal", imageRatio: "landscape", headerTone: "brand" },
+/** Chosen by the eye. Photo to photo from edge to edge; words, prices and buttons stand back. */
+const STUDIO: Look = {
+  palette: "studio",
+  tokens: {
+    typography: "line", titles: "small", titleSide: "middle", capitals: true, radius: "sharp", room: "medium",
+    buttonShape: "square", buttonEffect: "swap", secondButton: "line",
+    across: 4, acrossPhone: 2, gap: "touching", imageRatio: "phone", photoFit: "fill", photoGround: "soft", headerTone: "light",
+  },
   blocks: {
-    header: ["search-first"],
-    mobileNav: ["bottom-tabs"],
-    card: { line: "pack", action: "add" },
-    listing: { filters: "above" },
-    product: { layout: "quick" },
-    footer: ["columns"],
+    header: ["centered-logo", { over: true, menu: "panel", phoneMenu: "large" }],
+    card: { shape: "plain", line: "colours", price: "quiet", button: "strip" },
+    listing: { filters: "drawer", head: "words", groups: "words", more: "scroll" },
+    product: {
+      photos: "grid", width: "edge", phonePhotos: "number", optionWords: "joined", optionColours: "dots", facts: "none",
+      details: "folds", detailsAt: "beside", buttons: "one", amount: "cart", bar: "phone",
+    },
+    footer: ["compact", { tone: "page" }],
   },
   home: [
-    home("usp_strip", "delivery", { style: "line" }),
-    home("category_tiles", "categories", { style: "tiles" }),
-    home("recently_viewed", "recent"),
-    home("product_grid", "offers", { source: { kind: "on-sale" }, columns: 6, rows: 1 }),
-    home("hero", "hero", { layout: "strip" }),
-    home("product_grid", "popular", { source: { kind: "popular" }, columns: 6, rows: 2 }),
-    home("collections", "collections", { carousel: "compact" }),
-  ],
-};
-
-/**
- * Simple: up to about sixty things, a first shop. The whole shop is one page
- * read like a menu, words first; no categories, no filters.
- */
-const SIMPLE: Look = {
-  tokens: { typography: "plain", radius: "soft", grid: "menu", cardSize: "normal", imageRatio: "square", headerTone: "light" },
-  blocks: {
-    header: ["inline-nav", { talk: "ask" }],
-    navigation: { source: "none" },
-    card: { line: "words", action: "add" },
-    listing: { filters: "above" },
-    product: { layout: "quick", whatsapp: true },
-    footer: ["compact"],
-  },
-  home: [
-    home("endless_grid", "shop", { pageSize: 60 }),
-    home("usp_strip", "delivery"),
-    home("editorial", "about", { layout: "image-with-text", heading: "", body: "", mediaId: null, imageSide: "end" }),
-    home("faq", "faq"),
-  ],
-};
-
-/**
- * Boutique: things chosen by looks. The buyer looks, takes a size and pays:
- * photo to photo, edge to edge, colours on the card and no button there.
- */
-const BOUTIQUE: Look = {
-  tokens: { typography: "modern", radius: "sharp", grid: "wall", cardSize: "normal", imageRatio: "auto", headerTone: "light" },
-  blocks: {
-    header: ["centered-logo"],
-    card: { line: "colours", action: "none" },
-    listing: { filters: "above" },
-    product: { layout: "looks" },
-    footer: ["columns"],
-  },
-  home: [
-    home("hero", "hero", { layout: "cover" }),
+    home("hero", "hero", { layout: "cover", tall: true, words: "middle" }),
     home("product_grid", "newest", { source: { kind: "newest" }, columns: 4, rows: 2 }),
     home("category_tiles", "categories", { style: "tall" }),
-    home("editorial", "house", { layout: "image-with-text", heading: "", body: "", mediaId: null, imageSide: "end" }),
-    home("product_grid", "loved", { source: { kind: "popular" }, columns: 4, rows: 1 }),
+    story("house"),
+    home("product_rail", "loved", { source: { kind: "popular" } }),
+    home("newsletter", "newsletter"),
+  ],
+};
+
+/** Chosen by feeling. A cream page, a soft serif, round corners and room round everything. */
+const NEST: Look = {
+  palette: "nest",
+  tokens: {
+    typography: "soft", titles: "large", titleSide: "start", capitals: false, radius: "round", room: "airy",
+    buttonShape: "pill", buttonEffect: "shade", secondButton: "soft",
+    across: 3, acrossPhone: 2, gap: "wide", imageRatio: "portrait", photoFit: "whole", photoGround: "soft", headerTone: "light",
+  },
+  blocks: {
+    header: ["inline-nav", { menu: "panel", phoneMenu: "pictures" }],
+    card: { shape: "plain", line: "none", price: "quiet", button: "plus" },
+    listing: { filters: "above", head: "photo", groups: "pills", more: "button" },
+    product: {
+      photos: "left", width: "half", phonePhotos: "peek", optionWords: "pills", optionColours: "dots", facts: "line",
+      details: "folds", detailsAt: "beside", buttons: "one", amount: "beside", sum: true, bar: "phone",
+    },
+    footer: ["large", { tone: "brand" }],
+  },
+  home: [
+    home("hero", "hero", { layout: "inset", tall: true, words: "start" }),
+    home("category_tiles", "categories", { style: "wide" }),
+    home("product_grid", "newest", { source: { kind: "newest" }, columns: 3, rows: 2 }),
+    story("house", "start"),
+    home("product_rail", "loved", { source: { kind: "popular" } }),
     home("usp_strip", "delivery"),
     home("newsletter", "newsletter"),
   ],
 };
 
-/**
- * One product: one thing and an advertisement. The product is the home page
- * (the newest, until the merchant names one), and the order button stays in
- * reach all the way down.
- */
-const ONE_PRODUCT: Look = {
-  tokens: { typography: "poster", radius: "soft", grid: "shelf", cardSize: "normal", imageRatio: "auto", headerTone: "light" },
-  blocks: {
-    header: ["inline-nav", { talk: "call" }],
-    navigation: { source: "menu" },
-    card: { line: "pack", action: "none" },
-    listing: { filters: "above" },
-    product: { layout: "order", below: ["content_blocks", "description", "spec_table", "policies", "reviews", "related"] },
-    footer: ["compact"],
+/** One strong thing, or few. Nearly black, cards one step lighter, one lime; its day look is white. */
+const VOLT: Look = {
+  palette: "volt", dark: true,
+  tokens: {
+    typography: "wide", titles: "large", titleSide: "start", capitals: false, radius: "round", room: "medium",
+    buttonShape: "pill", buttonEffect: "slide", secondButton: "soft",
+    across: 3, acrossPhone: 1, gap: "close", imageRatio: "square", photoFit: "whole", photoGround: "soft", headerTone: "light",
   },
-  homeMode: { kind: "product", productId: null },
-  // Shown when the merchant chooses sections, and while no product is public.
+  blocks: {
+    header: ["inline-nav", { menu: "list", phoneMenu: "large" }],
+    card: { shape: "tile", line: "facts", price: "quiet", button: "plus" },
+    listing: { filters: "drawer", head: "half", groups: "pills", more: "scroll" },
+    product: {
+      photos: "slider", width: "large", phonePhotos: "dots", optionWords: "soft", optionColours: "dots", facts: "signs",
+      details: "open", detailsAt: "below", buttons: "one", amount: "cart", bar: "both",
+    },
+    cart: { after: "note" },
+    footer: ["compact", { tone: "page" }],
+  },
   home: [
-    home("hero", "hero", { layout: "beside" }),
-    home("usp_strip", "promise"),
-    home("product_grid", "featured", { columns: 3, rows: 2 }),
-    home("editorial", "feature", { layout: "image-with-text", heading: "", body: "", mediaId: null, imageSide: "end" }),
-    home("editorial", "testimonials", { layout: "testimonial", quotes: [] }),
+    home("hero", "hero", { layout: "half", ground: "dark" }),
+    home("product_grid", "newest", { source: { kind: "newest" }, columns: 3, rows: 2 }),
+    story("house"),
+    home("category_tiles", "categories", { style: "tiles" }),
+    home("usp_strip", "delivery"),
     home("faq", "faq"),
   ],
 };
 
-const LOOKS: Readonly<Record<StorefrontTemplateId, Look>> = { market: MARKET, daily: DAILY, simple: SIMPLE, boutique: BOUTIQUE, "one-product": ONE_PRODUCT };
+// ─── Their other looks ────────────────────────────────────────────────────
 
-/** Goods told apart by facts stand in rows. */
-const IN_ROWS = { listing: { layout: "rows", filters: "left" } } as const satisfies Partial<BlocksSpec>;
-const STARTS: Readonly<Record<StorefrontStartId, StartChange>> = {
-  general: {},
-  electronics: {
-    tokens: { headerTone: "dark" },
+type Change = Partial<Pick<Look, "palette" | "home">> & { dark?: boolean; tokens?: Partial<LookTokens>; blocks?: Partial<BlocksSpec> };
+/** A look over its theme: blocks are laid over by their settings, so it states only what differs. */
+function over(theme: Look, change: Change): Look {
+  const { dark = theme.dark, ...rest } = change;
+  const own = theme.blocks;
+  const with_ = change.blocks ?? {};
+  return {
+    ...theme, ...rest, dark: dark || undefined,
+    tokens: { ...theme.tokens, ...change.tokens },
     blocks: {
-      ...IN_ROWS,
-      product: { ...MARKET.blocks.product, emi: true },
+      ...own, ...with_,
+      card: { ...own.card, ...with_.card }, listing: { ...own.listing, ...with_.listing }, product: { ...own.product, ...with_.product },
+    },
+  };
+}
+
+const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
+  bazaar: BAZAAR,
+  studio: STUDIO,
+  nest: NEST,
+  volt: VOLT,
+  fresh: over(BAZAAR, {
+    palette: "fresh",
+    tokens: { typography: "round", radius: "round", buttonShape: "pill", secondButton: "soft", across: 6, imageRatio: "landscape", photoGround: "soft", headerTone: "brand" },
+    blocks: {
+      card: { shape: "plain", line: "pack", price: "loud", button: "plus" },
+      listing: { filters: "above", groups: "pictures" },
+      product: { photos: "left", optionWords: "pills", facts: "line", details: "more", detailsAt: "beside", buttons: "one", amount: "beside", emi: false, below: PRODUCT_ROWS },
+      footer: ["columns", { tone: "light" }],
     },
     home: [
-      home("category_tiles", "categories", { style: "round" }),
+      home("category_tiles", "categories", { style: "tiles" }),
       home("hero", "hero", { layout: "strip" }),
-      home("brand_wall", "brands", { style: "rail" }),
-      home("product_rail", "offers", { source: { kind: "on-sale" } }),
-      home("product_grid", "newest", { source: { kind: "newest" }, columns: 5, rows: 2 }),
-      home("collections", "collections", { carousel: "compact" }),
-      home("usp_strip", "delivery"),
+      home("product_grid", "offers", { source: { kind: "on-sale" }, columns: 6, rows: 1 }),
+      home("product_grid", "popular", { source: { kind: "popular" }, columns: 6, rows: 2 }),
+      home("usp_strip", "delivery", { style: "line" }),
       home("recently_viewed", "recent"),
     ],
-  },
-  parts: { blocks: IN_ROWS },
-  books: { tokens: { imageRatio: "phone" }, blocks: { card: { line: "brand", action: "add" } } },
-  wholesale: { blocks: { ...IN_ROWS, product: { ...MARKET.blocks.product, whatsapp: true } } },
-  grocery: {},
-  pharmacy: { blocks: { product: { ...DAILY.blocks.product, whatsapp: true } } },
-  household: { tokens: { imageRatio: "square" } },
-  small: {},
-  food: { blocks: { product: { ...SIMPLE.blocks.product, below: ["description", "reviews", "related"] } } },
-  services: { blocks: { card: { line: "words", action: "none" } } },
-  codes: { tokens: { grid: "basket" }, blocks: { card: { line: "words", action: "none" } } },
-  tickets: { blocks: { card: { line: "facts", action: "none" } } },
-  clothes: { tokens: { imageRatio: "phone" } },
-  shoes: { tokens: { imageRatio: "square" } },
-  beauty: { tokens: { imageRatio: "portrait" }, blocks: { card: { line: "colours", action: "add" } } },
-  baby: { tokens: { imageRatio: "square", radius: "round" } },
-  single: {},
+  }),
+  shelf: over(BAZAAR, {
+    palette: "shelf",
+    tokens: { typography: "book", radius: "sharp", buttonShape: "square", across: 6, imageRatio: "phone", photoGround: "soft", headerTone: "light", room: "medium" },
+    blocks: {
+      header: ["search-first", { menu: "list" }],
+      mobileNav: ["menu"],
+      card: { shape: "plain", line: "brand", price: "loud", button: "none" },
+      listing: { layout: "rows", filters: "left", groups: "words", more: "numbers" },
+      product: { photos: "stack", optionWords: "list", optionColours: "words", details: "open", detailsAt: "below", buttons: "stacked" },
+      footer: ["columns", { tone: "light" }],
+    },
+  }),
+  street: over(STUDIO, {
+    palette: "street",
+    tokens: { typography: "poster", titles: "large", titleSide: "start", buttonEffect: "slide", gap: "close", imageRatio: "square", photoFit: "whole", headerTone: "dark" },
+    blocks: {
+      header: ["inline-nav", { menu: "panel", phoneMenu: "large" }],
+      card: { shape: "plain", price: "loud", button: "strip" },
+      listing: { filters: "above", groups: "pills" },
+      product: { photos: "stack", width: "large", optionWords: "soft", optionColours: "photos", details: "tabs", detailsAt: "beside", bar: "both" },
+      footer: ["large", { tone: "dark" }],
+    },
+  }),
+  atelier: over(STUDIO, {
+    palette: "atelier",
+    tokens: { typography: "book", titles: "medium", capitals: false, room: "airy", across: 3, gap: "wide", imageRatio: "portrait", photoFit: "whole" },
+    blocks: {
+      header: ["two-rows", { menu: "panel", phoneMenu: "words" }],
+      card: { shape: "plain", words: "middle", line: "none", button: "none" },
+      listing: { filters: "above", head: "half", groups: "words", more: "button" },
+      product: { photos: "slider", width: "half", phonePhotos: "dots", optionWords: "soft", details: "open", detailsAt: "beside", whatsapp: true },
+      footer: ["columns", { tone: "light" }],
+    },
+  }),
+  glow: over(NEST, {
+    palette: "glow",
+    tokens: { typography: "modern", titles: "medium", titleSide: "middle", radius: "soft", buttonShape: "soft", buttonEffect: "swap", across: 4, gap: "close", photoFit: "fill" },
+    blocks: {
+      header: ["two-rows", { menu: "panel", phoneMenu: "pictures" }],
+      card: { shape: "plain", words: "middle", line: "words", button: "full" },
+      listing: { filters: "drawer", head: "words", groups: "pictures" },
+      product: { photos: "below", phonePhotos: "dots", optionWords: "soft", optionColours: "photos", details: "more", detailsAt: "beside", amount: "beside", sum: false },
+      footer: ["columns", { tone: "light" }],
+    },
+  }),
+  pantry: over(NEST, {
+    palette: "pantry",
+    tokens: { typography: "round", titles: "large", titleSide: "middle", buttonEffect: "slide", across: 4, gap: "close", imageRatio: "square", photoGround: "tints" },
+    blocks: {
+      header: ["centered-logo", { menu: "list", phoneMenu: "large" }],
+      card: { shape: "tile", words: "middle", line: "pack", price: "loud", button: "full" },
+      listing: { filters: "above", head: "words", groups: "pills" },
+      product: { photos: "stack", optionWords: "pills", details: "open", detailsAt: "beside", amount: "beside" },
+      footer: ["large", { tone: "brand" }],
+    },
+  }),
+  day: over(VOLT, {
+    dark: false,
+    tokens: { titles: "large", buttonEffect: "slide", photoGround: "soft" },
+    blocks: {
+      header: ["inline-nav", { menu: "list", phoneMenu: "large", over: true }],
+      card: { shape: "plain", price: "quiet", button: "none" },
+      product: { photos: "grid", width: "large", facts: "table", details: "more", detailsAt: "beside" },
+      footer: ["large", { tone: "dark" }],
+    },
+  }),
+  arcade: over(VOLT, {
+    palette: "arcade",
+    tokens: { typography: "poster", titles: "medium", radius: "soft", buttonShape: "soft", buttonEffect: "shade", across: 5, acrossPhone: 2, imageRatio: "phone", photoFit: "fill" },
+    blocks: {
+      card: { shape: "box", line: "none", price: "loud", button: "none" },
+      listing: { filters: "left", head: "words" },
+      product: { photos: "left", width: "half", optionWords: "soft", facts: "line", details: "folds", detailsAt: "beside", buttons: "one", buyNow: true, sum: true },
+      cart: { after: "drawer" },
+    },
+  }),
 };
 
 function template(start: StorefrontStartId): StorefrontTemplate {
-  const id = storefrontStartTemplate(start);
-  const [look, change] = [LOOKS[id], STARTS[start]];
+  const look = LOOKS[start];
   return {
-    id,
+    id: storefrontStartTemplate(start),
     start,
-    tokens: { ...look.tokens, ...change.tokens },
-    blocks: blocks({ ...look.blocks, ...change.blocks }),
-    home: change.home ?? look.home,
-    homeMode: look.homeMode ?? { kind: "sections" },
+    palette: look.palette,
+    dark: look.dark === true,
+    tokens: look.tokens,
+    blocks: blocks(look.blocks),
+    home: look.home,
+    homeMode: { kind: "sections" },
   };
 }
 
@@ -302,8 +379,10 @@ export function storefrontTemplateTheme(id: StorefrontTemplateId, start?: Storef
     start: chosen.start,
     tokens: {
       ...structuredClone(chosen.tokens),
-      colors: { ...STOREFRONT_THEME_PALETTES[id] },
-      ...STOREFRONT_LIGHT_COLOR_SCHEME,
+      colors: { ...STOREFRONT_THEME_PALETTES[chosen.palette].light },
+      darkColors: { ...STOREFRONT_THEME_PALETTES[chosen.palette].dark },
+      colorScheme: chosen.dark ? "dark" : "light",
+      colorSchemeToggle: false,
     } as StorefrontThemeTokens,
     brand: { ...DEFAULT_STOREFRONT_THEME_BRAND },
     blocks: structuredClone(chosen.blocks) as StorefrontThemeBlocks,
@@ -314,5 +393,5 @@ export function storefrontTemplateTheme(id: StorefrontTemplateId, start?: Storef
 }
 
 /** Every store without a saved theme renders this. */
-export const DEFAULT_STOREFRONT_TEMPLATE: StorefrontTemplateId = "market";
+export const DEFAULT_STOREFRONT_TEMPLATE: StorefrontTemplateId = "bazaar";
 export const DEFAULT_STOREFRONT_THEME: StorefrontThemeDocument = deepFreeze(storefrontTemplateTheme(DEFAULT_STOREFRONT_TEMPLATE));

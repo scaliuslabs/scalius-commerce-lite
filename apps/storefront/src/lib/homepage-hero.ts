@@ -56,15 +56,17 @@ export type StorefrontHeroLayout = StorefrontSectionOf<"hero">["settings"]["layo
 
 /** Each layout's frame, width / height, at its tallest (Banner.astro). */
 const HERO_FRAME_RATIO: Record<StorefrontHeroLayout, Record<HeroSlideViewport, number>> = {
-  strip: { desktop: 3.4, mobile: 2.5 },
-  cover: { desktop: 2.5, mobile: 0.8 },
-  beside: { desktop: 1.5, mobile: 4 / 3 },
+  strip: { desktop: 4.6, mobile: 2.5 },
+  cover: { desktop: 1.8, mobile: 0.6 },
+  inset: { desktop: 2, mobile: 0.7 },
+  half: { desktop: 1.2, mobile: 5 / 4 },
+  trio: { desktop: 2, mobile: 1.6 },
 };
 
-/** The banner's rendered width: inside the page's margins, from edge to edge, or three fifths of the page beside its words. */
+/** The banner's rendered width: inside the page's margins, from edge to edge, half of the window beside its words, or two thirds of the page beside two small ones. */
 function heroImageSizes(layout: StorefrontHeroLayout, viewport: HeroSlideViewport): string {
-  if (layout === "cover" || (layout === "beside" && viewport === "mobile")) return "100vw";
-  return layout === "beside" ? "min(60vw, 52rem)" : HERO_IMAGE_SIZES[viewport];
+  if (layout === "cover" || (layout === "half" && viewport === "mobile")) return "100vw";
+  return layout === "half" ? "50vw" : layout === "trio" && viewport === "desktop" ? "min(66vw, 58rem)" : HERO_IMAGE_SIZES[viewport];
 }
 
 /**

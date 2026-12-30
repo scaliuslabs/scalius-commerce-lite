@@ -4,25 +4,25 @@
  * word, a long list still in sight. Nothing is hidden by a script.
  */
 import type { ProductOptionDefinition, ProductVariant } from "@/lib/api";
-import type { StorefrontBuyFormOptionLayout } from "@scalius/shared/plugins/storefront-protocol";
+import type { STOREFRONT_OPTION_COLOURS, STOREFRONT_OPTION_WORDS } from "@scalius/shared/storefront-theme";
 import { mediaImageUrl } from "@/lib/media-url";
 import { getVariantOptionAvailabilityMap, valuePhotos, type VariantOptionAvailability, type VariantSelection } from "./variant-state-machine";
+
+/** How a theme draws options that are words, and those that are colours or have photos (product-layouts.ts). */
+export type OptionWords = (typeof STOREFRONT_OPTION_WORDS)[number];
+export type OptionColours = (typeof STOREFRONT_OPTION_COLOURS)[number];
 
 export interface BuyFormOptionGroup {
   id: string;
   name: string;
   /**
-   * `one`: a value that is no choice, one line of text; `looks`: photos and
-   * colours; `words`: each as wide as its word; `grid`: seven and more in equal
-   * columns; `list`: the phone's own list, for many long ones that are no size.
+   * `one`: a value that is no choice, one line of text; `looks`: colours or
+   * photos as themselves; `named`: the photo or colour with its name under
+   * it; `words`: words in boxes; `list`: the device's own list.
    */
-  kind: "one" | "looks" | "words" | "grid" | "list";
-  /** Grid: the least width of a value in px, by its longest. */
+  kind: "one" | "looks" | "named" | "words" | "list";
+  /** Words: the least width of a value in px where they stand in equal columns; none where each is as wide as its word. */
   least?: number;
-  /** Colours, more than two rows hold: they stand in one row that slides, and the label says how many. */
-  slides: boolean;
-  /** They slide and every one is a very long word: all of one width, so that the edge cuts one. */
-  even: boolean;
   values: Array<{
     id: string;
     value: string;
@@ -33,64 +33,62 @@ export interface BuyFormOptionGroup {
     price: string | null;
     /** The merchant's swatch or the value's own photo, else null: a word. */
     swatch: { color: string | null; imageUrl: string | null } | null;
-    /** Past the first four rows: shown on a press on "Show all". */
+    /** Past the first rows: shown on a press on "Show all". Never a box that scrolls. */
     more: boolean;
   }>;
 }
 
-/** Up to so many colours stand in at most two rows of six. */
-const TWO_ROWS = 12;
-const GRID_FROM = 7;
-/** Rows of a grid before "Show all". */
-const ROWS = 4;
+/** Words in equal columns from so many on; fewer are as wide as they are. */
+const COLUMNS_FROM = 7;
+/** Rows in sight before "Show all". */
+const ROWS = 3;
 /** Letters of the longest value → its least width, and how many stand in a row of a phone. */
-const COLUMNS: ReadonlyArray<readonly [letters: number, least: number, inRow: number]> = [[3, 46, 6], [6, 74, 4], [10, 100, 3], [17, 150, 2], [Infinity, 240, 1]];
-
-/** A letter's width, what a button has around its word, and a phone's row (px): enough to say how many rows of words there will be. */
-const [LETTER, AROUND, PHONE_ROW] = [7, 34, 328];
+const COLUMNS: ReadonlyArray<readonly [letters: number, least: number, inRow: number]> = [[3, 48, 6], [6, 74, 4], [10, 100, 3], [17, 150, 2], [Infinity, 240, 1]];
+/** In a row of a phone. */
+const LOOKS_IN_ROW = { looks: 7, named: 4 } as const;
 
 const segmenter = new Intl.Segmenter();
 /** Letters as they are drawn: "ড়া" is one. */
 const letters = (text: string) => [...segmenter.segment(text)].length;
 
-export function optionGroups({ options, variants, selection, layout, price, label }: {
+export function optionGroups({ options, variants, selection, words, colours, price, label }: {
   options: ProductOptionDefinition[];
   variants: ProductVariant[];
   selection: VariantSelection;
-  layout: StorefrontBuyFormOptionLayout;
+  words: OptionWords;
+  colours: OptionColours;
   /** A SKU's price as the buyer pays it, and as he reads it. */
   price: { of: (variant: ProductVariant) => number; format: (amount: number) => string };
   label: (option: string, value: string, status: VariantOptionAvailability) => string;
 }): BuyFormOptionGroup[] {
   return options.map((option) => {
     const availability = getVariantOptionAvailabilityMap(variants, option.id, option.values.map(({ id }) => id), selection);
-    const photos = layout === "swatches" ? valuePhotos(option, variants) : new Map<string, { url: string }>();
+    const photos = valuePhotos(option, variants);
     const prices = pricesOf(option, variants, price.of);
     const drawn = option.values.map((value) => {
-      const own = layout !== "swatches" ? null : value.swatch?.imageUrl ?? photos.get(value.id)?.url ?? null;
-      const color = layout === "swatches" ? value.swatch?.color ?? null : null;
-      return { value, swatch: own || color ? { color, imageUrl: own ? mediaImageUrl(own, 144) || own : null } : null };
+      const photo = value.swatch?.imageUrl ?? photos.get(value.id)?.url ?? null;
+      const color = value.swatch?.color ?? null;
+      // Dots are colours, and a pattern's photo where a value has no colour; photos are photos, and a colour where one has none.
+      const own = colours === "dots" ? (color ? null : value.swatch?.imageUrl ?? photo) : photo;
+      return { value, swatch: own || color ? { color: own ? null : color, imageUrl: own ? mediaImageUrl(own, 144) || own : null } : null };
     });
-    const longest = Math.max(0, ...option.values.map(({ value }) => letters(value)));
-    // One value the merchant gave no swatch keeps its word among the others' colours.
-    // Colours are looked through, not looked up: never folded nor in a list. As words they stand in up to three rows, more slide.
-    const manyColours = option.standardMapping === "color" && option.values.length >= GRID_FROM;
-    const rows = option.values.reduce((width, { value }) => width + letters(value) * LETTER + AROUND, 0) / PHONE_ROW;
-    const looks = drawn.length > 1 && drawn.filter(({ swatch }) => swatch).length * 2 >= drawn.length;
-    const isSize = option.standardMapping === "size";
+    // An option is a colour where at least half of its values can be seen as one.
+    const seen = drawn.length > 1 && drawn.filter(({ swatch }) => swatch).length * 2 >= drawn.length;
     const kind: BuyFormOptionGroup["kind"] = option.values.length === 1 ? "one"
-      : layout === "select" || (!looks && !isSize && !manyColours && option.values.length > (longest > 17 ? 12 : 24)) ? "list"
-        : looks ? "looks" : option.values.length < GRID_FROM || (manyColours && rows <= 3.2) ? "words" : "grid";
+      : seen ? (colours === "words" ? "words" : colours === "list" ? "list" : colours === "named" ? "named" : "looks")
+        : words === "list" ? "list" : "words";
+    const looks = kind === "looks" || kind === "named";
+    const longest = Math.max(0, ...option.values.map(({ value }) => letters(value)));
     const [, least, inRow] = COLUMNS.find(([most]) => longest <= most)!;
-    const slides = kind === "looks" ? option.values.length > TWO_ROWS : kind === "grid" && manyColours;
-    const fold = kind === "grid" && !slides && option.values.length > ROWS * inRow;
+    const columns = kind === "words" && (words === "joined" || option.values.length >= COLUMNS_FROM);
+    const shown = kind === "words" ? ROWS * inRow : looks ? ROWS * LOOKS_IN_ROW[kind] : Infinity;
+    // One more is not worth a press.
+    const fold = option.values.length > shown + 1;
     return {
       id: option.id,
       name: option.name,
       kind,
-      ...(kind === "grid" && !slides ? { least } : {}),
-      slides,
-      even: slides && !looks && option.values.every(({ value }) => letters(value) > 17),
+      ...(columns ? { least } : {}),
       values: drawn.map(({ value, swatch }, index) => {
         const status = availability.get(value.id) ?? "sold_out";
         return {
@@ -101,7 +99,7 @@ export function optionGroups({ options, variants, selection, layout, price, labe
           ariaLabel: label(option.name, value.value, status),
           price: looks || !prices ? null : price.format(prices.get(value.id)!),
           swatch: looks ? swatch : null,
-          more: fold && index >= ROWS * inRow,
+          more: fold && index >= shown,
         };
       }),
     };

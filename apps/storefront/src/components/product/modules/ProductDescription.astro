@@ -1,6 +1,6 @@
 ---
 // The description: what the product is in the merchant's words, its features
-// first. A long one folds between two blocks (lib/description-fold.ts) and
+// first. With "Read more" a long one folds between two blocks (lib/description-fold.ts) and
 // opens on a press, with no script: the box to tick lies under the very words
 // that are pressed, so nothing scrolls.
 import RichContent from "@/components/RichContent.astro";
@@ -15,8 +15,10 @@ interface Props {
 }
 
 const { features, html } = Astro.props;
-const words = shopCopy((await currentRequestTheme(Astro.locals)).language).description;
-const fold = html ? foldDescription(html) : null;
+const { language, resolved } = await currentRequestTheme(Astro.locals);
+const words = shopCopy(language).description;
+// It folds only where the theme asks for "Read more".
+const fold = html && resolved.blocks.product.details === "more" ? foldDescription(html) : null;
 ---
 
 {features.length > 0 && (

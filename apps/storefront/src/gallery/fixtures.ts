@@ -39,8 +39,13 @@ const MEDIA_SHAPES: Record<string, GalleryMediaShape> = {
   dark: { width: 1600, height: 1600 },
 };
 
+/** The shapes of photos that are named by their address (shops.ts). */
+export const REAL_SHAPES = new Map<string, GalleryMediaShape>();
+
 /** The media kind is the id's prefix (`product-12`, `banner-eid`). */
 export function mediaShape(id: string): GalleryMediaShape {
+  const real = REAL_SHAPES.get(id);
+  if (real) return real;
   return MEDIA_SHAPES[id.split("-")[0] ?? ""] ?? MEDIA_SHAPES.square!;
 }
 
@@ -55,6 +60,7 @@ export function fixtureOrigin(): string {
 
 /** The URL of a fixture image's largest rendition (the API publishes that one). */
 export function imageUrl(id: string): string {
+  if (id.startsWith("http")) return id;
   const { width } = mediaShape(id);
   return `${mediaOrigin}/__gallery/media/${id}.jpg/${Math.min(width, 1600)}.webp`;
 }
@@ -430,10 +436,11 @@ const REVIEW_BODIES = [
   "Good, but the blouse piece was shorter than I expected.",
 ];
 
-export function productDetail(scenario: ProductScenario | number, flags: { bangla?: boolean } = {}) {
+/** `of`: a whole shop's own product (shops.ts), its card and what the page shows of it. */
+export function productDetail(scenario: ProductScenario | number, flags: { bangla?: boolean; of?: { seed: ProductSeed; card: CardProduct; story: string } } = {}) {
   const index = typeof scenario === "number" ? scenario : SCENARIO_SEED[scenario];
-  const seed = seedFor(index);
-  const card = cardProduct(index, { bangla: flags.bangla ?? scenario === "bangla" });
+  const seed = flags.of?.seed ?? seedFor(index);
+  const card = flags.of?.card ?? cardProduct(index, { bangla: flags.bangla ?? scenario === "bangla" });
   const good = goodOf(index);
   const options = axesOf(seed).map(({ name, mapping, values }, position) => ({
     id: mapping, name, position, standardMapping: mapping,
@@ -490,7 +497,7 @@ export function productDetail(scenario: ProductScenario | number, flags: { bangl
   });
   const product = {
     ...card,
-    description: extra ? extra.description : flags.bangla ?? scenario === "bangla"
+    description: flags.of ? flags.of.story : extra ? extra.description : flags.bangla ?? scenario === "bangla"
       ? `<p>${BANGLA_LONG}।</p><p>প্রতিটি পিস হাতে তৈরি, তাই রঙে সামান্য পার্থক্য থাকতে পারে।</p>`
       : "<p>Woven on a pit loom over three weeks. Each piece is unique, so small variations in the motif are part of the craft.</p><ul><li>Dry clean only</li><li>Blouse piece included</li></ul>",
     hasVariants: options.length > 0,

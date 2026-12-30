@@ -46,7 +46,7 @@ import { galleryArticle, galleryArticles, galleryComparison, galleryGiftCardBala
 import { NOOR_EXTENSION, noorSectionSurfaces } from "./noor";
 import { GALLERY_LISTING_EXTENSION } from "./listing-app-extension";
 import { galleryFloatExtensions } from "./float-app-extension";
-import { shopCategories, shopCategory, shopFacets, shopMedia, shopMenu, shopName, shopProductOf, shopProducts, shopRow, shopTotal } from "./shops";
+import { shopCategories, shopCategory, shopFacets, shopMedia, shopMenu, shopName, shopProductPage, shopProducts, shopRow, shopTotal } from "./shops";
 import { GALLERY_CHROME_EXTENSION, GALLERY_FORGED_CHROME_EXTENSION, galleryProbeChromeApp } from "./chrome-app-extension";
 
 /**
@@ -565,11 +565,7 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
   }
   const product = /^\/api\/v1\/products\/([^/]+)$/.exec(path);
   if (product && entry.scenario.shop) {
-    const card = shopProductOf(entry.scenario.shop, decodeURIComponent(product[1]!), inBangla(entry));
-    if (!card) return undefined;
-    const detail = productDetail("simple");
-    const price = { price: card.price, discountType: card.discountType, discountAmount: card.discountAmount, discountPercentage: card.discountPercentage };
-    return { ...detail, product: { ...detail.product, ...card, bundles: [] }, variants: detail.variants.map((variant) => ({ ...variant, ...price, productId: card.id, imageUrl: card.imageUrl })) };
+    return shopProductPage(entry.scenario.shop, decodeURIComponent(product[1]!), inBangla(entry));
   }
   if (product) {
     const index = fixtureProductIndexOf(decodeURIComponent(product[1]!));

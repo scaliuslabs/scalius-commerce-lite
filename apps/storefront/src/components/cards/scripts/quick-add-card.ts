@@ -66,7 +66,8 @@ function showCounts(): void {
     button.dataset.name ??= button.getAttribute("aria-label") ?? "";
     if (count > 0) {
       add.dataset.count = String(count);
-      button.textContent = formatCount(count);
+      // A wide button says it in words, a round one by its number.
+      button.textContent = add.dataset.button === "plus" ? formatCount(count) : cardWords().inside.replace("{count}", formatCount(count));
       button.setAttribute("aria-label", `${cardWords().inside.replace("{count}", formatCount(count))}. ${button.dataset.name}`);
     } else {
       delete add.dataset.count;

@@ -8,6 +8,7 @@ import { buildStorefrontThemeTokens, type StorefrontThemeDocument } from "./docu
 import { productGridCss } from "./product-grid";
 
 type Painted = Pick<StorefrontThemeDocument, "tokens">;
+type PaintedCard = Painted & Pick<StorefrontThemeDocument, "blocks">;
 
 /** The custom properties of the light colours and everything else the theme chooses, without their `--`. */
 export function storefrontPaintVars(theme: Painted): Record<string, string> {
@@ -20,10 +21,14 @@ export function storefrontPaintGridCss({ tokens }: Painted): string {
 }
 
 /** The body's theme attributes, which the storefront's CSS selects on. */
-export function storefrontPaintAttributes({ tokens }: Painted): Record<string, string> {
+export function storefrontPaintAttributes({ tokens, blocks }: PaintedCard): Record<string, string> {
   return {
-    "data-theme-grid": tokens.grid,
     "data-theme-typography": tokens.typography,
     "data-theme-radius": tokens.radius,
+    "data-theme-gap": tokens.gap,
+    "data-theme-card": blocks.card.settings.shape,
+    "data-theme-titles": tokens.titleSide,
+    "data-theme-photo": `${tokens.photoFit} ${tokens.photoGround}`,
+    "data-theme-button": `${tokens.buttonEffect} ${tokens.secondButton}`,
   };
 }

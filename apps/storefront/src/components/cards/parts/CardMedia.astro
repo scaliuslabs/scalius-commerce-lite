@@ -12,6 +12,7 @@
 // never a fade over an empty image.
 import type { ProductCardImageLoading } from "@/lib/product-card-layout";
 import type { ProductCardModel } from "../card-model";
+import { categoryInitial } from "@/components/header/header-model";
 
 interface Props {
   model: ProductCardModel;
@@ -46,6 +47,7 @@ const hover = model.image ? model.hoverImage : null;
       />
     )
   }
+  {!model.image && <span class="product-card-initial" aria-hidden="true">{categoryInitial(model.name)}</span>}
   <slot />
 </div>
 

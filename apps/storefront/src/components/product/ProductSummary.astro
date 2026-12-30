@@ -49,7 +49,7 @@ import { shopCopy } from "@/lib/storefront-shop-copy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { getLayoutData } from "@/lib/api/storefront";
 import { getRuntime } from "@/lib/api/runtime";
-import { STOREFRONT_LONG_NAME, STOREFRONT_PRODUCT_LAYOUTS, type StorefrontProductLayoutId } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_LONG_NAME, STOREFRONT_PRODUCT_CHOICES, type StorefrontProductChoices } from "@scalius/shared/storefront-theme";
 import type { StorefrontBuyFormOptionLayout, StorefrontBuyFormPart, StorefrontProductPage } from "@scalius/shared/plugins/storefront-protocol";
 
 interface Props {
@@ -84,10 +84,8 @@ interface Props {
   deliveryPreviewHint?: boolean;
   /** Product-page copy from the active checkout language (buttons, buyer inputs). */
   actionCopy?: Partial<ProductActionCopy & CheckoutLanguageData>;
-  /** The page's layout (product-layouts.ts): which button is the filled one and what it says. */
-  layout?: StorefrontProductLayoutId;
-  /** Both buttons, whatever the layout. */
-  secondButton?: boolean;
+  /** What the theme chose for the buying part (product-layouts.ts). */
+  choices?: Pick<StorefrontProductChoices, "optionWords" | "optionColours" | "buttons" | "buyNow" | "amount" | "sum" | "bar">;
   /** What is paid at once and sent, not put into a cart first (a code, a gift card): the one button is Buy now. */
   boughtAtOnce?: boolean;
   /** The stock line's word for "few"; sold out is the checkout language's. */
@@ -135,8 +133,7 @@ const {
   deliveryUnavailableText,
   deliveryPreviewHint = false,
   actionCopy: providedCopy = {},
-  layout = "quick",
-  secondButton = false,
+  choices = STOREFRONT_PRODUCT_CHOICES,
   boughtAtOnce = false,
   stockWords: givenStockWords,
   soldOutLink: givenSoldOutLink,
@@ -293,7 +290,10 @@ const optionsJson = serializeJsonForInlineScript(options.map((option) => ({
   values: option.values.map((value) => ({ id: value.id })),
 })));
 const groups = groupsOf({
-  options, variants, selection: initialSelection, layout: optionsLayout, label: optionLabel,
+  options, variants, selection: initialSelection, label: optionLabel,
+  // A skin may ask for words or the device's lists; else the theme says.
+  words: optionsLayout === "select" ? "list" : choices.optionWords,
+  colours: optionsLayout === "select" ? "list" : optionsLayout === "buttons" ? "words" : choices.optionColours,
   price: { of: (variant) => calculateVariantPrice(productPricing, variant).finalPrice, format: formatPrice },
 });
 // Which parts this render draws: the whole form less the parts a skin placed
@@ -304,7 +304,7 @@ const byQuantity = bundleTiers.length > 0 || variants.some((variant) => (variant
 const partHasContent = (part: StorefrontBuyFormPart) =>
   part === "options" ? options.length > 0 && nativeOptions
     : part === "purchase_options" ? purchaseOptions.length > 0
-    : part === "quantity" ? nativeQuantity || (byQuantity && !product.isGiftCard)
+    : part === "quantity" ? (nativeQuantity && choices.amount !== "cart") || (byQuantity && !product.isGiftCard)
     // The chosen SKU's name is drawn only where a skin places it.
     : part === "variant_title" ? only === "variant_title"
     : part !== "warranty";
@@ -323,21 +323,21 @@ const formInputs = {
 const stockProps = { tone: buyerStockSummary.tone, text: stockLabel(buyerStockSummary.text) };
 const purchaseOptionsCopy = { legend: catalogWords.purchaseOptions, oneTime: catalogWords.oneTimePurchase, price: catalogWords.purchaseOptionPrice, none: catalogWords.purchaseOptionNone };
 const showPart = (part: StorefrontBuyFormPart) => (only ? only === part : !placedParts.has(part)) && partHasContent(part);
-const { button, sum } = STOREFRONT_PRODUCT_LAYOUTS[layout];
-const main = boughtAtOnce && !secondButton ? "buy" : button;
+const both = choices.buttons !== "one";
+const main = (boughtAtOnce && !both) || choices.buyNow ? "buy" : "add";
 const actionProps = {
-  formId: buyFormId, actions: actionPresentation, main, both: secondButton,
+  formId: buyFormId, actions: actionPresentation, main, both, stacked: choices.buttons === "stacked",
   // A sum nobody can be charged is never shown: an offer by quantity is priced in the cart.
   sum: bundleTiers.length === 0 ? (showsStartingPrice ? checkoutText(actionCopy.fromPriceText, { price: openingPrice }) : openingPrice) : null,
   // Beside a second button there is no room for it.
-  sumOnPage: sum && !secondButton,
+  sumOnPage: choices.sum && choices.buttons !== "side",
 } as const;
 const quantityProps = { formId: buyFormId, hidden: allSoldOut, label: actionCopy.quantityLabelText, decrease: catalogWords.decreaseQuantity, increase: catalogWords.increaseQuantity };
 const priceProps = {
   price: showsStartingPrice ? checkoutText(actionCopy.fromPriceText, { price: openingPrice }) : openingPrice,
   regularPrice: openingRegularPrice, hasDiscount: priceClaim.compareAt !== null, discountBadge, fromTemplate: actionCopy.fromPriceText,
 };
-const optionWords = { count: (count: number) => catalogWords.optionCount(formatCount(count)), showAll: (count: number) => catalogWords.showAllValues(formatCount(count)) };
+const optionWords = { showAll: (count: number) => catalogWords.showAllValues(formatCount(count)) };
 const name = projection?.product.title ?? product.name;
 // Why nothing here can be bought, or how it is paid.
 const notice = customizationUnavailable ? { id: "product-customization-unavailable", text: pageCopy.customizationUnavailableText, stops: true }
@@ -355,7 +355,7 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
   showPart(only) && (
     <div {...{ [BUY_FORM_PLACED_PART]: only }}>
       {only === "price" && <BuyFormPrice {...priceProps} />}
-      {only === "options" && <BuyFormOptions groups={groups} layout={optionsLayout} words={optionWords} />}
+      {only === "options" && <BuyFormOptions groups={groups} layout={optionsLayout} look={choices.optionWords} words={optionWords} />}
       {only === "quantity" && <BuyFormQuantity {...quantityProps} />}
       {only === "actions" && <BuyFormActions {...actionProps} off={!nativeActions} />}
       {only === "inputs" && <BuyFormInputs {...formInputs} />}
@@ -396,7 +396,7 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
     <div class="buy-main">
       <div class="buy-head">
         <slot name="before-title" />
-        {title && <h1 class={name.length > STOREFRONT_LONG_NAME || layout === "facts" ? "type-product-long" : "type-product"}>{name}</h1>}
+        {title && <h1 class={name.length > STOREFRONT_LONG_NAME ? "type-product-long" : "type-product"}>{name}</h1>}
         <slot name="after-title" />
         <div class="buy-price">
           {showPart("price") && <BuyFormPrice {...priceProps} />}
@@ -410,7 +410,7 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
       <p id="variant-unavailable-query-notice" data-sx-buy="unavailable-notice" class="buy-note is-wrong" role="alert" hidden></p>
 
       {showPart("options") && (
-        <BuyFormOptions groups={groups} layout={optionsLayout} words={optionWords}>
+        <BuyFormOptions groups={groups} layout={optionsLayout} look={choices.optionWords} words={optionWords}>
           {showPart("stock") && <BuyFormStock {...stockProps} />}
         </BuyFormOptions>
       )}
@@ -443,11 +443,11 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
       {byQuantity && showPart("quantity") && (
         <QuantityPrices productId={product.id} variants={variants} initialVariantId={variantInView(variants, initialSelection)?.id ?? null} tiers={bundleTiers} words={catalogWords} priceOf={(variant) => calculateVariantPrice(productPricing, variant).finalPrice} formatPrice={formatPrice} />
       )}
-      {secondButton && showPart("quantity") && <BuyFormQuantity {...quantityProps} />}
+      {choices.amount !== "beside" && showPart("quantity") && <BuyFormQuantity {...quantityProps} />}
       {/* The purchase's messages: the choice for screen readers, and a refused add's problem (product-controller.ts). */}
       {showPart("status") && <BuyFormStatus />}
-      <div class="buy-row" data-buy-row>
-        {!secondButton && showPart("quantity") && <BuyFormQuantity {...quantityProps} beside />}
+      <div class="buy-row" data-buy-row data-bar={choices.bar}>
+        {choices.amount === "beside" && showPart("quantity") && <BuyFormQuantity {...quantityProps} beside />}
         {showPart("actions") && <BuyFormActions {...actionProps} off={!nativeActions || allSoldOut} />}
         {/* Nothing sells: the stock line says so, and the one button leads on. */}
         {allSoldOut && <a data-product-sold-out href={similarHref} class="button-main flex-1">{soldOutLink}</a>}
@@ -574,10 +574,30 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
     pointer-events: none;
   }
 
+  /* No bar that stays: the buttons rest in their place, on a computer too where the bar is the phone's alone. */
+  .buy-row[data-bar="none"] {
+    position: static;
+    padding-block: 0;
+  }
+
+  .buy-row[data-bar="none"]::before {
+    content: none;
+  }
+
   @container product (min-width: 47rem) {
     .buy-row {
       margin-inline: 0;
       padding-inline: 0;
+    }
+
+    .buy-row[data-bar="phone"] {
+      position: static;
+      margin-block: 0;
+      padding-block: 0;
+    }
+
+    .buy-row[data-bar="phone"]::before {
+      content: none;
     }
   }
 

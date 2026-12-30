@@ -55,6 +55,8 @@
   --border: oklch(0.92 0.004 286.32);
   --input: oklch(0.92 0.004 286.32);
   --ring: oklch(0.53 0.14 150 / 0.5);
+  --card: var(--background);
+  --primary-text: var(--primary);
 }
 
 /* ── The design system ──────────────────────────────────────────────────
@@ -96,7 +98,7 @@
   --theme-space-pair: 0.5rem;
   --theme-space-field: 0.75rem;
   --theme-space-group: 1.25rem;
-  --theme-space-title: 0.75rem;
+  --theme-space-title: var(--theme-title-gap-phone, 0.75rem);
   --theme-space-inside: 0.75rem;
   --theme-space-end: 2rem;
   --theme-section-gap: var(--theme-section-gap-phone, 2rem);
@@ -104,7 +106,7 @@
   --theme-grid-gap: var(--theme-grid-row-gap-phone, 0.5rem) var(--theme-grid-gap-phone, 0.5rem);
   /* What is pressed. */
   --theme-control: 2.75rem;
-  --theme-control-main: 3rem;
+  --theme-control-main: 3.125rem;
   --theme-control-small: 2.25rem;
   --theme-control-form: 3.5rem;
   --theme-press-area: 3rem;
@@ -152,6 +154,8 @@
 .site-root:lang(bn) {
   --theme-title-weight: var(--theme-heading-weight-bangla, 600);
   --theme-title-tracking: 0em;
+  --theme-caps: none;
+  --theme-caps-tracking: 0em;
 }
 
 @media (min-width: 40rem) {
@@ -164,7 +168,7 @@
 @media (min-width: 64rem) {
   :where(:root) {
     --theme-space-group: 1.5rem;
-    --theme-space-title: 1rem;
+    --theme-space-title: var(--theme-title-gap-desktop, 1rem);
     --theme-space-inside: 1rem;
     --theme-space-end: 3rem;
     --theme-section-gap: var(--theme-section-gap-desktop, 3rem);
@@ -185,6 +189,10 @@
   --color-white: #fff;
   /* The eleven colours: page and ink, soft ink, panel, line, field line, action and its words, tint and its words, sale (errors too). */
   --color-background: var(--background);
+  /* What lies on the page: a card, a field, a sheet. */
+  --color-card: var(--card);
+  /* The action colour as words. */
+  --color-primary-text: var(--primary-text);
   --color-foreground: var(--foreground);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
@@ -261,18 +269,21 @@
 @utility type-banner {
   font: var(--theme-title-weight) var(--theme-text-banner) / var(--theme-line-banner) var(--theme-font-heading);
   letter-spacing: var(--theme-title-tracking);
+  text-transform: var(--theme-caps, none);
   text-wrap: balance;
 }
 
 @utility type-page {
   font: var(--theme-title-weight) var(--theme-text-page) / var(--theme-line-page) var(--theme-font-heading);
   letter-spacing: var(--theme-title-tracking);
+  text-transform: var(--theme-caps, none);
   text-wrap: balance;
 }
 
 @utility type-product {
   font: var(--theme-title-weight) var(--theme-text-product) / var(--theme-line-product) var(--theme-font-heading);
   letter-spacing: var(--theme-title-tracking);
+  text-transform: var(--theme-caps, none);
   text-wrap: balance;
 }
 
@@ -286,6 +297,7 @@
 @utility type-section {
   font: var(--theme-title-weight) var(--theme-text-section) / var(--theme-line-section) var(--theme-font-heading);
   letter-spacing: var(--theme-title-tracking);
+  text-transform: var(--theme-caps, none);
   text-wrap: balance;
 }
 
@@ -731,40 +743,112 @@ html {
 /* What opens under a finger answers no press for a moment: a quick second one was meant for what stood there before. */
 @keyframes press-dropped { from, to { pointer-events: none; } }
 
-/* The one main button of a page or a sheet: the action colour fills it and nothing else. */
+/* The one main button of a page or a sheet. Its shape, what it does under the pointer and its capitals are the
+   theme's (`data-theme-button` on the body): `shade`, a darker one; `swap`, the fill goes and the line stays; `slide`,
+   a layer comes over it from the side. Held down each is darker still and gives by a breath. */
 @utility button-main {
   @apply press inline-flex items-center justify-center gap-pair;
   --press-ink: var(--primary-foreground);
   min-block-size: var(--theme-control-main);
-  padding: 0.5rem 1.25rem;
+  padding: 0.5rem 1.75rem;
   border: 0;
   border-radius: var(--theme-button-radius);
   background-color: var(--primary);
+  background-image: linear-gradient(var(--primary-layer) 0 0);
+  background-position: 0 0;
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
   color: var(--primary-foreground);
-  font: 600 var(--theme-text-body) / 1.25 var(--theme-font-body);
+  font: 600 var(--theme-button-text, 0.9375rem) / 1.25 var(--theme-font-body);
+  letter-spacing: var(--theme-caps-tracking, 0);
   text-align: center;
   text-decoration: none;
+  text-transform: var(--theme-caps, none);
+  transition:
+    background-color 180ms var(--theme-ease),
+    background-size 340ms var(--theme-ease),
+    color 180ms var(--theme-ease),
+    box-shadow 180ms var(--theme-ease),
+    transform 80ms var(--theme-ease);
 
   @media (hover: hover) and (pointer: fine) {
     &:hover {
-      --press-tint: 0%;
       background-color: var(--primary-hover);
     }
   }
+
+  &:active {
+    background-color: var(--primary-held);
+    transform: scale(0.985);
+  }
 }
 
-/* Every other button: an ink line on the page. It looks 44 and takes a press on 48. */
+@media (hover: hover) and (pointer: fine) {
+  .site-root[data-theme-button^="swap"] .button-main:not(:disabled):hover {
+    background-color: var(--background);
+    box-shadow: inset 0 0 0 1.5px var(--primary-text);
+    color: var(--primary-text);
+  }
+
+  .site-root[data-theme-button^="slide"] .button-main:not(:disabled):hover {
+    background-color: var(--primary);
+    background-size: 100% 100%;
+    color: var(--primary-layer-foreground);
+  }
+}
+
+.site-root[data-theme-button^="swap"] .button-main:not(:disabled):active {
+  background-color: var(--muted);
+  box-shadow: inset 0 0 0 1.5px var(--primary-text);
+  color: var(--primary-text);
+}
+
+/* Every other button: a line of ink that fills under the pointer, or a soft ground (`data-theme-button`). It looks 44 and takes a press on 48. */
 @utility button-line {
   @apply press press-area inline-flex items-center justify-center gap-pair;
   min-block-size: var(--theme-control);
-  padding: 0.5rem 1rem;
-  border: 1px solid var(--input);
+  padding: 0.5rem 1.25rem;
+  border: 0;
   border-radius: var(--theme-button-radius);
-  background-color: var(--background);
+  background-color: transparent;
+  background-image: none;
+  box-shadow: inset 0 0 0 1.5px var(--foreground);
   color: var(--foreground);
   font: 600 var(--theme-text-small) / 1.25 var(--theme-font-body);
+  letter-spacing: var(--theme-caps-tracking, 0);
   text-align: center;
   text-decoration: none;
+  text-transform: var(--theme-caps, none);
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background-color: var(--foreground);
+      color: var(--background);
+    }
+  }
+
+  &:active {
+    background-color: var(--muted-foreground);
+    color: var(--background);
+    transform: scale(0.985);
+  }
+}
+
+.site-root[data-theme-button$="soft"] .button-line:not(:hover, :active) {
+  background-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+  box-shadow: none;
+}
+
+.site-root[data-theme-button$="soft"] .button-line:hover {
+  background-color: color-mix(in srgb, var(--foreground) 15%, transparent);
+  box-shadow: none;
+  color: var(--foreground);
+}
+
+.site-root[data-theme-button$="soft"] .button-line:active {
+  background-color: color-mix(in srgb, var(--foreground) 24%, transparent);
+  box-shadow: none;
+  color: var(--foreground);
 }
 
 /* A small button beside something else: 36 with a mouse, 44 under a finger, a press on 48. */
@@ -845,10 +929,20 @@ html {
   padding: 0.25rem 0.75rem;
   border: 1px solid var(--input);
   border-radius: var(--theme-button-radius);
-  background-color: var(--background);
+  background-color: var(--card);
   color: var(--foreground);
   font: 400 var(--theme-text-small) / 1.25 var(--theme-font-body);
   text-decoration: none;
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      border-color: var(--foreground);
+    }
+  }
+
+  &:active {
+    background-color: var(--muted);
+  }
 
   &:lang(bn) {
     min-block-size: calc(var(--theme-control-small) + 0.25rem);
@@ -868,7 +962,7 @@ html {
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--input);
   border-radius: var(--radius);
-  background-color: var(--background);
+  background-color: var(--card);
   color: var(--foreground);
   font: 400 var(--theme-text-body) / 1.5 var(--theme-font-body);
   transition: border-color var(--theme-duration-base) var(--theme-ease);
@@ -894,7 +988,7 @@ html {
   min-block-size: var(--theme-control-form);
   border: 1px solid var(--input);
   border-radius: var(--radius);
-  background-color: var(--background);
+  background-color: var(--card);
   transition: border-color var(--theme-duration-base) var(--theme-ease);
 
   & > * {
@@ -949,6 +1043,7 @@ html {
   padding: var(--theme-space-inside);
   border: 1px solid var(--border);
   border-radius: var(--theme-card-radius);
+  background-color: var(--card);
 }
 
 @utility box-fill {
@@ -958,13 +1053,41 @@ html {
 }
 
 /* What a photo of a thing lies on. Of photo and table the darker stays: a studio's ground, white or nearly, goes into
-   the table, all the rest is as it was taken (a room never paler or darker). */
+   the table, all the rest is as it was taken (a room never paler or darker). On a dark page the table is a lit one and
+   takes a little of its light from the photo. */
 @utility photo-table {
-  background: var(--theme-card-ground);
+  background: var(--photo-ground, var(--theme-card-ground));
 
   & img {
     mix-blend-mode: darken;
   }
+}
+
+.site-root[data-theme-photo$="none"] {
+  --photo-ground: var(--background);
+}
+
+/* In a box, and on the page of goods that stand in boxes, that is the box's own white. */
+.site-root[data-theme-photo$="none"] :is([data-shape="box"], [data-shape="tile"], [data-shape="beside"]),
+.site-root[data-theme-photo$="none"][data-theme-card="box"] :is(.gallery, .option-photo) {
+  --photo-ground: var(--card);
+}
+
+.site-root[data-theme-photo$="tints"] .product-grid > *,
+.site-root[data-theme-photo$="tints"] .product-row-track > *,
+.site-root[data-theme-photo$="tints"] .cats-list > li {
+  --photo-ground: var(--theme-tint-1);
+}
+
+.site-root[data-theme-photo$="tints"] :is(.product-grid, .product-row-track, .cats-list) > :nth-child(5n + 2) { --photo-ground: var(--theme-tint-2); }
+.site-root[data-theme-photo$="tints"] :is(.product-grid, .product-row-track, .cats-list) > :nth-child(5n + 3) { --photo-ground: var(--theme-tint-3); }
+.site-root[data-theme-photo$="tints"] :is(.product-grid, .product-row-track, .cats-list) > :nth-child(5n + 4) { --photo-ground: var(--theme-tint-4); }
+.site-root[data-theme-photo$="tints"] :is(.product-grid, .product-row-track, .cats-list) > :nth-child(5n + 5) { --photo-ground: var(--theme-tint-5); }
+
+/* On a dark page a photo lies on light, so its table is never the page. */
+:root[data-color-scheme="dark"] .site-root[data-theme-photo$="none"],
+:root[data-color-scheme="dark"] .site-root[data-theme-photo$="none"] :is([data-shape], .gallery, .option-photo) {
+  --photo-ground: var(--theme-card-ground);
 }
 
 /* A photo of a product: whole in its frame. */
@@ -976,6 +1099,10 @@ html {
   &[data-fills] {
     object-fit: cover;
   }
+}
+
+.site-root[data-theme-photo^="fill"] .photo {
+  object-fit: cover;
 }
 
 .product-photo-frame {

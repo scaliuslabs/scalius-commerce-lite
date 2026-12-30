@@ -1,30 +1,30 @@
 ---
-// The product grid (theme-foundation.css): as many across as the theme's grid
-// says for the room the frame has (`productGridCss`). `data-*` attributes and `style` go on the frame (listing
-// layouts mark their results). `grid`: another of the six than the theme's,
-// for this list only (a category drawn as rows).
-// `count` is how many goods the list holds, where it may be short: fewer than
-// fit across stand that many across, one or two at a readable width. `wholeRows`
-// leaves out a last row that would stay unfilled.
-import { FEW_PRODUCTS_MAX, STOREFRONT_GRIDS, type StorefrontGridId } from "@scalius/shared/storefront-theme";
+// The product grid (theme-foundation.css): as many across as the theme says
+// for the room the frame has (`productGridCss`). `data-*` attributes and
+// `style` go on the frame (listing layouts mark their results). `rows`: this
+// list alone stands one a row, each photo beside its words (a category of
+// facts). `count` is how many goods the list holds, where it may be short:
+// fewer than fit across stand that many across, one or two at a readable
+// width. `wholeRows` leaves out a last row that would stay unfilled.
+import { FEW_PRODUCTS_MAX } from "@scalius/shared/storefront-theme";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 
 interface Props {
   class?: string;
-  grid?: StorefrontGridId;
+  rows?: boolean;
   count?: number;
   wholeRows?: boolean;
   style?: string;
   [data: `data-${string}`]: string | undefined;
 }
 
-const { class: className, grid, count, wholeRows = false, ...frame } = Astro.props;
-const drawn = grid ?? (await currentRequestTheme(Astro.locals)).layout.grid;
+const { class: className, rows = false, count, wholeRows = false, ...frame } = Astro.props;
+const { grid } = (await currentRequestTheme(Astro.locals)).layout;
 const few = count !== undefined && count < FEW_PRODUCTS_MAX ? String(count) : undefined;
 ---
 
-<div class:list={["product-grid-frame", STOREFRONT_GRIDS[drawn].bleed && "bleed", className]} data-few={few} data-whole-rows={wholeRows ? "" : undefined} {...frame}>
-  <div class="product-grid" data-grid={drawn}>
+<div class:list={["product-grid-frame", grid.gap === "touching" && !rows && "bleed", className]} data-few={few} data-whole-rows={wholeRows ? "" : undefined} {...frame}>
+  <div class="product-grid" data-stands={rows ? "rows" : "pictures"}>
     <slot />
   </div>
 </div>

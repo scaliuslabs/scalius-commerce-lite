@@ -13,7 +13,6 @@ import {
   STOREFRONT_SKIN_IMAGES_MAX,
   storefrontThemeSkinMediaCandidates,
   resolveStorefrontTheme,
-  STOREFRONT_GRIDS,
   storefrontPhotoFrameOf,
   resolveDocumentBindings,
   hasSettingBindings,
@@ -473,7 +472,7 @@ function photoAspects(read: unknown, found: number[] = []): number[] {
  */
 export function settlePhotoFrame(requestTheme: RequestTheme, ...reads: unknown[]): void {
   if (requestTheme.theme.tokens.imageRatio !== "auto") return;
-  const imageRatio = storefrontPhotoFrameOf(reads.flatMap((read) => photoAspects(read)), STOREFRONT_GRIDS[requestTheme.theme.tokens.grid].frames);
+  const imageRatio = storefrontPhotoFrameOf(reads.flatMap((read) => photoAspects(read)), ["square", "portrait", "phone", "landscape"]);
   requestTheme.theme = { ...requestTheme.theme, tokens: { ...requestTheme.theme.tokens, imageRatio } };
   requestTheme.layout = { ...requestTheme.layout, productCard: { ...requestTheme.layout.productCard, imageRatio } };
   requestTheme.resolved = { ...requestTheme.resolved, layout: requestTheme.layout };

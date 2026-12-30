@@ -60,7 +60,7 @@ interface FontFile {
 const REGULAR = "100 500";
 const HEAVY = "600 900";
 
-const FONT_FILES: Record<StorefrontFontKey, readonly FontFile[]> = {
+const FONT_FILES: Partial<Record<StorefrontFontKey, readonly FontFile[]>> = {
   "hind-siliguri": [
     { url: hindSiliguriLatin600, unicodeRange: LATIN_RANGE, weights: HEAVY, primary: true },
     { url: hindSiliguriLatin400, unicodeRange: LATIN_RANGE, weights: REGULAR },
@@ -183,13 +183,13 @@ export function themeFontAssets(pairing: StorefrontTypePairing): ThemeFontAssets
   const rules: string[] = [];
   for (const key of storefrontPairingFonts(pairing)) {
     const { family } = STOREFRONT_FONTS[key];
-    for (const file of FONT_FILES[key]) rules.push(fontFace(family, file));
-    rules.push(...fallbackFaces(`${family} Fallback`, FALLBACKS[key]));
+    for (const file of FONT_FILES[key] ?? []) rules.push(fontFace(family, file));
+    rules.push(...fallbackFaces(`${family} Fallback`, FALLBACKS[key] ?? []));
     BENGALI_FALLBACKS[key]?.forEach((faces, at) => rules.push(...fallbackFaces(`${family} ${STOREFRONT_BENGALI_FALLBACKS[at]}`, faces, `unicode-range:${BENGALI_SYSTEM_RANGE};`)));
   }
-  for (const file of TAKA_FILES) rules.push(fontFace(STOREFRONT_TAKA_FONT, file, `size-adjust:${TAKA_SIZE_ADJUST[text]};`));
+  for (const file of TAKA_FILES) rules.push(fontFace(STOREFRONT_TAKA_FONT, file, `size-adjust:${TAKA_SIZE_ADJUST[text] ?? "100%"};`));
   for (const { weights, names } of BENGALI_SYSTEM_FACES) rules.push(`@font-face{font-family:"${STOREFRONT_BENGALI_SYSTEM_FONT}";font-weight:${weights};src:${local(names)};unicode-range:${BENGALI_SYSTEM_RANGE};}`);
-  const assets = { css: rules.join(""), preload: FONT_FILES[heading].filter((file) => file.primary).map((file) => file.url) };
+  const assets = { css: rules.join(""), preload: (FONT_FILES[heading] ?? []).filter((file) => file.primary).map((file) => file.url) };
   cache.set(pairing, assets);
   return assets;
 }
