@@ -43,7 +43,7 @@ function photoMaker(gallery) {
 }
 
 /** One theme's shop at an address of its own: the built Worker, its API answered by the gallery's fixtures, everything compressed as at the edge. */
-async function openShop({ miniflare: { Miniflare, convertV4MiniflareOptions, Log, LogLevel }, workerOptions }, gallery, photo, entry) {
+export async function openShop({ miniflare: { Miniflare, convertV4MiniflareOptions, Log, LogLevel }, workerOptions }, gallery, photo, entry) {
   let origin = "";
   const api = `${gallery}/__gallery/api/${entry.id}`;
   const own = (text) => text.replaceAll(gallery, origin);
