@@ -14,7 +14,7 @@
 // goods have them, then the rest by how much they tell apart
 // (lib/catalog-listing.ts). Six stand, the others wait under "More filters".
 import type { BuyerPriceRange } from "@/lib/api";
-import { PRODUCT_LIST_MIN_RATING_PARAM, PRODUCT_LIST_SHOW_ALL_PARAM, buildProductListHref, productListRangeKey, type ProductListFilterState } from "@/lib/product-list-query";
+import { PRODUCT_LIST_MIN_RATING_PARAM, PRODUCT_LIST_RANKING_PARAM, PRODUCT_LIST_SHOW_ALL_PARAM, buildProductListHref, productListRangeKey, type ProductListFilterState } from "@/lib/product-list-query";
 import { catalogApplyButton, type CatalogFacetGroup, type CatalogRatingRow } from "@/lib/catalog-filters";
 import { CATALOG_FACET_SEARCH_MIN_VALUES, catalogCategoryFacetLinks, catalogFacetAnchor, catalogFacetDisplay, catalogPriceChoices } from "@/lib/catalog-listing";
 import { formatMoney } from "@/lib/currency";
@@ -98,6 +98,7 @@ const priceFields = [
     {/* A named order stays named, even today's default (the store may change the default). */}
     {typeof currentFilters.sortBy === "string" && <input type="hidden" name="sortBy" value={currentFilters.sortBy} />}
     {query && <input type="hidden" name="q" value={query} />}
+    {typeof currentFilters[PRODUCT_LIST_RANKING_PARAM] === "string" && <input type="hidden" name={PRODUCT_LIST_RANKING_PARAM} value={currentFilters[PRODUCT_LIST_RANKING_PARAM]} />}
     <div class="sheet-middle flt-groups">
       {[first, rest].map((list, part) => list.length > 0 && (
         <Fragment>
