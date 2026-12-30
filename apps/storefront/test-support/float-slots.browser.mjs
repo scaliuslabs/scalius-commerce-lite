@@ -16,7 +16,9 @@ const SIZES = {
   768: { viewport: { width: 768, height: 1024 }, isMobile: true, hasTouch: true },
   1280: { viewport: { width: 1280, height: 800 } },
 };
-const CASES = ["one", "two", "three", "bar", "bangla", "no-tabs"];
+const CASES = ["one", "two", "three", "bar", "bangla", "no-tabs", "quick"];
+/** Low enough that the buy row stands at the foot of a computer's screen. */
+const LOW = { width: 1280, height: 560 };
 
 async function startGallery() {
   const child = spawn(process.execPath, [resolve("apps/storefront/scripts/gallery-server.mjs"), "--port", "0", "--quiet"], { stdio: ["ignore", "pipe", "inherit"], env: process.env });
@@ -39,7 +41,8 @@ const standing = (page) => page.evaluate(() => {
   const list = (selector) => [...document.querySelectorAll(selector)].filter(seen);
   return {
     boxes: list("[data-app-floats] > *").map((node) => ({ kind: node.dataset.appFloat, id: node.dataset.appFloatId, open: node.hasAttribute("data-open"), ...rect(node) })),
-    bars: list("#mobile-tab-bar, [data-buy-row], #scalius-consent").map((node) => ({ name: node.id || "buy bar", ...rect(node) })),
+    // The buy row is a bar while it stands at the screen's foot; in its own place it is a part of the page.
+    bars: list("#mobile-tab-bar, [data-buy-row], #scalius-consent").filter((node) => node.id || node.getBoundingClientRect().bottom > innerHeight - 1).map((node) => ({ name: node.id || "buy bar", ...rect(node) })),
     buying: list('[data-sx-buy="ctas"]').map((node) => ({ name: "Add to cart and Buy now", ...rect(node) })),
     icons: list(".gf-button .gf-icon").map(rect),
     windows: [...document.querySelectorAll("[data-app-floats] .gf-window")].filter(seen).map((node) => ({ ...rect(node), box: rect(node.closest("[data-app-float]")) })),
@@ -88,7 +91,7 @@ let failed = 0;
 async function runCase(size, name) {
   const wide = Number(size) >= 1024;
   const problems = [];
-  const context = await browser.newContext(SIZES[size]);
+  const context = await browser.newContext(wide && name === "quick" ? { viewport: LOW } : SIZES[size]);
   const page = await context.newPage();
   const shot = async (state) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${size}-${name}-${state}.png` }); };
   const rest = () => page.waitForTimeout(400);
@@ -113,9 +116,10 @@ async function runCase(size, name) {
     if (!asked.bars.some(({ name: bar }) => bar === "scalius-consent")) problems.push("the page asks no cookie question: this case proves nothing about it");
     must("while the question is up", asked.boxes, []);
     await page.locator('#scalius-consent [data-consent-action="reject"]').click();
-    const buttons = name === "one" || name === "no-tabs" ? 1 : name === "two" ? 2 : 3;
+    const buttons = name === "one" || name === "no-tabs" ? 1 : ["two", "quick"].includes(name) ? 2 : 3;
     const bar = ["bar", "bangla", "no-tabs"].includes(name);
-    await holds("top");
+    const top = await holds("top");
+    if (wide && name === "quick") must("the buy row at the foot", top.bars.map(({ name: at }) => at), ["buy bar"]);
     await clear();
     const now = await holds("rest");
     const kinds = now.boxes.map(({ kind }) => kind);
@@ -159,7 +163,10 @@ async function runCase(size, name) {
       await page.keyboard.press("Tab");
       if (await aside()) must("a box the keyboard is in", await seenBox(), await page.evaluate(() => document.activeElement?.closest("[data-app-float]") !== null));
       await chat.evaluate((box) => { box.querySelector(".gf-probe").remove(); });
-      await page.mouse.click(4, 4);
+      // A press elsewhere: on the product's name, which does nothing.
+      await page.locator("h1").first().evaluate((name) => name.scrollIntoView({ block: "center", behavior: "instant" }));
+      const { x, y } = await page.locator("h1").first().boundingBox();
+      await page.mouse.click(x + 20, y + 10);
       await clear();
       must("opened again by the app alone", await page.evaluate(() => document.querySelector('[data-app-float="float.button"] scalius-island').float.open()), false);
     }
