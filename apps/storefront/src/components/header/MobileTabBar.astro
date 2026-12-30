@@ -167,7 +167,7 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
     }
 
     /* One bar at the foot: a page whose own stands there marks it, as an app's page that takes the order itself. */
-    :root:has([data-foot-bar]) .mobile-tab-bar {
+    :where(:root:has([data-foot-bar]) .mobile-tab-bar) {
       display: none;
     }
   }

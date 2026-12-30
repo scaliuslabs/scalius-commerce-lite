@@ -106,7 +106,7 @@ export function buildPaymentChoice(input: {
   card.dataset.part = "payment-method";
 
   const control = single ? document.createElement("div") : document.createElement("button");
-  const row = "flex h-full min-h-control-form w-full items-center gap-field rounded-[inherit] px-inside py-pair text-start";
+  const row = "flex h-full min-h-control-form w-full items-center gap-field rounded-card px-inside py-pair text-start";
   control.className = single ? row : `payment-method-control press appearance-none ${row} focus-visible:-outline-offset-2 disabled:cursor-wait`;
   if (control instanceof HTMLButtonElement) {
     control.type = "button";
