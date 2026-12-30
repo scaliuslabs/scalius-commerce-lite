@@ -156,7 +156,7 @@ const collectionJsonLd =
     : null;
 // Empty for now: what sells is the way on. Under filters the buyer takes one off instead.
 const suggestions = products.length === 0 && activeFilterCount === 0 ? await getProductRecommendations([], 8).catch(() => null) : null;
-settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingContext(collection, `/collections/${collection.id}`)), products, suggestions);
+settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingContext(collection, `/collections/${collection.id}`), { kind: "collection", named: [collection.layout] }), products, suggestions);
 
 ---
 

@@ -6,6 +6,7 @@
 // would push the way on out of sight.
 import type { ProductRecommendations } from "@/lib/api";
 import { getLayoutData } from "@/lib/api";
+import SurfaceSheet from "@/components/SurfaceSheet.astro";
 import CategoryTiles from "@/components/homepage/CategoryTiles.astro";
 import ProductSection from "@/components/homepage/ProductSection.astro";
 import { headerMenu } from "@/components/header/header-model";
@@ -40,6 +41,8 @@ const currency = layoutCurrency(layout);
 const Title = whole ? "h1" : "h2";
 ---
 
+{/* The tiles and the row of goods are the home page's own parts: so are their styles. */}
+<SurfaceSheet surface="sections" when={categories.length > 1 || Boolean(goods?.products.length)} />
 <div class="none" data-catalog-empty-state>
   <div class="none-say">
     {title && <Title class={whole ? "type-page" : "type-group"}>{title}</Title>}

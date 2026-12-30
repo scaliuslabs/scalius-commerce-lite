@@ -13,7 +13,7 @@ import CatalogSort from "./CatalogSort.astro";
 import ListingWait from "./ListingWait.astro";
 import type CatalogListing from "./CatalogListing.astro";
 import { PRODUCT_LIST_SHOW_ALL_PARAM, buildProductListHref } from "@/lib/product-list-query";
-import { catalogControls } from "@/lib/catalog-controls";
+import { catalogControls, skinFilterPlacement } from "@/lib/catalog-controls";
 import { catalogSortOptions } from "@/lib/catalog-listing";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { catalogCopy } from "@/lib/catalog-copy";
@@ -32,11 +32,14 @@ const { currentFilters, sortBy, defaultSort, query } = queryState;
 const { resolved, language } = await currentRequestTheme(Astro.locals);
 const hasReviews = resolved.facts.hasReviews;
 const controls = catalogControls({ facets, ratingFacet, priceRange, currentFilters, query, total: pagination.total, hasReviews, storeShown: resolved.blocks.listing.filters.shown });
+/** The column's width, a row's height and a label's size (catalog-listing.css), for the skin that lays the page out around it. */
+const COLUMN_NUMBERS = "--catalog-filter-column:16rem;--catalog-filter-row:2rem;--catalog-filter-label:0.875rem";
 const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilters, overrides: { page, [PRODUCT_LIST_SHOW_ALL_PARAM]: null } });
 ---
 
 {kind === "filters" && controls.filters && (
-  <div class="lst-filters" data-catalog-embed="filters" data-placement={resolved.blocks.listing.filters.placement}>
+  <div class="lst-filters" data-catalog-embed="filters" data-placement={skinFilterPlacement(resolved.blocks.listing.filters.placement)}
+    style={resolved.blocks.listing.filters.placement === "left" ? COLUMN_NUMBERS : undefined}>
     <button type="button" class="chip lg:hidden" data-catalog-filter-open aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 4.5v5M8 14.5v5" /></svg>{catalogCopy(language).listing.filter}{controls.refinementCount > 0 && ` (${formatCount(controls.refinementCount)})`}
     </button>
