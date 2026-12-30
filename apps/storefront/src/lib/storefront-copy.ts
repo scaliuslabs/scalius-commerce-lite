@@ -76,20 +76,13 @@ export interface StorefrontCopy {
     /** The whole shop on one page, and a shop that has nothing yet. */
     shop: { groups: string; more: string; find: string; none: string; soon: string; soonAsk: string };
     featured: string;
-    slideOf: (position: number, total: number) => string;
     goToSlide: (position: number) => string;
-    previousSlide: string;
-    nextSlide: string;
-    pauseSlides: string;
-    playSlides: string;
     banner: (position: number) => string;
     promotion: (position: number) => string;
     promotions: string;
     whyShop: string;
-    notices: string;
     aboutStore: string;
     shopByCategory: string;
-    viewMore: string;
     shopAll: string;
     newArrivals: string;
     onSale: string;
@@ -99,8 +92,6 @@ export interface StorefrontCopy {
     endsOn: (date: string) => string;
     previousProducts: (title: string) => string;
     nextProducts: (title: string) => string;
-    previousBrands: (title: string) => string;
-    nextBrands: (title: string) => string;
     shopByBrand: string;
     playVideo: (title: string) => string;
     questions: string;
@@ -109,7 +100,6 @@ export interface StorefrontCopy {
     customersSay: string;
     storeServices: string;
     shopBy: string;
-    loadMore: string;
   };
 }
 
@@ -159,7 +149,7 @@ const EN: StorefrontCopy = {
   home: {
     emptyHero: {
       title: "Your banner appears here",
-      text: "Without slides it shows your newest product with a photo. Add a photo to a product, or a slide in this section's settings.",
+      text: "Buyers see it once you add a slide with a photo in this section's settings.",
     },
     emptySection: {
       title: "This section is empty",
@@ -177,20 +167,13 @@ const EN: StorefrontCopy = {
     },
     shop: { groups: "What we sell", more: "More", find: "Search this shop", none: "Nothing here for “{words}”. Try another word.", soon: "Opening soon.", soonAsk: "Opening soon. Ask us anything meanwhile." },
     featured: "Featured",
-    slideOf: (position, total) => `${position} of ${total}`,
     goToSlide: (position) => `Go to slide ${position}`,
-    previousSlide: "Previous slide",
-    nextSlide: "Next slide",
-    pauseSlides: "Pause slideshow",
-    playSlides: "Play slideshow",
     banner: (position) => `Banner ${position}`,
     promotion: (position) => `Promotion ${position}`,
     promotions: "Promotions",
     whyShop: "Why shop with us",
-    notices: "Store notices",
     aboutStore: "About the store",
     shopByCategory: "Shop by category",
-    viewMore: "View more",
     shopAll: "Shop all",
     newArrivals: "New arrivals",
     onSale: "On sale",
@@ -200,8 +183,6 @@ const EN: StorefrontCopy = {
     endsOn: (date) => `Ends ${date}`,
     previousProducts: (title) => `Previous products in ${title}`,
     nextProducts: (title) => `Next products in ${title}`,
-    previousBrands: (title) => `Previous brands in ${title}`,
-    nextBrands: (title) => `Next brands in ${title}`,
     shopByBrand: "Shop by brand",
     playVideo: (title) => title ? `Play video: ${title}` : "Play video",
     questions: "Questions and answers",
@@ -210,7 +191,6 @@ const EN: StorefrontCopy = {
     customersSay: "What customers say",
     storeServices: "Store services",
     shopBy: "Shop by",
-    loadMore: "Load more",
   },
 };
 
@@ -260,7 +240,7 @@ const BN: StorefrontCopy = {
   home: {
     emptyHero: {
       title: "আপনার ব্যানার এখানে দেখাবে",
-      text: "স্লাইড না থাকলে এখানে ছবিসহ আপনার নতুন পণ্যটি দেখায়। পণ্যে ছবি দিন, অথবা এই সেকশনের সেটিংসে একটি স্লাইড যোগ করুন।",
+      text: "এই সেকশনের সেটিংসে ছবিসহ একটি স্লাইড যোগ করলে কাস্টমাররা এটি দেখবেন।",
     },
     emptySection: {
       title: "এই সেকশনটি খালি",
@@ -278,20 +258,13 @@ const BN: StorefrontCopy = {
     },
     shop: { groups: "আমরা যা বিক্রি করি", more: "আরও", find: "এই দোকানে খুঁজুন", none: "“{words}” এর কিছু এখানে নেই। অন্য শব্দে খুঁজুন।", soon: "শিগগিরই আসছি।", soonAsk: "শিগগিরই আসছি। এর মধ্যে যা জানার, জিজ্ঞেস করুন।" },
     featured: "বিশেষ আয়োজন",
-    slideOf: (position, total) => `${total}-এর ${position} নম্বর`,
     goToSlide: (position) => `${position} নম্বর স্লাইডে যান`,
-    previousSlide: "আগের স্লাইড",
-    nextSlide: "পরের স্লাইড",
-    pauseSlides: "স্লাইডশো থামান",
-    playSlides: "স্লাইডশো চালান",
     banner: (position) => `ব্যানার ${position}`,
     promotion: (position) => `প্রচার ${position}`,
     promotions: "অফার",
     whyShop: "কেন আমাদের থেকে কিনবেন",
-    notices: "স্টোরের জানানি",
     aboutStore: "স্টোর সম্পর্কে",
     shopByCategory: "ক্যাটাগরি অনুযায়ী কিনুন",
-    viewMore: "আরও দেখুন",
     shopAll: "সব কিনুন",
     newArrivals: "নতুন পণ্য",
     onSale: "ছাড়ে পণ্য",
@@ -301,8 +274,6 @@ const BN: StorefrontCopy = {
     endsOn: (date) => `শেষ ${date}`,
     previousProducts: (title) => `${title}: আগের পণ্য`,
     nextProducts: (title) => `${title}: পরের পণ্য`,
-    previousBrands: (title) => `${title}: আগের ব্র্যান্ড`,
-    nextBrands: (title) => `${title}: পরের ব্র্যান্ড`,
     shopByBrand: "ব্র্যান্ড অনুযায়ী কিনুন",
     playVideo: (title) => title ? `ভিডিও চালান: ${title}` : "ভিডিও চালান",
     questions: "প্রশ্ন ও উত্তর",
@@ -311,7 +282,6 @@ const BN: StorefrontCopy = {
     customersSay: "কাস্টমাররা যা বলেন",
     storeServices: "স্টোরের সেবা",
     shopBy: "ধরন অনুযায়ী কিনুন",
-    loadMore: "আরও পণ্য দেখুন",
   },
 };
 

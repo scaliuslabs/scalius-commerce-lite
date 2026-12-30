@@ -46,28 +46,18 @@ export interface ChromeCopy {
     account: string;
   };
   footer: {
-    callUs: string;
     callUsLabel: string;
     mail: string;
-    messageUs: string;
     whatsapp: string;
-    visitUs: string;
     support: string;
-    stayConnected: string;
     policies: string;
     storePolicies: string;
     footerLinks: string;
     storeDirectory: string;
-    customerCare: string;
-    contactUs: string;
     aboutStore: (name: string) => string;
     about: string;
-    hotline: string;
     trackOrder: string;
-    backToTop: string;
     call: (phone: string) => string;
-    showMoreLinks: (count: string, title: string) => string;
-    hideExtraLinks: (title: string) => string;
     rights: (year: string, name: string) => string;
     rightsNoName: (year: string) => string;
     social: string;
@@ -111,28 +101,18 @@ export const CHROME_EN: ChromeCopy = {
     account: "Account",
   },
   footer: {
-    callUs: "Call us:",
     callUsLabel: "Call us",
     mail: "E-mail",
-    messageUs: "Message us",
     whatsapp: "WhatsApp",
-    visitUs: "Visit us",
     support: "Support",
-    stayConnected: "Stay connected",
     policies: "Policies",
     storePolicies: "Store policies",
     footerLinks: "Footer",
     storeDirectory: "Store directory",
-    customerCare: "Customer care",
-    contactUs: "Contact us",
     aboutStore: (name) => `About ${name}`,
     about: "About",
-    hotline: "For any help, call us",
     trackOrder: "Track your order",
-    backToTop: "Back to top",
     call: (phone) => `Call ${phone}`,
-    showMoreLinks: (count, title) => `Show ${count} more ${title} links`,
-    hideExtraLinks: (title) => `Hide extra ${title} links`,
     rights: (year, name) => `© ${year} ${name}`,
     rightsNoName: (year) => `© ${year}. All rights reserved.`,
     social: "Social",
@@ -176,28 +156,18 @@ export const CHROME_BN: ChromeCopy = {
     account: "অ্যাকাউন্ট",
   },
   footer: {
-    callUs: "কল করুন:",
     callUsLabel: "কল করুন",
     mail: "ই-মেইল",
-    messageUs: "মেসেজ করুন",
     whatsapp: "হোয়াটসঅ্যাপ",
-    visitUs: "আমাদের ঠিকানা",
     support: "সাপোর্ট",
-    stayConnected: "যোগাযোগ রাখুন",
     policies: "নীতিমালা",
     storePolicies: "স্টোরের নীতিমালা",
     footerLinks: "ফুটার",
     storeDirectory: "স্টোরের তালিকা",
-    customerCare: "কাস্টমার কেয়ার",
-    contactUs: "যোগাযোগ করুন",
     aboutStore: (name) => `${name} সম্পর্কে`,
     about: "পরিচিতি",
-    hotline: "যেকোনো সাহায্যে কল করুন",
     trackOrder: "অর্ডার ট্র্যাক করুন",
-    backToTop: "উপরে ফিরে যান",
     call: (phone) => `${phone} নম্বরে কল করুন`,
-    showMoreLinks: (count, title) => `${title}-এর আরও ${count}টি লিংক দেখুন`,
-    hideExtraLinks: (title) => `${title}-এর বাড়তি লিংক লুকান`,
     rights: (year, name) => `© ${year} ${name}`,
     rightsNoName: (year) => `© ${year}। সর্বস্বত্ব সংরক্ষিত।`,
     social: "সোশ্যাল",
