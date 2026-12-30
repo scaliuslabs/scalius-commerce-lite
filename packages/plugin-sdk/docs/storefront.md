@@ -563,7 +563,7 @@ export default defineIsland((element, _props, context) => {
 | `gallery` (`<Gallery />`) | `product_main` (one) | The theme's gallery, in step with the chosen variant |
 | `reviews`, `recommendations` | `product_main` | The product's reviews and related products. Related products take your column (no band or page gutters of their own) and lay the store's cards out at the merchant's grid density; style them by `[data-recs-part]`: `root`, `title`, `list`, and `data-recs-reason` on the root |
 | `product_module` (`<ProductModule name="…" />`) | `product_main` (each name once) | One of the template's product modules, left out from below |
-| `filters`, `toolbar`, `pagination` | `listing_main` | The filter form, sort and page size, page links. The toolbar shows at every width and wraps on phones: it is the buyer's only sort |
+| `filters`, `toolbar`, `pagination` | `listing_main` | The filter form, the order of the list, page links. The toolbar is one control that shows at every width: it is the buyer's only way to sort |
 | `order_form` (`<OrderForm product={…} />`) | sections (up to two each) | The single-page order form |
 | `slot` (`<Slot name="…" />`) | header, footer and card skins | A component slot |
 

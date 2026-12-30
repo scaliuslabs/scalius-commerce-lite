@@ -129,6 +129,7 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
         <div class="lst-switch" role="group" aria-label={copy.view.showAs} data-catalog-switch>
           <button type="button" data-view="pictures" aria-pressed={!rows} aria-label={copy.view.pictures}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg></button>
           <button type="button" data-view="rows" aria-pressed={rows} aria-label={copy.view.rows}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h5v5H4zM4 14h5v5H4zM12 6h8M12 9h5M12 15h8M12 18h5" /></svg></button>
+          <noscript><style is:inline>.lst > .lst-tools > .lst-switch{display:none}</style></noscript>
         </div>
       )}
     </div>
@@ -150,9 +151,10 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
         <Fragment>
           {/* The page's outline: h1 (the listing), then this h2, then each card's h3. */}
           <h2 class="sr-only">{storefrontCopy(language).card.products}</h2>
+          {/* Rows ask for a row's small photo, unless the buyer may switch to pictures. */}
           <ProductGrid grid={rows ? "rows" : undefined} count={pagination.page === 1 ? products.length : undefined} data-pictures={presentation.switch ? layout.grid : undefined}>
             {products.map((product, index) => (
-              <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold context={slot.context} filterColumnPx={slot.filterColumnPx} count={pagination.page === 1 ? products.length : undefined} facts={facts} />
+              <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold grid={rows && !presentation.switch ? "rows" : undefined} context={slot.context} filterColumnPx={slot.filterColumnPx} count={pagination.page === 1 ? products.length : undefined} facts={facts} />
             ))}
           </ProductGrid>
           {presentation.switch && <script is:inline set:html={CATALOG_VIEW_RESTORE_SCRIPT} />}

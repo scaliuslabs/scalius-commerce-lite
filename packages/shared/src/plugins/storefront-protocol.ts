@@ -161,7 +161,7 @@ export function storefrontUiSlotsOn(page: StorefrontUiSlotPage): StorefrontUiSlo
  * - `gallery`: the product's photos and videos as the theme's gallery draws
  *   them (one main image with thumbnails, a swipeable stage on phones,
  *   zoom, and the chosen SKU's photo when a variant is picked).
- * - `filters`, `toolbar` (sort and page size), `pagination`: the listing's.
+ * - `filters`, `toolbar` (the order of the list), `pagination`: the listing's.
  * - `order_form`: the single-page order form of a landing page, for a
  *   product the section was given (`data-product`, `data-max-quantity`,
  *   `data-submit-label`).
