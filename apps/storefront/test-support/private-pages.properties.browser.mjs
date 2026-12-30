@@ -2037,9 +2037,11 @@ async function focusRings(page, controls) {
       // A field with its label inside draws the ring round its whole box, not round the input at its foot.
       const drawn = element.matches("input,select,textarea") ? element.closest(".field-form") ?? element : element;
       const rect = drawn.getBoundingClientRect();
-      // A link that wraps draws its ring round each line: its perimeter is theirs.
-      const perimeter = [...drawn.getClientRects()].reduce((sum, each) => sum + 2 * (each.width + each.height), 0);
-      return { x: rect.left, y: rect.top, w: rect.width, h: rect.height, perimeter };
+      const corner = getComputedStyle(drawn).borderTopLeftRadius;
+      const round = Math.min(rect.width / 2, rect.height / 2, (Number.parseFloat(corner) || 0) * (corner.endsWith("%") ? rect.width / 100 : 1));
+      // A link that wraps draws its ring round each line: its perimeter is theirs. A round corner is shorter than a square one.
+      const perimeter = [...drawn.getClientRects()].reduce((sum, each) => sum + 2 * (each.width + each.height), 0) - (8 - 2 * Math.PI) * round;
+      return { x: rect.left, y: rect.top, w: rect.width, h: rect.height, round, perimeter };
     }, control.id);
     const pad = 6;
     const clip = { x: Math.max(0, Math.floor(box.x - pad)), y: Math.max(0, Math.floor(box.y - pad)) };
@@ -2057,8 +2059,9 @@ async function focusRings(page, controls) {
     let ring = 0;
     for (let y = 0; y < Math.min(before.height, after.height); y += 1) {
       for (let x = 0; x < Math.min(before.width, after.width); x += 1) {
-        // The ring's band: from 3px inside the edge to the clip's edge.
-        const inside = x > box.x - clip.x + 3 && x < box.x - clip.x + box.w - 3 && y > box.y - clip.y + 3 && y < box.y - clip.y + box.h - 3;
+        // The ring's band: from 3px inside the edge, round its corners too (a pill's ends are all corner), to the clip's edge.
+        const [across, down] = [Math.abs(x + 0.5 - (box.x - clip.x + box.w / 2)) - box.w / 2 + box.round, Math.abs(y + 0.5 - (box.y - clip.y + box.h / 2)) - box.h / 2 + box.round];
+        const inside = Math.hypot(Math.max(across, 0), Math.max(down, 0)) + Math.min(Math.max(across, down), 0) - box.round < -3;
         if (!inside && contrast(pixelAt(before, x, y), pixelAt(after, x, y)) >= 3) ring += 1;
       }
     }
