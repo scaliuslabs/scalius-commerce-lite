@@ -1213,7 +1213,7 @@ function renderCartRuleBanner(): boolean {
   const banner = document.getElementById("cartRuleErrors");
   if (!banner) return false;
   if (!hasCartRuleErrors()) {
-    banner.replaceChildren();
+    redraw(banner, []);
     banner.classList.add("hidden");
     delete banner.dataset.ruleKey;
     return false;

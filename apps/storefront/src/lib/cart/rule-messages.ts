@@ -1,6 +1,7 @@
 // What a store app's rule says on the cart page, under its line and above the checkout action: loaded with the first
 // refusal (refusal-words.ts), never with the page.
 import { escapeHtml } from "@scalius/shared/html-escape";
+import { redraw } from "@/lib/redraw";
 import type { CartRuleError } from "@/lib/api/orders";
 import type { CartRuleErrorGroups } from "./rule-errors";
 
@@ -25,14 +26,16 @@ export function fillCartRuleBanner(
 ): boolean {
   const onLines = Object.keys(groups.lines).length > 0;
   const blocked = onLines || groups.cart.length > 0;
-  banner.replaceChildren();
   banner.classList.toggle("hidden", !blocked);
-  if (!blocked) return false;
+  if (!blocked) {
+    redraw(banner, []);
+    return false;
+  }
 
   const heading = document.createElement("p");
   heading.className = "font-semibold";
   heading.textContent = copy.cartRulesBlockedText;
-  banner.append(heading);
+  const says: HTMLElement[] = [heading];
 
   const messages = groups.cart.map(({ message }) => message).filter(Boolean);
   if (messages.length > 0) {
@@ -43,13 +46,14 @@ export function fillCartRuleBanner(
       item.textContent = message;
       list.append(item);
     }
-    banner.append(list);
+    says.push(list);
   }
   if (onLines) {
     const pointer = document.createElement("p");
     pointer.className = "mt-tie";
     pointer.textContent = copy.reviewCartItemsText;
-    banner.append(pointer);
+    says.push(pointer);
   }
+  redraw(banner, says);
   return true;
 }
