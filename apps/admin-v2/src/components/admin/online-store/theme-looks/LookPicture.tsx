@@ -9,7 +9,7 @@ import { STOREFRONT_BUTTON_CORNERS, STOREFRONT_CORNERS, storefrontDarkPalette, t
 import { cn } from "@scalius/shared/utils";
 import { typePairingPreview } from "../theme-typography";
 
-const FILES = import.meta.glob<string>("../../../../assets/theme-looks/*.webp", { eager: true, query: "?url", import: "default" });
+const FILES = import.meta.glob("../../../../assets/theme-looks/*.webp", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
 const fileOf = (id: string, device: "computer" | "phone") => FILES[`../../../../assets/theme-looks/${id}-${device}.webp`];
 
 export type LookTokens = Pick<StorefrontThemeTokens, "colors" | "darkColors" | "colorScheme" | "radius" | "buttonShape" | "typography">;

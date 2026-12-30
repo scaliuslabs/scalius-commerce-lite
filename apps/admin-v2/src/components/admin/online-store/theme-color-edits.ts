@@ -10,7 +10,6 @@ import {
   STOREFRONT_THEME_MIN_MUTED_ERROR_DISTANCE,
   isStorefrontThemeHexColor,
   storefrontBrandPalette,
-  storefrontColorIsAction,
   storefrontThemeChroma,
   storefrontThemeColorDistance,
   storefrontThemeContrast,
@@ -272,15 +271,6 @@ function withPalette(theme: StorefrontThemeDocument, colors: StorefrontThemeToke
   return { ...theme, tokens: tokens };
 }
 
-/** The header's colour as buyers see it. */
-export function headerTone(theme: StorefrontThemeDocument): StorefrontThemeTokens["headerTone"] {
-  return theme.tokens.headerTone;
-}
-
-export function setHeaderTone(theme: StorefrontThemeDocument, tone: StorefrontThemeTokens["headerTone"]): StorefrontThemeDocument {
-  return { ...theme, tokens: { ...theme.tokens, headerTone: tone } };
-}
-
 /** The words that stand on a surface a field colours. */
 const WORDS_ON: Partial<Record<ColorRole, ColorRole>> = { background: "text", buttons: "buttonText", highlight: "highlightText" };
 
@@ -296,25 +286,19 @@ function wordsOn(surface: string, words: string, first: string): string {
 
 /**
  * What one press does about a colour that cannot be read: the nearest shade
- * of it that can; or, for buttons in a colour too pale to be one, that colour
- * as the highlight and buttons in the text colour. Null when the field has no
- * problem, or no shade solves it.
+ * of it that can. Null when the field has no problem, or no shade solves it.
  */
-export function themeColorFix(theme: StorefrontThemeDocument, role: ColorRole, set: StorefrontThemeColorSet = "colors"): { kind: "shade" | "highlight"; color: string; theme: StorefrontThemeDocument } | null {
+export function themeColorFix(theme: StorefrontThemeDocument, role: ColorRole, set: StorefrontThemeColorSet = "colors"): { color: string; theme: StorefrontThemeDocument } | null {
   const colors = theme.tokens[set];
   const troubled = (each: StorefrontThemeDocument) => themeContrastProblems(each, set).some((problem) => problem.role === role);
   if (!colors || !troubled(theme)) return null;
   const color = colors[COLOR_ROLE_TOKEN[role]];
   const light = !storefrontThemeColorsAreDark(colors);
-  if (role === "buttons" && light && !storefrontColorIsAction(color, [colors.background], colors.foreground)) {
-    const fixed = setThemeColor(setThemeColor(theme, "highlight", color, set), "buttons", colors.foreground, set);
-    if (themeContrastProblems(fixed, set).length === 0) return { kind: "highlight", color, theme: fixed };
-  }
   for (let step = 1; step <= 20; step += 1) {
     for (const end of light ? ["#000000", "#ffffff"] : ["#ffffff", "#000000"]) {
       const shade = storefrontThemeMix(color, end, step / 20);
       const fixed = setThemeColor(theme, role, shade, set);
-      if (!troubled(fixed)) return { kind: "shade", color: shade, theme: fixed };
+      if (!troubled(fixed)) return { color: shade, theme: fixed };
     }
   }
   return null;

@@ -10,7 +10,7 @@ import type { StorefrontThemeColorSet, StorefrontThemeDocument } from "@scalius/
 import { THEME_FIELD_IDS, colorFieldId, themeColorProblem } from "./theme-settings";
 
 /** The groups of the Theme settings tab that hold fields which can be invalid. */
-export type ThemeSettingsGroup = "colors" | "logo" | "productCards";
+type ThemeSettingsGroup = "colors" | "logo" | "productCards";
 
 export interface ThemeRevealRequest {
   group: ThemeSettingsGroup;

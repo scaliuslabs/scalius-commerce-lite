@@ -4,7 +4,7 @@ import { storefrontUrlQueryOptions } from "~/lib/api-query-options/storefront-ur
 import { readStoreCommitSeq } from "~/lib/store-commit-seq";
 
 /** How long a publish waits for the shop at most: it is live either way. */
-export const RENEW_STOREFRONT_WAIT_MS = 1_500;
+const RENEW_STOREFRONT_WAIT_MS = 1_500;
 
 /**
  * One quiet visit to the shop after a publish, from the merchant's own browser

@@ -186,7 +186,7 @@ function ColorSetFields({ theme, set, setDraft }: { theme: Theme; set: Storefron
     const fix = problems.some((problem) => problem.role === role) ? themeColorFix(theme, role, set) : null;
     return fix && {
       color: fix.color,
-      label: t(fix.kind === "highlight" ? "colorFixHighlight" : "colorFixShade"),
+      label: t("colorFixShade"),
       apply: () => setDraft((current) => themeColorFix(current, role, set)?.theme ?? current),
     };
   };

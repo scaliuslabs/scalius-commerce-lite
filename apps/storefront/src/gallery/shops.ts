@@ -367,7 +367,7 @@ export function shopCategory(shop: GalleryShop, bangla: boolean, at = 0) {
 }
 
 /** One of the shop's goods by its address. */
-export const shopProductOf = (shop: GalleryShop, handle: string, bangla: boolean): CardProduct | undefined =>
+const shopProductOf = (shop: GalleryShop, handle: string, bangla: boolean): CardProduct | undefined =>
   shopProducts(shop, SHOPS[shop].total, 0, bangla).find((product) => product.slug === handle);
 
 /** What such a shop writes under its goods. */

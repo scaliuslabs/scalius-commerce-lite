@@ -7,7 +7,7 @@ import type { GalleryEntry, GalleryPage, GalleryScenario } from "./entries";
 import { noorTheme } from "./noor";
 import { shopSlides, shopTagline, type GalleryShop } from "./shops";
 
-export interface GalleryTry {
+interface GalleryTry {
   look: StorefrontTemplateId | "noor";
   start?: StorefrontStartId;
   page: GalleryPage;

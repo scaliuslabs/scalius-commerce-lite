@@ -39,7 +39,7 @@ const LOOKS_IN_SIGHT = 6;
 interface Look { id: string; name: string; tokens: LookTokens; pictures?: { computer: string; phone: string | null } | null; choice: StorefrontTemplateChoice }
 
 /** Every look a shop can take: the built-in ones, then the installed theme apps'. */
-export function useLooks(apps: PartProps["apps"]): Look[] {
+function useLooks(apps: PartProps["apps"]): Look[] {
   const locale = getLocale() === "bn" ? "bn" : "en";
   return useMemo(() => [
     ...STOREFRONT_START_IDS.map((id): Look => {
@@ -51,7 +51,7 @@ export function useLooks(apps: PartProps["apps"]): Look[] {
 }
 
 /** The look a theme names. */
-export const lookOf = (theme: Theme): string => theme.apps?.template ?? theme.start ?? theme.template;
+const lookOf = (theme: Theme): string => theme.apps?.template ?? theme.start ?? theme.template;
 
 export function DesignPanel({ theme, media, apps, setDraft, reveal = null, onLook, onView }: PartProps & {
   /** Opens the group a "setting to fix" is in. */

@@ -41,9 +41,6 @@ export const STOREFRONT_TEMPLATE_WORDS: Readonly<Record<StorefrontTemplateId, St
   },
 };
 
-/** The question a new shop answers. */
-export const STOREFRONT_START_QUESTION: StorefrontOwnWords = { en: "What do you sell?", bn: "আপনি কী বিক্রি করেন?" };
-
 interface Start extends StorefrontThemeWords {
   readonly template: StorefrontTemplateId;
   /** What such a shop sells, for the question. */
