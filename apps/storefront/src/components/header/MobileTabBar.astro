@@ -110,6 +110,9 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
 <script>
   import { pagePath } from "@/lib/presence-url";
   import { bindAppMenuTab } from "./app-menu-tab";
+  import { keepTabBarRoom } from "./tab-bar-room";
+
+  keepTabBarRoom(document);
 
   // Under an app header: the Categories tab opens the header's own drawer.
   bindAppMenuTab(document);
@@ -139,6 +142,8 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
   :where(:root) {
     /* An icon of 24 and a line of 14 under it (private-tab-bar.ts). */
     --mobile-tabs-height: 3.5rem;
+    /* The room under the page is the bar's own height, read off the bar (tab-bar-room.ts): a label of two lines, a
+       theme's larger chip or a buyer's larger letters grow both. This is what stands until it is read. */
     --mobile-tabs-reserve: calc(var(--mobile-tabs-height) + 1px + env(safe-area-inset-bottom, 0px));
   }
 
