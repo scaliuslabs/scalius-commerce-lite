@@ -145,7 +145,8 @@ export async function sendBack(db: Database, id: string, units: Units) {
     commandKey: key("return-create"), expectedOrderVersion, reason: "Size", lines: linesOf(id, units).map((line) => ({ orderItemId: line.id, quantity: line.quantity })),
   }, STAFF);
   const asked = await getOrderReturn(db, id, returnId);
-  const { version } = await approveOrderReturn(db, id, returnId, {
+  // What came back from the door of an order not delivered yet is approved as it is recorded.
+  const { version } = asked.status === "approved" ? asked : await approveOrderReturn(db, id, returnId, {
     commandKey: key("return-approve"), expectedVersion: asked.version, lines: asked.lines.map((line) => ({ lineId: line.id, approvedQuantity: line.requestedQuantity, rejectedQuantity: 0 })),
   }, STAFF);
   await receiveOrderReturn(db, id, returnId, {

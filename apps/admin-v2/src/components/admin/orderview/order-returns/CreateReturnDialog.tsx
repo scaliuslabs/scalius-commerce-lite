@@ -51,8 +51,9 @@ export function CreateReturnDialog({
   const [reason, setReason] = useState("");
   const [notes, setNotes] = useState("");
   const [quantities, setQuantities] = useState<Record<string, number>>({});
-  // Before the order is delivered only its rider can have brought some of it back.
-  const fromTheDoor = order.status.toLowerCase() === "shipped";
+  // Before anything of the order is delivered only its rider can have brought some of it back.
+  const fromTheDoor = order.status.toLowerCase() === "shipped" && order.shipments !== undefined
+    && !order.shipments.some((shipment) => shipment.status === "delivered" || shipment.status === "partial_delivered");
   const [where, setWhere] = useState<"customer" | "here">("customer");
   const itemsHere = fromTheDoor || where === "here";
   const [errors, setErrors] = useState<{ reason?: string; quantity?: string }>({});

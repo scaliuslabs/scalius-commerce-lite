@@ -584,8 +584,9 @@ export async function createOrderReturn(
       : "Returns can be requested only after an order is delivered.");
   }
 
-  // What the rider brought back is here: nobody is left to ask for it.
-  const itemsHere = input.itemsHere === true || partFromTheDoor;
+  // Nothing reached the buyer yet, so what comes back is what the rider brought: it is here, and nobody is left to ask for it.
+  const itemsHere = input.itemsHere === true || (partFromTheDoor && !await db.select({ id: deliveryShipments.id }).from(deliveryShipments)
+    .where(and(eq(deliveryShipments.orderId, orderId), inArray(deliveryShipments.status, [ShipmentStatus.DELIVERED, ShipmentStatus.PARTIAL_DELIVERED]))).limit(1).get());
   const status: OrderReturnStatus = itemsHere ? "approved" : "requested";
 
   const requestedIds = input.lines.map((line) => line.orderItemId);
