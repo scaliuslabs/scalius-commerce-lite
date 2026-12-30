@@ -3,7 +3,6 @@ import type { UseFormReturn } from "react-hook-form";
 import type {
   OrderFormInput,
   OrderFormValues,
-  Product,
 } from "./types";
 import type { ManualOrderQuotePayload } from "@/lib/api-query-options/orders";
 import type { ManualOrderDiscountGuidance } from "./manual-order-discount";
@@ -11,15 +10,8 @@ import type { CheckoutRuleError, ManualOrderItemIssue } from "@/lib/manual-order
 
 interface OrderFormState {
   form: UseFormReturn<OrderFormInput, unknown, OrderFormValues>;
-  products: Product[];
-  /** Changing a saved order rather than creating one. */
-  isEdit: boolean;
-  /** The currency the order's amounts are typed, shown and sent in: the store's for a new order, an amended order's own. */
+  /** The store's currency: the order's amounts are typed, shown and sent in it. */
   currencyCode: string;
-  /** Edit only: the order was placed without a delivery method (services), so it can't take goods. */
-  amendShipsNothing?: boolean;
-  /** Edit only: the delivery method the order was placed with, shown even when the address no longer offers it. */
-  savedShippingMethod?: { id: string; name: string; kind?: "delivery" | "pickup" | null } | null;
   /** The API refused the address once: the delivery card offers keeping it, marked. */
   addressRefused?: boolean;
   /** Email the customer the order once it is saved (asked where their email is typed). */
@@ -62,7 +54,6 @@ interface OrderFormContextType extends OrderFormState {
     productSearchInputRef: Ref<HTMLInputElement>;
     shippingChargeRef: Ref<HTMLInputElement>;
     discountAmountRef: Ref<HTMLInputElement>;
-    addItemButtonRef: Ref<HTMLButtonElement>;
   };
   /** Enter moves focus to the next field (and opens it when it is a picker). */
   handleKeyDown: (e: React.KeyboardEvent, next?: Ref<HTMLElement>) => void;
@@ -86,7 +77,6 @@ export function OrderFormProvider({
     productSearchInputRef: useRef<HTMLInputElement>(null),
     shippingChargeRef: useRef<HTMLInputElement>(null),
     discountAmountRef: useRef<HTMLInputElement>(null),
-    addItemButtonRef: useRef<HTMLButtonElement>(null),
   };
 
   const handleKeyDown = (e: React.KeyboardEvent, next?: Ref<HTMLElement>) => {

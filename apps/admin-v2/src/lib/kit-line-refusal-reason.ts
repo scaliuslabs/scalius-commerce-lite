@@ -9,7 +9,7 @@ export const isKitLineRefusalReason = (reason: unknown): reason is KitLineRefusa
 /**
  * A failed write the server refused with one of the two reasons (`details.reason`)
  * and the order lines it names (`details.orderItemIds`, an edit's), or null.
- * No words: a screen loads them only when such a refusal arrives (`useKitLineSentence`).
+ * No words: a screen loads them only when such a refusal arrives.
  */
 export function kitLineRefusalOf(error: unknown): { reason: KitLineRefusalReason; orderItemIds: string[] } | null {
   const details = readAdminApiError(error)?.details as { reason?: unknown; orderItemIds?: unknown } | null | undefined;

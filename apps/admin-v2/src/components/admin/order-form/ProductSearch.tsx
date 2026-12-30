@@ -4,7 +4,6 @@ import { mediaImageUrl } from "@scalius/shared/media-variants";
 import { cn } from "@scalius/shared/utils";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { useOrderForm } from "./OrderFormContext";
 import type { Product } from "./types";
 import { useCurrency } from "@/hooks/use-currency";
 import { useMessages } from "@/i18n";
@@ -17,6 +16,7 @@ import { availableStockText } from "~/lib/stock-availability";
 export const PRODUCT_SEARCH_INPUT_ID = "order-product-search";
 
 interface ProductSearchProps {
+  inputRef: React.RefObject<HTMLInputElement | null>;
   searchTerm: string;
   setSearchTerm: (term: string) => void;
   displayedProducts: Product[];
@@ -30,13 +30,15 @@ interface ProductSearchProps {
   retry: () => void;
   selectProduct: (product: Product) => void;
   invalid?: boolean;
+  placeholder?: string;
 }
 
 /**
- * The product picker is the search field itself: typing (or focusing it)
+ * The product picker is the search field itself: typing (or pressing it)
  * lists matching products with a thumbnail, price and stock.
  */
 export function ProductSearch({
+  inputRef,
   searchTerm,
   setSearchTerm,
   displayedProducts,
@@ -50,8 +52,8 @@ export function ProductSearch({
   retry,
   selectProduct,
   invalid = false,
+  placeholder,
 }: ProductSearchProps) {
-  const { refs } = useOrderForm();
   const { fmt } = useCurrency();
   const t = useMessages(orderFormMessages);
   const r = useMessages(resourceMessages);
@@ -75,7 +77,7 @@ export function ProductSearch({
       />
       <Input
         id={PRODUCT_SEARCH_INPUT_ID}
-        ref={refs.productSearchInputRef}
+        ref={inputRef}
         type="search"
         role="combobox"
         autoComplete="off"
@@ -85,7 +87,7 @@ export function ProductSearch({
         aria-expanded={open}
         aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
         aria-invalid={invalid || undefined}
-        placeholder={t("searchProducts")}
+        placeholder={placeholder ?? t("searchProducts")}
         // eslint-disable-next-line shadcn/no-restyle -- room for the search icon inside the field
         className="ps-9"
         value={searchTerm}
@@ -94,7 +96,8 @@ export function ProductSearch({
           setActiveIndex(0);
           setOpen(true);
         }}
-        onFocus={() => setOpen(true)}
+        // Not on focus: the search has it again after each item added, whose row is right under it.
+        onClick={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {

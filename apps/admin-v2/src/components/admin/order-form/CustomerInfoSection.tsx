@@ -56,13 +56,13 @@ const addressStart = (): Partial<OrderFormInput> => ({
  * `choose` starts the customer over from one picked by name.
  */
 function useReturningCustomer() {
-  const { form, isEdit } = useOrderForm();
+  const { form } = useOrderForm();
   const queryClient = useQueryClient();
   const { hasPermission } = usePermissions();
   const phone = useWatch({ control: form.control, name: "customerPhone" });
   // Null while the number is still partial. With its country code it means one phone, whatever the store's country.
   const term = useDebounce(toE164Phone(phone ?? ""), 400);
-  const enabled = !isEdit && term !== null && hasPermission(ADMIN_PERMISSIONS.CUSTOMERS_VIEW);
+  const enabled = term !== null && hasPermission(ADMIN_PERMISSIONS.CUSTOMERS_VIEW);
   const lookup = useQuery({
     ...customersQueryOptions({ page: 1, limit: 5, search: term ?? "" }),
     enabled,
@@ -148,7 +148,7 @@ function useReturningCustomer() {
 
   const current = customer && filledFor?.phone === customer.phone ? filledFor : null;
   return {
-    canChoose: !isEdit && hasPermission(ADMIN_PERMISSIONS.CUSTOMERS_VIEW),
+    canChoose: hasPermission(ADMIN_PERMISSIONS.CUSTOMERS_VIEW),
     choose,
     match: customer ? { customer, filled: current?.filled ?? false, placeIssue: current?.placeIssue ?? null } : null,
   };
@@ -270,7 +270,7 @@ function OrderAddressFields() {
 
 /** Side column: Customer, Delivery address and Notes cards. */
 export function CustomerInfoSection() {
-  const { form, refs, handleKeyDown, addressRefused, isEdit, notifyCustomer, onNotifyCustomerChange } = useOrderForm();
+  const { form, refs, handleKeyDown, addressRefused, notifyCustomer, onNotifyCustomerChange } = useOrderForm();
   const t = useMessages(orderFormMessages);
   const place = useMessages(locationMessages);
   const [items, shippingMethodKind, skipAddressValidation, city, zone, area, customerEmail, customerPhone] = useWatch({
@@ -370,8 +370,7 @@ export function CustomerInfoSection() {
               </Field>
             )}
           />
-          {/* An edit asks in its review instead. */}
-          {!isEdit && (customerEmail || customerPhone) ? (
+          {customerEmail || customerPhone ? (
             <label className="flex items-start gap-3 text-body">
               <Checkbox checked={notifyCustomer} onCheckedChange={(checked) => onNotifyCustomerChange?.(checked === true)} className="mt-0.5" />
               <span>{t("notifyCreated")}</span>
