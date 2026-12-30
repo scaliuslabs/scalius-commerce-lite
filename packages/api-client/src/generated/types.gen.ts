@@ -12012,6 +12012,10 @@ export type GetApiV1CollectionsByIdData = {
          */
         cursor?: string;
         /**
+         * A search's ranking, from the `pageInfo.rankingId` of its first page: the later pages then never mix two orders. Without it a page reads the newest one.
+         */
+        rankingId?: string;
+        /**
          * Sort order. `rating`: the Bayesian review rank, unreviewed products last. `popular`: best selling first (2 or more units sold in the last 30 days, net of returns, refreshed nightly), then newest. Omitted: a `cursor` continues in its own order; otherwise the listing's own order (a collection with picked products) or the store's default listing order (`newest` or `popular`, Online store -> Preferences). The response's `sort` says which.
          */
         sort?: 'relevance' | 'newest' | 'price-asc' | 'price-desc' | 'name-asc' | 'name-desc' | 'discount' | 'rating' | 'popular';
@@ -12200,6 +12204,10 @@ export type GetApiV1CollectionsByIdResponses = {
                  * More products match than `total` counts (show "1,000+").
                  */
                 totalIsCapped: boolean;
+                /**
+                 * The total, the facets with their counts, the price range and every filter always read one set of products. True: all that match. False: a search's best matches only (a very common word, or a search app that has more than it names), so a filter may find fewer products than the store sells.
+                 */
+                coversEveryMatch: boolean;
             };
             pageInfo: {
                 hasNextPage: boolean;
@@ -12207,6 +12215,10 @@ export type GetApiV1CollectionsByIdResponses = {
                  * Pass as `cursor` for the next page of the newest, price-asc and price-desc orders; null for other orders and for an empty page.
                  */
                 endCursor: string | null;
+                /**
+                 * Only for a search in a store whose search an app ranks: send it back as `rankingId` with every later page, sort and filter of this search, and they read the list this page read, for half an hour.
+                 */
+                rankingId?: string;
             };
             priceRange: {
                 min: number;
@@ -12437,6 +12449,10 @@ export type GetApiV1BrandsBySlugProductsData = {
          */
         cursor?: string;
         /**
+         * A search's ranking, from the `pageInfo.rankingId` of its first page: the later pages then never mix two orders. Without it a page reads the newest one.
+         */
+        rankingId?: string;
+        /**
          * Sort order. `rating`: the Bayesian review rank, unreviewed products last. `popular`: best selling first (2 or more units sold in the last 30 days, net of returns, refreshed nightly), then newest. Omitted: a `cursor` continues in its own order; otherwise the listing's own order (a collection with picked products) or the store's default listing order (`newest` or `popular`, Online store -> Preferences). The response's `sort` says which.
          */
         sort?: 'newest' | 'price-asc' | 'price-desc' | 'name-asc' | 'name-desc' | 'discount' | 'rating' | 'popular';
@@ -12601,6 +12617,10 @@ export type GetApiV1BrandsBySlugProductsResponses = {
                  * More products match than `total` counts (show "1,000+").
                  */
                 totalIsCapped: boolean;
+                /**
+                 * The total, the facets with their counts, the price range and every filter always read one set of products. True: all that match. False: a search's best matches only (a very common word, or a search app that has more than it names), so a filter may find fewer products than the store sells.
+                 */
+                coversEveryMatch: boolean;
             };
             pageInfo: {
                 hasNextPage: boolean;
@@ -12608,6 +12628,10 @@ export type GetApiV1BrandsBySlugProductsResponses = {
                  * Pass as `cursor` for the next page of the newest, price-asc and price-desc orders; null for other orders and for an empty page.
                  */
                 endCursor: string | null;
+                /**
+                 * Only for a search in a store whose search an app ranks: send it back as `rankingId` with every later page, sort and filter of this search, and they read the list this page read, for half an hour.
+                 */
+                rankingId?: string;
             };
             priceRange: {
                 min: number;
@@ -12750,14 +12774,6 @@ export type GetApiV1SearchData = {
          * Include categories in search results
          */
         searchCategories?: 'true' | 'false';
-        /**
-         * The store's search app (`layout.appServices.search`): it ranks the product hits; built-in search answers when it is not ready, slow or failing.
-         */
-        provider?: string;
-        /**
-         * The page's language, for the search app.
-         */
-        locale?: string;
     };
     url: '/api/v1/search';
 };
@@ -14378,10 +14394,6 @@ export type GetApiV1StorefrontLayoutResponses = {
              */
             buyerUiSlots: Array<'checkout.contact.after' | 'checkout.delivery.after' | 'cart.page.summary' | 'cart.page.below' | 'checkout.payment.after' | 'checkout.actions.before' | 'checkout.summary.after' | 'cart_drawer.footer' | 'cart.line.after' | 'order.confirmation' | 'account.order' | 'order.line.after' | 'account.overview' | 'account.profile'>;
             appServices: {
-                /**
-                 * The search app predictive search passes as `provider` to /search; null: built-in search.
-                 */
-                search: string | null;
                 /**
                  * The address autocomplete app checkout uses for these countries; null: none.
                  */
@@ -25323,6 +25335,10 @@ export type GetApiV1ProductsData = {
          */
         cursor?: string;
         /**
+         * A search's ranking, from the `pageInfo.rankingId` of its first page: the later pages then never mix two orders. Without it a page reads the newest one.
+         */
+        rankingId?: string;
+        /**
          * Sort order. `rating`: the Bayesian review rank, unreviewed products last. `popular`: best selling first (2 or more units sold in the last 30 days, net of returns, refreshed nightly), then newest. Omitted: a `cursor` continues in its own order; otherwise the listing's own order (a collection with picked products) or the store's default listing order (`newest` or `popular`, Online store -> Preferences). The response's `sort` says which. With `search` set, best match (relevance) instead.
          */
         sort?: 'relevance' | 'newest' | 'price-asc' | 'price-desc' | 'name-asc' | 'name-desc' | 'discount' | 'rating' | 'popular';
@@ -25456,6 +25472,10 @@ export type GetApiV1ProductsResponses = {
                  * More products match than `total` counts (show "1,000+").
                  */
                 totalIsCapped: boolean;
+                /**
+                 * The total, the facets with their counts, the price range and every filter always read one set of products. True: all that match. False: a search's best matches only (a very common word, or a search app that has more than it names), so a filter may find fewer products than the store sells.
+                 */
+                coversEveryMatch: boolean;
             };
             pageInfo: {
                 hasNextPage: boolean;
@@ -25463,6 +25483,10 @@ export type GetApiV1ProductsResponses = {
                  * Pass as `cursor` for the next page of the newest, price-asc and price-desc orders; null for other orders and for an empty page.
                  */
                 endCursor: string | null;
+                /**
+                 * Only for a search in a store whose search an app ranks: send it back as `rankingId` with every later page, sort and filter of this search, and they read the list this page read, for half an hour.
+                 */
+                rankingId?: string;
             };
             priceRange: {
                 min: number;
@@ -27362,6 +27386,10 @@ export type GetApiV1CategoriesBySlugProductsData = {
          */
         cursor?: string;
         /**
+         * A search's ranking, from the `pageInfo.rankingId` of its first page: the later pages then never mix two orders. Without it a page reads the newest one.
+         */
+        rankingId?: string;
+        /**
          * Sort order. `rating`: the Bayesian review rank, unreviewed products last. `popular`: best selling first (2 or more units sold in the last 30 days, net of returns, refreshed nightly), then newest. Omitted: a `cursor` continues in its own order; otherwise the listing's own order (a collection with picked products) or the store's default listing order (`newest` or `popular`, Online store -> Preferences). The response's `sort` says which.
          */
         sort?: 'newest' | 'price-asc' | 'price-desc' | 'name-asc' | 'name-desc' | 'discount' | 'rating' | 'popular';
@@ -27613,6 +27641,10 @@ export type GetApiV1CategoriesBySlugProductsResponses = {
                  * More products match than `total` counts (show "1,000+").
                  */
                 totalIsCapped: boolean;
+                /**
+                 * The total, the facets with their counts, the price range and every filter always read one set of products. True: all that match. False: a search's best matches only (a very common word, or a search app that has more than it names), so a filter may find fewer products than the store sells.
+                 */
+                coversEveryMatch: boolean;
             };
             pageInfo: {
                 hasNextPage: boolean;
@@ -27620,6 +27652,10 @@ export type GetApiV1CategoriesBySlugProductsResponses = {
                  * Pass as `cursor` for the next page of the newest, price-asc and price-desc orders; null for other orders and for an empty page.
                  */
                 endCursor: string | null;
+                /**
+                 * Only for a search in a store whose search an app ranks: send it back as `rankingId` with every later page, sort and filter of this search, and they read the list this page read, for half an hour.
+                 */
+                rankingId?: string;
             };
             priceRange: {
                 min: number;
@@ -27694,6 +27730,10 @@ export type GetApiV1CategoriesBySlugProductSummariesData = {
          * Continue after the last product of the previous page (its pageInfo.endCursor): newest, price-asc, price-desc and popular only, not with `page` beyond 1. Walks a large catalogue without OFFSET. Without `sort` the cursor continues in its own order (a changed store default does not break it); a cursor for another `sort` is rejected with invalid_cursor.
          */
         cursor?: string;
+        /**
+         * A search's ranking, from the `pageInfo.rankingId` of its first page: the later pages then never mix two orders. Without it a page reads the newest one.
+         */
+        rankingId?: string;
         /**
          * Sort order. `rating`: the Bayesian review rank, unreviewed products last. `popular`: best selling first (2 or more units sold in the last 30 days, net of returns, refreshed nightly), then newest. Omitted: a `cursor` continues in its own order; otherwise the listing's own order (a collection with picked products) or the store's default listing order (`newest` or `popular`, Online store -> Preferences). The response's `sort` says which.
          */
@@ -27827,6 +27867,10 @@ export type GetApiV1CategoriesBySlugProductSummariesResponses = {
                  * More products match than `total` counts (show "1,000+").
                  */
                 totalIsCapped: boolean;
+                /**
+                 * The total, the facets with their counts, the price range and every filter always read one set of products. True: all that match. False: a search's best matches only (a very common word, or a search app that has more than it names), so a filter may find fewer products than the store sells.
+                 */
+                coversEveryMatch: boolean;
             };
             pageInfo: {
                 hasNextPage: boolean;
@@ -27834,6 +27878,10 @@ export type GetApiV1CategoriesBySlugProductSummariesResponses = {
                  * Pass as `cursor` for the next page of the newest, price-asc and price-desc orders; null for other orders and for an empty page.
                  */
                 endCursor: string | null;
+                /**
+                 * Only for a search in a store whose search an app ranks: send it back as `rankingId` with every later page, sort and filter of this search, and they read the list this page read, for half an hour.
+                 */
+                rankingId?: string;
             };
             priceRange: {
                 min: number;
@@ -38523,7 +38571,7 @@ export type PostApiV1AdminResourcesWebhookSubscriptionsData = {
          * HTTPS endpoint on one of the app's approved hosts (`allowedHosts`). Private, loopback and reserved addresses are refused.
          */
         url: string;
-        topics: Array<'*' | 'order.*' | 'return.*' | 'product.*' | 'variant.*' | 'purchase_order.*' | 'inventory_transfer.*' | 'customer.*' | 'fulfillment.*' | 'refund.*' | 'shipment.*' | 'payment.*' | 'checkout.*' | 'discount.*' | 'review.*' | 'gift_card.*' | 'gift_card_transaction.*' | 'object.*' | 'conversation.*' | 'payout.*' | 'warranty.*' | 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.expired' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided' | 'order.delivered' | 'order.tags_changed' | 'customer.tags_changed' | 'variant.sellable_changed'>;
+        topics: Array<'*' | 'order.*' | 'return.*' | 'product.*' | 'variant.*' | 'purchase_order.*' | 'inventory_transfer.*' | 'customer.*' | 'fulfillment.*' | 'refund.*' | 'shipment.*' | 'payment.*' | 'checkout.*' | 'discount.*' | 'review.*' | 'gift_card.*' | 'gift_card_transaction.*' | 'object.*' | 'conversation.*' | 'payout.*' | 'warranty.*' | 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.expired' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided' | 'order.delivered' | 'order.tags_changed' | 'customer.tags_changed' | 'variant.sellable_changed' | 'product.translation_changed'>;
         description?: string | null;
         /**
          * The buyer contact data deliveries include, within the app's protected data scopes; the rest read null. None by default.
@@ -38675,7 +38723,7 @@ export type PatchApiV1AdminResourcesWebhookSubscriptionsByIdData = {
          * HTTPS endpoint on one of the app's approved hosts (`allowedHosts`). Private, loopback and reserved addresses are refused.
          */
         url?: string;
-        topics?: Array<'*' | 'order.*' | 'return.*' | 'product.*' | 'variant.*' | 'purchase_order.*' | 'inventory_transfer.*' | 'customer.*' | 'fulfillment.*' | 'refund.*' | 'shipment.*' | 'payment.*' | 'checkout.*' | 'discount.*' | 'review.*' | 'gift_card.*' | 'gift_card_transaction.*' | 'object.*' | 'conversation.*' | 'payout.*' | 'warranty.*' | 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.expired' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided' | 'order.delivered' | 'order.tags_changed' | 'customer.tags_changed' | 'variant.sellable_changed'>;
+        topics?: Array<'*' | 'order.*' | 'return.*' | 'product.*' | 'variant.*' | 'purchase_order.*' | 'inventory_transfer.*' | 'customer.*' | 'fulfillment.*' | 'refund.*' | 'shipment.*' | 'payment.*' | 'checkout.*' | 'discount.*' | 'review.*' | 'gift_card.*' | 'gift_card_transaction.*' | 'object.*' | 'conversation.*' | 'payout.*' | 'warranty.*' | 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.expired' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided' | 'order.delivered' | 'order.tags_changed' | 'customer.tags_changed' | 'variant.sellable_changed' | 'product.translation_changed'>;
         description?: string | null;
         /**
          * The buyer contact data deliveries include, within the app's protected data scopes; the rest read null. None by default.
@@ -76541,6 +76589,171 @@ export type PostApiV1AdminSettingsSmsResponses = {
 
 export type PostApiV1AdminSettingsSmsResponse = PostApiV1AdminSettingsSmsResponses[keyof PostApiV1AdminSettingsSmsResponses];
 
+export type GetApiV1AdminSettingsSearchData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/search';
+};
+
+export type GetApiV1AdminSettingsSearchErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminSettingsSearchError = GetApiV1AdminSettingsSearchErrors[keyof GetApiV1AdminSettingsSearchErrors];
+
+export type GetApiV1AdminSettingsSearchResponses = {
+    /**
+     * Search settings
+     */
+    200: {
+        success: true;
+        data: {
+            /**
+             * The merchant's choice: `builtin`, an app's provider, or null while nothing is chosen (the search app that is on answers, the one installed first of several; without one, built-in search).
+             */
+            provider: 'builtin' | string | null;
+            /**
+             * Who answers now: `builtin` or an app's provider.
+             */
+            answers: string;
+            /**
+             * Why the app does not answer at the moment, in the reader's language; built-in search answers meanwhile. Null when all is well.
+             */
+            issue: string | null;
+            /**
+             * The most questions a day (UTC) the store puts to a search app. One answer serves every page, sort and filter of a search for five minutes, so this counts new searches, not visitors. A tenth is there at midnight and the rest is released through the day; when it is used up built-in search answers.
+             */
+            dailyAsks: number;
+            /**
+             * Questions put to the answering app today (UTC), more than `dailyAsks` after the limit was lowered.
+             */
+            asksToday: number;
+            revision: number;
+        };
+    };
+};
+
+export type GetApiV1AdminSettingsSearchResponse = GetApiV1AdminSettingsSearchResponses[keyof GetApiV1AdminSettingsSearchResponses];
+
+export type PostApiV1AdminSettingsSearchData = {
+    body: {
+        expectedRevision: number;
+        /**
+         * Null takes the choice back: the search app that is on answers.
+         */
+        provider?: 'builtin' | string | null;
+        /**
+         * The most questions a day (UTC) the store puts to a search app. One answer serves every page, sort and filter of a search for five minutes, so this counts new searches, not visitors. A tenth is there at midnight and the rest is released through the day; when it is used up built-in search answers.
+         */
+        dailyAsks?: number;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/search';
+};
+
+export type PostApiV1AdminSettingsSearchErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsSearchError = PostApiV1AdminSettingsSearchErrors[keyof PostApiV1AdminSettingsSearchErrors];
+
+export type PostApiV1AdminSettingsSearchResponses = {
+    /**
+     * Search settings saved
+     */
+    200: {
+        success: true;
+        data: {
+            /**
+             * The merchant's choice: `builtin`, an app's provider, or null while nothing is chosen (the search app that is on answers, the one installed first of several; without one, built-in search).
+             */
+            provider: 'builtin' | string | null;
+            /**
+             * Who answers now: `builtin` or an app's provider.
+             */
+            answers: string;
+            /**
+             * Why the app does not answer at the moment, in the reader's language; built-in search answers meanwhile. Null when all is well.
+             */
+            issue: string | null;
+            /**
+             * The most questions a day (UTC) the store puts to a search app. One answer serves every page, sort and filter of a search for five minutes, so this counts new searches, not visitors. A tenth is there at midnight and the rest is released through the day; when it is used up built-in search answers.
+             */
+            dailyAsks: number;
+            /**
+             * Questions put to the answering app today (UTC), more than `dailyAsks` after the limit was lowered.
+             */
+            asksToday: number;
+            revision: number;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsSearchResponse = PostApiV1AdminSettingsSearchResponses[keyof PostApiV1AdminSettingsSearchResponses];
+
 export type GetApiV1AdminSettingsCustomerRequestsData = {
     body?: never;
     path?: never;
@@ -95387,7 +95600,7 @@ export type PostApiV1AdminWebhooksData = {
          * HTTPS endpoint on a public host. Private, loopback, link-local and reserved addresses are refused.
          */
         url: string;
-        topics: Array<'*' | 'order.*' | 'return.*' | 'product.*' | 'variant.*' | 'purchase_order.*' | 'inventory_transfer.*' | 'customer.*' | 'fulfillment.*' | 'refund.*' | 'shipment.*' | 'payment.*' | 'checkout.*' | 'discount.*' | 'review.*' | 'gift_card.*' | 'gift_card_transaction.*' | 'object.*' | 'conversation.*' | 'payout.*' | 'warranty.*' | 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.expired' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided' | 'order.delivered' | 'order.tags_changed' | 'customer.tags_changed' | 'variant.sellable_changed'>;
+        topics: Array<'*' | 'order.*' | 'return.*' | 'product.*' | 'variant.*' | 'purchase_order.*' | 'inventory_transfer.*' | 'customer.*' | 'fulfillment.*' | 'refund.*' | 'shipment.*' | 'payment.*' | 'checkout.*' | 'discount.*' | 'review.*' | 'gift_card.*' | 'gift_card_transaction.*' | 'object.*' | 'conversation.*' | 'payout.*' | 'warranty.*' | 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.expired' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided' | 'order.delivered' | 'order.tags_changed' | 'customer.tags_changed' | 'variant.sellable_changed' | 'product.translation_changed'>;
         description?: string | null;
         /**
          * The buyer contact data deliveries include: names, emails, phones, street addresses. The rest read null; none by default.
@@ -95554,7 +95767,7 @@ export type PatchApiV1AdminWebhooksByIdData = {
          * HTTPS endpoint on a public host. Private, loopback, link-local and reserved addresses are refused.
          */
         url?: string;
-        topics?: Array<'*' | 'order.*' | 'return.*' | 'product.*' | 'variant.*' | 'purchase_order.*' | 'inventory_transfer.*' | 'customer.*' | 'fulfillment.*' | 'refund.*' | 'shipment.*' | 'payment.*' | 'checkout.*' | 'discount.*' | 'review.*' | 'gift_card.*' | 'gift_card_transaction.*' | 'object.*' | 'conversation.*' | 'payout.*' | 'warranty.*' | 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.expired' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided' | 'order.delivered' | 'order.tags_changed' | 'customer.tags_changed' | 'variant.sellable_changed'>;
+        topics?: Array<'*' | 'order.*' | 'return.*' | 'product.*' | 'variant.*' | 'purchase_order.*' | 'inventory_transfer.*' | 'customer.*' | 'fulfillment.*' | 'refund.*' | 'shipment.*' | 'payment.*' | 'checkout.*' | 'discount.*' | 'review.*' | 'gift_card.*' | 'gift_card_transaction.*' | 'object.*' | 'conversation.*' | 'payout.*' | 'warranty.*' | 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.expired' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided' | 'order.delivered' | 'order.tags_changed' | 'customer.tags_changed' | 'variant.sellable_changed' | 'product.translation_changed'>;
         description?: string | null;
         /**
          * The buyer contact data deliveries include: names, emails, phones, street addresses. The rest read null; none by default.
@@ -95850,7 +96063,7 @@ export type GetApiV1AdminEventsData = {
     body?: never;
     path?: never;
     query?: {
-        topic?: 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.expired' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided' | 'order.delivered' | 'order.tags_changed' | 'customer.tags_changed' | 'variant.sellable_changed';
+        topic?: 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.expired' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided' | 'order.delivered' | 'order.tags_changed' | 'customer.tags_changed' | 'variant.sellable_changed' | 'product.translation_changed';
         resourceType?: 'order' | 'return' | 'product' | 'variant' | 'customer' | 'purchase_order' | 'inventory_transfer' | 'fulfillment' | 'refund' | 'shipment' | 'payment' | 'checkout' | 'discount' | 'review' | 'gift_card' | 'gift_card_transaction' | 'object' | 'conversation' | 'payout' | 'warranty';
         resourceId?: string;
         /**
