@@ -17,6 +17,7 @@ import ProductGrid from "@/components/cards/ProductGrid.astro";
 import { recommendationTitle } from "@/lib/recommendations";
 import { storeContactLinks } from "@/lib/store-contact";
 import { storeAddressLine } from "@scalius/shared/store-address";
+import { cashAlonePays } from "@/lib/checkout/what-can-pay";
 import StartCheckoutOver from "@/components/StartCheckoutOver.astro";
 import StoreContact from "@/components/StoreContact.astro";
 import {
@@ -347,7 +348,7 @@ settlePhotoFrame(receiptTheme, orderRecommendations);
         <p class="no-print mt-title text-sm text-muted-foreground" data-retry-refusal>{payRefusal}</p>
       )}
       {order.status === "incomplete" && paymentAwaited && (
-        <StartCheckoutOver orderId={order.id} language={checkoutLanguage.code} checkoutConfig={checkoutConfig} class="mt-field" />
+        <StartCheckoutOver orderId={order.id} language={checkoutLanguage.code} cash={cashAlonePays(checkoutConfig, order)} class="mt-field" />
       )}
       {refusalNeedsStore && (
         <StoreContact layoutData={layoutData} label={copy.storeContactLabelText} class="no-print mt-pair text-sm text-muted-foreground" />

@@ -714,8 +714,6 @@ function setAcceptedDiscountCodes(facts: CheckoutDiscountFacts | null): void {
 function renderDiscountFacts(facts: CheckoutDiscountFacts | null): void {
   latestDiscountFacts = facts;
   setAcceptedDiscountCodes(facts);
-  const summary = document.getElementById("cartSummary");
-  if (!summary) return;
   // The use is this browser's own order, which the notice above leads to: nothing against the code.
   const shown = facts && pendingCheckoutForThisTab()
     ? { ...facts, rejectedCodes: facts.rejectedCodes.filter(({ reason }) => reason !== "already_used") }
@@ -725,8 +723,9 @@ function renderDiscountFacts(facts: CheckoutDiscountFacts | null): void {
     if (facts || cartStore.get().discountCodes.length > 0) void loadTaxQuoteClient().then(() => renderDiscountFacts(latestDiscountFacts), () => undefined);
     return;
   }
+  // The page's whole: the codes and offers stand beside their field, the discount rows with the sums.
   quotedCart.renderDiscountPanel(
-    summary,
+    document,
     { codes: cartStore.get().discountCodes, facts: shown },
     activeCheckoutCopy(),
     {

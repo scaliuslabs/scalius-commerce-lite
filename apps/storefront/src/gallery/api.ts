@@ -675,12 +675,28 @@ function record(entry: GalleryEntry, path: string) {
 }
 
 /** The cart check for a seeded cart: every line is priced as sent and in stock, except the fixture's sold-out products. */
+/** The fixture store's one code: a tenth off the items. Any other is refused in the API's words. */
+const GALLERY_CODE = "SAVE10";
+
+/** What the buyer's codes do to these lines, as the cart check and the quote both answer it. */
+function fixtureDiscounts(codes: readonly string[], lines: ReadonlyArray<{ minor: number }>) {
+  const shares = lines.map(({ minor }) => codes.includes(GALLERY_CODE) ? Math.round(minor / 10) : 0);
+  const minor = shares.reduce((sum, share) => sum + share, 0);
+  return {
+    minor, shares,
+    discounts: minor > 0 ? [{ promotionId: "promo_gallery", title: "10% off", code: GALLERY_CODE, amount: minor / 100, shippingAmount: 0 }] : [],
+    rejectedCodes: codes.filter((code) => code !== GALLERY_CODE).map((code) => ({ code, reason: "not_found", message: "This discount code is not valid." })),
+  };
+}
+
 async function cartValidation(entry: GalleryEntry, request: Request) {
   const body = (await request.clone().json().catch(() => null)) as { discountCodes?: string[]; items?: Array<{ cartKey?: string | null; productId: string; variantId: string; quantity: number; price: number; productName?: string | null; variantLabel?: string | null }> } | null;
   const items = body?.items ?? [];
   const issues = items.flatMap((item, index) => fixtureProductSoldOut(item.productId)
     ? [{ index, cartKey: item.cartKey ?? null, productId: item.productId, variantId: item.variantId, code: "quantity_unavailable", action: "remove", message: "Out of stock", productName: item.productName ?? null, variantLabel: item.variantLabel ?? null, requestedQuantity: item.quantity, availableQuantity: 0 }]
     : []);
+  // A line the check takes issue with is priced into nothing.
+  const off = fixtureDiscounts(body?.discountCodes ?? [], items.map((item, index) => ({ minor: issues.some((issue) => issue.index === index) ? 0 : Math.round(item.price * 100) * item.quantity })));
   const lineStates = entry.scenario.lineStates === true;
   const customer = entry.scenario.customer;
   const account = (item: { variantId: string }) => customer !== undefined && item.variantId === GALLERY_CUSTOMER.account.variantId;
@@ -706,21 +722,22 @@ async function cartValidation(entry: GalleryEntry, request: Request) {
     requiresDeliveryMethod: true,
     requiresShipping: true,
     allowedPaymentMethods: ["cod"],
-    // The cart page's discounts ride the check: nothing to apply in the gallery.
-    ...(body?.discountCodes ? { discount: { totalDiscount: 0, bundleDiscountAmount: 0, bundles: [], discounts: [], offers: [], rejectedCodes: [], lineDiscounts: [] } } : {}),
+    // The cart page's discounts ride the check.
+    ...(body?.discountCodes ? { discount: { totalDiscount: off.minor / 100, bundleDiscountAmount: 0, bundles: [], discounts: off.discounts, offers: [], rejectedCodes: off.rejectedCodes, lineDiscounts: off.shares.map((discountMinor, index) => ({ index, discountMinor })) } } : {}),
   };
 }
 
 /**
  * The cart's authoritative total (the order API's tax quote): every line at
- * its fixture product's price, the chosen delivery option's fee, no tax and
- * no discount. Without it the cart page only ever shows its "couldn't update
+ * its fixture product's price, the chosen delivery option's fee, the buyer's
+ * code and no tax. Without it the cart page only ever shows its "couldn't update
  * the total" failure.
  */
 async function taxQuote(entry: GalleryEntry, request: Request) {
   const body = (await request.clone().json().catch(() => null)) as {
     items?: Array<{ cartKey?: string; productId: string; variantId: string; quantity: number; productName?: string; variantLabel?: string }>;
     shippingMethodId?: string;
+    discountCodes?: string[];
   } | null;
   const bangla = entry.scenario.locale === "bn";
   const items = (body?.items ?? []).map((item, index) => {
@@ -735,13 +752,14 @@ async function taxQuote(entry: GalleryEntry, request: Request) {
   const method = fixtureShippingMethods().find((candidate) => candidate.id === body?.shippingMethodId) ?? null;
   const subtotalMinor = items.reduce((sum, item) => sum + Math.round(item.unitPrice * 100) * item.quantity, 0);
   const shippingMinor = method ? method.fee * 100 : 0;
-  const totalMinor = subtotalMinor + shippingMinor;
+  const off = fixtureDiscounts(body?.discountCodes ?? [], items.map((item) => ({ minor: Math.round(item.unitPrice * 100) * item.quantity })));
+  const totalMinor = subtotalMinor + shippingMinor - off.minor;
   return {
     valid: true, quoteFingerprint: "taxq_galleryfixturequote001",
-    discounts: [], offers: [], rejectedCodes: [],
+    discounts: off.discounts, offers: [], rejectedCodes: off.rejectedCodes,
     displayLabel: "VAT", pricesIncludeTax: false, shippingTaxed: false, currencyCode: "BDT", decimalPlaces: 2, settingsVersion: 1,
     subtotalMinor, subtotalAmount: subtotalMinor / 100, shippingMinor, shippingAmount: shippingMinor / 100,
-    discountMinor: 0, discountAmount: 0, taxMinor: 0, taxAmount: 0, totalMinor, totalAmount: totalMinor / 100,
+    discountMinor: off.minor, discountAmount: off.minor / 100, taxMinor: 0, taxAmount: 0, totalMinor, totalAmount: totalMinor / 100,
     shippingMethod: method ? { id: method.id, name: method.name, description: method.description, expectedDelivery: method.expectedDelivery, baseAmountMinor: shippingMinor, feeWaived: false } : null,
     deliveryMethodKind: method ? "delivery" : null, requiresShipping: method !== null, pickup: null,
     allowedPaymentMethods: entry.scenario.checkout === "no-cod" ? [] : ["cod"],

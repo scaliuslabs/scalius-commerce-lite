@@ -137,7 +137,9 @@ const title = thread ? conversationTitle(thread) : copy.notFound;
   @media (min-height: 34rem) {
     :global([data-workspace-ready]) [data-conversation-scroller] { overflow-y: auto; overscroll-behavior: contain; }
     :global([data-workspace-ready]) [data-conversation-tray] { max-height: 45%; overflow-y: auto; overscroll-behavior: contain; }
-    /* What the store has to say above it may scroll; the writing field and Send stay in sight. */
-    :global([data-workspace-ready]) [data-conversation-tray] :global(.conversation-dock-form) { position: sticky; bottom: 0; background: var(--background); }
+    /* What stands above the writing field scrolls when there is no room for all of it; the field and Send keep theirs. The 4px are the focus ring's. */
+    :global([data-workspace-ready]) [data-conversation-tray] { display: flex; flex-direction: column; }
+    :global([data-workspace-ready]) [data-conversation-tray] > :global(form) { flex: none; }
+    :global([data-workspace-ready]) [data-conversation-tray] > :global(div) { flex: 0 1 auto; min-height: 0; margin: -4px; padding: 4px; overflow-y: auto; }
   }
 </style>

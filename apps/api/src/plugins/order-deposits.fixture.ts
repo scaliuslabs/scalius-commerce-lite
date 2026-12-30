@@ -43,7 +43,7 @@ export function orderDepositTests(open: () => Promise<UnpaidCodeStore> | UnpaidC
     };
   }
   /** What the payment page asks now. */
-  const policy = async (shop: Shop, id: string) => resolvePaymentSessionPolicy(shop.db, await sessionOrder(shop, id), {}, undefined, undefined, async () => "BDT");
+  const policy = async (shop: Shop, id: string) => resolvePaymentSessionPolicy(shop.db, await sessionOrder(shop, id), {});
   const asks = async (shop: Shop, id: string) => {
     const { paymentType, chargeAmountMinor } = await policy(shop, id);
     return [paymentType, chargeAmountMinor];
