@@ -52,6 +52,11 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
     .product-page[data-bare] {
       padding-block-start: var(--theme-space-field);
     }
+
+    /* Without a category no line stands between them: the name keeps its distance to the photo itself. */
+    .product-page > .gallery ~ .buy:not(.product-path:has(li:not(.is-home)) ~ .buy) {
+      margin-block-start: var(--theme-space-field);
+    }
   }
 
   .product-path {
