@@ -157,7 +157,7 @@ const external = (href: string) => href.startsWith("https://");
     --fade: 5rem;
     padding: var(--fade) 1rem 1rem;
     /* Dark enough for white words on a white photo: 4.5:1 under the small ones at the foot, 3:1 under the title, then it fades. */
-    background: linear-gradient(to top, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.56) calc((100% - var(--fade)) * 0.6), rgb(0 0 0 / 0.44) calc(100% - var(--fade)), rgb(0 0 0 / 0.2) calc(100% - var(--fade) * 0.55), rgb(0 0 0 / 0.06) calc(100% - var(--fade) * 0.2), transparent);
+    background: linear-gradient(to top, rgb(0 0 0 / 0.66), rgb(0 0 0 / 0.62) calc((100% - var(--fade)) * 0.6), rgb(0 0 0 / 0.52) calc(100% - var(--fade)), rgb(0 0 0 / 0.2) calc(100% - var(--fade) * 0.55), rgb(0 0 0 / 0.06) calc(100% - var(--fade) * 0.2), transparent);
     color: #fff;
   }
 
@@ -210,7 +210,8 @@ const external = (href: string) => href.startsWith("https://");
   .bnr-steps > button {
     display: grid;
     place-items: center;
-    inline-size: 2rem;
+    inline-size: var(--theme-press-area);
+    margin-inline: -0.5rem;
     block-size: var(--theme-press-area);
     padding: 0;
     border: 0;

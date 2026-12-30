@@ -133,8 +133,8 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
       {(near.length > 0 || chips.length > 0) && <script is:inline set:html={CHIP_ROW_SCRIPT} />}
       {presentation.switch && shelves.length === 0 && (
         <div class="lst-switch" role="group" aria-label={copy.view.showAs} data-catalog-switch>
-          <button type="button" data-view="pictures" aria-pressed={!rows} aria-label={copy.view.pictures}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg></button>
-          <button type="button" data-view="rows" aria-pressed={rows} aria-label={copy.view.rows}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h5v5H4zM4 14h5v5H4zM12 6h8M12 9h5M12 15h8M12 18h5" /></svg></button>
+          <button type="button" class="press-area" data-view="pictures" aria-pressed={!rows} aria-label={copy.view.pictures}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg></button>
+          <button type="button" class="press-area" data-view="rows" aria-pressed={rows} aria-label={copy.view.rows}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h5v5H4zM4 14h5v5H4zM12 6h8M12 9h5M12 15h8M12 18h5" /></svg></button>
           <noscript><style is:inline>.lst > .lst-tools > .lst-switch{display:none}</style></noscript>
         </div>
       )}

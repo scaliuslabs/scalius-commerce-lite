@@ -223,7 +223,7 @@ const breadcrumbJsonLd =
   <Container class="post">
     {/* The title, the words and the tags keep one edge and one measure; only the photo is wider. */}
     <header class="max-w-text">
-      <a href="/blog" class="post-back"><svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="m15 6-6 6 6 6" /></svg>{blogName}</a>
+      <a href="/blog" class="post-back"><svg viewBox="8 4 8 16" aria-hidden="true" data-dir-icon><path d="m15 6-6 6 6 6" /></svg>{blogName}</a>
       <h1 class="type-page">{article.title}</h1>
       {article.excerpt && <p class="post-lead">{article.excerpt}</p>}
       {look.byline && (displayDate || article.author) && (
@@ -276,16 +276,15 @@ const breadcrumbJsonLd =
   .post-back {
     display: inline-flex;
     align-items: center;
-    gap: 0.25rem;
+    gap: 0.5rem;
     min-block-size: var(--theme-control);
     margin-block-end: -0.5rem;
     text-decoration: none;
   }
 
   .post-back > svg {
-    inline-size: 1rem;
+    inline-size: 0.5rem;
     block-size: 1rem;
-    margin-inline-start: -0.25rem;
     fill: none;
     stroke: currentColor;
     stroke-width: 1.75;
