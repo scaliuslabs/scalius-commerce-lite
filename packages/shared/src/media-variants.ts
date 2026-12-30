@@ -107,9 +107,9 @@ const MEDIA_RASTER_ORIGINAL = /(?:^|\/)media\/(?:[^?#]*\/)?[^/?#]+\.(?:avif|bmp|
 /**
  * A raster upload of our own media store served as uploaded (a legacy or
  * failed-rendition image, up to 2400px and ~1MB): a `media/` object with no
- * rendition suffix. Small slots (cards) show their placeholder instead while
- * the public read queues its render job. External URLs and vector files
- * (SVG) are not ours to resize and return false.
+ * rendition suffix. A card shows it, loaded late and with its size kept, until
+ * the render job the public read queues has made the smaller copies. External
+ * URLs and vector files (SVG) are not ours to resize and return false.
  */
 export function isUnrenderedMediaOriginal(url: string | null | undefined): boolean {
   if (!url || parseVariantUrl(url)) return false;

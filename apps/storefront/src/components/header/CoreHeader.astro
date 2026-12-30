@@ -62,12 +62,13 @@ const { tabs, compare } = phoneNavigation(blocks);
 const logoWidth = normalizeHeaderLogoWidth(resolved.brand.logoWidth);
 const phoneLogoWidth = getMobileHeaderLogoWidth(logoWidth);
 const light = lightLogoClass(theme, toned ? "header" : "background");
-const [logo, darkLogo] = [brand.logo?.url ?? "", brand.darkLogo?.url ?? ""];
+const { logo, darkLogo } = brand;
 const darkFirst = theme.tokens.colorScheme === "dark";
 const name = storeName || copy.home;
-const picture = (src: string, lazy: boolean, look: string) => ({
-  src: mediaImageUrl(src, 320), srcset: mediaImageSrcSet(src), sizes: mediaImageSrcSet(src) ? `(min-width: 1024px) ${logoWidth}px, ${phoneLogoWidth}px` : undefined,
-  alt: name, width: 240, height: 80, decoding: "async" as const, loading: lazy ? "lazy" as const : "eager" as const, class: `hdr-logo-image ${look}`.trim(),
+// With its own shape written down, nothing beside a logo moves once it is here.
+const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean, look: string) => ({
+  src: mediaImageUrl(url, 320), srcset: mediaImageSrcSet(url), sizes: mediaImageSrcSet(url) ? `(min-width: 1024px) ${logoWidth}px, ${phoneLogoWidth}px` : undefined,
+  alt: name, ...(width && height ? { width, height } : { width: 240, height: 80 }), decoding: "async" as const, loading: lazy ? "lazy" as const : "eager" as const, class: `hdr-logo-image ${look}`.trim(),
 });
 ---
 
@@ -275,20 +276,21 @@ const picture = (src: string, lazy: boolean, look: string) => ({
   .hdr-talk {
     flex-flow: row wrap;
     flex-shrink: 1;
-    overflow: hidden;
-    block-size: var(--theme-press-area);
+    /* Its press area reaches 2 px past it; the line that does not fit begins further down. */
+    overflow: clip;
+    overflow-clip-margin: 2px;
     padding-inline: 0.625rem;
     font-weight: 600;
   }
 
   .hdr-talk > svg {
-    block-size: var(--theme-press-area);
+    block-size: var(--theme-control);
   }
 
   .hdr-talk > span {
     display: flex;
     align-items: center;
-    block-size: var(--theme-press-area);
+    block-size: var(--theme-control);
   }
 
   .hdr-bag {
@@ -380,32 +382,6 @@ const picture = (src: string, lazy: boolean, look: string) => ({
       margin-inline-end: 2.125rem;
     }
 
-    /* Name, then all that is pressed at the end: how to ask, the lens, the account, the cart. A word there is no
-       room for leaves its room between the name and the signs, not among them. */
-    .hdr[data-kind="inline-nav"] .hdr-tools {
-      display: contents;
-    }
-
-    .hdr[data-kind="inline-nav"] .hdr-talk {
-      flex: 0 999999 auto;
-    }
-
-    .hdr[data-kind="inline-nav"] .hdr-logo {
-      margin-inline-end: auto;
-    }
-
-    .hdr[data-kind="inline-nav"] .hdr-find {
-      order: 1;
-    }
-
-    .hdr[data-kind="inline-nav"] :is(.hdr-tool, .hdr-tools > [data-sx-slot]) {
-      order: 2;
-    }
-
-    .hdr[data-kind="inline-nav"] .hdr-cart {
-      order: 3;
-    }
-
     .hdr-talk {
       justify-content: flex-end;
     }
@@ -473,18 +449,35 @@ const picture = (src: string, lazy: boolean, look: string) => ({
       block-size: 3.5rem;
     }
 
-    [data-storefront-route="product"] .hdr[data-kind="search-first"] .hdr-find {
-      align-self: center;
-      margin-inline-start: auto;
-    }
-
-    [data-storefront-route="product"] .hdr[data-kind="search-first"] .hdr-tools {
-      margin: 0;
-    }
-
-    [data-storefront-route="product"] .hdr[data-kind="search-first"] .hdr-cart {
+    [data-storefront-route="product"] .hdr[data-kind="search-first"] :is(.hdr-find, .hdr-cart) {
       align-self: center;
       margin-inline-start: 0;
+    }
+
+    /* Name, then all that is pressed at the end: how to ask, the lens, the account, the cart. A word there is no
+       room for leaves its room between the name and the signs, not among them. */
+    :is(.hdr[data-kind="inline-nav"], [data-storefront-route="product"] .hdr[data-kind="search-first"]) .hdr-tools {
+      display: contents;
+    }
+
+    :is(.hdr[data-kind="inline-nav"], [data-storefront-route="product"] .hdr[data-kind="search-first"]) .hdr-talk {
+      flex: 0 999999 auto;
+    }
+
+    :is(.hdr[data-kind="inline-nav"], [data-storefront-route="product"] .hdr[data-kind="search-first"]) .hdr-logo {
+      margin-inline-end: auto;
+    }
+
+    :is(.hdr[data-kind="inline-nav"], [data-storefront-route="product"] .hdr[data-kind="search-first"]) .hdr-find {
+      order: 1;
+    }
+
+    :is(.hdr[data-kind="inline-nav"], [data-storefront-route="product"] .hdr[data-kind="search-first"]) :is(.hdr-tool, .hdr-tools > [data-sx-slot]) {
+      order: 2;
+    }
+
+    :is(.hdr[data-kind="inline-nav"], [data-storefront-route="product"] .hdr[data-kind="search-first"]) .hdr-cart {
+      order: 3;
     }
 
     :not([data-storefront-route="product"]) > .site-wrapper .hdr-field + .hdr-lens {

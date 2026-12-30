@@ -25,7 +25,6 @@ import { buildAbsoluteStorefrontSeoUrl } from "@/lib/seo-base-url";
 import { storefrontDataUnavailableResponse } from "@/lib/storefront-unavailable-response";
 import { formatMoney } from "@/lib/currency";
 import { getProductImageSrcSet, getProductImageUrl } from "@/lib/product-media";
-import { isUnrenderedMediaOriginal } from "@scalius/shared/media-variants";
 import { layoutCurrency } from "@/lib/currency";
 
 const ids = parseCompareIds(Astro.url.searchParams.get("ids"));
@@ -49,7 +48,7 @@ const withoutProduct = (id: string) => {
   return rest.length > 0 ? `/compare?ids=${rest.map(encodeURIComponent).join(",")}` : "/compare";
 };
 const photo = (product: CompareProduct) =>
-  product.imageUrl && !isUnrenderedMediaOriginal(product.imageUrl)
+  product.imageUrl
     ? { src: getProductImageUrl(product.imageUrl, 320), srcset: getProductImageSrcSet(product.imageUrl) }
     : null;
 ---
@@ -111,11 +110,11 @@ const photo = (product: CompareProduct) =>
                         <a
                           href={product.hasVariants ? `/products/${product.slug}` : `/buy/${encodeURIComponent(product.slug)}`}
                           rel={product.hasVariants ? undefined : "nofollow"}
-                          class="compare-action flex min-h-11 w-full items-center justify-center rounded-button border border-primary bg-background px-2 py-1 text-center text-sm font-semibold text-primary hover:bg-primary-soft-hover"
+                          class="compare-action press-area flex min-h-11 w-full items-center justify-center rounded-button border border-primary bg-background px-2 py-1 text-center text-sm font-semibold text-primary hover:bg-primary-soft-hover"
                           aria-label={named(product.hasVariants ? words.card.chooseOptions : words.productEmbed.buyNow)}
                         >{product.hasVariants ? words.card.chooseOptions : words.productEmbed.buyNow}</a>
                       )}
-                      <a href={withoutProduct(product.id)} rel="nofollow" class="compare-remove inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground" aria-label={named(copy.remove)}>
+                      <a href={withoutProduct(product.id)} rel="nofollow" class="compare-remove press-area inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground" aria-label={named(copy.remove)}>
                         {copy.remove}
                       </a>
                     </th>

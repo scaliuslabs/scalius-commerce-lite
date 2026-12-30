@@ -41,3 +41,13 @@ const productCardFactsSchema = z.object({
 
 /** Listing and homepage cards carry their facts, recommendations when the read asks for the theme's card. */
 export const optionalProductCardFacts = productCardFactsSchema.optional();
+
+/** The colour a filter or the search's words ask for, on every card of a list and every hit of the suggestions. */
+export const chosenColourFields = {
+  chosenVariantId: z.string().optional().openapi({
+    description: "Only where a colour is asked for, by a filter or in the search's words: a SKU in that colour, whose photo the card shows.",
+  }),
+  chosenValue: z.string().optional().openapi({
+    description: "That colour, as the product's option keeps it: what the card's link opens the product on.",
+  }),
+};

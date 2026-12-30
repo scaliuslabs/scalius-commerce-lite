@@ -738,7 +738,7 @@ html {
 
 /* Every other button: an ink line on the page. */
 @utility button-line {
-  @apply press inline-flex items-center justify-center gap-pair;
+  @apply press press-area inline-flex items-center justify-center gap-pair;
   min-block-size: var(--theme-control);
   padding: 0.5rem 1rem;
   border: 1px solid var(--input);

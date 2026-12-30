@@ -31,8 +31,12 @@ export interface MessageCopy {
   pickup: string;
   /** One gift card that paid part of the order, from its masked number; also store credit. */
   giftCard: (card: string) => string;
-  /** What is left to pay after the gift cards. */
+  /** What is left to pay. */
   amountDue: string;
+  /** The same where it is cash, named for where it is paid. */
+  cashDue: Record<CashCollectionPoint, string>;
+  /** What came in for the order, gift cards apart; `online` when none of it came by hand. */
+  paidRow: (online: boolean) => string;
   /** One discount line's word; the name follows via the shared discount name rule. */
   discount: string;
   /** Delivery that cost the buyer nothing. */
@@ -51,15 +55,21 @@ export interface MessageCopy {
   nothingDue: string;
   paid: string;
   partiallyPaid: string;
+  /** Opens the payment line of an order paid in part: what came in. */
+  received: (amount: string, online: boolean) => string;
+  /** Ends it where the rest is asked for now. */
+  leftToPay: (due: string) => string;
   /** Cash still due, named for where it is paid (`cashCollectionPoint`): on delivery, at pickup, on service. */
-  cod: (due: string | null, partiallyPaid: boolean, at: CashCollectionPoint, about?: CashMessageSubject) => string;
+  cod: (due: string | null, received: string | null, at: CashCollectionPoint, about?: CashMessageSubject) => string;
   /** An invoice (net terms): what is left to pay and the date it is due by. */
-  invoice: (due: string | null, dueDate: string, partiallyPaid: boolean) => string;
+  invoice: (due: string | null, dueDate: string, received: string | null) => string;
   paymentNotCompleted: string;
   deliveryAddress: string;
   payNow: (amount: string) => string;
   /** The same button on a cash order, which may stay cash. */
   payOnlineInstead: (amount: string) => string;
+  /** An amount paid in cash, with where: "৳2,560 on delivery". */
+  inCash: (amount: string, at: CashCollectionPoint) => string;
   /** A deposit asked for now, and the rest paid where the order's cash is. */
   nowAndLater: (now: string, later: string, at: CashCollectionPoint) => string;
   /** A deposit asked for now, and the rest paid later. */
@@ -154,6 +164,9 @@ export interface MessageCopy {
   };
 }
 
+const CASH_WHEN_EN: Record<CashCollectionPoint, string> = { delivery: "on delivery", pickup: "at pickup", service: "on service" };
+const CASH_WHEN_BN: Record<CashCollectionPoint, string> = { delivery: "ডেলিভারির সময়", pickup: "সংগ্রহের সময়", service: "সেবার সময়" };
+
 const EN: MessageCopy = {
   greeting: (name) => (name ? `Hi ${name},` : "Hi,"),
   request: {
@@ -180,6 +193,8 @@ const EN: MessageCopy = {
   pickup: "Pickup",
   giftCard: (card) => `Gift card ${card}`,
   amountDue: "Amount due",
+  cashDue: { delivery: "Due on delivery", pickup: "Due at pickup", service: "Due on service" },
+  paidRow: (online) => (online ? "Paid online" : "Paid"),
   discount: "Discount",
   free: "Free",
   was: (amount) => `(was ${amount})`,
@@ -193,20 +208,23 @@ const EN: MessageCopy = {
   storeCreditRefund: (amount, last4) => `${amount} as store credit on a gift card${last4 ? ` ending ${last4}` : ""}. Use it at checkout.`,
   nothingDue: "No payment is due for this order.",
   paid: "Paid",
-  partiallyPaid: "Partially paid",
-  cod: (due, partiallyPaid, at, about) => {
-    if (due && about === "delivered") return `${CASH_PAYMENT_LABELS_EN[at]}: ${due}.`;
-    if (due && about === "parcel") return `${CASH_PAYMENT_LABELS_EN[at]}. ${due} due for the whole order.`;
-    const when = { delivery: "on delivery", pickup: "at pickup", service: "on service" }[at];
-    return `${partiallyPaid ? "Partially paid." : `${CASH_PAYMENT_LABELS_EN[at]}.`} ${due ? `${due} due ${when}.` : `Payment is due ${when}.`}`;
+  partiallyPaid: "Partially paid.",
+  received: (amount, online) => `${amount} received${online ? " online" : ""}.`,
+  leftToPay: (due) => `${due} left to pay.`,
+  cod: (due, received, at, about) => {
+    const lead = received ? `${received} ` : "";
+    if (due && about === "delivered") return `${lead}${CASH_PAYMENT_LABELS_EN[at]}: ${due}.`;
+    if (due && about === "parcel") return `${lead}${CASH_PAYMENT_LABELS_EN[at]}. ${due} due for the whole order.`;
+    return `${received ?? `${CASH_PAYMENT_LABELS_EN[at]}.`} ${due ? `${due} due ${CASH_WHEN_EN[at]}.` : `Payment is due ${CASH_WHEN_EN[at]}.`}`;
   },
-  invoice: (due, dueDate, partiallyPaid) =>
-    `${partiallyPaid ? "Partially paid." : "Pay later by invoice."} ${due ? `${due} due by ${dueDate}.` : `Payment is due by ${dueDate}.`}`,
+  invoice: (due, dueDate, received) =>
+    `${received ?? "Pay later by invoice."} ${due ? `${due} due by ${dueDate}.` : `Payment is due by ${dueDate}.`}`,
   paymentNotCompleted: "Payment not completed",
   deliveryAddress: "Delivery address",
   payNow: (amount) => `Pay ${amount} now`,
   payOnlineInstead: (amount) => `Pay ${amount} online instead of cash`,
-  nowAndLater: (now, later, at) => `${now} now, ${later} ${{ delivery: "on delivery", pickup: "at pickup", service: "on service" }[at]}`,
+  inCash: (amount, at) => `${amount} ${CASH_WHEN_EN[at]}`,
+  nowAndLater: (now, later, at) => `${now} now, ${later} ${CASH_WHEN_EN[at]}`,
   nowAndRest: (now, later) => `${now} now, ${later} later`,
   contact: "Contact",
   viewOrder: "View your order",
@@ -345,6 +363,8 @@ const BN: MessageCopy = {
   pickup: "সংগ্রহ",
   giftCard: (card) => `গিফট কার্ড ${card}`,
   amountDue: "পরিশোধযোগ্য টাকা",
+  cashDue: { delivery: "ডেলিভারির সময় পরিশোধযোগ্য", pickup: "সংগ্রহের সময় পরিশোধযোগ্য", service: "সেবার সময় পরিশোধযোগ্য" },
+  paidRow: (online) => (online ? "অনলাইনে পরিশোধিত" : "পরিশোধিত"),
   discount: "ছাড়",
   free: "ফ্রি",
   was: (amount) => `(আগে ছিল ${amount})`,
@@ -358,21 +378,24 @@ const BN: MessageCopy = {
   storeCreditRefund: (amount, last4) => `${amount} স্টোর ক্রেডিট হিসেবে একটি গিফট কার্ডে${last4 ? ` (শেষ চার অক্ষর ${last4})` : ""} দেওয়া হয়েছে। চেকআউটে ব্যবহার করুন।`,
   nothingDue: "এই অর্ডারের জন্য কোনো টাকা দিতে হবে না।",
   paid: "পরিশোধিত",
-  partiallyPaid: "আংশিক পরিশোধিত",
-  cod: (due, partiallyPaid, at, about) => {
+  partiallyPaid: "আংশিক পরিশোধিত।",
+  received: (amount, online) => `${online ? "অনলাইনে " : ""}${amount} পেয়েছি।`,
+  leftToPay: (due) => `বাকি আছে ${due}।`,
+  cod: (due, received, at, about) => {
+    const lead = received ? `${received} ` : "";
     const name = { delivery: "ক্যাশ অন ডেলিভারি", pickup: "সংগ্রহের সময় পরিশোধ", service: "সেবার সময় পরিশোধ" }[at];
-    if (due && about === "delivered") return `${name}: ${due}।`;
-    if (due && about === "parcel") return `${name}। পুরো অর্ডারের জন্য ${due} দিতে হবে।`;
-    const when = { delivery: "ডেলিভারির সময়", pickup: "সংগ্রহের সময়", service: "সেবার সময়" }[at];
-    return `${partiallyPaid ? "আংশিক পরিশোধিত।" : `${name}।`} ${due ? `${when} ${due} দিতে হবে।` : `${when} টাকা দিতে হবে।`}`;
+    if (due && about === "delivered") return `${lead}${name}: ${due}।`;
+    if (due && about === "parcel") return `${lead}${name}। পুরো অর্ডারের জন্য ${due} দিতে হবে।`;
+    return `${received ?? `${name}।`} ${due ? `${CASH_WHEN_BN[at]} ${due} দিতে হবে।` : `${CASH_WHEN_BN[at]} টাকা দিতে হবে।`}`;
   },
-  invoice: (due, dueDate, partiallyPaid) =>
-    `${partiallyPaid ? "আংশিক পরিশোধিত।" : "পরে ইনভয়েসে পরিশোধ।"} ${due ? `${dueDate}-এর মধ্যে ${due} পরিশোধ করুন।` : `${dueDate}-এর মধ্যে পরিশোধ করুন।`}`,
+  invoice: (due, dueDate, received) =>
+    `${received ?? "পরে ইনভয়েসে পরিশোধ।"} ${due ? `${dueDate}-এর মধ্যে ${due} পরিশোধ করুন।` : `${dueDate}-এর মধ্যে পরিশোধ করুন।`}`,
   paymentNotCompleted: "পেমেন্ট সম্পন্ন হয়নি",
   deliveryAddress: "ডেলিভারি ঠিকানা",
   payNow: (amount) => `এখনই ${amount} পরিশোধ করুন`,
   payOnlineInstead: (amount) => `নগদের বদলে অনলাইনে ${amount} দিন`,
-  nowAndLater: (now, later, at) => `এখন ${now}, ${{ delivery: "ডেলিভারির সময়", pickup: "সংগ্রহের সময়", service: "সেবার সময়" }[at]} ${later}`,
+  inCash: (amount, at) => `${CASH_WHEN_BN[at]} ${amount}`,
+  nowAndLater: (now, later, at) => `এখন ${now}, ${CASH_WHEN_BN[at]} ${later}`,
   nowAndRest: (now, later) => `এখন ${now}, পরে ${later}`,
   contact: "যোগাযোগ",
   viewOrder: "আপনার অর্ডার দেখুন",

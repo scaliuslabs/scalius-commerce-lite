@@ -26,7 +26,7 @@ import type { Database } from "@scalius/database/client";
 import { marketAmountMinor, marketDecimalPlaces, marketPriceContextOf, marketShopAmounts, priceProductCards, type MarketPricing } from "../price-lists";
 import { catalogDocument, storeCurrencyCodeSql, storeDecimalPlacesFromCode } from "../settings";
 import { publicCategoryConditions, publicCategorySubtreeCondition } from "../categories";
-import { inPageLanguage, loadCatalogCardData } from "./card-facts";
+import { declareChosenPhotos, inPageLanguage, loadCatalogCardData } from "./card-facts";
 import { cardFieldsOfTheme, cardFieldsThemeSql } from "./card-fields";
 import {
     translationScopeOf,
@@ -883,11 +883,7 @@ async function readStorefrontCatalogResults(
         facets: !unscoped || shopAllFacetsLive,
     });
     declareProductCards(productIds, cardData.media);
-    // A chosen colour's photo may stand anywhere in its gallery.
-    for (const [productId, { imageId }] of cardData.chosen) {
-        const photo = imageId ? cardData.media.get(productId)?.find((item) => item.id === imageId) : undefined;
-        if (photo) deps.mediaItems([photo.mediaId]);
-    }
+    declareChosenPhotos(cardData);
     if (productIds.length === 0) {
         // An empty page shows no product, yet its statements name the card
         // SKU (and the facet axis lookup): only coarse keys cover those reads.

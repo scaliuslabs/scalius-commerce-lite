@@ -76,7 +76,7 @@ import {
   readRepeatedPublicQueryValues,
 } from "../utils/public-search-query";
 import { storeSearchRanking } from "../plugins/providers/search-ranking";
-import { optionalProductCardFacts } from "../schemas/product-card-facts";
+import { chosenColourFields, optionalProductCardFacts } from "../schemas/product-card-facts";
 import { storefrontCustomFieldsSchema, storefrontCardFieldsSchema } from "../schemas/custom-fields";
 import { majorMoney } from "@scalius/shared/money-field";
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -213,12 +213,7 @@ const storefrontProductSchema = z.object({
   imageAspect: z.number().nullable().openapi({
     description: "The card photo's width over its height; null when unknown (a video poster, a file without dimensions).",
   }),
-  chosenVariantId: z.string().optional().openapi({
-    description: "Only where a colour is asked for, by a filter or in the search's words: a SKU in that colour, whose photo the card shows.",
-  }),
-  chosenValue: z.string().optional().openapi({
-    description: "That colour, as the product's option keeps it: what the card's link opens the product on.",
-  }),
+  ...chosenColourFields,
   cardFacts: optionalProductCardFacts,
   fields: storefrontCardFieldsSchema.optional(),
   category: z.object({ id: z.string(), name: z.string(), slug: z.string() }).nullable(),

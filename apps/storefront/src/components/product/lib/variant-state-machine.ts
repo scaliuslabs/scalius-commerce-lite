@@ -128,9 +128,6 @@ export function createInitialSelection(
   return selection;
 }
 
-/** The query key of a link that names values to open on: `/products/bag?choose=Brown`. */
-export const CHOOSE_PARAM = "choose";
-
 /** The opening choice with the values a link names, found by their words whatever the case; a word no option has is ignored. */
 export function selectionWithNamedValues(options: readonly Pick<ProductOptionDefinition, "id">[], variants: Variant[], selection: VariantSelection, named: readonly string[]): VariantSelection {
   const same = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();

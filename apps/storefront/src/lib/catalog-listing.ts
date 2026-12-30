@@ -196,8 +196,10 @@ const selectedOf = (filters: ProductListFilterState, slug: string): string[] => 
 
 /**
  * The most used cuts as links, one press each: the best value of each filter
- * in turn, never a filter's name (a name costs three presses). A value every
- * product has cuts nothing; one already chosen stands above the goods.
+ * in turn, never a filter's name alone (a name costs three presses). Those of
+ * one filter stand together, so that "M, L" and "Red, Blue" are read as what
+ * they are; a bare number says of what ("Size 42"). A value every product has
+ * cuts nothing; one already chosen stands above the goods.
  */
 export function catalogValueChips({ groups, currentFilters, pathname, total, max = 5 }: {
   groups: readonly CatalogFacetGroup[];
@@ -206,17 +208,19 @@ export function catalogValueChips({ groups, currentFilters, pathname, total, max
   total: number;
   max?: number;
 }): CatalogFilterLink[] {
-  const byGroup = groups.filter((group) => group.kind === "values").map((group) =>
-    group.rows.filter((row) => !row.selected && row.count > 0 && row.count < total).sort((left, right) => right.count - left.count).slice(0, 2));
-  const chips: CatalogFilterLink[] = [];
+  const byGroup = groups.filter((group) => group.kind === "values").map((group) => ({
+    name: group.name,
+    rows: group.rows.filter((row) => !row.selected && row.count > 0 && row.count < total).sort((left, right) => right.count - left.count).slice(0, 2),
+  }));
+  const chips: Array<CatalogFilterLink & { of: number }> = [];
   for (let rank = 0; rank < 2; rank += 1) {
-    for (const rows of byGroup) {
+    for (const [of, { name, rows }] of byGroup.entries()) {
       const row = rows[rank];
       if (!row || chips.length >= max) continue;
-      chips.push({ label: row.label, href: buildProductListHref({ pathname, currentFilters, overrides: { [row.slug]: [...selectedOf(currentFilters, row.slug), row.value], page: null } }) });
+      chips.push({ of, label: /^[\p{N}.,/ -]+$/u.test(row.label) ? `${name} ${row.label}` : row.label, href: buildProductListHref({ pathname, currentFilters, overrides: { [row.slug]: [...selectedOf(currentFilters, row.slug), row.value], page: null } }) });
     }
   }
-  return chips;
+  return chips.sort((left, right) => left.of - right.of).map(({ of: _of, ...chip }) => chip);
 }
 
 export interface CatalogPriceChoice {

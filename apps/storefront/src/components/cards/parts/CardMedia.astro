@@ -38,8 +38,8 @@ const hover = model.image ? model.hoverImage : null;
         alt={model.image.alt}
         width={width}
         height={height}
-        loading={loading.loading}
-        fetchpriority={loading.fetchpriority === "auto" ? undefined : loading.fetchpriority}
+        loading={model.image.original ? "lazy" : loading.loading}
+        fetchpriority={model.image.original || loading.fetchpriority === "auto" ? undefined : loading.fetchpriority}
         decoding={loading.decoding}
         class="photo product-card-photo"
         data-fills={fills ? "" : undefined}

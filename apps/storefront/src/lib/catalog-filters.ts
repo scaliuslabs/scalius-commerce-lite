@@ -483,6 +483,9 @@ function setupFacetMore(form: HTMLFormElement): Map<HTMLElement, () => Promise<v
       }
       show(true);
     })());
+    // What the press will ask for is asked for as the pointer or the keyboard comes near, and when the sheet opens.
+    for (const near of ["pointerenter", "focusin"]) group.addEventListener(near, () => void load(), { once: true });
+    document.querySelectorAll("[data-catalog-filter-open]").forEach((button) => button.addEventListener("click", () => void load(), { once: true }));
     expanders.set(group, async () => {
       await load();
       if (added) show(true);

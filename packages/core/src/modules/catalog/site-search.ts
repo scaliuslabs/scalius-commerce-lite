@@ -11,7 +11,7 @@ import {
     type TranslationScope,
     type TranslatedRowColumns,
 } from "../translations";
-import { declareNoProductRow, deps } from "./declare-deps";
+import { declareNoProductRow, declareProductCards, deps } from "./declare-deps";
 import type { Database } from "@scalius/database/client";
 import { products, categories, pages } from "@scalius/database/schema";
 import { desc, eq, sql, and, or, type SQL } from "drizzle-orm";
@@ -23,13 +23,16 @@ import {
 import {
   buyerCatalogHasSkuInPriceRange,
   quickAddEligibleSql,
+  resolveProductCardImages,
 } from "../products";
 import { buyerState, publicBuyerStateCondition } from "./buyer-state";
 import { publicCategoryConditions } from "../categories";
 import { planNextPagePublication, publicPageVisibilityCondition } from "../pages";
 import { storeCurrencyCodeSql, storeDecimalPlacesFromCode } from "../settings";
 import { marketPriceContextOf, priceProductCards, type MarketPricing } from "../price-lists";
-import { loadProductCardImages, priceFilterBoundsMinor } from "./shared";
+import { chosenColourSkus } from "./facets";
+import { declareChosenPhotos, readCatalogCardRows } from "./card-facts";
+import { priceFilterBoundsMinor } from "./shared";
 import { fromMinor } from "@scalius/shared/money";
 import { suggestSearchCorrection } from "./search-correction";
 import { productCategoryNameMatch, productIdsBySku, productSearchBestMatches, productSearchRank, productSearchRelevanceOrder, rankedProducts } from "./search-relevance";
@@ -48,6 +51,9 @@ export type ProductSearchResult = {
   imageUrl: string | null;
   imageMediaId: string | null;
   imageAlt: string | null;
+  /** Only where the words name one of its colours: a SKU in it, whose photo the hit shows, and the colour. */
+  chosenVariantId?: string;
+  chosenValue?: string;
   categoryId: string | null;
   categoryName: string | null;
   type: "product";
@@ -288,7 +294,14 @@ async function runSearch(
       ...(nextPage?.statements ?? []),
     ]);
     nextPage?.declare(nextPageResult, 0);
-    const images = await loadProductCardImages(db, productsResult.map((row) => row.id));
+    // "brown bag" shows and opens the brown one here as in the results; a hit without options has no colour to choose.
+    const hitIds = productsResult.map((row) => row.id);
+    const cards = await readCatalogCardRows(db, hitIds, null, {
+      facts: false, fields: [],
+      chosen: productsResult.some((row) => Boolean(row.hasVariants)) ? chosenColourSkus(undefined, false, query) : undefined,
+    });
+    declareProductCards(hitIds, cards.media);
+    declareChosenPhotos(cards);
     if (productsResult.length === 0) declareNoProductRow();
     // The hits in the page's market (as read at the root or in a neutral market).
     const pricedHits = await priceProductCards(db, await marketPriceContextOf(options?.pricing), translateSearchProducts(translation, productsResult).map((row) => ({
@@ -312,7 +325,8 @@ async function runSearch(
       storeCurrencyCode: _storeCurrencyCode,
       ...product
     }) => {
-      const image = images.get(product.id);
+      const chosen = cards.chosen.get(product.id);
+      const image = resolveProductCardImages(cards.media.get(product.id) ?? [], chosen?.imageId);
       return {
         ...product,
         price: fromMinor(basePriceMinor, decimalPlaces),
@@ -321,9 +335,10 @@ async function runSearch(
         quickAddEligible: Boolean(quickAddEligible),
         hasVariants: Boolean(hasVariants),
         priceVaries: maxBuyerPriceMinor > effectivePriceMinor,
-        imageUrl: image?.url ?? null,
-        imageMediaId: image?.mediaId ?? null,
-        imageAlt: image?.alt ?? null,
+        imageUrl: image.imageUrl,
+        imageMediaId: image.imageMediaId,
+        imageAlt: image.imageAlt,
+        ...(chosen ? { chosenVariantId: chosen.skuId, chosenValue: chosen.value } : {}),
         type: "product" as const,
       };
     });

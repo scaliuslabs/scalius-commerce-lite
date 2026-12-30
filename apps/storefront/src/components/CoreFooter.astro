@@ -49,8 +49,7 @@ const model = footerModel({
   about: typeof settings.about === "string" ? settings.about : "", logo: brand.footerLogo, darkPagesLogo: footerDarkPagesLogo(theme.tokens, dark ? "ink" : "muted", brand),
   menus, storeName, social, policies, business, trackOrderLabel: copy.nav.trackOrder,
 });
-// One block only while its links are few; more of them fold into their groups as everywhere.
-const compact = variant === "compact" && model.flatLinks.length <= 6;
+const compact = variant === "compact";
 const reach = storeContactLinks(business);
 const chat = social.find((link) => /(^|\.)(m\.me|messenger\.com)$/.test(new URL(link.url, "https://store.invalid").hostname));
 // Three at most: a call, WhatsApp, and Messenger or mail.
@@ -63,7 +62,9 @@ const phone = reach.find((link) => link.kind === "phone");
 const profiles = model.social.filter((link) => link.url !== chat?.url && socialGlyph(link.url, link.label) !== "whatsapp").slice(0, 5);
 const roots = compact ? [] : navigationFromCategoryTree((await getLayoutData())?.categoryTree?.nodes ?? []).filter((item) => item.subMenu?.length);
 const directory = roots.length >= 8 ? roots : [];
-const law = [...(compact ? model.flatLinks : model.policyLinks), ...(model.trackOrderInBottomRow ? [{ title: copy.footer.trackOrder, href: TRACK_ORDER_PATH }] : [])];
+// One block takes the menus' links while they are few; of more it keeps the rules alone.
+const few = model.flatLinks.length <= 6;
+const law = [...(compact && few ? model.flatLinks : model.policyLinks), ...(model.trackOrderInBottomRow || (compact && !few) ? [{ title: copy.footer.trackOrder, href: TRACK_ORDER_PATH }] : [])];
 // Beside other groups, more than one line of it is a group too.
 const lawGroup = !compact && model.menus.length > 0 && law.length > 2;
 const year = formatPageYear(new Date().getFullYear());
@@ -85,7 +86,7 @@ const year = formatPageYear(new Date().getFullYear());
         {buttons.length > 0 && (
           <div class="ft-reach">
             {buttons.map((link) => (
-              <a href={link.href} class="button-line press-area" {...(link.kind === "whatsapp" || link.kind === "chat" ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+              <a href={link.href} class="button-line" {...(link.kind === "whatsapp" || link.kind === "chat" ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   {link.kind === "phone" && <path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2" />}
                   {link.kind === "email" && <path d="M3 6h18v12H3zM3.5 6.5 12 13l8.5-6.5" />}
@@ -177,6 +178,10 @@ const year = formatPageYear(new Date().getFullYear());
     display: inline-flex;
     align-items: center;
     min-block-size: var(--theme-control);
+  }
+
+  .ft[data-footer-tone="ink"] .button-line {
+    background-color: transparent;
   }
 
   .ft a:not(.button-line):hover {
