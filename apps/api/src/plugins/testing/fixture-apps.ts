@@ -58,6 +58,8 @@
 // - acme.deposits, acme.deposits-strict: checkout.deposit as their settings name it (the deposit tests).
 // - acme.cash-fee, acme.pay-discount: the examples that price by the payment method.
 //
+// - acme.returns, acme.sellers: the examples whose pages take files from a proven person.
+//
 // Each fingerprint is a fixed test value: an installation made from an entry
 // matches the "deployed" code, and a test that changes it sees an update.
 
@@ -89,6 +91,8 @@ import { manifest as depositsManifest } from "./apps/deposits/src/index";
 import { manifest as cashFeeManifest } from "../../../../../packages/plugin-sdk/examples/cash-fee/src/index";
 import { manifest as rentalsManifest } from "../../../../../packages/plugin-sdk/examples/rentals/src/index";
 import { manifest as payDiscountManifest } from "../../../../../packages/plugin-sdk/examples/pay-discount/src/index";
+import { manifest as returnsManifest } from "../../../../../packages/plugin-sdk/examples/returns/src/index";
+import { manifest as sellersManifest } from "../../../../../packages/plugin-sdk/examples/seller-portal/src/index";
 import type { BundledPluginEntry } from "../loaders/bundled";
 
 export const HELLO_BUNDLED: BundledPluginEntry = {
@@ -130,6 +134,8 @@ export const FIXTURE_APPS: Readonly<Record<string, BundledPluginEntry>> = {
   "acme.cash-fee": { version: cashFeeManifest.version, sha256: "ca5f".repeat(16), load: () => import("../../../../../packages/plugin-sdk/examples/cash-fee/src/index") },
   "acme.rentals": { version: rentalsManifest.version, sha256: "4e47".repeat(16), load: () => import("../../../../../packages/plugin-sdk/examples/rentals/src/index") },
   "acme.pay-discount": { version: payDiscountManifest.version, sha256: "9a7d".repeat(16), load: () => import("../../../../../packages/plugin-sdk/examples/pay-discount/src/index") },
+  "acme.returns": { version: returnsManifest.version, sha256: "4e70".repeat(16), load: () => import("../../../../../packages/plugin-sdk/examples/returns/src/index") },
+  "acme.sellers": { version: sellersManifest.version, sha256: "5e77".repeat(16), load: () => import("../../../../../packages/plugin-sdk/examples/seller-portal/src/index") },
 };
 
 /** The bundled registry with every fixture app added. */

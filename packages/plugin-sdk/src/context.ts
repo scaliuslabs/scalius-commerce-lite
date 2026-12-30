@@ -488,7 +488,8 @@ export interface PluginFileSource {
 
 /**
  * The app's own files, private to it: those staff gave its admin forms (a
- * `ui.fileField`, whose value is the file's id) and those it makes (a CSV for
+ * `ui.fileField`, whose value is the file's id), those people gave its pages
+ * (`request.files`) and those it makes (a CSV for
  * the accountant, a payslip, a product feed). Hand an id to a job
  * (`ctx.jobs.start("import", { input: { fileId } })`), so its input stays
  * small. Another app's id, a deleted or expired one read as not found
@@ -523,7 +524,7 @@ export interface PluginFiles {
    * call; keep `nextOffset` in the job's state.
    */
   read(id: string, options?: { offset?: number; length?: number }): Promise<PluginFileSlice>;
-  /** Deletes the file once the app is done with it (true when there was one): nobody can open it from now on, and who is reading it already reads to its end. A file staff gave goes by itself after 72 hours. */
+  /** Deletes the file once the app is done with it (true when there was one): nobody can open it from now on, and who is reading it already reads to its end. A file somebody gave goes by itself: staff's after 72 hours, a page's after its field's `ttlSeconds`. */
   delete(id: string): Promise<boolean>;
 }
 
@@ -600,7 +601,8 @@ export interface PluginEvent<T extends EventTopic = EventTopic> {
  * `accept-language`, `content-type`, `idempotency-key`, `if-none-match`,
  * `user-agent` and `x-requested-with`; webhook routes see every header except credentials and
  * network headers (so provider signature headers arrive). Bodies are capped:
- * 1 MiB admin and webhooks, 256 KiB public.
+ * 1 MiB admin and webhooks, 256 KiB public (a form with files: what one upload
+ * may be on this store, 5 or 20 MiB, all its files together).
  */
 export interface PluginRouteRequest {
   method: string;
@@ -614,7 +616,8 @@ export interface PluginRouteRequest {
   headers: Record<string, string>;
   /**
    * Parsed JSON when the body is JSON, an object of fields when it is a form
-   * (`application/x-www-form-urlencoded`), else null.
+   * (`application/x-www-form-urlencoded`, or `multipart/form-data` on a
+   * route with `files`), else null. Files are never in it: see `files`.
    */
   body: unknown;
   /** Webhook routes: the exact body text, for signature checks. Null elsewhere. */
@@ -655,6 +658,15 @@ export interface PluginRouteRequest {
    * app has `read_orders`.
    */
   order?: { id: string } | null;
+  /**
+   * A public route that declares `files`: what the form brought, by field, in
+   * the order chosen; a field left empty is `[]`. Absent on every other route.
+   * The store typed them by their bytes, held them to the field's limits and
+   * keeps them, private, as this person's: work with these ids, not with one a
+   * form sent as text. Answer with a status of 400 or more, or throw, and they
+   * are deleted again.
+   */
+  files?: Readonly<Record<string, readonly PluginFile[]>>;
   /**
    * Public routes: the store's own pages to link and redirect to (never
    * hard-code `/account`). Root paths: on a market presence page the

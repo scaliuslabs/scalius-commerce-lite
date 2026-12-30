@@ -86,6 +86,11 @@ interface OrderNotificationOptions {
     orderContext?: () => Promise<OrderMessageContext>;
     /** The store's email settings, read at most once for every email of one dispatch (`readEmailSettingsOnce`). */
     emailSettings?: () => Promise<EmailRuntimeSettings>;
+    /**
+     * Whether the page of a payment link would take money for the order now: the caller asks
+     * the one rule every payment surface asks. Without it, no message offers paying online.
+     */
+    takesOnlinePayment?: () => Promise<boolean>;
     /** The channels on which an earlier message of the order is still to go: this one waits there. */
     waitsOn?: WaitsOn;
     /** This message waited before (a blocked channel, an earlier one's turn). */
@@ -666,7 +671,7 @@ export async function sendOrderNotificationEmail(
             const facts = await context();
             // The email that offers paying carries a fresh link: only its hash is ever stored.
             // None while staff have the order's links turned off.
-            const link = facts.payable && facts.facts.origin ? await issuePayLink(db, { orderId, for: "message" }) : null;
+            const link = facts.payable && facts.facts.origin && await options.takesOnlinePayment?.() ? await issuePayLink(db, { orderId, for: "message" }) : null;
             const payLink = link ? `${facts.facts.origin}${link.path}` : null;
             return composeOrderEmail(facts, (await templates()).email[type], payLink);
         };
