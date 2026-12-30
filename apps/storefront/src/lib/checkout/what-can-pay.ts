@@ -14,6 +14,7 @@ export interface PayableGateway {
   name?: string;
   flow?: string;
   paymentKind?: string;
+  countries?: string[];
 }
 
 /**
@@ -27,8 +28,8 @@ export function storeMethods<T>(config: { gateways: T[]; storeGateways?: T[] }):
 
 const isCash = (gateway: PayableGateway) => gateway.paymentKind === "cash_on_delivery" || gateway.flow === "cod";
 
-/** Whether the store takes cash on delivery (the cart decides whether it pays for these items). */
-export const takesCash = (gateways: readonly PayableGateway[]): boolean => gateways.some(isCash);
+/** Core's `cashPayable`: cash never pays for a digital item or a gift card. */
+const cashPays = (item: { fulfillmentType?: string | null }): boolean => item.fulfillmentType !== "digital" && item.fulfillmentType !== "gift_card";
 
 /**
  * The names of the lines cash can't pay for, once each: digital items and gift
@@ -41,7 +42,7 @@ export function cashUnpayableNames(
 ): string[] {
   const all = payLaterMethod(gateways) !== null && !gateways.some(isCash);
   return [...new Set(items
-    .filter((item) => all || item.fulfillmentType === "digital" || item.fulfillmentType === "gift_card")
+    .filter((item) => all || !cashPays(item))
     .map((item) => item.productName.trim())
     .filter(Boolean))];
 }
@@ -50,6 +51,20 @@ export function cashUnpayableNames(
 function payLaterMethod(gateways: readonly PayableGateway[]): PayableGateway | null {
   return gateways.find((gateway) => (gateway.flow === "deferred" || gateway.id === "net_terms")
     && gateway.paymentKind !== "cash_on_delivery") ?? null;
+}
+
+/**
+ * Whether an unpaid order, given up and ordered again, could be paid with cash alone: the store takes cash there and asks
+ * no advance (the cart greys cash out beside one), and cash pays for every line.
+ */
+export function cashAlonePays(
+  config: { gateways: PayableGateway[]; storeGateways?: PayableGateway[]; partialPaymentEnabled?: boolean },
+  order: { items: ReadonlyArray<{ fulfillmentType?: string | null }>; shippingCountryCode?: string | null },
+): boolean {
+  const country = order.shippingCountryCode;
+  return config.partialPaymentEnabled !== true
+    && storeMethods(config).some((gateway) => isCash(gateway) && (!country || !gateway.countries || gateway.countries.includes(country)))
+    && order.items.every(cashPays);
 }
 
 /** A listed way to pay that is neither cash nor a pay-later method (a card, a hosted gateway): it pays for anything it accepts. */

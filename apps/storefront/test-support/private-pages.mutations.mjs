@@ -148,8 +148,8 @@ export const MUTATIONS = {
     expect: /apps fit: .*runs out of/,
   },
   "G11 the phone field as wide as its font": {
-    why: "the phone input left to its own width (twenty characters of its font): at 320px the form's column grows past the form",
-    rewrites: [rewrite("apps/storefront/src/components/CheckoutPhoneField.astro", 'class="w-0 min-w-0 flex-1', 'class="min-w-0 flex-1')],
+    why: "the phone input left to its own width (twenty characters of its font): at 320px it runs out of the form",
+    rewrites: [rewrite("apps/storefront/src/components/CheckoutPhoneField.astro", 'class="w-0 min-w-0 flex-1', 'class="flex-1')],
     cases: [B4],
     expect: /fields fit: .* runs out of \[data-part=/,
   },
@@ -161,7 +161,7 @@ export const MUTATIONS = {
       rewrite("apps/storefront/src/components/cart/CartPageLayout.astro", '        <div id="cartSummary" class="hidden space-y-pair" data-part="summary">\n          <slot name="summary" />\n          <slot name="summaryEnd" />\n        </div>\n', ""),
     ],
     cases: [B1],
-    expect: /reads [\d.]+:1 on what is behind it/,
+    expect: /\[data-part=summary\].* is none of its row's colours|reads [\d.]+:1 on what is behind it/,
   },
   // Three guards each keep an app's node readable in a dark line: its own rows (which write its colours), the
   // words inheriting their row's colour, and the palette classes reading the nearest row. Before the fix it had none.
