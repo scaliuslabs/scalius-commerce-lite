@@ -478,18 +478,28 @@ function productMatchesOptionFilters(product: SQL, filters: readonly CatalogFace
     )`;
 }
 
+/** The words of a search as option values are kept: each, and each two beside each other ("navy blue"). */
+function searchedValueKeys(search: string | undefined): string[] {
+    const words = (search ?? "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 12);
+    return [...new Set([...words, ...words.slice(1).map((word, index) => `${words[index]} ${word}`)])];
+}
+
 /**
- * With a colour chosen, the SKUs of that colour of each listed product, and
- * which of them carry every other chosen option (`chosenCardSkus` picks one).
- * Undefined without a colour among the filters (a colour axis is known by its
- * name here): such a listing reads nothing more. Units left is the SKU's band,
+ * With a colour chosen, or named in the search ("brown bag"), the SKUs of that
+ * colour of each listed product, and which of them carry every other chosen
+ * option (`chosenCardSkus` picks one): the card then shows and opens what was
+ * asked for. Undefined without a colour among the filters and without a
+ * search (a colour axis is known by its name here): such a listing reads
+ * nothing more. Units left is the SKU's band,
  * which the product's own key covers; "Exclude out of stock" asks what the
  * online store can sell, as the listing's own condition does.
  */
-export function chosenColourSkus(db: Database, filters: readonly CatalogFacetFilter[] | undefined, inStock: boolean): ChosenCardSkus | undefined {
+export function chosenColourSkus(db: Database, filters: readonly CatalogFacetFilter[] | undefined, inStock: boolean, search?: string): ChosenCardSkus | undefined {
     const { options } = splitFacetFilters(filters);
     const colour = options.find((filter) => COLOUR_AXIS_NAMES.some((name) => filter.id === `${OPTION_FACET_PREFIX}${name}`));
-    if (!colour) return undefined;
+    const searched = colour ? [] : searchedValueKeys(search);
+    if (!colour && searched.length === 0) return undefined;
+    const axes = colour ? [colour.id] : COLOUR_AXIS_NAMES.map((name) => `${OPTION_FACET_PREFIX}${name}`);
     // The other chosen axes, each one probe by the SKU's own key.
     const others = options.filter((filter) => filter !== colour).map((filter) => sql`EXISTS (
         SELECT 1 FROM product_facet_values AS other_row
@@ -505,7 +515,7 @@ export function chosenColourSkus(db: Database, filters: readonly CatalogFacetFil
     }).from(sql`product_facet_values AS colour_row
         INNER JOIN product_variants AS colour_sku ON colour_sku.id = colour_row.variant_id AND colour_sku.deleted_at IS NULL`)
         .where(sql`colour_row.product_id IN ${jsonTextSet(productIds)}
-          AND colour_row.facet_key = ${colour.id} AND colour_row.value_key IN ${jsonTextSet(colour.keys)}`);
+          AND colour_row.facet_key IN ${jsonTextSet(axes)} AND colour_row.value_key IN ${jsonTextSet(colour?.keys ?? searched)}`);
 }
 
 function brandMatches(brandColumn: SQL, filter: CatalogFacetFilter | undefined): SQL | undefined {
