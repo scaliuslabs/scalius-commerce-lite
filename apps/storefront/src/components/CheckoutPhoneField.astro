@@ -158,7 +158,7 @@ const singleCountry = policy.mode === "include" && policy.countries.length === 1
           singleCountry ? (
             <bdi dir="ltr">{callingCode}</bdi>
           ) : (
-            <button type="button" data-phone-country class="press-area flex min-h-0 items-center gap-tie rounded-control text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+            <button type="button" data-phone-country class="press-area flex min-h-0 items-center gap-tie rounded-control text-foreground aria-busy:opacity-50 focus-visible:outline-2 focus-visible:outline-ring">
               {/* A calling code reads left to right on every page ("+971", never "971+"); the script changes only its text. */}
               <bdi dir="ltr" data-phone-code>{callingCode}</bdi>
               {/* The visible code is part of the name (WCAG 2.5.3): "+880, Phone number country". */}

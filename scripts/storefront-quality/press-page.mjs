@@ -313,7 +313,7 @@ export function installPress(limits) {
       }
     }
     if (page === "cart") {
-      const { keys } = P.truth(), lines_ = visible("[data-part=line-title]").length, form = visible("form [name*=ddress]")[0];
+      const { keys } = P.truth(), lines_ = visible("[data-part=line-title]").length, form = visible("form [name*=ddress],form [autocomplete~=tel]")[0];
       if (keys > 0 && keys <= 3 && (lines_ < keys || !form)) say("cart-form-place", form ?? visible("[data-part=line-title]")[0] ?? document.body, lines_ < keys ? `${lines_} of ${keys} lines show.` : `The cart holds ${keys} lines, the form is on another page.`);
       // Only where the form would start below the lines: beside them (from 1024 px) nothing bought is hidden.
       if (keys >= 4 && form && W() < 1024) say("cart-form-place", form, `The cart holds ${keys} lines and its form on one page (from four on the cart stands alone).`);
@@ -758,7 +758,7 @@ export function installPress(limits) {
     }
     // Add on a card: the card says how many lie in the cart.
     const card = el.closest("article,li");
-    if (asked.how === "press" && card && !el.closest("[data-sx-product-summary],[role=dialog]") && P.truth().lines > record.held && !/[1-9১-৯١-٩]/.test([...card.querySelectorAll("button,[data-card-quantity]")].filter(shown).map((each) => clean(each.textContent)).join(" "))) say("card-forgets", "It is in the cart; the card shows no number.");
+    if (asked.how === "press" && card && !el.closest("[data-sx-product-summary],[role=dialog],[data-part=line]") && P.truth().lines > record.held && !/[1-9১-৯١-٩]/.test([...card.querySelectorAll("button,[data-card-quantity]")].filter(shown).map((each) => clean(each.textContent)).join(" "))) say("card-forgets", "It is in the cart; the card shows no number.");
 
     // The answer stands where the buyer looks.
     if (told.length > 0) {
