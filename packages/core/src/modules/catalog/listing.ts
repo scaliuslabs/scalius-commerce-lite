@@ -835,7 +835,7 @@ async function readStorefrontCatalogResults(
     const [productsList, cardData, categoriesData, facetRows] = await Promise.all([
         priceProductCards(db, market, listedRows),
         loadCatalogCardData(db, listedRows, pricing?.presence ?? null, decimalPlaces, marketShopAmounts(market, "fee"), cardFieldsOfTheme(totalCount?.cardFieldsTheme),
-            chosenColourSkus(db, params.attributeFilters, params.inStock === "true")),
+            chosenColourSkus(db, params.attributeFilters, params.inStock === "true", params.search)),
         categoryIds.length > 0
             ? db
                 .select({
