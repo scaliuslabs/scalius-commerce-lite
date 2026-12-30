@@ -349,7 +349,7 @@ const missing = (id: string) => `product-option-${id}-missing`;
     inline-size: 100%;
     block-size: auto;
     aspect-ratio: 1;
-    border-radius: max(0px, var(--radius) - 0.375rem);
+    border-radius: var(--theme-inner-radius);
   }
 
   [data-values="named"] > .option-look > .option-dot {
@@ -370,8 +370,8 @@ const missing = (id: string) => `product-option-${id}-missing`;
     overflow: hidden;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
-    font-size: 0.8125rem;
-    line-height: 1.25;
+    font-size: var(--theme-text-badge);
+    line-height: var(--theme-line-badge);
     text-align: center;
   }
 

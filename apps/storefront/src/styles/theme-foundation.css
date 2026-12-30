@@ -145,6 +145,25 @@
   --theme-line-section: 1.4;
 }
 
+/* Roles made of the theme's own: worked out where the theme writes, and once at the root for what lies outside it. */
+:root,
+.site-root {
+  /* The shop's name in the header, a menu's words (smaller in capitals), the phone's large ones, a card's loud price, a heading that folds. */
+  --theme-text-logo: clamp(1.25rem, 1.05rem + 0.8vw, 1.75rem);
+  --theme-line-logo: 1.2;
+  --theme-text-menu: calc(0.9375rem - 0.125rem * var(--theme-caps-on, 0));
+  --theme-text-menu-large: 2rem;
+  --theme-text-loud: 1.3125rem;
+  --theme-text-row: clamp(1rem, var(--theme-text-section), 1.375rem);
+  /* A small thing's corner, a corner inside a field's, and the niche: a half circle over what stands on the theme's corner, or open below. */
+  --theme-small-radius: min(var(--radius), 0.5rem);
+  --theme-inner-radius: max(0px, var(--radius) - 0.375rem);
+  --theme-niche-radius: 1000px 1000px var(--theme-card-radius) var(--theme-card-radius);
+  --theme-niche-open-radius: 1000px 1000px 0 0;
+  /* A panel across the page, the rest of the page dimmed. */
+  --theme-panel-shadow: 0 24px 48px -24px rgb(0 0 0 / 0.25), 0 0 0 100vmax rgb(0 0 0 / 0.32);
+}
+
 /* The heading face's Bangla weight and spacing: the theme writes both on `.site-root` too, so the names differ. */
 .site-root {
   --theme-title-weight: var(--theme-heading-weight, 600);
@@ -1164,22 +1183,11 @@ html {
 }
 
 /* In a niche: a half circle over the photo, the theme's corner under it. */
-.site-root[data-theme-radius="arch"] :is(.product-card-media, .cats:is([data-style="tall"], [data-style="wide"]) .cats-photo, .story-frame, .menu-photo) {
+.site-root[data-theme-radius="arch"] :is(.cats:is([data-style="tall"], [data-style="wide"]) .cats-photo, .story-frame, .menu-photo) {
   overflow: hidden;
   border-radius: 50cqi 50cqi var(--theme-card-radius) var(--theme-card-radius);
   border-start-start-radius: 1000px;
   border-start-end-radius: 1000px;
-}
-
-/* On a ground of its own the niche is lit: lighter than what it is cut into. */
-.site-root[data-theme-radius="arch"] .product-card[data-shape="tile"] > .product-card-media {
-  margin: var(--inside) var(--inside) 0;
-  background: color-mix(in srgb, #fff 55%, var(--photo-ground, var(--theme-card-ground)));
-}
-
-:root[data-color-scheme="dark"] .site-root[data-theme-radius="arch"] .product-card[data-shape="tile"] > .product-card-media {
-  margin: 0;
-  border-radius: 1000px 1000px 0 0;
 }
 
 /* A photo of a product: whole in its frame. */

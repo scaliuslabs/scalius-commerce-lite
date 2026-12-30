@@ -305,8 +305,8 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
 
   .hdr-name-logo {
     overflow: hidden;
-    font-size: clamp(1.25rem, 1.05rem + 0.8vw, 1.75rem);
-    line-height: 1.2;
+    font-size: var(--theme-text-logo);
+    line-height: var(--theme-line-logo);
     text-transform: var(--theme-caps, none);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -647,7 +647,7 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
     }
 
     .hdr[data-rows] .hdr-name-logo {
-      font-size: 2rem;
+      font-size: var(--theme-text-menu-large);
     }
 
     .hdr[data-rows] .hdr-logo {
@@ -775,7 +775,7 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
     }
 
     .site-root:not(:lang(bn)) .hdr-name {
-      font-size: calc(0.9375rem - 0.125rem * var(--theme-caps-on, 0));
+      font-size: var(--theme-text-menu);
     }
 
     .hdr-name > svg {
@@ -856,6 +856,7 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
 <script>
   import { cartStore, hydrateCartFromStorage } from "@/store/cart";
   import { formatCount } from "@/lib/store-time-zone";
+  import { pagePath } from "@/lib/presence-url";
   import { installSiteMenu } from "./site-menu";
 
   /** The count on the cart's shoulder and on the tab, 1 to 99 and then 99+. */
@@ -885,7 +886,7 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
     const { cartAfter } = document.body.dataset;
     if (!cartAfter || !(event as CustomEvent<{ addedLineKey?: string } | null>).detail?.addedLineKey) return;
     event.stopImmediatePropagation();
-    if (cartAfter === "page") return location.assign("/cart");
+    if (cartAfter === "page") return location.assign(pagePath("/cart"));
     const note = document.querySelector<HTMLElement>("[data-cart-note]");
     const words = note?.querySelector("p");
     if (!note || !words) return;

@@ -24,11 +24,11 @@ const { title, products, currencySymbol, currencyCode, aboveFold = false } = Ast
 const { layout, language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).home;
 const facts = cardFactNames(products);
-const { across, gap } = layout.grid;
+const { across, acrossPhone } = layout.grid;
 ---
 
 <div class="product-row" data-product-row>
-  <div class="product-row-track" data-h-rail data-stands="pictures" data-across={across} data-gap={gap} data-pair={products.length < 3 ? "" : undefined} data-few={products.length < 4 ? "" : undefined} style={`--n:${products.length}`} data-over={[3, 4, 5, 6].filter((fit) => products.length > fit).join(" ") || undefined}>
+  <div class="product-row-track" data-h-rail data-stands="pictures" data-across={across} data-phone={acrossPhone} data-pair={products.length < 3 ? "" : undefined} data-few={products.length < 4 ? "" : undefined} style={`--n:${products.length}`} data-over={[3, 4, 5, 6].filter((fit) => products.length > fit).join(" ") || undefined}>
     {products.map((product, index) => <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold={aboveFold} context="row" count={products.length} facts={facts} />)}
   </div>
   <button type="button" class="product-row-arrow" data-way="previous" aria-label={copy.previousProducts(title)} hidden><svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="m15 5-7 7 7 7" /></svg></button>

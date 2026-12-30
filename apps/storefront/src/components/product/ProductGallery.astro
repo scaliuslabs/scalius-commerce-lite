@@ -263,7 +263,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     inline-size: calc((100cqi - 5 * var(--theme-space-pair)) / 5.5);
     aspect-ratio: 1;
     overflow: hidden;
-    border-radius: min(var(--theme-card-radius), 0.75rem);
+    border-radius: var(--theme-small-radius);
     cursor: pointer;
     outline-offset: -2px;
   }

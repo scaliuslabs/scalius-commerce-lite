@@ -154,7 +154,7 @@ const external = (href: string) => href.startsWith("https://");
     font: 600 var(--theme-button-text, 0.9375rem) / 1.25 var(--theme-font-body);
     letter-spacing: var(--theme-caps-tracking, 0);
     text-transform: var(--theme-caps, none);
-    transition: background-color 180ms var(--theme-ease), color 180ms var(--theme-ease);
+    transition: background-color var(--theme-duration-fast) var(--theme-ease), color var(--theme-duration-fast) var(--theme-ease);
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -288,7 +288,7 @@ const external = (href: string) => href.startsWith("https://");
 
   .site-root[data-theme-radius="arch"] .bnr[data-layout="half"] picture {
     margin: 1.5rem var(--theme-gutter) 0;
-    border-radius: 1000px 1000px var(--theme-card-radius) var(--theme-card-radius);
+    border-radius: var(--theme-niche-radius);
     aspect-ratio: 1;
   }
 

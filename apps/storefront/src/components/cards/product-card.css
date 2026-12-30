@@ -136,8 +136,8 @@
 
 /* ── Its price ── */
 .site-root .product-card[data-price="loud"] .sf-price-current {
-  font-size: 1.3125rem;
-  font-weight: 700;
+  font-size: var(--theme-text-loud);
+  font-weight: 600;
 }
 
 .site-root .product-card[data-price="quiet"] :is(.sf-price-current, .sf-price-compare, .sf-price-save) {
@@ -626,18 +626,38 @@
   }
 }
 
+/* ─── In a niche (corners "arch"): a half circle over the photo ────────── */
+.site-root[data-theme-radius="arch"] .product-card-media {
+  overflow: hidden;
+  border-radius: var(--theme-niche-radius);
+}
+
+/* On a ground of its own the niche is lit: lighter than what it is cut into. */
+.site-root[data-theme-radius="arch"] .product-card[data-shape="tile"] > .product-card-media {
+  margin: var(--inside) var(--inside) 0;
+  background: color-mix(in srgb, #fff 55%, var(--photo-ground, var(--theme-card-ground)));
+}
+
+:root[data-color-scheme="dark"] .site-root[data-theme-radius="arch"] .product-card[data-shape="tile"] > .product-card-media {
+  margin: 0;
+  border-radius: var(--theme-niche-open-radius);
+}
+
 /* ─── A row that slides ────────────────────────────────────────────────── */
 .product-row {
   container: product-row / inline-size;
   position: relative;
 }
 
+/* The theme's own gap, and one more gap than whole cards in sight (lib/product-card-layout.ts says the same to the photos). */
 .product-row-track {
   --seen: 2.35;
+  --whole: 2;
+  --row-gap: var(--theme-grid-gap-phone);
   display: grid;
-  grid-auto-columns: calc((100% - 2 * 0.5rem) / var(--seen));
+  grid-auto-columns: calc((100% - var(--whole) * var(--row-gap)) / var(--seen));
   grid-auto-flow: column;
-  column-gap: 0.5rem;
+  column-gap: var(--row-gap);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
@@ -654,18 +674,17 @@
 
 /* One or two share a phone's width; where a phone shows one good across, the next one peeks. */
 @container product-row (width < 37rem) {
-  .product-row-track[data-pair] { grid-auto-columns: calc((100% - 0.5rem) / 2); }
+  .product-row-track[data-phone="1"] { --seen: 1.25; --whole: 1; }
+  .product-row-track[data-pair] { --seen: 2; --whole: 1; }
 }
 
 @container product-row (width >= 37rem) {
-  .product-row-track { --seen: 3.4; }
+  .product-row-track { --seen: 3.4; --whole: 3; --row-gap: var(--theme-grid-gap-tablet); }
 }
 
 /* What fits stands whole from edge to edge; where there is more (`data-over`), the last in sight is cut here too. */
 @container product-row (width >= 57rem) {
-  .product-row-track { --seen: max(3, min(4, var(--n))); --cut: 0; column-gap: var(--row-gap, 1rem); grid-auto-columns: calc((100% - (var(--seen) - 1 + var(--cut) * 3.334) * var(--row-gap, 1rem)) / (var(--seen) + var(--cut))); }
-  .product-row-track[data-gap="touching"] { --row-gap: 0.125rem; }
-  .product-row-track[data-gap="wide"] { --row-gap: 1.75rem; }
+  .product-row-track { --seen: max(3, min(4, var(--n))); --cut: 0; --row-gap: var(--theme-grid-gap-desktop); grid-auto-columns: calc((100% - (var(--seen) - 1 + var(--cut) * 3.334) * var(--row-gap)) / (var(--seen) + var(--cut))); }
   .product-row-track[data-across="3"] { --seen: 3; }
   .product-row-track[data-across="3"][data-over~="3"],
   .product-row-track:not([data-across="3"])[data-over~="4"] { --cut: 0.3; }

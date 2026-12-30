@@ -267,7 +267,7 @@ type SectionSkinSettingsOf<Type extends StorefrontSkinnableSection> = Storefront
  */
 const SAMPLE_SECTION_SETTINGS: { [Type in StorefrontSkinnableSection]: StorefrontSectionOf<Type>["settings"] } = {
   hero: {
-    layout: "cover",
+    layout: "cover", tall: false, words: "start", ground: "soft",
     slides: [
       { image: "media_hero_1", focalPoint: { x: 50, y: 40 }, alt: "Linen shirts on a rail", heading: "Summer linen", text: "Light shirts for hot days.", buttonLabel: "Shop now", link: "/collections/new", product: "prod_1" },
       { image: "media_hero_2", focalPoint: { x: 50, y: 50 }, alt: "A folded cotton scarf", heading: "Scarves in season", text: "Hand-dyed cotton.", buttonLabel: "See scarves", link: "/categories/scarves" },

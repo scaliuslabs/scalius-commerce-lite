@@ -194,12 +194,13 @@ export interface StorefrontGridChoices {
 }
 
 /** The columns from each width of the grid's own container on, so a grid beside filters simply has fewer. */
-export function storefrontGridAcross({ across, acrossPhone, rows }: StorefrontGridChoices): readonly StorefrontGridStep[] {
+export function storefrontGridAcross({ across, acrossPhone, gap, rows }: StorefrontGridChoices): readonly StorefrontGridStep[] {
   if (rows) return [[0, 1]];
   const steps: Record<StorefrontGridChoices["across"], readonly StorefrontGridStep[]> = {
-    3: [[592, 2], [880, 3]], 4: [[592, 3], [880, 4]], 5: [[592, 3], [880, 4], [1184, 5]], 6: [[592, 4], [880, 5], [1184, 6]],
+    3: [[592, 2], [880, 3]], 4: [[592, 3], [880, 4]], 5: [[592, 3], [880, 4], [1184, 5]], 6: [[592, gap === "wide" ? 3 : 4], [880, 5], [1184, 6]],
   };
-  return [[0, acrossPhone], ...steps[across]];
+  // From one across there is a step of two before three: a card never shrinks to a third at once.
+  return [[0, acrossPhone], ...(acrossPhone === 1 && steps[across][0]![1] > 2 ? [[440, 2] as const] : []), ...steps[across]];
 }
 
 // ─── Fonts ────────────────────────────────────────────────────────────────

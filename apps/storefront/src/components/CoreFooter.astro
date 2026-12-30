@@ -190,8 +190,9 @@ const year = formatPageYear(new Date().getFullYear());
   .ft-name {
     margin: 1.5rem 0 -0.5rem;
     overflow: hidden;
-    font-size: min(calc((100cqi / var(--letters)) * 1.75), 22rem);
-    line-height: 0.95;
+    --theme-text-mark: min(calc((100cqi / var(--letters)) * 1.75), 22rem);
+    font-size: var(--theme-text-mark);
+    line-height: 1;
     text-align: center;
     text-transform: var(--theme-caps, none);
     white-space: nowrap;
@@ -280,7 +281,7 @@ const year = formatPageYear(new Date().getFullYear());
 
   .ft-reach > .button-line {
     min-inline-size: 0;
-    font-size: 0.8125rem;
+    font-size: var(--theme-text-name);
     letter-spacing: 0;
     padding-inline: 0.25rem;
     text-align: center;

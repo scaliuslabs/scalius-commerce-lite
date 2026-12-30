@@ -51,7 +51,7 @@ const { rows, as, detailsHref, words } = Astro.props;
   }
 
   .key-facts > div:nth-child(odd) {
-    border-radius: min(var(--radius), 0.5rem);
+    border-radius: var(--theme-small-radius);
     background: var(--muted);
   }
 
@@ -86,7 +86,7 @@ const { rows, as, detailsHref, words } = Astro.props;
   .fact-signs dt {
     margin-block-start: 0.25rem;
     color: var(--muted-foreground);
-    font-size: 0.8125rem;
+    font-size: var(--theme-text-name);
   }
 
   .key-facts dt {
