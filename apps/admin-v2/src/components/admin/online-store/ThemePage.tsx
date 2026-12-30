@@ -12,6 +12,7 @@ import { Suspense, useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
+import { renewStorefront } from "~/lib/renew-storefront";
 import { toast } from "~/lib/toast";
 import {
   postApiV1AdminSettingsThemePublish,
@@ -173,6 +174,7 @@ function ThemeOverview({ workspace, refetch }: {
       await apiData(postApiV1AdminSettingsThemePublish({
         body: { expectedPublishedRevision: workspace.published.revision, expectedDraftRevision: workspace.draft.revision },
       }));
+      await renewStorefront(queryClient);
       toast.success(t("themePublished"));
       await refresh();
     } catch (error) {

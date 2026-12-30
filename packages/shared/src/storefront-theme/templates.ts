@@ -183,7 +183,7 @@ const NEST: Look = {
   blocks: {
     header: ["inline-nav", { menu: "panel", phoneMenu: "pictures" }],
     card: { shape: "plain", line: "none", price: "quiet", button: "plus" },
-    listing: { filters: "above", head: "photo", groups: "pills", more: "button" },
+    listing: { filters: "above", head: "half", groups: "pills", more: "button" },
     product: {
       photos: "left", width: "half", phonePhotos: "peek", optionWords: "pills", optionColours: "dots", facts: "line",
       details: "folds", detailsAt: "beside", buttons: "one", amount: "beside", sum: true, bar: "phone",
