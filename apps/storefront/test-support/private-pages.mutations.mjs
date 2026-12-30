@@ -274,9 +274,11 @@ export const MUTATIONS = {
     cases: ["review 5, S6: the phone tab bar setting, under a dark page"],
     expect: /paints .* no row of the table claims that surface/,
   },
-  "R5-A3 the dark colours' ring is the action colour": {
-    why: "the colours' focus ring is the action colour, which shows under 3:1 on a focused field's own border",
-    rewrites: [rewrite("packages/shared/src/storefront-theme/tokens.ts", "    ring: storefrontThemeFocusRing(colors),\n", "    ring: colors.primary,\n")],
+  "R5-A3 a focused field draws its ring in its border's colour": {
+    why: "a field being written in keeps the colour of its border at rest: nothing on it reads at 3:1 against how it stood before",
+    rewrites: [],
+    css: ".field-form:focus-within{border-color:var(--input)!important;outline-color:var(--border)!important}",
+    undoes: { file: FOUNDATION, find: "  &:focus-within {\n    border-color: var(--foreground);\n    outline: 1px solid var(--foreground);" },
     cases: ["review 5: the store's own page under a mid-tone action's dark colours"],
     expect: /input#\w+: its focus ring reads at 3:1 on/,
   },
@@ -410,9 +412,11 @@ export const MUTATIONS = {
     expect: /^account: \[data-part="sign-out"\]: not visible/,
   },
   // ─── Drawn as the theme wrote it (rc-gate-hygiene): each of this release's fixes, undone ───
-  "H-a shape tokens at zero specificity": {
-    why: "a private page's shape tokens drop token mode's prefix: the store's button corners (one class) outrank a theme's radius 0 on Place order and Confirm",
-    rewrites: [rewrite(TOKENS, ".map((suffix) => `${PRIVATE_TOKEN_MODE} :where(${selector})${suffix}`).join(\",\");", ".map((suffix) => `:where(${selector})${suffix}`).join(\",\");")],
+  "H-a the store's button corners outrank a theme's": {
+    why: "the store's button corners reach a private page's buttons over the theme's: a theme's radius 0 is not drawn on Place order and Confirm",
+    rewrites: [],
+    css: "[data-private-tokens] .button-main.button-main{border-radius:var(--theme-button-radius)}",
+    undoes: { file: FOUNDATION, find: "@utility button-main {" },
     cases: [SQUARE_ACTIONS],
     expect: /drawn as written: .*corners where its target (?:submit|dialog-confirm|action) says 0px/,
   },
@@ -459,8 +463,8 @@ export const MUTATIONS = {
   "H-g the host's other action buttons keep their surface radius": {
     why: "an outline action button (the payment step's Apply, data-control=\"action\") draws the theme's control corners, not its round button corners",
     rewrites: [],
-    css: "@layer utilities{.rounded-button{border-radius:var(--radius)}}",
-    undoes: { file: FOUNDATION, find: "  --radius-button: var(--theme-button-radius);" },
+    css: "@layer utilities{.button-line{border-radius:var(--radius)}}",
+    undoes: { file: FOUNDATION, find: "@utility button-line {" },
     cases: [PILL_PAYMENT],
     expect: /corners where the theme's buttons are pills/,
   },

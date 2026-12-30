@@ -2029,9 +2029,11 @@ async function focusRings(page, controls) {
       document.querySelector("[data-pt-sentinel]").focus({ preventScroll: true });
       const element = document.querySelector(`[data-pt-control="${id}"]`);
       element.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
-      const rect = element.getBoundingClientRect();
+      // A field with its label inside draws the ring round its whole box, not round the input at its foot.
+      const drawn = element.matches("input,select,textarea") ? element.closest(".field-form") ?? element : element;
+      const rect = drawn.getBoundingClientRect();
       // A link that wraps draws its ring round each line: its perimeter is theirs.
-      const perimeter = [...element.getClientRects()].reduce((sum, each) => sum + 2 * (each.width + each.height), 0);
+      const perimeter = [...drawn.getClientRects()].reduce((sum, each) => sum + 2 * (each.width + each.height), 0);
       return { x: rect.left, y: rect.top, w: rect.width, h: rect.height, perimeter };
     }, control.id);
     const pad = 6;

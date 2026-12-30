@@ -328,4 +328,20 @@ export const RETIRED_CHECKOUT_LANGUAGE_DEFAULTS: Partial<Record<CheckoutLanguage
     "Too many tries. Wait a minute, then try again.",
     "অনেকবার চেষ্টা করা হয়েছে। এক মিনিট অপেক্ষা করে আবার চেষ্টা করুন।",
   ],
+  chooseOptionText: [
+    "Choose a {option}",
+    "{option} বেছে নিন",
+  ],
+  customizationRequiredText: [
+    "Fill in {field}.",
+    "{field} লিখুন।",
+  ],
+  customizationRequiredChoiceText: [
+    "Choose {field}.",
+    "{field} বেছে নিন।",
+  ],
+  customizationRequiredCheckText: [
+    "Tick {field} to continue.",
+    "এগিয়ে যেতে {field} টিক দিন।",
+  ],
 };

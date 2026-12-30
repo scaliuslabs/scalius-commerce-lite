@@ -26,6 +26,9 @@ interface PayOrder {
   paymentStatus: string;
   paymentMethod: string;
   address: string | null;
+  /** Absent from an API a release behind: then cash is not promised. */
+  linesTakeCash?: boolean;
+  shippingCountryCode?: string | null;
   phone: string | null;
   currencyCode: string;
   subtotal: number;
