@@ -196,9 +196,10 @@ export const ui = {
     clearLineInput: (key: string, lineKeys?: string[]): PluginUiAction =>
       ({ kind: "cart", op: "set_line_input", key, value: null, ...(lineKeys ? { lineKeys } : {}) }),
   },
-  /** Where links go: a Scalius resource page, one of this app's pages, an https site or one of its files, which is saved (admin); a path on the store (buyer). */
+  /** Where links go: a Scalius resource page, one of this app's pages, an https site or one of its files, which is saved (admin); a path on the store or one of this app's own pages (buyer). */
   to: {
     resource: (resource: Extract<PluginUiTarget, { kind: "resource" }>["resource"], id: string): PluginUiTarget => ({ kind: "resource", resource, id }),
+    /** Admin: a page of the app, by its id in the manifest. Buyer: the page a public route answers, by the route's name; on an order's page a route that `needs` the order is opened for that one. */
     page: (page: string, query?: Record<string, string>): PluginUiTarget => ({ kind: "app-page", page, ...(query ? { query } : {}) }),
     external: (href: string): PluginUiTarget => ({ kind: "external", href }),
     store: (path: string): PluginUiTarget => ({ kind: "store", path }),

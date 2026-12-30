@@ -72,6 +72,7 @@ import {
   type PluginJobErrorCode,
 } from "@scalius/shared/plugins/jobs";
 import {
+  mayTakeFile,
   PLUGIN_UPLOAD_LIFETIME_SECONDS,
   pluginUploadReadBounds,
   pluginUploadSlice,
@@ -80,7 +81,8 @@ import {
 } from "@scalius/shared/plugins/uploads";
 import { checkPluginFile, isTextFile, pluginFileBytes, pluginFileTypeProblem, pluginRouteAnswerProblem } from "@scalius/shared/plugins/app-files";
 import { PLUGIN_FILE_ID_PATTERN, PLUGIN_FILE_ID_RULE } from "@scalius/shared/plugins/ids";
-import { buyerUploadFilename, sniffAdminUploadType } from "@scalius/shared/buyer-uploads";
+import { buyerUploadFilename, sniffAdminUploadType, sniffUploadType } from "@scalius/shared/buyer-uploads";
+import { pageFileField, type PageFileDeclaration } from "@scalius/shared/plugins/page-files";
 import { CAPACITY_LIMITS, type Capacity } from "@scalius/shared/capacity";
 import { STOREFRONT_CORE_ROUTES } from "@scalius/shared/storefront-routes";
 import { localizePluginSettingValues, PLUGIN_SETTING_TRANSLATIONS_KEY, type PluginSettingTranslations } from "@scalius/shared/plugins/settings-schema";
@@ -255,6 +257,9 @@ export type PluginRouteTestRequest = Partial<Omit<PluginRouteRequest, "customer"
   customer?: { id: string; roles?: PluginCustomerRole[] } | null;
 };
 
+/** The files a form brings its route, by the field it declares (`routes.public[].files`): their bytes, and the name the browser says. */
+export type PluginRouteTestUploads = Record<string, ReadonlyArray<{ content: string | Uint8Array; filename?: string }>>;
+
 /** `adminUi`'s result: the route's run and the admin UI document it answered, checked as the dashboard checks it. */
 export type PluginAdminUiTestResult = PluginInvocationResult & {
   document: PluginUiDocument;
@@ -385,7 +390,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   const jobs = new Map<string, TestJob>();
   let jobSerial = 0;
   /** The app's files by id: those staff gave its admin forms (`harness.upload`) and those it made (`ctx.files.create`); `ctx.files` reads them as the host does. */
-  type TestFile = { id: string; bytes: Uint8Array; name: string; mediaType: PluginFileType; route: string | null; createdAtMs: number; ttlSeconds: number; written?: { step: string; run: number; before: number } };
+  type TestFile = { id: string; bytes: Uint8Array; name: string; mediaType: PluginFileType; route: string | null; givenBy?: PluginFile["givenBy"]; createdAtMs: number; ttlSeconds: number; written?: { step: string; run: number; before: number } };
   const files = new Map<string, TestFile>();
   const addFile = (prefix: "bup" | "fil", file: Omit<TestFile, "id" | "createdAtMs">): PluginFile => {
     fileSerial += 1;
@@ -398,7 +403,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   let fileRuns = 0;
   let fileStep: { step: string; run: number } | null = null;
   const fileView = (file: TestFile): PluginFile => ({
-    id: file.id, name: file.name, mediaType: file.mediaType, sizeBytes: file.bytes.byteLength, route: file.route,
+    id: file.id, name: file.name, mediaType: file.mediaType, sizeBytes: file.bytes.byteLength, route: file.route, givenBy: file.givenBy ?? null,
     createdAt: new Date(file.createdAtMs).toISOString(),
     expiresAt: new Date(file.createdAtMs + file.ttlSeconds * 1000).toISOString(),
   });
@@ -412,6 +417,33 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       return null;
     }
     return file;
+  };
+  /** What a form brought its page, kept as the store keeps it: all of it, or an error naming the refusal the buyer is told (the app never runs then). */
+  const givePageFiles = (route: string, fields: readonly PageFileDeclaration[], person: NonNullable<PluginFile["givenBy"]>, given: PluginRouteTestUploads): Record<string, PluginFile[]> => {
+    const { maxBytes: formBytes, stagedPerVisitor, pageBytesPerPerson } = CAPACITY_LIMITS[options.capacity ?? "small"].uploads;
+    const unknown = Object.keys(given).find((key) => !fields.some((field) => field.key === key));
+    if (unknown !== undefined) throw new Error(`public/${route} declares no file field ${unknown}: the store leaves its files out.`);
+    const read = fields.map((declared) => {
+      const field = pageFileField(declared, CAPACITY_LIMITS[options.capacity ?? "small"]);
+      const files = (given[field.key] ?? []).map(({ content, filename }) => {
+        const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content.slice();
+        if (bytes.byteLength > field.maxBytes) throw new Error(`upload_too_large: ${field.key} takes files of ${field.maxBytes} bytes or smaller.`);
+        const mediaType = sniffUploadType(bytes);
+        if (!mediaType || !field.accept.includes(mediaType)) throw new Error(`upload_type_not_accepted: ${field.key} takes ${field.accept.join(", ")}, by the bytes.`);
+        return { bytes, mediaType, name: buyerUploadFilename(filename ?? "file", mediaType), route, givenBy: person, ttlSeconds: field.ttlSeconds };
+      });
+      if (files.length > field.maxFiles) throw new Error(`upload_too_many: ${field.key} takes ${field.maxFiles} files at most.`);
+      return [field.key, files] as const;
+    });
+    const all = read.flatMap(([, files]) => files);
+    const sizeOf = (some: ReadonlyArray<{ bytes: Uint8Array }>) => some.reduce((total, file) => total + file.bytes.byteLength, 0);
+    if (sizeOf(all) > formBytes) throw new Error(`payload_too_large: a form's files are ${formBytes} bytes or smaller together.`);
+    const samePerson = (other: PluginFile["givenBy"]) => Boolean(other) && (person.customerId ? other!.customerId === person.customerId : other!.customerId === null && other!.orderId === person.orderId);
+    const waiting = [...files.keys()].flatMap((id) => liveFile(id) ?? []).filter((file) => samePerson(file.givenBy));
+    if (waiting.length + all.length > stagedPerVisitor || sizeOf(waiting) + sizeOf(all) > pageBytesPerPerson) {
+      throw new Error("uploads_pending: this person has as many files waiting with the app as the store keeps. Delete those you are done with (ctx.files.delete).");
+    }
+    return Object.fromEntries(read.map(([key, some]) => [key, some.map((file) => addFile("bup", file))]));
   };
   const requireFile = (id: unknown): TestFile => liveFile(id) ?? refuse("files_not_found", "The file was not found: it was deleted, it ended, or it is not this app's.");
   const withinFileSize = (bytes: number) => {
@@ -942,7 +974,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       const read = pluginFileBytes(data);
       if (!read.ok) refuse("files_invalid", read.message);
       const file = requireFile(id);
-      if (file.route !== null) refuse("files_invalid", "A file staff gave a form is theirs as they gave it: make a new one with ctx.files.create.");
+      if (file.route !== null) refuse("files_invalid", "A file somebody gave is theirs as they gave it: make a new one with ctx.files.create.");
       const again = fileStep !== null && file.written?.step === fileStep.step ? file.written : null;
       const kept = again && again.run !== fileStep!.run ? file.bytes.subarray(0, again.before) : file.bytes;
       const bytes = new Uint8Array(kept.byteLength + read.bytes.byteLength);
@@ -1363,13 +1395,21 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
      * Runs one of the app's routes. A public route that `needs` a proven
      * order or a sign-in never runs without it, as in the store: pass
      * `{ order: { id } }` or `{ customer: { id } }`, or the call is refused.
+     *
+     * `uploads` is what the form brings a route that declares `files`: typed and
+     * bounded as the store does (a file it would not keep throws, naming the
+     * refusal), kept, and handed over as `request.files`. An answer of 400 or
+     * more deletes them again, and a route hands a person's file to them alone.
      */
-    route: async (surface: "admin" | "public" | "webhooks", name: string, request: PluginRouteTestRequest = {}): Promise<PluginInvocationResult> => {
+    route: async (surface: "admin" | "public" | "webhooks", name: string, request: PluginRouteTestRequest = {}, uploads?: PluginRouteTestUploads): Promise<PluginInvocationResult> => {
       const { customer, ...rest } = request;
-      const needs = surface === "public" ? manifest.routes.public.find((route) => route.name === name)?.needs : undefined;
+      const { needs, files: fileFields } = (surface === "public" && manifest.routes.public.find((route) => route.name === name)) || {};
       if (needs === "order" ? !rest.order : needs === "customer" && !customer) {
         throw new Error(`The store never runs public/${name} without ${needs === "order" ? "a proven order" : "a signed-in customer"} (needs: "${needs}"): pass ${needs === "order" ? "{ order: { id: \"ord_1\" } }" : "{ customer: { id: \"cus_1\" } }"}.`);
       }
+      if (uploads && !fileFields) throw new Error(`The manifest declares no files on ${surface}/${name}: a form's files never reach it.`);
+      const person = { customerId: customer?.id ?? null, orderId: rest.order?.id ?? null };
+      const kept = fileFields && givePageFiles(name, fileFields, person, uploads ?? {});
       const result = await run({
         kind: "route",
         surface,
@@ -1379,11 +1419,18 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
           // The platform's core routes (`@scalius/shared/storefront-routes`), on public routes.
           routes: surface === "public" ? STOREFRONT_CORE_ROUTES : null,
           ...rest,
+          ...(kept ? { files: kept } : {}),
           // A proxied buyer carries this app's roles, as the platform reads them with the session.
           ...(customer === undefined ? {} : { customer: customer === null ? null : { id: customer.id, roles: customer.roles ?? rolesOf(customer.id) } }),
         },
       });
-      const problem = result.ok ? pluginRouteAnswerProblem(surface, (result.value ?? {}) as Record<string, unknown>) : null;
+      const answer = (result.value ?? {}) as Record<string, unknown>;
+      if (kept && (!result.ok || Number(answer.status ?? 200) >= 400)) for (const file of Object.values(kept).flat()) files.delete(file.id);
+      const handedOut = result.ok && surface !== "admin" && typeof answer.file === "string" ? files.get(answer.file)?.givenBy : null;
+      const problem = !result.ok ? null
+        : !mayTakeFile(handedOut, person)
+          ? "The route answered a file somebody else gave: the store hands a person's file to them alone, and answers this 404."
+          : pluginRouteAnswerProblem(surface, answer);
       return problem ? { ...result, ok: false, value: null, error: { code: null, message: problem } } : result;
     },
     /**

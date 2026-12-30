@@ -24,6 +24,11 @@ export async function appUploadStaffKey(env: SecretEnv, userId: string): Promise
     return hmacSha256Hex(await storeSecretFor(env, VISITOR_PURPOSE), `staff:${userId}`);
 }
 
+/** A keyed hash of a person at one app's pages: what they may hold there is counted by it. */
+export async function pageUploadPersonKey(env: SecretEnv, appId: string, person: { customerId: string | null; orderId: string | null }): Promise<string> {
+    return hmacSha256Hex(await storeSecretFor(env, VISITOR_PURPOSE), `page:${appId}:${person.customerId ? `customer:${person.customerId}` : `order:${person.orderId}`}`);
+}
+
 /** A keyed hash of the visitor's address: the staged cap counts by it, and the address is never stored. */
 export async function buyerUploadVisitorKey(env: SecretEnv, address: string): Promise<string> {
     return hmacSha256Hex(await storeSecretFor(env, VISITOR_PURPOSE), address);

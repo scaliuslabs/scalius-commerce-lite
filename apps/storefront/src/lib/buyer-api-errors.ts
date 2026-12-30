@@ -32,6 +32,8 @@ export const CODE_KIND: Readonly<Record<string, BuyerApiErrorKind>> = {
   upload_unavailable: "uploadUnavailable",
   // The upload control words these with the field's own types and sizes; elsewhere they read as invalid input.
   upload_type_not_accepted: "invalid", upload_too_large: "invalid", upload_input_unknown: "invalid",
+  // A form with files on an app's page has words of its own (@scalius/shared/plugins/page-file-problems).
+  upload_too_many: "invalid", uploads_full: "unavailable",
   attachments_pending: "attachmentsPending", uploads_pending: "uploadsPending",
   answers_too_many: "answersTooMany", warranty_not_active: "warrantyNotActive", warranty_expired: "warrantyNotActive", warranty_claim_open: "warrantyClaimOpen",
   product_unavailable: "notFound", variant_unavailable: "notFound",

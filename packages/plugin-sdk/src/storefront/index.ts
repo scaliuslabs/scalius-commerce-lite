@@ -48,6 +48,8 @@ export {
   accountLink, asset, buyOffer, buyVariant, chooseVariant, colorSchemeToggle, editable, menuDrawer, openCart, quickAdd, searchForm, searchOpener, stickyHeader, whenSignedIn, whenSignedOut,
 } from "./components";
 export { currencyDecimalPlaces, formatDate, formatMoney, formatNumber, plural, storeTime, t, type Words } from "./locale";
+/** What to tell a buyer whose form's files the store could not keep (`file_problem` in the page's address). */
+export { pageFileProblem } from "@scalius/shared/plugins/page-file-problems";
 /** The product modules `<ProductModule name="…" />` can place: the theme's own module ids. */
 export { STOREFRONT_PRODUCT_MODULE_EMBEDS } from "@scalius/shared/plugins/storefront-protocol";
 /** The buy form's parts `<BuyFormPart name="…" />` can place apart from it. */

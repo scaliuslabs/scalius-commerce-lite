@@ -3,7 +3,7 @@ import { and, inArray } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { resolveMediaUrl } from "@scalius/shared/media-url";
 import { computedChoicesFit, type BuyerUiBlock } from "@scalius/shared/plugins/buyer-ui";
-import { pluginUiNodes } from "@scalius/shared/plugins/ui";
+import { nodeTargets, pluginUiNodes } from "@scalius/shared/plugins/ui";
 import { purchaseOptionId } from "@scalius/shared/plugins/ids";
 import type { RegisteredPlugin } from "@scalius/core/modules/plugins";
 import { filterEquals } from "@scalius/core/utils/in-json-array";
@@ -16,13 +16,20 @@ const CART_SURFACES: ReadonlySet<StorefrontUiSlotPage> = new Set(["checkout", "c
 export async function prepareBuyerUiBlocks(db: Database, blocks: BuyerUiBlock[], registrations: readonly RegisteredPlugin[], mediaBase?: string, orderId?: string | null): Promise<BuyerUiBlock[]> {
   const installations = new Map(registrations.map((item) => [item.installation.pluginId, item.installation]));
   const ids = new Set<string>();
-  /** Blocks with a button for a route that asks for a proven order: the page then names the order it shows (`BuyerUiBlock.order`). */
+  /** Blocks with a button or a link for a route that asks for a proven order: the page then names the order it shows (`BuyerUiBlock.order`). */
   const onOrder = new Set<BuyerUiBlock>();
   const valid = blocks.filter((block) => {
     const installation = installations.get(block.appId);
     if (!installation) return false;
     const fields = new Set(block.attributes.map((field) => field.key));
     const { proxy } = installation.manifest.storefront;
+    /** Whether this page may lead to that route of the app: one that asks for a proven order only where the page shows one. */
+    const reaches = (name: string, method: string): boolean => {
+      const route = proxy ? installation.manifest.routes.public.find((entry) => entry.name === name && (entry.methods as readonly string[]).includes(method)) : undefined;
+      if (!route || (route.needs === "order" && !orderId)) return false;
+      if (route.needs === "order") onOrder.add(block);
+      return true;
+    };
     for (const node of pluginUiNodes(block.ui)) {
       // Computed choices: over free text, over a date (valid days) or over a declared choice (its own values only).
       if (node.type === "field") {
@@ -39,13 +46,10 @@ export async function prepareBuyerUiBlocks(db: Database, blocks: BuyerUiBlock[],
         // A line under a purchase option names one of the app's own declared options.
         if (action.kind === "cart" && action.op === "add_line" && action.purchaseOption
           && !(installation.manifest.checkout?.purchaseOptions ?? []).some((option) => purchaseOptionId(installation.pluginId, option.key) === action.purchaseOption)) return false;
-        if (action.kind === "route") {
-          const route = proxy ? installation.manifest.routes.public.find((entry) => entry.name === action.route && entry.methods.includes(action.method ?? "POST")) : undefined;
-          // A route that asks for a proven order has a button only where the page shows one.
-          if (!route || (route.needs === "order" && !orderId)) return false;
-          if (route.needs === "order") onOrder.add(block);
-        }
+        if (action.kind === "route" && !reaches(action.route, action.method ?? "POST")) return false;
       }
+      // A link to one of its own pages.
+      if (nodeTargets(node).some((to) => to.kind === "app-page" && !reaches(to.page, "GET"))) return false;
       if (node.type === "image" && typeof node.src === "object" && "media" in node.src) ids.add(node.src.media);
     }
     return true;
