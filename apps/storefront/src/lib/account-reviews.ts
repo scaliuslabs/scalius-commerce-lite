@@ -12,6 +12,8 @@
 // return path and, on a receipt, the order id (the proof stays in its
 // httpOnly cookie).
 import { pageOrderNumber, checkoutText } from "@/lib/checkout-text";
+import { pagePath } from "@/lib/presence-url";
+import { checkedReturnPath } from "@/lib/return-path";
 import { PRODUCT_IMAGE_FALLBACK } from "@/lib/product-media";
 import { checkoutRateLimitedText, readRetryAt, setRetryAt } from "@/lib/rate-limit-wait";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
@@ -337,8 +339,7 @@ const RETURN_PATH = /^\/(?:account\/orders\/[A-Za-z0-9_-]{1,128}|account\/review
 /** A same-origin page a review form may return to; anything else is refused. */
 export function safeReviewReturnPath(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 300 || value.includes("//") || value.includes("\\")) return null;
-  const path = value.split("#", 1)[0]!;
-  return RETURN_PATH.test(path) ? path : null;
+  return checkedReturnPath(value.split("#", 1)[0]!, (path) => RETURN_PATH.test(path) ? path : null);
 }
 
 export function defaultReviewReturnPath(access: ReviewAccess): string {
@@ -636,7 +637,7 @@ function productHeader(
 ): string {
   const name = escapeHtml(product.name);
   const title = product.slug
-    ? `<a href="/products/${encodeURIComponent(product.slug)}" class="font-semibold text-foreground hover:underline">${name}</a>`
+    ? `<a href="${pagePath(`/products/${encodeURIComponent(product.slug)}`)}" class="font-semibold text-foreground hover:underline">${name}</a>`
     : `<span class="font-semibold text-foreground">${name}</span>`;
   const image = product.image === undefined
     ? ""

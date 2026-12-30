@@ -322,7 +322,10 @@ export function enhanceShippingMethods(
   let overlay: QuotedShippingRate[] | null = null;
   const shown = (): DeliveryRate[] => overlayQuotedRates(rates, overlay);
   let selectedId: string | null = null;
+  /** The option taken by hand, on the last visit too. */
   let preferredId: string | null = options.readDraftMethod() ?? null;
+  /** What this address opened with, while nothing was taken by hand. */
+  let openedId: string | null = null;
   let address: DeliveryAddress = { cityId: "", zoneId: "", areaId: "" };
   let sequence = 0;
   const rejected = new Set<string>();
@@ -512,12 +515,15 @@ export function enhanceShippingMethods(
     refreshFees();
   };
 
-  /** Keep the buyer's choice while it applies; otherwise the first rate of the path. */
+  /**
+   * The buyer's own option wherever it can be had, also when it comes back after it could not: the one taken by hand,
+   * else what this address opened with. What stands selected may only have stood in for it, so it comes after; then the
+   * first of the path.
+   */
+  const keptId = () => [preferredId, openedId, selectedId].find((id) => id !== null && shown().some((rate) => rate.id === id)) ?? null;
   const choose = () => {
-    // What stands selected may be an earlier address's first option; the one he took by hand, on his last visit too, is his.
-    const current = shown();
-    selectedId = [selectedId, preferredId].find((id) => current.some((rate) => rate.id === id))
-      ?? current.find((rate) => rate.kind === (mode === "pickup" ? "pickup" : "delivery"))?.id ?? null;
+    selectedId = keptId() ?? shown().find((rate) => rate.kind === (mode === "pickup" ? "pickup" : "delivery"))?.id ?? null;
+    openedId ??= selectedId;
   };
 
   /** Says, next to the options, how the buyer's delivery changed. */
@@ -626,9 +632,8 @@ export function enhanceShippingMethods(
       rates = addressFreeRates().filter(offered);
       delete list.dataset.addressKey;
       const current = shown();
-      const keptId = [selectedId, preferredId].find((id) => current.some((rate) => rate.id === id));
       // A single pickup location is simply chosen.
-      selectedId = keptId ?? (mode === "pickup" && current.length === 1 ? current[0]!.id : null);
+      selectedId = keptId() ?? (mode === "pickup" && current.length === 1 ? current[0]!.id : null);
       render();
       // Nothing to choose before the place is known, and nothing said: the sums name what the price waits for.
       setNote(mode === "pickup" ? "" : options.readNoDeliveryReason?.() ?? "");
@@ -680,6 +685,7 @@ export function enhanceShippingMethods(
     setMode(next) {
       if (next === mode) return Promise.resolve();
       mode = next;
+      openedId = null;
       // A quote's options belong to the path it priced.
       overlay = null;
       overlayRefused = false;
@@ -709,6 +715,7 @@ export function enhanceShippingMethods(
       ) {
         rejected.clear();
         forItems.clear();
+        openedId = null;
       }
       // A quote's options belong to the address it priced.
       if (addressKey(nextAddress) !== addressKey(address)) {
