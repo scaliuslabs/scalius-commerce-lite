@@ -283,14 +283,14 @@ export const MUTATIONS = {
     expect: /input#\w+: its focus ring reads at 3:1 on/,
   },
   "R6-S1 a saved colour set serves its stored ring": {
-    why: "the store serves the focus ring a colour set was saved with (the action colour), not the one made from its colours",
+    why: "a ring a colour set was saved with still reaches the page (here one nobody sees), instead of the one made from its colours: the small controls draw it",
     rewrites: [
-      rewrite("packages/shared/src/storefront-theme/tokens.ts", "    ring: storefrontThemeFocusRing(colors),\n", "    ring: (colors as { ring?: string }).ring ?? storefrontThemeFocusRing(colors),\n"),
+      rewrite("packages/shared/src/storefront-theme/tokens.ts", "    ring: storefrontThemeFocusRing(colors),\n", "    ring: (colors as { ring?: string }).ring ? colors.background : storefrontThemeFocusRing(colors),\n"),
       rewrite("packages/shared/src/storefront-theme/upgrade.ts", "  14: (document) => unstoredFocusRing(privatePageLayouts(document)),", "  14: privatePageLayouts,"),
       rewrite("packages/shared/src/storefront-theme/tokens.ts", "  Object.fromEntries(STOREFRONT_THEME_COLOR_KEYS.map((key) => [key, hexColorSchema]))", "  { ...Object.fromEntries(STOREFRONT_THEME_COLOR_KEYS.map((key) => [key, hexColorSchema])), ring: hexColorSchema.optional() }"),
     ],
     cases: ["review 6, S1: a colour set saved with the action colour as its ring, dark"],
-    expect: /input#\w+: its focus ring reads at 3:1 on/,
+    expect: /control \S.*: its focus ring reads at 3:1 on/,
   },
   "R5-A4 a filled button's hover is its colour over the page": {
     why: "the default look's filled-button hover mixes the action colour with the page, as bg-primary/90 did: white words read 4.42:1 on it",
@@ -573,7 +573,7 @@ export const MUTATIONS = {
   "after-order: a hover nobody sees": {
     why: "a hover surface a step from a near-white surface: the pointer changes nothing visible, and no underline stands in",
     rewrites: [rewrite(TOKENS, "storefrontThemeColorDistance(point, hover) >= PRIVATE_HOVER_DISTANCE) ? hover", "storefrontThemeColorDistance(point, hover) >= 0) ? hover")],
-    cases: ["the account's account-order just above every floor"],
+    cases: ["the account's account-thread just above every floor"],
     expect: /^account hover: control .*: shows no hover/,
   },
 };

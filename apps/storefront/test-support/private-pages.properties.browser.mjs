@@ -775,7 +775,8 @@ const TAB_BAR_CASES = {
   // The store's own bar (no tokens) under the customer's tabs: a long label wraps, never ends in "…".
   "the store's own phone tab bar with the customer's tabs, English and Bangla": { states: ["base", "bn"], tabBar: "store", viewports: TAB_BAR_VIEWPORTS, request: { ...REFERENCE, page: "home", tabBar: null } },
   // Every tab's weight alone: the current tab keeps the store's 700, 200 heavier (its rule is written beside the tabs').
-  "the phone tab bar with only its labels' weight": { states: ["base"], tabBar: true, viewports: TAB_BAR_VIEWPORTS, request: { tabs: true, toggle: true, scheme: "system", page: "account-profile", tabBar: { label: { weight: "500" } } } },
+  // On the home page, whose tab is in the bar: the account's own is in the header, so there no tab is the current one.
+  "the phone tab bar with only its labels' weight": { states: ["base"], tabBar: true, viewports: TAB_BAR_VIEWPORTS, request: { tabs: true, toggle: true, scheme: "system", page: "home", tabBar: { label: { weight: "500" } } } },
   "a phone tab bar label under its floor": { refused: "token_value", refusedFor: /label size/, request: { tabs: true, page: "home", tabBar: { label: { size: 8 } } }, states: ["base"] },
   // The current tab told apart by words 1.5:1 from the others' and one weight step: a hue and a shade, refused.
   "a current tab apart by 1.5:1 words alone": { refused: "contrast", refusedFor: /current tab is told apart by its hue alone/, request: { tabs: true, toggle: true, scheme: "system", page: "home", tabBar: { bar: { height: 72 }, label: { text: { light: "#555555", dark: "#a0a0a0" }, weight: "500" }, current: { text: { light: "#000000", dark: "#e6e6e6" }, weight: "600" } } }, states: ["base"] },
@@ -1740,7 +1741,7 @@ function drawerLinesShown() {
  * from the others by its weight, a ring or its words' lightness; every label starting on one line and every icon
  * centred on one line across the tabs; the page's reserve as tall as the bar.
  */
-function tabBarShown({ looked }) {
+function tabBarShown({ looked, home }) {
   const problems = [];
   // A computed colour (`rgb()`, `rgba()`, `color(srgb …)`) as [r, g, b, alpha] in 0 to 255 and 0 to 1.
   const parseColour = (text) => {
@@ -1803,6 +1804,8 @@ function tabBarShown({ looked }) {
   // the bar, a weight 200 heavier, or a chip 4px larger (both drawn).
   const current = bar.querySelector('[data-part="tab"][aria-current]');
   const other = bar.querySelector('[data-part="tab"]:not([aria-current])');
+  // Without one there is nothing to compare, and the check below would pass unseen.
+  if (home && !current) problems.push("no tab is the current one on the home page");
   if (current && other) {
     const [a, b] = [getComputedStyle(current), getComputedStyle(other)];
     const [mine, theirs] = [current, other].map((tab) => tab.querySelector('[data-part="tab-icon"]'));
@@ -2688,7 +2691,7 @@ async function drawTabBar({ context, id, width, height = 844, entry, request }) 
   await timed("load", () => page.goto(`${gallery.url}/__gallery/e/${id}`, { waitUntil: "load" }));
   await page.waitForSelector('[data-private="tab-bar"]', { timeout: 20_000 }).catch(() => {});
   await settle(page);
-  problems.push(...(await page.evaluate(tabBarShown, { looked: entry.tabBar !== "store" && Boolean(request.tabBar || request.nearFloorTabBar) })).map((problem) => `tab bar: ${problem}`));
+  problems.push(...(await page.evaluate(tabBarShown, { looked: entry.tabBar !== "store" && Boolean(request.tabBar || request.nearFloorTabBar), home: request.page === "home" })).map((problem) => `tab bar: ${problem}`));
   problems.push(...server5xx.map((answer) => `server: ${answer}`));
   await page.close();
   return problems;
