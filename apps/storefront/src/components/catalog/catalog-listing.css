@@ -46,7 +46,7 @@
   margin-block-start: 0.75rem;
 }
 
-.lst-near + .lst-body {
+.lst-near:not([data-in-tools]) ~ .lst-body {
   margin-block-start: 0.75rem;
 }
 
