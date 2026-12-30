@@ -14,7 +14,7 @@ import { orders } from "@scalius/database/schema";
 import { listPluginLogs, writePluginSettings } from "@scalius/core/modules/plugins";
 import { BUILT_IN_PAYMENT_PROVIDERS, processPaymentConfirmed, recordOrderPayment, refundLatePayment } from "@scalius/core/modules/payments";
 import { checkoutDocument } from "@scalius/core/modules/settings";
-import { takesCashAtDoor } from "@scalius/shared/order-admin-actions";
+import { takesCashAtDoor } from "@scalius/shared/order-payment-methods";
 import { orderAsksFor, resolvePaymentSessionPolicy, type PaymentSessionOrder } from "../routes/payment/payment-session-policy";
 import { UNPAID_CODE_ENV, type UnpaidCodeStore } from "../routes/storefront-orders/unpaid-code.scenario";
 import { chargeStores } from "./order-charges.fixture";

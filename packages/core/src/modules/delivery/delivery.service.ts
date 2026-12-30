@@ -7,7 +7,7 @@ import { orderDueMinor } from "@scalius/shared/order-due";
 import { DEFAULT_SHIPPING_PROFILE_ID, deliveryProviders, deliveryShipments, orders, orderItems, currentLineEntries, products, productVariants, shippingProfiles, ShipmentStatus, type Order } from "@scalius/database/schema";
 import { fromMinor } from "@scalius/shared/money";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
-import { takesCashAtDoor } from "@scalius/shared/order-admin-actions";
+import { takesCashAtDoor } from "@scalius/shared/order-payment-methods";
 import { declaredCourierBookingOptions, providerServesCountry } from "@scalius/shared/plugins/providers";
 import {
   providerErrorOf,
