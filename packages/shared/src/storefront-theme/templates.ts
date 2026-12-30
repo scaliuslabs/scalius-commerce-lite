@@ -282,6 +282,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
       product: { photos: "stack", optionWords: "list", optionColours: "words", details: "open", detailsAt: "below", buttons: "stacked" },
       footer: ["columns", { tone: "light" }],
     },
+    home: [home("hero", "hero", { layout: "half", ground: "accent" }), ...BAZAAR.home.slice(1)],
   }),
   street: over(STUDIO, {
     palette: "street",
@@ -293,6 +294,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
       product: { photos: "stack", width: "large", optionWords: "soft", optionColours: "photos", details: "tabs", detailsAt: "beside", bar: "both" },
       footer: ["large", { tone: "dark" }],
     },
+    home: [home("hero", "hero", { layout: "cover", tall: true, words: "start" }), ...STUDIO.home.slice(1)],
   }),
   atelier: over(STUDIO, {
     palette: "atelier",
@@ -304,6 +306,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
       product: { photos: "slider", width: "half", phonePhotos: "dots", optionWords: "soft", details: "open", detailsAt: "beside", whatsapp: true },
       footer: ["columns", { tone: "light" }],
     },
+    home: [home("hero", "hero", { layout: "half", words: "middle", ground: "soft" }), home("category_tiles", "categories", { style: "tall" }), home("product_grid", "newest", { source: { kind: "newest" }, columns: 3, rows: 2 }), story("house"), home("newsletter", "newsletter")],
   }),
   glow: over(NEST, {
     palette: "glow",
@@ -315,6 +318,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
       product: { photos: "below", phonePhotos: "dots", optionWords: "soft", optionColours: "photos", details: "more", detailsAt: "beside", amount: "beside", sum: false },
       footer: ["columns", { tone: "light" }],
     },
+    home: [home("hero", "hero", { layout: "half", words: "middle", ground: "accent" }), home("category_tiles", "categories", { style: "round" }), ...NEST.home.slice(2)],
   }),
   pantry: over(NEST, {
     palette: "pantry",
@@ -326,6 +330,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
       product: { photos: "stack", optionWords: "pills", details: "open", detailsAt: "beside", amount: "beside" },
       footer: ["large", { tone: "brand" }],
     },
+    home: [home("hero", "hero", { layout: "half", ground: "brand" }), home("product_grid", "newest", { source: { kind: "newest" }, columns: 4, rows: 2 }), home("category_tiles", "categories", { style: "wide" }), ...NEST.home.slice(3)],
   }),
   day: over(VOLT, {
     dark: false,
@@ -336,6 +341,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
       product: { photos: "grid", width: "large", facts: "table", details: "more", detailsAt: "beside" },
       footer: ["large", { tone: "dark" }],
     },
+    home: [home("hero", "hero", { layout: "cover", tall: true, words: "start" }), ...VOLT.home.slice(1)],
   }),
   arcade: over(VOLT, {
     palette: "arcade",
@@ -346,6 +352,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
       product: { photos: "left", width: "half", optionWords: "soft", facts: "line", details: "folds", detailsAt: "beside", buttons: "one", buyNow: true, sum: true },
       cart: { after: "drawer" },
     },
+    home: [home("hero", "hero", { layout: "inset", words: "start" }), home("category_tiles", "categories", { style: "tiles" }), ...VOLT.home.slice(1, 2), ...VOLT.home.slice(4)],
   }),
 };
 

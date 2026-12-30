@@ -61,7 +61,8 @@ interface Props {
 const { product, currencySymbol, currencyCode, index, aboveFold = false, context = "grid", rows = false, sizes: sizesOverride, headingLevel: TitleTag = "h3", count, filterColumnPx = FILTER_COLUMN_PX, facts: listFacts, choose, appBadges = false } = Astro.props;
 const { resolved, layout: themeLayout, language } = await currentRequestTheme(Astro.locals);
 const grid = rows ? { ...themeLayout.grid, rows } : themeLayout.grid;
-const card = themeLayout.productCard;
+// A row is read by its facts, whatever stands under a name elsewhere.
+const card = rows ? { ...themeLayout.productCard, line: "facts" as const } : themeLayout.productCard;
 const copy = storefrontCopy(language).card;
 const loading = productCardImageLoading(productGridFirstRow(grid, count), { index, aboveFold });
 // A photo fills its frame only where nothing of the product is cut; any other lies whole on the card's ground.

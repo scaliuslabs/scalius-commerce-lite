@@ -62,6 +62,24 @@ const Heading = level === 3 ? "h3" : "h2";
     column-gap: 0.75rem;
   }
 
+  /* The theme's titles stand in the middle: the way to all of them under them. */
+  .site-root[data-theme-titles="middle"] .sf-section-header {
+    text-align: center;
+  }
+
+  .site-root[data-theme-titles="middle"] .sf-section-header-row {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .site-root[data-theme-titles="middle"] .sf-section-link {
+    margin-inline: auto;
+  }
+
+  .site-root[data-theme-titles="middle"] .sf-section-subtitle {
+    margin-inline: auto;
+  }
+
   .site-root .sf-section-header-row > .sf-eyebrow {
     inline-size: 100%;
   }

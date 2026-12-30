@@ -41,8 +41,8 @@ export const STOREFRONT_TYPE_PAIRINGS = ["plain", "round", "modern", "line", "wi
 export const STOREFRONT_TITLES = ["small", "medium", "large"] as const;
 /** Where the titles of sections stand. */
 export const STOREFRONT_TITLE_SIDES = ["start", "middle"] as const;
-/** The corners of photos, cards and fields (STOREFRONT_CORNERS); a button has its own. */
-export const STOREFRONT_THEME_RADII = ["sharp", "soft", "round"] as const;
+/** The corners of photos, cards and fields (STOREFRONT_CORNERS), `arch` with photos that stand in a niche; a button has its own. */
+export const STOREFRONT_THEME_RADII = ["sharp", "soft", "round", "arch"] as const;
 export const STOREFRONT_BUTTON_SHAPES = ["square", "soft", "pill"] as const;
 /** What the main button does under the pointer: a darker shade, filled turns to a line, or a layer slides over it. */
 export const STOREFRONT_BUTTON_EFFECTS = ["shade", "swap", "slide"] as const;
@@ -152,6 +152,7 @@ export const STOREFRONT_CORNERS = {
   sharp: { control: 0, card: 0, sheet: 0 },
   soft: { control: 8, card: 10, sheet: 14 },
   round: { control: 12, card: 20, sheet: 28 },
+  arch: { control: 14, card: 24, sheet: 28 },
 } as const satisfies Record<StorefrontThemeRadius, { control: number; card: number; sheet: number }>;
 export const STOREFRONT_BUTTON_CORNERS = { square: 0, soft: 10, pill: 9999 } as const satisfies Record<StorefrontButtonShape, number>;
 
@@ -624,7 +625,7 @@ export function storefrontTints(colors: Pick<StorefrontThemeColors, "background"
   const [, a, b] = storefrontThemeLab(colors.accent);
   const start = Math.hypot(a, b) < 6 ? 75 : (Math.atan2(b, a) * 180) / Math.PI;
   const dark = storefrontThemeColorsAreDark(colors);
-  return [0, 288, 72, 144, 216].map((turn) => oklchHex(dark ? 0.86 : 0.915, dark ? 0.05 : 0.048, (start + turn + 360) % 360));
+  return [0, 288, 72, 144, 216].map((turn) => oklchHex(dark ? 0.86 : 0.912, dark ? 0.045 : 0.038, (start + turn + 360) % 360));
 }
 
 /** A status colour that reads (4.5:1) as text on every surface of a colour set, and on its own 10% tint there. */

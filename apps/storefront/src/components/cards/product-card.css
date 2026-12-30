@@ -71,6 +71,10 @@
   letter-spacing: var(--theme-title-tracking);
 }
 
+.site-root[data-theme-radius="arch"] .product-card[data-shape="tile"] > .product-card-body {
+  padding-block-start: 1rem;
+}
+
 /* On a dark page the tile is a card and the photo keeps its lit table, a little in from the edges. */
 :root[data-color-scheme="dark"] .site-root .product-card[data-shape="tile"] {
   background: var(--card);

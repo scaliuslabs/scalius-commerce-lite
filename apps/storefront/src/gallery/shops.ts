@@ -9,7 +9,7 @@
 import { cardProduct, imageUrl, productDetail, REAL_SHAPES, type CardProduct, type MenuItem } from "./fixtures";
 import { existsSync, readFileSync } from "node:fs";
 
-export const GALLERY_SHOPS = ["electronics", "grocery", "kitchen", "clothes", "home", "honey", "new", "maker", "table"] as const;
+export const GALLERY_SHOPS = ["electronics", "grocery", "kitchen", "clothes", "home", "honey", "new", "maker", "table", "craft"] as const;
 export type GalleryShop = (typeof GALLERY_SHOPS)[number];
 
 interface Goods {
@@ -200,6 +200,25 @@ const SHOPS: Record<GalleryShop, Shop> = {
       { en: "Soma Cross-Back Linen Apron", bn: "লিনেন অ্যাপ্রন", in: 3, price: 1190, pack: "One size", colours: [["Oat", "#e3d8c5"], ["Clay", "#b7573a"], ["Moss", "#3f4a35"]] },
     ],
   },
+  // Colour and craft.
+  craft: {
+    name: ["Moyur", "ময়ূর"],
+    tagline: "Block print, brass and thread from forty workshops.",
+    total: 38,
+    categories: [["Wear", "পরার", ["Shawls", "Bangles", "Bags"]], ["Table", "টেবিল"], ["Home", "ঘর"], ["Gifts", "উপহার"]],
+    banner: { photo: "#shawl/0", heading: ["Colour, made by hand", "হাতে গড়া রং"], text: ["Block print, brass and thread from forty workshops in Bangladesh", "বাংলাদেশের চল্লিশ কারখানার ব্লক প্রিন্ট, পিতল ও সুতা"], button: ["See what is new", "নতুন দেখুন"] },
+    goods: [
+      { en: "Kansa Serve Bowl", bn: "কাঁসার বাটি", in: 1, price: 1890, sizes: ["14 cm", "18 cm", "22 cm"], size: "Diameter", rating: [4.9, 64] },
+      { en: "Block Print Wool Shawl - 2027", bn: "ব্লক প্রিন্ট উলের শাল", in: 0, price: 1850, colours: [RUST, PALM, INK, NAVY, SAND, MILK], look: "photo" },
+      { en: "Terra Scented Candle Trio", bn: "টেরা সুগন্ধি মোমবাতি", in: 3, price: 1290, colours: [["Cedar", "#6e4a33"], ["Amber", "#d9a441"], ["Milk", "#f3efe6"]] },
+      { en: "Soma Handloom Cushion Cover", bn: "সোমা তাঁতের কুশন কভার", in: 2, price: 890, old: 990, sizes: ["45 cm", "50 cm"], colours: [["Indigo", "#4a6482"], ["Clay", "#c98a6b"]] },
+      { en: "Noor Ceramic Vase", bn: "নূর সিরামিক ফুলদানি", in: 2, price: 1980 },
+      { en: "Orin Commuter Tote", bn: "ওরিন টোট", in: 0, price: 3290, colours: [SAND, INK] },
+      { en: "Dhaka Spice Tin", bn: "ঢাকা মসলার কৌটা", in: 1, price: 650 },
+      { en: "Jute Nest Storage Basket", bn: "পাটের ঝুড়ি", in: 2, price: 1450 },
+      { en: "Passport Travel Wallet", bn: "পাসপোর্ট ওয়ালেট", in: 3, price: 1590, colours: [["Tan", "#b5622d"], ["Green", "#2f4a3a"], ["Black", "#1c1c1c"]] },
+    ],
+  },
   // The first evening of a shop: three things, no photo, no category.
   new: {
     name: ["Mitu's Shop", "মিতুর দোকান"],
@@ -254,7 +273,7 @@ export function shopSlides(shop: GalleryShop, bangla: boolean, count = 1) {
   const { banner, goods } = SHOPS[shop];
   if (!banner) return [];
   const at = bangla ? 1 : 0;
-  const slide = (image: string, heading: string, text = "", buttonLabel = "") => ({ image, focalPoint: { x: 50, y: 50 }, alt: "", heading, text, buttonLabel, link: "/search" });
+  const slide = (image: string, heading: string, text = "", buttonLabel = "") => ({ image, focalPoint: { x: 50, y: shop === "craft" ? 12 : 50 }, alt: "", heading, text, buttonLabel, link: "/search" });
   return [
     slide(`shop-${shop}`, banner.heading[at], banner.text[at], banner.button[at]),
     ...[1, 2].map((each) => slide(`shopgood-${shop}-${each}`, goods[each]![bangla ? "bn" : "en"].split(",")[0]!)),

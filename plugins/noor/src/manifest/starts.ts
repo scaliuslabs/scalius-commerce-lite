@@ -7,49 +7,53 @@ import { privatePages } from "./private";
 import { STARTS } from "./words";
 
 /**
- * Daylight: a white page, a pale green-grey ground for photos and bands, ink,
- * and one jade for the next step. The colour on the page is what the shop sells.
+ * Light in a niche: a blush page, aubergine ink, one deep button, and every
+ * thing in an arch of a colour of its own. The names are large and drawn with
+ * a fine pen; nothing else raises its voice.
  */
 const tokens = {
   colors: {
-    background: "#ffffff", foreground: "#18201c",
-    primary: "#17493a", "primary-foreground": "#ffffff",
-    muted: "#f1f4f1", "muted-foreground": "#59635d",
-    accent: "#e3ede6", "accent-foreground": "#17493a",
-    destructive: "#b3261e",
+    background: "#fbf0ee", foreground: "#35122c",
+    primary: "#5b1645", "primary-foreground": "#fff4ec",
+    muted: "#f5e0dd", "muted-foreground": "#765069",
+    accent: "#f2b544", "accent-foreground": "#35122c",
+    destructive: "#b3223a",
     // A field's border is its only edge: it shows (3:1) on the page and on the soft ground, where a divider need not.
-    border: "#dde3dd", input: "#7f8a83",
+    border: "#ebcdcd", input: "#a17a88",
   },
-  // One hand for English and Bangla: Tiro Bangla for headings, Hind Siliguri for text and prices.
-  typography: "book",
-  radius: "sharp",
-  // Few, dear things: large photos, whole, with room around them.
-  grid: "gallery",
-  cardSize: "normal",
-  // One frame for every product photo on a page, the shape most of them have; the merchant may choose one for good.
-  imageRatio: "auto",
+  darkColors: {
+    background: "#1b0d17", foreground: "#fbeee9",
+    primary: "#f2b544", "primary-foreground": "#2a0f22",
+    muted: "#2a1525", "muted-foreground": "#c3a5b8",
+    accent: "#5b1645", "accent-foreground": "#ffe9dc",
+    destructive: "#ff9aa0",
+    border: "#42283a", input: "#8a6a7e",
+  },
+  typography: "grand", titles: "large", titleSide: "middle", capitals: false,
+  radius: "arch", room: "airy",
+  buttonShape: "pill", buttonEffect: "slide", secondButton: "soft",
+  across: 3, acrossPhone: 1, gap: "close",
+  imageRatio: "square", photoFit: "whole", photoGround: "tints",
   headerTone: "light",
-  // The merchant's own dark colours and switch stay: applying a light look never takes them away.
-  colorScheme: "light",
-  darkColors: null,
-  colorSchemeToggle: false,
+  colorScheme: "light", colorSchemeToggle: false,
 } as const;
 
 /** The store's own parts, each chosen: the app draws none of them again. */
 const blocks = {
   topBar: { variant: "announcement", settings: { text: "", link: null } },
   // Few things that are dear: one asks before one buys.
-  header: { variant: "inline-nav", settings: { talk: "ask" } },
+  header: { variant: "two-rows", settings: { talk: "none", over: false, menu: "panel", phoneMenu: "large" } },
   navigation: { source: "auto" },
   mobileNav: { variant: "menu", settings: {} },
-  // The measure or the material under the name; nothing is added from a list.
-  card: { variant: "standard", settings: { line: "facts", action: "none" } },
-  listing: { layout: { variant: "pictures", settings: {} }, filters: "above" },
+  card: { variant: "standard", settings: { shape: "tile", words: "middle", line: "none", price: "quiet", button: "plus" } },
+  listing: { layout: { variant: "pictures", settings: {} }, filters: "drawer", head: "words", groups: "pills", more: "button" },
   product: {
-    layout: "stage", quantity: false, secondButton: false, emi: false, whatsapp: true,
+    photos: "right", width: "half", phonePhotos: "peek", optionWords: "pills", optionColours: "photos", facts: "line",
+    details: "more", detailsAt: "beside", buttons: "one", buyNow: false, amount: "cart", sum: true, bar: "phone", emi: false, whatsapp: true,
     below: ["description", "spec_table", "content_blocks", "policies", "reviews", "related", "recently_viewed"],
   },
-  footer: { variant: "columns", settings: { tone: "light", about: "" } },
+  cart: { after: "drawer" },
+  footer: { variant: "large", settings: { tone: "brand", about: "" } },
   checkout: { summary: "side", paymentChoices: "list" },
   receipt: { layout: "split", sections: ["order", "delivery", "items"] },
   account: { navigation: "sidebar" },
@@ -69,11 +73,11 @@ export const templates = [{
     // Section ids stay the same from release to release: a store's update merges by them.
     sections: [
       // One photo with its words under it, until then none.
-      { id: "noor-hero", type: "hero", version: 1, settings: { layout: "beside", slides: [] } },
+      { id: "noor-hero", type: "hero", version: 1, settings: { layout: "half", tall: true, words: "start", ground: "brand", slides: [] } },
       // Few things, large.
       { id: "noor-new", type: "product_grid", version: 1, settings: { title: STARTS.newArrivals, source: { kind: "newest" }, columns: 3, rows: 2 } },
       // The rooms or kinds of the shop, until the merchant picks.
-      { id: "noor-tiles", type: "category_tiles", version: 1, settings: { style: "wide", title: STARTS.byCategory, categoryIds: [] } },
+      { id: "noor-tiles", type: "category_tiles", version: 1, settings: { style: "tall", title: STARTS.byCategory, categoryIds: [] } },
       // The best seller, once something is sold, or the product the merchant picks.
       { id: "noor-feature", type: "app", version: 1, settings: { app: "scalius.noor/featured_product", values: {} } },
       { id: "noor-sale", type: "product_rail", version: 1, settings: { title: STARTS.onSale, source: { kind: "on-sale" }, limit: 12 } },

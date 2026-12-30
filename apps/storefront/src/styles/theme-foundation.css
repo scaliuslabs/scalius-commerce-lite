@@ -1090,6 +1090,20 @@ html {
   --photo-ground: var(--theme-card-ground);
 }
 
+/* In a niche: a half circle over the photo, the theme's corner under it. */
+.site-root[data-theme-radius="arch"] :is(.product-card-media, .cats:is([data-style="tall"], [data-style="wide"]) .cats-photo, .gallery[data-photos] .gallery-photo:first-child, .gallery[data-one] .gallery-photo, .story-frame, .menu-photo) {
+  overflow: hidden;
+  border-radius: 50cqi 50cqi var(--theme-card-radius) var(--theme-card-radius);
+  border-start-start-radius: 1000px;
+  border-start-end-radius: 1000px;
+}
+
+/* On a ground of its own the niche is lit: lighter than what it is cut into. */
+.site-root[data-theme-radius="arch"] .product-card[data-shape="tile"] > .product-card-media {
+  margin: var(--inside) var(--inside) 0;
+  background: color-mix(in srgb, #fff 55%, var(--photo-ground, var(--theme-card-ground)));
+}
+
 /* A photo of a product: whole in its frame. */
 @utility photo {
   inline-size: 100%;

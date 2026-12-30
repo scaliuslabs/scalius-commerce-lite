@@ -286,6 +286,12 @@ const external = (href: string) => href.startsWith("https://");
     --go-words: var(--primary-foreground);
   }
 
+  .site-root[data-theme-radius="arch"] .bnr[data-layout="half"] picture {
+    margin: 1.5rem var(--theme-gutter) 0;
+    border-radius: 1000px 1000px var(--theme-card-radius) var(--theme-card-radius);
+    aspect-ratio: 1;
+  }
+
   /* ── One large and two small ones ── */
   .bnr[data-layout="trio"] .bnr-track {
     display: grid;
@@ -437,6 +443,13 @@ const external = (href: string) => href.startsWith("https://");
     .bnr[data-layout="half"] picture {
       aspect-ratio: auto;
       block-size: clamp(24rem, 64svh, 42rem);
+    }
+
+    .site-root[data-theme-radius="arch"] .bnr[data-layout="half"] picture {
+      inline-size: min(76%, 34rem);
+      margin: 3rem auto 0;
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
     }
 
     .bnr[data-layout="half"] .bnr-words {
