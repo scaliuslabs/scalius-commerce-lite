@@ -9,6 +9,9 @@
  * Regenerate after a deliberate change with `pnpm capacity:budget --record`,
  * which prints this file's `BUDGETS` source.
  *
+ * Ended answers of a search app go with the other expired rows (2026-12-30): one indexed delete more in the batch that
+ * already runs, no call, row or scan: cron-idle 19 -> 20 / 77 -> 78 statements, standard drain-idle-pages 93 -> 94.
+ *
  * Carts nobody ordered are bounded (2026-12-28): once an hour the abandoned checkout sweep weighs them in two
  * statements of the batch that marks who left, so no call more: standard cron-idle 75 -> 77 statements,
  * drain-idle-pages 91 -> 93, and in both one full scan more (15 -> 16).
@@ -653,7 +656,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund-gift-card": { d1Calls: 23, d1Statements: 60, externalFetches: 0, rowsWritten: 22, rowsRead: 40, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
     "market-currency-change": { d1Calls: 21, d1Statements: 28, externalFetches: 0, rowsWritten: 6672, rowsRead: 3357, fullScans: 3 },
-    "cron-idle": { d1Calls: 10, d1Statements: 19, externalFetches: 0, rowsWritten: 92, rowsRead: 7020, fullScans: 7, meanRowsWritten: 0, meanRowsRead: 1.65 },
+    "cron-idle": { d1Calls: 10, d1Statements: 20, externalFetches: 0, rowsWritten: 92, rowsRead: 7020, fullScans: 7, meanRowsWritten: 0, meanRowsRead: 1.65 },
     "cron-nightly": { d1Calls: 26, d1Statements: 50, externalFetches: 0, rowsWritten: 197, rowsRead: 20316, fullScans: 38 },
     "drain-busy": { d1Calls: 8, d1Statements: 19, externalFetches: 0, rowsWritten: 13, rowsRead: 620, fullScans: 13 },
     "drain-idle-pages": { d1Calls: 10, d1Statements: 12, externalFetches: 0, rowsWritten: 2, rowsRead: 3, fullScans: 0 },
@@ -795,10 +798,10 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund-gift-card": { d1Calls: 23, d1Statements: 60, externalFetches: 0, rowsWritten: 22, rowsRead: 40, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
     "market-currency-change": { d1Calls: 21, d1Statements: 30, externalFetches: 0, rowsWritten: 20006, rowsRead: 10024, fullScans: 3 },
-    "cron-idle": { d1Calls: 52, d1Statements: 77, externalFetches: 0, rowsWritten: 96, rowsRead: 7033, fullScans: 16, meanRowsWritten: 0, meanRowsRead: 1.7 },
+    "cron-idle": { d1Calls: 52, d1Statements: 78, externalFetches: 0, rowsWritten: 96, rowsRead: 7033, fullScans: 16, meanRowsWritten: 0, meanRowsRead: 1.7 },
     "cron-nightly": { d1Calls: 32, d1Statements: 346, externalFetches: 0, rowsWritten: 197, rowsRead: 20990, fullScans: 38 },
     "drain-busy": { d1Calls: 9, d1Statements: 26, externalFetches: 0, rowsWritten: 15, rowsRead: 632, fullScans: 15 },
-    "drain-idle-pages": { d1Calls: 66, d1Statements: 93, externalFetches: 0, rowsWritten: 116, rowsRead: 7613, fullScans: 16 },
+    "drain-idle-pages": { d1Calls: 66, d1Statements: 94, externalFetches: 0, rowsWritten: 116, rowsRead: 7613, fullScans: 16 },
     "order-3-line-commit": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
     "order-lifecycle": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
     "bulk-run-chunk": { d1Calls: 6, d1Statements: 195, externalFetches: 0, rowsWritten: 460, rowsRead: 276, fullScans: 2 },
