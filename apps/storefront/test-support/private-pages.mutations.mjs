@@ -46,7 +46,6 @@ const EMPTY_LAZY = "an empty cart whose lazy file does not load";
 const YELLOW_ACTION = "a yellow action row beside Place order and Confirm in their own look";
 const EDGED_BESIDE = "an edged Place order beside an action row with no border";
 const DRAWER_BELOW = "the customer's offered cart in the drawer: a line's app block under the line";
-const PILL_PAYMENT = "a theme of pill buttons on soft surfaces: the payment step in the customer's look";
 const SQUARE_CART = "a square theme: every button and field of the cart";
 const ANATOMY = "packages/shared/src/storefront-theme/private-anatomy.ts";
 const DIALOG = "apps/storefront/src/lib/cart/confirm-dialog.ts";
@@ -148,10 +147,12 @@ export const MUTATIONS = {
     expect: /apps fit: .*runs out of/,
   },
   "G11 the phone field as wide as its font": {
-    why: "the phone input left to its own width (twenty characters of its font): at 320px it runs out of the form",
-    rewrites: [rewrite("apps/storefront/src/components/CheckoutPhoneField.astro", 'class="w-0 min-w-0 flex-1', 'class="flex-1')],
+    why: "the phone input left to its own width (twenty characters of its font): at 320px it runs out of its own box, onto the form",
+    rewrites: [],
+    css: ".field-form input[type=tel]{inline-size:20em!important;min-inline-size:20em!important;flex:none!important}",
+    undoes: { file: FOUNDATION, find: "  & :is(input, select, textarea) {\n    inline-size: 100%;" },
     cases: [B4],
-    expect: /fields fit: .* runs out of \[data-part=/,
+    expect: /placeholder of .*input#customerPhone-input: .* reads [\d.]+:1 on what is behind it|fields fit: .* runs out of \[data-part=/,
   },
   // The reviews' fixes, each reverted: its named case must fail again.
   "B1 the store's page keeps the sums in the lines panel": {
@@ -330,7 +331,7 @@ export const MUTATIONS = {
     why: "the save stops ranking by size and weight: a 12px total under 18px rows, and a 40px label over a 20px amount, are saved and drawn",
     rewrites: [rewrite(TOKENS, "  issues.push(...prominenceIssues(page, valid));\n", "")],
     cases: ["a total drawn smaller than its rows", "a total's label drawn over its amount"],
-    expect: /prominence: the total's .* is drawn at [\d.]+px, under (?:the row|its label)/,
+    expect: /the save took it; it must be refused \(prominence\)|prominence: the total's .* is drawn at [\d.]+px, under (?:the row|its label)/,
   },
   "PR2 the total ranked by size only": {
     why: "the save stops ranking the total by weight and by how strongly its words read: a muted 400 total under rows in the words' colour is saved and drawn",
@@ -461,11 +462,11 @@ export const MUTATIONS = {
     expect: /a line's app block is drawn at .*the cart page puts it under the line/,
   },
   "H-g the host's other action buttons keep their surface radius": {
-    why: "an outline action button (the payment step's Apply, data-control=\"action\") draws the theme's control corners, not its round button corners",
+    why: "an outlined button (the account's See order, Buy again) draws the theme's control corners, not its round button corners",
     rewrites: [],
     css: "@layer utilities{.button-line{border-radius:var(--radius)}}",
     undoes: { file: FOUNDATION, find: "@utility button-line {" },
-    cases: [PILL_PAYMENT],
+    cases: ["a theme of pill buttons: the account"],
     expect: /corners where the theme's buttons are pills/,
   },
   "H-h a corner of its own on a square theme": {
