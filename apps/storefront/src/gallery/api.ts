@@ -182,7 +182,7 @@ function layout(entry: GalleryEntry) {
     platform: { apiUrl: fixtureOrigin(), storefrontUrl: fixtureOrigin() },
     policies: FIXTURE_POLICIES,
     ...(entry.scenario.good === undefined ? {} : goodApps(entry.scenario.good, entry.scenario.locale === "bn")),
-    ...(entry.scenario.addressApp ? { appServices: { search: null, address: { id: ADDRESS_APP_ID, countries: ["GB"] }, signIn: [] } } : {}),
+    ...(entry.scenario.addressApp ? { appServices: { address: { id: ADDRESS_APP_ID, countries: ["GB"] }, signIn: [] } } : {}),
   };
 }
 
