@@ -12831,6 +12831,14 @@ export type GetApiV1SearchResponses = {
                 imageUrl: string | null;
                 imageMediaId: string | null;
                 imageAlt: string | null;
+                /**
+                 * Only where a colour is asked for, by a filter or in the search's words: a SKU in that colour, whose photo the card shows.
+                 */
+                chosenVariantId?: string;
+                /**
+                 * That colour, as the product's option keeps it: what the card's link opens the product on.
+                 */
+                chosenValue?: string;
                 categoryId: string | null;
                 categoryName: string | null;
             }>;
