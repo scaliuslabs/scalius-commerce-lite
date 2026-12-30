@@ -13,16 +13,22 @@
 @container (min-width: 60rem) {
   .product-reviews:has(> .product-reviews-summary) {
     grid-template-columns: 18rem minmax(0, 42.5rem);
+    grid-template-rows: repeat(5, auto) 1fr;
     align-items: start;
-    column-gap: 4rem;
+    gap: 0 4rem;
   }
 
   .product-reviews:has(> .product-reviews-summary) > :not(.product-reviews-summary) {
     grid-column: 2;
   }
 
+  /* The bars reach over rows that may be empty: the room is between the parts there are, not between the rows. */
   .product-reviews > .product-reviews-summary {
     grid-row: 1 / span 6;
+  }
+
+  .product-reviews:has(> .product-reviews-summary) > :not(.product-reviews-summary, [hidden]) ~ :not([hidden]) {
+    margin-block-start: var(--theme-space-group);
   }
 }
 
