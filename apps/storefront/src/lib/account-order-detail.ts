@@ -65,6 +65,7 @@ import { pagePath } from "@/lib/presence-url";
 import { longAnswerHtml, longAnswerWords } from "@/lib/long-answer";
 import type { MoneySummaryRow } from "@/lib/money-summary-order";
 import { getOrderReceiptReturnAddressText, getOrderReceiptSupportActionLabel } from "@/lib/order-success-localization";
+import { writeWishDays } from "@/lib/order-wish-days";
 import { renderBuyerUiWhenNeeded } from "@/lib/buyer-ui/lazy";
 import { buyerOrderStatusText } from "@/lib/buyer-order-words";
 
@@ -338,6 +339,8 @@ function renderNext(detail: AccountOrderDetail): void {
   const pay = byId("orderPay");
   if (pay) (awaited ? next : byId("orderPayment")?.parentElement)?.append(pay);
   next.querySelector<HTMLElement>("[data-order-wishes]")?.toggleAttribute("hidden", !onItsWay);
+  // Another day begins where the promise does.
+  if (onItsWay) writeWishDays(next, order.expectedDelivery);
   // The shop reads at once which order the chat is about.
   const chat = next.querySelector<HTMLAnchorElement>("[data-order-wishes] a");
   if (chat) chat.href = chat.href.replace(encodeURIComponent("{orderNumber}"), encodeURIComponent(pageOrderNumber(order.orderNumber, order.id)));
