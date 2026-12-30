@@ -169,15 +169,18 @@ export function searchAppAsksToday(app: SearchAppState, nowSeconds: number): num
 
 /**
  * Takes one question of those released by now, before it is asked: whatever
- * becomes of the answer, the question was counted. False when none is left.
+ * becomes of the answer, the question was counted. False when none is left:
+ * by the count the request read, without a write, else by the store's own.
  */
-export async function takeSearchAppAsk(db: Database, app: Pick<SearchAppState, "pluginId">, settings: CatalogSettings, nowSeconds: number): Promise<boolean> {
+export async function takeSearchAppAsk(db: Database, app: SearchAppState, settings: CatalogSettings, nowSeconds: number): Promise<boolean> {
   const day = dayOf(nowSeconds);
+  const released = searchAppAsksReleased(settings, nowSeconds);
+  if (searchAppAsksToday(app, nowSeconds) >= released) return false;
   const taken = await db.update(pluginRegistrations).set({
     asks: sql`CASE WHEN ${pluginRegistrations.asksDay} = ${day} THEN ${pluginRegistrations.asks} + 1 ELSE 1 END`,
     asksDay: day,
   }).where(sql`${registration(app.pluginId)} AND (${pluginRegistrations.asksDay} IS NULL OR ${pluginRegistrations.asksDay} <> ${day}
-      OR ${pluginRegistrations.asks} < ${searchAppAsksReleased(settings, nowSeconds)})`)
+      OR ${pluginRegistrations.asks} < ${released})`)
     .returning({ asks: pluginRegistrations.asks });
   return taken.length > 0;
 }
@@ -330,7 +333,9 @@ const sameAnswer = (left: SearchAppAnswer | null, right: SearchAppAnswer | null)
  * searches now: the first kept, when another request's came a moment
  * earlier. An answer that says what `last`, the newest kept, said is that
  * ranking living on under its own id, so an app asked again costs no page its
- * place. `failedBy`: the app failed to answer this caller (`failed_by`).
+ * place. `failedBy`: the app failed to answer this caller (`failed_by`), a row
+ * that ends with the window it counts in. A search that began on it is
+ * `builtin` by name and needs no row.
  */
 export async function keepSearchRanking(
   db: Database,
@@ -341,7 +346,8 @@ export async function keepSearchRanking(
   const { app, presence, words } = key;
   const { nowSeconds, last } = input;
   const freshUntil = nowSeconds + input.freshSeconds;
-  const expiresAt = nowSeconds + SEARCH_RANKING_HELD_SECONDS;
+  const failedBy = input.failedBy ?? null;
+  const expiresAt = nowSeconds + (failedBy === null ? SEARCH_RANKING_HELD_SECONDS : SEARCH_APP_PAUSE.windowSeconds);
   const livesOn = last?.ranking && sameAnswer(last.ranking, answer) ? keptAtOf(last.ranking.id) : null;
   const results = await safeBatch(db, [
     livesOn !== null
@@ -350,7 +356,7 @@ export async function keepSearchRanking(
       // Only while none is fresh (of two first pages at one moment, both read the ranking that came first), and never
       // over an answer to newer settings: this one was asked under the old ones.
       : db.insert(searchRankings).select(sql`SELECT ${words}, ${presence}, ${app.pluginId}, ${app.provider}, CAST(${nowSeconds} AS INTEGER), CAST(${app.revision} AS INTEGER),
-            CAST(${freshUntil} AS INTEGER), CAST(${expiresAt} AS INTEGER), ${input.failedBy ?? null}, CAST(${answer?.hasMore ? 1 : 0} AS INTEGER), ${answer?.correctedQuery ?? null}, ${answer ? JSON.stringify(answer.productIds) : null}
+            CAST(${freshUntil} AS INTEGER), CAST(${expiresAt} AS INTEGER), ${failedBy}, CAST(${answer?.hasMore ? 1 : 0} AS INTEGER), ${answer?.correctedQuery ?? null}, ${answer ? JSON.stringify(answer.productIds) : null}
           WHERE NOT EXISTS (SELECT 1 FROM search_rankings AS fresh WHERE fresh.plugin_id = ${app.pluginId} AND fresh.provider = ${app.provider}
             AND fresh.presence = ${presence} AND fresh.words = ${words} AND fresh.expires_at > ${nowSeconds}
             AND (fresh.installation_revision > ${app.revision} OR (fresh.installation_revision = ${app.revision} AND fresh.fresh_until > ${nowSeconds})))`).onConflictDoNothing(),
