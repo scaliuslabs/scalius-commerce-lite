@@ -8,6 +8,7 @@ import type { Database } from "@scalius/database/client";
 import { resolvePublicAttributeFilters } from "./facets";
 import { seedCatalogue } from "./facets-live.fixture";
 import { getStorefrontProducts } from "./listing";
+import { search } from "./site-search";
 
 type Sku = { id: string; product: string; size: string; colour: string; image: string | null; left: number };
 
@@ -94,4 +95,10 @@ export async function expectNamedColourCard(db: Database): Promise<void> {
     expect(await card("brown bag")).toEqual([brown]);
     expect(await card("Leather bag Brown")).toEqual([brown]);
     expect(await card("leather bag")).toEqual([{ id: "p_bag", imageMediaId: "med_bag_black" }]);
+
+    // The suggestions under the field say the same as the page they lead to.
+    const hit = async (query: string) => (await search(db, query, { searchPages: false, searchCategories: false })).products
+        .map(({ id, imageMediaId, chosenVariantId, chosenValue }) => ({ id, imageMediaId, chosenVariantId, chosenValue }));
+    expect(await hit("brown bag")).toEqual([brown]);
+    expect(await hit("leather bag")).toEqual([{ id: "p_bag", imageMediaId: "med_bag_black" }]);
 }

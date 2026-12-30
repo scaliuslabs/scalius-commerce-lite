@@ -11,7 +11,7 @@ import { formatDiscountBadge } from "@/components/product/lib/pricing-engine";
 import { getProductImageSrcSet, getProductImageUrl, hasProductImage, resolveProductImageUrl } from "@/lib/product-media";
 import { isUnrenderedMediaOriginal } from "@scalius/shared/media-variants";
 import { CARD_KEY_SPECS_MAX } from "@scalius/shared/card-facts";
-import { CHOOSE_PARAM } from "@/components/product/lib/variant-state-machine";
+import { productHref } from "@/lib/product-link";
 import { getRuntimePresence } from "@/lib/api/runtime";
 import { priceLineClaim } from "@scalius/shared/money";
 import { capImageSrcSet } from "@/lib/responsive-image";
@@ -52,8 +52,8 @@ export interface ProductCardModel {
   condition: string | null;
   href: string;
   soldOut: boolean;
-  /** Null when the product has no photo we may show on a card: the card shows the placeholder. */
-  image: { src: string; srcset: string | undefined; alt: string } | null;
+  /** Null when the product has no photo. `original`: it has no smaller copies yet. */
+  image: { src: string; srcset: string | undefined; alt: string; original: boolean } | null;
   /**
    * The hover photo's CDN URL and the card's `srcset` cap: the card names it
    * once and its intent script derives the same `src` (480px) and capped
@@ -118,10 +118,7 @@ function nonEmpty(value: string | null | undefined): string | null {
   return text || null;
 }
 
-/** A card photo: never one of our originals (up to 2400px, ~1MB) on a card. */
-function cardPhoto(url: string | null | undefined): string | null {
-  return hasProductImage(url) && !isUnrenderedMediaOriginal(url) ? url!.trim() : null;
-}
+const cardPhoto = (url: string | null | undefined): string | null => (hasProductImage(url) ? url!.trim() : null);
 
 function cardFactValues(product: ProductCardProduct, money: (amount: number) => string, ratings: boolean): ProductCardFactValues {
   const facts = product.cardFacts;
@@ -163,18 +160,6 @@ export function cardCondition(condition: ProductCondition | null | undefined): c
   return condition === "used" || condition === "refurbished";
 }
 
-/**
- * What a filter or the search asked for is what the product opens on: the
- * values by their own words, so that nothing the buyer did not name is chosen
- * for him. In another language of the shop the option says them in other
- * words: there the SKU that carries the colour is named.
- */
-function openedOn(product: ProductCardProduct, choose: readonly string[] = []): string {
-  if (getRuntimePresence()) return product.chosenVariantId ? `?variant=${encodeURIComponent(product.chosenVariantId)}` : "";
-  const values = [...new Set([...(product.chosenValue ? [product.chosenValue] : []), ...choose])];
-  return values.length > 0 ? `?${values.map((value) => `${CHOOSE_PARAM}=${encodeURIComponent(value)}`).join("&")}` : "";
-}
-
 export function productCardModel(
   product: ProductCardProduct,
   options: {
@@ -196,7 +181,8 @@ export function productCardModel(
   const claim = priceLineClaim({ current: product.discountedPrice, regular: product.price });
   const soldOut = product.availableForSale === false;
   const photo = cardPhoto(product.imageUrl);
-  const hoverPhoto = photo ? cardPhoto(product.secondaryImageUrl) : null;
+  // The second photo is a pleasure, not the product: one without smaller copies (up to 2400 px) is not fetched for it.
+  const hoverPhoto = photo && !isUnrenderedMediaOriginal(product.secondaryImageUrl) ? cardPhoto(product.secondaryImageUrl) : null;
   const quickAddEligible = product.quickAddEligible === true && !soldOut && !product.hasVariants &&
     product.priceVaries !== true && product.discountedPrice > 0 &&
     !product.isGiftCard && !product.requiresCustomization && !product.customizationUnavailable &&
@@ -205,7 +191,7 @@ export function productCardModel(
     name: product.name,
     words: nonEmpty(product.cardFacts?.words) ?? null,
     condition: cardCondition(product.productCondition) ? storefrontCopy(storefrontLanguage(pageLanguage())).card.condition[product.productCondition!] : null,
-    href: `/products/${product.slug}${openedOn(product, options.choose)}`,
+    href: productHref(product, getRuntimePresence(), options.choose),
     soldOut,
     image: photo
       ? {
@@ -214,6 +200,8 @@ export function productCardModel(
             ? capImageSrcSet(getProductImageSrcSet(photo), options.imageMaxWidth)
             : getProductImageSrcSet(photo),
           alt: product.imageAlt || product.name,
+          // Until its smaller copies are made a photo shows as it was uploaded, and waits for its turn.
+          original: isUnrenderedMediaOriginal(photo),
         }
       : null,
     hoverImage: hoverPhoto

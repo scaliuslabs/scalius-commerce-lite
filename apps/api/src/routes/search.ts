@@ -1,3 +1,4 @@
+import { chosenColourFields } from "../schemas/product-card-facts";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../openapi/route";
 import { search } from "@scalius/core/modules/catalog";
@@ -113,6 +114,7 @@ const searchRoute = createRoute({
         imageUrl: z.string().url().nullable(),
         imageMediaId: z.string().nullable(),
         imageAlt: z.string().nullable(),
+        ...chosenColourFields,
         categoryId: z.string().nullable(),
         categoryName: z.string().nullable(),
       })),

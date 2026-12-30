@@ -7,7 +7,8 @@
 import { priceLineClaim } from "@scalius/shared/money";
 import { isSearchableQuery } from "@scalius/shared/search-query";
 import { formatMoney } from "./currency";
-import { pagePath } from "./presence-url";
+import { currentPresence, pagePath } from "./presence-url";
+import { productHref } from "@/lib/product-link";
 import { getProductImageUrl, hasProductImage } from "./product-media";
 import { PredictiveSearchBusyError, cachedPredictiveSearch, fetchPredictiveSearch, predictiveSearchDelay, type PredictiveSearchItem, type PredictiveSearchResponse } from "./predictive-search";
 import { fetchRecommendationsFromBrowser, recommendationTitle } from "./recommendations";
@@ -118,7 +119,7 @@ export function startSearchAnswers(dialog: HTMLDialogElement): void {
     const photo = hasProductImage(item.imageUrl)
       ? element("img", { src: getProductImageUrl(item.imageUrl, 160), alt: "", width: 48, height: 48, decoding: "async" })
       : element("i");
-    return element("li", { className: "srch-good" }, element("a", { href: pagePath(`/products/${item.slug}`) }, photo, element("span", {}, element("b", {}, name)), price));
+    return element("li", { className: "srch-good" }, element("a", { href: pagePath(productHref(item, currentPresence())) }, photo, element("span", {}, element("b", {}, name)), price));
   }
 
   /** Every state is drawn whole, in one step. */
