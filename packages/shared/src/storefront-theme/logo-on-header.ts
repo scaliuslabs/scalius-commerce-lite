@@ -3,12 +3,15 @@
 // a logo that is uploaded and a tone that is set take the answer from here.
 // A stored theme never changes by itself.
 import { z } from "zod";
-import { storefrontThemeContrast, type StorefrontThemeHeaderTone } from "./contrast";
+import { storefrontThemeColorDistance, storefrontThemeContrast, type StorefrontThemeHeaderTone } from "./contrast";
 import type { StorefrontThemeDocument } from "./document";
 import { buildStorefrontColorCss } from "./tokens";
 
 /** What of a logo has to be seen for the logo to be: its word without its accent still names the shop. */
 const MIN_SEEN = 0.6;
+/** Less of it is enough where the rest stands out by its colour alone: a yellow sign beside a black word, on white. */
+const MIN_SEEN_BESIDE_COLOR = 0.4;
+const MIN_COLOR_DISTANCE = 60;
 /** A shape shows on what is behind it from 3:1 (WCAG 1.4.11). */
 const MIN_CONTRAST = 3;
 /** A picture whose edge is drawn this far round has a ground of its own (a JPEG's white box). */
@@ -70,8 +73,12 @@ const headerGround = ({ tokens }: Pick<StorefrontThemeDocument, "tokens">, tone:
   buildStorefrontColorCss(tokens.colorScheme === "dark" && tokens.darkColors ? tokens.darkColors : tokens.colors, tone)["theme-header-background"];
 
 /** Whether enough of the logo, in its own colours, stands out from the header in this tone. */
-const seenOn = (theme: Pick<StorefrontThemeDocument, "tokens">, logo: StorefrontLogoDrawing, tone: StorefrontThemeHeaderTone) =>
-  logo.parts.reduce((seen, { color, share }) => seen + (storefrontThemeContrast(color, headerGround(theme, tone)) >= MIN_CONTRAST ? share : 0), 0) >= MIN_SEEN;
+function seenOn(theme: Pick<StorefrontThemeDocument, "tokens">, logo: StorefrontLogoDrawing, tone: StorefrontThemeHeaderTone): boolean {
+  const ground = headerGround(theme, tone);
+  const lost = logo.parts.filter(({ color }) => storefrontThemeContrast(color, ground) < MIN_CONTRAST);
+  const seen = 1 - lost.reduce((sum, { share }) => sum + share, 0);
+  return seen >= MIN_SEEN || (seen >= MIN_SEEN_BESIDE_COLOR && lost.every(({ color }) => storefrontThemeColorDistance(color, ground) >= MIN_COLOR_DISTANCE));
+}
 
 /** Whether the store's own white drawing of the logo (`brand.lightLogo`) shows on this header: a white shape on a dark ground, in the store's own header. */
 function whiteShows(theme: Pick<StorefrontThemeDocument, "tokens" | "brand" | "apps">, logo: StorefrontLogoDrawing): boolean {
