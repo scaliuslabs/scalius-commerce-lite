@@ -7,6 +7,7 @@ import { nanoid } from "nanoid";
 import { buildBatchGuard, type Database } from "@scalius/database/client";
 import { codTracking, deliveryShipments, orderCharges, orders, orderTaxSnapshots, paymentPlans, PaymentPlanStatus } from "@scalius/database/schema";
 import { COD_MACHINE } from "@scalius/shared/order-state";
+import { markMoneyOwedBack } from "../../order-kernel";
 import { BUILT_IN_PAYMENT_PROVIDERS, createCODTrackingInsertValues, ledgerTotalsCondition, requestSessionCancelStatement } from "../../payments";
 import { changedTaxDocumentStatements, type TaxComponentSnapshot } from "../../tax";
 import { changedOrderMoney, lineGrossMinor, type ChangedOrderMoney, type OrderPriceMode } from "./changed-order-money";
@@ -79,9 +80,9 @@ export function planAfter(plan: NonNullable<EditableOrder["plan"]>, { totalAmoun
     return plan.status === PaymentPlanStatus.COMPLETED && balanceDueMinor > 0 ? { ...rest, rest: "later" as const } : rest;
 }
 
-/** What else asks for the order's money, on its new balance: the plan, the rider's cash record, the page the customer left open. */
+/** What else speaks of the order's money, on its new balance: the plan, the rider's cash record, the page the customer left open, what is owed back. After the lines and the order. */
 export function whatAsksStatements(db: Database, comes: OrderComesTo): SQLiteBatchItem[] {
-    const { order: { row, plan, cash }, money: { columns } } = comes;
+    const { order, order: { row, plan, cash }, money: { columns } } = comes;
     if (!moneyMoves(comes)) return [];
     const orderId = row.id;
     const nowDue = columns.balanceDueMinor > 0;
@@ -94,6 +95,8 @@ export function whatAsksStatements(db: Database, comes: OrderComesTo): SQLiteBat
             sql`NOT EXISTS (SELECT 1 FROM ${deliveryShipments} AS sent WHERE sent.order_id = ${orderId} AND sent.status NOT IN ('failed', 'cancelled'))`))] : []),
         // A payment page the buyer left open asks for the old total: it closes with the change.
         requestSessionCancelStatement(db, orderId, sql`1 = 1`),
+        // Where its refunds and returns stand on the new total: Money to return finds a refunded order by them.
+        ...(order.ledger.receivedMinor > 0 ? markMoneyOwedBack(db, orderId) : []),
     ] as SQLiteBatchItem[];
 }
 

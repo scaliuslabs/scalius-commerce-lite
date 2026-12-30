@@ -24,7 +24,7 @@ import { inJsonArray } from "../../../utils/in-json-array";
 import { listDeliveryRatesForDestination } from "../../delivery";
 import { isOrderInventoryConflictError, prepareEditedOrderStock, type PreparedInventoryStatusChange } from "../../inventory";
 import { readStoreCurrency } from "../../markets";
-import { markMoneyOwedBack, orderChargesMinor, orderFulfilmentStatusSql, orderWriteConflict, writeOrderRows, type DiscountPart } from "../../order-kernel";
+import { orderChargesMinor, orderFulfilmentStatusSql, orderWriteConflict, writeOrderRows, type DiscountPart } from "../../order-kernel";
 import { priceIncrementForCurrency } from "../../settings";
 import { SYSTEM_TAX_PROVIDER_ID } from "../../tax";
 import { currentWarrantyRevisionSql } from "../commit-order";
@@ -560,8 +560,6 @@ export async function confirmOrderEdit(db: Database, orderId: string, input: Ord
         ...(pricedByHand > 0 ? [event("prices_set", { lines: pricedByHand })] : []),
         ...lost.map((message) => event("delivery_message", { orderItemId: message.orderItemId, change: "removed", hasLink: false, reason: "line_removed" })),
         ...(becomes ? [event("status_changed", { from: row.status, to: becomes })] : []),
-        // Where a refund or a return stands on the new total.
-        ...(order.lines.some((line) => line.valuedUnits > 0) || order.ledger.returnedMinor > 0 ? markMoneyOwedBack(db, orderId) as unknown as SQLiteBatchItem[] : []),
         orderCameToGuard(db, edit, version, ORDER_EDIT_GUARD),
     ];
     try {
