@@ -116,7 +116,7 @@ function order(entry: PayingEntry) {
     status: paid || cash ? "pending" : "incomplete", paymentStatus: paid === 0 ? "unpaid" : paid === total ? "paid" : "partial", paymentMethod: cash ? "cod" : "stripe", shippingMethodKind: "delivery", requiresShipping: true,
     paidAmount: paid, checkoutOpen: !paid && !cash, onlinePayment: !cash, paidLater: false,
     // The rest of the store's advance is cash at the door; an app's deposit is asked for online.
-    requiresShipping: true, due: balance, paymentPlanStatus: entry.scenario.paying === "advance" ? (paid ? "deposit_paid" : "pending") : null,
+    due: balance, paymentPlanStatus: entry.scenario.paying === "advance" ? (paid ? "deposit_paid" : "pending") : null,
   };
   return { first, second, goods, total, now, paid, balance, facts };
 }
