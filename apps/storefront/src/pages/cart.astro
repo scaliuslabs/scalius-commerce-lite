@@ -852,7 +852,6 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                       aria-required="true"
                       aria-describedby="customerName-error"
                       maxlength="100"
-                      placeholder={copy.customerNamePlaceholder}
                     />
                   </div>
                   <p id="customerName-error" class={errorClass} role="alert"></p>
@@ -869,7 +868,6 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                       aria-describedby="customerEmail-error"
                       maxlength="254"
                       required={contactFields.email === "required"}
-                      placeholder={copy.customerEmailPlaceholder}
                     />
                   </FormField>
                 )}
@@ -885,7 +883,6 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                       inputmode="email"
                       aria-describedby="customerEmail-error"
                       maxlength="254"
-                      placeholder={copy.customerEmailPlaceholder}
                     />
                   </FormField>
                 </FoldField>

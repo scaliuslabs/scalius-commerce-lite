@@ -52,6 +52,7 @@ export const EVENT_TOPICS = [
   "order.tags_changed",
   "customer.tags_changed",
   "variant.sellable_changed",
+  "product.translation_changed",
 ] as const;
 
 /** What an event is about; `resourceId` is that resource's id. */
@@ -127,6 +128,7 @@ export const EVENT_TOPIC_RESOURCE: Readonly<Record<EventTopic, EventResourceType
   "order.tags_changed": "order",
   "customer.tags_changed": "customer",
   "variant.sellable_changed": "variant",
+  "product.translation_changed": "product",
 };
 
 export function isEventTopic(value: unknown): value is EventTopic {

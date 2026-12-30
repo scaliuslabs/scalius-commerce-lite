@@ -35,6 +35,7 @@ export {
   type PublicReviewSummary,
 } from "./product-reviews";
 export * from "./search";
+export * from "./search-app";
 export * from "./site-search";
 export * from "./feed";
 export * from "./feed-files";

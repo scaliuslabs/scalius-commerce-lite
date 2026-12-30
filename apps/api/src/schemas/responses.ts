@@ -95,6 +95,7 @@ export const keysetPaginatedEnvelope = (itemsKey: string, itemSchema: z.ZodTypeA
 export const listingPaginationSchema = paginationSchema.extend({
   total: z.number().openapi({ description: "Matching products: exact up to the store's count cap, otherwise the cap with totalIsCapped true." }),
   totalIsCapped: z.boolean().openapi({ description: "More products match than `total` counts (show \"1,000+\")." }),
+  coversEveryMatch: z.boolean().openapi({ description: "The total, the facets with their counts, the price range and every filter always read one set of products. True: all that match. False: a search's best matches only (a very common word, or a search app that has more than it names), so a filter may find fewer products than the store sells." }),
   page: z.number().openapi({ description: "Page number; 0 for a page read with `cursor`. Numbered pages reach the products `total` counts exactly: deeper ones are empty." }),
 });
 
@@ -104,12 +105,18 @@ export const listingPageInfoSchema = z.object({
   endCursor: z.string().nullable().openapi({
     description: "Pass as `cursor` for the next page of the newest, price-asc and price-desc orders; null for other orders and for an empty page.",
   }),
+  rankingId: z.string().optional().openapi({
+    description: "Only for a search in a store whose search an app ranks: send it back as `rankingId` with every later page, sort and filter of this search, and they read the list this page read, for half an hour.",
+  }),
 });
 
 /** The `cursor` query parameter shared by every buyer-facing product listing. */
 export const listingCursorQuerySchema = {
   cursor: z.string().max(1024).optional().openapi({
     description: "Continue after the last product of the previous page (its pageInfo.endCursor): newest, price-asc, price-desc and popular only, not with `page` beyond 1. Walks a large catalogue without OFFSET. Without `sort` the cursor continues in its own order (a changed store default does not break it); a cursor for another `sort` is rejected with invalid_cursor.",
+  }),
+  rankingId: z.string().max(16).regex(/^[0-9a-z]+$/).optional().openapi({
+    description: "A search's ranking, from the `pageInfo.rankingId` of its first page: the later pages then never mix two orders. Without it a page reads the newest one.",
   }),
 };
 

@@ -169,9 +169,28 @@ export interface ProductListItem {
     salesChannelIds: string[];
 }
 
+/**
+ * What a search app answered for a buyer's words: the products of the search,
+ * best first, each once. The store's own work (public, price, filters,
+ * facets, counts) runs over them.
+ */
+export interface SearchRanking {
+    /** What the later pages of the search send back (`rankingId`) to read this very list. */
+    readonly id: string;
+    readonly productIds: readonly string[];
+    /** More products match than these, so a count over them is "300+". */
+    readonly hasMore: boolean;
+    /** The app searched for these words instead (a typo). */
+    readonly correctedQuery: string | null;
+}
+
 export interface StorefrontProductFilterInput {
     category?: string;
     search?: string;
+    /** The store's search app ranked these words: `search` is then its products, in its order, instead of built-in search. */
+    ranking?: SearchRanking | null;
+    /** While a search app is on: the id of who answered this search, for the listing to hand out (`pageInfo.rankingId`). */
+    rankedBy?: string;
     /** The language of the page that searches, when it is not the store's own: a category's name in it finds its products. */
     searchLocale?: string;
     page?: number;
@@ -229,7 +248,7 @@ export interface CatalogFacetFilter {
 
 export type StorefrontFeedProductFilterInput = Pick<
     StorefrontProductFilterInput,
-    "category" | "search" | "page" | "limit" | "sort" | "minPrice" | "maxPrice" | "ids"
+    "category" | "search" | "ranking" | "page" | "limit" | "sort" | "minPrice" | "maxPrice" | "ids"
 > & {
     cursor?: string;
     /**

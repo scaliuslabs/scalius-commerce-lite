@@ -36,4 +36,5 @@ export const EVENT_SOURCE_TABLES: ReadonlySet<string> = new Set([
   "order_tag_links",
   "customer_tag_links",
   "sellable_changes",
+  "translations",
 ]);

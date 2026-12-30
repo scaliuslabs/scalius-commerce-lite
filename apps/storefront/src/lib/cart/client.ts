@@ -1230,12 +1230,12 @@ function renderCartRuleBanner(): boolean {
   return !banner.classList.contains("hidden");
 }
 
-/** The one line that holds the cart back, by name and in its own words ("Mug: Sold out. …"); the generic line until they have loaded. */
+/** What to do about the one line that holds the cart back, by name ("Remove Mug to go on"); the generic line until the words have loaded. */
 function oneLineBlockedMessage(): string {
   const generic = activeCheckoutCopy().cartItemChangedText;
   const cartKey = Object.keys(cartValidationIssues)[0]!;
   const item = cartStore.get().items[cartKey];
-  return item && refusalWordsNow()?.stoppedLineText(item.name, cartLineIssueText(cartKey, currentCartLineView(cartKey, item, false)), generic) || generic;
+  return item && refusalWordsNow()?.stoppedLineText(item.name, cartLineIssueText(cartKey, currentCartLineView(cartKey, item, false)), generic, cartValidationIssues[cartKey]?.[0]) || generic;
 }
 
 /** Why the cart stops; `named`: a single line by its name and its own words, where there is room for them. */
@@ -1294,7 +1294,9 @@ function paintCartValidationMessage() {
 
   // Rules alone are said once, by the banner above the checkout action.
   const rulesOnly = ruleBannerShown && !cartValidationGlobalError && cartIssueCount() === 0 && !paymentRefusedForCart();
-  if (hasBlockingCartIssues() && !rulesOnly) {
+  // One line in the way says what is wrong with it itself, and the button under it what to do: no third time here.
+  const oneLine = cartIssueCount() > 0 && Object.keys(cartValidationIssues).length === 1 && !cartValidationGlobalError && !cartValidationSummaryMessage && !hasCartRuleErrors();
+  if (hasBlockingCartIssues() && !rulesOnly && !oneLine) {
     message.textContent = cartBlockedMessage();
     if (!cartValidationGlobalError) {
       message.insertAdjacentHTML(
@@ -1303,7 +1305,7 @@ function paintCartValidationMessage() {
       );
     }
     message.classList.remove("hidden");
-  } else if (!rulesOnly && noMethodForCart()) {
+  } else if (!rulesOnly && !oneLine && noMethodForCart()) {
     // Not a stop: what can pay for this cart; the buyer goes on with their gift card.
     message.textContent = paymentMessage();
     message.classList.remove("hidden");

@@ -746,17 +746,6 @@ export default function CartFlyout({ onReady }: Props) {
             >
               {lineCopy.updateQuantity(formatCount(Math.floor(issues[key].availableQuantity!)))}
             </button>
-          ) : issues[key].action === "remove" || issues[key].action === "reduce_quantity" ? (
-            <button
-              type="button"
-              data-control="action"
-              className="button-small"
-              aria-label={lineCopy.removeFor(view.lineName)}
-              aria-describedby={describedBy}
-              onClick={remove}
-            >
-              {lineCopy.remove}
-            </button>
           ) : null}
         </div>
       ),

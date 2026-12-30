@@ -454,6 +454,8 @@ export interface CustomerOrder {
   areaName: string | null;
   notes: string | null;
   createdAt: string | null;
+  /** The delivery days promised with the order; null where nothing is brought. */
+  expectedDelivery?: DeliveryPromise | null;
   latestShipment: CustomerOrderShipment | null;
   items: CustomerOrderItem[];
 }

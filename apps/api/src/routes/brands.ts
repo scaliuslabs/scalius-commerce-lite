@@ -14,7 +14,8 @@ import {
 import { brandSlugSchema } from "@scalius/core/modules/brands/browser";
 import { getStorefrontBrandProducts, resolvePublicAttributeFilters, storefrontListingSort } from "@scalius/core/modules/catalog";
 import { marketPresenceQueryField } from "../schemas/markets";
-import { publicMarketPricing, publicTranslation } from "../utils/public-market";
+import { publicMarketPresence, publicMarketPricing, publicTranslation } from "../utils/public-market";
+import { storeSearchRanking } from "../plugins/providers/search-ranking";
 import { localizedHandleFields } from "../schemas/translations";
 import { appliedFacetFilterSchema, appliedFacetFilters, productFacetSchema } from "../schemas/catalog-facets";
 import { NotFoundError } from "../utils/api-error";
@@ -278,10 +279,12 @@ app.openapi(getBrandProductsRoute, async (c) => {
   if (!brand) throw new NotFoundError("Brand not found");
 
   const { presence: _presence, ...filters } = params;
+  const search = normalizePublicListingSearchParam(params.search);
   const result = await getStorefrontBrandProducts(db, brand, {
     ...filters,
     sort,
-    search: normalizePublicListingSearchParam(params.search),
+    search,
+    ...await storeSearchRanking(c, search, publicMarketPresence(c)),
     attributeFilters,
   }, publicMarketPricing(c));
   const appliedFilters: z.infer<typeof appliedFiltersSchema> = { attributes: appliedFacetFilters(attributeFilters) };

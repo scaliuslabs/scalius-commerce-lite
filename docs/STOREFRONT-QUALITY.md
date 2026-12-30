@@ -109,6 +109,7 @@ To add a rule, write a bad and a good page for it in `known-cases.mjs` first. Wh
 | `contradiction`, `said-twice`, `two-bars` | The bar, the badge, the photo, the price or the stock line says what another place denies; the bar repeats what stands in view; two bars lie over the foot |
 | `not-chosen`, `forgotten` | A choice does not show as chosen; it, the price, the cart, the goods of a list or the place on the page is lost after reload, back or forward |
 | `refusal-unclear`, `missing-not-marked`, `answer-hidden` | A refused press does not lead the keyboard to what is missing, marks a part of it, or says it off the screen or under a bar |
+| `opens-out-of-sight` | What a press opens (drawer, sheet, menu, search, sign-in) does not stand in the window within 500 ms, or the page goes dim and nothing stands there |
 | `control-covered`, `focus-astray`, `escape-ignored`, `outside-ignored` | Something lies over a control; the keyboard is behind a dialog, under a bar or not returned; Escape or a press beside it closes nothing |
 | `photo-blinks`, `content-blinks`, `motion-despite` | A photo or the words go before the next ones are there; something still moves for over 120 ms with less motion asked for |
 | `swipe-ignored`, `rest-moves-badly`, `rest-only`, `menu-hasty`, `strip-misleads`, `zoom-uninvited` | A swipe moves nothing; what a resting pointer moves jumps, runs on or ignores reduced motion; what it shows has no other way; the menu does not wait 300 ms to open and 500 to close; the thumbnails or the zoom follow a pointer that only passes |

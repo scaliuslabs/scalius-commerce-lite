@@ -57,6 +57,7 @@ export function changesForEvent(event: Pick<OutboxEvent, "topic" | "resourceId" 
     case "product.updated":
     case "product.deleted":
     case "product.publication_changed":
+    case "product.translation_changed":
       return [{ topic: "products", kind: event.topic, id: event.resourceId, ...(rev !== undefined ? { rev } : {}) }];
     case "variant.inventory_changed":
     case "variant.sellable_changed": {

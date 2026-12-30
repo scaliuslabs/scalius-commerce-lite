@@ -75,7 +75,7 @@ const accept = "image/jpeg,image/png,image/webp";
     <form method="post" action={readAction} class="mt-field">
       <input type="hidden" name="seq" value={lastShownSeq} />
       <input type="hidden" name="returnTo" value={returnTo} />
-      <button type="submit" class="min-h-control text-sm font-normal text-primary underline">{copy.markRead}</button>
+      <button type="submit" class="link min-h-control text-sm text-foreground">{copy.markRead}</button>
     </form>
   </noscript>
 )}
@@ -83,7 +83,7 @@ const accept = "image/jpeg,image/png,image/webp";
 {readAction && <div class={dock ? "flex flex-wrap items-center gap-pair empty:hidden" : "mt-field flex flex-wrap items-center gap-field"} data-conversation-live-controls>
   <p class="text-sm text-muted-foreground empty:hidden" role="status" data-conversation-live-status></p>
   <button type="button" hidden data-conversation-new class="button-line">{copy.newMessages}</button>
-  <a href={returnTo} hidden data-conversation-reload class="min-h-control items-center text-sm font-normal text-primary underline">{copy.reloadConversation}</a>
+  <a href={returnTo} hidden data-conversation-reload class="link min-h-control items-center text-sm text-foreground">{copy.reloadConversation}</a>
 </div>}
 
 {dock && readAction && action.startsWith("/api/conversations/") && <ConversationCartShare compact={dock} endpoint={action.replace(/\/messages(?=\?|$)/, "/cart-share")} idPrefix={`${idPrefix}Cart`} />}

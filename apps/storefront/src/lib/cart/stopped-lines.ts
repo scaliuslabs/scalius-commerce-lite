@@ -4,20 +4,33 @@
 import { formatMoney } from "@/lib/currency";
 import { cartCurrencyCode, cartStore, type CartItem } from "@/store/cart";
 import { storefrontLanguage } from "@/lib/storefront-language";
-import { pageLanguage } from "@/lib/store-time-zone";
+import { formatCount, pageLanguage } from "@/lib/store-time-zone";
 import type { CartValidationIssue } from "@/lib/api/orders";
 
 const WORDS = {
-  en: { moved: (line: string, from: string, to: string) => `${line} now costs ${to}, not ${from}.`, next: "Check the new total, then press again." },
-  bn: { moved: (line: string, from: string, to: string) => `${line}-এর দাম এখন ${to}, আগে ছিল ${from}।`, next: "নতুন মোট টাকা দেখে আবার চাপুন।" },
+  en: {
+    remove: (line: string) => `Remove ${line} to go on`, take: (line: string, count: string) => `Take ${count} of ${line} to go on`,
+    moved: (line: string, from: string, to: string) => `${line} now costs ${to}, not ${from}.`, next: "Check the new total, then press again." },
+  bn: {
+    remove: (line: string) => `এগিয়ে যেতে ${line} সরিয়ে দিন`, take: (line: string, count: string) => `এগিয়ে যেতে ${line} ${count}টি নিন`,
+    moved: (line: string, from: string, to: string) => `${line}-এর দাম এখন ${to}, আগে ছিল ${from}।`, next: "নতুন মোট টাকা দেখে আবার চাপুন।" },
 };
 const NAME_LETTERS = 40;
 
-/** "Mug: Sold out. …": the line's name, cut where it is very long, and its own words; "" while it has no more than the generic ones. */
-export function stoppedLineText(name: string, words: string, generic: string): string {
-  if (!name || words === generic) return "";
+/**
+ * What to do about the one line in the way, under the button it holds off: the line itself says what is wrong with it.
+ * "Remove Mug to go on", "Take 1 of Mug to go on"; for anything else its name (cut where it is very long) and its own
+ * words, "" while it has no more than the generic ones.
+ */
+export function stoppedLineText(name: string, words: string, generic: string, issue?: CartValidationIssue): string {
+  if (!name) return "";
   const letters = [...name];
-  return `${letters.length > NAME_LETTERS ? `${letters.slice(0, NAME_LETTERS).join("").trimEnd()}…` : name}: ${words}`;
+  const line = letters.length > NAME_LETTERS ? `${letters.slice(0, NAME_LETTERS).join("").trimEnd()}…` : name;
+  const say = WORDS[storefrontLanguage(pageLanguage())];
+  const left = issue?.action === "reduce_quantity" ? Math.floor(issue.availableQuantity ?? 0) : 0;
+  if (left > 0) return say.take(line, formatCount(left));
+  if (issue?.action === "remove" || issue?.action === "reduce_quantity") return say.remove(line);
+  return words === generic ? "" : `${line}: ${words}`;
 }
 
 /** The lines whose moved price is all that is wrong with the cart, what to say of them and what to do then; null when something else is. */

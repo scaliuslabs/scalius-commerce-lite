@@ -11,7 +11,7 @@ import {
     type TranslationScope,
     type TranslatedRowColumns,
 } from "../translations";
-import { declareNoProductRow, declareRequestedProducts, deps } from "./declare-deps";
+import { declareNoProductRow, deps } from "./declare-deps";
 import type { Database } from "@scalius/database/client";
 import { products, categories, pages } from "@scalius/database/schema";
 import { desc, eq, sql, and, or, type SQL } from "drizzle-orm";
@@ -32,7 +32,7 @@ import { marketPriceContextOf, priceProductCards, type MarketPricing } from "../
 import { loadProductCardImages, priceFilterBoundsMinor } from "./shared";
 import { fromMinor } from "@scalius/shared/money";
 import { suggestSearchCorrection } from "./search-correction";
-import { productCategoryNameMatch, productIdsBySku, productSearchBestMatches, productSearchRank, productSearchRelevanceOrder } from "./search-relevance";
+import { productCategoryNameMatch, productIdsBySku, productSearchBestMatches, productSearchRank, productSearchRelevanceOrder, rankedProducts } from "./search-relevance";
 
 // Types for search results
 export type ProductSearchResult = {
@@ -81,9 +81,10 @@ type SearchOptions = {
   /** Buyer search: when no words match, look the query up as a SKU, then retry once with the closest catalog words. */
   correctTypos?: boolean;
   /**
-   * Product ids an app search provider ranked for the words (best first): the
-   * product hits are these, in this order, still only public, buyable and
-   * priced by core; pages and categories match the words as usual.
+   * The products a search app ranked for the words, or those a code names,
+   * best first and each once: the product hits are these, in this order, still
+   * only public, buyable and priced by core; pages and categories match the
+   * words as usual.
    */
   productIds?: readonly string[];
 };
@@ -147,15 +148,15 @@ async function runSearch(
     // SKU topology) let a direct SQL write that leaves the buyer state as it
     // was bring in a product the answer had declared no key of.
     const productConditions: SQL[] = [publicBuyerStateCondition({ drivenByIdSet: true })];
-    const ranked = options?.productIds ? JSON.stringify(options.productIds.slice(0, 50)) : null;
+    // Named products (a search app's ranking, a SKU's): their own order, read from the list by primary key.
+    const ranked = options?.productIds
+      ? rankedProducts({ productIds: options.productIds })
+      : null;
     // Read as the buyer types, one letter matching half the catalogue: its best matches, as a listing's search.
     const best = hasValidQuery && !ranked && !options?.categoryId && typeof options?.minPrice !== "number" && typeof options?.maxPrice !== "number"
       ? productSearchBestMatches(db, query, translation?.locale)?.page(sql`LIMIT ${limit}`)
       : undefined;
-    if (ranked) {
-      declareRequestedProducts(options!.productIds!.slice(0, 50));
-      productConditions.push(sql`${products.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${ranked}))`);
-    } else if (hasValidQuery && !best) {
+    if (hasValidQuery && !ranked && !best) {
       const cond = or(searchMatch(db, "products", query), productCategoryNameMatch(db, query, translation?.locale));
       if (cond) productConditions.push(cond);
     }
@@ -223,11 +224,12 @@ async function runSearch(
       .$dynamic();
     const rankJoin = hasValidQuery && !ranked && !best ? productSearchRank(db, query)?.join : undefined;
     if (rankJoin) productQuery.leftJoin(rankJoin.table, rankJoin.on);
+    if (ranked) productQuery.innerJoin(ranked, sql`ranked.product_id = ${products.id}`);
     if (best) productQuery.innerJoin(sql`(${best}) AS best_page`, sql`best_page.page_product_id = ${products.id}`);
     productQuery
       .where(and(...productConditions))
       .orderBy(...(ranked
-        ? [sql`(SELECT CAST(ranked_id.key AS INTEGER) FROM json_each(${ranked}) AS ranked_id WHERE CAST(ranked_id.value AS TEXT) = ${products.id})`]
+        ? [sql`ranked.position`]
         : best ? [sql`best_page.relevance_tier`, sql`best_page.relevance_score`, products.name]
         : hasValidQuery ? productSearchRelevanceOrder(db, query, translation?.locale) : [products.name]),
         // Equal ranks read newest first, then by id, as on a listing.

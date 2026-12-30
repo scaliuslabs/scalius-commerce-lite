@@ -193,21 +193,21 @@ export const CART_LINE_CASES: CartLineCase[] = [
     key: "k11",
     item: lamp,
     issues: [lampIssue({ availableQuantity: 1 })],
-    shows: lampShown({ stock: "Only 1 left." }),
+    shows: lampShown({ stock: "Only 1 left" }),
   },
   {
     label: "a sold-out line, its price, its quantity and that the subtotal leaves it out",
     key: "k11",
     item: lamp,
     issues: [lampIssue({ action: "remove", availableQuantity: 0 })],
-    shows: lampShown({ stock: "Sold out. The subtotal leaves it out." }),
+    shows: lampShown({ stock: "Sold out" }),
   },
   {
     label: "a line whose product is gone",
     key: "k11",
     item: lamp,
     issues: [lampIssue({ code: "product_unavailable", action: "remove" })],
-    shows: lampShown({ stock: "No longer available. The subtotal leaves it out." }),
+    shows: lampShown({ stock: "No longer available" }),
   },
 ];
 

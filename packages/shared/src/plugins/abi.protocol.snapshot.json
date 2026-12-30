@@ -28053,7 +28053,8 @@
    "order.delivered": "order",
    "order.tags_changed": "order",
    "customer.tags_changed": "customer",
-   "variant.sellable_changed": "variant"
+   "variant.sellable_changed": "variant",
+   "product.translation_changed": "product"
   },
   "facts": {
    "order.created": {
@@ -30299,6 +30300,39 @@
      "variantId",
      "productId",
      "sellable"
+    ],
+    "additionalProperties": false
+   },
+   "product.translation_changed": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "productId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "locale": {
+      "type": "string",
+      "pattern": "^[a-z]{2}$"
+     },
+     "marketId": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "productId",
+     "locale",
+     "marketId"
     ],
     "additionalProperties": false
    }

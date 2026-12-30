@@ -27,7 +27,7 @@ import {
   refundUpdateText,
 } from "@/lib/account-format";
 import { expectedDeliveryLine } from "@/lib/expected-delivery";
-import { cashAtTheDoor, orderIsOnItsWay } from "@/lib/order-success-state";
+import { orderIsClosed, cashAtTheDoor, orderIsOnItsWay } from "@/lib/order-success-state";
 import { accountCopy } from "@/lib/account-copy";
 import { formatCount, formatStoreDateTime, pageLanguage, storeRegion } from "@/lib/store-time-zone";
 import { presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
@@ -314,6 +314,9 @@ function renderProgress(detail: AccountOrderDetail): void {
   if (timeline) timeline.innerHTML = orderTimelineMarkup(worded.timeline, trackingText());
 }
 
+/** "Quantity: 2 × ৳2,450", as the receipt says it. */
+const quantityTimes = (count: number, unit: string): string => `${checkoutText(copy.orderReceiptQuantityText, { quantity: formatCount(count) })} × ${unit}`;
+
 /** An order on its way to the door: its day, the cash to have ready, and one press to change either; else none of it. */
 function renderNext(detail: AccountOrderDetail): void {
   const next = byId("orderNext");
@@ -329,10 +332,16 @@ function renderNext(detail: AccountOrderDetail): void {
   };
   say("orderExpectedDelivery", onItsWay ? expectedDeliveryLine(order, detail.progress) : "");
   say("orderHaveReady", onItsWay && cash > 0 ? checkoutText(byId("orderHaveReady")?.dataset.text ?? "", { amount: accountMoney(cash, order.currencyCode) }) : "");
+  // An order that waits for its payment: that is what the buyer has to do, so it stands first and its button in the box.
+  const awaited = Boolean(buyerView.paymentAction) && (buyerView.kind === "payment_pending" || buyerView.kind === "payment_issue");
+  say("orderToPay", awaited ? orderPaymentLine(paymentFacts(detail), copy).state : "");
+  const pay = byId("orderPay");
+  if (pay) (awaited ? next : byId("orderPayment")?.parentElement)?.append(pay);
+  next.querySelector<HTMLElement>("[data-order-wishes]")?.toggleAttribute("hidden", !onItsWay);
   // The shop reads at once which order the chat is about.
   const chat = next.querySelector<HTMLAnchorElement>("[data-order-wishes] a");
   if (chat) chat.href = chat.href.replace(encodeURIComponent("{orderNumber}"), encodeURIComponent(pageOrderNumber(order.orderNumber, order.id)));
-  next.classList.toggle("hidden", !onItsWay);
+  next.classList.toggle("hidden", !onItsWay && !awaited);
 }
 
 function renderItemsAndSummary(detail: AccountOrderDetail): void {
@@ -406,7 +415,7 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
           <div data-part="line-details">
             ${item.variantLabel ? `<p class="text-muted-foreground">${escapeHtml(item.variantLabel)}</p>` : ""}
             ${rowsMarkup(properties)}
-            <p class="text-muted-foreground">${escapeHtml(words.quantity(formatCount(item.quantity), unit))}</p>
+            <p class="text-muted-foreground">${escapeHtml(quantityTimes(item.quantity, unit))}</p>
             ${showsLineDiscounts && (item.discountAmountMinor ?? 0) > 0 ? `<p class="text-muted-foreground">${escapeHtml(words.lineDiscount(minor(item.discountAmountMinor!)))}</p>` : ""}
           </div>
         </div>
@@ -427,7 +436,7 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
       const total = totalMinor ?? rows.reduce((sum, row) => sum + row.lineTotal, 0);
       const units = entry.units;
       const perSet = units && totalMinor !== null && totalMinor % units === 0 ? minor(totalMinor / units) : null;
-      const quantity = units ? (perSet ? words.quantity(formatCount(units), perSet) : words.sets(formatCount(units))) : "";
+      const quantity = units ? (perSet ? quantityTimes(units, perSet) : words.sets(formatCount(units))) : "";
       const itemMarkup = (item: Row) => {
         const status = orderLineGroupStatusText(groupOrderLines([item], order, copy)[0] ?? { statusLabel: null, progressLabel: null });
         // How many each set holds; the row's units when the sets are not known.
@@ -498,7 +507,7 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
       decimalPlaces: places,
     }, copy, minor);
     summary.innerHTML = [
-      row(words.subtotal, cell(minor(addOns.itemsSubtotalMinor)), "subtotal"),
+      row(copy.subtotalText, cell(minor(addOns.itemsSubtotalMinor)), "subtotal"),
       ...addOns.rows.map((addOn) => addOnRowHtml(addOn, addOn.amount, "account")),
       !delivery ? "" : row(
         delivery.label,
@@ -512,7 +521,7 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
       ...discounts.map((line) => row(line.label, cell(line.value, "text-foreground"), "discount")),
       ...charges.map((charge) => row(charge.label, cell(charge.value, "text-foreground"), "charge")),
       tax > 0 ? row(order.pricesIncludeTax ? words.taxIncluded(order.taxLabel || words.tax) : order.taxLabel || words.tax, cell(minor(tax)), "tax") : "",
-      row(words.total, cell(minor(order.totalAmountMinor ?? 0)), "total"),
+      row(copy.totalText, cell(minor(order.totalAmountMinor ?? 0)), "total"),
       returned ? row(returned.label, cell(returned.value, "text-foreground"), "returned") : "",
       refunded ? row(refunded.label, cell(refunded.value, "text-foreground"), "refunded") : "",
       // What was paid follows the total (gift cards are payment: one row a card), then what is left.
@@ -531,7 +540,7 @@ function renderDelivery(detail: AccountOrderDetail): void {
   const block = resolveOrderDeliveryBlock(order, copy);
   const heading = byId("deliveryHeading");
   if (heading) {
-    heading.textContent = block.mode === "pickup" ? block.heading : block.mode === "none" ? copy.orderReceiptDeliveryText : words.shippingAddress;
+    heading.textContent = block.mode === "pickup" ? block.heading : block.mode === "none" ? copy.orderReceiptDeliveryText : copy.orderReceiptDeliveryDetailsText;
   }
   const address = byId("orderAddress");
   if (address) {
@@ -598,7 +607,8 @@ function renderPayment(detail: AccountOrderDetail): void {
   if (payment) {
     payment.innerHTML = [
       `<p class="font-normal text-foreground">${escapeHtml(line.method)}</p>`,
-      `<p class="text-muted-foreground">${escapeHtml(line.state)}</p>`,
+      // Handed over, nothing is "due on delivery" any more, whether or not the shop has booked the cash yet.
+      orderIsClosed(detail.buyerView.status) && order.paymentMethod === "cod" && line.balanceDue > 0 ? "" : `<p class="text-muted-foreground">${escapeHtml(line.state)}</p>`,
       // An invoice still owed: "Payment due by November 20, 2026 (30 days to pay)", as the receipt says it.
       order.paymentTerms && line.balanceDue > 0
         ? `<p class="text-muted-foreground" data-payment-terms>${escapeHtml(checkoutText(order.paymentTerms.overdue ? copy.invoiceOverdueText : copy.invoiceDueText, {
@@ -616,11 +626,12 @@ function renderPayment(detail: AccountOrderDetail): void {
   if (pay) {
     pay.hidden = !detail.buyerView.paymentAction;
     // A cash order owes nothing now: its button says that paying online is a choice, and looks like one, as on the receipt.
-    const cashInHand = order.paymentMethod === "cod" && detail.buyerView.kind !== "payment_pending" && detail.buyerView.kind !== "payment_issue";
+    const awaited = detail.buyerView.kind === "payment_pending" || detail.buyerView.kind === "payment_issue";
+    const cashInHand = order.paymentMethod === "cod" && !awaited;
     const words = payCopy(pageLanguage());
     pay.textContent = words[cashInHand ? "payInstead" : detail.buyerView.paymentAction === "pay_balance" && order.paidAmount > 0 ? "payRest" : "pay"](money(detail.paymentRecovery.amountDue));
-    pay.classList.toggle("button-main", !cashInHand);
-    pay.classList.toggle("button-line", cashInHand);
+    pay.classList.toggle("button-main", awaited);
+    pay.classList.toggle("button-line", !awaited);
   }
   const refundNotice = byId("orderRefundNotice");
   if (refundNotice) {

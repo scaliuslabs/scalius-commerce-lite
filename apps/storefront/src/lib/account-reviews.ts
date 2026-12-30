@@ -429,7 +429,7 @@ const CLASS = {
 /** Five stars filled to `rating` (decorative). */
 export function reviewStarsMarkup(rating: number, size = "1rem"): string {
   const fill = Math.round(Math.min(Math.max(rating, 0), 5) * 2) * 10;
-  return `<span data-part="rating" class="sc-stars sc-rating" style="--sc-fill:${fill}%;--sc-star:${escapeHtml(size)}" aria-hidden="true"></span>`;
+  return `<span data-part="rating" class="sc-stars" style="--sc-fill:${fill}%;--sc-star:${escapeHtml(size)}" aria-hidden="true"></span>`;
 }
 
 function statusText(status: BuyerReviewStatus, copy: ReviewFormCopy): string {
@@ -591,7 +591,7 @@ export function lineReviewMarkup(orderItemId: string, extra: LineReviewExtra | n
   if (!own && extra.eligible) {
     // Open after an error, so the buyer sees the form again at once.
     const open = startOpen || (noticeHere && !isReviewSuccess(noticeHere.flag)) ? " open" : "";
-    body = `<details${open}><summary class="${CLASS.summary}">${reviewStarsMarkup(0, "1.125rem")}${escapeHtml(copy.reviewWriteTitleText)}</summary>`
+    body = `<details${open}><summary class="${CLASS.summary}">${escapeHtml(copy.reviewWriteTitleText)}</summary>`
       + reviewFormMarkup({ access, returnTo, copy, orderItemId, idPrefix })
       + `</details>`;
   } else if (own) {

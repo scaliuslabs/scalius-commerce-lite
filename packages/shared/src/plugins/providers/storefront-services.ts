@@ -1,10 +1,13 @@
 // The search, address autocomplete and FX rate ports (packages/plugin-sdk/docs/apps.md,
 // "Providers"). Each answers a narrow question; core keeps the authority:
 //
-// - search: product ids in rank order for a buyer's words. Core reads the
-//   products itself (prices, availability, market), so a provider never
-//   prices or shows a product the buyer cannot buy. Built-in full-text
-//   search answers when no provider is active or the provider fails.
+// - search: product ids in rank order for a buyer's words, for every search of
+//   the store (the results page, a listing's own search, suggestions, agents).
+//   Core reads the products itself (prices, filters, facets, availability,
+//   market), so a provider never prices or shows a product the buyer cannot
+//   buy. One answer serves every page of the search for a few minutes.
+//   Built-in full-text search answers when no provider is active, or it is
+//   slow, fails or names nothing the store sells.
 // - address: suggestions as the buyer types, then one suggestion as an
 //   address. The checkout still validates the address by the country rules
 //   (`@scalius/shared/address`); a suggestion only fills the form.
@@ -19,14 +22,17 @@ const locale = z.string().regex(/^[a-z]{2}$/, "An ISO 639-1 language code, lower
 
 // ── Search ──────────────────────────────────────────────────────────────────
 
-export const SEARCH_PROVIDER_RESULTS_MAX = 50;
+/** The most product ids one answer names: fifty pages of twenty. */
+export const SEARCH_PROVIDER_RESULTS_MAX = 1_000;
 
 export const searchQueryInputSchema = z.object({
+  /** The buyer's words, lower case, one space between them; while the buyer still types, what is typed so far. */
   query: z.string().trim().min(1).max(120),
   /** The page's language. */
   locale,
   /** The page's market (`mkt_…`), for market-specific ranking. */
   marketId: z.string().min(1).max(64),
+  /** Name at most this many products: the whole answer, not a page of it. */
   limit: z.number().int().min(1).max(SEARCH_PROVIDER_RESULTS_MAX),
 }).strict();
 export type SearchQueryInput = z.infer<typeof searchQueryInputSchema>;
@@ -34,6 +40,8 @@ export type SearchQueryInput = z.infer<typeof searchQueryInputSchema>;
 export const searchQueryOutputSchema = z.object({
   /** Product ids, best first. Unknown, hidden or unbuyable ids are dropped by core. */
   productIds: z.array(z.string().min(1).max(64)).max(SEARCH_PROVIDER_RESULTS_MAX),
+  /** There are more matches than these (an answer of `limit` products says so by itself): the store counts "300+". */
+  hasMore: z.boolean().optional(),
   /** Set when the provider searched for other words (a typo fix). */
   correctedQuery: z.string().trim().min(1).max(120).optional(),
 }).strict();
