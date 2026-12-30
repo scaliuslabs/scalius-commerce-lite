@@ -5,3 +5,4 @@
 export * from "./presentation";
 export * from "./reference-guard";
 export * from "./files-image";
+export * from "./kept-addresses";

@@ -129,10 +129,10 @@ export async function listBrands(
     ]);
     const total = Number(counts[0]?.count ?? 0);
     return {
-        brands: rows.map(({ logoMediaId, logoObjectKey, logoVariantWidth, logoAltText, logoWidth, logoHeight, ...row }) => ({
+        brands: rows.map(({ logoMediaId, logoObjectKey, logoVariantWidth, logoGround, logoAltText, logoWidth, logoHeight, ...row }) => ({
             ...row,
             productCount: Number(row.productCount ?? 0),
-            logo: presentBrandLogo({ logoMediaId, logoObjectKey, logoVariantWidth, logoAltText, logoWidth, logoHeight }, row.name),
+            logo: presentBrandLogo({ logoMediaId, logoObjectKey, logoVariantWidth, logoGround, logoAltText, logoWidth, logoHeight }, row.name),
             createdAt: toIso(row.createdAt),
             updatedAt: toIso(row.updatedAt),
             deletedAt: toIso(row.deletedAt),
@@ -189,11 +189,11 @@ function selectBrandDetails(db: Database) {
 type BrandDetailRow = Awaited<ReturnType<ReturnType<typeof selectBrandDetails>["all"]>>[number];
 
 function presentBrandDetail(row: BrandDetailRow) {
-    const { logoMediaId, logoObjectKey, logoVariantWidth, logoAltText, logoWidth, logoHeight, storedLogoMediaId, ...brand } = row;
+    const { logoMediaId, logoObjectKey, logoVariantWidth, logoGround, logoAltText, logoWidth, logoHeight, storedLogoMediaId, ...brand } = row;
     return {
         ...brand,
         logoMediaId: storedLogoMediaId,
-        logo: presentBrandLogo({ logoMediaId, logoObjectKey, logoVariantWidth, logoAltText, logoWidth, logoHeight }, brand.name),
+        logo: presentBrandLogo({ logoMediaId, logoObjectKey, logoVariantWidth, logoGround, logoAltText, logoWidth, logoHeight }, brand.name),
         productCount: Number(brand.productCount ?? 0),
         createdAt: toIso(brand.createdAt),
         updatedAt: toIso(brand.updatedAt),

@@ -198,6 +198,8 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   cdep_pages_upd: "0310_layouts",
   cdep_categories_product_layout: "0310_layouts",
   cdep_categories_product_layout_old: "0310_layouts",
+  // What lies behind the thing on a photo (0315) travels in its published address.
+  cdep_media_upd: "0315_photo_ground",
 };
 
 /**
@@ -272,6 +274,11 @@ export const CACHE_DEP_BASELINE_COLUMNS: Readonly<Record<string, readonly string
     "id", "name", "description", "content", "presentation", "config", "sort_order", "is_active", "version",
     "meta_title", "meta_description", "canonical_path", "no_index", "exclude_from_sitemap", "listing_template",
     "created_at", "updated_at", "deleted_at",
+  ],
+  // 0315 adds the photo's ground.
+  media: [
+    "id", "filename", "kind", "object_key", "size", "mime_type", "alt_text", "caption", "width", "height", "variant_width",
+    "duration_ms", "poster_media_id", "folder_id", "status", "version", "created_at", "updated_at", "trashed_at", "deleted_at",
   ],
   shipping_methods: [
     "id", "name", "fee_minor", "description", "is_active", "sort_order", "created_at", "updated_at",

@@ -15,6 +15,7 @@ import { contentEntryPath, normalizeResourceCanonicalPath } from "@scalius/share
 import { deps } from "../../cache-deps";
 import { publicProductSql } from "../products";
 import { translateRows, translationColumns, type TranslationScope } from "../translations";
+import { shownAddress } from "../media-references";
 
 export const NAVIGATION_RESOURCE_READ_CHUNK_SIZE = 90;
 
@@ -127,7 +128,7 @@ function categoryReader(db: Database, ids: string[], translation: TranslationSco
         name: categories.name,
         slug: categories.slug,
         canonicalPath: categories.canonicalPath,
-        imageUrl: categories.imageUrl,
+        imageUrl: shownAddress(categories.imageUrl),
         status: categories.status,
         deletedAt: categories.deletedAt,
         ...translationColumns(translation, "category", categories.id),

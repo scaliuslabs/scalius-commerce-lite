@@ -20,6 +20,7 @@ import type { MoveCategoryInput } from "./categories.validation";
 import { categoryRevisions } from "./categories.revision";
 import { publicCategoryConditions } from "./categories.publication";
 import { deps } from "../../cache-deps";
+import { shownAddress } from "../media-references";
 import { truthfulUpdatedAt } from "../../utils/truthful-updated-at";
 
 /** Links the storefront tree read serves at most (the header's link budget). */
@@ -378,7 +379,7 @@ export async function getPublicCategoryTree(db: Database, translation: Translati
             name: categories.name,
             slug: categories.slug,
             canonicalPath: categories.canonicalPath,
-            imageUrl: categories.imageUrl,
+            imageUrl: shownAddress(categories.imageUrl),
             parentId: categories.parentId,
             depth: categories.depth,
             ...translationColumns(translation, "category", categories.id),
@@ -410,7 +411,7 @@ function publicChildrenQuery(db: Database, parentId: SQLWrapper, limit: number, 
             name: categories.name,
             slug: categories.slug,
             canonicalPath: categories.canonicalPath,
-            imageUrl: categories.imageUrl,
+            imageUrl: shownAddress(categories.imageUrl),
             ...translationColumns(translation, "category", categories.id),
         })
         .from(categories)

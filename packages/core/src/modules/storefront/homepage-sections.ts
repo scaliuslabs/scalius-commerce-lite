@@ -23,6 +23,7 @@ import {
 } from "@scalius/shared/storefront-theme";
 import { storedMediaUrl } from "../../integrations/storage";
 import { deps } from "../../cache-deps";
+import type { MediaGround } from "@scalius/shared/media-variants";
 
 type BatchStatement = Parameters<typeof safeBatch>[1][number];
 /** A planned statement run alone: a query builder runs when awaited, which its batch type hides. */
@@ -41,6 +42,7 @@ interface HomeMediaRow {
     kind: string;
     objectKey: string;
     variantWidth: number | null;
+    ground: MediaGround | null;
     altText: string | null;
     width: number | null;
     height: number | null;
@@ -51,6 +53,7 @@ const homeMediaColumns = {
     kind: media.kind,
     objectKey: media.objectKey,
     variantWidth: media.variantWidth,
+    ground: media.ground,
     altText: media.altText,
     width: media.width,
     height: media.height,
@@ -60,7 +63,7 @@ const homeMediaColumns = {
 function homeMediaAssets(rows: readonly HomeMediaRow[]): HomeMediaAsset[] {
     // A row whose key cannot be published stays out (declared by storedMediaUrl).
     return rows.filter((row) => row.kind === "image").flatMap((row) => {
-        const url = storedMediaUrl(row.id, row.objectKey, row.variantWidth);
+        const url = storedMediaUrl(row.id, row.objectKey, row.variantWidth, row.ground);
         return url === null ? [] : [{
             id: row.id,
             url,

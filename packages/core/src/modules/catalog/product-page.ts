@@ -106,6 +106,7 @@ import {
   type StorefrontCustomFieldRow,
 } from "../custom-fields";
 import { categoryProductLayoutsSql, readCategoryProductLayouts } from "./category-layouts";
+import { shownAddress } from "../media-references";
 
 // ─────────────────────────────────────────
 // Private helpers
@@ -185,7 +186,7 @@ export async function getStorefrontProductBySlug(db: Database, slug: string, pri
                 name: categories.name,
                 slug: categories.slug,
                 description: categories.description,
-                imageUrl: categories.imageUrl,
+                imageUrl: shownAddress(categories.imageUrl),
                 metaTitle: categories.metaTitle,
                 metaDescription: categories.metaDescription,
                 canonicalPath: categories.canonicalPath,

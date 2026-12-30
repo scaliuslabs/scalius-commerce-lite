@@ -45,6 +45,11 @@ export const media = sqliteTable("media", {
      * The smaller renditions follow `mediaVariantWidths()` in @scalius/shared.
      */
     variantWidth: integer("variant_width"),
+    /**
+     * What lies behind the thing on the photo (`MEDIA_GROUNDS` in @scalius/shared); NULL while nobody measured it.
+     * It is published with the renditions' address only.
+     */
+    ground: text("ground", { enum: ["white", "clear", "scene"] }),
     durationMs: integer("duration_ms"),
     posterMediaId: text("poster_media_id").references((): AnySQLiteColumn => media.id, { onDelete: "set null" }),
     folderId: text("folder_id").references(() => mediaFolders.id, { onDelete: "set null" }),
@@ -65,6 +70,7 @@ export const media = sqliteTable("media", {
     check("media_size_positive", sql`${table.size} > 0`),
     check("media_dimensions_positive", sql`(${table.width} IS NULL OR ${table.width} > 0) AND (${table.height} IS NULL OR ${table.height} > 0)`),
     check("media_variant_width_valid", sql`${table.variantWidth} IS NULL OR (${table.kind} = 'image' AND ${table.variantWidth} BETWEEN 1 AND 2400)`),
+    check("media_ground_valid", sql`${table.ground} IS NULL OR (${table.kind} = 'image' AND ${table.ground} IN ('white', 'clear', 'scene'))`),
     check("media_duration_positive", sql`${table.durationMs} IS NULL OR ${table.durationMs} > 0`),
     check("media_status_valid", sql`${table.status} IN ('ready', 'trashed', 'deleting', 'deleted')`),
     check("media_lifecycle_timestamps_valid", sql`(
@@ -79,6 +85,9 @@ export const media = sqliteTable("media", {
     // Images still waiting for renditions; the pending list repeats this predicate verbatim.
     index("media_pending_variants_idx").on(table.kind, table.status, table.createdAt, table.id)
         .where(sql`${table.variantWidth} IS NULL`),
+    // Images with renditions whose ground nobody measured; the pending list repeats this predicate verbatim.
+    index("media_pending_ground_idx").on(table.kind, table.status, table.createdAt, table.id)
+        .where(sql`${table.variantWidth} IS NOT NULL AND ${table.ground} IS NULL`),
     index("media_poster_id_idx").on(table.posterMediaId),
 ]);
 

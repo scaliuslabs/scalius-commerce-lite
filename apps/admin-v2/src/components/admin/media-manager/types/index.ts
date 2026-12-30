@@ -25,6 +25,8 @@ export interface LibraryMediaFile extends MediaFile {
   caption: string | null;
   width: number | null;
   height: number | null;
+  /** Its largest rendition; null while only the original exists. */
+  variantWidth?: number | null;
   durationMs: number | null;
   posterMediaId: string | null;
   posterUrl: string | null;
