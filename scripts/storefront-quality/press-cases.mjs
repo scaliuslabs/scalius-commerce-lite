@@ -8,7 +8,7 @@ import { PRESS_RULES } from "./press-page.mjs";
 const BASE = `<style>
 *{box-sizing:border-box}body{margin:0;font:16px/1.5 Arial,sans-serif;color:#18201c;background:#fff}main{padding:16px}h1,h2,p{margin:0 0 12px}fieldset{border:0;margin:0 0 16px;padding:0;min-width:0}
 button,a.btn,select,input{height:44px;min-width:60px;padding:0 14px;border:1px solid #7f8a83;border-radius:6px;background:#fff;color:inherit;font:16px Arial}
-[aria-pressed=true]{background:#18201c;color:#fff}img{display:block}.photo{width:320px;height:320px}[hidden]{display:none!important}
+[aria-pressed=true]{background:#18201c;color:#fff}img{display:block}.photo{width:320px;height:320px}[data-gallery-photo]{background:#f2f2f2}[data-gallery-photo] img{mix-blend-mode:darken}[hidden]{display:none!important}
 </style>`;
 const page = (body) => `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">${BASE}<main>${body}</main></html>`;
 const filler = (count) => `<p>Handwoven on a pit loom in Narayanganj from a cotton and silk blend, chosen for its soft drape.</p>`.repeat(count);
@@ -46,6 +46,8 @@ const zoom = (on) => ({ touch: false, html: page(`<h1>Panjabi</h1><div data-desk
 const grows = (rule) => page(`<style>#more{transition:margin-top .3s}${rule}</style><h1>Sizes</h1><button type="button" id="b" data-buy-part="x" data-sx-buy="option" aria-pressed="false" onclick="this.setAttribute('aria-pressed','true');more.style.marginTop='1px'">M</button><p id="more">Chest 38 in</p>`);
 
 /** Colours on a phone: `count` of them, in rows of `wide` px, the label with or without their number. */
+/** A product's photo on a table. */
+const lying = (table, photo) => page(`<h1>Tee</h1><div data-gallery-photo="a" style="${table}"><img class="photo" alt="Tee" src="/media/a.svg" style="${photo}"></div>`);
 /** Swatches, or (`words`) colours that are only named. */
 const colours = (count, { wide = 40, row_ = "flex-wrap:wrap", label = "Colour", words = false } = {}) => page(`<h1>Tee</h1><fieldset data-sx-buy="option-group" data-option-definition-id="color"><legend>${label}</legend><div data-sx-buy="option-values" style="display:flex;gap:8px;${row_}">${Array.from({ length: count }, (_, at) => `<button type="button" data-sx-buy="option" data-option-value="C${at}" aria-pressed="${at === 0}" aria-label="Colour ${at + 1}" onclick="for(const each of this.parentElement.children)each.setAttribute('aria-pressed',String(each===this))" style="flex:none;min-width:0;width:${wide}px;padding:0">${words ? "" : '<i data-option-swatch style="display:inline-block;width:8px;height:8px;background:#a33"></i>'}${at + 1}</button>`).join("")}</div></fieldset>`);
 const two = (second) => page(`<h1>Tee</h1><div data-buy-part="actions"><button type="button" data-sx-buy="add" style="background:#eee;border:0" onclick="this.textContent+='.'">Add to cart</button> <button type="button" data-sx-buy="buy" style="${second}" onclick="this.textContent+='.'">Buy now</button></div>`);
@@ -271,6 +273,10 @@ export const PRESS_CASES = {
   "payment-first": {
     bad: [{ row: { page: "cart" }, html: page(`<h1>Pay</h1><label><input type="radio" name="payment"> Cash</label><br><label><input type="radio" name="payment" checked> Card</label>`) }],
     good: [{ row: { page: "cart" }, html: page(`<h1>Pay</h1><label><input type="radio" name="payment" checked> Cash</label><br><label><input type="radio" name="payment"> Card</label>`) }],
+  },
+  "photo-in-box": {
+    bad: [lying("background:#f2f2f2", "mix-blend-mode:multiply"), lying("background:#fff", "mix-blend-mode:normal"), lying("background:#262626", "mix-blend-mode:normal")],
+    good: [lying("background:#f2f2f2", "mix-blend-mode:darken"), lying("background:#f2f2f2", "mix-blend-mode:multiply;filter:brightness(1.06)")],
   },
   "small-text": {
     bad: [page(`<h1>Tee</h1><p style="font-size:13px">Cash on delivery</p>`), page(`<h1>Tee</h1><div style="position:relative"><img class="photo" alt="" src="/media/a.svg"><span style="position:absolute;left:8px;top:8px;font-size:11px;background:#fff">New</span></div>`)],
