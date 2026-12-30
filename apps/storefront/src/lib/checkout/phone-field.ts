@@ -401,8 +401,13 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
     "click",
     () => void (async () => {
       // The list's code comes with the press: the button says at once that it works.
-      button.setAttribute("aria-busy", "true");
-      const rules = await intl.load().finally(() => button.removeAttribute("aria-busy"));
+      const busy = (on: boolean) => {
+        button.setAttribute("aria-busy", String(on));
+        button.classList.toggle("text-muted-foreground", on);
+        button.classList.toggle("text-foreground", !on);
+      };
+      busy(true);
+      const rules = await intl.load().finally(() => busy(false));
       if (!rules || signal?.aborted || root.querySelector("[data-phone-country-select]")) return;
       const select = rules.createCountrySelect({
         policy,
