@@ -44,11 +44,15 @@ const ratings = summary
     position: relative;
     display: inline-flex;
     flex: none;
-    align-items: center;
+    align-items: baseline;
     gap: var(--theme-space-tie);
     font-size: var(--theme-text-small);
     line-height: var(--theme-line-small);
     font-variant-numeric: tabular-nums;
+  }
+
+  .buy-rating > .sc-stars {
+    align-self: center;
   }
 
   .buy-rating::before {

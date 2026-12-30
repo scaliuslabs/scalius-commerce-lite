@@ -531,6 +531,12 @@ body {
   --focus-ring-color: var(--foreground);
 }
 
+/* A photo's table is light on a dark page too. */
+.site-root :where(.photo-table > *, .gallery-thumb, [data-video-facade]) {
+  --focus-ring-color: #111;
+  --focus-ring-ink: #111;
+}
+
 /* A row that scrolls, or a box that hides what leaves it, would cut the ring:
    there it lies on the control's own edge. The buyer's own pages leave room
    for theirs (a theme colours them, and its rings are checked outside). */
@@ -713,6 +719,8 @@ html {
 @keyframes press-words { to { color: transparent; } }
 @keyframes press-ring { to { opacity: 1; } }
 @keyframes press-turn { to { rotate: 1turn; } }
+/* What opens under a finger answers no press for a moment: a quick second one was meant for what stood there before. */
+@keyframes press-dropped { from, to { pointer-events: none; } }
 
 /* The one main button of a page or a sheet: the action colour fills it and nothing else. */
 @utility button-main {
@@ -736,7 +744,7 @@ html {
   }
 }
 
-/* Every other button: an ink line on the page. */
+/* Every other button: an ink line on the page. It looks 44 and takes a press on 48. */
 @utility button-line {
   @apply press press-area inline-flex items-center justify-center gap-pair;
   min-block-size: var(--theme-control);
@@ -752,7 +760,7 @@ html {
 
 /* A small button beside something else: 36 with a mouse, 44 under a finger, a press on 48. */
 @utility button-small {
-  @apply button-line press-area;
+  @apply button-line;
   min-block-size: var(--theme-control-small);
   padding-inline: 0.75rem;
 

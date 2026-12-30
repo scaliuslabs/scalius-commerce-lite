@@ -66,10 +66,13 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
     line-height: var(--theme-line-small);
   }
 
+  /* It scrolls, so it cuts what leaves it: the room for a press and for the focus ring is its own. */
   .product-path > ol {
     display: flex;
     align-items: center;
     gap: var(--theme-space-tie);
+    margin: -0.75rem calc(-1 * var(--theme-space-tie));
+    padding: 0.75rem var(--theme-space-tie);
     overflow-x: auto;
     scrollbar-width: none;
     white-space: nowrap;
@@ -82,14 +85,14 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
     color: var(--muted-foreground);
   }
 
-  /* 48 to press without a pixel more between the photo and the name. */
+  /* 44 to press without a pixel more between the photo and the name; more of it would lie on the name. */
   .product-path a {
     position: relative;
   }
 
   .product-path a::before {
     position: absolute;
-    inset: -0.875rem 0;
+    inset: -0.75rem calc(-1 * var(--theme-space-tie));
     content: "";
   }
 

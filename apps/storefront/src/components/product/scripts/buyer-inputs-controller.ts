@@ -15,6 +15,7 @@ import { dateAnswerValue, dateInputBounds, dateInputProblem, openDateInputTimes 
 import { dateProblemText } from "@/lib/date-input-copy";
 import { storeClock } from "@/lib/store-time-zone";
 import { onTextEdit } from "@/lib/text-edits";
+import { dropQuickPress } from "@/lib/busy";
 
 /**
  * The live side of the buyer-inputs form (`ProductBuyerInputs.astro`):
@@ -173,6 +174,7 @@ export function initBuyerInputs(form: HTMLFormElement, onChange: () => void): Bu
         if (first && focus) {
           container(result.errors[0]!.key)?.scrollIntoView({ behavior: "smooth", block: "center" });
           first.focus({ preventScroll: true });
+          dropQuickPress();
         }
       }
       return result;

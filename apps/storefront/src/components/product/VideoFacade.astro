@@ -38,7 +38,7 @@ const {
   data-video-src={src}
   data-video-title={title}
   href={src}
-  class="group/video absolute inset-0 flex items-center justify-center overflow-hidden bg-[var(--theme-card-ground)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+  class="group/video absolute inset-0 overflow-hidden bg-[var(--theme-card-ground)] focus-visible:-outline-offset-2"
   aria-label={label}
 >
   <img
@@ -50,13 +50,13 @@ const {
     alt=""
     width="960"
     height="960"
-    class="absolute inset-0 h-full w-full object-contain"
+    class="h-full w-full object-contain"
     loading={eager ? "eager" : "lazy"}
     fetchpriority={eager ? "high" : "low"}
     decoding="async"
   />
   <span
-    class="relative flex h-14 w-14 items-center justify-center rounded-full bg-black/65 text-white transition-transform group-hover/video:scale-105 motion-reduce:transition-none"
+    class="absolute inset-0 m-auto flex h-14 w-14 items-center justify-center rounded-full bg-black/65 text-white transition-transform group-hover/video:scale-105 motion-reduce:transition-none"
     aria-hidden="true"
   >
     <Icon name="play" class="ms-0.5 h-6 w-6 fill-current" />

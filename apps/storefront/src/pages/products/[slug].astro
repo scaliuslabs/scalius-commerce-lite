@@ -33,7 +33,7 @@ import TemplateSections from "@/components/homepage/TemplateSections.astro";
 import { templateSectionData } from "@/lib/template-sections";
 import { bangladeshAddressesOffered, buildDeliveryFacts, noDeliveryText, physicalDeliveryOffered, productFulfilment, shippingMethodsForProfile, shippingMethodsForUnitPrice } from "@/lib/delivery-facts";
 import { productBuyerInputFields, resolveProductPageCopy } from "@/components/product/lib/buyer-inputs";
-import { formatMoney, pageMoney } from "@/lib/currency";
+import { pageMoney } from "@/lib/currency";
 import { localizedPaths } from "@/lib/localized-paths";
 import Layout from "@/layouts/Layout.astro";
 import ProductGallery from "@/components/product/ProductGallery.astro";
@@ -52,7 +52,7 @@ import {
   type RenderedProductModule,
 } from "@/components/product/lib/product-page-modules";
 import { reviewStructuredData } from "@/lib/review-structured-data";
-import { pickReviewCopy, readProductReviews } from "@/components/product/reviews/review-format";
+import { pickReviewCopy } from "@/components/product/reviews/review-format";
 import { pickReviewFormCopy } from "@/lib/account-reviews";
 import { resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
 import { resourceBindingContext } from "@/lib/setting-bindings";

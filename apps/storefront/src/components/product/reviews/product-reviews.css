@@ -54,6 +54,11 @@
   align-items: center;
   gap: var(--theme-space-pair);
   font-size: var(--theme-text-small);
+
+  /* One under the other with no room between: under a finger the row itself is a thumb high. */
+  @media (pointer: coarse) {
+    min-block-size: var(--theme-press-area);
+  }
 }
 
 .product-reviews-bar.is-empty {
