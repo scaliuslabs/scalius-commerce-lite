@@ -4,6 +4,7 @@
  * and the account order read, in one place, so each draws the same order.
  *
  * - `cash`: the whole order at the door, the first case in Bangladesh; paying it online is the buyer's choice.
+ * - `awaited`: the whole order now, by a payment that has not come yet.
  * - `deposit`: an app asks a part now, the rest is paid later (a rental).
  * - `advance`: the store asks a part now, the rest is cash at the door.
  * - `keeps`: the whole order now, by a card kept for a subscription.
@@ -12,7 +13,7 @@
 import { buyerOrderDetailView } from "@scalius/shared/buyer-order-view";
 import { cardProduct } from "./fixtures";
 
-export type GalleryPaying = "cash" | "deposit" | "advance" | "keeps" | "keeps-deposit";
+export type GalleryPaying = "cash" | "awaited" | "deposit" | "advance" | "keeps" | "keeps-deposit";
 export const GALLERY_PAYING_ORDER_ID = "ord_gallery_paying1";
 /** The pages only `scenario.paying` draws: the real payment step, the payment page, the receipt and the account order. */
 export type GalleryPayingPage = "paying-checkout" | "paying-pay" | "paying-receipt" | "paying-account-order";
@@ -57,7 +58,7 @@ function keeps(entry: PayingEntry) {
 /** The part of a quote that says what is due now, after it and by which methods. */
 export function payingQuoteFacts(entry: PayingEntry, totalMinor: number) {
   const { paying } = entry.scenario;
-  const deposit = paying !== "keeps" && paying !== "cash" && totalMinor > DEPOSIT_MINOR;
+  const deposit = paying !== "keeps" && paying !== "cash" && paying !== "awaited" && totalMinor > DEPOSIT_MINOR;
   const rest = deposit ? totalMinor - DEPOSIT_MINOR : 0;
   const [onDelivery, later] = paying === "advance" ? [rest, 0] : [0, rest];
   return {
@@ -109,7 +110,7 @@ function order(entry: PayingEntry) {
   const { now, onDelivery, later } = payingQuoteFacts(entry, total * 100).due;
   // The payment page asks for what is due now; the receipt and the account show the order once that is paid.
   const cash = entry.scenario.paying === "cash";
-  const paid = entry.page === "paying-pay" || cash ? 0 : now;
+  const paid = entry.page === "paying-pay" || cash || entry.scenario.paying === "awaited" ? 0 : now;
   const balance = paid ? onDelivery + later : total;
   const facts = {
     status: paid || cash ? "pending" : "incomplete", paymentStatus: paid === 0 ? "unpaid" : paid === total ? "paid" : "partial", paymentMethod: cash ? "cod" : "stripe", shippingMethodKind: "delivery", requiresShipping: true,
@@ -172,7 +173,7 @@ export function payingAnswer(entry: PayingEntry, path: string): unknown {
   if (path === `/api/v1/customer-auth/orders/${GALLERY_PAYING_ORDER_ID}`) {
     return {
       ...shared, order: placed(entry), items: lines(entry), shipments: [], payments: [], refundAttempts: [], activeRefundOperation: null, cod: null,
-      paymentPlan: entry.scenario.paying === "cash" ? null : { totalAmount: total, depositAmount: paid, balanceDue: balance, balanceDueDate: null, status: "deposit_paid", depositPaidAt: "2026-09-12T08:00:00.000Z", balancePaidAt: null, createdAt: null, updatedAt: null }, buyerView: view("account"),
+      paymentPlan: entry.scenario.paying === "cash" || entry.scenario.paying === "awaited" ? null : { totalAmount: total, depositAmount: paid, balanceDue: balance, balanceDueDate: null, status: "deposit_paid", depositPaidAt: "2026-09-12T08:00:00.000Z", balancePaidAt: null, createdAt: null, updatedAt: null }, buyerView: view("account"),
       progress: { steps: [{ key: "placed", label: "Order placed", done: true, happenedAt: "2026-09-12T08:00:00.000Z" }, { key: "delivered", label: "Delivered", done: false, happenedAt: null }], outcome: null },
       timeline: [{ id: "t1", type: "order", status: "placed", label: "Order placed", happenedAt: "2026-09-12T08:00:00.000Z", details: null }],
     };
