@@ -38,7 +38,8 @@
 // - delivery messages staff wrote on those orders' lines (migration 0226):
 //   deleted, ciphertext and all;
 // - files the buyer uploaded for those orders (buyer uploads, migration
-//   0201): their rows are deleted and their objects become delete tasks;
+//   0201), and those they gave an app's page (0312): their rows are deleted
+//   and their objects become delete tasks;
 // - the papers of their parcels the store keeps (`shipment_documents`): their
 //   rows are deleted and their files become delete tasks; a courier's link to
 //   a label is cleared;
@@ -215,21 +216,22 @@ async function readBlockingOrder(db: Database, scope: ErasureScope) {
 }
 
 /**
- * The files the buyer uploaded for their orders' app inputs (buyer uploads,
- * migration 0201): one `delete_file` task each (`upload:<id>`, a repeat is a
- * no-op), before the batch deletes their rows.
+ * The files people gave apps, for their orders' inputs or on an app's page:
+ * one `delete_file` task each (`upload:<id>`, a repeat is a no-op), then the
+ * rows. One whose bytes are on their way may land after its row went, so its
+ * task waits; a form that comes later is refused by the database
+ * (`buyer_uploads_erased_owner_blocked`).
  */
-function enqueueUploadTasks(
-  db: Database,
-  subjectId: string,
-  theirOrder: (column: typeof buyerUploads.orderId) => SQL,
-): SQLiteBatchItem {
-  return db.insert(customerErasureTasks).select(sql`
-    SELECT 'upload:' || ${buyerUploads.id}, ${subjectId}, 'delete_file', NULL, ${buyerUploads.r2Key},
-      0, unixepoch(), NULL, unixepoch()
-    FROM ${buyerUploads}
-    WHERE ${buyerUploads.orderId} IS NOT NULL AND ${theirOrder(buyerUploads.orderId)}
-  `).onConflictDoNothing() as unknown as SQLiteBatchItem;
+export function deleteUploadsOf(db: Database, customerId: SQLWrapper, theirs: SQL): SQLiteBatchItem[] {
+  return [
+    db.insert(customerErasureTasks).select(sql`
+      SELECT 'upload:' || ${buyerUploads.id}, ${customerId}, 'delete_file', NULL, ${buyerUploads.r2Key},
+        0, unixepoch() + CASE WHEN ${buyerUploads.storedAt} IS NULL THEN ${LATE_FILE_SECONDS} ELSE 0 END, NULL, unixepoch()
+      FROM ${buyerUploads}
+      WHERE ${theirs}
+    `).onConflictDoNothing(),
+    db.delete(buyerUploads).where(theirs),
+  ] as unknown as SQLiteBatchItem[];
 }
 
 /**
@@ -424,9 +426,6 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
     enqueueFileTasks(db, subjectId, scope),
     enqueueChannelPhotoTasks(db, sql`${subjectId}`, inTheirConversations(conversations.id)),
     db.delete(conversationChannelPhotos).where(inTheirConversations(conversationChannelPhotos.conversationId)),
-    // The files they uploaded for their orders: tasks first, then the rows.
-    enqueueUploadTasks(db, subjectId, (column) => orderIdSet(column)),
-    db.delete(buyerUploads).where(sql`${buyerUploads.orderId} IS NOT NULL AND ${orderIdSet(buyerUploads.orderId)}`),
     enqueuePaperTasks(db, subjectId, theirShipment),
     db.delete(shipmentDocuments).where(theirShipment(shipmentDocuments.shipmentId)),
     // First: it matches the contacts the statements below clear.
@@ -447,6 +446,10 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
       erasedAt: sql`coalesce(${customers.erasedAt}, unixepoch())`,
       deletedAt: sql`coalesce(${customers.deletedAt}, unixepoch())`,
     }, inIds(customerIdentities.customerId)),
+    // After the record is written: a form on its way has met it there, and is kept before this or refused after.
+    ...deleteUploadsOf(db, sql`${subjectId}`, foundByAny(buyerUploads.id,
+      sql`${buyerUploads.orderId} IS NOT NULL AND ${orderIdSet(buyerUploads.orderId)}`,
+      sql`${buyerUploads.customerId} IS NOT NULL AND ${inIds(buyerUploads.customerId)}`)),
     db.update(customerHistory).set({ name: erased, email: null, phone: NO_PHONE })
       .where(and(inIds(customerHistory.customerId), sql`(${customerHistory.name} <> ${erased} OR ${customerHistory.email} IS NOT NULL OR ${customerHistory.phone} <> ${NO_PHONE})`)),
     db.delete(customerAddresses).where(inIds(customerAddresses.customerId)),

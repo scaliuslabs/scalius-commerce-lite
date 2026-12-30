@@ -47,12 +47,19 @@ export async function verifyAppFormToken(key: string, pluginId: string, sessionT
   return difference === 0;
 }
 
+const mediaTypeOf = (contentType: string | null | undefined): string => (contentType ?? "").split(";", 1)[0]!.trim().toLowerCase();
+
+/** Whether a request carries a form that may hold files. */
+export function isMultipartForm(contentType: string | null | undefined): boolean {
+  return mediaTypeOf(contentType) === "multipart/form-data";
+}
+
 /**
  * Whether a request body has an encoding a cross-site HTML form (or a no-cors
  * fetch) can send, so a session riding on it needs the form token.
  */
 export function isCrossSiteSendableEncoding(contentType: string | null | undefined): boolean {
-  const type = (contentType ?? "").split(";", 1)[0]!.trim().toLowerCase();
+  const type = mediaTypeOf(contentType);
   return type === "" || type === "application/x-www-form-urlencoded" || type === "multipart/form-data" || type === "text/plain";
 }
 

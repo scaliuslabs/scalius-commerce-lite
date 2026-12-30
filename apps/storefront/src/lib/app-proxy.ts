@@ -21,7 +21,11 @@
 //
 // The response keeps the API's caching decision (no-store unless the app
 // opted into a short public max-age; private once a session was forwarded)
-// and never sets a cookie. Bodies are capped before they are forwarded.
+// and never sets a cookie. Bodies are capped before they are forwarded. A form
+// with files (multipart, with a session or a receipt to prove who sends it) may
+// be larger: it is counted as it streams through, and the API takes it only for
+// a route that declares files. What could not be kept sends the buyer back to the
+// form's page with the reason (`?file_problem=`), without JavaScript too.
 //
 // A browser navigation (a GET asking for HTML, or a plain form post) that
 // the app answers with `{ page }` is drawn inside the store layout by
@@ -33,10 +37,15 @@ import { parsePluginPageOutput, type PluginPageOutput } from "@scalius/shared/pl
 import { hasControlCharacter } from "@scalius/shared/plugins/html";
 import { setOwnCsp } from "@/lib/middleware-helper/own-csp";
 import { ANSWER_CSP } from "@scalius/shared/http-security";
-import { readBoundedBytes, readBoundedText } from "@/lib/bounded-body";
+import { limitedBodyStream, readBoundedBytes, readBoundedText, watchedBodyStream } from "@/lib/bounded-body";
 import { isPrivateStorefrontPathname } from "@/lib/cache-policy";
 import { readOrderReceiptCookie } from "@/lib/order-receipt-cookie";
 import { STOREFRONT_CORE_ROUTES } from "@scalius/shared/storefront-routes";
+import { BUYER_UPLOAD_DECLARATION_LIMITS } from "@scalius/shared/buyer-upload-value";
+import { appProxyPluginOfPath, isMultipartForm } from "@scalius/shared/plugins/app-form";
+import { PAGE_FILE_PROBLEM_PARAM, pageFileProblem } from "@scalius/shared/plugins/page-file-problems";
+import { presenceOfPath, stripPresencePath } from "@scalius/shared/markets";
+import { pathOfUrl } from "@scalius/shared/same-origin-path";
 
 /** `vendor.name` (the platform's plugin id pattern). */
 const PLUGIN_ID = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/;
@@ -45,9 +54,16 @@ const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
 const FORWARDED_REQUEST_HEADERS = ["accept", "accept-language", "content-type", "if-none-match", "user-agent", "x-requested-with"];
 const FORWARDED_RESPONSE_HEADERS = ["content-type", "content-disposition", "cache-control", "etag", "vary", "allow", "retry-after"];
 export const APP_PROXY_MAX_BODY_BYTES = 256 * 1024;
+/** A proven person's form with files: the largest upload any store takes, and the form around it. The API holds it to this store's own. */
+export const APP_PROXY_MAX_FORM_BYTES = BUYER_UPLOAD_DECLARATION_LIMITS.maxBytes + 64 * 1024;
 /** Largest app answer read to find a page or redirect; a larger one passes through unread. */
 const APP_PROXY_MAX_PAGE_ANSWER_BYTES = 512 * 1024;
+/** What the app has to answer, once it has the whole request. */
 const APP_PROXY_TIMEOUT_MS = 35_000;
+/** What a form with files may take to arrive: 5 MiB from a phone on a weak 3G line (150 kbit/s). */
+const UPLOAD_TIMEOUT_MS = 5 * 60_000;
+/** A sender silent this long is gone. */
+const UPLOAD_STALL_MS = 30_000;
 const MAX_PATH_LENGTH = 600;
 /** The store's customer session cookie: the only cookie the proxy forwards. */
 const SESSION_COOKIE = "cs_tok";
@@ -55,8 +71,9 @@ const SESSION_COOKIE = "cs_tok";
 const COOKIE_VALUE = /^[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]{1,4096}$/;
 const SAME_STORE_PATH = /^\/(?![/\\])[^\s\\]*$/;
 
+const PLAIN_CODES: Readonly<Record<number, string>> = { 404: "not_found", 408: "request_timeout", 413: "payload_too_large" };
 function plain(status: number, message: string, extra: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify({ success: false, error: { code: status === 404 ? "not_found" : "app_proxy", message } }), {
+  return new Response(JSON.stringify({ success: false, error: { code: PLAIN_CODES[status] ?? "app_proxy", message } }), {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...extra },
   });
@@ -160,12 +177,51 @@ export function appProxyOrderReceipt(request: Request): string | null {
   return /^chk_[A-Za-z0-9_-]{1,64}$/.test(receipt) ? receipt : null;
 }
 
-async function boundedBody(request: Request): Promise<ArrayBuffer | null | "too_large"> {
-  if (!request.body || request.method === "GET" || request.method === "HEAD") return null;
+/** What goes on as the body, and whether it was cut off for its size while it streamed; null for one that is too large at once. */
+async function boundedBody(request: Request, withFiles: boolean): Promise<{ body: BodyInit | null; exceeded: () => boolean } | null> {
+  const whole = (body: BodyInit | null) => ({ body, exceeded: () => false });
+  if (!request.body || request.method === "GET" || request.method === "HEAD") return whole(null);
+  if (withFiles) {
+    const limited = limitedBodyStream(request, APP_PROXY_MAX_FORM_BYTES);
+    return limited.ok ? { body: limited.body, exceeded: limited.exceeded } : null;
+  }
   const read = await readBoundedBytes(request, APP_PROXY_MAX_BODY_BYTES);
   if (!read.ok && read.reason === "invalid") throw new TypeError("The request body could not be read");
-  if (!read.ok) return "too_large";
-  return read.value.buffer as ArrayBuffer;
+  return read.ok ? whole(read.value) : null;
+}
+
+/**
+ * How long a request may take: a form with files its own time to arrive, as
+ * long as something of it does, and the app its own to answer once it has it.
+ */
+function requestClock() {
+  const over = new AbortController();
+  let late = false;
+  const abort = () => over.abort(new DOMException("The request took too long", "TimeoutError"));
+  const gone = () => { late = true; abort(); };
+  let sending: Array<ReturnType<typeof setTimeout>> = [];
+  let answering: ReturnType<typeof setTimeout> | null = null;
+  const sent = () => {
+    sending.forEach(clearTimeout);
+    sending = [];
+    answering ??= setTimeout(abort, APP_PROXY_TIMEOUT_MS);
+  };
+  return {
+    signal: over.signal,
+    /** The sender was too slow, or stopped: not the app. */
+    late: () => late,
+    sent,
+    /** The body as it passes, the clock with it. */
+    timed(body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+      const [whole, silent] = [setTimeout(gone, UPLOAD_TIMEOUT_MS), setTimeout(gone, UPLOAD_STALL_MS)];
+      sending = [whole, silent];
+      return watchedBodyStream(body, () => {
+        if (answering !== null) return;
+        clearTimeout(sending[1]);
+        sending[1] = setTimeout(gone, UPLOAD_STALL_MS);
+      }, sent);
+    },
+  };
 }
 
 export async function proxyAppRequest(
@@ -182,8 +238,12 @@ export async function proxyAppRequest(
   if (isSubresourceFromBuyerPage(request)) return plain(404, "Not found.");
   const target = resolveTarget(apiPath);
   if (!target) return plain(503, "The store cannot reach this app right now.");
-  const body = await boundedBody(request);
-  if (body === "too_large") return plain(413, "The request body is too large.");
+  const session = appProxySessionCookie(request);
+  const receipt = appProxyOrderReceipt(request);
+  const tooLarge = () => plain(413, "The request body is too large.");
+  // Only somebody who proves who they are sends files; the API judges the proof.
+  const sent = await boundedBody(request, method === "POST" && Boolean(session || receipt) && isMultipartForm(request.headers.get("content-type")));
+  if (!sent) return tooLarge();
 
   const headers = new Headers();
   for (const name of FORWARDED_REQUEST_HEADERS) {
@@ -192,23 +252,34 @@ export async function proxyAppRequest(
   }
   const clientIp = request.headers.get("cf-connecting-ip");
   if (clientIp) headers.set("cf-connecting-ip", clientIp);
-  const session = appProxySessionCookie(request);
   if (session) headers.set("cookie", session);
-  const receipt = appProxyOrderReceipt(request);
   if (receipt) headers.set("x-receipt-token", receipt);
   headers.set("x-scalius-app-proxy", "1");
 
+  const clock = requestClock();
+  const body = sent.body instanceof ReadableStream ? clock.timed(sent.body) : sent.body;
+  if (body === sent.body) clock.sent();
   let upstream: Response;
   try {
     upstream = await target.fetch(target.url, {
       method,
       headers,
       ...(body ? { body } : {}),
+      // A stream over local HTTP says so; the service binding needs nothing.
+      ...(body instanceof ReadableStream && !target.viaServiceBinding ? { duplex: "half" } : {}),
       redirect: "manual",
-      signal: AbortSignal.timeout(APP_PROXY_TIMEOUT_MS),
-    });
+      signal: clock.signal,
+    } as RequestInit);
+    // It may answer before it has read the form (a refusal): the sender's time is over.
+    clock.sent();
+    // The API may have read the part before the limit as if it were the whole form: its answer is to something nobody sent.
+    if (sent.exceeded()) {
+      void upstream.body?.cancel().catch(() => undefined);
+      return tooLarge();
+    }
   } catch {
-    return plain(502, "The app could not be reached.");
+    if (clock.late()) return plain(408, "The form took too long to arrive.");
+    return sent.exceeded() ? tooLarge() : plain(502, "The app could not be reached.");
   }
   const responseHeaders = new Headers();
   for (const name of FORWARDED_RESPONSE_HEADERS) {
@@ -235,8 +306,8 @@ export function isAppPageNavigation(request: Request): boolean {
   const accept = (request.headers.get("accept") ?? "").toLowerCase();
   if (method === "GET") return accept.includes("text/html");
   if (method !== "POST") return false;
-  const type = (request.headers.get("content-type") ?? "").toLowerCase();
-  return type.startsWith("application/x-www-form-urlencoded") && !accept.includes("application/json");
+  const type = request.headers.get("content-type");
+  return ((type ?? "").toLowerCase().startsWith("application/x-www-form-urlencoded") || isMultipartForm(type)) && !accept.includes("application/json");
 }
 
 /** A path on this store for a redirect (never `//x`, `/\x` or another origin), or null. */
@@ -244,7 +315,7 @@ export function sameStoreRedirectPath(value: string, storeOrigin: string): strin
   if (!SAME_STORE_PATH.test(value) || hasControlCharacter(value)) return null;
   try {
     const url = new URL(value, storeOrigin);
-    return url.origin === storeOrigin ? `${url.pathname}${url.search}${url.hash}` : null;
+    return url.origin === storeOrigin ? pathOfUrl(url) : null;
   } catch {
     return null;
   }
@@ -277,6 +348,20 @@ export function retryPath(request: Request): string {
   return (from?.startsWith(`${url.origin}/`) && sameStoreRedirectPath(from.slice(url.origin.length), url.origin)) || "/";
 }
 
+/**
+ * The page of this app the form with files was on, told what was wrong with
+ * them; null when it was on none (a section of the store's page reads no
+ * address), so the store's error page answers.
+ */
+function filesPage(code: string, request: Request): string | null {
+  if (!pageFileProblem(code) || request.method !== "POST" || !isMultipartForm(request.headers.get("content-type"))) return null;
+  const page = new URL(retryPath(request), request.url);
+  const appOf = ({ pathname }: URL) => appProxyPluginOfPath(stripPresencePath(pathname, presenceOfPath(pathname)));
+  if (appOf(page) === null || appOf(page) !== appOf(new URL(request.url))) return null;
+  page.searchParams.set(PAGE_FILE_PROBLEM_PARAM, code);
+  return `${page.pathname}${page.search}`;
+}
+
 type AppProxyPage = Extract<PluginPageOutput, { page: unknown }>["page"];
 
 /** What the proxy answers: a page to draw inside the store layout, the store's own error page, or a response as it is. */
@@ -290,6 +375,7 @@ export type AppProxyAnswer =
  * `{ redirect }` a 303 to that path on this store. A page or redirect with a
  * mistake, and the platform's own failure (the app threw, is off, took too
  * long), are for the store's error page: a buyer never reads their JSON.
+ * Files the store could not keep lead back to the form that sent them.
  * Anything else (the app's JSON, other requests) passes through byte for byte.
  */
 export async function resolveAppProxyAnswer(request: Request, response: Response): Promise<AppProxyAnswer> {
@@ -326,7 +412,8 @@ export async function resolveAppProxyAnswer(request: Request, response: Response
   const output = parsePluginPageOutput(value);
   if (!output) {
     if (response.status >= 400 && isPlatformFailure(value)) {
-      const lead = proofPage((value as { error: { code: string } }).error.code, request);
+      const { code } = (value as { error: { code: string } }).error;
+      const lead = proofPage(code, request) ?? filesPage(code, request);
       return lead ? redirectTo(lead) : failed(response.status);
     }
     // Meant as a page or a redirect, but none the store can use.

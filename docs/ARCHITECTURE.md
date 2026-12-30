@@ -95,7 +95,7 @@ Most domains are what their name says. Those that are easy to mix up:
 | `price-lists` | Price lists, market pricing at read time and the checkout pricing scope |
 | `settings`, `platform` | Shared settings documents and services; the `platform` document (origins, CORS, identity handoff) |
 | `media`, `media-references` | The Files library; stored-file key and URL projection and the guard against deleting a referenced file |
-| `app-files`, `buyer-uploads` | Files apps make or fetch, kept privately and handed out by id; files buyers upload for app inputs |
+| `app-files`, `buyer-uploads` | Files apps make or fetch, kept privately and handed out by id; files people hand to an app (a buyer at checkout, staff in an admin form, a proven person on an app's page), all kept by one function (`store.ts`) |
 | `objects`, `plugins` | Typed app and merchant records; installed apps' state and lifecycle |
 | `payouts` | Money an app sends to a payee through a payout provider |
 
