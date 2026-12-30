@@ -256,7 +256,7 @@ export const PRESS_CASES = {
     bad: [page(`<h1>Shop</h1><ul><li>Tee <button type="button" onclick="${cart("'tee'").replace(/this\.textContent=.*$/, "this.textContent='Added'")}">Add</button></li></ul>`)],
     good: [page(`<h1>Shop</h1><ul><li>Tee <button type="button" onclick="${cart("'tee'").replace(/this\.textContent=.*$/, "this.textContent=cart.items[at].quantity")}">Add</button></li></ul>`),
       // A line of the cart is no card: its number stands between its buttons.
-      page(`<h1>Cart</h1><ul><li data-part="line">Tee <span>1</span> <button type="button" aria-label="More" onclick="${cart("'tee'").replace(/this\.textContent=.*$/, "this.previousElementSibling.textContent=cart.items[at].quantity")}">+</button></li></ul>`)],
+      page(`<h1>Cart</h1><ul><li data-part="line">Tee <span>1</span> <button type="button" aria-label="More" onclick="${cart("'tee'").replace(/this\.textContent=.*$/, "this.previousElementSibling.textContent=cart.items[at].quantity+1")}">+</button></li></ul>`)],
   },
   "stars-without-number": { bad: [page(`<h1>Tee</h1><p><span role="img" aria-label="4.6 out of 5">*****</span></p>`)], good: [page(`<h1>Tee</h1><p>4.6 <span role="img" aria-label="4.6 out of 5">*****</span></p>`)] },
   "payment-first": {
