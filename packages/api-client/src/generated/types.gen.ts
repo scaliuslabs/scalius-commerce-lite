@@ -5318,6 +5318,14 @@ export type PaymentLinkOrder = {
      */
     address: string | null;
     /**
+     * The country it is sent to; null when nothing ships.
+     */
+    shippingCountryCode: string | null;
+    /**
+     * Whether cash at the hand-over may pay for every line (never for a key, a download or a gift card).
+     */
+    linesTakeCash: boolean;
+    /**
      * The last four digits of the phone, masked.
      */
     phone: string | null;
