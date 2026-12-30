@@ -174,7 +174,9 @@ function ThemeOverview({ workspace, refetch }: {
     if (app) return app.sells.length > 0 ? { name: app.sells.join("; "), theme: app.name } : { name: app.name, theme: null };
     if (!(STOREFRONT_TEMPLATE_IDS as readonly string[]).includes(key)) return { name: templateName(key), theme: null };
     const starts = storefrontTemplateStarts(key as StorefrontTemplateId);
-    return { name: words(STOREFRONT_STARTS[start ?? starts.find((id) => id === draft.start) ?? starts[0]!].name), theme: templateName(key) };
+    const name = words(STOREFRONT_STARTS[start ?? starts.find((id) => id === draft.start) ?? starts[0]!].name);
+    const theme = templateName(key);
+    return { name, theme: theme === name ? null : theme };
   };
   /** The theme in use. An app's keeps the app's name while the app is off: it is still that theme, and comes back with it. */
   const inUse = ((): ThemeName => {
@@ -334,7 +336,7 @@ function ThemeOverview({ workspace, refetch }: {
             ...starts.map((start) => ({
               value: start as string,
               label: words(STOREFRONT_STARTS[start].name),
-              badge: <><OwnName theme={templateName(storefrontStartTemplate(start))} />{start === suggested ? <Badge variant="secondary">{editor("startFits")}</Badge> : null}</>,
+              badge: <><OwnName theme={named(storefrontStartTemplate(start), start).theme} />{start === suggested ? <Badge variant="secondary">{editor("startFits")}</Badge> : null}</>,
               help: words(STOREFRONT_STARTS[start].help),
               sketch: <ShopPicture name={words(STOREFRONT_STARTS[start].name)} theme={shops.get(start)!} draftRevision={workspace.draft.revision} className="aspect-390/480" sketch={sketch(shops.get(start)!)} />,
             })),
