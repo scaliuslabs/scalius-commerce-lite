@@ -676,7 +676,7 @@ function record(entry: GalleryEntry, path: string) {
 
 /** The cart check for a seeded cart: every line is priced as sent and in stock, except the fixture's sold-out products. */
 /** The fixture store's one code: a tenth off the items. Any other is refused in the API's words. */
-export const GALLERY_CODE = "SAVE10";
+const GALLERY_CODE = "SAVE10";
 
 /** What the buyer's codes do to these lines, as the cart check and the quote both answer it. */
 function fixtureDiscounts(codes: readonly string[], lines: ReadonlyArray<{ minor: number }>) {
