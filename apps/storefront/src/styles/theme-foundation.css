@@ -1211,9 +1211,9 @@ html {
   visibility: hidden;
 }
 
-/* No photo, no lamp: on a dark page such a frame is a quiet card. */
+/* No photo, no lamp: on a dark page such a frame is one quiet step above its card, whatever the card's shape. */
 :root[data-color-scheme="dark"] .site-root .photo-table:is([data-letter], :has(> .product-card-initial)) {
-  background: var(--card);
+  --photo-ground: color-mix(in srgb, var(--foreground) 7%, var(--card));
 }
 
 :root[data-color-scheme="dark"] .site-root .photo-table:is([data-letter], :has(> .product-card-initial))::before {

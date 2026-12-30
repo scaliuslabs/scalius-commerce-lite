@@ -46,7 +46,8 @@ const standsOpen = details === "open" || (details === "more" && module === "desc
     padding-block: var(--theme-space-group);
   }
 
-  .product-part + .product-part {
+  /* After another one, whatever stands between them (a part's script may). */
+  .product-part ~ .product-part {
     border-block-start: 1px solid var(--border);
   }
 
