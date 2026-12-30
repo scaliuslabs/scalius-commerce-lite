@@ -195,7 +195,8 @@ export const PRESS_CASES = {
     good: [strip("wait=setTimeout(()=>{show(button)},40)"), strip("")],
   },
   "zoom-uninvited": { bad: [zoom("layer.style.opacity=1")], good: [zoom("wait=setTimeout(()=>{layer.style.opacity=1},120)")] },
-  "motion-despite": { bad: [grows("")], good: [grows("@media (prefers-reduced-motion: reduce){#more{transition:none}}")] },
+  "motion-despite": { bad: [grows("")], good: [grows("@media (prefers-reduced-motion: reduce){#more{transition:none}}"),
+    grows("@keyframes rest{from{pointer-events:none}}#more{transition:none;animation:rest 2s}")] },
   "outside-ignored": {
     bad: [dialog({ close: "" })],
     good: [dialog()],

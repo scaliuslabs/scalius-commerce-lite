@@ -975,13 +975,13 @@ export function installPress(limits) {
     const second = twice.size > 1 ? [{ rule: "two-bars", at: origin([...twice][1]), what: words([...twice][1]), message: `"${[...twice].map((bar) => words(bar).slice(0, 24)).join('" and "')}" lie over the foot together.`, t: null, box: boxOf([...twice][1]) }] : [];
     return second.concat(without.length ? [{ rule: "buy-out-of-reach", at: origin(row), what: words(add), message: `Scrolled to ${[...new Set(without)].slice(0, 4).join(", ")} px, no buy button is on the screen.`, t: null, box: boxOf(row) }] : []);
   };
-  /** What still moves with less motion asked for. */
+  /** What still moves with less motion asked for. A time in which nothing can be pressed (`pointer-events`) moves nothing. */
   P.motion = () => {
     const found = new Map();
     for (const each of document.getAnimations()) {
       const time = each.effect?.getComputedTiming(), target = each.effect?.target;
       if (each.playState !== "running" || !target || !shown(target) || (time.duration ?? 0) <= limits.calm) continue;
-      const names = [...new Set((each.effect.getKeyframes?.() ?? []).flatMap((frame) => Object.keys(frame)).filter((name) => !["offset", "easing", "composite", "computedOffset"].includes(name)))];
+      const names = [...new Set((each.effect.getKeyframes?.() ?? []).flatMap((frame) => Object.keys(frame)).filter((name) => !["offset", "easing", "composite", "computedOffset", "pointerEvents"].includes(name)))];
       if (names.length > 0) found.set(origin(target), { rule: "motion-despite", at: origin(target), what: words(target), message: `${names.join(", ")} still take${names.length > 1 ? "" : "s"} ${Math.round(time.duration)} ms.`, t: null, box: boxOf(target) });
     }
     return [...found.values()];
