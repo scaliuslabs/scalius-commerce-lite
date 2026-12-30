@@ -21,6 +21,7 @@ function bind(root: HTMLElement): void {
 
   const say = (text: string, tone: "answer" | "error", ...after: HTMLElement[]) => {
     said.classList.toggle("text-destructive", tone === "error");
+    said.classList.toggle("text-foreground", tone !== "error");
     said.hidden = text === "";
     redraw(said, after.length > 0 ? [`${text} · `, ...after] : [text]);
   };
