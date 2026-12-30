@@ -30,10 +30,16 @@ BEGIN
 END
 $trigger_function$;
 --> statement-breakpoint
-ALTER TABLE "order_refunds" ADD COLUMN "replaced_minor" bigint DEFAULT 0 NOT NULL;
+ALTER TABLE "refund_attempts" ADD COLUMN "replaced_minor" bigint DEFAULT 0 NOT NULL;
+--> statement-breakpoint
+UPDATE "refund_attempts" SET "replaced_minor" = "amount_minor"
+WHERE "status" IN ('failed', 'cancelled') AND EXISTS (SELECT 1 FROM "order_refunds" AS tried WHERE tried.id = "refund_attempts"."refund_group_id"
+  AND (EXISTS (SELECT 1 FROM "order_refunds" AS later WHERE later.order_id = tried.order_id AND later.created_at >= tried.updated_at
+      AND (later.created_at > tried.created_at OR (later.created_at = tried.created_at AND later.id > tried.id)))
+    OR EXISTS (SELECT 1 FROM "order_events" AS kept WHERE kept.order_id = tried.order_id AND kept.kind = 'refund_kept' AND kept.created_at >= tried.updated_at)));
 --> statement-breakpoint
 ALTER TABLE "payment_plans" ADD COLUMN "agreed_deposit_minor" bigint;
 --> statement-breakpoint
 UPDATE "payment_plans" SET "agreed_deposit_minor" = "deposit_amount_minor" WHERE "balance_due_minor" > 0;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_order_editing', 'bdfcd248dd4d9ddfc35f994ebeb2f6852c47af52ca39dc24a088939f40bd4ea3');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_order_editing', 'f76467b8adaa13b9649732c511bbfb192457000c659c09103048dd8db5d9df26');

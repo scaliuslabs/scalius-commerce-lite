@@ -7,14 +7,14 @@ import { nanoid } from "nanoid";
 import { buildBatchGuard, type Database } from "@scalius/database/client";
 import { codTracking, deliveryShipments, orderCharges, orders, orderTaxSnapshots, paymentPlans, PaymentPlanStatus } from "@scalius/database/schema";
 import { COD_MACHINE } from "@scalius/shared/order-state";
-import { markMoneyOwedBack } from "../../order-kernel";
-import { BUILT_IN_PAYMENT_PROVIDERS, createCODTrackingInsertValues, lateMoneyUsedStatement, ledgerTotalsCondition, requestSessionCancelStatement } from "../../payments";
+import { takesCashAtDoor } from "@scalius/shared/order-admin-actions";
+import { markMoneyOwedBack, planStatusInForce } from "../../order-kernel";
+import { BUILT_IN_PAYMENT_PROVIDERS, createCODTrackingInsertValues, lateMoneyUsedStatement, ledgerTotalsCondition, replaceRefundsByEdit, requestSessionCancelStatement } from "../../payments";
 import { changedTaxDocumentStatements, type TaxComponentSnapshot } from "../../tax";
 import { changedOrderMoney, lineGrossMinor, type ChangedOrderMoney, type OrderPriceMode } from "./changed-order-money";
 import { readOrderAsIf, type OrderAsIf } from "./order-as-if";
 import type { PlannedLine, PlannedOrder } from "./order-edit-plan";
 import type { EditableOrder } from "./order-edit-read";
-import { replaceTriedRefunds } from "./refund-kept";
 import type { SQLiteBatchItem } from "./shared";
 
 /** A planned line under its id: the one it had, or the new line's. */
@@ -42,9 +42,9 @@ export const moneyMoves = ({ order: { row }, planned }: Pick<PlannedMoney, "orde
     planned.shipping.amountMinor !== row.shippingAmountMinor || planned.lines.some((line) => !line.was || line.money !== line.was.money);
 
 /** What a rider collects: a cash order's balance, or the rest of a deposit that is not paid online. */
-const atTheDoor = (paymentMethod: string | null, balanceDueMinor: number, plan: Pick<NonNullable<EditableOrder["plan"]>, "status" | "rest" | "balanceDueMinor"> | null) =>
-    plan && plan.status !== PaymentPlanStatus.CANCELLED ? plan.rest === "later" ? 0 : plan.status === PaymentPlanStatus.PENDING ? plan.balanceDueMinor : plan.status === PaymentPlanStatus.DEPOSIT_PAID ? balanceDueMinor : 0
-        : paymentMethod === "cod" ? balanceDueMinor : 0;
+const atTheDoor = (paymentMethod: string | null, balanceDueMinor: number, plan: Pick<NonNullable<EditableOrder["plan"]>, "status" | "rest" | "balanceDueMinor" | "depositPaidAt"> | null) =>
+    plan && planStatusInForce(plan) === PaymentPlanStatus.PENDING ? plan.rest === "later" ? 0 : plan.balanceDueMinor
+        : takesCashAtDoor({ paymentMethod, paymentPlanStatus: planStatusInForce(plan) }) ? balanceDueMinor : 0;
 
 export const asLines = (lines: readonly NamedLine[]) => lines.flatMap((line) => line.money ? [{
     id: line.id, variantId: (line.was?.row ?? line.add!.row).variantId, quantity: line.money.quantity, handedOver: line.was?.handedOver ?? 0,
@@ -82,9 +82,10 @@ export const orderCameToGuard = (db: Database, { order: { row }, asIf }: OrderCo
 export function planAfter(plan: NonNullable<EditableOrder["plan"]>, { totalAmountMinor, balanceDueMinor, paidAmountMinor }: Pick<ChangedOrderMoney["columns"], "totalAmountMinor" | "balanceDueMinor" | "paidAmountMinor">) {
     const agreedDepositMinor = plan.depositPaidAt === null && paidAmountMinor > 0 ? paidAmountMinor : plan.agreedDepositMinor;
     const depositAmountMinor = Math.min(agreedDepositMinor ?? totalAmountMinor, totalAmountMinor);
-    const next = { totalAmountMinor, depositAmountMinor, agreedDepositMinor, balanceDueMinor: totalAmountMinor - depositAmountMinor, status: plan.status, rest: plan.rest };
+    const depositPaidAt = plan.depositPaidAt ?? (paidAmountMinor > 0 ? new Date() : null);
+    const next = { totalAmountMinor, depositAmountMinor, agreedDepositMinor, balanceDueMinor: totalAmountMinor - depositAmountMinor, status: plan.status, rest: plan.rest, depositPaidAt };
     if (plan.status === PaymentPlanStatus.CANCELLED) return next;
-    if (plan.depositPaidAt === null && paidAmountMinor === 0) return { ...next, status: next.balanceDueMinor > 0 ? PaymentPlanStatus.PENDING : PaymentPlanStatus.COMPLETED };
+    if (depositPaidAt === null) return { ...next, status: next.balanceDueMinor > 0 ? PaymentPlanStatus.PENDING : PaymentPlanStatus.COMPLETED };
     if (plan.rest === "later" || balanceDueMinor === 0) return { ...next, status: PaymentPlanStatus.COMPLETED };
     // The rest was paid too, and something is due again: a plain balance, as after an app's deposit.
     return plan.balancePaidAt !== null ? { ...next, status: PaymentPlanStatus.COMPLETED, rest: "later" as const } : { ...next, status: PaymentPlanStatus.DEPOSIT_PAID };
@@ -97,9 +98,7 @@ export function whatAsksStatements(db: Database, comes: OrderComesTo): SQLiteBat
     const orderId = row.id;
     const nowDue = columns.balanceDueMinor > 0;
     return [
-        ...(plan ? [db.update(paymentPlans).set({
-            ...planAfter(plan, columns), ...(columns.paidAmountMinor > 0 ? { depositPaidAt: sql`coalesce(${paymentPlans.depositPaidAt}, unixepoch())` } : {}), updatedAt: sql`unixepoch()`,
-        }).where(eq(paymentPlans.orderId, orderId))] : []),
+        ...(plan ? [db.update(paymentPlans).set({ ...planAfter(plan, columns), updatedAt: sql`unixepoch()` }).where(eq(paymentPlans.orderId, orderId))] : []),
         // Cash is collected while something is due at the door; a rider who has a parcel was told an amount, and may still bring it.
         ...(row.paymentMethod === "cod" && nowDue && !cash ? [db.insert(codTracking).values(createCODTrackingInsertValues(orderId)).onConflictDoNothing({ target: codTracking.orderId })] : []),
         ...(cash && !nowDue && row.balanceDueMinor > 0 && (COD_MACHINE.moves.collected.from as readonly string[]).includes(cash.status) ? [db.delete(codTracking).where(and(eq(codTracking.orderId, orderId),
@@ -108,7 +107,7 @@ export function whatAsksStatements(db: Database, comes: OrderComesTo): SQLiteBat
         // A payment page the buyer left open asks for the old total: it closes with the change.
         requestSessionCancelStatement(db, orderId, sql`1 = 1`),
         // Where its refunds and returns stand on the new total: Money to return finds a refunded order by them.
-        ...(order.ledger.receivedMinor > 0 ? [lateMoneyUsedStatement(db, orderId), replaceTriedRefunds(db, orderId), ...markMoneyOwedBack(db, orderId)] : []),
+        ...(order.ledger.receivedMinor > 0 ? [lateMoneyUsedStatement(db, orderId), replaceRefundsByEdit(db, orderId), ...markMoneyOwedBack(db, orderId)] : []),
     ] as SQLiteBatchItem[];
 }
 

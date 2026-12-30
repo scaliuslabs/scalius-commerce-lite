@@ -19,12 +19,13 @@ type SQLiteBatchItem = BatchItem<"sqlite">;
 
 /**
  * The order's `late_payment` timeline line for one payment: `automatic` when
- * it is recorded, `failed` when its refund could not be made. One id per
+ * it is recorded, `failed` when its refund could not be made, `kept` when the
+ * order has use for it by then. One id per
  * payment and outcome, so a retry adds nothing.
  */
 export async function latePaymentEventStatement(
   db: Database,
-  input: { orderId: string; paymentId: string; refund: "automatic" | "failed" | "by_hand"; data: Record<string, unknown>; when?: SQL },
+  input: { orderId: string; paymentId: string; refund: "automatic" | "failed" | "by_hand" | "kept"; data: Record<string, unknown>; when?: SQL },
 ): Promise<{ statement: SQLiteBatchItem }> {
   const id = `oev_k${(await sha256Hex(`order-event\0${input.orderId}\0late_payment\0${input.paymentId}:${input.refund}`)).slice(0, 32)}`;
   // Wrapped: a query builder handed through a promise would run on its own.

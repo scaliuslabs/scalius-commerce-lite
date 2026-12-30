@@ -24,7 +24,7 @@ import { inJsonArray } from "../../../utils/in-json-array";
 import { listDeliveryRatesForDestination } from "../../delivery";
 import { isOrderInventoryConflictError, prepareEditedOrderStock, type PreparedInventoryStatusChange } from "../../inventory";
 import { readStoreCurrency } from "../../markets";
-import { orderChargesMinor, orderFulfilmentStatusSql, orderWriteConflict, writeOrderRows, type DiscountPart } from "../../order-kernel";
+import { orderChargesMinor, orderFulfilmentStatusSql, orderWriteConflict, planStatusInForce, writeOrderRows, type DiscountPart } from "../../order-kernel";
 import { priceIncrementForCurrency } from "../../settings";
 import { SYSTEM_TAX_PROVIDER_ID } from "../../tax";
 import { currentWarrantyRevisionSql } from "../commit-order";
@@ -295,9 +295,6 @@ const staffDiscountPair = (lines: readonly PlannedLine[]) => pair(
     lines.reduce((sum, line) => sum + staffDiscountOf(line), 0),
 );
 
-/** Which plan the order then has, as `takesCashAtDoor` asks it. */
-const planStatusAfter = (plan: ReturnType<typeof planAfter> | null) => plan && !(plan.status === PaymentPlanStatus.COMPLETED && plan.rest === "later") ? plan.status : null;
-
 function presentedWarnings(edit: WorkedEdit): OrderEditWarning[] {
     const { order, lines, money, delivery, becomes } = edit;
     if (!edit.changed) return [];
@@ -325,9 +322,9 @@ function presentedWarnings(edit: WorkedEdit): OrderEditWarning[] {
     return [
         ...(dueMinor === order.row.balanceDueMinor ? [] : order.parcelsOut.flatMap(({ shipmentId, courierName, amountMinor }): OrderEditWarning[] =>
             // A rider sent with no amount written down was told one all the same, on an order that is paid at the door.
-            amountMinor || (amountMinor === null && takesCashAtDoor({ paymentMethod: order.row.paymentMethod, paymentPlanStatus: order.plan?.status ?? null }))
+            amountMinor || (amountMinor === null && takesCashAtDoor({ paymentMethod: order.row.paymentMethod, paymentPlanStatus: planStatusInForce(order.plan) }))
                 ? [{ code: "courier_told", shipmentId, courierName, ...(amountMinor === null ? {} : { amountMinor }), dueMinor }] : [])),
-        ...(order.plan && order.plan.status !== PaymentPlanStatus.CANCELLED ? [{ code: "deposit" as const, amountMinor: order.plan.depositAmountMinor, paid: order.plan.status !== PaymentPlanStatus.PENDING }] : []),
+        ...(order.plan && order.plan.status !== PaymentPlanStatus.CANCELLED ? [{ code: "deposit" as const, amountMinor: order.plan.depositAmountMinor, paid: order.plan.depositPaidAt !== null || order.row.paidAmountMinor > 0 }] : []),
         ...kept.values(),
         ...[...bundles.values()].filter((members) => members.some((line) => moved.includes(line))).map((members): OrderEditWarning => ({ code: "bundle_changed", title: members[0]!.was!.bundle!.title, orderItemIds: members.map((line) => line.id) })),
         ...(moved.length > 0 || lines.some((line) => line.add) ? order.charges.map((charge): OrderEditWarning => ({ code: "charge_kept", title: charge.title, amountMinor: charge.amountMinor, appIds: [charge.appId] })) : []),
@@ -356,7 +353,7 @@ export async function previewOrderEdit(db: Database, orderId: string, input: Ord
     const { order: { row, charges, shippingParts, plan }, order, money: { columns }, lines } = edit;
     const lost = await lostMessages(db, orderId, removedIds(lines));
     const chargesMinor = orderChargesMinor(row);
-    const planStatus = planStatusAfter(plan ? planAfter(plan, columns) : null);
+    const planStatus = planStatusInForce(plan ? planAfter(plan, columns) : null);
     const [discountMin, discountMax] = staffDiscountRange(edit.planned.lines, order);
     return {
         orderId, expectedVersion: row.version, currencyCode: row.currencyCode, decimalPlaces: row.currencyDecimalPlaces,

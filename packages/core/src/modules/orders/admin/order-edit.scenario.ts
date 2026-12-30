@@ -5,25 +5,28 @@
 // kits, deposits. After every step the lines add up to the total, what is owed
 // and what came in are the ledger's, the stock held is what is left to send,
 // and no line has fewer units than were sent or refunded; after every edit the
-// order is what its preview said, kept units cost what they did, and exactly
-// what the order holds beyond its total is to be given back.
-import { and, eq, sql, type SQL } from "drizzle-orm";
+// order is what its preview said and kept units cost what they did. Refunds are
+// made, refused, taken and ended later, and turned back around the edits: what
+// is to be given back is always what a hand account says (refund-desk.testing.ts),
+// giving it back settles it, and couriers are told exactly the cash that is due.
+import { and, eq, ne, sql, type SQL } from "drizzle-orm";
 import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
 import {
-    codTracking, orderDiscountAllocations, orderEvents, orderItems, orderItemTaxSnapshots, orderPayments, orderRefunds, orders, orderTaxSnapshots, paymentPlans, productVariants, inventoryMovements,
+    codTracking, orderDiscountAllocations, orderEvents, orderItems, orderItemTaxSnapshots, orderPayments, orderRefundLines, orderRefunds, orders, orderTaxSnapshots, paymentPlans, productVariants, inventoryMovements,
 } from "@scalius/database/schema";
-import { cashIncrementMinor } from "@scalius/shared/currency-policy";
+import { takesCashAtDoor } from "@scalius/shared/order-admin-actions";
+import { cashForDueMinor } from "@scalius/shared/currency-policy";
 import { lineBundleProperty, readOrderLineBundle, serializeOrderLineProperties } from "@scalius/shared/line-properties";
 import { orderShopAmounts } from "@scalius/shared/money-chain";
 import { refundLineValueMinor } from "@scalius/shared/refund-line-value";
 import { AppError } from "../../../errors";
 import { editOrderItems, type OrderChangeInput } from "../../../testing/order-edit";
-import { recordOrderFulfilment } from "../../fulfilment";
+import { processCodAction, recordOrderFulfilment } from "../../fulfilment";
 import { reserveStockBatch } from "../../inventory";
 import { readStoreCurrency } from "../../markets";
-import { discountPartsOf, discountPartStatements, unitsLeftSql, type DiscountPart } from "../../order-kernel";
-import { BUILT_IN_PAYMENT_PROVIDERS, deriveOrderPaymentState, paymentLedgerTotalsSql, processPaymentConfirmed, processRefund, recordOrderPayment, refundLatePayment } from "../../payments";
+import { beyondTotalMinorSql, discountPartsOf, discountPartStatements, orderPaymentPlanStatusSql, unitsLeftSql, writeOrderRow, type DiscountPart } from "../../order-kernel";
+import { beyondForLateMoney, deriveOrderPaymentState, listLateMoney, paymentLedgerTotalsSql, recordOrderPayment } from "../../payments";
 import { isSetAside } from "../../payments/late-mark";
 import { priceIncrementForCurrency } from "../../settings";
 import type { TaxComponentSnapshot } from "../../tax";
@@ -31,6 +34,8 @@ import { atItsRates, lineCostMinor, type LineMoney } from "./changed-order-money
 import { readOrderAsIf } from "./order-as-if";
 import { asLines } from "./order-edit-money";
 import { readEditableOrder } from "./order-edit-read";
+import { readMoneyToReturn } from "./money-to-return";
+import { createRefundDesk, type RefundDesk } from "./refund-desk.testing";
 
 export const ORDER_EDIT_STATEMENTS = [
     `INSERT INTO places (id, name, country_code, level, parent_id, external_ids, metadata, is_active) VALUES ('city_1', 'Dhaka', 'BD', 1, NULL, '{}', '{}', 1), ('zone_1', 'Mirpur', 'BD', 2, 'city_1', '{}', '{}', 1)`,
@@ -179,25 +184,51 @@ async function assertBooks(db: Database, id: string, at: string): Promise<void> 
         .where(eq(orderItems.orderId, id)).groupBy(orderItems.variantId);
     const holds = await db.select({ variantId: inventoryMovements.variantId, held: sql<number>`SUM(${inventoryMovements.newReservedStock} - ${inventoryMovements.previousReservedStock})`.mapWith(Number) })
         .from(inventoryMovements).where(eq(inventoryMovements.orderId, id)).groupBy(inventoryMovements.variantId);
-    const count = (rows: Array<{ variantId: string | null; n: number }>) => Object.fromEntries(rows.filter((one) => one.n !== 0).map((one) => [one.variantId, one.n]).sort());
-    expect(count(holds.map((one) => ({ variantId: one.variantId, n: one.held }))), `${at}: held is what is left to send`).toEqual(count(left.map((one) => ({ variantId: one.variantId, n: one.units }))));
+    const count = (rows: Array<{ variantId: string | null; n: number }>) => Object.fromEntries(rows.map((one) => [one.variantId, one.n] as const));
+    // Units whose refund is not over keep their stock and are not sent meanwhile; those of one that fell through may have none: sending takes it.
+    const open = await db.select({ variantId: orderItems.variantId, units: sql<number>`SUM(${orderRefundLines.quantity})`.mapWith(Number) }).from(orderRefundLines).innerJoin(orderRefunds, eq(orderRefunds.id, orderRefundLines.refundId))
+        .innerJoin(orderItems, eq(orderItems.id, orderRefundLines.orderItemId)).where(and(eq(orderRefundLines.orderId, id), ne(orderRefunds.status, "refunded"))).groupBy(orderItems.variantId);
+    const [held, toSend] = [count(holds.map((one) => ({ variantId: one.variantId, n: one.held }))), count(left.map((one) => ({ variantId: one.variantId, n: one.units })))];
+    for (const variantId of new Set([...Object.keys(held), ...Object.keys(toSend)])) {
+        expect(Math.abs((held[variantId] ?? 0) - (toSend[variantId] ?? 0)), `${at}: held of ${variantId} is what is left to send`).toBeLessThanOrEqual(open.find((one) => one.variantId === variantId)?.units ?? 0);
+    }
+}
+
+/** The cash a courier is told to collect for what the order still sends (delivery.service.ts). */
+export async function cashToldToCouriers(db: Database, id: string): Promise<number> {
+    const [order] = await db.select({ due: orders.balanceDueMinor, currency: orders.currencyCode, paymentMethod: orders.paymentMethod, paymentPlanStatus: orderPaymentPlanStatusSql(id) }).from(orders).where(eq(orders.id, id));
+    return takesCashAtDoor(order!) ? cashForDueMinor(order!.due, order!.currency) : 0;
+}
+
+/** What the page asks staff to give back of payments that came twice and count. */
+export async function lateMoneyOnThePage(db: Database, id: string): Promise<number[]> {
+    const payments = await db.select().from(orderPayments).where(eq(orderPayments.orderId, id));
+    const [order] = await db.select({ status: orders.status, beyondMinor: beyondTotalMinorSql() }).from(orders).where(eq(orders.id, id));
+    return listLateMoney(payments.filter((payment) => !isSetAside(payment.metadata)), [], new Set(), beyondForLateMoney(order!)).map((late) => late.amountMinor);
 }
 
 /**
- * What the order holds beyond its total, and money set aside for it: all of
- * that, and nothing else, is to be given back once an edit moved its money.
- * Less than a step of cash is settled once money went back by hand.
+ * What is to be given back is what the hand account says, the page asks for no
+ * more of a payment that came twice than is beyond the total, and couriers are
+ * told exactly what is due in cash: of a cash order all of it, of one whose
+ * deposit to the store is paid the rest.
  */
-async function toGiveBack(db: Database, id: string): Promise<number> {
+async function assertWhatIsAsked(db: Database, desk: RefundDesk, id: string, at: string, deposit: boolean): Promise<void> {
     const [row] = await db.select().from(orders).where(eq(orders.id, id));
-    const [ledger] = await db.select(paymentLedgerTotalsSql(id)).from(orders).where(eq(orders.id, id));
-    const beyond = Math.min(row!.paidAmountMinor, ledger!.receivedMinor - ledger!.notForgivenMinor - row!.totalAmountMinor);
-    const byHand = await db.select({ id: orderPayments.id }).from(orderPayments).where(and(eq(orderPayments.orderId, id), eq(orderPayments.paymentType, "refund"), eq(orderPayments.status, "refunded")));
-    const aside = (await db.select().from(orderPayments).where(eq(orderPayments.orderId, id))).filter((payment) => payment.paymentType !== "refund" && isSetAside(payment.metadata));
-    return (beyond > (byHand.length > 0 ? cashIncrementMinor(row!.currencyCode) - 1 : 0) ? beyond : 0) + aside.reduce((sum, payment) => sum + payment.amountMinor, 0);
+    const shown = (await readMoneyToReturn(db, [id])).get(id)!.minor;
+    const byHand = await desk.byHand(id);
+    const parts = (await desk.attempts(id)).map((part) => `${part.amountMinor} ${part.status} replaced ${part.replacedMinor}`).join(", ");
+    expect(shown, `${at}: to give back (total ${row!.totalAmountMinor}, paid ${row!.paidAmountMinor}, due ${row!.balanceDueMinor}, ${row!.paymentStatus}, ${row!.status}; ${parts})`).toBe(byHand);
+    if (row!.status !== "cancelled" && row!.status !== "returned") {
+        expect((await lateMoneyOnThePage(db, id)).reduce((sum, minor) => sum + minor, 0), `${at}: asked back of a payment that came twice`).toBeLessThanOrEqual(await desk.beyond(id));
+    }
+    const [plan] = await db.select().from(paymentPlans).where(eq(paymentPlans.orderId, id));
+    const restInCash = deposit && plan !== undefined && plan.depositPaidAt !== null && plan.balancePaidAt === null;
+    const inCash = row!.paymentMethod === "cod" || restInCash;
+    expect(await cashToldToCouriers(db, id), `${at}: cash the courier is told to collect (${row!.paymentMethod}, plan ${plan?.status})`).toBe(inCash ? cashForDueMinor(row!.balanceDueMinor, row!.currencyCode) : 0);
 }
 
-async function edit(db: Database, rng: Rng, id: string): Promise<string> {
+async function edit(db: Database, desk: RefundDesk, rng: Rng, id: string): Promise<string> {
     const before = await readEditableOrder(db, id);
     const change: OrderChangeInput = {};
     const asked = before.lines.filter(() => rng.chance(0.5));
@@ -230,7 +261,8 @@ async function edit(db: Database, rng: Rng, id: string): Promise<string> {
     const now = await readOrderAsIf(db, after.row, after.row, asLines(after.lines.map((line) => ({ was: line, add: null, money: line.money, partsMinor: [], id: line.id }))));
     expect(now.toReturn.minor, `${said}: to give back`).toBe(money.giveBack.afterMinor);
     const { lines: linesWere, delivery } = preview;
-    if (linesWere.some((line) => line.change !== "kept") || delivery.beforeMinor !== delivery.afterMinor) expect(money.giveBack.afterMinor, `${said}: to give back is what is beyond the total`).toBe(await toGiveBack(db, id));
+    // What did not go back before it was decided on the order as it was.
+    if (linesWere.some((line) => line.change !== "kept") || delivery.beforeMinor !== delivery.afterMinor) await desk.decidedAnew(id);
     expect(preview.lines.reduce((total, line) => total + line.total.afterMinor, 0), `${said}: the preview's lines`).toBe(after.lines.reduce((total, line) => total + lineCostMinor(line.money, mode), 0));
 
     const discountMoved = change.staffDiscountMinor !== undefined;
@@ -259,55 +291,81 @@ export async function assertOrderEditWalk(db: Database, { seed, count, steps }: 
     // Every other seed sells to the poisha instead of in whole taka.
     if (seed % 2 === 0) await db.run(sql`UPDATE markets SET price_increment_minor = 1 WHERE price_increment_minor IS NOT NULL`);
     const step = await stepOf(db, "BDT");
+    const desk = createRefundDesk(db);
     for (let index = 0; index < count; index += 1) {
         const rng = rngOf(seed * 1_000 + index);
         const id = `walk_${seed}_${index}`;
         const log: string[] = [];
         try {
-            await placeOrder(db, id, randomOrder(rng, step));
+            const spec = randomOrder(rng, step);
+            await placeOrder(db, id, spec);
+            const { depositMinor: agreed } = spec;
+            const deposit = Boolean(agreed) && (await db.select().from(paymentPlans).where(eq(paymentPlans.orderId, id))).length > 0;
+            // The provider of these cards also refunds.
+            if (spec.paymentMethod === "stripe" && spec.currency!.code === "BDT") await writeOrderRow(db, id, db.update(orders).set({ paymentMethod: desk.provider }).where(eq(orders.id, id)));
             await assertBooks(db, id, "placed");
             for (let step = 0; step < steps; step += 1) {
                 const [row] = await db.select().from(orders).where(eq(orders.id, id));
-                // An order a card paid is often paid again: what comes twice is what edits then put to use.
-                const twice = row!.paymentMethod === "stripe" && row!.paymentStatus === "paid" && rng.chance(0.4);
-                const name = twice ? "card" : rng.pick(["edit", "edit", "edit", "edit", "pay", "pay", "card", "refund", "refund", "try", "send"] as const);
+                const parts = await desk.attempts(id);
+                const byCard = row!.paymentMethod === desk.provider;
+                const ofStatus = (status: string) => parts.filter((part) => part.gateway === desk.provider && part.status === status);
+                // An order a card paid is often paid again: what comes twice is what edits then put to use. A refund that is not over often ends next.
+                const name = byCard && row!.paymentStatus === "paid" && rng.chance(0.3) ? "card"
+                    : ofStatus("provider_processing").length > 0 && rng.chance(0.4) ? "settle"
+                    : ofStatus("refunded").length > 0 && rng.chance(0.25) ? "turnBack"
+                    : rng.pick(["edit", "edit", "edit", "edit", "pay", "card", "card", "refund", "refund", "gift", "giveBack", "cash", "send"] as const);
+                const answer = rng.pick(["made", "processing", "refused"] as const);
                 try {
                     let detail = "";
-                    if (name === "edit") detail = await edit(db, rng, id);
+                    if (name === "edit") detail = await edit(db, desk, rng, id);
                     if (name === "pay") {
                         const amountMinor = rng.chance(0.6) ? row!.balanceDueMinor : rng.int(1, Math.max(1, row!.balanceDueMinor));
                         await recordOrderPayment(db, { orderId: id, amountMinor, via: "bank_transfer", reference: `TX-${id}-${step}`, recordedBy: "staff:x", requestKey: `pay-${id}-${step}`, allowOpenAttempt: true });
                         detail = String(amountMinor);
                     }
                     if (name === "card") {
-                        // A card pays what is asked, or all of it over again: then it goes back by itself, which no provider does here.
-                        if (row!.paymentMethod !== "stripe") continue;
+                        // A card pays what is asked, or all of it over again: that goes back by itself, at once or later, as its provider answers.
+                        if (!byCard) continue;
                         const [plan] = await db.select().from(paymentPlans).where(eq(paymentPlans.orderId, id));
                         const amountMinor = row!.balanceDueMinor === 0 ? row!.totalAmountMinor : plan?.status === "pending" ? plan.depositAmountMinor : row!.balanceDueMinor;
-                        const { latePayment } = await processPaymentConfirmed(db, { orderId: id, provider: "stripe", amountMinor, currency: row!.currencyCode, providerRef: `pi_${id}_${step}`, secondaryRef: `ch_${id}_${step}` });
-                        const late = latePayment && rng.chance(0.7) ? await refundLatePayment(db, { orderId: id, paymentId: latePayment.paymentId }, { encryptionKey: undefined, providers: BUILT_IN_PAYMENT_PROVIDERS }) : null;
-                        detail = `${amountMinor} ${latePayment ? `late ${late?.status ?? "not sent yet"}` : ""}`;
+                        const { latePayment } = await desk.card(id, amountMinor, `${id}_${step}`);
                         if (latePayment) done.late = (done.late ?? 0) + 1;
+                        if (latePayment && rng.chance(0.7)) await desk.late(id, latePayment.paymentId, answer);
+                        detail = `${amountMinor}${latePayment ? ` late, ${answer}` : ""}`;
                     }
-                    if (name === "try") {
-                        // A goodwill the card's provider refuses.
-                        const cards = await db.select({ minor: orderPayments.amountMinor }).from(orderPayments).where(and(eq(orderPayments.orderId, id), eq(orderPayments.paymentMethod, "stripe"), eq(orderPayments.status, "succeeded")));
-                        if (cards.length === 0) continue;
-                        const amountMinor = rng.int(1, Math.max(1, Math.min(row!.paidAmountMinor, ...cards.map((card) => card.minor))));
-                        const tried = async () => (await db.select({ id: orderRefunds.id }).from(orderRefunds).where(and(eq(orderRefunds.orderId, id), eq(orderRefunds.status, "failed")))).length;
-                        const before = await tried();
-                        await processRefund(db, { orderId: id, amountMinor, goodwill: true, gateway: "stripe", reason: "requested_by_customer", requestKey: `try-${id}-${step}` })
-                            .catch(async (error: unknown) => { if (await tried() === before) throw error; });
-                        expect(await tried(), "a refund nobody can send").toBe(before + 1);
-                        detail = String(amountMinor);
+                    if (name === "settle" || name === "turnBack") {
+                        const part = rng.pick(ofStatus(name === "settle" ? "provider_processing" : "refunded"));
+                        const end = rng.pick(["made", "refused"] as const);
+                        detail = `${part.amountMinor} ${name === "settle" ? end : ""}`;
+                        if (name === "settle") await desk.settle(id, part.id, end);
+                        else await desk.turnBack(id, part.id);
                     }
                     if (name === "refund") {
                         const { lines, row: { pricesIncludeTax } } = await readEditableOrder(db, id);
                         const line = rng.pick(lines);
                         const quantity = rng.int(1, line.money.quantity - line.refunded);
                         const amountMinor = refundLineValueMinor({ quantity: line.money.quantity, lineSubtotalMinor: lineCostMinor(line.money, { pricesIncludeTax }), refundedQuantity: line.refunded, loweredMinor: 0, loweredQuantity: 0 }, quantity, true);
-                        await processRefund(db, { orderId: id, amountMinor, lines: [{ orderItemId: line.id, quantity }], reason: "requested_by_customer", requestKey: `refund-${id}-${step}`, manualSettlementConfirmed: true });
-                        detail = `${line.id}x${quantity} ${amountMinor}`;
+                        detail = `${line.id}x${quantity} ${amountMinor} ${answer}`;
+                        await desk.refund(id, { amountMinor, lines: [{ orderItemId: line.id, quantity }] }, answer);
+                    }
+                    if (name === "gift") {
+                        const amountMinor = rng.int(1, Math.max(1, rng.chance(0.5) ? Math.min(2_000, row!.paidAmountMinor) : row!.paidAmountMinor));
+                        detail = `${amountMinor} ${answer}`;
+                        // Said to be a gift, or for nothing named; while something is due the latter asks a deposit's part again.
+                        await desk.refund(id, { amountMinor, goodwill: row!.balanceDueMinor > 0 || rng.chance(0.6) }, answer, rng.pick(["made", "refused"] as const));
+                    }
+                    if (name === "giveBack") {
+                        // Staff give back what they are shown: nothing is asked after it, and nobody owes more or less for it.
+                        const shown = (await readMoneyToReturn(db, [id])).get(id)!.minor;
+                        if (shown === 0) continue;
+                        detail = String(shown);
+                        await desk.refund(id, { amountMinor: shown, goodwill: true }, "made", "made", "made");
+                        const [after] = await db.select().from(orders).where(eq(orders.id, id));
+                        expect([(await readMoneyToReturn(db, [id])).get(id)!.minor, after!.balanceDueMinor], `${shown} given back`).toEqual([0, after!.paymentStatus === "refunded" ? 0 : row!.balanceDueMinor]);
+                    }
+                    if (name === "cash") {
+                        // The customer pays at the door instead: whatever deposit was asked is dropped unless it was paid.
+                        await processCodAction(db, id, { action: "start" });
                     }
                     if (name === "send") {
                         const { lines } = await readEditableOrder(db, id);
@@ -325,6 +383,7 @@ export async function assertOrderEditWalk(db: Database, { seed, count, steps }: 
                     if (reason) done[`refused ${reason}`] = (done[`refused ${reason}`] ?? 0) + 1;
                 }
                 await assertBooks(db, id, `after ${log.at(-1)}`);
+                await assertWhatIsAsked(db, desk, id, `after ${log.at(-1)}`, deposit);
             }
         } catch (error) {
             throw new Error(`order ${index} of seed ${seed}:\n  ${log.join("\n  ")}\n${(error as Error).stack ?? String(error)}`);

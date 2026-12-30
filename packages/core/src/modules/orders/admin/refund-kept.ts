@@ -6,13 +6,13 @@
 // return the store does not refund (all of it, or a restocking fee), and
 // a refund that did not go back (`triedRefundSql`).
 import { orderEventData } from "../../../utils/agent-attribution";
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
-import { orderEvents, orderRefunds, orders, refundAttempts } from "@scalius/database/schema";
+import { and, eq, sql, type SQL } from "drizzle-orm";
+import { orderEvents, orderPayments, orderRefunds, orders, refundAttempts } from "@scalius/database/schema";
 import { fromMinor } from "@scalius/shared/money";
 import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/database/client";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
-import { markMoneyOwedBack, writeOrderRows } from "../../order-kernel";
-import { automaticLateRefundSql, lateReturnDueSql } from "../../payments";
+import { markMoneyOwedBack, setAsideMarkSql, writeOrderRows } from "../../order-kernel";
+import { REFUND_NOT_SENT_STATUSES, replaceTriedRefunds } from "../../payments";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { knownStaffId, orderEventIdForRequest } from "../timeline";
 import { readMoneyToReturn } from "./money-to-return";
@@ -26,52 +26,40 @@ export interface KeepOwedRefundResult {
     replayed: boolean;
 }
 
+/** The parts of the order's refunds that ended without their money, of refunds a record is kept of. What was to go back of a payment set aside its own mark says (`lateMoneyToReturnSql`). */
+const notSentSql = (orderId: SQL) => sql`FROM ${refundAttempts}
+    INNER JOIN ${orderRefunds} AS tried ON tried.id = ${qualifiedColumn(refundAttempts.refundGroupId)} AND tried.status IN ('failed', 'partial')
+    INNER JOIN ${orderPayments} AS back ON back.id = ${qualifiedColumn(refundAttempts.refundPaymentId)}
+    INNER JOIN ${orderPayments} AS paid ON paid.id = ${qualifiedColumn(refundAttempts.sourcePaymentId)} AND NOT ${setAsideMarkSql(sql`paid.metadata`)}
+    WHERE ${qualifiedColumn(refundAttempts.orderId)} = ${orderId} AND ${qualifiedColumn(refundAttempts.status)} IN (${sql.raw(REFUND_NOT_SENT_STATUSES.map((status) => `'${status}'`).join(", "))})`;
+const replaced = qualifiedColumn(refundAttempts.replacedMinor);
+
 /**
  * What staff decided to give back, minor units, that did not go back and that
- * nobody decided anew: a refund that ended `failed` or `partial`, less its own
- * attempts that went back. A try owes nothing by itself. One made after it
- * failed takes its place, whether that one went back, failed too or was for
- * another amount, and so do "Keep the rest" and an edit that moves the
- * order's money (`replaceTriedRefunds`): a retry is the same money, and
- * erring low is the safe side, for a false debt invites paying the buyer
- * twice. Two stand together only when neither was made after the other had
- * failed: a refund its provider turned back a month after it completed, beside
- * one made in that month. Money set aside is not among them: its own mark
- * says exactly what is left of it (`lateMoneyToReturnSql`).
- * One correlated read per order through the refund records' order index.
+ * nobody decided anew: the parts of refunds that ended without their money. A
+ * try owes nothing by itself. One made after it failed takes its place,
+ * whether that one went back, failed too or was for another amount, and so do
+ * "Keep the rest" and an edit that moves the order's money
+ * (payments/refund-replaced.ts): a retry is the same money, and erring low is
+ * the safe side, for a false debt invites paying the buyer twice. Two stand
+ * together only when neither was made after the other had failed: a refund its
+ * provider turned back a month after it completed, beside one made in that
+ * month. Of a goodwill, what the order did not cost is not counted: the
+ * order's own sums say that at every moment.
+ * One correlated read per order through the attempts' order index.
  * `goodwill` is written out: D1's batch names a column by its text, and two
  * with one text are one.
  */
 export function triedRefundSql(orderId: SQL, goodwill?: boolean): SQL<number> {
-    return sql<number>`coalesce((SELECT sum(one.rest) FROM (
-        SELECT tried.amount_minor - tried.replaced_minor - ${wentBackSql(sql`tried.id`)} AS rest
-        FROM ${orderRefunds} AS tried
-        WHERE tried.order_id = ${orderId} AND tried.status IN ('failed', 'partial')${sql.raw(goodwill === undefined ? "" : ` AND tried.goodwill = ${goodwill ? 1 : 0}`)}
-          AND NOT EXISTS (SELECT 1 FROM ${orderRefunds} AS later
-            WHERE later.order_id = tried.order_id AND later.created_at >= tried.updated_at
-              AND (later.created_at > tried.created_at OR (later.created_at = tried.created_at AND later.id > tried.id)))
-          AND NOT EXISTS (SELECT 1 FROM ${orderEvents}
-            WHERE ${orderEvents.orderId} = tried.order_id AND ${orderEvents.kind} = 'refund_kept' AND ${orderEvents.createdAt} >= tried.updated_at)
-    ) AS one WHERE one.rest > 0), 0)`.mapWith(Number);
+    return sql<number>`coalesce((SELECT sum(${qualifiedColumn(refundAttempts.amountMinor)}
+        - CASE WHEN tried.goodwill = 1 AND back.not_forgiven_minor > ${replaced} THEN back.not_forgiven_minor ELSE ${replaced} END)
+        ${notSentSql(orderId)}${sql.raw(goodwill === undefined ? "" : ` AND tried.goodwill = ${goodwill ? 1 : 0}`)}), 0)`.mapWith(Number);
 }
 
-/** What of a refund went back, or was no decision of anybody's: a late payment's automatic refund, and what the mark of one set aside already says. */
-const wentBackSql = (refundId: SQL) => sql`coalesce((
-    SELECT sum(CASE WHEN ${qualifiedColumn(refundAttempts.status)} = 'refunded' OR ${automaticLateRefundSql(qualifiedColumn(refundAttempts.attemptKey))}
-        OR ${lateReturnDueSql(qualifiedColumn(refundAttempts.sourcePaymentId), true)}
-        THEN ${qualifiedColumn(refundAttempts.amountMinor)} ELSE 0 END)
-    FROM ${refundAttempts} WHERE ${refundAttempts.refundGroupId} = ${refundId}
-), 0)`;
-
-/**
- * For the batch of an edit that moves the order's money: every refund that did
- * not go back by now was decided on the order as it was, and the edit takes
- * its place. Written on the refund itself, for no clock says which came first
- * within a second; one that is turned back after the edit is owed again.
- */
-export function replaceTriedRefunds(db: Database, orderId: string) {
-    return db.update(orderRefunds).set({ replacedMinor: sql`${qualifiedColumn(orderRefunds.amountMinor)} - ${wentBackSql(qualifiedColumn(orderRefunds.id))}` })
-        .where(and(eq(orderRefunds.orderId, orderId), inArray(orderRefunds.status, ["failed", "partial"])));
+/** Of what `triedRefundSql` counts of refunds that are no goodwill: what the buyer would not have been let off, being beyond the total or owed again. */
+export function triedNotForgivenSql(orderId: SQL): SQL<number> {
+    return sql<number>`coalesce((SELECT sum(CASE WHEN back.not_forgiven_minor > ${replaced} THEN back.not_forgiven_minor - ${replaced} ELSE 0 END)
+        ${notSentSql(orderId)} AND tried.goodwill = 0), 0)`.mapWith(Number);
 }
 
 /**
@@ -113,6 +101,7 @@ export async function keepOwedRefund(db: Database, orderId: string, actorId: str
                     actorId: knownStaffId(actorId),
                     createdAt: sql`unixepoch()`,
                 }),
+                replaceTriedRefunds(db, orderId),
                 ...markMoneyOwedBack(db, orderId),
             ]);
             return { keptMinor: owedMinor, replayed: false };

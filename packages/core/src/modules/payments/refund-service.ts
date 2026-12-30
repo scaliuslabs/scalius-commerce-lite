@@ -64,6 +64,7 @@ import { fromMinor } from "@scalius/shared/money";
 import { type NamedRefundUnits, type NamedUnitsAfterRefund, refundLineValueMinor, refundOfNamedUnits } from "@scalius/shared/refund-line-value";
 import { isSetAside, lateMoneyOnItsWay, lateMoneyUsedStatement, latePaymentOf, mayReturnByHand, refundSourcePaymentId, returnedLatePayments, setAsideHeldSql, setAsideRowIds } from "./late-mark";
 import { latePaymentEventStatement } from "./held-payment";
+import { replaceTriedRefunds } from "./refund-replaced";
 import { DISPUTE_FUNDS_WITHDRAWN, heldMinor, deriveOrderPaymentState, ledgerTotalsCondition, notForgivenOf, paymentLedgerTotals, refundClosesOrder, type DisputeLedgerRow, type PaymentLedgerRow, type PaymentLedgerTotals } from "./payment-state";
 import { OPEN_DISPUTE_STATUSES, PAYMENT_DISPUTED_REASON, PAYMENT_LOST_TO_DISPUTE_REASON, isOpenDispute, orderDisputeLedgerRead, parkedDisputeOnPaymentsSql, type OrderDisputeLedgerRow } from "./disputes";
 import {
@@ -2506,6 +2507,8 @@ export async function processRefund(
                 version: claimVersion,
                 updatedAt: sql`unixepoch()`,
             }).where(eq(orders.id, params.orderId)),
+            // It takes the place of every one that did not go back.
+            replaceTriedRefunds(db, params.orderId),
             // The refund record and its lines come before its attempts:
             // `refund.created` fires on the first attempt with every line written.
             db.insert(orderRefunds).values({

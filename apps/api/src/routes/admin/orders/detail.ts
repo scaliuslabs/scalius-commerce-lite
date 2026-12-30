@@ -1,7 +1,7 @@
 // One order: detail, items, payments, timeline and comments, notifications, edits, restore, recovery links and form data.
 import { readOrderLineBundle } from "@scalius/shared/line-properties";
 import { checkoutAttributeAppsSchema } from "../../../schemas/checkout-attribute-apps";
-import { discountPartsOf, discountPartStatements, orderLineBuyerName, orderSplitPlan, readCheckoutAttributeApps, unitsLeftSql } from "@scalius/core/modules/order-kernel";
+import { beyondTotalMinorSql, discountPartsOf, discountPartStatements, orderLineBuyerName, orderSplitPlan, readCheckoutAttributeApps, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
@@ -81,6 +81,7 @@ import {
 } from "../../../schemas/order-lines";
 import {
     lateMoneyOnItsWay,
+    beyondForLateMoney,
     listLateMoney,
     listOrderPaymentSessionAttempts,
     listOrderRefundAttempts,
@@ -716,7 +717,7 @@ app.openapi(getPaymentsRoute, (async (c: AdminRouteContext<typeof getPaymentsRou
     const db = c.get("db");
 
     const [order, payments, plan, refundAttemptViews, paymentWebhookIssues, paymentSessionAttemptViews, disputes] = await Promise.all([
-        db.select({ currencyDecimalPlaces: orders.currencyDecimalPlaces }).from(orders)
+        db.select({ currencyDecimalPlaces: orders.currencyDecimalPlaces, status: orders.status, beyondMinor: beyondTotalMinorSql() }).from(orders)
             .where(eq(orders.id, orderId)).get(),
         db.select({
             id: orderPayments.id,
@@ -772,7 +773,7 @@ app.openapi(getPaymentsRoute, (async (c: AdminRouteContext<typeof getPaymentsRou
             ...source,
             refundable: amount(refundableMinor),
         })),
-        lateMoney: listLateMoney(payments, disputeLedger, onItsWay).map(({ amountMinor, heldUntil, ...late }) => ({
+        lateMoney: listLateMoney(payments, disputeLedger, onItsWay, order ? beyondForLateMoney(order) : null).map(({ amountMinor, heldUntil, ...late }) => ({
             ...late,
             amount: amount(amountMinor),
             heldUntil: heldUntil === null ? null : new Date(heldUntil * 1000),

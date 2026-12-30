@@ -184,10 +184,10 @@ export function lateRefundMarkedSql(metadata: SQLWrapper): SQL {
   return sql`json_extract(${metadata} /* scalius:as-indexed */, '$.latePayment.refund') IN ('manual', 'retry')`;
 }
 
-/** The payment (by its id column) came late and its mark still asks for its money. `beside`: and it is set aside, so only its mark counts it (`lateMoneyToReturnSql`). */
-export function lateReturnDueSql(paymentId: SQL, beside = false): SQL {
+/** The payment (by its id column) came late and its mark still asks for its money. */
+export function lateReturnDueSql(paymentId: SQL): SQL {
   return sql`EXISTS (SELECT 1 FROM ${orderPayments} AS late_due
-    WHERE late_due.id = ${paymentId} AND ${lateRefundMarkedSql(sql`late_due.metadata`)}${beside ? sql` AND ${setAsideMarkSql(sql`late_due.metadata`)}` : sql``})`;
+    WHERE late_due.id = ${paymentId} AND ${lateRefundMarkedSql(sql`late_due.metadata`)})`;
 }
 
 /** The payment row (its columns) is a hold its provider still keeps: until it said, or as long as card networks allow. */
@@ -273,13 +273,24 @@ export interface LateMoney {
   heldUntil: number | null;
 }
 
-/** `lateMoneyToReturnSql` of an order's own rows, each with what of it is left (a refund on its way counts as gone). */
+/** What a late payment the order counts may ask back: what is beyond the total, or, of an order that is over, all of it (null). */
+export const beyondForLateMoney = (order: { status: string; beyondMinor: number }): number | null =>
+  (PAYMENT_BLOCKED_ORDER_STATUSES as readonly string[]).includes(order.status) ? null : order.beyondMinor;
+
+/**
+ * An order's late payments and holds staff may have to give back, each with
+ * what of it is (a refund on its way counts as gone): all that is left of one
+ * set aside, and of those the order counts together what is beyond its total
+ * (`beyondForLateMoney`), for an edit may have put some of it to use.
+ */
 export function listLateMoney(
   payments: ReadonlyArray<{ id: string; paymentType: string; paymentMethod: string; status: string; amountMinor: number; metadata: string | null }>,
   disputes: ReadonlyArray<{ paymentId: string; funds: string; countedMinor: number }>,
   onItsWay: ReadonlySet<string>,
+  beyondMinor: number | null,
   nowSeconds = Math.floor(Date.now() / 1000),
 ): LateMoney[] {
+  let beyondLeft = beyondMinor ?? Infinity;
   return payments.flatMap((payment) => {
     const mark = payment.paymentType === "refund" ? null : latePaymentOf(payment.metadata);
     if (!mark?.refund) return [];
@@ -290,7 +301,10 @@ export function listLateMoney(
       .filter((row) => row.paymentType === "refund" && row.status !== PaymentRecordStatus.FAILED && refundSourcePaymentId(row.metadata) === payment.id)
       .reduce((sum, row) => sum + row.amountMinor, 0)
       + disputes.filter((dispute) => dispute.paymentId === payment.id && dispute.funds === "withdrawn").reduce((sum, dispute) => sum + dispute.countedMinor, 0);
-    const amountMinor = payment.amountMinor - wentBack;
+    const left = payment.amountMinor - wentBack;
+    const counted = !held && mark.counts !== "no";
+    const amountMinor = counted ? Math.min(left, beyondLeft) : left;
+    if (counted && amountMinor > 0) beyondLeft -= amountMinor;
     return amountMinor > 0
       ? [{ paymentId: payment.id, paymentMethod: payment.paymentMethod, amountMinor, held, asked: !onItsWay.has(payment.id), heldUntil: held ? heldUntil : null }]
       : [];

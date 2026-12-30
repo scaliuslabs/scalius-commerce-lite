@@ -10,7 +10,6 @@ import {
     ShipmentStatus,
     paymentPlans,
     paymentSessionAttempts,
-    PaymentPlanStatus,
     PaymentStatus,
 } from "@scalius/database/schema";
 import {
@@ -254,7 +253,8 @@ const CASH_PRECONDITION_GUARD = "cash_precondition_lost";
 /**
  * An unpaid online order becomes a cash order, in one batch that holds only
  * while it is the order read and no payment of it is under way: its method,
- * its cash record, a deposit nobody paid dropped, the payment pages the buyer
+ * its cash record, a deposit nobody paid dropped (also one a small total had
+ * done: a larger one would ask for it again), the payment pages the buyer
  * left open closed (the drain ends them at their provider), a card held for it
  * let go, the payment links sent before turned off, and the timeline line. Money that still arrives
  * online pays the order, and the courier is then told less.
@@ -286,7 +286,7 @@ async function startCashOnDelivery(
                 updatedAt: sql`unixepoch()`,
             }).where(eq(orders.id, orderId)),
             db.insert(codTracking).values(createCODTrackingInsertValues(orderId)).onConflictDoNothing({ target: codTracking.orderId }),
-            db.delete(paymentPlans).where(and(eq(paymentPlans.orderId, orderId), eq(paymentPlans.status, PaymentPlanStatus.PENDING))),
+            db.delete(paymentPlans).where(and(eq(paymentPlans.orderId, orderId), isNull(paymentPlans.depositPaidAt))),
             requestSessionCancelStatement(db, orderId, sql`1 = 1`),
             ...await letHoldGoStatements(db, { orderId, heldPaymentId: order.heldPaymentId, reason: "The order is paid in cash instead" }),
             ...turnOffPayLinksStatements(db, orderId),

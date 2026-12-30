@@ -227,7 +227,7 @@ export function describeTimelineEvent(
       return {
         text: t(data.cash === true ? "timeline.lateCash" : data.held === true
           ? text(data.refund) === "failed" ? "timeline.lateHoldUnreleased" : "timeline.lateHold"
-          : text(data.refund) === "failed" ? "timeline.latePaymentUnrefunded" : "timeline.latePayment", { amount: money(count(data.amount)) }),
+          : text(data.refund) === "failed" ? "timeline.latePaymentUnrefunded" : text(data.refund) === "kept" ? "timeline.latePaymentKept" : "timeline.latePayment", { amount: money(count(data.amount)) }),
         detail: count(data.heldUntil) > 0 ? t("timeline.lateHoldUntil", { date: formatOrderDate(count(data.heldUntil)) ?? "" }) : null,
       };
     case "payment_dispute": {

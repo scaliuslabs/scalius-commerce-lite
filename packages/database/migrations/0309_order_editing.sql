@@ -3,9 +3,10 @@
 -- - what units that left took of a recorded discount is a row of its own, for the record never changes;
 -- - a parcel called off before it left holds nothing, so it may forget a line the order no longer has.
 -- What was agreed before an edit outlives it: the deposit of a payment plan is kept as agreed, whatever the total is meanwhile,
--- and a refund that did not go back says how much of it an edit has since taken the place of.
+-- and a refund that did not go back says how much of it a later refund, "Keep the rest" or an edit took the place of.
 -- rewrites __new_order_discount_allocations: one row per discounted line of the store's orders, copied once to drop the foreign key
 -- rewrites order_discount_allocations: the four indexes of those same rows
+-- rewrites refund_attempts: refunds that failed and were made again, few in any store
 -- rewrites payment_plans: one row per order that was asked for a deposit, once
 DROP TRIGGER `promotion_redemptions_allocation_guard`;
 --> statement-breakpoint
@@ -166,10 +167,16 @@ BEGIN
   SELECT RAISE(ABORT, 'fulfilment lines are immutable');
 END;
 --> statement-breakpoint
-ALTER TABLE `order_refunds` ADD `replaced_minor` integer DEFAULT 0 NOT NULL;
+ALTER TABLE `refund_attempts` ADD `replaced_minor` integer DEFAULT 0 NOT NULL;
+--> statement-breakpoint
+UPDATE `refund_attempts` SET `replaced_minor` = `amount_minor`
+WHERE `status` IN ('failed', 'cancelled') AND EXISTS (SELECT 1 FROM `order_refunds` AS tried WHERE tried.id = `refund_attempts`.`refund_group_id`
+  AND (EXISTS (SELECT 1 FROM `order_refunds` AS later WHERE later.order_id = tried.order_id AND later.created_at >= tried.updated_at
+      AND (later.created_at > tried.created_at OR (later.created_at = tried.created_at AND later.id > tried.id)))
+    OR EXISTS (SELECT 1 FROM `order_events` AS kept WHERE kept.order_id = tried.order_id AND kept.kind = 'refund_kept' AND kept.created_at >= tried.updated_at)));
 --> statement-breakpoint
 ALTER TABLE `payment_plans` ADD `agreed_deposit_minor` integer;
 --> statement-breakpoint
 UPDATE `payment_plans` SET `agreed_deposit_minor` = `deposit_amount_minor` WHERE `balance_due_minor` > 0;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_order_editing', 'bdfcd248dd4d9ddfc35f994ebeb2f6852c47af52ca39dc24a088939f40bd4ea3');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_order_editing', 'f76467b8adaa13b9649732c511bbfb192457000c659c09103048dd8db5d9df26');

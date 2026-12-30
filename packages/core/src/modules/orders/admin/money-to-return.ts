@@ -7,7 +7,7 @@ import { inJsonArray } from "../../../utils/in-json-array";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { beyondTotalMinorSql, returnOwedMinorSql, settledRestSql } from "../../order-kernel";
 import { lateBesideSql, lateMoneyLeftSql, lateRefundMarkedSql, setAsideHeldSql } from "../../payments";
-import { triedRefundSql } from "./refund-kept";
+import { triedNotForgivenSql, triedRefundSql } from "./refund-kept";
 
 /** What an order has to give back, minor units, and what of it is for what. */
 export interface MoneyToReturn {
@@ -52,6 +52,7 @@ export function moneyDecidedSelection() {
     return {
         gestureMinor: triedRefundSql(id, true),
         triedMinor: triedRefundSql(id, false),
+        triedNotForgivenMinor: triedNotForgivenSql(id),
         setAsideHeldMinor: setAsideHeldSql(id),
         lateAsideMinor: sql<number>`(SELECT coalesce(sum(${lateMoneyLeftSql()}), 0) FROM ${orderPayments} AS late
             WHERE late.order_id = ${id} AND ${lateRefundMarkedSql(sql`late.metadata`)} AND ${lateBesideSql()})`.mapWith(Number),
@@ -65,8 +66,8 @@ export function moneyToReturnOf(order: { status: string; paidAmountMinor: number
     const { returnOwedMinor: goodsMinor, beyondMinor } = order;
     const held = Math.max(0, order.paidAmountMinor - order.disputedMinor);
     const ownMinor = goodsMinor + beyondMinor;
-    // What was paid beyond the total also goes back as a gesture, for no item.
-    const besideMinor = Math.max(0, order.gestureMinor - beyondMinor) + Math.max(0, order.triedMinor - ownMinor);
+    // Of a refund that is no goodwill, what was for returned goods or beyond the total is the same money. Part of a deposit is not: nothing is beyond the total then.
+    const besideMinor = order.gestureMinor + Math.max(0, order.triedMinor - Math.min(order.triedNotForgivenMinor, beyondMinor) - goodsMinor);
     const triedMinor = Math.max(0, Math.min(besideMinor, held + Math.max(0, order.setAsideHeldMinor) - ownMinor));
     const minor = order.status === OrderStatus.CANCELLED ? (held > order.settledRestMinor ? held : 0) : ownMinor + triedMinor;
     return { minor: minor + order.lateAsideMinor, goodsMinor, beyondMinor, triedMinor };
