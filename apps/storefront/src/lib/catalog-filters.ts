@@ -208,6 +208,8 @@ export function catalogRatingRows(
   if (chosen !== null && !rows.has(chosen)) rows.set(chosen, 0);
   if (chosen === null && ![...rows.values()].some((count) => count > 0)) return [];
   return [...rows]
+    // One star and up is every product that has a review: it cuts nothing down.
+    .filter(([min]) => min > 1 || min === chosen)
     .sort(([left], [right]) => right - left)
     .map(([min, count]) => ({ min, count, selected: min === chosen }));
 }

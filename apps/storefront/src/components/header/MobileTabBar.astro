@@ -59,13 +59,13 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
         return (
           <li>
             {tab.kind === "home" && (
-              <a href="/" class="mobile-tab" data-part="tab" aria-current={page}>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
+              <a href="/" class="press mobile-tab" data-part="tab" aria-current={page}>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
             )}
             {tab.kind === "categories" && (
               <a
                 href="/categories"
                 role="button"
-                class="mobile-tab" data-part="tab"
+                class="press mobile-tab" data-part="tab"
                 aria-current={current(tab) ? "true" : undefined}
                 aria-haspopup="dialog"
                 aria-expanded="false"
@@ -74,16 +74,16 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
               >{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
             )}
             {tab.kind === "offers" && (
-              <a href={PHONE_OFFERS_HREF} class="mobile-tab" data-part="tab" aria-current={page}>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
+              <a href={PHONE_OFFERS_HREF} class="press mobile-tab" data-part="tab" aria-current={page}>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
             )}
             {tab.kind === "search" && (
-              <a href="/search" class="mobile-tab" data-part="tab" aria-current={page} data-search-open>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
+              <a href="/search" class="press mobile-tab" data-part="tab" aria-current={page} data-search-open>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
             )}
             {tab.kind === "compare" && (
-              <a href="/compare" rel="nofollow" class="mobile-tab" data-part="tab" aria-current={page} data-compare-tab>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
+              <a href="/compare" rel="nofollow" class="press mobile-tab" data-part="tab" aria-current={page} data-compare-tab>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
             )}
             {tab.kind === "cart" && (
-              <a href="/cart" class="mobile-tab" data-part="tab" aria-current={page} aria-haspopup="dialog" data-cart-open>
+              <a href="/cart" class="press mobile-tab" data-part="tab" aria-current={page} aria-haspopup="dialog" data-cart-open>
                 <span class="mobile-tab-icon">{glyph}<span class="mobile-tab-badge" data-part="tab-badge" data-tab-cart-count data-scalius-cart-count aria-hidden="true"></span></span>
                 <span data-part="tab-label">{labelOf(tab)}</span>
               </a>
@@ -91,13 +91,13 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
             {tab.kind === "account" && (
               <a
                 href="/account"
-                class="mobile-tab" data-part="tab"
+                class="press mobile-tab" data-part="tab"
                 aria-current={page}
                 data-account-link
               >{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
             )}
             {tab.kind === "link" && (
-              <a href={tab.href} class="mobile-tab" data-part="tab" aria-current={page}>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
+              <a href={tab.href} class="press mobile-tab" data-part="tab" aria-current={page}>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
             )}
           </li>
         );

@@ -32,10 +32,13 @@ const hrefOf = (category: HomepageCategory) => category.canonicalPath || `/categ
 const SIZES = { round: "(min-width: 1024px) 96px, 64px", tiles: "(min-width: 1024px) 140px, 22vw", tall: "(min-width: 1024px) 25vw, 50vw", wide: "(min-width: 1024px) 33vw, 78vw" } as const;
 // Small pictures say what they are: a title over the first row of a page would push the goods down.
 const quiet = style === "round" || style === "tiles";
+// How many stand side by side on a tablet and on a computer, so that the last row is full too.
+const many = drawn.length;
+const [middle, across] = many < 6 ? [many, many] : many < 8 ? [many === 6 ? 3 : 4, many] : [4, many % 5 === 0 ? 5 : many % 3 === 0 && many % 4 !== 0 ? 3 : 4];
 const own = section.settings.title.trim() || section.settings.text || section.settings.cta;
 ---
 
-<section class="home-section cats" data-style={style} data-count={drawn.length} aria-labelledby={headingId}>
+<section class="home-section cats" data-style={style} data-many={many} data-odd={many % 2 === 1 ? "" : undefined} style={large ? `--middle:${middle};--across:${across}` : undefined} aria-labelledby={headingId}>
   <Container>
     {quiet && !own ? <h2 id={headingId} class="sr-only">{title}</h2> : <SectionHeader id={headingId} title={title} words={section.settings} href={section.settings.cta === undefined ? "/categories" : undefined} />}
     <ul class="cats-list" data-pictured={pictured ? "" : undefined}>
@@ -137,8 +140,14 @@ const own = section.settings.title.trim() || section.settings.text || section.se
   }
 
   .cats[data-style="round"] .cats-list[data-pictured] > li {
-    inline-size: calc((100vw - 2 * var(--theme-gutter) - 4 * 0.5rem) / 4.6);
-    max-inline-size: 7rem;
+    /* The last in sight is cut in half on every phone, so one sees that there are more. */
+    inline-size: calc((100vw - var(--theme-gutter) - 4 * 0.5rem) / 4.5);
+  }
+
+  @media (min-width: 40rem) {
+    .cats[data-style="round"] .cats-list[data-pictured] > li {
+      inline-size: calc((100vw - var(--theme-gutter) - 7 * 0.5rem) / 7.5);
+    }
   }
 
   .cats[data-style="round"] .cats-list[data-pictured] a {
@@ -148,8 +157,8 @@ const own = section.settings.title.trim() || section.settings.text || section.se
   }
 
   .cats[data-style="round"] .cats-photo {
-    inline-size: 4rem;
-    block-size: 4rem;
+    inline-size: min(4rem, 100%);
+    aspect-ratio: 1;
     border-radius: 9999px;
   }
 
@@ -188,13 +197,15 @@ const own = section.settings.title.trim() || section.settings.text || section.se
     aspect-ratio: 3 / 4;
   }
 
-  /* Three of them: the first has the width, so that none is left alone. */
-  .cats[data-style="tall"]:is([data-count="3"], [data-count="5"]) .cats-list[data-pictured] > li:first-child {
-    grid-column: 1 / -1;
-  }
+  /* An odd number of them: the first has two places, so that none is left alone. */
+  @media (max-width: 39.99rem) {
+    .cats[data-style="tall"][data-odd] .cats-list[data-pictured] > li:first-child {
+      grid-column: 1 / -1;
+    }
 
-  .cats[data-style="tall"]:is([data-count="3"], [data-count="5"]) .cats-list[data-pictured] > li:first-child .cats-photo {
-    aspect-ratio: 3 / 2;
+    .cats[data-style="tall"][data-odd] .cats-list[data-pictured] > li:first-child .cats-photo {
+      aspect-ratio: 3 / 2;
+    }
   }
 
   .cats[data-style="wide"] .cats-list[data-pictured] {
@@ -213,6 +224,31 @@ const own = section.settings.title.trim() || section.settings.text || section.se
     aspect-ratio: 4 / 3;
   }
 
+  @media (min-width: 40rem) {
+    .cats:is([data-style="tall"], [data-style="wide"]) .cats-list[data-pictured] {
+      display: grid;
+      grid-template-columns: repeat(var(--middle), minmax(0, 1fr));
+      gap: 1rem 0.75rem;
+      margin: 0;
+      padding: 0;
+    }
+  }
+
+  @media (min-width: 40rem) and (max-width: 63.99rem) {
+    /* Seven are two rows of four with a wide one. */
+    .cats:is([data-style="tall"], [data-style="wide"])[data-many="7"] .cats-list[data-pictured] > li:first-child {
+      grid-column: span 2;
+    }
+
+    .cats[data-style="tall"][data-many="7"] .cats-list[data-pictured] > li:first-child .cats-photo {
+      aspect-ratio: 3 / 2;
+    }
+
+    .cats[data-style="wide"][data-many="7"] .cats-list[data-pictured] > li:first-child .cats-photo {
+      aspect-ratio: 8 / 3;
+    }
+  }
+
   @media (min-width: 64rem) {
     .cats-list {
       margin: 0;
@@ -225,14 +261,13 @@ const own = section.settings.title.trim() || section.settings.text || section.se
     }
 
     .cats[data-style="round"] .cats-list[data-pictured] > li {
-      flex: 0 1 12.5%;
+      flex: 1 1 0;
       inline-size: auto;
       max-inline-size: none;
     }
 
     .cats[data-style="round"] .cats-photo {
       inline-size: 6rem;
-      block-size: 6rem;
     }
 
     .cats[data-style="tiles"] .cats-list[data-pictured] {
@@ -241,27 +276,24 @@ const own = section.settings.title.trim() || section.settings.text || section.se
     }
 
     .cats:is([data-style="tall"], [data-style="wide"]) .cats-list[data-pictured] {
-      display: grid;
-      grid-auto-columns: minmax(0, 1fr);
-      grid-auto-flow: column;
-      grid-template-columns: none;
-      gap: 1rem;
+      grid-template-columns: repeat(var(--across), minmax(0, 1fr));
+      gap: 1.5rem 1rem;
     }
+  }
 
-    .cats:is([data-style="tall"], [data-style="wide"]):is([data-count="6"], [data-count="7"], [data-count="8"]) .cats-list[data-pictured] {
-      grid-auto-flow: row;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      row-gap: 1.5rem;
-    }
-
-    .cats .cats-list[data-pictured] > li:is(li) {
-      grid-column: auto;
+  /* From a tablet on they share the page's width; one or two lie down, or their photos would be walls. */
+  @media (min-width: 40rem) {
+    .cats:is([data-style="tall"], [data-style="wide"]) .cats-list[data-pictured] > li {
       inline-size: auto;
       max-inline-size: none;
     }
 
-    .cats[data-style="tall"] .cats-list[data-pictured] > li:first-child .cats-photo {
-      aspect-ratio: 3 / 4;
+    .cats:is([data-style="tall"], [data-style="wide"])[data-many="1"] .cats-photo {
+      aspect-ratio: 3;
+    }
+
+    .cats:is([data-style="tall"], [data-style="wide"])[data-many="2"] .cats-photo {
+      aspect-ratio: 3 / 2;
     }
   }
 </style>

@@ -199,6 +199,8 @@ export function installPress(limits) {
     for (const el of (scope ?? document).querySelectorAll(CONTROL)) {
       const target = targetOf(el);
       if (!shown(target) && !(target !== el && shown(target))) continue;
+      // A heading that folds on a phone only takes no press on a computer.
+      if (el.matches("summary") && getComputedStyle(el).pointerEvents === "none") continue;
       const box = boxOf(target);
       if (box.w < 2 || box.h < 2 || box.x + box.w <= 0 || box.x >= W() && !scrollerOf(el)) continue;
       const kind = kindOf(el);
@@ -275,7 +277,7 @@ export function installPress(limits) {
       if (size >= limits.text) return null;
       // A badge lies on a photo; the cart's count on its sign.
       let onPhoto = Boolean(el.closest("#cart-count,[data-cart-count]"));
-      for (let node = el, depth = 0; node && depth < 4 && !onPhoto; node = node.parentElement, depth += 1) onPhoto = getComputedStyle(node).position === "absolute" && Boolean(node.parentElement?.querySelector("img,video"));
+      for (let node = el, depth = 0; node && depth < 4 && !onPhoto; node = node.parentElement, depth += 1) onPhoto = getComputedStyle(node).position === "absolute" && Boolean(node.parentElement?.matches(".product-photo-frame") || node.parentElement?.querySelector("img,video"));
       return size >= limits.badgeText && onPhoto ? null : `The letters of "${clean(el.textContent).slice(0, 40)}" are ${Math.round(size * 10) / 10} px (at least ${onPhoto ? limits.badgeText : limits.text}).`;
     }),
     ...once(/^(?:cart|sample-checkout|paying-checkout|landing)$/.test(page) ? visible("form input:not([type=hidden],[type=radio],[type=checkbox],[type=file],[type=submit]),form select,form button[role=combobox]").filter((el) => el.closest("form")?.querySelector("[name*=ddress],[name*=hone]")) : [], "field-size", (el) => {
@@ -728,7 +730,7 @@ export function installPress(limits) {
     const reveals = events.some((event) => ["new", "gone"].includes(event.kind) && event.el.matches("input,select,textarea,iframe,[data-buyer-input]"));
     // Another shelf in the place of the first: most of what stood there is gone.
     const swapped = [...first].filter(([part, state]) => state.y < H() && state.y + state.h > 0 && !mine(part) && !last.get(part)).length > seen.length * 0.25;
-    if (pushed.length > 0 && !swapped && !opened && !closed && !scrolled && !reveals && !el.closest("[data-catalog-view-toggle]") && (asked.how === "rest" || ["choice", "toggle"].includes(kind) || /^(?:add|buy)$/.test(el.getAttribute("data-sx-buy") ?? "") || /decrease|increase/.test(el.getAttribute("data-buy-field-part") ?? ""))) {
+    if (pushed.length > 0 && !swapped && !opened && !closed && !scrolled && !reveals && !el.closest("[data-catalog-switch]") && (asked.how === "rest" || ["choice", "toggle"].includes(kind) || /^(?:add|buy)$/.test(el.getAttribute("data-sx-buy") ?? "") || /decrease|increase/.test(el.getAttribute("data-buy-field-part") ?? ""))) {
       const top = pushed.reduce((a, b) => (b.state.y < a.state.y ? b : a));
       const cause = events.filter((event) => ["new", "gone", "what"].includes(event.kind) && !event.el.contains(top.part)).map((event) => event.el).filter((each) => boxOf(each).y <= top.state.y + 4).at(-1);
       const by = pushed.reduce((most, each) => (Math.abs(each.dy) > Math.abs(most) ? each.dy : most), 0);

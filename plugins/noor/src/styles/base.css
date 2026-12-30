@@ -297,7 +297,7 @@
   font-weight: 600;
   line-height: 1.5;
 }
-.noor-badge.is-sale { color: var(--n-sale); }
+.noor-badge.is-sale { background: var(--n-sale); color: var(--n-bg); }
 
 .noor-stars { display: inline-flex; color: var(--n-line); font-size: var(--n-14); }
 .noor-stars .is-on { color: var(--n-star); }

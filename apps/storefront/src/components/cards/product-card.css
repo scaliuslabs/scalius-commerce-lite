@@ -109,7 +109,9 @@
   font-size: var(--theme-text-body);
 }
 
+/* The keyboard brings the whole card into sight, not only its name: nothing of it lies under a bar at the foot. */
 .site-root .product-card-link {
+  scroll-margin-block: 1rem 5rem;
   color: inherit;
   text-decoration: none;
   overflow-wrap: anywhere;
@@ -406,8 +408,13 @@
     padding: 0.75rem;
   }
 
-  & .product-card:has(> .product-card-add) .product-card-body {
-    padding-inline-end: 3.25rem;
+  /* The name is all there is to tell them apart. */
+  & .product-card-name {
+    -webkit-line-clamp: 4;
+  }
+
+  & .product-card:has(> .product-card-add) :is(.sf-price, .product-card-stars, .product-card-colours) {
+    padding-inline-end: 2.5rem;
   }
 
   & .product-card-add {
@@ -503,7 +510,7 @@
   column-gap: 0.125rem;
 }
 
-/* One or two share a phone's width; on a computer they are cards like any other. */
+/* One or two share a phone's width. */
 @container product-row (width < 37rem) {
   .product-row-track[data-pair] { grid-auto-columns: calc((100% - 0.5rem) / 2); }
 }
@@ -512,17 +519,39 @@
   .product-row-track { --seen: 3.4; }
 }
 
+/* What fits stands whole from edge to edge; where there is more (`data-over`), the last in sight is cut here too. */
 @container product-row (width >= 57rem) {
-  .product-row-track { --seen: 4; column-gap: var(--row-gap, 1rem); grid-auto-columns: calc((100% - (var(--seen) - 1) * var(--row-gap, 1rem)) / var(--seen)); }
+  .product-row-track { --seen: min(4, var(--n)); --cut: 0; column-gap: var(--row-gap, 1rem); grid-auto-columns: calc((100% - (var(--seen) - 1 + 2.5 * var(--cut)) * var(--row-gap, 1rem)) / (var(--seen) + var(--cut))); }
+  .product-row-track[data-over~="4"] { --cut: 0.4; }
   .product-row-track[data-grid="wall"] { --row-gap: 0.125rem; }
   .product-row-track[data-grid="basket"] { --row-gap: 0.75rem; }
   .product-row-track[data-grid="gallery"] { --row-gap: 1.5rem; }
 }
 
 @container product-row (width >= 76rem) {
-  .product-row-track { --seen: 5; }
-  .product-row-track[data-grid="basket"] { --seen: 6; }
-  .product-row-track[data-grid="wall"] { --seen: 4; }
+  .product-row-track { --seen: min(5, var(--n)); }
+  .product-row-track[data-grid="basket"] { --seen: min(6, var(--n)); }
+  .product-row-track[data-grid="wall"] { --seen: min(4, var(--n)); }
+  .product-row-track:not([data-grid="wall"], [data-over~="5"]), .product-row-track[data-grid="basket"]:not([data-over~="6"]) { --cut: 0; }
+}
+
+/* Up to three share a computer's row, each its photo beside its words: no half of it is left empty, no photo is a wall. */
+@container product-row (width >= 57rem) {
+  .product-row-track[data-few] { grid-auto-columns: min(100%, 32rem, calc((100% - (var(--n) - 1) * var(--row-gap, 1rem)) / var(--n))); }
+  .product-row-track[data-few]:has(> :nth-child(2)) { grid-auto-columns: calc((100% - (var(--n) - 1) * var(--row-gap, 1rem)) / var(--n)); }
+
+  .site-root .product-row-track[data-few] .product-card:not([data-plain]) {
+    grid-template: "photo words" 1fr / 11rem minmax(0, 1fr);
+  }
+
+  .site-root .product-row-track[data-few] .product-card-media {
+    align-self: start;
+  }
+
+  .site-root .product-row-track[data-few] .product-card-body {
+    align-self: center;
+    padding: var(--theme-space-field) 1rem;
+  }
 }
 
 .product-row-arrow {

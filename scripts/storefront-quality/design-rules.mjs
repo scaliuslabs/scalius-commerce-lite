@@ -357,6 +357,15 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       if (done) break;
     }
   }
+  // Nothing with a ground of its own lies over the feet of a title's letters, whichever word it is this time.
+  for (const text of texts.filter(({ el }) => el.closest("h1,h2,h3"))) {
+    const title = text.el.closest("h1,h2,h3"), line = text.lines.at(-1);
+    const foot = line.baseline + inkOf(text.style, text.script === "bangla" ? "কৃতু" : "gjpqy").bottom - 1;
+    const stack = document.elementsFromPoint(line.l + Math.min((line.r - line.l) / 2, 24) - scrollX, foot - scrollY);
+    const own = stack.findIndex((el) => el.contains(title) || title.contains(el));
+    const over = stack.slice(0, Math.max(0, own)).find((el) => rgba(styleOf(el).backgroundColor)[3] > 0.95);
+    if (over && !/fixed|sticky/.test(layerOf(over) === layerOf(title) ? styleOf(over).position : "fixed")) add("cut-text", text.el, `"${text.text.slice(0, 60)}" has the foot of its letters under ${over.tagName.toLowerCase()}.${over.className}.`, line.part);
+  }
   for (const [block, own] of blocks) {
     const text = own.map((each) => each.text).join(" ");
     const main = own.reduce((a, b) => (b.text.length > a.text.length ? b : a));

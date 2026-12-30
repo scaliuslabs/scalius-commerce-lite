@@ -37,7 +37,6 @@ export interface ShopCopy {
   compare: {
     title: string;
     /** The empty state when a product page can start a comparison. */
-    emptyHow: string;
     /** The empty state when nothing can start one. */
     empty: string;
     continueShopping: string;
@@ -124,7 +123,6 @@ const EN: ShopCopy = {
   },
   compare: {
     title: "Compare products",
-    emptyHow: "Nothing to compare yet. Open a product and use its “Compare with similar items” section to see products side by side.",
     empty: "Nothing to compare yet.",
     continueShopping: "Continue shopping",
     description: "Compare products side by side: prices and specifications.",
@@ -194,7 +192,6 @@ const BN: ShopCopy = {
   },
   compare: {
     title: "পণ্য তুলনা",
-    emptyHow: "এখনো তুলনা করার কিছু নেই। একটি পণ্য খুলে তার তুলনার অংশ থেকে পণ্যগুলো পাশাপাশি দেখুন।",
     empty: "এখনো তুলনা করার কিছু নেই।",
     continueShopping: "কেনাকাটা চালিয়ে যান",
     description: "পণ্যগুলো পাশাপাশি তুলনা করুন: দাম ও স্পেসিফিকেশন।",

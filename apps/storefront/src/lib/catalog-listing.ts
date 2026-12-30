@@ -8,6 +8,7 @@ import {
   STOREFRONT_LISTING_VARIANTS,
   storefrontListingFiltersShown,
   type ResolvedStorefrontTheme,
+  type StorefrontGridId,
   type StorefrontListingFilters,
 } from "@scalius/shared/storefront-theme";
 import { CARD_KEY_SPECS_MAX } from "@scalius/shared/card-facts";
@@ -38,13 +39,14 @@ export interface CatalogListingPresentation {
 const ROWS_SHARE = 0.6;
 
 /** The resolved listing block for the goods of one listing. */
-export function catalogListingPresentation(resolved: Pick<ResolvedStorefrontTheme["blocks"], "listing">, products: readonly Pick<Product, "cardFacts">[], total: number): CatalogListingPresentation {
+export function catalogListingPresentation(resolved: Pick<ResolvedStorefrontTheme["blocks"], "listing">, grid: StorefrontGridId, products: readonly Pick<Product, "cardFacts">[], total: number): CatalogListingPresentation {
   const layout = resolved.listing.layout.variant as CatalogListingLayout;
   const byFacts = products.length > 0 && products.filter(({ cardFacts }) => (cardFacts?.keySpecRows.length ?? 0) >= CARD_KEY_SPECS_MAX).length >= products.length * ROWS_SHARE;
   return {
     layout,
     show: layout === "rows" || (layout === "auto" && byFacts) ? "rows" : "pictures",
-    switch: layout === "auto" && products.length > 1 && total >= STOREFRONT_FILTER_MIN_RESULTS,
+    // A theme whose goods stand one a row everywhere has no pictures to change to.
+    switch: layout === "auto" && grid !== "rows" && grid !== "menu" && products.length > 1 && total >= STOREFRONT_FILTER_MIN_RESULTS,
     filters: resolved.listing.filters.placement,
   };
 }
