@@ -13,20 +13,21 @@ import { eq } from "drizzle-orm";
 import { media, orderItems, currentLineEntries, orders } from "@scalius/database/schema";
 import { maskPhone } from "@scalius/core/modules/notifications";
 import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
-import { buyerLineNames, foldBuyerOrderLines, readOrderCharges, refundedMinorSql, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
+import { buyerLineNames, foldBuyerOrderLines, orderPaymentPlanStatusSql, readOrderCharges, refundedMinorSql, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
 import { isPayLinkToken, orderLineTypesSql, parseOrderLineTypes, readPayLink, startCheckoutOver } from "@scalius/core/modules/orders";
 import { orderMoneyAmounts, orderMoneySelection } from "@scalius/core/modules/orders/browser";
 import { publishedMediaObjectKey } from "@scalius/core/modules/media-references";
 import { storedObjectKeyUrl } from "@scalius/core/integrations/storage";
 import { allowsCashOnDelivery } from "@scalius/shared/fulfilment";
 import { fromMinor } from "@scalius/shared/money";
+import { cashDuePlace } from "@scalius/shared/order-payment-methods";
 import { authMiddleware } from "../../middleware/auth";
 import { successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
 import { refuseClosedOrder, validateReceiptToken } from "../../utils/order-receipt-token";
 import { NotFoundError } from "../../utils/api-error";
 import { resolvePaymentSessionRecovery, type PaymentSessionProof } from "../payment/payment-session-create";
-import { buyerPaymentRecoverySchema } from "../shared/buyer-order-view";
+import { buyerPaymentRecoverySchema, cashDueSchema } from "../shared/buyer-order-view";
 import { firstNameOf } from "./shared";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -51,6 +52,7 @@ const payOrderSchema = z.object({
   total: z.number(),
   paid: z.number(),
   balanceDue: z.number(),
+  cashDue: cashDueSchema,
   returnedNotCharged: z.number().openapi({ description: "What the items that came back before they were paid for were worth: no part of what the buyer pays." }),
   refunded: z.number().openapi({ description: "Of the total, what refunds gave back: `paid`, `balanceDue`, `returnedNotCharged` and this make the total." }),
   items: z.array(z.object({
@@ -135,6 +137,9 @@ app.openapi(createRoute({
       cityName: orders.cityName,
       zoneName: orders.zoneName,
       paymentMethod: orders.paymentMethod,
+      paymentTermsDays: orders.paymentTermsDays,
+      paymentPlanStatus: orderPaymentPlanStatusSql(orderId),
+      shippingMethodKind: orders.shippingMethodKind,
       currencyCode: orders.currencyCode,
       subtotalAmountMinor: orders.subtotalAmountMinor,
       taxAmountMinor: orders.taxAmountMinor,
@@ -185,6 +190,7 @@ app.openapi(createRoute({
       total: money.totalAmount,
       paid: money.paidAmount,
       balanceDue: money.balanceDue,
+      cashDue: cashDuePlace({ ...order, due: money.balanceDue }),
       returnedNotCharged: fromMinor(order.returnedMinor, places),
       refunded: fromMinor(refundedOfTotalMinor(order), places),
       // A kit's item split into two lines is one row.

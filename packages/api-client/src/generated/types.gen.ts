@@ -2480,6 +2480,10 @@ export type BuyerOrderView = {
      */
     status: 'awaiting_payment' | 'checkout_expired' | 'placed' | 'confirmed' | 'shipped' | 'coming_back' | 'ready_for_pickup' | 'preparing' | 'delivered' | 'picked_up' | 'completed' | 'cancelled' | 'returned' | 'refunded';
     /**
+     * How what the order still owes (`balanceDue`) is paid when it is paid in cash: where the order is handed over (`on_delivery`, `at_pickup`, `at_service`). A cash order, or the rest of the store's advance once that is paid: paying it online is a choice. Null when nothing is owed, and when it is asked for now, later or by invoice.
+     */
+    cashDue: 'on_delivery' | 'at_pickup' | 'at_service' | null;
+    /**
      * The shared payment word key (`orderPaymentWord`); null for a payment status the platform does not write. A lookup never sees a dispute.
      */
     payment: 'unpaid' | 'partial' | 'paid' | 'partially_refunded' | 'refunded' | 'failed' | 'dueOnDelivery' | 'dueAtPickup' | 'dueOnService' | 'nothingDue' | 'disputeOpen' | 'lostToDispute' | 'partlyLostToDispute' | 'partlyLostRestRefunded' | null;
@@ -5344,6 +5348,10 @@ export type PaymentLinkOrder = {
     total: number;
     paid: number;
     balanceDue: number;
+    /**
+     * How what the order still owes (`balanceDue`) is paid when it is paid in cash: where the order is handed over (`on_delivery`, `at_pickup`, `at_service`). A cash order, or the rest of the store's advance once that is paid: paying it online is a choice. Null when nothing is owed, and when it is asked for now, later or by invoice.
+     */
+    cashDue: 'on_delivery' | 'at_pickup' | 'at_service' | null;
     /**
      * What the items that came back before they were paid for were worth: no part of what the buyer pays.
      */
