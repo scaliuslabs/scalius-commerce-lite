@@ -130,6 +130,7 @@ export function themePreviewSampleCheckout(
       gateways,
       storeGateways: gateways,
       partialPaymentEnabled: false,
+      discountCodesLive: true,
       partialPaymentAmount: 0,
       unavailable: false,
     },

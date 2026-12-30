@@ -355,7 +355,7 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
         }
         // The phone tab bar (`tabs`: the theme's bottom-tabs phone navigation; the reference's own under `reference`).
         // The reference's own bar where it has one: the real theme's tabs and words.
-        const mobileNav = reference?.REFERENCE_MOBILE_NAV ? structuredClone(reference.REFERENCE_MOBILE_NAV) : body.tabs === true ? { variant: "bottom-tabs", settings: { tabs: [{ kind: "home" }, { kind: "categories" }, { kind: "offers" }, { kind: "account" }], drawer: "accordion" } } : null;
+        const mobileNav = reference?.REFERENCE_MOBILE_NAV ? structuredClone(reference.REFERENCE_MOBILE_NAV) : body.tabs === true ? shared.storefrontBlockDefault("mobileNav", "bottom-tabs") : null;
         const theme = { ...base, tokens, ...(mobileNav ? { blocks: { ...base.blocks, mobileNav } } : {}) };
         // Saved as the store saves it (site-settings.service.ts): read by the document's schema (a refusal naming its
         // reason, as `not_available`, answers it), then compiled.

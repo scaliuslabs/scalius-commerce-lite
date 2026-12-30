@@ -304,6 +304,8 @@ const V17_STARTS: Readonly<Record<string, readonly [template: string, start: str
 };
 /** A theme named without its style (a section a switch kept from another theme). */
 const V17_TEMPLATES: Readonly<Record<string, string>> = { department: "market" };
+/** Cards without a line, in the themes that have a grid of their own for their goods: tall photos edge to edge, and one product's few companions. */
+const V17_FLAT_GRIDS: Readonly<Record<string, string>> = { boutique: "wall", "one-product": "shelf" };
 /** The colours version 17 stored beside the eleven, each as the one it repeated. */
 const V17_COLORS: Readonly<Record<string, string>> = {
   card: "background", popover: "background", secondary: "muted", "destructive-foreground": "background",
@@ -424,7 +426,7 @@ function oneFoundation(document: Json): Json {
       ...("darkColors" in tokens ? { darkColors: eleven(tokens.darkColors) } : {}),
       ...("typography" in tokens ? { typography: named(tokens.typography, V17_TYPOGRAPHY) } : {}),
       ...("radius" in tokens ? { radius: buttonShape === "pill" ? "round" : named(tokens.radius, V17_RADIUS) } : {}),
-      grid: tokens.grid ?? (surface !== "flat" ? "shelf" : density === "dense" || density === "compact" ? "basket" : "gallery"),
+      grid: tokens.grid ?? V17_FLAT_GRIDS[surface === "flat" && !(isRecord(next.apps) && next.apps.template) ? String(next.template) : ""] ?? (surface !== "flat" ? "shelf" : density === "dense" || density === "compact" ? "basket" : "gallery"),
       cardSize: tokens.cardSize ?? "normal",
     };
   }

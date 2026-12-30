@@ -13,7 +13,7 @@ import { stopVideoFacade } from "./video-facade";
 
 /** The photos of the SKUs a choice still allows, "" for one without a photo of its own. */
 type ProductPhotosEvent = CustomEvent<{ allowed: readonly string[] }>;
-export const PRODUCT_PHOTOS_EVENT = "product-photos";
+const PRODUCT_PHOTOS_EVENT = "product-photos";
 
 /** The longest a change waits for the next photo; until then the last one stays. */
 const WAIT_FOR_PHOTO = 500;

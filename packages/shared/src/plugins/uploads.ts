@@ -1,7 +1,8 @@
 // Files of an app (`ctx.files`, packages/plugin-sdk/docs/apps.md, "Files").
-// Three ways in: staff give one to an admin form (a `file-field`: the
+// Four ways in: staff give one to an admin form (a `file-field`: the
 // dashboard sends it first, the platform types it from its bytes, and the form
-// sends its id), the app writes one (`create`, `append`), or the store fetches
+// sends its id), a proven person gives one to a page of the app
+// (page-files.ts), the app writes one (`create`, `append`), or the store fetches
 // one from the app's approved hosts (`create({ from })`). An app reads only its
 // own. Every file ends: at its `ttlSeconds`, with `ctx.files.delete`, or with
 // the app; the platform's sweep then removes it. Here are the shapes and the
@@ -14,27 +15,40 @@ export const PLUGIN_UPLOAD_READ_MAX_BYTES = 256 * 1024;
 /** How long an upload the app never deleted is kept (the platform's sweep then deletes it). */
 export const PLUGIN_UPLOAD_LIFETIME_SECONDS = BUYER_UPLOAD_ORPHAN_SECONDS;
 
-/** What a file an app makes may be. The list only grows, at its end. */
+/** What an app's file may be. The list only grows, at its end. */
 export const PLUGIN_FILE_TYPES = [
   "text/csv", "text/plain", "application/json", "application/xml", "application/pdf",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "image/png", "image/jpeg",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "image/png", "image/jpeg", "image/webp",
 ] as const;
 export type PluginFileType = (typeof PLUGIN_FILE_TYPES)[number];
 
-/** One of the app's files: given by staff, or made by the app. */
+/** One of the app's files: given by staff or by a person on one of its pages, or made by the app. */
 export interface PluginFile {
   id: string;
   /** Its name, cleaned, with the extension of its type. */
   name: string;
-  /** A file staff gave is typed from its bytes: `text/csv` is UTF-8 text without control characters or markup. */
+  /** A file somebody gave is typed from its bytes: `text/csv` is UTF-8 text without control characters or markup. */
   mediaType: PluginFileType;
   sizeBytes: number;
-  /** The admin route whose form took it; null for a file the app made. */
+  /** The route whose form took it; null for a file the app made. */
   route: string | null;
+  /**
+   * Who gave it on one of your pages: the customer who was signed in, the
+   * order they proved, or both; null for every other file. It is theirs: a
+   * route hands it out to them alone. An id that comes back in a form is only
+   * the form's word: act on it when this is who asks.
+   */
+  givenBy?: { customerId: string | null; orderId: string | null } | null;
   /** ISO 8601. */
   createdAt: string;
   /** When the platform deletes it unless the app deleted it before (ISO 8601). */
   expiresAt: string;
+}
+
+/** Whether a route may hand the file to whoever asks: one a person gave goes back to them alone, and any other is the app's to give. */
+export function mayTakeFile(givenBy: PluginFile["givenBy"], asker: { customerId: string | null; orderId: string | null }): boolean {
+  if (!givenBy) return true;
+  return (givenBy.customerId !== null && givenBy.customerId === asker.customerId) || (givenBy.orderId !== null && givenBy.orderId === asker.orderId);
 }
 
 /** One slice of a file of text (`ctx.files.read`). */

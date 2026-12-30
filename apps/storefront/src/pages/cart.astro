@@ -683,6 +683,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
 
       </Fragment>
       <Fragment slot="discount">
+            {/* Only while a code could work: a field nobody has a code for sends buyers away to look for one. */}
+            {checkoutConfig.discountCodesLive === true && (
             <FoldField label={cartWords.haveCode} id="discountFold">
             <form id="discountForm" method="post" action="/cart" novalidate data-part="discount">
               <div class="flex items-stretch gap-pair">
@@ -706,6 +708,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
               <p id="discountMessage" class="mt-tie text-sm" role="status" aria-live="polite" hidden></p>
             </form>
             </FoldField>
+            )}
             <ul id="appliedCodes" class="hidden flex flex-wrap gap-pair"></ul>
             <ul id="discountOffers" class="hidden mt-pair space-y-pair" role="status"></ul>
             {

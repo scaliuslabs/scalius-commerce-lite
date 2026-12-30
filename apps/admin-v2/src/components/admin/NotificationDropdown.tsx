@@ -13,6 +13,7 @@ import { webPushMessages } from "~/i18n/settings-web-push";
 import { pushBlocker, thisBrowserIsOn, type PushBlocker } from "~/lib/web-push";
 import { isAdminApiConflictError } from "~/lib/admin-api-error";
 import { mutateStaffAlert, staffAlertFeedOptions, staffAlertKeys, staffAlertSummaryOptions, type StaffAlertAction } from "~/lib/api-query-options/staff-alerts";
+import { pathOfUrl } from "@scalius/shared/same-origin-path";
 import { toast } from "~/lib/toast";
 import { TOP_BAR_BUTTON } from "./layout/nav-button";
 import { ListDate } from "./data-table/ListDate";
@@ -23,7 +24,7 @@ function dashboardPath(href: string): string | undefined {
   if (!href.startsWith("/admin/") || href.includes("\\")) return undefined;
   try {
     const parsed = new URL(href, window.location.href);
-    return parsed.origin === window.location.origin ? `${parsed.pathname}${parsed.search}${parsed.hash}` : undefined;
+    return parsed.origin === window.location.origin ? pathOfUrl(parsed) ?? undefined : undefined;
   } catch { return undefined; }
 }
 

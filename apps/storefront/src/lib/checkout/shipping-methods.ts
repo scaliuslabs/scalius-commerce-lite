@@ -21,7 +21,6 @@
 
 import { formatCount } from "@/lib/store-time-zone";
 import { checkoutText } from "@/lib/checkout-text";
-import { deliveryMethodNote } from "@/lib/delivery-promise";
 import { redraw } from "@/lib/redraw";
 import { CHOICE_RADIO, CHOICE_ROW } from "./choice-row";
 import { pressEnded } from "@/lib/press-end";
@@ -221,6 +220,11 @@ function deliveryRatesFailedText(
 const addressKey = (address: DeliveryAddress) => isForeign(address)
   ? `${address.countryCode}|${address.adminArea ?? ""}|${address.postalCode ?? ""}`
   : `${address.cityId}|${address.zoneId}|${address.areaId}`;
+
+/** An option's day and note in words, loaded with the first options that need them; the merchant's own text without them. */
+let noteOf: typeof import("@/lib/delivery-promise").deliveryMethodNote = (rate) => rate.description?.trim() ?? "";
+let noteWords: Promise<void> | null = null;
+const loadNoteWords = () => (noteWords ??= import("@/lib/delivery-promise").then((words) => { noteOf = words.deliveryMethodNote; }, () => { noteWords = null; }));
 
 export function enhanceShippingMethods(
   root: ParentNode,
@@ -487,7 +491,7 @@ export function enhanceShippingMethods(
         body.append(element);
       };
       // One line, so every option is the height its loading stand-in holds; the whole text is its title.
-      const about = deliveryMethodNote(rate);
+      const about = noteOf(rate);
       line(about, "truncate text-muted-foreground");
       if (about) body.lastElementChild?.setAttribute("title", about);
       if (rate.kind === "pickup" && rate.pickupAddress) {
@@ -640,7 +644,7 @@ export function enhanceShippingMethods(
     showSkeleton();
     // What blocked the address before says nothing of this one.
     syncBlocked();
-    const loaded = await options.loadRates(address);
+    const [loaded] = await Promise.all([options.loadRates(address), loadNoteWords()]);
     // The options keep still under a finger: they are drawn once its press has ended.
     await pressEnded();
     if (current !== sequence) return;

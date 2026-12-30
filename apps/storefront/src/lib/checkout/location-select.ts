@@ -7,7 +7,7 @@
  * inputs in sync.
  */
 import { enhanceLocationCombobox, type LocationCombobox } from "./location-combobox";
-import { placeDisplayName } from "@scalius/shared/place-search";
+import { placeDisplayName } from "@scalius/shared/place-name";
 import { loadLazyScript } from "@/scripts/lazy-script";
 
 export interface LocationOption {

@@ -122,8 +122,8 @@ const updateMethodsSchema = z.object({
     enabledMethods: z.array(paymentMethodIdSchema)
         .min(1, "At least one payment method is required")
         .max(20)
-        .refine((methods) => new Set(methods).size === methods.length, "Payment methods must be unique"),
-    defaultMethod: paymentMethodIdSchema,
+        .refine((methods) => new Set(methods).size === methods.length, "Payment methods must be unique")
+        .openapi({ description: "Every method that is on, in the order buyers see them. Checkout chooses the first one beforehand." }),
     expectedRevision: revisionSchema,
     /**
      * The invoice (`net_terms`): its net days and who may pay by it (customer
@@ -235,13 +235,12 @@ const paymentGatewaySchema = z.object({
 });
 
 const paymentMethodsResponseSchema = z.object({
+    /** In the order buyers see them; checkout chooses the first one beforehand. */
     enabledMethods: z.array(z.string()),
-    defaultMethod: z.string(),
     /** The invoice's net days and who may pay by it (used while `net_terms` is enabled). */
     netTerms: netTermsSettingsSchema,
     revision: revisionSchema,
     activeMethods: z.array(z.string()).optional(),
-    activeDefaultMethod: z.string().optional(),
     /** Every gateway the store can offer now (built in first, then app providers). */
     gateways: z.array(paymentGatewaySchema),
     /** Keyed by payment method id: every gateway plus cod (app providers under their qualified ids). */
@@ -291,9 +290,6 @@ app.openapi(getPaymentMethodsRoute, async (c) => {
             partialPaymentAmount: checkoutSettings?.partialPaymentAmount ?? 0,
         }),
     );
-    const flowDefaultMethod = flowActiveMethods.includes(activeConfig.defaultMethod)
-        ? activeConfig.defaultMethod
-        : flowActiveMethods[0];
     const selection = (method: string) => ({
         checkoutSelected: (rawConfig.enabledMethods as readonly string[]).includes(method),
         checkoutVisible: flowActiveMethods.includes(method),
@@ -341,12 +337,8 @@ app.openapi(getPaymentMethodsRoute, async (c) => {
     return ok(c, {
         enabledMethods: rawConfig.enabledMethods,
         netTerms: rawConfig.netTerms,
-        defaultMethod: rawConfig.enabledMethods.includes(rawConfig.defaultMethod)
-            ? rawConfig.defaultMethod
-            : (rawConfig.enabledMethods[0] ?? COD_PAYMENT_METHOD),
         revision,
         activeMethods: flowActiveMethods,
-        ...(flowDefaultMethod ? { activeDefaultMethod: flowDefaultMethod } : {}),
         gateways: providers.gateways.map((gateway) => {
             // In the store's currency where the provider's limits depend on it (Stripe), else its declared ones.
             const amountLimits = publicAmountLimits(gateway, currencySettings.currencyCode) ?? publicAmountLimits(gateway);
@@ -390,9 +382,6 @@ app.openapi(savePaymentMethodsRoute, async (c) => {
     // A saved method whose app was removed is dropped (see `installedAppMethods`).
     const installed = await installedAppMethods(db, data.enabledMethods.filter((method) => savedMethods.has(method)));
     const enabledMethods = data.enabledMethods.filter((method) => !savedMethods.has(method) || installed(method));
-    if (!enabledMethods.includes(data.defaultMethod)) {
-        throw new ValidationError("Default method must be one of the enabled methods");
-    }
     // App gateways are read only when the merchant selects one.
     const providers = await requestPaymentProviders(c, enabledMethods.find(isAppPaymentMethod) ?? COD_PAYMENT_METHOD);
     const readyMethods: string[] = [];
@@ -410,11 +399,10 @@ app.openapi(savePaymentMethodsRoute, async (c) => {
             readyMethods.push(method);
             continue;
         }
-        // Turning a method on, or making it the default, needs it ready. One
-        // already saved that can't take payments now (its app deactivated, its
+        // Turning a method on needs it ready. One already saved that can't take payments now (its app deactivated, its
         // feature off) stays saved, is skipped by checkout until it is ready
         // again, and never blocks another change.
-        const strict = !savedMethods.has(method) || method === data.defaultMethod;
+        const strict = !savedMethods.has(method);
         const gateway = strict ? providers.require(method) : providers.get(method);
         const readiness = gateway ? gateway.readiness(await gateway.loadSettings(db, encKey)) : null;
         const currencyIssue = providers.currencyIssue(method, currencySettings.currencyCode);
@@ -442,14 +430,6 @@ app.openapi(savePaymentMethodsRoute, async (c) => {
     if (checkoutFlowIssues.length > 0) {
         throw new ValidationError(checkoutFlowIssues.join(" "));
     }
-    if (!isCheckoutGatewayUsableForFlow({
-        gatewayId: data.defaultMethod,
-        checkoutMode: checkoutSettings.checkoutMode,
-        partialPaymentEnabled: checkoutSettings.partialPaymentEnabled,
-        partialPaymentAmount: checkoutSettings.partialPaymentAmount,
-    })) {
-        throw new ValidationError("Default method is hidden by the current checkout flow settings.");
-    }
 
     if (data.netTerms && data.netTerms.segmentIds.length > 0) {
         const definitions = await readSegmentDefinitions(db, data.netTerms.segmentIds);
@@ -462,7 +442,6 @@ app.openapi(savePaymentMethodsRoute, async (c) => {
     for (const method of joining) await requireGatewayAnswers(c, method, encKey);
     const { revision } = await paymentMethodsDocument.write(db, {
         enabledMethods,
-        defaultMethod: data.defaultMethod,
         ...(data.netTerms ? { netTerms: data.netTerms } : {}),
     }, {}, { expectedRevision: data.expectedRevision });
 
@@ -574,7 +553,7 @@ app.openapi(saveStripeRoute, async (c) => {
             ...(turnsOn && methods && !enabledMethods.includes("stripe")
                 ? [{
                     document: paymentMethodsDocument,
-                    patch: { enabledMethods: [...enabledMethods, "stripe"], defaultMethod: methods.value.defaultMethod },
+                    patch: { enabledMethods: [...enabledMethods, "stripe"] },
                     expectedRevision: methods.revision,
                 }]
                 : []),
@@ -629,12 +608,7 @@ async function removeGatewayKeys(
         ...(remaining && remaining.length !== selected!.length
             ? [{
                 document: paymentMethodsDocument,
-                patch: {
-                    enabledMethods: remaining,
-                    defaultMethod: remaining.includes(methods.value.defaultMethod)
-                        ? methods.value.defaultMethod
-                        : remaining[0] ?? COD_PAYMENT_METHOD,
-                },
+                patch: { enabledMethods: remaining },
                 expectedRevision: methods.revision,
             }]
             : []),

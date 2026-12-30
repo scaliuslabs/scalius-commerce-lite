@@ -176,7 +176,7 @@ const missing = !data
     </fieldset>
     <div class="scalius-order-form-summary" data-order-summary aria-live="polite" aria-atomic="true" data-calculating-text={copy.calculatingText} data-choose-text={copy.chooseAddressForDeliveryText} data-choose-option-text={chooseText(optionName)}></div>
     {/* With one press offered: the way to the review page, where the discount code goes in. */}
-    <button type="submit" name="intent" value="review" class="scalius-order-form-code" formnovalidate hidden data-order-code>{copy.discountCodePlaceholder}</button>
+    {checkoutConfig.discountCodesLive === true && <button type="submit" name="intent" value="review" class="scalius-order-form-code" formnovalidate hidden data-order-code>{copy.discountCodePlaceholder}</button>}
     <button type="submit" name="intent" value="review" class="scalius-order-form-submit" data-order-submit data-place-label={placeLabel} data-total-label={fallbackWords.seeTotal} data-continue-label={copy.continueText}>{preview ? placeLabel : copy.continueText}</button>
     <CheckoutTermsAgreement agreement={agreement?.required ? null : agreement} errorText="" />
   </form>

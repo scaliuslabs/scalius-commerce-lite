@@ -229,7 +229,7 @@ export const installedAppsMessages = defineMessages({
     access_fields: "Adds its own fields to",
     access_messages: "Email and text messages",
     messageRecipientsIn: "Can email or text any address it stores in its {field} records (the app writes those records itself)",
-    buyerFiles: "Asks buyers to upload files at checkout (photos, documents) and receives them with their orders",
+    buyerFiles: "Asks buyers for files (photos, documents) at checkout or on its own pages, and receives them",
     storefrontBuyerPages: "Draws its header and footer design on your buyers' account, receipt and order pages too, so they match the rest of your store. There it runs no code: it shows only words, pictures and links, and cannot read those pages or take anything buyers type",
 
     functionsTitle: "Checkout functions",
@@ -595,7 +595,7 @@ export const installedAppsMessages = defineMessages({
     access_fields: "যেখানে নিজের ফিল্ড যোগ করে",
     access_messages: "ইমেইল ও টেক্সট মেসেজ",
     messageRecipientsIn: "এর {field} রেকর্ডে নিজে রাখা যেকোনো ঠিকানায় ইমেইল বা টেক্সট পাঠাতে পারে (রেকর্ডগুলো অ্যাপ নিজেই লেখে)",
-    buyerFiles: "চেকআউটে কাস্টমারদের ফাইল আপলোড করতে বলে (ছবি, ডকুমেন্ট) এবং অর্ডারের সাথে সেগুলো পায়",
+    buyerFiles: "চেকআউটে বা নিজের পেজে কাস্টমারদের কাছে ফাইল চায় (ছবি, ডকুমেন্ট) এবং সেগুলো পায়",
     storefrontBuyerPages: "আপনার কাস্টমারদের অ্যাকাউন্ট, রসিদ ও অর্ডারের পেজেও এর হেডার ও ফুটার ডিজাইন দেখায়, যাতে সেগুলো আপনার স্টোরের বাকি অংশের সাথে মেলে। সেখানে এটি কোনো কোড চালায় না: কেবল লেখা, ছবি ও লিংক দেখায়, ওই পেজ পড়তে বা কাস্টমার যা লেখেন তা নিতে পারে না",
 
     functionsTitle: "চেকআউট ফাংশন",

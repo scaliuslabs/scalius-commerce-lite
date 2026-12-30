@@ -74,7 +74,7 @@ export function pluginGrantApproving(granted: PluginGrantRequest, before: Plugin
  * - no `storefrontCode`: no storefront module, islands or stylesheet;
  * - no `adminScreens`: no full screens in the dashboard;
  * - no `storefrontPixel`: no pixel; no `storefrontBuyerPages`: no skin on the buyer's pages;
- * - no `buyerFiles`: no checkout attribute or line input of type `file`;
+ * - no `buyerFiles`: no checkout attribute or line input of type `file`, and no page takes a file;
  * - no `merchantHosts`: only the hosts the manifest names are reached;
  * - a right lends only the granted scopes; only the granted types of other apps are read;
  * - a buyer question the grant does not approve as required is asked as an
@@ -125,7 +125,10 @@ export function pluginManifestWithinGrant(manifest: PluginManifest, grant: Plugi
     customFields: manifest.customFields.filter((field) => owners.has(field.ownerType)),
     routes: {
       admin: manifest.routes.admin.map((route) => (route.external && !devices.has(route.name) ? { ...route, external: false } : route)),
-      public: grant.publicRoutes ? manifest.routes.public : [],
+      public: !grant.publicRoutes ? [] : grant.buyerFiles ? manifest.routes.public : manifest.routes.public.map((route) => {
+        const { files: _ungranted, ...rest } = route;
+        return rest;
+      }),
       webhooks: grant.publicRoutes ? manifest.routes.webhooks : [],
     },
     admin: grant.adminScreens ? manifest.admin : { ...manifest.admin, screens: [] },

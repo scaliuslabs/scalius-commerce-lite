@@ -37,7 +37,7 @@ function moveTo(element: HTMLElement | null) {
 const messageOf = (element: HTMLElement) =>
   element.closest('[data-slot="field"]')?.querySelector('[data-slot="field-error"]')?.textContent?.trim();
 
-/** "Default method: Choose a method checkout offers.": the field's label and its message. */
+/** "Advance amount: Enter whole taka.": the field's label and its message. */
 function describeControl(element: HTMLElement, t: (key: "unnamedField") => string): string {
   const field = element.closest('[data-slot="field"]');
   const label = (element.id ? document.querySelector(`label[for="${CSS.escape(element.id)}"]`)?.textContent : null)

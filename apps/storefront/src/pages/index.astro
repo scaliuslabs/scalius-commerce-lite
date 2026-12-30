@@ -196,6 +196,7 @@ const canonicalUrl = buildAbsoluteStorefrontSeoUrl("/");
   {aboutFirst && <Container class="home-line"><p>{about}</p></Container>}
   {!emptyState && <HomeCategories shown={categoriesShown} />}
 
+  {emptyState && <OpeningSoon name={storeName} browse={emptyState === "browse"} business={layoutData.business} />}
   <HomepageSections
     sections={drawnSections}
     content={content}
@@ -206,7 +207,6 @@ const canonicalUrl = buildAbsoluteStorefrontSeoUrl("/");
     previewMarks={requestTheme.preview !== null}
     languageCode={layoutData.storefrontCopy?.languageCode}
   />
-  {emptyState && <OpeningSoon name={storeName} browse={emptyState === "browse"} business={layoutData.business} />}
 </Layout>
 
 <style>

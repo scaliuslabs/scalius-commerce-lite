@@ -653,7 +653,7 @@ export default function CartFlyout({ onReady }: Props) {
       title: (
         // The clamp is the link's own (as on the cart page): a clamp on the heading would clip the link's focus ring.
         <h3 className="min-w-0 text-sm font-semibold text-foreground" data-part="line-title">
-          <a href={view.productHref} className="[--clip-room:0.2em] -my-(--clip-room) line-clamp-2 break-words py-(--clip-room)" data-cart-line-name>{view.name}</a>
+          <a href={view.productHref} className="-mt-tie line-clamp-2 break-words pt-tie" data-cart-line-name>{view.name}</a>
         </h3>
       ),
       details: (
@@ -857,7 +857,7 @@ export default function CartFlyout({ onReady }: Props) {
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-field">{parts.title}{parts.price}</div>
             <div className="mt-tie flex flex-wrap items-start justify-between gap-x-field gap-y-pair">
-              <div className="min-w-0 flex-1 basis-24">{parts.details}{foot}</div>
+              <div className="min-w-0 flex-1 basis-28">{parts.details}{foot}</div>
               {parts.quantity}
             </div>
             {parts.limit}

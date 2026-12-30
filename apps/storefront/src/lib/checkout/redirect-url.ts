@@ -1,3 +1,5 @@
+import { pathOfUrl } from "@scalius/shared/same-origin-path";
+
 function isLoopbackHost(hostname: string): boolean {
   const normalized = hostname.toLowerCase();
   return normalized === "localhost" ||
@@ -42,7 +44,7 @@ export function normalizeCheckoutRedirectUrl(
     const origin = new URL(storefrontOrigin).origin;
     const parsed = new URL(raw, `${origin}/`);
     if (parsed.origin === origin) {
-      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+      return pathOfUrl(parsed);
     }
     return normalizeHostedCheckoutUrl(raw);
   } catch {

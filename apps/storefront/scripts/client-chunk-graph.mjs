@@ -103,6 +103,7 @@ export const PRODUCT_PAGE_SCRIPTS = [
   "src/layouts/Layout.astro",
   "src/components/header/CoreHeader.astro",
   "src/components/header/MobileTabBar.astro",
+  "src/components/search/SearchSheet.astro",
   "src/components/footer/FooterLocalization.astro",
   "src/components/markets/MarketSuggestion.astro",
   "src/components/product/ProductGallery.astro",
@@ -119,6 +120,7 @@ const CHROME_SCRIPTS = [
   "src/layouts/Layout.astro",
   "src/components/header/CoreHeader.astro",
   "src/components/header/MobileTabBar.astro",
+  "src/components/search/SearchSheet.astro",
   "src/components/footer/FooterLocalization.astro",
   "src/components/markets/MarketSuggestion.astro",
   "src/components/newsletter/NewsletterForm.astro",
@@ -166,7 +168,7 @@ export const ADD_TO_CART_LAZY_CHUNKS = ["mount-cart-flyout", "analytics", "brows
  * image zoom. (`buyer-ui`, the renderer of a store app's block in the drawer,
  * loads only when an app draws one; it still parses the block with zod.)
  */
-export const OTHER_ACTION_LAZY_CHUNKS = ["mount-auth-modal", "mount-command-palette", "gallery-large"];
+export const OTHER_ACTION_LAZY_CHUNKS = ["mount-auth-modal", "search-answers", "gallery-large"];
 
 function readJsonAt(text, start) {
   let depth = 0;
@@ -494,7 +496,9 @@ export function buyerPageProblems(graph, budgets = BUDGET_GZIP_KIB) {
     for (const found of forbiddenRuntimes(graph, afterAdd)) fail(`runtimes:${page}`, `first paint or the first add to cart downloads ${found}`);
     const others = [...graph.lazyLoads(afterAdd)].filter(([target]) =>
       OTHER_ACTION_LAZY_CHUNKS.some((name) => chunkName(target).startsWith(`${name}.`)));
-    if (others.length < 2) fail(`runtimes:${page}`, `only ${others.length} of the sign-in, search and zoom lazy loads were found`);
+    // The cart and the payment step have no search of their own: sign-in alone is found there.
+    const least = /^(?:cart|cartAbroad|checkout)$/.test(page) ? 1 : 2;
+    if (others.length < least) fail(`runtimes:${page}`, `only ${others.length} of the sign-in, search and zoom lazy loads were found`);
     for (const [target, deps] of others) {
       const action = graph.closure([target, ...deps]);
       for (const found of forbiddenRuntimes(graph, action)) fail(`runtimes:${page}`, `${chunkName(target)} downloads ${found}`);

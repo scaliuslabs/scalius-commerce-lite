@@ -16,7 +16,7 @@ import {
   normalizeConversationBody,
   normalizeConversationSubject,
 } from "@scalius/shared/conversation";
-import { STILL_PHOTO_TYPES } from "@scalius/shared/still-photo";
+import { STILL_PHOTO_TYPES } from "@scalius/shared/still-photo-types";
 import {
   checkAttachmentFiles,
   conversationAttachmentUrl,

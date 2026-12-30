@@ -1,0 +1,30 @@
+.acme-sellers-photo {
+  display: grid;
+  gap: 0.75rem;
+  max-inline-size: 32rem;
+  margin-block: 0.5rem 1.5rem;
+}
+
+.acme-sellers-photo :is(select, input) {
+  min-block-size: 2.75rem;
+  inline-size: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.acme-sellers-photo button {
+  min-block-size: 2.75rem;
+  padding-inline: 1.25rem;
+  justify-self: start;
+  border-radius: var(--theme-button-radius);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+
+.acme-sellers-photo [role="alert"] {
+  color: var(--destructive);
+}

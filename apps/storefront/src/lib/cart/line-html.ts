@@ -88,7 +88,7 @@ export function lineDetails(view: CartLineView, slots: CartLineHtmlSlots, fact =
  * What the buyer chose as the store's own line says it: the values alone on one line ("43 · Slate"), wrapped and never
  * cut, since they are what tells two lines of one product apart; then what is more than an option.
  */
-export function lineValues(view: CartLineView, slots: CartLineHtmlSlots, separator = " · "): string {
+function lineValues(view: CartLineView, slots: CartLineHtmlSlots, separator = " · "): string {
   const [, purchaseOptions, properties, fulfilment] = lineDetails(view, slots);
   const values = view.options.map((each) => escapeHtml(each.label)).join(separator);
   return (values && `<span class="block break-words" data-cart-line-options>${values}</span>`) + purchaseOptions + properties + fulfilment;
@@ -136,7 +136,7 @@ export function hostLineParts(view: CartLineView, slots: CartLineHtmlSlots): Rec
   const key = escapeHtml(view.key);
   return {
     image: `<a href="${escapeHtml(view.productHref)}" tabindex="-1" aria-hidden="true" class="block size-16 max-w-full shrink-0 overflow-hidden rounded-control bg-muted" data-part="line-image"><img src="${escapeHtml(lineImageUrl(view.image))}" alt="" width="64" height="64" loading="lazy" decoding="async" class="h-full w-full object-contain object-center" /></a>`,
-    title: `<h3 class="min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="[--clip-room:0.2em] -my-(--clip-room) line-clamp-2 break-words py-(--clip-room)" data-cart-line-name>${escapeHtml(view.name)}</a></h3>`,
+    title: `<h3 class="min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="-mt-tie line-clamp-2 break-words pt-tie" data-cart-line-name>${escapeHtml(view.name)}</a></h3>`,
     details: detailsPart(lineValues(view, slots)),
     inputs: `<div class="mt-pair grid max-w-form gap-pair" data-cart-line-inputs data-line-key="${key}" data-part="line-inputs" hidden></div>`,
     target: `<div class="mt-pair grid gap-pair" data-buyer-ui-target="cart.line.after" data-buyer-ui-line="${key}" data-buyer-ui-line-name="${escapeHtml(view.lineName)}" hidden></div>`,
@@ -202,7 +202,7 @@ export function cartLineHtml(view: CartLineView, slots: CartLineHtmlSlots): stri
           ${parts.image}
           <div class="min-w-0 flex-1">
             <div class="flex items-start justify-between gap-field">${parts.title}<div class="shrink-0">${priceHtml(view, slots.words, false)}</div></div>
-            <div class="mt-tie flex flex-wrap items-start justify-between gap-x-field gap-y-pair"><div class="min-w-0 flex-1 basis-24">${parts.details}${lineFoot(view, slots)}</div>${parts.quantity}</div>
+            <div class="mt-tie flex flex-wrap items-start justify-between gap-x-field gap-y-pair"><div class="min-w-0 flex-1 basis-28">${parts.details}${lineFoot(view, slots)}</div>${parts.quantity}</div>
             ${parts.limit}${parts.inputs}${parts.target}${parts.issue}
             ${parts.rule}
           </div>

@@ -824,7 +824,8 @@ html {
 
 /* A checkout field, 56 high: `<div class="field-form"><label for="x">Phone</label><input id="x"></div>`; with something before
    the value, a `<div>` in place of the input. Its label stands at the top from the start and never moves; the control fills
-   the whole box, so a press anywhere on it opens a list. In Bangla the box grows with its words. */
+   the whole box, so a press anywhere on it opens a list. It is 56 in Bangla too: the highest letters take 17 of the label's 18, 19 to 20 of
+   the value's 22. */
 @utility field-form {
   display: grid;
   inline-size: 100%;
@@ -867,19 +868,6 @@ html {
 
   & select {
     padding-inline-end: 2.25rem;
-  }
-
-  &:lang(bn) > label {
-    line-height: 1.375rem;
-  }
-
-  &:lang(bn) :is(input, select, textarea) {
-    min-block-size: calc(var(--theme-control-form) + 0.25rem);
-    padding-block-start: calc(7px + 1.375rem);
-  }
-
-  &:lang(bn) :is(input, select) {
-    block-size: calc(var(--theme-control-form) + 0.25rem);
   }
 
   &:focus-within {

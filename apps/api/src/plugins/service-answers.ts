@@ -80,11 +80,7 @@ export async function changePaymentMethods(db: Database, add: readonly string[],
     const kept = current.filter((method) => !drop.has(method));
     const next = [...kept, ...add.filter((method) => !current.includes(method))];
     if (next.length === current.length && next.every((method, index) => method === current[index])) return;
-    const enabledMethods = next.length > 0 ? next : ["cod"];
-    await paymentMethodsDocument.write(db, {
-      enabledMethods,
-      defaultMethod: enabledMethods.includes(stored.value.defaultMethod) ? stored.value.defaultMethod : enabledMethods[0]!,
-    }, undefined, { expectedRevision: stored.revision });
+    await paymentMethodsDocument.write(db, { enabledMethods: next.length > 0 ? next : ["cod"] }, undefined, { expectedRevision: stored.revision });
   });
 }
 

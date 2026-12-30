@@ -172,6 +172,7 @@ const APP_CREATE_OPERATIONS: Readonly<Record<string, { type: AppOwnedResourceTyp
   "brands.batch_create": { type: "brand", ids: (data) => createdItemIds(data, "brand") },
   "collections.create": { type: "collection", ids: (data) => [dataPath(data, "collection", "id")] },
   "media.import_url": { type: "media", ids: (data) => [dataPath(data, "file", "id")] },
+  "media.import_file": { type: "media", ids: (data) => [dataPath(data, "file", "id")] },
 };
 
 function dataPath(value: unknown, ...keys: string[]): unknown {

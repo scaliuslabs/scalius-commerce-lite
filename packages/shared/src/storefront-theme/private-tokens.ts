@@ -1576,6 +1576,9 @@ export const PRIVATE_TOKEN_MODE_CSS = {
     // The recommendations paint the palette's page under them: the store's own cards on the store's own page.
     + `${PRIVATE_TOKEN_MODE} :where([data-part="recommendations"]){background-color:var(--color-background)}`
     + `${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}:focus-visible){outline-color:var(--pt-r)}${UI_WORDS_CSS}`
+    // A button inside a field's box (the phone number's country) stands on the field, not on the form around it: its
+    // ring is the field's own words' colour.
+    + `${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}:is([data-field] button)){--focus-ring-color:var(--pt-t);--focus-ring-ink:var(--pt-t)}`
     // A rating's stars (rating-stars.css): the filled ones its row's colour, the empty ones its muted colour.
     + `${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}[data-part="rating"]){--sc-star-on:var(--pt-t);--sc-star-off:var(--pt-m)}`,
   after: `${classRules(Object.keys(PRIVATE_TOKEN_MODE_CLASSES).filter((name) => !SURFACE_CLASSES.includes(name)))}${FOUNDATION_CSS}`

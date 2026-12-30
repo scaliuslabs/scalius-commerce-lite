@@ -87,7 +87,7 @@ export function getVariantOptionAvailabilityMap(
  * Whether a buyer chooses an option by looking at it: a colour, or an option
  * whose values each have a swatch or a photo of their own.
  */
-export function isLookOption(option: ProductOptionDefinition, variants: readonly Variant[]): boolean {
+function isLookOption(option: ProductOptionDefinition, variants: readonly Variant[]): boolean {
   return option.standardMapping === "color"
     || option.values.some((value) => value.swatch?.color || value.swatch?.imageUrl)
     || valuePhotos(option, variants).size > 0;

@@ -1,7 +1,7 @@
 // The words of a product's date input: what is wrong with a chosen day, and the
 // name of its time control. The merchant's own words are the input's label and help.
 import type { DateInputProblem } from "@scalius/shared/line-date-input";
-import { dateInputDayText } from "@scalius/shared/line-date-input";
+import { dateInputDayText } from "@scalius/shared/line-date-answer";
 import { checkoutText } from "./checkout-text";
 import { storefrontLanguage, type StorefrontLanguage } from "./storefront-language";
 import { pageLanguage, storeRegion } from "./store-time-zone";

@@ -7,7 +7,7 @@
  * On a phone the list opens as a full-height sheet with the search box on
  * top. Choosing closes the list and fires `change` on the select.
  */
-import { placeDisplayName, rankPlaces } from "@scalius/shared/place-search";
+import { placeDisplayName } from "@scalius/shared/place-name";
 import { onTextEdit } from "@/lib/text-edits";
 
 export interface LocationComboboxCopy {
@@ -33,9 +33,21 @@ export interface LocationCombobox {
 
 type Choice = Pick<ElsewhereChoice, "id" | "name"> & Partial<ElsewhereChoice>;
 
-
 const PHONE_QUERY = "(max-width: 639px)";
 let comboboxCount = 0;
+
+type Places = <T extends { name: string }>(places: readonly T[], query: string) => T[];
+
+/** The place search (Bangla typing, older spellings), loaded with the first list that opens, never with the page. */
+let matcher: Places | null = null;
+const loadMatcher = () => import("@scalius/shared/place-search").then(({ rankPlaces }) => { matcher = rankPlaces; }, () => { matcher = byLetters; });
+
+/** Until it is here, or where it can't load: the names that hold the letters as typed, those that start with them first. */
+const byLetters: Places = (places, query) => {
+  const wanted = query.trim().toLocaleLowerCase();
+  const at = (place: { name: string }) => place.name.toLocaleLowerCase().indexOf(wanted);
+  return places.filter((place) => at(place) >= 0).sort((left, right) => Number(at(left) > 0) - Number(at(right) > 0));
+};
 
 export function enhanceLocationCombobox(
   select: HTMLSelectElement,
@@ -163,12 +175,17 @@ export function enhanceLocationCombobox(
     }
   };
 
+  /** What the list was last asked for: asked again once the matcher is here. */
+  let asked = "";
+
   /** The last name looked for elsewhere, and what was found once it answered. */
   let sought: { query: string; found?: ElsewhereChoice[] } | undefined;
 
   const render = (query: string) => {
-    shown = rankPlaces(choices(), query);
-    if (!elsewhere || shown.length > 0 || query.trim().length < 3) sought = undefined;
+    asked = query;
+    shown = query.trim() ? (matcher ?? byLetters)(choices(), query) : choices();
+    // Nothing found by its letters alone says nothing yet: the matcher reads Bangla and older spellings.
+    if (!elsewhere || !matcher || shown.length > 0 || query.trim().length < 3) sought = undefined;
     else if (sought?.query !== query) {
       const search: NonNullable<typeof sought> = sought = { query };
       void elsewhere(query).catch(() => []).then((found) => {
@@ -196,7 +213,8 @@ export function enhanceLocationCombobox(
       return item;
     }));
     const busy = select.getAttribute("aria-busy") === "true";
-    const seeking = sought && !sought.found;
+    // Still looking (elsewhere, or the matcher is on its way): never "no match" before it was asked.
+    const seeking = (sought && !sought.found) || (shown.length === 0 && !!query.trim() && !matcher);
     empty.textContent = busy || seeking
       ? (seeking && copy.loadingText) || (select.options[0]?.text ?? "")
       : shown.length === 0
@@ -222,6 +240,7 @@ export function enhanceLocationCombobox(
       search.focus();
     }
     render("");
+    if (!matcher) void loadMatcher().then(() => { if (open && asked) render(asked); });
   };
 
   const closeList = (refocus = true) => {

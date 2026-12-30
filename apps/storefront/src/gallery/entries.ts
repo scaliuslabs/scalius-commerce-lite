@@ -789,14 +789,16 @@ function privatePageEntries(): GalleryEntry[] {
       scenario: {},
     });
   }
+  // Longer words on the same cards: "আবার কিনুন" once took the width of the order's own.
+  entries.push({ id: entryId("private", "account", "bn"), family: "private:account", title: "Customer account (sample), Bangla", page: "sample-account", theme: withBlocks({}), focus: MAIN, scenario: { locale: "bn" } });
   return entries;
 }
 
-/** Paying a part now or with a kept card: from the cart to the order after it, in English in the store's own look and in Bangla in Noor's. */
+/** Paying at the door, a part now or with a kept card: from the cart to the order after it, in English in the store's own look and in Bangla in Noor's. */
 function payingEntries(): GalleryEntry[] {
   const pages = {
-    cart: ["deposit", "advance"], "paying-checkout": ["deposit", "advance", "keeps", "keeps-deposit"],
-    "paying-pay": ["deposit", "advance", "keeps", "keeps-deposit"], "paying-receipt": ["deposit"], "paying-account-order": ["deposit"],
+    cart: ["deposit", "advance"], "paying-checkout": ["cash", "deposit", "advance", "keeps", "keeps-deposit"],
+    "paying-pay": ["deposit", "advance", "keeps", "keeps-deposit"], "paying-receipt": ["cash", "deposit"], "paying-account-order": ["cash", "deposit"],
   } as const satisfies Partial<Record<GalleryPage, readonly GalleryPaying[]>>;
   const themes = { store: baseTheme(), noor: noorTheme(baseTheme()) };
   return (Object.entries(pages) as Array<[keyof typeof pages, readonly GalleryPaying[]]>).flatMap(([page, cases]) => cases.flatMap((paying) => ([["en", "store"], ["bn", "noor"]] as const).map(([language, look]) => {

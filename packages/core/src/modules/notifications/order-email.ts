@@ -44,12 +44,11 @@ import { messageLineCopyColumns, messageLineWords } from "./line-words";
 import { checkoutAttributeAppsFromJson, orderAttributeAppsColumn } from "../order-kernel";
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
 import { checkoutAttributeLines, presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
-import { isOnlinePaymentMethod } from "@scalius/shared/order-payment-methods";
-import { emailDocument, firebaseDocument, paymentMethodsDocument } from "../settings";
+import { checkoutDocument, emailDocument, firebaseDocument, paymentMethodsDocument, stripeDocument } from "../settings";
 import { rememberSettingsDocuments, selectSettingsDocuments, type SettingsDocumentRow } from "../../settings-store";
 
-/** The documents an order message's channels read, `firebase` for the staff push. */
-const MESSAGE_DOCUMENTS = [notificationsDocument, notificationTemplatesDocument, emailDocument, paymentMethodsDocument, firebaseDocument];
+/** The documents an order message's channels read: `firebase` for the staff push, and those that say whether the order can be paid online. */
+const MESSAGE_DOCUMENTS = [notificationsDocument, notificationTemplatesDocument, emailDocument, paymentMethodsDocument, stripeDocument, checkoutDocument, firebaseDocument];
 
 /**
  * The emails that offer paying online what is still due. Not once a parcel is
@@ -87,7 +86,7 @@ export interface OrderMessageContext {
   facts: OrderEmailFacts;
   /** The same variables and facts in the store's language (money, dates, words), for staff. */
   staff: { variables: NotificationVariableValues; facts: OrderEmailFacts };
-  /** What the buyer may pay online now, when the store takes online payments; the email then carries a payment link. */
+  /** What the buyer may pay online now; the email offers it only when a method can take it (`takesOnlinePayment` of the send). */
   payable: { amount: string; cash: boolean } | null;
 }
 
@@ -420,7 +419,9 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
   const scope = buyerMessageScope(store, order.presence);
   const { language } = scope;
 
-  const currency = normalizeSupportedCurrencyCode(order.currencyCode);
+  // Null: the order's money can't be written, and nothing says an amount.
+  const decimals = order.currencyDecimalPlaces;
+  const currency = Number.isInteger(decimals) && decimals >= 0 && decimals <= 3 ? normalizeSupportedCurrencyCode(order.currencyCode) : null;
   // Account orders open in the account; guests verify on the public order page.
   // Phone and email never go into these URLs.
   // Links open in the presence the buyer ordered on (`/bn/...`), so its pages speak the email's language.
@@ -445,10 +446,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     const format = readerFormat(reader);
     // Resolved from the whole checkout language, so once and not for every line.
     const words = messageLineWords(order, lang);
-    const decimals = order.currencyDecimalPlaces;
-    const money = currency && Number.isInteger(decimals) && decimals >= 0 && decimals <= 3
-      ? (minor: number) => format.money(fromMinor(minor, decimals), currency)
-      : null;
+    const money = currency ? (minor: number) => format.money(fromMinor(minor, decimals), currency) : null;
 
     let payment: EmailPayment;
     if (order.paymentStatus === "refunded" || order.status === "refunded") payment = { state: "refunded" };
@@ -563,7 +561,6 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
   const buyer = presentIn(language, scope.reader, items.map(asBuyerReads));
   const owes = PAY_NOW_EVENTS.has(input.type) && dueMinor > 0
     && order.paymentHeld === 0 && currency !== null;
-  const takesOnlinePayment = owes && ((await paymentMethodsDocument.read(db)).enabledMethods ?? []).some(isOnlinePaymentMethod);
   return {
     event: input.type,
     overtaken: overtakenBy(input.type, { ...order, parcelStatus: shipment?.status ?? null }),
@@ -572,8 +569,8 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     path: scope.path,
     locale: scope.locale,
     contact: { email: order.customerEmail, phone: order.customerPhone, customerId: order.customerId },
-    payable: takesOnlinePayment
-      ? { amount: readerFormat(scope.reader).money(fromMinor(order.depositDueMinor ?? dueMinor, order.currencyDecimalPlaces), currency!), cash: order.paymentMethod === "cod" && order.depositDueMinor === null }
+    payable: owes
+      ? { amount: readerFormat(scope.reader).money(fromMinor(order.depositDueMinor ?? dueMinor, decimals), currency!), cash: order.paymentMethod === "cod" && order.depositDueMinor === null }
       : null,
     ...buyer,
     // Staff read the store's language and numbers: the same facts in them, when the buyer's differ.
