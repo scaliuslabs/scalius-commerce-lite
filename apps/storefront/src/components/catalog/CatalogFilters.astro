@@ -199,7 +199,7 @@ const priceFields = [
                       ))}
                     </div>
                     {(group.more > 0 || group.expanded) && (
-                      <a href={showAllHref(group.expanded ? null : group.key)} class="flt-all" data-catalog-facet-more data-more-label={copy.seeMore(formatCount(group.more))} data-less-label={copy.seeLess} aria-expanded={group.expanded ? "true" : "false"}>
+                      <a href={showAllHref(group.expanded ? null : group.key)} class="press flt-all" data-catalog-facet-more data-more-label={copy.seeMore(formatCount(group.more))} data-less-label={copy.seeLess} aria-expanded={group.expanded ? "true" : "false"}>
                         {group.expanded ? copy.seeLess : copy.seeMore(formatCount(group.more))}
                       </a>
                     )}

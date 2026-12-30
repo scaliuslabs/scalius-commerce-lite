@@ -63,7 +63,8 @@ const profiles = model.social.filter((link) => link.url !== chat?.url && socialG
 const roots = compact ? [] : navigationFromCategoryTree((await getLayoutData())?.categoryTree?.nodes ?? []).filter((item) => item.subMenu?.length);
 const directory = roots.length >= 8 ? roots : [];
 // One block takes the menus' links while they are few; of more it keeps the rules alone.
-const law = [...(compact && model.flatLinks.length <= 6 ? model.flatLinks : model.policyLinks), ...(model.trackOrderInBottomRow ? [{ title: copy.footer.trackOrder, href: TRACK_ORDER_PATH }] : [])];
+const few = model.flatLinks.length <= 6;
+const law = [...(compact && few ? model.flatLinks : model.policyLinks), ...(model.trackOrderInBottomRow || (compact && !few) ? [{ title: copy.footer.trackOrder, href: TRACK_ORDER_PATH }] : [])];
 // Beside other groups, more than one line of it is a group too.
 const lawGroup = !compact && model.menus.length > 0 && law.length > 2;
 const year = formatPageYear(new Date().getFullYear());
