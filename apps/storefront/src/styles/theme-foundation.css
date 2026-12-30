@@ -814,6 +814,21 @@ html {
   }
 }
 
+/* The same for a link of words cut to their lines (`line-clamp`): the cut would take a press area of its own, so its
+   parent, which carries this, holds it. */
+@utility press-lines {
+  position: relative;
+
+  & > a::before {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 50%;
+    block-size: max(100%, 2.5rem);
+    content: "";
+    translate: 0 -50%;
+  }
+}
+
 /* A chip: it looks 36 high and takes a press on 48. Chosen: `aria-pressed`, `aria-checked`, `aria-current` or a checked input inside. */
 @utility chip {
   @apply press press-area inline-flex items-center justify-center gap-pair;
@@ -893,6 +908,7 @@ html {
     min-block-size: calc(var(--theme-control-form) - 2px);
     padding: calc(7px + 1.125rem) 0.75rem 7px;
     border: 0;
+    border-radius: calc(var(--radius) - 1px);
     outline: none;
     background-color: transparent;
     color: var(--foreground);
