@@ -17,7 +17,7 @@ export function TransferReceive({ transfer, onReload }: { transfer: Transfer; on
     <ReceiveDocument
       kind="transfer"
       document={transfer}
-      status={<TransferStatusBadge status={transfer.status} />}
+      status={<TransferStatusBadge transfer={transfer} />}
       lines={lines}
       open={isOpenTransfer(transfer.status) && lines.some((line) => line.open > 0)}
       receiving={`${t("route", { origin: seededName(transfer.origin), destination })} · ${t("receivingAt", { location: destination })}`}

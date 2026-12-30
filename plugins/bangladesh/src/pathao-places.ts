@@ -23,10 +23,10 @@
 // and keeps the progress; the job continues it. Logs carry counts and HTTP
 // statuses only.
 
-import { ProviderError, type PluginContext } from "@scalius/plugin-sdk";
+import { ProviderError, type AppText, type PluginContext } from "@scalius/plugin-sdk";
 import { ServiceHttpError, UnexpectedAnswer, platformErrorCode } from "./common";
 import { pathaoClient, type PathaoClient } from "./pathao-client";
-import { PLACES_CHUNK, PLACES_COUNTRY, PLACES_SOURCE, type PlaceEntry } from "./places";
+import { PLACES_CHUNK, PLACES_COUNTRY, PLACES_NOT_ALLOWED, PLACES_SOURCE, type PlaceEntry } from "./places";
 import { deactivatePlaceDatasetProblems, isJunkPlaceName, normalizePlaceName, placeNameIdentity } from "./place-rules";
 
 export { normalizePlaceName } from "./place-rules";
@@ -237,7 +237,7 @@ export interface PathaoRefreshState {
   created: number;
   updated: number;
   /** The last failure, in the merchant's words; null after a good step. */
-  error: string | null;
+  error: AppText | null;
   updatedAt: string;
 }
 
@@ -259,9 +259,9 @@ async function importEntries(ctx: PluginContext, entries: PlaceEntry[]): Promise
       body: { country: PLACES_COUNTRY, source: PLACES_SOURCE, places: entries.slice(offset, offset + PLACES_CHUNK) },
     });
     if (!result.ok || !result.data) {
-      throw new Error(result.status === 403
-        ? "Bangladesh pack may not load delivery places. Approve its access again in Apps."
-        : `The place import failed (${result.error?.code ?? `HTTP ${result.status}`}).`);
+      throw result.status === 403
+        ? new ProviderError("misconfigured", PLACES_NOT_ALLOWED)
+        : new Error(`The place import failed (${result.error?.code ?? `HTTP ${result.status}`}).`);
     }
     created += result.data.created;
     updated += result.data.updated;
@@ -324,7 +324,10 @@ export async function continuePathaoRefresh(ctx: PluginContext, now: () => numbe
   try {
     pathao = pathaoClient(ctx, { timeoutMs: PATHAO_READ_TIMEOUT_MS, onCall: () => { calls += 1; } });
   } catch {
-    await save({ ...state, error: "Enter Pathao's API address and API token in Settings → Shipping → Couriers first." });
+    await save({ ...state, error: {
+      en: "Pathao's keys are not saved yet. They are entered in Settings → Shipping and delivery → Couriers.",
+      bn: "Pathao-র কী এখনো সেভ করা হয়নি। সেটিংস → শিপিং ও ডেলিভারি → কুরিয়ার-এ দিতে হয়।",
+    } });
     return state;
   }
   const client: PathaoReads = {
@@ -380,13 +383,12 @@ export async function continuePathaoRefresh(ctx: PluginContext, now: () => numbe
     }
   } catch (error) {
     const code = platformErrorCode(error);
-    const message = code === "http.rate_limited" || code === "rate_limited"
-      ? "Pathao is read a little at a time. The refresh continues within minutes."
-      : error instanceof ProviderError ? error.message
+    const message: AppText = code === "http.rate_limited" || code === "rate_limited"
+      ? { en: "Pathao is read a little at a time. The refresh continues within minutes.", bn: "Pathao থেকে অল্প অল্প করে পড়া হয়। কয়েক মিনিটের মধ্যে আবার চলবে।" }
+      : error instanceof ProviderError ? error.text
       : error instanceof ServiceHttpError
-        ? `Pathao answered HTTP ${error.status}. Check the Pathao settings; the refresh continues within minutes.`
-        : error instanceof Error && error.message.startsWith("Bangladesh pack") ? error.message
-          : "Pathao could not be reached. The refresh continues within minutes.";
+        ? { words: { en: "Pathao refused with code {code}. Check its keys; the refresh continues within minutes.", bn: "Pathao {code} কোড দিয়ে ফিরিয়ে দিয়েছে। এর কী ঠিক আছে কি না দেখুন; কয়েক মিনিটের মধ্যে আবার চলবে।" }, values: { code: String(error.status) } }
+        : { en: "Pathao could not be reached. The refresh continues within minutes.", bn: "Pathao-তে পৌঁছানো যায়নি। কয়েক মিনিটের মধ্যে আবার চলবে।" };
     ctx.log.warn("Pathao places refresh step stopped", { phase: state.phase, next: state.next, status: error instanceof ServiceHttpError ? error.status : null, code: code || null });
     await save({ ...state, error: message });
   }

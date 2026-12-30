@@ -1,5 +1,5 @@
 ---
-// The page market's languages side by side (the phone menu, the utility bar):
+// The page market's languages side by side in the menu:
 // one form, one button per language, the page's own marked and not a button.
 // The same plain POST to /localization as the footer's form, so the choice is
 // kept and it works without JavaScript. Nothing while the market has one
@@ -32,9 +32,6 @@ const choice = languageChoice((await getLayoutData())?.markets, getRuntimePresen
       .language-buttons > span, .language-buttons > button:hover { text-decoration: underline; text-underline-offset: 0.35em; }
       .language-buttons > button { cursor: pointer; }
       .language-buttons > button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
-      .top-utility .language-buttons { flex-shrink: 0; margin-inline-start: auto; }
-      .top-utility .language-buttons > :is(span, button) { min-height: 2.25rem; }
-      @media (max-width: 63.99rem) { .top-utility .language-buttons { display: none; } }
     </style>
   </form>
 )}

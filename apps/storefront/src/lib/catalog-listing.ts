@@ -23,7 +23,7 @@ import { catalogSwatchPaint, type FacetDisplayValue } from "./catalog-swatch";
 import { catalogCopy, type CatalogCopy } from "./catalog-copy";
 import { pageLanguage } from "./store-time-zone";
 
-export type CatalogListingLayout = keyof typeof STOREFRONT_LISTING_VARIANTS;
+type CatalogListingLayout = keyof typeof STOREFRONT_LISTING_VARIANTS;
 
 export interface CatalogListingPresentation {
   layout: CatalogListingLayout;
@@ -113,7 +113,6 @@ export function catalogSortOptions(input: {
 export type CatalogFacetDisplay = "checkbox" | "swatch" | "search-list" | "range";
 /** Value lists longer than this get a search field (Apple Gadgets: brand lists). */
 export const CATALOG_FACET_SEARCH_MIN_VALUES = 12;
-
 
 /**
  * The facet's display and, for swatches, each value's paint keyed by the
@@ -330,9 +329,9 @@ export function catalogCardSlot(presentation: Pick<CatalogListingPresentation, "
 
 // ─── Category-tree facet ────────────────────────────────────────────────
 
-export interface CatalogCategoryLink {
+interface CatalogCategoryLink {
   label: string;
-  /** The sub-listing with the buyer's filters and search (not their page, sort or page size); empty when nothing is left. */
+  /** The sub-listing with the buyer's filters and search (not their page or sort). */
   href: string;
   count: number;
 }
@@ -340,21 +339,18 @@ export interface CatalogCategoryLink {
 /**
  * The category-tree facet's values as links (Daraz's category list, Star
  * Tech's search pills): each opens the category page with the buyer's
- * filters and search, so the count shown is what the link lists. A category
- * with nothing left under the filters has no link.
+ * filters and search, so the count shown is what the link lists.
  */
 export function catalogCategoryFacetLinks(
   facet: Pick<ProductFacet, "values">,
   currentFilters: ProductListFilterState,
 ): CatalogCategoryLink[] {
   const carried = Object.fromEntries(
-    Object.entries(currentFilters).filter(([key]) => !["page", "sortBy", "limit", "showAll"].includes(key)),
+    Object.entries(currentFilters).filter(([key]) => !["page", "sortBy", "showAll"].includes(key)),
   );
   return facet.values.map(({ value, label, count }) => ({
     label,
     count,
-    href: count > 0
-      ? buildProductListHref({ pathname: `/categories/${encodeURIComponent(value)}`, currentFilters: carried })
-      : "",
+    href: buildProductListHref({ pathname: `/categories/${encodeURIComponent(value)}`, currentFilters: carried }),
   }));
 }

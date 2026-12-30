@@ -22,6 +22,7 @@ export function recentOrdersQuery(db: Database, limit: number) {
             currencyCode: orders.currencyCode,
             currencyDecimalPlaces: orders.currencyDecimalPlaces,
             status: orders.status,
+            paymentStatus: orders.paymentStatus,
             createdAt: orders.createdAt,
         })
         .from(orders)

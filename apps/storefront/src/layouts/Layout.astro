@@ -17,7 +17,7 @@ import ThemeFonts from "../components/ThemeFonts.astro";
 import ThemeHead from "../components/ThemeHead.astro";
 import ThemePreviewBar from "../components/ThemePreviewBar.astro";
 import { getLayoutData, type LayoutData } from "@/lib/api";
-import { automaticContent, resolveRequestTheme } from "@/lib/storefront-theme-context";
+import { resolveRequestTheme } from "@/lib/storefront-theme-context";
 import { footerMenus } from "@/lib/footer-links";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
@@ -204,7 +204,7 @@ const chromeCopy = storefrontCopy(themeLanguage).chrome;
 // The merchant's footer menus, or the store's own while he has made none.
 const footerMenuList = footerMenus(
   layoutData?.footerMenus,
-  { categories: automaticContent(layoutData).categories, policies: layoutData?.policies ?? [] },
+  { categories: layoutData?.categoryTree?.nodes ?? [], policies: layoutData?.policies ?? [] },
   { categories: storefrontCopy(themeLanguage).home.shopByCategory, policies: chromeCopy.footer.support, trackOrder: chromeCopy.nav.trackOrder },
 );
 const isThemePreview = themePreview !== null;
@@ -264,11 +264,12 @@ const tiktokPixelEnabled = analyticsScripts.some((script) => {
 const navigationData = layoutData?.navigation || [];
 // The theme's navigation source renders the menu, the category tree or both.
 const categoryTree = layoutData?.categoryTree ?? null;
-// No phone tab bar where the buyer is paying (the one list, cache-policy.ts), the theme's chrome
-// there included; the receipt and the account pages keep it. Every header draws the bar from this.
 /** In a market's or a language's folder too (`/en-in/products/…`). */
 const onProduct = /^\/(?:[^/]+\/)?products\//.test(Astro.url.pathname);
-const showMobileTabs = !hideHeader && !isPayingStorefrontPathname(Astro.url.pathname) && themeLayout.mobileNavigation === "tabs";
+// No phone tab bar where the buyer is paying (the one list, cache-policy.ts), the theme's chrome
+// there included, nor on a product's page, where the buy row stands at the foot; the receipt and the
+// account pages keep it. Every header draws the bar from this, and keeps its own cart and account without it.
+const showMobileTabs = !hideHeader && !onProduct && !isPayingStorefrontPathname(Astro.url.pathname) && themeLayout.mobileNavigation === "tabs";
 // Where goods are added in the list itself (a basket, a menu), a phone keeps the cart under the thumb. A product's own
 // page has its buy row there.
 const showCartBar = !hideHeader && !isPayingStorefrontPathname(Astro.url.pathname) && !onProduct

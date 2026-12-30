@@ -29,8 +29,9 @@ export function purchaseOrderStatus(status: PurchaseOrderStatus) {
   return PURCHASE_ORDER_STATUS[status];
 }
 
-export function transferStatus(status: TransferStatus) {
-  return TRANSFER_STATUS[status];
+/** A transfer nothing of which arrived because it got lost was not called off: it reads "Lost". */
+export function transferStatus({ status, lostQuantity }: { status: TransferStatus; lostQuantity: number }) {
+  return status === "cancelled" && lostQuantity > 0 ? { badge: "warning", label: "colLost" } as const : TRANSFER_STATUS[status];
 }
 
 /** Still expecting units: they can be received (and cancelled). The server's open set. */
@@ -48,8 +49,27 @@ export function PurchaseOrderStatusBadge({ status }: { status: PurchaseOrderStat
   return <Badge variant={badge}>{t(label)}</Badge>;
 }
 
-export function TransferStatusBadge({ status }: { status: TransferStatus }) {
+export function TransferStatusBadge({ transfer }: { transfer: { status: TransferStatus; lostQuantity: number } }) {
   const t = useMessages(purchasingMessages);
-  const { badge, label } = transferStatus(status);
+  const { badge, label } = transferStatus(transfer);
   return <Badge variant={badge}>{t(label)}</Badge>;
+}
+
+/** How much of a document arrived ("4 of 5"), and what does not fit that count: units lost on the way, or more than were ordered. */
+export function receivedText(
+  t: (key: "receivedOf" | "receivedProgress" | "lostUnits" | "extraUnits", vars: Record<string, number>) => string,
+  message: "receivedOf" | "receivedProgress",
+  { received, total, lost = 0, extra = 0 }: { received: number; total: number; lost?: number; extra?: number },
+): string {
+  return [
+    t(message, { received, total }),
+    lost > 0 ? t("lostUnits", { count: lost }) : null,
+    extra > 0 ? t("extraUnits", { count: extra }) : null,
+  ].filter(Boolean).join(" · ");
+}
+
+/** What of a purchase order arrived: extra units of one product never fill in for another, and are said apart. */
+export function purchaseOrderArrival(order: { quantity: number; openQuantity: number; receivedQuantity: number }) {
+  const received = order.quantity - order.openQuantity;
+  return { received, total: order.quantity, extra: order.receivedQuantity - received };
 }

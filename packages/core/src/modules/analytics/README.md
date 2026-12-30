@@ -121,7 +121,7 @@ Cash on delivery:
 | Gift cards | Liability now (active, unexpired balance), unusable balance, cards issued in the range, amount redeemed on the range's orders (net of releases). |
 | Delivery performance | Parcels of the range's orders by courier. Rates use parcels with an outcome. |
 | Abandoned checkouts | Recovered means a sales order from the same phone within 7 days of the buyer's last activity; an order recovers one checkout, the latest before it. Rows are kept 30 days (`abandoned_retention` note). |
-| Profit by product | Uses `order_items.unit_cost_minor`, the SKU cost when the line was inserted. Lines without a cost are left out of cost and profit, and coverage shows how much was costed. A sold unit costs the store unless it is back on the shelf, or never left (`unitsCostedSql`): one that came back damaged, or was refunded and never sent back, still does. Apps read the same figures order by order (`order_margins.list`). |
+| Profit by product | Uses `order_items.unit_cost_minor`, the SKU cost when the line was inserted. Lines without a cost are left out of cost and profit, and coverage shows how much was costed; a product none of whose sales has a cost shows neither (—). A sold unit costs the store unless it is back on the shelf, or never left (`unitsCostedSql`): one that came back damaged, or was refunded and never sent back, still does. Apps read the same figures order by order (`order_margins.list`). |
 
 ### Access
 

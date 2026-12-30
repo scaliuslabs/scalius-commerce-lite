@@ -289,8 +289,8 @@ const root = only
         {section.type === "utility_cards" && <UtilityCards section={section} />}
 
         {section.type === "endless_grid" && list && (layout.grid === "menu"
-          ? <Container class="home-shop"><OnePageShop products={list.products} {...money} /></Container>
-          : <ProductSection title={section.settings.title.trim() || copy.moreToExplore} href="/search" products={list.products} show="grid" alone={alone} aboveFold={lead} headingId={headingId} {...money} />
+          ? <Container class="home-shop"><OnePageShop products={list.products} aboveFold={lead} {...money} /></Container>
+          : <ProductSection title={section.settings.title.trim() || copy.moreToExplore} href={list.products.length < section.settings.pageSize ? null : "/search"} products={list.products} show="grid" alone={alone} aboveFold={lead} headingId={headingId} {...money} />
         )}
 
         {section.type === "video" && <VideoSection section={section} photo={homepageMedia(content, section.settings.mediaId)} />}

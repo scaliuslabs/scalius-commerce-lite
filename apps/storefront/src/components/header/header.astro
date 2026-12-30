@@ -60,7 +60,7 @@ const data = async () => {
     language: host.context.store.language,
     pathname: Astro.url.pathname,
   });
-  return headerData({ theme, storeName: props.storeName ?? null, navigation: props.navigation ?? [], categoryTree: props.categoryTree, market,
+  return headerData({ theme, storeName: props.storeName ?? null, navigation: props.navigation ?? [], categoryTree: props.categoryTree, market, tabBar,
     ...(pageLead !== undefined && skin ? { page: headerPageData(pageLead, skin.extension) } : {}),
   });
 };

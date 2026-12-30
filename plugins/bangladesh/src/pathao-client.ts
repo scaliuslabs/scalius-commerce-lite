@@ -79,8 +79,8 @@ interface PathaoKey {
 interface Kept { key: PathaoKey; revision: number | null }
 
 const REFUSED: AppText = {
-  en: "The saved Pathao key no longer works. In Pathao's merchant panel (Developer's API, API V2.0, API Keys) make a new key with all five permissions ticked, then save its API token and refresh token in Settings → Shipping → Couriers → Pathao.",
-  bn: "সেভ করা Pathao কী আর কাজ করছে না। Pathao-র মার্চেন্ট প্যানেলে (Developer's API, API V2.0, API Keys) পাঁচটি অনুমতিতেই টিক দিয়ে নতুন কী বানান, তারপর তার এপিআই টোকেন ও রিফ্রেশ টোকেন সেটিংস → শিপিং → কুরিয়ার → Pathao-তে সেভ করুন।",
+  en: "The saved Pathao key no longer works. In Pathao's merchant panel (Developer's API, API V2.0, API Keys) make a new key with all five permissions ticked, then save its API token and refresh token in Settings → Shipping and delivery → Couriers → Pathao.",
+  bn: "সেভ করা Pathao কী আর কাজ করছে না। Pathao-র মার্চেন্ট প্যানেলে (Developer's API, API V2.0, API Keys) পাঁচটি অনুমতিতেই টিক দিয়ে নতুন কী বানান, তারপর তার এপিআই টোকেন ও রিফ্রেশ টোকেন সেটিংস → শিপিং ও ডেলিভারি → কুরিয়ার → Pathao-তে সেভ করুন।",
 };
 const NOT_RENEWED: AppText = {
   en: "Pathao's key could not be renewed just now. Nothing was sent. Try again in a minute.",

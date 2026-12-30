@@ -27,8 +27,9 @@
  */
 
 const POPUP = 'button[data-disclosure="popup"]';
-const HOVER_OPEN_MS = 80;
-const HOVER_CLOSE_MS = 180;
+/** As the store's own menu (site-menu.ts): a pointer rests before a panel opens, and may leave it for as long as it takes to come back. */
+const HOVER_OPEN_MS = 300;
+const HOVER_CLOSE_MS = 500;
 const DESKTOP = "(min-width: 64rem)";
 const DROPDOWN_WIDTH_PX = 288;
 

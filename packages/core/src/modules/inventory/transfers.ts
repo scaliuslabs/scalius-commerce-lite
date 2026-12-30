@@ -858,6 +858,7 @@ export async function receiveTransfer(db: Database, id: string, input: ReceiveTr
  * Cancels a transfer. A draft just closes; one in transit ends in one batch:
  * whatever is still on the road returns to the origin (`transfer_in` there),
  * or is written off as `lost` (`transfer_lost`: it goes back on sale nowhere).
+ * A transfer whose first part arrived is received when its rest is lost.
  */
 export async function cancelTransfer(db: Database, id: string, input: CancelTransferInput, actorId?: string | null): Promise<TransferCommandResult> {
   const data = parseInventoryInput(cancelTransferSchema, input, "Invalid transfer");
@@ -904,6 +905,7 @@ export async function cancelTransfer(db: Database, id: string, input: CancelTran
         ? { id: current.destinationLocationId, name: label }
         : await resolveActiveInventoryLocation(db, current.originLocationId);
       const kind = data.lost ? "lose" : "return";
+      const status: InventoryTransferStatus = data.lost && current.status === "partially_received" ? "received" : "cancelled";
       const lines = all
         .map((line) => ({ line, quantity: line.shippedQuantity - line.receivedQuantity - line.returnedQuantity }))
         .filter((entry) => entry.quantity > 0);
@@ -934,13 +936,13 @@ export async function cancelTransfer(db: Database, id: string, input: CancelTran
             return { operationKey, transferId: id, lineId: entry.line.id, edge, kind, quantity: entry.quantity, createdBy: actorId ?? null };
           })),
           db.update(inventoryTransfers).set({
-            status: "cancelled",
-            cancelledAt: sql`unixepoch()`,
+            status,
+            ...(status === "received" ? { receivedAt: sql`unixepoch()` } : { cancelledAt: sql`unixepoch()` }),
             revision: sql`${inventoryTransfers.revision} + 1`,
             updatedAt: sql`unixepoch()`,
           }).where(and(eq(inventoryTransfers.id, id), eq(inventoryTransfers.revision, current.revision))) as unknown as BatchItem<"sqlite">,
         ],
-        result: (edges) => commandResult(current, kind, "cancelled", location, edges, lineByVariant),
+        result: (edges) => commandResult(current, kind, status, location, edges, lineByVariant),
       };
     },
   });

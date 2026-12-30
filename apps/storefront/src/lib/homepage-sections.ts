@@ -23,7 +23,6 @@ import type {
 import type { DeliveryFact } from "@/lib/delivery-facts";
 import { resolveHomepageHero, type ResolvedHomepageHero } from "@/lib/homepage-hero";
 import { readHomepageAppSurfaces, type HomepageAppComponent, type HomepageAppSurface } from "@/lib/app-surfaces";
-import type { AutomaticContent } from "@/lib/storefront-theme-context";
 import { storefrontCopy, type StorefrontLanguage } from "@/lib/storefront-copy";
 
 /**
@@ -53,8 +52,6 @@ export interface HomepageContent {
   apps?: ReadonlyMap<string, HomepageAppSurface>;
   /** The Objects sections' content types, by definition id; absent or missing: nothing. */
   objects?: ReadonlyMap<string, HomepageObject>;
-  /** What an empty hero and empty category tiles fill themselves from (the store's name, its main categories). */
-  automatic?: AutomaticContent;
   /** The store's language for default titles (English when absent). */
   language?: StorefrontLanguage;
 }
@@ -73,12 +70,10 @@ export const EMPTY_HOMEPAGE_SECTION_DATA: HomepageSectionData = {
 export function homepageContent(
   data: Partial<HomepageSectionData> | null | undefined,
   deliveryFacts: DeliveryFact[],
-  automatic?: AutomaticContent,
-  /** The page's sections: they tell whether one of them lists the newest products (an automatic banner reads them and shows one). */
+  /** The page's sections: they tell whether one of them lists the newest products. */
   sections?: readonly StorefrontSection[],
 ): HomepageContent {
   return {
-    automatic,
     newestListed: !sections || sections.some((section) => section.type !== "hero" && homeSectionProductLists(section).some(({ source }) => source.kind === "newest")),
     bindingObjects: data?.bindingObjects,
     deliveryFacts,
@@ -469,8 +464,8 @@ export type HomepageSectionEmptyReason = "hero" | "content" | "products" | "cate
  */
 export function homepageSectionEmptyReason(section: StorefrontSection, content: HomepageContent): HomepageSectionEmptyReason | null {
   if (section.hidden || section.type === "app" || homepageSectionRenders(section, content)) return null;
-  if (storefrontSectionNeedsContent(section)) return "content";
   if (section.type === "hero" && section.settings.slides.length === 0) return "hero";
+  if (storefrontSectionNeedsContent(section)) return "content";
   switch (section.type) {
     // Settings that name the merchant's own photos and words, which are gone
     // (a deleted photo) or blank: the merchant's content is missing, not the store's data.

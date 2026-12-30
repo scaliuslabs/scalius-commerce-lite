@@ -4,6 +4,7 @@
 // every category at the left and what is in it beside it, or one name's own.
 // It is a `<dialog popover>`: its buttons open it without script, and
 // site-menu.ts makes it modal on a phone and gives it its place on a computer.
+import LanguageButtons from "@/components/markets/LanguageButtons.astro";
 import type { StoreContactLink } from "@/lib/store-contact";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
@@ -54,6 +55,8 @@ const { offers, categories, links, pictures } = menu;
         <li><button type="button" class="menu-row" data-color-scheme-toggle data-sx-host-color-scheme-toggle><SchemeRow label={copy.header.darkColors} /></button></li>
       )}
     </ul>
+    {/* Another language of the buyer's market, where it has one. */}
+    <LanguageButtons class="menu-language" />
   </nav>
 </dialog>
 
@@ -108,7 +111,7 @@ const { offers, categories, links, pictures } = menu;
     flex: none;
     inline-size: 2.5rem;
     block-size: 2.5rem;
-    border-radius: var(--radius-control);
+    border-radius: var(--radius);
     background: var(--muted);
     object-fit: cover;
     mix-blend-mode: multiply;
@@ -155,6 +158,11 @@ const { offers, categories, links, pictures } = menu;
   .menu-help {
     margin-block-start: var(--theme-space-pair);
     padding-block: var(--theme-space-pair);
+    border-block-start: 1px solid var(--border);
+  }
+
+  .menu-language {
+    padding-inline: calc(var(--theme-gutter-phone, 1rem) - 0.75rem);
     border-block-start: 1px solid var(--border);
   }
 
@@ -246,7 +254,7 @@ const { offers, categories, links, pictures } = menu;
       block-size: min(100dvh - var(--menu-top, 7.5rem) - 2rem, var(--menu-high, 32rem));
       overflow: hidden;
       border: 1px solid var(--border);
-      border-radius: var(--radius-sheet);
+      border-radius: var(--theme-sheet-radius);
       box-shadow: var(--theme-float-shadow);
       animation: menu-panel var(--theme-duration-fast) var(--theme-ease);
     }
@@ -255,7 +263,7 @@ const { offers, categories, links, pictures } = menu;
       display: none;
     }
 
-    .menu:is(.menu) :is(.menu-head, .menu-own) {
+    .menu:is(.menu) :is(.menu-head, .menu-own, .menu-language) {
       display: none;
     }
 

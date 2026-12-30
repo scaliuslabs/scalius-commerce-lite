@@ -16,12 +16,13 @@ interface Props {
   products: Product[];
   /** The group the page opens at (its category's page). */
   at?: string | null;
-  headingLevel?: "h2" | "h3";
+  /** It opens the page: its first photos load at once. */
+  aboveFold?: boolean;
   currencySymbol: string;
   currencyCode: string;
 }
 
-const { products, at = null, currencySymbol, currencyCode } = Astro.props;
+const { products, at = null, aboveFold = true, currencySymbol, currencyCode } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).home.shop;
 const nodes = (await getLayoutData())?.categoryTree?.nodes ?? [];
@@ -61,7 +62,7 @@ const facts = cardFactNames(products);
       <section id={`shop-${group.slug}`} data-shop-group aria-label={named ? undefined : copy.groups} aria-labelledby={named ? `shop-${group.slug}-title` : undefined}>
         {named && <h2 id={`shop-${group.slug}-title`} class="type-section">{group.name}</h2>}
         <ProductGrid>
-          {group.products.map((product) => <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index++} aboveFold facts={facts} />)}
+          {group.products.map((product) => <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index++} aboveFold={aboveFold} facts={facts} />)}
         </ProductGrid>
       </section>
     ))}
@@ -245,6 +246,8 @@ const facts = cardFactNames(products);
 </style>
 
 <script>
+  import { onTextEdit } from "@/lib/text-edits";
+
   const start = () => {
     const shop = document.querySelector<HTMLElement>("[data-one-page]:not([data-bound])");
     if (!shop) return;
@@ -282,7 +285,8 @@ const facts = cardFactNames(products);
 
     const field = shop.querySelector<HTMLInputElement>("[data-shop-find] input");
     const none = shop.querySelector<HTMLElement>(".shop-none")!;
-    field?.addEventListener("input", () => {
+    // Every step of a word an input method composes narrows the page too.
+    if (field) onTextEdit(field, () => {
       const words = field.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
       let shown = 0;
       for (const group of groups) {
@@ -297,7 +301,7 @@ const facts = cardFactNames(products);
       }
       none.hidden = shown > 0;
       none.textContent = shown > 0 ? "" : (none.dataset.none ?? "").replace("{words}", field.value.trim());
-    });
+    }, undefined, { live: true });
     field?.form?.addEventListener("submit", (event) => { event.preventDefault(); field.blur(); });
   };
   document.addEventListener("DOMContentLoaded", start);
