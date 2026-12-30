@@ -26,6 +26,7 @@
  *                     on the difficult goods and the pairs (storefront-quality/press.mjs); same options as --pairs.
  *   --numbers         how compact each built-in theme is and what rhythm its spaces have (numbers.mjs).
  *   --speed           Lighthouse on each built-in theme's pages, as the built Worker serves them (speed.mjs).
+ *   --sheets          Every page of the built shop links the styles of what it draws (sheets.mjs).
  *   --known-cases     every rule on pages it must report and pages it must not.
  *
  * Exit code 1 on any axe "serious" or "critical" violation, horizontal
@@ -74,6 +75,7 @@ function parseArgs(argv) {
     else if (flag === "--known-cases") args.knownCases = true;
     else if (flag === "--numbers") args.numbers = true;
     else if (flag === "--speed") args.speed = true;
+    else if (flag === "--sheets") args.sheets = true;
     else if (flag === "--help" || flag === "-h") args.help = true;
     else throw new Error(`Unknown flag ${flag}`);
   }
@@ -394,6 +396,7 @@ async function main() {
   if (args.press) return (await import("./storefront-quality/press.mjs")).runPress(args);
   if (args.numbers) return (await import("./storefront-quality/numbers.mjs")).runNumbers(args);
   if (args.speed) return (await import("./storefront-quality/speed.mjs")).runSpeed(args);
+  if (args.sheets) return (await import("./storefront-quality/sheets.mjs")).runSheets(args);
   if (args.knownCases) return (await import("./storefront-quality/known-cases.mjs")).runKnownCases();
   const allowlist = loadAllowlist();
   const { chromium } = await import("playwright");
