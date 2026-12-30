@@ -81,10 +81,13 @@ export const PRESS_CASES = {
   "page-scrolled": {
     // 30 December 2026: the chosen photo's thumbnail stood below the fold, and scrollIntoView took the page along.
     bad: [
+      // Room kept for a bar that stays at the top: its own controls never count as in sight.
+      page(`<style>html{scroll-padding-top:72px}main{padding:0}header{position:sticky;top:0;padding:10px;background:#fff}</style><header data-sticky-header><a href="/" class="btn">Shop</a><button type="button" id="cart" onclick="this.textContent='Cart, open'">Cart</button></header>${filler(60)}`),
       product({ choose: `${swap}thumbs.children[buttons.indexOf(button)].scrollIntoView({behavior:'smooth',block:'nearest'});`, below: `${filler(9)}<div id="thumbs" style="display:flex;gap:8px;overflow-x:auto"><img alt="" src="/media/black.svg" width="88" height="88"><img alt="" src="/media/maroon.svg" width="88" height="88"></div>` }),
       product({ choose: `${swap}scrollTo({top:0,behavior:'instant'});`, above: filler(9) }),
     ],
     good: [
+      page(`<style>html{scroll-padding-top:72px}main{padding:0}header{position:sticky;top:0;padding:10px;background:#fff}header *{scroll-margin-top:-72px}</style><header data-sticky-header><a href="/" class="btn">Shop</a><button type="button" id="cart" onclick="this.textContent='Cart, open'">Cart</button></header>${filler(60)}`),
       // Only the strip moves; a link inside the page is asked to go there; a refused form shows its first field.
       product({ choose: `${swap}thumbs.scrollLeft=buttons.indexOf(button)*96;`, below: `${filler(9)}<div id="thumbs" style="display:flex;gap:8px;overflow-x:auto;width:120px"><img alt="" src="/media/black.svg" width="88" height="88"><img alt="" src="/media/maroon.svg" width="88" height="88"></div>` }),
       page(`<h1>Cotton Panjabi</h1><a class="btn" href="#details">View details</a>${filler(12)}<h2 id="details">Details</h2>${filler(12)}`),
@@ -177,7 +180,7 @@ export const PRESS_CASES = {
     bad: [page(`<h1>Shop</h1><p id="top" hidden>Free delivery this week.</p>${filler(4)}<script>setTimeout(()=>{document.getElementById("top").hidden=false},1500)</script>`), page(`<h1>Shop</h1>${filler(4)}<dialog id="d"><h2>Join our list</h2><button type="button" onclick="d.close()">Close</button></dialog><script>setTimeout(()=>d.showModal(),1500)</script>`)],
     good: [page(`<h1>Shop</h1><p id="left">09:59</p>${filler(4)}<script>setInterval(()=>{left.textContent=String(Date.now()).slice(-6,-1)},100)</script>`)],
   },
-  "slow-answer": { bad: [button("setTimeout(()=>{out.textContent='38 in'+n},240)")], good: [button("out.textContent='38 in'+n"), button("b.setAttribute('aria-busy','true');setTimeout(()=>{b.removeAttribute('aria-busy');out.textContent='38 in'+n},240)", `Show the size chart<style>#b[aria-busy]::after{content:"";display:inline-block;width:16px;height:16px;border:2px solid;border-radius:8px}</style>`)] },
+  "slow-answer": { bad: [button("setTimeout(()=>{out.textContent='38 in'+n},240)")], good: [button("b.setAttribute('aria-busy','true');setTimeout(()=>{b.removeAttribute('aria-busy');out.textContent='38 in'+n},240)", `Show the size chart<style>@property --press-tint{syntax:"<percentage>";inherits:false;initial-value:0%}#b{background-image:linear-gradient(color-mix(in srgb,currentColor var(--press-tint),transparent) 0 0)}#b[aria-busy]{--press-tint:10%}</style>`), button("out.textContent='38 in'+n"), button("b.setAttribute('aria-busy','true');setTimeout(()=>{b.removeAttribute('aria-busy');out.textContent='38 in'+n},240)", `Show the size chart<style>#b[aria-busy]::after{content:"";display:inline-block;width:16px;height:16px;border:2px solid;border-radius:8px}</style>`)] },
   "slow-done": { bad: [button("b.textContent='Loading';setTimeout(()=>{out.textContent='38 in'+n},560)")], good: [button("b.textContent='Loading';setTimeout(()=>{out.textContent='38 in'+n},120)")] },
   "swipe-ignored": {
     bad: [page(`<h1>Photos</h1><div style="overflow-x:auto;white-space:nowrap;touch-action:pan-y" class="strip">${"<span style='display:inline-block;width:200px;height:120px'>Loom</span>".repeat(6)}</div>`)],
