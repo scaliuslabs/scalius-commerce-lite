@@ -9,7 +9,7 @@
 import { cardProduct, imageUrl, productDetail, REAL_SHAPES, type CardProduct, type MenuItem } from "./fixtures";
 import { existsSync, readFileSync } from "node:fs";
 
-export const GALLERY_SHOPS = ["electronics", "grocery", "kitchen", "clothes", "home", "honey", "new", "maker", "table", "craft"] as const;
+export const GALLERY_SHOPS = ["electronics", "grocery", "kitchen", "clothes", "home", "honey", "new", "maker", "table", "craft", "shoes"] as const;
 export type GalleryShop = (typeof GALLERY_SHOPS)[number];
 
 interface Goods {
@@ -53,7 +53,7 @@ const RUST: [string, string] = ["Rust", "#a4502c"];
 const PALM: [string, string] = ["Palm", "#3f6b45"];
 const MILK: [string, string] = ["Milk", "#f3efe6"];
 
-const SHOPS: Record<GalleryShop, Shop> = {
+const OWN_SHOPS: Record<Exclude<GalleryShop, "shoes">, Shop> = {
   electronics: {
     name: ["Volt Gadgets", "ভোল্ট গ্যাজেটস"],
     tagline: "Genuine gadgets with official warranty, delivered to all 64 districts.",
@@ -190,13 +190,13 @@ const SHOPS: Record<GalleryShop, Shop> = {
     goods: [
       { en: "Dhaka Spice Tin", bn: "ঢাকা মসলার কৌটা", in: 2, price: 650, old: 720, pack: "7 x 40 g", rating: [4.8, 186] },
       { en: "Ember Pour-Over Kettle 1L", bn: "এম্বার কেটলি ১ লি.", in: 0, price: 3490, pack: "1 l", colours: [["Steel", "#b9bbbf"], ["Black", "#1c1c1c"]], rating: [4.7, 92] },
-      { en: "Kansa Serve Bowl", bn: "কাঁসার বাটি", in: 1, price: 1890, pack: "18 cm", sizes: ["14 cm", "18 cm", "22 cm"], size: "Diameter" },
+      { en: "Kansa Serve Bowl", bn: "কাঁসার বাটি", in: 1, price: 1890, old: 2200, pack: "18 cm", sizes: ["14 cm", "18 cm", "22 cm"], size: "Diameter" },
       { en: "Bela Acacia Chopping Board", bn: "কাঠের চপিং বোর্ড", in: 0, price: 990, pack: "38 x 24 cm", sizes: ["Small", "Medium", "Large"], rating: [4.6, 74] },
       { en: "Shada Stoneware Dinner Set", bn: "শাদা ডিনার সেট", in: 1, price: 5400, old: 6200, pack: "12 pieces", colours: [["Cloud", "#efede8"], ["Ink", "#2d3038"]] },
       { en: "Ripple Double-Wall Tumbler Pair", bn: "রিপল গ্লাস জোড়া", in: 1, price: 790, pack: "2 x 250 ml", colours: [["Clear", "#e7eef0"], ["Smoke", "#77797c"], ["Amber", "#d98a1f"]] },
       { en: "Nori Chef Knife 8-inch", bn: "নোরি শেফ নাইফ", in: 0, price: 2250, pack: "20 cm" },
-      { en: "Press Glass Storage Set", bn: "কাচের কৌটার সেট", in: 2, price: 1290, pack: "Set of 3", sizes: ["3", "5", "8"], size: "Set" },
-      { en: "Loop Silicone Utensil Set", bn: "সিলিকন চামচের সেট", in: 0, price: 890, pack: "5 pieces", colours: [["Charcoal", "#3a3c40"], ["Sage", "#9aae90"], ["Clay", "#c4573a"]] },
+      { en: "Press Glass Storage Set", bn: "কাচের কৌটার সেট", in: 2, price: 1290, old: 1490, pack: "Set of 3", sizes: ["3", "5", "8"], size: "Set" },
+      { en: "Loop Silicone Utensil Set", bn: "সিলিকন চামচের সেট", in: 0, price: 890, old: 990, pack: "5 pieces", colours: [["Charcoal", "#3a3c40"], ["Sage", "#9aae90"], ["Clay", "#c4573a"]] },
       { en: "Soma Cross-Back Linen Apron", bn: "লিনেন অ্যাপ্রন", in: 3, price: 1190, pack: "One size", colours: [["Oat", "#e3d8c5"], ["Clay", "#b7573a"], ["Moss", "#3f4a35"]] },
     ],
   },
@@ -230,6 +230,18 @@ const SHOPS: Record<GalleryShop, Shop> = {
       { en: "Cotton Cushion Cover", bn: "সুতি কুশন কভার", in: 0, price: 450, photo: false },
       { en: "Baby Quilt", bn: "শিশুর কাঁথা", in: 0, price: 1250, photo: false },
     ],
+  },
+};
+
+/** The clothes shop's shoes under a name and a photo of their own. */
+const SHOPS: Record<GalleryShop, Shop> = {
+  ...OWN_SHOPS,
+  shoes: {
+    ...OWN_SHOPS.clothes,
+    name: ["Kodom", "কদম"],
+    tagline: "Shoes and sandals made in Dhaka.",
+    banner: { photo: "#banners/2", heading: ["Made to be walked in", "হাঁটার জন্যই তৈরি"], text: ["Loafers, runners and sandals", "লোফার, রানার আর স্যান্ডেল"], button: ["See the shoes", "জুতা দেখুন"] },
+    goods: [...OWN_SHOPS.clothes.goods].sort((a, b) => Number(b.in === 1) - Number(a.in === 1)),
   },
 };
 
