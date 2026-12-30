@@ -39,6 +39,8 @@ pnpm quality:storefront --known-cases                     # every rule on pages 
 
 `--seed` gives another set of pages with the same pairs, `--pages` and `--servers` how many work at once (by default as the machine has processors).
 
+The judges draw a page in the fonts a buyer's device has, for all Arabic and for Bangla until the web letters arrive: how far a page moves, and where a line breaks, depends on them. macOS has its own. A bare Linux draws Bangla in FreeSans and Arabic in DejaVu Sans, which no buyer has, so there the first run unpacks Android's (Noto Sans Bengali, Arabic and Symbols) from the system's package source into `node_modules/.cache/device-fonts` (`browserOptions`, `gallery.mjs`; nothing is installed). Without `apt-get` it says so and uses the machine's own.
+
 A full run of the entries is about 390 and takes more than 10 minutes with 4 pages at a time (`--concurrency`).
 
 Output goes to `.quality/storefront/` (gitignored): `index.html` (findings beside screenshots), `results.json`, `shots/<entry>/<width>.jpg` and, with a baseline, `diffs/`.

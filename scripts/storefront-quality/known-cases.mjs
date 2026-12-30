@@ -6,6 +6,7 @@
 import { CLS_INIT } from "../quality-shared/page-checks.mjs";
 import { DESIGN_RULES, measureDesign, measureFocus, measureScrollJump, pageFingerprint } from "./design-rules.mjs";
 import { contrastFindings } from "./pixel-rules.mjs";
+import { browserOptions } from "./gallery.mjs";
 import { usePressCases } from "./press-cases.mjs";
 import { PRESS_RULES } from "./press-page.mjs";
 
@@ -156,7 +157,7 @@ export const KNOWN_CASES = {
 
 export async function runKnownCases() {
   const { chromium } = await import("playwright");
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(browserOptions());
   const wrong = [];
   let drawn = 0;
   try {

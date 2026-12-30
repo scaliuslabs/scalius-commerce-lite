@@ -4,7 +4,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { REPORT_STYLE, esc } from "../quality-shared/report-kit.mjs";
-import { seedStorage, startServer, workerContext } from "./gallery.mjs";
+import { browserOptions, seedStorage, startServer, workerContext } from "./gallery.mjs";
 import { LIMITS } from "./limits.mjs";
 
 /** The ruler for the counts: a phone's whole screen, not what its browser leaves of it (`LIMITS.screens`). */
@@ -170,7 +170,7 @@ export async function runNumbers(args) {
   mkdirSync(join(out, "numbers"), { recursive: true });
   const servers = await Promise.all([startServer()]);
   servers.push(...await Promise.all(Array.from({ length: (args.servers ?? 4) - 1 }, () => startServer())));
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(browserOptions());
   const results = [];
   try {
     const { entries } = await (await fetch(`${servers[0].url}/__gallery/themes.json`)).json();

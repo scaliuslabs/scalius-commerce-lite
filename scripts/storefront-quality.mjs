@@ -38,6 +38,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { writeQualityReport } from "./storefront-quality/report.mjs";
+import { browserOptions } from "./storefront-quality/gallery.mjs";
 import { REQUIRED_STATE_RULES, runInteractions } from "./storefront-quality/interactions.mjs";
 import { pageChecks } from "./storefront-quality/page-rules.mjs";
 import { summarizeResults } from "./quality-shared/report-kit.mjs";
@@ -410,7 +411,7 @@ async function main() {
     baseUrl = gallery.url;
     console.log(`Fixture gallery at ${baseUrl}/__gallery/`);
   }
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(browserOptions());
   const stop = async () => {
     await browser.close().catch(() => {});
     await gallery?.close().catch(() => {});

@@ -8,7 +8,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { buyer, installOn } from "./buyer.mjs";
-import { HEIGHTS, seedStorage, startServer, storages, workerContext } from "./gallery.mjs";
+import { HEIGHTS, browserOptions, seedStorage, startServer, storages, workerContext } from "./gallery.mjs";
 import { groupCauses, makeFilms, writePressReport } from "./press-report.mjs";
 
 const RUNS = {
@@ -64,7 +64,7 @@ export async function runPress(args) {
   const first = await startServer({ photoMs: PHOTO_MS });
   const servers = [first];
   // Several browsers: one process that draws every page would be the narrow place.
-  const browsers = await Promise.all(Array.from({ length: Math.max(1, Math.ceil(pages / 8)) }, () => chromium.launch()));
+  const browsers = await Promise.all(Array.from({ length: Math.max(1, Math.ceil(pages / 8)) }, () => chromium.launch(browserOptions())));
   const stop = async () => { await Promise.all(browsers.map((browser) => browser.close().catch(() => {}))); for (const server of servers) server.stop(); };
   process.once("SIGINT", () => void stop().then(() => process.exit(130)));
   const contextsOf = async (browser, server) => ({ phone: await workerContext(browser, server.url, true, "no-preference"), computer: await workerContext(browser, server.url, false, "no-preference") });
