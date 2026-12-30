@@ -1,7 +1,5 @@
 import React from "react";
 import { usesLocationPicker } from "~/components/admin/address/address-draft";
-import { addressCountry } from "@scalius/shared/place-fields";
-import { useQuery } from "@tanstack/react-query";
 import { useWatch } from "react-hook-form";
 import {
   Card,
@@ -17,77 +15,25 @@ import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Button } from "~/components/ui/button";
 import { Loader2, RotateCcw } from "lucide-react";
 import { useOrderForm } from "./OrderFormContext";
-import type { DeliveryChange } from "./DeliveryChargeChoice";
 import { useOrderFormMoney } from "./order-form-money";
 import { isPhysicalLine } from "./order-line-properties";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
-import { deliveryZonesQuery, type DeliveryZones, type ShippingZone } from "~/lib/api-query-options/shipping";
+import { deliveryRatesForAddress, useDeliveryZones } from "./delivery-rates";
 import { lazy } from "~/lib/lazy";
 import { useMessages } from "~/i18n";
 import { orderFormMessages } from "~/i18n/order-form";
 import { resourceMessages } from "~/i18n/resource";
-import { resolveDestinationZoneId } from "@scalius/core/modules/delivery/browser";
 import { Field, FieldRow } from "~/components/ui/field";
 
 const StoreDeliveryPrices = lazy(() => import("./StoreDeliveryPrices"));
-/** Asked only once an order's address moves to another delivery method. */
-const DeliveryChargeChoice = lazy(() => import("./DeliveryChargeChoice").then((module) => ({ default: module.DeliveryChargeChoice })));
 
 const discountGuidanceId = "manual-order-discount-guidance";
 const discountErrorId = "manual-order-discount-error";
 const CUSTOM_CHARGE = "custom";
-type DeliveryAddress = {
-  /** Absent or BD: Bangladesh, by its City/Thana/Area. */
-  countryCode?: string | null;
-  city: string;
-  zone: string;
-  area: string | null;
-  adminArea?: string | null;
-  postalCode?: string | null;
-};
-
-/**
- * The delivery methods checkout offers for an address: the rates of the
- * shipping zone it belongs to (the most specific match: Bangladesh area,
- * thana or city, then postal prefix, admin area, country; checkout's own
- * rule), plus local pickup. Without a destination, every rate.
- */
-function deliveryRatesForAddress(data: DeliveryZones | undefined, address: DeliveryAddress) {
-  if (!data) return [];
-  // "Zone · Rate", unless the rate is named after its zone ("Inside Dhaka" in "Inside Dhaka").
-  const priced = (zone: ShippingZone) =>
-    zone.rates.map((rate) => ({ ...rate, fee: fromMinor(rate.feeMinor, getDecimalPlaces(zone.currency)) }));
-  const named = (zone: ShippingZone) =>
-    priced(zone).map((rate) => ({
-      ...rate,
-      name: rate.name.trim().toLowerCase() === zone.name.trim().toLowerCase() ? rate.name : `${zone.name} · ${rate.name}`,
-    }));
-  const pickup = priced(data.pickup);
-  const active = (rate: (typeof pickup)[number]) => rate.isActive;
-  const country = addressCountry(address.countryCode);
-  if (country === "BD" && !address.city) return [...data.zones.flatMap(named), ...pickup].filter(active);
-  const zoneId = resolveDestinationZoneId(
-    { countryCode: country, city: address.city, zone: address.zone, area: address.area, adminArea: address.adminArea, postalCode: address.postalCode },
-    {
-      locations: data.zones.flatMap((zone) => zone.places.map((place) => ({ id: place.id, deliveryZoneId: zone.id }))),
-      regions: data.zones.flatMap((zone) => zone.regions.map((region) => ({ ...region, zoneId: zone.id }))),
-    },
-  );
-  const zone = data.zones.find((candidate) => candidate.id === zoneId);
-  return [...(zone ? named(zone) : []), ...pickup].filter(active);
-}
-
-/**
- * The store's delivery zones for the delivery method picker, from the same
- * cache entry as Settings → Shipping.
- */
-const useDeliveryZones = () => useQuery({ ...deliveryZonesQuery, staleTime: 5 * 60 * 1000, retry: false }).data;
-
 /** Payment card: delivery charge, discount and the order total from the server quote. */
 export function SummarySection() {
-  const { form, refs, handleKeyDown, isEdit, savedShippingMethod, localTotals, manualQuote } = useOrderForm();
-  // An amended order's amounts are in its own currency, typed and shown in it.
+  const { form, refs, handleKeyDown, localTotals, manualQuote } = useOrderForm();
   const { fmt, code } = useOrderFormMoney();
   const t = useMessages(orderFormMessages);
   const r = useMessages(resourceMessages);
@@ -109,11 +55,7 @@ export function SummarySection() {
   const abroad = !usesLocationPicker(countryCode);
   const hasDestination = abroad || Boolean(city);
   const pickedRate = rates.find((rate) => rate.id === shippingMethodId);
-  // Editing: the method the order was placed with stays named, even when this address no longer offers it.
-  const savedOption = savedShippingMethod && !rates.some((rate) => rate.id === savedShippingMethod.id)
-    ? savedShippingMethod
-    : null;
-  const methodValue = pickedRate?.id ?? (savedOption && shippingMethodId === savedOption.id ? savedOption.id : CUSTOM_CHARGE);
+  const methodValue = pickedRate?.id ?? CUSTOM_CHARGE;
   // Once the merchant sets their own charge, a new address doesn't replace it.
   const customChosen = React.useRef(false);
   const offeredKey = rates.map((rate) => rate.id).join();
@@ -135,10 +77,10 @@ export function SummarySection() {
     if (form.getValues("shippingCharge") !== 0) form.setValue("shippingCharge", 0, set);
   }, [form, hasPhysical]);
 
-  // New orders: choosing the address picks its zone's delivery method and charge, as checkout does.
+  // Choosing the address picks its zone's delivery method and charge, as checkout does.
   React.useEffect(() => {
     // Waits for the zones, so a method carried over from a checkout isn't dropped while they load.
-    if (isEdit || !hasDestination || !zones || customChosen.current || !hasPhysical) return;
+    if (!hasDestination || !zones || customChosen.current || !hasPhysical) return;
     const current = form.getValues("shippingMethodId");
     const kept = current && rates.find((rate) => rate.id === current);
     if (kept) {
@@ -150,41 +92,7 @@ export function SummarySection() {
     if (suggested || current) pickRate(suggested);
     // Rates are compared by id (offeredKey); the list itself is rebuilt every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isEdit, hasDestination, zones, offeredKey, storePrices, form, pickRate, hasPhysical]);
-
-  // An edited order whose address moved to another delivery method: what delivery costs there, asked of
-  // the server for the saved order, so what the form already chose never changes the question.
-  const quoted = manualQuote.isCurrent ? manualQuote.data : null;
-  const [moved, setMoved] = React.useState<DeliveryChange | null>(null);
-  const answered = isEdit && quoted && "deliveryChange" in quoted ? quoted.deliveryChange as DeliveryChange | null : undefined;
-  const savedMethodId = savedShippingMethod?.id ?? null;
-  const takeCharge = (methodId: string | null, chargeMinor: number) => {
-    const set = { shouldDirty: true, shouldValidate: true };
-    form.setValue("shippingMethodId", methodId, set);
-    form.setValue("shippingCharge", fromMinor(chargeMinor, getDecimalPlaces(code)), set);
-  };
-  const offerTaken = React.useRef<string | null>(null);
-  React.useEffect(() => {
-    if (answered === undefined) return;
-    setMoved(answered);
-    const offered = answered?.offered ?? null;
-    if (offered && offerTaken.current !== offered.methodId && !customChosen.current) {
-      // The new charge is preselected; keeping the old one is one click.
-      offerTaken.current = offered.methodId;
-      takeCharge(offered.methodId, offered.amountMinor);
-    } else if (!offered && offerTaken.current !== null) {
-      // Back at an address of its own method: the order's own charge again.
-      if (moved && form.getValues("shippingMethodId") === offerTaken.current) takeCharge(savedMethodId, moved.currentMinor);
-      offerTaken.current = null;
-    }
-    // Runs for a new answer, not for what is typed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [answered]);
-  const typedCharge = useWatch({ control: form.control, name: "shippingCharge" });
-  const isCharge = (methodId: string | null, chargeMinor: number) =>
-    (shippingMethodId ?? null) === methodId && Number(typedCharge) === fromMinor(chargeMinor, getDecimalPlaces(code));
-  const choice = moved?.offered && isCharge(moved.offered.methodId, moved.offered.amountMinor) ? "update"
-    : moved && isCharge(savedMethodId, moved.currentMinor) ? "keep" : null;
+  }, [hasDestination, zones, offeredKey, storePrices, form, pickRate, hasPhysical]);
 
   const quote = manualQuote.isCurrent ? manualQuote.data : null;
   // The quote is in minor units of its currency; the page shows major units.
@@ -213,41 +121,21 @@ export function SummarySection() {
     <Card>
       <CardHeader>
         <CardTitle>{t("summary")}</CardTitle>
-        {isEdit ? null : (
-          <CardDescription>
-            {t(paymentMethod === "net_terms" ? "invoiceNote" : paymentMethod === "paid" ? "paidNote" : "codNote")}
-          </CardDescription>
-        )}
+        <CardDescription>
+          {t(paymentMethod === "net_terms" ? "invoiceNote" : paymentMethod === "paid" ? "paidNote" : "codNote")}
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {isEdit ? null : <React.Suspense fallback={null}><StoreDeliveryPrices onChange={setStorePrices} /></React.Suspense>}
+        <React.Suspense fallback={null}><StoreDeliveryPrices onChange={setStorePrices} /></React.Suspense>
         {hasPhysical ? null : <p className="text-body text-muted-foreground">{t("noDeliveryNeeded")}</p>}
-        {hasPhysical && moved ? (
-          <React.Suspense fallback={null}><DeliveryChargeChoice
-            change={moved}
-            value={choice}
-            money={(minor) => fmt(fromMinor(minor, getDecimalPlaces(code)))}
-            onChange={(next) => {
-              customChosen.current = false;
-              if (next === "keep") takeCharge(savedMethodId, moved.currentMinor);
-              else takeCharge(moved.offered!.methodId, moved.offered!.amountMinor);
-            }}
-          /></React.Suspense>
-        ) : null}
         <FieldRow>
-          {hasPhysical && (rates.length > 0 || savedOption) ? (
+          {hasPhysical && rates.length > 0 ? (
             <Field id="order-delivery-method" label={t("deliveryMethod")}>
               <SearchableSelect
                 id="order-delivery-method"
                 triggerClassName="w-full"
                 value={methodValue}
                 onValueChange={(value) => {
-                  if (savedOption && value === savedOption.id) {
-                    customChosen.current = false;
-                    form.setValue("shippingMethodId", value, { shouldDirty: true });
-                    form.setValue("shippingMethodKind", savedOption.kind ?? null, { shouldDirty: true, shouldValidate: true });
-                    return;
-                  }
                   const rate = rates.find((candidate) => candidate.id === value);
                   customChosen.current = !rate;
                   pickRate(rate);
@@ -259,7 +147,6 @@ export function SummarySection() {
                     label: `${rate.name} · ${fmt(rate.fee)}`,
                     ...(rate.kind === "pickup" ? { description: rate.pickupAddress ? t("pickupAt", { address: rate.pickupAddress }) : t("pickup") } : {}),
                   })),
-                  ...(savedOption ? [{ value: savedOption.id, label: savedOption.name }] : []),
                   { value: CUSTOM_CHARGE, label: t("customCharge") },
                 ]}
               />

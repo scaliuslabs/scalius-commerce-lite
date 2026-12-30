@@ -17,6 +17,9 @@ interface OrderItemQuantityInputProps {
   onEnter?: () => void;
   onValidityChange?: (isValid: boolean) => void;
   placeholder?: string;
+  /** The fewest it may be, and what to say below it. */
+  minQuantity?: number;
+  belowMinimumMessage?: string;
   maxQuantity?: number;
   maximumExceededMessage?: string;
   describedBy?: string;
@@ -44,6 +47,8 @@ export function OrderItemQuantityInput({
   onEnter,
   onValidityChange,
   placeholder,
+  minQuantity = MIN_ORDER_ITEM_QUANTITY,
+  belowMinimumMessage,
   maxQuantity = MAX_ORDER_ITEM_QUANTITY,
   maximumExceededMessage,
   describedBy,
@@ -59,8 +64,8 @@ export function OrderItemQuantityInput({
   const stockIsTighter = maxQuantity < MAX_ORDER_ITEM_QUANTITY && maximumExceededMessage !== undefined;
   const message = disabled || !isWholeNumber(draft)
     ? null
-    : draft < MIN_ORDER_ITEM_QUANTITY
-      ? t("quantityMin")
+    : draft < minQuantity
+      ? belowMinimumMessage ?? t("quantityMin")
       : draft <= maximum
         ? null
         : stockIsTighter || draft <= MAX_ORDER_ITEM_QUANTITY
@@ -68,7 +73,7 @@ export function OrderItemQuantityInput({
           : t("quantityMax");
   const isDraftValid = !disabled
     && isWholeNumber(draft)
-    && draft >= MIN_ORDER_ITEM_QUANTITY
+    && draft >= minQuantity
     && draft <= maximum;
   const ariaDescribedBy = [describedBy, message ? messageId : null].filter(Boolean).join(" ") || undefined;
 

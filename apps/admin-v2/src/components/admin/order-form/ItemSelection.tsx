@@ -3,8 +3,7 @@ import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Button } from "~/components/ui/button";
 import { Field, FieldRow } from "~/components/ui/field";
 import { Plus } from "lucide-react";
-import type { Product } from "./types";
-import { useOrderForm } from "./OrderFormContext";
+import type { OrderItem, Product } from "./types";
 import { useCurrency } from "~/hooks/use-currency";
 import { useMessages } from "~/i18n";
 import { orderFormMessages } from "~/i18n/order-form";
@@ -20,6 +19,8 @@ import {
 } from "./manual-order-stock";
 
 interface ItemSelectionProps {
+  /** Lines not saved yet: they take from the same stock. */
+  staged: readonly OrderItem[];
   selectedProduct: Product;
   selectedVariant: string;
   setSelectedVariant: (variantId: string) => void;
@@ -35,6 +36,7 @@ interface ItemSelectionProps {
  * products are added straight from search).
  */
 export function ItemSelection({
+  staged,
   selectedProduct,
   selectedVariant,
   setSelectedVariant,
@@ -43,15 +45,14 @@ export function ItemSelection({
   handleAddItem,
   buyerInputs = null,
 }: ItemSelectionProps) {
-  const { refs, form, isEdit } = useOrderForm();
+  const addButtonRef = React.useRef<HTMLButtonElement>(null);
   const { fmt } = useCurrency();
   const t = useMessages(orderFormMessages);
-  const items = form.watch("items");
   const [isQuantityDraftValid, setIsQuantityDraftValid] = React.useState(true);
   const variants = selectedProduct.variants;
   const variant = variants.find((candidate) => candidate.id === selectedVariant);
-  const remainingStock = isEdit ? null : remainingStockForNewOrderLine(variant, items);
-  const alreadyStaged = variant ? stagedVariantQuantity(items, variant.id) : 0;
+  const remainingStock = remainingStockForNewOrderLine(variant, staged);
+  const alreadyStaged = variant ? stagedVariantQuantity(staged, variant.id) : 0;
   const variantTriggerRef = React.useRef<HTMLButtonElement>(null);
 
   return (
@@ -103,7 +104,7 @@ export function ItemSelection({
           onQuantityChange={setQuantity}
           onValidityChange={setIsQuantityDraftValid}
           onEnter={() => {
-            refs.addItemButtonRef.current?.focus();
+            addButtonRef.current?.focus();
             // Let focus settle before adding.
             setTimeout(() => {
               handleAddItem();
@@ -127,7 +128,7 @@ export function ItemSelection({
           onClick={handleAddItem}
           disabled={!variant || !isQuantityDraftValid || remainingStock === 0}
           className="w-full"
-          ref={refs.addItemButtonRef}
+          ref={addButtonRef}
         >
           <Plus className="h-4 w-4" />
           {t("add")}

@@ -3,7 +3,6 @@ import {
   getApiV1AdminOrders,
   getApiV1AdminOrdersById,
   getApiV1AdminOrdersByIdCod,
-  getApiV1AdminOrdersByIdFormData,
   getApiV1AdminOrdersByIdFulfillmentLocation,
   getApiV1AdminOrdersByIdItems,
   getApiV1AdminOrdersByIdNotifications,
@@ -86,13 +85,6 @@ export const orderCatalogProductsQueryOptions = (input: {
     staleTime: ORDER_CATALOG_STALE_TIME_MS,
   });
 };
-
-export const orderFormDataQueryOptions = (id: string) =>
-  queryOptions({
-    queryKey: queryKeys.orders.formData(id),
-    queryFn: () => apiData(getApiV1AdminOrdersByIdFormData({ path: { id } })),
-    staleTime: 0,
-  });
 
 export const orderPaymentsQueryOptions = (orderId: string) =>
   queryOptions({

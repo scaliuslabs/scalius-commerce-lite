@@ -23,6 +23,7 @@ export function OrderMoreActionsMenu({
   defaultOpen,
   canArchive,
   canRestoreOrders,
+  offersEdit,
   appEntries,
   onAppAction,
   cancelChoice,
@@ -31,6 +32,8 @@ export function OrderMoreActionsMenu({
   order: Order;
   canArchive: boolean;
   canRestoreOrders: boolean;
+  /** Its items can't change any more: the page still says why, and what to do instead. */
+  offersEdit: boolean;
   appEntries: AppActionEntry[];
   onAppAction: (entry: AppActionEntry) => void;
   cancelChoice: ReturnType<typeof orderCancelChoice>;
@@ -42,6 +45,11 @@ export function OrderMoreActionsMenu({
     <DropdownMenu defaultOpen={defaultOpen}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {offersEdit ? (
+          <DropdownMenuItem asChild>
+            <Link to="/admin/orders/$orderId/edit" params={{ orderId: order.id }}>{t("editItems")}</Link>
+          </DropdownMenuItem>
+        ) : null}
         {/* Whoever may read the order may print it. */}
         <DropdownMenuItem asChild>
           <Link to="/invoice/$orderId" params={{ orderId: order.id }} target="_blank" rel="noopener noreferrer">

@@ -1,17 +1,15 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { orderRunRefusalText } from "~/i18n/order-run-refusals";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronDown, ChevronLeft, ChevronRight, MessageCircle, Phone } from "lucide-react";
 import { formatOrderNumber } from "~/lib/order-number";
 import { Alert } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { LazyMenu } from "~/components/ui/lazy-menu";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "~/components/ui/tooltip";
+import { TooltipProvider } from "~/components/ui/tooltip";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { useMessages } from "~/i18n";
 import { orderDetailMessages } from "~/i18n/order-detail";
-import { editLockMessageKey, orderEditLockMessages } from "~/i18n/order-edit-locks";
 import { orderMessages, orderOriginText } from "~/i18n/orders";
 import { formatOrderTimestamp } from "./orderview/formatters";
 import { useRestoreOrder, useUpdateOrderStatus } from "~/lib/api-mutations/orders";
@@ -53,7 +51,7 @@ const OrderPresence = lazyQuiet(() => import("./realtime/OrderPresence"));
 const OrderMoreActionsMenu = lazy(() => import("./orderview/OrderMoreActionsMenu").then((module) => ({ default: module.OrderMoreActionsMenu })));
 import { Page } from "~/components/admin/resource/Page";
 
-/** Item locks that the order's state already explains; the others get a reason. */
+/** Item locks that the order's state already explains. */
 const SELF_EXPLAINED_LOCKS = new Set(["shipped", "closed", "archived"]);
 
 /**
@@ -64,7 +62,6 @@ const SELF_EXPLAINED_LOCKS = new Set(["shipped", "closed", "archived"]);
 export function OrderView({ order }: { order: Order }) {
   const t = useMessages(orderDetailMessages);
   const o = useMessages(orderMessages);
-  const f = useMessages(orderEditLockMessages);
   const actions = useOrderActionPermissions();
   const statusMutation = useUpdateOrderStatus();
   const restoreMutation = useRestoreOrder();
@@ -91,19 +88,22 @@ export function OrderView({ order }: { order: Order }) {
   const appActions = useAppActionRunner("order", false);
   // Cancelling sits in More actions (where Shopify keeps it), beside the status menu that also offers it.
   const cancelChoice = orderCancelChoice(order, actions.canChangeOrderStatus);
-  const itemsLock = order.editReadiness.items;
-  // A refund on its way (its provider completing it) locks nothing: only one whose outcome is open does.
-  const editBlockedReason = order.activeRefundOperation?.active && order.activeRefundOperation.locksOrder !== false
-    ? orderRunRefusalText("refund_in_progress", null)
-    : order.shipmentRecovery?.activeLock
-      ? orderRunRefusalText("courier_check", null)
-      : !itemsLock.allowed && itemsLock.reason && !SELF_EXPLAINED_LOCKS.has(itemsLock.reason)
-        ? f(editLockMessageKey(itemsLock.reason))
-        : null;
-  const canEdit = actions.canEditOrders && (itemsLock.allowed || editBlockedReason !== null);
+  // Where the state itself says why nothing changes any more, the way to the answer is in More actions.
+  const { allowed, reason: lock } = order.editReadiness.items;
+  const editSettled = !allowed && lock !== null && SELF_EXPLAINED_LOCKS.has(lock);
 
   // The page banner belongs to this order only.
-  useEffect(() => () => clearOrderNotice(order.id), [order.id]);
+  const shown = useRef<string | null>(null);
+  useEffect(() => {
+    shown.current = order.id;
+    // Left, not drawn twice (StrictMode): what an edit just said on its way here stays.
+    return () => {
+      shown.current = null;
+      queueMicrotask(() => {
+        if (shown.current !== order.id) clearOrderNotice(order.id);
+      });
+    };
+  }, [order.id]);
 
   const runPrimary = () => {
     if (!primary) return;
@@ -156,21 +156,11 @@ export function OrderView({ order }: { order: Order }) {
             meta={orderMeta}
             actions={
               <>
-                {canEdit ? (
-                  editBlockedReason ? (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span tabIndex={0}>
-                          <Button variant="outline" disabled>{t("edit")}</Button>
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent>{editBlockedReason}</TooltipContent>
-                    </Tooltip>
-                  ) : (
-                    <Button variant="outline" asChild>
-                      <Link to="/admin/orders/$orderId/edit" params={{ orderId: order.id }}>{t("edit")}</Link>
-                    </Button>
-                  )
+                {/* Always pressable: a lock says its reason, and the way out, on the page it opens. */}
+                {actions.canEditOrders && !editSettled ? (
+                  <Button variant="outline" asChild>
+                    <Link to="/admin/orders/$orderId/edit" params={{ orderId: order.id }}>{t("editItems")}</Link>
+                  </Button>
                 ) : null}
                 {archived && actions.canRestoreOrders ? (
                   <Button
@@ -194,6 +184,7 @@ export function OrderView({ order }: { order: Order }) {
                     order,
                     canArchive,
                     canRestoreOrders: actions.canRestoreOrders,
+                    offersEdit: actions.canEditOrders && editSettled,
                     appEntries: appActions.entries,
                     onAppAction: (entry) => appActions.start(entry, [order.id]),
                     cancelChoice,
@@ -214,10 +205,15 @@ export function OrderView({ order }: { order: Order }) {
           {hasHoldCard(order) ? <LazyOrderHoldCard order={order} /> : null}
 
           {notice ? (
-            <Alert variant="warning">
-              <div className="flex items-center justify-between gap-2">
-                <p>{notice}</p>
-                <Button variant="ghost" size="sm" onClick={() => clearOrderNotice(order.id)}>{t("dismiss")}</Button>
+            <Alert variant={notice.tone} role="status">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="min-w-0 flex-1 basis-60">{notice.text}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {notice.next ? (
+                    <Button variant="outline" size="sm" onClick={() => setRequest({ action: notice.next!.action, id: Date.now() })}>{notice.next.label}</Button>
+                  ) : null}
+                  <Button variant="ghost" size="sm" onClick={() => clearOrderNotice(order.id)}>{t("dismiss")}</Button>
+                </div>
               </div>
             </Alert>
           ) : null}

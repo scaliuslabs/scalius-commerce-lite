@@ -1,4 +1,3 @@
-import { Checkbox } from "~/components/ui/checkbox";
 import { getStoreRegion } from "~/lib/store-time-zone";
 import { addressCountry } from "@scalius/shared/place-fields";
 import { LazyCreateDraft } from "./shared/LazyCreateDraft";
@@ -11,17 +10,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
 import { useFormWithRefusals } from "~/lib/input-refusals";
 import { Form } from "@/components/ui/form";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { PageHeader } from "@/components/admin/resource/PageHeader";
 import { ReadOnlyNotice } from "@/components/admin/resource/ReadOnlyNotice";
 import {
@@ -33,15 +21,8 @@ import {
   useSaveBar,
   useSaveScope,
 } from "./shared/SaveBar";
+import { useCreateOrder } from "@/lib/api-mutations/order-forms";
 import {
-  orderErrorMessage,
-  useCreateOrder,
-  useSaveOrderEdit,
-  type SaveOrderEditInput,
-} from "@/lib/api-mutations/orders";
-import {
-  postApiV1AdminResourcesOrdersByIdEditsQuote,
-  putApiV1AdminOrdersByIdDetails,
   postApiV1AdminOrdersQuote,
   type postApiV1AdminOrders,
 } from "@scalius/api-client/sdk";
@@ -51,7 +32,6 @@ import {
   orderFormSchema,
   type OrderFormInput,
   type OrderFormValues,
-  type OrderItem,
   type OrderFormProps,
 } from "./order-form/types";
 import { OrderFormProvider } from "./order-form/OrderFormContext";
@@ -72,20 +52,13 @@ import { executeManualOrderCreateWithRecovery } from "./order-form/manual-order-
 import { takeOrderPrefill } from "./order-form/order-prefill";
 import { restoreOrderLines } from "./order-form/order-line";
 import { normalizeAdminPhone } from "./shared/AdminPhoneInput";
-import { describeAmendment } from "./order-form/amendment-summary";
-import { addressMoved, detailsMoved, dueAfter, inFormRows, orderItemsChange, quoteOfEdit, type OrderEditQuote } from "./order-form/order-edit";
-import { orderItemVariantLabel } from "./order-form/order-item-presentation";
 import { orderNeedsAddress } from "./order-form/order-line-properties";
 import { useDebounce } from "@/hooks/use-debounce";
 import { queryKeys } from "@/lib/query-keys";
 import { getServerFnError } from "@/lib/api-mutations/shared";
 import { readAdminApiErrorCode } from "@/lib/admin-api-error";
-import { isAdminApiRetryableReadError, readCheckoutRuleErrors, readKitAmendedInPartIssues, readManualOrderDiscountLimitError, readManualOrderItemIssues } from "@/lib/manual-order-errors";
-import { kitLineRefusalOf } from "~/lib/kit-line-refusal-reason";
-import { useKitLineSentence } from "~/lib/use-kit-line-sentence";
-import { MerchantError } from "~/lib/merchant-error";
+import { isAdminApiRetryableReadError, readCheckoutRuleErrors, readManualOrderDiscountLimitError, readManualOrderItemIssues } from "@/lib/manual-order-errors";
 import { getDecimalPlaces } from "@scalius/shared/currency";
-import { fromMinor } from "@scalius/shared/money";
 import { typedMinor } from "~/lib/typed-money";
 import { useOrderCurrency } from "~/hooks/use-order-currency";
 import { orderMoneyInput } from "./order-form/order-money";
@@ -96,7 +69,6 @@ import {
 import { translate, useMessages } from "@/i18n";
 import { orderFormMessages } from "@/i18n/order-form";
 import { orderToastMessages } from "@/i18n/order-toasts";
-import { resourceMessages } from "@/i18n/resource";
 import { matchesShortcut } from "./layout/shortcuts";
 import { addressProblemMessages, useAddressErrors } from "./address/AddressFields";
 import {
@@ -201,13 +173,8 @@ function toOrderBaseContentInput(values: OrderFormValues, currencyCode: string) 
   };
 }
 
-/**
- * A line's buyer inputs, only on lines added here: a kept line (with its
- * order line id) keeps the inputs frozen when it was placed.
- */
-function lineProperties(item: Pick<OrderItem, "orderItemId" | "properties">) {
-  return !item.orderItemId && item.properties?.length ? { properties: item.properties } : {};
-}
+/** A line's buyer inputs, when it has any. */
+const lineProperties = (item: { properties?: OrderFormValues["items"][number]["properties"] }) => item.properties?.length ? { properties: item.properties } : {};
 
 /**
  * The new order's billing address: "same as delivery" (or a separate one)
@@ -261,59 +228,28 @@ function answeredAttributes(attributes: Record<string, string> | undefined): { a
   return Object.keys(answered).length > 0 ? { attributes: answered } : {};
 }
 
-/** The saved order's amounts and lines, to say what an edit changes of them. */
-function savedSide(saved: OrderFormProps["defaultValues"], currencyCode: string) {
-  return {
-    items: saved?.items ?? [], shippingMethodId: saved?.shippingMethodId ?? null, notes: saved?.notes ?? null,
-    ...orderMoneyInput({ shippingCharge: saved?.shippingCharge ?? 0, discountAmount: saved?.discountAmount ?? null }, currencyCode),
-  };
-}
-
 /**
  * The manual order editor on the page's contextual save bar ("Unsaved order /
  * Discard / Save"), like Shopify's draft order page.
  */
 export function OrderForm(props: OrderFormProps) {
   const t = useMessages(orderFormMessages);
-  const isEdit = props.mode === "amend";
   return (
-    <SaveBarProvider
-      unsavedLabel={isEdit ? undefined : t("unsavedOrder")}
-      savedMessage={translate(orderToastMessages, isEdit ? "toast.orderUpdated" : "toast.orderCreated")}
-    >
+    <SaveBarProvider unsavedLabel={t("unsavedOrder")} savedMessage={translate(orderToastMessages, "toast.orderCreated")}>
       <OrderEditor {...props} />
     </SaveBarProvider>
   );
 }
 
-function OrderEditor({
-  mode,
-  products = [],
-  defaultValues,
-  orderLabel,
-  cashToCollect = null,
-  savedShippingMethod = null,
-  amendShipsNothing = false,
-  currencyCode: amendedOrderCurrency,
-  createSections,
-}: OrderFormProps) {
-  const isEdit = mode === "amend";
+function OrderEditor({ defaultValues, createSections }: OrderFormProps) {
   const t = useMessages(orderFormMessages);
-  const r = useMessages(resourceMessages);
   const navigate = useNavigate();
   const scope = useSaveScope();
-  const { fmtIn, storeCurrencyCode: storeCurrency } = useOrderCurrency();
-  // A new order is in the store's currency; an amended one keeps its own
-  // (possibly a market's): what staff type and see is in it, and it is sent in its minor units.
-  const currencyCode = amendedOrderCurrency ?? storeCurrency;
+  const { fmtIn, storeCurrencyCode: currencyCode } = useOrderCurrency();
   const fmt = React.useCallback((amount: number | string) => fmtIn(amount, currencyCode), [currencyCode, fmtIn]);
   const orderActions = useOrderActionPermissions();
-  const canSave = isEdit ? orderActions.canEditOrders : orderActions.canCreateOrders;
+  const canSave = orderActions.canCreateOrders;
   const createMutation = useCreateOrder();
-  const amendMutation = useSaveOrderEdit();
-  const amendKitReason = amendMutation.error ? kitLineRefusalOf(amendMutation.error)?.reason ?? null : null;
-  const amendKitSentence = useKitLineSentence(amendKitReason);
-  const amendmentRequest = React.useRef<{ key: string; payload: string } | null>(null);
   // One request per click: set before the request leaves, cleared on failure.
   const submitLock = React.useRef(false);
   // After a successful save the form only navigates away; nothing refetches.
@@ -326,20 +262,9 @@ function OrderEditor({
   const addressText = useMessages(addressMessages);
   const placeText = useMessages(locationMessages);
   const queryClient = useQueryClient();
-  // The save bar's Save waits here until the review dialog is confirmed or cancelled.
-  const confirmation = React.useRef<{ resolve: () => void; reject: (error: unknown) => void } | null>(null);
-  // The dialog stays mounted; the last amendment is kept while it animates closed.
-  const [confirmOpen, setConfirmOpen] = React.useState(false);
-  // On for a new and an edited order: a customer who gave an email expects to hear what they owe.
+  // On: a customer who gave an email expects to hear what they owe.
   const [notifyCustomer, setNotifyCustomer] = React.useState(true);
-  const [pendingAmendment, setPendingAmendment] = React.useState<{
-    input: SaveOrderEditInput;
-    cashAfter: number;
-    changes: string[];
-  } | null>(null);
-  const createRequestKey = React.useRef<string | null>(
-    isEdit ? null : getOrCreateAdminOrderRequestKey(),
-  );
+  const createRequestKey = React.useRef<string | null>(getOrCreateAdminOrderRequestKey());
   // The abandoned checkout this order completes ("Create order" from it): the order deletes its snapshot.
   const abandonedCheckoutId = React.useRef<string | null>(null);
   const form = useFormWithRefusals<OrderFormInput, unknown, OrderFormValues>({
@@ -371,10 +296,6 @@ function OrderEditor({
       customerPhone: normalizeAdminPhone(defaultValues?.customerPhone ?? ""),
     },
   });
-  const orderId = defaultValues?.id;
-  const pageTitle = isEdit ? t("editOrder", { number: orderLabel ?? "" }) : t("createOrder");
-  const backTo = isEdit && orderId ? `/admin/orders/${orderId}` : "/admin/orders";
-
   const [
     quoteCity,
     quoteZone,
@@ -427,10 +348,7 @@ function OrderEditor({
       city: needsAddress && !abroad ? quoteCity : null,
       zone: needsAddress && !abroad ? quoteZone : null,
       area: needsAddress && !abroad ? quoteArea : null,
-      // Kept lines carry their order line id so they keep their original price
-      // (an edit's only: a new order's quote takes none).
       items: quoteItems.map((item) => ({
-        ...(isEdit && item.orderItemId ? { orderItemId: item.orderItemId } : {}),
         productId: item.productId,
         variantId: item.variantId,
         quantity: item.quantity,
@@ -442,12 +360,12 @@ function OrderEditor({
       ...(quoteMethodId ? { shippingMethodId: quoteMethodId } : {}),
       // An invoice, or an order already paid (`manual`), need not be a cash amount
       // (cash on delivery collects whole taka), and may hold downloads and gift cards.
-      ...(!isEdit && quotePaymentMethod === "net_terms" ? { paymentMethod: "net_terms" as const } : {}),
-      ...(!isEdit && quotePaymentMethod === "paid" ? { paymentMethod: "manual" as const } : {}),
+      ...(quotePaymentMethod === "net_terms" ? { paymentMethod: "net_terms" as const } : {}),
+      ...(quotePaymentMethod === "paid" ? { paymentMethod: "manual" as const } : {}),
       // The apps' answers staff gave (App questions): their checkout rules check them, as at checkout.
-      ...(!isEdit ? answeredAttributes(quoteAttributes) : {}),
+      ...answeredAttributes(quoteAttributes),
       // A new order that ships nothing is taxed in the billing country staff entered.
-      ...(!isEdit && !needsAddress && billingDraft && billingEntered(billingDraft, initialBilling) && billingDraft.countryCode
+      ...(!needsAddress && billingDraft && billingEntered(billingDraft, initialBilling) && billingDraft.countryCode
         ? {
           billingCountryCode: billingDraft.countryCode,
           billingAdminArea: billingDraft.adminArea.trim() || null,
@@ -455,7 +373,7 @@ function OrderEditor({
         }
         : {}),
     }),
-    [abroad, billingDraft, currencyCode, initialBilling, isEdit, needsAddress, quoteArea, quoteAttributes, quoteCity, quoteCountry, quoteItems, quoteMethodId, quotePaymentMethod, quoteShipping, quoteZone, typedDiscount],
+    [abroad, billingDraft, currencyCode, initialBilling, needsAddress, quoteArea, quoteAttributes, quoteCity, quoteCountry, quoteItems, quoteMethodId, quotePaymentMethod, quoteShipping, quoteZone, typedDiscount],
   );
   const localDiscountLimit = React.useMemo(
     () => calculateManualOrderDiscountLimit(quoteItems, typedDiscount, currencyDecimalPlaces),
@@ -471,36 +389,10 @@ function OrderEditor({
     && (quoteInput.discountMinor ?? 0) >= 0;
   const canRequestQuote = hasQuotePrerequisites && quoteInputIsCurrent;
   const quoteQuery = useQuery({
-    queryKey: [
-      ...queryKeys.orders.manualQuote(debouncedQuoteInput),
-      isEdit ? `amend:${String(orderId)}:${String(defaultValues?.version)}` : "create",
-    ],
-    queryFn: async (): Promise<ApiResult<typeof postApiV1AdminOrdersQuote> | OrderEditQuote> => {
-      if (!isEdit) return apiData(postApiV1AdminOrdersQuote({ body: debouncedQuoteInput }));
-      const saved = defaultValues ?? {};
-      const path = { id: String(orderId ?? "") };
-      const { items, shippingMinor, discountMinor, shippingMethodId, city, zone, area, shippingCountryCode } = debouncedQuoteInput;
-      const moved = needsAddress && addressMoved({ ...saved, shippingAddress: "" }, { ...saved, shippingAddress: "", city: city ?? "", zone: zone ?? "", area: area ?? null, shippingCountryCode: shippingCountryCode ?? saved.shippingCountryCode });
-      const { delivery, ...change } = orderItemsChange(savedSide(saved, currencyCode), { items, shippingMinor, discountMinor, shippingMethodId, notes: saved.notes }) ?? {};
-      const [preview, deliveryChange] = await Promise.all([
-        apiData(postApiV1AdminResourcesOrdersByIdEditsQuote({
-          path,
-          // A method of the address still to be saved is checked once it is.
-          body: { expectedRevision: saved.version ?? 0, ...change, ...(delivery ? { delivery: moved && delivery.shippingMethodId ? { amountMinor: delivery.amountMinor } : delivery } : {}) },
-        })),
-        // What delivery to the new address costs; the saved contact keeps the check valid while the merchant types.
-        moved ? apiData(putApiV1AdminOrdersByIdDetails({
-          path,
-          body: {
-            expectedVersion: saved.version ?? 0, dryRun: true, customerName: saved.customerName ?? "", customerPhone: saved.customerPhone ?? "", customerEmail: saved.customerEmail ?? null,
-            shippingAddress: saved.shippingAddress ?? "", ...(shippingCountryCode ? { shippingCountryCode } : {}), city, zone, area,
-          },
-        })).then((answer) => answer.deliveryChange) : null,
-      ]);
-      return quoteOfEdit(preview, items, deliveryChange);
-    },
-    // Never re-previewed while the review dialog is open or after the save.
-    enabled: canRequestQuote && !confirmOpen && !completed,
+    queryKey: [...queryKeys.orders.manualQuote(debouncedQuoteInput), "create"],
+    queryFn: () => apiData(postApiV1AdminOrdersQuote({ body: debouncedQuoteInput })),
+    // Never priced again after the save.
+    enabled: canRequestQuote && !completed,
     retry: false,
     staleTime: 0,
   });
@@ -509,18 +401,9 @@ function OrderEditor({
     ? readManualOrderDiscountLimitError(currentQuoteError)
     : null;
   // An installed app's rule refused the quote: the summary lists the app's messages.
-  const rows = <Issue extends { index: number | null }>(issues: Issue[] | null) => isEdit ? inFormRows(issues, quoteItems) : issues;
-  const ruleErrors = currentQuoteError ? rows(readCheckoutRuleErrors(currentQuoteError)) : null;
-  // Lines the API refused (a download on a cash on delivery order, a SKU out of stock, a bundle's items
-  // changed in part): said on each line.
-  // A bundle's refusal is worded by words loaded when it arrives; until then nothing reads the server's text.
-  const quoteKitReason = currentQuoteError ? kitLineRefusalOf(currentQuoteError)?.reason ?? null : null;
-  const quoteKitSentence = useKitLineSentence(quoteKitReason);
-  const kitWordsLoading = quoteKitReason !== null && quoteKitSentence === null;
-  const itemIssues = currentQuoteError
-    ? rows(readManualOrderItemIssues(currentQuoteError))
-      ?? (quoteKitSentence ? readKitAmendedInPartIssues(currentQuoteError, quoteItems, quoteKitSentence) : null)
-    : null;
+  const ruleErrors = currentQuoteError ? readCheckoutRuleErrors(currentQuoteError) : null;
+  // Lines the API refused (a download on a cash on delivery order, a SKU out of stock): said on each line.
+  const itemIssues = currentQuoteError ? readManualOrderItemIssues(currentQuoteError) : null;
   const strayIssues = itemIssues?.filter((issue) => issue.index >= quoteItems.length) ?? [];
   const manualQuote = {
     data: quoteQuery.data ?? null,
@@ -539,7 +422,7 @@ function OrderEditor({
     ruleErrors,
     itemIssues,
     // A refusal is never invisible: one naming no row of the form is said here.
-    errorMessage: currentQuoteError && !authoritativeDiscountLimit && !ruleErrors && !kitWordsLoading && (!itemIssues || strayIssues.length > 0)
+    errorMessage: currentQuoteError && !authoritativeDiscountLimit && !ruleErrors && (!itemIssues || strayIssues.length > 0)
       ? strayIssues.length > 0 ? [...new Set(strayIssues.map((issue) => issue.message))].join(" ") : getServerFnError(currentQuoteError, t("totalFailed"))
       : null,
     canRetry: currentQuoteError ? isAdminApiRetryableReadError(currentQuoteError) : false,
@@ -548,13 +431,11 @@ function OrderEditor({
     },
   };
 
-  const isSubmitting = createMutation.isPending || amendMutation.isPending || completed;
-  const isInteractionLocked = isSubmitting || confirmOpen;
+  const isSubmitting = createMutation.isPending || completed;
   // An abandoned checkout's "Create order" hands its details over once.
   const prefillMoney = React.useRef({ decimalPlaces: currencyDecimalPlaces, fmt });
   prefillMoney.current = { decimalPlaces: currencyDecimalPlaces, fmt };
   useEffect(() => {
-    if (isEdit) return;
     const prefill = takeOrderPrefill();
     if (!prefill) return;
     abandonedCheckoutId.current = prefill.abandonedCheckoutId ?? null;
@@ -588,17 +469,9 @@ function OrderEditor({
         toast.info(t("prefillRepriced", { lines: repriced.map(({ name, price }) => `${name}: ${money(price)}`).join(", ") }));
       }
     });
-  }, [form, isEdit, queryClient, t]);
+  }, [form, queryClient, t]);
 
   // --- SUBMIT ---
-
-  const lineName = (item: OrderItem) => {
-    const product = products.find((candidate) => candidate.id === item.productId);
-    const name = item.name ?? product?.name ?? t("unknownProduct");
-    const variant = product?.variants.find((candidate) => candidate.id === item.variantId);
-    const variantText = item.variantLabel !== undefined ? item.variantLabel : variant ? orderItemVariantLabel(variant) : null;
-    return variantText ? `${name} (${variantText})` : name;
-  };
 
   const focusFirstError = (errors: FieldErrors<OrderFormInput>) => {
     const first = FIELD_ORDER.find((name) => errors[name]);
@@ -647,37 +520,6 @@ function OrderEditor({
       zoneName: values.zoneName || undefined,
       areaName: values.area ? values.areaName ?? null : null,
     };
-
-    if (isEdit) {
-      const id = enrichedValues.id || orderId;
-      // An edit's query previews it (see quoteQuery above).
-      const quote = manualQuote.data as OrderEditQuote | null;
-      if (!id || !values.version || !quote) throw new SaveNotCompleted(t("reloadToSave")).as("refused");
-      const saved = defaultValues ?? {};
-      const change = {
-        id, expectedVersion: values.version, expectedTotalMinor: quote.totalMinor,
-        details: detailsMoved(saved, enrichedValues) ? {
-          customerName: enrichedValues.customerName, customerPhone: enrichedValues.customerPhone, customerEmail: enrichedValues.customerEmail,
-          ...(addressMoved(saved, enrichedValues) || enrichedValues.skipAddressValidation ? toOrderAddressInput(enrichedValues) : {}),
-        } : null,
-        items: orderItemsChange(savedSide(saved, currencyCode), { ...enrichedValues, ...orderMoneyInput(enrichedValues, currencyCode) }),
-      };
-      const payload = JSON.stringify(change);
-      if (amendmentRequest.current?.payload !== payload) {
-        amendmentRequest.current = { key: crypto.randomUUID(), payload };
-      }
-      amendMutation.reset();
-      setPendingAmendment({
-        input: { ...change, requestKey: amendmentRequest.current.key },
-        cashAfter: dueAfter(quote),
-        changes: describeAmendment(saved, enrichedValues, lineName, fmt,
-          quote.deliveryChange?.offered ? fromMinor(quote.deliveryChange.offered.amountMinor, quote.decimalPlaces) : null),
-      });
-      setConfirmOpen(true);
-      return new Promise<void>((resolve, reject) => {
-        confirmation.current = { resolve, reject };
-      });
-    }
 
     submitLock.current = true;
     try {
@@ -765,37 +607,6 @@ function OrderEditor({
     return settled.current.submit();
   };
 
-  /** Cancelling the review keeps the bar as it was: nothing was saved, nothing failed. */
-  const closeConfirm = (saved: boolean) => {
-    setConfirmOpen(false);
-    const pending = confirmation.current;
-    confirmation.current = null;
-    if (saved) pending?.resolve();
-    else pending?.reject(new SaveNotCompleted(undefined, []));
-  };
-
-  const handleConfirmAmendment = async () => {
-    const pending = pendingAmendment;
-    if (!confirmOpen || !pending || submitLock.current) return;
-    submitLock.current = true;
-    try {
-      await amendMutation.mutateAsync({
-        ...pending.input,
-        ...(notifyCustomer && (defaultValues?.customerEmail || defaultValues?.customerPhone) ? { notifyCustomer: true } : {}),
-      });
-      setCompleted(true);
-      closeConfirm(true);
-      void navigate({
-        to: "/admin/orders/$orderId",
-        params: { orderId: pending.input.id },
-      });
-    } catch {
-      // The error shows in the dialog; the request key is kept for a safe retry.
-    } finally {
-      submitLock.current = false;
-    }
-  };
-
   const formDirty = useFormDirty(form);
   useSaveBar({
     // Every value compared with the loaded order (or the empty draft).
@@ -807,7 +618,6 @@ function OrderEditor({
     discard: () => {
       form.reset();
       setBillingProblems(null);
-      amendmentRequest.current = null;
       // A new draft never reuses the discarded one's create request.
       if (createRequestKey.current) {
         clearAdminOrderRequestKey(createRequestKey.current);
@@ -817,7 +627,7 @@ function OrderEditor({
   });
 
   const saveFromPage = () => {
-    if (scope?.dirty && !scope.busy && !isInteractionLocked) void scope.saveAll();
+    if (scope?.dirty && !scope.busy && !isSubmitting) void scope.saveAll();
   };
 
   // Ctrl/Cmd+Enter saves through the save bar, like ⌘S.
@@ -832,12 +642,9 @@ function OrderEditor({
     return () => window.removeEventListener("keydown", handleGlobalKeyDown);
   });
 
-  // A bundle refused in part reads as the dashboard's sentence once its words load, never the server's text.
-  const amendError = amendMutation.error ? (amendKitReason ? amendKitSentence : orderErrorMessage(amendMutation.error)) : null;
-
   return (
     <Page width="form">
-      <PageHeader title={pageTitle} backTo={backTo} />
+      <PageHeader title={t("createOrder")} backTo="/admin/orders" />
       {canSave ? null : <ReadOnlyNotice />}
       <Form {...form}>
         <form
@@ -853,16 +660,12 @@ function OrderEditor({
           <SaveErrorBanner />
           {/* A new order's customer, items and addresses survive a reload or a closed tab. */}
           <LazyCreateDraft
-            enabled={!isEdit && canSave}
+            enabled={canSave}
             read={() => form.getValues()}
             restore={(values) => form.reset(values, { keepDefaultValues: true })}
           />
           <OrderFormProvider
             form={form}
-            products={products}
-            isEdit={isEdit}
-            savedShippingMethod={savedShippingMethod}
-            amendShipsNothing={isEdit && amendShipsNothing}
             localTotals={localTotals}
             manualQuote={manualQuote}
             currencyCode={currencyCode}
@@ -877,70 +680,21 @@ function OrderEditor({
               </div>
               <div className="min-w-0 space-y-4">
                 <CustomerInfoSection />
-                {isEdit ? null : (
-                  <BillingSection
-                    ships={needsAddress}
-                    sameAsShipping={billingSameAsShipping ?? true}
-                    onSameAsShippingChange={(checked) => form.setValue("billingSameAsShipping", checked, { shouldDirty: true })}
-                    value={billingDraft ?? emptyAddressDraft()}
-                    onChange={(draft) => form.setValue("billing", draft, { shouldDirty: true })}
-                    errors={billingErrors}
-                    disabled={isInteractionLocked}
-                  />
-                )}
-                {isEdit ? null : createSections}
+                <BillingSection
+                  ships={needsAddress}
+                  sameAsShipping={billingSameAsShipping ?? true}
+                  onSameAsShippingChange={(checked) => form.setValue("billingSameAsShipping", checked, { shouldDirty: true })}
+                  value={billingDraft ?? emptyAddressDraft()}
+                  onChange={(draft) => form.setValue("billing", draft, { shouldDirty: true })}
+                  errors={billingErrors}
+                  disabled={isSubmitting}
+                />
+                {createSections}
               </div>
             </div>
           </OrderFormProvider>
         </form>
       </Form>
-      <AlertDialog
-        open={confirmOpen}
-        onOpenChange={amendMutation.guardClose((open) => {
-          if (!open) closeConfirm(false);
-        })}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("confirmTitle", { number: orderLabel ?? "" })}</AlertDialogTitle>
-            <AlertDialogDescription>
-              <span className="font-medium text-foreground tabular-nums">
-                {pendingAmendment
-                  ? cashToCollect != null && cashToCollect !== pendingAmendment.cashAfter
-                    ? t("cashChange", { before: fmt(cashToCollect), after: fmt(pendingAmendment.cashAfter) })
-                    : t("cashAfter", { after: fmt(pendingAmendment.cashAfter) })
-                  : null}
-              </span>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {pendingAmendment && pendingAmendment.changes.length > 0 ? (
-            <ul className="list-disc space-y-1 ps-5 text-body text-muted-foreground">
-              {pendingAmendment.changes.map((change) => <li key={change}>{change}</li>)}
-            </ul>
-          ) : null}
-          {amendError ? (
-            <Alert variant="destructive">
-              <AlertDescription>{amendError}</AlertDescription>
-            </Alert>
-          ) : null}
-          {defaultValues?.customerEmail || defaultValues?.customerPhone ? (
-            <label className="flex items-start gap-3 text-body">
-              <Checkbox checked={notifyCustomer} onCheckedChange={(checked) => setNotifyCustomer(checked === true)} className="mt-0.5" />
-              <span>{t("notifyUpdated")}</span>
-            </label>
-          ) : null}
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={amendMutation.isPending}>{r("cancel")}</AlertDialogCancel>
-            <Button
-              type="button"
-              loading={amendMutation.isPending}
-              onClick={() => void handleConfirmAmendment()}
-            >
-              {t("confirmSave")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </Page>
   );
 }

@@ -30,7 +30,6 @@ function NewOrderPage() {
   return (
     <OrderForm
       key={data?.id ?? "blank"}
-      mode="create"
       createSections={<OrderCreateSections />}
       defaultValues={data ? { customerName: data.name, customerPhone: data.phone ?? "", customerEmail: data.email } : undefined}
     />

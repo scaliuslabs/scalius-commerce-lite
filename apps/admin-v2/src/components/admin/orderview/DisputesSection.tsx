@@ -7,7 +7,7 @@ import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { useMessages } from "~/i18n";
 import { orderDisputeMessages } from "~/i18n/order-disputes";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
-import { useResolveOrderDispute } from "~/lib/api-mutations/orders";
+import { useResolveOrderDispute } from "~/lib/api-mutations/order-money";
 import type { OrderDisputesPayload, OrderPaymentsPayload } from "~/lib/api-query-options/orders";
 import { formatSavedMinorAmount } from "~/lib/order-money-format";
 import { lazy } from "~/lib/lazy";
