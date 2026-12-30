@@ -757,7 +757,7 @@ app.openapi(getPaymentsRoute, (async (c: AdminRouteContext<typeof getPaymentsRou
             review: paymentReviewFromMetadata(metadata),
         })),
         plan: plan
-            ? (({ totalAmountMinor, depositAmountMinor, balanceDueMinor, ...facts }) => ({
+            ? (({ totalAmountMinor, depositAmountMinor, agreedDepositMinor: _agreed, balanceDueMinor, ...facts }) => ({
                 ...facts,
                 totalAmount: amount(totalAmountMinor),
                 depositAmount: amount(depositAmountMinor),

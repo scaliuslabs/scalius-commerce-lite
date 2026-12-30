@@ -48,6 +48,8 @@ function quoteTaxOf(db: Database, order: EditableOrder, input: Omit<Parameters<t
     return calculateStorefrontTaxQuote(db, {
         ...taxedAt(row, tax!.snapshot.addressSource),
         ...input,
+        // The same items again at a later version are another calculation: the one before was voided when they left.
+        pricedFor: `${row.id}:v${row.version}`,
         currency: { code: row.currencyCode, decimalPlaces: row.currencyDecimalPlaces, priceIncrementMinor: mode.priceIncrementMinor },
         // The exemption the order was priced with, whatever the customer's is now.
         customer: row.customerId ? { id: row.customerId, exemption: tax!.snapshot.taxExempt ? { exemptionId: tax!.snapshot.taxExemptionId } : null } : null,
@@ -159,7 +161,8 @@ export async function taxedByItsApp(db: Database, order: EditableOrder, planned:
     });
     const shippingWas = rates.shipping?.components ?? [];
     const shippingKept = planned.shipping.amountMinor === order.row.shippingAmountMinor;
-    if (!(shippingKept ? sameTax(quote.shipping.components, shippingWas) : sameRates(quote.shipping.components, shippingWas))) throw moved;
+    // A delivery nobody pays for any more (the last item that ships went) has no rate to compare.
+    if (shippingKept ? !sameTax(quote.shipping.components, shippingWas) : planned.shipping.amountMinor > 0 && !sameRates(quote.shipping.components, shippingWas)) throw moved;
     const chargeTaxes = (quote.charges ?? []).map(({ appId, key, taxMinor, components }) => ({ appId, key, taxMinor, components }));
     if (chargeTaxes.some((charge) => !sameTax(charge.components, rates.charges?.find((frozen) => frozen.appId === charge.appId && frozen.key === charge.key)?.components ?? []))) throw moved;
     const taxOfLines = (list: readonly PlannedLine[]) => list.reduce((sum, line) => sum + (line.money?.taxMinor ?? 0), 0);

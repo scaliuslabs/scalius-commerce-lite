@@ -295,7 +295,7 @@ function settleWhatAsked(
       depositPaidAt: sql`coalesce(${paymentPlans.depositPaidAt}, unixepoch())`,
       ...(paidInFull
         ? { status: PaymentPlanStatus.COMPLETED, balancePaidAt: sql`unixepoch()` }
-        : { status: planAfterDepositSql(), depositAmountMinor: next.paidAmountMinor, balanceDueMinor: next.balanceDueMinor }),
+        : { status: planAfterDepositSql(), depositAmountMinor: next.paidAmountMinor, agreedDepositMinor: next.paidAmountMinor, balanceDueMinor: next.balanceDueMinor }),
       updatedAt: sql`unixepoch()`,
     }).where(openPlan) as unknown as SQLiteBatchItem,
     ...(paidInFull ? [

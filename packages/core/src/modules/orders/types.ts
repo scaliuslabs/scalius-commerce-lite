@@ -328,7 +328,7 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
      * units), a suggestion beside `refundDue` for the refund.
      */
     returnDeliveryShare?: number;
-    /** Held beyond what the order may keep, its delivery charge having come down after it was paid (major units), beside `refundDue`. */
+    /** Held beyond what the order costs (a payment that came twice, a total that came down since), beside `refundDue` (major units). */
     overpaid?: number;
     /** On top of `refundDue` and `overpaid`: a refund that did not go through, and that nobody decided anew (major units). */
     failedRefund?: number;

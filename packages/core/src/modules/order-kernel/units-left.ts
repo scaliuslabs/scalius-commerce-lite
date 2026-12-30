@@ -89,9 +89,9 @@ export function orderFulfilmentStatusSql(orderId: string): SQL<string> {
 /**
  * The status a confirmed order reaches when its last unsent units are refunded
  * instead of handed over: `shipped` once parcels took all it still ships,
- * `delivered` once everything was picked up or done on an order that ships
- * nothing, `returned` once all of it that left came back; null while something
- * is left, or nothing left at all.
+ * `delivered` once all the buyer has was picked up, done or given out (a
+ * licence key, a gift card), `returned` once all of it that left came back;
+ * null while something is left, or nothing left at all.
  */
 export function statusWithNothingLeftSql(orderId: string, allMoneyBack = false): SQL<"shipped" | "delivered" | "returned" | null> {
   const type = qualifiedColumn(orderItems.fulfillmentType);
@@ -103,8 +103,7 @@ export function statusWithNothingLeftSql(orderId: string, allMoneyBack = false):
     WHEN ${units(unitsLeftSql(allMoneyBack), ship)} > 0 THEN NULL
     WHEN coalesce(sum(${handedOver}), 0) > 0 AND coalesce(sum(${unitsOutSql()}), 0) <= 0 AND ${units(unitsLeftSql(allMoneyBack), counter)} <= 0 THEN 'returned'
     WHEN ${units(handedOver, ship)} > 0 THEN 'shipped'
-    WHEN ${units(qualifiedColumn(orderItems.quantity), ship)} > 0 OR ${units(unitsLeftSql(allMoneyBack), counter)} > 0 THEN NULL
-    WHEN ${units(handedOver, counter)} > 0 THEN 'delivered' END
+    WHEN coalesce(sum(${unitsLeftSql(allMoneyBack)}), 0) <= 0 AND coalesce(sum(${handedOver}), 0) > 0 THEN 'delivered' END
     FROM ${orderItems} WHERE ${qualifiedColumn(orderItems.orderId)} = ${orderId})`;
 }
 

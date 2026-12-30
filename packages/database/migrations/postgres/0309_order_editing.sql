@@ -30,4 +30,10 @@ BEGIN
 END
 $trigger_function$;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_order_editing', '06f599cde9aa9d5e37bfcf70c00882809b04e7bfaf53e3f1608aeff7ecc35baa');
+ALTER TABLE "order_refunds" ADD COLUMN "replaced_minor" bigint DEFAULT 0 NOT NULL;
+--> statement-breakpoint
+ALTER TABLE "payment_plans" ADD COLUMN "agreed_deposit_minor" bigint;
+--> statement-breakpoint
+UPDATE "payment_plans" SET "agreed_deposit_minor" = "deposit_amount_minor" WHERE "balance_due_minor" > 0;
+--> statement-breakpoint
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_order_editing', 'bdfcd248dd4d9ddfc35f994ebeb2f6852c47af52ca39dc24a088939f40bd4ea3');

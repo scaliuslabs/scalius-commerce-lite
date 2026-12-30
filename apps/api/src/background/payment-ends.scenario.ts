@@ -438,7 +438,8 @@ async function assertPaymentEnds(world: EndsWorld, provider: EndsProvider, order
       seen.silent += 1;
       if (late) seen.silentLate += 1;
     }
-    if (late && recordedHeld > 0) {
+    // One the order counts, whose mark is off, is the order's like any other: what is beyond the total is asked below.
+    if (late && recordedHeld > 0 && (late.counts === "no" || late.refund)) {
       expect(active.length > 0 || waits(ref) || listed, `${step}: late ${ref} (${late.reason}) is on its way back or listed`).toBe(true);
       // The page says it goes back by itself only while something still sends it.
       if (page.some((money) => money.paymentId === row.id && !money.asked)) expect(active.length > 0 || waits(ref), `${step}: late ${ref} is said to go back by itself`).toBe(true);
@@ -776,8 +777,11 @@ async function liveOneOrder(world: EndsWorld, seed: number, steps: number, seen:
   for (const row of charges) {
     const mark = latePaymentOf(row.metadata);
     const capture = provider.captures.get(row.providerRef ?? "");
-    // Every late payment went back in full, unless its provider refused and staff were asked.
-    if (mark && capture && capture.returnedMinor < capture.amountMinor) {
+    // Every late payment went back in full, unless its provider refused and staff were asked, or gave its twin back: it pays for the order then.
+    if (mark && capture && capture.returnedMinor < capture.amountMinor && !mark.refund && mark.counts !== "no") {
+      const order = (await db.select({ paid: orders.paidAmountMinor, total: orders.totalAmountMinor }).from(orders).where(eq(orders.id, id)).get())!;
+      expect(order.paid, `${end}: late ${row.providerRef} is what the order costs`).toBeLessThanOrEqual(order.total);
+    } else if (mark && capture && capture.returnedMinor < capture.amountMinor) {
       const page = await lateOnThePage(db, id);
       expect({ asked: page.find((money) => money.paymentId === row.id)?.asked, listed: await listedToReturn(db, id) }, `${end}: late ${row.providerRef}`).toEqual({ asked: true, listed: true });
     }

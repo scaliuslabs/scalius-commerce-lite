@@ -1,12 +1,12 @@
 // How much each order on Money to return holds that is the buyer's: one sum for that
 // list, the order page, "Keep the rest" and an assistant.
-import { orderPayments, orders, OrderStatus, PaymentRecordStatus } from "@scalius/database/schema";
-import { sql, type SQL } from "drizzle-orm";
+import { orderPayments, orders, OrderStatus } from "@scalius/database/schema";
+import { sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { inJsonArray } from "../../../utils/in-json-array";
 import { qualifiedColumn } from "../../../utils/qualified-column";
-import { beyondTotalMinorSql, returnOwedMinorSql, setAsideMarkSql, settledRestSql } from "../../order-kernel";
-import { lateMoneyLeftSql, lateRefundMarkedSql, setAsideHeldSql } from "../../payments";
+import { beyondTotalMinorSql, returnOwedMinorSql, settledRestSql } from "../../order-kernel";
+import { lateBesideSql, lateMoneyLeftSql, lateRefundMarkedSql, setAsideHeldSql } from "../../payments";
 import { triedRefundSql } from "./refund-kept";
 
 /** What an order has to give back, minor units, and what of it is for what. */
@@ -25,8 +25,9 @@ export interface MoneyToReturn {
  * A refund of that which failed is the same money, and is why it is still
  * open; only what the refund was for besides comes on top: a goodwill gesture,
  * or money the order itself does not owe. A late payment counted on the order
- * is the same money too. A cancelled order gives back all it holds. Money set
- * aside, and a hold the order could not take, come on top.
+ * is paid beyond the total like any other, as far as it still is: an edit may
+ * have put it to use, or its twin gone back. A cancelled order gives back all
+ * it holds. Money set aside, and a hold the order could not take, come on top.
  */
 export async function readMoneyToReturn(db: Database, orderIds: string[]): Promise<Map<string, MoneyToReturn>> {
     if (orderIds.length === 0) return new Map();
@@ -48,16 +49,12 @@ export async function readMoneyToReturn(db: Database, orderIds: string[]): Promi
 /** What the order's own sums do not know: refunds decided on that did not go back, money that came late and money set aside. Correlated to the outer select's `orders` row. */
 export function moneyDecidedSelection() {
     const id = qualifiedColumn(orders.id);
-    // On top of what the order counts as paid: set aside, or only held at the provider.
-    const onTop = sql`(${setAsideMarkSql(sql`late.metadata`)} OR late.status = ${PaymentRecordStatus.AUTHORIZED})`;
-    const late = (which: SQL) => sql<number>`(SELECT coalesce(sum(${lateMoneyLeftSql()}), 0) FROM ${orderPayments} AS late
-        WHERE late.order_id = ${id} AND ${lateRefundMarkedSql(sql`late.metadata`)} AND ${which})`.mapWith(Number);
     return {
         gestureMinor: triedRefundSql(id, true),
         triedMinor: triedRefundSql(id, false),
         setAsideHeldMinor: setAsideHeldSql(id),
-        lateCountedMinor: late(sql`NOT ${onTop}`),
-        lateAsideMinor: late(onTop),
+        lateAsideMinor: sql<number>`(SELECT coalesce(sum(${lateMoneyLeftSql()}), 0) FROM ${orderPayments} AS late
+            WHERE late.order_id = ${id} AND ${lateRefundMarkedSql(sql`late.metadata`)} AND ${lateBesideSql()})`.mapWith(Number),
         settledRestMinor: settledRestSql(),
     };
 }
@@ -71,6 +68,6 @@ export function moneyToReturnOf(order: { status: string; paidAmountMinor: number
     // What was paid beyond the total also goes back as a gesture, for no item.
     const besideMinor = Math.max(0, order.gestureMinor - beyondMinor) + Math.max(0, order.triedMinor - ownMinor);
     const triedMinor = Math.max(0, Math.min(besideMinor, held + Math.max(0, order.setAsideHeldMinor) - ownMinor));
-    const minor = order.status === OrderStatus.CANCELLED ? (held > order.settledRestMinor ? held : 0) : Math.max(ownMinor + triedMinor, Math.min(order.lateCountedMinor, held));
+    const minor = order.status === OrderStatus.CANCELLED ? (held > order.settledRestMinor ? held : 0) : ownMinor + triedMinor;
     return { minor: minor + order.lateAsideMinor, goodsMinor, beyondMinor, triedMinor };
 }

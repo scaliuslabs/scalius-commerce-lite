@@ -33,12 +33,13 @@ export interface OrderAsIf {
     nothingLeft: "shipped" | "delivered" | "returned" | null;
 }
 
-/** Of `order`, the amounts that change; what it was paid is its rows' to say. */
+/** Of `order`, the amounts that change; what it was paid is its rows' to say. `moneyMoves`: the write also takes the place of every refund that did not go back (`replaceTriedRefunds`). */
 export async function readOrderAsIf(
     db: Database,
     order: Pick<typeof orders.$inferSelect, "id" | "status" | "paidAmountMinor" | "disputedMinor">,
     amounts: { totalAmountMinor: number; shippingAmountMinor: number; pricesIncludeTax: boolean },
     lines: readonly LineAsIf[],
+    moneyMoves = false,
 ): Promise<OrderAsIf> {
     const rows = JSON.stringify(lines.map((line) => ({
         i: line.id, v: line.variantId, q: line.quantity, f: line.handedOver, k: line.fulfillmentType, s: line.subtotalMinor, d: line.discountMinor, t: line.taxMinor,
@@ -77,8 +78,8 @@ export async function readOrderAsIf(
         toReturn: moneyToReturnOf({
             status: order.status, paidAmountMinor: order.paidAmountMinor, disputedMinor: order.disputedMinor,
             returnOwedMinor: amount("returnOwedMinor"), beyondMinor: amount("beyondMinor"),
-            gestureMinor: amount("gestureMinor"), triedMinor: amount("triedMinor"), setAsideHeldMinor: amount("setAsideHeldMinor"),
-            lateCountedMinor: amount("lateCountedMinor"), lateAsideMinor: amount("lateAsideMinor"), settledRestMinor: amount("settledRestMinor"),
+            gestureMinor: moneyMoves ? 0 : amount("gestureMinor"), triedMinor: moneyMoves ? 0 : amount("triedMinor"), setAsideHeldMinor: amount("setAsideHeldMinor"),
+            lateAsideMinor: amount("lateAsideMinor"), settledRestMinor: amount("settledRestMinor"),
         }),
         fulfillmentStatus: String(row.fulfillmentStatus ?? "pending"),
         nothingLeft: (row.nothingLeft ?? null) as OrderAsIf["nothingLeft"],

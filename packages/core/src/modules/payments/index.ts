@@ -9,7 +9,9 @@ export * from "./session-lifecycle";
 export {
   heldUntilOf,
   isSetAside,
+  lateBesideSql,
   lateMoneyLeftSql,
+  lateMoneyUsedStatement,
   lateMoneyToReturnSql,
   lateRefundMarkedSql,
   lateMoneyOnItsWay,

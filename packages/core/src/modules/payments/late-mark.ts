@@ -2,11 +2,12 @@
 // for an order that could not take it. It lives in the payment row's
 // metadata, so the row, the list Money to return and the refund that sends
 // it back all read one fact, in TypeScript and in SQL.
-import { eq, inArray, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, eq, inArray, notInArray, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
-import { orderPayments, paymentDisputes, paymentSessionAttempts, PaymentRecordStatus, refundAttempts, webhookEvents } from "@scalius/database/schema";
-import { ACTIVE_REFUND_ATTEMPT_STATUSES, setAsideMarkSql, setAsideRowSql } from "../order-kernel";
+import { orderPayments, orders, paymentDisputes, paymentSessionAttempts, PaymentRecordStatus, refundAttempts, webhookEvents } from "@scalius/database/schema";
+import { ACTIVE_REFUND_ATTEMPT_STATUSES, beyondTotalMinorSql, setAsideMarkSql, setAsideRowSql } from "../order-kernel";
 import { qualifiedColumn } from "../../utils/qualified-column";
+import { PAYMENT_BLOCKED_ORDER_STATUSES } from "./payable-order";
 
 export { setAsideRowSql };
 
@@ -27,7 +28,8 @@ export interface LatePaymentMark {
    * return unless a refund is on its way: `retry` when its provider can still
    * send it, `manual` when the provider cannot refund (staff return it by
    * hand). Written as the money lands, taken off in the batch that records
-   * all of it gone back, and written again when a provider turns that refund
+   * all of it gone back or leaves the order nothing beyond its total
+   * (`lateMoneyUsedStatement`), and written again when a provider turns that refund
    * back: no crash, spent retry or later refund can lose it.
    */
   refund?: "manual" | "retry";
@@ -182,10 +184,10 @@ export function lateRefundMarkedSql(metadata: SQLWrapper): SQL {
   return sql`json_extract(${metadata} /* scalius:as-indexed */, '$.latePayment.refund') IN ('manual', 'retry')`;
 }
 
-/** The payment (by its id column) came late and its mark still asks for its money: `lateMoneyToReturnSql` counts it. */
-export function lateReturnDueSql(paymentId: SQL): SQL {
+/** The payment (by its id column) came late and its mark still asks for its money. `beside`: and it is set aside, so only its mark counts it (`lateMoneyToReturnSql`). */
+export function lateReturnDueSql(paymentId: SQL, beside = false): SQL {
   return sql`EXISTS (SELECT 1 FROM ${orderPayments} AS late_due
-    WHERE late_due.id = ${paymentId} AND ${lateRefundMarkedSql(sql`late_due.metadata`)})`;
+    WHERE late_due.id = ${paymentId} AND ${lateRefundMarkedSql(sql`late_due.metadata`)}${beside ? sql` AND ${setAsideMarkSql(sql`late_due.metadata`)}` : sql``})`;
 }
 
 /** The payment row (its columns) is a hold its provider still keeps: until it said, or as long as card networks allow. */
@@ -215,14 +217,38 @@ export function lateMoneyLeftSql(): SQL<number> {
     ELSE 0 END)`.mapWith(Number);
 }
 
+/** The late payment (`late`) is on top of what the order counts as paid: set aside, or only held at the provider. */
+export const lateBesideSql = () => sql`(${setAsideMarkSql(sql`late.metadata`)} OR late.status = ${PaymentRecordStatus.AUTHORIZED})`;
+
 /**
  * An order (its id column) holds money that came late and has not gone back
  * (`lateMoneyLeftSql`). Reads the order's own rows only; the marked ones have
- * a partial index (`order_payments_late_refund_idx`, 0220).
+ * a partial index (`order_payments_late_refund_idx`, 0220). `beside`: only
+ * money the order does not count as paid. What it counts is owed back as far
+ * as it is beyond the total, and the order's own sums know that.
  */
-export function lateMoneyToReturnSql(orderId: SQL): SQL {
+export function lateMoneyToReturnSql(orderId: SQL, beside = false): SQL {
   return sql`EXISTS (SELECT 1 FROM ${orderPayments} AS late
-    WHERE late.order_id = ${orderId} AND ${lateRefundMarkedSql(sql`late.metadata`)} AND ${lateMoneyLeftSql()} > 0)`;
+    WHERE late.order_id = ${orderId} AND ${lateRefundMarkedSql(sql`late.metadata`)}${beside ? sql` AND ${lateBesideSql()}` : sql``} AND ${lateMoneyLeftSql()} > 0)`;
+}
+
+/**
+ * For the batch that brought the order to what it holds: a late payment the
+ * order counts has nothing left to give back once nothing is beyond its total
+ * (an edit put it to use, its twin went back, its own refund sent the rest).
+ * Its mark comes off, and it is the order's like any other payment.
+ */
+export function lateMoneyUsedStatement(db: Database, orderId: string) {
+  return db.update(orderPayments).set({
+    metadata: sql`json_remove(${orderPayments.metadata}, '$.latePayment.refund', '$.latePayment.sending')`,
+    updatedAt: sql`unixepoch()`,
+  }).where(and(
+    eq(orderPayments.orderId, orderId),
+    eq(orderPayments.status, PaymentRecordStatus.SUCCEEDED),
+    lateRefundMarkedSql(orderPayments.metadata),
+    sql`NOT ${setAsideMarkSql(sql`${orderPayments.metadata}`)}`,
+    sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${qualifiedColumn(orders.id)} = ${orderId} AND ${notInArray(qualifiedColumn(orders.status), [...PAYMENT_BLOCKED_ORDER_STATUSES])} AND ${beyondTotalMinorSql()} <= 0)`,
+  ));
 }
 
 /** When the provider lets the payment's hold go (unix seconds), as it said, or null. */

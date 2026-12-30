@@ -5,7 +5,7 @@ import { and, asc, eq, notInArray, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import {
     codTracking, currentLineEntries, deliveryShipments, digitalLicenceKeys, giftCards, orderFulfillmentLines, orderFulfillments, orderItems, orderItemTaxSnapshots,
-    orderItemWarranties, orderRefundLines, orderRefunds, orderReturnLines, orderReturns, orders, orderTaxSnapshots, orderWithheldUnits, paymentPlans, warrantyClaims,
+    orderItemWarranties, orderRefundLines, orderRefunds, orderReturnLines, orderReturns, orders, orderTaxSnapshots, orderWithheldUnits, paymentPlans, productVariants, warrantyClaims,
 } from "@scalius/database/schema";
 import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
 import { readOrderLineBundle } from "@scalius/shared/line-properties";
@@ -58,6 +58,8 @@ export interface EditableLine {
     floorReason: LineFloorReason | null;
     /** Units a refund or a return put a value on: they keep it. */
     valuedUnits: number;
+    /** Sold while its SKU was not counted, and it is now: more units of it come off the shelf, its own never did. */
+    countedSince: boolean;
     /** The store kit it was sold in: its lines change together, in whole kits. */
     kit: { id: string; title: string; perUnit: number } | null;
     /** An app's bundle it was sold in. */
@@ -122,6 +124,7 @@ export async function readEditableOrder(db: Database, orderId: string): Promise<
                 OR EXISTS (SELECT 1 FROM ${orderFulfillmentLines} INNER JOIN ${orderFulfillments} ON ${qualifiedColumn(orderFulfillments.id)} = ${qualifiedColumn(orderFulfillmentLines.fulfillmentId)}
                   WHERE ${qualifiedColumn(orderFulfillmentLines.orderItemId)} = ${lineId()} AND ${qualifiedColumn(orderFulfillments.status)} = 'active')
               THEN 1 ELSE 0 END)`.mapWith(Number),
+            tracksNow: sql<number>`COALESCE((SELECT ${qualifiedColumn(productVariants.trackInventory)} FROM ${productVariants} WHERE ${qualifiedColumn(productVariants.id)} = ${qualifiedColumn(orderItems.variantId)}), 0)`.mapWith(Number),
             taxClassId: orderItemTaxSnapshots.taxClassId, taxClassName: orderItemTaxSnapshots.taxClassName, taxRegionId: orderItemTaxSnapshots.taxRegionId, taxCountryCode: orderItemTaxSnapshots.countryCode, rates: orderItemTaxSnapshots.rateSnapshot,
         }).from(orderItems).leftJoin(orderItemTaxSnapshots, eq(orderItemTaxSnapshots.orderItemId, orderItems.id))
             .where(eq(orderItems.orderId, orderId)).orderBy(asc(orderItems.createdAt), asc(orderItems.id)),
@@ -152,7 +155,7 @@ export async function readEditableOrder(db: Database, orderId: string): Promise<
         row, lock, past: past === 1, ledger, charges,
         openPaymentPage: openPaymentPage === 1,
         cash: cashStatus === null ? null : { status: cashStatus },
-        lines: lineRows.map((line) => editableLine(line, parts)),
+        lines: lineRows.map((line) => editableLine(line, parts, past === 1)),
         tax: taxRow ? { snapshot: { ...taxRow }, rates: JSON.parse(taxRow.rateSnapshot) as NonNullable<EditableOrder["tax"]>["rates"] } : null,
         shippingParts: parts.filter((part) => part.orderItemId === null),
         plan: plans[0] ?? null,
@@ -161,12 +164,12 @@ export async function readEditableOrder(db: Database, orderId: string): Promise<
 }
 
 type LineRow = Pick<ItemRow, "id" | "quantity" | "unitPriceMinor"> & EditableLine["row"] & {
-    entries: string | null; discountMinor: number; taxMinor: number; handedOver: number; left: number; lowered: number; named: number; back: number; keys: number; onRecord: number;
+    entries: string | null; discountMinor: number; taxMinor: number; handedOver: number; left: number; lowered: number; named: number; back: number; keys: number; onRecord: number; tracksNow: number;
     taxClassId: string | null; taxClassName: string | null; taxRegionId: string | null; taxCountryCode: string | null; rates: string | null;
 };
 
-function editableLine(line: LineRow, parts: readonly DiscountPart[]): EditableLine {
-    const { id, quantity, unitPriceMinor, discountMinor, taxMinor, entries, handedOver, left, lowered, named, back, keys, onRecord, taxClassId, taxClassName, taxRegionId, taxCountryCode, rates, ...row } = line;
+function editableLine(line: LineRow, parts: readonly DiscountPart[], past: boolean): EditableLine {
+    const { id, quantity, unitPriceMinor, discountMinor, taxMinor, entries, handedOver, left, lowered, named, back, keys, onRecord, tracksNow, taxClassId, taxClassName, taxRegionId, taxCountryCode, rates, ...row } = line;
     // Units that may go: those still to send, but for the ones a refund made cheaper, which the buyer keeps at that price.
     const free = Math.max(0, Math.min(left - lowered, quantity - keys));
     const floor = Math.max(quantity - free, onRecord === 1 || keys > 0 ? 1 : 0);
@@ -179,6 +182,7 @@ function editableLine(line: LineRow, parts: readonly DiscountPart[]): EditableLi
         tax: { classId: taxClassId, className: taxClassName, regionId: taxRegionId, countryCode: taxCountryCode },
         parts: parts.filter((part) => part.orderItemId === id),
         valuedUnits: Math.min(quantity, named + back),
+        countedSince: !past && !row.inventoryTracked && tracksNow === 1,
         kit: bundle?.kind === "kit" && bundle.perUnit ? { id: bundle.id, title: bundle.title, perUnit: bundle.perUnit } : null,
         bundle: bundle && bundle.kind !== "kit" ? { id: bundle.id, title: bundle.title } : null,
     };

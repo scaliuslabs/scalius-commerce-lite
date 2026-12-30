@@ -62,7 +62,7 @@ import {
 } from "../order-kernel";
 import { fromMinor } from "@scalius/shared/money";
 import { type NamedRefundUnits, type NamedUnitsAfterRefund, refundLineValueMinor, refundOfNamedUnits } from "@scalius/shared/refund-line-value";
-import { isSetAside, lateMoneyOnItsWay, latePaymentOf, mayReturnByHand, refundSourcePaymentId, returnedLatePayments, setAsideHeldSql, setAsideRowIds } from "./late-mark";
+import { isSetAside, lateMoneyOnItsWay, lateMoneyUsedStatement, latePaymentOf, mayReturnByHand, refundSourcePaymentId, returnedLatePayments, setAsideHeldSql, setAsideRowIds } from "./late-mark";
 import { latePaymentEventStatement } from "./held-payment";
 import { DISPUTE_FUNDS_WITHDRAWN, heldMinor, deriveOrderPaymentState, ledgerTotalsCondition, notForgivenOf, paymentLedgerTotals, refundClosesOrder, type DisputeLedgerRow, type PaymentLedgerRow, type PaymentLedgerTotals } from "./payment-state";
 import { OPEN_DISPUTE_STATUSES, PAYMENT_DISPUTED_REASON, PAYMENT_LOST_TO_DISPUTE_REASON, isOpenDispute, orderDisputeLedgerRead, parkedDisputeOnPaymentsSql, type OrderDisputeLedgerRow } from "./disputes";
@@ -109,6 +109,8 @@ export interface RefundRequest {
     gateway?: string;
     /** Refund only this captured payment (an automatic refund of money that arrived late). */
     sourcePaymentId?: string;
+    /** The order's version the amount was worked out on: a refund not made yet is refused on any other. */
+    expectedVersion?: number;
     /**
      * Staff decide to pay back by hand a late payment whose automatic refund
      * failed for a reason that may heal (late-payment.ts marks it `retry`):
@@ -1146,6 +1148,7 @@ export async function finalizeAcceptedRefundAttemptIds(
                     // A late payment that is all back asks staff for nothing any more.
                     ...returnedLatePayments(paymentRows).map((payment) => db.update(orderPayments)
                         .set({ metadata: payment.metadata, updatedAt: sql`unixepoch()` }).where(eq(orderPayments.id, payment.id))),
+                    ...(orderMoneyMoves && paymentRows.some((payment) => latePaymentOf(payment.metadata)?.refund) ? [lateMoneyUsedStatement(db, orderId)] : []),
                     ...(announcement?.statements ?? []),
                     ...settlements.flatMap((settlement) => settlement.statements),
                     ...(stockHeldLine ? [stockHeldLine] : []),
@@ -2190,6 +2193,9 @@ export async function prepareRefund(
     const requestKey = params.requestKey?.trim();
     const earlier = requestKey ? await findRefundRequestReplay(db, { ...params, requestKey }, order, currency) : { generation: 0 };
     if ("replay" in earlier) return { kind: "replay" as const, result: earlier.replay };
+    if (params.expectedVersion !== undefined && params.expectedVersion !== order.version) {
+        throw new ConflictError("The order changed while this refund was prepared. Please retry.");
+    }
     if (order.discountAmountMinor > 0) {
         await readPromotionRefundSnapshot(db, {
             orderId: order.id,

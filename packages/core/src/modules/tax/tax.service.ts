@@ -354,6 +354,8 @@ export interface StorefrontTaxQuoteInput {
     currency?: PricingCurrency;
     /** The buyer and their tax exemption (`taxExemptionApplies`); absent or null: a guest. */
     customer?: TaxQuoteCustomer | null;
+    /** The placed order, at its version, this is priced for (`CalculateTaxQuoteInput.pricedFor`); absent: a cart. */
+    pricedFor?: string;
 }
 
 export interface StorefrontTaxQuoteOptions {
@@ -476,5 +478,6 @@ export async function calculateStorefrontTaxQuote(
         discountMinor: discount.discountMinor,
         discountAllocation: discount.allocation,
         ...(input.customer ? { customer: input.customer } : {}),
+        ...(input.pricedFor ? { pricedFor: input.pricedFor } : {}),
     }, options);
 }

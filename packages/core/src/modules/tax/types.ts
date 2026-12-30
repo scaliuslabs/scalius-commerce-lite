@@ -251,6 +251,6 @@ export interface CalculateTaxQuoteInput {
     discountAllocation?: TaxDiscountAllocationInput;
     /** The buyer (`taxExemptionApplies`); absent or null: a guest. */
     customer?: TaxQuoteCustomer | null;
-    /** Stable per priced cart (the provider's idempotency key); absent: derived from the input. */
-    idempotencyKey?: string;
+    /** What is priced, beside its content (a placed order at its version): the provider's idempotency key is made of both. */
+    pricedFor?: string;
 }

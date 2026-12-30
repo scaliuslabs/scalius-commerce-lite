@@ -270,10 +270,10 @@ async function applyPaymentEvent(
           };
         }
         if (refund.status === "refunded" && refund.result?.notificationOutboxIds?.length) await send(refund.result.notificationOutboxIds);
-        console.warn(`[payments] ${provider} payment the order ${event.orderId} could not take was recorded and refunded (${refund.status})`);
+        console.warn(`[payments] ${provider} payment the order ${event.orderId} could not take was recorded: ${refund.status}`);
         return {
           status: "processed",
-          result: { ...refs, outcome: refund.status === "refunded" ? "late_payment_refunded" : "late_payment_refund_pending", reason: result.latePayment.reason },
+          result: { ...refs, outcome: ({ refunded: "late_payment_refunded", pending: "late_payment_refund_pending", kept: "late_payment_kept" } as const)[refund.status], reason: result.latePayment.reason },
         };
       }
       // Every attempt sends what the payment's batch committed, a retry after

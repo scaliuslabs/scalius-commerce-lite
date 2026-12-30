@@ -7,7 +7,8 @@
 // - More of a kept item costs what the buyer agreed to and carries no old
 //   discount. Its line grows when every unit of it is alike; one with a
 //   discount, or with units a refund already valued, gets a line beside it,
-//   so that no unit's worth is averaged with another's.
+//   so that no unit's worth is averaged with another's; so does one sold
+//   while its SKU was not counted, for the new units come off the shelf.
 // - The staff's discount is theirs to raise; a code's and an app's are not
 //   judged again.
 import { isLineAmountInRange, MAX_LINE_QUANTITY } from "@scalius/shared/order-limits";
@@ -87,15 +88,15 @@ function assertKitsWhole(lines: readonly EditableLine[], unitsOf: (line: Editabl
     return kits;
 }
 
-/** Whether more units may join the line: all of it at one price, with nothing of it valued yet. */
-const growsInPlace = (line: EditableLine) => line.money.discountMinor === 0 && line.valuedUnits === 0;
+/** Whether more units may join the line: all of it at one price, with nothing of it valued yet, and off the shelf as its own were. */
+const growsInPlace = (line: EditableLine) => line.money.discountMinor === 0 && line.valuedUnits === 0 && !line.countedSince;
 
 function moreOf(line: EditableLine, units: number, mode: OrderPriceMode, bundleId: string | null): PlannedLine {
     const bundle = bundleId ? readOrderLineBundle(line.entries, line.money.quantity) : null;
     const entries = bundle
         ? serializeOrderLineProperties([...readOrderLineProperties(line.entries).filter((entry) => entry.key !== LINE_BUNDLE_PROPERTY_KEY), lineBundleProperty({ ...bundle, id: bundleId!, units: units / line.kit!.perUnit })])
         : line.entries;
-    return { was: null, add: { row: line.row, entries, money: unitsAtPrice(line.money, units, mode), tax: line.tax, moreOf: line.id, index: null }, money: unitsAtPrice(line.money, units, mode), partsMinor: [] };
+    return { was: null, add: { row: line.countedSince ? { ...line.row, inventoryTracked: true } : line.row, entries, money: unitsAtPrice(line.money, units, mode), tax: line.tax, moreOf: line.id, index: null }, money: unitsAtPrice(line.money, units, mode), partsMinor: [] };
 }
 
 /** The lines of the order once these units go or come. */

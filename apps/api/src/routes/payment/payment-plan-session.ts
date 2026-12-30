@@ -18,6 +18,7 @@ export async function ensurePendingPaymentPlanForSession(
       orderId: order.id,
       totalAmountMinor: policy.orderTotalMinor,
       depositAmountMinor: policy.depositAmountMinor,
+      agreedDepositMinor: policy.depositAmountMinor,
       balanceDueMinor: policy.balanceDueMinor,
       status: PaymentPlanStatus.PENDING,
       createdAt: sql`unixepoch()`,

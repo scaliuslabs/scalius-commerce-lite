@@ -11673,6 +11673,14 @@
           "autoincrement": false,
           "default": false
         },
+        "replaced_minor": {
+          "name": "replaced_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -14619,6 +14627,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
+        },
+        "agreed_deposit_minor": {
+          "name": "agreed_deposit_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "balance_due_minor": {
           "name": "balance_due_minor",

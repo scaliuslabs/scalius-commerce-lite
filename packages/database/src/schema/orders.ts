@@ -1205,6 +1205,8 @@ export const orderRefunds = sqliteTable("order_refunds", {
     priceReduction: integer("price_reduction", { mode: "boolean" }).notNull().default(false),
     /** The order may still owe money back after this refund: a candidate for Money to return. */
     owesRest: integer("owes_rest", { mode: "boolean" }).notNull().default(false),
+    /** What of it did not go back when an edit changed the order's money: nobody still means to send it. */
+    replacedMinor: integer("replaced_minor").notNull().default(0),
     createdAt: integer("created_at").notNull().default(UNIX_NOW),
     updatedAt: integer("updated_at").notNull().default(UNIX_NOW),
 }, (table) => [
@@ -1479,6 +1481,8 @@ export const paymentPlans = sqliteTable("payment_plans", {
         .unique(),
     totalAmountMinor: integer("total_amount_minor").notNull().default(0),
     depositAmountMinor: integer("deposit_amount_minor").notNull().default(0),
+    /** The deposit as agreed, or as it was paid: what is asked is never more than the order comes to. Null: all of the order is asked at once. */
+    agreedDepositMinor: integer("agreed_deposit_minor"),
     balanceDueMinor: integer("balance_due_minor").notNull().default(0),
     depositPaidAt: integer("deposit_paid_at", { mode: "timestamp" }),
     balancePaidAt: integer("balance_paid_at", { mode: "timestamp" }),

@@ -9,17 +9,18 @@
 // notice with its money, like any refund. A hold such an order cannot take
 // is let go the same way (`releaseLateHold`). Until either is done, the mark
 // keeps the order in Money to return.
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { notificationOutbox, orderPayments, orders, paymentDisputes, PaymentRecordStatus, refundAttempts } from "@scalius/database/schema";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
 import { LATE_PAYMENT_REFUND_REASON } from "@scalius/shared/refund-reasons";
-import { ACTIVE_REFUND_ATTEMPT_STATUSES, assertNoActiveRefundAttempt, writeOrderRows } from "../order-kernel";
+import { ACTIVE_REFUND_ATTEMPT_STATUSES, assertNoActiveRefundAttempt, beyondTotalMinorSql, writeOrderRows } from "../order-kernel";
 import { createOrderNotificationOutboxInsertValues } from "../notifications";
+import { PAYMENT_BLOCKED_ORDER_STATUSES } from "./payable-order";
 import { paymentProvidersFor, type PaymentProvidersSource } from "./gateways/registry";
-import { heldUntilOf, latePaymentOf, lateReturnDueSql, leftToStaff, withLateMark, type LatePaymentMark } from "./late-mark";
+import { heldUntilOf, lateMoneyUsedStatement, latePaymentOf, lateReturnDueSql, leftToStaff, withLateMark, type LatePaymentMark } from "./late-mark";
 import { DISPUTE_FUNDS_WITHDRAWN } from "./payment-state";
 import { dueHoldReleases, latePaymentEventStatement } from "./held-payment";
 import { processRefund, refundNotificationOutboxId, refundRequestAttemptKeyPrefix, type RefundResult } from "./refund-service";
@@ -30,11 +31,16 @@ export function latePaymentRefundKey(paymentId: string): string {
   return `late-payment:${paymentId}`;
 }
 
+/** The refund attempt (its key column) is a late payment's own automatic refund: nobody's decision, the store sending back what the order's sums or the payment's mark say. */
+export const automaticLateRefundSql = (attemptKey: SQLWrapper): SQL => sql`${attemptKey} LIKE '%:late-payment:%'`;
+
 export type LatePaymentRefundOutcome =
   /** The money went back: by this refund (`result`), or by one staff made meanwhile. */
   | { status: "refunded"; result?: RefundResult }
   /** Sent, and its outcome is being reconciled: reconciliation finishes it. */
   | { status: "pending" }
+  /** The order costs more since it came, and all of it pays for that now. */
+  | { status: "kept" }
   /**
    * It cannot be refunded automatically (the provider has no refund, is not
    * configured, or refused it): staff must return the money. The order's
@@ -71,7 +77,8 @@ async function readLatePayment(db: Database, input: { orderId: string; paymentId
 }
 
 /**
- * Refund one late payment, exactly once: all of it the store still holds. A
+ * Refund one late payment, exactly once: all of it the store still holds, or,
+ * when an edit since put some of it to use, what is still beyond the total. A
  * refund that cannot be made is never reported as made: it ends `manual` (see
  * the outcome). Another refund on its way makes it wait
  * (`LateRefundWaitsForRefundError`); another transient failure throws, and a
@@ -110,17 +117,28 @@ async function sendLateRefund(
   const heldMinor = payment.amountMinor - refundedMinor - withdrawnMinor;
   // Staff returned it, or a bank took it back, before this ran. The bank may still give it back: the mark stays for that.
   if (heldMinor <= 0 && own[0]?.status !== "refunded") return { status: "refunded" };
+  // The order's own money since: an edit put it to use, or its twin went back, before this ran.
+  if (payment.mark.refund === undefined && (!own[0] || own[0].status === "failed")) return { status: "kept" };
   // Sent once, or put before staff: theirs to finish (through the provider or by hand), never sent again automatically.
   const staffs = payment.mark.refund !== undefined && !payment.mark.sending;
   if (staffs && own.some(isActiveRefund)) return { status: "pending" };
   if (staffs) return manual("This payment is left for staff to return.", payment.mark.refund === "manual");
+  // Tried, and only putting that before staff was lost: it is not sent a second time, whatever the order comes to by now.
+  if (own[0]?.status === "failed") return manual(own[0].lastError ?? "The refund failed");
+  // Until it is sent, an edit may put it to use: what goes back is asked of the order as it is now, and sent on that version only.
+  const now = own.length > 0 || payment.mark.counts === "no" ? null : await beyondTotalNow(db, input.orderId);
+  if (now && now.minor <= 0) {
+    await writeOrderRows(db, input.orderId, [lateMoneyUsedStatement(db, input.orderId)]);
+    return { status: "kept" };
+  }
   const gateway = (await paymentProvidersFor(deps.providers, payment.paymentMethod)).get(payment.paymentMethod);
   if (!gateway?.refund) return manual(`${gateway?.label ?? payment.paymentMethod} cannot refund payments`, true);
   let result: RefundResult;
   try {
     result = await processRefund(db, {
       orderId: input.orderId,
-      amountMinor: own.length > 0 ? own.reduce((sum, attempt) => sum + attempt.amountMinor, 0) : heldMinor,
+      amountMinor: own.length > 0 ? own.reduce((sum, attempt) => sum + attempt.amountMinor, 0) : Math.min(heldMinor, now?.minor ?? heldMinor),
+      expectedVersion: now?.version,
       gateway: payment.paymentMethod,
       sourcePaymentId: input.paymentId,
       reason: LATE_PAYMENT_REFUND_REASON,
@@ -165,6 +183,12 @@ async function goneBack(db: Database, paymentId: string): Promise<{ refundedMino
   return row ?? { refundedMinor: 0, withdrawnMinor: 0 };
 }
 
+/** What an order that goes on holds beyond its total, and the version that says so; null for one that is over, which gives all of it back. */
+async function beyondTotalNow(db: Database, orderId: string): Promise<{ minor: number; version: number } | null> {
+  const order = await db.select({ status: orders.status, version: orders.version, minor: beyondTotalMinorSql() }).from(orders).where(eq(orders.id, orderId)).get();
+  return !order || (PAYMENT_BLOCKED_ORDER_STATUSES as readonly string[]).includes(order.status) ? null : order;
+}
+
 async function anotherRefundInFlight(db: Database, orderId: string): Promise<boolean> {
   try {
     await assertNoActiveRefundAttempt(db, orderId);
@@ -205,7 +229,8 @@ async function putLateRefundBeforeStaff(
   db: Database,
   input: { orderId: string; paymentId: string; amountMinor: number; currency: string; paymentMethod: string; metadata: string | null; mark: LatePaymentMark; reason: string; permanent: boolean },
 ): Promise<LatePaymentRefundOutcome> {
-  const amount = fromMinor(input.amountMinor, getDecimalPlaces(input.currency));
+  const now = input.mark.counts === "no" ? null : await beyondTotalNow(db, input.orderId);
+  const amount = fromMinor(Math.min(input.amountMinor, now?.minor ?? input.amountMinor), getDecimalPlaces(input.currency));
   const dedupeKey = `late-payment-refund-failed:${input.paymentId}`;
   const notificationOutboxId = await refundNotificationOutboxId(dedupeKey);
   await writeOrderRows(db, input.orderId, [

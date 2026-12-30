@@ -2,8 +2,11 @@
 -- - the record of a discount keeps naming the line it was on, so it has no foreign key to it any more;
 -- - what units that left took of a recorded discount is a row of its own, for the record never changes;
 -- - a parcel called off before it left holds nothing, so it may forget a line the order no longer has.
+-- What was agreed before an edit outlives it: the deposit of a payment plan is kept as agreed, whatever the total is meanwhile,
+-- and a refund that did not go back says how much of it an edit has since taken the place of.
 -- rewrites __new_order_discount_allocations: one row per discounted line of the store's orders, copied once to drop the foreign key
 -- rewrites order_discount_allocations: the four indexes of those same rows
+-- rewrites payment_plans: one row per order that was asked for a deposit, once
 DROP TRIGGER `promotion_redemptions_allocation_guard`;
 --> statement-breakpoint
 CREATE TABLE `order_discount_reductions` (
@@ -163,4 +166,10 @@ BEGIN
   SELECT RAISE(ABORT, 'fulfilment lines are immutable');
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_order_editing', '06f599cde9aa9d5e37bfcf70c00882809b04e7bfaf53e3f1608aeff7ecc35baa');
+ALTER TABLE `order_refunds` ADD `replaced_minor` integer DEFAULT 0 NOT NULL;
+--> statement-breakpoint
+ALTER TABLE `payment_plans` ADD `agreed_deposit_minor` integer;
+--> statement-breakpoint
+UPDATE `payment_plans` SET `agreed_deposit_minor` = `deposit_amount_minor` WHERE `balance_due_minor` > 0;
+--> statement-breakpoint
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (309, '0309_order_editing', 'bdfcd248dd4d9ddfc35f994ebeb2f6852c47af52ca39dc24a088939f40bd4ea3');
