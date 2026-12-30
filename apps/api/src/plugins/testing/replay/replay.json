@@ -114,6 +114,25 @@
       "builtAgainst": "2.0.0-rc.5",
       "sdk": "2.0.0-rc.5",
       "note": "the theme starter (pnpm plugin create --theme), built at fce47bde98"
+    },
+    {
+      "file": "2.0.0-rc.6/acme.delivery-slots-0.2.0.zip",
+      "id": "acme.delivery-slots",
+      "version": "0.2.0",
+      "sha256": "c39978bee8b1476f217603bd1969625e4573c8b39357a55c6e530e0975a904db",
+      "builtAgainst": "2.0.0-rc.6",
+      "sdk": "2.0.0-rc.6",
+      "note": "the SDK's delivery-slots example in a scaffolded app, built at 3c53965ffd",
+      "settings": "acme.delivery-slots.replay-settings.json"
+    },
+    {
+      "file": "2.0.0-rc.6/acme.starter-theme-0.1.0.zip",
+      "id": "acme.starter-theme",
+      "version": "0.1.0",
+      "sha256": "c7e5253858a8901ff3683ee26c318386245aa1410d274d04fb7a5c6f0da4dfad",
+      "builtAgainst": "2.0.0-rc.6",
+      "sdk": "2.0.0-rc.6",
+      "note": "the theme starter (pnpm plugin create --theme), built at 3c53965ffd"
     }
   ]
 }
