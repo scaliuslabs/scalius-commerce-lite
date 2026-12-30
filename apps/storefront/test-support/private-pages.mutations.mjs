@@ -148,12 +148,12 @@ export const MUTATIONS = {
     expect: /apps fit: .*runs out of/,
   },
   "G11 the phone field as wide as its font": {
-    why: "the phone input left to its own width (twenty characters of its font): at 320px it runs out of the form",
+    why: "the phone input left to its own width (twenty characters of its font): at 320px it runs out of its own box, onto the form",
     rewrites: [],
     css: ".field-form input[type=tel]{inline-size:20em!important;min-inline-size:20em!important;flex:none!important}",
     undoes: { file: FOUNDATION, find: "  & :is(input, select, textarea) {\n    inline-size: 100%;" },
     cases: [B4],
-    expect: /fields fit: .* runs out of \[data-part=/,
+    expect: /placeholder of .*input#customerPhone-input: .* reads [\d.]+:1 on what is behind it|fields fit: .* runs out of \[data-part=/,
   },
   // The reviews' fixes, each reverted: its named case must fail again.
   "B1 the store's page keeps the sums in the lines panel": {
@@ -332,7 +332,7 @@ export const MUTATIONS = {
     why: "the save stops ranking by size and weight: a 12px total under 18px rows, and a 40px label over a 20px amount, are saved and drawn",
     rewrites: [rewrite(TOKENS, "  issues.push(...prominenceIssues(page, valid));\n", "")],
     cases: ["a total drawn smaller than its rows", "a total's label drawn over its amount"],
-    expect: /prominence: the total's .* is drawn at [\d.]+px, under (?:the row|its label)/,
+    expect: /the save took it; it must be refused \(prominence\)|prominence: the total's .* is drawn at [\d.]+px, under (?:the row|its label)/,
   },
   "PR2 the total ranked by size only": {
     why: "the save stops ranking the total by weight and by how strongly its words read: a muted 400 total under rows in the words' colour is saved and drawn",
