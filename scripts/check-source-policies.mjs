@@ -457,6 +457,17 @@ export const policies = [
     sample: 'const savedCountry = saved?.countryCode || "BD";',
   },
   {
+    rule: "two parts of a class list meet with a space between them",
+    why: "\"duration-slow\" + \"fixed inset-x-0\" is the class duration-slowfixed: nothing held the cart drawer, it opened below the page's end, and to every test it was visible",
+    paths: ["apps/storefront/src", "apps/admin-v2/src", "packages/shared/src", "plugins"],
+    allow: {},
+    forbid: [
+      // …a class with a dash, the quote, +, the quote, and a class again: with a dash, a state or a width before it, or one that places.
+      /(?:^|[\s"])(?:[\w[\]=&>-]+:)*[a-z]+-[\w[\]./%()-]*[\w\])]"\s*\+\s*"(?:(?:[\w[\]=&>-]+:)+[a-z]|[a-z]+-[\w[\]]|(?:fixed|absolute|relative|sticky|flex|grid|block|hidden)[\s"])/m,
+    ],
+    sample: '"transition-transform duration-slow"\n  + "fixed inset-x-0 bottom-0"',
+  },
+  {
     rule: "the cart and the checkout replace a part of the page through redraw (apps/storefront/src/lib/redraw.ts)",
     why: "these parts are drawn again after every answer, and a raw replacement drops the focus of the button just pressed on <body>: by keyboard the second press on a quantity's + did nothing",
     paths: ["apps/storefront/src/lib/cart", "apps/storefront/src/lib/checkout", "apps/storefront/src/lib/add-on-row.ts"],
