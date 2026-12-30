@@ -129,6 +129,15 @@ export const PRESS_CASES = {
     bad: [page(`<h1>Your details</h1><form novalidate onsubmit="event.preventDefault();n.setAttribute('aria-invalid','true');e.hidden=false"><label for="n">Name</label><input id="n" name="name"><p id="e" role="alert" hidden>Enter your name.</p>${filler(14)}<button type="submit">Place order</button></form>`)],
     good: [page(`<h1>Your details</h1><form novalidate onsubmit="event.preventDefault();e.hidden=false">${filler(14)}<button type="submit">Place order</button><p id="e" role="alert" hidden>Enter your name above.</p></form>`)],
   },
+  // The cart's drawer once lost the class that holds it to the screen: the page went dim, and it opened 3,200 px down.
+  "opens-out-of-sight": {
+    bad: [
+      page(`<h1>Shop</h1><button type="button" onclick="s.hidden=false;d.hidden=false">Cart</button>${filler(40)}<div id="s" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.4)"></div><div id="d" hidden role="dialog" aria-label="Cart" style="background:#fff;height:300px"><h2>Cart</h2><button type="button">Close</button></div>`),
+      page(`<h1>Shop</h1><button type="button" onclick="s.hidden=false">Cart</button>${filler(8)}<div id="s" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.4)"></div>`),
+      dialog({ open: "setTimeout(()=>d.showModal(),700)" }),
+    ],
+    good: [dialog()],
+  },
   "refusal-unclear": { bad: [form("")], good: [form("n.focus()")] },
   "sold-out-silent": {
     bad: [soldOut("")],
