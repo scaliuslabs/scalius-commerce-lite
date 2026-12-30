@@ -67,7 +67,7 @@ import {
   type PluginSettingValue,
   type PluginSettingValues,
 } from "@scalius/shared/plugins";
-import { and, asc, eq, inArray, ne, notExists, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, ne, not, notExists, notInArray, sql } from "drizzle-orm";
 import { accessMoved } from "../../auth/rbac/access-step";
 import { appPermission } from "../../auth/rbac/app-rights";
 import { appSalesChannelId } from "@scalius/shared/sales-channels";
@@ -723,11 +723,24 @@ function staffPermissionStatements(db: Database, pluginId: string, manifest: Pic
   ];
 }
 
-/** Chunk registrations by their compiled row, including bound circuit defaults. */
-function registrationInserts(db: Database, pluginId: string, declared: PluginManifest, features: readonly string[], grant: PluginGrantRequest | null) {
+/** A registration written again starts anew in all but the day's count of search questions, which the merchant's limit is held against. */
+const registeredAnew = Object.fromEntries(Object.entries(getTableColumns(pluginRegistrations))
+  .filter(([key]) => !["kind", "name", "pluginId", "asksDay", "asks"].includes(key))
+  .map(([key, column]) => [key, sql`excluded.${sql.identifier(column.name)}`]));
+
+/** The app's registrations in place of those it had, in the batch of each write that changes them. */
+function registrationStatements(db: Database, pluginId: string, declared: PluginManifest, features: readonly string[], grant: PluginGrantRequest | null) {
   const rows = registrationRows(pluginId, runningPluginManifest(declared, features, grant));
-  return chunkInsertRowsForD1(rows, (row) => db.insert(pluginRegistrations).values(row))
-    .map((chunk) => db.insert(pluginRegistrations).values(chunk));
+  const isSearch = and(eq(pluginRegistrations.kind, "provider"), eq(pluginRegistrations.name, "search"))!;
+  const searches = rows.some((row) => row.kind === "provider" && row.name === "search");
+  // Chunked by their compiled row, bound circuit defaults included.
+  const insert = (values: typeof rows) => db.insert(pluginRegistrations).values(values).onConflictDoUpdate({
+    target: [pluginRegistrations.kind, pluginRegistrations.name, pluginRegistrations.pluginId], set: registeredAnew,
+  });
+  return [
+    db.delete(pluginRegistrations).where(and(eq(pluginRegistrations.pluginId, pluginId), searches ? not(isSearch) : undefined)),
+    ...chunkInsertRowsForD1(rows, (row) => insert([row])).map(insert),
+  ];
 }
 
 function requireSha256(value: string): string {
@@ -823,7 +836,7 @@ export async function installPlugin(db: Database, input: InstallPluginInput): Pr
         signerKeyId: input.signerKeyId ?? null,
       }),
       // Nothing is approved yet: only the base registers (every feature starts off).
-      ...registrationInserts(db, manifest.id, manifest, [], null),
+      ...registrationStatements(db, manifest.id, manifest, [], null),
       ...salesChannelStatements(db, manifest.id, manifest.salesChannels, false),
       forgetRetainedAppStatement(db, manifest.id),
       ...goneLogStatements(db, manifest),
@@ -910,8 +923,7 @@ export async function activatePlugin(
         revision: sql`${pluginInstallations.revision} + 1`,
         updatedAt: sql`unixepoch()`,
       }).where(eq(pluginInstallations.pluginId, pluginId)),
-      db.delete(pluginRegistrations).where(eq(pluginRegistrations.pluginId, pluginId)),
-      ...registrationInserts(db, pluginId, installation.declaredManifest, features, grant),
+      ...registrationStatements(db, pluginId, installation.declaredManifest, features, grant),
       ...staffPermissionStatements(db, pluginId, installation.declaredManifest),
       // Its sales channels are on while it runs.
       ...salesChannelStatusStatements(db, pluginId, installation.manifest, true),
@@ -994,8 +1006,7 @@ export async function setPluginFeature(
         revision: sql`${pluginInstallations.revision} + 1`,
         updatedAt: sql`unixepoch()`,
       }).where(eq(pluginInstallations.pluginId, pluginId)),
-      db.delete(pluginRegistrations).where(eq(pluginRegistrations.pluginId, pluginId)),
-      ...registrationInserts(db, pluginId, declared, features, grant),
+      ...registrationStatements(db, pluginId, declared, features, grant),
     ] as never);
   } catch (error) {
     if (isBatchGuardError(error, REVISION_GUARD)) await requireRevision(db, pluginId, options.expectedRevision, []);
@@ -1243,8 +1254,7 @@ export async function updatePluginInstallation(
         revision: sql`${pluginInstallations.revision} + 1`,
         updatedAt: sql`unixepoch()`,
       }).where(eq(pluginInstallations.pluginId, pluginId)),
-      db.delete(pluginRegistrations).where(eq(pluginRegistrations.pluginId, pluginId)),
-      ...registrationInserts(db, pluginId, manifest, features, grant),
+      ...registrationStatements(db, pluginId, manifest, features, grant),
       // An app nobody approved gives nobody anything to hold.
       ...(grant ? staffPermissionStatements(db, pluginId, manifest) : []),
       ...salesChannelStatements(db, pluginId, manifest.salesChannels, status === "active", (current.manifest?.salesChannels.length ?? 1) > 0),
@@ -1320,8 +1330,7 @@ export async function restorePluginRelease(
           revision: sql`${pluginInstallations.revision} + 1`,
           updatedAt: sql`unixepoch()`,
         }).where(eq(pluginInstallations.pluginId, pluginId)),
-        db.delete(pluginRegistrations).where(eq(pluginRegistrations.pluginId, pluginId)),
-        ...registrationInserts(db, pluginId, declared, features, previous.grant && withoutContinued(previous.grant, current.checkoutContinues)),
+        ...registrationStatements(db, pluginId, declared, features, previous.grant && withoutContinued(previous.grant, current.checkoutContinues)),
         ...(previous.grant ? staffPermissionStatements(db, pluginId, declared) : []),
         ...salesChannelStatements(db, pluginId, declared.salesChannels, status === "active", current.manifest.salesChannels.length > 0),
         ...(status === "active" ? [releaseHeldPluginDeliveriesStatement(db, pluginId), releaseTimedAppJobsStatement(db, pluginId)] : []),
@@ -1478,8 +1487,7 @@ export async function setPluginFunctionBlocking(
         revision: sql`${pluginInstallations.revision} + 1`,
         updatedAt: sql`unixepoch()`,
       }).where(eq(pluginInstallations.pluginId, pluginId)),
-      db.delete(pluginRegistrations).where(eq(pluginRegistrations.pluginId, pluginId)),
-      ...registrationInserts(db, pluginId, declared, installation.features, withoutContinued(grant, continues)),
+      ...registrationStatements(db, pluginId, declared, installation.features, withoutContinued(grant, continues)),
       ...(options.audit ? pluginLogStatements(db, pluginId, [{ level: "warn", source: "host", message: options.audit }]).statements : []),
     ] as never);
   } catch (error) {
