@@ -70,7 +70,6 @@ const ThemeUpdateCard = lazy(async () => ({ default: (await import("./ThemeUpdat
 
 /** The look each built-in theme is by itself; the others are its ready looks. */
 const THEMES = STOREFRONT_TEMPLATE_IDS.map((id) => storefrontTemplateStarts(id)[0]!);
-const isStart = (id: string): id is StorefrontStartId => Object.hasOwn(STOREFRONT_STARTS, id);
 
 function ThemeOverview({ workspace, refetch }: {
   workspace: ThemeWorkspaceDocument;
@@ -280,6 +279,7 @@ function ThemeOverview({ workspace, refetch }: {
           ) : <Button type="button" variant="outline" onClick={() => setOpened(null)}>{words("close")}</Button>}
         >
           <div className="flex flex-col gap-2 text-body text-muted-foreground">
+            {dialogLook.app ? <p>{words("appFrom", { app: dialogLook.app })}</p> : null}
             <p>
               {[
                 taking?.savedAt

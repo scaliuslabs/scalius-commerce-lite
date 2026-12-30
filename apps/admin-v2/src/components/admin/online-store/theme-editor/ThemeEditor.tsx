@@ -148,7 +148,6 @@ import { usePreviewSync } from "./use-preview-sync";
 import { THEME_PRESENCE_KEY, useThemeDraft } from "./use-theme-draft";
 import { heldSettingCount } from "./saveable-draft";
 
-type Theme = StorefrontThemeDocument;
 type Section = StorefrontSection;
 
 /**

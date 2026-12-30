@@ -1,33 +1,23 @@
 /**
- * Theme setting controls the Theme page and the theme editor share: the
- * colour scheme and colour fields, fit notes (why a choice shows something
- * else on this store) and a block variant's generated settings.
- */
+  * Theme setting controls the Theme page and the theme editor share: the
+  * colour scheme and colour fields, fit notes (why a choice shows something
+  * else on this store) and a block variant's generated settings.
+  */
 import type { SettingBindings } from "@scalius/shared/storefront-theme/bindings";
 import { SettingBindingScope } from "./schema-form/binding-context";
-import { useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
-  STOREFRONT_COLOR_SCHEMES,
   STOREFRONT_THEME_MIN_CONTRAST,
-  STOREFRONT_THEME_PALETTES,
-  STOREFRONT_THEME_PALETTE_KEYS,
   isStorefrontThemeHexColor,
   storefrontBlockValue,
   storefrontBrandOf,
   storefrontVariantSpec,
   type StorefrontBlockSlot,
-  type StorefrontColorScheme,
   type StorefrontThemeColorSet,
   type StorefrontThemeDocument,
-  type StorefrontThemePaletteKey,
 } from "@scalius/shared/storefront-theme";
-import { cn } from "@scalius/shared/utils";
-import { ChevronDown } from "lucide-react";
 import { Input } from "~/components/ui/input";
-import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Switch } from "~/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { useFieldProblem } from "~/components/admin/shared/SaveBar";
 import { formatNumber, useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
@@ -44,26 +34,20 @@ import {
   sameDarkPages,
   darkColorsEdited,
   regenerateDarkColors,
-  themeColorSetProblem,
-  setColorScheme,
   setColorSchemeToggle,
-  themeColorProblem,
   themeColorSets,
   themeContrastProblems,
   type ColorRole,
   type ContrastProblem,
-  type ThemeBlockSlot,
 } from "./theme-settings";
 import {
   setThemeBrandColor,
   themeHasBrandColor,
   setThemeColor,
-  setThemePalette,
   themeColorFix,
-  themePalette,
 } from "./theme-color-edits";
 import { useLogo } from "./logo-color";
-import { PreviewColorSetContext, useThemeReveal } from "./theme-reveal";
+import { useThemeReveal } from "./theme-reveal";
 import { ChoiceField, Field } from "~/components/ui/field";
 import { Button } from "~/components/ui/button";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
@@ -254,7 +238,6 @@ function BrandColorField({ theme, setDraft, logoUrl }: { theme: Theme; setDraft:
 }
 
 /** "Setting to fix" requests that already opened their tab. */
-const SHOWN_REVEALS = new WeakSet<object>();
 
 /** Colours of the shop's own: one brand colour and the set is made from it, or each colour by hand. The ready sets stand in the Design tab. */
 export function ColorFields({ theme, setDraft, logoUrl }: { theme: Theme; setDraft: SetTheme; logoUrl?: string | null }) {

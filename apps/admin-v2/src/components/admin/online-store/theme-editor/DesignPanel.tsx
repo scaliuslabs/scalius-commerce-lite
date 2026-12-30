@@ -23,6 +23,7 @@ import { themeDesignMessages } from "~/i18n/theme-design";
 import type { SetTheme, Theme } from "../theme-fields";
 import { setThemePalette, themePalette } from "../theme-color-edits";
 import { appTemplates } from "../theme-library";
+import { themeColorSets } from "../theme-settings";
 import { ChoiceRow, type Choice } from "../theme-looks/ChoiceRow";
 import { ColorSample } from "../theme-looks/ChoiceSamples";
 import { DesignRow, DesignRows } from "../theme-looks/DesignRows";
@@ -86,6 +87,9 @@ export function DesignPanel({ theme, media, apps, setDraft, reveal = null, onLoo
     wasAt.current = scroller(root.current)?.scrollTop ?? 0;
     setView(next);
     onView?.(next);
+    // The canvas shows the colours that are edited: the dark ones while dark mode is open.
+    if (next === "dark" && themeColorSets(theme).includes("darkColors")) colorSet?.setSet("darkColors");
+    if (next === "colors") colorSet?.setSet("colors");
     requestAnimationFrame(() => {
       scroller(back.current)?.scrollTo({ top: 0 });
       back.current?.focus({ preventScroll: true });

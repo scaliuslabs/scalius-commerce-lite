@@ -8,6 +8,7 @@ import {
   type StorefrontThemeDocument,
   type StorefrontThemeTokens,
   type StorefrontTypePairing,
+  type StorefrontTypePairingSpec,
 } from "@scalius/shared/storefront-theme";
 
 /** The type tokens the Typography card sets together. */
@@ -59,15 +60,15 @@ export interface TypePairingPreview {
  * to the fallbacks without downloading anything.
  */
 export function typePairingPreview(pairing: StorefrontTypePairing): TypePairingPreview {
-  const spec = STOREFRONT_TYPE_PAIRING_SPECS[pairing];
+  const spec: StorefrontTypePairingSpec = STOREFRONT_TYPE_PAIRING_SPECS[pairing];
   const banglaOf = (font: keyof typeof STOREFRONT_FONTS) => STOREFRONT_FONTS[STOREFRONT_FONTS[font].bangla ? font : STOREFRONT_BANGLA_FONT].family;
   // The storefront's own stack, the fonts it loads under their preview names.
-  const stack = (font: keyof typeof STOREFRONT_FONTS) => {
-    const loaded = [STOREFRONT_FONTS[font].family, banglaOf(font)] as readonly string[];
-    return storefrontFontStack(font).replace(/"([^"]+)"/g, (quoted, name: string) => (loaded.includes(name) ? `"${previewFamily(name)}"` : quoted));
+  const stack = (font: keyof typeof STOREFRONT_FONTS, bangla?: keyof typeof STOREFRONT_FONTS) => {
+    const loaded = [STOREFRONT_FONTS[font].family, bangla ? STOREFRONT_FONTS[bangla].family : banglaOf(font)] as readonly string[];
+    return storefrontFontStack(font, bangla).replace(/"([^"]+)"/g, (quoted, name: string) => (loaded.includes(name) ? `"${previewFamily(name)}"` : quoted));
   };
   return {
-    heading: { family: STOREFRONT_FONTS[spec.heading].family, stack: stack(spec.heading), weight: spec.headingWeight[0] },
+    heading: { family: STOREFRONT_FONTS[spec.heading].family, stack: stack(spec.heading, spec.bangla), weight: spec.headingWeight[0] },
     body: { family: STOREFRONT_FONTS[spec.text].family, stack: stack(spec.text) },
     bangla: banglaOf(spec.text),
   };

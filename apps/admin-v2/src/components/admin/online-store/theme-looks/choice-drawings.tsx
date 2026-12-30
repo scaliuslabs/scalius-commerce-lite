@@ -55,8 +55,8 @@ export const CHOICE_DRAWINGS: Drawings = {
     middle: <><Title at={[27, 9, 30]} h={5} />{each(3, (at) => <Photo at={[9 + at * 23, 22, 20, 30]} />)}</>,
   },
   capitals: {
-    false: <text x="42" y="39" textAnchor="middle" className="fill-foreground text-heading-lg font-semibold">Aa</text>,
-    true: <text x="42" y="39" textAnchor="middle" className="fill-foreground text-heading-lg font-semibold">AA</text>,
+    false: <><Path d="m26 43 8-22 8 22M29 36h10" width={3} /><circle cx="52" cy="37" r="5.5" className="fill-none stroke-foreground" strokeWidth="3" /><Path d="M58 31v12" width={3} /></>,
+    true: <><Path d="m22 43 8-22 8 22M25 36h10" width={3} /><Path d="m45 43 8-22 8 22M48 36h10" width={3} /></>,
   },
   room: {
     close: <>{each(3, (at) => <Photo at={[12, 5 + at * 18.5, 60, 16.5]} />)}</>,

@@ -4,6 +4,7 @@ import { defineMessages } from "./index";
 export const themePageMessages = defineMessages({
   en: {
     inUse: "In use",
+    appFrom: "From the app {app}",
     suggested: "Suggested",
     themes: "Choose a theme",
     themesHelp: "Press one to see it large. Buyers see nothing until you publish.",
@@ -35,6 +36,7 @@ export const themePageMessages = defineMessages({
   },
   bn: {
     inUse: "চালু আছে",
+    appFrom: "{app} অ্যাপ থেকে",
     suggested: "প্রস্তাবিত",
     themes: "একটি থিম বাছুন",
     themesHelp: "বড় করে দেখতে একটিতে চাপুন। প্রকাশ না করা পর্যন্ত কাস্টমাররা কিছুই দেখবেন না।",

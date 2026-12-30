@@ -35,8 +35,7 @@ import { ProductAppBlocksSettings } from "./ProductAppBlocks";
 import { ProductModuleSettings } from "./ProductPanels";
 import { AnnouncementSettings, CategoryGroup, FooterSettings, HeaderGroup, ProductGroup } from "./DesignGroups";
 import { DesignRow } from "../theme-looks/DesignRows";
-import { AppSkinSettings, SectionSkinSettings } from "./AppSkinSettings";
-
+import { SectionSkinSettings } from "./AppSkinSettings";
 export { AppSectionSettings } from "./AppSectionSettings";
 export { LayoutPane } from "./LayoutPane";
 export { ThemeTranslations } from "./ThemeTranslations";

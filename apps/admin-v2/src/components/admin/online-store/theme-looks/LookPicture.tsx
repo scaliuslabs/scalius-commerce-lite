@@ -31,17 +31,17 @@ export function LookPicture({ id, name, tokens, device = "computer", className, 
       aria-hidden="true"
       data-look-drawn={id}
       style={{
-        "--look-page": colors.background, "--look-soft": colors.muted, "--look-ink": colors.foreground, "--look-button": colors.primary, "--look-line": colors.border,
+        "--look-gap": "4%", "--look-room": "5%", "--look-page": colors.background, "--look-soft": colors.muted, "--look-ink": colors.foreground, "--look-button": colors.primary, "--look-line": colors.border,
         "--look-corner": `${STOREFRONT_CORNERS[tokens.radius].card / 4}px`, "--look-round": `${STOREFRONT_BUTTON_CORNERS[tokens.buttonShape]}px`, "--look-face": heading.stack, "--look-weight": heading.weight,
       } as CSSProperties}
-      className={cn("@container flex w-full flex-col gap-[4%] overflow-hidden bg-(--look-page) p-[5%] text-start text-(--look-ink)", className)}
+      className={cn("@container flex w-full flex-col gap-(--look-gap) overflow-hidden bg-(--look-page) p-(--look-room) text-start text-(--look-ink)", className)}
     >
-      <span className="flex items-center justify-between border-b border-(--look-line) pb-[4%]">
+      <span className="flex items-center justify-between border-b border-(--look-line) pb-(--look-gap)">
         <span className="truncate font-(family-name:--look-face) text-body"><span className="font-(--look-weight)">{name}</span></span>
         <span className="flex gap-1"><span className="size-1.5 rounded-full bg-(--look-ink)" /><span className="size-1.5 rounded-full bg-(--look-ink)" /></span>
       </span>
-      <span className="flex min-h-0 flex-[2] items-end rounded-(--look-corner) bg-(--look-soft) p-[5%]"><span className="h-[22%] w-1/4 rounded-(--look-round) bg-(--look-button)" /></span>
-      <span className="grid min-h-0 flex-1 grid-cols-3 gap-[4%]">{[0, 1, 2].map((at) => <span key={at} className="rounded-(--look-corner) bg-(--look-soft)" />)}</span>
+      <span className="flex min-h-0 flex-2 items-end rounded-(--look-corner) bg-(--look-soft) p-(--look-room)"><span className="h-1/5 w-1/4 rounded-(--look-round) bg-(--look-button)" /></span>
+      <span className="grid min-h-0 flex-1 grid-cols-3 gap-(--look-gap)">{[0, 1, 2].map((at) => <span key={at} className="rounded-(--look-corner) bg-(--look-soft)" />)}</span>
     </span>
   );
 }
