@@ -50,10 +50,10 @@ export async function encodePhotos(data: FormData, photos: File[]): Promise<void
 }
 
 /**
- * Posts one message (its form's fields) and waits for the shop's answer; a failure comes back as the words to show, one
+ * Posts one message (its form's fields) and waits for the shop's answer; a failure comes back in the shop's own words, one
  * while its photos were prepared too: a message never leaves without them.
  */
-export async function sendConversationMessage(action: string, data: FormData, prepare?: () => Promise<void>): Promise<{ ok: true; answer: PostAnswer } | { ok: false; message: string }> {
+export async function sendConversationMessage(action: string, data: FormData, prepare?: () => Promise<void>): Promise<{ ok: true; answer: PostAnswer } | { ok: false; shopWords: string }> {
   let answer: PostAnswer | null = null;
   let status = 0;
   let headers: Headers | null = null;
@@ -79,7 +79,7 @@ export async function sendConversationMessage(action: string, data: FormData, pr
   const code = answer?.error?.code;
   const flag = isConversationStatusFlag(code) && conversationStatusMessage(code).tone === "error"
     ? code : statusFlagForApiStatus(status, "post", code);
-  return { ok: false, message: conversationStatusMessage(flag, flag === "rate_limited" ? refusalWaitSeconds(answer, headers) : undefined).text };
+  return { ok: false, shopWords: conversationStatusMessage(flag, flag === "rate_limited" ? refusalWaitSeconds(answer, headers) : undefined).text };
 }
 
 /** The sent message in the thread the page shows. */
@@ -204,7 +204,7 @@ function bindForm(form: HTMLFormElement): void {
 
     if (!sent.ok) {
       // Keep the text and the same idempotency key so a retry posts once.
-      setStatus(status, sent.message, "error");
+      setStatus(status, sent.shopWords, "error");
       unknownDraft = { body: sentBody, files: sentFiles };
       body?.focus();
       return;

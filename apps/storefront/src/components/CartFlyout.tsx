@@ -1008,7 +1008,7 @@ export default function CartFlyout({ onReady }: Props) {
         <button
           type="button"
           onClick={() => setCartOpen(false)}
-          className="link min-h-control cursor-pointer text-sm text-muted-foreground"
+          className="link press-area min-h-control cursor-pointer text-sm text-muted-foreground"
           data-part="drawer-continue"
         >
           {label("drawer.continue", copy.continueShopping)}
