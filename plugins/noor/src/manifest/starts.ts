@@ -64,6 +64,7 @@ export const templates = [{
   name: STARTS.template,
   description: STARTS.templateDescription,
   sells: [STARTS.sellsHome, STARTS.sellsJewellery],
+  pictures: { computer: "assets/theme-computer.webp", phone: "assets/theme-phone.webp" },
   themeVersion: 18,
   theme: {
     tokens,
