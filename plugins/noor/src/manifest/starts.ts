@@ -47,7 +47,7 @@ const blocks = {
   listing: { layout: { variant: "pictures", settings: {} }, filters: "above" },
   product: {
     layout: "stage", quantity: false, secondButton: false, emi: false, whatsapp: true,
-    below: ["content_blocks", "reviews", "related", "recently_viewed"],
+    below: ["description", "spec_table", "content_blocks", "policies", "reviews", "related", "recently_viewed"],
   },
   footer: { variant: "columns", settings: { tone: "light", about: "" } },
   checkout: { summary: "side", paymentChoices: "list" },

@@ -477,7 +477,7 @@ function seedSql(): string {
   INSERT INTO promotions (id, name, title, method, status, priority, starts_at, ends_at, max_redemptions) VALUES
     ('promo_bxgy', 'Eid: buy 2 linen get a tote', 'Eid offer', 'automatic', 'active', 10, ${promoStart}, ${promoEnd}, NULL),
     ('promo_now', 'Always on: silk 10%', NULL, 'automatic', 'active', 20, NULL, ${DVC_IDS.promotionBoundaries[3]}, NULL),
-    ('promo_code', 'Code SAVE10', NULL, 'code', 'active', 30, NULL, NULL, 100),
+    ('promo_code', 'Code SAVE10', NULL, 'code', 'active', 30, NULL, NULL, 2),
     ('promo_later', 'Later sale', NULL, 'automatic', 'active', 40, ${DVC_IDS.promotionBoundaries[1]}, NULL, NULL);
   INSERT INTO promotion_codes (id, promotion_id, code, normalized_code, is_active) VALUES ('pcode_save10', 'promo_code', 'SAVE10', 'SAVE10', 1);
   INSERT INTO promotion_conditions (id, promotion_id, kind, config, position) VALUES
@@ -491,6 +491,8 @@ function seedSql(): string {
     ('oda_1', 'o_1', 'oi_1', 'promo_code', 'peff_code', 1, 1, 'code', 'Code SAVE10', 'SAVE10', 'percentage_off', 'order', 'BDT', 10000, 1000, 1);
   INSERT INTO promotion_redemptions (id, promotion_id, order_id, customer_id, promotion_revision, promotion_code, currency_code, discount_amount_minor) VALUES
     ('pred_1', 'promo_code', 'o_1', 'cus_1', 1, 'SAVE10', 'BDT', 1000);
+  -- Whether a code works now is public (checkout config's discountCodesLive): this one, used once of twice, is on for a while.
+  UPDATE promotions SET starts_at = ${DVC_IDS.promotionBoundaries[1]}, ends_at = ${DVC_IDS.promotionBoundaries[2]} WHERE id = 'promo_code';
   -- A promotion limited to a customer segment: public offer reads skip it, so
   -- the generator's link inserts, re-points and deletes change what they list.
   INSERT INTO customer_segments (id, name, definition, created_at, updated_at) VALUES

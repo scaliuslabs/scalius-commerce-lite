@@ -400,7 +400,9 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
   button?.addEventListener(
     "click",
     () => void (async () => {
-      const rules = await intl.load();
+      // The list's code comes with the press: the button says at once that it works.
+      button.setAttribute("aria-busy", "true");
+      const rules = await intl.load().finally(() => button.removeAttribute("aria-busy"));
       if (!rules || signal?.aborted || root.querySelector("[data-phone-country-select]")) return;
       const select = rules.createCountrySelect({
         policy,

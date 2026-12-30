@@ -17,7 +17,6 @@ import { standaloneLinkClassName } from "~/components/ui/link";
 import { SecretField } from "./SecretField";
 import { useCurrency } from "~/hooks/use-currency";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
-import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Skeleton } from "~/components/ui/skeleton";
 import { LazyPart } from "~/components/admin/states/loading-sign";
 import { lazy } from "~/lib/lazy";
@@ -56,7 +55,7 @@ import {
 } from "./checkout-flow-policy";
 import {
   chargeCurrencyIssue,
-  getEligibleDefaultPaymentMethods,
+  getOfferedPaymentMethods,
   getPaymentMethodFlowEligibility,
   getPaymentMethodFlowExclusionReason,
   getPaymentMethodOutcome,
@@ -391,20 +390,16 @@ export function PaymentMethodsCard() {
   // Fail closed: a gateway restricted to some currencies needs the store's to be one.
   const currencyIssue = (draft: PaymentMethods, method: MethodKey) =>
     chargeCurrencyIssue(draft.gateways?.find((gateway) => gateway.id === method)?.chargeCurrencies ?? "any", currency.data?.currencyCode);
-  const defaults = (draft: PaymentMethods) =>
-    getEligibleDefaultPaymentMethods({
+  const offeredIn = (draft: PaymentMethods) =>
+    getOfferedPaymentMethods({
       methods: rowsFor(draft).map((row) => row.id),
       statuses: draft.gatewayStatus,
       selectedMethods: new Set(draft.enabledMethods),
       flowAllowed,
       eligibilityIssue: (method) => (currencyIssue(draft, method) ? "currency" : null),
     });
-  // What Save names when the methods can't be saved (the default select is marked too).
-  const problems = (draft: PaymentMethods) => {
-    const options = defaults(draft);
-    if (options.length === 0) return [{ message: t("needOneMethod") }];
-    return options.includes(draft.defaultMethod) ? [] : [{ message: t("chooseDefault"), target: "default-payment-method" }];
-  };
+  // What Save names when the methods can't be saved.
+  const problems = (draft: PaymentMethods) => (offeredIn(draft).length === 0 ? [{ message: t("needOneMethod") }] : []);
   const { values, savedValues, setValues, isLoadError, refetch } = useSettingsForm<PaymentMethods>({
     label: t("methodsTitle"),
     queryKey: paymentMethodsQuery.queryKey,
@@ -412,9 +407,8 @@ export function PaymentMethodsCard() {
     saveFn: (draft, expectedRevision, changed) =>
       apiData(postApiV1AdminSettingsPaymentMethods({
         body: {
-          // The API asks for the methods and the default with every change.
+          // The API asks for the methods with every change.
           enabledMethods: draft.enabledMethods,
-          defaultMethod: draft.defaultMethod,
           ...changed(({ netTerms }) => ({ netTerms })),
           expectedRevision,
         },
@@ -433,9 +427,9 @@ export function PaymentMethodsCard() {
 
   // Currency badges only once a market sells in its own currency: a one-currency store sees none.
   const multiCurrency = (marketCurrencies.data?.marketCurrencies.length ?? 0) > 0;
-  const eligibleDefaults = defaults(values);
+  const offered = offeredIn(values);
   // Checkout as an ordinary buyer meets it: an invoice reaches only the customers it names.
-  const closedToBuyers = eligibleDefaults.length > 0 && openPaymentMethods(eligibleDefaults.map((id) => {
+  const closedToBuyers = offered.length > 0 && openPaymentMethods(offered.map((id) => {
     const gateway = values.gateways?.find((candidate) => candidate.id === id);
     return { id, flow: gateway?.flow, countries: gateway?.countries ?? values.gatewayStatus?.[id]?.countries };
   }), getStoreRegion()).length === 0;
@@ -443,7 +437,6 @@ export function PaymentMethodsCard() {
   // Built-in methods read in the dashboard language; an app's provider by its own name.
   const nameOf = (row: PaymentMethodRow) =>
     row.kind !== "app" && hasMessage(paymentsMessages, row.id) ? t(row.id as keyof typeof paymentsMessages.en) : row.name;
-  const names = new Map(methodRows.map((row) => [row.id, nameOf(row)]));
   const wideMarks = methodRows.some(hasWordmark);
   const currencyText = (currencies: readonly string[]) =>
     currencies.length === 1 && currencies[0] === "BDT"
@@ -457,9 +450,7 @@ export function PaymentMethodsCard() {
         const savedPosition = savedValues.enabledMethods.indexOf(method);
         enabledMethods.splice(savedPosition < 0 ? enabledMethods.length : savedPosition, 0, method);
       }
-      const next = { ...draft, enabledMethods };
-      const options = defaults(next);
-      return { ...next, defaultMethod: options.includes(draft.defaultMethod) ? draft.defaultMethod : options[0] ?? draft.defaultMethod };
+      return { ...draft, enabledMethods };
     });
   const move = (method: MethodKey, direction: -1 | 1) =>
     setValues((draft) => {
@@ -487,6 +478,8 @@ export function PaymentMethodsCard() {
     });
     const environment = status?.environment;
     const exclusion = flow.data && outcome.state === "hidden_by_flow" ? getPaymentMethodFlowExclusionReason(method, flow.data) : null;
+    // Said only where there is another to choose.
+    const chosenFirst = offered.length > 1 && offered[0] === method;
     const missingKeys = status?.missingFields ?? [];
     const keyForm = row.kind === "built_in" && hasKeyForm(method) ? method : null;
     // Only the built-in key forms name missing keys; an app explains itself (blockedReason).
@@ -546,6 +539,7 @@ export function PaymentMethodsCard() {
         <MethodMark row={row} wide={wideMarks} />
         <div className="min-w-0 flex-1">
           <p className="text-body font-medium">{name}</p>
+          {chosenFirst ? <p className="text-body">{t("chosenFirst")}</p> : null}
           {row.kind === "app" && row.appName && row.pluginId ? (
             <ProvidedByChip pluginId={row.pluginId} appName={row.appName} />
           ) : row.kind === "app" && row.appName ? (
@@ -681,28 +675,11 @@ export function PaymentMethodsCard() {
             </div>
           ) : null}
           <ul className="divide-y divide-border">{rows}</ul>
-          <div className="space-y-4 border-t border-border px-4 py-4">
+          <div className="space-y-4 border-t border-border px-4 py-4 empty:hidden">
             <SwitchedOffServices kind="payment" />
-            {eligibleDefaults.length > 0 ? (
-              <SettingsField
-                id="default-payment-method"
-                label={t("defaultMethod")}
-                error={eligibleDefaults.includes(values.defaultMethod) ? undefined : t("chooseDefault")}
-              >
-                <SearchableSelect
-                  id="default-payment-method"
-                  triggerClassName="max-w-xs"
-                  value={values.defaultMethod}
-                  disabled={!canEdit}
-                  onValueChange={(value) => setValues((draft) => ({ ...draft, defaultMethod: value as MethodKey }))}
-                  options={eligibleDefaults.map((method) => ({ value: method, label: names.get(method) ?? method }))}
-                />
-              </SettingsField>
-            ) : (
-              <p role="alert" className="text-body text-destructive">{t("needOneMethod")}</p>
-            )}
+            {offered.length === 0 ? <p role="alert" className="text-body text-destructive">{t("needOneMethod")}</p> : null}
             {appProviders.isError ? (
-              <p className="mt-2 text-body text-muted-foreground">{t("appsLoadFailed")}</p>
+              <p className="text-body text-muted-foreground">{t("appsLoadFailed")}</p>
             ) : null}
           </div>
         </>

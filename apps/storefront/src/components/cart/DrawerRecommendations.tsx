@@ -80,7 +80,7 @@ export default function DrawerRecommendations({ productIds }: { productIds: read
                   decoding="async"
                   className="aspect-square w-full rounded-control bg-muted object-cover"
                 />
-                <span className="mt-tie line-clamp-2 text-sm font-normal text-foreground">
+                <span className="line-clamp-2 pt-tie text-sm font-normal text-foreground">
                   {product.name}
                 </span>
                 <span className="mt-auto pt-0.5 text-sm font-semibold tabular-nums text-foreground">

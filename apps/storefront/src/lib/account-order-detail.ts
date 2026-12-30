@@ -615,7 +615,12 @@ function renderPayment(detail: AccountOrderDetail): void {
   const pay = byId("orderPay");
   if (pay) {
     pay.hidden = !detail.buyerView.paymentAction;
-    pay.textContent = payCopy(pageLanguage())[detail.buyerView.paymentAction === "pay_balance" && order.paidAmount > 0 ? "payRest" : "pay"](money(detail.paymentRecovery.amountDue));
+    // A cash order owes nothing now: its button says that paying online is a choice, and looks like one, as on the receipt.
+    const cashInHand = order.paymentMethod === "cod" && detail.buyerView.kind !== "payment_pending" && detail.buyerView.kind !== "payment_issue";
+    const words = payCopy(pageLanguage());
+    pay.textContent = words[cashInHand ? "payInstead" : detail.buyerView.paymentAction === "pay_balance" && order.paidAmount > 0 ? "payRest" : "pay"](money(detail.paymentRecovery.amountDue));
+    pay.classList.toggle("button-main", !cashInHand);
+    pay.classList.toggle("button-line", cashInHand);
   }
   const refundNotice = byId("orderRefundNotice");
   if (refundNotice) {

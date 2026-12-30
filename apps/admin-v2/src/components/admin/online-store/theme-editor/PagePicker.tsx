@@ -130,8 +130,9 @@ export function PagePicker({ theme, page, onPage, onReach, onCreate, className }
     const label = layout ?? name(value, theme);
     return (
       // What the page is for finds it too ("policy" finds Pages), without a second line on every row.
-      <CommandItem key={keyOf(value)} value={keyOf(value)} keywords={[label, value.kind === "landing" ? `/pages/${value.slug}` : t(`pageHint_${value.kind}`)]} title={label} onSelect={() => choose(value)} className={cn("cursor-pointer", layout !== null && "ps-8")}>
-        <Icon aria-hidden="true" />
+      <CommandItem key={keyOf(value)} value={keyOf(value)} keywords={[label, value.kind === "landing" ? `/pages/${value.slug}` : t(`pageHint_${value.kind}`)]} title={label} onSelect={() => choose(value)} className="cursor-pointer">
+        {/* A layout stands under its page kind. */}
+        <Icon className={cn(layout !== null && "ms-6")} aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {samePage(value, page) ? <Check aria-label={t("pageShown")} /> : null}
       </CommandItem>
@@ -172,11 +173,11 @@ export function PagePicker({ theme, page, onPage, onReach, onCreate, className }
           </CommandList>
         </Command>
         {onCreate ? (
-          <div className="shrink-0 border-t border-border p-1.5">
+          <div className="shrink-0 border-t border-border px-0.5 py-1.5">
             <Button
               type="button"
               variant="ghost"
-              className="w-full justify-start px-2"
+              className="w-full justify-start"
               disabled={landing.length >= STOREFRONT_MAX_LANDING_PAGES}
               onClick={() => { setOpen(false); onCreate(); }}
             >

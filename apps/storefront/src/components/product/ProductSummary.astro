@@ -202,7 +202,7 @@ const buyerInputCopy = pickBuyerInputCopy(pageCopy);
 const purchaseOptions = purchaseBlocked || product.isGiftCard ? [] : (store?.purchaseOptions ?? []);
 const stockLabel = (text: string) => text === "In Stock" ? "" : text === "Low Stock" ? stockWords.lowStock : pageCopy.unavailableText;
 // Nothing is buyable: no quantity to choose, and a way to keep shopping instead of a dead end.
-const allSoldOut = variants.length > 0 && !buyerStockSummary.canPurchaseAny;
+const allSoldOut = !buyerStockSummary.canPurchaseAny;
 const similarHref = category?.slug ? `/categories/${encodeURIComponent(category.slug)}` : "/search";
 
 const productPricing: ProductPricing = {
@@ -328,7 +328,9 @@ const main = boughtAtOnce && !secondButton ? "buy" : button;
 const actionProps = {
   formId: buyFormId, actions: actionPresentation, main, both: secondButton,
   // A sum nobody can be charged is never shown: an offer by quantity is priced in the cart.
-  sum: sum && bundleTiers.length === 0 ? (showsStartingPrice ? checkoutText(actionCopy.fromPriceText, { price: openingPrice }) : openingPrice) : null,
+  sum: bundleTiers.length === 0 ? (showsStartingPrice ? checkoutText(actionCopy.fromPriceText, { price: openingPrice }) : openingPrice) : null,
+  // Beside a second button there is no room for it.
+  sumOnPage: sum && !secondButton,
 } as const;
 const quantityProps = { formId: buyFormId, hidden: allSoldOut, label: actionCopy.quantityLabelText, decrease: catalogWords.decreaseQuantity, increase: catalogWords.increaseQuantity };
 const priceProps = {
@@ -381,6 +383,7 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
     data-quantity-limit-text={actionCopy.quantityLimitText}
     data-cart-add-failed-text={pageCopy.quickBuyFailedText}
     data-stock-low-text={stockWords.lowStock}
+    data-stock-left-text={catalogWords.onlyLeft("{count}")}
     data-option-value-text={catalogWords.optionValue("{option}", "{value}")}
     data-option-sold-out-text={catalogWords.optionSoldOut("{option}", "{value}")}
     data-option-unavailable-text={catalogWords.optionUnavailable("{option}", "{value}")}
@@ -466,7 +469,19 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
 
   /* Photos and buying part follow the room they have, a page's or a sheet's; a computer's scrollbar takes no layout away (1024 less 16). */
   .product-container {
+    /* What a photo stands on: a grey without the theme's colour, or a silver thing looks golden in a yellow shop. */
+    --photo-ground: color-mix(in oklab, rgb(0 0 0) 4%, var(--background));
+    padding-block-end: var(--theme-section-gap);
     container: product / inline-size;
+  }
+
+  :root[data-color-scheme="dark"] .product-container {
+    --photo-ground: color-mix(in oklab, rgb(255 255 255) 9%, var(--background));
+  }
+
+  /* What a press here starts is said at once: a slow phone's buyer never wonders whether it took. */
+  .product-container :is([data-sx-buy], [data-buy-offer], [data-review-cta-link]) {
+    --busy-after: 0ms;
   }
 
   /* The buying part: groups 20 apart (24 on a computer), what belongs together at most half of that. */
@@ -496,6 +511,11 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
   .buy [data-buy-part="inputs"][data-empty],
   .buy [data-buy-part="status"][data-state="idle"] {
     display: contents;
+  }
+
+  /* What a set holds is a part of the buying, not the first of the rows under it. */
+  .buy .kit-contents {
+    border-block-end: 0;
   }
 
   .buy-price {

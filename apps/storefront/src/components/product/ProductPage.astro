@@ -31,8 +31,9 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
     </ol>
   </nav>
   <slot name="buy" />
-  <slot name="rows" />
+  {layout === "facts" && <slot name="rows" />}
 </Container>
+{layout !== "facts" && Astro.slots.has("rows") && <Container class="product-under"><slot name="rows" /></Container>}
 
 <style is:global>
   .product-page {
@@ -92,6 +93,18 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
     border-block-start: 1px solid var(--border);
   }
 
+  /* On a phone the rows below go on where those of the buying part end, else a group under it. */
+  @container product (max-width: 46.99rem) {
+    :not(.buy) > .product-rows {
+      margin-block-start: var(--theme-space-group);
+    }
+
+    .product-page:has(.buy > .product-rows) ~ .product-under > .product-rows {
+      margin: 0;
+      border-block-start: 0;
+    }
+  }
+
   @container product (max-width: 62.99rem) {
     .product-path .is-home {
       display: none;
@@ -138,6 +151,10 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
 
     .product-page > .product-rows {
       grid-area: rows;
+    }
+
+    /* The rows under both columns are a section of the page. */
+    :not(.buy) > .product-rows {
       margin-block-start: var(--theme-section-gap);
     }
 
@@ -155,6 +172,30 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
       grid-template-columns: minmax(0, 1fr) 27.5rem;
     }
 
+    .product-page[data-product-layout="facts"] {
+      --product-gap: 2rem;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .product-page.product-page[data-bare] {
+      grid-template-columns: minmax(0, 30rem);
+      justify-content: center;
+    }
+
+    /* The shorter column waits for the longer one, where nothing follows below the two (Facts has its rows there). */
+    .product-page:not([data-product-layout="facts"]) > .gallery:is([data-photos="one"], [data-total="1"]) {
+      position: sticky;
+      inset-block-start: var(--product-top);
+    }
+
+    .product-page:not([data-product-layout="facts"]) > .buy {
+      position: sticky;
+      inset-block-start: calc(var(--product-top) + var(--sticky-column-shift, 0px));
+    }
+  }
+
+  /* In the middle where that leaves room at both sides; else the photo takes what is over, and every edge is the page's. */
+  @container product (min-width: 72rem) {
     .product-page[data-product-layout="quick"] {
       grid-template-columns: minmax(0, 30rem) 27.5rem;
       justify-content: center;
@@ -165,20 +206,8 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
       justify-content: center;
     }
 
-    .product-page[data-product-layout="facts"] {
-      --product-gap: 2rem;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    }
-
-    /* The shorter column waits for the longer one, where nothing follows below the two (Facts has its rows there). */
-    .product-page:not([data-product-layout="facts"]) > .gallery[data-photos="one"] {
-      position: sticky;
-      inset-block-start: var(--product-top);
-    }
-
-    .product-page:not([data-product-layout="facts"]) > .buy {
-      position: sticky;
-      inset-block-start: calc(var(--product-top) + var(--sticky-column-shift, 0px));
+    .product-page.product-page[data-bare] {
+      grid-template-columns: minmax(0, 30rem);
     }
   }
 
@@ -194,12 +223,13 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
       grid-template-rows: auto auto 1fr auto;
     }
 
-    .product-page[data-product-layout="facts"][data-bare] {
+    .product-page.product-page[data-product-layout="facts"][data-bare] {
       grid-template-areas:
         "path path"
         "main side"
         "more side"
         "rows side";
+      grid-template-rows: auto auto auto 1fr;
       grid-template-columns: minmax(0, 42.5rem) 18rem;
       justify-content: center;
     }

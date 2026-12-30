@@ -479,6 +479,10 @@ body {
 .site-root
   :where(
     [class*="bg-"],
+    .button-main,
+    .button-line,
+    .button-small,
+    .chip,
     [data-theme-component],
     select,
     input[type="checkbox"],
@@ -497,11 +501,11 @@ body {
 }
 
 /* (What a surface holds, not the surface: its own ring lies outside it.) */
-.site-root :where(.bg-primary, .bg-foreground, .bg-black) > :where(*) {
+.site-root :where(.bg-primary, .button-main, .bg-foreground, .bg-black) > :where(*) {
   --focus-ring-color: currentColor;
 }
 
-.site-root :where(.bg-background, .bg-muted, dialog, [popover], [role="dialog"]) > :where(*) {
+.site-root :where(.bg-background, .bg-muted, .box-fill, dialog, [popover], [role="dialog"]) > :where(*) {
   --focus-ring-color: var(--foreground);
 }
 
@@ -510,7 +514,7 @@ body {
    for theirs (a theme colours them, and its rings are checked outside). */
 .site-root
   :where([data-h-rail], [class*="overflow-"], .truncate)
-  :where(a, button, summary, [role="tab"]):where(:not(.bg-primary, .bg-foreground, [class*="-outline-offset"], [data-private] *)):focus-visible {
+  :where(a, button, summary, [role="tab"]):where(:not(.bg-primary, .button-main, .bg-foreground, [class*="-outline-offset"], [data-private] *)):focus-visible {
   outline-offset: calc(var(--focus-ring-width) * -1);
 }
 
@@ -621,7 +625,7 @@ html {
 }
 
 /* ── What is pressed ────────────────────────────────────────────────────
-   Every state, the same everywhere (tokens.ts STOREFRONT_CONTROLS):
+   Every state, the same everywhere:
    rest · hover, a breath of its own ink over it, only with a mouse · pressed,
    98% · focus, the one ring above · chosen, a 2px ink line inside, never
    colour alone · busy, its width kept, a turning ring after 300ms. Nothing is
@@ -820,7 +824,8 @@ html {
 
 /* A checkout field, 56 high: `<div class="field-form"><label for="x">Phone</label><input id="x"></div>`; with something before
    the value, a `<div>` in place of the input. Its label stands at the top from the start and never moves; the control fills
-   the whole box, so a press anywhere on it opens a list. In Bangla the box grows with its words. */
+   the whole box, so a press anywhere on it opens a list. It is 56 in Bangla too: the highest letters take 17 of the label's 18, 19 to 20 of
+   the value's 22. */
 @utility field-form {
   display: grid;
   inline-size: 100%;
@@ -863,19 +868,6 @@ html {
 
   & select {
     padding-inline-end: 2.25rem;
-  }
-
-  &:lang(bn) > label {
-    line-height: 1.375rem;
-  }
-
-  &:lang(bn) :is(input, select, textarea) {
-    min-block-size: calc(var(--theme-control-form) + 0.25rem);
-    padding-block-start: calc(7px + 1.375rem);
-  }
-
-  &:lang(bn) :is(input, select) {
-    block-size: calc(var(--theme-control-form) + 0.25rem);
   }
 
   &:focus-within {

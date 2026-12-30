@@ -683,6 +683,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
 
       </Fragment>
       <Fragment slot="discount">
+            {/* Only while a code could work: a field nobody has a code for sends buyers away to look for one. */}
+            {checkoutConfig.discountCodesLive === true && (
             <FoldField label={cartWords.haveCode} id="discountFold">
             <form id="discountForm" method="post" action="/cart" novalidate data-part="discount">
               <div class="flex items-stretch gap-pair">
@@ -706,6 +708,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
               <p id="discountMessage" class="mt-tie text-sm" role="status" aria-live="polite" hidden></p>
             </form>
             </FoldField>
+            )}
             <ul id="appliedCodes" class="hidden flex flex-wrap gap-pair"></ul>
             <ul id="discountOffers" class="hidden mt-pair space-y-pair" role="status"></ul>
             {
@@ -1177,7 +1180,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       #cartPageRoot:has(#checkoutFormCard.hidden) :is([data-dock-order], [data-cart-terms]) { display: none; }
       #cartPageRoot[data-nothing-sells] #submitButtonTotal { display: none; }
       /* On the column's ground a photo stands on the page's. */
-      @media (min-width: 64rem) { #cartAside [data-part="line-image"] { background-color: var(--background); } }
+      @media (min-width: 64rem) { html:not([data-private-tokens]) #cartAside [data-part="line-image"] { background-color: var(--background); } }
       /* An empty cart's own words are its heading. */
       #cartPageRoot[data-cart-state="empty"] [data-cart-lines-heading] { display: none; }
       /* The delivery price waits for a place of the store's list: its row says which (the thanas open once a city is chosen), not a dash. */

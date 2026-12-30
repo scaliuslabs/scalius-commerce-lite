@@ -177,6 +177,7 @@
  "orderAlreadyPlacedText",
  "orderCodeRefusedText",
  "orderCodeResendInText",
+ "orderCodeStillWorksText",
  "orderCodeSendNewText",
  "orderCodeTryAgainInText",
  "orderLineDeliveredText",

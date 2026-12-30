@@ -314,7 +314,7 @@
           "title": "Enable cash on delivery for Bangladesh only",
           "steps": [
             ["read", "dashboard.payments.methods_get", "enabled methods and revision"],
-            ["write", "dashboard.payments.methods_update", "all enabled methods plus cod, defaultMethod, expectedRevision"],
+            ["write", "dashboard.payments.methods_update", "all enabled methods plus cod, in the order buyers should see them, expectedRevision"],
             ["verify", "dashboard.checkout.readiness_get"]
           ],
           "note": "COD is Bangladesh-only by its own country rule; nothing else to restrict."

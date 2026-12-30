@@ -341,7 +341,7 @@ export interface ProductBundleTier {
 }
 
 /** The lowest monthly amount of the store's EMI plans for a product. Informational only. */
-export interface ProductEmiOffer {
+interface ProductEmiOffer {
   provider: string;
   months: number;
   monthly: number;

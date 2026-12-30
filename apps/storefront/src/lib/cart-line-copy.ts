@@ -39,8 +39,8 @@ export interface CartLineCopy {
 }
 
 const EN: CartLineCopy = {
-  updateQuantity: (count) => `Update quantity to ${count}`,
-  updateQuantityFor: (count, line) => `Update quantity to ${count} for ${line}`,
+  updateQuantity: (count) => `Take ${count}`,
+  updateQuantityFor: (count, line) => `Take ${count} of ${line}`,
   refreshPrice: (price) => `Update price to ${price}`,
   refreshPriceFor: (price, line) => `Update price to ${price} for ${line}`,
   editDetails: "Edit details",
@@ -63,8 +63,8 @@ const EN: CartLineCopy = {
 };
 
 const BN: CartLineCopy = {
-  updateQuantity: (count) => `পরিমাণ ${count} করুন`,
-  updateQuantityFor: (count, line) => `${line}-এর পরিমাণ ${count} করুন`,
+  updateQuantity: (count) => `${count}টি নিন`,
+  updateQuantityFor: (count, line) => `${line}: ${count}টি নিন`,
   refreshPrice: (price) => `দাম ${price} করুন`,
   refreshPriceFor: (price, line) => `${line}-এর দাম ${price} করুন`,
   editDetails: "বিবরণ বদলান",

@@ -593,14 +593,14 @@ function productEntries(): GalleryEntry[] {
     }
   }
   for (const product of ["fashion", "electronics", "sold-out", "no-image", "bangla", "simple", "one-image"] as const) {
-    entries.push({ id: entryId("product", "state", product), family: "product:state", title: `Product page, ${product}`, page: "product", theme: clone(base), focus: product === "one-image" ? { include: ["[data-product-gallery] img[data-mobile-main-image], [data-product-gallery] img[data-desktop-main-image]"] } : MAIN, scenario: { product, ...(product === "bangla" ? { locale: "bn" as const } : {}) } });
+    entries.push({ id: entryId("product", "state", product), family: "product:state", title: `Product page, ${product}`, page: "product", theme: clone(base), focus: product === "one-image" ? { include: ["[data-product-gallery] [data-gallery-photo] img"] } : MAIN, scenario: { product, ...(product === "bangla" ? { locale: "bn" as const } : {}) } });
   }
   const content = clone(base);
   content.blocks.product.below = ["description", "content_blocks", "reviews"];
   entries.push({ id: "product-content-blocks", family: "product:state", title: "Authored body content and FAQ", page: "product", theme: content, focus: { include: ["[data-product-content-blocks] [data-content-block]"] }, scenario: { product: "fashion", productContent: true } });
   for (const locale of [undefined, "ar"] as const) {
     const theme = clone(base);
-    entries.push({ id: locale ? "product-tabs-dense-rtl" : "product-tabs-dense", family: "product:state", title: `Dense detail tabs, ${locale ? "RTL" : "LTR"}`, page: "product", theme, focus: { include: ["[data-product-details-tabs] #tab-nav"] }, scenario: { product: "fashion", productInfo: "dense-tabs", ...(locale ? { locale } : {}) } });
+    entries.push({ id: locale ? "product-rows-many-rtl" : "product-rows-many", family: "product:state", title: `Five headings of the shop's own, ${locale ? "RTL" : "LTR"}`, page: "product", theme, focus: { include: [".product-row"] }, scenario: { product: "fashion", productInfo: "dense-tabs", ...(locale ? { locale } : {}) } });
   }
   const recent = clone(base);
   recent.pages.home = [contentSection("recently_viewed", "recent")];
@@ -789,14 +789,16 @@ function privatePageEntries(): GalleryEntry[] {
       scenario: {},
     });
   }
+  // Longer words on the same cards: "আবার কিনুন" once took the width of the order's own.
+  entries.push({ id: entryId("private", "account", "bn"), family: "private:account", title: "Customer account (sample), Bangla", page: "sample-account", theme: withBlocks({}), focus: MAIN, scenario: { locale: "bn" } });
   return entries;
 }
 
-/** Paying a part now or with a kept card: from the cart to the order after it, in English in the store's own look and in Bangla in Noor's. */
+/** Paying at the door, a part now or with a kept card: from the cart to the order after it, in English in the store's own look and in Bangla in Noor's. */
 function payingEntries(): GalleryEntry[] {
   const pages = {
-    cart: ["deposit", "advance"], "paying-checkout": ["deposit", "advance", "keeps", "keeps-deposit"],
-    "paying-pay": ["deposit", "advance", "keeps", "keeps-deposit"], "paying-receipt": ["deposit"], "paying-account-order": ["deposit"],
+    cart: ["deposit", "advance"], "paying-checkout": ["cash", "deposit", "advance", "keeps", "keeps-deposit"],
+    "paying-pay": ["deposit", "advance", "keeps", "keeps-deposit"], "paying-receipt": ["cash", "deposit"], "paying-account-order": ["cash", "deposit"],
   } as const satisfies Partial<Record<GalleryPage, readonly GalleryPaying[]>>;
   const themes = { store: baseTheme(), noor: noorTheme(baseTheme()) };
   return (Object.entries(pages) as Array<[keyof typeof pages, readonly GalleryPaying[]]>).flatMap(([page, cases]) => cases.flatMap((paying) => ([["en", "store"], ["bn", "noor"]] as const).map(([language, look]) => {

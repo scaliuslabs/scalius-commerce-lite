@@ -50,7 +50,7 @@ const deliveryWords = (kind: string) =>
           <li class="flex items-center gap-field text-sm" data-kit-part="item" data-kit-delivery={item.delivery}>
             {item.image
               ? <img src={item.image.url} srcset={item.image.srcset ?? undefined} sizes="3rem" width="48" height="48" alt="" loading="lazy" decoding="async" class="size-12 shrink-0 rounded-control bg-muted object-cover" />
-              : <span class="size-12 shrink-0 rounded-control bg-muted" aria-hidden="true"></span>}
+              : <span class="size-12 shrink-0 rounded-control bg-[var(--photo-ground,var(--muted))]" aria-hidden="true"></span>}
             <div class="min-w-0 flex-1">
               {item.url
                 ? <a href={item.url} class="link" data-kit-part="title">{item.title}</a>

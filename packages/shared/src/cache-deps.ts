@@ -394,6 +394,15 @@ function everyChange(keys: readonly CacheDepKeyTemplate[]): CacheDepRule[] {
   ];
 }
 
+/**
+ * The `promotion_usage` row image uses its code up: its uses with the other
+ * currencies' reach the limit, or what it gave the budget (in the budget's
+ * currency), as the guards of `promotion_redemptions` count them.
+ */
+const USED_UP_PROMOTION_OF_ROW = "SELECT 1 FROM promotions WHERE promotions.id = R.promotion_id"
+  + " AND (promotions.max_redemptions <= R.uses + coalesce((SELECT sum(others.uses) FROM promotion_usage AS others WHERE others.promotion_id = R.promotion_id AND others.currency_code <> R.currency_code), 0)"
+  + " OR (promotions.budget_currency_code = R.currency_code AND promotions.max_discount_spend_minor <= R.discount_minor))";
+
 /** Row-image columns a key template reads (`R.<column>`). */
 function templateColumns(template: CacheDepKeyTemplate): string[] {
   if ("dep" in template) return [];
@@ -888,6 +897,13 @@ const CACHE_DEP_TABLE_RULES = {
     note: "A promotion limited to customer segments is never shown on public offer reads (it depends on who is signed in), so linking or unlinking a segment changes which promotions public reads list. Segment definitions and membership are private and evaluated live at checkout.",
     rules: everyChange([{ prefix: "promo:", columns: ["promotion_id"] }, { dep: "promo:*" }]),
   },
+  promotion_usage: {
+    kinds: ["promo"],
+    noise: [],
+    note: "Private counts: a public read sees only whether a buyer could still use some code (checkout configuration's discountCodesLive). Only the use that spends a code's last use or the rest of its budget, or one given back from there, advances it: no other order costs a page.",
+    rules: everyChange([{ prefix: "promo:", columns: ["promotion_id"] }, { dep: "promo:*" }])
+      .map((rule) => ({ ...rule, where: { exists: USED_UP_PROMOTION_OF_ROW } })),
+  },
   // --- Custom fields ----------------------------------------
   custom_field_definitions: {
     kinds: ["cf"],
@@ -1270,11 +1286,9 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   customer_order_stats: PRIVATE,
   // A buyer account's orders and spend per currency (0225): the signed-in account summary only.
   account_order_totals: PRIVATE,
-  // Usage limits belong to code discounts, whose cart prices are never cached; the public offers are automatic
-  // discounts, and a countdown shows a promotion's schedule.
+  // A code's uses are read from their counts (`promotion_usage`).
   promotion_redemptions: PRIVATE,
   promotion_redemption_releases: PRIVATE,
-  promotion_usage: PRIVATE,
   analytics_order_facts: PRIVATE,
   analytics_sales_buckets: PRIVATE,
   analytics_sealed_days: PRIVATE,

@@ -517,7 +517,7 @@ function ComboboxView({
           // one-line "Loading…" it stayed below a field near the bottom of a
           // dialog, then capped the arriving rows to the little room there
           // (an unscrollable sliver on phones) instead of opening above.
-          className={cn("min-h-0 overflow-y-auto overscroll-contain p-1.5", options.some((option) => option.picture) ? "max-h-96" : "max-h-60", state === "loading" && "h-60")}
+          className={cn("min-h-0 overflow-y-auto overscroll-contain p-1.5", options.some((option) => Boolean(option.picture)) ? "max-h-96" : "max-h-60", state === "loading" && "h-60")}
         >
           {state === "loading" ? (
             <p role="status" className="flex items-center justify-center gap-2 px-3 py-5 text-body text-muted-foreground">

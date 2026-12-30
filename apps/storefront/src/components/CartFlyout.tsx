@@ -4,6 +4,7 @@ import {
   cartStore,
   hydrateCartFromStorage,
   updateCartItemByKey,
+  quantityBeforeAdd,
   removeCartItemByKey,
   addToCart,
   cartLineKeyFor,
@@ -459,7 +460,7 @@ export default function CartFlyout({ onReady }: Props) {
    * to the units left (Shopify: "All 40 … are in your cart"), or nothing
    * left to add. Null while the add went through as asked.
    */
-  const [addedOutcome, setAddedOutcome] = useState<{ key: string; left: number } | null>(null);
+  const [addedOutcome, setAddedOutcome] = useState<{ key: string; left: number; put: number } | null>(null);
   useEffect(() => {
     if (!addedKey) {
       setAddedOutcome(null);
@@ -472,15 +473,16 @@ export default function CartFlyout({ onReady }: Props) {
     // The buyer asked for more than is left: the line takes what is left,
     // instead of an "added" note beside an error on the same line.
     if (left >= 1 && line.quantity > left) updateCartItemByKey(addedKey, { quantity: left });
-    setAddedOutcome({ key: addedKey, left });
+    setAddedOutcome({ key: addedKey, left, put: Math.max(0, left - quantityBeforeAdd(addedKey)) });
   }, [addedKey, issues, cart.items]);
   // "Added 3 (all that's left)" is about the number in the line: once the buyer lowers it, it no longer holds.
   const outcome = addedOutcome && addedOutcome.key === addedKey && (addedItem?.quantity ?? 0) >= addedOutcome.left ? addedOutcome : null;
   const addedText = !outcome
     ? copy.added
-    : outcome.left > 0
-      ? copy.addedLeft(formatCount(outcome.left))
-      : copy.soldOut;
+    : outcome.left === 0
+      ? copy.soldOut
+      // What the press put in, never what the shop had left: one more of a line that held all but one is "1".
+      : outcome.put > 0 ? copy.addedLeft(formatCount(outcome.put)) : copy.allInCart(formatCount(outcome.left), outcome.left === 1);
   const itemsText = copy.itemCount(formatCount(cart.totalItems), cart.totalItems === 1);
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -651,7 +653,7 @@ export default function CartFlyout({ onReady }: Props) {
       title: (
         // The clamp is the link's own (as on the cart page): a clamp on the heading would clip the link's focus ring.
         <h3 className="min-w-0 text-sm font-semibold text-foreground" data-part="line-title">
-          <a href={view.productHref} className="line-clamp-2 break-words" data-cart-line-name>{view.name}</a>
+          <a href={view.productHref} className="-mt-tie line-clamp-2 break-words pt-tie" data-cart-line-name>{view.name}</a>
         </h3>
       ),
       details: (
@@ -855,7 +857,7 @@ export default function CartFlyout({ onReady }: Props) {
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-field">{parts.title}{parts.price}</div>
             <div className="mt-tie flex flex-wrap items-start justify-between gap-x-field gap-y-pair">
-              <div className="min-w-0 flex-1 basis-24">{parts.details}{foot}</div>
+              <div className="min-w-0 flex-1 basis-28">{parts.details}{foot}</div>
               {parts.quantity}
             </div>
             {parts.limit}

@@ -4,19 +4,19 @@
  "css": {
   "store's own pages": {},
   "cart shape tokens": {
-   "cart": "1vo26nflxpzxl"
+   "cart": "kku4f2qgvhdi"
   },
   "payment step tokens": {
    "checkout": "nntmz01o3qb3s"
   },
   "dark scheme cart tokens": {
-   "cart": "1f0ati81xptp2o"
+   "cart": "1v0u7n389vaxx"
   },
   "the reference cart, both schemes": {
-   "cart": "1jvmvcd1pk447t"
+   "cart": "1eevkxn65subn"
   },
   "phone tab bar tokens": {
-   "tabBar": "fnfon41hyj23m"
+   "tabBar": "1uho3nr18b0shv"
   },
   "refused: an 8px tab label": {},
   "refused: unreadable total": {},

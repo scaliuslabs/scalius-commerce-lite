@@ -80,7 +80,7 @@ const firstHref = view.cursor ? productReviewsPageHref(product.slug, { sort: vie
   layoutData={layoutData}
   noindex
 >
-  <Container class="pt-title">
+  <Container class="@container pt-title">
     <a href={productHref} class="link inline-flex min-h-control items-center text-sm">{copy.reviewsBackToProductText}</a>
     <h1 class="type-page mb-group">{title}</h1>
     {!reviews ? (
@@ -88,7 +88,7 @@ const firstHref = view.cursor ? productReviewsPageHref(product.slug, { sort: vie
     ) : reviews.summary.count === 0 ? (
       <p>{copy.reviewsEmptyText}</p>
     ) : (
-      <section class="product-reviews is-page" aria-label={title}>
+      <section class="product-reviews" aria-label={title}>
         <ReviewsOverview summary={reviews.summary} copy={copy} slug={product.slug} selectedRating={view.rating} />
         <nav class="product-reviews-sort" aria-label={copy.reviewsSortLabelText}>
           {REVIEW_SORTS.map((sort) => (
