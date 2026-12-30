@@ -468,8 +468,8 @@ const getThemeEditorRoute = createRoute({
       apps: z.array(themeAppSurfacesSchema),
       /** Installed apps that draw nothing now (turned off, or waiting for approval): their parts in a theme show again once they do. */
       stoppedApps: z.array(z.object({ id: z.string(), name: z.string() })),
-      /** Templates whose last design the store keeps: switching to one brings that design back. */
-      templateDesigns: z.array(z.object({ template: z.string().max(200), updatedAt: dateTimeSchema })).max(THEME_TEMPLATE_DESIGN_LIMIT),
+      /** Templates whose last design the store keeps, and the start it was made from: switching to that one brings the design back. */
+      templateDesigns: z.array(z.object({ template: z.string().max(200), start: z.string().max(40).nullable(), updatedAt: dateTimeSchema })).max(THEME_TEMPLATE_DESIGN_LIMIT),
       /** Active apps' AI providers (Draft with AI); empty when no app provides one. */
     }))),
   },
@@ -515,7 +515,7 @@ app.openapi(getThemeEditorRoute, async (c) => {
     media,
     apps,
     stoppedApps,
-    templateDesigns: templateDesigns.map((design) => ({ template: design.template, updatedAt: iso(design.updatedAt) })),
+    templateDesigns: templateDesigns.map((design) => ({ template: design.template, start: design.start, updatedAt: iso(design.updatedAt) })),
   });
 });
 

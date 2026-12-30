@@ -1168,6 +1168,8 @@ export const THEME_TEMPLATE_DESIGN_LIMIT = 16;
 /** A template whose last design the store keeps (without the design). */
 export interface ThemeTemplateDesignSummary {
   template: string;
+  /** The start it was made from: another start of the same template is a new design (`switchStorefrontTemplate`). */
+  start: string | null;
   updatedAt: Date;
 }
 
@@ -1193,7 +1195,11 @@ function rememberTemplateDesignStatements(db: Database, template: string, theme:
 
 /** The templates whose last design the store keeps, newest first. */
 export async function listThemeTemplateDesigns(db: Database): Promise<ThemeTemplateDesignSummary[]> {
-  const rows = await db.select({ template: themeTemplateDesigns.template, updatedAt: themeTemplateDesigns.updatedAt })
+  const rows = await db.select({
+    template: themeTemplateDesigns.template,
+    start: sql<string | null>`json_extract(${themeTemplateDesigns.theme}, '$.start')`,
+    updatedAt: themeTemplateDesigns.updatedAt,
+  })
     .from(themeTemplateDesigns)
     .orderBy(desc(themeTemplateDesigns.updatedAt), desc(themeTemplateDesigns.template))
     .limit(THEME_TEMPLATE_DESIGN_LIMIT);

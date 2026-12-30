@@ -67745,6 +67745,7 @@ export type GetApiV1AdminSettingsThemeEditorResponses = {
             }>;
             templateDesigns: Array<{
                 template: string;
+                start: string | null;
                 updatedAt: string;
             }>;
         };
