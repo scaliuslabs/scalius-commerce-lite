@@ -62,8 +62,7 @@ export const REFERENCE_MOBILE_NAV = {
       { "kind": "link", "label": "Latest News", "icon": { "source": "store", "name": "news" }, "href": "/blog" },
       { "kind": "link", "label": "Helpers", "icon": { "source": "store", "name": "support" }, "href": "/support" },
       { "kind": "account" }
-    ],
-    "drawer": "accordion"
+    ]
   }
 } as const;
 

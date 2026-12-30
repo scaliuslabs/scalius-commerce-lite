@@ -2,8 +2,9 @@
 // and a fresh private link to it. The token is made here, when the message
 // goes out, so it is never in the outbox; its values are scrubbed from every
 // receipt (`CODE_BEARING_NOTIFICATION_TYPES`). An order that asks for nothing
-// any more, and one whose links staff turned off after the message was
-// queued, sends nothing, and its timeline says why. See `./digital.ts` for
+// any more, one no online method can take now, and one whose links staff
+// turned off after the message was queued, sends nothing, and its timeline
+// says why. See `./digital.ts` for
 // the resolver contract.
 import type { Database } from "@scalius/database/client";
 import { orders } from "@scalius/database/schema";
@@ -18,6 +19,7 @@ export async function resolvePaymentRequestContent(
   db: Database,
   env: Env,
   message: { outboxId: string; orderId: string; data: Record<string, unknown> },
+  ctx: ExecutionContext,
 ): Promise<NotificationExtraTemplateData | null> {
   const { orderId, data } = message;
   const order = await db.select({
@@ -37,12 +39,15 @@ export async function resolvePaymentRequestContent(
     lineTypes: orderLineTypesSql(),
   }).from(orders).where(eq(orders.id, orderId)).get();
   if (!order) return null;
-  const notSent = async (reason: "held" | "nothing_due" | "turned_off") => {
+  const notSent = async (reason: "held" | "nothing_due" | "not_payable" | "turned_off") => {
     await recordOrderEvent(db, { orderId, kind: "payment_link", actorId: null, data: { change: "not_sent", reason, via: data.channel ?? null }, requestKey: `not-sent:${message.outboxId}` });
     return null;
   };
   if (orderDueMinor(order) <= 0 || getUnpayableOrderReason(order)) return notSent("nothing_due");
   if (order.held) return notSent("held");
+  // It could be paid when staff pressed Send; a message that waited may find its last method off.
+  const { orderTakesOnlinePayment } = await import("../routes/payment/payment-session-create");
+  if (!await orderTakesOnlinePayment({ db, env, ctx }, orderId)) return notSent("not_payable");
   // Without a Store URL there is no link to send: retry until the merchant fills it in (then dead-letter).
   if (!buyerStorefrontLink(env.STOREFRONT_URL, order.presence, "/")) throw new Error("Store URL is not configured; payment links need it.");
   const scope = buyerMessageScope(await readStoreIdentity(db), order.presence);

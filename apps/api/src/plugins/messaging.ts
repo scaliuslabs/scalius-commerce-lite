@@ -259,7 +259,7 @@ class NotSent extends Error {
 export async function payLinkWriter(context: PluginMessagingContext, orderId: string | undefined, reader: PayLinkReader) {
   if (orderId === undefined) return { fill: (words: string) => words, went: async () => {} };
   const db = context.runtime.db();
-  const link = await makeMessagePayLink(db, (await context.runtime.composedEnv() as { STOREFRONT_URL?: string }).STOREFRONT_URL, orderId, reader);
+  const link = await makeMessagePayLink({ db, env: await context.runtime.composedEnv(), ctx: context.runtime.ctx }, orderId, reader);
   if ("refused" in link) throw new NotSent(refused(link.refused));
   return {
     fill: (words: string, write: (url: string) => string = (url) => url) => words.replaceAll(PAY_LINK_MARK, write(link.url)),

@@ -13,6 +13,7 @@ import { SCALIUS_PLATFORM_VERSION, SUPPORTED_PLUGIN_API_VERSIONS } from "./api-v
 import { parsePluginCronSchedule } from "./cron";
 import { PLUGIN_JOBS_MAX } from "./jobs";
 import { PLUGIN_ADMIN_TARGETS } from "./admin-targets";
+import { PAGE_FILE_LIMITS, PAGE_FILE_TYPES } from "./page-files";
 import { FIRST_PARTY_PLUGIN_VENDOR, PLUGIN_ID_PATTERN } from "./ids";
 import {
   PLUGIN_FIELD_KEY_PATTERN, PLUGIN_FIELD_KEY_RULE, PLUGIN_HOST_PATTERN, PLUGIN_KEY_PATTERN, PLUGIN_KEY_RULE, PLUGIN_OBJECT_TYPE_RULE,
@@ -178,6 +179,21 @@ const AFTER_PURCHASE_PAGES: ReadonlySet<StorefrontUiSlotPage> = new Set(["order"
 /** What a buyer must prove before a public route runs (`needs`). */
 export const PLUGIN_ROUTE_PROOFS = ["order", "customer"] as const;
 export type PluginRouteProof = (typeof PLUGIN_ROUTE_PROOFS)[number];
+
+/** A file field of a form on one of the app's pages (page-files.ts). */
+const pageFileSchema = z.object({
+  /** The name of the form's `<input type="file">`, and the key in `request.files`. */
+  key,
+  /** What the bytes may be; left out, photos (JPEG, PNG, WebP) and PDFs. `text/csv` is UTF-8 text without control characters or markup. */
+  accept: z.array(z.enum(PAGE_FILE_TYPES)).min(1).max(PAGE_FILE_TYPES.length).refine((types) => new Set(types).size === types.length, "List each type once.").optional(),
+  /** The largest file; the store's own limit bounds it again. */
+  maxBytes: z.number().int().min(1).max(PAGE_FILE_LIMITS.maxBytes).optional(),
+  /** The most files of one form (default 1); the store's own limit bounds it again. */
+  maxFiles: z.number().int().min(1).max(PAGE_FILE_LIMITS.maxFiles).optional(),
+  /** How long the store keeps it (default 72 hours, at most a year), unless the app deletes it before. */
+  ttlSeconds: z.number().int().min(PAGE_FILE_LIMITS.ttlSeconds.min).max(PAGE_FILE_LIMITS.ttlSeconds.max).optional(),
+}).strict();
+
 const publicRouteSchema = routeSchema.extend({
   /**
    * The route runs only for a buyer who proves this, on the store's own pages
@@ -189,6 +205,15 @@ const publicRouteSchema = routeSchema.extend({
    * to sign-in, other requests get 401. A payment link proves no order.
    */
   needs: z.enum(PLUGIN_ROUTE_PROOFS).optional(),
+  /**
+   * The files this route's form takes (`<form method="post"
+   * enctype="multipart/form-data">`), so the route also `needs` a proof: the
+   * store keeps a file only for somebody it knows. It types, bounds and stores
+   * them before the app runs and hands them over as `request.files`; what a
+   * refused form brought is deleted again.
+   */
+  files: z.array(pageFileSchema).min(1).max(PAGE_FILE_LIMITS.fields)
+    .refine((fields) => new Set(fields.map((field) => field.key)).size === fields.length, "File field keys must be unique.").optional(),
 });
 
 const scopeName = z.enum(PLUGIN_SCOPE_NAMES);
@@ -1258,6 +1283,12 @@ export const pluginManifestSchema = z.object({
     if (route.needs && !manifest.storefront.proxy) {
       context.addIssue({ code: "custom", path: ["routes", "public", index, "needs"], message: "A buyer proves an order or a sign-in on the store's own pages alone: turn on storefront.proxy." });
     }
+    if (route.files && !route.needs) {
+      context.addIssue({ code: "custom", path: ["routes", "public", index, "files"], message: "The store keeps a file only for a person it knows: add needs: \"customer\" or needs: \"order\"." });
+    }
+    if (route.files && !route.methods.includes("POST")) {
+      context.addIssue({ code: "custom", path: ["routes", "public", index, "files"], message: "A form sends its files with POST: add it to methods." });
+    }
   });
   if (manifest.storefront.proxy && publicRoutes.size === 0) {
     context.addIssue({ code: "custom", path: ["storefront", "proxy"], message: "The storefront proxy needs at least one public route." });
@@ -1491,7 +1522,7 @@ export interface PluginGrantRequest {
   messageRecipients: string[];
   /** Admin routes that also answer the app's own devices outside the dashboard (`external`): each one more way in, approved by name. */
   deviceRoutes: string[];
-  /** Asks buyers to upload files (a checkout attribute or line input of type `file`): it receives their files. */
+  /** Asks buyers for files (a checkout attribute or line input of type `file`, or a form on one of its pages): it receives them. */
   buyerFiles: boolean;
   /**
    * Buyer questions an order cannot be placed without (`pluginRequiredQuestions`):
@@ -1577,7 +1608,8 @@ export function pluginGrantRequest(declared: PluginManifest, features: Iterable<
     messageRecipients: sorted(manifest.messaging.recipients.map(pluginMessageRecipientKey)),
     deviceRoutes: sorted(manifest.routes.admin.filter((route) => route.external).map((route) => route.name)),
     buyerFiles: (manifest.checkout?.attributes ?? []).some((field) => field.type === "file")
-      || (manifest.checkout?.lineInputs ?? []).some((input) => input.type === "file"),
+      || (manifest.checkout?.lineInputs ?? []).some((input) => input.type === "file")
+      || manifest.routes.public.some((route) => route.files !== undefined),
     requiredQuestions: sorted(pluginRequiredQuestions(manifest).map((question) => question.id)),
     // A scope only an off feature brings is not the app's yet, so it is not lent yet either.
     lentScopes: sorted((manifest.rights ?? []).flatMap((right) => (right.lends ?? []).filter((scope) => manifest.scopes.includes(scope)).map((scope) => pluginLentScopeKey(right.id, scope)))),

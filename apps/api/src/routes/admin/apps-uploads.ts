@@ -113,7 +113,6 @@ export function registerAppUploadRoutes(app: OpenAPIHono<{ Bindings: Env }>): vo
     const upload = await stageAppUpload(db, c.env.BUCKET, {
       appId: pluginId,
       route,
-      maxBytes,
       filename: file.name,
       bytes: new Uint8Array(await file.arrayBuffer()),
       uploaderKey: await appUploadStaffKey(c.env, staffId),

@@ -240,7 +240,7 @@ export const BODY_LIMITS = {
   ...REQUEST_BODY_CLASS_BYTES,
   /** One image a buyer or staff member attaches to a conversation or claim. */
   attachment: CONVERSATION_LIMITS.attachmentBytes + MULTIPART_OVERHEAD_BYTES,
-  /** One file a buyer or an app's admin form uploads, as the store's limits allow. */
+  /** One file a buyer or an app's admin form uploads, or a form with files for an app's page, as the store's limits allow. */
   upload: () => storeLimits().uploads.maxBytes + MULTIPART_OVERHEAD_BYTES,
   /** One part of a media upload. */
   mediaPart: MEDIA_MULTIPART_PART_SIZE_BYTES,
@@ -274,6 +274,8 @@ export const ROUTE_BODY_RULES: ReadonlyArray<readonly [pattern: string, body: Bo
 
   // The dashboard and app API; installed apps' routes (plugins/routes.ts bounds each surface below it).
   ["* /admin/*", "dashboard"],
+  // A form with files for an app's page: only a declared field of a proven person takes more than the surface's own limit.
+  ["POST /plugins/:pluginId/public/*", "upload"],
   ["* /plugins/*", "callback"],
 
   // Providers, the theme editor's preview, the storefront's frontier check.

@@ -1,7 +1,6 @@
 // Shared, opt-in actions for core and app markup. Themes can keep custom
 // popovers: only these attributes participate, and prevented events stay theirs.
 import { pagePath } from "@/lib/presence-url";
-import { openSearch } from "@/lib/search-open";
 import { onTextEdit } from "@/lib/text-edits";
 import { STOREFRONT_SEARCH_SCOPE_PARAM } from "@scalius/shared/storefront-routes";
 
@@ -27,6 +26,15 @@ function handOffPopover(target: Element | null): void {
     && !control.hidden && !control.matches(":disabled")
     && getComputedStyle(control).visibility !== "hidden" && control.getClientRects().length > 0);
   invoker?.focus({ preventScroll: true });
+}
+
+/**
+ * How the search opens over the page: SearchSheet.astro, where the page has one, brings the code with it. The pages
+ * without one (the cart, the payment step) load none, and a search asked for there is the search page.
+ */
+let openSearch = (_typed?: string, _from: Element | null = null): void => location.assign(pagePath("/search"));
+export function searchOpensWith(open: typeof openSearch): void {
+  openSearch = open;
 }
 
 /** Install once for the document; delegation also covers replaced app markup. */

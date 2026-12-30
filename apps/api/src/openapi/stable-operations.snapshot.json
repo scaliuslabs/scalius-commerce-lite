@@ -7545,6 +7545,205 @@
     ]
    }
   },
+  "media.import_file": {
+   "method": "POST",
+   "path": "/api/v1/admin/media/uploads/import-file",
+   "statuses": [
+    201
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "none",
+   "scopes": [
+    "write_files"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "fileId": {
+          "type": "string",
+          "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$",
+          "description": "The file's `id`, from `request.files` or `ctx.files`."
+         },
+         "filename": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Its name in Files; left out, the file's own. The extension follows the photo's type."
+         },
+         "folderId": {
+          "type": "string",
+          "nullable": true,
+          "minLength": 8,
+          "maxLength": 160
+         }
+        },
+        "required": [
+         "fileId"
+        ]
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "file": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "filename": {
+          "type": "string"
+         },
+         "url": {
+          "type": "string"
+         },
+         "kind": {
+          "type": "string",
+          "enum": [
+           "image",
+           "video"
+          ]
+         },
+         "objectKey": {
+          "type": "string"
+         },
+         "size": {
+          "type": "number"
+         },
+         "mimeType": {
+          "type": "string"
+         },
+         "altText": {
+          "type": "string",
+          "nullable": true
+         },
+         "caption": {
+          "type": "string",
+          "nullable": true
+         },
+         "width": {
+          "type": "number",
+          "nullable": true
+         },
+         "height": {
+          "type": "number",
+          "nullable": true
+         },
+         "variantWidth": {
+          "type": "integer",
+          "nullable": true
+         },
+         "durationMs": {
+          "type": "number",
+          "nullable": true
+         },
+         "posterMediaId": {
+          "type": "string",
+          "nullable": true
+         },
+         "posterUrl": {
+          "type": "string",
+          "nullable": true
+         },
+         "folderId": {
+          "type": "string",
+          "nullable": true
+         },
+         "status": {
+          "type": "string",
+          "enum": [
+           "ready",
+           "trashed",
+           "deleting",
+           "deleted"
+          ]
+         },
+         "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Send it as `expectedRevision` to change the file; every change advances it."
+         },
+         "createdAt": {
+          "type": "string",
+          "format": "date-time"
+         },
+         "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+         },
+         "trashedAt": {
+          "type": "string",
+          "nullable": true,
+          "format": "date-time"
+         },
+         "deletedAt": {
+          "type": "string",
+          "nullable": true,
+          "format": "date-time"
+         }
+        },
+        "required": [
+         "id",
+         "filename",
+         "url",
+         "kind",
+         "objectKey",
+         "size",
+         "mimeType",
+         "posterUrl",
+         "folderId",
+         "status",
+         "revision",
+         "createdAt",
+         "updatedAt",
+         "trashedAt",
+         "deletedAt"
+        ]
+       }
+      },
+      "required": [
+       "file"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
   "media.import_url": {
    "method": "POST",
    "path": "/api/v1/admin/media/uploads/import-url",

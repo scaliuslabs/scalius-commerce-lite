@@ -81,18 +81,25 @@ const inMessage = inTitle ? null : around(orderSuccessView.message);
 </div>
 
 <script>
-  // The number the shop asks for on the phone, on the clipboard with one press; without a clipboard there is no button,
-  // and where the browser refuses it the number itself is marked, ready for the phone's own "copy".
+  // The number the shop asks for on the phone, on the clipboard with one press; without a clipboard there is no button.
+  // The press marks the number at once, so it answers before the browser does, and where the browser refuses, the number
+  // stands ready for the phone's own "copy".
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy-order]")) {
     if (!navigator.clipboard) continue;
     button.hidden = false;
     const label = button.textContent;
-    button.addEventListener("click", () => void navigator.clipboard.writeText(button.dataset.copyOrder ?? "").then(() => {
-      button.textContent = button.dataset.copied ?? label;
-      setTimeout(() => { button.textContent = label; }, 2_000);
-    }, () => {
-      const number = document.querySelector('[data-part="order-number"]');
-      if (number) getSelection()?.selectAllChildren(number);
-    }));
+    button.addEventListener("click", () => {
+      const number = button.closest('[data-part="status"]')?.querySelector('[data-part="order-number"]');
+      if (number) {
+        getSelection()?.selectAllChildren(number);
+        // An iPhone does not show what a script selects: a line under it does, for as long as "Copied" stands.
+        number.classList.add("underline");
+        setTimeout(() => number.classList.remove("underline"), 2_000);
+      }
+      void navigator.clipboard.writeText(button.dataset.copyOrder ?? "").then(() => {
+        button.textContent = button.dataset.copied ?? label;
+        setTimeout(() => { button.textContent = label; }, 2_000);
+      }, () => undefined);
+    });
   }
 </script>

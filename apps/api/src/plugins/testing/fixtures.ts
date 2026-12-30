@@ -15,7 +15,7 @@ import { STANDARD_UNITS_PER_WINDOW } from "../../utils/rate-limit";
 import { BUNDLED_PLUGINS } from "../bundled.gen";
 import { manifest as helloManifest } from "./apps/hello/src/index";
 
-export const PLUGIN_TEST_CREDENTIAL_KEY = "plugin-bundled-test-credential-key-0123456789";
+export const PLUGIN_TEST_CREDENTIAL_KEY = Buffer.from("plugin-bundled-test-credential-key-0123456789").toString("base64");
 
 export function pluginTestEnv(binding: D1Database, overrides: Record<string, unknown> = {}): Env {
   return {

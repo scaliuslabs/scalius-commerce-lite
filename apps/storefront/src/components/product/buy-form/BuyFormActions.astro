@@ -69,7 +69,12 @@ const shown = (button: "add" | "buy") => both || main === button;
     block-size: var(--theme-control-main);
     padding-block: 0;
     overflow: hidden;
-    line-height: var(--theme-control-main);
+  }
+
+  .buy-box-ctas > button:has(> .buy-sum) > * {
+    display: flex;
+    align-items: center;
+    block-size: var(--theme-control-main);
   }
 
   .buy-sum {
