@@ -77,7 +77,7 @@ const SHOPS: Record<GalleryShop, Shop> = {
     name: ["Taja Bazar", "তাজা বাজার"],
     tagline: "Groceries at your door in two hours.",
     total: 486,
-    categories: [["Honey & gur", "মধু ও গুড়"], ["Tea & coffee", "চা ও কফি"], ["Oil & ghee", "তেল ও ঘি"], ["Spices", "মসলা"], ["Kitchen", "রান্নাঘর"], ["Glasses & cups", "গ্লাস ও কাপ"], ["Cleaning", "পরিষ্কার"], ["Baby care", "শিশুর যত্ন"]],
+    categories: [["Honey & gur", "মধু ও গুড়"], ["Tea & coffee", "চা ও কফি"], ["Oil & ghee", "তেল ও ঘি"], ["Spices", "মসলা"], ["Kitchen", "রান্নাঘর"], ["Glasses & cups", "গ্লাস ও কাপ"], ["Cleaning", "পরিষ্কার"], ["Baby care", "শিশুর যত্ন"], ["Fruit & vegetables", "ফল ও সবজি"]],
     banner: { photo: "Dhaka Spice Tin", heading: ["Seven whole spices, one tin", "সাত পদ মশলা, এক কৌটায়"], text: ["Ground at home, ৳650", "ঘরে গুঁড়া করুন, ৳৬৫০"], button: ["See spices", "মশলা দেখুন"] },
     goods: [
       { en: "Sundarban Honey", bn: "সুন্দরবনের মধু", in: 0, price: 780, old: 850, pack: "500 g", rating: [4.9, 312] },

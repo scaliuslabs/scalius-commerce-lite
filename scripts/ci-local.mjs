@@ -127,6 +127,8 @@ export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundl
   ];
   // Real presses on the checkout's button while the server is still answering the last field (about a minute).
   if (scripts["test:first-press"]) steps.push({ id: "first-press", name: "The first press arrives", cmd: "pnpm test:first-press", broad: true });
+  // "Read more" and the menu pressed on the built shop, and what they promise asked for (half a minute).
+  if (scripts["test:opens"]) steps.push({ id: "opens", name: "What a control promises to open, it opens", cmd: "pnpm test:opens", broad: true });
   // The storefront audit's design rules on pages they must report and pages they must not (seconds, no gallery).
   if (scripts["quality:storefront"]) steps.push({ id: "design-rules", name: "The storefront audit's design rules", cmd: "pnpm quality:storefront --known-cases", broad: true });
   if (scripts["test:floats"]) steps.push({ id: "floats", name: "What apps let float covers nothing", cmd: "pnpm test:floats", broad: true });

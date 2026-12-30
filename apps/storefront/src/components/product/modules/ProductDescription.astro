@@ -62,12 +62,12 @@ const fold = html ? foldDescription(html) : null;
     margin-block-start: var(--theme-space-group);
   }
 
-  .product-words:has(+ .product-more > :not(:checked)) > .product-rest {
+  .product-words:has(+ .product-more > input:not(:checked)) > .product-rest {
     display: none;
   }
 
   /* What has the keyboard inside is never cut. */
-  .product-words.is-cut:has(+ .product-more > :not(:checked)) > .prose > :last-child:not(:focus-within) {
+  .product-words.is-cut:has(+ .product-more > input:not(:checked)) > .prose > :last-child:not(:focus-within) {
     display: -webkit-box;
     overflow: hidden;
     -webkit-box-orient: vertical;
@@ -91,12 +91,12 @@ const fold = html ? foldDescription(html) : null;
     opacity: 0;
   }
 
-  .product-more:has(> :checked) > .is-shut,
-  .product-more:has(> :not(:checked)) > .is-open {
+  .product-more:has(> input:checked) > .is-shut,
+  .product-more:has(> input:not(:checked)) > .is-open {
     display: none;
   }
 
-  .product-more:has(> :focus-visible) {
+  .product-more:has(> input:focus-visible) {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }

@@ -243,19 +243,34 @@ const { offers, categories, links, pictures } = menu;
     }
   }
 
-  /* A computer: a panel under the names. It covers and pushes nothing. */
+  /* A computer: a panel under the names, as large as what stands in it. It covers and pushes nothing. */
   @media (min-width: 64rem) {
     .menu:popover-open {
       --menu-side: 16rem;
-      inset: var(--menu-top, 7.5rem) auto auto var(--menu-left, 2rem);
+      --menu-pane: min(var(--menu-groups, 1) * 12rem + 1rem, 100vw - 4rem - var(--menu-side));
+      --menu-room: calc(100dvh - var(--menu-top, 7.5rem) - 2rem);
+      inset-block: var(--menu-top, 7.5rem) auto;
+      inset-inline: var(--menu-start, 2rem) auto;
       display: block;
-      inline-size: min(100vw - 4rem, 62rem);
-      block-size: min(100dvh - var(--menu-top, 7.5rem) - 2rem, var(--menu-high, 32rem));
-      overflow: hidden;
+      inline-size: calc(var(--menu-side) + 2px);
+      block-size: auto;
+      max-block-size: var(--menu-room);
+      overflow-y: auto;
       border: 1px solid var(--border);
       border-radius: var(--theme-sheet-radius);
       box-shadow: var(--theme-float-shadow);
       animation: menu-panel var(--theme-duration-fast) var(--theme-ease);
+    }
+
+    /* A category with more in it is open: that stands beside the list. */
+    .menu:not([data-only]):popover-open:has([data-depth="0"] > li > .menu-branch[open]) {
+      inline-size: calc(var(--menu-side) + var(--menu-pane) + 2px);
+      block-size: min(var(--menu-room), var(--menu-high, 32rem));
+      overflow: hidden;
+
+      & [data-depth="0"] {
+        border-inline-end: 1px solid var(--border);
+      }
     }
 
     .menu::backdrop {
@@ -282,12 +297,10 @@ const { offers, categories, links, pictures } = menu;
     }
 
     .menu .menu-list[data-depth="0"] {
-      position: relative;
       block-size: 100%;
       inline-size: var(--menu-side);
       padding-block: 0.5rem;
       overflow-y: auto;
-      border-inline-end: 1px solid var(--border);
       scrollbar-width: thin;
     }
 
@@ -297,18 +310,17 @@ const { offers, categories, links, pictures } = menu;
     }
 
     .menu .menu-list[data-depth="0"] > li > .menu-branch > .menu-level {
-      position: fixed;
-      inset-block-start: calc(var(--menu-top, 7.5rem) + 1px);
-      inset-inline-start: calc(var(--menu-left, 2rem) + var(--menu-side));
-      inline-size: calc(min(100vw - 4rem, 62rem) - var(--menu-side) - 2px);
-      block-size: calc(min(100dvh - var(--menu-top, 7.5rem) - 2rem, var(--menu-high, 32rem)) - 2px);
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: var(--menu-side);
+      inline-size: var(--menu-pane);
       padding: 0.5rem 0.5rem 1rem;
       overflow-y: auto;
     }
 
     /* What is in a category: its groups in columns, a group's name over its links. */
     .menu .menu-list[data-depth="1"] {
-      columns: 4 11rem;
+      columns: var(--menu-groups, 1) 11rem;
       column-gap: 0;
     }
 
@@ -345,9 +357,6 @@ const { offers, categories, links, pictures } = menu;
       inline-size: max-content;
       min-inline-size: 13rem;
       max-inline-size: min(100vw - 4rem, 60rem);
-      block-size: auto;
-      max-block-size: calc(100dvh - var(--menu-top, 7.5rem) - 2rem);
-      overflow-y: auto;
     }
 
     .menu[data-only] .menu-links:has([data-on]) {
@@ -364,7 +373,6 @@ const { offers, categories, links, pictures } = menu;
       inline-size: auto;
       padding: 0;
       overflow: visible;
-      border: 0;
     }
 
     .menu[data-only] .menu-list[data-depth="0"] > li > .menu-branch > .menu-level {
