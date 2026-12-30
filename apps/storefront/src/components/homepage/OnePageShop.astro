@@ -59,8 +59,9 @@ const facts = cardFactNames(products);
   )}
   <div class="shop-list">
     {groups.map((group) => (
-      <section id={`shop-${group.slug}`} data-shop-group aria-label={named ? undefined : copy.groups} aria-labelledby={named ? `shop-${group.slug}-title` : undefined}>
-        {named && <h2 id={`shop-${group.slug}-title`} class="type-section">{group.name}</h2>}
+      <section id={`shop-${group.slug}`} data-shop-group aria-labelledby={`shop-${group.slug}-title`}>
+        {/* Without groups to name, the goods are named for who listens. */}
+        <h2 id={`shop-${group.slug}-title`} class={named ? "type-section" : "sr-only"}>{named ? group.name : storefrontCopy(language).card.products}</h2>
         <ProductGrid>
           {group.products.map((product) => <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index++} aboveFold={aboveFold} facts={facts} />)}
         </ProductGrid>

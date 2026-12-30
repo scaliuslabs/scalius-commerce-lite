@@ -414,6 +414,11 @@ const picture = (src: string, lazy: boolean, look: string) => ({
       inset-block-start: -3rem;
     }
 
+    /* The keyboard comes to what has gone up with the first row: the row is back. */
+    .hdr[data-kind="search-first"]:has(:is(.hdr-sign, .hdr-logo, .hdr-tools *):focus-visible) {
+      inset-block-start: 0;
+    }
+
     .hdr[data-kind="search-first"] .hdr-in {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr) auto auto;

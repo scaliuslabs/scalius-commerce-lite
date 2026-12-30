@@ -97,7 +97,9 @@ const storeName = resolveStoreDisplayName(
 );
 // Layout appends the store name, so an unset homepage title is just the name.
 const homepageTitle = seo.homepageTitle || storeName || catalogCopy(pageLanguage()).breadcrumb.home;
-const homepageMetaDescription = seo.homepageMetaDescription || undefined;
+// Where the merchant wrote none for search engines, his own line about the shop says it.
+const ownLine = (requestTheme.resolved.blocks.footer.settings as { about?: string }).about;
+const homepageMetaDescription = seo.homepageMetaDescription || ownLine?.replace(/\s+/g, " ").trim().slice(0, 160) || undefined;
 const homepageHeading = storeName || homepageTitle;
 
 const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData);
