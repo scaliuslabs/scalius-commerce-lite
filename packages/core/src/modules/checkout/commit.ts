@@ -245,6 +245,7 @@ function checkoutOrderFacts(
             orderId: od.id,
             totalAmountMinor: od.totalAmountMinor,
             depositAmountMinor: payload.deposit.nowMinor,
+            agreedDepositMinor: payload.deposit.laterMinor > 0 ? payload.deposit.nowMinor : null,
             balanceDueMinor: payload.deposit.laterMinor,
             status: payload.deposit.laterMinor > 0 ? PaymentPlanStatus.PENDING : PaymentPlanStatus.COMPLETED,
             rest: "later",

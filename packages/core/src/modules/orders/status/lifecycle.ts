@@ -108,8 +108,7 @@ const CANCELLATION_REQUIRES_PAYMENT_RECONCILIATION_MESSAGE =
  * `orderHoldsNoMoney` (@scalius/shared/order-admin-actions).
  */
 function noUnsafeCancellationPaymentCondition(orderId: string): SQL {
-    return sql`((${orders.paymentStatus} IN (${PaymentStatus.UNPAID}, ${PaymentStatus.FAILED}, ${PaymentStatus.REFUNDED}) AND ${orders.paidAmountMinor} = 0)
-            OR (${orders.disputedMinor} > 0 AND ${orders.paidAmountMinor} = ${orders.disputedMinor}))
+    return sql`${orders.paidAmountMinor} = ${orders.disputedMinor}
         AND ${cancellationPaymentRecordsSafeCondition(orderId)}`;
 }
 

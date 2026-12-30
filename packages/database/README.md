@@ -52,11 +52,11 @@ Do not work around these in code.
 | Orders | `channel` never changes after insert. `order_payments` is unique on `(payment_method, provider_ref)`. Money chain and settlement columns: the [orders](../core/src/modules/orders/README.md#order-money) and [payments](../core/src/modules/payments/README.md#storage) READMEs. |
 | Markets | One backup market, which cannot be deleted or lose its flag; only it has `price_increment_minor` and holds the root presence (`''`). A country belongs to one market. A subfolder is `<locale>-<country>`. |
 | Shipping zones | A region and a Bangladesh place belong to at most one zone. A live delivery rate has a zone (`SHIPPING_RATE_ZONE_REQUIRED`); only local pickup is store-wide. |
-| Fulfilment | `order_items.fulfilled_quantity` is a trigger projection of active `order_fulfillment_lines`. A fulfilment only moves active to voided. |
+| Fulfilment | `order_items.fulfilled_quantity` is a trigger projection of active `order_fulfillment_lines`. A fulfilment only moves active to voided; only a voided one's lines may be deleted, when an edit takes their order line off. |
 | Inventory | Each `inventory_movements` row is unique per `(variant_id, stock_version_after)`, and triggers maintain `inventory_levels.on_hand`. In-transit transfer units are out of both levels and out of the SKU's stock, so the levels always sum to the SKU's `stock`. |
 | Purchasing | Purchase-order lines lock once the order is placed, and received quantities only move up. Transfer lines are fixed once shipped. |
 | Trigger projections | `product_review_stats`, `gift_cards.balance_minor`, `order_item_warranties`, `customer_order_stats` and `object_totals` are never written by code. |
-| Immutable rows | Discount allocations and redemptions (triggers also enforce their limits), issued invoices, invoice commands, return and purchase receipt lines, transfer movements, `inventory_commands`, warranty revisions. |
+| Immutable rows | Discount allocations and redemptions (triggers also enforce their limits; an edit records what it takes off in `order_discount_reductions`), issued invoices, invoice commands, return and purchase receipt lines, transfer movements, `inventory_commands`, warranty revisions. |
 | Content | A page's or article's slug is unique per content type, trash included: `/foo` and `/blog/foo` coexist. A localized page handle never equals a source slug of its own content type (`LOCALIZED_SLUG_TAKEN`). |
 | Listing indexes | `products_public_newest_idx`, `products_public_category_newest_idx`, `product_attribute_values_attr_value_product_idx` and the like are measured. Do not change them without `EXPLAIN QUERY PLAN` evidence on D1. |
 

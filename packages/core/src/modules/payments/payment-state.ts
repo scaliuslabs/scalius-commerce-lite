@@ -169,6 +169,7 @@ export function withReceived(totals: PaymentLedgerTotals, amountMinor: number): 
  *   what really went back counts, so a refund of which one part failed ends
  *   nothing. A part-paid invoice is never over this way: what was not paid
  *   yet stays owed.
+ * - It costs nothing and nothing came in: paid, as a free order is placed.
  * - Something is owed: unpaid, or partial once anything is kept.
  * - Nothing is owed: paid, or partially refunded once a refund let the buyer
  *   off and what is kept no longer covers the total.
@@ -192,7 +193,7 @@ export function deriveOrderPaymentState(input: {
     return { isFullRefund: true, paidAmountMinor: 0, balanceDueMinor: 0, paymentStatus: PaymentStatus.REFUNDED, disputedMinor: 0 };
   }
   const balanceDueMinor = Math.max(0, costMinor - countedMinor);
-  const paymentStatus = paidAmountMinor === 0 ? PaymentStatus.UNPAID
+  const paymentStatus = paidAmountMinor === 0 ? input.totalAmountMinor === 0 ? PaymentStatus.PAID : PaymentStatus.UNPAID
     : balanceDueMinor > 0 ? PaymentStatus.PARTIAL
       : returnedMinor > notForgivenMinor && paidAmountMinor < input.totalAmountMinor ? PaymentStatus.PARTIALLY_REFUNDED
         : PaymentStatus.PAID;

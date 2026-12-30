@@ -86,11 +86,7 @@ export function orderHeldAmount(facts: OrderMoneyFacts): number {
  * one other case: it needs the payment rows).
  */
 export function orderHoldsNoMoney(facts: OrderMoneyFacts): boolean {
-  const status = (facts.paymentStatus ?? "").trim().toLowerCase();
-  const paid = facts.paid ?? 0;
-  const disputed = facts.disputed ?? 0;
-  if ((status === "unpaid" || status === "failed" || status === "refunded") && paid === 0) return true;
-  return disputed > 0 && paid === disputed;
+  return (facts.paid ?? 0) === (facts.disputed ?? 0);
 }
 
 /** Why an order can't be marked delivered or completed yet: money is still due. */

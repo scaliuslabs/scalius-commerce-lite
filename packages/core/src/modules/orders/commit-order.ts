@@ -376,7 +376,7 @@ function isCustomerContactConstraintError(error: unknown): boolean {
  * one. A gift card freezes none, whatever a row saved before gift cards
  * cleared their policy still names. An expanded bundle's lines are its
  * components, so each freezes its component SKU's warranty; a line an order
- * amendment adds freezes the same way. The tables carry their own aliases, so the subquery reads the same in
+ * edit adds freezes the same way. The tables carry their own aliases, so the subquery reads the same in
  * a multi-row insert and as a field of any select (whose own table renders
  * its columns unqualified). The warranty is not price-relevant, so it is
  * outside any authority fence.

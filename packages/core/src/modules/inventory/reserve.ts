@@ -7,6 +7,7 @@ import { databaseError, isBatchGuardError, isDatabaseError, safeBatch, type Data
 import type { BatchItem } from "drizzle-orm/batch";
 import { resolveTrackedBuyerAvailabilityBand } from "@scalius/shared/buyer-availability";
 import type { StockOperationResult } from "./types";
+import { inJsonArray } from "../../utils/in-json-array";
 import { validatePositiveQuantity } from "./validation";
 import { INVENTORY_MOVEMENT_ID_UNIQUE, readStockMovementClaims } from "./stock-movement-claims";
 import {
@@ -426,12 +427,13 @@ async function createReservationMovementId(input: {
   return `reservation:${hex}`;
 }
 
-async function loadReservationLedgerGeneration(
+/** The generation each order's next hold of each SKU is, by `order\0SKU`: read once for them all. */
+async function loadReservationLedgerGenerations(
   db: Database,
-  orderId: string,
-  variantId: string,
+  entries: ReadonlyArray<{ orderId: string; variantId: string }>,
   pool: ReservationPool,
-): Promise<number> {
+): Promise<ReadonlyMap<string, number>> {
+  if (entries.length === 0) return new Map();
   const rows = await db
     .select({
       id: inventoryMovements.id,
@@ -455,23 +457,16 @@ async function loadReservationLedgerGeneration(
     })
     .from(inventoryMovements)
     .where(and(
-      eq(inventoryMovements.orderId, orderId),
-      eq(inventoryMovements.variantId, variantId),
+      inJsonArray(inventoryMovements.orderId, [...new Set(entries.map((entry) => entry.orderId))]),
+      inJsonArray(inventoryMovements.variantId, [...new Set(entries.map((entry) => entry.variantId))]),
       eq(inventoryMovements.ledgerVersion, 2),
       eq(inventoryMovements.pool, pool),
     ))
-    .all();
-
-  const v2Rows = rows.filter((row) => row.ledgerVersion === 2);
-  if (v2Rows.length > 0) {
-    const balances = getReservationGenerationBalances(
-      v2Rows as InventoryLedgerV2Event[],
-      { orderId, variantId, pool },
-    );
-    return getNextReservationGeneration(balances);
-  }
-
-  return 1;
+    .all() as InventoryLedgerV2Event[];
+  return new Map(entries.map(({ orderId, variantId }) => {
+    const own = rows.filter((row) => row.orderId === orderId && row.variantId === variantId);
+    return [`${orderId}\0${variantId}`, own.length === 0 ? 1 : getNextReservationGeneration(getReservationGenerationBalances(own, { orderId, variantId, pool }))];
+  }));
 }
 
 async function buildReservationMovementIdentities(
@@ -482,14 +477,13 @@ async function buildReservationMovementIdentities(
 ): Promise<ReservationMovementIdentity[]> {
   const claims: ReservationMovementIdentity[] = [];
   const type = reservationMovementType(pool);
+  const generations = await loadReservationLedgerGenerations(db, movementEntries.flatMap(({ orderId, variantId }) => orderId && !options.freshOrderIds?.has(orderId) ? [{ orderId, variantId }] : []), pool);
 
   for (const entry of movementEntries) {
     const reservationKey = entry.reservationKey ?? options.reservationKey;
     const deterministic = Boolean(entry.movementId || (reservationKey && entry.orderId));
     const reservationGeneration = entry.orderId
-      ? options.freshOrderIds?.has(entry.orderId)
-        ? 1
-        : await loadReservationLedgerGeneration(db, entry.orderId, entry.variantId, pool)
+      ? generations.get(`${entry.orderId}\0${entry.variantId}`) ?? 1
       : null;
     // The movement id hashes the zero-based generation.
     const hashGeneration = reservationGeneration == null

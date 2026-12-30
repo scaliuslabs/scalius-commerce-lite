@@ -14,7 +14,7 @@ import {
     text,
     uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-import { orderItems, orders } from "./orders";
+import { orderAmendments, orders } from "./orders";
 import { customers } from "./customers";
 import { UNIX_NOW } from "./shared";
 
@@ -251,15 +251,16 @@ export const promotionEffects = sqliteTable("promotion_effects", {
 
 /**
  * Immutable order-time allocation facts. Refunds and reporting consume these
- * rows instead of re-evaluating mutable promotion rules.
+ * rows instead of re-evaluating mutable promotion rules. What an order edit
+ * took off them since is `orderDiscountReductions`.
  */
 export const orderDiscountAllocations = sqliteTable("order_discount_allocations", {
     id: text("id").primaryKey(),
     orderId: text("order_id")
         .notNull()
         .references(() => orders.id, { onDelete: "restrict" }),
-    orderItemId: text("order_item_id")
-        .references(() => orderItems.id, { onDelete: "restrict" }),
+    /** The line as it was sold; no foreign key, for the record outlives a line an order edit takes off. */
+    orderItemId: text("order_item_id"),
     promotionId: text("promotion_id")
         .notNull()
         .references(() => promotions.id, { onDelete: "restrict" }),
@@ -333,6 +334,32 @@ export const orderDiscountAllocations = sqliteTable("order_discount_allocations"
             AND ${table.discountAmountMinor} > 0
             AND ${table.discountAmountMinor} <= ${table.baseAmountMinor}`,
     ),
+]);
+
+/**
+ * What order edits took off a recorded discount: units that left an order took
+ * their share of each discount with them. The record of a discount never
+ * changes (`orderDiscountAllocations`, an app's `app_discount` event), so what
+ * it comes to now is the record less these. Append-only.
+ */
+export const orderDiscountReductions = sqliteTable("order_discount_reductions", {
+    id: text("id").primaryKey(),
+    orderId: text("order_id")
+        .notNull()
+        .references(() => orders.id, { onDelete: "restrict" }),
+    amendmentId: text("amendment_id")
+        .notNull()
+        .references(() => orderAmendments.id, { onDelete: "restrict" }),
+    /** The allocation's id, or the `app_discount` event's. */
+    sourceId: text("source_id").notNull(),
+    /** The line it was on; null: off the delivery. It may be gone since. */
+    orderItemId: text("order_item_id"),
+    amountMinor: integer("amount_minor").notNull(),
+    createdAt: integer("created_at").notNull().default(UNIX_NOW),
+}, (table) => [
+    index("order_discount_reductions_order_idx").on(table.orderId, table.sourceId),
+    index("order_discount_reductions_amendment_idx").on(table.amendmentId),
+    check("order_discount_reductions_amount_positive", sql`${table.amountMinor} > 0`),
 ]);
 
 /**

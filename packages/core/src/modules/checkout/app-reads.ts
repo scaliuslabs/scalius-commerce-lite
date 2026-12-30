@@ -87,7 +87,7 @@ export interface AppFunctionReadContext {
 /** A record an answer may commit: the one its read named (a keyed read's by its key too) and the revision seen. */
 export interface AppReadCommitTarget {
   object: string;
-  /** Null: the new order's own id (`key: "order"`), known when the order is written. */
+  /** Null: the new order's own id (`key: "order"`), known when the order is written; a placed order's is read as any key. */
   id: string | null;
   /** Null: the record did not exist (the commit creates it). */
   revision: number | null;
@@ -143,14 +143,15 @@ type InputLines = ReadonlyArray<Parameters<typeof appCartFactIds>[0][number] & {
 /** The context of a function input (a cart, or Buyer UI's order and customer). */
 export function appReadContextOfInput(input: unknown): AppFunctionReadContext {
   const value = (input ?? {}) as {
-    cart?: { customer?: { id?: string } | null; lines?: InputLines; attributes?: Record<string, string>; discountCodes?: string[] } | null;
+    cart?: { customer?: { id?: string } | null; addedTo?: { orderId: string }; lines?: InputLines; attributes?: Record<string, string>; discountCodes?: string[] } | null;
     order?: { orderId?: string; lines?: Parameters<typeof appCartFactIds>[0] } | null;
     customer?: { id?: string } | null;
     attributes?: Record<string, string>;
   };
   return {
     customerId: value.cart?.customer?.id ?? value.customer?.id ?? null,
-    orderId: value.order?.orderId ?? null,
+    // Units added to a placed order: the app's record of that order is read and may be committed.
+    orderId: value.cart?.addedTo?.orderId ?? value.order?.orderId ?? null,
     ...appCartFactIds(value.cart?.lines ?? value.order?.lines ?? []),
     attributes: value.cart?.attributes ?? value.attributes ?? {},
     discountCodes: value.cart?.discountCodes ?? [],

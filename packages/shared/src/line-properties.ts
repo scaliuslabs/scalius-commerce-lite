@@ -595,7 +595,7 @@ export function readOrderLineBundle(
     ? { variantId: kit.variantId, productId: kit.productId }
     : null;
   if (kind === "kit" && !parent) return null;
-  // A store kit changes only in whole kits (staff amendments are refused otherwise), and order lines
+  // A store kit changes only in whole kits (an edit is refused otherwise), and order lines
   // are frozen: its lines read the kits they hold now. An app's bundle reads them only while unchanged.
   if (kind === "kit") return quantity % perUnit === 0
     ? { id, title: entry.value, kind, parent, anchor, units: quantity / perUnit, perUnit }

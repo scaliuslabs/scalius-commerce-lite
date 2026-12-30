@@ -7,7 +7,8 @@ import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n";
 import { orderPaymentIssueMessages } from "~/i18n/order-payment-issues";
 import { resourceMessages } from "~/i18n/resource";
-import { orderErrorMessage, useSettlePaymentIssue } from "~/lib/api-mutations/orders";
+import { useSettlePaymentIssue } from "~/lib/api-mutations/order-money";
+import { orderErrorMessage } from "~/lib/api-mutations/orders";
 
 /** Ends a payment update the store could not apply, with what staff found: mounted fresh for each update. */
 export function SettlePaymentIssueDialog({ orderId, issueId, gateway, onClose }: {

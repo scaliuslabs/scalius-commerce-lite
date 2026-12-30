@@ -4,8 +4,6 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "~/lib/toast";
 import {
   deleteApiV1AdminOrdersByIdTimelineByEventId,
-  postApiV1AdminOrders,
-  postApiV1AdminOrdersByIdAmendments,
   postApiV1AdminOrdersByIdCod,
   postApiV1AdminOrdersByIdFulfillments,
   postApiV1AdminOrdersByIdFulfillmentsByFulfillmentIdVoid,
@@ -13,7 +11,6 @@ import {
   postApiV1AdminOrdersByIdMarkDelivered,
   postApiV1AdminOrdersByIdNotificationsByOutboxIdResend,
   postApiV1AdminOrdersByIdNotificationsByOutboxIdRetry,
-  postApiV1AdminOrdersByIdPaymentIssuesByIssueIdSettle,
   deleteApiV1AdminOrdersByIdPaymentLink,
   postApiV1AdminOrdersByIdPaymentLink,
   postApiV1AdminOrdersByIdPickupReady,
@@ -30,11 +27,7 @@ import {
   postApiV1AdminOrdersByIdShipmentsByShipmentIdReconcile,
   postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknown,
   postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownLookup,
-  postApiV1AdminResourcesOrdersByIdPayments,
-  postApiV1AdminOrdersByIdPaymentsByPaymentIdDisputes,
-  postApiV1AdminOrdersByIdDisputesByDisputeIdOutcome,
   postApiV1AdminOrdersByIdTimeline,
-  putApiV1AdminOrdersByIdDetails,
   putApiV1AdminOrdersByIdFulfillmentLocation,
   putApiV1AdminOrdersByIdStatus,
   putApiV1AdminOrdersByIdSupportRequestsByRequestIdStatus,
@@ -62,10 +55,6 @@ type OrderRef = { orderId: string };
 type OrderShipmentRef = OrderRef & { shipmentId: string };
 export type UpdateOrderStatusInput = OrderRef &
   ApiBody<typeof putApiV1AdminOrdersByIdStatus>;
-export type UpdateOrderDetailsInput = OrderRef &
-  ApiBody<typeof putApiV1AdminOrdersByIdDetails>;
-export type ConfirmManualOrderAmendmentInput = { id: string } &
-  ApiBody<typeof postApiV1AdminOrdersByIdAmendments>;
 type ResolveUnknownShipmentBody =
   ApiBody<typeof postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknown>;
 /** Flat dialog command; the outcome decides which contract branch it satisfies. */
@@ -93,7 +82,7 @@ const STATUS_TOASTS: Partial<Record<string, OrderToastMessageKey>> = {
  * catalog. Most lifecycle commands only carry an order id, so the affected
  * product ids are not available to narrow this further.
  */
-function invalidateOrderInventoryQueries(queryClient: QueryClient) {
+export function invalidateOrderInventoryQueries(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: queryKeys.inventory.list() });
   void queryClient.invalidateQueries({ queryKey: queryKeys.products.all });
   void queryClient.invalidateQueries({ queryKey: ["orders", "catalog-products"] });
@@ -239,43 +228,6 @@ export function orderErrorMessage(error: unknown): string {
     default: return reasonMessage(error) ?? getServerFnError(error);
   }
 }
-
-export function useCreateOrder() {
-  const queryClient = useQueryClient();
-  return useCommand({
-    mutationFn: (body: ApiBody<typeof postApiV1AdminOrders>) =>
-      apiData(postApiV1AdminOrders({ body })),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.orders.list() });
-      invalidateDashboardQueries(queryClient);
-      invalidateOrderInventoryQueries(queryClient);
-    },
-  });
-}
-
-/**
- * The edit page shows a failure inside its review dialog (`mutation.error`).
- * Success is announced by the order editor's save bar, like `useCreateOrder`.
- */
-export const useConfirmManualOrderAmendment = () => useOrderCommand({
-  stock: true,
-  mutationFn: ({ id, ...body }: ConfirmManualOrderAmendmentInput) =>
-    apiData(postApiV1AdminOrdersByIdAmendments({ path: { id }, body })),
-});
-
-/** Customer and delivery details of an order that hasn't shipped. */
-export const useUpdateOrderDetails = () => useOrderCommand({
-  done: "toast.detailsSaved", failure: "dialog",
-  mutationFn: ({ orderId, ...body }: UpdateOrderDetailsInput) =>
-    apiData(putApiV1AdminOrdersByIdDetails({ path: { id: orderId }, body })),
-});
-
-/** Checks a details edit and says what delivery to its address costs; saves nothing. */
-export const useCheckOrderDetails = () => useCommand({
-  mutationFn: ({ orderId, ...body }: UpdateOrderDetailsInput & { dryRun: true }) =>
-    apiData(putApiV1AdminOrdersByIdDetails({ path: { id: orderId }, body })),
-});
-export type OrderDeliveryChange = NonNullable<ApiResult<typeof putApiV1AdminOrdersByIdDetails>["deliveryChange"]>;
 
 /** A staff comment; one Idempotency-Key per draft, so a repeated Post adds it once. */
 export const useAddOrderComment = () => useOrderCommand({
@@ -485,48 +437,6 @@ export const useUpdateOrderCod = () => useOrderCommand({
   failure: "dialog", explainConflict: true, stock: ({ action }) => action === "collected",
   mutationFn: ({ orderId, ...body }: OrderRef & ApiBody<typeof postApiV1AdminOrdersByIdCod>) =>
     apiData(postApiV1AdminOrdersByIdCod({ path: { id: orderId }, body })),
-});
-
-/**
- * Money received against an invoice (net terms): a retry after a lost
- * answer records nothing twice.
- */
-export const useRecordOrderPayment = () => useOrderCommand({
-  done: "toast.paymentRecorded", failure: "dialog", explainConflict: true,
-  mutationFn: ({ orderId, ...body }: OrderRef & ApiBody<typeof postApiV1AdminResourcesOrdersByIdPayments>, requestKey: string) =>
-    apiData(postApiV1AdminResourcesOrdersByIdPayments({ path: { id: orderId }, headers: { "idempotency-key": requestKey }, body })),
-});
-
-function useReloadHomeDisputes() {
-  const queryClient = useQueryClient();
-  return () => void queryClient.invalidateQueries({ queryKey: [...queryKeys.dashboard.all, "home", "orders"] });
-}
-
-/**
- * A chargeback recorded by hand on a payment whose gateway reports none: a
- * retry records nothing twice.
- */
-export const useRecordOrderDispute = () => useOrderCommand({
-  subject: ({ paymentId }) => paymentId,
-  done: "toast.disputeRecorded", failure: "dialog", explainConflict: true, onSuccess: useReloadHomeDisputes(),
-  mutationFn: ({ orderId, paymentId, ...body }: OrderRef & { paymentId: string } &
-    ApiBody<typeof postApiV1AdminOrdersByIdPaymentsByPaymentIdDisputes>, requestKey: string) =>
-    apiData(postApiV1AdminOrdersByIdPaymentsByPaymentIdDisputes({ path: { id: orderId, paymentId }, headers: { "idempotency-key": requestKey }, body })),
-});
-
-/** The outcome of a chargeback recorded by hand: won gives the money back to the order, lost keeps it taken. */
-export const useResolveOrderDispute = () => useOrderCommand({
-  done: (_result, { outcome }) => (outcome === "won" ? "toast.disputeWon" : "toast.disputeLost"),
-  failure: "banner", onSuccess: useReloadHomeDisputes(),
-  mutationFn: ({ orderId, disputeId, outcome }: OrderRef & { disputeId: string; outcome: "won" | "lost" }) =>
-    apiData(postApiV1AdminOrdersByIdDisputesByDisputeIdOutcome({ path: { id: orderId, disputeId }, body: { outcome } })),
-});
-
-/** Staff checked a payment update the store could not apply with its provider: it stops asking for them. */
-export const useSettlePaymentIssue = () => useOrderCommand({
-  subject: ({ issueId }) => issueId, done: "toast.paymentIssueSettled", failure: "dialog",
-  mutationFn: ({ orderId, issueId, reason }: OrderRef & { issueId: string; reason: string }) =>
-    apiData(postApiV1AdminOrdersByIdPaymentIssuesByIssueIdSettle({ path: { id: orderId, issueId }, body: { reason } })),
 });
 
 type OrderMessageRef = OrderRef & { outboxId: string };

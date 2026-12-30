@@ -10,6 +10,7 @@ import { adminGiftCardRoutes } from "../routes/admin/gift-cards";
 import { adminWarrantyClaimRoutes } from "../routes/admin/warranty-claims";
 import { adminResourceRoutes } from "../routes/admin/resources";
 import { adminResourceOrderDetailsRoutes } from "../routes/admin/resources-order-details";
+import { adminResourceOrderEditsRoutes } from "../routes/admin/resources-order-edits";
 import { adminResourceBulkRoutes } from "../routes/admin/resources-bulk";
 import { adminResourceGiftCardRoutes } from "../routes/admin/resources-gift-cards";
 import { adminResourceProductRoutes } from "../routes/admin/resources-products";
@@ -37,6 +38,7 @@ export const adminSalesParts: RouteGroupParts<"admin-sales"> = {
   routers: {
     adminResourceRoutes,
     adminResourceOrderDetailsRoutes,
+    adminResourceOrderEditsRoutes,
     adminResourceOrderMarginRoutes,
     adminResourceBulkRoutes,
     adminResourceGiftCardRoutes,

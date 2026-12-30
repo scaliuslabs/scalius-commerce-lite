@@ -307,12 +307,13 @@ const salesByDiscount: SqlReport = {
   kind: "sql",
   async build(ctx, params) {
     return {
-      // One discount row per order and promotion, and one per order with a manual amount: its
-      // discount less its promotions'.
+      // One discount row per order and promotion, less what later edits of the order took off it, and
+      // one per order with a manual amount: its discount less its promotions'.
       ctes: sql`${rangeSalesOrders(ctx, requireRange(params))},
         ap as (
           select a.order_id, a.promotion_id, coalesce(a.promotion_code, '') as code,
-            max(a.promotion_name) as name, max(a.method) as method, cast(sum(a.discount_amount_minor) as bigint) as minor
+            max(a.promotion_name) as name, max(a.method) as method, cast(sum(a.discount_amount_minor - coalesce((
+              select sum(less.amount_minor) from order_discount_reductions less where less.order_id = a.order_id and less.source_id = a.id), 0)) as bigint) as minor
           from so cross join order_discount_allocations a
           where a.order_id = so.id
           group by a.order_id, a.promotion_id, coalesce(a.promotion_code, '')
@@ -320,6 +321,7 @@ const salesByDiscount: SqlReport = {
         dl as (
           select ap.order_id, 0 as manual, ap.promotion_id, ap.code, ap.name, ap.method, ${sql.raw(shopMinorSql("ap.minor"))} as amount
           from ap join so on so.id = ap.order_id
+          where ap.minor > 0
           union all
           select m.order_id, 1, null, '', '', 'manual', m.amount
           from (

@@ -69,7 +69,7 @@ import { isLineInputEntry, readLinePurchaseOptions, readOrderLineBundle, readOrd
 import { buyerLineAddOns } from "@scalius/shared/add-on-folding";
 import { appScopedKeyAppId } from "@scalius/shared/plugins/ids";
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
-import { readOrderLineBuyerText, type OrderAppFactRow, placedAtSql, readChargesOfOrders, resolveOrderAppFacts, unitsLeftSql } from "@scalius/core/modules/order-kernel";
+import { allocationNowSql, appDiscountReductionsSql, readOrderLineBuyerText, type OrderAppFactRow, placedAtSql, readChargesOfOrders, resolveOrderAppFacts, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { qualifiedColumn } from "@scalius/core/utils/qualified-column";
 import { POINT_OF_SALE_TENDER_VIAS } from "@scalius/shared/payment-terms";
 import { orderDueMinor } from "@scalius/shared/order-due";
@@ -177,11 +177,11 @@ export async function readOrderRepresentations(db: Database, ids: readonly strin
         'orderItemId', ${orderDiscountAllocations.orderItemId}, 'promotionId', ${orderDiscountAllocations.promotionId},
         'title', ${orderDiscountAllocations.promotionName}, 'code', ${orderDiscountAllocations.promotionCode},
         'method', ${orderDiscountAllocations.method}, 'target', ${orderDiscountAllocations.target},
-        'amountMinor', ${orderDiscountAllocations.discountAmountMinor})), '[]')
+        'amountMinor', ${allocationNowSql()})), '[]')
         FROM ${orderDiscountAllocations} WHERE ${orderDiscountAllocations.orderId} = ${orderId})`,
       // The app discounts the order committed with (`order_events`, kind `app_discount`).
       appDiscountFactsJson: sql<string>`(SELECT coalesce(json_group_array(json_object(
-        'id', ${orderEvents.id}, 'createdAt', ${orderEvents.createdAt}, 'data', ${orderEvents.data})), '[]')
+        'id', ${orderEvents.id}, 'createdAt', ${orderEvents.createdAt}, 'data', ${orderEvents.data}, 'reductions', ${appDiscountReductionsSql()})), '[]')
         FROM ${orderEvents} WHERE ${orderEvents.orderId} = ${orderId} AND ${orderEvents.kind} = 'app_discount')`,
       // An in-person sale's receipt facts (`pos_sale`, written with the order): only a `pos` order has one.
       pointOfSaleJson: sql<string | null>`(SELECT ${orderEvents.data} FROM ${orderEvents}
@@ -277,11 +277,13 @@ function factList<T extends { id: string; createdAt: number }>(json: string | nu
 /**
  * One order's discount applications: its store discounts (one per discount
  * and code, lines in allocation order) then its apps' (in the order they
- * applied), from the immutable facts the order committed with.
+ * applied), from the immutable facts the order committed with, at what they come to now.
  */
 function orderDiscountApplications(orderId: string, allocationsJson: string | null, appFactsJson: string | null): DiscountApplication[] {
   const applications = new Map<string, DiscountApplication>();
   for (const row of factList<DiscountAllocationFact>(allocationsJson)) {
+    // Every unit it was on left the order.
+    if (Number(row.amountMinor) === 0) continue;
     const key = `${row.promotionId}\u0000${row.code ?? ""}`;
     const application = applications.get(key) ?? {
       source: "store" as const,
@@ -305,8 +307,8 @@ function orderDiscountApplications(orderId: string, allocationsJson: string | nu
       else if (application.lines.length < MAX_LINES) application.lines.push({ orderItemId: row.orderItemId, amountMinor });
     }
   }
-  const appRows: OrderAppFactRow[] = factList<{ id: string; createdAt: number; data: string | null }>(appFactsJson)
-    .map((fact) => ({ orderId, kind: "app_discount", data: fact.data, createdAt: Number(fact.createdAt) }));
+  const appRows: OrderAppFactRow[] = factList<{ id: string; createdAt: number; data: string | null; reductions: string | null }>(appFactsJson)
+    .map((fact) => ({ orderId, kind: "app_discount", data: fact.data, reductions: fact.reductions, createdAt: Number(fact.createdAt) }));
   const apps = resolveOrderAppFacts(appRows).discounts.map((fact): DiscountApplication => ({
     source: "app",
     discountId: null,

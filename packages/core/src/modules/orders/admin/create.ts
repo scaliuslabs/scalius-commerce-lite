@@ -202,7 +202,7 @@ async function priceManualOrder(
     const saleLocation = sale ? await resolvePointOfSaleLocation(db, sale, salesChannelId) : null;
     // An app's channel sells only what is published to it, on a sale and on its quote alike.
     await assertChannelSellsProducts(db, salesChannelId, data.items.map((item) => item.productId));
-    const prepared = await prepareManualOrderQuote(db, { ...data, paymentMethod }, undefined, undefined, {
+    const prepared = await prepareManualOrderQuote(db, { ...data, paymentMethod }, {
         apps: options.apps,
         appProviders: options.appProviders,
         ...(options.calculatedRates ? { calculatedRates: options.calculatedRates } : {}),

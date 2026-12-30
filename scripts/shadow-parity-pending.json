@@ -370,7 +370,6 @@
     "packages/core/src/modules/orders/admin/account-owner.d1.test.ts": null,
     "packages/core/src/modules/orders/admin/actions-conformance.d1.test.ts": null,
     "packages/core/src/modules/orders/admin/actions.d1.test.ts": null,
-    "packages/core/src/modules/orders/admin/amend.d1.test.ts": null,
     "packages/core/src/modules/orders/admin/archive-matching.d1.test.ts": null,
     "packages/core/src/modules/orders/admin/channel.d1.test.ts": null,
     "packages/core/src/modules/orders/admin/country-address.d1.test.ts": null,

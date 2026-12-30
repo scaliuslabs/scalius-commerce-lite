@@ -1,6 +1,6 @@
 import type { Database } from "@scalius/database/client";
 import { orderDiscountAllocations, orderItems } from "@scalius/database/schema";
-import { listOrderAppFacts } from "../order-kernel";
+import { allocationNowSql, listOrderAppFacts } from "../order-kernel";
 import { ServiceUnavailableError } from "@scalius/core/errors";
 import { asc, eq } from "drizzle-orm";
 
@@ -12,10 +12,11 @@ export interface PromotionRefundSnapshot {
 }
 
 /**
- * Validates the immutable promotion allocation ledger against the immutable
- * order-item discount snapshot before refund math or provider side effects.
- * App discounts (`app_discount` order facts) are the rest of a line's saved
- * discount and reconcile with it. Orders created by the legacy discount
+ * Validates the promotion allocation ledger, at what it comes to now
+ * (`allocationNowSql`), against the order lines' saved discounts before
+ * refund math or provider side effects. App discounts (`app_discount` order
+ * facts) reconcile with them too; what a line has beyond both is the staff's
+ * own discount. Orders created by the legacy discount
  * authority have no allocation rows and remain on their explicit saved-total
  * compatibility path.
  */
@@ -32,7 +33,7 @@ export async function readPromotionRefundSnapshot(
         orderItemId: orderDiscountAllocations.orderItemId,
         target: orderDiscountAllocations.target,
         currencyCode: orderDiscountAllocations.currencyCode,
-        discountAmountMinor: orderDiscountAllocations.discountAmountMinor,
+        discountAmountMinor: allocationNowSql(),
     }).from(orderDiscountAllocations)
         .where(eq(orderDiscountAllocations.orderId, input.orderId))
         .orderBy(asc(orderDiscountAllocations.id));
@@ -63,6 +64,8 @@ export async function readPromotionRefundSnapshot(
             shippingDiscountMinor += allocation.discountAmountMinor;
             continue;
         }
+        // Its line, or every unit it was on, left the order.
+        if (allocation.discountAmountMinor === 0) continue;
         if (!allocation.orderItemId || !savedLineDiscounts.has(allocation.orderItemId)) {
             throw new ServiceUnavailableError("A saved promotion refund allocation is missing its order item.");
         }
@@ -86,9 +89,11 @@ export async function readPromotionRefundSnapshot(
         }
     }
     for (const [itemId, savedDiscountMinor] of savedLineDiscounts) {
-        if ((allocatedByItem.get(itemId) ?? 0) !== savedDiscountMinor) {
+        const byStaffMinor = savedDiscountMinor - (allocatedByItem.get(itemId) ?? 0);
+        if (byStaffMinor < 0) {
             throw new ServiceUnavailableError("The saved promotion and order-item refund allocations do not reconcile.");
         }
+        merchandiseDiscountMinor += byStaffMinor;
     }
     const totalDiscountMinor = merchandiseDiscountMinor + shippingDiscountMinor;
     if (totalDiscountMinor !== input.orderDiscountAmountMinor) {

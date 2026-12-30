@@ -5,7 +5,7 @@ import {
     orders,
     orderItems,
     orderInvoices,
-    orderReturns,
+    orderReturnLines,
     orderSupportRequests,
     orderHolds,
     orderTaxSnapshots,
@@ -14,22 +14,20 @@ import {
     paymentSessionAttempts,
     orderPayments,
     codTracking,
-    refundAttempts,
-    paymentPlans,
     webhookEvents,
-    orderDiscountAllocations,
-    orderEvents,
     paymentDisputes,
     OrderStatus,
     PaymentMethod,
     PaymentStatus,
     ShipmentStatus,
+    FulfillmentStatus,
+    SYSTEM_TAX_PROVIDER_ID,
 } from "@scalius/database/schema";
 import {
   isOnlinePaymentMethod,
   onlinePaymentMethodCondition,
   PAYMENT_BLOCKED_ORDER_STATUSES,
-    paymentTakenCondition,
+    heldPaymentIdSql,
     paymentUnderwayCondition,
 } from "../../payments";
 import { sql, eq, inArray, isNull, and, notInArray, type SQL } from "drizzle-orm";
@@ -40,12 +38,13 @@ import { unixToDate } from "@scalius/shared/utils";
 import type { OrderChannel } from "@scalius/shared/order-channel";
 import type {
     HeldCourierReport,
+    OrderItemsLockReason,
     OrderListItem,
     OrderPaymentRecoverySummary,
     OrderShipmentRecoverySummary,
     OrderShipmentSummary,
 } from "../types";
-import { hasActiveShipmentClaim, isShipmentClaimHeld, isShipmentClaimLeaseLive, noActiveRefundAttemptForOrderColumnCondition, refundedMinorSql, returnOwedMinorSql } from "../../order-kernel";
+import { hasActiveShipmentClaim, isShipmentClaimHeld, isShipmentClaimLeaseLive, noActiveRefundAttemptForOrderColumnCondition, noActiveShipmentClaimCondition, noRefundLocksOrderForColumnCondition, refundedMinorSql, returnOwedMinorSql } from "../../order-kernel";
 import { COURIER_REPORT_HELD, PROVIDER_OUTCOME_UNKNOWN } from "../../delivery";
 
 // ─────────────────────────────────────────
@@ -70,46 +69,50 @@ export function parcelOutCondition(): SQL {
     return notInArray(deliveryShipments.status, [ShipmentStatus.FAILED, ShipmentStatus.CANCELLED, ShipmentStatus.RETURNED]);
 }
 
-/** `parcels` of an order one of whose parcels is booked or out; 1 when all it had ended, null when it had none. */
-export const PARCEL_OUT = 2;
+/**
+ * Why the items, the staff's discount and the delivery charge of an order can't
+ * change now, the first reason that holds; null when they can. The order page,
+ * the preview and the write of an edit ask this one expression, so an edit
+ * offered is an edit accepted. `order` is the id bound, or the outer row's.
+ *
+ * Paid or not, with a code, a deposit or a part sent: none of it locks an
+ * order. What does is an order that is over or whole on its way, somebody
+ * else's work on it right now, a document that states its lines (an issued
+ * invoice, a tax app's document already reversed in part), and an order that
+ * holds its stock in no way an edit could follow.
+ */
+export function orderItemsLockSql(order: SQL = OUTER_ORDER_ID): SQL<OrderItemsLockReason | null> {
+    const words = (...values: string[]) => sql.raw(values.map((value) => `'${value}'`).join(", "));
+    return sql<OrderItemsLockReason | null>`CASE
+        WHEN ${orders.archivedAt} IS NOT NULL THEN 'archived'
+        WHEN ${orders.status} = ${words(OrderStatus.INCOMPLETE)} THEN 'unfinished'
+        WHEN ${orders.status} IN (${words(OrderStatus.SHIPPED, OrderStatus.DELIVERED, OrderStatus.COMPLETED)}) THEN 'shipped'
+        WHEN ${orders.status} NOT IN (${words(...OPEN_ORDER_STATUSES)}) OR ${orders.paymentStatus} = ${words(PaymentStatus.REFUNDED)}
+          OR ${orders.fulfillmentStatus} = ${words(FulfillmentStatus.REFUNDED)} THEN 'closed'
+        WHEN ${orders.fulfillmentStatus} = ${words(FulfillmentStatus.COMPLETE)} THEN 'shipped'
+        WHEN NOT (${noActiveShipmentClaimCondition()}) THEN 'busy'
+        WHEN EXISTS (SELECT 1 FROM ${orderInvoices} WHERE ${orderInvoices.orderId} = ${order}) THEN 'invoice'
+        WHEN ${heldPaymentIdSql(order)} IS NOT NULL THEN 'held'
+        WHEN ${paymentUnderwayCondition(order)} THEN 'paying'
+        WHEN NOT (${noRefundLocksOrderForColumnCondition(order)}) THEN 'refunding'
+        WHEN NOT EXISTS (SELECT 1 FROM ${orderTaxSnapshots} WHERE ${orderTaxSnapshots.orderId} = ${order}
+          AND (${orderTaxSnapshots.providerId} = ${words(SYSTEM_TAX_PROVIDER_ID)} OR NOT EXISTS (
+            SELECT 1 FROM ${orderPayments} WHERE ${orderPayments.orderId} = ${order} AND ${orderPayments.paymentType} = 'refund' AND ${orderPayments.status} NOT IN ('failed', 'cancelled')
+          ) AND NOT EXISTS (SELECT 1 FROM ${orderReturnLines} WHERE ${orderReturnLines.orderId} = ${order} AND ${orderReturnLines.receivedQuantity} > 0))) THEN 'tax'
+        WHEN ${orders.inventoryAction} NOT IN ('reserved', 'none') OR (${orders.inventoryAction} = 'none' AND EXISTS (
+            SELECT 1 FROM ${orderItems} WHERE ${orderItems.orderId} = ${order} AND ${orderItems.inventoryTracked} = 1 AND ${orderItems.fulfilledQuantity} < ${orderItems.quantity})) THEN 'inventory'
+        ELSE NULL END`;
+}
 
+/** What decides which parts of an order may still change (`buildOrderEditReadiness`). */
 export function orderEditEvidenceSelection() {
-    const exists = (table: SQL, orderId: SQL, extra?: SQL) => sql<number>`EXISTS (
-        SELECT 1 FROM ${table} WHERE ${orderId} = ${OUTER_ORDER_ID}${extra ? sql` AND ${extra}` : sql``}
-    )`;
     return {
-        paymentMethod: orders.paymentMethod,
-        paymentStatus: orders.paymentStatus,
-        paidAmountMinor: orders.paidAmountMinor,
         fulfillmentStatus: orders.fulfillmentStatus,
-        inventoryAction: orders.inventoryAction,
         shipmentClaimId: orders.shipmentClaimId,
         archivedAt: orders.archivedAt,
-        hasTaxSnapshot: exists(sql`${orderTaxSnapshots}`, sql`${orderTaxSnapshots.orderId}`),
-        hasPaymentHistory: sql<number>`${paymentTakenCondition(OUTER_ORDER_ID)}`,
-        hasPaymentUnderway: sql<number>`${paymentUnderwayCondition(OUTER_ORDER_ID)}`,
-        // One column for both facts: the order page's read is at D1's limit of 100.
-        parcels: sql<number | null>`(SELECT MAX(CASE WHEN ${parcelOutCondition()} THEN 2 ELSE 1 END)
-            FROM ${deliveryShipments} WHERE ${deliveryShipments.orderId} = ${OUTER_ORDER_ID})`.mapWith(Number),
-        hasRefundHistory: exists(sql`${refundAttempts}`, sql`${refundAttempts.orderId}`),
-        hasReturnHistory: exists(sql`${orderReturns}`, sql`${orderReturns.orderId}`),
-        hasInvoiceHistory: exists(sql`${orderInvoices}`, sql`${orderInvoices.orderId}`),
-        hasPaymentPlan: exists(sql`${paymentPlans}`, sql`${paymentPlans.orderId}`),
-        // A store promotion or an app discount: either is repriced only by checkout.
-        hasPromotionAllocation: sql<number>`(${exists(sql`${orderDiscountAllocations}`, sql`${orderDiscountAllocations.orderId}`)}
-            OR ${exists(sql`${orderEvents}`, sql`${orderEvents.orderId}`, sql`${orderEvents.kind} = 'app_discount'`)})`,
-        hasHandedOverItem: exists(
-            sql`${orderItems}`,
-            sql`${orderItems.orderId}`,
-            sql`${orderItems.fulfilledQuantity} > 0`,
-        ),
-        hasCleanCodTracking: exists(
-            sql`${codTracking}`,
-            sql`${codTracking.orderId}`,
-            sql`${codTracking.codStatus} = 'pending'
-              AND ${codTracking.collectedAt} IS NULL
-              AND COALESCE(${codTracking.collectedAmountMinor}, 0) = 0`,
-        ),
+        itemsLock: orderItemsLockSql(),
+        parcelOut: sql<number>`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.orderId} = ${OUTER_ORDER_ID} AND ${parcelOutCondition()})`.mapWith(Number),
+        hasHandedOverItem: sql<number>`EXISTS (SELECT 1 FROM ${orderItems} WHERE ${orderItems.orderId} = ${OUTER_ORDER_ID} AND ${orderItems.fulfilledQuantity} > 0)`.mapWith(Number),
     };
 }
 export type OrderListPaymentAttemptRow = {

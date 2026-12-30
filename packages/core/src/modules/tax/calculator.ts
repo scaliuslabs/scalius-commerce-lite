@@ -410,7 +410,7 @@ export function prepareTaxQuote(input: CalculateTaxQuoteInput): PreparedTaxQuote
             }
             : null,
     };
-    if (request) request.idempotencyKey = input.idempotencyKey ?? cartKey({ ...request, idempotencyKey: undefined });
+    if (request) request.idempotencyKey = cartKey({ ...request, idempotencyKey: input.pricedFor });
     return {
         input,
         taxEnabled,

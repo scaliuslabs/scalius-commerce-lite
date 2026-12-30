@@ -163,6 +163,9 @@ export interface ManualOrderAppInput {
   paymentMethod?: "cod" | "net_terms" | "manual";
 }
 
+/** The units an edit adds to a placed order, as the apps' rules see them. */
+export type ManualOrderAddedUnits = Pick<ManualOrderAppInput, "channel" | "salesChannelId" | "currency" | "lines" | "requiresShipping" | "shippingCountryCode" | "marketCountry" | "locationNames" | "attributes">;
+
 export interface ManualOrderAppOutcome {
   /** The delivery charge after the apps (an app may have priced the method). */
   shippingMinor: number;
@@ -190,6 +193,12 @@ export interface ManualOrderAppOutcome {
  */
 export interface ManualOrderAppFunctions {
   price(input: ManualOrderAppInput): Promise<ManualOrderAppOutcome>;
+  /**
+   * The apps' rules (`cart.validate`) on units an edit adds to a placed order,
+   * told which order they join: what they commit with the edit. Throws the
+   * checkout refusal.
+   */
+  checkAdded?(input: ManualOrderAddedUnits, addedTo: { orderId: string; itemsMinor: number }): Promise<readonly AppObjectCommit[]>;
   /** The order batch's guarded writes of `appObjectCommits` (a hold another order took fails the batch). */
   commitStatements?(commits: readonly AppObjectCommit[], orderId: string): readonly unknown[];
   /** Fills the commits anew after an update of their app met them, and says whether they may run again. */

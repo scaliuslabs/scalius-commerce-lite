@@ -52,7 +52,7 @@ type AdminOrderCreateRequestMismatchDetails =
 type AdminOrderCreateAttemptRow = typeof adminOrderCreateAttempts.$inferSelect;
 
 /**
- * Who a manual-order attempt or amendment key belongs to: `app:<id>` for an
+ * Who a manual-order attempt or order edit key belongs to: `app:<id>` for an
  * app, the staff member's id otherwise. Never a shared fallback: keys scoped
  * by one constant would let one caller replay another's order.
  */

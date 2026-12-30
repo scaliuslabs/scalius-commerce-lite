@@ -1,4 +1,4 @@
-// Manual order quotes, creation and COD amendments.
+// Manual order quotes and creation.
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
@@ -6,16 +6,12 @@ import type { Context } from "hono";
 import {
     buildAppPaymentReviewHoldInsert,
     recordedPaymentLines,
-    confirmManualOrderAmendment,
     createManualOrder,
-    previewManualOrderAmendment,
     quoteManualOrder,
     quoteManualOrderPlacement,
     type ManualOrderPlacementQuoteInput,
     createOrderObjectSchema,
     quoteManualOrderSchema,
-    previewManualOrderAmendmentSchema,
-    confirmManualOrderAmendmentObjectSchema,
     refineDeliveryLine,
     listOrderHolds,
     planPointOfSaleTenders,
@@ -46,7 +42,6 @@ import { eq } from "drizzle-orm";
 import { autoFulfilAfterResponse } from "../../../background/auto-fulfil";
 import { notificationSender } from "../../../background/notification-sender";
 import { sendOrderNotification } from "../../../utils/order-notifications";
-import { deliveryChangeSchema } from "./delivery-change";
 import { resolveCanonicalIdempotencyKey } from "../idempotency-key";
 import { createCheckoutAppFunctions } from "../../../plugins/checkout-functions";
 import { getOptionalExecutionContext } from "../../../utils/execution-context";
@@ -68,7 +63,7 @@ const app = adminRouter();
  * app's purchase options are offered as at checkout); none active means no
  * app work.
  */
-async function manualOrderApps(env: Env, ctx: ExecutionContext | undefined, db: Database, language?: string | null, registrations?: Awaited<ReturnType<typeof listActiveCheckoutRegistrations>>) {
+export async function manualOrderApps(env: Env, ctx: ExecutionContext | undefined, db: Database, language?: string | null, registrations?: Awaited<ReturnType<typeof listActiveCheckoutRegistrations>>) {
     return createCheckoutAppFunctions({ env, ctx, db, registrations: registrations ?? await listActiveCheckoutRegistrations(db), buyerRequest: null, ...(language ? { language } : {}) });
 }
 
@@ -124,7 +119,7 @@ const manualOrderQuoteSchema = z.object({
         amountMinor: quoteMinor("Off the items."),
         shippingMinor: quoteMinor("Off delivery."),
     })).optional().openapi({
-        description: "Installed apps' discounts (checkout functions), applied after the staff discount and included in discountMinor. Amendment previews carry none.",
+        description: "Installed apps' discounts (checkout functions), applied after the staff discount and included in discountMinor.",
     }),
     charges: z.array(z.object({
         appId: z.string(),
@@ -132,23 +127,7 @@ const manualOrderQuoteSchema = z.object({
         title: z.string(),
         amountMinor: quoteMinor("As charged: with its tax where prices include tax."),
         taxMinor: quoteMinor(),
-    })).openapi({ description: "Installed apps' charges (a cash fee, a gift box), each in totalMinor and a row of its own; no discount reaches them. An amendment keeps the ones the order has." }),
-});
-
-const manualOrderAmendmentPreviewSchema = manualOrderQuoteSchema.extend({
-    orderId: z.string(),
-    expectedVersion: z.number().int().min(1),
-    resultingVersion: z.number().int().min(2),
-    balanceDueMinor: quoteMinor("What is left to collect once amended."),
-    deliveryChange: deliveryChangeSchema.nullable(),
-    quoteFingerprint: z.string().regex(/^[a-f0-9]{64}$/),
-});
-
-const manualOrderAmendmentResultSchema = z.object({
-    id: z.string(),
-    version: z.number().int().min(2),
-    totalMinor: minorMoney(z.number().int().nonnegative(), "order"),
-    balanceDueMinor: minorMoney(z.number().int().nonnegative(), "order"),
+    })).openapi({ description: "Installed apps' charges (a cash fee, a gift box), each in totalMinor and a row of its own; no discount reaches them." }),
 });
 
 const quoteManualOrderRoute = createRoute({
@@ -240,84 +219,6 @@ app.openapi(appFieldsRoute, async (c) => {
         choices: offeredChoices(attribute, choices, apps.language ?? language ?? "en") ?? [...(attribute.choices ?? [])],
     }));
     return ok(c, { fields });
-});
-
-const previewManualOrderAmendmentRoute = createRoute({
-    operationId: "dashboard.orders.amendment_preview",
-    permission: PERMISSIONS.ORDERS_EDIT,
-    agent: { risk: "read", revision: "required" },
-    when: "Use when changing what is in a placed, unshipped cash on delivery order: add one more item, swap or exchange a size, a quantity, a price. Previews the new totals first.",
-    method: "post",
-    path: "/{id}/amendments/preview",
-    tags: ["Admin - Orders"],
-    summary: "Preview a guarded manual COD order amendment",
-    request: { params: z.object({ id: z.string() }), body: jsonBody(previewManualOrderAmendmentSchema) },
-    responses: { 200: jsonResponse("Authoritative amended money and tax preview", successEnvelope(manualOrderAmendmentPreviewSchema)) },
-    onlyErrors: [400, 401, 403, 404, 409, 503],
-});
-
-app.openapi(previewManualOrderAmendmentRoute, async (c) => {
-    const result = await previewManualOrderAmendment(
-        c.get("db"),
-        c.req.valid("param").id,
-        c.req.valid("json"),
-        { appProviders: requestAppProviders(c) },
-    );
-    return ok(c, result);
-});
-
-const confirmManualOrderAmendmentRoute = createRoute({
-    operationId: "dashboard.orders.amendment_confirm",
-    permission: PERMISSIONS.ORDERS_EDIT,
-    agent: { impact: "money", idempotency: "required", revision: "required" },
-    when: "Use when applying a previewed change (items added, swapped or taken out, a price) to a cash on delivery order.",
-    method: "post",
-    path: "/{id}/amendments",
-    tags: ["Admin - Orders"],
-    summary: "Confirm an idempotent guarded manual COD order amendment",
-    request: {
-        params: z.object({ id: z.string() }),
-        headers: manualOrderIdempotencyHeadersSchema,
-        body: jsonBody(confirmManualOrderAmendmentObjectSchema.partial({ requestKey: true }).extend({
-            notifyCustomer: z.boolean().optional().openapi({ description: "Send the customer the updated order (order_updated). Default false." }),
-        }).superRefine(refineDeliveryLine)),
-    },
-    responses: { 200: jsonResponse("Amendment committed or exact idempotent replay", successEnvelope(manualOrderAmendmentResultSchema)) },
-    onlyErrors: [400, 401, 403, 404, 409, 503],
-});
-
-app.openapi(confirmManualOrderAmendmentRoute, async (c) => {
-    const { requestKey: bodyRequestKey, notifyCustomer, ...payload } = c.req.valid("json");
-    const requestKey = resolveCanonicalIdempotencyKey(
-        c.req.valid("header")["idempotency-key"],
-        bodyRequestKey,
-        "requestKey",
-    );
-    const result = await confirmManualOrderAmendment(
-        c.get("db"),
-        c.req.valid("param").id,
-        { ...payload, requestKey },
-        requireActorId(c, "Sign in again to change the order."),
-        { appProviders: requestAppProviders(c) },
-    );
-
-    // The customer gets the updated order when staff chose to tell them (once per amendment).
-    if (notifyCustomer) {
-        await sendOrderNotification({
-            db: c.get("db"),
-            send: notificationSender(c),
-            orderId: result.id,
-            notificationType: "order_updated",
-            dedupeKey: `order_updated:${result.id}:${result.version}`,
-            source: "orders-amendment",
-        });
-    }
-    return ok(c, {
-        id: result.id,
-        version: result.version,
-        totalMinor: result.totalMinor,
-        balanceDueMinor: result.balanceDueMinor,
-    });
 });
 
 const createOrderRoute = createRoute({

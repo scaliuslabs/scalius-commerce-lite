@@ -197,6 +197,7 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       ...dice.pick([{ channel: "online_store", channel_source: null }, { channel: "admin", channel_source: "facebook" }, { channel: "pos", channel_source: null }]),
       created_at: at, updated_at: at,
     }));
+    let edits = 0;
     for (const line of lines) {
       await store.run(insert("order_items", {
         id: line.id, order_id: orderId, product_id: line.card ? "prod_card" : `prod_${line.product}`, variant_id: line.card ? null : `var_${line.product}`,
@@ -209,11 +210,20 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       // Some of the discount came from a promotion; the rest is staff's own.
       if (line.discount > 1 && dice.chance(0.7)) {
         const promo = dice.pick(["code", "automatic"] as const);
+        const allocation = id("alloc");
+        const now = dice.chance(0.5) ? line.discount : dice.int(1, line.discount);
+        // Now and then units an edit took off had more of it.
+        const less = dice.chance(0.3) ? dice.int(0, line.subtotal - now) : 0;
         await store.run(insert("order_discount_allocations", {
-          id: id("alloc"), order_id: orderId, order_item_id: line.id, promotion_id: `promo_${promo}`, effect_id: `eff_${promo}`, promotion_revision: 1, evaluator_version: 1,
+          id: allocation, order_id: orderId, order_item_id: line.id, promotion_id: `promo_${promo}`, effect_id: `eff_${promo}`, promotion_revision: 1, evaluator_version: 1,
           method: promo, promotion_name: `Sale ${promo}`, promotion_code: promo === "code" ? dice.pick(["EID10", "WELCOME"]) : null, effect_kind: "percentage_off", target: "line",
-          currency_code: currency, base_amount_minor: line.subtotal, discount_amount_minor: dice.chance(0.5) ? line.discount : dice.int(1, line.discount), quantity: line.quantity,
+          currency_code: currency, base_amount_minor: line.subtotal, discount_amount_minor: now + less, quantity: line.quantity,
         }));
+        if (less > 0) {
+          const amendment = id("oamd");
+          await store.run(insert("order_amendments", { id: amendment, order_id: orderId, idempotency_key_hash: amendment, request_hash: "h", expected_version: ++edits, resulting_version: edits + 1, before_snapshot: "{}", after_snapshot: "{}", response_payload: "{}" }));
+          await store.run(insert("order_discount_reductions", { id: id("odr"), order_id: orderId, amendment_id: amendment, source_id: allocation, order_item_id: line.id, amount_minor: less }));
+        }
       }
     }
     for (const [position, charge] of charges.entries()) {

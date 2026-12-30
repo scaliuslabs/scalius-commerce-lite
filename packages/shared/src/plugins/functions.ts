@@ -297,6 +297,16 @@ export const functionCartSchema = z.object({
     kind: z.enum(ORDER_PAYMENT_KINDS),
     cashOnDelivery: z.boolean(),
   }).strict().nullable().optional(),
+  /**
+   * Set on `cart.validate` when staff or an app adds items to a placed order:
+   * `lines` are only the units that join it, and this is the order they join,
+   * with what its items cost before. A rule about a whole order (at least so
+   * much, one delivery slot) was kept when it was placed: leave it out here.
+   */
+  addedTo: z.object({
+    orderId: id,
+    itemsMinor: nonNegativeMinor,
+  }).strict().optional(),
 }).strict();
 export type FunctionCart = z.infer<typeof functionCartSchema>;
 export type FunctionCartLine = z.infer<typeof functionCartLineSchema>;

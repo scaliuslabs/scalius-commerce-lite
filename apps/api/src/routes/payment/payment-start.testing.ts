@@ -6,7 +6,8 @@ import { settleTestBackground } from "../../../../../scripts/test-background.mjs
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Database } from "@scalius/database/client";
 import { recordOrderFulfilment } from "@scalius/core/modules/fulfilment";
-import { confirmManualOrderAmendment, createOrder, createOrderSchema, previewManualOrderAmendment, recordOrderReceipt, updateOrderStatus } from "@scalius/core/modules/orders";
+import { editOrderItems } from "@scalius/core/testing";
+import { createOrder, createOrderSchema, recordOrderReceipt, updateOrderStatus } from "@scalius/core/modules/orders";
 import { createPaymentProviders, type PaymentEvent, type PaymentProviders } from "@scalius/core/modules/payments";
 import { checkoutDocument, paymentMethodsDocument } from "@scalius/core/modules/settings";
 import { createFakeGateway } from "@scalius/core/testing";
@@ -93,14 +94,7 @@ export async function createPayStore(db: Database, env: Env, ctx: ExecutionConte
       return { status: response.status, data: body.data ?? {}, error: body.error ?? null };
     },
     /** Staff change how many cases the order holds. */
-    async edit(orderId: string, version: number, itemId: string, quantity: number) {
-      const draft = {
-        ...buyer, ...address, area: null, requestKey: crypto.randomUUID(), expectedVersion: version,
-        items: [{ orderItemId: itemId, productId: "p_case", variantId: "v_case", quantity }],
-      };
-      const { quoteFingerprint } = await previewManualOrderAmendment(db, orderId, draft);
-      return confirmManualOrderAmendment(db, orderId, { ...draft, quoteFingerprint }, STAFF);
-    },
+    edit: async (orderId: string, orderItemId: string, quantity: number) => (await editOrderItems(db, orderId, { lines: [{ orderItemId, quantity }] }, { actor: STAFF })).result,
     cancel: (orderId: string) => updateOrderStatus(db, orderId, "cancelled"),
     send: (orderId: string) => recordOrderFulfilment(db, orderId, { kind: "ship", requestKey: crypto.randomUUID() }, { type: "admin", id: STAFF }),
     /** The provider's word on a session, as its webhook, applied. */

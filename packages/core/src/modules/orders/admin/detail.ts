@@ -20,6 +20,7 @@ import {
     orderSupportRequests,
     orderTagLinks,
     orderVisits,
+    paymentPlans,
 } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "../../promotions";
 import { beyondTotalMinorSql, orderLineBuyerName, readOrderCharges, loweredMinorSql, loweredUnitsSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnedNotChargedMinorSql, returnOwedUnitsSql, orderRiskHistorySql, parseOrderRiskHistory, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
@@ -59,19 +60,11 @@ import { findOrderConversationForStaff, listAdminOrderFulfilments } from "../ful
 import { orderActionFactsSelection, orderActionsFromFacts, waitsForStaffFirst } from "../status/action-facts";
 
 const ORDER_EDIT_EVIDENCE_KEYS = [
-    "inventoryAction",
     "shipmentClaimId",
-    "hasTaxSnapshot",
-    "hasPaymentHistory",
-    "hasPaymentUnderway",
-    "parcels",
-    "hasRefundHistory",
-    "hasReturnHistory",
-    "hasInvoiceHistory",
-    "hasPaymentPlan",
-    "hasPromotionAllocation",
+    "itemsLock",
+    "parcelOut",
     "hasHandedOverItem",
-    "hasCleanCodTracking",
+    "hasPaymentPlan",
 ] as const;
 type OrderEditEvidenceKey = (typeof ORDER_EDIT_EVIDENCE_KEYS)[number];
 
@@ -150,6 +143,8 @@ async function getOrderDetailsOnce(
             shipmentClaimExpiresAt: orders.shipmentClaimExpiresAt,
             fulfillmentLocationId: orders.fulfillmentLocationId,
             paymentRecoveryApplicable: paymentRecoveryLifecycleCondition(),
+            paymentMethod: orders.paymentMethod,
+            hasPaymentPlan: sql<number>`EXISTS (SELECT 1 FROM ${paymentPlans} WHERE ${paymentPlans.orderId} = ${qualifiedColumn(orders.id)})`,
             ...orderEditEvidenceSelection(),
             ...orderListFactsSelection(),
             // What the buyer's link said, inside this statement (most orders have none).

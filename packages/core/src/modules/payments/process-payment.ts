@@ -53,6 +53,7 @@ import {
   writeOrderRow,
   writeOrderRows,
   planAfterDepositSql,
+  orderPaymentPlanStatusSql,
 } from "../order-kernel";
 import { chargeKind, PAYMENT_MACHINE } from "@scalius/shared/payment-record-state";
 import { buildPaidOrderMetaPurchaseInsert, isOrderEligibleForMetaPurchase } from "../../integrations/meta/purchase-outbox";
@@ -123,8 +124,7 @@ function inferFailedPaymentType(input: {
   if (
     input.paidAmountMinor > 0 ||
     input.paymentStatus === PaymentStatus.PARTIAL ||
-    input.paymentPlanStatus === PaymentPlanStatus.DEPOSIT_PAID ||
-    input.paymentPlanStatus === PaymentPlanStatus.COMPLETED
+    input.paymentPlanStatus === PaymentPlanStatus.DEPOSIT_PAID
   ) {
     return "balance";
   }
@@ -1067,14 +1067,7 @@ async function applyFailedPayment(
         shipmentClaimShipmentStatus: shipmentClaimShipmentStatusSql(),
         currencyCode: orders.currencyCode,
         currencyDecimalPlaces: orders.currencyDecimalPlaces,
-        // Bound to the order id itself: a bare outer column would render
-        // unqualified and bind to the plan's own `id` inside the subquery.
-        paymentPlanStatus: sql<string | null>`(
-          SELECT ${paymentPlans.status}
-          FROM ${paymentPlans}
-          WHERE ${paymentPlans.orderId} = ${orderId}
-          LIMIT 1
-        )`,
+        paymentPlanStatus: orderPaymentPlanStatusSql(orderId),
       })
       .from(orders)
       .where(eq(orders.id, orderId))

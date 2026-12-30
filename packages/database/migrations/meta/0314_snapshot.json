@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "fc41c919-486f-45b4-b32f-e5f2163d0611",
+  "id": "bd7db237-8a5e-4fb5-8b56-0525c9a1b76b",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account": {
@@ -14639,6 +14639,13 @@
           "autoincrement": false,
           "default": 0
         },
+        "agreed_deposit_minor": {
+          "name": "agreed_deposit_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "balance_due_minor": {
           "name": "balance_due_minor",
           "type": "integer",
@@ -15189,6 +15196,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'pending'"
+        },
+        "replaced_minor": {
+          "name": "replaced_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
         },
         "attempts": {
           "name": "attempts",
@@ -22910,19 +22925,6 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
-        "order_discount_allocations_order_item_id_order_items_id_fk": {
-          "name": "order_discount_allocations_order_item_id_order_items_id_fk",
-          "tableFrom": "order_discount_allocations",
-          "tableTo": "order_items",
-          "columnsFrom": [
-            "order_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
         "order_discount_allocations_promotion_id_promotions_id_fk": {
           "name": "order_discount_allocations_promotion_id_promotions_id_fk",
           "tableFrom": "order_discount_allocations",
@@ -22992,6 +22994,114 @@
         "order_discount_allocations_amount_shape": {
           "name": "order_discount_allocations_amount_shape",
           "value": "\"order_discount_allocations\".\"base_amount_minor\" > 0\n            AND \"order_discount_allocations\".\"discount_amount_minor\" > 0\n            AND \"order_discount_allocations\".\"discount_amount_minor\" <= \"order_discount_allocations\".\"base_amount_minor\""
+        }
+      }
+    },
+    "order_discount_reductions": {
+      "name": "order_discount_reductions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amendment_id": {
+          "name": "amendment_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_id": {
+          "name": "source_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "order_item_id": {
+          "name": "order_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(strftime('%s','now') as int))"
+        }
+      },
+      "indexes": {
+        "order_discount_reductions_order_idx": {
+          "name": "order_discount_reductions_order_idx",
+          "columns": [
+            "order_id",
+            "source_id"
+          ],
+          "isUnique": false
+        },
+        "order_discount_reductions_amendment_idx": {
+          "name": "order_discount_reductions_amendment_idx",
+          "columns": [
+            "amendment_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "order_discount_reductions_order_id_orders_id_fk": {
+          "name": "order_discount_reductions_order_id_orders_id_fk",
+          "tableFrom": "order_discount_reductions",
+          "tableTo": "orders",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "order_discount_reductions_amendment_id_order_amendments_id_fk": {
+          "name": "order_discount_reductions_amendment_id_order_amendments_id_fk",
+          "tableFrom": "order_discount_reductions",
+          "tableTo": "order_amendments",
+          "columnsFrom": [
+            "amendment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "order_discount_reductions_amount_positive": {
+          "name": "order_discount_reductions_amount_positive",
+          "value": "\"order_discount_reductions\".\"amount_minor\" > 0"
         }
       }
     },

@@ -70,9 +70,9 @@ export const KEPT_FOR_STAFF: Readonly<Record<string, string>> = {
 export const OF_ONE_ORDER: ReadonlySet<string> = new Set([
   "dashboard.orders.create",
   "dashboard.orders.update_details",
-  "dashboard.orders.amendment_confirm",
   "dashboard.resources.orders.create",
   "dashboard.resources.orders.update",
+  "dashboard.resources.orders.update_items",
 ]);
 const NOTE = /\.notes?$/u;
 

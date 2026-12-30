@@ -31,7 +31,7 @@ The SKU fields are not part of the app API, webhooks or events.
 
 ## Records
 
-- Checkout freezes the effective policy's current revision onto the order line inside the commit batch, so an edit never changes what a buyer bought. Staff orders, lines an amendment adds and an expanded bundle's component lines (each its own SKU) take the same path; a line an amendment keeps keeps its revision.
+- Checkout freezes the effective policy's current revision onto the order line inside the commit batch, so an edit never changes what a buyer bought. Staff orders, lines an edit adds and an expanded bundle's component lines (each its own SKU) take the same path; a line an edit keeps keeps its revision, and so does more of it.
 - A trigger on `order_fulfillment_lines` creates one record per fulfilment line with a frozen revision. It starts at the fulfilment's creation time; a lifetime one never expires. A voided fulfilment voids it. The receipt that brings back the last unit handed over of a line voids the line's store records (`endReturnedWarranties`); a line returned in part keeps them.
 - An app covers units of a line with `issueAppWarranties` and ends them with `voidAppWarranties`, both by target (the line holds `quantity` of the app's records, voided ones counted; at least `quantity` are void), so a repeat changes nothing. Its records are claimed and shown like any other; `warranty.issued` and `warranty.voided` come from the table's triggers.
 

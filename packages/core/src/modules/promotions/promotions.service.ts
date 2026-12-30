@@ -569,11 +569,14 @@ export async function listPromotionPage(
     return { discounts, pagination };
 }
 
-/** An allocation in the store's currency: a foreign order's at the order's own discount conversion. */
+/** An allocation in the store's currency: a foreign order's at the order's own discount conversion, or its items' once an edit left no discount on it. */
 const shopSavingSql = () => sql`coalesce((
-    SELECT CAST(round(${qualifiedColumn(orderDiscountAllocations.discountAmountMinor)} * 1.0 * fx_order.discount_shop_minor / fx_order.discount_amount_minor) AS INTEGER)
+    SELECT CAST(round(${qualifiedColumn(orderDiscountAllocations.discountAmountMinor)} * 1.0
+        * CASE WHEN fx_order.discount_amount_minor > 0 THEN fx_order.discount_shop_minor ELSE fx_order.subtotal_shop_minor END
+        / CASE WHEN fx_order.discount_amount_minor > 0 THEN fx_order.discount_amount_minor ELSE fx_order.subtotal_amount_minor END) AS INTEGER)
     FROM orders AS fx_order
-    WHERE fx_order.id = ${qualifiedColumn(orderDiscountAllocations.orderId)} AND fx_order.currency_code <> fx_order.shop_currency AND fx_order.discount_amount_minor > 0
+    WHERE fx_order.id = ${qualifiedColumn(orderDiscountAllocations.orderId)} AND fx_order.currency_code <> fx_order.shop_currency
+        AND (fx_order.discount_amount_minor > 0 OR fx_order.subtotal_amount_minor > 0)
 ), ${qualifiedColumn(orderDiscountAllocations.discountAmountMinor)})`;
 
 /**

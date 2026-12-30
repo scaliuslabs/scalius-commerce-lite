@@ -27,7 +27,7 @@ const OF_AN_ORDER = new Set([
   "order_items", "order_payments", "payment_plans", "payment_disputes", "cod_tracking", "refund_attempts", "order_refunds", "order_refund_lines",
   "order_refund_charges", "refund_gift_card_settlements", "order_withheld_units", "order_returns", "order_return_lines", "delivery_shipments",
   "order_fulfillments", "order_fulfillment_lines", "order_holds", "order_invoices", "order_tax_snapshots", "order_discount_allocations", "order_events",
-  "order_charges", "order_amendments", "order_line_messages",
+  "order_charges", "order_amendments", "order_line_messages", "order_discount_reductions",
 ]);
 /** A payment page, a private link or a buyer's request may end by itself; a new one is the order's to allow. */
 const OPENED_ON_AN_ORDER = ["payment_session_attempts", "order_receipts", "order_support_requests"];

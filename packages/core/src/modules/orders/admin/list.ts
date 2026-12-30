@@ -281,10 +281,9 @@ const openRequestOrders = (db: Database): NamedSet => namedOrders(db, openReques
  *   dispute won after the cancel included;
  * - a refund staff decided on did not go back, the store holds money, and
  *   nobody decided anew since (`triedRefundSql`);
- * - a payment that came late has not gone back in full, or a hold the order
- *   could not take is still held (`lateMoneyToReturnSql`), whatever the order
- *   is and whether or not that money counts as paid on it;
- * - it holds more than it may keep, its delivery charge having come down since (`beyondTotalMinorSql`);
+ * - a payment set aside has not gone back in full, or a hold the order could
+ *   not take is still held (`lateMoneyToReturnSql`), whatever the order is;
+ * - it holds more than it costs: a payment that came twice, a total that came down since (`beyondTotalMinorSql`);
  * - it owes for returned goods (`returnOwedMinorSql`).
  * Once money went back by hand, less than a step of cash is settled (`settledRestSql`).
  */
@@ -294,7 +293,7 @@ function moneyToReturnCondition(db: Database): SQL {
         AND ${noActiveRefundAttemptForOrderColumnCondition()}
         AND ((${orders.status} = ${OrderStatus.CANCELLED} AND ${orders.paidAmountMinor} > ${orders.disputedMinor} + ${settledRestSql()})
             OR (${triedRefundSql(orderId)} > 0 AND ${orders.paidAmountMinor} - ${orders.disputedMinor} + ${setAsideHeldSql(orderId)} > 0)
-            OR ${lateMoneyToReturnSql(orderId)}
+            OR ${lateMoneyToReturnSql(orderId, true)}
             OR ${owesMoneyBackSql()} = 1)`;
 }
 

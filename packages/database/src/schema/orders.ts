@@ -424,7 +424,7 @@ export const adminOrderCreateAttempts = sqliteTable("admin_order_create_attempts
     index("admin_order_create_attempts_actor_created_idx").on(table.actorId, table.createdAt),
 ]);
 
-/** Immutable evidence and replay authority for a confirmed manual-order amendment. */
+/** Immutable evidence and replay authority for a confirmed edit of an order's items. */
 export const orderAmendments = sqliteTable("order_amendments", {
     id: text("id").primaryKey(),
     orderId: text("order_id")
@@ -1147,6 +1147,8 @@ export const refundAttempts = sqliteTable("refund_attempts", {
     requestPayload: text("request_payload"),
     responsePayload: text("response_payload"),
     status: text("status").notNull().default("pending"),
+    /** Of an amount that did not go back, how much something took the place of since: a later refund, "Keep the rest", an edit (payments/refund-replaced.ts). */
+    replacedMinor: integer("replaced_minor").notNull().default(0),
     attempts: integer("attempts").notNull().default(0),
     nextProbeAt: integer("next_probe_at").notNull().default(UNIX_NOW),
     claimId: text("claim_id"),
@@ -1484,6 +1486,8 @@ export const paymentPlans = sqliteTable("payment_plans", {
         .unique(),
     totalAmountMinor: integer("total_amount_minor").notNull().default(0),
     depositAmountMinor: integer("deposit_amount_minor").notNull().default(0),
+    /** The deposit as agreed, or as it was paid: what is asked is never more than the order comes to. Null: all of the order is asked at once. */
+    agreedDepositMinor: integer("agreed_deposit_minor"),
     balanceDueMinor: integer("balance_due_minor").notNull().default(0),
     depositPaidAt: integer("deposit_paid_at", { mode: "timestamp" }),
     balancePaidAt: integer("balance_paid_at", { mode: "timestamp" }),

@@ -50,7 +50,6 @@ export interface Product {
 }
 
 export interface OrderItem {
-  orderItemId?: string;
   productId: string;
   variantId: string | null;
   quantity: number;
@@ -58,7 +57,7 @@ export interface OrderItem {
   /** Display only (lines added or prefilled here): never sent to the server. */
   name?: string;
   variantLabel?: string | null;
-  /** New orders: the SKU's sellable stock when the line was added (null = not tracked). */
+  /** the SKU's sellable stock when the line was added (null = not tracked). */
   available?: number | null;
   /** Display and delivery rules only: what the SKU is. Never sent. */
   fulfillmentKind?: FulfillmentKind;
@@ -66,39 +65,15 @@ export interface OrderItem {
   properties?: LinePropertyInput[];
   /** Display only: the inputs as the order will print them, with their surcharges. */
   propertiesDisplay?: ResolvedLineProperty[];
-  /** A saved line sold in a store bundle: the form shows the bundle's lines as one row, changed in whole bundles. Never sent. */
-  bundle?: { id: string; title: string; perUnit: number } | null;
 }
 
-/**
- * A new order is in the store's currency; an amended order keeps its own
- * (possibly a market's), so amending names it: every amount the form sends
- * is converted in it.
- */
-export type OrderFormProps = OrderFormCommonProps & (
-  | {
-      mode: "create";
-      currencyCode?: never;
-      /**
-       * The parts only a new order asks for (app questions, payment, sales
-       * channel: `OrderCreateSections`), handed in by the create route so an
-       * amendment never downloads them.
-       */
-      createSections: ReactNode;
-    }
-  | { mode: "amend"; currencyCode: string; createSections?: never }
-);
-
-interface OrderFormCommonProps {
-  products?: Product[];
+export interface OrderFormProps {
   defaultValues?: Partial<z.infer<typeof orderFormSchema>>;
-  /** Amend only: "#1001" and the cash still to collect before the change. */
-  orderLabel?: string;
-  cashToCollect?: number | null;
-  /** Amend only: the order was placed without a delivery method (it ships nothing). */
-  amendShipsNothing?: boolean;
-  /** Amend only: the order's saved delivery method. */
-  savedShippingMethod?: { id: string; name: string; kind?: "delivery" | "pickup" | null } | null;
+  /**
+   * The parts loaded apart from the form (app questions, payment, sales
+   * channel: `OrderCreateSections`), handed in by the create route.
+   */
+  createSections: ReactNode;
 }
 
 /** The Sales channel picker: a preset source, or "other" with the merchant's own name for it. */
@@ -124,8 +99,6 @@ const msg = (key: OrderFormMessageKey) => ({
 });
 
 export const orderFormSchema = z.object({
-  id: z.string().optional(),
-  version: z.number().int().min(1).optional(),
   customerName: z.string().trim().min(1, msg("nameRequired")).max(100, msg("nameTooLong")),
   customerPhone: adminPhoneSchema(),
   customerEmail: z.email(msg("emailInvalid")).nullable(),
@@ -159,7 +132,6 @@ export const orderFormSchema = z.object({
   items: z
     .array(
       z.object({
-        orderItemId: z.string().optional(),
         productId: z.string().min(1, msg("productRequired")),
         variantId: z.string().nullable(),
         quantity: z
@@ -174,7 +146,6 @@ export const orderFormSchema = z.object({
         fulfillmentKind: z.enum(["physical", "digital", "service"]).optional(),
         properties: z.array(z.object({ key: z.string(), value: z.string(), revision: z.string().optional() })).max(10).optional(),
         propertiesDisplay: z.array(z.custom<ResolvedLineProperty>()).optional(),
-        bundle: z.object({ id: z.string(), title: z.string(), perUnit: z.number() }).nullable().optional(),
       }),
     )
     .min(1, msg("itemsRequired"))
@@ -202,13 +173,13 @@ export const orderFormSchema = z.object({
   shippingMethodId: z.string().nullable().optional(),
   /** The picked method's kind: a pickup needs no address. Null for a custom charge (delivery). */
   shippingMethodKind: z.enum(["delivery", "pickup"]).nullable().optional(),
-  /** New orders: where the order came in (Sales channel card); none by default. */
+  /** where the order came in (Sales channel card); none by default. */
   sourceChoice: z.enum(ORDER_SOURCE_CHOICES).nullable().optional(),
   /** The name typed for an "Other" source. */
   sourceName: z.string().optional(),
-  /** New orders: the installed apps' checkout answers by `<app id>.<key>` (App questions card). */
+  /** the installed apps' checkout answers by `<app id>.<key>` (App questions card). */
   attributes: z.record(z.string(), z.string()).optional(),
-  /** New orders: cash on delivery (the default), an invoice paid later, or already paid (Payment card). */
+  /** cash on delivery (the default), an invoice paid later, or already paid (Payment card). */
   paymentMethod: z.enum(["cod", "net_terms", "paid"]).optional(),
   /** Already paid: how the money came in. */
   paidVia: z.enum(RECORDED_PAYMENT_VIAS).optional(),

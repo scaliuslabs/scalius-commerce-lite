@@ -58,7 +58,7 @@ export function orderLineFor(
   product: Product,
   variant: ProductVariant,
   quantity: number,
-  options: { isEdit: boolean; minorFactor: number; inputs?: Extract<LinePropertiesCheck, { ok: true }> | null },
+  options: { minorFactor: number; inputs?: Extract<LinePropertiesCheck, { ok: true }> | null },
 ): OrderItem {
   const { inputs } = options;
   return {
@@ -68,7 +68,7 @@ export function orderLineFor(
     price: discountedUnitPrice(product, variant) + (inputs ? inputs.surchargeMinor / options.minorFactor : 0),
     name: product.name,
     variantLabel: orderItemVariantLabel(variant),
-    available: options.isEdit ? null : trackedAvailableStock(variant),
+    available: trackedAvailableStock(variant),
     fulfillmentKind: variant.fulfillmentKind ?? "physical",
     ...(inputs && inputs.properties.length > 0
       ? { properties: inputs.properties, propertiesDisplay: inputs.resolved }
@@ -139,7 +139,7 @@ export async function restoreOrderLines(
       continue;
     }
     const product: Product = { ...read, customization, variants };
-    const restored = orderLineFor(product, variant, line.quantity, { isEdit: false, minorFactor, inputs });
+    const restored = orderLineFor(product, variant, line.quantity, { minorFactor, inputs });
     if (typeof line.price === "number" && Math.abs(line.price - restored.price) > 1e-6) {
       result.repriced.push({ name: restored.variantLabel ? `${product.name} (${restored.variantLabel})` : product.name, price: restored.price });
     }

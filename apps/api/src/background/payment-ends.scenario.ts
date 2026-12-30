@@ -23,6 +23,7 @@ import {
   deriveOrderPaymentState,
   lateMoneyOnItsWay,
   latePaymentOf,
+  beyondForLateMoney,
   listLateMoney,
   isSetAside,
   orderDisputeLedgerRead,
@@ -38,7 +39,7 @@ import { createFakeGateway, FAKE_GATEWAY_ID, seedOrderReservationSql } from "@sc
 import type { Database } from "@scalius/database/client";
 import type { Faults } from "@scalius/database/testing/faults";
 import { analyticsOrderFacts, orderItems, orderPayments, orders, paymentPlans, paymentSessionAttempts, productVariants, refundAttempts, webhookEvents } from "@scalius/database/schema";
-import { writeOrderRow } from "@scalius/core/modules/order-kernel";
+import { beyondTotalMinorSql, writeOrderRow } from "@scalius/core/modules/order-kernel";
 import { ProviderError } from "@scalius/shared/plugins/providers/kinds";
 import { claimAndApplyPaymentEventNow } from "../routes/payment/payment-events";
 import { drainPaymentEvents } from "./payment-events";
@@ -276,7 +277,8 @@ export async function turnRefundBack(world: EndsWorld, provider: EndsProvider, k
 /** What the order's page says of money that came late: `asked` is staff's to return, the rest goes back by itself. */
 export async function lateOnThePage(db: Database, orderId: string) {
   const payments = await db.select().from(orderPayments).where(eq(orderPayments.orderId, orderId)).all();
-  return listLateMoney(payments, await orderDisputeLedgerRead(db, orderId), await lateMoneyOnItsWay(db, orderId, payments));
+  const order = await db.select({ status: orders.status, beyondMinor: beyondTotalMinorSql() }).from(orders).where(eq(orders.id, orderId)).get();
+  return listLateMoney(payments, await orderDisputeLedgerRead(db, orderId), await lateMoneyOnItsWay(db, orderId, payments), beyondForLateMoney(order!));
 }
 
 export const listedToReturn = async (db: Database, orderId: string) =>
@@ -438,7 +440,8 @@ async function assertPaymentEnds(world: EndsWorld, provider: EndsProvider, order
       seen.silent += 1;
       if (late) seen.silentLate += 1;
     }
-    if (late && recordedHeld > 0) {
+    // One the order counts, whose mark is off, is the order's like any other: what is beyond the total is asked below.
+    if (late && recordedHeld > 0 && (late.counts === "no" || late.refund)) {
       expect(active.length > 0 || waits(ref) || listed, `${step}: late ${ref} (${late.reason}) is on its way back or listed`).toBe(true);
       // The page says it goes back by itself only while something still sends it.
       if (page.some((money) => money.paymentId === row.id && !money.asked)) expect(active.length > 0 || waits(ref), `${step}: late ${ref} is said to go back by itself`).toBe(true);
@@ -776,10 +779,15 @@ async function liveOneOrder(world: EndsWorld, seed: number, steps: number, seen:
   for (const row of charges) {
     const mark = latePaymentOf(row.metadata);
     const capture = provider.captures.get(row.providerRef ?? "");
-    // Every late payment went back in full, unless its provider refused and staff were asked.
-    if (mark && capture && capture.returnedMinor < capture.amountMinor) {
-      const page = await lateOnThePage(db, id);
-      expect({ asked: page.find((money) => money.paymentId === row.id)?.asked, listed: await listedToReturn(db, id) }, `${end}: late ${row.providerRef}`).toEqual({ asked: true, listed: true });
+    // Every late payment went back in full, unless its provider refused and staff were asked, or gave its twin back: it pays for the order then.
+    if (!mark || !capture || capture.returnedMinor >= capture.amountMinor) continue;
+    const asked = (await lateOnThePage(db, id)).find((money) => money.paymentId === row.id)?.asked;
+    if (mark.counts !== "no" && asked === undefined) {
+      const order = (await db.select({ status: orders.status, paid: orders.paidAmountMinor, total: orders.totalAmountMinor }).from(orders).where(eq(orders.id, id)).get())!;
+      expect(order.status, `${end}: late ${row.providerRef} pays for an order that was not given up`).not.toBe("cancelled");
+      expect(order.paid, `${end}: late ${row.providerRef} is what the order costs`).toBeLessThanOrEqual(order.total);
+    } else {
+      expect({ asked, listed: await listedToReturn(db, id) }, `${end}: late ${row.providerRef}`).toEqual({ asked: true, listed: true });
     }
   }
   for (const [ref, hold] of provider.holds) if (hold.released) seen.released += ref ? 1 : 0;

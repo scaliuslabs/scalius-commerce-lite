@@ -163,28 +163,40 @@ export interface OrderPaymentRecoverySummary {
     updatedAt: Date | null;
 }
 
-/** Why part of an order can no longer be edited; the dashboard words each one. */
-export type OrderEditLockReason =
-    | "shipped"
-    /** Some units were handed over and the rest were not: the order is between "confirmed" and "shipped". */
-    | "part_sent"
-    | "closed"
-    | "paid"
-    | "online_payment"
+/** Why an order's items can't change (`orderItemsLockSql`, in this order). */
+export const ORDER_ITEMS_LOCKS = [
+    "archived",
+    /** An online checkout nobody paid yet: it is no order until it is paid, or staff take it as cash. */
+    "unfinished",
+    /** Every unit of it is on its way or with the buyer. */
+    "shipped",
+    "closed",
+    /** A courier is being booked right now. */
+    "busy",
+    /** Its invoice is issued: the buyer holds a document that lists the items. */
+    "invoice",
+    /** A card is held for the total it has. */
+    "held",
     /** A payment is being set up, or its provider is completing it: the page a buyer merely left open is none. */
-    | "paying"
-    | "discount"
-    | "history"
-    | "inventory"
-    | "archived"
-    | "busy"
-    | "unavailable";
+    "paying",
+    /** A refund is on its way to the provider: its amount was decided on the items as they are. */
+    "refunding",
+    /** No record of its tax, or a tax app's document that a refund already reversed in part. */
+    "tax",
+    /** The stock it holds isn't its items': already taken out, or put back. */
+    "inventory",
+] as const;
+export type OrderItemsLockReason = (typeof ORDER_ITEMS_LOCKS)[number];
+/** Its contact and address: a part of it sent locks them, for a parcel carries that address. */
+export const ORDER_DETAILS_LOCKS = ["archived", "unfinished", "shipped", "closed", "part_sent", "busy"] as const;
+export type OrderDetailsLockReason = (typeof ORDER_DETAILS_LOCKS)[number];
+export type OrderEditLockReason = OrderItemsLockReason | OrderDetailsLockReason;
 
 export interface OrderEditReadiness {
-    /** Products, quantities, discount and delivery charge (quote-backed amendment). */
-    items: { allowed: boolean; reason: OrderEditLockReason | null };
+    /** Items, quantities, the staff's discount and the delivery charge (`previewOrderEdit`). */
+    items: { allowed: boolean; reason: OrderItemsLockReason | null };
     /** Customer name, phone, email and delivery address. */
-    details: { allowed: boolean; reason: OrderEditLockReason | null };
+    details: { allowed: boolean; reason: OrderDetailsLockReason | null };
 }
 
 /**
@@ -317,7 +329,7 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
      * units), a suggestion beside `refundDue` for the refund.
      */
     returnDeliveryShare?: number;
-    /** Held beyond what the order may keep, its delivery charge having come down after it was paid (major units), beside `refundDue`. */
+    /** Held beyond what the order costs (a payment that came twice, a total that came down since), beside `refundDue` (major units). */
     overpaid?: number;
     /** On top of `refundDue` and `overpaid`: a refund that did not go through, and that nobody decided anew (major units). */
     failedRefund?: number;

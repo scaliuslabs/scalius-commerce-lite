@@ -57,7 +57,7 @@ From `cart.validate` on, every point reads the same `cart`, on the cart page, in
 - **`cart.transform`.** A bundle's components become real order lines (stock, tax and refunds per SKU); the buyer sees one line at the summed price ([Bundles and kits](#bundles-and-kits)). A gift card line is never changed, a line whose own inputs carry a surcharge is not expanded, and an operation that would take the cart above 99 lines is skipped.
 - **`cart.line_prices`.** `prices` set a line's unit price, `addOns` add to it ([Line add-ons](#line-add-ons)). The first of these prices the line: a purchase option's price (only from the app that declares it), an override, a segment's price list, a market's price list, an app's price, the market's FX price, the base price. A sale only lowers what comes after the override. So a one-time line takes an app's price only when no price list but a sale prices it; under a sale the lower of the two is charged.
   - `storeUnitPrice: { amountMinor, currency }` is the item's unit price in the store's currency, buyer-input surcharges included and add-ons not. Look up a rule written in that currency on it and answer with `currency: "store"`: checkout converts once, as it converts a product's price, the market's price adjustment, rounding step and ending included (at 0.0082, +10% and ending .99, ৳1,200 is $10.99, from your app as from the catalogue). For an `fx` or `base` line it is the catalogue price; for a list in the store's currency the list's price; for a list in the market's own currency the SKU's catalogue price.
-- **`cart.validate`.** Any error blocks checkout and is shown to the buyer, on its line with `lineId`. `commit` holds capacity ([Commits](#commits)). `contact` is `{ name, email, phone, address: { line1, line2, dependentLocality } }` as the order keeps it, each field `null` without its scope. `contact` itself is `null` on quotes, cart checks and staff orders, so a fraud check decides at placement.
+- **`cart.validate`.** Any error blocks checkout and is shown to the buyer, on its line with `lineId`. `commit` holds capacity ([Commits](#commits)). `contact` is `{ name, email, phone, address: { line1, line2, dependentLocality } }` as the order keeps it, each field `null` without its scope. `contact` itself is `null` on quotes, cart checks and staff orders, so a fraud check decides at placement. Items added to a placed order are asked too: `cart.lines` are then only the units that join it, and `cart.addedTo` is `{ orderId, itemsMinor }`, the order and what its items cost before. A rule about the whole order (a minimum, one delivery slot) was kept when it was placed, so answer no error for it.
 - **`checkout.discounts`.** A discount targets `{ kind: "order" }`, `{ kind: "lines", lineIds }` or `{ kind: "shipping" }` and is worth `{ type: "percentage", percent }` or `{ type: "fixed_amount", amountMinor }`. Size it against `cart.lines[].lineTotalMinor`. See [Discount classes](#discount-classes).
 - **`checkout.shipping_rates`.** It alone sees a kit's items (weights, profiles) in the kit's place, each naming the kit in `bundle.parent`.
 - **`checkout.payment_methods`.** A method marked `gated: true` is offered only if an app answers `{ op: "allow", methodId }` (for an app's own deferred method, only that app). A hide wins over an allow. An order paid as it is placed (staff mark it paid, a point-of-sale sale; method `manual`) does not run it.
@@ -237,7 +237,7 @@ A `checkout.discounts` or `cart.validate` answer may carry `commit: [{ as, key?,
 
 - **A discount's commit** is written only when one of your discounts or claims applied; a typed code's record only when that code's did. Name the code in the discount (`code`) or the claim, or the answer is refused.
 - **A `cart.validate` commit is a hold.** It is written with every order placed, never on a quote, a cart check or an order that fails. Use it for capacity: a delivery slot (`key: "attribute.slot"`), a seat for each item (`key: "line.input.seat"`), a per-buyer limit (`key: "customer"`). Refuse a full slot with an error; answer one more place taken with `commit`. Release a place yourself on `order.cancelled` (a placed order) and `order.expired` (an online checkout never paid: no `order.created` came before it).
-- **A record of the order itself:** read it with `key: "order"` and commit it, so what the order took (points, a code, a place) stands under its id, ready to give back on those two events. In a test, `harness.commit(result, { orderId })` says which order it is.
+- **A record of the order itself:** read it with `key: "order"` (null at checkout, your record of the order when `cart.addedTo` names one) and commit it, so what the order took (points, a code, a place) stands under its id, ready to give back on those two events. In a test, `harness.commit(result, { orderId })` says which order it is.
 - A commit the store cannot take (an undeclared or empty read, a key the read did not ask for, an invalid record) is a failed answer: your `onError` applies. A hold that must never be skipped registers `onError: "block"`.
 - Committing one record from both your hold and your discount is refused (`checkout_app_unavailable`).
 
@@ -696,6 +696,32 @@ await ctx.api.call("orders.update_line_inputs", {
 - The answer passes the input's own checks. Your `cart.validate` does not run: check your own records first.
 - The order's history names your app with both answers, `order.updated` fires, and the receipt, the account and later messages show the new one.
 - **Your record and the order are two writes.** Hold the new thing in your record, then change the order, then let the old thing go. Stopped anywhere, both are held and running it again finishes; when the order refuses, give the new one back. [`rentals`](../examples/rentals/src/index.ts) does exactly this in a job, whose tries are the running again (`move_booking`).
+
+### Changing what is in an order
+
+`orders.quote_items` and `orders.update_items` (scope `write_orders`) change the items of any open order with something left to send, paid or not: a size, a quantity, an item more or less, your store's own discount, the delivery charge. They are what staff use on the order page, with the same rules, so quote first and send the same body with the quote:
+
+```ts fragment
+const change = {
+  expectedRevision: order.revision,
+  lines: [{ orderItemId: line.id, quantity: 0 }],
+  add: [{ productId, variantId: sizeL, quantity: 1 }],
+};
+const quote = await ctx.api.call("orders.quote_items", { path: { id: order.id }, body: change });
+await ctx.api.call("orders.update_items", {
+  path: { id: order.id },
+  body: { ...change, quoteFingerprint: quote.data.quoteFingerprint, expectedTotalMinor: quote.data.money.total.afterMinor },
+  idempotencyKey: `swap:${line.id}:${sizeL}`,
+});
+```
+
+- `lines` names only what changes; `add` takes items as `orders.create` does. With no change at all the quote says what may change: each line's `minQuantity` and why.
+- **Money.** Units that stay keep their price, answers, tax rates and share of every discount. More of a line costs what the line costs, on a line of its own when the old one is discounted. A new item costs today's price and no old code reaches it. A code is never judged again.
+- **It moves no money.** More to pay is a balance the buyer sees on the pay link and the account, or pays at the door. Paid beyond the new total is `giveBackMinor`: refund it with `refunds.create` and `goodwill: true`. No kept card is charged.
+- **Refusals.** 409 `order_items_locked` (`details.reason`: an issued invoice, a payment running, all of it sent). 400 with `details.reason` `line_units_fixed` for a unit already sent, refunded or given out as a key, `kit_amended_in_part` for part of a kit. 409 `order_edit_changed` when a price or a tax rate moved since the quote.
+- **`warnings`** are for whoever decides: a courier told another amount, a gift that stays though what earned it goes, an app's charge that keeps its amount.
+- **Another app's change reaches you** as `order.updated`. Compare `lines[]` by `id`: a missing line is gone, a changed `quantity` is its units now, a new one has a later `addedAt`. Your answers and your charge stay as they were sold; change your record (a booking, a policy) yourself.
+- The order's history names your app and what it changed.
 
 ### Purchase options
 

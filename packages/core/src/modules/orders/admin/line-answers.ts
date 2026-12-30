@@ -21,6 +21,7 @@ import {
     type AppLineInputs, type ResolvedLineProperty,
 } from "@scalius/shared/line-properties";
 import { appScopedKey } from "@scalius/shared/plugins/ids";
+import type { OrderDetailsLockReason } from "../types";
 import { nothingHandedOverCondition, orderWriteConflict, writeOrderRows } from "../../order-kernel";
 import { buildOrderEventInsert, newOrderEventId } from "../timeline";
 import { getOrderEditReadiness, orderEditLockMessage } from "./readiness";
@@ -52,7 +53,7 @@ export interface ChangeLineAnswersInput {
     keepsPrice(before: readonly AnsweredLine[], after: readonly AnsweredLine[]): Promise<boolean>;
 }
 
-type LockReason = "shipped" | "part_sent" | "closed" | "archived" | "busy" | "invoiced";
+type LockReason = OrderDetailsLockReason | "invoiced";
 
 function locked(reason: LockReason): AppError {
     return new AppError(409, "order_line_locked", reason === "invoiced"
@@ -123,7 +124,7 @@ export async function changeOrderLineAnswers(db: Database, input: ChangeLineAnsw
         getOrderEditReadiness(db, orderId),
         db.select({ id: orderInvoices.id }).from(orderInvoices).where(eq(orderInvoices.orderId, orderId)).limit(1).get(),
     ]);
-    if (!readiness?.details.allowed) throw locked((readiness?.details.reason ?? "closed") as LockReason);
+    if (!readiness?.details.allowed) throw locked(readiness?.details.reason ?? "closed");
     if (invoice) throw locked("invoiced");
     if (!await input.keepsPrice(before, before.map((candidate) => candidate.id === line.id ? { ...candidate, entries } : candidate))) {
         throw new AppError(409, "line_input_changes_price", "This answer would change what the order costs, so it can't be changed on the order.");

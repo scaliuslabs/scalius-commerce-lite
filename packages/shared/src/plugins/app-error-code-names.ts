@@ -51,7 +51,7 @@ export const APP_ERROR_CODE_NAMES = [
   "jobs_invalid", "jobs_limit", "jobs_not_found", "jobs_key_reused", "jobs_unavailable", "files_invalid",
   "files_not_found", "files_unavailable", "customers_unavailable", "settings_key_unavailable", "quota_storage",
   "quota_subrequests", "object_read_only", "page_exists", "landing_page_limit", "order_line_locked",
-  "line_input_changes_price",
+  "line_input_changes_price", "order_items_locked", "order_edit_changed",
 ] as const;
 export type AppErrorCodeName = (typeof APP_ERROR_CODE_NAMES)[number];
 

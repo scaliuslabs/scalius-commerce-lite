@@ -1,5 +1,5 @@
 // The order's tax snapshot rows (MARKETS-DESIGN D8): what every order writer
-// (checkout, staff orders, amendments) stores from a quote. The rate
+// (checkout, staff orders) stores from a quote. The rate
 // snapshots keep the shape they had before regions; the jurisdiction (the
 // country and the region that applied) and the provider ride beside them.
 import { sql, type SQL } from "drizzle-orm";
@@ -41,17 +41,6 @@ function quoteLineSnapshotColumns(quote: TaxQuote) {
         pricesIncludeTax: sql.raw(quote.pricesIncludeTax ? "1" : "0"),
         countryCode: jurisdiction ? literal(jurisdiction.countryCode) : sql.raw("NULL"),
         providerId: literal(jurisdiction?.providerId ?? SYSTEM_TAX_PROVIDER_ID),
-    };
-}
-
-/** One order line's tax snapshot columns: four bound values besides the line and order ids. */
-export function orderItemTaxSnapshotColumns(quote: TaxQuote, line: TaxQuoteLine) {
-    return {
-        taxClassId: line.taxClassId,
-        taxClassName: line.taxClassName,
-        rateSnapshot: JSON.stringify(line.components),
-        taxRegionId: line.taxRegionId ?? null,
-        ...quoteLineSnapshotColumns(quote),
     };
 }
 

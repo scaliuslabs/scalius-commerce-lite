@@ -18884,6 +18884,706 @@
     ]
    }
   },
+  "orders.quote_items": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/orders/{id}/edits/quote",
+   "statuses": [
+    200
+   ],
+   "risk": "read",
+   "idempotency": "none",
+   "revision": "required",
+   "scopes": [
+    "write_orders"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The order `revision` you read (orders.get, or any order write's answer); a change since is refused with 409 `order_revision_conflict` and nothing changes."
+         },
+         "lines": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "orderItemId": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 128
+            },
+            "quantity": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 1000000
+            }
+           },
+           "required": [
+            "orderItemId",
+            "quantity"
+           ],
+           "additionalProperties": false
+          },
+          "maxItems": 99,
+          "description": "Lines whose units change, by the order's line id: the new quantity, 0 to take the line off. A line left out stays as it is."
+         },
+         "add": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "productId": {
+             "type": "string",
+             "minLength": 1
+            },
+            "variantId": {
+             "type": "string",
+             "minLength": 1
+            },
+            "quantity": {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 1000000
+            },
+            "properties": {
+             "type": "array",
+             "items": {
+              "type": "object",
+              "properties": {
+               "key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+               },
+               "value": {
+                "type": "string",
+                "maxLength": 1000
+               },
+               "revision": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+               }
+              },
+              "required": [
+               "key",
+               "value"
+              ]
+             },
+             "maxItems": 40
+            },
+            "unitPriceMinor": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 9000000000000,
+             "x-scalius-money": {
+              "unit": "minor",
+              "currency": "store"
+             },
+             "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency."
+            },
+            "purchaseOptions": {
+             "type": "array",
+             "items": {
+              "type": "string",
+              "maxLength": 160,
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?\\.[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?\\.[a-z][a-z0-9_]{0,47}$"
+             },
+             "maxItems": 5
+            }
+           },
+           "required": [
+            "productId",
+            "variantId",
+            "quantity"
+           ],
+           "additionalProperties": false
+          },
+          "maxItems": 99,
+          "description": "Items to add, each by its SKU at today's price (or `unitPriceMinor`), with the answers and purchase options it asks for. No code or automatic discount reaches them."
+         },
+         "staffDiscountMinor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9000000000000,
+          "x-scalius-money": {
+           "unit": "minor",
+           "currency": "order"
+          },
+          "description": "The whole discount the store itself gives on the items, codes and apps' discounts apart. Left out: what the units that stay carry of it. Once anything was paid or sent it only goes up. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+         },
+         "delivery": {
+          "type": "object",
+          "properties": {
+           "amountMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9000000000000,
+            "x-scalius-money": {
+             "unit": "minor",
+             "currency": "order"
+            },
+            "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+           },
+           "shippingMethodId": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 180
+           }
+          },
+          "required": [
+           "amountMinor"
+          ],
+          "additionalProperties": false,
+          "description": "The delivery charge, before tax where prices exclude it. `shippingMethodId` names one the order's address gets, null a charge set by hand; left out, the order keeps its method."
+         },
+         "note": {
+          "type": "string",
+          "nullable": true,
+          "maxLength": 500,
+          "description": "The order's note; null clears it. Left out: it stays."
+         }
+        },
+        "required": [
+         "expectedRevision"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "orderId": {
+        "type": "string"
+       },
+       "revision": {
+        "type": "integer"
+       },
+       "currencyCode": {
+        "type": "string"
+       },
+       "decimalPlaces": {
+        "type": "integer"
+       },
+       "priceIncrementMinor": {
+        "type": "integer",
+        "description": "The step of every amount you send."
+       },
+       "pricesIncludeTax": {
+        "type": "boolean"
+       },
+       "taxLabel": {
+        "type": "string",
+        "nullable": true
+       },
+       "changed": {
+        "type": "boolean",
+        "description": "False when the edit changes nothing: the answer then says what may change."
+       },
+       "lines": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "orderItemId": {
+           "type": "string",
+           "nullable": true,
+           "description": "Null for a line the edit adds."
+          },
+          "moreOfOrderItemId": {
+           "type": "string",
+           "nullable": true,
+           "description": "More units of this line, on a line of their own at the same price: they carry none of its old discount."
+          },
+          "addIndex": {
+           "type": "integer",
+           "nullable": true,
+           "description": "Its place in `add`; a kit's items share one."
+          },
+          "change": {
+           "type": "string",
+           "enum": [
+            "kept",
+            "changed",
+            "removed",
+            "added"
+           ]
+          },
+          "productId": {
+           "type": "string"
+          },
+          "variantId": {
+           "type": "string",
+           "nullable": true
+          },
+          "title": {
+           "type": "string"
+          },
+          "variantLabel": {
+           "type": "string",
+           "nullable": true
+          },
+          "unitPriceMinor": {
+           "type": "integer",
+           "minimum": 0,
+           "x-scalius-money": {
+            "unit": "minor",
+            "currency": "named"
+           },
+           "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency."
+          },
+          "quantity": {
+           "type": "object",
+           "properties": {
+            "before": {
+             "type": "integer"
+            },
+            "after": {
+             "type": "integer"
+            }
+           },
+           "required": [
+            "before",
+            "after"
+           ]
+          },
+          "minQuantity": {
+           "type": "integer",
+           "description": "The fewest units the line may have; 0: it may go."
+          },
+          "minQuantityReason": {
+           "type": "string",
+           "nullable": true,
+           "enum": [
+            "handed_over",
+            "issued",
+            "refunded",
+            "price_lowered",
+            "on_record",
+            null
+           ],
+           "description": "Why: `handed_over`, units are in a parcel or with the customer; `issued`, its licence key or gift card is given out; `refunded`, units were refunded; `price_lowered`, a refund lowered the price of units still to send; `on_record`, a failed refund or a cancelled return names the line."
+          },
+          "unitsHandedOver": {
+           "type": "integer"
+          },
+          "unitsRefunded": {
+           "type": "integer",
+           "description": "Units a refund took off the order."
+          },
+          "kit": {
+           "type": "object",
+           "nullable": true,
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            },
+            "perUnit": {
+             "type": "integer"
+            }
+           },
+           "required": [
+            "id",
+            "title",
+            "perUnit"
+           ],
+           "description": "The kit it was sold in: all lines with this id change together, `perUnit` units of this one for each kit."
+          },
+          "discount": {
+           "$ref": "#/components/schemas/OrderEditAmounts"
+          },
+          "tax": {
+           "$ref": "#/components/schemas/OrderEditAmounts"
+          },
+          "total": {
+           "$ref": "#/components/schemas/OrderEditAmounts"
+          }
+         },
+         "required": [
+          "orderItemId",
+          "moreOfOrderItemId",
+          "addIndex",
+          "change",
+          "productId",
+          "variantId",
+          "title",
+          "variantLabel",
+          "unitPriceMinor",
+          "quantity",
+          "minQuantity",
+          "minQuantityReason",
+          "unitsHandedOver",
+          "unitsRefunded",
+          "kit",
+          "discount",
+          "tax",
+          "total"
+         ]
+        }
+       },
+       "discounts": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "source": {
+           "type": "string",
+           "enum": [
+            "store",
+            "app",
+            "staff"
+           ]
+          },
+          "title": {
+           "type": "string",
+           "nullable": true
+          },
+          "code": {
+           "type": "string",
+           "nullable": true
+          },
+          "appId": {
+           "type": "string",
+           "nullable": true
+          },
+          "items": {
+           "$ref": "#/components/schemas/OrderEditAmounts"
+          },
+          "delivery": {
+           "$ref": "#/components/schemas/OrderEditAmounts"
+          }
+         },
+         "required": [
+          "source",
+          "title",
+          "code",
+          "appId",
+          "items",
+          "delivery"
+         ]
+        },
+        "description": "Each discount on the order and what it comes to: `store` a code or an automatic one, `app` an app's, `staff` the store's own."
+       },
+       "staffDiscount": {
+        "allOf": [
+         {
+          "$ref": "#/components/schemas/OrderEditAmounts"
+         },
+         {
+          "type": "object",
+          "properties": {
+           "minMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "x-scalius-money": {
+             "unit": "minor",
+             "currency": "named"
+            },
+            "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency."
+           },
+           "maxMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "x-scalius-money": {
+             "unit": "minor",
+             "currency": "named"
+            },
+            "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency."
+           }
+          },
+          "required": [
+           "minMinor",
+           "maxMinor"
+          ]
+         }
+        ],
+        "description": "What `staffDiscountMinor` is and may be on these lines."
+       },
+       "delivery": {
+        "allOf": [
+         {
+          "$ref": "#/components/schemas/OrderEditAmounts"
+         },
+         {
+          "type": "object",
+          "properties": {
+           "methodId": {
+            "type": "string",
+            "nullable": true
+           },
+           "methodName": {
+            "type": "string",
+            "nullable": true
+           },
+           "locked": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+             "discount",
+             "nothing_ships",
+             null
+            ],
+            "description": "Why the charge can't change: a discount pays for part of it, or nothing ships."
+           }
+          },
+          "required": [
+           "methodId",
+           "methodName",
+           "locked"
+          ]
+         }
+        ]
+       },
+       "charges": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "appId": {
+           "type": "string"
+          },
+          "key": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          },
+          "amountMinor": {
+           "type": "integer",
+           "minimum": 0,
+           "x-scalius-money": {
+            "unit": "minor",
+            "currency": "named"
+           },
+           "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency."
+          }
+         },
+         "required": [
+          "appId",
+          "key",
+          "title",
+          "amountMinor"
+         ]
+        }
+       },
+       "money": {
+        "type": "object",
+        "properties": {
+         "subtotal": {
+          "$ref": "#/components/schemas/OrderEditAmounts"
+         },
+         "discount": {
+          "$ref": "#/components/schemas/OrderEditAmounts"
+         },
+         "delivery": {
+          "$ref": "#/components/schemas/OrderEditAmounts"
+         },
+         "charges": {
+          "$ref": "#/components/schemas/OrderEditAmounts"
+         },
+         "tax": {
+          "$ref": "#/components/schemas/OrderEditAmounts"
+         },
+         "total": {
+          "$ref": "#/components/schemas/OrderEditAmounts"
+         },
+         "paid": {
+          "$ref": "#/components/schemas/OrderEditAmounts"
+         },
+         "due": {
+          "$ref": "#/components/schemas/OrderEditAmounts"
+         },
+         "giveBack": {
+          "allOf": [
+           {
+            "$ref": "#/components/schemas/OrderEditAmounts"
+           },
+           {
+            "description": "Paid beyond what the order costs: yours to refund (`goodwill`: it is for no item). An edit never refunds."
+           }
+          ]
+         }
+        },
+        "required": [
+         "subtotal",
+         "discount",
+         "delivery",
+         "charges",
+         "tax",
+         "total",
+         "paid",
+         "due",
+         "giveBack"
+        ]
+       },
+       "dueBy": {
+        "type": "string",
+        "nullable": true,
+        "enum": [
+         "cash_on_delivery",
+         "invoice",
+         "payment_link",
+         null
+        ],
+        "description": "How what is due reaches the store; null when nothing is due. An edit never charges a card."
+       },
+       "paymentStatus": {
+        "type": "object",
+        "properties": {
+         "before": {
+          "type": "string"
+         },
+         "after": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "before",
+         "after"
+        ]
+       },
+       "warnings": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "code": {
+           "type": "string",
+           "enum": [
+            "courier_told",
+            "deposit",
+            "discount_kept",
+            "gift_kept",
+            "bundle_changed",
+            "charge_kept",
+            "app_answers_kept",
+            "message_lost",
+            "payment_page_closes",
+            "nothing_left_to_send",
+            "nothing_ships"
+           ],
+           "description": "`courier_told`: a carrier was told to collect `amountMinor` (left out when no amount was written down) and is not told again, though `dueMinor` is due. `deposit`: the deposit of `amountMinor` stays as agreed (`paid` or not). `discount_kept`: a code or an app's discount stays on the kept units though the order it was given for changed. `gift_kept`: a gift, or an item cheaper for buying another, stays so. `bundle_changed`: only part of an app's set changes. `charge_kept`: an app's charge keeps its amount. `app_answers_kept`: units with an app's answers (a booking) change, its answers stay. `message_lost`: a removed line's delivery message goes with it. `payment_page_closes`: the page the customer left open closes. `nothing_left_to_send`: the order goes on to `status`. `nothing_ships`: the delivery charge and address go."
+          },
+          "orderItemIds": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "appIds": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "title": {
+           "type": "string",
+           "nullable": true
+          },
+          "courierName": {
+           "type": "string",
+           "nullable": true
+          },
+          "shipmentId": {
+           "type": "string"
+          },
+          "status": {
+           "type": "string"
+          },
+          "paid": {
+           "type": "boolean"
+          },
+          "amountMinor": {
+           "type": "integer",
+           "minimum": 0,
+           "x-scalius-money": {
+            "unit": "minor",
+            "currency": "named"
+           },
+           "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency."
+          },
+          "dueMinor": {
+           "type": "integer",
+           "minimum": 0,
+           "x-scalius-money": {
+            "unit": "minor",
+            "currency": "named"
+           },
+           "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency."
+          }
+         },
+         "required": [
+          "code"
+         ]
+        }
+       },
+       "quoteFingerprint": {
+        "type": "string",
+        "description": "Confirm this preview with it."
+       }
+      },
+      "required": [
+       "orderId",
+       "revision",
+       "currencyCode",
+       "decimalPlaces",
+       "priceIncrementMinor",
+       "pricesIncludeTax",
+       "taxLabel",
+       "changed",
+       "lines",
+       "discounts",
+       "staffDiscount",
+       "delivery",
+       "charges",
+       "money",
+       "dueBy",
+       "paymentStatus",
+       "warnings",
+       "quoteFingerprint"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
   "orders.release_hold": {
    "method": "POST",
    "path": "/api/v1/admin/resources/orders/{id}/release-hold",
@@ -19424,16 +20124,16 @@
           "nullable": true,
           "enum": [
            "invoice",
-           "deposit",
-           "refunded",
            "held",
            "paying",
+           "refunding",
            "tax",
+           "inventory",
            "discount",
            "cash",
            null
           ],
-          "description": "Why the order's total can't change although its address can: an issued invoice, a deposit, a refund or return, a card payment held and not charged, a payment running now, tax a tax app worked out, a discount that pays for the delivery, or a total cash on delivery can't collect."
+          "description": "Why the order's total can't change although its address can: an issued invoice, a card payment held and not charged, a payment or a refund running now, tax a tax app worked out, stock that needs attention, a discount that pays for the delivery, or a total cash on delivery can't collect."
          },
          "after": {
           "type": "object",
@@ -19483,13 +20183,275 @@
          "applied",
          "locked",
          "after"
-        ],
-        "description": "Set when the address belongs to another delivery method than the order's; null otherwise."
+        ]
        }
       },
       "required": [
        "order",
        "deliveryChange"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "orders.update_items": {
+   "method": "POST",
+   "path": "/api/v1/admin/resources/orders/{id}/edits",
+   "statuses": [
+    200
+   ],
+   "risk": "write",
+   "idempotency": "required",
+   "revision": "required",
+   "scopes": [
+    "write_orders"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The order `revision` you read (orders.get, or any order write's answer); a change since is refused with 409 `order_revision_conflict` and nothing changes."
+         },
+         "lines": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "orderItemId": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 128
+            },
+            "quantity": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 1000000
+            }
+           },
+           "required": [
+            "orderItemId",
+            "quantity"
+           ],
+           "additionalProperties": false
+          },
+          "maxItems": 99,
+          "description": "Lines whose units change, by the order's line id: the new quantity, 0 to take the line off. A line left out stays as it is."
+         },
+         "add": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "productId": {
+             "type": "string",
+             "minLength": 1
+            },
+            "variantId": {
+             "type": "string",
+             "minLength": 1
+            },
+            "quantity": {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 1000000
+            },
+            "properties": {
+             "type": "array",
+             "items": {
+              "type": "object",
+              "properties": {
+               "key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+               },
+               "value": {
+                "type": "string",
+                "maxLength": 1000
+               },
+               "revision": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+               }
+              },
+              "required": [
+               "key",
+               "value"
+              ]
+             },
+             "maxItems": 40
+            },
+            "unitPriceMinor": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 9000000000000,
+             "x-scalius-money": {
+              "unit": "minor",
+              "currency": "store"
+             },
+             "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency."
+            },
+            "purchaseOptions": {
+             "type": "array",
+             "items": {
+              "type": "string",
+              "maxLength": 160,
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?\\.[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?\\.[a-z][a-z0-9_]{0,47}$"
+             },
+             "maxItems": 5
+            }
+           },
+           "required": [
+            "productId",
+            "variantId",
+            "quantity"
+           ],
+           "additionalProperties": false
+          },
+          "maxItems": 99,
+          "description": "Items to add, each by its SKU at today's price (or `unitPriceMinor`), with the answers and purchase options it asks for. No code or automatic discount reaches them."
+         },
+         "staffDiscountMinor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9000000000000,
+          "x-scalius-money": {
+           "unit": "minor",
+           "currency": "order"
+          },
+          "description": "The whole discount the store itself gives on the items, codes and apps' discounts apart. Left out: what the units that stay carry of it. Once anything was paid or sent it only goes up. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+         },
+         "delivery": {
+          "type": "object",
+          "properties": {
+           "amountMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9000000000000,
+            "x-scalius-money": {
+             "unit": "minor",
+             "currency": "order"
+            },
+            "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+           },
+           "shippingMethodId": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 180
+           }
+          },
+          "required": [
+           "amountMinor"
+          ],
+          "additionalProperties": false,
+          "description": "The delivery charge, before tax where prices exclude it. `shippingMethodId` names one the order's address gets, null a charge set by hand; left out, the order keeps its method."
+         },
+         "note": {
+          "type": "string",
+          "nullable": true,
+          "maxLength": 500,
+          "description": "The order's note; null clears it. Left out: it stays."
+         },
+         "quoteFingerprint": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "The preview's."
+         },
+         "expectedTotalMinor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9000000000000,
+          "x-scalius-money": {
+           "unit": "minor",
+           "currency": "order"
+          },
+          "description": "The preview's `money.total.afterMinor`: the order's total once it is edited. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+         },
+         "notifyCustomer": {
+          "type": "boolean",
+          "description": "Send the customer the updated order. Default false."
+         }
+        },
+        "required": [
+         "expectedRevision",
+         "quoteFingerprint",
+         "expectedTotalMinor"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "order": {
+        "$ref": "#/components/schemas/OrderResource"
+       },
+       "changed": {
+        "type": "boolean",
+        "description": "False when the edit changed nothing."
+       },
+       "giveBackMinor": {
+        "type": "integer",
+        "minimum": 0,
+        "x-scalius-money": {
+         "unit": "minor",
+         "currency": "order"
+        },
+        "description": "Paid beyond what the order costs now, yours to refund. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+       }
+      },
+      "required": [
+       "order",
+       "changed",
+       "giveBackMinor"
       ]
      }
     },
@@ -40603,6 +41565,33 @@
     "url",
     "urlExpiresAt",
     "attachedAt"
+   ]
+  },
+  "OrderEditAmounts": {
+   "type": "object",
+   "properties": {
+    "beforeMinor": {
+     "type": "integer",
+     "minimum": 0,
+     "x-scalius-money": {
+      "unit": "minor",
+      "currency": "named"
+     },
+     "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency."
+    },
+    "afterMinor": {
+     "type": "integer",
+     "minimum": 0,
+     "x-scalius-money": {
+      "unit": "minor",
+      "currency": "named"
+     },
+     "description": "Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency."
+    }
+   },
+   "required": [
+    "beforeMinor",
+    "afterMinor"
    ]
   },
   "OrderMarginResource": {

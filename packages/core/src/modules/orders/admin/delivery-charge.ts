@@ -2,46 +2,41 @@
 // money once it takes that charge. The offer is what checkout would charge the
 // order's own lines there (zone precedence, shipping profiles, free-over
 // amounts); staff, an agent or an app decides, and the charge never moves by
-// itself. Refused changes say why: what the order's documents already state.
-import { inArray, sql, type SQL } from "drizzle-orm";
+// itself.
+import { inArray } from "drizzle-orm";
 import { addressCountry } from "@scalius/shared/place-fields";
 import type { Database } from "@scalius/database/client";
 import {
     DEFAULT_SHIPPING_PROFILE_ID,
-    orderInvoices,
-    orderReturns,
-    orderTaxSnapshots,
-    paymentPlans,
     products,
     productVariants,
-    refundAttempts,
     shippingProfiles,
     orders,
 } from "@scalius/database/schema";
-import { orderSplitPlan } from "../../order-kernel";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import type { DeliveryDays } from "@scalius/shared/delivery-promise";
 import { fromMinor } from "@scalius/shared/money";
-import { orderShopAmounts } from "@scalius/shared/money-chain";
 import { invertFxRate, type PresentmentMoney } from "@scalius/shared/presentment";
 import {
     deliveryRateInCurrency,
     listDeliveryRatesForDestination,
-    orderDeliveryPromise,
     priceDeliveryOption,
     shippingWeightGrams,
     type DeliveryDestination,
     type ShippingLine,
 } from "../../delivery";
-import { BUILT_IN_PAYMENT_PROVIDERS, deriveOrderPaymentState, heldPaymentIdSql, paymentUnderwayCondition, type PaymentLedgerTotals } from "../../payments";
+import { ConflictError } from "../../../errors";
 import { readStoreCurrency } from "../../markets";
 import { priceIncrementForCurrency } from "../../settings";
-import { SYSTEM_TAX_PROVIDER_ID, taxAtFrozenRates, type TaxComponentSnapshot } from "../../tax";
+import { taxAtFrozenRates } from "../../tax";
+import type { OrderPriceMode } from "./changed-order-money";
+import type { EditableOrder } from "./order-edit-read";
+import type { PlacedDeliveryMethod } from "./placed-delivery";
 
 type OrderRow = typeof orders.$inferSelect;
 
-/** Why an order's total can't change although its address can. */
-export const DELIVERY_CHARGE_LOCKS = ["invoice", "deposit", "refunded", "held", "paying", "tax", "discount", "cash"] as const;
+/** Why an order's total can't change although its address can: what locks its items (`orderItemsLockSql`), and what is the delivery's own. */
+export const DELIVERY_CHARGE_LOCKS = ["invoice", "held", "paying", "refunding", "tax", "inventory", "discount", "cash"] as const;
 export type DeliveryChargeLock = (typeof DELIVERY_CHARGE_LOCKS)[number];
 
 /** The delivery method an address gets, at what checkout charges the order's lines there. */
@@ -188,115 +183,29 @@ export async function deliveryChargeAt(
 }
 
 /** The order's method columns once it takes the offer. */
-export const offeredMethodColumns = (offered: OfferedDelivery) => ({
+export const offeredMethodColumns = (offered: OfferedDelivery): PlacedDeliveryMethod => ({
     shippingMethodId: offered.methodId,
     shippingMethodName: offered.methodName,
     shippingMethodDescription: offered.methodDescription,
-    ...orderDeliveryPromise(offered),
+    deliveryDays: offered.deliveryDays,
     shippingMethodBaseAmountMinor: offered.baseMinor,
     shippingMethodKind: "delivery" as const,
 });
 
-/** A charge set by hand: it names no method, and so no day. */
-export const NO_DELIVERY_METHOD = {
-    shippingMethodId: null, shippingMethodName: null, shippingMethodDescription: null, shippingMethodBaseAmountMinor: null,
-    expectedDelivery: null,
-} as const;
+/** A discount pays for this delivery: its amount belongs to that discount's record, and the buyer was promised it. */
+const DELIVERY_DISCOUNTED_REASON = "delivery_discounted";
 
-/** Why the total of `orderId` can't move, first reason first; null when it can. */
-export function deliveryChargeLockSql(orderId: string): SQL<DeliveryChargeLock | null> {
-    return sql<DeliveryChargeLock | null>`CASE
-        WHEN EXISTS (SELECT 1 FROM ${orderInvoices} WHERE ${orderInvoices.orderId} = ${orderId}) THEN 'invoice'
-        WHEN EXISTS (SELECT 1 FROM ${paymentPlans} WHERE ${orderSplitPlan(orderId)}) THEN 'deposit'
-        WHEN EXISTS (SELECT 1 FROM ${refundAttempts} WHERE ${refundAttempts.orderId} = ${orderId})
-          OR EXISTS (SELECT 1 FROM ${orderReturns} WHERE ${orderReturns.orderId} = ${orderId}) THEN 'refunded'
-        WHEN ${heldPaymentIdSql(orderId)} IS NOT NULL THEN 'held'
-        WHEN ${paymentUnderwayCondition(sql`${orderId}`)} THEN 'paying'
-        WHEN NOT EXISTS (SELECT 1 FROM ${orderTaxSnapshots} WHERE ${orderTaxSnapshots.orderId} = ${orderId}
-          AND ${orderTaxSnapshots.providerId} = ${SYSTEM_TAX_PROVIDER_ID}) THEN 'tax'
-        ELSE NULL END`;
-}
-
-interface FrozenShippingTax {
-    discountMinor: number;
-    components: TaxComponentSnapshot[];
-    [key: string]: unknown;
-}
-
-/** The order's money with another delivery charge, from its own frozen lines, discount and tax rates. */
-export interface RechargedOrder {
-    shippingAmountMinor: number;
-    taxAmountMinor: number;
-    totalAmountMinor: number;
-    paidAmountMinor: number;
-    balanceDueMinor: number;
-    /** Paid beyond the new total: the store's to give back. */
-    giveBackMinor: number;
-    /** What is then due can't be paid in the currency's cash (cash on delivery only). */
-    cashIssue: boolean;
-    paymentStatus: OrderRow["paymentStatus"];
-    disputedMinor: number;
-    rateSnapshot: string;
-    shop: ReturnType<typeof orderShopAmounts>;
-}
-
-export function rechargeOrder(
-    order: OrderRow,
-    taxSnapshot: { rateSnapshot: string; pricesIncludeTax: boolean },
-    ledger: PaymentLedgerTotals,
-    shippingAmountMinor: number,
-    priceIncrementMinor: number,
-): RechargedOrder {
-    const frozen = JSON.parse(taxSnapshot.rateSnapshot) as { shipping?: FrozenShippingTax; [key: string]: unknown };
-    const before = frozen.shipping;
-    const oldTaxMinor = (before?.components ?? []).reduce((sum, component) => sum + component.amountMinor, 0);
-    const tax = taxAtFrozenRates(shippingAmountMinor, before?.components ?? [], taxSnapshot.pricesIncludeTax, priceIncrementMinor);
-    const taxAmountMinor = order.taxAmountMinor - oldTaxMinor + tax.taxMinor;
-    const totalAmountMinor = order.totalAmountMinor - order.shippingAmountMinor + shippingAmountMinor
-        + (taxSnapshot.pricesIncludeTax ? 0 : tax.taxMinor - oldTaxMinor);
-    const next = deriveOrderPaymentState({ totalAmountMinor, deferred: order.paymentTermsDays !== null, ledger });
-    return {
-        cashIssue: order.paymentMethod === "cod" && BUILT_IN_PAYMENT_PROVIDERS.amountIssue("cod", next.balanceDueMinor, order.currencyCode) !== null,
-        shippingAmountMinor,
-        taxAmountMinor,
-        totalAmountMinor,
-        paidAmountMinor: next.paidAmountMinor,
-        balanceDueMinor: next.balanceDueMinor,
-        giveBackMinor: Math.max(0, next.paidAmountMinor - next.disputedMinor - totalAmountMinor),
-        paymentStatus: next.paymentStatus,
-        disputedMinor: next.disputedMinor,
-        rateSnapshot: JSON.stringify({
-            ...frozen,
-            ...(before ? {
-                shipping: {
-                    ...before,
-                    grossAmountMinor: shippingAmountMinor,
-                    taxableAmountMinor: tax.taxableAmountMinor,
-                    taxMinor: tax.taxMinor,
-                    totalMinor: shippingAmountMinor + (taxSnapshot.pricesIncludeTax ? 0 : tax.taxMinor),
-                    components: tax.components,
-                },
-            } : {}),
-        }),
-        shop: orderShopAmounts({
-            currencyCode: order.currencyCode,
-            subtotalAmountMinor: order.subtotalAmountMinor,
-            shippingAmountMinor,
-            discountAmountMinor: order.discountAmountMinor,
-            taxAmountMinor,
-            totalAmountMinor,
-        }, order),
-    };
-}
-
-/** Whether a discount pays part of the order's delivery: its amount belongs to that discount's record. */
-export function deliveryIsDiscounted(rateSnapshot: string | null | undefined): boolean {
-    if (!rateSnapshot) return false;
-    try {
-        return ((JSON.parse(rateSnapshot) as { shipping?: FrozenShippingTax }).shipping?.discountMinor ?? 0) > 0;
-    } catch {
-        return false;
+/** The order's delivery at another charge, taxed at the rates it was placed with. `gone`: nothing ships any more, so nothing is paid or taken off for it. */
+export function deliveryTaxAt(order: Pick<EditableOrder, "row" | "tax">, amountMinor: number, gone: boolean, mode: OrderPriceMode) {
+    const frozen = order.tax?.rates.shipping;
+    const components = frozen?.components ?? [];
+    const discountMinor = frozen?.discountMinor ?? 0;
+    if (!gone && amountMinor === order.row.shippingAmountMinor) {
+        return { amountMinor, discountMinor, taxMinor: components.reduce((sum, component) => sum + component.amountMinor, 0), components };
     }
+    if (!gone && discountMinor > 0) throw new ConflictError("A discount pays for this order's delivery, so its delivery charge can't change.", { reason: DELIVERY_DISCOUNTED_REASON });
+    const tax = taxAtFrozenRates(amountMinor, components, mode.pricesIncludeTax, mode.priceIncrementMinor);
+    return { amountMinor, discountMinor: 0, taxMinor: tax.taxMinor, components: tax.components };
 }
 
 /** A delivery change as the order's timeline keeps it, in the order's currency. */

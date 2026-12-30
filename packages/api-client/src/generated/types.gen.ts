@@ -5883,6 +5883,17 @@ export type PriceListSku = {
     }>;
 };
 
+export type OrderEditAmounts = {
+    /**
+     * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+     */
+    beforeMinor: number;
+    /**
+     * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+     */
+    afterMinor: number;
+};
+
 export type OrderMarginResource = {
     orderId: string;
     orderNumber: number | null;
@@ -32632,9 +32643,6 @@ export type PatchApiV1AdminResourcesOrdersByIdResponses = {
         success: true;
         data: {
             order: OrderResource;
-            /**
-             * Set when the address belongs to another delivery method than the order's; null otherwise.
-             */
             deliveryChange: {
                 /**
                  * The order's currency, of every amount here.
@@ -32679,9 +32687,9 @@ export type PatchApiV1AdminResourcesOrdersByIdResponses = {
                  */
                 applied: boolean;
                 /**
-                 * Why the order's total can't change although its address can: an issued invoice, a deposit, a refund or return, a card payment held and not charged, a payment running now, tax a tax app worked out, a discount that pays for the delivery, or a total cash on delivery can't collect.
+                 * Why the order's total can't change although its address can: an issued invoice, a card payment held and not charged, a payment or a refund running now, tax a tax app worked out, stock that needs attention, a discount that pays for the delivery, or a total cash on delivery can't collect.
                  */
-                locked: 'invoice' | 'deposit' | 'refunded' | 'held' | 'paying' | 'tax' | 'discount' | 'cash' | null;
+                locked: 'invoice' | 'held' | 'paying' | 'refunding' | 'tax' | 'inventory' | 'discount' | 'cash' | null;
                 /**
                  * The order's money with the offered charge; null when it can't be taken.
                  */
@@ -35253,6 +35261,419 @@ export type PostApiV1AdminResourcesOrdersBulkTagResponses = {
 };
 
 export type PostApiV1AdminResourcesOrdersBulkTagResponse = PostApiV1AdminResourcesOrdersBulkTagResponses[keyof PostApiV1AdminResourcesOrdersBulkTagResponses];
+
+export type PostApiV1AdminResourcesOrdersByIdEditsQuoteData = {
+    body: {
+        /**
+         * The order `revision` you read (orders.get, or any order write's answer); a change since is refused with 409 `order_revision_conflict` and nothing changes.
+         */
+        expectedRevision: number;
+        /**
+         * Lines whose units change, by the order's line id: the new quantity, 0 to take the line off. A line left out stays as it is.
+         */
+        lines?: Array<{
+            orderItemId: string;
+            quantity: number;
+        }>;
+        /**
+         * Items to add, each by its SKU at today's price (or `unitPriceMinor`), with the answers and purchase options it asks for. No code or automatic discount reaches them.
+         */
+        add?: Array<{
+            productId: string;
+            variantId: string;
+            quantity: number;
+            properties?: Array<{
+                key: string;
+                value: string;
+                revision?: string;
+            }>;
+            /**
+             * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            unitPriceMinor?: number;
+            purchaseOptions?: Array<string>;
+        }>;
+        /**
+         * The whole discount the store itself gives on the items, codes and apps' discounts apart. Left out: what the units that stay carry of it. Once anything was paid or sent it only goes up. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+         */
+        staffDiscountMinor?: number;
+        /**
+         * The delivery charge, before tax where prices exclude it. `shippingMethodId` names one the order's address gets, null a charge set by hand; left out, the order keeps its method.
+         */
+        delivery?: {
+            /**
+             * Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+             */
+            amountMinor: number;
+            shippingMethodId?: string | null;
+        };
+        /**
+         * The order's note; null clears it. Left out: it stays.
+         */
+        note?: string | null;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/orders/{id}/edits/quote';
+};
+
+export type PostApiV1AdminResourcesOrdersByIdEditsQuoteErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesOrdersByIdEditsQuoteError = PostApiV1AdminResourcesOrdersByIdEditsQuoteErrors[keyof PostApiV1AdminResourcesOrdersByIdEditsQuoteErrors];
+
+export type PostApiV1AdminResourcesOrdersByIdEditsQuoteResponses = {
+    /**
+     * What the edit comes to
+     */
+    200: {
+        success: true;
+        data: {
+            orderId: string;
+            revision: number;
+            currencyCode: string;
+            decimalPlaces: number;
+            /**
+             * The step of every amount you send.
+             */
+            priceIncrementMinor: number;
+            pricesIncludeTax: boolean;
+            taxLabel: string | null;
+            /**
+             * False when the edit changes nothing: the answer then says what may change.
+             */
+            changed: boolean;
+            lines: Array<{
+                /**
+                 * Null for a line the edit adds.
+                 */
+                orderItemId: string | null;
+                /**
+                 * More units of this line, on a line of their own at the same price: they carry none of its old discount.
+                 */
+                moreOfOrderItemId: string | null;
+                /**
+                 * Its place in `add`; a kit's items share one.
+                 */
+                addIndex: number | null;
+                change: 'kept' | 'changed' | 'removed' | 'added';
+                productId: string;
+                variantId: string | null;
+                title: string;
+                variantLabel: string | null;
+                /**
+                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                unitPriceMinor: number;
+                quantity: {
+                    before: number;
+                    after: number;
+                };
+                /**
+                 * The fewest units the line may have; 0: it may go.
+                 */
+                minQuantity: number;
+                /**
+                 * Why: `handed_over`, units are in a parcel or with the customer; `issued`, its licence key or gift card is given out; `refunded`, units were refunded; `price_lowered`, a refund lowered the price of units still to send; `on_record`, a failed refund or a cancelled return names the line.
+                 */
+                minQuantityReason: 'handed_over' | 'issued' | 'refunded' | 'price_lowered' | 'on_record' | null;
+                unitsHandedOver: number;
+                /**
+                 * Units a refund took off the order.
+                 */
+                unitsRefunded: number;
+                /**
+                 * The kit it was sold in: all lines with this id change together, `perUnit` units of this one for each kit.
+                 */
+                kit: {
+                    id: string;
+                    title: string;
+                    perUnit: number;
+                } | null;
+                discount: OrderEditAmounts;
+                tax: OrderEditAmounts;
+                total: OrderEditAmounts;
+            }>;
+            /**
+             * Each discount on the order and what it comes to: `store` a code or an automatic one, `app` an app's, `staff` the store's own.
+             */
+            discounts: Array<{
+                source: 'store' | 'app' | 'staff';
+                title: string | null;
+                code: string | null;
+                appId: string | null;
+                items: OrderEditAmounts;
+                delivery: OrderEditAmounts;
+            }>;
+            /**
+             * What `staffDiscountMinor` is and may be on these lines.
+             */
+            staffDiscount: OrderEditAmounts & {
+                /**
+                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                minMinor: number;
+                /**
+                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                maxMinor: number;
+            };
+            delivery: OrderEditAmounts & {
+                methodId: string | null;
+                methodName: string | null;
+                /**
+                 * Why the charge can't change: a discount pays for part of it, or nothing ships.
+                 */
+                locked: 'discount' | 'nothing_ships' | null;
+            };
+            charges: Array<{
+                appId: string;
+                key: string;
+                title: string;
+                /**
+                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                amountMinor: number;
+            }>;
+            money: {
+                subtotal: OrderEditAmounts;
+                discount: OrderEditAmounts;
+                delivery: OrderEditAmounts;
+                charges: OrderEditAmounts;
+                tax: OrderEditAmounts;
+                total: OrderEditAmounts;
+                paid: OrderEditAmounts;
+                due: OrderEditAmounts;
+                giveBack: OrderEditAmounts & unknown;
+            };
+            /**
+             * How what is due reaches the store; null when nothing is due. An edit never charges a card.
+             */
+            dueBy: 'cash_on_delivery' | 'invoice' | 'payment_link' | null;
+            paymentStatus: {
+                before: string;
+                after: string;
+            };
+            warnings: Array<{
+                /**
+                 * `courier_told`: a carrier was told to collect `amountMinor` (left out when no amount was written down) and is not told again, though `dueMinor` is due. `deposit`: the deposit of `amountMinor` stays as agreed (`paid` or not). `discount_kept`: a code or an app's discount stays on the kept units though the order it was given for changed. `gift_kept`: a gift, or an item cheaper for buying another, stays so. `bundle_changed`: only part of an app's set changes. `charge_kept`: an app's charge keeps its amount. `app_answers_kept`: units with an app's answers (a booking) change, its answers stay. `message_lost`: a removed line's delivery message goes with it. `payment_page_closes`: the page the customer left open closes. `nothing_left_to_send`: the order goes on to `status`. `nothing_ships`: the delivery charge and address go.
+                 */
+                code: 'courier_told' | 'deposit' | 'discount_kept' | 'gift_kept' | 'bundle_changed' | 'charge_kept' | 'app_answers_kept' | 'message_lost' | 'payment_page_closes' | 'nothing_left_to_send' | 'nothing_ships';
+                orderItemIds?: Array<string>;
+                appIds?: Array<string>;
+                title?: string | null;
+                courierName?: string | null;
+                shipmentId?: string;
+                status?: string;
+                paid?: boolean;
+                /**
+                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                amountMinor?: number;
+                /**
+                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                dueMinor?: number;
+            }>;
+            /**
+             * Confirm this preview with it.
+             */
+            quoteFingerprint: string;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesOrdersByIdEditsQuoteResponse = PostApiV1AdminResourcesOrdersByIdEditsQuoteResponses[keyof PostApiV1AdminResourcesOrdersByIdEditsQuoteResponses];
+
+export type PostApiV1AdminResourcesOrdersByIdEditsData = {
+    body: {
+        /**
+         * The order `revision` you read (orders.get, or any order write's answer); a change since is refused with 409 `order_revision_conflict` and nothing changes.
+         */
+        expectedRevision: number;
+        /**
+         * Lines whose units change, by the order's line id: the new quantity, 0 to take the line off. A line left out stays as it is.
+         */
+        lines?: Array<{
+            orderItemId: string;
+            quantity: number;
+        }>;
+        /**
+         * Items to add, each by its SKU at today's price (or `unitPriceMinor`), with the answers and purchase options it asks for. No code or automatic discount reaches them.
+         */
+        add?: Array<{
+            productId: string;
+            variantId: string;
+            quantity: number;
+            properties?: Array<{
+                key: string;
+                value: string;
+                revision?: string;
+            }>;
+            /**
+             * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            unitPriceMinor?: number;
+            purchaseOptions?: Array<string>;
+        }>;
+        /**
+         * The whole discount the store itself gives on the items, codes and apps' discounts apart. Left out: what the units that stay carry of it. Once anything was paid or sent it only goes up. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+         */
+        staffDiscountMinor?: number;
+        /**
+         * The delivery charge, before tax where prices exclude it. `shippingMethodId` names one the order's address gets, null a charge set by hand; left out, the order keeps its method.
+         */
+        delivery?: {
+            /**
+             * Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+             */
+            amountMinor: number;
+            shippingMethodId?: string | null;
+        };
+        /**
+         * The order's note; null clears it. Left out: it stays.
+         */
+        note?: string | null;
+        /**
+         * The preview's.
+         */
+        quoteFingerprint: string;
+        /**
+         * The preview's `money.total.afterMinor`: the order's total once it is edited. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+         */
+        expectedTotalMinor: number;
+        /**
+         * Send the customer the updated order. Default false.
+         */
+        notifyCustomer?: boolean;
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/resources/orders/{id}/edits';
+};
+
+export type PostApiV1AdminResourcesOrdersByIdEditsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PostApiV1AdminResourcesOrdersByIdEditsError = PostApiV1AdminResourcesOrdersByIdEditsErrors[keyof PostApiV1AdminResourcesOrdersByIdEditsErrors];
+
+export type PostApiV1AdminResourcesOrdersByIdEditsResponses = {
+    /**
+     * The order
+     */
+    200: {
+        success: true;
+        data: {
+            order: OrderResource;
+            /**
+             * False when the edit changed nothing.
+             */
+            changed: boolean;
+            /**
+             * Paid beyond what the order costs now, yours to refund. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+             */
+            giveBackMinor: number;
+        };
+    };
+};
+
+export type PostApiV1AdminResourcesOrdersByIdEditsResponse = PostApiV1AdminResourcesOrdersByIdEditsResponses[keyof PostApiV1AdminResourcesOrdersByIdEditsResponses];
 
 export type GetApiV1AdminResourcesOrderMarginsData = {
     body?: never;
@@ -82012,7 +82433,7 @@ export type PostApiV1AdminOrdersQuoteResponses = {
                 lineSubtotalMinor: number;
             }>;
             /**
-             * Installed apps' discounts (checkout functions), applied after the staff discount and included in discountMinor. Amendment previews carry none.
+             * Installed apps' discounts (checkout functions), applied after the staff discount and included in discountMinor.
              */
             appDiscounts?: Array<{
                 appId: string;
@@ -82028,7 +82449,7 @@ export type PostApiV1AdminOrdersQuoteResponses = {
                 shippingMinor: number;
             }>;
             /**
-             * Installed apps' charges (a cash fee, a gift box), each in totalMinor and a row of its own; no discount reaches them. An amendment keeps the ones the order has.
+             * Installed apps' charges (a cash fee, a gift box), each in totalMinor and a row of its own; no discount reaches them.
              */
             charges: Array<{
                 appId: string;
@@ -82139,387 +82560,6 @@ export type PostApiV1AdminOrdersAppFieldsResponses = {
 };
 
 export type PostApiV1AdminOrdersAppFieldsResponse = PostApiV1AdminOrdersAppFieldsResponses[keyof PostApiV1AdminOrdersAppFieldsResponses];
-
-export type PostApiV1AdminOrdersByIdAmendmentsPreviewData = {
-    body: {
-        customerName: string;
-        customerPhone: string;
-        customerEmail: string | null;
-        shippingCountryCode?: string | null;
-        shippingAddress?: string | null;
-        shippingAddressLine2?: string | null;
-        shippingDependentLocality?: string | null;
-        shippingLocality?: string | null;
-        shippingAdminArea?: string | null;
-        shippingPostalCode?: string | null;
-        shippingCompany?: string | null;
-        skipAddressValidation?: boolean;
-        billingSameAsShipping?: boolean | null;
-        billingCountryCode?: string | null;
-        billingName?: string | null;
-        billingCompany?: string | null;
-        billingAddress?: string | null;
-        billingAddressLine2?: string | null;
-        billingDependentLocality?: string | null;
-        billingLocality?: string | null;
-        billingAdminArea?: string | null;
-        billingPostalCode?: string | null;
-        city?: string | null;
-        zone?: string | null;
-        area?: string | null;
-        cityName?: string;
-        zoneName?: string;
-        areaName?: string | null;
-        notes: string | null;
-        /**
-         * Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
-         */
-        discountMinor: number | null;
-        /**
-         * Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
-         */
-        shippingMinor: number;
-        expectedVersion: number;
-        shippingMethodId?: string | null;
-        items: Array<{
-            productId: string;
-            variantId: string | null;
-            quantity: number;
-            properties?: Array<{
-                key: string;
-                value: string;
-                revision?: string;
-            }>;
-            /**
-             * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
-             */
-            unitPriceMinor?: number;
-            purchaseOptions?: Array<string>;
-            orderItemId?: string;
-        }>;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/orders/{id}/amendments/preview';
-};
-
-export type PostApiV1AdminOrdersByIdAmendmentsPreviewErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Service unavailable
-     */
-    503: ErrorResponse;
-};
-
-export type PostApiV1AdminOrdersByIdAmendmentsPreviewError = PostApiV1AdminOrdersByIdAmendmentsPreviewErrors[keyof PostApiV1AdminOrdersByIdAmendmentsPreviewErrors];
-
-export type PostApiV1AdminOrdersByIdAmendmentsPreviewResponses = {
-    /**
-     * Authoritative amended money and tax preview
-     */
-    200: {
-        success: true;
-        data: {
-            currencyCode: string;
-            decimalPlaces: number;
-            /**
-             * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
-             */
-            subtotalMinor: number;
-            /**
-             * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
-             */
-            shippingMinor: number;
-            /**
-             * The staff discount and the apps' discounts. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
-             */
-            discountMinor: number;
-            /**
-             * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
-             */
-            taxMinor: number;
-            /**
-             * Send it as dashboard.orders.create's expectedTotalMinor so a total that moved since is refused. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
-             */
-            totalMinor: number;
-            taxLabel: string;
-            pricesIncludeTax: boolean;
-            taxEnabled: boolean;
-            settingsVersion: number;
-            lines: Array<{
-                index: number;
-                productId: string;
-                variantId: string;
-                quantity: number;
-                /**
-                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
-                 */
-                unitPriceMinor: number;
-                /**
-                 * The line's gross amount: units times price. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
-                 */
-                lineSubtotalMinor: number;
-            }>;
-            /**
-             * Installed apps' discounts (checkout functions), applied after the staff discount and included in discountMinor. Amendment previews carry none.
-             */
-            appDiscounts?: Array<{
-                appId: string;
-                appName: string;
-                title: string;
-                /**
-                 * Off the items. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
-                 */
-                amountMinor: number;
-                /**
-                 * Off delivery. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
-                 */
-                shippingMinor: number;
-            }>;
-            /**
-             * Installed apps' charges (a cash fee, a gift box), each in totalMinor and a row of its own; no discount reaches them. An amendment keeps the ones the order has.
-             */
-            charges: Array<{
-                appId: string;
-                key: string;
-                title: string;
-                /**
-                 * As charged: with its tax where prices include tax. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
-                 */
-                amountMinor: number;
-                /**
-                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
-                 */
-                taxMinor: number;
-            }>;
-            orderId: string;
-            expectedVersion: number;
-            resultingVersion: number;
-            /**
-             * What is left to collect once amended. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
-             */
-            balanceDueMinor: number;
-            /**
-             * Set when the address belongs to another delivery method than the order's; null otherwise.
-             */
-            deliveryChange: {
-                /**
-                 * The order's currency, of every amount here.
-                 */
-                currencyCode: string;
-                /**
-                 * The delivery charge the order has. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
-                 */
-                currentMinor: number;
-                /**
-                 * Its delivery method; null for a charge set by hand.
-                 */
-                currentMethodName: string | null;
-                /**
-                 * The new address's delivery method and charge; null when no method serves it.
-                 */
-                offered: {
-                    methodId: string;
-                    methodName: string;
-                    methodDescription: string | null;
-                    deliveryDays: {
-                        /**
-                         * Calendar days after the day of the order it arrives at the earliest.
-                         */
-                        from: number;
-                        /**
-                         * Calendar days after the day of the order it arrives at the latest (0 is the same day).
-                         */
-                        to: number;
-                    } | null;
-                    /**
-                     * The fee before its free-delivery amount. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
-                     */
-                    baseMinor: number;
-                    /**
-                     * What checkout charges the order's items at the new address. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
-                     */
-                    amountMinor: number;
-                } | null;
-            } | null;
-            quoteFingerprint: string;
-        };
-    };
-};
-
-export type PostApiV1AdminOrdersByIdAmendmentsPreviewResponse = PostApiV1AdminOrdersByIdAmendmentsPreviewResponses[keyof PostApiV1AdminOrdersByIdAmendmentsPreviewResponses];
-
-export type PostApiV1AdminOrdersByIdAmendmentsData = {
-    body: {
-        customerName: string;
-        customerPhone: string;
-        customerEmail: string | null;
-        shippingCountryCode?: string | null;
-        shippingAddress?: string | null;
-        shippingAddressLine2?: string | null;
-        shippingDependentLocality?: string | null;
-        shippingLocality?: string | null;
-        shippingAdminArea?: string | null;
-        shippingPostalCode?: string | null;
-        shippingCompany?: string | null;
-        skipAddressValidation?: boolean;
-        billingSameAsShipping?: boolean | null;
-        billingCountryCode?: string | null;
-        billingName?: string | null;
-        billingCompany?: string | null;
-        billingAddress?: string | null;
-        billingAddressLine2?: string | null;
-        billingDependentLocality?: string | null;
-        billingLocality?: string | null;
-        billingAdminArea?: string | null;
-        billingPostalCode?: string | null;
-        city?: string | null;
-        zone?: string | null;
-        area?: string | null;
-        cityName?: string;
-        zoneName?: string;
-        areaName?: string | null;
-        notes: string | null;
-        /**
-         * Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
-         */
-        discountMinor: number | null;
-        /**
-         * Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
-         */
-        shippingMinor: number;
-        expectedVersion: number;
-        shippingMethodId?: string | null;
-        items: Array<{
-            productId: string;
-            variantId: string | null;
-            quantity: number;
-            properties?: Array<{
-                key: string;
-                value: string;
-                revision?: string;
-            }>;
-            /**
-             * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
-             */
-            unitPriceMinor?: number;
-            purchaseOptions?: Array<string>;
-            orderItemId?: string;
-        }>;
-        requestKey?: string;
-        quoteFingerprint: string;
-        /**
-         * Send the customer the updated order (order_updated). Default false.
-         */
-        notifyCustomer?: boolean;
-    };
-    headers?: {
-        /**
-         * Standard retry key. May replace body.requestKey; if both are sent they must match.
-         */
-        'idempotency-key'?: string;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/orders/{id}/amendments';
-};
-
-export type PostApiV1AdminOrdersByIdAmendmentsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Service unavailable
-     */
-    503: ErrorResponse;
-};
-
-export type PostApiV1AdminOrdersByIdAmendmentsError = PostApiV1AdminOrdersByIdAmendmentsErrors[keyof PostApiV1AdminOrdersByIdAmendmentsErrors];
-
-export type PostApiV1AdminOrdersByIdAmendmentsResponses = {
-    /**
-     * Amendment committed or exact idempotent replay
-     */
-    200: {
-        success: true;
-        data: {
-            id: string;
-            version: number;
-            /**
-             * Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
-             */
-            totalMinor: number;
-            /**
-             * Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
-             */
-            balanceDueMinor: number;
-        };
-    };
-};
-
-export type PostApiV1AdminOrdersByIdAmendmentsResponse = PostApiV1AdminOrdersByIdAmendmentsResponses[keyof PostApiV1AdminOrdersByIdAmendmentsResponses];
 
 export type PostApiV1AdminOrdersArchiveData = {
     body: {
@@ -83724,11 +83764,11 @@ export type GetApiV1AdminOrdersByIdResponses = {
             editReadiness: {
                 items: {
                     allowed: boolean;
-                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'paying' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
+                    reason: 'archived' | 'unfinished' | 'shipped' | 'closed' | 'busy' | 'invoice' | 'held' | 'paying' | 'refunding' | 'tax' | 'inventory' | null;
                 };
                 details: {
                     allowed: boolean;
-                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'paying' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
+                    reason: 'archived' | 'unfinished' | 'shipped' | 'closed' | 'part_sent' | 'busy' | null;
                 };
             };
             fulfillmentLocationId: string | null;
@@ -83897,9 +83937,6 @@ export type PutApiV1AdminOrdersByIdDetailsResponses = {
         data: {
             id: string;
             version: number;
-            /**
-             * Set when the address belongs to another delivery method than the order's; null otherwise.
-             */
             deliveryChange: {
                 /**
                  * The order's currency, of every amount here.
@@ -83944,9 +83981,9 @@ export type PutApiV1AdminOrdersByIdDetailsResponses = {
                  */
                 applied: boolean;
                 /**
-                 * Why the order's total can't change although its address can: an issued invoice, a deposit, a refund or return, a card payment held and not charged, a payment running now, tax a tax app worked out, a discount that pays for the delivery, or a total cash on delivery can't collect.
+                 * Why the order's total can't change although its address can: an issued invoice, a card payment held and not charged, a payment or a refund running now, tax a tax app worked out, stock that needs attention, a discount that pays for the delivery, or a total cash on delivery can't collect.
                  */
-                locked: 'invoice' | 'deposit' | 'refunded' | 'held' | 'paying' | 'tax' | 'discount' | 'cash' | null;
+                locked: 'invoice' | 'held' | 'paying' | 'refunding' | 'tax' | 'inventory' | 'discount' | 'cash' | null;
                 /**
                  * The order's money with the offered charge; null when it can't be taken.
                  */
@@ -84571,11 +84608,11 @@ export type GetApiV1AdminOrdersByIdFormDataResponses = {
             editReadiness: {
                 items: {
                     allowed: boolean;
-                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'paying' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
+                    reason: 'archived' | 'unfinished' | 'shipped' | 'closed' | 'busy' | 'invoice' | 'held' | 'paying' | 'refunding' | 'tax' | 'inventory' | null;
                 };
                 details: {
                     allowed: boolean;
-                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'paying' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
+                    reason: 'archived' | 'unfinished' | 'shipped' | 'closed' | 'part_sent' | 'busy' | null;
                 };
             };
             productsWithVariants: Array<{
@@ -84762,6 +84799,9 @@ export type GetApiV1AdminOrdersByIdFormDataResponses = {
                  */
                 shippingMethodKind: 'delivery' | 'pickup' | null;
                 notes: string | null;
+                /**
+                 * The store's own discount on the items (`staffDiscountMinor` of orders.update_items); the order's whole one, codes and apps' included, is `order.discountAmount`.
+                 */
                 discountAmount: number | null;
                 shippingCharge: number;
                 status: string;

@@ -2,7 +2,7 @@
 
 # Stable app API reference
 
-Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 286 operations in 69 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
+Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 288 operations in 69 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
 
 ## Operations
 
@@ -45,7 +45,7 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | order_margins | [`list`](#order_marginslist) |
 | order_timeline | [`list`](#order_timelinelist) |
 | order_uploads | [`list`](#order_uploadslist) |
-| orders | [`bulk_tag`](#ordersbulk_tag), [`create`](#orderscreate), [`get`](#ordersget), [`list`](#orderslist), [`mark_delivered`](#ordersmark_delivered), [`mark_pickup_ready`](#ordersmark_pickup_ready), [`quote`](#ordersquote), [`release_hold`](#ordersrelease_hold), [`set_status`](#ordersset_status), [`set_tags`](#ordersset_tags), [`update`](#ordersupdate), [`update_line_inputs`](#ordersupdate_line_inputs) |
+| orders | [`bulk_tag`](#ordersbulk_tag), [`create`](#orderscreate), [`get`](#ordersget), [`list`](#orderslist), [`mark_delivered`](#ordersmark_delivered), [`mark_pickup_ready`](#ordersmark_pickup_ready), [`quote`](#ordersquote), [`quote_items`](#ordersquote_items), [`release_hold`](#ordersrelease_hold), [`set_status`](#ordersset_status), [`set_tags`](#ordersset_tags), [`update`](#ordersupdate), [`update_items`](#ordersupdate_items), [`update_line_inputs`](#ordersupdate_line_inputs) |
 | pages | [`create`](#pagescreate), [`get`](#pagesget), [`list`](#pageslist), [`update`](#pagesupdate) |
 | payment_methods | [`delete`](#payment_methodsdelete), [`list`](#payment_methodslist) |
 | payments | [`capture`](#paymentscapture), [`charge`](#paymentscharge), [`create`](#paymentscreate), [`list`](#paymentslist), [`void`](#paymentsvoid) |
@@ -3790,6 +3790,53 @@ Response `data`:
 | --- | --- | --- | --- |
 | `quote` | [OrderQuoteResource](#orderquoteresource) | yes |  |
 
+### orders.quote_items
+
+`POST /api/v1/admin/resources/orders/{id}/edits/quote`. Scopes: any one of `write_orders`. Risk: read.
+
+- Idempotency: none (a read).
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 128 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The order `revision` you read (orders.get, or any order write's answer); a change since is refused with 409 `order_revision_conflict` and nothing changes; at least 1 |
+| `lines` | { orderItemId: string, quantity: integer }[] |  | Lines whose units change, by the order's line id: the new quantity, 0 to take the line off. A line left out stays as it is; at most 99 items |
+| `add` | { productId: string, variantId: string, quantity: integer, properties?: { key, value, revision? }[], unitPriceMinor?: integer, purchaseOptions?: string[] }[] |  | Items to add, each by its SKU at today's price (or `unitPriceMinor`), with the answers and purchase options it asks for. No code or automatic discount reaches them; at most 99 items |
+| `staffDiscountMinor` | integer |  | The whole discount the store itself gives on the items, codes and apps' discounts apart. Left out: what the units that stay carry of it. Once anything was paid or sent it only goes up. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency; 0 to 9000000000000 |
+| `delivery` | { amountMinor: integer, shippingMethodId?: string \| null } |  | The delivery charge, before tax where prices exclude it. `shippingMethodId` names one the order's address gets, null a charge set by hand; left out, the order keeps its method |
+| `note` | string \| null |  | The order's note; null clears it. Left out: it stays; at most 500 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `orderId` | string | yes |  |
+| `revision` | integer | yes |  |
+| `currencyCode` | string | yes |  |
+| `decimalPlaces` | integer | yes |  |
+| `priceIncrementMinor` | integer | yes | The step of every amount you send |
+| `pricesIncludeTax` | boolean | yes |  |
+| `taxLabel` | string \| null | yes |  |
+| `changed` | boolean | yes | False when the edit changes nothing: the answer then says what may change |
+| `lines` | { orderItemId: string \| null, moreOfOrderItemId: string \| null, addIndex: integer \| null, change: "kept" \| "changed" \| "removed" \| "added", productId: string, variantId: string \| null, title: string, variantLabel: string \| null, unitPriceMinor: integer, quantity: { before, after }, minQuantity: integer, minQuantityReason: "handed_over" \| "issued" \| "refunded" \| "price_lowered" \| "on_record" \| null \| null, unitsHandedOver: integer, unitsRefunded: integer, kit: { id, title, perUnit } \| null, discount: [OrderEditAmounts](#ordereditamounts), tax: [OrderEditAmounts](#ordereditamounts), total: [OrderEditAmounts](#ordereditamounts) }[] | yes |  |
+| `discounts` | { source: "store" \| "app" \| "staff", title: string \| null, code: string \| null, appId: string \| null, items: [OrderEditAmounts](#ordereditamounts), delivery: [OrderEditAmounts](#ordereditamounts) }[] | yes | Each discount on the order and what it comes to: `store` a code or an automatic one, `app` an app's, `staff` the store's own |
+| `staffDiscount` | [OrderEditAmounts](#ordereditamounts) & { minMinor: integer, maxMinor: integer } | yes | What `staffDiscountMinor` is and may be on these lines |
+| `delivery` | [OrderEditAmounts](#ordereditamounts) & { methodId: string \| null, methodName: string \| null, locked: "discount" \| "nothing_ships" \| null \| null } | yes |  |
+| `charges` | { appId: string, key: string, title: string, amountMinor: integer }[] | yes |  |
+| `money` | { subtotal: [OrderEditAmounts](#ordereditamounts), discount: [OrderEditAmounts](#ordereditamounts), delivery: [OrderEditAmounts](#ordereditamounts), charges: [OrderEditAmounts](#ordereditamounts), tax: [OrderEditAmounts](#ordereditamounts), total: [OrderEditAmounts](#ordereditamounts), paid: [OrderEditAmounts](#ordereditamounts), due: [OrderEditAmounts](#ordereditamounts), giveBack: [OrderEditAmounts](#ordereditamounts) & unknown } | yes |  |
+| `dueBy` | "cash_on_delivery" \| "invoice" \| "payment_link" \| null \| null | yes | How what is due reaches the store; null when nothing is due. An edit never charges a card |
+| `paymentStatus` | { before: string, after: string } | yes |  |
+| `warnings` | { code: "courier_told" \| "deposit" \| "discount_kept" \| "gift_kept" \| "bundle_changed" \| "charge_kept" \| "app_answers_kept" \| "message_lost" \| "payment_page_closes" \| "nothing_left_to_send" \| "nothing_ships", orderItemIds?: string[], appIds?: string[], title?: string \| null, courierName?: string \| null, shipmentId?: string, status?: string, paid?: boolean, amountMinor?: integer, dueMinor?: integer }[] | yes |  |
+| `quoteFingerprint` | string | yes | Confirm this preview with it |
+
 ### orders.release_hold
 
 `POST /api/v1/admin/resources/orders/{id}/release-hold`. Scopes: any one of `write_orders`. Risk: write.
@@ -3896,7 +3943,42 @@ Response `data`:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `order` | [OrderResource](#orderresource) | yes |  |
-| `deliveryChange` | { currencyCode: string, currentMinor: integer, currentMethodName: string \| null, offered: { methodId, methodName, methodDescription, deliveryDays, baseMinor, amountMinor } \| null, applied: boolean, locked: "invoice" \| "deposit" \| "refunded" \| "held" \| "paying" \| "tax" \| "discount" \| "cash" \| null \| null, after: { totalAmountMinor, balanceDueMinor, giveBackMinor } \| null } \| null | yes | Set when the address belongs to another delivery method than the order's; null otherwise |
+| `deliveryChange` | { currencyCode: string, currentMinor: integer, currentMethodName: string \| null, offered: { methodId, methodName, methodDescription, deliveryDays, baseMinor, amountMinor } \| null, applied: boolean, locked: "invoice" \| "held" \| "paying" \| "refunding" \| "tax" \| "inventory" \| "discount" \| "cash" \| null \| null, after: { totalAmountMinor, balanceDueMinor, giveBackMinor } \| null } \| null | yes |  |
+
+### orders.update_items
+
+`POST /api/v1/admin/resources/orders/{id}/edits`. Scopes: any one of `write_orders`. Risk: write.
+
+- Idempotency: required: pass `idempotencyKey` (8 to 200 printable characters); a repeat within 24 hours answers the first result.
+- Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
+
+Parameters:
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | path | string | yes | 1 to 128 characters |
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `expectedRevision` | integer | yes | The order `revision` you read (orders.get, or any order write's answer); a change since is refused with 409 `order_revision_conflict` and nothing changes; at least 1 |
+| `lines` | { orderItemId: string, quantity: integer }[] |  | Lines whose units change, by the order's line id: the new quantity, 0 to take the line off. A line left out stays as it is; at most 99 items |
+| `add` | { productId: string, variantId: string, quantity: integer, properties?: { key, value, revision? }[], unitPriceMinor?: integer, purchaseOptions?: string[] }[] |  | Items to add, each by its SKU at today's price (or `unitPriceMinor`), with the answers and purchase options it asks for. No code or automatic discount reaches them; at most 99 items |
+| `staffDiscountMinor` | integer |  | The whole discount the store itself gives on the items, codes and apps' discounts apart. Left out: what the units that stay carry of it. Once anything was paid or sent it only goes up. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency; 0 to 9000000000000 |
+| `delivery` | { amountMinor: integer, shippingMethodId?: string \| null } |  | The delivery charge, before tax where prices exclude it. `shippingMethodId` names one the order's address gets, null a charge set by hand; left out, the order keeps its method |
+| `note` | string \| null |  | The order's note; null clears it. Left out: it stays; at most 500 characters |
+| `quoteFingerprint` | string | yes | The preview's; pattern `^[a-f0-9]{64}$` |
+| `expectedTotalMinor` | integer | yes | The preview's `money.total.afterMinor`: the order's total once it is edited. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency; 0 to 9000000000000 |
+| `notifyCustomer` | boolean |  | Send the customer the updated order. Default false |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `order` | [OrderResource](#orderresource) | yes |  |
+| `changed` | boolean | yes | False when the edit changed nothing |
+| `giveBackMinor` | integer | yes | Paid beyond what the order costs now, yours to refund. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency; at least 0 |
 
 ### orders.update_line_inputs
 
@@ -7763,6 +7845,13 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `url` | string | yes | A signed link that streams the file until `urlExpiresAt` (5 minutes). A bearer link: never log or share it; uri |
 | `urlExpiresAt` | string | yes | ISO 8601 date-time |
 | `attachedAt` | string | yes | ISO 8601 date-time |
+
+### OrderEditAmounts
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `beforeMinor` | integer | yes | Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency; at least 0 |
+| `afterMinor` | integer | yes | Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency; at least 0 |
 
 ### OrderMarginResource
 
