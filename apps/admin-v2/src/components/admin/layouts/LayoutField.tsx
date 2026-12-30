@@ -92,17 +92,20 @@ export function LayoutField({ kind, value, onChange, follows, suits = [], path =
   ];
 
   const picture = draftOnly ? chosen : shown;
+  const pictured = picture?.id === DEFAULT ? t("themeDefault") : picture?.name;
+  const picked = options.find((each) => each.value === (value ?? ""))?.label ?? value;
   return (
     <div className="space-y-3">
-      {readOnly ? <ReadOnlyValue label={name} value={options.find((each) => each.value === (value ?? ""))?.label ?? value} /> : (
+      {readOnly ? <ReadOnlyValue label={name} value={picked} /> : (
         <Field label={name} help={help}>
           <SearchableSelect value={value ?? ""} onValueChange={(next) => onChange(next || null)} options={options} triggerClassName="w-full" />
         </Field>
       )}
-      {follows?.categories === null && value === null ? null : <div className="flex gap-3">
+      {follows?.categories === null && value === null ? null : <div className="flex items-start gap-3">
         {picture?.sketch ? <LayoutPicture sketch={picture.sketch} className="w-24" /> : null}
         <div className="min-w-0 space-y-1">
-          <p className="text-body font-medium">{picture?.id === DEFAULT ? t("themeDefault") : picture?.name}</p>
+          {/* The field above names it already, unless shoppers see another one. */}
+          {pictured !== picked ? <p className="text-body font-medium">{pictured}</p> : null}
           <p className="text-body text-muted-foreground">{note ?? why}</p>
           {path && !lost ? <SeeInShop path={path} layout={draftOnly ? value : decision.id} revisions={data} draft={draftOnly} /> : null}
         </div>

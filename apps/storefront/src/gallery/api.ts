@@ -281,7 +281,7 @@ function positiveInteger(value: string | null, fallback: number): number {
 
 function listing(entry: GalleryEntry, search: URLSearchParams) {
   const size = entry.scenario.listing ?? "large";
-  const total = search.get("q") === "zzz-nothing" || size === "empty" ? 0 : entry.scenario.shop ? shopTotal(entry.scenario.shop) : entry.scenario.catalogSize ?? (size === "small" ? 5 : 1240);
+  const total = [search.get("q"), search.get("search")].includes("zzz-nothing") || size === "empty" ? 0 : entry.scenario.shop ? shopTotal(entry.scenario.shop) : entry.scenario.catalogSize ?? (size === "small" ? 5 : 1240);
   if (search.has("ids")) {
     const products = [...new Set((search.get("ids") ?? "").split(","))].flatMap((id) => {
       const match = /^prod_(\d+)$/.exec(id);
@@ -618,6 +618,9 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
       // Four of each sub-category's own products (categoryDetail's children), as the API samples them.
       shelfProducts: catalogProducts(entry, 16, entry.scenario.catalogSize === undefined ? 3 : 0).map((product, index) => ({ ...product, subcategoryId: `cat-0-${Math.floor(index / 4)}` })),
     };
+  }
+  if (path === "/api/v1/collections/directory") {
+    return { collections: categoryTree(entry).nodes.slice(0, 8).map((node, index) => ({ id: `col-${index}`, name: node.name, canonicalPath: `/collections/col-${index}`, productCount: 4 + index, imageUrl: node.imageUrl ?? null, imageAlt: null })) };
   }
   const collection = /^\/api\/v1\/collections\/([^/]+)$/.exec(path);
   if (collection) {

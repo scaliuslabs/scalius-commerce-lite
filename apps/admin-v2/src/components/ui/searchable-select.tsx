@@ -378,7 +378,7 @@ function ComboboxView({
               <span aria-hidden="true">{option.picture}</span>
               <span className="min-w-0">
                 <span className="block truncate">{option.label}</span>
-                {option.description ? <span className="line-clamp-2 text-muted-foreground">{option.description}</span> : null}
+                {option.description ? <span className="line-clamp-3 text-muted-foreground">{option.description}</span> : null}
               </span>
             </>
           ) : (
