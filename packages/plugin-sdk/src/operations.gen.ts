@@ -363,6 +363,11 @@ export interface StableOperations {
     input: { path: { id: string } };
     data: { file: { id: string; filename: string; url: string; kind: "image" | "video" | (string & {}); objectKey: string; size: number; mimeType: string; altText?: string | null; caption?: string | null; width?: number | null; height?: number | null; variantWidth?: number | null; durationMs?: number | null; posterMediaId?: string | null; posterUrl: string | null; folderId: string | null; status: "ready" | "trashed" | "deleting" | "deleted" | (string & {}); revision: number; createdAt: string; updatedAt: string; trashedAt: string | null; deletedAt: string | null } };
   };
+  /** POST /api/v1/admin/media/uploads/import-file */
+  "media.import_file": {
+    input: { body: { fileId: string; filename?: string; folderId?: string | null }; idempotencyKey?: string };
+    data: { file: { id: string; filename: string; url: string; kind: "image" | "video" | (string & {}); objectKey: string; size: number; mimeType: string; altText?: string | null; caption?: string | null; width?: number | null; height?: number | null; variantWidth?: number | null; durationMs?: number | null; posterMediaId?: string | null; posterUrl: string | null; folderId: string | null; status: "ready" | "trashed" | "deleting" | "deleted" | (string & {}); revision: number; createdAt: string; updatedAt: string; trashedAt: string | null; deletedAt: string | null } };
+  };
   /** POST /api/v1/admin/media/uploads/import-url */
   "media.import_url": {
     input: { body: { sourceUrl: string; filename?: string; folderId?: string | null }; idempotencyKey?: string };
@@ -1075,7 +1080,7 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/resources/orders/{id}/returns */
   "returns.create": {
-    input: { path: { id: string }; body: { reason: string; notes?: string | null; lines: Array<{ orderItemId: string; quantity: number; reason?: string | null; notes?: string | null }>; expectedRevision: number }; idempotencyKey: string };
+    input: { path: { id: string }; body: { reason: string; notes?: string | null; itemsHere?: boolean; lines: Array<{ orderItemId: string; quantity: number; reason?: string | null; notes?: string | null }>; expectedRevision: number }; idempotencyKey: string };
     data: { return: StableSchemas["ReturnResource"] };
   };
   /** GET /api/v1/admin/resources/returns/{id} */

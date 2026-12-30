@@ -5,22 +5,23 @@
 // into the query cache, so this page asks the API nothing and downloads no
 // translation code; translate & adapt picks the store's first other language.
 import type { ReactNode } from "react";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { DropdownMenuItem } from "~/components/ui/dropdown-menu";
 import { useMessages } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
-import { STORE_LANGUAGES_QUERY_KEY, type TranslationEditorType } from "~/lib/translation-types";
+import { storeLanguagesQueryOptions } from "~/lib/api-query-options/store-languages";
+import type { TranslationEditorType } from "~/lib/translation-types";
 
 /** The menu item, or null while the store has only its default language (or the item is new). */
 export function useTranslateMenuItem(type: TranslationEditorType, id: string | undefined): ReactNode {
   const r = useMessages(resourceMessages);
   const { data: hasSecondLanguage } = useQuery({
-    queryKey: STORE_LANGUAGES_QUERY_KEY,
-    // Never fetches here: the probe fills this key. `skipToken` says so to the library; a query with
-    // neither a function nor a token logged "No queryFn was passed" on every render of every page that uses this.
-    queryFn: skipToken,
-    select: (languages: readonly unknown[]) => languages.length > 1,
+    ...storeLanguagesQueryOptions(),
+    // Never fetches here: the probe fills this key. It brings the read's own function all the same: the key's one
+    // query takes it from whoever asked last, so a page without one left the probe's next read with nothing to call.
+    enabled: false,
+    select: (languages) => languages.length > 1,
   });
   if (!id || !hasSecondLanguage) return null;
   return (

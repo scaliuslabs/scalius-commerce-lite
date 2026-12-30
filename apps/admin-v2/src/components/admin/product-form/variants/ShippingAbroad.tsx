@@ -1,5 +1,5 @@
 // What customs asks about a SKU, folded: a shop that sends nothing abroad sees
-// one closed line, and nothing of it is loaded until the line is opened.
+// one closed line that says so, and nothing of it is loaded until the line is opened.
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
 import type { SkuCustoms, SkuCustomsInput } from "@scalius/shared/sku-customs";
@@ -46,7 +46,7 @@ export function ShippingAbroad({ customs, onChange, error, readOnly = false, ins
       >
         <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 transition-transform", !open && "-rotate-90 rtl:rotate-90")} />
         {t("title")}
-        {!open && summary ? <span className="min-w-0 truncate font-normal text-muted-foreground">{summary}</span> : null}
+        {!open ? <span className="min-w-0 truncate font-normal text-muted-foreground">{summary ?? t("notSet")}</span> : null}
       </Button>
       {open ? (
         <div id={contentId} className="space-y-3 pt-2">

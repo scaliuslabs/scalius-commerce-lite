@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
+import { RecordLink } from "~/components/admin/shared/RecordLink";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
 import { useCurrency } from "~/hooks/use-currency";
@@ -27,9 +27,7 @@ export function LineProduct({ line, retired = false }: {
   return (
     <span className="block min-w-0 space-y-0.5">
       <span className="line-clamp-2 break-words font-medium">
-        <Link to="/admin/products/$productId/edit" params={{ productId: line.productId }} className="hover:underline">
-          {line.productName ?? t("unknownProduct")}
-        </Link>
+        <RecordLink record="product" id={line.productId} className="hover:underline">{line.productName ?? t("unknownProduct")}</RecordLink>
       </span>
       {line.optionLabel ? <span className="block truncate text-muted-foreground" title={line.optionLabel}>{line.optionLabel}</span> : null}
       <span className="block truncate font-mono text-muted-foreground" title={line.sku}>{line.sku}</span>

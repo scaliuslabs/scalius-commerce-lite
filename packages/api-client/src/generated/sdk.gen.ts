@@ -2115,7 +2115,7 @@ export const getApiV1AdminResourcesOrdersByIdReturns = <ThrowOnError extends boo
 /**
  * Request an item return
  *
- * Requests the return of a delivered order's lines (`orderItemId` and quantity, at most what is still returnable) with a reason. No stock moves until the return is received. The order timeline records it. Send the order's `revision` as expectedRevision and an Idempotency-Key: a repeat returns the first return.
+ * Requests the return of a delivered order's lines (`orderItemId` and quantity, at most what is still returnable) with a reason. No stock moves until the return is received. With `itemsHere` (the items are in the shop already) the return is approved as it is made and the customer is not asked to send anything. The order timeline records it. Send the order's `revision` as expectedRevision and an Idempotency-Key: a repeat returns the first return.
  */
 export const postApiV1AdminResourcesOrdersByIdReturns = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminResourcesOrdersByIdReturnsData, ThrowOnError>): RequestResult<PostApiV1AdminResourcesOrdersByIdReturnsResponses, PostApiV1AdminResourcesOrdersByIdReturnsErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminResourcesOrdersByIdReturnsResponses, PostApiV1AdminResourcesOrdersByIdReturnsErrors, ThrowOnError>({
     url: '/api/v1/admin/resources/orders/{id}/returns',
@@ -4881,7 +4881,7 @@ export const postApiV1AdminResourcesInventoryTransfersByIdReceive = <ThrowOnErro
 /**
  * Cancel a stock transfer
  *
- * A draft just closes. One in transit ends in one atomic write: every unit still on the road returns to the origin (ledger `transfer_in` there), or with `lost` is written off at its cost and goes back on sale nowhere (ledger `transfer_lost`).
+ * A draft just closes. One in transit ends in one atomic write: every unit still on the road returns to the origin (ledger `transfer_in` there), or with `lost` is written off at its cost and goes back on sale nowhere (ledger `transfer_lost`). With `lost`, a transfer whose first part was received ends as `received`, else as `cancelled`.
  */
 export const postApiV1AdminResourcesInventoryTransfersByIdCancel = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminResourcesInventoryTransfersByIdCancelData, ThrowOnError>): RequestResult<PostApiV1AdminResourcesInventoryTransfersByIdCancelResponses, PostApiV1AdminResourcesInventoryTransfersByIdCancelErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminResourcesInventoryTransfersByIdCancelResponses, PostApiV1AdminResourcesInventoryTransfersByIdCancelErrors, ThrowOnError>({
     url: '/api/v1/admin/resources/inventory-transfers/{id}/cancel',

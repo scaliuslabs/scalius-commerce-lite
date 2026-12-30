@@ -1,7 +1,7 @@
 // The refund dialog of the Payment card, loaded the first time it opens so the
 // order page's first render carries no refund form.
 import { useState, type FormEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -23,12 +23,14 @@ import { giftCardOrderMessages } from "~/i18n/gift-card-orders";
 import { refundRefusalMessages } from "~/i18n/refund-refusals";
 import { orderDetailLabel } from "~/i18n/order-detail";
 import { orderPaymentDialogMessages } from "~/i18n/order-payment-dialogs";
+import { orderReturnsQueryOptions } from "~/lib/api-query-options/orders";
+import { ORDER_DETAIL_PREFETCH_STALE_MS } from "~/lib/order-detail-prefetch";
 import { resourceMessages } from "~/i18n/resource";
 import { invalidateOrder, orderErrorMessage, useRefundOrder } from "~/lib/api-mutations/orders";
 import { toast } from "~/lib/toast";
 import { readAdminApiError } from "~/lib/admin-api-error";
 import { RefundSettlementField, refundSettlementBody, type RefundSettlement } from "./RefundSettlementField";
-import { clampQuantity, getOrderItemName } from "./order-returns/shared";
+import { clampQuantity, getOrderItemName, returnedQuantities } from "./order-returns/shared";
 import {
   asksWhatRefundIsFor,
   fullRefundCancelsOrder,
@@ -129,6 +131,9 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
   // A refund of what came back starts with the returned lines named.
   const [lineQuantities, setLineQuantities] = useState<Record<string, number>>(() => order.refundDue > 0 ? owedLineQuantities(order.items) : {});
   const lineChoices = refundableLines(order.items);
+  // Which of them are back in the shop, from the read the Returns card already made.
+  const { data: returnsRead } = useQuery({ ...orderReturnsQueryOptions(order.id), staleTime: ORDER_DETAIL_PREFETCH_STALE_MS });
+  const cameBack = returnedQuantities(returnsRead?.returns ?? []);
   // The order's charges (a cash fee, a gift box): never given back with goods unless staff tick them.
   const chargeChoices = refundableCharges(order);
   const [chargeKeys, setChargeKeys] = useState<ReadonlySet<string>>(new Set());
@@ -333,7 +338,10 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
                     <li key={item.id} className="flex items-center justify-between gap-3 px-3 py-2 text-body">
                       <div className="min-w-0">
                         <p className="font-medium">{name}</p>
-                        <p className="text-muted-foreground">{left === 0 ? t("refund.linesNone") : left < item.quantity ? t("refund.linesLeft", { left, count: item.quantity }) : t("refund.linesOrdered", { count: item.quantity })}</p>
+                        <p className="text-muted-foreground">
+                          {left === 0 ? t("refund.linesNone") : left < item.quantity ? t("refund.linesLeft", { left, count: item.quantity }) : t("refund.linesOrdered", { count: item.quantity })}
+                          {left > 0 && cameBack.has(item.id) ? ` · ${t("refund.linesBack", { count: cameBack.get(item.id)! })}` : null}
+                        </p>
                       </div>
                       <NumberInput
                         id={`refund-line-${item.id}`}

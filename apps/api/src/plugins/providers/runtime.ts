@@ -92,6 +92,8 @@ export interface AppProviderSettings {
   unreadableKey: boolean;
   /** From the provider's `environmentSetting` (else the app's `environment` setting): `sandbox` or `live`, when it has one. */
   environment: "test" | "live" | "unknown";
+  /** Its connection test may run: nothing is missing, or its keys are saved and only another of its settings is, which the answer can name (the shops a key has). */
+  testable: boolean;
   /** Why the provider cannot be used, in the merchant's words. */
   blockedReason?: string;
 }
@@ -163,7 +165,11 @@ export async function readAppProviderSettings(
       en: `${name} cannot run here: this store runs only built-in apps, and this one is not built in.`,
       bn: `${name} এখানে চলবে না: এই স্টোরে শুধু বিল্ট-ইন অ্যাপ চলে, আর এটি বিল্ট-ইন নয়।`,
     }) : undefined);
-  return { enabled: approved && runnable, missingFields, credentialErrors, unreadableKey: unreadable.length > 0, environment, ...(blockedReason ? { blockedReason } : {}) };
+  const enabled = approved && runnable;
+  const secrets = new Set(manifest.settings.filter((field) => field.type === "secret").map((field) => field.key));
+  const testable = enabled && credentialErrors.length === 0 && required.length === 0
+    && (ownMissing.length === 0 || (own!.some((key) => secrets.has(key)) && !ownMissing.some((key) => secrets.has(key))));
+  return { enabled, testable, missingFields, credentialErrors, unreadableKey: unreadable.length > 0, environment, ...(blockedReason ? { blockedReason } : {}) };
 }
 
 /** Rejects when the signal aborts first: the kernel's deadline applies to app calls too. */

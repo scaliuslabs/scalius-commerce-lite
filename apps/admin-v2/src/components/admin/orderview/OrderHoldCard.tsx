@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { RecordLink } from "~/components/admin/shared/RecordLink";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
@@ -47,9 +47,9 @@ export function OrderHoldCard({ order }: { order: Pick<Order, "id" | "holds"> })
               return (
                 <li key={hold.id} className="space-y-1">
                   <p className="flex flex-wrap items-center gap-x-2">
-                    <Link to="/admin/apps/$pluginId" params={{ pluginId: hold.appId }} className={`${standaloneLinkClassName} font-medium`}>
+                    <RecordLink record="app" id={hold.appId} className={`${standaloneLinkClassName} font-medium`} plainClassName="font-medium">
                       {hold.appName}
-                    </Link>
+                    </RecordLink>
                     {when ? <time dateTime={orderTimestampIso(hold.placedAt)}>{t("holds.placedAt", { when })}</time> : null}
                   </p>
                   <p className="whitespace-pre-line">{hold.reason}</p>

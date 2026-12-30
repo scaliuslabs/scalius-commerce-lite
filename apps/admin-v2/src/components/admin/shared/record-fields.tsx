@@ -6,7 +6,7 @@ import { type Control, type ControllerRenderProps, type FieldPath, type FieldVal
 import type { MediaFile } from "~/components/admin/media-manager";
 import { SearchTextField } from "~/components/admin/search/SearchTextField";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
 import { Field, ReadOnlyValue } from "~/components/ui/field";
 import { FormField } from "~/components/ui/form";
 import { RichContent } from "~/components/ui/rich-content";
@@ -80,10 +80,12 @@ const sameImage = (a: MediaFile | null | undefined, b: MediaFile | null | undefi
 
 /** A record's one image. Choosing the saved image again is no change, and shows the file as Files has it. */
 export function RecordImageCard<TValues extends FieldValues, TTransformed extends FieldValues = TValues>({
-  control, name, title, readOnly, saved, triggerLabel, changeTriggerLabel, placeholder, aspectRatio,
+  control, name, title, description, readOnly, saved, triggerLabel, changeTriggerLabel, placeholder, aspectRatio,
 }: Pick<RecordFieldProps<TValues, FieldPath<TValues>, TTransformed>, "control" | "name" | "readOnly"> &
   Pick<Parameters<typeof FormImageUploadField>[0], "triggerLabel" | "changeTriggerLabel" | "placeholder" | "aspectRatio"> & {
     title: string;
+    /** Where buyers see it. */
+    description?: string;
     saved: MediaFile | null | undefined;
   }) {
   const [picked, setPicked] = useState<MediaFile | null>(null);
@@ -91,6 +93,7 @@ export function RecordImageCard<TValues extends FieldValues, TTransformed extend
     <Card>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
+        {description ? <CardDescription>{description}</CardDescription> : null}
       </CardHeader>
       <CardContent>
         <FormField

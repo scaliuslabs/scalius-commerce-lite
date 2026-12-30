@@ -190,7 +190,7 @@ let cartQuoteAbort: AbortController | null = null;
 let changesSinceTotal = 0;
 /** The last change was a number on its way (more taps may follow); a line taken out or put back is priced at once. */
 let numberTapped = false;
-/** A cart being changed is quoted once it rests this long: taps on plus are one quote, not one each. */
+/** A cart being changed is checked and quoted once it rests this long: taps on plus are one quote, not one each. */
 const QUOTE_REST_MS = 220;
 let cartTotalsInFlight: Promise<void> = Promise.resolve();
 /**
@@ -1586,7 +1586,7 @@ function scheduleCartValidation() {
   cartValidationTimer = setTimeout(() => {
     cartValidationTimer = null;
     void validateCartSnapshot({ renderUnchanged: false });
-  }, 350);
+  }, QUOTE_REST_MS);
 }
 
 /** The cart is checked once the buyer comes back to this tab. */

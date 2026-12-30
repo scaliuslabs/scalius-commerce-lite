@@ -17,6 +17,12 @@ export function canBeBack(order: Pick<Order, "status">, shipment: Pick<OrderShip
   return shipment.status === "failed" || !(isSettledShipment(shipment.status) || shipment.status === "creating" || shipment.status === "reconcile_required");
 }
 
+/** The order's parcels that staff can say are in the shop. */
+export function parcelsToTakeBack(order: Pick<Order, "status" | "shipments" | "fulfillments">): OrderShipment[] {
+  return (order.shipments ?? []).filter((shipment) =>
+    canBeBack(order, shipment, (order.fulfillments ?? []).some((fulfillment) => fulfillment.tracking?.shipmentId === shipment.id && fulfillment.lines.length > 0)));
+}
+
 /** Whole days since a courier last said something new of a parcel that is out; null for your own rider's, whom staff speak for. */
 export function silentDays(shipment: Pick<OrderShipment, "providerType" | "updatedAt" | "createdAt">, now = Date.now()): number | null {
   if (shipment.providerType === "manual") return null;
