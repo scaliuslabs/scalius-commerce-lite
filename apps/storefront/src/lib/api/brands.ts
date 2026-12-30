@@ -19,6 +19,7 @@ import {
   normalizeRatingFacet,
   normalizeProductListOptions,
   readListingSort,
+  readRankingId,
   type ProductListOptions,
 } from "./products";
 
@@ -77,6 +78,7 @@ export async function getProductsByBrand(
               facets: normalizeProductFacets(payload.facets),
               ratingFacet: normalizeRatingFacet(payload.ratingFacet),
               sort: readListingSort(payload.sort),
+              rankingId: readRankingId(payload),
             }
           : null;
       } catch (error: unknown) {

@@ -916,7 +916,7 @@ async function readStorefrontCatalogResults(
             availableForSale: Boolean(availableForSale),
             quickAddEligible: Boolean(quickAddEligible),
             ...resolveProductCardImages(cardData.media.get(product.id) ?? [], cardData.chosen.get(product.id)?.imageId),
-            ...(cardData.chosen.has(product.id) ? { chosenVariantId: cardData.chosen.get(product.id)!.skuId } : {}),
+            ...(cardData.chosen.has(product.id) ? { chosenVariantId: cardData.chosen.get(product.id)!.skuId, chosenValue: cardData.chosen.get(product.id)!.value } : {}),
             rating: presentCardRating(ratingAvgCenti, reviewCount),
             cardFacts: inPageLanguage(cardData.facts(product.id), translation),
             fields: cardData.fields.get(product.id) ?? {},

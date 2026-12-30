@@ -13,13 +13,39 @@ import { startServer } from "./gallery.mjs";
 import { openShop } from "./speed.mjs";
 
 const ASSETS = fileURLToPath(new URL("../../apps/storefront/dist/client/_astro/", import.meta.url));
-/** The pages no look has an entry for: nothing found, an address that is gone, the lists of lists, and forms. */
-const MORE = ["/search?q=nothing-is-called-this", "/no-such-page", "/categories", "/collections", "/compare", "/blog", "/newsletter", "/gift-card-balance"];
+/** The pages no look has an entry for: nothing found (the gallery's word for it), an address that is gone, the lists of lists, and forms. */
+const EMPTY = "data-catalog-empty-state";
+const MORE = [["/search?q=zzz-nothing", EMPTY], ["/no/such/page", EMPTY], ["/categories"], ["/collections"], ["/compare"], ["/blog"], ["/newsletter"], ["/gift-card-balance"]];
 
-/** The class names a stylesheet has a rule for. */
+/** A selector list or a selector cut at `mark`, never inside brackets. */
+function cut(text, mark) {
+  const parts = [""];
+  let depth = 0;
+  for (let at = 0; at < text.length; at += 1) {
+    const sign = text[at];
+    if (sign === "\\") { parts[parts.length - 1] += sign + (text[at += 1] ?? ""); continue; }
+    if ("([".includes(sign)) depth += 1;
+    if (")]".includes(sign)) depth -= 1;
+    if (depth === 0 && mark.test(sign)) parts.push("");
+    else parts[parts.length - 1] += sign;
+  }
+  return parts.filter(Boolean);
+}
+
+/**
+ * The class names a stylesheet has a rule about: those of each selector's last part that has any. A class that only
+ * says where (`.page .lens` is about the lens) is not styled by the rule.
+ */
 export function classesOfSheet(css) {
-  const names = css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/\.((?:\\.|[A-Za-z_-])(?:\\.|[\w-])*)/g);
-  return new Set([...names].map(([, name]) => name.replace(/\\(.)/g, "$1")));
+  const names = new Set();
+  for (const [, prelude] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{};]+)\{/g)) {
+    if (prelude.trim().startsWith("@")) continue;
+    for (const selector of cut(prelude, /,/)) {
+      const own = cut(selector, /[\s>+~]/).map((part) => [...part.matchAll(/\.((?:\\.|[A-Za-z_-])(?:\\.|[\w-])*)/g)]).findLast((found) => found.length > 0) ?? [];
+      for (const [, name] of own) names.add(name.replace(/\\(.)/g, "$1"));
+    }
+  }
+  return names;
 }
 
 /** The classes a page draws that the build styles, in no sheet of this page: each with the sheets that hold it. `sheets`: the build's, by file name. */
@@ -40,6 +66,7 @@ export async function runSheets(args) {
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), "scalius-sheets-")));
   const gallery = await startServer();
   const found = [];
+  const wrong = [];
   let pages = 0;
   try {
     const built = await builtWorker("storefront", {}, scratch);
@@ -50,10 +77,14 @@ export async function runSheets(args) {
       for (let entry = jobs.shift(); entry; entry = jobs.shift()) {
         const shop = await openShop(built, gallery.url, noPhoto, entry);
         try {
-          for (const path of [entry.path, ...(entry.page === "home" ? MORE : [])]) {
+          for (const [path, mark] of [[entry.path], ...(entry.page === "home" ? MORE : [])]) {
             const response = await fetch(`${shop.origin}${path}`, { redirect: "manual" });
             const html = await response.text();
-            if (!/text\/html/.test(response.headers.get("content-type") ?? "")) continue;
+            // A page that is not the one asked for would pass for the wrong reason.
+            if (!/text\/html/.test(response.headers.get("content-type") ?? "") || response.status >= 500 || (mark && !html.includes(mark))) {
+              wrong.push(`${path} (${entry.look}): answered ${response.status}${mark ? `, without ${mark}` : ""}`);
+              continue;
+            }
             pages += 1;
             for (const { name, sheets: files } of unstyledClasses(html, sheets)) found.push({ look: entry.look, path, name, files });
           }
@@ -69,6 +100,7 @@ export async function runSheets(args) {
   // One line a class: a part that is bare is bare in many looks.
   const byClass = Map.groupBy(found, ({ name, files }) => `${name}  (styled in ${files.join(", ")})`);
   for (const [line, places] of byClass) console.log(`${line}\n    drawn without it: ${[...new Set(places.map(({ path }) => path))].slice(0, 4).join(", ")} in ${new Set(places.map(({ look }) => look)).size} looks`);
+  for (const line of wrong.slice(0, 10)) console.log(`not the page asked for: ${line}`);
   console.log(`${pages} pages of the built shop: ${byClass.size === 0 ? "each links the styles of what it draws" : `${byClass.size} classes drawn without their styles`}.`);
-  return pages === 0 || byClass.size > 0 ? 1 : 0;
+  return pages === 0 || wrong.length > 0 || byClass.size > 0 ? 1 : 0;
 }

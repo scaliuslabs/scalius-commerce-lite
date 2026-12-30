@@ -422,8 +422,8 @@ export interface CatalogCardRows {
     chosen: Map<string, ChosenCardSku>;
 }
 
-/** The SKU a colour filter picked for a card, and that colour's photo (a gallery row's id). */
-export interface ChosenCardSku { skuId: string; imageId: string | null }
+/** The SKU a colour asked for picked for a card, that colour as its option keeps it, and its photo (a gallery row's id). */
+export interface ChosenCardSku { skuId: string; value: string; imageId: string | null }
 /** A SKU in a chosen colour; `fits`: it carries every other chosen option too (and can be bought, where only that is listed). */
 interface ChosenCardSkuRow { productId: string; valueKey: string; skuId: string; imageId: string | null; unitsLeft: number; fits: number }
 /** The statement that reads them for some products (`chosenColourSkus`, facets.ts): it joins the cards' own batch. */
@@ -438,7 +438,7 @@ function chosenCardSkus(rows: readonly ChosenCardSkuRow[]): Array<[string, Chose
     const ranked = [...rows].sort((left, right) => Number(right.unitsLeft) - Number(left.unitsLeft)
         || Number(right.imageId !== null) - Number(left.imageId !== null) || (left.skuId < right.skuId ? -1 : 1));
     const photos = new Map(ranked.filter((row) => row.imageId).reverse().map((row) => [`${row.productId}|${row.valueKey}`, row.imageId]));
-    return ranked.filter((row) => Number(row.fits) === 1).reverse().map((row) => [row.productId, { skuId: row.skuId, imageId: row.imageId ?? photos.get(`${row.productId}|${row.valueKey}`) ?? null }]);
+    return ranked.filter((row) => Number(row.fits) === 1).reverse().map((row) => [row.productId, { skuId: row.skuId, value: row.valueKey, imageId: row.imageId ?? photos.get(`${row.productId}|${row.valueKey}`) ?? null }]);
 }
 
 /**

@@ -12099,9 +12099,13 @@ export type GetApiV1CollectionsByIdResponses = {
                 secondaryImageUrl: string | null;
                 imageAspect: number | null;
                 /**
-                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 * Only where a colour is asked for, by a filter or in the search's words: a SKU in that colour, whose photo the card shows.
                  */
                 chosenVariantId?: string;
+                /**
+                 * That colour, as the product's option keeps it: what the card's link opens the product on.
+                 */
+                chosenValue?: string;
                 productCondition: 'new' | 'refurbished' | 'used' | null;
                 cardFacts?: ProductCardFacts;
                 /**
@@ -12145,9 +12149,13 @@ export type GetApiV1CollectionsByIdResponses = {
                 secondaryImageUrl: string | null;
                 imageAspect: number | null;
                 /**
-                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 * Only where a colour is asked for, by a filter or in the search's words: a SKU in that colour, whose photo the card shows.
                  */
                 chosenVariantId?: string;
+                /**
+                 * That colour, as the product's option keeps it: what the card's link opens the product on.
+                 */
+                chosenValue?: string;
                 productCondition: 'new' | 'refurbished' | 'used' | null;
                 cardFacts?: ProductCardFacts;
                 /**
@@ -12544,9 +12552,13 @@ export type GetApiV1BrandsBySlugProductsResponses = {
                 secondaryImageUrl: string | null;
                 imageAspect: number | null;
                 /**
-                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 * Only where a colour is asked for, by a filter or in the search's words: a SKU in that colour, whose photo the card shows.
                  */
                 chosenVariantId?: string;
+                /**
+                 * That colour, as the product's option keeps it: what the card's link opens the product on.
+                 */
+                chosenValue?: string;
                 cardFacts?: ProductCardFacts;
                 /**
                  * Requested storefront-visible card fields, keyed by namespace.key.
@@ -25392,9 +25404,13 @@ export type GetApiV1ProductsResponses = {
                  */
                 imageAspect: number | null;
                 /**
-                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 * Only where a colour is asked for, by a filter or in the search's words: a SKU in that colour, whose photo the card shows.
                  */
                 chosenVariantId?: string;
+                /**
+                 * That colour, as the product's option keeps it: what the card's link opens the product on.
+                 */
+                chosenValue?: string;
                 cardFacts?: ProductCardFacts;
                 /**
                  * Requested storefront-visible card fields, keyed by namespace.key.
@@ -25915,9 +25931,13 @@ export type GetApiV1ProductsRecommendationsResponses = {
                  */
                 imageAspect: number | null;
                 /**
-                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 * Only where a colour is asked for, by a filter or in the search's words: a SKU in that colour, whose photo the card shows.
                  */
                 chosenVariantId?: string;
+                /**
+                 * That colour, as the product's option keeps it: what the card's link opens the product on.
+                 */
+                chosenValue?: string;
                 cardFacts?: ProductCardFacts;
                 /**
                  * Requested storefront-visible card fields, keyed by namespace.key.
@@ -26094,9 +26114,13 @@ export type GetApiV1ProductsBySlugsResponses = {
                  */
                 imageAspect: number | null;
                 /**
-                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 * Only where a colour is asked for, by a filter or in the search's words: a SKU in that colour, whose photo the card shows.
                  */
                 chosenVariantId?: string;
+                /**
+                 * That colour, as the product's option keeps it: what the card's link opens the product on.
+                 */
+                chosenValue?: string;
                 cardFacts?: ProductCardFacts;
                 createdAt: string | null;
                 discountedPrice: number;
@@ -26370,9 +26394,13 @@ export type GetApiV1ProductsBySlugSectionsBySectionResponses = {
                  */
                 imageAspect: number | null;
                 /**
-                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 * Only where a colour is asked for, by a filter or in the search's words: a SKU in that colour, whose photo the card shows.
                  */
                 chosenVariantId?: string;
+                /**
+                 * That colour, as the product's option keeps it: what the card's link opens the product on.
+                 */
+                chosenValue?: string;
                 cardFacts?: ProductCardFacts;
                 /**
                  * Requested storefront-visible card fields, keyed by namespace.key.
@@ -26791,9 +26819,13 @@ export type GetApiV1ProductsBySlugResponses = {
                      */
                     imageAspect: number | null;
                     /**
-                     * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                     * Only where a colour is asked for, by a filter or in the search's words: a SKU in that colour, whose photo the card shows.
                      */
                     chosenVariantId?: string;
+                    /**
+                     * That colour, as the product's option keeps it: what the card's link opens the product on.
+                     */
+                    chosenValue?: string;
                     cardFacts?: ProductCardFacts;
                     /**
                      * Requested storefront-visible card fields, keyed by namespace.key.
@@ -27469,9 +27501,13 @@ export type GetApiV1CategoriesBySlugProductsResponses = {
                 secondaryImageUrl: string | null;
                 imageAspect: number | null;
                 /**
-                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 * Only where a colour is asked for, by a filter or in the search's words: a SKU in that colour, whose photo the card shows.
                  */
                 chosenVariantId?: string;
+                /**
+                 * That colour, as the product's option keeps it: what the card's link opens the product on.
+                 */
+                chosenValue?: string;
                 cardFacts?: ProductCardFacts;
                 /**
                  * Requested storefront-visible card fields, keyed by namespace.key.
@@ -27524,9 +27560,13 @@ export type GetApiV1CategoriesBySlugProductsResponses = {
                 secondaryImageUrl: string | null;
                 imageAspect: number | null;
                 /**
-                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 * Only where a colour is asked for, by a filter or in the search's words: a SKU in that colour, whose photo the card shows.
                  */
                 chosenVariantId?: string;
+                /**
+                 * That colour, as the product's option keeps it: what the card's link opens the product on.
+                 */
+                chosenValue?: string;
                 cardFacts?: ProductCardFacts;
                 /**
                  * Requested storefront-visible card fields, keyed by namespace.key.
@@ -27734,9 +27774,13 @@ export type GetApiV1CategoriesBySlugProductSummariesResponses = {
                 secondaryImageUrl: string | null;
                 imageAspect: number | null;
                 /**
-                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 * Only where a colour is asked for, by a filter or in the search's words: a SKU in that colour, whose photo the card shows.
                  */
                 chosenVariantId?: string;
+                /**
+                 * That colour, as the product's option keeps it: what the card's link opens the product on.
+                 */
+                chosenValue?: string;
                 cardFacts?: ProductCardFacts;
                 /**
                  * Requested storefront-visible card fields, keyed by namespace.key.

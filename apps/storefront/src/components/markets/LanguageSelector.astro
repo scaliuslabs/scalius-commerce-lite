@@ -25,7 +25,7 @@ const selected = market.presences.find((each) => each.value === (presence ?? "")
 ---
 
 <form method="post" action={MARKET_SELECTION_PATH} class="language-selector" data-language-selector>
-  <label for="language-selector-locale">{copy.languageLabel}</label>
+  <label for="language-selector-locale" class="sr-only">{copy.languageLabel}</label>
   <select id="language-selector-locale" name="locale_code" style={`font-family:${LANGUAGE_FORM_FONT}`}>
     {options.map((option) => (
       <option value={option.locale} lang={option.locale} selected={option.locale === selected}>{option.name}</option>
@@ -35,32 +35,3 @@ const selected = market.presences.find((each) => each.value === (presence ?? "")
   <input type="hidden" name="return_to" value={returnTo} />
   <noscript><button type="submit">{copy.submit}</button></noscript>
 </form>
-
-<style>
-  .language-selector {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: var(--theme-text-small);
-    /* The footer's own words colour, on whichever footer surface draws it. */
-    color: inherit;
-  }
-  .language-selector select,
-  .language-selector button {
-    min-height: 2.5rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background-color: var(--background);
-    color: var(--foreground);
-    padding-block: 0;
-    padding-inline-start: 0.75rem;
-  }
-  /* Phones: the label above, the choice as wide as the page. */
-  @media (max-width: 39.99rem) {
-    .language-selector :is(select, button) { min-height: 2.75rem; }
-    .language-selector { flex: 1 1 100%; }
-    .language-selector label { flex-basis: 100%; }
-    .language-selector select { flex: 1 1 0; min-inline-size: 0; }
-  }
-</style>

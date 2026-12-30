@@ -26,7 +26,7 @@ const selected = selectedMarketCountry(matrix, presence);
 ---
 
 <form method="post" action={MARKET_SELECTION_PATH} class="market-selector" data-market-selector>
-  <label for="market-selector-country">{copy.label}</label>
+  <label for="market-selector-country" class="sr-only">{copy.label}</label>
   <select id="market-selector-country" name="country_code" autocomplete="country">
     {options.map((option) => (
       <option value={option.code} selected={option.code === selected}>{option.name} ({option.currencyCode ?? currencyCode})</option>
@@ -35,32 +35,3 @@ const selected = selectedMarketCountry(matrix, presence);
   <input type="hidden" name="return_to" value={returnTo} />
   <noscript><button type="submit">{copy.submit}</button></noscript>
 </form>
-
-<style>
-  .market-selector {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: var(--theme-text-small);
-    /* The footer's own words colour, on whichever footer surface draws it. */
-    color: inherit;
-  }
-  .market-selector select,
-  .market-selector button {
-    min-height: 2.5rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background-color: var(--background);
-    color: var(--foreground);
-    padding-block: 0;
-    padding-inline-start: 0.75rem;
-  }
-  /* Phones: the label above, the choice as wide as the page. */
-  @media (max-width: 39.99rem) {
-    .market-selector :is(select, button) { min-height: 2.75rem; }
-    .market-selector { flex: 1 1 100%; }
-    .market-selector label { flex-basis: 100%; }
-    .market-selector select { flex: 1 1 0; min-inline-size: 0; }
-  }
-</style>

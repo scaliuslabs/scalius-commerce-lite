@@ -74,7 +74,7 @@ const CHECKOUT_MUTATIONS = {
   },
   "P3 Pay weaker than a secondary action": {
     why: "Pay drawn small and light, under the gift card's Apply",
-    rewrites: [rewrite(STEP, 'id="payButton"\n              class="button-main w-full ', 'id="payButton"\n              class="button-main w-full text-sm! font-normal! ')],
+    rewrites: [rewrite(STEP, 'id="payButton"\n              class="button-main w-full ', 'id="payButton"\n              style="font-size:14px;font-weight:400" class="button-main w-full ')],
     cases: [CHECKOUT_LIST],
     expect: /^payment step: Pay is drawn (?:smaller|lighter) than a secondary action/,
   },

@@ -92,6 +92,8 @@ const sortOptions = catalogSortOptions({ defaultSort, sortBy, newestLabel: newes
 const slot = catalogCardSlot(presentation, showFilters);
 const rows = presentation.show === "rows";
 const facts = cardFactNames(products);
+// An option cut down to one value (size 42) is what a card opens on.
+const choose = Object.entries(currentFilters).flatMap(([key, value]) => (key.startsWith("option.") && value.length === 1 && Array.isArray(value) ? value : []));
 const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilters, overrides: { page, [PRODUCT_LIST_SHOW_ALL_PARAM]: null } });
 ---
 
@@ -154,7 +156,7 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
           {/* Rows ask for a row's small photo, unless the buyer may switch to pictures. */}
           <ProductGrid grid={rows ? "rows" : undefined} count={pagination.page === 1 ? products.length : undefined} data-pictures={presentation.switch ? layout.grid : undefined}>
             {products.map((product, index) => (
-              <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold grid={rows && !presentation.switch ? "rows" : undefined} context={slot.context} filterColumnPx={slot.filterColumnPx} count={pagination.page === 1 ? products.length : undefined} facts={facts} />
+              <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold grid={rows && !presentation.switch ? "rows" : undefined} context={slot.context} filterColumnPx={slot.filterColumnPx} count={pagination.page === 1 ? products.length : undefined} facts={facts} choose={choose} />
             ))}
           </ProductGrid>
           {presentation.switch && <script is:inline set:html={CATALOG_VIEW_RESTORE_SCRIPT} />}
