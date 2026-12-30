@@ -466,7 +466,7 @@ export function installPress(limits) {
       sold: el?.getAttribute("data-option-availability") === "sold_out", lines: P.truth().keys, held: P.truth().lines,
       leads: Boolean(el?.matches("[data-sticky-buy-action]")) && clean(el.textContent) === clean(el.dataset.chooseLabel),
       el, target: el ? targetOf(el) : null, grounds: grounds(first.keys()), stirred: 0, first, last: new Map(first), events: [], frames: [], t0: null, click: null, y0: scrollY, high: document.documentElement.scrollHeight,
-      chosen: el ? isChosen(el) : null, active: document.activeElement, focus: document.activeElement, focused: null, front: front(), collected: now(), shifts: [], strips: new Map([...document.querySelectorAll("*")].filter((each) => each.scrollLeft > 0 || each.scrollTop > 0).map((each) => [each, each.scrollLeft + each.scrollTop])),
+      chosen: el ? isChosen(el) : null, active: document.activeElement, focus: document.activeElement, focused: null, signed: null, front: front(), collected: now(), shifts: [], strips: new Map([...document.querySelectorAll("*")].filter((each) => each.scrollLeft > 0 || each.scrollTop > 0).map((each) => [each, each.scrollLeft + each.scrollTop])),
       photos: [...first].filter(([, state]) => state.image && state.loaded && state.w >= 96 && state.h >= 96).map(([img, state]) => ({ img, x: state.x + state.w / 2, y: state.y + state.h / 2, w: state.w, h: state.h, gaps: [] })),
       box: el ? boxOf(targetOf(el)) : null,
     };
@@ -507,6 +507,12 @@ export function installPress(limits) {
       if (y < 0 || y > H()) continue;
       if (!images.some((image) => image.w >= photo.w * 0.4 && x >= image.x && x <= image.x + image.w && y >= image.y && y <= image.y + image.h)) photo.gaps.push(t);
       photo.end = t;
+    }
+    // The ring on the pressed control says that it works, though it is gone again when the answer is there.
+    if (rec.signed === null && rec.t0 !== null) {
+      const busy = rec.el?.closest('[aria-busy="true"]');
+      const ring = busy && getComputedStyle(busy, "::after");
+      if (ring && ring.content !== "none" && Number(ring.opacity) > 0.5) rec.signed = t;
     }
     if (document.activeElement !== rec.focus) { rec.focus = document.activeElement; if (rec.focus !== document.body) rec.focused = t; }
     if (rec.point && rec.t0 !== null && t - rec.t0 <= limits.guard && !rec.costly) {
@@ -620,7 +626,7 @@ export function installPress(limits) {
     const scrolled = Math.abs(far) > limits.page && (Math.abs(gone) > limits.page || Math.abs(slid.at(-1)) <= limits.page);
     /** The buyer is led on to the next question: the keyboard stands in another field now. */
     const ledOn = document.activeElement !== record.active && document.activeElement !== el && Boolean(document.activeElement?.matches("input,select,textarea,[role=combobox]"));
-    const answers = [...events.map((event) => event.t), ...(firstMove ? [firstMove] : []), ...(document.activeElement !== el && record.focused !== null && record.focused >= t0 ? [record.focused] : [])];
+    const answers = [...events.map((event) => event.t), ...(firstMove ? [firstMove] : []), ...(record.signed ? [record.signed] : []), ...(document.activeElement !== el && record.focused !== null && record.focused >= t0 ? [record.focused] : [])];
     const answer = answers.length ? Math.min(...answers) : null;
     // A photo takes its time on the line, and what the shop suggests besides may come later.
     const done = events.filter((event) => !event.again && !["move", "paint", "ground", "photo"].includes(event.kind) && !last.get(event.el)?.image && !event.el.querySelector?.("img") && !event.el.closest(limits.later)).reduce((latest, event) => Math.max(latest, event.t), pressed);
@@ -708,7 +714,8 @@ export function installPress(limits) {
       const ends = [record.frames[0].letters, record.frames.at(-1).letters];
       const least = Math.min(...ends);
       const empty = scrolled ? [] : record.frames.filter((frame) => frame.t > t0 && frame.letters < least * limits.words);
-      if (least > 80 && empty.length > 1) say("content-blinks", `${Math.round((1 - Math.min(...empty.map((frame) => frame.letters)) / least) * 100)}% of the words on the screen are gone for ${Math.round(empty.at(-1).t - empty[0].t + 16)} ms.`, empty[0].t);
+      // Parts that come are looked for every 40 ms: a shorter gap is the judge's own.
+      if (least > 80 && empty.length > 1 && empty.at(-1).t - empty[0].t > 32) say("content-blinks", `${Math.round((1 - Math.min(...empty.map((frame) => frame.letters)) / least) * 100)}% of the words on the screen are gone for ${Math.round(empty.at(-1).t - empty[0].t + 16)} ms.`, empty[0].t);
     }
 
     // The choice shows as chosen.
