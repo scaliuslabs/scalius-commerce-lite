@@ -8,6 +8,8 @@
  */
 import { toLatinDigits } from "./phone-input";
 
+export { placeDisplayName } from "./place-name";
+
 const BANGLA_LATIN: Record<string, string> = {
   "অ": "o", "আ": "a", "ই": "i", "ঈ": "i", "উ": "u", "ঊ": "u", "ঋ": "ri", "এ": "e", "ঐ": "oi", "ও": "o", "ঔ": "ou",
   "া": "a", "ি": "i", "ী": "i", "ু": "u", "ূ": "u", "ৃ": "ri", "ে": "e", "ৈ": "oi", "ো": "o", "ৌ": "ou",
@@ -114,14 +116,6 @@ function searchSpellings(wanted: string): string[] {
     }
   }
   return spellings;
-}
-
-/**
- * A place name as a buyer reads it: a courier's lower-case word starts with
- * a capital ("Double mooring" reads "Double Mooring"); other letters stay.
- */
-export function placeDisplayName(name: string): string {
-  return name.replace(/(^|[\s\-(/])([a-z])/g, (_, before: string, letter: string) => before + letter.toUpperCase());
 }
 
 /**

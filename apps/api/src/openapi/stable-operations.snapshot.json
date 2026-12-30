@@ -85,11 +85,11 @@
              "type": "boolean",
              "default": false
             },
-            "listingTemplate": {
+            "layout": {
              "type": "string",
              "nullable": true,
-             "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
-             "description": "A listing template id from the theme, or null for the theme's default brand listing."
+             "pattern": "^[a-z][a-z0-9-]{0,39}$",
+             "description": "The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
             },
             "slug": {
              "type": "string",
@@ -289,11 +289,11 @@
           "type": "boolean",
           "default": false
          },
-         "listingTemplate": {
+         "layout": {
           "type": "string",
           "nullable": true,
-          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
-          "description": "A listing template id from the theme, or null for the theme's default brand listing."
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
          },
          "slug": {
           "type": "string",
@@ -774,11 +774,11 @@
          "excludeFromSitemap": {
           "type": "boolean"
          },
-         "listingTemplate": {
+         "layout": {
           "type": "string",
           "nullable": true,
-          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
-          "description": "A listing template id from the theme, or null for the theme's default brand listing."
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
          },
          "slug": {
           "type": "string",
@@ -961,11 +961,17 @@
              "maxLength": 180,
              "description": "The parent category's id, or null for a top-level category. The tree has at most four levels."
             },
-            "listingTemplate": {
+            "layout": {
              "type": "string",
              "nullable": true,
-             "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
-             "description": "A listing template id from the theme, or null for the theme's default category listing."
+             "pattern": "^[a-z][a-z0-9-]{0,39}$",
+             "description": "The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
+            },
+            "productLayout": {
+             "type": "string",
+             "nullable": true,
+             "pattern": "^[a-z][a-z0-9-]{0,39}$",
+             "description": "The layout the products in it use, sub-categories included, unless a product or a nearer category names one: an id from dashboard.theme.layouts_list, \"default\" for the theme's own, or null for none."
             },
             "status": {
              "type": "string",
@@ -1199,11 +1205,17 @@
           "maxLength": 180,
           "description": "The parent category's id, or null for a top-level category. The tree has at most four levels."
          },
-         "listingTemplate": {
+         "layout": {
           "type": "string",
           "nullable": true,
-          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
-          "description": "A listing template id from the theme, or null for the theme's default category listing."
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
+         },
+         "productLayout": {
+          "type": "string",
+          "nullable": true,
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The layout the products in it use, sub-categories included, unless a product or a nearer category names one: an id from dashboard.theme.layouts_list, \"default\" for the theme's own, or null for none."
          },
          "status": {
           "type": "string",
@@ -1631,11 +1643,17 @@
           "maxLength": 180,
           "description": "The parent category's id, or null for a top-level category. The tree has at most four levels."
          },
-         "listingTemplate": {
+         "layout": {
           "type": "string",
           "nullable": true,
-          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
-          "description": "A listing template id from the theme, or null for the theme's default category listing."
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
+         },
+         "productLayout": {
+          "type": "string",
+          "nullable": true,
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The layout the products in it use, sub-categories included, unless a product or a nearer category names one: an id from dashboard.theme.layouts_list, \"default\" for the theme's own, or null for none."
          },
          "expectedRevision": {
           "type": "integer",
@@ -1833,11 +1851,11 @@
            "source"
           ]
          },
-         "listingTemplate": {
+         "layout": {
           "type": "string",
           "nullable": true,
-          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
-          "description": "A listing template id from the theme, or null for the theme's default collection listing."
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
          }
         },
         "required": [
@@ -2176,11 +2194,11 @@
            }
           }
          },
-         "listingTemplate": {
+         "layout": {
           "type": "string",
           "nullable": true,
-          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
-          "description": "A listing template id from the theme, or null for the theme's default collection listing."
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
          },
          "expectedRevision": {
           "type": "integer",
@@ -2493,6 +2511,13 @@
          "hideTitle": {
           "type": "boolean",
           "default": false
+         },
+         "layout": {
+          "type": "string",
+          "nullable": true,
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "default": null,
+          "description": "The layout it uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
          }
         },
         "required": [
@@ -2698,6 +2723,12 @@
          },
          "hideTitle": {
           "type": "boolean"
+         },
+         "layout": {
+          "type": "string",
+          "nullable": true,
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The layout it uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
          },
          "featuredImage": {
           "type": "object",
@@ -35387,7 +35418,7 @@
      "type": "string",
      "nullable": true
     },
-    "listingTemplate": {
+    "layout": {
      "type": "string",
      "nullable": true
     },
@@ -35414,7 +35445,7 @@
     "metaTitle",
     "metaDescription",
     "canonicalPath",
-    "listingTemplate",
+    "layout",
     "logoMediaId"
    ]
   },
@@ -35614,10 +35645,15 @@
     "excludeFromSitemap": {
      "type": "boolean"
     },
-    "listingTemplate": {
+    "layout": {
      "type": "string",
      "nullable": true,
-     "description": "A listing template id from the theme; null is the theme's default category listing."
+     "description": "The layout its listing uses (dashboard.theme.layouts_list); null is the theme's default."
+    },
+    "productLayout": {
+     "type": "string",
+     "nullable": true,
+     "description": "The layout the products in it use, sub-categories included, unless a product or a nearer category names one; null names none."
     },
     "createdAt": {
      "type": "string",
@@ -35650,7 +35686,8 @@
     "canonicalPath",
     "noIndex",
     "excludeFromSitemap",
-    "listingTemplate",
+    "layout",
+    "productLayout",
     "createdAt",
     "updatedAt",
     "deletedAt"
@@ -35764,10 +35801,10 @@
     "excludeFromSitemap": {
      "type": "boolean"
     },
-    "listingTemplate": {
+    "layout": {
      "type": "string",
      "nullable": true,
-     "description": "A listing template id from the theme; null is the theme's default collection listing."
+     "description": "The layout its listing uses (dashboard.theme.layouts_list); null is the theme's default."
     },
     "createdAt": {
      "type": "string",
@@ -35800,7 +35837,7 @@
     "canonicalPath",
     "noIndex",
     "excludeFromSitemap",
-    "listingTemplate",
+    "layout",
     "createdAt",
     "updatedAt",
     "deletedAt"
@@ -41785,6 +41822,10 @@
     "hideTitle": {
      "type": "boolean"
     },
+    "layout": {
+     "type": "string",
+     "nullable": true
+    },
     "featuredImage": {
      "type": "object",
      "nullable": true,
@@ -41875,6 +41916,7 @@
     "hideHeader",
     "hideFooter",
     "hideTitle",
+    "layout",
     "sortOrder",
     "revision",
     "createdAt",

@@ -1,7 +1,7 @@
 // The areas of a city by name, for a buyer who types one in the Thana box
 // ("Agrabad" is an area of Double Mooring): each is offered with its thana,
 // and choosing it chooses both. Loaded with the first name no thana has.
-import { placeDisplayName } from "@scalius/shared/place-search";
+import { placeDisplayName } from "@scalius/shared/place-name";
 import { browserApiUrl } from "@/lib/api/browser-url";
 import { unwrapEnvelope } from "@/lib/api/unwrap";
 import type { ElsewhereChoice } from "./location-combobox";

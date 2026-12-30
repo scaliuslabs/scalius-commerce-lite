@@ -10,6 +10,9 @@ import type { CartItem } from "@/store/cart";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 
 export * from "@/lib/checkout/tax-quote-client";
+// What a refused quote or check says about the delivery and the rules, and the codes and offers of a cart that has any.
+export { cartRuleRefusal, isDeliveryRateUnavailable, refusedDeliveryRates, refusedForItems, unavailableDeliveryLocation } from "@/lib/checkout/tax-quote-error-contract";
+export { describeRejectedCode, isPendingCodeReason, renderDiscountPanel } from "./discount-panel";
 
 /** The checkout button says a part due now and the rest in place of the total (`data-deposit`, cart.astro's styles). */
 function drawButtonDue(quote: CheckoutTaxQuote, copy: CheckoutLanguageData): void {

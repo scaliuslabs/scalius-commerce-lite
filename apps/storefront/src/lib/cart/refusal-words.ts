@@ -11,6 +11,10 @@ import { formatList } from "@scalius/shared/locale-words";
 
 export { cartLineStockText, heldInOwnOrder } from "@/lib/cart-line-stock-copy";
 export { stoppedLineText, takeMovedPrices } from "./stopped-lines";
+// How to put it right, and what a store app's rule says: a cart nothing is wrong with never loads them.
+export { renderCartIssueAction } from "./issue-action";
+export { renderBulkCartRepairActions, selectCartKeysForBulkRepair } from "./bulk-repair-actions";
+export { fillCartRuleBanner, renderCartLineRuleErrors } from "./rule-messages";
 
 /**
  * What can pay for this cart, in words that name the lines and what to do

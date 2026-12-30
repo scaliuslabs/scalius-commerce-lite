@@ -26,7 +26,7 @@ import {
   requestReason,
   refundUpdateText,
 } from "@/lib/account-format";
-import { expectedDeliveryLine } from "@/lib/delivery-promise";
+import { expectedDeliveryLine } from "@/lib/expected-delivery";
 import { cashAtTheDoor, orderIsOnItsWay } from "@/lib/order-success-state";
 import { accountCopy } from "@/lib/account-copy";
 import { formatCount, formatStoreDateTime, pageLanguage, storeRegion } from "@/lib/store-time-zone";

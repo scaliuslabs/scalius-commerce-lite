@@ -30,7 +30,7 @@ import AppComponent from "@/components/apps/AppComponent.astro";
 import CatalogEmbed from "./CatalogEmbed.astro";
 import { appSkin, renderAppSkin } from "@/lib/extensions";
 import { listingPageData, productCardsOf } from "@/lib/extensions/data";
-import { catalogControls } from "@/lib/catalog-controls";
+import { catalogControls, skinFilterPlacement } from "@/lib/catalog-controls";
 import type { EmbedRender, EmbedRenderers } from "@/lib/extensions/embeds";
 import type { StorefrontFieldValues, StorefrontListingPage } from "@scalius/shared/plugins/storefront-protocol";
 
@@ -109,7 +109,7 @@ const projection: StorefrontListingPage = listingPageData({
   breadcrumbs: breadcrumb ?? [],
   fields,
   children: childCategories,
-  filtersPlacement: showFilters ? (resolved.blocks.listing.filters.placement === "left" ? "sidebar" : "bar") : null,
+  filtersPlacement: showFilters ? skinFilterPlacement(resolved.blocks.listing.filters.placement) : null,
 });
 const listingSkin = await appSkin(Astro.locals, Astro.url, "listing_main");
 const listingMarkup = listingSkin

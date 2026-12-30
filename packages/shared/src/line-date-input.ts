@@ -4,8 +4,10 @@
 // functions in the page, the cart, the quote and the order. Days and times are
 // the store's own, on its clock. Pure, browser-safe.
 import { commerceCalendarDateKey, commerceWallTimeToEpoch, shiftCommerceCalendarDateKey } from "./commerce-time";
-import { formatDateTime, numberLocale } from "./locale-format";
+import { isDateInputTime, readDateAnswer } from "./line-date-answer";
 import { isRecord } from "./record";
+
+export { dateAnswerText, dateInputDayText, dateInputTimeText, isDateInputTime, readDateAnswer, type DateAnswer } from "./line-date-answer";
 
 export const DATE_INPUT_LIMITS = { noticeDays: 365, noticeHours: 720, maxDays: 730, times: 48 } as const;
 
@@ -27,15 +29,6 @@ export interface DateInputRules {
 export interface DateInputClock {
   now: Date | number;
   timeZone: string;
-}
-
-const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-const ANSWER = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}(?:-\d{2}:\d{2})?))?$/;
-
-/** "14:30", or "10:00-12:00" with its end after its start. */
-export function isDateInputTime(value: string): boolean {
-  const [start, end, more] = value.split("-");
-  return more === undefined && TIME.test(start!) && (end === undefined || (TIME.test(end) && end > start!));
 }
 
 /** The rules as stored, or why they are refused. Left out they are refused too: an edit would open every day. */
@@ -70,26 +63,6 @@ export function readDateInputRules(raw: unknown, path: string, issues: string[])
 }
 
 const noticeDays = ({ notice }: DateInputRules) => notice.unit === "days" ? notice.count : Math.floor(notice.count / 24);
-
-export interface DateAnswer {
-  /** `YYYY-MM-DD`. */
-  day: string;
-  /** One of the offered times, as offered; null for a day alone. */
-  time: string | null;
-}
-
-/** An answer as a line keeps it: `2027-01-05`, `2027-01-05T14:30`, `2027-01-05T10:00-12:00`. */
-export function readDateAnswer(value: string): DateAnswer | null {
-  const match = ANSWER.exec(value);
-  if (!match || (match[2] !== undefined && !isDateInputTime(match[2]))) return null;
-  const day = match[1]!;
-  try {
-    if (shiftCommerceCalendarDateKey(day, 0) !== day) return null;
-  } catch {
-    return null;
-  }
-  return { day, time: match[2] ?? null };
-}
 
 export const dateAnswerValue = (day: string, time: string | null | undefined) => day && time ? `${day}T${time}` : day;
 
@@ -148,33 +121,4 @@ export function dateInputProblem(rules: DateInputRules, value: string, clock: Da
   if (!rules.times.includes(answer.time)) return { kind: "time_unavailable" };
   // Too soon on the first day itself: a later time of it is still open.
   return inTime(rules, answer.day, answer.time, clock) ? null : { kind: "too_early", day: min };
-}
-
-// ── Words ─────────────────────────────────────────────────────────────
-
-interface DateReader {
-  language: string;
-  region: string | null | undefined;
-}
-
-/** "10:00 am", or a slot's "10:00 am – 12:00 pm", as the reader's country writes times. */
-export function dateInputTimeText(time: string, reader: DateReader): string {
-  return time.split("-").map((part) => formatDateTime(new Date(`2000-01-01T${part}:00Z`), numberLocale(reader.language, reader.region), {
-    hour: "numeric", minute: "2-digit", timeZone: "UTC",
-  })).join(" – ");
-}
-
-/** "5 January 2027", without a weekday, for a sentence. */
-export function dateInputDayText(day: string, reader: DateReader): string {
-  return formatDateTime(new Date(`${day}T00:00:00Z`), numberLocale(reader.language, reader.region), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-}
-
-/** An answer as people read it: "Tuesday, 5 January 2027, 10:00 am – 12:00 pm"; the text itself when it is no answer. */
-export function dateAnswerText(value: string, reader: DateReader): string {
-  const answer = readDateAnswer(value);
-  if (!answer) return value;
-  const day = formatDateTime(new Date(`${answer.day}T00:00:00Z`), numberLocale(reader.language, reader.region), {
-    weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
-  });
-  return answer.time ? `${day}, ${dateInputTimeText(answer.time, reader)}` : day;
 }

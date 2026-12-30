@@ -17,7 +17,7 @@ import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 
 import { baseLanguage, numberLocale } from "@scalius/shared/locale-format";
 import { formatUnitRange } from "@scalius/shared/locale-words";
-import { expectedDeliveryLine } from "./delivery-promise";
+import { expectedDeliveryLine } from "./expected-delivery";
 import { readDeliveryDuration } from "@scalius/shared/delivery-promise";
 import { storefrontLanguage } from "./storefront-language";
 import { pageLanguage, storeRegion } from "./store-time-zone";

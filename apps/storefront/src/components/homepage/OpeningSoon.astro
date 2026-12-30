@@ -45,11 +45,18 @@ const links = browse ? [] : storeContactLinks(business);
     margin: 0;
   }
 
+  /* On a phone the footer's three buttons stand right under it. */
   :global(.opening) > div {
-    display: flex;
+    display: none;
     flex-wrap: wrap;
     justify-content: center;
     gap: var(--theme-space-pair);
     margin-block-start: var(--theme-space-pair);
+  }
+
+  @media (min-width: 64rem) {
+    :global(.opening) > div {
+      display: flex;
+    }
   }
 </style>

@@ -53,6 +53,13 @@ const pictured = categories.length > 2 && categories.every((item) => item.imageU
   </div>
 </dialog>
 
+<script>
+  import { openSearch } from "@/lib/search-open";
+  import { searchOpensWith } from "@/scripts/storefront-actions";
+
+  searchOpensWith(openSearch);
+</script>
+
 <style is:global>
   .srch svg {
     inline-size: 1.25rem;
