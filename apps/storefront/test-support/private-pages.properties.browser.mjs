@@ -228,7 +228,7 @@ function generate(seed) {
     const cart = [{ type: "part", part: "lines", ...variant(["heading-inside", "heading-above"]) }, { type: "part", part: "summary", ...variant(["totals", "with-items"]) }, ...(chance(0.5) ? [{ type: "part", part: "discount" }] : []), { type: "target", target: "cart.page.summary" }];
     const side = [{ type: "layout", layout: "fold", children: cart }, { type: "target", target: "cart.page.below" }];
     const main = chance(0.5) ? [wrap([wrap(side), { type: "part", part: "details" }])] : [...side, { type: "part", part: "details" }];
-    const layout = [...(chance(0.3) ? [{ type: "part", part: "progress" }] : []), { type: "part", part: "notices" }, ...main];
+    const layout = [{ type: "part", part: "notices" }, ...main];
     const details = { type: "part", part: "details", ...variant(["lines", "values", "chips"]) };
     const remove = { type: "part", part: "remove", ...variant(["icon", "words"]) };
     const line = chance(0.4) ? undefined : [
@@ -377,7 +377,7 @@ const CHECKOUT_TOKENS = {
   "gift-card": { background: "background", radius: 0 },
 };
 const CHECKOUT_TILES_LAYOUT = [
-  { type: "part", part: "progress" }, { type: "part", part: "empty" },
+  { type: "part", part: "empty" },
   { type: "layout", layout: "columns", children: [
     { type: "layout", layout: "stack", children: [{ type: "part", part: "summary", variant: "folded" }] },
     { type: "layout", layout: "stack", children: [{ type: "part", part: "heading" }, { type: "part", part: "notices" }, { type: "part", part: "gift-card" }, { type: "part", part: "payment", variant: "tiles" }, { type: "target", target: "checkout.payment.after" }, { type: "target", target: "checkout.actions.before" }] },
@@ -424,11 +424,11 @@ const REGRESSIONS = {
   "review 6, S1: a colour set saved with the action colour as its ring, dark": { request: { palette: "#c45500", scheme: "dark", saved: true }, privatePages: {} },
   // A filled button's hover once mixed its colour with the page (`bg-primary/90`): white on it read 4.42:1.
   "review 5: the store's own page under a mid-tone action's light colours": { request: { palette: "#c45500", scheme: "light" }, privatePages: {} },
-  // Review 6, B3: the cart's parts unfolded on a phone, progress first, at one, twenty and ninety-nine lines on a 390×700
+  // Review 6, B3: the cart's parts unfolded on a phone, at one, twenty and ninety-nine lines on a 390×700
   // phone, a tablet and a laptop. Place order with its total is on screen at every scroll, the cart starts inside the
   // first screen, and the theme adds a bounded depth.
-  "review 6, B3: the cart unfolded, progress first, at its largest lines": { states: LENGTHS, privatePages: { pages: { cart: {
-    layout: [{ type: "part", part: "progress" }, { type: "part", part: "notices" }, { type: "layout", layout: "columns", children: [{ type: "layout", layout: "stack", children: [{ type: "part", part: "lines", variant: "heading-above" }, { type: "part", part: "summary", variant: "with-items" }, { type: "part", part: "discount" }, { type: "target", target: "cart.page.summary" }, { type: "target", target: "cart.page.below" }, { type: "part", part: "empty" }] }, { type: "part", part: "details" }] }],
+  "review 6, B3: the cart unfolded, at its largest lines": { states: LENGTHS, privatePages: { pages: { cart: {
+    layout: [{ type: "part", part: "notices" }, { type: "layout", layout: "columns", children: [{ type: "layout", layout: "stack", children: [{ type: "part", part: "lines", variant: "heading-above" }, { type: "part", part: "summary", variant: "with-items" }, { type: "part", part: "discount" }, { type: "target", target: "cart.page.summary" }, { type: "target", target: "cart.page.below" }, { type: "part", part: "empty" }] }, { type: "part", part: "details" }] }],
   } }, tokens: { cart: LARGEST_LINE }, labels: { "cart.intro": { en: "Review your items before checkout." }, "cart.summaryHeading": { en: "Order Summary" } } } },
   "the store's own page with one, twenty and ninety-nine lines": { states: LENGTHS, privatePages: {} },
   // An app's block on a line and in the summary, and an add-on row, each holding a 120-letter English word and a Bangla
@@ -886,7 +886,9 @@ function walk({ rows, anatomy, uiKinds, mandatory, scope, exempt, styleTargets }
   }
   const nearestRow = (element) => { for (let at = element; at; at = at.parentElement) if (rowOf.has(at)) return at; return null; };
   const nearestClaim = (element) => { for (let at = element; at; at = at.parentElement) if (claimOf.has(at)) return at; return null; };
-  const paints = (element) => { const style = getComputedStyle(element); return !/^rgba\(\d+, \d+, \d+, 0\)$|^transparent$/.test(style.backgroundColor) || style.backgroundImage !== "none"; };
+  const paints = (element) => { const style = getComputedStyle(element); return !/^rgba\(\d+, \d+, \d+, 0\)$|^transparent$/.test(style.backgroundColor) || !noImage(style.backgroundImage); };
+  // The press effect at rest is a gradient of clear colours (theme-foundation.css `press`): it paints nothing until a finger is on it.
+  function noImage(image) { const colours = image.match(/(?:rgba?|color|oklab|oklch|color-mix)\([^()]*\)|#[0-9a-f]{3,8}\b|\btransparent\b/gi) ?? []; return image === "none" || (/^(?:linear|radial)-gradient/.test(image) && colours.length > 0 && colours.every((colour) => /[,/]\s*0(?:\.0+)?%?\)$|^transparent$/i.test(colour))); }
   const parse = (value) => {
     const hex = /^#([0-9a-f]{6})$/i.exec(value.trim());
     return hex ? `rgb(${parseInt(hex[1].slice(0, 2), 16)}, ${parseInt(hex[1].slice(2, 4), 16)}, ${parseInt(hex[1].slice(4), 16)})` : value.trim();
@@ -914,7 +916,7 @@ function walk({ rows, anatomy, uiKinds, mandatory, scope, exempt, styleTargets }
     if (!clear && !row.gradient && style.backgroundColor !== parse(row.paint ?? "")) problems.push(`${name(element)}: paints ${style.backgroundColor} where its row (${row.key}) paints ${row.paint ?? "nothing"}`);
     // A pull-down draws the store's one arrow (theme-foundation.css).
     const arrow = element.matches("select") && /^url\("data:image\/svg\+xml/.test(style.backgroundImage);
-    if (style.backgroundImage !== "none" && !arrow && !row.gradient) problems.push(`${name(element)}: paints an image its row (${row.key}) does not`);
+    if (!noImage(style.backgroundImage) && !arrow && !row.gradient) problems.push(`${name(element)}: paints an image its row (${row.key}) does not`);
   };
   // The page itself: in token mode its row paints the body (the theme's page paint included); with no
   // tokens nothing may paint it but the page colour, or what stands on it would go unchecked at save. The drawer
@@ -1018,7 +1020,7 @@ function walk({ rows, anatomy, uiKinds, mandatory, scope, exempt, styleTargets }
     control.dataset.ptControl = String(id);
     if (target !== control) target.dataset.ptControlLabel = String(id);
     const row = tokenMode ? nearestRow(control) : null;
-    controls.push({ id, label: name(control), viaLabel: target !== control, field: control.matches("input,select,textarea"), radio: control.matches("input[type=radio]") ? control.name : null, group: `${row ? rowOf.get(row).key : ""}|${nearestRow(control.parentElement ?? control) ? rowOf.get(nearestRow(control.parentElement ?? control)).key : ""}|${control.tagName}|${control.className}|${control.type ?? ""}` });
+    controls.push({ id, label: name(control), viaLabel: target !== control, twin: control.tabIndex === -1 && control.getAttribute("aria-hidden") === "true" && [...control.closest('[data-part="line"]')?.querySelectorAll("a[href]") ?? []].some((link) => link !== control && link.href === control.href && link.tabIndex === 0), field: control.matches("input,select,textarea"), radio: control.matches("input[type=radio]") ? control.name : null, group: `${row ? rowOf.get(row).key : ""}|${nearestRow(control.parentElement ?? control) ? rowOf.get(nearestRow(control.parentElement ?? control)).key : ""}|${control.tagName}|${control.className}|${control.type ?? ""}` });
   }
   return { problems, texts, controls };
 }
@@ -1215,25 +1217,39 @@ function firstScreen(lead) {
 }
 
 /**
- * Place order with its total, at this scroll: on screen whole, the topmost thing at its centre and its
- * total's words, and taking no cover (the docked bar is the host's: nothing paints over it).
+ * The dock's one step with its total, at this scroll: on screen whole, the topmost thing at its centre and its
+ * total's words, and taking no cover (the docked bar is the host's: nothing paints over it). The step is Place order,
+ * and for a long cart on a phone "Check out" first, with the total beside it.
  */
 function actionOnScreen(where) {
-  const action = document.querySelector('[data-part="details-submit"]');
-  const total = document.querySelector("#submitButtonTotal");
+  const checkOut = document.querySelector("[data-cart-check-out]");
+  const leads = checkOut?.checkVisibility() === true;
+  const action = leads ? checkOut : document.querySelector('[data-part="details-submit"]');
+  const total = document.querySelector(leads ? "[data-cart-step-total]" : "#submitButtonTotal");
+  const name = leads ? "Check out" : "Place order";
   if (!action) return [`${where}: Place order is missing`];
   const box = action.getBoundingClientRect();
   const problems = [];
-  if (box.top < -1 || box.bottom > innerHeight + 1 || box.height < 8) problems.push(`${where}: Place order is not on screen (${Math.round(box.top)}..${Math.round(box.bottom)} of ${innerHeight}px)`);
+  if (box.top < -1 || box.bottom > innerHeight + 1 || box.height < 8) problems.push(`${where}: ${name} is not on screen (${Math.round(box.top)}..${Math.round(box.bottom)} of ${innerHeight}px)`);
   else {
-    for (const element of [action, total?.querySelector("[data-amount]")].filter(Boolean)) {
+    for (const [element, holder] of [[action, action], leads ? [total, total] : [total?.querySelector("[data-amount]"), action]].filter(([each]) => each)) {
       const at = element.getBoundingClientRect();
       const hit = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2);
-      if (!hit || !action.contains(hit)) problems.push(`${where}: a click on Place order${element === action ? "" : "'s total"} lands on ${hit ? hit.tagName.toLowerCase() : "nothing"}`);
+      if (!hit || !holder.contains(hit)) problems.push(`${where}: a click on ${name}${element === action ? "" : "'s total"} lands on ${hit ? hit.tagName.toLowerCase() : "nothing"}`);
     }
   }
-  if (!total || total.hidden || !/\p{Nd}/u.test(total.textContent ?? "")) problems.push(`${where}: Place order shows no total`);
+  if (!total || total.hidden || !/\p{Nd}/u.test(total.textContent ?? "")) problems.push(`${where}: ${name} shows no total`);
   return problems;
+}
+
+/** Presses a long cart's "Check out" (a phone, `data-cart-check-out`); false where cart and form are one page. */
+async function toTheForm(page) {
+  const checkOut = page.locator("[data-cart-check-out]");
+  if (!await checkOut.isVisible().catch(() => false)) return false;
+  await checkOut.click();
+  await page.waitForFunction(() => document.getElementById("cartPageRoot")?.dataset.step === "details" && document.getElementById("checkoutPanel")?.checkVisibility());
+  await settle(page);
+  return true;
 }
 
 /** Where Place order sits in the page's flow (its docked bar's own place), and the cart's line count. */
@@ -1974,6 +1990,8 @@ async function focusOrder(page, controls) {
   for (const control of controls) if (control.radio) groups.set(control.radio, [...(groups.get(control.radio) ?? []), control.id]);
   for (const control of controls) {
     if (control.radio ? groups.get(control.radio).some((id) => reached.has(id)) : reached.has(control.id)) continue;
+    // A line's photo leads where its name does: one stop for the two, read out once.
+    if (control.twin) continue;
     problems.push(`control ${control.label}: Tab never reaches it`);
   }
   let last = -1;
@@ -2005,7 +2023,7 @@ async function focusRings(page, controls) {
   const groups = new Set();
   const viewport = page.viewportSize();
   for (const control of controls) {
-    if (control.viaLabel || groups.has(control.group)) continue;
+    if (control.viaLabel || control.twin || groups.has(control.group)) continue;
     groups.add(control.group);
     const box = await page.evaluate((id) => {
       document.querySelector("[data-pt-sentinel]").focus({ preventScroll: true });
@@ -2403,6 +2421,8 @@ async function draw({ context, id, state, width, height, focus, hover, interact,
     }
     return found;
   }));
+  // A long cart stands on a phone alone, with the way to its form: gone there, as a buyer does, it is docked too.
+  if (await toTheForm(page)) at("dock, the form of a long cart", await timed("dock", () => dockChecks(page)));
   // On a phone the cart folds behind its bar: open it, as a buyer does; and open every add-on row to its lines.
   const toggle = page.locator('[data-part="fold-toggle"][aria-expanded="false"]');
   if (await toggle.isVisible().catch(() => false)) await toggle.click().catch(() => {});
@@ -2753,6 +2773,7 @@ function defaultInFlow(request = {}, state, width, height = 900) {
         await context.addInitScript((entries) => { for (const [name, value] of Object.entries(entries)) localStorage.setItem(name, value); }, storage);
         const page = await open(context, id, width, [], height);
         await settle(page);
+        await toTheForm(page);
         const toggle = page.locator('[data-part="fold-toggle"][aria-expanded="false"]');
         if (await toggle.isVisible().catch(() => false)) await toggle.click().catch(() => {});
         await page.waitForTimeout(150);
