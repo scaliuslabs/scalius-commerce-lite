@@ -259,7 +259,9 @@ export const PRESS_CASES = {
   "filters-order": { bad: [list(filters(["Fabric", "Price"])), list(`<select name="sort" aria-label="Sort"><option>New</option><option>Biggest discount</option></select>`)], good: [list(filters(["Price", "Brand", "Fabric"]))] },
   "goods-loading": {
     bad: [shelf(20, `<button type="button" onclick="add()">Show 24 more</button>`), shelf(24, ""), shelf(24, `<button type="button" onclick="add()">Show 24 more</button>`, `let once;addEventListener("scroll",()=>{if(!once&&scrollY+innerHeight>document.documentElement.scrollHeight-300){once=1;add()}})`)],
-    good: [shelf(24, `<button type="button" onclick="add();history.replaceState(null,'','?more='+goods.children.length)">Show 24 more</button>`, "const was=new URLSearchParams(location.search).get('more');if(was)while(goods.children.length<was)add();")],
+    good: [shelf(24, `<button type="button" onclick="add();history.replaceState(null,'','?more='+goods.children.length)">Show 24 more</button>`, "const was=new URLSearchParams(location.search).get('more');if(was)while(goods.children.length<was)add();"),
+      // Five goods are all there are, and a voice hears the number in a sentence; nothing found, and what others buy.
+      shelf(5, `<p data-catalog-count="5"><span aria-hidden="true">5</span></p>`), shelf(8, `<div data-catalog-empty-state><p>Nothing found.</p></div>`)],
   },
   "missing-not-marked": { bad: [twoFields("a.setAttribute('aria-invalid','true');e.hidden=false;a.focus()")], good: [twoFields("for(const each of [a,b])if(!each.value)each.setAttribute('aria-invalid','true');e.hidden=false;a.focus()")] },
   "reading-size": { bad: [reading("width:680px;font-size:16px")], good: [reading("width:560px;font-size:18px")] },

@@ -403,8 +403,8 @@ export function installPress(limits) {
     const counted = visible("[data-catalog-count]")[0];
     const total = amount(counted?.dataset.catalogCount || counted?.textContent || "") ?? Number.POSITIVE_INFINITY;
     const first = goods().size;
-    // A category of categories shows a row of goods of each, not a list.
-    if (first === 0 || total <= 24 || document.querySelector("[data-catalog-shelves]")) return [];
+    // A category of categories shows a row of goods of each, not a list; where nothing is found stand the goods others buy.
+    if (first === 0 || total <= 24 || document.querySelector("[data-catalog-shelves],[data-catalog-empty-state]")) return [];
     const list = visible("main a[href*='/products/']")[0], findings = [];
     const say = (message) => findings.push({ rule: "goods-loading", at: origin(list), what: "the list", message, t: null, box: boxOf(list) });
     if (first !== 24) say(`It begins with ${first} goods (24).`);
