@@ -157,16 +157,4 @@ export function installSiteMenu(): void {
     if (isOpen()) menu.hidePopover();
     branches.forEach((branch) => { branch.open = false; branch.parentElement?.removeAttribute("data-on"); });
   }, { signal });
-
-  // The names that fit stand in the row; one that would be cut is not there, for the eye and for the keyboard.
-  const names = document.querySelector<HTMLElement>("[data-names]");
-  if (!names) return;
-  const fit = () => {
-    const [first, ...rest] = [...names.children] as HTMLElement[];
-    for (const item of rest) item.inert = item.offsetTop > first!.offsetTop;
-  };
-  const resize = new ResizeObserver(fit);
-  resize.observe(names);
-  signal.addEventListener("abort", () => resize.disconnect());
-  void document.fonts?.ready.then(fit);
 }

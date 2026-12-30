@@ -584,7 +584,7 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
       block-size: var(--theme-control);
     }
 
-    /* A name that does not fit whole falls into a second line, which is not drawn. */
+    /* A name that does not fit whole falls into a second line, which is not drawn, until the row's script keeps it in the one line, unseen (NAMES_ROW_SCRIPT). */
     .hdr-names > ul {
       display: flex;
       flex: 1;
