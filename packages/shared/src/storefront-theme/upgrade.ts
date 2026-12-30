@@ -10,6 +10,14 @@
 // Section types keep their own chains in the registry (`upgrades` beside
 // `version`, sections.ts), run on every section list after the document steps.
 
+import {
+  STOREFRONT_THEME_MIN_CONTRAST,
+  STOREFRONT_THEME_MIN_MUTED_ERROR_DISTANCE,
+  isStorefrontThemeHexColor,
+  storefrontThemeColorDistance,
+  storefrontThemeContrast,
+  storefrontThemeMix,
+} from "./contrast";
 import { STOREFRONT_THEME_DOCUMENT_VERSION, storefrontThemeDocumentSchema, type StorefrontThemeDocument } from "./document";
 import { STOREFRONT_SECTION_REGISTRY, type StorefrontSectionSettingsUpgrade } from "./sections";
 import { storefrontPrivatePageDefaults } from "./private-pages";
@@ -367,7 +375,10 @@ function fewerBlockChoices(blocks: Json): Json {
   }
   if (isRecord(footer)) {
     const { tone, about = "" } = settingsOf(footer);
-    next.footer = { ...footer, variant: variantOf(footer) === "centered-compact" ? "compact" : "columns", settings: { ...(tone === undefined ? {} : { tone: tone === "ink" ? "dark" : "light" }), about } };
+    next.footer = { ...footer, variant: variantOf(footer) === "centered-compact" ? "compact" : "columns", settings: {
+      // The directory of categories had no tone of its own.
+      ...(tone === undefined && variantOf(footer) !== "directory" ? {} : { tone: tone === "ink" ? "dark" : "light" }), about,
+    } };
   }
   return next;
 }
@@ -408,6 +419,30 @@ function oneProductLayout(product: unknown): unknown {
   };
 }
 
+/**
+ * A colour set of version 17 whose words read on its panels as they do on its page, the error (and sale price) too,
+ * which version 17 did not ask. The error takes the nearest shade that does and still stands apart from the lighter
+ * words; where there is none, the panels come nearer to the page. So a set version 17 took is one this version takes,
+ * and its theme saves; one whose words do not read on the page either stays the merchant's to mend.
+ */
+function wordsOnPanels(colors: Json): Json {
+  const { background: page, foreground: text, muted: panel, destructive: error, "muted-foreground": small } = colors as Record<string, string>;
+  if (page === undefined || text === undefined || panel === undefined || error === undefined || small === undefined) return colors;
+  if (![page, text, panel, error, small].every(isStorefrontThemeHexColor)) return colors;
+  const reads = (color: string, on: string) => storefrontThemeContrast(color, on) >= STOREFRONT_THEME_MIN_CONTRAST;
+  const lost = [text, small, error].filter((color) => !reads(color, panel));
+  if (lost.length === 0 || ![text, small, error].every((color) => reads(color, page))) return colors;
+  const steps = Array.from({ length: 40 }, (_, step) => (step + 1) / 40);
+  if (lost.every((color) => color === error)) {
+    const ink = storefrontThemeContrast("#000000", page) >= storefrontThemeContrast("#ffffff", page) ? "#000000" : "#ffffff";
+    const shade = steps.map((step) => storefrontThemeMix(error, ink, step))
+      .find((each) => reads(each, page) && reads(each, panel) && storefrontThemeColorDistance(small, each) >= STOREFRONT_THEME_MIN_MUTED_ERROR_DISTANCE);
+    if (shade) return { ...colors, destructive: shade };
+  }
+  const nearer = steps.map((step) => storefrontThemeMix(panel, page, step)).find((each) => [text, small, error].every((color) => reads(color, each)));
+  return nearer ? { ...colors, muted: nearer } : colors;
+}
+
 /** Version 17 → 18: one foundation for every theme. The tokens that said how large, how dense and how framed become `grid`. */
 function oneFoundation(document: Json): Json {
   const next: Json = { ...document };
@@ -418,7 +453,7 @@ function oneFoundation(document: Json): Json {
   }
   if (isRecord(next.tokens)) {
     const { typeScale: _scale, headingCase: _case, pagePaint: _paint, density, surface, imageFit: _fit, buttonShape, ...tokens } = next.tokens;
-    const eleven = (colors: unknown) => isRecord(colors) ? Object.fromEntries(Object.entries(colors).filter(([key]) => !Object.hasOwn(V17_COLORS, key))) : colors;
+    const eleven = (colors: unknown) => isRecord(colors) ? wordsOnPanels(Object.fromEntries(Object.entries(colors).filter(([key]) => !Object.hasOwn(V17_COLORS, key)))) : colors;
     const named = (value: unknown, names: Readonly<Record<string, string>>) => typeof value === "string" ? names[value] ?? value : value;
     next.tokens = {
       ...tokens,
@@ -486,7 +521,7 @@ function oneFoundation(document: Json): Json {
  *   the four-in-one tiles as square ones.
  * - 17 → 18: one foundation (`oneFoundation`): `template` and `start` name the
  *   theme and the goods the look stood for; four pairs of lettering, three
- *   corners, eleven colours, and `grid` in place of density, surface, photo
+ *   corners, eleven colours that read on the panels too (`wordsOnPanels`), and `grid` in place of density, surface, photo
  *   fit, title size, capitals, button shape and page paint; the header,
  *   menus, card, listing and footer in their few choices (`fewerBlockChoices`);
  *   and one layout of five (`oneProductLayout`) in place of the product page's
