@@ -181,7 +181,7 @@
   block-size: 0.875rem;
   margin-inline-end: 0.1875rem;
   vertical-align: -0.125rem;
-  fill: var(--theme-rating, #f59e0b);
+  fill: var(--theme-rating);
   stroke: none;
 }
 
@@ -197,7 +197,7 @@
   margin: 0.125rem 0 0;
   color: var(--muted-foreground);
   font-size: var(--theme-text-small);
-  line-height: 0.875rem;
+  line-height: 1;
 }
 
 .site-root .product-card-colours > span[style] {
@@ -475,11 +475,6 @@
   scrollbar-width: none;
 }
 
-.product-row-track[data-pair] {
-  --seen: 2;
-  grid-auto-columns: calc((100% - 0.5rem) / 2);
-}
-
 .product-row-track::-webkit-scrollbar {
   display: none;
 }
@@ -494,6 +489,11 @@
 
 .product-row-track[data-grid="wall"] {
   column-gap: 0.125rem;
+}
+
+/* One or two share a phone's width; on a computer they are cards like any other. */
+@container product-row (width < 37rem) {
+  .product-row-track[data-pair] { grid-auto-columns: calc((100% - 0.5rem) / 2); }
 }
 
 @container product-row (width >= 37rem) {

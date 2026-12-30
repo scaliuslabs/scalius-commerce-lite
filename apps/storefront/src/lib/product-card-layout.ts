@@ -17,7 +17,7 @@ export const FILTER_COLUMN_GAP_PX = 24;
 /** From these page widths the margins and gaps are the tablet's and the computer's. */
 const PAGE_STEPS = [0, 640, 1024] as const;
 /** The photo beside the words, by how wide the grid is: phone and from 912. */
-export const ROW_PHOTO_PX = { rows: [112, 200], menu: [88, 88] } as const;
+export const ROW_PHOTO_PX = { rows: [112, 200], menu: [112, 112] } as const;
 const WIDE_ROW_FROM = 912;
 
 const spec = (layout: ProductGridLayout): StorefrontGridSpec => STOREFRONT_GRIDS[layout.grid];
@@ -25,22 +25,29 @@ const step = (viewport: number) => (viewport >= PAGE_STEPS[2] ? 2 : viewport >= 
 
 /** The grid container's width at a viewport width: the page less its margins, and less the filter column beside it. */
 export function productGridWidth(layout: ProductGridLayout, viewport: number, filterColumnPx = 0): number {
-  const grid = spec(layout);
+  return widthIn(spec(layout), viewport, filterColumnPx);
+}
+
+function widthIn(grid: StorefrontGridSpec, viewport: number, filterColumnPx: number): number {
   const beside = viewport >= PAGE_STEPS[2] && filterColumnPx > 0 ? filterColumnPx + FILTER_COLUMN_GAP_PX : 0;
   return (grid.bleed && beside === 0 ? viewport : Math.min(viewport, grid.page) - 2 * grid.margin[step(viewport)]!) - beside;
 }
 
-/**
- * `beside-filters`: the listing's grid beside its filter column. `rail`: a
- * homepage collection carousel (72% of a phone, then 3, 4 and 5 across).
- * `shelf`: a homepage product rail (2.2 on a phone, then 3.3, 4.4 and 5.3
- * across: the next card always peeks in).
- */
-export type ProductGridContext = "grid" | "beside-filters" | "rail" | "shelf";
+/** `beside-filters`: the listing's grid beside its filter column. `row`: a row that slides (components/cards/ProductRow.astro). */
+export type ProductGridContext = "grid" | "beside-filters" | "row";
 
-/** Shelf card widths (components/homepage/ProductRail.astro) as image `sizes`. */
-export const SHELF_CARD_SIZES = "(max-width: 639px) 44vw, (max-width: 1023px) 30vw, (max-width: 1279px) 23vw, min(19vw, 256px)";
-const RAIL_MAX_WIDTH = 256;
+/**
+ * How many cards of a row that slides are in sight, and what stands between
+ * them, by the row's width (cards/product-card.css): on a phone and a tablet
+ * the last is cut, one or two share a phone.
+ */
+export function productRowSeen(layout: ProductGridLayout, width: number, count = Infinity): { seen: number; gaps: number } {
+  if (width < 592) return count < 3 ? { seen: 2, gaps: 8 } : { seen: 2.35, gaps: 16 };
+  if (width < 912) return { seen: 3.4, gaps: 16 };
+  const seen = width < 1216 || layout.grid === "wall" ? 4 : layout.grid === "basket" ? 6 : 5;
+  const gap = ({ wall: 2, basket: 12, gallery: 24 } as Partial<Record<ProductGridLayout["grid"], number>>)[layout.grid] ?? 16;
+  return { seen, gaps: gap * (seen - 1) };
+}
 
 export interface ProductCardImageSlot {
   context?: ProductGridContext;
@@ -58,25 +65,22 @@ const plans = new Map<string, { sizes: string; maxCssWidth: number }>();
  * less what margins and gaps take, a fixed width once the page stands still.
  */
 function cardImagePlan(layout: ProductGridLayout, { context = "grid", filterColumnPx = 0, count = Infinity }: ProductCardImageSlot): { sizes: string; maxCssWidth: number } {
-  if (context === "rail") return {
-    sizes: `(max-width: 639px) 72vw, (max-width: 1023px) 33vw, (max-width: 1279px) 25vw, min(20vw, ${RAIL_MAX_WIDTH}px)`,
-    maxCssWidth: 639 * 0.72,
-  };
-  if (context === "shelf") return { sizes: SHELF_CARD_SIZES, maxCssWidth: 1023 * 0.3 };
-  const key = `${layout.grid}|${layout.cardSize}|${filterColumnPx}|${count}`;
+  const key = `${layout.grid}|${layout.cardSize}|${context === "row"}|${filterColumnPx}|${count}`;
   const known = plans.get(key);
   if (known) return known;
-  const grid = spec(layout);
+  // A row stands inside the page's margins, also where the theme's grid goes to the edges.
+  const row = context === "row";
+  const grid = row ? { ...spec(layout), bleed: false } : spec(layout);
   // The page stands still past its widest; a grid to the edges goes on to the last step.
   const last = grid.bleed ? 1920 : grid.page;
   const ranges: Array<{ signature: string; until: number; size: string; width: number }> = [];
   for (let viewport = 320; viewport <= last; viewport += 1) {
-    const width = productGridWidth(layout, viewport, filterColumnPx);
-    const photo = ROW_PHOTO_PX[layout.grid as keyof typeof ROW_PHOTO_PX] as readonly [number, number] | undefined;
-    const across = productGridAcross(layout, width, count);
-    const gap = grid.gap[step(viewport)]![0];
-    const card = photo ? photo[width >= WIDE_ROW_FROM ? 1 : 0] : (width - gap * (across - 1)) / across;
-    const taken = Math.floor((viewport - width + gap * (across - 1)) / across);
+    const width = widthIn(grid, viewport, filterColumnPx);
+    const photo = row ? undefined : ROW_PHOTO_PX[layout.grid as keyof typeof ROW_PHOTO_PX] as readonly [number, number] | undefined;
+    const columns = productGridAcross(layout, width, count);
+    const { seen: across, gaps } = row ? productRowSeen(layout, width, count) : { seen: columns, gaps: grid.gap[step(viewport)]![0] * (columns - 1) };
+    const card = photo ? photo[width >= WIDE_ROW_FROM ? 1 : 0] : (width - gaps) / across;
+    const taken = Math.floor((viewport - width + gaps) / across);
     const signature = photo ? `${card}` : viewport === last && !grid.bleed ? "held" : `${across}|${taken}`;
     const size = photo || signature === "held" ? `${Math.ceil(card)}px` : `calc(${Number((100 / across).toFixed(2))}vw - ${taken}px)`;
     const before = ranges.at(-1);
