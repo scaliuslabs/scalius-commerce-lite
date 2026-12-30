@@ -419,10 +419,13 @@ function deepened(color: string, luminance: number): string {
  * action colour (charcoal buttons) becomes the light ink, a coloured one
  * lightens until it reads on the page; the error colour lightens the same
  * way. Every result passes the readable-text rules of every block (tested).
- * Colours that are already dark come back as they are.
+ * Colours that are already dark come back as they are, and a ready palette has
+ * dark colours of its own, drawn by hand.
  */
 export function storefrontDarkPalette(colors: StorefrontThemeColors): StorefrontThemeColors {
   if (storefrontThemeColorsAreDark(colors)) return { ...colors };
+  const ready = STOREFRONT_THEME_PALETTE_KEYS.find((key) => STOREFRONT_THEME_COLOR_KEYS.every((color) => STOREFRONT_THEME_PALETTES[key].light[color] === colors[color]));
+  if (ready) return { ...STOREFRONT_THEME_PALETTES[ready].dark };
   const mix = storefrontThemeMix;
   const paper = colors.background;
   const background = deepened(colors.foreground, 0.008);

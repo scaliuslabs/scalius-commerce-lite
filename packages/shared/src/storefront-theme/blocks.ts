@@ -390,7 +390,7 @@ export const STOREFRONT_PRODUCT_MODULES = {
  */
 export const STOREFRONT_RENDERED_CONTENT_BLOCK_TYPES = ["rich-text", "feature-list", "faq", "video", "statement"] as const;
 
-export const STOREFRONT_CART_AFTER = ["drawer", "note", "page"] as const;
+export const STOREFRONT_CART_AFTER = ["drawer", "note", "bar", "page"] as const;
 
 /** The longest line about the shop in its footer. */
 export const STOREFRONT_FOOTER_ABOUT_MAX_LENGTH = 1_000;
@@ -525,7 +525,7 @@ export const storefrontThemeBlocksSchemaOf = (
     apps: storefrontProductAppBlocksSchemaOf(values, bindings).optional(),
   }).strict(),
   footer: blockSchema(STOREFRONT_FOOTER_VARIANTS, bindings),
-  /** What happens after "Add to cart": the drawer opens, a small note says it, or the cart page comes. */
+  /** What happens after "Add to cart": the drawer opens, a small note says it, the note and on phones a bar with the total that stays, or the cart page comes. */
   cart: z.object({ after: z.enum(STOREFRONT_CART_AFTER) }).strict(),
   /** How a content page and a blog post set the merchant's words (content-blocks.ts). */
   page: storefrontPageBlockSchema.default(() => ({ ...STOREFRONT_PAGE_BLOCK_DEFAULT })),

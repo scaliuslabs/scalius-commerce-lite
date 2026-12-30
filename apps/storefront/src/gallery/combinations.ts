@@ -315,7 +315,7 @@ function homeSections(row: CombinationRow, index: number, noor: boolean): Storef
 function colours(level: string, theme: StorefrontThemeDocument) {
   if (level === "own") return theme.tokens.colors;
   if (level.startsWith("brand-")) return storefrontBrandPalette(COMBINATION_BRANDS[level.slice(6) as keyof typeof COMBINATION_BRANDS]);
-  return { ...STOREFRONT_THEME_PALETTES[level as StorefrontThemePaletteKey] };
+  return { ...STOREFRONT_THEME_PALETTES[level as StorefrontThemePaletteKey].light };
 }
 
 function rowTheme(row: CombinationRow, index: number): StorefrontThemeDocument {

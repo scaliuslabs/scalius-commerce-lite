@@ -130,7 +130,7 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
     {(searching || twoRows) && menu.names.length > 0 && <div class="hdr-row" data-middle={twoRows ? "" : undefined}><HeaderNames menu={menu} /></div>}
   </ThemeEditorMark>
 
-  {blocks.cart.after === "note" && (
+  {(blocks.cart.after === "note" || blocks.cart.after === "bar") && (
     <div class="cart-note" data-cart-note hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" /></svg>
       <p role="status" data-words={copy.header.added}></p>

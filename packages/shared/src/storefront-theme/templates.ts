@@ -260,6 +260,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
       card: { shape: "plain", line: "pack", price: "loud", button: "plus" },
       listing: { filters: "above", groups: "pictures" },
       product: { photos: "left", optionWords: "pills", facts: "line", details: "more", detailsAt: "beside", buttons: "one", amount: "beside", emi: false, below: PRODUCT_ROWS },
+      cart: { after: "bar" },
       footer: ["columns", { tone: "light" }],
     },
     home: [
