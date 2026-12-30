@@ -18,7 +18,7 @@ export type OrderPrimaryAction =
   | "reviewCancellation"
   | "countReturned";
 /** The next step asked of a card; a new `id` repeats the request. */
-export type OrderActionRequest = { action: OrderPrimaryAction | "refund" | "cancel"; id: number };
+export type OrderActionRequest = { action: OrderPrimaryAction | "refund" | "paymentLink" | "cancel"; id: number };
 
 /** The customer's open request to cancel, if any. */
 export function openCancellationRequest(order: Pick<Order, "supportRequests">): OrderSupportRequest | null {

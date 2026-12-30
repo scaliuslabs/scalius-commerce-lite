@@ -95,7 +95,6 @@ export const queryKeys = {
       ["orders", "catalog-products", params] as const,
     manualQuote: (input: Record<string, unknown>) =>
       ["orders", "manual-quote", input] as const,
-    formData: (id: string) => ["orders", "form-data", id] as const,
     items: (orderId: string) => ["orders", "items", orderId] as const,
     payments: (orderId: string) => ["orders", "payments", orderId] as const,
     disputes: (orderId: string) => ["orders", "disputes", orderId] as const,

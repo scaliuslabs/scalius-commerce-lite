@@ -236,10 +236,11 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
 
   // The next-step button and the Returns card ask this card to open its own flows.
   useEffect(() => {
-    if (request?.action !== "collectCod" && request?.action !== "refund") return;
+    if (request?.action !== "collectCod" && request?.action !== "refund" && request?.action !== "paymentLink") return;
     cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     if (request.action === "collectCod" && canOpenCollect) openCod("collected");
     if (request.action === "refund" && canRefund && !isRefundLocked) openRefund();
+    if (request.action === "paymentLink" && canSendPaymentLink && !isRefundLocked) setLinkOpen(true);
     // Only a new request should open a dialog.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request?.id]);
