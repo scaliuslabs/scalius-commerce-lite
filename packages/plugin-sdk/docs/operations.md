@@ -2,7 +2,7 @@
 
 # Stable app API reference
 
-Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 286 operations in 69 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
+Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 285 operations in 69 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
 
 ## Operations
 
@@ -37,7 +37,7 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | inventory_transfers | [`cancel`](#inventory_transferscancel), [`create`](#inventory_transferscreate), [`get`](#inventory_transfersget), [`list`](#inventory_transferslist), [`receive`](#inventory_transfersreceive), [`ship`](#inventory_transfersship), [`update`](#inventory_transfersupdate) |
 | languages | [`list`](#languageslist) |
 | markets | [`create`](#marketscreate), [`delete`](#marketsdelete), [`get`](#marketsget), [`list`](#marketslist), [`update`](#marketsupdate) |
-| media | [`get`](#mediaget), [`import_file`](#mediaimport_file), [`import_url`](#mediaimport_url), [`list`](#medialist), [`trash`](#mediatrash), [`update`](#mediaupdate) |
+| media | [`get`](#mediaget), [`import_url`](#mediaimport_url), [`list`](#medialist), [`trash`](#mediatrash), [`update`](#mediaupdate) |
 | menus | [`create`](#menuscreate), [`get`](#menusget), [`update`](#menusupdate) |
 | notification_templates | [`get`](#notification_templatesget), [`list`](#notification_templateslist), [`update`](#notification_templatesupdate) |
 | object_types | [`create`](#object_typescreate), [`delete`](#object_typesdelete), [`get`](#object_typesget), [`list`](#object_typeslist), [`update`](#object_typesupdate) |
@@ -3025,26 +3025,6 @@ Parameters:
 | Name | In | Type | Required | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | path | string | yes | 8 to 160 characters |
-
-Response `data`:
-
-| Field | Type | Required | Notes |
-| --- | --- | --- | --- |
-| `file` | { id: string, filename: string, url: string, kind: "image" \| "video", objectKey: string, size: number, mimeType: string, altText?: string \| null, caption?: string \| null, width?: number \| null, height?: number \| null, variantWidth?: integer \| null, durationMs?: number \| null, posterMediaId?: string \| null, posterUrl: string \| null, folderId: string \| null, status: "ready" \| "trashed" \| "deleting" \| "deleted", revision: integer, createdAt: string, updatedAt: string, trashedAt: string \| null, deletedAt: string \| null } | yes |  |
-
-### media.import_file
-
-`POST /api/v1/admin/media/uploads/import-file`. Scopes: any one of `write_files`. Risk: write.
-
-- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
-
-Body:
-
-| Field | Type | Required | Notes |
-| --- | --- | --- | --- |
-| `fileId` | string | yes | The file's `id`, from `request.files` or `ctx.files`; pattern `^(?:fil\|bup)_[A-Za-z0-9_-]{24}$` |
-| `filename` | string |  | Its name in Files; left out, the file's own. The extension follows the photo's type; 1 to 200 characters |
-| `folderId` | string \| null |  | 8 to 160 characters |
 
 Response `data`:
 
