@@ -298,6 +298,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/media/uploads/*": { DELETE: "media.upload", GET: "media.view" },
   "/api/v1/admin/media/uploads/*/complete": { POST: "media.upload" },
   "/api/v1/admin/media/uploads/*/parts/*": { PUT: "media.upload" },
+  "/api/v1/admin/media/uploads/import-file": { POST: "media.upload" },
   "/api/v1/admin/media/uploads/import-url": { POST: "media.upload" },
   "/api/v1/admin/navigation/menus": { GET: "settings.header.edit", POST: "settings.header.edit" },
   "/api/v1/admin/navigation/menus/*": { DELETE: "settings.header.edit", GET: "settings.header.edit", PATCH: "settings.header.edit" },
