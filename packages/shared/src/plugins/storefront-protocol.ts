@@ -1206,7 +1206,13 @@ export interface StorefrontSectionWords {
 
 export interface StorefrontHeroSkinSettings {
   /** A low strip inside the page's margins, a photo from edge to edge, or one beside its words. The list may grow: treat an unknown value as `strip`. */
-  layout: "strip" | "cover" | "beside";
+  layout: "cover" | "inset" | "half" | "trio" | "strip";
+    /** Most of the window's height, or two thirds of it. */
+    tall: boolean;
+    /** Where the words stand. */
+    words: "start" | "middle";
+    /** The colour beside the photo of a `half`. */
+    ground: "soft" | "accent" | "brand" | "dark";
   slides: Array<{
     image: StorefrontImage | null;
     phoneImage?: StorefrontImage | null;

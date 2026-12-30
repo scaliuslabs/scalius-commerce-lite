@@ -482,6 +482,97 @@ function oneFoundation(document: Json): Json {
     : list);
 }
 
+// ── 18 → 19 ────────────────────────────────────────────────────────────────
+
+/** The themes and starts version 18 named, each as the look for the same goods. */
+const V18_STARTS: Readonly<Record<string, readonly [template: string, start: string]>> = {
+  general: ["bazaar", "bazaar"], electronics: ["bazaar", "bazaar"], parts: ["bazaar", "shelf"], books: ["bazaar", "shelf"], wholesale: ["bazaar", "shelf"],
+  grocery: ["bazaar", "fresh"], pharmacy: ["bazaar", "fresh"], household: ["bazaar", "fresh"],
+  small: ["nest", "nest"], food: ["nest", "pantry"], services: ["nest", "nest"], codes: ["volt", "arcade"], tickets: ["studio", "studio"],
+  clothes: ["studio", "studio"], shoes: ["studio", "street"], beauty: ["nest", "glow"], baby: ["nest", "nest"], single: ["volt", "day"],
+};
+const V18_TEMPLATES: Readonly<Record<string, readonly [template: string, start: string]>> = {
+  market: ["bazaar", "bazaar"], daily: ["bazaar", "fresh"], simple: ["nest", "nest"], boutique: ["studio", "studio"], "one-product": ["volt", "day"],
+};
+/** How version 18's grids stood: goods across at the widest, what parted them, the room round sections, and whether a card had an edge. */
+const V18_GRIDS: Readonly<Record<string, { across: number; gap: string; room: string; shape: string }>> = {
+  shelf: { across: 5, gap: "close", room: "close", shape: "box" },
+  basket: { across: 6, gap: "close", room: "close", shape: "box" },
+  rows: { across: 3, gap: "close", room: "close", shape: "beside" },
+  menu: { across: 3, gap: "close", room: "close", shape: "beside" },
+  wall: { across: 4, gap: "touching", room: "medium", shape: "plain" },
+  gallery: { across: 3, gap: "wide", room: "airy", shape: "plain" },
+};
+const V18_FRAMES: Readonly<Record<string, string>> = { portrait: "tall", phone: "tall", landscape: "wide" };
+const V18_BUTTONS: Readonly<Record<string, string>> = { sharp: "square", soft: "soft", round: "pill" };
+/** What each of the five product layouts fixed, as the choices a merchant now has. */
+const V18_PRODUCTS: Readonly<Record<string, Json>> = {
+  facts: { photos: "below", width: "half", phonePhotos: "small", facts: "table", detailsAt: "below", buyNow: true, sum: false },
+  quick: { photos: "below", width: "half", phonePhotos: "dots", facts: "line", detailsAt: "beside", buyNow: false, sum: false },
+  looks: { photos: "grid", width: "large", phonePhotos: "dots", facts: "line", detailsAt: "beside", buyNow: false, sum: false },
+  stage: { photos: "stack", width: "large", phonePhotos: "small", facts: "line", detailsAt: "beside", buyNow: false, sum: false },
+  order: { photos: "below", width: "half", phonePhotos: "dots", facts: "line", detailsAt: "beside", buyNow: true, sum: true },
+};
+
+function freeProductChoices(value: unknown): unknown {
+  if (!isRecord(value)) return value;
+  const { layout, quantity, secondButton, fewFacts: _fewFacts, ...product } = value;
+  return {
+    ...(V18_PRODUCTS[String(layout)] ?? V18_PRODUCTS.quick), optionWords: "soft", optionColours: "dots", details: "folds",
+    buttons: secondButton === true ? "side" : "one", amount: quantity === false ? "cart" : "beside", bar: "phone",
+    ...product,
+  };
+}
+
+const freeListingChoices = (value: unknown): unknown => isRecord(value) ? {
+  ...value, head: "words", groups: "pills", more: "button",
+  ...(isRecord(value.layout) && value.layout.variant === "auto" ? { layout: { ...value.layout, variant: "pictures" } } : {}),
+} : value;
+
+/** Every choice by itself: what a theme, a grid or a product layout fixed becomes the choices it stood for. */
+function freeChoices(document: Json): Json {
+  const next: Json = { ...document };
+  if ("template" in next || "start" in next) {
+    const [template, start] = V18_STARTS[String(next.start)] ?? V18_TEMPLATES[String(next.template)] ?? [next.template, next.start];
+    Object.assign(next, { template, ...(start === undefined ? {} : { start }) });
+  }
+  const grid = V18_GRIDS[isRecord(next.tokens) ? String(next.tokens.grid) : ""] ?? V18_GRIDS.shelf!;
+  if (isRecord(next.tokens)) {
+    const { grid: _grid, cardSize, ...tokens } = next.tokens;
+    const across = cardSize === "small" ? grid.across + 1 : cardSize === "large" ? grid.across - 1 : grid.across;
+    next.tokens = {
+      titles: "medium", titleSide: "start", capitals: false, buttonShape: V18_BUTTONS[String(tokens.radius)] ?? "soft", buttonEffect: "shade", secondButton: "line",
+      room: grid.room, gap: grid.gap, across: Math.min(6, Math.max(3, across)), acrossPhone: grid.shape === "beside" ? 1 : 2, photoGround: "none", photoFit: "whole",
+      ...tokens,
+      ...("radius" in tokens ? { radius: tokens.radius === "soft" ? "round" : tokens.radius } : {}),
+      ...("imageRatio" in tokens ? { imageRatio: V18_FRAMES[String(tokens.imageRatio)] ?? tokens.imageRatio } : {}),
+    };
+  }
+  if (isRecord(next.blocks)) {
+    const { header, card, listing, product } = next.blocks;
+    const settingsOf = (block: Json): Json => isRecord(block.settings) ? block.settings : {};
+    next.blocks = {
+      ...next.blocks,
+      ...(isRecord(header) ? { header: { ...header, settings: { over: false, menu: "panel", phoneMenu: "words", ...settingsOf(header) } } } : {}),
+      ...(isRecord(card) ? { card: { ...card, settings: { shape: grid.shape, words: "start", line: settingsOf(card).line ?? "none", price: "quiet", button: settingsOf(card).action === "add" ? "plus" : "none" } } } : {}),
+      ...("listing" in next.blocks ? { listing: freeListingChoices(listing) } : {}),
+      ...("product" in next.blocks ? { product: freeProductChoices(product), cart: { after: "drawer" } } : {}),
+    };
+  }
+  if (isRecord(next.layouts)) next.layouts = Object.fromEntries(Object.entries(next.layouts).map(([id, layout]) => [id, isRecord(layout) ? {
+    ...layout,
+    ...("product" in layout ? { product: freeProductChoices(layout.product) } : {}),
+    ...("listing" in layout ? { listing: freeListingChoices(layout.listing) } : {}),
+  } : layout]));
+  return mapSectionLists(next, (list) => Array.isArray(list)
+    ? list.map((section) => !isRecord(section) ? section : {
+      ...section,
+      ...(section.type === "hero" && isRecord(section.settings) ? { settings: { tall: false, words: "start", ground: "soft", ...section.settings, layout: section.settings.layout === "beside" ? "half" : section.settings.layout } } : {}),
+      ...(typeof section.keptFrom === "string" && Object.hasOwn(V18_TEMPLATES, section.keptFrom) ? { keptFrom: V18_TEMPLATES[section.keptFrom]![0] } : {}),
+    })
+    : list);
+}
+
 /**
  * The document steps by the version they upgrade from: entry `n` turns a
  * version `n` document into version `n + 1`. compat.test.ts requires one for
@@ -526,6 +617,10 @@ function oneFoundation(document: Json): Json {
  *   menus, card, listing and footer in their few choices (`fewerBlockChoices`);
  *   and one layout of five (`oneProductLayout`) in place of the product page's
  *   gallery, buy box and sticky bars.
+ * - 18 → 19: every choice by itself (`freeChoices`): `template` and `start`
+ *   name the look for the same goods; what a grid, a card size or one of five
+ *   product layouts fixed becomes the choices it stood for, so the shop keeps
+ *   its colours, words and sections and stands as near as it did.
  */
 export const STOREFRONT_THEME_DOCUMENT_UPGRADES: Readonly<Record<number, StorefrontThemeDocumentUpgrade>> = {
   10: (document) => snakeAppKeys(document) as Json,
@@ -536,6 +631,7 @@ export const STOREFRONT_THEME_DOCUMENT_UPGRADES: Readonly<Record<number, Storefr
   15: mobileTabObjects,
   16: threeLooks,
   17: oneFoundation,
+  18: freeChoices,
 };
 
 /** A chain: the versions it reads, its document steps and each section type's own. */
