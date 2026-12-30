@@ -69429,6 +69429,16 @@ export type PostApiV1AdminSettingsThemeTemplateData = {
          * What the shop sells (a built-in template's start): the few values those goods need beyond the template's own. Left out: the template as it is.
          */
         start?: 'general' | 'electronics' | 'parts' | 'books' | 'wholesale' | 'grocery' | 'pharmacy' | 'household' | 'small' | 'food' | 'services' | 'codes' | 'tickets' | 'clothes' | 'shoes' | 'beauty' | 'baby' | 'single';
+        /**
+         * How the store's logo is drawn, read from its pixels: the mean colour and share (0 to 1) of its dark and its light part, and whether the picture brings its own background. The header then takes a tone the logo is seen on. Left out: the template's own tone.
+         */
+        logo?: {
+            parts: Array<{
+                color: string;
+                share: number;
+            }>;
+            ownGround: boolean;
+        };
     };
     path?: never;
     query?: never;
