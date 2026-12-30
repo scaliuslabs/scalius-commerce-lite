@@ -400,7 +400,8 @@ export function installPress(limits) {
   const goods = () => new Set(visible("main a[href*='/products/']").filter((link) => !link.closest("[data-recommendations],[data-recently-viewed],footer")).map((link) => link.getAttribute("href").split("?")[0]));
   /** A list from its first goods to its end: how many at first, what loads by itself, whether a button stands after. */
   P.goodsLoading = async (phone) => {
-    const total = amount(visible("[data-catalog-count],[data-result-count]")[0]?.textContent ?? "") ?? Number.POSITIVE_INFINITY;
+    const counted = visible("[data-catalog-count]")[0];
+    const total = amount(counted?.dataset.catalogCount || counted?.textContent || "") ?? Number.POSITIVE_INFINITY;
     const first = goods().size;
     // A category of categories shows a row of goods of each, not a list.
     if (first === 0 || total <= 24 || document.querySelector("[data-catalog-shelves]")) return [];

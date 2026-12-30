@@ -102,7 +102,7 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
   {band.breadcrumb && <CatalogBreadcrumb crumbs={band.breadcrumb} current={band.title} showCurrent={false} />}
   <header class="lst-head">
     <h1 class="type-page">{band.title}</h1>
-    {band.count && <p class="lst-count"><span aria-hidden="true" data-catalog-count>{band.count}</span><span class="sr-only">{band.countLabel}</span></p>}
+    {band.count && <p class="lst-count" data-catalog-count={pagination.total}><span aria-hidden="true">{band.count}</span><span class="sr-only">{band.countLabel}</span></p>}
   </header>
   <slot name="note" />
 
