@@ -577,6 +577,12 @@ html {
   scroll-padding-top: calc(var(--header-height, 3.5rem) + var(--product-sticky-height, 0px) + 0.5rem);
 }
 
+/* What stands in a bar that stays at the top is in sight already. Measured by the room kept for that bar it would never
+   be, and the page would jump each time the keyboard comes to it, or back to it from the cart or the menu. */
+:is([data-storefront-header], [data-shop-bar], [data-catalog-tools], .product-details-tab-rail) * {
+  scroll-margin-top: calc(-1 * (var(--header-height, 3.5rem) + var(--product-sticky-height, 0px) + 0.5rem));
+}
+
 /* Short or zoomed viewports need reading space. The shared header marker
    covers core and app headers; the purchase bar keeps its single edge slot.
    Keep positioning relative so dropdowns retain their containing block.

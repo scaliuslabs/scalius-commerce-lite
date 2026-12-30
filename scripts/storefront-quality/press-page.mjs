@@ -252,6 +252,20 @@ export function installPress(limits) {
     }
     return [...findings.values()];
   };
+  /** The keyboard comes to a control of the bar that stays at the top, or back to it from the cart: the page stands still. */
+  const headerHolds = () => {
+    const control = [...document.querySelectorAll("[data-sticky-header] :is(a[href],button)")].filter(shown).at(-1);
+    if (!control || document.documentElement.scrollHeight < H() * 2) return [];
+    const was = scrollY, held = document.activeElement;
+    window.scrollTo({ top: H() * 0.9, behavior: "instant" });
+    const y = scrollY;
+    control.focus();
+    const moved = Math.round(Math.abs(scrollY - y));
+    control.blur();
+    held?.focus?.({ preventScroll: true });
+    window.scrollTo({ top: was, behavior: "instant" });
+    return moved > limits.page ? [{ rule: "page-scrolled", at: origin(control), what: words(control), message: `The keyboard on it moves the page ${moved} px, though it stands in the bar at the top.`, t: null, box: boxOf(control) }] : [];
+  };
   /** What one sees without pressing: letters, fields and lists as they stand. */
   /** A colour as the browser paints it, whatever way it is written: 0 to 255 a channel, and how solid it is. */
   const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
@@ -271,6 +285,7 @@ export function installPress(limits) {
   };
 
   P.asItStands = ({ phone, page }) => [
+    ...headerHolds(),
     ...once(visible("[data-gallery-photo] img,[data-gallery-thumbnail] img,.product-card-photo:not(.product-card-hover-image)"), "photo-in-box", boxOfPhoto),
     ...once([...document.querySelectorAll("body *")].filter((el) => [...el.childNodes].some((node) => node.nodeType === 3 && /[\p{L}\p{N}]/u.test(node.textContent)) && !el.closest("script,style,noscript,template,svg,option") && shown(el)), "small-text", (el) => {
       const size = Number.parseFloat(getComputedStyle(el).fontSize);
@@ -387,7 +402,8 @@ export function installPress(limits) {
   P.goodsLoading = async (phone) => {
     const total = amount(visible("[data-catalog-count],[data-result-count]")[0]?.textContent ?? "") ?? Number.POSITIVE_INFINITY;
     const first = goods().size;
-    if (first === 0 || total <= 24) return [];
+    // A category of categories shows a row of goods of each, not a list.
+    if (first === 0 || total <= 24 || document.querySelector("[data-catalog-shelves]")) return [];
     const list = visible("main a[href*='/products/']")[0], findings = [];
     const say = (message) => findings.push({ rule: "goods-loading", at: origin(list), what: "the list", message, t: null, box: boxOf(list) });
     if (first !== 24) say(`It begins with ${first} goods (24).`);
@@ -454,7 +470,8 @@ export function installPress(limits) {
     return {
       what: `${clean(text)}|${image ? el.currentSrc : ""}|${el.value ?? ""}|${chosenOf(el) ?? ""}|${el.getAttribute("aria-expanded") ?? ""}|${el.disabled ? "off" : ""}|${el.getAttribute("aria-invalid") ?? ""}|${/^(?:BUTTON|A|SUMMARY)$/.test(el.tagName) ? `${el.getAttribute("aria-label") ?? ""}|${[...el.querySelectorAll("svg")].map((icon) => (icon.checkVisibility() ? `${icon.innerHTML.length}${getComputedStyle(icon).transform}${getComputedStyle(icon).rotate}` : 0)).join()}${el.tagName === "SUMMARY" ? el.parentElement?.open : ""}` : ""}`,
       letters: clean(text).length,
-      paint: `${style.color}|${style.backgroundColor}|${style.borderTopColor}|${style.boxShadow}|${style.textDecorationLine}|${Math.round(Number(style.opacity) * 10)}|${style.visibility}`,
+      // The tint a working control wears at once (`press`, theme-foundation.css); a mouse alone brings no more than 4%.
+      paint: `${Number.parseFloat(style.getPropertyValue("--press-tint")) > 5 ? "tinted" : ""}|${style.color}|${style.backgroundColor}|${style.borderTopColor}|${style.boxShadow}|${style.textDecorationLine}|${Math.round(Number(style.opacity) * 10)}|${style.visibility}`,
       x: r.left, y: r.top, w: r.width, h: r.height, image, loaded: image ? el.complete && el.naturalWidth > 0 && Number(style.opacity) > 0.3 : true,
     };
   };

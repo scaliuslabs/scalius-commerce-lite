@@ -124,20 +124,23 @@ export const ACCOUNT_NAV_SCRIPT = `(() => {
 })();`;
 
 /**
- * A row of chips that runs past the screen shows that it does: where it would end with a whole one, the gaps grow by
- * what it takes to cut that one. Stands right after its row.
+ * A row of chips that runs past the screen shows that it does: where it would end with a whole one, the gaps give or
+ * take the little it needs to cut one. Stands right after its row.
  */
 export const CHIP_ROW_SCRIPT = `((script) => {
-  const row = script.previousElementSibling;
+  const row = script.previousElementSibling, PEEK = 14;
   const fit = () => {
     row.style.columnGap = "";
     if (row.scrollWidth <= row.clientWidth + 1) return;
-    const box = row.getBoundingClientRect(), rtl = getComputedStyle(row).direction === "rtl";
+    const box = row.getBoundingClientRect(), rtl = getComputedStyle(row).direction === "rtl", gap = parseFloat(getComputedStyle(row).columnGap);
     const chips = [...row.children].filter((each) => each.offsetWidth);
     const start = (each) => { const at = each.getBoundingClientRect(); return rtl ? box.right - at.right : at.left - box.left; };
-    const last = chips.findLastIndex((each) => start(each) <= row.clientWidth - 14);
-    const short = row.clientWidth + 14 - start(chips[last]) - chips[last].offsetWidth;
-    if (last > 0 && short > 0 && last < chips.length) row.style.columnGap = parseFloat(getComputedStyle(row).columnGap) + short / last + "px";
+    const last = chips.findLastIndex((each) => start(each) <= row.clientWidth - PEEK);
+    const wider = row.clientWidth + PEEK - start(chips[last]) - chips[last].offsetWidth;
+    if (last < 1 || wider <= 0) return;
+    const next = chips[last + 1], closer = next ? start(next) + PEEK - row.clientWidth : Infinity;
+    const less = closer / (last + 1), more = wider / last;
+    row.style.columnGap = (less < more && gap - less >= 4 ? gap - less : gap + more) + "px";
   };
   fit();
   document.fonts?.ready.then(fit);
