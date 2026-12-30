@@ -71,8 +71,8 @@ const DRAWER_OVERLAY =
 const DRAWER_SHEET =
   "z-[var(--scalius-z-overlay,70)] w-full flex flex-col p-0 bg-background shadow-float gap-0 transition-transform duration-slow border-s border-none focus:outline-none"
   + " data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-slow"
-  + "fixed inset-x-0 bottom-0 max-h-[90dvh] top-auto rounded-t-sheet border-t-0"
-  + "sm:fixed sm:inset-y-0 sm:inset-e-0 sm:inset-s-auto sm:h-full sm:max-h-none sm:w-full sm:rounded-none sm:border-s";
+  + " fixed inset-x-0 bottom-0 max-h-[90dvh] top-auto rounded-t-sheet border-t-0"
+  + " sm:fixed sm:inset-y-0 sm:inset-e-0 sm:inset-s-auto sm:h-full sm:max-h-none sm:w-full sm:rounded-none sm:border-s";
 /** The line's photo, as on the cart page. */
 const CART_LINE_IMAGE: ImageSlot = { width: 128, sizes: "64px", maxWidth: 256 };
 

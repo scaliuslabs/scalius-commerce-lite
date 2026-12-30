@@ -487,6 +487,12 @@ export const MUTATIONS = {
     cases: ["five lines in the drawer on a phone", "five lines in the customer's drawer on a phone"],
     expect: /drawer lines: .*whole line|is not wholly on screen/,
   },
+  "H-m the drawer stands at the foot of the page": {
+    why: "the class that holds the drawer to the screen lost to a missing space: the page goes dim, and the drawer opens thousands of pixels below",
+    rewrites: [rewrite("apps/storefront/src/components/CartFlyout.tsx", '" fixed inset-x-0 bottom-0 max-h-[90dvh]', '"fixed inset-x-0 bottom-0 max-h-[90dvh]')],
+    cases: ["five lines in the customer's drawer on a phone"],
+    expect: /^drawer: the drawer does not stand on the screen/,
+  },
   "H-l the drawer's footer blocks in a pane shorter than they are": {
     why: "the rows above the total scroll in a pane of their own that can be shorter than an app's block: the block shows as a sliver",
     rewrites: [rewrite("apps/storefront/src/components/CartFlyout.tsx", "data-drawer-extras>{children}</div>", 'data-drawer-extras style={{ maxHeight: 32, overflowY: "auto" }}>{children}</div>')],
