@@ -57,7 +57,7 @@ export type PrivateTokens = Partial<Record<PrivatePageKey, Record<string, Partia
  * Version 16: a long cart's folded bar has its row on the store's own page too,
  * and what a payment method asks stands under all of them in every style.
  */
-export const PRIVATE_CHECKER_VERSION = 16;
+export const PRIVATE_CHECKER_VERSION = 17;
 
 /**
  * Two versions of the private pages' compile, because they fail differently:

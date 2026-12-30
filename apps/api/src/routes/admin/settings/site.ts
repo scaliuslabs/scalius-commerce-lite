@@ -110,6 +110,7 @@ import { readStoreLocales } from "@scalius/core/modules/translations";
 import { wordsIn, type AppWords } from "@scalius/shared/plugins/reader-text";
 import { storefrontSettingsIn, type StorefrontSettingsSchema } from "@scalius/shared/plugins/settings-schema";
 import { pluginTranslationFor } from "@scalius/shared/plugins/manifest-text";
+import { pluginAssetUrl } from "../../../plugins/listing";
 import { staffLanguage } from "../../../plugins/providers/runtime";
 import {
   activePluginInstallationsFromRows,

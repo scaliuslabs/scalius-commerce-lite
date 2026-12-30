@@ -1,22 +1,22 @@
 {
- "checker": 16,
+ "checker": 17,
  "policy": 2,
  "css": {
   "store's own pages": {},
   "cart shape tokens": {
-   "cart": "kku4f2qgvhdi"
+   "cart": "5rxejkrrjejo"
   },
   "payment step tokens": {
-   "checkout": "nntmz01o3qb3s"
+   "checkout": "1uvcufg1ct38ck"
   },
   "dark scheme cart tokens": {
-   "cart": "1v0u7n389vaxx"
+   "cart": "g2pn6w1cp8qk6"
   },
   "the reference cart, both schemes": {
    "cart": "1eevkxn65subn"
   },
   "phone tab bar tokens": {
-   "tabBar": "1uho3nr18b0shv"
+   "tabBar": "1pta4ojl031mn"
   },
   "refused: an 8px tab label": {},
   "refused: unreadable total": {},

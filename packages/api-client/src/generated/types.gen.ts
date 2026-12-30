@@ -8886,6 +8886,10 @@ export type ThemeAppSurfaces = {
         name: string;
         description: string | null;
         sells: Array<string>;
+        pictures: {
+            computer: string;
+            phone: string | null;
+        } | null;
         theme: {
             [key: string]: unknown;
         };
@@ -9162,10 +9166,6 @@ export type ThemeLayout = {
         contents: boolean;
         byline: boolean;
     } | null;
-    /**
-     * Kinds of thing that draw it by themselves until somebody chooses another.
-     */
-    suits: Array<'gift_card' | 'digital' | 'parent_category'>;
     /**
      * How many things name it, by kind; a kind with none is absent. `productCategories`: categories that give it to their products.
      */

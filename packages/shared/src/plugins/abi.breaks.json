@@ -5913,5 +5913,61 @@
     "change": "sdk.packages/shared/src/storefront-theme/sections.d.ts#TypeAliasDeclaration:StorefrontPlatformSection: an existing signature changed or gained a required member.",
     "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a skin reads the sections as the merchant can set them now: a banner is a strip, a cover or a photo beside its words, without side banners, phone heights or a look; pictures of categories are round, tiles, tall or wide; a delivery strip has icons or is a line; an offer has no picture of its own; a template states the blocks' settings that are left.",
     "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "763afbcf95732f4f",
+    "change": "tables.hostCssVariables: \"--theme-card-edge\" was removed.",
+    "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): a card's edge and inner margin follow from its shape, a setting now; a skin that draws a card takes `--card`, `--card-line` and `--card-photo`.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "763afbcf95732f4f",
+    "change": "tables.hostCssVariables: \"--theme-card-inside\" was removed.",
+    "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): a card's edge and inner margin follow from its shape, a setting now; a skin that draws a card takes `--card`, `--card-line` and `--card-photo`.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "3cb7c79d735e1bef",
+    "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#InterfaceDeclaration:StorefrontHeroSkinSettings: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): a banner stands as `cover`, `inset`, `half`, `trio` or `strip`, and says how tall it is, where its words stand and on which colour; `beside` is `half`.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "3cb7c79d735e1bef",
+    "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#TypeAliasDeclaration:StorefrontAppSectionsDeclaration: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): a banner stands as `cover`, `inset`, `half`, `trio` or `strip`, and says how tall it is, where its words stand and on which colour; `beside` is `half`.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "3cb7c79d735e1bef",
+    "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#TypeAliasDeclaration:StorefrontAppTemplateDeclaration: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): a template states the blocks' free choices (photos, options, description and buttons of the product page, the card, the list, the menus, what follows Add to cart) in place of five product layouts, the card's action and the automatic list.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "3cb7c79d735e1bef",
+    "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#variable:storefrontAppTemplateThemeSchema: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): a template states the blocks' free choices (photos, options, description and buttons of the product page, the card, the list, the menus, what follows Add to cart) in place of five product layouts, the card's action and the automatic list.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "3cb7c79d735e1bef",
+    "change": "sdk.packages/shared/src/storefront-theme/blocks.d.ts#TypeAliasDeclaration:StorefrontThemeBlocks: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): a template states the blocks' free choices (photos, options, description and buttons of the product page, the card, the list, the menus, what follows Add to cart) in place of five product layouts, the card's action and the automatic list.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "3cb7c79d735e1bef",
+    "change": "sdk.packages/shared/src/storefront-theme/sections.d.ts#TypeAliasDeclaration:StorefrontPlatformSection: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): a banner stands as `cover`, `inset`, `half`, `trio` or `strip`, and says how tall it is, where its words stand and on which colour; `beside` is `half`.",
+    "type": "break"
   }
 ]

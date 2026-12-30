@@ -13342,6 +13342,23 @@
           ]
          }
         },
+        "pictures": {
+         "type": "object",
+         "properties": {
+          "computer": {
+           "type": "string",
+           "maxLength": 128
+          },
+          "phone": {
+           "type": "string",
+           "maxLength": 128
+          }
+         },
+         "required": [
+          "computer"
+         ],
+         "additionalProperties": false
+        },
         "themeVersion": {
          "type": "integer",
          "exclusiveMinimum": 0,

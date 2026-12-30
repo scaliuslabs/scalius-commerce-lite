@@ -831,5 +831,61 @@
   "change": "$.blocks.product.below max_length: the max tightened from 10 to 9.",
   "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): two modules became part of the buying part, so nine are left to place; a stored list loses those two on read.",
   "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/compat.snapshot.json",
+  "from": "55fc1f6560e37fb2",
+  "change": "version: rose from 18 to 19: stored themes go through a new upgrade step.",
+  "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): what a grid, a card size or a product layout fixed became choices of their own; the step gives a stored theme the nearest ones and keeps its colours, words and sections.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/private-compile.golden.json",
+  "from": "b3696b616bf16558",
+  "change": "private compile golden: the compiled output or a verdict changed.",
+  "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): the default theme's colours, corners and letters are new, and what opens over a page keeps its title and margins to its bar.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "2d6c1099196685b9",
+  "change": "$.blocks.listing.layout|auto.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): the automatic list and the layout for products with few facts are gone (nothing chooses a layout by itself), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "2d6c1099196685b9",
+  "change": "$.blocks.product.fewFacts.below greater_than: the min of 1 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): the automatic list and the layout for products with few facts are gone (nothing chooses a layout by itself), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "2d6c1099196685b9",
+  "change": "$.blocks.product.fewFacts.below less_than: the max of 20 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): the automatic list and the layout for products with few facts are gone (nothing chooses a layout by itself), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "2d6c1099196685b9",
+  "change": "$.layouts{}|collection.listing.layout|auto.bindings{key} max_length: the max of 160 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): the automatic list and the layout for products with few facts are gone (nothing chooses a layout by itself), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "2d6c1099196685b9",
+  "change": "$.layouts{}|product.product.fewFacts.below greater_than: the min of 1 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): the automatic list and the layout for products with few facts are gone (nothing chooses a layout by itself), so nothing is read there.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "2d6c1099196685b9",
+  "change": "$.layouts{}|product.product.fewFacts.below less_than: the max of 20 left the read (a refinement may hold it now).",
+  "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): the automatic list and the layout for products with few facts are gone (nothing chooses a layout by itself), so nothing is read there.",
+  "type": "break"
  }
 ]

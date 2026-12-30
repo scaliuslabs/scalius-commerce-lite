@@ -28,8 +28,6 @@ export interface LayoutFieldProps {
   onChange: (value: string | null) => void;
   /** The categories a null follows, the nearest first (null: several products, each its own); absent where a null is the theme's default. */
   follows?: { categories: readonly LayoutCategory[] | null; label: "sameAsCategory" | "sameAsParent" };
-  /** The kinds of thing this is, which a ready-made layout may suit by itself. */
-  suits?: ReadonlyArray<ThemeLayout["suits"][number]>;
   /** Its public address, once shoppers can open it. */
   path?: string | null;
   label?: string;

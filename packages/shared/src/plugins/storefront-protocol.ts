@@ -1209,9 +1209,9 @@ export interface StorefrontHeroSkinSettings {
   layout: "cover" | "inset" | "half" | "trio" | "strip";
     /** Most of the window's height, or two thirds of it. */
     tall: boolean;
-    /** Where the words stand. */
+    /** Where the words stand; treat an unknown value as `start`. */
     words: "start" | "middle";
-    /** The colour beside the photo of a `half`. */
+    /** The colour beside the photo of a `half`; treat an unknown value as `soft`. */
     ground: "soft" | "accent" | "brand" | "dark";
   slides: Array<{
     image: StorefrontImage | null;
