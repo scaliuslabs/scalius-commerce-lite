@@ -68,6 +68,8 @@ const { close } = Astro.props;
     @media (scripting: enabled) { .app-floats:not([data-live]) { animation: app-floats 3s step-end; } }
     @keyframes app-floats { from { visibility: hidden; clip-path: inset(50%); } }
     .app-floats-end { flex: none; block-size: 4.5rem; }
+    /* The boxes stand above the store's bar at the page's end too, though a buy row is long in its own place there. */
+    body { padding-block-end: var(--page-bottom-room, 0px); }
     .app-float { contain: layout paint; box-sizing: border-box; }
     /* Whatever an app layers stays under the store's close button. */
     .app-float-in { isolation: isolate; position: relative; z-index: 0; min-inline-size: 0; }
@@ -138,6 +140,8 @@ const { close } = Astro.props;
       .app-floats-end { block-size: calc(1.5rem + 4rem * var(--app-standing)); }
       .app-floats { flex-direction: column; inset-inline: 0.75rem; inset-block-end: calc(1.25rem + var(--page-bottom-room, 0px)); }
       [data-app-float="float.button"] { max-inline-size: 14.5rem; }
+      /* Its close button stays under the header, the line over it at the page's top counted. */
+      [data-app-float="float.button"][data-open] { max-block-size: min(36rem, 100dvh - var(--header-height, 0px) - var(--page-bottom-room, 0px) - 4.5rem); }
       [data-app-float="float.bar"] { flex: none; align-self: stretch; order: 1; margin: 0.25rem; }
     }
   </style>

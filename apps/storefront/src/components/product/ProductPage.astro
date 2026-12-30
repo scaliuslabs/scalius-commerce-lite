@@ -52,6 +52,11 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
     .product-page[data-bare] {
       padding-block-start: var(--theme-space-field);
     }
+
+    /* Without a category no line stands between them: the name keeps its distance to the photo itself. */
+    .product-page > .gallery ~ .buy:not(.product-path:has(li:not(.is-home)) ~ .buy) {
+      margin-block-start: var(--theme-space-field);
+    }
   }
 
   .product-path {
@@ -115,11 +120,17 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
     }
   }
 
-  @media (max-width: 63.99rem) {
-    /* What floats over the page (an app's button, the consent strip) and what the keyboard reaches stay clear of the buy row. */
-    :root:has([data-buy-row]) {
-      --page-bottom-room: calc(4rem + var(--safe-area-inset-bottom, 0px));
-      scroll-padding-block-end: calc(5rem + var(--safe-area-inset-bottom, 0px));
+  /* What floats over the page (an app's button, the consent strip) and what the keyboard reaches stay clear of the buy row, on every screen where it stands at the foot. */
+  :root:has([data-buy-row]) {
+    --page-bottom-room: calc(4rem + var(--safe-area-inset-bottom, 0px));
+    scroll-padding-block-end: calc(5rem + var(--safe-area-inset-bottom, 0px));
+  }
+
+  /* In the card of Facts it never does. */
+  @media (min-width: 79rem) {
+    :root:has([data-product-layout="facts"] [data-buy-row]) {
+      --page-bottom-room: initial;
+      scroll-padding-block-end: 0;
     }
   }
 

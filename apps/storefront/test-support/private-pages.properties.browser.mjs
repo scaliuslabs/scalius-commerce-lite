@@ -1669,8 +1669,16 @@ function installLayoutShifts() {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
         if (entry.hadRecentInput) continue;
-        const source = entry.sources?.[0]?.node;
-        window.__ptShifts.push({ value: entry.value, at: Math.round(entry.startTime), node: source instanceof Element ? `${source.tagName.toLowerCase()}${source.id ? `#${source.id}` : ""}${source.dataset?.part ? `[data-part=${source.dataset.part}]` : ""}` : String(source?.nodeName ?? "?") });
+        // Each part that moved by its place on the page, its first words and how far: "div" alone names nothing.
+        const node = [...entry.sources ?? []].map(({ node: moved, previousRect, currentRect }) => {
+          const element = moved instanceof Element ? moved : moved?.parentElement;
+          const path = [];
+          for (let each = element; each && path.length < 4; each = each.parentElement) {
+            path.unshift(each.tagName.toLowerCase() + (each.id ? `#${each.id}` : "") + (each.dataset?.part ? `[data-part=${each.dataset.part}]` : ""));
+          }
+          return `${path.join(">")} "${(element?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 30)}" from y ${Math.round(previousRect.top)} h ${Math.round(previousRect.height)} to y ${Math.round(currentRect.top)} h ${Math.round(currentRect.height)}`;
+        }).join("; ") || "?";
+        window.__ptShifts.push({ value: entry.value, at: Math.round(entry.startTime), node });
       }
     }).observe({ type: "layout-shift", buffered: true });
   } catch { /* no Layout Instability API: nothing recorded */ }
