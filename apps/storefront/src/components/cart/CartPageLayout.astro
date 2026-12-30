@@ -90,8 +90,9 @@ const lineTemplate = plan.items.line
     <slot name="notices" />
     {/* A theme that sets colours and no arrangement draws them here: the sums stay outside the lines' panel, where the
         colour table has them. Markup order is the phone's: what is bought, the form, the sums. On a wide screen the script after Place order
-        stands the lines and the button in the column with the sums, beside the form. */}
-    <div class="grid content-start gap-group lg:grid-cols-[minmax(0,35rem)_25rem] lg:justify-between" data-cart-grid>
+        stands the lines and the button in the column with the sums, beside the form. Neither column goes under 20rem: a theme
+        may keep the page narrow, and a fixed 25rem beside it left the form 280px. */}
+    <div class="grid content-start gap-group lg:grid-cols-[minmax(20rem,35rem)_minmax(20rem,25rem)] lg:justify-between" data-cart-grid>
       <section id="cartLines" aria-labelledby="cartHeading" class="@container min-w-0 space-y-title" data-part="lines">
         <slot name="linesHeader" />
         <slot name="foldBar" />

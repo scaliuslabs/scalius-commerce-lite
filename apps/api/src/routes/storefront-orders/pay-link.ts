@@ -14,10 +14,11 @@ import { media, orderItems, currentLineEntries, orders } from "@scalius/database
 import { maskPhone } from "@scalius/core/modules/notifications";
 import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
 import { buyerLineNames, foldBuyerOrderLines, readOrderCharges, refundedMinorSql, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
-import { isPayLinkToken, orderLineTypesSql, readPayLink, startCheckoutOver } from "@scalius/core/modules/orders";
+import { isPayLinkToken, orderLineTypesSql, parseOrderLineTypes, readPayLink, startCheckoutOver } from "@scalius/core/modules/orders";
 import { orderMoneyAmounts, orderMoneySelection } from "@scalius/core/modules/orders/browser";
 import { publishedMediaObjectKey } from "@scalius/core/modules/media-references";
 import { storedObjectKeyUrl } from "@scalius/core/integrations/storage";
+import { allowsCashOnDelivery } from "@scalius/shared/fulfilment";
 import { fromMinor } from "@scalius/shared/money";
 import { authMiddleware } from "../../middleware/auth";
 import { successEnvelope } from "../../schemas/responses";
@@ -38,6 +39,8 @@ const payOrderSchema = z.object({
   paymentStatus: z.string(),
   paymentMethod: z.string().openapi({ description: "The order's own method (`cod`, `net_terms` or a gateway); it stays so until an online payment lands." }),
   address: z.string().nullable().openapi({ description: "The delivery area without the street line; null when nothing ships." }),
+  shippingCountryCode: z.string().nullable().openapi({ description: "The country it is sent to; null when nothing ships." }),
+  linesTakeCash: z.boolean().openapi({ description: "Whether cash at the hand-over may pay for every line (never for a key, a download or a gift card)." }),
   phone: z.string().nullable().openapi({ description: "The last four digits of the phone, masked." }),
   currencyCode: z.string(),
   subtotal: z.number(),
@@ -127,6 +130,7 @@ app.openapi(createRoute({
       customerName: orders.customerName,
       customerPhone: orders.customerPhone,
       requiresShipping: orders.requiresShipping,
+      shippingCountryCode: orders.shippingCountryCode,
       shippingLocality: orders.shippingLocality,
       cityName: orders.cityName,
       zoneName: orders.zoneName,
@@ -169,6 +173,8 @@ app.openapi(createRoute({
       address: order.requiresShipping
         ? [order.zoneName, order.shippingLocality ?? order.cityName].filter(Boolean).join(", ") || null
         : null,
+      shippingCountryCode: order.requiresShipping ? order.shippingCountryCode : null,
+      linesTakeCash: allowsCashOnDelivery(parseOrderLineTypes(order.lineTypes)),
       phone: order.customerPhone ? maskPhone(order.customerPhone) : null,
       currencyCode: order.currencyCode,
       subtotal: fromMinor(order.subtotalAmountMinor ?? 0, places),

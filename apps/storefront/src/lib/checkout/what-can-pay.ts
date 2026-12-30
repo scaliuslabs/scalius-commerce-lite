@@ -29,7 +29,7 @@ export function storeMethods<T>(config: { gateways: T[]; storeGateways?: T[] }):
 const isCash = (gateway: PayableGateway) => gateway.paymentKind === "cash_on_delivery" || gateway.flow === "cod";
 
 /** Core's `cashPayable`: cash never pays for a digital item or a gift card. */
-const cashPays = (item: { fulfillmentType?: string | null }): boolean => item.fulfillmentType !== "digital" && item.fulfillmentType !== "gift_card";
+export const cashPays = (item: { fulfillmentType?: string | null }): boolean => item.fulfillmentType !== "digital" && item.fulfillmentType !== "gift_card";
 
 /**
  * The names of the lines cash can't pay for, once each: digital items and gift
@@ -59,12 +59,12 @@ function payLaterMethod(gateways: readonly PayableGateway[]): PayableGateway | n
  */
 export function cashAlonePays(
   config: { gateways: PayableGateway[]; storeGateways?: PayableGateway[]; partialPaymentEnabled?: boolean },
-  order: { items: ReadonlyArray<{ fulfillmentType?: string | null }>; shippingCountryCode?: string | null },
+  order: { linesTakeCash?: boolean; shippingCountryCode?: string | null },
 ): boolean {
   const country = order.shippingCountryCode;
   return config.partialPaymentEnabled !== true
     && storeMethods(config).some((gateway) => isCash(gateway) && (!country || !gateway.countries || gateway.countries.includes(country)))
-    && order.items.every(cashPays);
+    && order.linesTakeCash === true;
 }
 
 /** A listed way to pay that is neither cash nor a pay-later method (a card, a hosted gateway): it pays for anything it accepts. */
