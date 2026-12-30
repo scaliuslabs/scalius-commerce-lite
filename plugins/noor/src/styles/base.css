@@ -184,6 +184,8 @@
 .noor-h3 { font-size: var(--n-28); }
 /* Bangla hangs marks above and below its line, whatever the page's language: the words choose their leading. */
 :is(.noor-display, .noor-h1, .noor-h2, .noor-h3).is-bangla { line-height: 1.5; letter-spacing: 0; }
+/* So do Arabic's, whose letters are joined: no space between them. */
+:is(.noor-display, .noor-h1, .noor-h2, .noor-h3):lang(ar) { line-height: 1.4; letter-spacing: 0; }
 
 /* A heading in the text face: a group, a tile, a question. */
 .noor-h4 { font-family: var(--n-text); font-size: var(--n-20); font-weight: 600; line-height: 1.35; letter-spacing: 0; text-transform: none; }

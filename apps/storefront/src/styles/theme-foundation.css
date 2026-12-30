@@ -134,6 +134,15 @@
   --theme-line-name: 1.45;
 }
 
+/* Arabic letters reach as far above and below the line: a title of two lines needs the room, running text has it. */
+:where(:root:lang(ar)) {
+  --theme-line-banner: 1.35;
+  --theme-line-page: 1.4;
+  --theme-line-product: 1.45;
+  --theme-line-product-long: 1.45;
+  --theme-line-section: 1.4;
+}
+
 /* The heading face's Bangla weight and spacing: the theme writes both on `.site-root` too, so the names differ. */
 .site-root {
   --theme-title-weight: var(--theme-heading-weight, 600);
