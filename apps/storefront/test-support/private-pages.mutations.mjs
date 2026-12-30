@@ -149,7 +149,9 @@ export const MUTATIONS = {
   },
   "G11 the phone field as wide as its font": {
     why: "the phone input left to its own width (twenty characters of its font): at 320px it runs out of the form",
-    rewrites: [rewrite("apps/storefront/src/components/CheckoutPhoneField.astro", 'class="w-0 min-w-0 flex-1', 'class="flex-1')],
+    rewrites: [],
+    css: ".field-form input[type=tel]{inline-size:20em!important;min-inline-size:20em!important;flex:none!important}",
+    undoes: { file: FOUNDATION, find: "  & :is(input, select, textarea) {\n    inline-size: 100%;" },
     cases: [B4],
     expect: /fields fit: .* runs out of \[data-part=/,
   },
