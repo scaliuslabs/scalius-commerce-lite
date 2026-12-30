@@ -13,6 +13,7 @@ import {
 } from "@/lib/account-format";
 import type { accountCopy } from "@/lib/account-copy";
 import { formatCount } from "@/lib/store-time-zone";
+import type { ServedGateway } from "@/lib/checkout/gateway-presentation";
 import type { getCheckoutLanguagePreset } from "@scalius/shared/checkout-language";
 import { orderStatusTone } from "@/lib/account-ui";
 import { getProductImageUrl } from "@/lib/product-media";
@@ -25,6 +26,7 @@ export function accountOrderCards(
   orders: readonly CustomerOrder[],
   copy: ReturnType<typeof accountCopy>,
   checkoutCopy: ReturnType<typeof getCheckoutLanguagePreset>,
+  gateways?: readonly ServedGateway[] | null,
 ) {
   const words = copy.orders;
   return orders.map((order) => {
@@ -32,7 +34,7 @@ export function accountOrderCards(
     const itemCount = boughtItemCount(order.items);
     // One picture per thing bought: a bundle's first item stands for it.
     const shown = orderEntries(order.items).map((entry) => (entry.kind === "row" ? entry.row : entry.rows[0]!));
-    const payment = orderPaymentLine(order, checkoutCopy);
+    const payment = orderPaymentLine(order, checkoutCopy, gateways);
     const shipment = order.latestShipment;
     const courier = shipment ? shipment.providerName || shipment.courierName : null;
     const request = openRequestLabel(order.openSupportRequestType);
@@ -54,7 +56,7 @@ export function accountOrderCards(
         : shipment
           ? { text: [courier, accountShipmentStatusText(shipment.status)].filter(Boolean).join(" · "), warn: false }
           // Handed over, nothing is "due on delivery" any more, whether or not the shop has booked the cash yet.
-          : { text: closed && order.paymentMethod === "cod" && payment.balanceDue > 0 ? payment.method : `${payment.method} · ${payment.state}`, warn: false },
+          : { text: closed && order.buyerView.cashDue ? payment.method : `${payment.method} · ${payment.state}`, warn: false },
       // Why a buyer opens this page: where is it?
       expected: !needsPayment && orderIsOnItsWay(order) ? expectedDeliveryLine(order) : "",
       thumbs: shown.slice(0, 4).map((item) => ({ src: getProductImageUrl(item.productImage, 160), alt: item.productName ?? "" })),

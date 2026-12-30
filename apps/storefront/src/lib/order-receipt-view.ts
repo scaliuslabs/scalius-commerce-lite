@@ -3,6 +3,7 @@
 // grouped as they are handed over, and the words for each. One derivation for
 // the receipt page and the theme editor's sample receipt, so the sample shows
 // exactly what a buyer's receipt does with the same theme.
+import type { ServedGateway } from "@/lib/checkout/gateway-presentation";
 import { checkoutText, pageOrderNumber, pagePhone } from "@/lib/checkout-text";
 import { formatOrderPlaces } from "@/lib/account-format";
 import type { CheckoutLanguageData, getOrderReceipt } from "@/lib/api";
@@ -40,14 +41,16 @@ export interface OrderReceiptViewInput {
   languageCode: string;
   /** The store's currency when the order saved none. */
   configuredCurrencyCode: string;
+  /** The store's methods: an app's reads by its own name. */
+  gateways?: readonly ServedGateway[] | null;
 }
 
-export function orderReceiptView({ order, copy, languageCode, configuredCurrencyCode }: OrderReceiptViewInput) {
+export function orderReceiptView({ order, copy, languageCode, configuredCurrencyCode, gateways }: OrderReceiptViewInput) {
   const orderLineGroups = groupOrderLines(order.items || [], order, copy);
   const showOrderLineGroupHeadings = showsOrderLineGroupHeadings(orderLineGroups);
   const deliveryBlock = resolveOrderDeliveryBlock(order, copy);
   // How the order is paid, and the words for what is left.
-  const receiptPayment = getOrderPaymentPresentation(order, copy);
+  const receiptPayment = getOrderPaymentPresentation(order, copy, gateways);
   // The API sends only a balance the buyer owes (none on a closed order).
   const visibleBalanceDue = receiptPayment.balanceDue;
   const savedMoneySummary = resolveSavedOrderMoneySummary(order);
