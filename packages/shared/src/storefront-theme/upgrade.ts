@@ -327,7 +327,10 @@ function elevenColorNames(value: unknown, light: Json, dark: Json | null): unkno
   return dark ? { light: color(light), dark: color(dark) } : color(light);
 }
 
-/** The header, menus, card, listing and footer of version 17 in the choices that stay: the rest follows from the shop's goods and categories. */
+/**
+ * The header, menus, card, listing and footer of version 17 in the choices that stay: the rest follows from the shop's
+ * goods and categories. A choice an app's template leaves out stays out: it is the default's.
+ */
 function fewerBlockChoices(blocks: Json): Json {
   const { desktopNav: _menus, ...next } = blocks;
   const settingsOf = (value: unknown): Json => isRecord(value) && isRecord(value.settings) ? value.settings : {};
@@ -346,20 +349,23 @@ function fewerBlockChoices(blocks: Json): Json {
   }
   if (isRecord(card)) {
     const { facts, action } = settingsOf(card);
-    next.card = { ...card, settings: { line: facts === "key-specs" ? "facts" : facts === "swatches" ? "colours" : "none", action: action === "none" ? "none" : "add" } };
+    next.card = { ...card, settings: {
+      ...(facts === undefined ? {} : { line: facts === "key-specs" ? "facts" : facts === "swatches" ? "colours" : "none" }),
+      ...(action === undefined ? {} : { action: action === "none" ? "none" : "add" }),
+    } };
   }
   if (isRecord(listing)) {
     const style = isRecord(listing.filters) ? listing.filters.style : null;
     const layouts: Readonly<Record<string, string>> = { grid: "pictures", "quick-grid": "pictures", list: "rows", shelves: "overview" };
     const variant = variantOf(listing.layout);
     next.listing = {
-      layout: { ...(isRecord(listing.layout) ? listing.layout : {}), variant: layouts[String(variant)] ?? variant, settings: {} },
-      filters: typeof style === "string" && style.startsWith("sidebar") ? "left" : "above",
+      ...(isRecord(listing.layout) ? { layout: { ...listing.layout, variant: layouts[String(variant)] ?? variant, settings: {} } } : {}),
+      ...(listing.filters === undefined ? {} : { filters: typeof style === "string" && style.startsWith("sidebar") ? "left" : "above" }),
     };
   }
   if (isRecord(footer)) {
     const { tone, about = "" } = settingsOf(footer);
-    next.footer = { ...footer, variant: variantOf(footer) === "centered-compact" ? "compact" : "columns", settings: { tone: tone === "ink" ? "dark" : "light", about } };
+    next.footer = { ...footer, variant: variantOf(footer) === "centered-compact" ? "compact" : "columns", settings: { ...(tone === undefined ? {} : { tone: tone === "ink" ? "dark" : "light" }), about } };
   }
   return next;
 }
