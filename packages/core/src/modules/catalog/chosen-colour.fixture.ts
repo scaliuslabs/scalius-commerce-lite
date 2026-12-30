@@ -71,9 +71,12 @@ export async function expectChosenColourCards(db: Database, sqlite: DatabaseSync
         }
     }
     expect(Math.min(seen.photo, seen.borrowed, seen.none), JSON.stringify(seen)).toBeGreaterThan(0);
+}
 
-    // The colour named in the search does the same; a word that is no colour of a product changes nothing.
-    const [some] = plain.values();
+/** A colour named in the search does the same; a word that is no colour of a product changes nothing. In SQLite only: the copy for PostgreSQL has no search index. */
+export async function expectNamedColourCards(db: Database, sqlite: DatabaseSync): Promise<void> {
+    const skus = skusOf(sqlite);
+    const [some] = (await getStorefrontProducts(db, { limit: 60, attributeFilters: await resolvePublicAttributeFilters(db, { "option.size": "m" }, []) })).products;
     const named = (await getStorefrontProducts(db, { limit: 60, search: `${some!.name} navy` })).products;
     const card = named.find(({ id }) => id === some!.id);
     expect(skus.find((sku) => sku.id === card?.chosenVariantId), "a navy SKU").toMatchObject({ product: some!.id, colour: "navy" });
