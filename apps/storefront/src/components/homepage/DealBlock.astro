@@ -47,7 +47,7 @@ const line = endsAt ? lineAt(endsAt, Date.now()) : null;
 
 <ProductSection words={section.settings} title={title} href={href} products={products} show="row" headingId={headingId} aboveFold={aboveFold} currencySymbol={currencySymbol} currencyCode={currencyCode}>
   {endsAt && line && (
-    <p slot="line" class="deal-line" data-deal-countdown data-ends-at={endsAt} data-label-in={copy.endsIn} data-label-on={copy.endsOn("%DATE%")}>
+    <p slot="line" class="deal-line invisible" data-deal-countdown data-ends-at={endsAt} data-label-in={copy.endsIn} data-label-on={copy.endsOn("%DATE%")}>
       <span data-deal-label>{line.label}</span>
       <time datetime={endsAt} data-deal-remaining hidden={line.clock === null}>{line.clock ?? ""}</time>
     </p>
