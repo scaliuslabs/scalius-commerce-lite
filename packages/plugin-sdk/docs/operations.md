@@ -5140,6 +5140,7 @@ Body:
 | --- | --- | --- | --- |
 | `reason` | string | yes | 1 to 500 characters |
 | `notes` | string \| null |  | at most 2000 characters |
+| `itemsHere` | boolean |  |  |
 | `lines` | { orderItemId: string, quantity: integer, reason?: string \| null, notes?: string \| null }[] | yes | 1 to 50 items |
 | `expectedRevision` | integer | yes | The order's `revision` you read; an order changed since is refused with 409 and nothing changes; at least 1 |
 
