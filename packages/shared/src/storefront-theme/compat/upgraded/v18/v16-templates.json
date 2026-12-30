@@ -277,7 +277,7 @@
    "colorSchemeToggle": false,
    "typography": "modern",
    "radius": "sharp",
-   "grid": "gallery",
+   "grid": "wall",
    "cardSize": "normal",
    "imageRatio": "square",
    "headerTone": "light"
@@ -1073,7 +1073,7 @@
    "colorSchemeToggle": false,
    "typography": "plain",
    "radius": "round",
-   "grid": "gallery",
+   "grid": "shelf",
    "cardSize": "normal",
    "imageRatio": "square",
    "headerTone": "light"

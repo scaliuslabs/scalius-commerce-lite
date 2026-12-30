@@ -852,7 +852,7 @@
    "colorSchemeToggle": false,
    "typography": "modern",
    "radius": "sharp",
-   "grid": "gallery",
+   "grid": "wall",
    "cardSize": "normal",
    "imageRatio": "portrait",
    "headerTone": "light"
@@ -1129,7 +1129,7 @@
    "colorSchemeToggle": false,
    "typography": "modern",
    "radius": "round",
-   "grid": "gallery",
+   "grid": "wall",
    "cardSize": "normal",
    "imageRatio": "portrait",
    "headerTone": "light"
@@ -1406,7 +1406,7 @@
    "colorSchemeToggle": false,
    "typography": "modern",
    "radius": "soft",
-   "grid": "gallery",
+   "grid": "wall",
    "cardSize": "normal",
    "imageRatio": "portrait",
    "headerTone": "light"
@@ -1683,7 +1683,7 @@
    "colorSchemeToggle": false,
    "typography": "plain",
    "radius": "sharp",
-   "grid": "gallery",
+   "grid": "wall",
    "cardSize": "normal",
    "imageRatio": "portrait",
    "headerTone": "light"
@@ -1960,7 +1960,7 @@
    "colorSchemeToggle": false,
    "typography": "book",
    "radius": "round",
-   "grid": "gallery",
+   "grid": "shelf",
    "cardSize": "normal",
    "imageRatio": "square",
    "headerTone": "light"
@@ -2228,7 +2228,7 @@
    "colorSchemeToggle": false,
    "typography": "plain",
    "radius": "soft",
-   "grid": "gallery",
+   "grid": "shelf",
    "cardSize": "normal",
    "imageRatio": "square",
    "headerTone": "light"

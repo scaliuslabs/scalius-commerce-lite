@@ -443,7 +443,7 @@
    "colorSchemeToggle": false,
    "typography": "modern",
    "radius": "sharp",
-   "grid": "gallery",
+   "grid": "wall",
    "cardSize": "normal",
    "imageRatio": "square",
    "headerTone": "light"
