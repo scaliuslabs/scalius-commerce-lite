@@ -725,7 +725,8 @@ export function installPress(limits) {
     // "Read more" and "Load more" go down with what they brought: more of what already stood there, or of their own text.
     const fresh = events.filter((event) => event.kind === "new").map((event) => event.el);
     const kin = new Set(seen.map(([part]) => origin(part)));
-    const more = (el.hasAttribute("aria-expanded") && ["opens", "toggle"].includes(kind)) || (fresh.length > 2 && fresh.filter((part) => kin.has(origin(part))).length > fresh.length / 2);
+    // A group that closes at the foot of a page takes the page's end up with it.
+    const more = el.matches("[data-catalog-load-more], footer summary") || (el.hasAttribute("aria-expanded") && ["opens", "toggle"].includes(kind)) || (fresh.length > 2 && fresh.filter((part) => kin.has(origin(part))).length > fresh.length / 2);
     if (!scrolled && !opened && !closed && !strips && !more && shown(target) && record.box) {
       // A refusal may take one line under its field.
       const room = refused.length > 0 && told.length > 0 && /submit|button/.test(kind) ? Math.max(...told.map((each) => (each.matches("[role=alert],[role=status],[aria-live]") ? boxOf(each).h : 0))) + 16 : 0;
