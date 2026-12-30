@@ -40,15 +40,12 @@ import {
 import {
   getThemePreviewHomepageSections,
   resolveThemePreview,
-  type CategoryNavigationNode,
   type HomepageSectionData,
   type ThemePreviewData,
   type ThemePreviewResolution,
   type ThemePreviewSectionsRead,
 } from "./api/storefront";
 import { getRuntimePresence } from "./api/runtime";
-import { resolveStoreDisplayName } from "./store-identity";
-import { getAbsoluteStorefrontSeoBaseUrl } from "./seo-base-url";
 import { readThemePreviewCookie } from "./theme-preview-cookie";
 import { isBuyerOwnPagePath } from "./theme-preview-route";
 import { storefrontLanguage, type StorefrontLanguage } from "./storefront-language";
@@ -79,8 +76,6 @@ export interface RequestTheme {
   sendsSms: boolean;
   bindingContext: SettingBindingContext;
   shape: StoreShape;
-  /** What the sections and footer a merchant left empty fill themselves from. */
-  automatic: AutomaticContent;
   /** The page renders the default in place of an unreadable document: never shared-cached. */
   degraded: boolean;
   /**
@@ -114,23 +109,6 @@ function themeOfPage(theme: StorefrontThemeDocument, page: PageLayoutChoice | un
   const named = typeof page.named === "function" ? page.named(theme) : page.named;
   const { id, layout } = resolveStorefrontLayout(theme, page.kind, { named: asked ? [asked, ...named] : named, ...(page.facts && !asked ? { facts: page.facts } : {}) });
   return { theme: id === null ? rest : storefrontThemeDrawing(rest, layout), layoutId: id };
-}
-
-/** The store's own name and main categories (the layout's), for a section left empty. */
-export interface AutomaticContent {
-  storeName: string | null;
-  categories: ReadonlyArray<{ id: string; name: string; slug: string; description: null; imageUrl: string | null; canonicalPath: string | null }>;
-}
-const NO_AUTOMATIC_CONTENT: AutomaticContent = { storeName: null, categories: [] };
-
-export function automaticContent(layoutData: { business?: unknown; categoryTree?: unknown } | null | undefined): AutomaticContent {
-  const business = layoutData?.business as Parameters<typeof resolveStoreDisplayName>[0];
-  const nodes = (layoutData?.categoryTree as { nodes?: CategoryNavigationNode[] } | null | undefined)?.nodes ?? [];
-  return {
-    storeName: resolveStoreDisplayName(business, getAbsoluteStorefrontSeoBaseUrl()),
-    categories: nodes.filter((node) => node.parentId === null && node.slug)
-      .map(({ id, name, slug, imageUrl, canonicalPath }) => ({ id, name, slug, description: null, imageUrl, canonicalPath })),
-  };
 }
 
 type ComponentObjects = NonNullable<Extract<StorefrontRenderJob, { kind: "section" }>["objects"]>;
@@ -386,7 +364,7 @@ function readSkinMedia(value: unknown, theme: StorefrontThemeDocument): Readonly
 export function requestThemeFor(
   theme: StorefrontThemeDocument,
   shape: StoreShape = EMPTY_STORE_SHAPE,
-  options: { previewToken?: string | null; preview?: ThemePreviewData | null; previewEnded?: boolean; brand?: unknown; skinMedia?: unknown; languageCode?: unknown; bindings?: SettingBindingContext; degraded?: boolean; appExtensions?: unknown; sendsSms?: boolean; automatic?: AutomaticContent; page?: PageLayoutChoice; askedLayout?: string | null } = {},
+  options: { previewToken?: string | null; preview?: ThemePreviewData | null; previewEnded?: boolean; brand?: unknown; skinMedia?: unknown; languageCode?: unknown; bindings?: SettingBindingContext; degraded?: boolean; appExtensions?: unknown; sendsSms?: boolean; page?: PageLayoutChoice; askedLayout?: string | null } = {},
 ): RequestTheme {
   const bindingContext = { language: storefrontLanguage(options.languageCode), ...options.bindings };
   const page = themeOfPage(theme, options.page, options.askedLayout ?? null);
@@ -405,7 +383,6 @@ export function requestThemeFor(
     sendsSms: options.sendsSms ?? false,
     bindingContext,
     shape,
-    automatic: options.automatic ?? NO_AUTOMATIC_CONTENT,
     degraded: options.degraded ?? false,
     objectReaders: objectReadersOf(options.appExtensions),
     layoutId: page.layoutId,
@@ -414,7 +391,7 @@ export function requestThemeFor(
 
 export function resolveRequestTheme(
   astro: { request: Request; locals: object },
-  layoutData: { theme?: unknown; storeShape?: unknown; brand?: unknown; skinMedia?: unknown; storefrontCopy?: { languageCode?: unknown } | null; appExtensions?: unknown; business?: unknown; categoryTree?: unknown; messaging?: { sms?: unknown } } | null | undefined,
+  layoutData: { theme?: unknown; storeShape?: unknown; brand?: unknown; skinMedia?: unknown; storefrontCopy?: { languageCode?: unknown } | null; appExtensions?: unknown; messaging?: { sms?: unknown } } | null | undefined,
   bindings?: SettingBindingContext,
   page?: PageLayoutChoice,
 ): Promise<RequestTheme> {
@@ -441,7 +418,6 @@ export function resolveRequestTheme(
         languageCode: layoutData?.storefrontCopy?.languageCode,
         bindings,
         appExtensions: layoutData?.appExtensions,
-        automatic: automaticContent(layoutData),
         sendsSms: layoutData?.messaging?.sms === true,
         ...(page ? { page } : {}),
         // Only a preview names a layout in the address: a buyer's page is the merchant's choice.

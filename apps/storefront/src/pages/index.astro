@@ -125,7 +125,7 @@ const deliveryFacts = showsDeliveryFacts
     })
   : [];
 
-const content = homepageContent(sectionData, deliveryFacts, requestTheme.automatic, chosenSections);
+const content = homepageContent(sectionData, deliveryFacts, chosenSections);
 // The merchant sees every section he chose; a buyer no row of goods that stand above it already.
 const homeSections = requestTheme.preview ? chosenSections : homepageWithoutRepeats(chosenSections, content);
 const leadSection = homepageLeadSection(homeSections, content);

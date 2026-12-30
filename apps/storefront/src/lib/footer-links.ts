@@ -3,6 +3,7 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 // column when it has one, else the bottom row. A menu that already links
 // /track-order keeps its own link and no second one is added.
 import type { FooterMenu, FooterMenuLink } from "@/lib/api";
+import type { CategoryNavigationNode } from "@/lib/api/storefront";
 
 export const TRACK_ORDER_PATH = "/track-order";
 
@@ -37,11 +38,11 @@ const AUTOMATIC_FOOTER_CATEGORIES = 8;
  */
 export function footerMenus(
   menus: readonly FooterMenu[] | null | undefined,
-  store: { categories: ReadonlyArray<{ id: string; name: string; slug: string; canonicalPath: string | null }>; policies: ReadonlyArray<{ title: string; path: string }> },
+  store: { categories: ReadonlyArray<Pick<CategoryNavigationNode, "parentId" | "name" | "slug" | "canonicalPath">>; policies: ReadonlyArray<{ title: string; path: string }> },
   copy: { categories: string; policies: string; trackOrder: string },
 ): FooterMenu[] {
   if (menus?.some((menu) => (menu.links ?? []).length > 0)) return [...menus];
-  const categories = store.categories.slice(0, AUTOMATIC_FOOTER_CATEGORIES)
+  const categories = store.categories.filter((category) => category.parentId === null && category.slug).slice(0, AUTOMATIC_FOOTER_CATEGORIES)
     .map((category) => ({ title: category.name, href: category.canonicalPath || `/categories/${encodeURIComponent(category.slug)}` }));
   const help = [{ title: copy.trackOrder, href: TRACK_ORDER_PATH }, ...store.policies.map((policy) => ({ title: policy.title, href: policy.path }))];
   return [

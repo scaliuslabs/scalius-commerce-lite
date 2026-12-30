@@ -10,7 +10,6 @@ import type { StorefrontPageTemplateValue } from "@scalius/shared/storefront-the
 import type { HomepageSectionData } from "@/lib/api/storefront";
 import type { DeliveryFact } from "@/lib/delivery-facts";
 import { EMPTY_HOMEPAGE_SECTION_DATA, homepageContent } from "@/lib/homepage-sections";
-import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import HomepageSections from "./HomepageSections.astro";
 
 interface Props {
@@ -26,14 +25,13 @@ interface Props {
 }
 
 const { template, region, data, deliveryFacts = [], currencySymbol, currencyCode, preview, languageCode } = Astro.props;
-const { automatic } = await currentRequestTheme(Astro.locals);
 const sections = region === "before" ? template.sections.slice(0, template.main) : template.sections.slice(template.main);
 ---
 
 {(sections.length > 0 || preview) && (
   <HomepageSections
     sections={sections}
-    content={homepageContent(data ?? EMPTY_HOMEPAGE_SECTION_DATA, deliveryFacts, automatic, template.sections)}
+    content={homepageContent(data ?? EMPTY_HOMEPAGE_SECTION_DATA, deliveryFacts, template.sections)}
     leadSectionId={null}
     currencySymbol={currencySymbol}
     currencyCode={currencyCode}
