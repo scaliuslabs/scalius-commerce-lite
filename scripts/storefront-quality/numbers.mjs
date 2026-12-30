@@ -50,8 +50,10 @@ function measurePage({ rhythm }) {
   const find = (selector) => [...document.querySelectorAll(selector)].find((el) => shown(el) && boxOf(el).h > 1) ?? null;
   const bottom = (selector) => { const el = find(selector); return el ? Math.round(boxOf(el).b) : null; };
 
-  /** A product's card: from its link up to the box that holds its photo and its words. */
+  /** A product's card: the box marked as one, else from its link up to the box that holds its photo and its words. */
   const cardOf = (link) => {
+    const marked = link.closest(".product-card");
+    if (marked) return boxOf(marked).h > 900 ? null : marked;
     for (let node = link, depth = 0; node && node !== main && depth < 7; node = node.parentElement, depth += 1) {
       const box = boxOf(node);
       if (box.w > innerWidth * 0.7 && box.h > 260 || box.h > 900) return null;

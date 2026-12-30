@@ -48,6 +48,8 @@ export const STATES = {
     return "reached";
   },
   drawer: async (page) => {
+    // Where the cart stands under the thumb as a bar, every way in leads to its page: there is no drawer.
+    if (await visible(page, "[data-cart-bar]").count()) return "absent";
     if (!(await press(page, "#cart-button, [data-cart-open]"))) return "absent";
     if (!(await appears(page, DRAWER, 6000))) return "failed";
     await settle(page, 1200);
