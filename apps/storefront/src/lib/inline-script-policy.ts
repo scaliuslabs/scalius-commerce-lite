@@ -26,6 +26,7 @@ import { CATALOG_VIEW_RESTORE_SCRIPT } from "./catalog-paging";
 import { colorSchemeBootScript } from "./color-scheme";
 import {
   ACCOUNT_NAV_SCRIPT,
+  CHIP_ROW_SCRIPT,
   ACCOUNT_WORKSPACE_MEASURE_SCRIPT,
   AD_CLICK_ID_SCRIPT,
   BUYER_CHROME_STATE_SCRIPT,
@@ -62,6 +63,7 @@ export function storefrontInlineScripts(development = import.meta.env.DEV): stri
     BUYER_CHROME_STATE_SCRIPT,
     WINDOW_GLOBALS_SCRIPT,
     ACCOUNT_NAV_SCRIPT,
+    CHIP_ROW_SCRIPT,
     ACCOUNT_WORKSPACE_MEASURE_SCRIPT,
     URL_TOKEN_SCRUB_SCRIPT,
     CHECKOUT_FIRST_PAINT_SCRIPT,

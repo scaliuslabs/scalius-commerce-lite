@@ -123,6 +123,27 @@ export const ACCOUNT_NAV_SCRIPT = `(() => {
   window.addEventListener("resize", fit, { passive: true });
 })();`;
 
+/**
+ * A row of chips that runs past the screen shows that it does: where it would end with a whole one, the gaps grow by
+ * what it takes to cut that one. Stands right after its row.
+ */
+export const CHIP_ROW_SCRIPT = `((script) => {
+  const row = script.previousElementSibling;
+  const fit = () => {
+    row.style.columnGap = "";
+    if (row.scrollWidth <= row.clientWidth + 1) return;
+    const box = row.getBoundingClientRect(), rtl = getComputedStyle(row).direction === "rtl";
+    const chips = [...row.children].filter((each) => each.offsetWidth);
+    const start = (each) => { const at = each.getBoundingClientRect(); return rtl ? box.right - at.right : at.left - box.left; };
+    const last = chips.findLastIndex((each) => start(each) <= row.clientWidth - 14);
+    const short = row.clientWidth + 14 - start(chips[last]) - chips[last].offsetWidth;
+    if (last > 0 && short > 0 && last < chips.length) row.style.columnGap = parseFloat(getComputedStyle(row).columnGap) + short / last + "px";
+  };
+  fit();
+  document.fonts?.ready.then(fit);
+  window.addEventListener("resize", fit, { passive: true });
+})(document.currentScript)`;
+
 /** Measures the account workspace's top before it paints, and keeps it measured. */
 export const ACCOUNT_WORKSPACE_MEASURE_SCRIPT = `(() => {
   const shell = document.querySelector('[data-account-workspace="true"]');

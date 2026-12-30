@@ -124,8 +124,9 @@ export function installSiteMenu(): void {
     if (!summary) return;
     const branch = summary.parentElement as HTMLDetailsElement;
     if (wide.matches) {
-      // The open one stays open: a second press would leave an empty panel.
       event.preventDefault();
+      // What is in it shows already, so a press asks for its own page.
+      if (branches.includes(branch) && branch.open && (event as MouseEvent).detail > 0) return branch.querySelector<HTMLElement>("a.menu-whole")?.click();
       show(branch);
       if ((event as MouseEvent).detail === 0) branch.querySelector<HTMLElement>(".menu-level a")?.focus();
     } else if (!branch.open) {

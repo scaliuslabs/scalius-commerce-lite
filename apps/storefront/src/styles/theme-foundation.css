@@ -680,7 +680,9 @@ html {
     transform: scale(0.98);
   }
 
+  /* At once a tint, so that a press is never without an answer; the ring once it takes longer. */
   &[aria-busy="true"] {
+    --press-tint: 10%;
     cursor: progress;
     animation: press-words 0s var(--busy-after, 300ms) forwards;
   }

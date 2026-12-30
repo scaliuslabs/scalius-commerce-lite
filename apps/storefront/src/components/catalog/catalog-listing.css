@@ -314,6 +314,11 @@
   font-size: var(--theme-text-small);
 }
 
+/* One height whatever is open in it: a group that closes, or a list typed into, moves nothing under the finger. */
+.flt[open] {
+  block-size: min(90dvh, 44rem);
+}
+
 .flt-head {
   justify-content: space-between;
   border-block-end: 1px solid var(--border);
@@ -513,7 +518,7 @@
 }
 
 @media (max-width: 63.99rem) {
-  .lst-near[data-in-tools]:not([data-pictured]) {
+  .lst-near[data-in-tools] {
     display: none;
   }
 }

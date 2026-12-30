@@ -141,8 +141,14 @@ const own = section.settings.title.trim() || section.settings.text || section.se
   }
 
   .cats[data-style="round"] .cats-list[data-pictured] > li {
-    inline-size: calc((100vw - 2 * var(--theme-gutter) - 4 * 0.5rem) / 4.6);
-    max-inline-size: 7rem;
+    /* The last in sight is cut in half on every phone, so one sees that there are more. */
+    inline-size: calc((100vw - var(--theme-gutter) - 4 * 0.5rem) / 4.5);
+  }
+
+  @media (min-width: 40rem) {
+    .cats[data-style="round"] .cats-list[data-pictured] > li {
+      inline-size: calc((100vw - var(--theme-gutter) - 7 * 0.5rem) / 7.5);
+    }
   }
 
   .cats[data-style="round"] .cats-list[data-pictured] a {
@@ -152,8 +158,8 @@ const own = section.settings.title.trim() || section.settings.text || section.se
   }
 
   .cats[data-style="round"] .cats-photo {
-    inline-size: 4rem;
-    block-size: 4rem;
+    inline-size: min(4rem, 100%);
+    aspect-ratio: 1;
     border-radius: 9999px;
   }
 
@@ -236,7 +242,6 @@ const own = section.settings.title.trim() || section.settings.text || section.se
 
     .cats[data-style="round"] .cats-photo {
       inline-size: 6rem;
-      block-size: 6rem;
     }
 
     .cats[data-style="tiles"] .cats-list[data-pictured] {

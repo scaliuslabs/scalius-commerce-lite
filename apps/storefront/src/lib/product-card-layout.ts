@@ -39,14 +39,15 @@ export type ProductGridContext = "grid" | "beside-filters" | "row";
 /**
  * How many cards of a row that slides are in sight, and what stands between
  * them, by the row's width (cards/product-card.css): on a phone and a tablet
- * the last is cut, one or two share a phone.
+ * the last is cut, one or two share a phone; on a computer it is cut where
+ * there are more than fit.
  */
 export function productRowSeen(layout: ProductGridLayout, width: number, count = Infinity): { seen: number; gaps: number } {
   if (width < 592) return count < 3 ? { seen: 2, gaps: 8 } : { seen: 2.35, gaps: 16 };
   if (width < 912) return { seen: 3.4, gaps: 16 };
   const seen = width < 1216 || layout.grid === "wall" ? 4 : layout.grid === "basket" ? 6 : 5;
   const gap = ({ wall: 2, basket: 12, gallery: 24 } as Partial<Record<ProductGridLayout["grid"], number>>)[layout.grid] ?? 16;
-  return { seen, gaps: gap * (seen - 1) };
+  return count > seen ? { seen: seen + 0.4, gaps: gap * seen } : { seen, gaps: gap * (seen - 1) };
 }
 
 export interface ProductCardImageSlot {
