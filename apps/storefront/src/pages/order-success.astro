@@ -31,7 +31,7 @@ import {
   type OrderItem,
   type LayoutData,
 } from "@/lib/api";
-import { getCheckoutConfig, pageCheckoutConfig, type CheckoutConfig } from "@/lib/api/checkout";
+import { getCheckoutConfig, pageCheckoutConfig, storeGatewayNames, type CheckoutConfig } from "@/lib/api/checkout";
 import {
   createPurchaseTrackingPayload,
   getOrderSuccessNextSteps,
@@ -203,7 +203,7 @@ const configuredCurrencyCode = checkoutConfig.currency?.code
   ?? layoutCurrency(layoutData).code;
 // What the receipt's cards show (lib/order-receipt-view.ts, shared with the theme editor's sample receipt).
 const receiptView = order
-  ? orderReceiptView({ order, copy, languageCode: checkoutLanguage.code, configuredCurrencyCode })
+  ? orderReceiptView({ order, copy, languageCode: checkoutLanguage.code, configuredCurrencyCode, gateways: storeGatewayNames(checkoutConfig) })
   : null;
 const visibleBalanceDue = receiptView?.visibleBalanceDue ?? 0;
 const receiptCurrencyCode = receiptView?.receiptCurrencyCode ?? configuredCurrencyCode;
@@ -233,8 +233,9 @@ function paymentNeedsBuyerFor(kind: string | undefined): boolean {
 // being set up) keeps the link: that page says to wait and offers it again.
 const recovery = order?.paymentRecovery ?? null;
 const paymentAwaited = paymentNeedsBuyerFor(orderSuccessView?.kind);
-// A cash order that is placed owes nothing now: its button says that paying online is a choice.
-const cashInHand = order?.paymentMethod === "cod" && !paymentAwaited;
+// What is paid in cash, a whole order or the rest of an advance, is owed by nobody now: its button says that paying online is a choice.
+const cashDue = order?.buyerView.cashDue ?? null;
+const cashInHand = cashDue !== null && !paymentAwaited;
 // A deposit came and the rest is still owed.
 const paidInPart = Boolean(order && order.paidAmount > 0 && visibleBalanceDue > 0 && !paymentAwaited);
 const payLink = order && (order.buyerView.paymentAction || (paymentAwaited && isPassingPaymentRefusal(recovery?.refusal)))
@@ -259,7 +260,7 @@ const merchantReceiptName = layoutData?.business?.companyName?.trim()
 const orderNumber = receiptView?.orderNumber ?? "";
 const nextSteps = order && orderSuccessView ? getOrderSuccessNextSteps(order, orderSuccessView.kind, copy, {
   partReceived: paidInPart && receiptView
-    ? payCopy(checkoutLanguage.code).partReceived(receiptView.formatReceiptAmount(order.paidAmount), receiptView.formatReceiptAmount(visibleBalanceDue))
+    ? (cashDue ? payCopy(checkoutLanguage.code).partReceivedCash[cashDue] : payCopy(checkoutLanguage.code).partReceived)(receiptView.formatReceiptAmount(order.paidAmount), receiptView.formatReceiptAmount(visibleBalanceDue))
     : null,
   haveReady: receiptView ? haveReadyText(receiptView.formatReceiptAmount) : undefined,
 }) : [];

@@ -3,7 +3,7 @@
 // where it goes, or what was bought.
 import { checkoutText } from "@/lib/checkout-text";
 import LineExtras from "@/components/order/LineExtras.astro";
-import { gatewayInPageLanguage, type CheckoutConfig } from "@/lib/api/checkout";
+import { storeGatewayNames, type CheckoutConfig } from "@/lib/api/checkout";
 import type { CheckoutLanguageData } from "@/lib/api";
 import { formatOrderSuccessPaymentMethod, isDigitalLinePreparing } from "@/lib/order-success-state";
 import type { OrderReceiptView, ReceiptOrder, ReceiptSuccessView } from "@/lib/order-receipt-view";
@@ -71,7 +71,7 @@ const lineBlocks = new Set(((order as { buyerUi?: Array<{ target?: unknown; line
       </div>
       <div class="flex justify-between gap-field" data-part="order-facts">
         <span class="text-muted-foreground">{copy.orderReceiptPaymentText}</span>
-        <span class="text-end text-foreground">{formatOrderSuccessPaymentMethod(order.paymentMethod, copy, order, checkoutConfig.gateways?.map(gatewayInPageLanguage))}</span>
+        <span class="text-end text-foreground">{formatOrderSuccessPaymentMethod(order.paymentMethod, copy, order, storeGatewayNames(checkoutConfig))}</span>
       </div>
       <div class="hidden justify-between gap-field print:flex" data-part="order-facts">
         <span class="text-muted-foreground">{copy.orderReceiptPaymentStatusText}</span>

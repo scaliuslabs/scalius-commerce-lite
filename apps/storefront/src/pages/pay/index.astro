@@ -189,7 +189,7 @@ const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-co
           data-currency={order.currencyCode}
           data-done={done}
         >
-          {state.notice && <p role="status" class="mb-title rounded-card border border-border bg-muted/40 p-inside text-sm text-foreground" data-pay-notice={state.notice}>{words.notice[state.notice]}</p>}
+          {state.notice && <p role="status" class="mb-title rounded-card border border-border bg-muted/40 p-inside text-sm text-foreground" data-pay-notice={state.notice}>{state.notice === "received" && order.cashDue ? words.partReceivedCash[order.cashDue](money(order.paid), money(order.balanceDue)) : words.notice[state.notice]}</p>}
           {/* The payment starts only for the amount this page shows. */}
           <input type="hidden" name="amount" value={payment.amountDue} />
           <input type="hidden" name="currency" value={order.currencyCode} />
@@ -197,7 +197,7 @@ const markBadge = "flex h-8 w-12 shrink-0 items-center justify-center rounded-co
           <p class={`text-sm text-muted-foreground ${order.firstName ? "mt-field" : ""}`}>{payment.paymentType === "deposit" ? words.dueDeposit : payment.paymentType === "balance" ? words.dueRest : words.dueNow}</p>
           <p class="mt-tie type-price text-foreground" data-pay-amount>{amountText}</p>
           {rest && <p class="mt-tie text-sm text-foreground" data-pay-rest>{rest.label} <span class="font-normal tabular-nums">{money(rest.amount)}</span></p>}
-          {order.paymentMethod === "cod" && <p class="mt-pair text-sm text-muted-foreground">{words.cashNote}</p>}
+          {order.cashDue && <p class="mt-pair text-sm text-muted-foreground" data-pay-cash>{words.cashNote[order.cashDue]}</p>}
 
           {methods.length > 1 ? (
             <fieldset class="mt-group">

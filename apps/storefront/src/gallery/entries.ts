@@ -802,7 +802,7 @@ function privatePageEntries(): GalleryEntry[] {
 function payingEntries(): GalleryEntry[] {
   const pages = {
     cart: ["deposit", "advance"], "paying-checkout": ["cash", "deposit", "advance", "keeps", "keeps-deposit"],
-    "paying-pay": ["deposit", "advance", "keeps", "keeps-deposit"], "paying-receipt": ["cash", "awaited", "deposit"], "paying-account-order": ["cash", "awaited", "deposit"],
+    "paying-pay": ["deposit", "advance", "keeps", "keeps-deposit"], "paying-receipt": ["cash", "awaited", "deposit", "advance"], "paying-account-order": ["cash", "awaited", "deposit", "advance"],
   } as const satisfies Partial<Record<GalleryPage, readonly GalleryPaying[]>>;
   const themes = { store: baseTheme(), noor: noorTheme(baseTheme()) };
   return (Object.entries(pages) as Array<[keyof typeof pages, readonly GalleryPaying[]]>).flatMap(([page, cases]) => cases.flatMap((paying) => ([["en", "store"], ["bn", "noor"]] as const).map(([language, look]) => {

@@ -66,7 +66,7 @@ export function readReceiptGiftCardTenders(order: OrderGiftCardFacts): ReceiptGi
 export function formatOrderSuccessPaymentMethod(
   value: string | null | undefined,
   copy: CheckoutLanguageData,
-  order: OrderGiftCardFacts & { shippingMethodKind?: string | null; requiresShipping?: boolean | null } = {},
+  order: OrderGiftCardFacts & { shippingMethodKind?: string | null; requiresShipping?: boolean | null; buyerView?: Partial<Pick<BuyerOrderView, "cashDue">> } = {},
   /** The store's checkout gateways: an app wallet reads by their checkout name. */
   gateways?: readonly ServedGateway[] | null,
 ): string {
@@ -74,7 +74,9 @@ export function formatOrderSuccessPaymentMethod(
   if (normalize(value) === GIFT_CARD_PAYMENT_METHOD) return giftCard;
   // Cash reads "Pay at pickup" / "Pay on service" from the order's delivery facts.
   const method = formatGatewayPaymentMethod(value, copy, order, gateways);
-  return readReceiptGiftCardTenders(order).length > 0 ? `${giftCard} + ${method}` : method;
+  // An advance paid online, the rest in cash: "bKash + Cash on delivery".
+  const cash = order.buyerView?.cashDue && normalize(value) !== "cod" ? [formatGatewayPaymentMethod("cod", copy, order, gateways)] : [];
+  return [...(readReceiptGiftCardTenders(order).length > 0 ? [giftCard] : []), method, ...cash].join(" + ");
 }
 
 /** What a hosted payment's return (or a payment that could not start) says in `result`. */
@@ -144,7 +146,7 @@ export function codDueText(order: OrderDeliveryFacts, copy: CheckoutLanguageData
 
 /** The order facts the payment words and balance read: the server's view, the method and what is owed. */
 type OrderPaymentFacts = Pick<OrderReceipt, "paymentMethod" | "balanceDue">
-  & { buyerView: Pick<BuyerOrderView, "payment"> }
+  & { buyerView: Pick<BuyerOrderView, "payment"> & Partial<Pick<BuyerOrderView, "cashDue">> }
   & OrderDeliveryFacts
   & OrderGiftCardFacts;
 
@@ -153,18 +155,18 @@ type OrderPaymentFacts = Pick<OrderReceipt, "paymentMethod" | "balanceDue">
  * (`orderPaymentWord`), the method, any gift cards and what is still owed
  * (the API sends only a balance the buyer owes: none on a closed order).
  */
-export function getOrderPaymentPresentation(order: OrderPaymentFacts, copy: CheckoutLanguageData) {
-  const isCod = normalize(order.paymentMethod) === "cod";
+export function getOrderPaymentPresentation(order: OrderPaymentFacts, copy: CheckoutLanguageData, gateways?: readonly ServedGateway[] | null) {
   const giftCardTenders = readReceiptGiftCardTenders(order);
   const word = order.buyerView.payment;
   return {
     word,
     statusLabel: buyerPaymentText(word, copy),
     badgeClass: buyerPaymentBadgeClass(word),
-    methodLabel: formatOrderSuccessPaymentMethod(order.paymentMethod, copy, order),
+    methodLabel: formatOrderSuccessPaymentMethod(order.paymentMethod, copy, order, gateways),
     giftCardTenders,
     balanceDue: Math.max(0, Number(order.balanceDue) || 0),
-    balanceLabel: isCod
+    // In cash where it is handed over, a cash order's as the rest of an advance.
+    balanceLabel: order.buyerView.cashDue
       ? codDueText(order, copy)
       : giftCardTenders.length > 0
         ? giftCardCheckoutCopy(copy).amountDueText
@@ -337,8 +339,8 @@ export function orderIsOnItsWay(order: OrderDeliveryFacts & { buyerView: Pick<Bu
 export const orderIsClosed = (status: BuyerOrderStatusWord): boolean => HANDED_OVER_WORDS.has(status);
 
 /** What is still to be paid in cash as the goods are handed over; 0 where nothing is. */
-export function cashAtTheDoor(order: { paymentMethod?: string | null; balanceDue?: number }): number {
-  return normalize(order.paymentMethod) === "cod" ? Math.max(0, order.balanceDue ?? 0) : 0;
+export function cashAtTheDoor(order: { buyerView: Partial<Pick<BuyerOrderView, "cashDue">>; balanceDue?: number }): number {
+  return order.buyerView.cashDue ? Math.max(0, order.balanceDue ?? 0) : 0;
 }
 
 /**
@@ -348,7 +350,7 @@ export function cashAtTheDoor(order: { paymentMethod?: string | null; balanceDue
 export function getOrderSuccessNextSteps(
   order: Pick<OrderReceipt, "paymentMethod" | "shippingMethodDescription" | "expectedDelivery"> & OrderDeliveryFacts & {
     items?: readonly ReceiptLineFacts[];
-    buyerView: Pick<BuyerOrderView, "status">;
+    buyerView: Pick<BuyerOrderView, "status"> & Partial<Pick<BuyerOrderView, "cashDue">>;
     balanceDue?: number;
   },
   kind: OrderSuccessStateKind,
