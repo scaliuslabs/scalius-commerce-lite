@@ -21,6 +21,12 @@ const page = (body) => `<!doctype html><html lang="en"><meta name="viewport" con
 const colours = (width) => `<fieldset style="border:0;padding:0;margin:0;display:flex;gap:8px;flex-wrap:wrap">${["Bottle green", "Deep maroon", "Mustard"].map((name) => `<label style="display:inline-flex;gap:8px;align-items:center;height:44px;${width}"><input type="radio" name="c" style="position:absolute;opacity:0"><span class="dot" style="background:#1f5f4a"></span><span style="white-space:nowrap">${name}</span></label>`).join("")}</fieldset>`;
 const words = "Woven on a pit loom over three weeks by families in Narayanganj, each piece is a little different from the next one.";
 
+/** A clear header that stays over the page, and a row of names that slid under its logo (the owner's picture, 31 December 2026). */
+const HEADER = (ground, slid) => ({ width: 1440, html: page(`<div style="position:sticky;top:0;z-index:5;height:80px;margin-bottom:-${slid}px;display:grid;place-items:center;${ground}font-size:28px;line-height:1.2">Scalius Local</div><nav style="height:44px;display:flex;gap:32px;align-items:center;justify-content:center;background:#e9efec">${["All Footwear", "Bags & Carry", "Desk & Mobile Tech", "Dressed", "Home"].map((name) => `<a href="#">${name}</a>`).join("")}</nav><p>${words}</p>`) });
+/** A product's page: photos in a grid of two at the left, the buying part at the right. */
+const GRID = (photos) => `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">${BASE.replace("padding:16px", "padding:0")}<div style="display:grid;grid-template-columns:2fr 1fr;gap:32px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;align-content:start">${photos}</div><div><h1 style="font-size:28px;line-height:1.2">Merino scarf</h1>${`<p>${words}</p>`.repeat(6)}</div></div></main></html>`;
+const PHOTO = (more = "") => `<div style="height:820px;background:#7a8c84;${more}"></div>`;
+
 const TALL_PHOTO = `<img alt="" style="width:100%;height:100%;object-fit:contain" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='600'%3E%3Crect width='300' height='600' fill='%23cbd'/%3E%3C/svg%3E">`;
 
 /** A sticky header that shrinks on scroll, with this style once it has: it keeps the page still only when it gives back what it lost. */
@@ -43,8 +49,8 @@ export const SILENT_CASES = {
 export const KNOWN_CASES = {
   "overlap": {
     // Noor's colour choice, 29 December 2026: each label as wide as its dot, so a name ran over the next dot.
-    bad: [page(colours("width:44px")), page(`<div class="row"><button class="btn">Add to cart</button><button class="btn" style="margin-left:-20px">Buy now</button></div>`), PANEL("")],
-    good: [PANEL("background:#fff;border:1px solid #7f8a83"), page(colours("")), page(`<a href="#" style="position:relative;display:block;width:160px;height:200px;background:#dde"><img alt="" width="160" height="200"><span style="position:absolute;left:8px;top:8px;background:#b3261e;color:#fff;padding:2px 6px;font-size:12px">-20%</span></a>`), page(`<a href="#" class="btn" style="position:relative;width:48px;min-width:0;padding:0"><svg width="24" height="24"><rect width="24" height="24"/></svg><span style="position:absolute;top:2px;right:2px;min-width:16px;border-radius:8px;background:#b3261e;color:#fff;font-size:12px;line-height:16px;text-align:center">3</span></a>`)],
+    bad: [page(colours("width:44px")), page(`<div class="row"><button class="btn">Add to cart</button><button class="btn" style="margin-left:-20px">Buy now</button></div>`), PANEL(""), HEADER("color:#fff;", 68)],
+    good: [PANEL("background:#fff;border:1px solid #7f8a83"), page(colours("")), HEADER("background:#fff;", 0), HEADER("background:#fff;", 68), page(`<a href="#" style="position:relative;display:block;width:160px;height:200px;background:#dde"><img alt="" width="160" height="200"><span style="position:absolute;left:8px;top:8px;background:#b3261e;color:#fff;padding:2px 6px;font-size:12px">-20%</span></a>`), page(`<a href="#" class="btn" style="position:relative;width:48px;min-width:0;padding:0"><svg width="24" height="24"><rect width="24" height="24"/></svg><span style="position:absolute;top:2px;right:2px;min-width:16px;border-radius:8px;background:#b3261e;color:#fff;font-size:12px;line-height:16px;text-align:center">3</span></a>`)],
   },
   "cut-text": {
     bad: [page(`<div><h1 style="font-size:28px;line-height:1.1;margin:0">Bags &amp; Carry</h1><div style="position:relative;margin-top:-8px;height:80px;background:#fff">Price</div></div>`), page(`<p style="width:110px;overflow:hidden;white-space:nowrap;font-weight:700">৳11,11,11,110 onwards</p>`), page(`<h2 style="height:20px;overflow:hidden;line-height:20px;font-size:24px">Jamdani gypsy pieces</h2>`)],
@@ -132,7 +138,13 @@ export const KNOWN_CASES = {
     bad: [page(`<div style="width:200px;height:200px;border:1px solid #7f8a83;border-radius:14px"><div style="width:100%;height:100px;background:#17493a"></div></div>`), page(`<div style="width:200px;padding:4px;border-radius:8px;background:#e3ede6"><div style="height:60px;border-radius:14px;background:#17493a"></div></div>`)],
     good: [page(`<div style="width:300px;border-radius:20px 20px 0 0;background:#e3ede6"><div style="height:26px;border-radius:20px 20px 0 0;background:#dbe6df"></div><p style="padding:8px 16px">Cart</p></div>`), page(`<div style="width:200px;height:200px;border:1px solid #7f8a83;border-radius:14px;overflow:hidden"><div style="width:100%;height:100px;background:#17493a"></div></div>`), page(`<div style="width:200px;padding:4px;border-radius:12px;background:#e3ede6"><div style="height:60px;border-radius:8px;background:#17493a"></div></div>`)],
   },
-  "hole": { bad: [page(`<h2>Reviews</h2><div style="height:260px"></div><h2>You may also like</h2>`)], good: [
+  "hole": { bad: [page(`<h2>Reviews</h2><div style="height:260px"></div><h2>You may also like</h2>`),
+    // The chosen colour had one photo: it took half of the grid, and nothing the other half (the owner's picture, 31 December 2026).
+    { html: GRID(PHOTO()), width: 1440 },
+    // A product without a photo kept to the left, and the right half of the page held nothing.
+    { html: `<!doctype html><html lang="en">${BASE}<p style="text-align:right">Cart</p><div style="width:520px">${`<p>${words}</p><p>${words}</p><button class="btn">Add to cart</button>`.repeat(6)}</div></main></html>`, width: 1440 }], good: [
+    { html: GRID(PHOTO("grid-column:1/-1")), width: 1440 },
+    { html: GRID(PHOTO() + PHOTO()), width: 1440 },
     page(`<h2>Reviews</h2><div style="height:80px"></div><h2>You may also like</h2>`),
     // Words in a box that hides what leaves it are there; a bar at the screen's edge is no part of the page's order.
     page(`<h2>Reviews</h2><section style="overflow:hidden">${`<p>${words}</p>`.repeat(4)}</section><h2>You may also like</h2>`),
@@ -171,15 +183,15 @@ export async function runKnownCases() {
     for (const rule of Object.keys(DESIGN_RULES)) if (!KNOWN_CASES[rule] && rule !== "silent-setting") wrong.push(`${rule}: no known-bad page`);
     for (const [rule, { width = 360, kind = "page", focus = false, shift = false, bad, good }] of Object.entries(KNOWN_CASES)) {
       for (const [expected, pages] of [[true, bad], [false, good]]) for (const [index, drawing] of pages.entries()) {
-        const { html, ...told } = typeof drawing === "string" ? { html: drawing } : drawing;
-        const page = await browser.newPage({ viewport: { width, height: 660 } });
+        const { html, width: own = width, ...told } = typeof drawing === "string" ? { html: drawing } : drawing;
+        const page = await browser.newPage({ viewport: { width: own, height: own < 1000 ? 660 : 900 } });
         await page.addInitScript(CLS_INIT);
         // A document of its own, so the init script and layout shifts work as on a real page.
         await page.route("http://known.test/", (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: html }));
         await page.route("http://known.test/media/*", (route) => route.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="600"><rect width="300" height="600" fill="#cbd"/></svg>` }));
         await page.goto("http://known.test/");
         if (shift) await page.waitForTimeout(400);
-        const measured = await page.evaluate(measureDesign, { touch: width < 768, page: kind, state: "top", ...told });
+        const measured = await page.evaluate(measureDesign, { touch: own < 768, page: kind, state: "top", ...told });
         measured.scrollY = 0;
         const rules = new Set([...measured.findings, ...await contrastFindings(page, measured)].map((finding) => finding.rule));
         if (focus) { await page.keyboard.press("Tab"); for (const finding of await page.evaluate(measureFocus, {})) rules.add(finding.rule); }

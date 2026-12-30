@@ -124,6 +124,11 @@
   content: none;
 }
 
+/* Whatever it holds stays as wide as the card, in the middle too: a line that does not fit ends in "…". */
+.site-root .product-card-body > * {
+  max-inline-size: 100%;
+}
+
 /* ── Its words in the middle ── */
 .site-root .product-card[data-words="middle"] > .product-card-body {
   align-items: center;
@@ -572,6 +577,17 @@
 
   .site-root [data-stands="rows"] .product-card-stars {
     grid-area: stars;
+  }
+
+  /* The words of a row fill the middle, up to three lines. */
+  .site-root [data-stands="rows"] .product-card-line[data-card-fact="words"] {
+    display: -webkit-box;
+    max-inline-size: 38rem;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    font-size: var(--theme-text-body);
+    line-height: var(--theme-line-body);
+    white-space: normal;
   }
 
   .site-root [data-stands="rows"] .sf-price {

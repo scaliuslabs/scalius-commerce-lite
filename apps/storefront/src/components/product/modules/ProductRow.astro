@@ -63,6 +63,32 @@ const standsOpen = details === "open" || (details === "more" && module === "desc
     font-size: var(--theme-text-row);
   }
 
+  /* Under both columns of a computer an open part has its title at the side and its words beside it: the page is used
+     from edge to edge. Folds and tabs are one column to read, in the middle. */
+  @media (min-width: 64rem) {
+    :is(.product-under, .sf-container) > .product-rows > .product-part {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+      column-gap: var(--theme-grid-gap-wide, 3rem);
+    }
+
+    /* Beside something long the title stays in sight. */
+    :is(.product-under, .sf-container) > .product-rows > .product-part > .product-part-title {
+      position: sticky;
+      inset-block-start: calc(var(--header-height, 0px) + var(--theme-space-group));
+      align-self: start;
+    }
+
+    :is(.product-under, .sf-container) > .product-rows:not([data-details="open"]) {
+      max-inline-size: 44rem;
+      margin-inline: auto;
+    }
+
+    :is(.product-under, .sf-container) > .product-rows :is(.max-w-text, .prose) {
+      max-inline-size: 44rem;
+    }
+  }
+
   .product-row {
     border-block-end: 1px solid var(--border);
   }

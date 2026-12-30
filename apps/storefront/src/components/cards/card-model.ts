@@ -159,6 +159,13 @@ export function cardCondition(condition: ProductCondition | null | undefined): c
   return condition === "used" || condition === "refurbished";
 }
 
+/** The description's first words; cut in the middle of a sentence they say so, without a comma or a dash hanging at their end. */
+function firstWords(words: string | null | undefined): string | null {
+  const text = nonEmpty(words);
+  if (!text) return null;
+  return /[.!?।…:]$/u.test(text) ? text : `${text.replace(/[\s,;–—-]+$/u, "")}…`;
+}
+
 export function productCardModel(
   product: ProductCardProduct,
   options: {
@@ -188,7 +195,7 @@ export function productCardModel(
     (product.customization?.fields.length ?? 0) === 0;
   return {
     name: product.name,
-    words: nonEmpty(product.cardFacts?.words) ?? null,
+    words: firstWords(product.cardFacts?.words),
     condition: cardCondition(product.productCondition) ? storefrontCopy(storefrontLanguage(pageLanguage())).card.condition[product.productCondition!] : null,
     href: productHref(product, getRuntimePresence(), options.choose),
     soldOut,

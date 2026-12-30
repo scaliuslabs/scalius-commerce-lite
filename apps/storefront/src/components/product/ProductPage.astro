@@ -7,6 +7,7 @@
 import type { StorefrontProductChoices } from "@scalius/shared/storefront-theme";
 import Container from "@/components/ui/Container.astro";
 import Icon from "@/components/icons/Icon.astro";
+import { categoryInitial } from "@/components/header/header-model";
 
 interface Props {
   choices: Pick<StorefrontProductChoices, "photos" | "width" | "phonePhotos" | "detailsAt">;
@@ -14,15 +15,17 @@ interface Props {
   path: ReadonlyArray<{ title: string; url: string }>;
   pathLabel: string;
   mark?: string;
-  /** False for a product without a photo or video: the buying part stands alone. */
+  /** False for a product without a photo or video: on a computer the same frame shows the first letter of its name, as on a card; a phone begins with the name. */
   photos: boolean;
+  name: string;
 }
 
-const { choices, path, pathLabel, mark, photos } = Astro.props;
+const { choices, path, pathLabel, mark, photos, name } = Astro.props;
 ---
 
 <Container class="product-page" data-product-page data-width={choices.width} data-photos={choices.photos} data-bare={photos ? undefined : ""} data-theme-section-id={mark}>
   <slot name="photos" />
+  {!photos && <div class="no-photo photo-table" data-letter={categoryInitial(name)} aria-hidden="true"></div>}
   <nav class="product-path" aria-label={pathLabel}>
     <ol>
       {path.map((step, index) => (
@@ -60,6 +63,10 @@ const { choices, path, pathLabel, mark, photos } = Astro.props;
     .product-page > .gallery ~ .buy:not(.product-path:has(li:not(.is-home)) ~ .buy) {
       margin-block-start: var(--theme-space-field);
     }
+  }
+
+  .no-photo {
+    display: none;
   }
 
   .product-path {
@@ -164,9 +171,17 @@ const { choices, path, pathLabel, mark, photos } = Astro.props;
       margin-block-start: var(--theme-section-gap);
     }
 
-    .product-page[data-bare] {
-      grid-template-areas: "path" "buy";
-      grid-template-columns: minmax(0, 34rem);
+    /* A product without a photo keeps the page's two halves: nothing is missing from it but the photo. */
+    .no-photo {
+      display: block;
+      grid-area: photos;
+      align-self: start;
+      inline-size: 100%;
+      aspect-ratio: var(--theme-image-ratio, 1 / 1);
+      max-block-size: calc(100svh - var(--header-height, 4.5rem) - 3rem);
+      overflow: hidden;
+      border-radius: var(--theme-card-radius);
+      --photo-ground: var(--theme-card-ground);
     }
   }
 
@@ -197,13 +212,12 @@ const { choices, path, pathLabel, mark, photos } = Astro.props;
       margin-block-end: calc(-1 * var(--theme-space-field));
     }
 
-    .product-page.product-page[data-bare] {
-      grid-template-columns: minmax(0, 34rem);
-      padding-inline-start: var(--theme-gutter);
+    .product-page[data-width="edge"] > .no-photo {
+      border-radius: 0;
     }
 
     /* Goods that stand in boxes: the photos and the buying part each lie on a white sheet of their own. */
-    .site-root[data-theme-card="box"] .product-page:not([data-bare]) > .buy {
+    .site-root[data-theme-card="box"] .product-page > .buy {
       padding: 1.5rem;
       border: 1px solid var(--card-line);
       border-radius: var(--theme-card-radius);
@@ -219,13 +233,23 @@ const { choices, path, pathLabel, mark, photos } = Astro.props;
     }
 
     /* The shorter column waits for the longer one. */
-    .product-page > .gallery:is([data-one], [data-photos="slider"], [data-total="1"]) {
+    .product-page > :is(.no-photo, .gallery:is([data-one], [data-photos="slider"], [data-total="1"])) {
       position: sticky;
       inset-block-start: var(--product-top);
     }
 
     .product-page[data-width="edge"] > .gallery:is([data-one], [data-photos="slider"], [data-total="1"]) {
       inset-block-start: var(--header-height, 0px);
+    }
+
+    /* A grid or a column of photos that ends before the words beside it stays with its end in sight (sticky-column.ts). */
+    .product-page > .gallery:not([data-one], [data-photos="slider"], [data-total="1"]) {
+      position: sticky;
+      inset-block-start: calc(var(--product-top) + var(--sticky-column-shift, 0px));
+    }
+
+    .product-page[data-width="edge"] > .gallery:not([data-one], [data-photos="slider"], [data-total="1"]) {
+      inset-block-start: calc(var(--header-height, 0px) + var(--sticky-column-shift, 0px));
     }
 
     .product-page > .buy {

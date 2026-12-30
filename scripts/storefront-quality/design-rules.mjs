@@ -278,6 +278,18 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   const meet = (a, b) => ({ x: Math.min(a.r, b.r) - Math.max(a.l, b.l), y: Math.min(a.b, b.b) - Math.max(a.t, b.t) });
   const strips = texts.flatMap((text) => text.visible.map(({ part }) => ({ text, box: part })));
   strips.sort((a, b) => a.box.t - b.box.t);
+  // What lies in another layer (a header over the page that slides under it) hides what is below it, unless one sees
+  // through it: then both are read at once, whatever layer they are in.
+  const solid = (el) => el.matches("img,video") || (rgba(styleOf(el).backgroundColor)?.[3] ?? 0) > 0.85;
+  const through = (a, b, meets) => {
+    const [x, y] = [(meets.l + meets.r) / 2, (meets.t + meets.b) / 2 - scrollY];
+    if (y < 0 || y > H) return false;
+    const stack = document.elementsFromPoint(x, y);
+    const [p, q] = [a, b].map((el) => stack.findIndex((each) => each === el || el.contains(each)));
+    if (p < 0 || q < 0) return false;
+    const lower = p > q ? a : b;
+    return !stack.slice(0, Math.max(p, q)).some((each) => solid(each) && !each.contains(lower));
+  };
   const overlapSeen = new Set();
   const reportOverlap = (a, b, box, message) => {
     const key = `${origin(a)}|${origin(b)}`;
@@ -289,12 +301,13 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     const a = strips[i];
     for (let j = i + 1; j < strips.length && strips[j].box.t < a.box.b - 2; j += 1) {
       const b = strips[j];
-      if (a.text === b.text || a.text.layer !== b.text.layer) continue;
+      if (a.text === b.text) continue;
       const { x, y } = meet(a.box, b.box);
       const least = Math.min(3, 0.25 * Math.min(a.box.b - a.box.t, b.box.b - b.box.t));
       if (x <= 2.5 || y <= least) continue;
       // Runs of one line cannot lie over each other (right-to-left text only interleaves their boxes).
       if (blockOf(a.text.el) === blockOf(b.text.el)) continue;
+      if (a.text.layer !== b.text.layer && !through(a.text.el, b.text.el, { l: Math.max(a.box.l, b.box.l), r: Math.min(a.box.r, b.box.r), t: Math.max(a.box.t, b.box.t), b: Math.min(a.box.b, b.box.b) })) continue;
       reportOverlap(a.text.el, b.text.el, { l: Math.min(a.box.l, b.box.l), t: Math.min(a.box.t, b.box.t), r: Math.max(a.box.r, b.box.r), b: Math.max(a.box.b, b.box.b) }, `"${a.text.text.slice(0, 40)}" runs ${round(Math.min(x, y))} px over "${b.text.text.slice(0, 40)}".`);
     }
     for (const mark of boxes) {
@@ -594,7 +607,10 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   // ── off-scale, too-many-styles ──
   const probe = document.createElement("span");
   (document.querySelector(".site-root") ?? document.body).append(probe);
-  const scale = ["banner", "page", "product", "product-long", "section", "price", "group", "reading", "body", "small", "badge"].map((role) => { probe.style.fontSize = `var(--theme-text-${role})`; return Number.parseFloat(getComputedStyle(probe).fontSize); });
+  const scale = ["banner", "page", "product", "product-long", "section", "price", "group", "reading", "body", "small", "badge", "name", "loud", "logo", "menu", "menu-large", "row"].map((role) => `var(--theme-text-${role})`)
+    // A button's words, and the name on a tile (product-card.css).
+    .concat("var(--theme-button-text)", "calc(var(--theme-text-name) * 1.3)")
+    .map((size) => { probe.style.fontSize = size; return Number.parseFloat(getComputedStyle(probe).fontSize); });
   // A theme's app may bring one scale of its own (Noor's `--n-*`): its parts keep to that one or the store's.
   const own = document.querySelector(".noor-s,.noor-header-shell,.noor-footer");
   if (own) { own.append(probe); for (const size of ["12", "14", "16", "20", "28", "28-40", "40-64"]) { probe.style.fontSize = `var(--n-${size})`; scale.push(Number.parseFloat(getComputedStyle(probe).fontSize)); } (document.querySelector(".site-root") ?? document.body).append(probe); }
@@ -708,6 +724,37 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       const from = Math.max(end, ...filled.filter((box) => box.t <= end + 4).map((box) => Math.min(box.b, t)));
       if (t - from > limit) add("hole", main, `${Math.round(t - from)} px of nothing.`, { l: 0, t: from, r: W, b: t });
       end = Math.max(end, b);
+    }
+    // Beside something: the largest rectangle of this screen with nothing in it, between the outermost things on it. A
+    // third of a computer's width and half its height is half a page left empty. The last row of a list may be short.
+    if (W >= 1000) {
+      const S = 16;
+      const [cols, rows] = [Math.floor(W / S), Math.floor(H / S)];
+      const taken = new Uint8Array(cols * rows);
+      const take = (l, t, r, b) => { for (let y = Math.max(0, Math.floor(t / S)); y < Math.min(rows, Math.ceil(b / S)); y += 1) taken.fill(1, y * cols + Math.max(0, Math.floor(l / S)), y * cols + Math.max(0, Math.min(cols, Math.ceil(r / S)))); };
+      for (const text of texts) for (const { part } of text.visible) take(part.l, part.t - scrollY, part.r, part.b - scrollY);
+      for (const el of document.querySelectorAll("body *")) {
+        if (el.matches("svg *") || !seen(el)) continue;
+        const box = boxOf(el);
+        if (box.w > 1 && box.h > 1 && (el.matches("img,video,svg,iframe,input,select,textarea,button") || (paints(el) && box.w * box.h < W * H * 0.75))) take(box.l, box.t - scrollY, box.r, box.b - scrollY);
+      }
+      for (const list of main.querySelectorAll(".product-grid,.cats-list,.product-row-track")) {
+        const last = [...list.children].filter(seen).at(-1);
+        if (last && boxOf(last).r < boxOf(list).r - 20) take(boxOf(last).r, boxOf(last).t - scrollY, boxOf(list).r, boxOf(last).b - scrollY);
+      }
+      const used = [...taken.keys()].filter((at) => taken[at]);
+      const [first, final] = [Math.min(...used.map((at) => at % cols)), Math.max(...used.map((at) => at % cols))];
+      const foot = Math.min(rows, Math.max(Math.floor((boxOf(main).b - scrollY) / S), 0));
+      const high = new Uint16Array(cols);
+      let best = { area: 0 };
+      for (let y = 0; y < foot; y += 1) {
+        for (let x = first; x <= final; x += 1) high[x] = taken[y * cols + x] ? 0 : high[x] + 1;
+        for (let x = first; x <= final; x += 1) for (let from = x, low = high[x]; from >= first && low > 0; from -= 1) {
+          low = Math.min(low, high[from]);
+          if ((x - from + 1) * low > best.area) best = { area: (x - from + 1) * low, l: from, r: x + 1, t: y - low + 1, b: y + 1 };
+        }
+      }
+      if (best.area && (best.r - best.l) * S >= W * 0.34 && (best.b - best.t) * S >= H * 0.5) add("hole", main, `${(best.r - best.l) * S} x ${(best.b - best.t) * S} px of this screen hold nothing, beside what does.`, { l: best.l * S, t: best.t * S + scrollY, r: best.r * S, b: best.b * S + scrollY });
     }
   }
 

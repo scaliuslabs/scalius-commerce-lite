@@ -49,10 +49,13 @@ const kind = blocks.header.variant;
 const searching = kind === "search-first";
 /** The names stand in a row of their own, under the logo in the middle. */
 const twoRows = kind === "two-rows";
-// Clear over the first photo: only on the home page, and only where that begins with a photo from edge to edge.
+// Clear over the first photo: only on the home page, and only where that begins with a photo from edge to edge. A wide
+// search field is a bar of its own and never lies on a photo.
 const opening = resolved.pages.home.find((section) => !section.hidden);
-const over = blocks.header.settings.over === true && Astro.url.pathname.replace(/^\/__gallery\/e\/.*/, "/") === "/" && resolved.pages.homeMode.kind === "sections"
+const over = blocks.header.settings.over === true && !searching && Astro.url.pathname.replace(/^\/__gallery\/e\/.*/, "/") === "/" && resolved.pages.homeMode.kind === "sections"
   && opening?.type === "hero" && opening.settings.layout === "cover" && opening.settings.slides.length > 0;
+// Where the goods or a product's photos run to the window's edge, so does what stands over them.
+const wide = theme.tokens.gap === "touching" || blocks.product.width === "edge";
 const toned = theme.tokens.headerTone !== "light";
 const talk = blocks.header.settings.talk as StorefrontHeaderTalk;
 const contact = storeContactLinks((await getLayoutData())?.business).filter((link) => link.kind !== "email");
@@ -85,7 +88,7 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
 
   {/* The editor's preview marks the header's rows, not the menu and the tabs it also holds. */}
   <ThemeEditorMark id={preview ? THEME_EDITOR_MARKS.header : null}>
-    <div id="main-header" class="hdr" data-sticky-header data-kind={twoRows ? "centered-logo" : kind} data-rows={twoRows ? "" : undefined} data-over={over ? "" : undefined} data-tone={toned ? "tone" : "page"} data-phone-drop={(tabBar && phoneDrops(tabs ?? null)) || undefined} data-sign={sign ? "" : undefined}>
+    <div id="main-header" class="hdr" data-sticky-header data-kind={twoRows ? "centered-logo" : kind} data-rows={twoRows ? "" : undefined} data-over={over ? "" : undefined} data-wide={wide ? "" : undefined} data-tone={toned ? "tone" : "page"} data-phone-drop={(tabBar && phoneDrops(tabs ?? null)) || undefined} data-sign={sign ? "" : undefined}>
       <div class="hdr-in" style={`--logo: ${logoWidth}px; --logo-phone: ${phoneLogoWidth}px`}>
         {sign && (
           <button id="mobile-menu-toggle" type="button" class="button-icon hdr-sign" popovertarget="mobile-menu-panel" aria-label={copy.header.openMenu} aria-haspopup="dialog" data-menu-open>
@@ -210,6 +213,33 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
       .hdr[data-over] {
         --hdr-high: 4.25rem;
       }
+
+      .hdr[data-over][data-rows] {
+        --hdr-high: 5rem;
+      }
+
+      /* Two rows lie on the photo together: the second one gives the height of both back. It goes with the page and is
+         gone before it would pass under the logo. */
+      .hdr[data-over]:has(+ .hdr-row) {
+        margin-block-end: 0;
+      }
+
+      .hdr[data-over] + .hdr-row {
+        position: relative;
+        z-index: var(--scalius-z-header, 50);
+        margin-block-end: calc(-1 * (var(--hdr-row-high) + 5rem));
+        color: #fff;
+        animation: hdr-gone linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0 1.25rem;
+      }
+    }
+  }
+
+  @keyframes hdr-gone {
+    to {
+      opacity: 0;
+      visibility: hidden;
     }
   }
 
@@ -259,6 +289,11 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
     max-inline-size: var(--theme-container-width);
     margin-inline: auto;
     padding-inline: var(--theme-gutter);
+  }
+
+  .hdr[data-wide] > .hdr-in,
+  .hdr[data-wide] + .hdr-row {
+    max-inline-size: none;
   }
 
   /* An icon at the end reaches the margin with its lines, not with its press area. */
@@ -792,9 +827,10 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
     }
 
     .hdr-row {
+      --hdr-row-high: 2.75rem;
       display: flex;
       align-items: center;
-      block-size: 2.75rem;
+      block-size: var(--hdr-row-high);
     }
 
     .hdr-row .hdr-offers {

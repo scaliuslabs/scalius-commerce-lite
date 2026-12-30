@@ -25,6 +25,9 @@
   /* The bars reach over rows that may be empty: the room is between the parts there are, not between the rows. */
   .product-reviews > .product-reviews-summary {
     grid-row: 1 / span 6;
+    position: sticky;
+    inset-block-start: calc(var(--header-height, 0px) + var(--theme-space-group));
+    align-self: start;
   }
 
   .product-reviews:has(> .product-reviews-summary) > :not(.product-reviews-summary, [hidden]) ~ :not([hidden]) {

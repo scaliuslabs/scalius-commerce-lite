@@ -88,11 +88,14 @@ const lines = (card.line === "facts" ? listFacts ?? facts.keySpecRows : []).map(
   return { key, label: spec?.label ?? label, value: spec ? specificationText(spec) : "–" };
 });
 const condition = cardCondition(product.productCondition) ? copy.condition[product.productCondition!] : null;
-const words = card.line === "words" ? model.words : card.line === "pack" ? facts.packSize : card.line === "brand" ? product.cardFacts?.brand?.name.trim() || null : null;
+// A row without facts says what the thing is in its first words: its middle is never empty.
+const inWords = card.line === "words" || (rows && lines.length === 0);
+const words = inWords ? model.words : card.line === "pack" ? facts.packSize : card.line === "brand" ? product.cardFacts?.brand?.name.trim() || null : null;
 const colours = card.line === "colours" ? facts.swatches : { items: [], more: 0 };
 const moreColours = formatCount(colours.more);
 const colourNames = [...colours.items.map((colour) => colour.label), ...(colours.more > 0 ? [copy.moreColours(moreColours, colours.more)] : [])].join(", ");
-const adds = card.button !== "none" && !model.soldOut && (model.quickAddEligible || model.needsOptions);
+// A row has room for its button whatever a card does.
+const adds = (rows || card.button !== "none") && !model.soldOut && (model.quickAddEligible || model.needsOptions);
 // Goods read in a moment open over the list (product/scripts/product-sheet.ts); with three facts or more they need their
 // page. The value is the word on the sheet's cross.
 const sheet = facts.keySpecRows.length < 3 ? storefrontCopy(language).chrome.close : undefined;
@@ -128,7 +131,7 @@ const cardWords = adds && cardWordsOnce(Astro.locals);
         {lines.map(({ key, label, value }) => <span data-fact={key} data-missing={value === "–" ? "" : undefined}><span>{label} </span>{value}</span>)}
       </p>
     )}
-    {(words || condition) && <p class="product-card-line" data-card-fact={card.line}>{[words, condition].filter(Boolean).join(" · ")}</p>}
+    {(words || condition) && <p class="product-card-line" data-card-fact={inWords ? "words" : card.line} lang={wordsLang(words)}>{[words, condition].filter(Boolean).join(" · ")}</p>}
     <Price amount={model.price.current} compareAt={model.price.regular} from={model.price.from} percent={card.price === "quiet" && !model.soldOut ? model.percentOff : null} />
     {facts.rating && (
       <p class="product-card-stars">
@@ -147,7 +150,7 @@ const cardWords = adds && cardWordsOnce(Astro.locals);
   </div>
 
   {adds && (
-    <div class="product-card-add" data-button={card.button} data-card-add={model.quickAddEligible ? "" : undefined}>
+    <div class="product-card-add" data-button={rows ? "full" : card.button} data-card-add={model.quickAddEligible ? "" : undefined}>
       <a href={model.href} rel="nofollow" aria-label={`${model.quickAddEligible ? copy.addToCart : copy.chooseOptions}: ${model.name}`} data-card-quick-add={model.quickAddEligible ? "" : undefined} data-product-sheet={model.quickAddEligible ? undefined : sheet}>
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg><span aria-hidden="true">{model.quickAddEligible ? copy.addToCart : copy.chooseOptions}</span>
       </a>

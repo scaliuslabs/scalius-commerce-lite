@@ -55,6 +55,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     id="product-gallery"
     class="gallery"
     data-product-gallery
+    data-sticky-column
     data-photos={layout.photos}
     data-one={isOneAtATime(layout.photos) ? "" : undefined}
     data-phone={layout.phonePhotos}
@@ -352,6 +353,16 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
       margin-inline: auto;
     }
 
+    /* One alone lies on the whole frame, so the frame has the corners. */
+    .gallery[data-total="1"] .gallery-track {
+      overflow: hidden;
+      border-radius: var(--theme-card-radius);
+    }
+
+    .product-page[data-width="edge"] .gallery .gallery-track {
+      border-radius: 0;
+    }
+
     .gallery.gallery.gallery:not([data-total="1"]) .gallery-photo::after {
       content: none;
     }
@@ -475,6 +486,16 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
 
     .gallery[data-photos="grid"] .gallery-open {
       inline-size: 100%;
+    }
+
+    /* One alone has the room of a pair, whole and in its middle, never half a page with nothing beside it. */
+    .gallery[data-photos="grid"][data-total="1"] .gallery-photo {
+      grid-column: 1 / -1;
+      block-size: min(100cqi / var(--shape), var(--photo-room, 100svh));
+    }
+
+    .site-root .gallery[data-photos="grid"][data-total="1"] .photo {
+      object-fit: contain;
     }
 
     /* An odd one ends them, as wide as two: the page always begins with a pair. */

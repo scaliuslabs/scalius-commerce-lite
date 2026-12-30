@@ -60,7 +60,7 @@ export const DESIGN_SETTINGS = {
 
   header: { group: "header", path: ["blocks", "header", "variant"], values: ids(STOREFRONT_HEADER_VARIANTS), across: 2 },
   headerTone: { group: "header", path: token("headerTone"), values: STOREFRONT_HEADER_TONES, across: 3 },
-  headerOver: { group: "header", path: header("over"), values: YES_NO, across: 2 },
+  headerOver: { group: "header", path: header("over"), values: YES_NO, across: 2, help: true },
   menu: { group: "header", path: header("menu"), values: STOREFRONT_HEADER_MENUS, across: 3, device: "desktop" },
   phoneMenu: { group: "header", path: header("phoneMenu"), values: STOREFRONT_PHONE_MENUS, across: 3, device: "phone" },
   phoneBar: { group: "header", path: ["blocks", "mobileNav", "variant"], values: ids(STOREFRONT_MOBILE_NAV_VARIANTS), across: 2, device: "phone" },

@@ -879,7 +879,7 @@ const productCategoryAnalytics = productCategory
         <AppComponent markup={productMainMarkup} embeds={productEmbeds} />
       </div>
     ) : (
-      <ProductPage {choices} photos={openingPhoto !== null} path={productPageProjection().product.breadcrumbs.slice(0, -1)} pathLabel={catalogCopy(requestTheme.language).breadcrumb.label} mark={editorMarks ? THEME_EDITOR_MARKS.productMain : undefined}>
+      <ProductPage {choices} name={product.name} photos={openingPhoto !== null} path={productPageProjection().product.breadcrumbs.slice(0, -1)} pathLabel={catalogCopy(requestTheme.language).breadcrumb.label} mark={editorMarks ? THEME_EDITOR_MARKS.productMain : undefined}>
         {openingPhoto && <ProductGallery slot="photos" {...productGalleryProps} />}
         <ProductBuyBox slot="buy" {...buyBox}>
           {choices.facts !== "none" && <ProductKeyFacts slot={choices.facts === "table" ? "facts" : "facts-first"} rows={keySpecificationRows} as={choices.facts} detailsHref={detailsHref} words={productWords} />}
