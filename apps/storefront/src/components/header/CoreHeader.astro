@@ -47,6 +47,12 @@ const { blocks } = resolved;
 const copy = storefrontCopy(language).chrome;
 const kind = blocks.header.variant;
 const searching = kind === "search-first";
+/** The names stand in a row of their own, under the logo in the middle. */
+const twoRows = kind === "two-rows";
+// Clear over the first photo: only on the home page, and only where that begins with a photo from edge to edge.
+const opening = resolved.pages.home.find((section) => !section.hidden);
+const over = blocks.header.settings.over === true && Astro.url.pathname.replace(/^\/__gallery\/e\/.*/, "/") === "/" && resolved.pages.homeMode.kind === "sections"
+  && opening?.type === "hero" && opening.settings.layout === "cover" && opening.settings.slides.length > 0;
 const toned = theme.tokens.headerTone !== "light";
 const talk = blocks.header.settings.talk as StorefrontHeaderTalk;
 const contact = storeContactLinks((await getLayoutData())?.business).filter((link) => link.kind !== "email");
@@ -54,7 +60,7 @@ const [phone, chat] = (["phone", "whatsapp"] as const).map((each) => contact.fin
 const ask = chat ?? phone;
 const { text = "", link = null } = blocks.topBar.settings as { text?: string; link?: string | null };
 
-const menu = headerMenu(blocks.navigation.source, navigation, categoryTree?.nodes ?? []);
+const menu = headerMenu(blocks.navigation.source, navigation, categoryTree?.nodes ?? [], blocks.header.settings.menu === "side");
 // Two or three names stand on the home page itself; a menu sign leads to more, or to what only it holds.
 const sign = menu.categories.length + menu.links.length > 3 || menu.names.some((item) => navigationChildren(item).length > 0);
 const tabBar = mobileNavigation === "tabs" && phoneNavigation(blocks).tabBar;
@@ -79,7 +85,7 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
 
   {/* The editor's preview marks the header's rows, not the menu and the tabs it also holds. */}
   <ThemeEditorMark id={preview ? THEME_EDITOR_MARKS.header : null}>
-    <div id="main-header" class="hdr" data-sticky-header data-kind={kind} data-tone={toned ? "tone" : "page"} data-phone-drop={(tabBar && phoneDrops(tabs ?? null)) || undefined} data-sign={sign ? "" : undefined}>
+    <div id="main-header" class="hdr" data-sticky-header data-kind={twoRows ? "centered-logo" : kind} data-rows={twoRows ? "" : undefined} data-over={over ? "" : undefined} data-tone={toned ? "tone" : "page"} data-phone-drop={(tabBar && phoneDrops(tabs ?? null)) || undefined} data-sign={sign ? "" : undefined}>
       <div class="hdr-in" style={`--logo: ${logoWidth}px; --logo-phone: ${phoneLogoWidth}px`}>
         {sign && (
           <button id="mobile-menu-toggle" type="button" class="button-icon hdr-sign" popovertarget="mobile-menu-panel" aria-label={copy.header.openMenu} aria-haspopup="dialog" data-menu-open>
@@ -91,7 +97,7 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
           {/* Dark pages show the dark logo (CSS picks it: a hidden lazy image never loads). */}
           {darkLogo && <img {...picture(darkLogo, !darkFirst, "hidden dark:block")} />}
         </a>
-        {!searching && menu.names.length > 0 && <HeaderNames menu={menu} />}
+        {!searching && !twoRows && menu.names.length > 0 && <HeaderNames menu={menu} />}
         <div class="hdr-end">
         {blocks.navigation.source !== "none" && <div class="hdr-find"><HeaderSearch shape={searching ? "field" : "icon"} />{searching && <HeaderSearch shape="icon" />}</div>}
         <div class="hdr-tools">
@@ -121,10 +127,17 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
         </div>
       </div>
     </div>
-    {searching && menu.names.length > 0 && <div class="hdr-row"><HeaderNames menu={menu} /></div>}
+    {(searching || twoRows) && menu.names.length > 0 && <div class="hdr-row" data-middle={twoRows ? "" : undefined}><HeaderNames menu={menu} /></div>}
   </ThemeEditorMark>
 
-  {(sign || menu.all) && <SiteMenu menu={menu} contact={contact} />}
+  {blocks.cart.after === "note" && (
+    <div class="cart-note" data-cart-note hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" /></svg>
+      <p role="status" data-words={copy.header.added}></p>
+      <a href="/cart" class="button-small">{copy.header.goToCart}</a>
+    </div>
+  )}
+  {(sign || menu.all) && <SiteMenu menu={menu} contact={contact} way={blocks.header.settings.menu as "list" | "panel" | "side"} phone={blocks.header.settings.phoneMenu as "words" | "large" | "pictures"} />}
   {tabBar && <MobileTabBar tabs={tabs} compare={compare} />}
 </header>
 
@@ -162,6 +175,64 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
         animation-timeline: scroll(root);
         animation-range: 0 8px;
       }
+    }
+  }
+
+  /* Clear over the first photo with light words; solid once the page has moved. Where a browser cannot follow the
+     scroll it is solid from the start. */
+  @supports (animation-timeline: scroll()) {
+    .hdr[data-over] {
+      margin-block-end: calc(-1 * var(--hdr-high, 3.5rem));
+      animation: hdr-over linear both;
+      animation-timeline: scroll(root);
+      animation-range: 40svh 48svh;
+    }
+
+    .hdr[data-over]::before {
+      position: absolute;
+      inset: 0 0 -3rem;
+      z-index: -1;
+      background: linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.28) 55%, transparent);
+      content: "";
+      pointer-events: none;
+      animation: hdr-shade linear both;
+      animation-timeline: scroll(root);
+      animation-range: 40svh 48svh;
+    }
+
+    .hdr[data-over] .hdr-logo-image {
+      animation: hdr-logo linear both;
+      animation-timeline: scroll(root);
+      animation-range: 40svh 48svh;
+    }
+
+    @media (min-width: 64rem) {
+      .hdr[data-over] {
+        --hdr-high: 4.25rem;
+      }
+    }
+  }
+
+  @keyframes hdr-over {
+    from {
+      background-color: transparent;
+      color: #fff;
+    }
+  }
+
+  @keyframes hdr-shade {
+    to {
+      opacity: 0;
+    }
+  }
+
+  @keyframes hdr-logo {
+    from {
+      filter: brightness(0) invert(1);
+    }
+
+    1% {
+      filter: none;
     }
   }
 
@@ -234,8 +305,9 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
 
   .hdr-name-logo {
     overflow: hidden;
-    font-size: var(--theme-text-section);
-    line-height: var(--theme-line-section);
+    font-size: clamp(1.25rem, 1.05rem + 0.8vw, 1.75rem);
+    line-height: 1.2;
+    text-transform: var(--theme-caps, none);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -325,6 +397,60 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
   @keyframes hdr-count {
     40% {
       scale: 1.3;
+    }
+  }
+
+  /* What was added, said beside the cart: it goes by itself and covers nothing one is about to press. */
+  .cart-note {
+    position: fixed;
+    inset-block-start: calc(var(--header-height, 3.5rem) + 0.5rem);
+    inset-inline: 0.75rem;
+    z-index: var(--scalius-z-menu, 60);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 0.75rem 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--theme-card-radius);
+    background: var(--card);
+    box-shadow: var(--theme-float-shadow);
+    color: var(--foreground);
+    animation: cart-note var(--theme-duration-slow) var(--theme-ease);
+  }
+
+  .cart-note[hidden] {
+    display: none;
+  }
+
+  .cart-note > svg {
+    flex: none;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    fill: none;
+    stroke: var(--theme-success);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .cart-note > p {
+    flex: 1;
+    margin: 0;
+    font-size: var(--theme-text-small);
+    font-weight: 600;
+  }
+
+  @keyframes cart-note {
+    from {
+      opacity: 0;
+      translate: 0 -0.75rem;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .cart-note {
+      inset-inline: auto max(var(--theme-gutter), calc((100vw - var(--theme-container-width)) / 2 + var(--theme-gutter)));
+      min-inline-size: 22rem;
     }
   }
 
@@ -499,7 +625,33 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
 
     .hdr-in {
       gap: var(--theme-space-group);
-      block-size: 4rem;
+      block-size: 4.25rem;
+    }
+
+    .hdr-row[data-middle] {
+      padding-block-end: 0.5rem;
+    }
+
+    .hdr-row[data-middle] .hdr-names > ul {
+      justify-content: center;
+      column-gap: 2rem;
+    }
+
+    .hdr[data-rows]:has(+ .hdr-row)::after,
+    :root .hdr[data-rows]::after {
+      display: none;
+    }
+
+    .hdr[data-rows] .hdr-in {
+      block-size: 5rem;
+    }
+
+    .hdr[data-rows] .hdr-name-logo {
+      font-size: 2rem;
+    }
+
+    .hdr[data-rows] .hdr-logo {
+      grid-area: logo;
     }
 
     .hdr[data-kind="search-first"] .hdr-in {
@@ -614,10 +766,16 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
       background: none;
       box-shadow: inset 0 0 0 0 currentColor;
       color: inherit;
-      font: 400 var(--theme-text-small) / 1 var(--theme-font-body);
+      font: 400 0.9375rem / 1 var(--theme-font-body);
+      letter-spacing: var(--theme-caps-tracking, 0);
       text-decoration: none;
+      text-transform: var(--theme-caps, none);
       white-space: nowrap;
       cursor: pointer;
+    }
+
+    .site-root:not(:lang(bn)) .hdr-name {
+      font-size: calc(0.9375rem - 0.125rem * var(--theme-caps-on, 0));
     }
 
     .hdr-name > svg {
@@ -702,6 +860,24 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
     hydrateCartFromStorage();
     drawCart();
   }
+
+  // What happens after "Add to cart" (`blocks.cart.after`): the drawer opens by itself; else a note says it, or the cart page comes.
+  let noteGoes = 0;
+  document.addEventListener("open-cart", (event) => {
+    const { cartAfter } = document.body.dataset;
+    if (!cartAfter || !(event as CustomEvent<{ addedLineKey?: string } | null>).detail?.addedLineKey) return;
+    event.stopImmediatePropagation();
+    if (cartAfter === "page") return location.assign("/cart");
+    const note = document.querySelector<HTMLElement>("[data-cart-note]");
+    const words = note?.querySelector("p");
+    if (!note || !words) return;
+    note.hidden = true;
+    void note.offsetWidth;
+    note.hidden = false;
+    words.textContent = words.dataset.words ?? "";
+    clearTimeout(noteGoes);
+    noteGoes = window.setTimeout(() => { note.hidden = true; }, 5000);
+  }, { capture: true });
 
   cartStore.subscribe(drawCart);
   document.addEventListener("cart-updated", drawCart);

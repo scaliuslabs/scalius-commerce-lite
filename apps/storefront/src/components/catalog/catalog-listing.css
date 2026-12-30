@@ -30,15 +30,86 @@
   line-height: var(--theme-line-small);
 }
 
-.lst-head {
+.lst-head-words {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.625rem;
+  gap: 0 0.625rem;
+}
+
+.lst-head[data-head="words"] {
   padding-block-start: 0.75rem;
 }
 
-.lst-head > * {
+.site-root[data-theme-titles="middle"] .lst-head[data-head="words"] .lst-head-words {
+  justify-content: center;
+}
+
+.lst-head-words > * {
   margin: 0;
+}
+
+/* Its photo behind the words, or beside them on a colour: from edge to edge. */
+.lst-head:not([data-head="words"]) {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  inline-size: 100vw;
+  margin-inline: calc(50% - 50vw);
+}
+
+.lst-head-photo {
+  inline-size: 100%;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.lst-head-photo > img {
+  inline-size: 100%;
+  max-inline-size: none;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.lst-head-text {
+  inline-size: 100%;
+  max-inline-size: 32rem;
+  margin-block-start: 0.5rem;
+}
+
+.lst-head[data-head="photo"] > * {
+  grid-area: 1 / 1;
+}
+
+.lst-head[data-head="photo"] > .lst-head-photo {
+  min-block-size: 0;
+  block-size: clamp(11rem, 34svh, 16rem);
+}
+
+.lst-head[data-head="photo"] > .lst-head-words {
+  align-content: end;
+  align-self: end;
+  padding: 5rem max(var(--theme-gutter), calc((100vw - var(--theme-container-width)) / 2 + var(--theme-gutter))) 1.25rem;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.64), rgb(0 0 0 / 0.5) 45%, transparent);
+  color: #fff;
+}
+
+.lst-head[data-head="photo"] .lst-count {
+  color: inherit;
+}
+
+.lst-head[data-head="half"] {
+  background: var(--muted);
+}
+
+.lst-head[data-head="half"] > .lst-head-photo {
+  aspect-ratio: 16 / 9;
+  block-size: auto;
+}
+
+.lst-head[data-head="half"] > .lst-head-words {
+  align-content: center;
+  padding: 1.5rem var(--theme-gutter);
 }
 
 /* No row of filters between them: the title keeps its distance all the same. */
@@ -87,6 +158,30 @@
   font-size: var(--theme-text-small);
   text-decoration: none;
   white-space: nowrap;
+}
+
+/* Words with a line under the one that is pointed at. */
+.lst-near[data-as="words"] {
+  gap: 1.5rem;
+}
+
+.lst-near[data-as="words"] > a {
+  padding-inline: 0;
+  border: 0;
+  border-radius: 0;
+  font-size: var(--theme-text-body);
+}
+
+.lst-near[data-as="words"] > a:hover {
+  box-shadow: inset 0 -1.5px 0 0 currentColor;
+}
+
+.lst-near[data-as="pills"] > a {
+  background: var(--card);
+}
+
+.lst-near[data-as="pills"] > a:hover {
+  border-color: var(--foreground);
 }
 
 .lst-near[data-pictured] > a {
@@ -567,7 +662,7 @@
   }
 
   .lst-chips > a.chip,
-  .lst[data-place] .lst-chips > [data-catalog-filter-open] {
+  .lst[data-place]:not([data-place="drawer"]) .lst-chips > [data-catalog-filter-open] {
     display: none;
   }
 
@@ -576,7 +671,7 @@
   }
 
   /* In the page the filters are no sheet. */
-  .flt:not([open]) {
+  .flt:not([open], [data-place="drawer"]) {
     position: static;
     display: block;
     inline-size: auto;
@@ -586,18 +681,77 @@
     overflow: visible;
   }
 
-  .flt:not([open]) :is(.flt-head, .flt-foot) {
+  .flt:not([open], [data-place="drawer"]) :is(.flt-head, .flt-foot) {
     display: none;
   }
 
   /* It stands in the page here: no ground of its own, which would lie over the feet of the title's letters. */
-  .flt:not([open]) {
+  .flt:not([open], [data-place="drawer"]) {
     background: none;
   }
 
-  .flt:not([open]) .flt-groups {
+  .flt:not([open], [data-place="drawer"]) .flt-groups {
     padding: 0;
     overflow: visible;
+  }
+
+  /* Behind the button: a drawer from the end side, over the whole height. */
+  .flt[data-place="drawer"][open] {
+    inset-block: 0;
+    inset-inline: auto 0;
+    inline-size: 26rem;
+    max-inline-size: 100vw;
+    block-size: 100dvh;
+    max-block-size: none;
+    margin: 0;
+    border-radius: 0;
+    animation: flt-drawer var(--theme-duration-slow) var(--theme-ease);
+  }
+
+  .flt[data-place="drawer"] .flt-groups {
+    padding-inline: 1.5rem;
+  }
+
+  .flt[data-place="drawer"] :is(.flt-head, .flt-foot) {
+    padding-inline: 1.5rem;
+  }
+
+  @keyframes flt-drawer {
+    from {
+      translate: 100%;
+    }
+  }
+
+  /* Under a photo the tools have a line of their own. */
+  .lst-head:not([data-head="words"]) ~ .lst-tools {
+    margin-block: 1rem 0.5rem;
+  }
+
+  .lst-head[data-head="photo"] > .lst-head-photo {
+    block-size: clamp(16rem, 38svh, 24rem);
+  }
+
+  .lst-head[data-head="photo"] > .lst-head-words {
+    padding-block-end: 2.25rem;
+  }
+
+  .lst-head[data-head="half"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    min-block-size: clamp(18rem, 42svh, 26rem);
+  }
+
+  .lst-head[data-head="half"] > .lst-head-photo {
+    position: absolute;
+    inset-block: 0;
+    inset-inline: 50% 0;
+    inline-size: 50%;
+    block-size: 100%;
+    aspect-ratio: auto;
+  }
+
+  .lst-head[data-head="half"] > .lst-head-words {
+    grid-column: 1;
+    padding: 2.5rem 3rem 2.5rem max(var(--theme-gutter), calc((100vw - var(--theme-container-width)) / 2 + var(--theme-gutter)));
   }
 
   /* A column at the left: rows with a box and how many. */
@@ -695,7 +849,7 @@
     box-shadow: var(--theme-float-shadow);
   }
 
-  .flt:not([open]) .flt-open {
+  .flt:not([open], [data-place="drawer"]) .flt-open {
     display: inline-flex;
   }
 }

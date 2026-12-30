@@ -41,6 +41,7 @@ const page = Astro.url;
             {item.href && <a href={item.href} class="menu-row menu-whole" aria-current={navigationCurrent(item, page) === "page" ? "page" : undefined} {...navigationLinkAttributes(item)}><span>{depth === 0 ? allOf(item.title) : <><b class="menu-group-name">{item.title}</b><b class="menu-whole-name">{allOf(item.title)}</b></>}</span></a>}
             {!item.href && depth > 0 && <p class="menu-row menu-whole menu-group-only"><span>{item.title}</span></p>}
             <Astro.self items={children} depth={depth + 1} allOf={allOf} />
+            {depth === 0 && item.href && item.imageUrl && <a class="menu-photo" href={item.href} tabindex="-1" aria-hidden="true"><img src={mediaImageUrl(item.imageUrl, 720)} alt="" width="360" height="270" loading="lazy" decoding="async" /></a>}
           </div>
         </details>
       </li>

@@ -571,6 +571,8 @@ export function buildStorefrontColorCss(colors: StorefrontThemeColors, headerTon
     ...Object.fromEntries(storefrontTints(colors).map((tint, at) => [`theme-tint-${at + 1}`, tint])),
     // What lies on the page: white on a light one, a step lighter on a dark one.
     card: storefrontCardSurface(colors),
+    // Under a photo that has no ground of its own in a box: a breath under its white, so that a studio's near-white goes into it.
+    "card-photo": dark ? storefrontPhotoGround(colors) : storefrontThemeMix(storefrontCardSurface(colors), colors.foreground, 0.035),
     // Its edge: a line where nothing else tells it from the page.
     "card-line": dark || storefrontThemeContrast(colors.background, "#ffffff") < 1.04 ? colors.border : "transparent",
     // The button's colour where it is written as text.
@@ -669,6 +671,8 @@ export function buildStorefrontTokenCss(tokens: StorefrontThemeTokens): Record<s
     "theme-heading-tracking": `${tokens.capitals ? 0.02 : type.headingTracking}em`,
     ...Object.fromEntries(Object.entries(STOREFRONT_TITLE_SIZES[tokens.titles]).map(([role, size]) => [`theme-text-${role}`, storefrontFluidSize(size)])),
     "theme-caps": tokens.capitals ? "uppercase" : "none",
+    "theme-caps-on": tokens.capitals ? "1" : "0",
+    "theme-button-text": tokens.capitals ? "0.8125rem" : "0.9375rem",
     "theme-caps-tracking": tokens.capitals ? "0.07em" : "0em",
     radius: rem(corners.control),
     "theme-card-radius": rem(corners.card),

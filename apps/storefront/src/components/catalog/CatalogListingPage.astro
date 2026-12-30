@@ -132,7 +132,7 @@ const listingEmbeds: EmbedRenderers = { filters: embed("filters"), toolbar: embe
       <CatalogListing
         {...listing}
         kind={kind}
-        band={{ title: projection.title, breadcrumb: projection.breadcrumbs.map((crumb) => ({ label: crumb.title, href: crumb.url })), count: hero.count > 0 ? catalogCountText(hero.count, hero.countCapped) : null, countLabel }}
+        band={{ title: projection.title, breadcrumb: projection.breadcrumbs.map((crumb) => ({ label: crumb.title, href: crumb.url })), count: hero.count > 0 ? catalogCountText(hero.count, hero.countCapped) : null, countLabel, image, text: description ? htmlToPlainText(description).slice(0, 160).trim() || null : null }}
       >
         <slot name="note" slot="note" />
         <slot name="empty" slot="empty" />

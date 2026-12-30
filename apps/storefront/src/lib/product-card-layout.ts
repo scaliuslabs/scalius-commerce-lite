@@ -52,7 +52,7 @@ export function productRowSeen(layout: ProductGridLayout, width: number, count =
   if (width < 592) return count < 3 ? { seen: 2, gaps: gap } : { seen: layout.acrossPhone === 1 ? 1.25 : 2.35, gaps: gap * 2 };
   if (width < 912) return { seen: 3.4, gaps: gap * 3 };
   const fits = width < 1184 ? Math.min(4, layout.across) : layout.across;
-  return count > fits ? { seen: fits + 0.3, gaps: gap * fits } : { seen: fits, gaps: gap * (fits - 1) };
+  return count > fits ? { seen: fits + 0.3, gaps: gap * fits } : { seen: Math.max(3, Math.min(fits, count)), gaps: gap * (Math.max(3, Math.min(fits, count)) - 1) };
 }
 
 export interface ProductCardImageSlot {

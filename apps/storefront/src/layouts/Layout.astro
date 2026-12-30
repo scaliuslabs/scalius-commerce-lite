@@ -630,6 +630,7 @@ const pageStoreTimeZone = storeTimeZone();
     class="flex flex-col min-h-screen site-root"
     {...paint.attributes}
     data-storefront-route={storefrontRouteKind}
+    data-cart-after={storefrontTheme.blocks.cart.after === "drawer" ? undefined : storefrontTheme.blocks.cart.after}
     data-photo-frame={isThemePreview ? themeLayout.productCard.imageRatio : undefined}
     data-private-body={privateStyle !== undefined && pageStyle ? "" : undefined}
   >

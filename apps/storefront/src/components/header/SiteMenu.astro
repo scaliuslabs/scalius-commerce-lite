@@ -17,15 +17,19 @@ interface Props {
   menu: HeaderMenu;
   /** Call, WhatsApp: how to reach the shop. */
   contact: StoreContactLink[];
+  /** How a name's categories open on a computer (`blocks.header.menu`). */
+  way: "list" | "panel" | "side";
+  /** How the phone's list looks. */
+  phone: "words" | "large" | "pictures";
 }
 
-const { menu, contact } = Astro.props;
+const { menu, contact, way, phone } = Astro.props;
 const { language, theme } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).chrome;
 const { offers, categories, links, pictures } = menu;
 ---
 
-<dialog id="mobile-menu-panel" class="sheet menu" data-side="start" popover aria-label={copy.nav.menu}>
+<dialog id="mobile-menu-panel" class="sheet menu" data-side="start" data-way={way} data-phone={phone === "pictures" && !pictures ? "words" : phone} popover aria-label={copy.nav.menu}>
   <div class="sheet-head menu-head">
     <p class="type-group">{copy.nav.menu}</p>
     <button type="button" class="button-icon" aria-label={copy.header.closeMenu} data-sheet-close popovertarget="mobile-menu-panel" popovertargetaction="hide">
@@ -243,6 +247,57 @@ const { offers, categories, links, pictures } = menu;
     }
   }
 
+  /* A phone's list in large words, or in pictures two across. */
+  @media (max-width: 63.99rem) {
+    .menu[data-phone="large"] .menu-categories > .menu-list > li > .menu-row,
+    .menu[data-phone="large"] .menu-categories > .menu-list > li > .menu-branch > .menu-row,
+    .menu[data-phone="large"] :is(.menu-middle > .menu-own:first-child, .menu-links) .menu-row {
+      min-block-size: 3.25rem;
+      font: var(--theme-title-weight) 1.625rem / 1.15 var(--theme-font-heading);
+      letter-spacing: var(--theme-title-tracking);
+      text-transform: var(--theme-caps, none);
+    }
+
+    .menu[data-phone="large"] .menu-categories > .menu-list > li img,
+    .menu[data-phone="words"] .menu-categories > .menu-list > li img {
+      display: none;
+    }
+
+    .menu[data-phone="pictures"] .menu-categories > .menu-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.75rem;
+      padding: 1rem var(--theme-gutter-phone, 1rem);
+    }
+
+    .menu[data-phone="pictures"] .menu-categories > .menu-list > li > .menu-row,
+    .menu[data-phone="pictures"] .menu-categories > .menu-list > li > .menu-branch > .menu-row {
+      display: grid;
+      align-content: start;
+      gap: 0.5rem;
+      padding: 0;
+      font-size: var(--theme-text-small);
+      font-weight: 600;
+    }
+
+    .menu[data-phone="pictures"] .menu-categories > .menu-list > li img {
+      inline-size: 100%;
+      block-size: auto;
+      aspect-ratio: 4 / 3;
+      border-radius: var(--theme-card-radius);
+      background: var(--muted);
+      mix-blend-mode: normal;
+    }
+
+    .menu[data-phone="pictures"] .menu-categories > .menu-list > li .menu-arrow {
+      display: none;
+    }
+  }
+
+  .menu-photo {
+    display: none;
+  }
+
   /* A computer: a panel under the names, as large as what stands in it. It covers and pushes nothing. */
   @media (min-width: 64rem) {
     .menu:popover-open {
@@ -390,6 +445,70 @@ const { offers, categories, links, pictures } = menu;
     .menu[data-only] .menu-list[data-depth="1"]:has(> li > details) {
       display: grid;
       grid-template-columns: repeat(var(--menu-groups, 3), minmax(11rem, 1fr));
+    }
+  }
+
+  /* Across the page: large words in columns, and the category's own photo. */
+  @media (min-width: 64rem) {
+    .menu[data-way="panel"][data-only]:popover-open {
+      inset-inline: 0;
+      inline-size: 100%;
+      max-inline-size: none;
+      border-inline: 0;
+      border-radius: 0;
+      box-shadow: 0 24px 48px -24px rgb(0 0 0 / 0.25), 0 0 0 100vmax rgb(0 0 0 / 0.32);
+      clip-path: inset(0 -100vmax -100vmax);
+    }
+
+    .menu[data-way="panel"][data-only] .menu-list[data-depth="0"] > li > .menu-branch > .menu-level {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 22rem;
+      grid-template-rows: auto 1fr;
+      gap: 0.5rem 3rem;
+      max-inline-size: var(--theme-container-width);
+      margin-inline: auto;
+      padding: 2rem var(--theme-gutter) 2.5rem;
+    }
+
+    .menu[data-way="panel"][data-only] .menu-list[data-depth="0"] > li > .menu-branch > .menu-level > :not(.menu-photo) {
+      grid-column: 1;
+    }
+
+    .menu[data-way="panel"][data-only] .menu-list[data-depth="0"] .menu-photo {
+      position: relative;
+      display: block;
+      overflow: hidden;
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      aspect-ratio: 4 / 3;
+      border-radius: var(--theme-card-radius);
+      background: var(--muted);
+      color: #fff;
+    }
+
+    .menu[data-way="panel"][data-only] .menu-photo > img {
+      inline-size: 100%;
+      block-size: 100%;
+      object-fit: cover;
+    }
+
+    .menu[data-way="panel"][data-only] .menu-row {
+      inline-size: auto;
+      min-block-size: 2.5rem;
+      padding-inline: 0;
+      font-size: 1.125rem;
+    }
+
+    .menu[data-way="panel"][data-only] .menu-row:hover {
+      background: none;
+      text-decoration: underline;
+      text-underline-offset: 0.25em;
+    }
+
+    .menu[data-way="panel"][data-only] .menu-list[data-depth="1"]:not(:has(> li > details)) {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+      column-gap: 2rem;
     }
   }
 

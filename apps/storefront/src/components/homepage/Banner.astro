@@ -110,7 +110,7 @@ const external = (href: string) => href.startsWith("https://");
     object-position: var(--at-phone, 50% 50%);
   }
 
-  .bnr p {
+  .bnr-words p {
     margin: 0;
   }
 
@@ -128,14 +128,14 @@ const external = (href: string) => href.startsWith("https://");
     line-height: var(--theme-line-body);
   }
 
-  .bnr-small {
+  .bnr-words .bnr-small {
     margin-block-end: 0.5rem;
     font-size: var(--theme-text-small);
     font-weight: 600;
   }
 
-  .bnr-text {
-    margin-block-start: 0.625rem;
+  .bnr-words .bnr-text {
+    margin-block-start: 0.75rem;
   }
 
   /* The banner's button: the theme's shape and capitals, light on a photo, the theme's own on a colour. */
@@ -203,7 +203,7 @@ const external = (href: string) => href.startsWith("https://");
     max-inline-size: 34em;
   }
 
-  .bnr[data-side="middle"] :is(.bnr-title, .bnr-text) {
+  .bnr[data-side="middle"] .bnr-words :is(.bnr-title, .bnr-text) {
     margin-inline: auto;
   }
 
@@ -330,7 +330,7 @@ const external = (href: string) => href.startsWith("https://");
     text-transform: none;
   }
 
-  .bnr[data-layout="trio"] .bnr-text {
+  .bnr[data-layout="trio"] .bnr-words .bnr-text {
     margin-block-start: 0.125rem;
     font-size: var(--theme-text-small);
   }

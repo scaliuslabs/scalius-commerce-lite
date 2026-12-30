@@ -687,7 +687,7 @@
 
 /* What fits stands whole from edge to edge; where there is more (`data-over`), the last in sight is cut here too. */
 @container product-row (width >= 57rem) {
-  .product-row-track { --seen: 4; --cut: 0; column-gap: var(--row-gap, 1rem); grid-auto-columns: calc((100% - (var(--seen) - 1 + var(--cut) * 3.334) * var(--row-gap, 1rem)) / (var(--seen) + var(--cut))); }
+  .product-row-track { --seen: max(3, min(4, var(--n))); --cut: 0; column-gap: var(--row-gap, 1rem); grid-auto-columns: calc((100% - (var(--seen) - 1 + var(--cut) * 3.334) * var(--row-gap, 1rem)) / (var(--seen) + var(--cut))); }
   .product-row-track[data-gap="touching"] { --row-gap: 0.125rem; }
   .product-row-track[data-gap="wide"] { --row-gap: 1.75rem; }
   .product-row-track[data-across="3"] { --seen: 3; }
@@ -696,8 +696,8 @@
 }
 
 @container product-row (width >= 74rem) {
-  .product-row-track[data-across="5"] { --seen: 5; }
-  .product-row-track[data-across="6"] { --seen: 6; }
+  .product-row-track[data-across="5"] { --seen: max(3, min(5, var(--n))); }
+  .product-row-track[data-across="6"] { --seen: max(4, min(6, var(--n))); }
   .product-row-track[data-across="5"]:not([data-over~="5"]), .product-row-track[data-across="6"]:not([data-over~="6"]) { --cut: 0; }
 }
 

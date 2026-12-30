@@ -155,6 +155,7 @@ const { about: aboutLine } = requestTheme.resolved.blocks.footer.settings;
 const about = typeof aboutLine === "string" ? aboutLine.split(/\n\s*\n/)[0]!.trim() : "";
 const aboutFirst = plainOpening && about.length > 0 && about.length <= 160;
 // The categories stand on the first screen of a phone: as this theme's own small pictures, or as a row of words.
+const headerOver = requestTheme.resolved.blocks.header.settings.over === true && first?.type === "hero" && first.settings.layout === "cover";
 const categoriesShown = first?.type === "category_tiles" || drawnSections.slice(0, 2).some((section) => section.type === "category_tiles" && (section.settings.style === "round" || section.settings.style === "tiles"));
 
 // --- SEO: canonical URL for homepage ---
@@ -194,7 +195,8 @@ const canonicalUrl = buildAbsoluteStorefrontSeoUrl("/");
 
   <h1 class="sr-only">{homepageHeading}</h1>
   {aboutFirst && <Container class="home-line"><p>{about}</p></Container>}
-  {!emptyState && <HomeCategories shown={categoriesShown} />}
+  {/* Nothing stands between a clear header and the photo it lies on. */}
+  {!emptyState && !headerOver && <HomeCategories shown={categoriesShown} />}
 
   {emptyState && <OpeningSoon name={storeName} browse={emptyState === "browse"} business={layoutData.business} />}
   <HomepageSections

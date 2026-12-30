@@ -45,6 +45,7 @@ const { theme, resolved, brand, language } = await currentRequestTheme(Astro.loc
 const copy = storefrontCopy(language).chrome;
 const { variant, settings } = resolved.blocks.footer;
 const dark = settings.tone === "dark";
+const tone = ({ page: "page", light: "muted", dark: "ink", brand: "brand" } as const)[settings.tone as "page" | "light" | "dark" | "brand"];
 const model = footerModel({
   about: typeof settings.about === "string" ? settings.about : "", logo: brand.footerLogo, darkPagesLogo: footerDarkPagesLogo(theme.tokens, dark ? "ink" : "muted", brand),
   menus, storeName, social, policies, business, trackOrderLabel: copy.nav.trackOrder,
@@ -72,7 +73,7 @@ const year = formatPageYear(new Date().getFullYear());
 
 {/* The footer's styles, unless the head linked them (lib/surface-sheets.ts). */}
 <SurfaceSheet surface="footer" />
-<footer class="ft" data-footer-variant={compact ? "compact" : "columns"} data-footer-tone={dark ? "ink" : "muted"}>
+<footer class="ft" data-footer-variant={variant} data-footer-tone={tone}>
   <Container>
     <div class="ft-main">
       <div class="ft-shop">
@@ -146,6 +147,7 @@ const year = formatPageYear(new Date().getFullYear());
       <p>{model.copyrightName ? copy.footer.rights(year, model.copyrightName) : copy.footer.rightsNoName(year)}</p>
     </div>
     {!compact && model.menus.length > 0 && <script is:inline set:html={FOOTER_MENU_FOLD_SCRIPT} />}
+    {variant === "large" && model.brandName && <p class="ft-name shop-name" aria-hidden="true" style={`--letters:${Math.max(4, [...model.brandName].length)}`}>{model.brandName}</p>}
   </Container>
 </footer>
 
@@ -167,6 +169,36 @@ const year = formatPageYear(new Date().getFullYear());
     --border: color-mix(in srgb, var(--theme-ink-foreground) 20%, transparent);
     --input: color-mix(in srgb, var(--theme-ink-foreground) 45%, transparent);
     --focus-ring-color: currentColor;
+  }
+
+  .ft[data-footer-tone="page"] {
+    background: var(--background);
+    box-shadow: inset 0 1px 0 0 var(--border);
+  }
+
+  .ft[data-footer-tone="brand"] {
+    --muted: var(--primary);
+    --background: var(--primary);
+    --foreground: var(--primary-foreground);
+    --muted-foreground: color-mix(in srgb, var(--primary-foreground) 82%, var(--primary));
+    --border: color-mix(in srgb, var(--primary-foreground) 24%, transparent);
+    --input: color-mix(in srgb, var(--primary-foreground) 50%, transparent);
+    --focus-ring-color: currentColor;
+  }
+
+  /* The shop's name from edge to edge, cut by the page's end. */
+  .ft-name {
+    margin: 1.5rem 0 -0.5rem;
+    overflow: hidden;
+    font-size: min(calc((100cqi / var(--letters)) * 1.75), 22rem);
+    line-height: 0.95;
+    text-align: center;
+    text-transform: var(--theme-caps, none);
+    white-space: nowrap;
+  }
+
+  .ft[data-footer-variant="large"] > * {
+    container-type: inline-size;
   }
 
   .ft a {

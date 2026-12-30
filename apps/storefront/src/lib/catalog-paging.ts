@@ -120,11 +120,15 @@ export function setupCatalogPaging(): void {
     })();
     return;
   }
-  if (new URL(link.href).searchParams.get("page") !== "2" || !window.matchMedia("(min-width: 64rem) and (hover: hover)").matches) return;
+  // Where the theme lets the goods come by themselves: three times, then the button, so that what stands under them stays within reach.
+  if (!more.hasAttribute("data-by-itself")) return;
+  let left = 3;
   const ahead = new IntersectionObserver((entries) => {
     if (!entries.some((entry) => entry.isIntersecting)) return;
-    ahead.disconnect();
-    void load();
+    ahead.unobserve(more);
+    void load().then((came) => {
+      if (came && (left -= 1) > 0) ahead.observe(more);
+    });
   }, { rootMargin: "1200px 0px" });
   ahead.observe(more);
 }

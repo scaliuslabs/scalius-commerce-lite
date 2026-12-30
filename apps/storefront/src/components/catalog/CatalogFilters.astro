@@ -87,7 +87,7 @@ const priceFields = [
 ];
 ---
 
-<dialog id="filter-section" class="sheet flt" data-side="foot" data-place={placement} role="group" aria-labelledby="filter-title">
+<dialog id="filter-section" class="sheet flt" data-side={placement === "drawer" ? "foot-end" : "foot"} data-place={placement} role="group" aria-labelledby="filter-title">
   <div class="sheet-head flt-head" data-sheet-head>
     <p id="filter-title" class="type-group">{catalogCopy(language).listing.filter}</p>
     <button type="button" class="button-icon" aria-label={catalogCopy(language).listing.closeFilters} data-sheet-close>

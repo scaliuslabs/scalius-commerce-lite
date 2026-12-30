@@ -312,7 +312,7 @@ function templateEntries(): GalleryEntry[] {
 }
 
 /** The look each shop starts with. */
-const SHOP_LOOKS: Record<GalleryShop, [StorefrontTemplateId, StorefrontStartId] | typeof NOOR_ID> = { electronics: ["bazaar", "bazaar"], grocery: ["bazaar", "fresh"], kitchen: ["nest", "pantry"], clothes: ["studio", "studio"], home: ["nest", "nest"], honey: ["volt", "day"], new: ["nest", "nest"], maker: ["volt", "volt"] };
+const SHOP_LOOKS: Record<GalleryShop, [StorefrontTemplateId, StorefrontStartId] | typeof NOOR_ID> = { electronics: ["bazaar", "bazaar"], grocery: ["bazaar", "fresh"], kitchen: ["nest", "pantry"], clothes: ["studio", "studio"], home: ["nest", "nest"], honey: ["volt", "day"], new: ["nest", "nest"], maker: ["volt", "volt"], table: ["nest", "pantry"] };
 
 /** Every kind of shop in the look made for it, on the pages a buyer finds things by, in both languages. */
 function shopEntries(): GalleryEntry[] {

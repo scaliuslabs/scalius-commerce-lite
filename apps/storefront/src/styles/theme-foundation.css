@@ -1070,7 +1070,7 @@ html {
 /* In a box, and on the page of goods that stand in boxes, that is the box's own white. */
 .site-root[data-theme-photo$="none"] :is([data-shape="box"], [data-shape="tile"], [data-shape="beside"]),
 .site-root[data-theme-photo$="none"][data-theme-card="box"] :is(.gallery, .option-photo) {
-  --photo-ground: var(--card);
+  --photo-ground: var(--card-photo);
 }
 
 .site-root[data-theme-photo$="tints"] .product-grid > *,

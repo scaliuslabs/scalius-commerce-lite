@@ -9,7 +9,7 @@
 import { cardProduct, imageUrl, productDetail, REAL_SHAPES, type CardProduct, type MenuItem } from "./fixtures";
 import { existsSync, readFileSync } from "node:fs";
 
-export const GALLERY_SHOPS = ["electronics", "grocery", "kitchen", "clothes", "home", "honey", "new", "maker"] as const;
+export const GALLERY_SHOPS = ["electronics", "grocery", "kitchen", "clothes", "home", "honey", "new", "maker", "table"] as const;
 export type GalleryShop = (typeof GALLERY_SHOPS)[number];
 
 interface Goods {
@@ -120,16 +120,14 @@ const SHOPS: Record<GalleryShop, Shop> = {
     name: ["Rupkotha", "রূপকথা"],
     tagline: "Bags, shoes and cotton made in Dhaka.",
     total: 184,
-    categories: [["Bags", "ব্যাগ"], ["Shoes", "জুতা"], ["Clothes", "পোশাক"], ["New in", "নতুন"], ["Under ৳2,000", "২,০০০ টাকার নিচে"]],
+    categories: [["Bags", "ব্যাগ", ["Totes", "Backpacks", "Crossbody bags", "Travel"]], ["Shoes", "জুতা", ["Boots", "Sneakers", "Loafers", "Slides"]], ["Clothes", "পোশাক"], ["New in", "নতুন"], ["Under ৳2,000", "২,০০০ টাকার নিচে"]],
     banner: { photo: "#banners/0", heading: ["Cotton for the hot months", "গরমের দিনের সুতি"], text: ["Cut and sewn in Dhaka", "ঢাকায় কাটা ও সেলাই"], button: ["See the new pieces", "নতুনগুলো দেখুন"] },
     goods: [
-      { en: "Khadi Panjabi", bn: "খাদি পাঞ্জাবি", in: 2, price: 2450, colours: [MILK, NAVY, RUST], sizes: ["S", "M", "L", "XL"] },
       { en: "Orin Commuter Tote", bn: "ওরিন কমিউটার টোট", in: 0, price: 3290, colours: [SAND, INK] },
       { en: "Block Print Wool Shawl - 2027", bn: "ব্লক প্রিন্ট উলের শাল", in: 2, price: 1850, colours: [RUST, PALM, INK, NAVY, SAND, MILK], look: "photo" },
       { en: "Ridge Chelsea Boots", bn: "রিজ চেলসি বুট", in: 1, price: 5890, old: 6900, colours: [RUST, INK], sizes: ["40", "41", "42", "43"] },
       { en: "Tidal Rolltop Backpack", bn: "টাইডাল রোলটপ ব্যাকপ্যাক", in: 0, price: 4150, colours: [NAVY, INK, PALM] },
       { en: "Aster Studio Clogs", bn: "অ্যাস্টার স্টুডিও ক্লগ", in: 1, price: 2241, old: 2641, colours: [MILK, INK], sizes: ["38", "39", "40", "41", "42"] },
-      { en: "Gamcha Tote", bn: "গামছা টোট", in: 0, price: 690 },
       { en: "Mini Crescent Crossbody", bn: "মিনি ক্রিসেন্ট ক্রসবডি", in: 0, price: 2650, colours: [INK, RUST, SAND, PALM, NAVY] },
       { en: "Metro Low-Top Sneakers", bn: "মেট্রো লো-টপ স্নিকার্স", in: 1, price: 4490, colours: [MILK, INK], sizes: ["40", "41", "42", "43", "44"] },
       { en: "Field Canvas Messenger", bn: "ফিল্ড ক্যানভাস মেসেঞ্জার", in: 0, price: 3750, colours: [SAND, PALM], soldOut: true },
@@ -142,7 +140,7 @@ const SHOPS: Record<GalleryShop, Shop> = {
     name: ["Alo Ghor", "আলো ঘর"],
     tagline: "Lamps, wood and cloth for rooms people live in.",
     total: 46,
-    categories: [["Living room", "বসার ঘর"], ["Bedroom", "শোবার ঘর"], ["Lights", "আলো"]],
+    categories: [["Living room", "বসার ঘর", ["Mirrors", "Shelves", "Vases"]], ["Bedroom", "শোবার ঘর", ["Throws", "Cushions", "Baskets"]], ["Lights", "আলো", ["Table lamps", "Pendants", "Lanterns"]]],
     banner: { photo: "#banners/3", heading: ["Light a room by hand", "হাতে গড়া আলো"], text: ["Clay, cane and linen from workshops we visit", "মাটি, বেত ও লিনেন, আমাদের চেনা কারিগরের হাতে"], button: ["See the lamps", "ল্যাম্প দেখুন"] },
     goods: [
       { en: "Arka Round Wall Mirror", bn: "আর্কা গোল দেয়াল আয়না", in: 0, price: 7490, specs: ["Size: 60 cm", "Material: Brass"] },
@@ -152,9 +150,8 @@ const SHOPS: Record<GalleryShop, Shop> = {
       { en: "Luma Ribbed Glass Lantern", bn: "লুমা কাচের লণ্ঠন", in: 2, price: 2190, specs: ["Size: 28 x 14 cm", "Material: Glass"] },
       { en: "Noor Ceramic Vase", bn: "নূর সিরামিক ফুলদানি", in: 0, price: 1980, specs: ["Size: 24 x 12 cm", "Material: Stoneware"] },
       { en: "Jute Nest Storage Basket", bn: "পাটের ঝুড়ি", in: 1, price: 1450, specs: ["Size: 35 x 30 cm", "Material: Jute"] },
+      { en: "Terra Scented Candle Trio", bn: "টেরা সুগন্ধি মোমবাতি", in: 2, price: 1290, specs: ["Size: 3 x 90 g", "Material: Soy wax"], colours: [["Cedar", "#6e4a33"], ["Amber", "#d9a441"], ["Milk", "#f3efe6"]] },
       { en: "Soma Handloom Cushion Cover", bn: "সোমা তাঁতের কুশন কভার", in: 1, price: 890, specs: ["Size: 45 x 45 cm", "Material: Cotton"] },
-      { en: "Clay Table Lamp", bn: "মাটির টেবিল ল্যাম্প", in: 2, price: 3650, specs: ["Size: 42 x 26 cm", "Material: Terracotta"] },
-      { en: "Cane Pendant Lamp", bn: "বেতের ঝুলন্ত বাতি", in: 2, price: 3190, specs: ["Size: 40 cm", "Material: Cane"], soldOut: true },
     ],
   },
   honey: {
@@ -181,6 +178,26 @@ const SHOPS: Record<GalleryShop, Shop> = {
       { en: "Orbit GaN Charger 65W", bn: "অরবিট গ্যান চার্জার ৬৫ ওয়াট", in: 2, price: 2450, specs: ["Power: 65 W"], colours: [["White", "#f4f4f2"], ["Black", "#1c1c1c"]] },
       { en: "Frame Aluminum Laptop Stand", bn: "ফ্রেম অ্যালুমিনিয়াম ল্যাপটপ স্ট্যান্ড", in: 1, price: 2150, specs: ["Weight: 860 g"], colours: [["Silver", "#d6d6d8"], ["Graphite", "#4a4c50"]] },
       { en: "Loom Braided USB-C Cable", bn: "লুম ব্রেইডেড ইউএসবি-সি ক্যাবল", in: 2, price: 490, sizes: ["1 m", "2 m"], size: "Length", colours: [["Stone", "#cfc9bf"], ["Black", "#1c1c1c"]] },
+    ],
+  },
+  // Things for the kitchen and the table.
+  table: {
+    name: ["Shada", "শাদা"],
+    tagline: "Pots, plates and spice for a table that is never empty.",
+    total: 64,
+    categories: [["Cook", "রান্না", ["Kettles", "Knives", "Boards"]], ["Serve", "পরিবেশন"], ["Store", "সংরক্ষণ"], ["Wear", "পোশাক"]],
+    banner: { photo: "#banners/4", heading: ["Good things for hungry people", "ক্ষুধার্তদের জন্য ভালো জিনিস"], text: ["Brass, stoneware and spice, made to be used", "পিতল, পোড়ামাটি ও মসলা, ব্যবহারের জন্য"], button: ["Fill the table", "টেবিল সাজান"] },
+    goods: [
+      { en: "Dhaka Spice Tin", bn: "ঢাকা মসলার কৌটা", in: 2, price: 650, old: 720, pack: "7 x 40 g", rating: [4.8, 186] },
+      { en: "Ember Pour-Over Kettle 1L", bn: "এম্বার কেটলি ১ লি.", in: 0, price: 3490, pack: "1 l", colours: [["Steel", "#b9bbbf"], ["Black", "#1c1c1c"]], rating: [4.7, 92] },
+      { en: "Kansa Serve Bowl", bn: "কাঁসার বাটি", in: 1, price: 1890, pack: "18 cm", sizes: ["14 cm", "18 cm", "22 cm"], size: "Diameter" },
+      { en: "Bela Acacia Chopping Board", bn: "কাঠের চপিং বোর্ড", in: 0, price: 990, pack: "38 x 24 cm", sizes: ["Small", "Medium", "Large"], rating: [4.6, 74] },
+      { en: "Shada Stoneware Dinner Set", bn: "শাদা ডিনার সেট", in: 1, price: 5400, old: 6200, pack: "12 pieces", colours: [["Cloud", "#efede8"], ["Ink", "#2d3038"]] },
+      { en: "Ripple Double-Wall Tumbler Pair", bn: "রিপল গ্লাস জোড়া", in: 1, price: 790, pack: "2 x 250 ml", colours: [["Clear", "#e7eef0"], ["Smoke", "#77797c"], ["Amber", "#d98a1f"]] },
+      { en: "Nori Chef Knife 8-inch", bn: "নোরি শেফ নাইফ", in: 0, price: 2250, pack: "20 cm" },
+      { en: "Press Glass Storage Set", bn: "কাচের কৌটার সেট", in: 2, price: 1290, pack: "Set of 3", sizes: ["3", "5", "8"], size: "Set" },
+      { en: "Loop Silicone Utensil Set", bn: "সিলিকন চামচের সেট", in: 0, price: 890, pack: "5 pieces", colours: [["Charcoal", "#3a3c40"], ["Sage", "#9aae90"], ["Clay", "#c4573a"]] },
+      { en: "Soma Cross-Back Linen Apron", bn: "লিনেন অ্যাপ্রন", in: 3, price: 1190, pack: "One size", colours: [["Oat", "#e3d8c5"], ["Clay", "#b7573a"], ["Moss", "#3f4a35"]] },
     ],
   },
   // The first evening of a shop: three things, no photo, no category.
@@ -313,7 +330,7 @@ export function shopCategories(shop: GalleryShop, bangla: boolean) {
 export function shopCategory(shop: GalleryShop, bangla: boolean, at = 0) {
   const nodes = shopCategories(shop, bangla);
   const node = nodes.find((each) => each.id === `cat-${at}`) ?? { id: "cat-0", name: bangla ? "সব পণ্য" : "Everything", slug: "all", parentId: null, canonicalPath: null, imageUrl: null };
-  return { ...node, description: `<p>${SHOPS[shop].tagline}</p>`, content: null, metaTitle: null, metaDescription: null, noIndex: false, depth: 0, listingTemplate: null, children: nodes.filter((each) => each.parentId === node.id), breadcrumb: [{ id: node.id, name: node.name, slug: node.slug, canonicalPath: null, depth: 0 }], createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-09-01T00:00:00.000Z" };
+  return { ...node, description: `<p>${SHOPS[shop].tagline}</p>`, content: null, metaTitle: null, metaDescription: null, noIndex: false, depth: 0, listingTemplate: null, ...(SHOPS[shop].banner?.photo.startsWith("#") ? { imageUrl: shopPhoto(shop, SHOPS[shop].banner!.photo) } : {}), children: nodes.filter((each) => each.parentId === node.id), breadcrumb: [{ id: node.id, name: node.name, slug: node.slug, canonicalPath: null, depth: 0 }], createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-09-01T00:00:00.000Z" };
 }
 
 /** One of the shop's goods by its address. */

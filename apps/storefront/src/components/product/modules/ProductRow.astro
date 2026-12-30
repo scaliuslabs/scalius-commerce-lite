@@ -114,8 +114,9 @@ const standsOpen = details === "open" || (details === "more" && module === "desc
     padding-block-end: 0;
   }
 
-  /* ── Tabs: their titles in one line, one of them in sight ── */
+  /* ── Tabs: their titles in one line, one of them in sight. On a phone, where a line holds two, they are folds. ── */
   @supports selector(::details-content) {
+    @media (min-width: 48rem) {
     .product-rows[data-details="tabs"] {
       display: flex;
       flex-wrap: wrap;
@@ -164,6 +165,7 @@ const standsOpen = details === "open" || (details === "more" && module === "desc
       order: 3;
       inline-size: 100%;
     }
+  }
   }
 </style>
 
