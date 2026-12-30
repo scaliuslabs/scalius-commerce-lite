@@ -1201,6 +1201,27 @@ html {
   border-start-end-radius: 1000px;
 }
 
+/* A photo that did not load leaves the first letter of what it shows (lib/inline-boot-scripts.ts), as one that is not there. */
+:where(.photo-table[data-letter]) {
+  position: relative;
+  container-type: inline-size;
+}
+
+.photo-table[data-letter] img[data-failed] {
+  visibility: hidden;
+}
+
+.photo-table[data-letter]::after {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--foreground) 26%, transparent);
+  font: var(--theme-title-weight) clamp(1rem, 30cqi, 6rem) / 1 var(--theme-font-heading);
+  content: attr(data-letter);
+  pointer-events: none;
+}
+
 /* A photo of a product: whole in its frame. */
 @utility photo {
   inline-size: 100%;
