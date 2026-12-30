@@ -159,7 +159,7 @@
   block-size: 100%;
   min-block-size: 0;
   opacity: 0;
-  font-size: 1rem;
+  font-size: var(--theme-text-body);
   cursor: pointer;
 }
 
@@ -529,7 +529,7 @@
   /* The order and the switch end the title's line; the values stand in the filters beside them. */
   .lst-tools {
     align-self: end;
-    margin: -2.75rem 0 0;
+    margin: -2.75rem 0 0.5rem;
     padding-block: 0;
   }
 
@@ -571,6 +571,11 @@
 
   .flt:not([open]) :is(.flt-head, .flt-foot) {
     display: none;
+  }
+
+  /* It stands in the page here: no ground of its own, which would lie over the feet of the title's letters. */
+  .flt:not([open]) {
+    background: none;
   }
 
   .flt:not([open]) .flt-groups {

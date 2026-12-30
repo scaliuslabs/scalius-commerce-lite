@@ -15,9 +15,10 @@ export default defineIsland<{ target?: string }>((element, props) => {
     const words = (selector: string) => form.querySelector(selector)?.textContent?.trim() ?? "";
     const total = words('[data-order-summary] [data-summary-row="total"] dd');
     const chosen = words("[data-order-option-price]") || words("[data-order-options] label:has(input:checked) .scalius-order-form-option-price");
-    const count = Number(form.querySelector<HTMLSelectElement>('[name="lineQuantity"]')?.value ?? 1);
+    const select = form.querySelector<HTMLSelectElement>('[name="lineQuantity"]');
+    const count = Number(select?.value ?? 1);
     // The form says how many in the page's own digits.
-    const many = count > 1 && !total ? ` × ${words('[name="lineQuantity"] option:checked') || count}` : "";
+    const many = count > 1 && !total ? ` × ${select?.selectedOptions[0]?.textContent?.trim() ?? count}` : "";
     const said = total || chosen;
     price.replaceChildren(...(said ? [said] : opened), many);
     // Beside a total or another choice's price, the first old price is no longer its own.
