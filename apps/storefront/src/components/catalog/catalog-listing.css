@@ -52,7 +52,7 @@
   margin: 0.25rem 0 0;
   color: var(--muted-foreground);
   font-size: var(--theme-text-small);
-  line-height: 1.25rem;
+  line-height: var(--theme-line-small);
 }
 
 /* ── The categories in this one ── */
@@ -102,7 +102,7 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  line-height: 1.125rem;
+  line-height: var(--theme-line-name);
 }
 
 /* ── Filter, sort, the most used values ── */
@@ -392,7 +392,7 @@
   border: 1px solid var(--input);
   border-radius: var(--theme-button-radius);
   color: var(--foreground);
-  line-height: 1.25;
+  line-height: var(--theme-line-name);
   text-decoration: none;
   cursor: pointer;
 }
@@ -450,7 +450,7 @@
   block-size: var(--theme-control);
   padding-inline: 0.75rem;
   border: 1px solid var(--input);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius);
   color: var(--muted-foreground);
 }
 
@@ -666,7 +666,7 @@
     padding: 1rem;
     overflow-y: auto;
     border: 1px solid var(--border);
-    border-radius: var(--radius-sheet);
+    border-radius: var(--theme-sheet-radius);
     background: var(--background);
     box-shadow: var(--theme-float-shadow);
   }

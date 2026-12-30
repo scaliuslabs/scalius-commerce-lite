@@ -167,21 +167,15 @@ const priceFields = [
                   </fieldset>
                 );
               })()}
-              {section.kind === "group" && section.group.kind === "category" && (
-                <fieldset class="flt-body flt-values" data-catalog-facet-group data-facet-kind="category" data-facet-slugs={section.group.facets.map((facet) => facet.slug).join(" ")}>
-                  <legend class="sr-only">{section.name}</legend>
-                  {catalogCategoryFacetLinks({ values: section.group.rows }, currentFilters).filter((link) => link.href).map((link) => (
-                    <a href={link.href} class="flt-value" data-catalog-facet-row><span class="flt-word" data-catalog-facet-label>{link.label}</span><span class="flt-count" data-catalog-facet-count>{formatCount(link.count)}</span></a>
-                  ))}
-                </fieldset>
-              )}
-              {section.kind === "group" && section.group.kind === "values" && (() => {
+              {section.kind === "group" && section.group.kind !== "range" && (() => {
                 const { group } = section;
-                const { display, swatches } = catalogFacetDisplay({ ...group.facets[0]!, values: group.rows });
+                // Categories are links to their own pages, with what is chosen carried along.
+                const links = group.kind === "category" ? catalogCategoryFacetLinks({ values: group.rows }, currentFilters) : null;
+                const { display, swatches } = links ? { display: "checkbox", swatches: null } : catalogFacetDisplay({ ...group.facets[0]!, values: group.rows });
                 // The merchant's searchable list, or any long one (a brand's 300 values).
                 const searchable = display === "search-list" || (display !== "swatch" && group.rows.length + group.more > CATALOG_FACET_SEARCH_MIN_VALUES);
                 return (
-                  <fieldset class="flt-body" data-catalog-facet-group data-facet-kind="values" data-facet-slugs={group.facets.map((facet) => facet.slug).join(" ")}>
+                  <fieldset class="flt-body" data-catalog-facet-group data-facet-kind={group.kind} data-facet-slugs={group.facets.map((facet) => facet.slug).join(" ")}>
                     <legend class="sr-only">{group.name}</legend>
                     {searchable && (
                       // Shown by script (it fetches the values it looks through).
@@ -192,10 +186,12 @@ const priceFields = [
                       </div>
                     )}
                     <div class="flt-values" data-swatches={display === "swatch" ? "" : undefined}>
-                      {group.rows.map(({ slug, value, label, count, selected }) => (
+                      {links ? links.map(({ label, href, count }) => (
+                        <a href={href} class="flt-value" data-catalog-facet-row><span class="flt-word" data-catalog-facet-label>{label}</span><span class="flt-count" data-catalog-facet-count>{formatCount(count)}</span></a>
+                      )) : group.rows.map(({ slug, value, label, count, selected }) => (
                         <label class="flt-value" data-catalog-facet-row>
                           <input type="checkbox" name={slug} value={value} checked={selected} disabled={count === 0 && !selected} data-catalog-facet />
-                          {display === "swatch" && <span class="flt-swatch" style={swatches.has(value) ? `background:${swatches.get(value)}` : undefined} data-catalog-swatch aria-hidden="true"></span>}
+                          {swatches && display === "swatch" && <span class="flt-swatch" style={swatches.has(value) ? `background:${swatches.get(value)}` : undefined} data-catalog-swatch aria-hidden="true"></span>}
                           <span class="flt-word" data-catalog-facet-label>{label}</span>
                           <span class="flt-count" data-catalog-facet-count>{formatCount(count)}</span>
                         </label>

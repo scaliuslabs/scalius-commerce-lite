@@ -31,7 +31,7 @@ const money = (amount: string) =>
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = catalogCopy(language);
 
-const navigationKeys = new Set(["page", "sortBy", "limit", "showAll"]);
+const navigationKeys = new Set(["page", "sortBy", "showAll"]);
 const priceKeys = new Set(["minPrice", "maxPrice"]);
 const booleanLabels: Record<string, string> = {
   hasDiscount: copy.filters.onSale,

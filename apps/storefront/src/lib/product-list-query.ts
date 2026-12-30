@@ -12,6 +12,7 @@ import { catalogCopy } from "./catalog-copy";
 import { storefrontLanguage } from "./storefront-language";
 import { pageLanguage } from "./store-time-zone";
 
+/** `limit` is the API's, never a filter's name: a URL that has it opens without it. */
 const PRODUCT_LIST_NAVIGATION_PARAMS = ["q", "page", "sortBy", "limit", "showAll"] as const;
 
 /**
@@ -23,16 +24,10 @@ const PRODUCT_LIST_NAVIGATION_PARAMS = ["q", "page", "sortBy", "limit", "showAll
  */
 export const PRODUCT_LIST_SHOW_ALL_PARAM = "showAll";
 
-/**
- * Products per page. The default stays out of URLs; any other size is a
- * view of the same listing (like a sort), so it is `noindex,follow` and the
- * canonical keeps pointing at the default-size page.
- */
-export const PRODUCT_LIST_PAGE_SIZES = [24, 48, 60] as const;
-export type ProductListPageSize = (typeof PRODUCT_LIST_PAGE_SIZES)[number];
-export const DEFAULT_PRODUCT_LIST_PAGE_SIZE: ProductListPageSize = 24;
-/** Keys of the listing URL that choose a view (page, sort, page size), not a filter. */
-const PRODUCT_LIST_VIEW_KEYS = new Set(["page", "sortBy", "limit", PRODUCT_LIST_SHOW_ALL_PARAM]);
+/** Products per page, on every listing: no URL chooses another number. */
+const PRODUCT_LIST_PAGE_SIZE = 24;
+/** Keys of the listing URL that choose a view (page, sort), not a filter. */
+const PRODUCT_LIST_VIEW_KEYS = new Set(["page", "sortBy", PRODUCT_LIST_SHOW_ALL_PARAM]);
 
 const PRODUCT_LIST_SORT_VALUES = STOREFRONT_SEARCH_SORTS satisfies readonly NonNullable<ProductListOptions["sort"]>[];
 
@@ -87,8 +82,8 @@ export function parseProductListRangeKey(key: string): { slug: string; bound: Pr
 
 export interface ProductListQueryState {
   page: number;
-  /** Products per page (PRODUCT_LIST_PAGE_SIZES). */
-  limit: ProductListPageSize;
+  /** Products per page. */
+  limit: number;
   sortBy: ProductListSort;
   /**
    * The order the listing opens in when its URL names none: "relevance" for
@@ -104,11 +99,13 @@ export interface ProductListQueryState {
 
 export type ProductListFilterState = Record<string, string | string[]>;
 
-/** Filters the buyer applied (search, price, switches, facet values), not page, sort or page size. */
+/** Filters the buyer applied (search, price, switches, facet values), not page or sort; the two ends of a price or a range are one, as their chip is. */
 export function countActiveProductListFilters(currentFilters: ProductListFilterState): number {
-  return Object.entries(currentFilters)
+  const applied = Object.entries(currentFilters)
     .filter(([key, value]) => !PRODUCT_LIST_VIEW_KEYS.has(key) && value)
-    .reduce((count, [, value]) => count + (Array.isArray(value) ? value.length : 1), 0);
+    .flatMap(([key, value]) => PRICE_FILTER_SET.has(key) ? ["minPrice"]
+      : (Array.isArray(value) ? value : [value]).map((each) => parseProductListRangeKey(key)?.slug ?? `${key}=${each}`));
+  return new Set(applied).size;
 }
 
 /**
@@ -203,10 +200,7 @@ export function buildProductListHref({
   }
 
   const queryString = buildCanonicalQueryString(nextFilters, {
-    defaultParams: {
-      page: 1,
-      limit: DEFAULT_PRODUCT_LIST_PAGE_SIZE,
-    },
+    defaultParams: { page: 1 },
   });
   return queryString ? `${pathname}?${queryString}` : pathname;
 }
@@ -222,16 +216,6 @@ function normalizePage(value: string | null): {
     return { page: 1, changed: true };
   }
   return { page, changed: false };
-}
-
-function normalizePageSize(value: string | null): { limit: ProductListPageSize; changed: boolean } {
-  if (!value) return { limit: DEFAULT_PRODUCT_LIST_PAGE_SIZE, changed: false };
-  const limit = PRODUCT_LIST_PAGE_SIZES.find((size) => String(size) === value);
-  // The default size is never written, so `?limit=24` redirects to the clean URL.
-  if (!limit || limit === DEFAULT_PRODUCT_LIST_PAGE_SIZE) {
-    return { limit: DEFAULT_PRODUCT_LIST_PAGE_SIZE, changed: true };
-  }
-  return { limit, changed: false };
 }
 
 /** The sort the URL names, when it is one this listing takes ("relevance" only for search results). */
@@ -354,7 +338,7 @@ export function resolveProductListQueryState({
   const { page, changed: pageChanged } = normalizePage(
     getLastParam(params, "page"),
   );
-  const { limit, changed: limitChanged } = normalizePageSize(getLastParam(params, "limit"));
+  const limit = PRODUCT_LIST_PAGE_SIZE;
   const renderParams = collectRenderableParams(params);
   const attributeValues = buildAttributeValueMap(facets);
   const rangeFacetSlugs = new Set(facets.filter((facet) => facet.display === "range").map((facet) => facet.slug));
@@ -366,7 +350,7 @@ export function resolveProductListQueryState({
   };
   const currentFilters: ProductListFilterState = {};
   let shouldRedirect =
-    pageChanged || sortChanged || limitChanged || hasRepeatedSingletonParams(params);
+    pageChanged || sortChanged || params.has("limit") || hasRepeatedSingletonParams(params);
 
   if (query) {
     options.search = query;
@@ -379,9 +363,6 @@ export function resolveProductListQueryState({
   }
   if (namedSort) {
     currentFilters.sortBy = namedSort;
-  }
-  if (limit !== DEFAULT_PRODUCT_LIST_PAGE_SIZE) {
-    currentFilters.limit = String(limit);
   }
   const showAll = getLastParam(params, PRODUCT_LIST_SHOW_ALL_PARAM)?.trim() ?? "";
   if (showAll && (FACET_KEY_PATTERN.test(showAll) || showAll === "category")) {

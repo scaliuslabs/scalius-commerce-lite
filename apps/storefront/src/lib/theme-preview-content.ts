@@ -6,7 +6,6 @@ import { presenceMarketCountries } from "@/lib/checkout/shipping-country";
 import { buildDeliveryFacts } from "@/lib/delivery-facts";
 import { resolveProductPageCopy } from "@/components/product/lib/buyer-inputs";
 import { pageMoney } from "@/lib/currency";
-import { automaticContent } from "@/lib/storefront-theme-context";
 import { EMPTY_HOMEPAGE_SECTION_DATA, homepageContent } from "@/lib/homepage-sections";
 
 export async function readThemePreviewContent(token: string, sections: StorefrontSection[], layout: LayoutData, presence: string | null, pageSlug?: string) {
@@ -22,5 +21,5 @@ export async function readThemePreviewContent(token: string, sections: Storefron
     formatMoney: pageMoney({ code: currencyCode, symbol: currencySymbol }),
     countries: presenceMarketCountries(layout.markets, presence),
   }) : [];
-  return { content: homepageContent(data, facts, automaticContent(layout), sections), currencySymbol, currencyCode };
+  return { content: homepageContent(data, facts, sections), currencySymbol, currencyCode };
 }

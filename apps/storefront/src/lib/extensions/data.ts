@@ -191,6 +191,8 @@ export function headerData(input: {
   categoryTree: { nodes: CategoryNavigationNode[] } | null | undefined;
   page?: StorefrontHeaderData["page"];
   market?: StorefrontHeaderMarket;
+  /** Whether the store's tabs stand under it on this page (the theme's choice by default): without them the skin keeps its own cart and account. */
+  tabBar?: boolean;
 }): StorefrontHeaderData {
   const { resolved } = input.theme;
   const nodes = input.categoryTree?.nodes ?? [];
@@ -217,7 +219,7 @@ export function headerData(input: {
     searchScopes,
     searchScopeParam: SEARCH_SCOPE_PARAM,
     ...(input.market ? { market: input.market } : {}),
-    phoneNavigation: (({ menu, tabBar }) => ({ menu, tabBar }))(phoneNavigation(resolved.blocks)),
+    phoneNavigation: (({ menu, tabBar }) => ({ menu, tabBar: input.tabBar ?? tabBar }))(phoneNavigation(resolved.blocks)),
     ...(input.page !== undefined ? { page: input.page } : {}),
   };
 }

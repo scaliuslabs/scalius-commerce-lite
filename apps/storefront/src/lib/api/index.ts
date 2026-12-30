@@ -6,7 +6,7 @@
  * providing a single, clean entry point for the rest of the application.
  *
  * Example Usage:
- * import { getProductBySlug, getAllCategories } from '@/lib/api';
+ * import { getProductBySlug } from '@/lib/api';
  */
 
 // Core client (if needed elsewhere, though typically not directly used)

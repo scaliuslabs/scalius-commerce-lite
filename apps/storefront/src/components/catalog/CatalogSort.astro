@@ -1,8 +1,7 @@
 ---
 // The order of the list: a chip that is the device's own list, so it opens at
 // once and under the thumb. A choice opens the listing on its first page with
-// the buyer's filters (lib/catalog-sort.ts); without script the button beside
-// it does.
+// the buyer's filters (lib/catalog-sort.ts); without a script it is not there.
 import { catalogCopy } from "@/lib/catalog-copy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import type { ProductListFilterState } from "@/lib/product-list-query";
@@ -26,4 +25,5 @@ const copy = catalogCopy(language).sort;
   <select name="sortBy" autocomplete="off" data-catalog-sort data-list-pathname={pathname} data-current-filters={JSON.stringify(currentFilters)}>
     {options.map(({ value, label }) => <option value={value} selected={selected === value}>{label}</option>)}
   </select>
+  <noscript><style is:inline>.chip.lst-sort{display:none}</style></noscript>
 </label>
