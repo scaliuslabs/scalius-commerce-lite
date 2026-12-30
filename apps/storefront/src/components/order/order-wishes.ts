@@ -46,7 +46,7 @@ function bind(root: HTMLElement): void {
     done();
     sending = false;
     if (!sent.ok) {
-      say(sent.message, "error");
+      say(sent.shopWords, "error");
       return false;
     }
     key.value = newClientMessageKey();
