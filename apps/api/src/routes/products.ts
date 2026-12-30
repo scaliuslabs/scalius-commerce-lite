@@ -1,3 +1,4 @@
+import { quantityPriceSchema } from "../schemas/quantity-prices";
 import { sitemapQuerySchema } from "../schemas/sitemap";
 // src/server/routes/products.ts
 // Storefront product routes — thin HTTP layer.
@@ -9,6 +10,7 @@ import { PRODUCT_CONDITION_VALUES } from "@scalius/shared/product-condition";
 import { BUYER_AVAILABILITY_BANDS } from "@scalius/shared/buyer-availability";
 import {
   getStorefrontFeedProducts,
+  feedCursorRankingId,
   getFeedFile,
   getStorefrontSitemapProducts,
   getStorefrontSitemapOutline,
@@ -73,7 +75,8 @@ import {
   normalizePublicListingSearchParam,
   readRepeatedPublicQueryValues,
 } from "../utils/public-search-query";
-import { optionalProductCardFacts } from "../schemas/product-card-facts";
+import { storeSearchRanking } from "../plugins/providers/search-ranking";
+import { chosenColourFields, optionalProductCardFacts } from "../schemas/product-card-facts";
 import { storefrontCustomFieldsSchema, storefrontCardFieldsSchema } from "../schemas/custom-fields";
 import { majorMoney } from "@scalius/shared/money-field";
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -210,9 +213,7 @@ const storefrontProductSchema = z.object({
   imageAspect: z.number().nullable().openapi({
     description: "The card photo's width over its height; null when unknown (a video poster, a file without dimensions).",
   }),
-  chosenVariantId: z.string().optional().openapi({
-    description: "Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.",
-  }),
+  ...chosenColourFields,
   cardFacts: optionalProductCardFacts,
   fields: storefrontCardFieldsSchema.optional(),
   category: z.object({ id: z.string(), name: z.string(), slug: z.string() }).nullable(),
@@ -438,6 +439,9 @@ const productDetailVariantSchema = z.object({
   discountType: z.string().nullable(),
   discountPercentage: z.number().nullable(),
   discountAmount: z.number().nullable(),
+  quantityPrices: z.array(quantityPriceSchema).openapi({
+    description: "What one unit costs from more units of this SKU on, as the cart charges it in the page's market: each quantity where the price changes, fewest first (a price list's quantity breaks). Below the first, `price` with its discount holds. Empty when the quantity changes nothing, and for a kit. A signed-in buyer's own prices: `GET /customer-auth/quantity-prices`.",
+  }),
   /** physical (shipped or picked up), digital, or service (performed, no delivery); a kit's from its items. */
   fulfillmentKind: fulfillmentKindSchema,
   cashPayable: z.boolean().openapi({
@@ -677,7 +681,8 @@ app.openapi(listProductsRoute, async (c) => {
   ]);
 
   const { presence: _presence, ...filters } = params;
-  const result = await getStorefrontProducts(db, { ...filters, sort, search, attributeFilters }, publicMarketPricing(c));
+  const ranked = await storeSearchRanking(c, search, publicMarketPresence(c));
+  const result = await getStorefrontProducts(db, { ...filters, sort, search, ...ranked, attributeFilters }, publicMarketPricing(c));
   // The HTTP schema keeps custom JSON opaque instead of recursively expanding the codec type.
   const response: z.infer<typeof listProductsRoute.responses[200]["content"]["application/json"]["schema"]>["data"] = result;
   return ok(c, response);
@@ -782,6 +787,7 @@ app.openapi(feedProductsRoute, async (c) => {
   const result = await getStorefrontFeedProducts(db, {
     ...filters,
     search,
+    ...await storeSearchRanking(c, search, publicMarketPresence(c), cursor ? feedCursorRankingId(cursor) : null),
     ...(cursor ? { cursor } : {}),
     ...(file ? { fileFrom: parseFeedFileStart(file.from)!, ...(file.to === null ? {} : { fileBefore: parseFeedFileStart(file.to)! }) } : {}),
   }, publicMarketPricing(c));

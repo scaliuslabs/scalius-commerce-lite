@@ -7,60 +7,43 @@
  */
 import type { SettingBindings } from "@scalius/shared/storefront-theme/bindings";
 import {
-  STOREFRONT_BANGLA_FONTS,
-  STOREFRONT_BENGALI_SYSTEM_FONT,
-  STOREFRONT_FONTS,
-  STOREFRONT_TAKA_FONT,
   STOREFRONT_PRODUCT_MODULES,
-  STOREFRONT_TEMPLATES,
   STOREFRONT_THEME_COLOR_KEYS,
   STOREFRONT_THEME_MIN_MUTED_ERROR_DISTANCE,
-  STOREFRONT_TYPE_PAIRING_SPECS,
-  applyStorefrontAppTemplate,
+  canonicalStorefrontLink,
   isStorefrontThemeHexColor,
   listStorefrontThemeDocumentContrastProblems,
-  canonicalStorefrontLink,
   resolveStorefrontTheme,
   storefrontBlockSwitch,
   storefrontBlockValue,
   storefrontContrastRoleToken,
   storefrontDarkColorsAreMade,
+  storefrontDarkPalette,
   storefrontThemeColorDistance,
   storefrontThemeColorsAreDark,
-  storefrontDarkPalette,
-  storefrontTemplateTheme,
   storefrontThemeShowsDarkColors,
-  storefrontThemeLook,
-  storefrontThemeWithContent,
-  storefrontTokensWithReadablePaint,
   type ResolvedStorefrontTheme,
   type StoreShape,
-  type StorefrontAppTemplateTheme,
   type StorefrontBlockSlot,
   type StorefrontColorScheme,
-  type StorefrontThemeColorSet,
   type StorefrontProductAppBlock,
   type StorefrontProductModule,
   type StorefrontSection,
   type StorefrontSkinRef,
-  type StorefrontStyleId,
-  type StorefrontTemplateId,
   type StorefrontThemeColorKey,
+  type StorefrontThemeColorSet,
   type StorefrontThemeDocument,
-  type StorefrontThemeFallback,
   type StorefrontThemeSkinUnit,
   type StorefrontThemeTokens,
-  type StorefrontTypePairing,
 } from "@scalius/shared/storefront-theme";
 import { PLUGIN_PRODUCT_BLOCKS_MAX } from "@scalius/shared/plugins/storefront";
 import { STOREFRONT_SKIN_UNITS, storefrontComponentProductSlot } from "@scalius/shared/plugins/storefront-protocol";
 import type { ThemeApp, ThemeAppBlock, ThemeAppSkin } from "~/lib/api-query-options/online-store";
 import { appValuesInvalid, type AppSettingValues } from "./schema-form/app-settings";
-import { sameFormValue } from "~/lib/form-values";
 
 export const COLOR_ROLES = {
   background: ["background"],
-  text: ["foreground", "card-foreground", "popover-foreground", "secondary-foreground"],
+  text: ["foreground"],
   // The focus ring is made from it when the colours are read (`storefrontThemeFocusRing`), never stored.
   buttons: ["primary"],
   buttonText: ["primary-foreground"],
@@ -109,7 +92,7 @@ export function themeColorSets(theme: StorefrontThemeDocument): StorefrontThemeC
 function withDarkColorsStored(theme: StorefrontThemeDocument, tokens: Partial<StorefrontThemeTokens>): StorefrontThemeDocument {
   const next = { ...theme.tokens, ...tokens };
   const darkColors = next.darkColors ?? (storefrontThemeShowsDarkColors(next) ? storefrontDarkPalette(next.colors) : null);
-  return { ...theme, tokens: storefrontTokensWithReadablePaint({ ...next, darkColors }) };
+  return { ...theme, tokens: { ...next, darkColors } };
 }
 
 /** Whether the dark colours are the ones made from the colours: they follow the colours until the merchant edits them. */
@@ -131,7 +114,7 @@ export type ThemeBlockSlot = Exclude<StorefrontBlockSlot, "listing">;
 
 /** The variant a slot is set to in the document. */
 export function blockVariant(theme: StorefrontThemeDocument, slot: ThemeBlockSlot): string {
-  return slot === "gallery" || slot === "buyBox" ? theme.blocks.product[slot].variant : theme.blocks[slot].variant;
+  return theme.blocks[slot].variant;
 }
 
 /**
@@ -141,10 +124,7 @@ export function blockVariant(theme: StorefrontThemeDocument, slot: ThemeBlockSlo
  */
 export function setBlockVariant(theme: StorefrontThemeDocument, slot: ThemeBlockSlot, variant: string): StorefrontThemeDocument {
   const block = storefrontBlockSwitch(slot, storefrontBlockValue(theme.blocks, slot), variant) as never;
-  const blocks = slot === "gallery" || slot === "buyBox"
-    ? { ...theme.blocks, product: { ...theme.blocks.product, [slot]: block } }
-    : { ...theme.blocks, [slot]: block };
-  return { ...theme, blocks };
+  return { ...theme, blocks: { ...theme.blocks, [slot]: block } };
 }
 
 /**
@@ -156,26 +136,16 @@ export function resolveThemeForStore(theme: StorefrontThemeDocument, shape: Stor
   return resolveStorefrontTheme(theme, shape);
 }
 
-/** Why a block renders another variant on this store, if it does. */
-export function blockFallback(resolved: ResolvedStorefrontTheme, slot: ThemeBlockSlot): StorefrontThemeFallback | null {
-  return resolved.fallbacks.find((fallback) => fallback.kind === "block" && fallback.key === slot) ?? null;
-}
-
 type ContrastMessage =
   | "contrastText"
-  | "contrastTextOnCards"
   | "contrastTextOnPanels"
-  | "contrastSecondary"
   | "contrastButtonText"
   | "contrastLinks"
-  | "contrastLinksOnCards"
   | "contrastMuted"
-  | "contrastMutedOnCards"
   | "contrastMutedOnPanels"
   | "contrastAccent"
   | "contrastError"
-  | "contrastErrorOnCards"
-  | "contrastErrorText"
+  | "contrastErrorOnPanels"
   | "errorApart";
 
 /**
@@ -183,26 +153,19 @@ type ContrastMessage =
  * that pair's own text and surface, on the colour field that changes it: the
  * text's field where a field shows the text, else the field it is made
  * from (lighter text from Text, the error colour from Background). Header
- * pairs read as the tokens the header tone gives them. Pairs a role always
- * moves together (cards and menus) share one message.
+ * pairs read as the tokens the header tone gives them.
  */
 const CONTRAST_MESSAGES: Record<string, { message: ContrastMessage; role: ColorRole }> = {
   "foreground/background": { message: "contrastText", role: "text" },
   "background/foreground": { message: "contrastText", role: "text" },
-  "card-foreground/card": { message: "contrastTextOnCards", role: "text" },
-  "popover-foreground/popover": { message: "contrastTextOnCards", role: "text" },
   "foreground/muted": { message: "contrastTextOnPanels", role: "text" },
-  "secondary-foreground/secondary": { message: "contrastSecondary", role: "text" },
   "primary-foreground/primary": { message: "contrastButtonText", role: "buttonText" },
   "primary/background": { message: "contrastLinks", role: "buttons" },
-  "primary/card": { message: "contrastLinksOnCards", role: "buttons" },
   "muted-foreground/background": { message: "contrastMuted", role: "text" },
-  "muted-foreground/card": { message: "contrastMutedOnCards", role: "text" },
   "muted-foreground/muted": { message: "contrastMutedOnPanels", role: "text" },
   "accent-foreground/accent": { message: "contrastAccent", role: "highlightText" },
   "destructive/background": { message: "contrastError", role: "background" },
-  "destructive/card": { message: "contrastErrorOnCards", role: "background" },
-  "destructive-foreground/destructive": { message: "contrastErrorText", role: "background" },
+  "destructive/muted": { message: "contrastErrorOnPanels", role: "background" },
 };
 
 /** The pairs of two fields' own colours, each shown on its text's field: Text, Buttons and links, Button text, Text on highlights. */
@@ -272,42 +235,6 @@ export function themeColorProblem(theme: StorefrontThemeDocument): { set: Storef
   return null;
 }
 
-/** The header logo can stand on a dark surface (dark pages, dark colours or a dark header) and has no logo of its own for it. */
-export function lightLogoOffered(theme: StorefrontThemeDocument): boolean {
-  const { brand, tokens } = theme;
-  return brand.logo !== null && brand.darkLogo === null
-    && (themeColorSets(theme).includes("darkColors") || tokens.headerTone !== "light" || storefrontThemeColorsAreDark(tokens.colors));
-}
-
-/** Dark pages can show while the header logo has no dark version: it may not show on them. */
-export function darkLogoMissing(theme: StorefrontThemeDocument): boolean {
-  return lightLogoOffered(theme) && !theme.brand.lightLogo && !storefrontThemeColorsAreDark(theme.tokens.colors);
-}
-
-/**
- * The logo for dark pages is offered while the store can show dark pages,
- * and stays (to be removed) while one is set; a light-only store never sees it.
- */
-export function darkLogoOffered(theme: StorefrontThemeDocument): boolean {
-  return themeColorSets(theme).includes("darkColors") || theme.brand.darkLogo !== null;
-}
-
-/** A logo for dark pages is set, but the store shows no dark pages: it never shows. */
-function darkLogoUnused(theme: StorefrontThemeDocument): boolean {
-  return theme.brand.darkLogo !== null && !themeColorSets(theme).includes("darkColors");
-}
-
-/**
- * What the logo for dark pages says under it: that it never shows (no dark
- * pages), that it is not needed (the light colours are dark themselves, so
- * the header logo already sits on a dark page, as `sameDarkPages` says of the
- * dark colours), or what it is for.
- */
-export function darkLogoHelp(theme: StorefrontThemeDocument): "darkLogoUnused" | "darkLogoNotNeeded" | "darkLogoHelp" {
-  if (darkLogoUnused(theme)) return "darkLogoUnused";
-  return storefrontThemeColorsAreDark(theme.tokens.colors) ? "darkLogoNotNeeded" : "darkLogoHelp";
-}
-
 /** Dark pages show, but their colours are the colours (dark themselves): the scheme and the switch change nothing. */
 export function sameDarkPages(theme: StorefrontThemeDocument): boolean {
   const { colors, darkColors } = theme.tokens;
@@ -325,20 +252,9 @@ export function regenerateDarkColors(theme: StorefrontThemeDocument): Storefront
   return { ...theme, tokens: { ...theme.tokens, darkColors: storefrontDarkPalette(theme.tokens.colors) } };
 }
 
-/**
- * Applying a look replaced dark colours the merchant edited (they were
- * unreadable with it, so they were made again from its colours): the
- * merchant is told before choosing it.
- */
-export function editedDarkColorsReplaced(current: StorefrontThemeDocument, applied: StorefrontThemeDocument): boolean {
-  const dark = applied.tokens.darkColors;
-  return darkColorsEdited(current) && themeColorSets(applied).includes("darkColors") && dark !== null
-    && !sameFormValue(dark, current.tokens.darkColors) && storefrontDarkColorsAreMade(applied.tokens.colors, dark);
-}
-
 /** The announcement link as typed: null (none) or canonical, else not usable yet. */
 export function announcementLinkInvalid(theme: StorefrontThemeDocument): boolean {
-  const link = "link" in theme.blocks.topBar.settings ? theme.blocks.topBar.settings.link : null;
+  const { link } = theme.blocks.topBar.settings;
   return link !== null && canonicalStorefrontLink(link) !== link;
 }
 
@@ -361,133 +277,6 @@ export const THEME_FIELD_IDS = {
   favicon: "theme-brand-favicon",
   homeProduct: "theme-home-product",
 } as const;
-
-function sameLook(left: StorefrontThemeDocument, right: StorefrontThemeDocument): boolean {
-  return sameFormValue(left.tokens, right.tokens) && sameFormValue(left.blocks, right.blocks) && sameFormValue(left.pages, right.pages);
-}
-
-/** A template an app offers: its key (`<app id>/<template id>`), name, app and look. */
-export interface AppTemplateEntry {
-  key: string;
-  name: string;
-  description: string | null;
-  app: ThemeApp;
-  theme: StorefrontAppTemplateTheme;
-  /** Card fields the template names that this store cannot show: left out of `theme`. */
-  omittedCardFields: readonly string[];
-}
-
-/**
- * The active apps' templates as the API lists them: it reads each one at this
- * store's document version and leaves out any that does not fit, so the list
- * is offered as it is (every switch is checked again on the server).
- */
-export function appTemplates(apps: readonly ThemeApp[]): AppTemplateEntry[] {
-  return apps.flatMap((app) => app.templates.map((template) => ({
-    key: template.key,
-    name: template.name,
-    description: template.description,
-    app,
-    theme: template.theme as StorefrontAppTemplateTheme,
-    omittedCardFields: template.omittedCardFields,
-  })));
-}
-
-/** An app template applied to the document (`applyStorefrontAppTemplate`): its look, skins and homepage sections. */
-export function applyAppTemplate(template: AppTemplateEntry, current: StorefrontThemeDocument): StorefrontThemeDocument {
-  return applyStorefrontAppTemplate(current, template.key, template.theme);
-}
-
-/** Every look in every style, as a new store starts on it; a look's first style is its default. */
-export const STYLE_THEMES: ReadonlyArray<{ id: StorefrontTemplateId; style: StorefrontStyleId; theme: StorefrontThemeDocument }> =
-  STOREFRONT_TEMPLATES.map(({ id, style }) => ({ id, style, theme: storefrontTemplateTheme(id, style) }));
-/** The looks, each in its default style. */
-export const TEMPLATE_THEMES = STYLE_THEMES.filter(({ id }, index) => STYLE_THEMES.findIndex((each) => each.id === id) === index);
-
-const STYLE_LOOKS = STYLE_THEMES.map(({ id, style, theme }) => ({ id, style, look: storefrontThemeLook(theme) }));
-
-/** The look and style whose every choice the theme still matches, if any (its content aside). */
-export function selectedStyle(theme: StorefrontThemeDocument): { id: StorefrontTemplateId; style: StorefrontStyleId } | null {
-  const look = storefrontThemeLook(theme);
-  const found = STYLE_LOOKS.find((each) => sameLook(each.look, look));
-  return found ? { id: found.id, style: found.style } : null;
-}
-
-/** The look whose every choice the theme still matches, in any of its styles. */
-export function selectedTemplate(theme: StorefrontThemeDocument): StorefrontTemplateId | null {
-  return selectedStyle(theme)?.id ?? null;
-}
-
-/**
- * A template's look (blocks, tokens, colours and homepage sections) with the
- * current document's content kept: logo, announcement and footer words, hero
- * slides, chosen categories and collections, and what `/` shows.
- */
-export function applyTemplate(id: StorefrontTemplateId, current: StorefrontThemeDocument | null): StorefrontThemeDocument {
-  return storefrontThemeWithContent(storefrontTemplateTheme(id), current);
-}
-
-// ─── Typography ───────────────────────────────────────────────────────────
-
-/** The type tokens the Typography card sets together. */
-const TYPE_TOKEN_KEYS = ["typography", "typeScale", "headingCase"] as const;
-type TypeTokenKey = (typeof TYPE_TOKEN_KEYS)[number];
-export type TypeTokens = Pick<StorefrontThemeTokens, TypeTokenKey>;
-
-/** The type tokens of the template the theme is based on. */
-export function templateTypeTokens(theme: StorefrontThemeDocument): TypeTokens {
-  const { tokens } = storefrontTemplateTheme(theme.template, theme.style);
-  return { typography: tokens.typography, typeScale: tokens.typeScale, headingCase: tokens.headingCase };
-}
-
-/** True while the theme's type tokens are its template's. */
-export function typeTokensAreTemplateDefault(theme: StorefrontThemeDocument): boolean {
-  const defaults = templateTypeTokens(theme);
-  return TYPE_TOKEN_KEYS.every((key) => theme.tokens[key] === defaults[key]);
-}
-
-/** The document with some type tokens set. */
-export function setTypeTokens(theme: StorefrontThemeDocument, next: Partial<TypeTokens>): StorefrontThemeDocument {
-  return { ...theme, tokens: { ...theme.tokens, ...next } };
-}
-
-/** The document with its template's type tokens back. */
-export function resetTypeTokens(theme: StorefrontThemeDocument): StorefrontThemeDocument {
-  return setTypeTokens(theme, templateTypeTokens(theme));
-}
-
-/**
- * The name a storefront family is registered under in the dashboard, so the
- * previews never replace the dashboard's own Inter or Noto Sans Bengali.
- */
-export function previewFamily(family: string): string {
-  return `Preview ${family}`;
-}
-
-export interface TypePairingPreview {
-  heading: { family: string; stack: string; weight: number };
-  body: { family: string; stack: string };
-  /** The Bengali family Bangla text falls through to. */
-  bangla: string;
-}
-
-/**
- * What a pairing draws with, as the storefront's token CSS stacks it (Latin
- * face, then the pairing's Bengali face, then the fallbacks), under the
- * preview names. Until the picker registers the faces, the stacks fall back
- * to the fallbacks without downloading anything.
- */
-export function typePairingPreview(pairing: StorefrontTypePairing): TypePairingPreview {
-  const spec = STOREFRONT_TYPE_PAIRING_SPECS[pairing];
-  const bangla = STOREFRONT_BANGLA_FONTS[spec.bangla];
-  const stack = (font: keyof typeof STOREFRONT_FONTS) =>
-    `"${previewFamily(STOREFRONT_FONTS[font].family)}", "${previewFamily(bangla.family)}", "${STOREFRONT_TAKA_FONT}", "${STOREFRONT_BENGALI_SYSTEM_FONT}", ${STOREFRONT_FONTS[font].fallback}, ${bangla.fallback}`;
-  return {
-    heading: { family: STOREFRONT_FONTS[spec.heading].family, stack: stack(spec.heading), weight: spec.headingWeight },
-    body: { family: STOREFRONT_FONTS[spec.body].family, stack: stack(spec.body) },
-    bangla: bangla.family,
-  };
-}
 
 /** The first free id among `taken`: the base, then base-2, base-3… */
 function nextFreeId(base: string, taken: Iterable<{ id: string }>): string {

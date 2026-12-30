@@ -45,7 +45,7 @@ export function FraudCheckIndicator({ phone, countryCode, trigger }: { phone: st
   });
   const notConnected = data?.configured === false;
   const unsupported = data?.unsupportedCountry ?? null;
-  // The checker's app cannot be asked now (not installed, active or set up): its reason, and where to fix it.
+  // The checker cannot answer now (its app is not set up, it refused the key, it is slow): why, and where to fix it.
   const unavailable = data?.unavailable ?? null;
 
   return (
@@ -54,7 +54,7 @@ export function FraudCheckIndicator({ phone, countryCode, trigger }: { phone: st
       <PopoverContent align="start" className="w-80 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <p className="text-body font-medium">{t("deliveryHistory")}</p>
-          {!notConnected && !unsupported && !unavailable ? (
+          {!notConnected && !unsupported ? (
             <Button variant="ghost" size="sm" onClick={() => void refetch()} loading={isFetching}>
               {tl("refresh")}
             </Button>

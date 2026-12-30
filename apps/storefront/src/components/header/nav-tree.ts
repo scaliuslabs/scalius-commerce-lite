@@ -1,26 +1,17 @@
 import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 /**
- * The one tree every menu renders from: the theme's navigation source
- * (`blocks.navigation.source`), the merchant's header menu (Online store ->
- * Navigation, up to three levels), the reachable category tree (up to four,
- * `navigationFromCategoryTree`) or both, in either order
- * (`sourceNavigation`), each target once. Every menu
- * pattern (dropdown, cascading, mega, drill-in drawer, departments rail,
- * category bar) renders it unchanged.
- *
- * Large trees are drilled into, never dumped: `planHeaderNavigation` gives
- * each surface its share of the theme's link budget and shows at most
- * `maxTopItems` top entries, the rest behind "More" or "All categories"
- * (/categories); `pruneNavigation` cuts a rendering to its share, top levels
- * first, so deep levels live on their category pages.
+ * The one tree every menu renders from (`blocks.navigation.source`): the
+ * merchant's header menu (Online store -> Navigation, up to three levels) and
+ * the categories that hold goods (up to four, `navigationFromCategoryTree`),
+ * each target once. A large tree is drilled into, never dumped:
+ * `pruneNavigation` cuts it to the header's links, top levels first, so deep
+ * levels live on their category pages.
  */
 import type { StorefrontNavigationSource } from "@scalius/shared/storefront-theme";
 import type { NavigationItem } from "@/lib/api";
 
 /** Links the whole header HTML may carry (a large reference store, Star Tech, ships 1,634). */
 export const HEADER_LINK_BUDGET = 150;
-/** Links outside the menus: logo, account, track order, top bar, tabs, shortcuts. */
-export const HEADER_FIXED_LINKS = 24;
 /** Levels any menu renders (categories allow 4; manual menus 3). */
 const NAVIGATION_MAX_DEPTH = 4;
 
@@ -86,11 +77,6 @@ export function navigationFromCategoryTree(nodes: readonly CategoryTreeNode[]): 
       .filter((node) => !placed.has(node.id) && placed.add(node.id))
       .map((node) => toItem(node, depth < NAVIGATION_MAX_DEPTH ? build(node.id, depth + 1) : []));
   return navigationTree(build(null, 1));
-}
-
-export function navigationDepth(items: readonly NavigationItem[]): number {
-  if (items.length === 0) return 0;
-  return 1 + Math.max(...items.map((item) => navigationDepth(item.subMenu ?? [])));
 }
 
 export interface NavigationLinkCost {
@@ -176,14 +162,6 @@ export function pruneNavigation(
   return rebuild(tree, []);
 }
 
-/** Top-level links for a shortcut row (phone shortcuts, a row beside "All"): linked items, a linkless parent's links. */
-export function navigationShortcuts(items: readonly NavigationItem[], max: number): NavigationItem[] {
-  return items
-    .flatMap((item) => (item.href ? [item] : (item.subMenu ?? []).filter((child) => child.href)))
-    .slice(0, max)
-    .map(({ subMenu: _children, ...item }) => item);
-}
-
 // ── Sources: the menu, the category tree, or both ───────────────────────
 
 const LOCAL_ORIGIN = "https://store.invalid";
@@ -259,14 +237,13 @@ export function dedupeNavigation(items: readonly NavigationItem[]): NavigationIt
 }
 
 /**
- * `first`'s items then `second`'s other ones. A target in both keeps
- * `first`'s position and the label, link attributes and leading children of
- * the side `labels` names (the merchant's menu); its children merge the same way.
+ * `first`'s items (the merchant's menu), then `second`'s other ones. A target
+ * in both keeps the place, the label, the link attributes and the leading
+ * children `first` gives it; its children merge the same way.
  */
 export function mergeNavigation(
   first: readonly NavigationItem[],
   second: readonly NavigationItem[],
-  labels: "first" | "second",
 ): NavigationItem[] {
   const out: NavigationItem[] = first.map((item) => ({ ...item }));
   const byKey = new Map<string, number>();
@@ -283,11 +260,9 @@ export function mergeNavigation(
       continue;
     }
     const base = out[index]!;
-    const [labelled, other] = labels === "second" ? [item, base] : [base, item];
-    // The labelled side (the merchant's menu) lists its children first.
-    const children = mergeNavigation(labelled.subMenu ?? [], other.subMenu ?? [], "first");
-    const merged: NavigationItem = { ...other, ...labelled };
-    const imageUrl = labelled.imageUrl ?? other.imageUrl;
+    const children = mergeNavigation(base.subMenu ?? [], item.subMenu ?? []);
+    const merged: NavigationItem = { ...item, ...base };
+    const imageUrl = base.imageUrl ?? item.imageUrl;
     if (imageUrl) merged.imageUrl = imageUrl;
     if (children.length > 0) merged.subMenu = children;
     else delete merged.subMenu;
@@ -296,183 +271,13 @@ export function mergeNavigation(
   return out;
 }
 
-/** The tree every header surface renders for a resolved navigation source, each target once. */
+/** The tree every header surface renders, each target once: the merchant's own menu, or his links and then the categories that hold goods. */
 export function sourceNavigation(
   source: StorefrontNavigationSource,
   menu: readonly NavigationItem[] | null | undefined,
   categories: readonly CategoryTreeNode[] | null | undefined,
 ): NavigationItem[] {
+  if (source === "none") return [];
   const menuTree = navigationTree(menu);
-  const tree = navigationFromCategoryTree(categories ?? []);
-  // A tree source without a tree (none reachable, or an API without it) renders the menu.
-  if (source === "menu" || tree.length === 0) return dedupeNavigation(menuTree);
-  if (source === "category-tree") return dedupeNavigation(tree);
-  return dedupeNavigation(source === "menu+tree"
-    ? mergeNavigation(menuTree, tree, "first")
-    : mergeNavigation(tree, menuTree, "second"));
-}
-
-// ── The header's link budget, across its surfaces ───────────────────────
-
-/** Roots beyond `maxTopItems` a row's "More" list still names before "All categories". */
-const NAVIGATION_MORE_EXTRAS = 12;
-
-export interface HeaderNavigationSurfaces {
-  /** A desktop menu renders in the header HTML (not only the shared drill drawer). */
-  desktop: boolean;
-  /** The desktop menu is a row with a "More" list (its extras cost links). */
-  desktopRow: boolean;
-  /** Desktop panels add a "Shop all X" link per parent; drill levels an "All X". */
-  desktopAllLinks: boolean;
-  drawerAllLinks: boolean;
-  /** The desktop panels' share of what is left once every root is placed (the drawer's levels get the rest). */
-  desktopWeight: number;
-  /** Links already spoken for: logo, account, utilities, socials, shortcut rows. */
-  reserved: number;
-}
-
-/**
- * When surfaces end with "All categories" (the /categories index):
- * - `always`: the navigation comes from the category tree, which the header
- *   shows only in part;
- * - `overflow`: a menu with more top items than a surface shows;
- * - `none`: the store has no reachable category, so there is no index and
- *   drawers list every top item.
- */
-export type NavigationIndexMode = "always" | "overflow" | "none";
-
-export function navigationIndexMode(treeSourced: boolean, hasCategories: boolean): NavigationIndexMode {
-  if (!hasCategories) return "none";
-  return treeSourced ? "always" : "overflow";
-}
-
-export interface HeaderNavigationPlan {
-  /** The roots every surface shows (at most `maxTopItems`), with the desktop's share of their children. */
-  desktop: NavigationItem[];
-  /** The same roots with the drawer's share of their children. */
-  drawer: NavigationItem[];
-  /**
-   * Roots past `maxTopItems` for a row's "More" list, with their share of
-   * the desktop's links: a heading (no link of its own) keeps its first
-   * links, or is left out when none fit, so "More" never names an empty heading.
-   */
-  extras: NavigationItem[];
-  /** Desktop surfaces end with "All categories" (/categories): some of the tree is not in them. */
-  allCategories: boolean;
-  /** Drawers end with "All categories" whenever the store has categories (a phone reaches every one). */
-  drawerAllCategories: boolean;
-}
-
-/**
- * Splits the header's link budget (theme `navigation.linkBudget`) across
- * its surfaces: first every surface's roots (at most `maxTopItems`, a row's
- * extras and the "All categories" links), then what is left, top levels
- * first, between the desktop panels and the drawer's levels. What does not
- * fit is one click away on its parent's page and on /categories.
- */
-export function planHeaderNavigation(
-  tree: readonly NavigationItem[],
-  options: { maxTopItems: number; linkBudget: number; index: NavigationIndexMode },
-  surfaces: HeaderNavigationSurfaces,
-): HeaderNavigationPlan {
-  const bare = ({ subMenu: _children, ...item }: NavigationItem): NavigationItem => item;
-  const top = Math.max(1, options.maxTopItems);
-  const indexed = options.index !== "none";
-  const roots = tree.slice(0, top);
-  // Without an index, a drawer lists every top item and "More" every extra.
-  const drawerRoots = indexed ? roots : tree;
-  const extraTree = surfaces.desktop && surfaces.desktopRow
-    ? tree.slice(roots.length, indexed ? roots.length + NAVIGATION_MORE_EXTRAS : undefined)
-    : [];
-  const extraLinks = countNavigationLinks(extraTree.map(bare));
-  const allCategories = options.index === "always" || (options.index === "overflow" && tree.length > roots.length);
-  const index = allCategories ? 1 : 0;
-  const drawerIndex = indexed ? 1 : 0;
-  const desktopLinks = countNavigationLinks(roots.map(bare));
-  const drawerLinks = countNavigationLinks(drawerRoots.map(bare));
-  // A desktop row also carries its extras, "All categories" in "More" and its no-script twin.
-  const desktopRoots = surfaces.desktop ? desktopLinks + extraLinks + index * (surfaces.desktopRow ? 2 : 1) : 0;
-  const free = Math.max(0, options.linkBudget - surfaces.reserved - (drawerLinks + drawerIndex) - desktopRoots);
-  const desktopFree = surfaces.desktop ? Math.floor(free * surfaces.desktopWeight) : 0;
-  // "More" lists its extras' children nested under them, from the desktop's share, by count.
-  const extraFree = extraTree.length > 0 ? Math.floor((desktopFree * extraTree.length) / (roots.length + extraTree.length)) : 0;
-  return {
-    desktop: surfaces.desktop ? pruneNavigation(roots, desktopLinks + desktopFree - extraFree, { allLinks: surfaces.desktopAllLinks }) : [],
-    drawer: pruneNavigation(drawerRoots, drawerLinks + free - desktopFree, { allLinks: surfaces.drawerAllLinks }),
-    extras: pruneNavigation(extraTree, extraLinks + extraFree),
-    allCategories,
-    drawerAllCategories: indexed,
-  };
-}
-
-// ── Panels filled on intent ─────────────────────────────────────────────
-
-/**
- * How a row item and its fuller panel find each other (the header's pruned
- * panel and /navigation/panels' full one): its target, or its name.
- */
-export function navigationPanelKey(item: NavigationItem): string {
-  return navigationTargetKey(item.href) ?? `#${labelKey(item.title)}`;
-}
-
-/** What one panel may show once filled (Fabrilife: 3-4 groups x 7-10 links; Star Tech: 17 rows). */
-const NAVIGATION_PANEL_CAPS = [16, 10, 8] as const;
-
-/** A department's panel content, whole but bounded: its levels cut to `NAVIGATION_PANEL_CAPS`. */
-export function navigationPanelContent(item: NavigationItem): NavigationItem {
-  const cap = (list: readonly NavigationItem[] | undefined, depth: number): NavigationItem[] =>
-    (list ?? []).slice(0, NAVIGATION_PANEL_CAPS[depth] ?? 0).map((child) => {
-      const children = cap(child.subMenu, depth + 1);
-      const node: NavigationItem = { ...child };
-      if (children.length > 0) node.subMenu = children;
-      else delete node.subMenu;
-      return node;
-    });
-  const children = cap(item.subMenu, 0);
-  const node: NavigationItem = { ...item };
-  if (children.length > 0) node.subMenu = children;
-  else delete node.subMenu;
-  return node;
-}
-
-// ── Fitting a row before any script runs ────────────────────────────────
-
-/**
- * A conservative width (px) for a top-level link label: wide glyphs counted
- * wide, so a row that "fits" by this estimate fits on screen. It decides
- * which items a server-rendered row shows without JavaScript.
- */
-export function estimateNavLabelWidth(title: string, options: { fontPx: number; uppercase?: boolean }): number {
-  let em = 0;
-  for (const char of title) {
-    if (/\s/.test(char)) em += 0.3;
-    else if (/[ঀ-৿]/.test(char)) em += /[ঁ-ঃ়-্ৗ]/.test(char) ? 0.2 : 0.75;
-    else if (options.uppercase || /[A-Z0-9&@%]/.test(char)) em += 0.72;
-    else if (/[a-z]/.test(char)) em += 0.56;
-    else em += 0.62;
-  }
-  return Math.ceil(em * options.fontPx * (options.uppercase ? 1.08 : 1));
-}
-
-/** How many leading items fit in `availablePx` (each with its padding and chrome). */
-export function estimateNavRowFit(
-  titles: readonly string[],
-  options: {
-    fontPx: number;
-    uppercase?: boolean;
-    itemChromePx: number;
-    gapPx: number;
-    availablePx: number;
-    /** A label wraps at this width (`.nav-label`, 13rem). */
-    maxLabelPx?: number;
-  },
-): number {
-  let used = 0;
-  for (let index = 0; index < titles.length; index += 1) {
-    const label = Math.min(estimateNavLabelWidth(titles[index]!, options), options.maxLabelPx ?? Number.POSITIVE_INFINITY);
-    const width = label + options.itemChromePx + (index > 0 ? options.gapPx : 0);
-    if (used + width > options.availablePx) return index;
-    used += width;
-  }
-  return titles.length;
+  return dedupeNavigation(source === "menu" ? menuTree : mergeNavigation(menuTree, navigationFromCategoryTree(categories ?? [])));
 }

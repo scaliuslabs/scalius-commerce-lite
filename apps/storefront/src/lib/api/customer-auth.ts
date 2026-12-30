@@ -1,3 +1,4 @@
+import type { DeliveryPromise } from "@scalius/shared/delivery-promise";
 import type { BuyerOrderDetailView, BuyerOrderView } from "@scalius/shared/buyer-order-view";
 import { buyerApiErrorKind, buyerApiErrorText } from "../buyer-api-errors";
 import { currentPresence } from "../presence-url";
@@ -453,6 +454,8 @@ export interface CustomerOrder {
   areaName: string | null;
   notes: string | null;
   createdAt: string | null;
+  /** The delivery days promised with the order; null where nothing is brought. */
+  expectedDelivery?: DeliveryPromise | null;
   latestShipment: CustomerOrderShipment | null;
   items: CustomerOrderItem[];
 }
@@ -652,7 +655,8 @@ interface CustomerOrderDetailOrder {
   /** An invoice's terms (pay later by its due date); null when the order is not paid by invoice. */
   paymentTerms?: { kind: "net"; days: number; dueAt: string; overdue: boolean } | null;
   fulfillmentStatus: string;
-  expectedDelivery: string | null;
+  /** The delivery days promised when the order got its delivery method. */
+  expectedDelivery: DeliveryPromise | null;
   /** Null when nothing ships (pickup, service-only or digital orders). */
   shippingAddress: string | null;
   /** The rest of the shipping snapshot (MARKETS-DESIGN D7); a Bangladesh order adds City/Thana/Area. */

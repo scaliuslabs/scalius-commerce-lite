@@ -93,7 +93,8 @@ export function enhanceOrderForm(form: HTMLFormElement): void {
   const inputs = () => JSON.stringify(QUOTED_FIELDS.map(value));
   // Without the city and thana (a store that delivers to none) there is nothing to price here, for every visitor.
   const places = form.querySelector("[data-location-fields]") !== null;
-  const addressChosen = () => places && value("city") !== "" && value("zone") !== "";
+  /** What is still to be chosen before there is a total: the thing itself, then where it goes; "" once both are. */
+  const open = () => (!value("cartItems") ? summary.dataset.chooseOptionText ?? "" : value("city") && value("zone") ? "" : summary.dataset.chooseText ?? "");
 
   /** The total on the form, and the inputs it was answered for. */
   let shown: { inputs: string; totals: OrderFormTotals } | null = null;
@@ -204,9 +205,9 @@ export function enhanceOrderForm(form: HTMLFormElement): void {
     clearTimeout(timer);
     aborter?.abort();
     paintButton();
-    if (!addressChosen()) {
+    if (!places || open()) {
       noRates();
-      say(places ? summary!.dataset.chooseText ?? "" : "");
+      say(places ? open() : "");
       return;
     }
     say(summary!.dataset.calculatingText ?? "");

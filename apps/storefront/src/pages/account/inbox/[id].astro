@@ -74,14 +74,14 @@ const title = thread ? conversationTitle(thread) : copy.notFound;
     unavailable={{ text: copy.unavailable, retryHref: threadHref, retryText: copy.retry }}
   >
     <Fragment slot="actions">
-      {thread && <div class="flex flex-wrap items-center gap-x-1 text-sm text-muted-foreground max-sm:w-full max-sm:ps-11 sm:ms-auto sm:shrink-0">
-        {conversationTopicLabel(thread) && <><span data-conversation-topic class="font-medium text-foreground">{conversationTopicLabel(thread)}</span> ·</>}
+      {thread && <div class="flex flex-wrap items-center gap-x-tie text-sm text-muted-foreground max-sm:w-full max-sm:ps-section sm:ms-auto sm:shrink-0">
+        {conversationTopicLabel(thread) && <><span data-conversation-topic class="font-normal text-foreground">{conversationTopicLabel(thread)}</span> ·</>}
         <span data-conversation-thread-status>{conversationStatusLabel(thread.status)}</span>
-        {orderHref && <> · <a href={orderHref} class="inline-flex min-h-11 items-center font-medium text-primary hover:underline">{copy.viewOrder}</a></>}
+        {orderHref && <> · <a href={orderHref} class="inline-flex min-h-control items-center link text-foreground">{copy.viewOrder}</a></>}
         <span hidden={thread.status === "closed"} data-conversation-close>
           <span aria-hidden="true">·</span>
           <form method="post" action={`/api/conversations/${encodeURIComponent(thread.id)}/close`} class="inline">
-            <button type="submit" class="inline-flex min-h-11 items-center font-medium text-primary hover:underline">{copy.closeConversation}</button>
+            <button type="submit" class="inline-flex min-h-control items-center link text-foreground">{copy.closeConversation}</button>
           </form>
         </span>
       </div>}
@@ -90,25 +90,25 @@ const title = thread ? conversationTitle(thread) : copy.notFound;
     {failure === "no_access" && (
       <div class={ui.empty} role="alert">
         <p class={ui.emptyBody}>{copy.notInInbox}</p>
-        <a href="/account/inbox" class={`${ui.primaryButton} mt-6`}>{copy.backToInbox}</a>
+        <a href="/account/inbox" class={`${ui.primaryButton} mt-group`}>{copy.backToInbox}</a>
       </div>
     )}
 
     {thread && conversationId && (
       <div id="conversation" data-conversation-panel data-part="conversation" class={`${ui.card} flex min-h-0 flex-1 flex-col overflow-hidden [overflow-anchor:none]`}>
-        <div data-conversation-scroller role="region" aria-label={copy.historyLabel} tabindex="0" class="min-h-0 flex-1 px-4 py-3 [overflow-anchor:none] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:px-5">
-          <p class="mb-3 break-words text-sm font-medium text-muted-foreground">{title}</p>
+        <div data-conversation-scroller role="region" aria-label={copy.historyLabel} tabindex="0" class="min-h-0 flex-1 px-inside py-inside [overflow-anchor:none] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
+          <p class="mb-field break-words text-sm font-normal text-muted-foreground">{title}</p>
           {earlierHref && (
-            <div class="mb-4 text-center">
-              <a href={earlierHref} data-conversation-earlier data-before={earliestSeq} data-before-param="before" class="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">{copy.earlierMessages}</a>
+            <div class="mb-title text-center">
+              <a href={earlierHref} data-conversation-earlier data-before={earliestSeq} data-before-param="before" class="inline-flex min-h-control items-center text-sm link text-foreground">{copy.earlierMessages}</a>
             </div>
           )}
           <ol id="conversationMessages" class="mx-auto max-w-3xl [overflow-anchor:none]" aria-label={copy.messagesLabel} hidden={thread.messages.length === 0} set:html={messagesHtml} />
         </div>
-        <div data-conversation-tray class="shrink-0 border-t border-border px-3 py-2 sm:px-4">
+        <div data-conversation-tray class="shrink-0 border-t border-border px-inside py-pair">
           {beforeSeq ? (
-            <div class="mt-4 text-center">
-              <a href={threadHref} class="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">{copy.latestMessages}</a>
+            <div class="mt-title text-center">
+              <a href={threadHref} class="inline-flex min-h-control items-center text-sm link text-foreground">{copy.latestMessages}</a>
             </div>
           ) : (
             <ConversationReplyForm
@@ -137,5 +137,9 @@ const title = thread ? conversationTitle(thread) : copy.notFound;
   @media (min-height: 34rem) {
     :global([data-workspace-ready]) [data-conversation-scroller] { overflow-y: auto; overscroll-behavior: contain; }
     :global([data-workspace-ready]) [data-conversation-tray] { max-height: 45%; overflow-y: auto; overscroll-behavior: contain; }
+    /* What stands above the writing field scrolls when there is no room for all of it; the field and Send keep theirs. The 4px are the focus ring's. */
+    :global([data-workspace-ready]) [data-conversation-tray] { display: flex; flex-direction: column; }
+    :global([data-workspace-ready]) [data-conversation-tray] > :global(form) { flex: none; }
+    :global([data-workspace-ready]) [data-conversation-tray] > :global(div) { flex: 0 1 auto; min-height: 0; margin: -4px; padding: 4px; overflow-y: auto; }
   }
 </style>

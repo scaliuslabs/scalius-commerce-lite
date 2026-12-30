@@ -89,6 +89,10 @@ export function setupProductReviews(): void {
     if (busy) return;
     busy = true;
     root.setAttribute("aria-busy", "true");
+    // The press shows at once; the list follows.
+    const was = view;
+    view = next;
+    syncControls();
     try {
       // The list's reader and markup load with the first read, beside it.
       const [response, format] = await Promise.all([
@@ -109,7 +113,6 @@ export function setupProductReviews(): void {
       const body = response.ok ? await response.json() as { data?: unknown } : null;
       const page = format.readProductReviews(body?.data);
       if (!page) throw new Error("unreadable");
-      view = next;
       cursor = page.nextCursor;
       const markup = format.publicReviewListMarkup(page.items, render);
       if (append) list.insertAdjacentHTML("beforeend", markup);
@@ -119,6 +122,8 @@ export function setupProductReviews(): void {
         : "");
       syncControls();
     } catch {
+      view = was;
+      syncControls();
       // The link still works: offer it rather than a dead button.
       showStatus(copy.reviewsLoadFailedText);
       if (!append) window.location.href = fallbackHref;

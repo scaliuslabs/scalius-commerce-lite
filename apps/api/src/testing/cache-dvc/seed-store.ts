@@ -33,6 +33,9 @@ import { declaredSlots, recordIndexColumns, slotsText } from "@scalius/core/modu
 export const DVC_SEED_EPOCH = 1_790_000_000;
 const DAY = 86_400;
 
+/** What a thing may name as its layout: the seeded theme's own, ready-made ones of each kind, the default, and one no theme has. */
+export const DVC_LAYOUT_IDS = ["wide", "shelf", "quick", "stage", "rows", "story", "guide", "default", "gone"] as const;
+
 /**
  * Words the seed puts only in a product's, a category's and a page's rich
  * text: in plain text (zarivelo, quorbinth, plimsoth), and inside markup only
@@ -56,8 +59,8 @@ export const DVC_IDS = {
 } as const;
 
 /** The seeded published theme: every section type and every kind of theme content. */
-function everySectionTheme() {
-  const theme = storefrontTemplateTheme("department");
+export function everySectionTheme() {
+  const theme = storefrontTemplateTheme("market");
   const sections: StorefrontSection[] = STOREFRONT_SECTION_TYPES.map((type, index) => storefrontSectionDefault(type, `s${index}`));
   const set = (type: string, settings: Record<string, unknown>, id = type) => {
     const section = { id, type, version: 1, settings } as StorefrontSection;
@@ -66,15 +69,14 @@ function everySectionTheme() {
     else sections.push(section);
   };
   set("hero", {
-    layout: "contained-banners",
+    layout: "strip",
     slides: [
       { image: "media_hero", phoneImage: "media_side", focalPoint: { x: 40, y: 60 }, alt: "Eid", heading: "Eid", buttonLabel: "Shop", link: "/collections/col_manual" },
       { image: "media_banner", focalPoint: { x: 50, y: 50 }, alt: "Banner", link: null },
     ],
-    sideBanners: [{ mediaId: "media_side", alt: "Side", href: "/sale" }],
   });
   // A draft category among the tiles: publishing it later must show it.
-  set("category_tiles", { style: "photo", title: "Shop by category", categoryIds: ["cat_panjabi", "cat_saree", "cat_draft"] });
+  set("category_tiles", { style: "tall", title: "Shop by category", categoryIds: ["cat_panjabi", "cat_saree", "cat_draft"] });
   set("collections", { carousel: "large", collectionIds: ["col_manual", "col_dynamic", "col_hidden"] });
   set("product_rail", { title: "", source: { kind: "popular" }, limit: 12 });
   set("product_grid", { title: "", source: { kind: "category", categoryId: "cat_panjabi" }, columns: 4, rows: 2 });
@@ -92,10 +94,24 @@ function everySectionTheme() {
   // A product homepage: the homepage read follows the product's buyer state.
   theme.pages.homeMode = { kind: "product", productId: "p_linen" };
   theme.brand = { logo: "media_logo", logoWidth: 180, darkLogo: "media_dark_logo", lightLogo: false, footerLogo: "media_story", favicon: "media_side" };
-  theme.blocks.topBar = { variant: "utility", settings: { text: "Free delivery in Dhaka", link: "/shipping-policy" } };
-  theme.blocks.footer = { ...theme.blocks.footer, settings: { ...theme.blocks.footer.settings, tagline: "Handmade", about: "Since 1978", copyright: "Test Store Ltd" } } as typeof theme.blocks.footer;
+  theme.blocks.topBar = { variant: "announcement", settings: { text: "Free delivery in Dhaka", link: "/shipping-policy" } };
+  theme.blocks.footer = { ...theme.blocks.footer, settings: { ...theme.blocks.footer.settings, about: "Handmade since 1978" } } as typeof theme.blocks.footer;
   // An app component on the product page reads its records for the product shown (the product template's part).
   theme.blocks.product = { ...theme.blocks.product, apps: [{ id: "qa", app: "acme.dvc-active/qa", values: {} }] };
+  // Layouts of the merchant's own: a product page with sections that read products and records, and a listing with one that reads a collection.
+  theme.layouts = {
+    wide: {
+      kind: "product", name: "Wide", product: { ...theme.blocks.product, below: ["reviews"] }, main: 1,
+      sections: [
+        { id: "more", type: "product_rail", version: 1, settings: { title: "", source: { kind: "category", categoryId: "cat_saree" }, limit: 8 } },
+        { id: "faq", type: "objects", version: 1, settings: { heading: "FAQ", typeId: "oty_custom.faq", layout: "accordion", limit: 6 } },
+      ] as StorefrontSection[],
+    },
+    shelf: {
+      kind: "collection", name: "Shelf", listing: theme.blocks.listing, main: 0,
+      sections: [{ id: "picks", type: "product_rail", version: 1, settings: { title: "", source: { kind: "collection", collectionId: "col_manual" }, limit: 8 } }] as StorefrontSection[],
+    },
+  };
   return theme;
 }
 const q = (value: unknown) => `'${(typeof value === "string" ? value : JSON.stringify(value)).replace(/'/g, "''")}'`;
@@ -352,12 +368,12 @@ function seedSql(): string {
   -- Zones by region (MARKETS-DESIGN step 3b): the rest of Bangladesh, the United States, and a part of it.
   INSERT INTO delivery_zone_regions (country_code, admin_area, postal_prefix, zone_id) VALUES
     ('BD', '', '', 'zone_bd'), ('US', '', '', 'zone_us'), ('US', 'CA', '', 'zone_west'), ('US', '', '97', 'zone_west');
-  INSERT INTO shipping_methods (id, name, description, is_active, sort_order, fee_minor, zone_id, free_over_minor, kind) VALUES
-    ('ship_dhaka', 'Inside Dhaka', '1-2 days', 1, 0, 6000, 'zone_dhaka', 150000, 'delivery'),
-    ('ship_ctg', 'Chattogram', NULL, 1, 1, 12000, 'zone_ctg', NULL, 'delivery'),
-    ('ship_bd', 'Outside Dhaka', NULL, 1, 2, 15000, 'zone_bd', NULL, 'delivery'),
-    ('ship_us', 'US standard', NULL, 1, 3, 250000, 'zone_us', NULL, 'delivery'),
-    ('ship_west', 'West coast', NULL, 1, 4, 150000, 'zone_west', 500000, 'delivery');
+  INSERT INTO shipping_methods (id, name, description, is_active, sort_order, fee_minor, zone_id, free_over_minor, kind, delivery_days_from, delivery_days_to) VALUES
+    ('ship_dhaka', 'Inside Dhaka', '1-2 days', 1, 0, 6000, 'zone_dhaka', 150000, 'delivery', 1, 2),
+    ('ship_ctg', 'Chattogram', NULL, 1, 1, 12000, 'zone_ctg', NULL, 'delivery', 3, 3),
+    ('ship_bd', 'Outside Dhaka', NULL, 1, 2, 15000, 'zone_bd', NULL, 'delivery', NULL, NULL),
+    ('ship_us', 'US standard', NULL, 1, 3, 250000, 'zone_us', NULL, 'delivery', NULL, NULL),
+    ('ship_west', 'West coast', NULL, 1, 4, 150000, 'zone_west', 500000, 'delivery', NULL, NULL);
   -- Shipping profiles (0185): a priced profile with its own weight bands, a
   -- free one, and a General band behind Outside Dhaka; the rate read lists them.
   INSERT INTO shipping_profiles (id, name, free_delivery, default_weight_grams) VALUES
@@ -461,7 +477,7 @@ function seedSql(): string {
   INSERT INTO promotions (id, name, title, method, status, priority, starts_at, ends_at, max_redemptions) VALUES
     ('promo_bxgy', 'Eid: buy 2 linen get a tote', 'Eid offer', 'automatic', 'active', 10, ${promoStart}, ${promoEnd}, NULL),
     ('promo_now', 'Always on: silk 10%', NULL, 'automatic', 'active', 20, NULL, ${DVC_IDS.promotionBoundaries[3]}, NULL),
-    ('promo_code', 'Code SAVE10', NULL, 'code', 'active', 30, NULL, NULL, 100),
+    ('promo_code', 'Code SAVE10', NULL, 'code', 'active', 30, NULL, NULL, 2),
     ('promo_later', 'Later sale', NULL, 'automatic', 'active', 40, ${DVC_IDS.promotionBoundaries[1]}, NULL, NULL);
   INSERT INTO promotion_codes (id, promotion_id, code, normalized_code, is_active) VALUES ('pcode_save10', 'promo_code', 'SAVE10', 'SAVE10', 1);
   INSERT INTO promotion_conditions (id, promotion_id, kind, config, position) VALUES
@@ -475,6 +491,8 @@ function seedSql(): string {
     ('oda_1', 'o_1', 'oi_1', 'promo_code', 'peff_code', 1, 1, 'code', 'Code SAVE10', 'SAVE10', 'percentage_off', 'order', 'BDT', 10000, 1000, 1);
   INSERT INTO promotion_redemptions (id, promotion_id, order_id, customer_id, promotion_revision, promotion_code, currency_code, discount_amount_minor) VALUES
     ('pred_1', 'promo_code', 'o_1', 'cus_1', 1, 'SAVE10', 'BDT', 1000);
+  -- Whether a code works now is public (checkout config's discountCodesLive): this one, used once of twice, is on for a while.
+  UPDATE promotions SET starts_at = ${DVC_IDS.promotionBoundaries[1]}, ends_at = ${DVC_IDS.promotionBoundaries[2]} WHERE id = 'promo_code';
   -- A promotion limited to a customer segment: public offer reads skip it, so
   -- the generator's link inserts, re-points and deletes change what they list.
   INSERT INTO customer_segments (id, name, definition, created_at, updated_at) VALUES

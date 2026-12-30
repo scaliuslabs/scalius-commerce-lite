@@ -72,18 +72,18 @@ const accept = "image/jpeg,image/png,image/webp";
 
 {readAction && lastShownSeq > readSeq && (
   <noscript>
-    <form method="post" action={readAction} class="mt-3">
+    <form method="post" action={readAction} class="mt-field">
       <input type="hidden" name="seq" value={lastShownSeq} />
       <input type="hidden" name="returnTo" value={returnTo} />
-      <button type="submit" class="min-h-11 text-sm font-medium text-primary underline">{copy.markRead}</button>
+      <button type="submit" class="link min-h-control text-sm text-foreground">{copy.markRead}</button>
     </form>
   </noscript>
 )}
 
-{readAction && <div class={dock ? "flex flex-wrap items-center gap-2 empty:hidden" : "mt-3 flex flex-wrap items-center gap-3"} data-conversation-live-controls>
-  <p class="text-xs text-muted-foreground empty:hidden" role="status" data-conversation-live-status></p>
-  <button type="button" hidden data-conversation-new class="min-h-11 rounded-button border border-border px-4 text-sm font-medium text-primary">{copy.newMessages}</button>
-  <a href={returnTo} hidden data-conversation-reload class="min-h-11 items-center text-sm font-medium text-primary underline">{copy.reloadConversation}</a>
+{readAction && <div class={dock ? "flex flex-wrap items-center gap-pair empty:hidden" : "mt-field flex flex-wrap items-center gap-field"} data-conversation-live-controls>
+  <p class="text-sm text-muted-foreground empty:hidden" role="status" data-conversation-live-status></p>
+  <button type="button" hidden data-conversation-new class="button-line">{copy.newMessages}</button>
+  <a href={returnTo} hidden data-conversation-reload class="link inline-flex min-h-control-small items-center text-sm text-foreground press-area">{copy.reloadConversation}</a>
 </div>}
 
 {dock && readAction && action.startsWith("/api/conversations/") && <ConversationCartShare compact={dock} endpoint={action.replace(/\/messages(?=\?|$)/, "/cart-share")} idPrefix={`${idPrefix}Cart`} />}
@@ -92,7 +92,7 @@ const accept = "image/jpeg,image/png,image/webp";
   method="post"
   action={action}
   enctype="multipart/form-data"
-  class={dock ? "conversation-dock-form mt-2 flex flex-wrap items-end gap-2" : "mt-4 space-y-3"}
+  class={dock ? "conversation-dock-form mt-pair flex flex-wrap items-end gap-pair" : "mt-title space-y-field"}
   data-conversation-form
   data-conversation-dock={dock ? "true" : undefined}
   data-messages-target={messagesTargetId}
@@ -105,7 +105,7 @@ const accept = "image/jpeg,image/png,image/webp";
   <input type="hidden" name="language" value={language} />
   <p data-conversation-closed hidden={!note} class={dock ? "order-first w-full text-sm text-muted-foreground" : "text-sm text-muted-foreground"}>{note ?? copy.closedNote}</p>
   <div class={dock ? "contents" : undefined}>
-    <label for={`${idPrefix}Body`} class={dock ? "sr-only" : "mb-1.5 block text-sm font-medium text-foreground"}>{label}</label>
+    <label for={`${idPrefix}Body`} class={dock ? "sr-only" : "mb-tie block text-sm font-normal text-foreground"}>{label}</label>
     <textarea
       id={`${idPrefix}Body`}
       name="body"
@@ -114,7 +114,7 @@ const accept = "image/jpeg,image/png,image/webp";
       rows={dock ? 1 : 2}
       maxlength={CONVERSATION_LIMITS.bodyLength}
       placeholder={placeholder}
-      class:list={["resize-none rounded-control border border-input bg-background px-3 py-2.5 text-base leading-relaxed text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 sm:text-sm", dock ? "order-2 min-h-11 max-h-40 min-w-0 flex-1 [field-sizing:content]" : "min-h-20 max-h-48 w-full"]}
+      class:list={["resize-none rounded-control border border-input bg-background px-inside py-pair text-base text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20", dock ? "order-2 min-h-control max-h-40 min-w-0 flex-1 [field-sizing:content]" : "min-h-20 max-h-48 w-full"]}
     ></textarea>
   </div>
   <div class={dock ? "contents" : undefined}>
@@ -122,7 +122,7 @@ const accept = "image/jpeg,image/png,image/webp";
     {/* The storefront's own control, in the page's words (the browser's "Choose Files" is neither): shown once the form is enhanced, with the input hidden behind it. */}
     <label for={`${idPrefix}Images`} data-attach-trigger title={dock ? attachLabel : undefined} class={dock
       ? "order-1 inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-card border border-border text-foreground hover:bg-muted"
-      : "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-card border border-border bg-background px-4 text-sm font-medium text-foreground hover:bg-muted"}>
+      : "inline-flex min-h-control cursor-pointer items-center gap-pair rounded-card border border-border bg-background px-inside text-sm font-normal text-foreground hover:bg-muted"}>
       <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m21 11-8.5 8.5a6 6 0 0 1-8.5-8.5L14 1.5a4 4 0 0 1 5.7 5.7L10.5 16.5a2 2 0 0 1-2.8-2.8L16 5.5" /></svg>
       {!dock && <span aria-hidden="true">{attachLabel}</span>}
     </label>
@@ -133,10 +133,10 @@ const accept = "image/jpeg,image/png,image/webp";
       multiple
       accept={accept}
       aria-describedby={`${idPrefix}ImagesHint`}
-      class="order-5 block w-full text-sm text-muted-foreground file:me-3 file:min-h-11 file:rounded-control file:border file:border-border file:bg-background file:px-4 file:text-sm file:font-medium file:text-foreground hover:file:bg-muted"
+      class="order-5 block w-full text-sm text-muted-foreground file:me-field file:min-h-control file:rounded-control file:border file:border-border file:bg-background file:px-inside file:text-sm file:font-normal file:text-foreground hover:file:bg-muted"
     />
-    <p id={`${idPrefix}ImagesHint`} data-attachment-hint class={dock ? "order-6 w-full text-xs text-muted-foreground" : "mt-1 text-xs text-muted-foreground"}>{attachHint}</p>
-    <div class={dock ? "order-5 flex w-full flex-wrap gap-2 empty:hidden" : "mt-2 flex flex-wrap gap-2 empty:hidden"} data-conversation-previews></div>
+    <p id={`${idPrefix}ImagesHint`} data-attachment-hint class={dock ? "order-6 w-full text-sm text-muted-foreground" : "mt-tie text-sm text-muted-foreground"}>{attachHint}</p>
+    <div class={dock ? "order-5 flex w-full flex-wrap gap-pair empty:hidden" : "mt-pair flex flex-wrap gap-pair empty:hidden"} data-conversation-previews></div>
   </div>
   <p
     role="status"
@@ -149,7 +149,7 @@ const accept = "image/jpeg,image/png,image/webp";
       type="submit"
       data-idle-label={submitLabel}
       data-busy-label={copy.sending}
-      class="inline-flex min-h-11 items-center justify-center rounded-button bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+      class="disabled:cursor-not-allowed disabled:opacity-60 button-main"
     >{submitLabel}</button>
   </div>
 </form>

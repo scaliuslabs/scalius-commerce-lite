@@ -3,41 +3,20 @@
 // each page opened at its width, brought into its state as a buyer brings it
 // there, and judged by the design rules (design-rules.mjs, pixel-rules.mjs).
 // Many pages at once over several gallery servers; the same seed gives the same pages.
-import { fork } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { join, resolve } from "node:path";
-import { CLS_INIT } from "../quality-shared/page-checks.mjs";
+import { join } from "node:path";
 import { DESIGN_RULES, measureDesign, measureFocus, measureScrollJump, pageFingerprint } from "./design-rules.mjs";
 import { contrastFindings } from "./pixel-rules.mjs";
+import { HEIGHTS, browserOptions, seedStorage, startServer, storages, workerContext } from "./gallery.mjs";
 import { STATES } from "./states.mjs";
 import { groupFindings, writeContactSheets, writePairsReport } from "./pairs-report.mjs";
 
-const ROOT = resolve(import.meta.dirname, "../..");
-/** What a phone's browser leaves of its screen under its address bar; a tablet's and a computer's window. */
-const HEIGHTS = { 320: 568, 360: 660, 390: 740, 768: 960, 1024: 760, 1280: 800, 1440: 900 };
 const QUICK_ROWS = 260;
 /** A page may move this much in all before it reads as a jump (Chrome's "good" is 0.1). */
 const MAX_SHIFT = 0.05;
 /** What still matters on paper: nobody presses it, and it has sizes of its own. */
 const ON_PAPER = ["overlap", "cut-text", "squeezed-text", "lines-touch", "hole", "stretched-photo", "paper"];
-
-function startServer() {
-  return new Promise((done, fail) => {
-    const child = fork(join(ROOT, "apps/storefront/scripts/gallery-server.mjs"), ["--port", "0", "--quiet", "--audit"], { cwd: ROOT, stdio: ["ignore", "ignore", "ignore", "ipc"] });
-    child.once("message", ({ url }) => done({ url, stop: () => child.kill("SIGTERM") }));
-    child.once("exit", (code) => fail(new Error(`A gallery server stopped (${code}).`)));
-  });
-}
-
-/** One context per worker: its cache keeps the storefront's modules; the row's own storage is written before its first page only. */
-async function workerContext(browser, url, phone = false) {
-  // A phone is a finger, not a mouse: the page's touch sizes and hover rules follow it.
-  const context = await browser.newContext({ reducedMotion: "reduce", deviceScaleFactor: 1, viewport: { width: 390, height: 740 }, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
-  await context.addInitScript(CLS_INIT);
-  await context.route((target) => !target.href.startsWith(url), (route) => route.abort());
-  return context;
-}
 
 /** The page as a browser that runs no script draws it: measuring needs the browser's own scripts, so only the page's go. */
 async function withoutScripts(route) {
@@ -59,15 +38,7 @@ async function judge({ contexts, server, row, id, known, out, cropLeft }) {
   page.on("pageerror", (error) => seen.push(String(error.message ?? error).slice(0, 160)));
   try {
     await page.setViewportSize({ width, height });
-    await page.addInitScript(({ id: rowId, storage }) => {
-      try {
-        // A journey's later pages keep what the buyer did.
-        if (sessionStorage.getItem("audit-row") === rowId) return;
-        localStorage.clear(); sessionStorage.clear();
-        sessionStorage.setItem("audit-row", rowId);
-        for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, value);
-      } catch { /* storage is off */ }
-    }, { id, storage: known.storage });
+    await seedStorage(page, id, known.storage);
     if (row.state === "scriptless") await page.route(`**/__gallery/e/${id}`, withoutScripts);
     const response = await page.goto(`${server.url}/__gallery/e/${id}`, { waitUntil: "load", timeout: 90_000 });
     if (!response || response.status() >= 400) throw new Error(`The page answered ${response?.status() ?? 0}.`);
@@ -82,7 +53,7 @@ async function judge({ contexts, server, row, id, known, out, cropLeft }) {
     result.state = await STATES[row.state](page);
     // What the page defers below the fold is drawn before it is measured (the browser does so as a buyer scrolls).
     await page.addStyleTag({ content: "*{content-visibility:visible!important}" }).catch(() => {});
-    const measured = await page.evaluate(measureDesign, { touch, page: row.page, state: row.state, buyBar: row["sticky.phone"] !== "none" });
+    const measured = await page.evaluate(measureDesign, { touch, page: row.page, state: row.state });
     if (row.state === "print") measured.findings = measured.findings.filter(({ rule }) => ON_PAPER.includes(rule));
     measured.scrollY = await page.evaluate(() => scrollY);
     result.findings.push(...measured.findings, ...await contrastFindings(page, measured));
@@ -140,7 +111,7 @@ export async function runPairs(args) {
   // The first server warms the shared module cache alone: two that write it at once break it.
   const first = await startServer();
   const servers = [first];
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(browserOptions());
   const stop = async () => { await browser.close().catch(() => {}); for (const server of servers) server.stop(); };
   process.once("SIGINT", () => void stop().then(() => process.exit(130)));
   try {
@@ -160,7 +131,7 @@ export async function runPairs(args) {
     }
     await warm.close();
     servers.push(...await Promise.all(Array.from({ length: serverCount - 1 }, startServer)));
-    const known = await seeds(first.url, args.seed, indexes);
+    const known = await storages(first.url, "pair", args.seed, indexes);
     console.log(`${indexes.length} of ${set.rows.length} combinations (seed ${args.seed}, ${args.only.length ? "a selection" : `${Math.round((100 * set.covered[Math.max(...indexes)]) / set.pairs)}%`} of ${set.pairs.toLocaleString("en")} pairs), ${pages} pages at once over ${serverCount} servers; ready after ${Math.round((Date.now() - began) / 1000)}s`);
     const results = [];
     const cropLeft = new Map();
@@ -204,14 +175,8 @@ export async function runPairs(args) {
 
 /** What a still page cannot show, with the reason; every other choice must show somewhere. */
 const SEEN_IN_TIME = {
-  "noor_hero.autoplay": "slides move by themselves only as time passes",
-  "noor_header.landing_header": "campaign pages alone (a pair with `page=landing` draws them)",
-  "noor_footer.landing_footer": "campaign pages alone",
-  "sticky.desktop": "the bar comes when the buy buttons have scrolled away",
-  "desktopNav=mega-panel+promoImages": "pictures in a menu that must be open",
-  "navigation.source": "the gallery's menu and its categories hold the same links",
-  "listing.searchLayout": "the results' own layout: the same as the grid beside it",
-  "token.imageRatio=portrait": "what the automatic shape gives the gallery's photos",
+  "navigation.source=menu": "the gallery's menu and its categories hold the same links",
+  "token.imageRatio=square": "what the automatic shape gives the gallery's photos",
 };
 
 async function silentSettings({ browser, servers, pages }) {
@@ -247,10 +212,4 @@ async function silentSettings({ browser, servers, pages }) {
   });
   console.log(`  ${singles.length} pages with one setting changed: ${settings.size} choices, ${findings.length} say nothing`);
   return findings.length ? [{ id: "one-0-0", row: singles[0].row, state: "reached", findings, error: null, shot: null, ms: 0 }] : [];
-}
-
-/** The browser storage each combination starts with (its cart, what the buyer viewed). */
-async function seeds(url, seed, indexes) {
-  const { entries } = await (await fetch(`${url}/__gallery/pairs-storage.json?seed=${seed}&rows=${indexes.join(",")}`)).json();
-  return new Map(entries.map((entry) => [entry.id, entry]));
 }

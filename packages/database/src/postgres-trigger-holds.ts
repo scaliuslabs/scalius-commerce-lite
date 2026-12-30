@@ -99,6 +99,10 @@ export const POSTGRES_TRIGGER_HOLDS: ReadonlyMap<string, TriggerHold> = new Map<
     "customer_addresses_erased_owner_moved", "customer_identities_erased_owner_moved", "customer_marketing_consent_events_erased_owner_moved", "customer_marketing_consents_erased_owner_moved",
   ], { when: "NEW.customer_id IS DISTINCT FROM OLD.customer_id", hold: customer }),
   ["customer_history_erased_owner_changed", { when: "NEW.name IS DISTINCT FROM '[erased]' OR NEW.email IS NOT NULL OR NEW.phone IS DISTINCT FROM ''", hold: customer }],
+  ["buyer_uploads_erased_owner_blocked", {
+    when: "NEW.target = 'page'",
+    hold: row("customers", "id = NEW.customer_id OR id IN (SELECT customer_id FROM orders WHERE id = NEW.order_id UNION SELECT account_owner_customer_id FROM orders WHERE id = NEW.order_id)"),
+  }],
   // A thread opened while its order changes owner.
   ["conversations_buyer_account_order", { when: "NEW.subject_type <> 'store' AND NEW.order_id IS NOT NULL", hold: row("orders", "id = NEW.order_id") }],
 

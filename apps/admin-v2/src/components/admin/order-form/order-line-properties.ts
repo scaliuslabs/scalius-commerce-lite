@@ -8,6 +8,8 @@ import {
   type LinePropertyInput,
   type ResolvedLineProperty,
 } from "@scalius/shared/line-properties";
+import { readDateInputRules, type DateInputRules } from "@scalius/shared/line-date-input";
+import { getStoreTimeZone } from "~/lib/store-time-zone";
 import type { FulfillmentKind } from "@scalius/shared/fulfilment";
 
 /** A product's buyer inputs as the product reads return them (prices in both units). */
@@ -21,6 +23,7 @@ export interface CustomizationView {
     help: string | null;
     maxLength: number | null;
     digits?: boolean;
+    date?: DateInputRules;
     priceMinor: number;
     /** `confirm`: an app's choice taken only once the buyer agrees to its agreement. */
     options: Array<{ value: string; label: string; priceMinor: number; confirm?: LineInputConfirm }>;
@@ -54,6 +57,7 @@ export function customizationFromView(view: CustomizationView | null | undefined
         return { ...base, type: "select", options: field.options.map(({ value, label, priceMinor, confirm }) => ({ value, label, priceMinor, ...(confirm ? { confirm } : {}) })) };
       }
       if (field.type === "checkbox") return { ...base, type: "checkbox", priceMinor: field.priceMinor };
+      if (field.type === "date") return { ...base, type: "date", date: field.date ?? readDateInputRules(null, "date", []), priceMinor: field.priceMinor };
       return { ...base, type: field.type, maxLength: field.maxLength ?? (field.type === "text" ? 200 : 1000), ...(field.type === "text" && field.digits ? { digits: true as const } : {}), priceMinor: field.priceMinor };
     }),
   };
@@ -116,7 +120,7 @@ export function checkLineProperties(
   values: Readonly<Record<string, string>>,
   agreed: ReadonlySet<string> = new Set(),
 ): LinePropertiesCheck {
-  const result = resolveLineProperties(schema, propertyEntries(values, schema, agreed));
+  const result = resolveLineProperties(schema, propertyEntries(values, schema, agreed), { now: Date.now(), timeZone: getStoreTimeZone() });
   if (!result.ok) {
     return { ok: false, key: result.key, reason: result.code === "properties_required" ? "required" : result.code === "confirmation_required" ? "agreement" : "invalid" };
   }

@@ -10,6 +10,7 @@
 // SDK Re-exports (response types, aliased for brevity)
 // ---------------------------------------------------------------------------
 
+import type { DeliveryDays, DeliveryPromise } from "@scalius/shared/delivery-promise";
 import type { PostApiV1StorefrontAgentContextsByContextIdCheckoutSubmitData, PutApiV1StorefrontAgentContextsByContextIdStateData } from "@scalius/api-client/types";
 import type { SeoDiscoverySettings } from "@scalius/shared/seo-discovery";
 import type { StorefrontSearchSort } from "@scalius/shared/listing-sorts";
@@ -19,7 +20,7 @@ import type {
   FulfillmentKind,
   FulfillmentType,
 } from "@scalius/shared/fulfilment";
-import type { LineInputFieldType } from "@scalius/shared/line-properties";
+import type { LineAnswerType } from "@scalius/shared/line-properties";
 import type { BuyerUploadType } from "@scalius/shared/buyer-upload-value";
 import type { CustomerOrderProgress, CustomerOrderTimelineEvent } from "./customer-auth";
 import type { OrderLineExtras } from "../order-line-extras";
@@ -51,6 +52,8 @@ export interface PaginatedResponse<T> {
     totalPages: number;
     /** `total` is a lower bound (the API counts to a cap): show "1,000+". */
     totalIsCapped?: boolean;
+    /** False where only the first matches were looked through: a filter may then find fewer than the shop sells. */
+    coversEveryMatch?: boolean;
   };
   priceRange?: BuyerPriceRange;
   facets?: ProductFacet[];
@@ -60,6 +63,8 @@ export interface PaginatedResponse<T> {
   correctedQuery?: string | null;
   /** The order the listing was read in (the response's `sort`): the store's default when the URL named none. */
   sort?: StorefrontSearchSort;
+  /** The order this search began with: every later page, sort and filter of the same words sends it back. */
+  rankingId?: string;
 }
 
 /** One "N★ & up" row of a listing: products averaging at least `min` stars. */
@@ -203,6 +208,8 @@ interface ProductCardFacts {
   /** Units sold in the last 30 days; null below 10. */
   soldLast30Days: number | null;
   packSize: string | null;
+  /** The first words of its description, in the shop's own language only. */
+  words: string | null;
   delivery: { free: true } | { free: false; feeFrom: number } | null;
 }
 
@@ -278,8 +285,10 @@ export interface Product {
   requiresCustomization?: boolean;
   /** The store's buyer-input setup is unreadable: the product can't be bought. */
   customizationUnavailable?: boolean;
-  /** Product page only: the template id from the theme; null is the theme's default page. */
-  pageTemplate?: string | null;
+  /** Product page only: the layout it names; null follows its category. */
+  layout?: string | null;
+  /** Product page only: the layouts its categories name for their products, the nearest first. */
+  categoryLayouts?: string[];
   /** Product page only: active quantity tiers, priced by checkout exactly as listed. */
   bundles?: ProductBundleTier[];
   /** Product page only: "EMI on card payment, from X/month"; null when it must not show. */
@@ -336,7 +345,7 @@ export interface ProductBundleTier {
 }
 
 /** The lowest monthly amount of the store's EMI plans for a product. Informational only. */
-export interface ProductEmiOffer {
+interface ProductEmiOffer {
   provider: string;
   months: number;
   monthly: number;
@@ -348,13 +357,15 @@ export interface ProductCustomizationField {
   key: string;
   label: string;
   /** `file` only for an app's line input (buyer uploads). */
-  type: LineInputFieldType;
+  type: LineAnswerType;
   required: boolean;
   help: string | null;
   /** text/textarea only. */
   maxLength: number | null;
   /** text only: numbers and nothing else. */
   digits?: true;
+  /** date only: which days and times can be chosen, on the store's clock. */
+  date?: import("@scalius/shared/line-date-input").DateInputRules;
   /** `file` only: the types, largest file and most files it takes (bounded by the store). */
   accept?: BuyerUploadType[];
   maxBytes?: number;
@@ -413,6 +424,12 @@ export interface ProductBuyGetOffer {
   products: Array<{ id: string; slug: string; name: string; variantId: string | null; price: number | null }>;
 }
 
+/** What one unit costs from `minQuantity` units of the SKU in the cart on, in the page's currency. */
+export interface QuantityPrice {
+  minQuantity: number;
+  price: number;
+}
+
 export interface ProductVariant {
   id: string;
   /** Product page only: this SKU's storefront-visible custom fields. */
@@ -426,6 +443,12 @@ export interface ProductVariant {
   weight: number | null;
   sku: string;
   price: number;
+  /**
+   * Product page only: the unit price from more units on, as the cart charges
+   * it, each quantity where it changes, fewest first; empty when the quantity
+   * changes nothing. Below the first, the SKU's own price holds.
+   */
+  quantityPrices?: QuantityPrice[];
   stock: number;
   reservedStock?: number;
   availabilityBand?: import("@scalius/shared/buyer-availability").BuyerAvailabilityBand;
@@ -486,7 +509,7 @@ export interface Category {
   parentId?: string | null;
   depth?: number;
   /** Category detail only: a theme listing template id, or null for the theme default. */
-  listingTemplate?: string | null;
+  layout?: string | null;
   /** Category detail only: published sub-categories (sub-category pills and shelves). */
   children?: CategoryTreeLink[];
   /** Category detail only: published ancestors, root first, ending with this category. */
@@ -529,7 +552,7 @@ export interface Brand extends ProductBrand {
   metaDescription: string | null;
   noIndex: boolean;
   excludeFromSitemap: boolean;
-  listingTemplate: string | null;
+  layout: string | null;
   createdAt: string | null;
   updatedAt: string | null;
 }
@@ -574,7 +597,7 @@ export interface Collection {
   noIndex?: boolean;
   excludeFromSitemap?: boolean;
   /** Collection detail: a theme listing template id, or null for the theme default. */
-  listingTemplate?: string | null;
+  layout?: string | null;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
@@ -596,6 +619,8 @@ export interface CollectionWithProducts extends Collection {
   ratingFacet?: RatingFacetValue[];
   /** The order the listing was read in (its own when it has picked products, else the store's default). */
   sort?: StorefrontSearchSort;
+  /** The order a search in it began with. */
+  rankingId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -636,6 +661,8 @@ export interface Page {
   hideHeader: boolean;
   hideFooter: boolean;
   hideTitle: boolean;
+  /** The layout it names; null is the theme's default. */
+  layout?: string | null;
   featuredImage?: PageFeaturedImage | null;
   publishedAt: number | null;
   sortOrder: number;
@@ -688,7 +715,7 @@ export interface SeoSettings {
 /** A buyer input frozen on an order line ("Engraving: Anika (+৳200)"). */
 export interface OrderLineProperty {
   key: string;
-  type: LineInputFieldType;
+  type: LineAnswerType;
   label: string;
   value: string;
   /** The choice label for selects, "Yes" for ticked boxes, the text otherwise. */
@@ -868,6 +895,8 @@ export interface OrderReceipt extends OrderFulfilmentFacts {
   shippingMethodId?: string | null;
   shippingMethodName?: string | null;
   shippingMethodDescription?: string | null;
+  /** The delivery days promised when the order got its delivery method. */
+  expectedDelivery?: DeliveryPromise | null;
   shippingMethodBaseAmountMinor?: number | null;
   shippingFeeWaived?: boolean | null;
   discountAmountMinor?: number | null;
@@ -965,6 +994,10 @@ export interface ShippingMethod {
   countries?: Array<{ code: string; entire: boolean }>;
   pickupAddress?: string | null;
   pickupHours?: string | null;
+  /** How many days the delivery takes; null or absent: nothing is promised. */
+  deliveryDays?: DeliveryDays | null;
+  /** The same as dates, for an order placed today (`deliveryDayText` words them). */
+  expectedDelivery?: DeliveryPromise | null;
   isActive: boolean;
   sortOrder: number;
   createdAt: string | null;

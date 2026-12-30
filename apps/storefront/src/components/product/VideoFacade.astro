@@ -14,15 +14,11 @@ interface Props {
   title: string;
   /** The facade's accessible name ("Play video: …"), in the store's language. */
   label: string;
-  /** The label with a `{title}` placeholder, for a gallery that swaps videos. */
-  labelTemplate?: string;
   poster: ResponsiveImageSources | null;
   /** The poster is the page's first paint (LCP): fetched eagerly, at high priority. */
   eager?: boolean;
   /** "0:32"; null leaves the badge out. */
   duration?: string | null;
-  /** The gallery's own controller binds this facade (it swaps media too). */
-  gallery?: boolean;
 }
 
 const {
@@ -30,23 +26,19 @@ const {
   src,
   title,
   label,
-  labelTemplate,
   poster,
   eager = false,
   duration = null,
-  gallery = false,
 } = Astro.props;
 ---
 
 <a
   data-video-facade
-  data-gallery-video={gallery ? "" : undefined}
   data-video-kind={kind}
   data-video-src={src}
   data-video-title={title}
-  data-label-template={labelTemplate}
   href={src}
-  class="group/video absolute inset-0 flex items-center justify-center overflow-hidden bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+  class="group/video absolute inset-0 overflow-hidden bg-[var(--theme-card-ground)] focus-visible:-outline-offset-2"
   aria-label={label}
 >
   <img
@@ -58,13 +50,13 @@ const {
     alt=""
     width="960"
     height="960"
-    class="absolute inset-0 h-full w-full object-contain"
+    class="h-full w-full object-contain"
     loading={eager ? "eager" : "lazy"}
     fetchpriority={eager ? "high" : "low"}
     decoding="async"
   />
   <span
-    class="relative flex h-14 w-14 items-center justify-center rounded-full bg-black/65 text-white transition-transform group-hover/video:scale-105 motion-reduce:transition-none"
+    class="absolute inset-0 m-auto flex h-14 w-14 items-center justify-center rounded-full bg-black/65 text-white transition-transform group-hover/video:scale-105 motion-reduce:transition-none"
     aria-hidden="true"
   >
     <Icon name="play" class="ms-0.5 h-6 w-6 fill-current" />
@@ -72,15 +64,14 @@ const {
   <span
     data-video-duration
     hidden={!duration}
-    class="absolute bottom-2 inset-s-2 rounded-control bg-black/70 px-1.5 py-0.5 text-xs font-semibold leading-none text-white"
+    class="absolute bottom-2 inset-s-2 rounded-control bg-black/70 px-tie py-0.5 text-sm font-semibold leading-none text-white"
   >{duration ?? ""}</span>
 </a>
 
 <script>
   import { bindVideoFacades } from "./scripts/video-facade";
 
-  // Facades outside the gallery (the stacked list, content blocks); the
-  // gallery's controller binds its own stage facade.
+  // Every facade of the page: the gallery's, the content blocks'.
   bindVideoFacades();
   document.addEventListener("astro:page-load", () => bindVideoFacades());
 </script>

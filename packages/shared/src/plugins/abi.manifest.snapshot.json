@@ -2401,6 +2401,54 @@
           "order",
           "customer"
          ]
+        },
+        "files": {
+         "minItems": 1,
+         "maxItems": 5,
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+           },
+           "accept": {
+            "minItems": 1,
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+             "type": "string",
+             "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "application/pdf",
+              "text/csv"
+             ]
+            }
+           },
+           "maxBytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20971520
+           },
+           "maxFiles": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+           },
+           "ttlSeconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 31536000
+           }
+          },
+          "required": [
+           "key"
+          ],
+          "additionalProperties": false
+         }
         }
        },
        "required": [
@@ -13261,6 +13309,38 @@
            }
           }
          ]
+        },
+        "sells": {
+         "minItems": 1,
+         "maxItems": 6,
+         "type": "array",
+         "items": {
+          "anyOf": [
+           {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+           },
+           {
+            "type": "object",
+            "properties": {
+             "en": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+             }
+            },
+            "required": [
+             "en"
+            ],
+            "additionalProperties": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 80
+            }
+           }
+          ]
+         }
         },
         "themeVersion": {
          "type": "integer",

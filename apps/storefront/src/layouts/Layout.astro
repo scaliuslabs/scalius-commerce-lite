@@ -8,16 +8,16 @@ import "../styles/global.css";
 import { BUILD_ID } from "@/config/build-id";
 import Header from "../components/header/header.astro";
 import Footer from "../components/Footer.astro";
+import CartBar from "../components/cart/CartBar.astro";
 import CheckoutHeader from "../components/CheckoutHeader.astro";
 import PrivateControlsStrip from "../components/footer/PrivateControlsStrip.astro";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import type { PrivateControlPlace } from "@scalius/shared/storefront-theme";
-import SidebarNav from "../components/header/SidebarNav.astro";
 import ThemeFonts from "../components/ThemeFonts.astro";
 import ThemeHead from "../components/ThemeHead.astro";
 import ThemePreviewBar from "../components/ThemePreviewBar.astro";
 import { getLayoutData, type LayoutData } from "@/lib/api";
-import { automaticContent, resolveRequestTheme } from "@/lib/storefront-theme-context";
+import { resolveRequestTheme } from "@/lib/storefront-theme-context";
 import { footerMenus } from "@/lib/footer-links";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
@@ -49,7 +49,7 @@ import {
 } from "@/lib/commerce-structured-data";
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
 import { appServiceGlobals } from "@/lib/app-services";
-import { THEME_PREVIEW_BRIDGE_SCRIPT } from "@/lib/theme-preview-bridge";
+import { THEME_PREVIEW_BRIDGE_SCRIPT, themePreviewBridgeAttributes } from "@/lib/theme-preview-bridge";
 import { showsThemePreviewBar, themePreviewBarCopy } from "@/lib/theme-preview-bar";
 import { THEME_EDITOR_MARKS, themeEditorOrigin } from "@scalius/shared/theme-editor-bridge";
 import {
@@ -97,6 +97,7 @@ import { hasSeveralMarkets, languageOptions, pageMarket, returnPath, selectedMar
 import { hasSeveralPresences, presencePageLanguage } from "@/lib/page-language";
 import type { FooterLocalizationModel } from "../components/footer/footer-localization";
 import MarketSuggestion from "../components/markets/MarketSuggestion.astro";
+import SearchSheet from "../components/search/SearchSheet.astro";
 import type { LocalizedPaths } from "@/lib/localized-paths";
 import type { HomepageHeaderLead } from "@/lib/homepage-sections";
 
@@ -106,12 +107,6 @@ interface Props {
   hideHeader?: boolean;
   hideFooter?: boolean;
   pageLead?: HomepageHeaderLead;
-  /**
-   * Keeps the `sidebar` navigation style's column off focused transactional
-   * pages (order status, the payment page). Pages without the header
-   * (cart, checkout) never show it.
-   */
-  hideNavigationSidebar?: boolean;
   /** Pre-fetched layout data for parallel loading optimization */
   layoutData?: LayoutData | null;
   // SEO props — per CAN-01, CAN-02, OG-01 through OG-05, SEO-05, SEO-06
@@ -156,7 +151,7 @@ interface Props {
    * (`privatePages.controls`: in that header, in a strip at the page's end,
    * or none).
    */
-  privateHeader?: { copy: CheckoutLanguageData; controls: PrivateControlPlace };
+  privateHeader?: { copy: CheckoutLanguageData; controls: PrivateControlPlace; secure?: boolean };
 }
 
 const {
@@ -165,7 +160,6 @@ const {
   hideHeader = false,
   hideFooter = false,
   pageLead,
-  hideNavigationSidebar = false,
   layoutData: providedLayoutData,
   canonicalUrl,
   ogImage,
@@ -200,17 +194,17 @@ if (privateImages) setRuntimePrivateImageOrigins(privateImages);
 
 const {
   theme: storefrontTheme,
-  resolved: resolvedTheme,
   layout: themeLayout,
   brand: themeBrand,
   preview: themePreview,
+  previewToken,
   language: themeLanguage,
 } = await resolveRequestTheme(Astro, layoutData);
 const chromeCopy = storefrontCopy(themeLanguage).chrome;
 // The merchant's footer menus, or the store's own while he has made none.
 const footerMenuList = footerMenus(
   layoutData?.footerMenus,
-  { categories: automaticContent(layoutData).categories, policies: layoutData?.policies ?? [] },
+  { categories: layoutData?.categoryTree?.nodes ?? [], policies: layoutData?.policies ?? [] },
   { categories: storefrontCopy(themeLanguage).home.shopByCategory, policies: chromeCopy.footer.support, trackOrder: chromeCopy.nav.trackOrder },
 );
 const isThemePreview = themePreview !== null;
@@ -220,9 +214,9 @@ const appStylesheets = appComponentsRenderOn(storefrontAppPage(Astro.url.pathnam
   ? themeAppStylesheets(storefrontTheme, readStorefrontExtensions(layoutData?.appExtensions), Astro.url.pathname)
   : [];
 // The theme editor's bridge, only under a valid preview: buyers never get it.
-const themeEditorBridgeOrigin = isThemePreview && !libraryPreview
-  ? themeEditorOrigin(getRuntimeDashboardUrl())
-  : "";
+const themeEditorBridge = themePreview && previewToken && !libraryPreview
+  ? themePreviewBridgeAttributes(themeEditorOrigin(getRuntimeDashboardUrl()), { token: previewToken, revision: themePreview.draftRevision })
+  : null;
 // The merchant browsing the storefront under a live preview is told so, and can leave it.
 const themePreviewBar = showsThemePreviewBar(isThemePreview, Astro.request)
   ? themePreviewBarCopy(layoutData?.storefrontCopy?.languageCode)
@@ -270,16 +264,16 @@ const tiktokPixelEnabled = analyticsScripts.some((script) => {
 const navigationData = layoutData?.navigation || [];
 // The theme's navigation source renders the menu, the category tree or both.
 const categoryTree = layoutData?.categoryTree ?? null;
-// The menu's column beside the content (computers) and the bottom tab bar
-// (phones) both belong to the header, so pages without it show neither.
-const showNavigationSidebar =
-  !hideHeader &&
-  !hideNavigationSidebar &&
-  themeLayout.navigation === "sidebar" &&
-  (navigationData.length > 0 || (categoryTree?.nodes.length ?? 0) > 0);
+/** In a market's or a language's folder too (`/en-in/products/…`). */
+const onProduct = /^\/(?:[^/]+\/)?products\//.test(Astro.url.pathname);
 // No phone tab bar where the buyer is paying (the one list, cache-policy.ts), the theme's chrome
-// there included; the receipt and the account pages keep it. Every header draws the bar from this.
-const showMobileTabs = !hideHeader && !isPayingStorefrontPathname(Astro.url.pathname) && themeLayout.mobileNavigation === "tabs";
+// there included, nor on a product's page, where the buy row stands at the foot; the receipt and the
+// account pages keep it. Every header draws the bar from this, and keeps its own cart and account without it.
+const showMobileTabs = !hideHeader && !onProduct && !isPayingStorefrontPathname(Astro.url.pathname) && themeLayout.mobileNavigation === "tabs";
+// Where goods are added in the list itself (a basket, a menu), a phone keeps the cart under the thumb. A product's own
+// page has its buy row there.
+const showCartBar = !hideHeader && !isPayingStorefrontPathname(Astro.url.pathname) && !onProduct
+  && ["basket", "menu"].includes(storefrontTheme.tokens.grid);
 
 // The theme's brand images (the draft's under a preview): the tab icon, the
 // header logo that also stands in for a missing share image and schema logo.
@@ -445,17 +439,12 @@ const currencyDecimalPlaces =
 const currencyPriceIncrement = resolvePriceIncrementMinor(currencyCode, layoutData?.currency?.priceIncrementMinor);
 
 // CSS comes only from shared enum constants and schema-validated hex colours
-// (plus the fluid grid steps derived from the density constants, widened for
-// portrait photos). Body data attributes carry the tokens CSS selects on.
+// (and the grid's columns, lib/product-card-layout.ts). Body data attributes carry the tokens CSS selects on.
 // The theme editor's paint route returns the same for an unsaved document.
 // The colour scheme is the theme's, on <html>, for every buyer and every page
 // (private ones too); the head script settles `system` and the buyer's own
 // choice before the first paint, so the HTML and its caches never vary.
-// A private page drawn from parts shows the theme's page paint only in token mode, where its colour table
-// checks what stands on it: the default look (a compile this build has not made yet, or refused) stands on
-// the page colour, as the save checked it.
-const { pagePaint: _privatePaint, ...unpaintedTokens } = storefrontTheme.tokens;
-const paint = themePaint(privateStyle !== undefined && !privateTokens ? { ...storefrontTheme, tokens: unpaintedTokens } : storefrontTheme, resolvedTheme, isThemePreview);
+const paint = themePaint(storefrontTheme, isThemePreview);
 // What <html data-color-scheme> is rendered with (`light`, `dark`, or `system` until the head script settles it), and
 // a buyer page's theme chrome hosts with it, so their `:host([data-color-scheme])` rules hold with scripts off.
 const htmlColorScheme = paint.colorScheme?.scheme;
@@ -463,9 +452,7 @@ const htmlColorScheme = paint.colorScheme?.scheme;
 // the drawer mounts in the browser, so it reads them from the page. The default writes nothing.
 const drawerPlan = libraryPreview ? null : cartDrawerPlan(storefrontTheme, documentLanguage, privateAssetUrls(readStorefrontExtensions(layoutData?.appExtensions)));
 const pageStyle = privateStyle ?? "";
-const storefrontRouteKind = Astro.url.pathname.startsWith("/products/")
-  ? "product"
-  : "standard";
+const storefrontRouteKind = onProduct ? "product" : "standard";
 
 // Partytown loads only when an enabled script actually runs in it.
 const partytownBootstrap = analyticsScripts.some((script) => script.usePartytown)
@@ -582,13 +569,6 @@ const pageStoreTimeZone = storeTimeZone();
     <WindowGlobals values={runtimeGlobals} />
     {partytownBootstrap && <script is:inline set:html={PARTYTOWN_BOOTSTRAP_SCRIPT} data-loader={partytownBootstrap["data-loader"]} data-forward={partytownBootstrap["data-forward"]}></script>}
 
-    {/* Without JavaScript the phone menu and search buttons and the drawers'
-        close buttons do nothing; each renders a <noscript> link in its place
-        (the drawer's :target, /search, "#"), so the dead buttons are hidden
-        instead of shown twice. Astro never evaluates expressions inside
-        <style>, so this rule stays static. */}
-    <noscript><style is:inline>#mobile-menu-toggle,#mobile-search-toggle,[data-drawer-close]{display:none!important}</style></noscript>
-
     <link rel="icon" href={faviconUrl} />
     <meta name="generator" content={Astro.generator} />
     <title>{documentTitle}</title>
@@ -674,25 +654,16 @@ const pageStoreTimeZone = storeTimeZone();
             navigation={navigationData}
             categoryTree={categoryTree}
             storeName={storeDisplayName}
-            storePhone={storePhone}
-            social={storeSocial}
-            variant={themeLayout.header}
-            navigationStyle={themeLayout.navigation}
             mobileNavigation={showMobileTabs ? "tabs" : "drawer"}
             buyerChrome={buyerHeader}
             colorScheme={htmlColorScheme}
           />
         )
       }
-      {privateHeader && <CheckoutHeader layoutData={layoutData} copy={privateHeader.copy} controls={privateHeader.controls === "header" ? { localization: footerLocalization } : undefined} />}
-      {/* With the sidebar, <main> is the content column: full-bleed sections
-          span the column, never the sidebar. */}
-      <div class="site-shell" data-site-shell={showNavigationSidebar ? "sidebar" : undefined}>
-        {showNavigationSidebar && <SidebarNav navigation={navigationData} categoryTree={categoryTree} />}
-        <main id="main-content" tabindex="-1" class="w-full focus:outline-none">
-          <slot />
-        </main>
-      </div>
+      {privateHeader && <CheckoutHeader layoutData={layoutData} copy={privateHeader.copy} secure={privateHeader.secure} controls={privateHeader.controls === "header" ? { localization: footerLocalization } : undefined} />}
+      <main id="main-content" tabindex="-1" class="w-full focus:outline-none">
+        <slot />
+      </main>
     </div>
 
     {/* What a theme's chrome replaced of the store's controls, outside its shadow root: the theme's footer ends the page. */}
@@ -706,9 +677,7 @@ const pageStoreTimeZone = storeTimeZone();
             storePhone={storePhone}
             social={storeSocial}
             policies={layoutData?.policies ?? []}
-            variant={themeLayout.footer}
             business={businessInfo}
-            languageCode={layoutData?.storefrontCopy?.languageCode}
             localization={footerLocalization}
             buyerChrome={buyerFooter}
             colorScheme={htmlColorScheme}
@@ -716,7 +685,10 @@ const pageStoreTimeZone = storeTimeZone();
         </div>
       )
     }
+    {showCartBar && <CartBar />}
     {privateHeader?.controls === "footer" && <PrivateControlsStrip localization={footerLocalization} />}
+
+    {!hideHeader && <SearchSheet navigation={navigationData} categoryTree={categoryTree} />}
 
     {/* Google accepts JSON-LD in body. Keep it in initial SSR HTML while
         placing machine-only bytes after buyer-visible content. */}
@@ -746,7 +718,7 @@ const pageStoreTimeZone = storeTimeZone();
     <AppFloat close={chromeCopy.close} />
     {appPixels.length > 0 && <BuyerPixels pixels={appPixels} />}
 
-    {themeEditorBridgeOrigin && <script is:inline set:html={THEME_PREVIEW_BRIDGE_SCRIPT} data-dashboard={themeEditorBridgeOrigin}></script>}
+    {themeEditorBridge && <script is:inline set:html={THEME_PREVIEW_BRIDGE_SCRIPT} {...themeEditorBridge}></script>}
 
     {
       reactRefreshPreamble && (

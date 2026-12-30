@@ -86,7 +86,7 @@ Every port also takes the optional `testConnection`. List the optional operation
 
 A **stable** port has a real provider behind it and changes only additively within the contract version. A **beta** port may be implemented by any app, but its schemas may still change, and the consent screen labels it Beta. A port moves from beta to stable, never back.
 
-The merchant picks a provider in Settings > Payments, Shipping and delivery, Notifications (SMS and email) or Integrations (fraud).
+The merchant picks a provider in Settings > Payments, Shipping and delivery, Notifications (SMS and email) or Integrations (fraud, search).
 
 ## Rules for every provider
 
@@ -94,7 +94,7 @@ The merchant picks a provider in Settings > Payments, Shipping and delivery, Not
 - **Ready.** A provider runs only when the app is active and approved for the port, and its settings are complete, readable and not an obvious placeholder ("test", "your api key"; a save refuses one too).
 - **Several providers in one app** each name their own settings: `{ id, name, settings: ["gateway_token", "gateway_sender"] }`. Those keys need not be `required` for the whole app, and one provider's missing or unreadable key never stops another ([`bangladesh`](https://github.com/scaliuslabs/scalius-commerce-lite/tree/mono-repo/plugins/bangladesh)).
 - **Test or live.** A setting named `environment` with the values `sandbox` and `live` marks the provider as test or live. Where providers of one app differ, each names its own select setting in `environmentSetting`.
-- **`testConnection`** is called before buyers meet your payment, SMS, e-mail or WhatsApp service and before new keys replace the ones in use. An answer of `ok: false` refuses the change with your message. Make one real call that sends and charges nothing, and throw a `retryable` error when your service is down, which says nothing about the keys. Without it nothing is tried, and Settings > Payments tells the merchant to place a test order.
+- **`testConnection`** is called before buyers meet your payment, SMS, e-mail or WhatsApp service and before new keys replace the ones in use. An answer of `ok: false` refuses the change with your message. The merchant may also press Test connection once the provider's secret `settings` are saved and another one is not: name it, or say what the service offers for it (Pathao's answer lists the account's stores and their IDs). Such an answer is shown and not kept. Make one real call that sends and charges nothing, and throw a `retryable` error when your service is down, which says nothing about the keys. Without it nothing is tried, and Settings > Payments tells the merchant to place a test order.
 - **Outside calls** go through `ctx.http` to approved hosts. They do not count against the app's request limit. `ctx.messaging` is refused inside a provider operation.
 - **Checkout waits at most 2 seconds** for one provider decision (delivery rates, tax).
 
@@ -157,7 +157,7 @@ If your provider takes the money only when you ask (an execute or capture call),
 
 | `kind` | Carries | Effect |
 | --- | --- | --- |
-| `confirmed` | The provider-authenticated `amountMinor` and `currency` | The money is paid. |
+| `confirmed` | The provider-authenticated `amountMinor` and `currency`, and the attempt it came from: `correlationId`, or the `providerRef` that `createSession` answered | The money is paid, and that attempt is over. An event that names no attempt pays the order too, but staff go on seeing the attempt as open. |
 | `authorized` | The same; `heldUntil` when you know when the hold ends | The money is held and counts as nothing paid until a capture. |
 | `processing` | No amount | The provider is still completing it (a bank debit that settles in days). The order is held for it, for at most 14 days, until `confirmed` or `failed`. |
 | `failed`, `cancelled` | `correlationId`, or an authorization's `providerRef` | Releases that attempt or that hold. |
@@ -296,10 +296,29 @@ Money from the store to a payee, such as a marketplace's seller. Apps start one 
 
 `calculate` gets the discounted taxable lines, the shipping charge, `pricesIncludeTax`, the destination and origin, and the `customer` (`exempt` buyers must be charged no tax). Answer `{ calculationId, lines: [{ lineId, taxes }], shipping }`, each tax `{ taxMinor, rateBps, jurisdiction, name?, rateRef? }`; `taxMinor` is what counts. The store rounds each amount to the market's price increment. `commit` follows the order, `void` a cancellation and `refund` a refund, each idempotent on its `idempotencyKey`. A `calculationId` names one calculation: make a new one for each new `idempotencyKey` of `calculate`, even for the same items. When staff change an order, you get a `void` of its old `calculationId` and a `commit` of the new one. A provider that cannot answer refuses checkout with `tax_unavailable`.
 
+### Search
+
+Your app ranks every search of the store: the results page, a category's, brand's or collection's own search, the suggestions while a buyer types, and agents. The [`search` example](../examples/search) is a complete one.
+
+- `search({ query, locale, marketId, limit })` answers `{ productIds, hasMore?, correctedQuery? }`: product ids, best first, the whole answer and not a page of it. `query` is lower case with single spaces; `limit` is 1,000, or 300 at small capacity.
+- **You rank, the store does the rest.** It reads the products itself: the market's prices, stock, what is published, filters, facets with their counts, other sorts and pages. An id it does not sell is skipped. So keep no price or stock in your index unless you rank by it.
+- `hasMore: true`, or an answer of `limit` ids, says that more products match. The count then reads "300+", and a filter works on the ids you named: name as many as you can.
+- `correctedQuery` is what you searched for instead of the buyer's words: "Showing results for …".
+- **You are asked once** for some words in one market and language, for five minutes, whatever pages, sorts and filters buyers open. A search keeps the order it began in for half an hour, also when your index changes.
+- **Answer within 800 ms**: the store's own search answers after that, for all pages of that search. Make one request, never retry, and throw at once when your service is down. Once you have failed five different buyers over different words within two minutes, with no good answer between, the store leaves you alone for five minutes. When you name nothing the store sells its own search answers too, so an index still being filled empties no page. Your log says so.
+- **Words you cannot search** (too long for you, a language you do not know) are no failure: throw `ProviderError("declined", …)`. The store's own search answers them and does not ask about them again for five minutes. A throw of any other kind counts as your service being down.
+- **The merchant decides** which search app answers and how many questions a day the store may ask it (10,000 by default). A tenth is there at midnight (UTC) and the rest is released through the day; when it is used up the store's own search answers.
+
+**Keep your index right.**
+
+- Fill it in a job your `lifecycle.activate` starts: `products.list` with `updatedSince` from 1970, then `translations.list` (`resourceType: "product"`) for each other language of `languages.list`. `categories.list`, `brands.list` and `product_specs.list` give the words around a product, and each takes `updatedSince`.
+- `product.created`, `product.updated`, `product.deleted` and `product.translation_changed` say which product to read again. `product.publication_changed` and `variant.sellable_changed` matter only if you rank by them.
+- Catch up every night with `updatedSince`: events wait while your app is off, up to a bound.
+- Build again under a new generation and drop the old one at the end, so searches never meet half an index.
+
 ### Others
 
 - **Push.** `send({ audience, to, notification, idempotencyKey? })`: `to` lists staff or customer ids; map them to your own subscribers. `dedupesOnIdempotencyKey` works as for SMS. Web Push is built in; your app replaces it for buyers when chosen.
-- **Search.** `search({ query, locale, marketId, limit })` answers `{ productIds, correctedQuery? }`, best first. The store reads, prices and filters the products itself, and uses its own search when you fail or take more than 1.5 s. Keep your index current from `product.*` events.
 - **Address.** `suggest({ query, country, locale, sessionToken })` answers up to 8 suggestions; `resolve({ id, … })` the address fields. Declare `countries`. The form still validates the address.
 - **FX.** `rates({ base, quotes })` answers exact decimal rates (`"0.0084"`). A scheduled job asks, never a buyer's request; a failure keeps the last rate.
 - **Identity.** `authorize({ state, nonce, codeChallenge, redirectUri, locale })` answers the provider's https sign-in URL. `exchange({ code, codeVerifier, nonce, redirectUri })` checks the ID token and answers `{ subject, email?, emailVerified, phone?, phoneVerified, name? }`. Set `emailVerified` only when the provider verified it: only verified facts link to an existing account.

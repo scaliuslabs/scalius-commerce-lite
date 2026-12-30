@@ -11,8 +11,8 @@ import { resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-co
 import { resourceBindingContext } from "@/lib/setting-bindings";
 import CatalogListingPage from "@/components/catalog/CatalogListingPage.astro";
 import { storefrontFieldValues } from "@/lib/extensions/data";
-import CatalogEmptyState from "@/components/catalog/CatalogEmptyState.astro";
-import { getProductsByBrand } from "@/lib/api";
+import NothingHere from "@/components/catalog/NothingHere.astro";
+import { getProductRecommendations, getProductsByBrand } from "@/lib/api";
 import {
   buildResourceCanonicalSeoUrl,
   getAbsoluteStorefrontSeoBaseUrl,
@@ -64,7 +64,7 @@ if (!brandResult?.brand || !layoutData) {
 const brand = brandResult.brand;
 const facets = brandResult.facets ?? [];
 // The order shown is the one the read reports (the store's default when the URL named none).
-queryState = resolveProductListQueryState({ url: Astro.url, facets, readSort: brandResult.sort });
+queryState = resolveProductListQueryState({ url: Astro.url, facets, readSort: brandResult.sort, readRanking: brandResult.rankingId });
 if (queryState.redirectPath) {
   const redirect = canonicalRedirect(Astro.url, queryState.redirectPath);
   if (redirect) return redirect;
@@ -122,7 +122,9 @@ const collectionJsonLd =
         },
       })
     : null;
-settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingContext(brand, `/brands/${brand.slug}`)), products);
+// Empty for now: what sells is the way on. Under filters the buyer takes one off instead.
+const suggestions = products.length === 0 && activeFilterCount === 0 ? await getProductRecommendations([], 8).catch(() => null) : null;
+settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingContext(brand, `/brands/${brand.slug}`), { kind: "collection", named: [brand.layout] }), products, suggestions);
 
 ---
 
@@ -163,20 +165,18 @@ settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingCon
       queryState,
       pathname: Astro.url.pathname,
       resetPath: brandPath,
-      searchLabel: copy.listing.searchIn(brand.name),
       countEndpoint: `${brandPath}/products`,
       currencySymbol,
       currencyCode,
       listingName: brand.name,
-      listingTemplate: brand.listingTemplate,
     }}
   >
-    <CatalogEmptyState
+    <NothingHere
       slot="empty"
-      title={activeFilterCount > 0 ? copy.search.noMatching : copy.listing.emptyTitle}
-      description={activeFilterCount > 0 ? copy.listing.emptyFiltered : copy.listing.emptyDescription}
-      actionHref={activeFilterCount > 0 ? brandPath : "/search"}
-      actionLabel={activeFilterCount > 0 ? copy.listing.clearFilters : copy.listing.browseProducts}
+      title={activeFilterCount > 0 ? copy.nothing.filters : copy.nothing.listing}
+      text={activeFilterCount > 0 ? copy.nothing.filtersText : copy.nothing.listingText}
+      undo={activeFilterCount > 0 ? { href: brandPath, label: copy.nothing.clear } : null}
+      goods={suggestions}
     />
   </CatalogListingPage>
 </Layout>

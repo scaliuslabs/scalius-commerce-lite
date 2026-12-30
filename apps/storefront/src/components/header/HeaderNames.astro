@@ -1,0 +1,45 @@
+---
+// The names of what the shop sells, in a computer's header: as many as fit
+// whole, never half a word and never "More". A name with categories in it is
+// a button that opens them (SiteMenu.astro); from nine categories on "All
+// categories" stands first and opens them all.
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { NAMES_ROW_SCRIPT } from "@/lib/inline-boot-scripts";
+import { storefrontCopy } from "@/lib/storefront-copy";
+import type { HeaderMenu } from "./header-model";
+import { ariaCurrent, navigationChildren, navigationCurrent, navigationLinkAttributes } from "./navigation-state";
+
+interface Props {
+  menu: HeaderMenu;
+}
+
+const { menu } = Astro.props;
+const { language } = await currentRequestTheme(Astro.locals);
+const copy = storefrontCopy(language).chrome.nav;
+---
+
+<nav class="hdr-names" aria-label={copy.main}>
+  {menu.all && (
+    <button type="button" class="hdr-all" popovertarget="mobile-menu-panel" aria-haspopup="dialog" data-menu-open>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>{copy.allCategories}
+    </button>
+  )}
+  <ul data-names>
+    {menu.names.map((item) => {
+      const current = ariaCurrent(navigationCurrent(item, Astro.url));
+      return (
+        <li>
+          {navigationChildren(item).length > 0 ? (
+            <button type="button" class="hdr-name" popovertarget="mobile-menu-panel" aria-haspopup="dialog" aria-current={current} data-menu-open data-menu-name={item.title}>
+              {item.title}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
+            </button>
+          ) : (
+            <a href={item.href} class:list={["hdr-name", item.id === menu.offers?.id && "hdr-offers"]} aria-current={current} {...navigationLinkAttributes(item)}>{item.title}</a>
+          )}
+        </li>
+      );
+    })}
+  </ul>
+  <script is:inline set:html={NAMES_ROW_SCRIPT} />
+</nav>
+<noscript><style is:inline>.hdr-names,.hdr-names>ul{block-size:auto!important;overflow:visible!important}</style></noscript>

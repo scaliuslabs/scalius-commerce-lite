@@ -7,7 +7,7 @@ import { nanoid } from "nanoid";
 import { buildBatchGuard, type Database } from "@scalius/database/client";
 import { codTracking, deliveryShipments, orderCharges, orders, orderTaxSnapshots, paymentPlans, PaymentPlanStatus } from "@scalius/database/schema";
 import { COD_MACHINE } from "@scalius/shared/order-state";
-import { takesCashAtDoor } from "@scalius/shared/order-admin-actions";
+import { takesCashAtDoor } from "@scalius/shared/order-payment-methods";
 import { markMoneyOwedBack, planStatusInForce } from "../../order-kernel";
 import { BUILT_IN_PAYMENT_PROVIDERS, createCODTrackingInsertValues, lateMoneyUsedStatement, ledgerTotalsCondition, replaceRefundsByEdit, requestSessionCancelStatement } from "../../payments";
 import { changedTaxDocumentStatements, type TaxComponentSnapshot } from "../../tax";

@@ -40,11 +40,13 @@ import {
   EXTREME_PRODUCT_INDEXES,
   FIXTURE_CATEGORY_IDS,
 } from "./fixtures";
+import { goodApps, goodOf, goodsShelf } from "./goods";
 import { fixtureObject, objectMediaIds } from "./objects";
 import { galleryArticle, galleryArticles, galleryComparison, galleryGiftCardBalance, GALLERY_ONLINE_GATEWAYS, galleryPaymentView, withGalleryOffers } from "./pages";
 import { NOOR_EXTENSION, noorSectionSurfaces } from "./noor";
 import { GALLERY_LISTING_EXTENSION } from "./listing-app-extension";
 import { galleryFloatExtensions } from "./float-app-extension";
+import { shopCategories, shopCategory, shopFacets, shopMedia, shopMenu, shopName, shopProductOf, shopProducts, shopRow, shopTotal } from "./shops";
 import { GALLERY_CHROME_EXTENSION, GALLERY_FORGED_CHROME_EXTENSION, galleryProbeChromeApp } from "./chrome-app-extension";
 
 /**
@@ -72,7 +74,13 @@ export function entryTheme(entry: GalleryEntry): StorefrontThemeDocument {
   return { ...entry.theme, brand: { ...entry.theme.brand, logo: GALLERY_LOGO_ID } };
 }
 
+const inBangla = (entry: GalleryEntry) => entry.scenario.locale === "bn";
+/** The store's categories: a whole shop's own, else the 1,000+ link tree. */
+const categoryTree = (entry: GalleryEntry) => entry.scenario.young ? { nodes: [], truncated: false } : entry.scenario.shop ? { nodes: shopCategories(entry.scenario.shop, inBangla(entry)), truncated: false } : fixtureCategoryTree();
+
 export function galleryNavigation(entry: GalleryEntry) {
+  if (entry.scenario.shop) return shopMenu(entry.scenario.shop, inBangla(entry));
+  if (entry.scenario.young) return [];
   const menu = fixtureMenu();
   return entry.scenario.menu === "compact"
     ? menu.slice(0, 5).map((item) => ({ ...item, subMenu: item.subMenu?.slice(0, 3).map((group) => ({ ...group, subMenu: group.subMenu?.slice(0, 3) })) }))
@@ -80,21 +88,32 @@ export function galleryNavigation(entry: GalleryEntry) {
 }
 
 export function galleryStoreShape(entry: GalleryEntry) {
+  if (entry.scenario.shop) {
+    const categories = shopCategories(entry.scenario.shop, false);
+    const roots = categories.filter((node) => !node.parentId).length;
+    const total = shopTotal(entry.scenario.shop);
+    return storeShapeFromFacts({
+      productCount: total, skuCount: total * 3, topCategoryCount: roots, categoryDepth: categories.length > roots ? 2 : roots ? 1 : 0, categoryGroups: categories.length - roots,
+      menu: galleryNavigation(entry), brandCount: 0, hasCollections: false, hasDeliveryMethods: true, hasKeySpecs: total > 20, hasEmiPlans: false, hasDigitalLines: false,
+      hasReviews: entry.scenario.shop !== "new", hasContentBlocks: false,
+    });
+  }
+  const young = entry.scenario.young === true;
   return storeShapeFromFacts({
     productCount: entry.scenario.catalogSize ?? 1240,
     skuCount: entry.scenario.catalogSize ?? 4800,
-    topCategoryCount: 18,
-    categoryDepth: 3,
-    categoryGroups: 7,
+    topCategoryCount: young ? 0 : 18,
+    categoryDepth: young ? 0 : 3,
+    categoryGroups: young ? 0 : 7,
     menu: galleryNavigation(entry),
-    brandCount: 24,
-    hasCollections: true,
+    brandCount: young ? 0 : 24,
+    hasCollections: !young,
     hasDeliveryMethods: true,
-    hasKeySpecs: true,
-    hasEmiPlans: true,
-    hasDigitalLines: true,
-    hasReviews: true,
-    hasContentBlocks: true,
+    hasKeySpecs: !young,
+    hasEmiPlans: !young,
+    hasDigitalLines: !young,
+    hasReviews: !young,
+    hasContentBlocks: !young,
   });
 }
 
@@ -132,8 +151,8 @@ function layout(entry: GalleryEntry) {
   return {
     analytics: [],
     navigation: galleryNavigation(entry),
-    categoryTree: fixtureCategoryTree(),
-    footerMenus: fixtureFooterMenus(),
+    categoryTree: categoryTree(entry),
+    footerMenus: entry.scenario.young || entry.scenario.shop === "new" || entry.scenario.shop === "honey" ? [] : fixtureFooterMenus(),
     currency: { code: "BDT", symbol: "৳", decimalPlaces: 2, priceIncrementMinor: 100 },
     ...(markets(entry) ? { markets: markets(entry) } : {}),
     theme,
@@ -152,7 +171,7 @@ function layout(entry: GalleryEntry) {
     storeShape: galleryStoreShape(entry),
     // The slots the entry's apps draw blocks at, as the API names an active app's approved extensions.
     buyerUiSlots: [...new Set(checkoutApps(entry).map((block) => block.target))],
-    business: entry.scenario.locale === "bn" ? { ...business, companyName: BANGLA_STORE_NAME } : business,
+    business: entry.scenario.shop ? { ...business, companyName: shopName(entry.scenario.shop, inBangla(entry)) } : entry.scenario.locale === "bn" ? { ...business, companyName: BANGLA_STORE_NAME } : business,
     seo: { socialImage: "", returnPolicy: { enabled: true, category: "finite", returnWindowDays: 7, returnFees: "free" } },
     // The API serves the store language; a Bangla store speaks Bangla in its chrome too.
     ...(entry.scenario.locale === "bn" ? { storefrontCopy: { languageCode: "bn" } } : {}),
@@ -162,7 +181,8 @@ function layout(entry: GalleryEntry) {
     // browser reads (the cart's delivery rates) have an API to call.
     platform: { apiUrl: fixtureOrigin(), storefrontUrl: fixtureOrigin() },
     policies: FIXTURE_POLICIES,
-    ...(entry.scenario.addressApp ? { appServices: { search: null, address: { id: ADDRESS_APP_ID, countries: ["GB"] }, signIn: [] } } : {}),
+    ...(entry.scenario.good === undefined ? {} : goodApps(entry.scenario.good, entry.scenario.locale === "bn")),
+    ...(entry.scenario.addressApp ? { appServices: { address: { id: ADDRESS_APP_ID, countries: ["GB"] }, signIn: [] } } : {}),
   };
 }
 
@@ -198,8 +218,18 @@ async function browserPostAnswer(entry: GalleryEntry, path: string, request: Req
 }
 
 /** Finite entries never wrap or invent products after the last identity. */
-function catalogProducts(entry: GalleryEntry, count: number, offset = 0) {
+function catalogProducts(entry: GalleryEntry, count: number, offset = 0): ReturnType<typeof cardProducts> {
+  if (entry.scenario.shop) return shopProducts(entry.scenario.shop, count, offset, inBangla(entry));
+  if (entry.scenario.young) {
+    return cardProducts(Math.min(count, Math.max(0, (entry.scenario.catalogSize ?? 0) - offset)), offset, { bangla: entry.scenario.locale === "bn" })
+      .map((product) => ({ ...product, imageUrl: null, secondaryImageUrl: null, imageAspect: null, rating: null }));
+  }
   const total = entry.scenario.catalogSize;
+  const bangla = entry.scenario.locale === "bn";
+  if (entry.scenario.goodsShelf !== undefined) {
+    const goods = goodsShelf();
+    return Array.from({ length: count }, (_, index) => cardProduct(goods[(entry.scenario.goodsShelf! * 20 + offset + index) % goods.length]!, { bangla }));
+  }
   // The catalogue's worst first: its longest name, highest price and odd photos lead every list.
   if (entry.scenario.extremes && total === undefined) {
     const lead = offset === 0 ? EXTREME_PRODUCT_INDEXES.slice(0, count).map((index) => cardProduct(index, { bangla: entry.scenario.locale === "bn" })) : [];
@@ -227,14 +257,16 @@ function sectionData(entry: GalleryEntry, sections: readonly StorefrontSection[]
   return {
     lists: requests.lists.map((list, index) => ({
       key: list.key,
-      products: catalogProducts(entry, Math.min(list.limit, HOME_PRODUCT_LIST_LIMIT), entry.scenario.catalogSize === undefined ? index * 5 : 0),
+      products: entry.scenario.shop
+        ? shopRow(entry.scenario.shop, Math.min(list.limit, HOME_PRODUCT_LIST_LIMIT), list.source.kind === "on-sale", list.source.kind === "popular" ? 5 : 0, inBangla(entry))
+        : catalogProducts(entry, Math.min(list.limit, HOME_PRODUCT_LIST_LIMIT), entry.scenario.catalogSize === undefined ? index * 5 : 0),
       category: list.source.kind === "category" ? { id: list.source.categoryId, name: "Sarees", slug: "sarees", canonicalPath: null } : null,
       collection: list.source.kind === "collection" ? { id: list.source.collectionId, title: "Eid edit" } : null,
     })),
-    media: entry.scenario.missingSectionMedia ? [] : [...new Set([...requests.mediaIds, ...objectMediaIds(objects)])].map((id) => mediaAsset(id, `Photo: ${id.replace(/-/g, " ")}`)),
-    brands: requests.brandLimit > 0 ? fixtureBrands(requests.brandLimit) : [],
+    media: entry.scenario.missingSectionMedia ? [] : [...new Set([...requests.mediaIds, ...objectMediaIds(objects)])].map((id) => shopMedia(id) ?? mediaAsset(id, `Photo: ${id.replace(/-/g, " ")}`)),
+    brands: requests.brandLimit > 0 && !entry.scenario.young ? fixtureBrands(requests.brandLimit) : [],
     promotions: requests.promotionIds.map((id) => ({ id, endsAt: "2026-12-31T18:00:00.000Z" })),
-    categories: [...requests.categoryIds.map(homeCategory), ...FIXTURE_CATEGORY_IDS.slice(0, requests.topCategories ?? 0).map((id) => ({ ...homeCategory(id), top: true as const }))],
+    categories: entry.scenario.young ? [] : entry.scenario.shop ? shopCategories(entry.scenario.shop, inBangla(entry)).filter((node) => !node.parentId).slice(0, requests.topCategories ?? 12).map((node) => ({ ...node, description: null, top: true as const })) : [...requests.categoryIds.map(homeCategory), ...FIXTURE_CATEGORY_IDS.slice(0, requests.topCategories ?? 0).map((id) => ({ ...homeCategory(id), top: true as const }))],
     collections: requests.collectionIds.map((id, index) => catalogCollection(entry, id, index % 2 === 0 ? "carousel" : "grid")),
     homeProduct: null,
     objects,
@@ -249,7 +281,7 @@ function positiveInteger(value: string | null, fallback: number): number {
 
 function listing(entry: GalleryEntry, search: URLSearchParams) {
   const size = entry.scenario.listing ?? "large";
-  const total = search.get("q") === "zzz-nothing" || size === "empty" ? 0 : entry.scenario.catalogSize ?? (size === "small" ? 5 : 1240);
+  const total = [search.get("q"), search.get("search")].includes("zzz-nothing") || size === "empty" ? 0 : entry.scenario.shop ? shopTotal(entry.scenario.shop) : entry.scenario.catalogSize ?? (size === "small" ? 5 : 1240);
   if (search.has("ids")) {
     const products = [...new Set((search.get("ids") ?? "").split(","))].flatMap((id) => {
       const match = /^prod_(\d+)$/.exec(id);
@@ -268,7 +300,7 @@ function listing(entry: GalleryEntry, search: URLSearchParams) {
     products: catalogProducts(entry, Math.min(limit, Math.max(0, total - offset)), offset),
     pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
     priceRange: prices ? { min: prices.length ? Math.min(...prices) : 0, max: prices.length ? Math.max(...prices) : 0 } : { min: 250, max: 98500 },
-    facets: finiteProducts ? [] : size === "large" ? fixtureFacets() : [],
+    facets: entry.scenario.shop ? (total > 0 ? shopFacets(entry.scenario.shop) : []) : finiteProducts ? [] : size === "large" ? fixtureFacets() : [],
     ratingFacet: finiteProducts
       ? [4, 3, 2, 1].map((min) => ({ min, count: finiteProducts.filter((product) => product.rating && product.rating.average >= min).length }))
       : [{ min: 4, count: 820 }, { min: 3, count: 1010 }, { min: 2, count: 1100 }, { min: 1, count: 1140 }],
@@ -504,12 +536,12 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
   }
   if (path === "/api/v1/shipping-methods") return { shippingMethods: entry.scenario.delivering ? deliveringMethods(entry) : fixtureShippingMethods() };
   if (path === "/api/v1/checkout/config") {
-    const gateways = entry.page === "pay" ? GALLERY_ONLINE_GATEWAYS : entry.scenario.checkout === "no-cod" ? [] : [{ id: "cod", name: "Cash on delivery", countries: ["BD"] }];
+    const gateways = entry.page === "pay" ? GALLERY_ONLINE_GATEWAYS : entry.scenario.good !== undefined ? [{ id: "cod", name: "Cash on delivery", countries: ["BD"] }, ...GALLERY_ONLINE_GATEWAYS] : entry.scenario.checkout === "no-cod" ? [] : [{ id: "cod", name: "Cash on delivery", countries: ["BD"] }];
     if (entry.scenario.paying) return { ...payingCheckoutConfig(entry), checkoutReadiness: { status: "ready", issues: [], hasActiveShippingMethod: true, hasActiveDeliveryHierarchy: true } };
     // A store that delivers: a Bangladesh zone serves every address and a city has its thanas, so Place order is on.
     // A store that asks for its terms to be accepted (`requireTerms`): the required box, not the sentence.
     const terms = entry.scenario.requireTerms ? { requireTermsAcceptance: true } : {};
-    return entry.scenario.delivering ? { gateways, ...terms, checkoutReadiness: { status: "ready", issues: [], hasActiveShippingMethod: true, hasActiveDeliveryHierarchy: true } } : { gateways, ...terms };
+    return entry.scenario.delivering ? { gateways, discountCodesLive: true, ...terms, checkoutReadiness: { status: "ready", issues: [], hasActiveShippingMethod: true, hasActiveDeliveryHierarchy: true } } : { gateways, discountCodesLive: true, ...terms };
   }
   if (path === "/api/v1/products/compare") return galleryComparison((search.get("ids") ?? "").split(",").filter(Boolean), entry.scenario.locale === "bn");
   if (path === "/api/v1/articles") return galleryArticles(entry.scenario, positiveInteger(search.get("page"), 1), positiveInteger(search.get("limit"), 12));
@@ -517,16 +549,33 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
   if (path === "/api/v1/products/recommendations") {
     const limit = Math.min(positiveInteger(search.get("limit"), 8), 20);
     const sources = new Set((search.get("productIds") ?? "").split(",").filter(Boolean));
+    if (entry.scenario.shop) return { reason: "popular", products: shopRow(entry.scenario.shop, limit, false, 2, inBangla(entry)) };
     const products = entry.scenario.catalogSize === undefined
       ? cardProducts(limit, 3, { bangla: entry.scenario.locale === "bn" })
       : catalogProducts(entry, entry.scenario.catalogSize).filter((product) => !sources.has(product.id)).slice(0, limit);
     return { reason: sources.size ? "also_bought" : "popular", products };
   }
+  // "Show more" under the reviews: the next page of them, under other names.
+  const reviews = /^\/api\/v1\/products\/([^/]+)\/reviews$/.exec(path);
+  if (reviews) {
+    const index = Number(/^prod_(\d+)$/.exec(decodeURIComponent(reviews[1]!))?.[1] ?? Number.NaN);
+    const first = Number.isSafeInteger(index) ? productDetail(index, { bangla: entry.scenario.locale === "bn" }).product.reviews : null;
+    const page = positiveInteger(search.get("cursor")?.replace("page", "") ?? null, 1);
+    return first ? { ...first, items: first.items.map((item) => ({ ...item, id: `${item.id}_${page}`, reply: null })), nextCursor: page < 3 ? `page${page + 1}` : null } : undefined;
+  }
   const product = /^\/api\/v1\/products\/([^/]+)$/.exec(path);
+  if (product && entry.scenario.shop) {
+    const card = shopProductOf(entry.scenario.shop, decodeURIComponent(product[1]!), inBangla(entry));
+    if (!card) return undefined;
+    const detail = productDetail("simple");
+    const price = { price: card.price, discountType: card.discountType, discountAmount: card.discountAmount, discountPercentage: card.discountPercentage };
+    return { ...detail, product: { ...detail.product, ...card, bundles: [] }, variants: detail.variants.map((variant) => ({ ...variant, ...price, productId: card.id, imageUrl: card.imageUrl })) };
+  }
   if (product) {
     const index = fixtureProductIndexOf(decodeURIComponent(product[1]!));
-    if (index === null || index >= (entry.scenario.catalogSize ?? 1240)) return undefined;
-    const detail = withGalleryOffers(productDetail(index, { bangla: entry.scenario.locale === "bn" }), entry.scenario);
+      const good = index === null ? null : goodOf(index);
+      if (index === null || (!good && !entry.scenario.young && index >= (entry.scenario.catalogSize ?? 1240))) return undefined;
+      const detail = withGalleryOffers(productDetail(index, { bangla: entry.scenario.locale === "bn" }), good?.kind === "set" ? { ...entry.scenario, offers: "own-set" } : entry.scenario);
     if (entry.scenario.productContent) {
       return { ...detail, product: { ...detail.product, contentBlocks: [
         { id: "pcb_story", type: "rich-text", version: 1, placement: "after-description", settings: { title: "Made with care", html: "<p>Each motif is woven into the fabric on a pit loom, then checked before packing.</p>" } },
@@ -565,10 +614,13 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
   if (category) {
     return {
       ...listing(entry, search),
-      category: categoryDetail(decodeURIComponent(category[1]!)),
+      category: entry.scenario.shop ? shopCategory(entry.scenario.shop, inBangla(entry), 1) : categoryDetail(decodeURIComponent(category[1]!)),
       // Four of each sub-category's own products (categoryDetail's children), as the API samples them.
       shelfProducts: catalogProducts(entry, 16, entry.scenario.catalogSize === undefined ? 3 : 0).map((product, index) => ({ ...product, subcategoryId: `cat-0-${Math.floor(index / 4)}` })),
     };
+  }
+  if (path === "/api/v1/collections/directory") {
+    return { collections: categoryTree(entry).nodes.slice(0, 8).map((node, index) => ({ id: `col-${index}`, name: node.name, canonicalPath: `/collections/col-${index}`, productCount: 4 + index, imageUrl: node.imageUrl ?? null, imageAlt: null })) };
   }
   const collection = /^\/api\/v1\/collections\/([^/]+)$/.exec(path);
   if (collection) {
@@ -581,11 +633,19 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
     const record = fixtureBrands(24).find((each) => each.slug === decodeURIComponent(brand[1]!)) ?? fixtureBrands(1)[0]!;
     return {
       ...listing(entry, search),
-      brand: { ...record, description: "Official partner since 2019. Every device carries the brand warranty.", metaTitle: null, metaDescription: null, noIndex: false, excludeFromSitemap: false, listingTemplate: null, createdAt: null, updatedAt: null },
+      brand: { ...record, description: "Official partner since 2019. Every device carries the brand warranty.", metaTitle: null, metaDescription: null, noIndex: false, excludeFromSitemap: false, layout: null, createdAt: null, updatedAt: null },
     };
   }
   if (path === "/api/v1/products") return listing(entry, search);
-  if (path === "/api/v1/products/search/suggestions" || path === "/api/v1/search/suggestions") return { suggestions: [], categories: [] };
+  // Search as you type; "honye" is corrected, as the shop's search does.
+  if (path === "/api/v1/search") {
+    const typed = (search.get("q") ?? "").toLocaleLowerCase();
+    const word = typed === "honye" ? "honey" : typed;
+    const fits = (name: string) => name.toLocaleLowerCase().includes(word);
+    const products = catalogProducts(entry, 24).filter((each) => fits(each.name)).map((each) => ({ ...each, imageAlt: null })).slice(0, 8);
+    const categories = (categoryTree(entry).nodes as Array<{ id: string; name: string; slug: string }>).filter((each) => fits(each.name)).slice(0, 4);
+    return { products, categories, pages: fits("Returns and refunds") ? [{ id: "page-returns", title: "Returns and refunds", slug: "returns" }] : [], correctedQuery: word === typed ? null : word };
+  }
   const page = /^\/api\/v1\/(?:storefront\/)?pages\/(?:slug\/)?([^/]+)$/.exec(path);
   if (page) return { page: fixturePage(decodeURIComponent(page[1]!), entry.scenario.locale === "bn") };
   if (path === "/api/v1/locations/zones") return [{ id: "dhanmondi", name: "Dhanmondi" }, { id: "gulshan", name: "Gulshan" }];
@@ -593,8 +653,8 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
   if (path === "/api/v1/locations/cities") return [{ id: "dhaka", name: "Dhaka" }, { id: "chattogram", name: "Chattogram" }, { id: "sylhet", name: "Sylhet" }];
   // A Bangla store's checkout speaks Bangla, as the API serves a store's one checkout language; any other has none saved.
   if (path === "/api/v1/checkout-languages/active") return { language: entry.scenario.locale === "bn" ? { id: "bn", name: "বাংলা", code: "bn", languageData: BANGLA_CHECKOUT_LANGUAGE_DATA, fieldVisibility: { showOrderNotesField: true, showAreaField: true }, isActive: true, isDefault: true } : null };
-  if (path === "/api/v1/navigation/categories") return fixtureCategoryTree();
-  if (path === "/api/v1/navigation") return fixtureMenu();
+  if (path === "/api/v1/navigation/categories") return categoryTree(entry);
+  if (path === "/api/v1/navigation") return entry.scenario.young ? [] : fixtureMenu();
   const rules = /^\/api\/v1\/address-rules\/([A-Z]{2})$/.exec(path);
   if (rules) {
     return {
@@ -604,7 +664,7 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
       labels: { adminArea: "district", locality: "city", dependentLocality: "suburb", postalCode: "postal" }, adminAreas: [],
     };
   }
-  if (path === "/api/v1/categories") return { categories: fixtureCategoryTree().nodes.slice(0, 18).map((node) => ({ ...node, description: null, metaTitle: null, metaDescription: null, createdAt: null })) };
+  if (path === "/api/v1/categories") return { categories: categoryTree(entry).nodes.slice(0, 18).map((node) => ({ ...node, description: null, metaTitle: null, metaDescription: null, createdAt: null })) };
   return undefined;
 }
 
@@ -615,12 +675,29 @@ function record(entry: GalleryEntry, path: string) {
 }
 
 /** The cart check for a seeded cart: every line is priced as sent and in stock, except the fixture's sold-out products. */
+/** The fixture store's one code: a tenth off the items. Any other is refused in the API's words. */
+const GALLERY_CODE = "SAVE10";
+
+/** What the buyer's codes do to these lines, as the cart check and the quote both answer it. */
+function fixtureDiscounts(codes: readonly string[], lines: ReadonlyArray<{ minor: number }>) {
+  const shares = lines.map(({ minor }) => codes.includes(GALLERY_CODE) ? Math.round(minor / 10) : 0);
+  const minor = shares.reduce((sum, share) => sum + share, 0);
+  return {
+    minor, shares,
+    discounts: minor > 0 ? [{ promotionId: "promo_gallery", title: "10% off", code: GALLERY_CODE, amount: minor / 100, shippingAmount: 0 }] : [],
+    rejectedCodes: codes.filter((code) => code !== GALLERY_CODE).map((code) => ({ code, reason: "not_found", message: "This discount code is not valid." })),
+  };
+}
+
 async function cartValidation(entry: GalleryEntry, request: Request) {
-  const body = (await request.clone().json().catch(() => null)) as { discountCodes?: string[]; items?: Array<{ cartKey?: string | null; productId: string; variantId: string; quantity: number; price: number; productName?: string | null; variantLabel?: string | null }> } | null;
-  const items = body?.items ?? [];
+  const body = (await request.clone().json().catch(() => null)) as { discountCodes?: string[]; items?: Array<{ cartKey?: string | null; productId: string; variantId: string; quantity: number; price?: number; productName?: string | null; variantLabel?: string | null }> } | null;
+  // A line sent without its price ("Buy now") gets today's, as the store's own check answers it.
+  const items = (body?.items ?? []).map((item) => ({ ...item, price: item.price ?? cardProduct(Number(/^prod_(\d+)$/.exec(item.productId)?.[1] ?? 0), { bangla: entry.scenario.locale === "bn" }).discountedPrice }));
   const issues = items.flatMap((item, index) => fixtureProductSoldOut(item.productId)
-    ? [{ index, cartKey: item.cartKey ?? null, productId: item.productId, variantId: item.variantId, code: "OUT_OF_STOCK", message: `${item.productName ?? "This item"} is sold out.`, requestedQuantity: item.quantity, availableQuantity: 0 }]
+    ? [{ index, cartKey: item.cartKey ?? null, productId: item.productId, variantId: item.variantId, code: "quantity_unavailable", action: "remove", message: "Out of stock", productName: item.productName ?? null, variantLabel: item.variantLabel ?? null, requestedQuantity: item.quantity, availableQuantity: 0 }]
     : []);
+  // A line the check takes issue with is priced into nothing.
+  const off = fixtureDiscounts(body?.discountCodes ?? [], items.map((item, index) => ({ minor: issues.some((issue) => issue.index === index) ? 0 : Math.round(item.price * 100) * item.quantity })));
   const lineStates = entry.scenario.lineStates === true;
   const customer = entry.scenario.customer;
   const account = (item: { variantId: string }) => customer !== undefined && item.variantId === GALLERY_CUSTOMER.account.variantId;
@@ -646,21 +723,22 @@ async function cartValidation(entry: GalleryEntry, request: Request) {
     requiresDeliveryMethod: true,
     requiresShipping: true,
     allowedPaymentMethods: ["cod"],
-    // The cart page's discounts ride the check: nothing to apply in the gallery.
-    ...(body?.discountCodes ? { discount: { totalDiscount: 0, bundleDiscountAmount: 0, bundles: [], discounts: [], offers: [], rejectedCodes: [], lineDiscounts: [] } } : {}),
+    // The cart page's discounts ride the check.
+    ...(body?.discountCodes ? { discount: { totalDiscount: off.minor / 100, bundleDiscountAmount: 0, bundles: [], discounts: off.discounts, offers: [], rejectedCodes: off.rejectedCodes, lineDiscounts: off.shares.map((discountMinor, index) => ({ index, discountMinor })) } } : {}),
   };
 }
 
 /**
  * The cart's authoritative total (the order API's tax quote): every line at
- * its fixture product's price, the chosen delivery option's fee, no tax and
- * no discount. Without it the cart page only ever shows its "couldn't update
+ * its fixture product's price, the chosen delivery option's fee, the buyer's
+ * code and no tax. Without it the cart page only ever shows its "couldn't update
  * the total" failure.
  */
 async function taxQuote(entry: GalleryEntry, request: Request) {
   const body = (await request.clone().json().catch(() => null)) as {
     items?: Array<{ cartKey?: string; productId: string; variantId: string; quantity: number; productName?: string; variantLabel?: string }>;
     shippingMethodId?: string;
+    discountCodes?: string[];
   } | null;
   const bangla = entry.scenario.locale === "bn";
   const items = (body?.items ?? []).map((item, index) => {
@@ -675,14 +753,15 @@ async function taxQuote(entry: GalleryEntry, request: Request) {
   const method = fixtureShippingMethods().find((candidate) => candidate.id === body?.shippingMethodId) ?? null;
   const subtotalMinor = items.reduce((sum, item) => sum + Math.round(item.unitPrice * 100) * item.quantity, 0);
   const shippingMinor = method ? method.fee * 100 : 0;
-  const totalMinor = subtotalMinor + shippingMinor;
+  const off = fixtureDiscounts(body?.discountCodes ?? [], items.map((item) => ({ minor: Math.round(item.unitPrice * 100) * item.quantity })));
+  const totalMinor = subtotalMinor + shippingMinor - off.minor;
   return {
     valid: true, quoteFingerprint: "taxq_galleryfixturequote001",
-    discounts: [], offers: [], rejectedCodes: [],
+    discounts: off.discounts, offers: [], rejectedCodes: off.rejectedCodes,
     displayLabel: "VAT", pricesIncludeTax: false, shippingTaxed: false, currencyCode: "BDT", decimalPlaces: 2, settingsVersion: 1,
     subtotalMinor, subtotalAmount: subtotalMinor / 100, shippingMinor, shippingAmount: shippingMinor / 100,
-    discountMinor: 0, discountAmount: 0, taxMinor: 0, taxAmount: 0, totalMinor, totalAmount: totalMinor / 100,
-    shippingMethod: method ? { id: method.id, name: method.name, description: method.description, baseAmountMinor: shippingMinor, feeWaived: false } : null,
+    discountMinor: off.minor, discountAmount: off.minor / 100, taxMinor: 0, taxAmount: 0, totalMinor, totalAmount: totalMinor / 100,
+    shippingMethod: method ? { id: method.id, name: method.name, description: method.description, expectedDelivery: method.expectedDelivery, baseAmountMinor: shippingMinor, feeWaived: false } : null,
     deliveryMethodKind: method ? "delivery" : null, requiresShipping: method !== null, pickup: null,
     allowedPaymentMethods: entry.scenario.checkout === "no-cod" ? [] : ["cod"],
     due: { type: "full", nowMinor: totalMinor, now: totalMinor / 100, onDeliveryMinor: 0, onDelivery: 0, laterMinor: 0, later: 0 }, noPaymentMethod: entry.scenario.checkout === "no-cod" ? { reason: "store", atLeast: null, atMost: null } : null,

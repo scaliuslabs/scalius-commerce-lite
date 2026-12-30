@@ -68,6 +68,7 @@ import {
   type HomeAppSectionRequest,
   type StorefrontThemeText,
   type HomeSectionRequests,
+  storefrontThemeWithLayout,
   type StorefrontPageTemplate,
 } from "@scalius/shared/storefront-theme";
 import { getDecimalPlaces } from "@scalius/shared/currency";
@@ -235,6 +236,8 @@ function lentPhoto(stored: string | null): string | null {
   const candidates = stored ? JSON.parse(stored) as Array<{ productId: string; mediaId: string | null; objectKey: string | null; variantWidth: number | null }> : null;
   if (!candidates) return null;
   deps.listMembership("all");
+  // A category below it published, hidden, trashed or moved lends other products, whichever it is.
+  deps.anyCategory();
   deps.products(candidates.map((candidate) => candidate.productId));
   const photo = candidates.find((candidate) => candidate.mediaId !== null);
   if (!photo?.mediaId) return null;
@@ -310,6 +313,8 @@ export async function getHomepageData(
      * page.
      */
     template?: StorefrontPageTemplate;
+    /** A named layout of that kind (`layouts[id]`, or a ready-made one) instead of its default. */
+    layout?: string;
     /**
      * Draws the page's app sections (the API's plugin host); runs beside the
      * second batch, so a homepage with app sections adds no wave before its
@@ -393,7 +398,8 @@ export async function getHomepageData(
   const text = translation && !options.requests
     ? storefrontThemeTextOf(storedTheme, parseTranslationContext(themeRow?.textContext))
     : null;
-  const theme = translateStorefrontTheme(storedTheme, text);
+  const translated = translateStorefrontTheme(storedTheme, text);
+  const theme = options.template && options.layout ? storefrontThemeWithLayout(translated, options.template, options.layout) : translated;
   const landing = options.pageSlug ? theme.pages.landing[options.pageSlug] ?? null : null;
   const pageSections = options.template ? theme.pages.templates[options.template].sections : landing?.sections;
   const sectionRequests = options.requests ?? (options.pageSlug || options.template
@@ -604,7 +610,7 @@ export async function getLandingPageData(
 export async function getTemplateSectionsData(
   db: Database,
   template: StorefrontPageTemplate,
-  options: Pick<NonNullable<Parameters<typeof getHomepageData>[1]>, "renderApps" | "pricing" | "resource"> = {},
+  options: Pick<NonNullable<Parameters<typeof getHomepageData>[1]>, "renderApps" | "pricing" | "resource" | "layout"> = {},
 ) {
   return (await getHomepageData(db, { ...options, template })).sections;
 }
@@ -977,7 +983,7 @@ export async function getLayoutData(
     // The buyer UI slots where an active app draws a block: the cart reserves room (or waits a moment) for a
     // line's or the summary's block only where one may come.
     buyerUiSlots: activePluginBuyerUiSlots(activeApps.values()),
-    // Buyer services apps provide (search, address autocomplete, sign-in): the pages call them only when named.
+    // Buyer services apps provide (address autocomplete, sign-in): the pages call them only when named.
     appServices: activePluginStorefrontServices(activeApps.values()),
   };
 }

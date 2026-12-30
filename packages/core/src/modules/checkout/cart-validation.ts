@@ -1,3 +1,4 @@
+import { currentStoreTimeZone } from "../../utils/store-time-zone";
 import type { Database } from "@scalius/database/client";
 import { ValidationError } from "@scalius/core/errors";
 import { withGiftCardRecipientFields } from "@scalius/shared/gift-card-recipient";
@@ -8,6 +9,7 @@ import { discountedPriceMinor, fromMinor, toMinor } from "@scalius/shared/money"
 import { addOnFoldLabel, addOnTotals, lineAddOnsOf, type AddOnFolding } from "@scalius/shared/add-on-folding";
 import type { AddOnTotals } from "@scalius/shared/add-on-totals";
 import { isLineAmountInRange, MAX_ORDER_LINES } from "@scalius/shared/order-limits";
+import type { DateUnavailableProblem } from "@scalius/shared/line-date-input";
 import { lineAdjustmentProperty, mapCustomizationPrices, NO_PROPERTIES_HASH } from "@scalius/shared/line-properties";
 import { isForeignPresentment, shopPresentment, type PresentmentMoney } from "@scalius/shared/presentment";
 import { normalizeMarketCountry } from "@scalius/shared/markets";
@@ -95,6 +97,8 @@ export type StorefrontCartIssueCode =
      * words since changed. The buyer reads them and agrees again.
      */
     | "confirmation_required"
+    /** A chosen date can't be had now: too soon by now, a closed weekday, a time not offered. */
+    | "date_unavailable"
     /**
      * An app line input that needs a decision (`decision`) has no answer on
      * the line: a buyer's checkout is refused until the line answers it
@@ -210,6 +214,8 @@ export interface StorefrontCartItemIssue {
     currentPrice?: number;
     /** The buyer input a PROPERTIES_* issue is about, when it is one field. */
     propertyKey?: string | null;
+    /** On `date_unavailable`: why the day can't be had now, with the first or last day that can (`lineInputIssues` says the same). */
+    dateProblem?: DateUnavailableProblem;
     /**
      * On a bundle line (a kit, an app's expanded bundle): the component SKU
      * the issue is about (out of stock, no longer sold), so the buyer or an
@@ -841,6 +847,8 @@ export function resolveStorefrontCartValidationFromRows(
         variantLabel: string | null;
     }> = [];
     let hasFreeDeliveryProduct = false;
+    // A chosen date is judged on the store's clock, again at every check up to the order itself.
+    const clock = { now: Date.now(), timeZone: currentStoreTimeZone() };
     // A quantity price counts the SKU's units over the whole cart.
     const requestedByVariant = new Map<string, number>();
     for (const item of items) {
@@ -1059,6 +1067,7 @@ export function resolveStorefrontCartValidationFromRows(
         const resolvedProperties = resolveLineProperties(
             storeAmountsConvert ? mapCustomizationPrices(schemaRead.schema, presentSurcharge) : schemaRead.schema,
             item.properties,
+            clock,
         );
         if (!resolvedProperties.ok) {
             const field = schemaRead.schema?.fields.find((candidate) => candidate.key === resolvedProperties.key);
@@ -1069,10 +1078,13 @@ export function resolveStorefrontCartValidationFromRows(
                     ? `${displayName} needs "${field?.label ?? "a required detail"}" before checkout.`
                     : resolvedProperties.code === "confirmation_required"
                         ? `The terms for "${field?.label ?? "your choice"}" on ${displayName} changed or were not agreed to. Read them and agree again.`
+                        : resolvedProperties.code === "date_unavailable"
+                            ? `The date you chose for ${displayName}${field ? ` ("${field.label}")` : ""} can't be had: ${resolvedProperties.reason}. Choose another.`
                         : `Check the details you entered for ${displayName}${field ? ` ("${field.label}")` : ""}.`,
                 productName: product.name,
                 variantLabel: requestedVariantLabel,
                 propertyKey: resolvedProperties.key,
+                ...(resolvedProperties.code === "date_unavailable" ? { dateProblem: resolvedProperties.dateProblem } : {}),
             });
             return;
         }
@@ -1110,7 +1122,7 @@ export function resolveStorefrontCartValidationFromRows(
         // list's own price in the store's currency; in another currency, a list's price has
         // no store amount, so the SKU's catalogue price stands for it. Surcharges as stored.
         const storeSurchargesMinor = storeAmountsConvert && propertiesPriceMinor > 0
-            ? (() => { const stored = resolveLineProperties(schemaRead.schema, item.properties); return stored.ok ? stored.propertiesPriceMinor : 0; })()
+            ? (() => { const stored = resolveLineProperties(schemaRead.schema, item.properties, clock); return stored.ok ? stored.propertiesPriceMinor : 0; })()
             : propertiesPriceMinor;
         const priceInStoreCurrency = priceSource === "fx" || priceSource === "base" || isForeignPresentment(money);
         const storeUnitPriceMinor = (priceInStoreCurrency ? storeCatalogueMinor : baseUnitPriceMinor) + storeSurchargesMinor;

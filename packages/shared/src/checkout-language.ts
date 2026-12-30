@@ -1,3 +1,4 @@
+import { RETIRED_CHECKOUT_LANGUAGE_DEFAULTS } from "./checkout-language-retired";
 import {
   BANGLA_CHECKOUT_LANGUAGE_DATA,
   ENGLISH_CHECKOUT_LANGUAGE_DATA,
@@ -191,21 +192,11 @@ export function getCheckoutLanguagePreset(code: unknown): CheckoutLanguageData {
 }
 
 /**
- * Defaults a newer preset replaced. Saving a checkout language stores every
- * value as resolved, so a store saved before the change holds the old default
- * as if the merchant had typed it; that exact text reads as the current preset.
- */
-const RETIRED_CHECKOUT_LANGUAGE_DEFAULTS: Partial<Record<CheckoutLanguageKey, readonly string[]>> = {
-  // They promised "a minute" whatever wait the API named.
-  reviewRateLimitedText: ["Too many tries. Wait a minute, then try again.", "অনেকবার চেষ্টা করা হয়েছে। এক মিনিট অপেক্ষা করে আবার চেষ্টা করুন।"],
-  giftCardRateLimitedText: ["Too many tries. Wait a minute, then try again.", "অনেকবার চেষ্টা করা হয়েছে। এক মিনিট অপেক্ষা করে আবার চেষ্টা করুন।"],
-  warrantyClaimRateLimitedText: ["Too many tries. Wait a minute, then try again.", "অনেকবার চেষ্টা করা হয়েছে। এক মিনিট অপেক্ষা করে আবার চেষ্টা করুন।"],
-};
-
-/**
  * Stored values are merchant overrides on the locale's preset: a blank value
- * keeps the preset's wording, any other value replaces it, except a default a
- * newer preset retired, which reads as the preset's wording now.
+ * keeps the preset's wording, any other value replaces it. Saving a checkout
+ * language stores every value as resolved, so a store saved before a standard
+ * word changed holds the old one as if the merchant had typed it: exactly that
+ * text (checkout-language-retired.ts) reads as the preset's wording now.
  */
 export function resolveCheckoutLanguageData(
   code: unknown,
@@ -227,10 +218,17 @@ export function resolveCheckoutLanguageData(
 /**
  * The words of a language form whose code the merchant changes: a word still
  * the old language's preset becomes the new language's, one they wrote stays.
+ * The form's words were read through `resolveCheckoutLanguageData` already, so
+ * the dashboard never carries the words that changed since.
  */
 export function moveCheckoutLanguageData(from: unknown, to: unknown, words: Record<string, string>): CheckoutLanguageData {
-  const old: Record<string, string> = getCheckoutLanguagePreset(checkoutLanguageBaseCode(from));
-  return resolveCheckoutLanguageData(to, Object.fromEntries(Object.entries(words).filter(([key, value]) => value !== old[key])));
+  const old = getCheckoutLanguagePreset(from);
+  const moved = getCheckoutLanguagePreset(to);
+  for (const key of CHECKOUT_LANGUAGE_KEYS) {
+    const word = words[key];
+    if (word?.trim() && word !== old[key]) moved[key] = word;
+  }
+  return moved;
 }
 
 // Separate module so browser bundles can format copy without the presets.

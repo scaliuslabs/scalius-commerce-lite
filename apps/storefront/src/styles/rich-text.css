@@ -44,25 +44,30 @@
   --tw-prose-td-borders: var(--border);
 }
 
-/* One measure and the page's text size. The page or the block has its own
+/* One measure (560, `max-w-text`) and the page's text size; what is read through is `type-reading`. The page or the block has its own
    title, so the merchant's headings start a step under it: block titles in a
    description, section titles in an article (`data-article`: a page, a post). */
 .prose {
-  max-inline-size: 42.5rem;
+  max-inline-size: var(--container-text);
   font-size: var(--theme-text-body);
-  line-height: 1.7;
+  line-height: var(--theme-line-body);
+}
+
+.prose[data-article] {
+  font-size: var(--theme-text-reading);
+  line-height: var(--theme-line-reading);
 }
 
 .prose :is(h1, h2, h3, h4, h5, h6) {
   margin-block: 1.5rem 0.5rem;
-  font: 600 var(--theme-text-block) / 1.4 var(--theme-font-body);
+  font: 600 var(--theme-text-group) / 1.4 var(--theme-font-body);
   scroll-margin-block-start: 6rem;
 }
 
 .prose[data-article] :is(h1, h2) {
   margin-block: 2.5rem 0.75rem;
-  font: var(--theme-heading-weight) var(--theme-text-section) / var(--theme-heading-leading) var(--theme-font-heading);
-  letter-spacing: var(--theme-heading-tracking);
+  font: var(--theme-title-weight) var(--theme-text-section) / var(--theme-line-section) var(--theme-font-heading);
+  letter-spacing: var(--theme-title-tracking);
 }
 
 .prose > :first-child {
@@ -73,6 +78,11 @@
   margin-block-end: 0;
 }
 
+.prose figcaption {
+  font-size: var(--theme-text-small);
+  line-height: var(--theme-line-small);
+}
+
 .prose :is(img, video) {
   border-radius: var(--theme-card-radius);
 }
@@ -80,6 +90,11 @@
 /* Rich content table fixes — ensure side-by-side layouts work in prose */
 .prose table {
   table-layout: fixed;
+  font-size: var(--theme-text-small);
+}
+
+.prose[data-article] table {
+  font-size: var(--theme-text-body);
 }
 
 .prose td,

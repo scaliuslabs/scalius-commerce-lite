@@ -1,0 +1,356 @@
+[
+ {
+  "version": 18,
+  "template": "market",
+  "start": "general",
+  "tokens": {
+   "colors": {
+    "background": "#f7f3ec",
+    "foreground": "#1a1714",
+    "primary": "#1f3d33",
+    "primary-foreground": "#f7f3ec",
+    "muted": "#efe8dc",
+    "muted-foreground": "#625a50",
+    "accent": "#e8d9bf",
+    "accent-foreground": "#3b2c16",
+    "destructive": "#b42318",
+    "border": "#e3dbce",
+    "input": "#cfc4b3"
+   },
+   "colorScheme": "light",
+   "darkColors": null,
+   "colorSchemeToggle": false,
+   "typography": "modern",
+   "radius": "soft",
+   "grid": "gallery",
+   "cardSize": "normal",
+   "imageRatio": "portrait",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery inside Dhaka on orders over ৳3,000",
+     "link": "/delivery"
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none"
+    }
+   },
+   "navigation": {
+    "source": "menu"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "line": "none",
+     "action": "add"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "left"
+   },
+   "product": {
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "reviews",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "Nakshi Bazar started as one stall in New Market in 2009.\n\nToday we ship to all 64 districts from our warehouse in Tejgaon, with cash on delivery and official warranty."
+    }
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "apps": {
+   "skins": {
+    "header": {
+     "app": "scalius.noor/noor_header",
+     "values": {
+      "announcements": []
+     }
+    },
+    "footer": {
+     "app": "scalius.noor/noor_footer",
+     "values": {
+      "payments": [],
+      "tagline": "",
+      "newsletter_heading": "Stay in touch",
+      "newsletter_text": ""
+     }
+    },
+    "product_card": {
+     "app": "scalius.noor/noor_card",
+     "values": {}
+    },
+    "product_main": {
+     "app": "scalius.noor/noor_product",
+     "values": {}
+    }
+   },
+   "template": "scalius.noor/noor"
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "noor-hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "cover",
+      "slides": []
+     },
+     "skin": {
+      "app": "scalius.noor/noor_hero",
+      "values": {
+       "height": "l",
+       "scrim": "soft"
+      }
+     }
+    },
+    {
+     "id": "noor-new",
+     "type": "product_tabs",
+     "version": 1,
+     "settings": {
+      "title": "New arrivals",
+      "tabs": [
+       {
+        "label": "New in",
+        "source": {
+         "kind": "newest"
+        }
+       },
+       {
+        "label": "On sale",
+        "source": {
+         "kind": "on-sale"
+        }
+       }
+      ],
+      "limit": 8
+     },
+     "skin": {
+      "app": "scalius.noor/noor_products_tabs",
+      "values": {}
+     }
+    },
+    {
+     "id": "noor-tiles",
+     "type": "category_tiles",
+     "version": 1,
+     "settings": {
+      "style": "tall",
+      "title": "Shop by category",
+      "categoryIds": []
+     },
+     "skin": {
+      "app": "scalius.noor/noor_tiles_categories",
+      "values": {}
+     }
+    },
+    {
+     "id": "noor-feature",
+     "type": "app",
+     "version": 1,
+     "settings": {
+      "app": "scalius.noor/featured_product",
+      "values": {
+       "eyebrow": "Featured product",
+       "points": [],
+       "product": "prod_0"
+      }
+     }
+    },
+    {
+     "id": "noor-best",
+     "type": "product_rail",
+     "version": 1,
+     "settings": {
+      "title": "Popular products",
+      "source": {
+       "kind": "popular"
+      },
+      "limit": 12
+     },
+     "skin": {
+      "app": "scalius.noor/noor_products_rail",
+      "values": {
+       "link_label": "Shop all"
+      }
+     }
+    },
+    {
+     "id": "noor-signup",
+     "type": "newsletter",
+     "version": 1,
+     "settings": {
+      "heading": "Stay in touch",
+      "text": "",
+      "email": "optional",
+      "whatsapp": false
+     },
+     "skin": {
+      "app": "scalius.noor/noor_signup",
+      "values": {}
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {
+    "eid-campaign": {
+     "title": "Eid campaign",
+     "description": "The Eid saree, ready to order.",
+     "sections": [
+      {
+       "id": "lp-hero",
+       "type": "app",
+       "version": 1,
+       "settings": {
+        "app": "scalius.noor/landing_hero",
+        "values": {
+         "badge": "",
+         "product": "prod_0"
+        }
+       }
+      },
+      {
+       "id": "lp-features",
+       "type": "app",
+       "version": 1,
+       "settings": {
+        "app": "scalius.noor/landing_features",
+        "values": {}
+       }
+      },
+      {
+       "id": "lp-steps",
+       "type": "app",
+       "version": 1,
+       "settings": {
+        "app": "scalius.noor/landing_features",
+        "values": {
+         "heading": "How to order",
+         "style": "steps",
+         "items": [
+          {
+           "title": "Choose your options",
+           "text": "Review the product details and select the options you need."
+          },
+          {
+           "title": "Review your order",
+           "text": "Check your items, quantities and the total before confirming."
+          },
+          {
+           "title": "Place your order",
+           "text": "Follow the available checkout steps to complete your order."
+          }
+         ],
+         "tone": "soft"
+        }
+       }
+      },
+      {
+       "id": "lp-order",
+       "type": "app",
+       "version": 1,
+       "settings": {
+        "app": "scalius.noor/landing_order",
+        "values": {
+         "product": "prod_0"
+        }
+       }
+      }
+     ]
+    }
+   },
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 0,
+    "css": {}
+   }
+  }
+ }
+]

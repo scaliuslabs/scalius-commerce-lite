@@ -91,16 +91,16 @@ function hasCustomerAuthMirrorCookie(): boolean {
 }
 
 const inputClass =
-  "h-11 w-full rounded-control border border-input bg-background px-3 text-base focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60 aria-[invalid=true]:border-destructive";
+  "h-11 w-full rounded-control border border-input bg-background px-inside text-base focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60 aria-[invalid=true]:border-destructive";
 const linkButtonClass =
-  "min-h-11 text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:no-underline";
+  "min-h-control text-sm link text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:no-underline";
 
 /** A phone input with its country's code in front, where the page's market sells to several countries. */
 function PhoneRow({ hidden, country, onCountry, disabled, children }: { hidden: boolean; country: string; onCountry: (country: string) => void; disabled: boolean; children: ReactNode }) {
   if (hidden) return children;
   const language = pageLanguage();
   return (
-    <div className="flex gap-2">
+    <div className="flex gap-pair">
       <select
         aria-label={phoneCountryWords(language).label}
         data-auth-phone-country
@@ -156,8 +156,10 @@ export default function AuthModal() {
   const inFlight = useRef(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
-  /** Set by a sign-in in this opening; focus then goes to the page's heading on close. */
+  /** Set by a sign-in in this opening on a page that shows it; focus then goes to the page's heading on close. */
   const signedInRef = useRef(false);
+  /** Signed in just now, on a page that shows nothing of it: the dialog stays and says so until it is pressed away. */
+  const [justSignedIn, setJustSignedIn] = useState(false);
   const prefillRef = useRef<AuthModalPrefill>({});
 
   const ui = useMemo(() => resolveCustomerAuthUi(settings.identity, channel), [settings.identity, channel]);
@@ -261,6 +263,7 @@ export default function AuthModal() {
       returnFocusRef.current = null;
       const signedInHere = signedInRef.current;
       signedInRef.current = false;
+      setJustSignedIn(false);
       window.requestAnimationFrame(() => {
         if (signedInHere && focusMainHeading()) return;
         if (target?.isConnected) target.focus();
@@ -350,11 +353,14 @@ export default function AuthModal() {
   });
 
   const signedIn = (next: CustomerInfo) => {
-    signedInRef.current = true;
+    // The cart fills in what it knows and the account opens: there the page itself says that it worked.
+    const pageShowsIt = document.querySelector("#cartPageRoot, [data-account-shell]") !== null;
+    signedInRef.current = pageShowsIt;
     setCustomer(next);
     setStep("signed_in");
     window.dispatchEvent(new CustomEvent("customer-login", { detail: next }));
-    window.setTimeout(() => setIsOpen(false), 1500);
+    if (pageShowsIt) window.setTimeout(() => setIsOpen(false), 1500);
+    else setJustSignedIn(true);
   };
 
   const verifyCode = (account?: NewCustomerAccountDetails) => run(async () => {
@@ -439,7 +445,7 @@ export default function AuthModal() {
 
   return (
     <div
-      className="fixed inset-0 z-[var(--scalius-z-overlay,70)] flex items-end justify-center bg-black/50 text-foreground sm:items-center sm:p-4"
+      className="fixed inset-0 z-[var(--scalius-z-overlay,70)] flex items-end justify-center bg-black/50 text-foreground sm:items-center sm:p-inside"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) close();
       }}
@@ -454,7 +460,7 @@ export default function AuthModal() {
         data-private="dialog"
         data-part="sign-in"
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 px-4 pt-4 sm:px-6 sm:pt-6">
+        <div className="flex shrink-0 items-center justify-between gap-field px-inside pt-inside">
           <h2 id="customer-auth-title" className="type-section" data-part="dialog-title">{title}</h2>
           <button
             type="button"
@@ -478,10 +484,10 @@ export default function AuthModal() {
             else if (step === "details") submitDetails();
           }}
         >
-          <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
+          <div className="min-h-0 space-y-group overflow-y-auto overscroll-contain px-inside py-inside">
             {step === "signed_in" && customer && (
-              <div className="space-y-1">
-                <p className="font-medium">{customer.name}</p>
+              <div className="space-y-pair">
+                <p className="font-normal">{customer.name}</p>
                 <p className="break-words text-sm text-muted-foreground">
                   {customer.email || (customer.phone ? pagePhone(customer.phone) : "")}
                 </p>
@@ -494,7 +500,7 @@ export default function AuthModal() {
                   {isEmail ? copy.intro.email : copy.intro.phone}
                 </p>
                 {ui.showMethodSwitcher && (
-                  <div className="flex gap-1 rounded-card border border-border bg-muted/50 p-1" role="group" aria-label={copy.method.group}>
+                  <div className="flex gap-tie rounded-card border border-border bg-muted/50 p-tie" role="group" aria-label={copy.method.group}>
                     {ui.requestOptions.map((option) => (
                       <button
                         type="button"
@@ -508,7 +514,7 @@ export default function AuthModal() {
                           const prefill = prefillRef.current;
                           setContact(option.method === "email" ? prefill.email ?? "" : prefill.phone ? fieldPhone(prefill.phone, pagePhoneCountry()) : "");
                         }}
-                        className={`min-h-11 flex-1 rounded-button px-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${channel === option.channel ? "inline-flex items-center justify-center gap-1.5 bg-background font-semibold text-foreground " : "text-muted-foreground hover:text-foreground"}`}
+                        className={`min-h-control flex-1 rounded-button px-pair text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${channel === option.channel ? "inline-flex items-center justify-center gap-tie bg-background font-semibold text-foreground" : "text-muted-foreground hover:text-foreground"}`}
                       >
                         {/* The chosen channel is marked by more than colour: its weight and a tick (its focus ring stays the ring). */}
                         {channel === option.channel && <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>}
@@ -517,8 +523,8 @@ export default function AuthModal() {
                     ))}
                   </div>
                 )}
-                <div className="space-y-1.5">
-                  <label htmlFor="auth-contact" className="text-sm font-medium" data-part="field-label">{destinationLabel}</label>
+                <div className="space-y-pair">
+                  <label htmlFor="auth-contact" className="text-sm font-semibold" data-part="field-label">{destinationLabel}</label>
                   <PhoneRow hidden={isEmail || pageCountry !== null} country={phoneCountry} disabled={loading} onCountry={(next) => { setPhoneCountry(next); clearError("contact"); }}>
                   <input
                     id="auth-contact"
@@ -561,13 +567,13 @@ export default function AuthModal() {
                   )}
                 </div>
                 {signInAppLinks.length > 0 && (
-                  <ul className="space-y-2 border-t border-border pt-4" data-sign-in-apps>
+                  <ul className="space-y-pair border-t border-border pt-inside" data-sign-in-apps>
                     {signInAppLinks.map((app) => (
                       <li key={app.id}>
                         <a
                           href={app.href}
                           rel="nofollow"
-                          className="inline-flex min-h-11 w-full items-center justify-center rounded-button border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="w-full button-line"
                         >
                           {app.label}
                         </a>
@@ -583,8 +589,8 @@ export default function AuthModal() {
                 <p className="break-words text-sm text-muted-foreground" data-part="dialog-text">
                   {copy.codeSentTo(isEmail ? sentTo : pagePhone(sentTo))}
                 </p>
-                <div className="space-y-1.5">
-                  <label htmlFor="customer-otp" className="text-sm font-medium" data-part="field-label">{copy.code}</label>
+                <div className="space-y-pair">
+                  <label htmlFor="customer-otp" className="text-sm font-semibold" data-part="field-label">{copy.code}</label>
                   <input
                     id="customer-otp"
                     data-autofocus
@@ -599,16 +605,16 @@ export default function AuthModal() {
                     aria-invalid={Boolean(errorFor("code"))}
                     aria-describedby={errorFor("code") ? "auth-code-error" : undefined}
                     onChange={(event) => { setCode(toLatinDigits(event.target.value).replace(/\D/g, "").slice(0, 6)); clearError("code"); }}
-                    className={`${inputClass} tracking-[0.3em]`}
+                    className={`${inputClass}`}
                   />
                   {errorFor("code") && <p id="auth-code-error" className="text-sm text-destructive">{errorFor("code")}</p>}
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-x-3">
+                <div className="flex flex-wrap items-center justify-between gap-x-field">
                   <button
                     type="button"
                     disabled={loading}
                     onClick={() => { setStep("contact"); setCode(""); setError(""); setRefusedCodes(0); }}
-                    className="min-h-11 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="min-h-control text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {isEmail ? copy.otherEmail : copy.otherNumber}
                   </button>
@@ -624,8 +630,8 @@ export default function AuthModal() {
                 <p className="text-sm text-muted-foreground" data-part="dialog-text">
                   {isEmail ? copy.confirmed.email : copy.confirmed.phone}
                 </p>
-                <div className="space-y-1.5">
-                  <label htmlFor="auth-name" className="text-sm font-medium" data-part="field-label">{copy.fullName}</label>
+                <div className="space-y-pair">
+                  <label htmlFor="auth-name" className="text-sm font-semibold" data-part="field-label">{copy.fullName}</label>
                   <input
                     id="auth-name"
                     data-autofocus
@@ -641,8 +647,8 @@ export default function AuthModal() {
                   {errorFor("name") && <p id="auth-name-error" className="text-sm text-destructive">{errorFor("name")}</p>}
                 </div>
                 {ui.newAccount.phone !== "hidden" && (
-                  <div className="space-y-1.5">
-                    <label htmlFor="auth-phone" className="text-sm font-medium" data-part="field-label">
+                  <div className="space-y-pair">
+                    <label htmlFor="auth-phone" className="text-sm font-semibold" data-part="field-label">
                       {ui.newAccount.phone === "optional" ? copy.optional(copy.phone) : copy.phone}
                     </label>
                     <PhoneRow hidden={pageCountry !== null} country={phoneCountry} disabled={loading} onCountry={(next) => { setPhoneCountry(next); clearError("phone"); }}>
@@ -665,8 +671,8 @@ export default function AuthModal() {
                   </div>
                 )}
                 {ui.newAccount.email !== "hidden" && (
-                  <div className="space-y-1.5">
-                    <label htmlFor="auth-email" className="text-sm font-medium" data-part="field-label">
+                  <div className="space-y-pair">
+                    <label htmlFor="auth-email" className="text-sm font-semibold" data-part="field-label">
                       {ui.newAccount.email === "optional" ? copy.optional(copy.email) : copy.email}
                     </label>
                     <input
@@ -684,17 +690,17 @@ export default function AuthModal() {
                   </div>
                 )}
                 {orderAddress && (
-                  <label htmlFor="auth-save-address" className="flex min-h-11 cursor-pointer items-start gap-3 rounded-card border border-border p-3 text-sm">
+                  <label htmlFor="auth-save-address" className="flex min-h-control cursor-pointer items-start gap-field rounded-card border border-border p-inside text-sm">
                     <input
                       id="auth-save-address"
                       type="checkbox"
                       disabled={loading}
                       checked={saveOrderAddress}
                       onChange={(event) => setSaveOrderAddress(event.target.checked)}
-                      className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-foreground"
                     />
                     <span className="min-w-0">
-                      <span className="block font-medium">
+                      <span className="block font-normal">
                         {orderAddress.orderNumber != null
                           ? copy.saveAddressFromOrder(pageOrderNumber(orderAddress.orderNumber, ""))
                           : copy.saveAddressFromLastOrder}
@@ -707,15 +713,24 @@ export default function AuthModal() {
             )}
           </div>
 
-          <div className="shrink-0 space-y-3 border-t border-border px-4 py-4 sm:px-6">
-            {alertText && <p role="alert" className="text-sm font-medium text-destructive">{alertText}</p>}
-            <div className="flex gap-3">
-              {step === "signed_in" ? (
+          <div className="shrink-0 space-y-field border-t border-border px-inside py-inside">
+            {alertText && <p role="alert" className="text-sm font-normal text-destructive">{alertText}</p>}
+            <div className="flex gap-field">
+              {step === "signed_in" && justSignedIn ? (
+                <>
+                  <button type="button" onClick={close} data-autofocus data-part="dialog-confirm" className="flex-1 button-main">
+                    {copy.continueShopping}
+                  </button>
+                  <a href={pagePath("/account")} data-part="dialog-back" className="button-line">
+                    {copy.viewAccount}
+                  </a>
+                </>
+              ) : step === "signed_in" ? (
                 <>
                   <a
                     href={pagePath("/account")}
                     data-part="dialog-confirm"
-                    className="flex min-h-11 flex-1 items-center justify-center rounded-button bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex-1 button-main"
                   >
                     {copy.viewAccount}
                   </a>
@@ -724,7 +739,7 @@ export default function AuthModal() {
                     onClick={() => void signOut()}
                     disabled={loading}
                     data-part="dialog-back"
-                    className="min-h-11 rounded-button border border-border px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="button-line"
                   >
                     {copy.signOut}
                   </button>
@@ -738,7 +753,7 @@ export default function AuthModal() {
                     || (step === "code" && (code.length !== 6 || locked))
                   }
                   data-part="dialog-confirm"
-                  className="min-h-11 flex-1 rounded-button bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                  className="flex-1 disabled:opacity-50 button-main"
                 >
                   {loading
                     ? step === "contact" ? copy.submit.sending : step === "code" ? copy.submit.verifying : copy.submit.creating
@@ -748,7 +763,7 @@ export default function AuthModal() {
             </div>
             {step === "contact" && !fromReceipt && (
               <p className="text-center text-sm text-muted-foreground">
-                {copy.guest.question} <a href={pagePath("/track-order")} className="font-medium text-primary hover:underline">{copy.guest.trackOrder}</a>
+                {copy.guest.question} <a href={pagePath("/track-order")} className="link text-foreground">{copy.guest.trackOrder}</a>
               </p>
             )}
           </div>

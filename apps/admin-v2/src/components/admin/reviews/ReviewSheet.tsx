@@ -4,6 +4,7 @@ import { formatOrderNumber } from "~/lib/order-number";
 import { useEffect, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { RecordLink } from "~/components/admin/shared/RecordLink";
 import { toast } from "~/lib/toast";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { REVIEW_LIMITS } from "@scalius/shared/reviews";
@@ -121,9 +122,7 @@ function ReviewDetail({ review }: { review: AdminReview }) {
         <div className="flex items-start gap-3">
           <ProductThumb imageUrl={review.product.imageUrl} />
           <div className="flex min-w-0 flex-col gap-1">
-            <Link to="/admin/products/$productId/edit" params={{ productId: review.product.id }} className="break-words text-link hover:underline">
-              {review.product.name}
-            </Link>
+            <RecordLink record="product" id={review.product.id} className="break-words text-link hover:underline" plainClassName="break-words">{review.product.name}</RecordLink>
             {review.variantLabel ? <span className="text-body text-muted-foreground">{review.variantLabel}</span> : null}
             <Link to="/admin/reviews" search={{ productId: review.product.id }} className="text-body text-link hover:underline">
               {t("productReviews")}

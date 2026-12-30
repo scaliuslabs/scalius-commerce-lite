@@ -68,7 +68,7 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", 
  */
 function uploadFieldNode(attribute: CheckoutAttribute, name: string, value: string, id: string, readonly: boolean, options: BuyerUiOptions): HTMLElement {
   const wrapper = element("div", "space-y-1");
-  const label = element("label", "block text-sm font-medium text-foreground", attribute.label);
+  const label = element("label", "block text-sm font-normal text-foreground", attribute.label);
   label.htmlFor = id;
   const slot = element("div");
   slot.dataset.buyerUploadSlot = "";
@@ -100,7 +100,7 @@ function fieldNode(attribute: CheckoutAttribute, block: BuyerUiBlock, options: B
   if (attribute.type === "file") return uploadFieldNode(attribute, name, value, `buyer-${block.target}-${name}`, !checkout, options);
   const model = buyerFieldModel(attribute, name, value, computed, document.documentElement.lang || "en");
   const wrapper = element("div", "space-y-1");
-  const label = element("label", "block text-sm font-medium text-foreground", attribute.label);
+  const label = element("label", "block text-sm font-normal text-foreground", attribute.label);
   const control = element(model.tag, model.tag === "input" && attribute.type === "boolean" ? "h-4 w-4 accent-primary" : controlClass);
   // Under every line of an order the slot repeats: each control has a name of its own.
   control.id = `buyer-${block.target}-${name}${input && block.lineKey ? `-${block.lineKey}` : ""}`;
@@ -151,9 +151,13 @@ export function buyerImagePath(src: Exclude<PluginUiImageSource, string>, block:
     && !path.includes("//") ? path : null;
 }
 
-/** A store link (the buyer surface allows no other kind). */
-function storeHref(to: PluginUiTarget): string | null {
-  return to.kind === "store" ? pagePath(to.path) : null;
+/** A store page, or one of the block's own app's pages, for the order this page shows when its route asks for one (the API says so). */
+function linkHref(to: PluginUiTarget, block: Pick<BuyerUiBlock, "appId" | "order">): string | null {
+  if (to.kind === "store") return pagePath(to.path);
+  if (to.kind !== "app-page") return null;
+  const query = new URLSearchParams(Object.entries(to.query ?? {}).map(([name, value]) => [name, String(value)]));
+  if (block.order) query.set("order", block.order);
+  return pagePath(`/apps/${block.appId}/${to.page}${query.size > 0 ? `?${query}` : ""}`);
 }
 
 function buttonNode(node: PluginUiButton, block: BuyerUiBlock, options: BuyerUiOptions): HTMLElement | null {
@@ -162,9 +166,9 @@ function buttonNode(node: PluginUiButton, block: BuyerUiBlock, options: BuyerUiO
   const tone = node.tone ?? "secondary";
   if (action.kind === "cart" && !isCartSlot(block.target)) return null;
   // At least 44px tall on a phone (a tap target); its words decide its height from `sm`.
-  const buttonClass = "inline-flex min-h-11 items-center justify-center rounded-button border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50 sm:min-h-0";
+  const buttonClass = "inline-flex min-h-11 items-center justify-center rounded-button border border-border bg-background px-3 py-2 text-sm font-semibold text-foreground hover:bg-muted disabled:opacity-50 sm:min-h-0";
   if (action.kind === "navigate") {
-    const href = storeHref(action.to);
+    const href = linkHref(action.to, block);
     if (!href) return null;
     const link = element("a", `w-fit ${buttonClass}`, node.label);
     link.href = href; link.dataset.ui = "button"; link.dataset.tone = tone; return link;
@@ -253,7 +257,7 @@ function drawNode(node: PluginUiNode, block: BuyerUiBlock, options: BuyerUiOptio
       const paragraph = element("p", `whitespace-pre-wrap ${node.size === "md" ? "text-base" : "text-sm"}${node.emphasis === "strong" ? " font-semibold" : node.emphasis === "mono" ? " font-mono" : ""}${node.tone === "critical" ? " text-destructive" : ""}`);
       // A sentence's links are drawn inside it at its size, always underlined; a link with no store page is its words.
       for (const span of typeof node.text === "string" ? [{ text: node.text }] : node.text) {
-        const href = span.to ? storeHref(span.to) : null;
+        const href = span.to ? linkHref(span.to, block) : null;
         if (!href) { paragraph.append(document.createTextNode(span.text)); continue; }
         const link = element("a", LINK_LINE, span.text);
         link.href = href; link.dataset.ui = "link"; paragraph.append(link);
@@ -263,15 +267,15 @@ function drawNode(node: PluginUiNode, block: BuyerUiBlock, options: BuyerUiOptio
     case "mark": {
       const [glyph, ring] = marks[node.tone];
       // Twice its words' size, so a theme's `size` scales the circle with the glyph.
-      const mark = element("span", `inline-flex size-[2em] shrink-0 items-center justify-center rounded-full border text-xs font-semibold leading-none ${ring}`, glyph);
+      const mark = element("span", `inline-flex size-[2em] shrink-0 items-center justify-center rounded-full border text-sm font-semibold leading-none ${ring}`, glyph);
       mark.setAttribute("aria-hidden", "true");
       return mark;
     }
     // One box (inline-block): a badge that wraps keeps its words inside its border, never cut through by it.
-    case "badge": return element("span", `inline-block w-fit max-w-full rounded-full border px-2 py-1 text-xs ${toneClasses[node.tone ?? "neutral"]}`, node.text);
+    case "badge": return element("span", `inline-block w-fit max-w-full rounded-full border px-2 py-1 text-sm ${toneClasses[node.tone ?? "neutral"]}`, node.text);
     case "banner": {
       const container = element("div", `rounded-control border p-3 text-sm ${toneClasses[node.tone]}`);
-      if (node.title) container.append(element("p", "font-medium", node.title));
+      if (node.title) container.append(element("p", "font-normal", node.title));
       if (node.text) container.append(element("p", "whitespace-pre-wrap", node.text));
       for (const action of node.actions ?? []) { const rendered = buttonNode(action, block, options); if (rendered) container.append(rendered); }
       return container;
@@ -292,7 +296,7 @@ function drawNode(node: PluginUiNode, block: BuyerUiBlock, options: BuyerUiOptio
       return image;
     }
     case "link": {
-      const href = storeHref(node.to);
+      const href = linkHref(node.to, block);
       if (!href) return null;
       const link = element("a", `text-sm ${LINK_LINE}`, node.text);
       link.href = href; return link;
@@ -308,7 +312,7 @@ function drawNode(node: PluginUiNode, block: BuyerUiBlock, options: BuyerUiOptio
       // A named group: the marker turns with its own disclosure, never an open ancestor's.
       const details = element("details", "group/disclosure rounded-control border border-border");
       details.open = node.open === true;
-      const summary = element("summary", "flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:min-h-9 [&::-webkit-details-marker]:hidden");
+      const summary = element("summary", "flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 text-sm font-normal text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:min-h-9 [&::-webkit-details-marker]:hidden");
       const marker = element("span", "shrink-0 transition-transform group-open/disclosure:rotate-180", "\u25BE");
       marker.setAttribute("aria-hidden", "true");
       summary.append(element("span", "min-w-0", node.summary), marker);

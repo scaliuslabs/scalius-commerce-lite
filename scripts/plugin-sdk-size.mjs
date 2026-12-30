@@ -118,7 +118,8 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "./runtime": 22, // 21.1
     // Image's phone density cap (@scalius/shared/responsive-sizes, +3.1 unminified, about 1 minified in a theme)
     // keeps a DPR 3 phone from fetching 3x photo bytes from every theme.
-    "./storefront": 45.5, // 43.6 (42.9)
+    // What a buyer is told when a form's file was not kept, in two languages (+4.6 escaped; a theme that says none of it carries none).
+    "./storefront": 50, // 48.3; 43.6 (42.9)
     "./storefront/jsx-runtime": 7, // 5.9
     "./storefront/jsx-dev-runtime": 7, // 5.9
     "./island": 12.5, // 11.1 (11.1)
@@ -129,7 +130,8 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // What three parts of the app platform declare: an order slot's fields and a route's proof, the link that saves
     // a file with its two limits, a chat's words and pay link, and the styles of a theme's looks.
     // A chat's photos both ways and conversations as a dashboard target.
-    "./manifest": 1523, // 1519.7; 1513.6 with customs facts, typed hosts, line answers and what rules start from; 1507.9 (1460.2)
+    // Files a form on an app's page takes (+9).
+    "./manifest": 1533, // 1529.4; 1519.7; 1513.6 with customs facts, typed hosts, line answers and what rules start from; 1507.9 (1460.2)
     // The harness answers every stable operation as the sealed contract does (+105, the wave's operations) and
     // checks and sends an admin screen as the dashboard does (+21, the newer blocks and the form logic).
     // It also runs a full screen and an app's own device outside the dashboard as the store does.
@@ -138,8 +140,9 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // It reads another app's records and sends to an address the merchant types as the store does, and knows two more theme operations (+17).
     // Conversations an app assigns, and photos in a chat (+8); a past order's day (+0.4).
     // Deposits, kept cards and changed answers in the sealed contract (+4.3).
+    // Files a page is given, kept and refused as the store does, and media.import_file (+14).
     // An order's items edited: its quote and its write in the sealed contract (+18).
-    "./testing": 2474, // 2470.3; 2452.2; 2447.9; 2439.9 (2352.9), a developer's own tests: the sealed contract is most of it
+    "./testing": 2492, // 2466.5; 2452.2; 2447.9; 2439.9 (2352.9), a developer's own tests: the sealed contract is most of it
     "./storefront/testing": 1030, // 981.8 (980.8)
   },
   // Apps bundled against the packed SDK: `plugin.js` (unminified) and `storefront.js` (minified).
@@ -164,8 +167,12 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "example pixel plugin.js": 12, // 9.9 (30.1)
     "example rentals plugin.js": 22.5, // 21.0; 15.1 before it took a deposit and moved a booking on a placed order (a job of its own)
     "example pos plugin.js": 16.5, // 14.4 (33.8)
-    "example returns plugin.js": 33, // 31.2
+    "example returns plugin.js": 37.5, // 35.5 with its photo page; 31.2
+    "example returns storefront.js": 14.5, // 12.8
     "example reviews plugin.js": 24, // 21.8 (40.1)
+    "example seller-portal plugin.js": 27.5, // 25.5
+    "example seller-portal storefront.js": 14.5, // 12.7
+    "example search plugin.js": 30.5, // 28.8: a job, a page of the dashboard and the runtime they need
   },
 };
 

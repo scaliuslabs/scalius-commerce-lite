@@ -318,6 +318,8 @@ The store's capacity sets each app's ceilings. Your manifest's `limits` apply in
 | Stored data (records and key/value) | 50 MiB | 1 GiB |
 | One file (`ctx.files`) | 10 MiB | 100 MiB |
 | Files together | 500 MiB | 500 MiB |
+| Files people gave your pages: one form, one person, together (guests share half of it) | 5 MiB, 50 MiB (20 files), 1 GiB | 20 MiB, 50 MiB (60 files), 1 GiB |
+| Photos you brought into the store, together: past it `media.import_file` makes no more | 4 GiB | 4 GiB |
 | Event, route and cron runs per minute | 600 | 6,000 |
 | `ctx.api.call` calls per minute | 60 | 300 |
 | `ctx.http.fetch` requests per minute | 60 | 300 |
@@ -555,7 +557,7 @@ Declare versioned updates of your own data in `manifest.migrations` and one hand
 | Surface | URL | Who may call | Default methods | Body limit |
 | --- | --- | --- | --- | --- |
 | `routes.admin` | `/api/v1/plugins/<id>/admin/<name>` | Signed-in staff: app access to read, app use to change; with `external: true`, also a device a staff member signed in | `["GET"]` | 1 MiB |
-| `routes.public` | `/api/v1/plugins/<id>/public/<name>` | Anyone; 60 requests a minute per client and app | `["GET"]` | 256 KiB |
+| `routes.public` | `/api/v1/plugins/<id>/public/<name>` | Anyone; 60 requests a minute per client and app | `["GET"]` | 256 KiB; [a form with files](#files-from-a-page) more |
 | `routes.webhooks` | `/api/v1/plugins/<id>/webhooks/<name>` | Anyone; 60 requests a minute per client and route | `["POST"]` | 1 MiB |
 
 - `methods` lists each of `GET POST PUT PATCH DELETE` at most once. Admin and public route names are unique together.
@@ -577,7 +579,51 @@ return: async (request, ctx) => {
 },
 ```
 
-Everybody else never reaches your code: a page leads them to Track your order, a script reads 401 `order_proof_required`. A payment link proves nothing: whoever holds it may be paying for somebody else. The order of a person whose data was erased, or one in the trash, is nobody's. `needs: "customer"` asks for a sign-in in the same way (401 `sign_in_required`). Answers of both are never cached. In a test pass the proof: `harness.route("public", "return", { method: "POST", order: { id: "ord_1" }, body })`. The [`returns` example](../examples/returns/src/index.ts) has it all.
+From a block on the order's page, `ui.link("Add photos", ui.to.page("return"))` opens it for that order. Everybody else never reaches your code: a page leads them to Track your order, a script reads 401 `order_proof_required`. A payment link proves nothing: whoever holds it may be paying for somebody else. The order of a person whose data was erased, or one in the trash, is nobody's. `needs: "customer"` asks for a sign-in in the same way (401 `sign_in_required`). Answers of both are never cached. In a test pass the proof: `harness.route("public", "return", { method: "POST", order: { id: "ord_1" }, body })`. The [`returns` example](../examples/returns/src/index.ts) has it all.
+
+### Files from a page
+
+A buyer sends a photo of the damage, a seller a photo of the product: declare the field on the route, and draw a form.
+
+```ts fragment
+// manifest
+routes: { public: [{
+  name: "photo", methods: ["GET", "POST"], needs: "order", // or "customer"
+  files: [{ key: "photo", accept: ["image/jpeg", "image/png", "image/webp"], maxFiles: 3, ttlSeconds: 90 * 86_400 }],
+}] }
+```
+
+```tsx fragment
+const problem = pageFileProblem(props.problem); // from "@scalius/plugin-sdk/storefront"
+<form action={`/apps/acme.returns/photo?order=${props.order}`} method="post" enctype="multipart/form-data">
+  {problem ? <p role="alert">{t(context, problem)}</p> : null}
+  <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" multiple required />
+  <button type="submit">{t(context, { en: "Send", bn: "পাঠান" })}</button>
+</form>
+```
+
+```ts fragment
+photo: async (request, ctx) => {
+  if (request.method !== "POST") return { body: { page: { title: "Photos", component: "photos", props: { order: request.order!.id, problem: request.query.file_problem ?? null } } } };
+  const photos = request.files!.photo!; // PluginFile[]: id, name, mediaType, sizeBytes
+  if (photos.length === 0) return { status: 422, body: { redirect: "…" } };
+  await ctx.objects.requests!.update(id, { photos: photos.map((file) => file.id) });
+  return { body: { redirect: "…" } };
+},
+```
+
+- **It works without JavaScript.** With `data-app-form` on the form, the page sends it in place and reads your JSON answer.
+- **Only from a person the store knows.** `files` asks for `needs`. The store proves the person before it reads the form, then checks and keeps the files before your code runs.
+- **The bytes decide the type**, never the name. `accept` takes `image/jpeg`, `image/png`, `image/webp`, `application/pdf` (these four when you leave it out) and `text/csv`. `maxBytes` is at most 20 MiB and `maxFiles` 10 (1 when you leave it out); the store's own limits bound both. All files of one form together are at most one upload: 5 MiB on small capacity, 20 MiB on standard.
+- **Use `request.files` alone.** It holds what this form brought, by field, `[]` for one left empty. An id that a form sends as text is only the form's word: compare `givenBy` of `ctx.files.get(id)` with who asks.
+- **Refuse with a status of 400 or more** and the files are deleted again; so they are when your code throws.
+- **They are that person's.** Your app reads and deletes them (`ctx.files`), staff save one through `ui.to.file(id)`, and a route that answers `{ file: id }` hands it to the person who gave it alone: signed in, or with the same order proven. Everybody else reads 404.
+- **To show a photo to others, make it the store's:** `ctx.api.call("media.import_file", { body: { fileId } })` (`write_files`) answers the media id a product takes. The store writes the photo again without the place and time a phone puts in it, and refuses a file that is no whole photo. It makes no more once your app's photos take 4 GiB of the store (`quota_storage`; those from `media.import_url` and those in the trash count), so give each product or person an end too, and delete a photo you could not use (`media.trash`, then `app_content.delete`).
+- **They end** after `ttlSeconds` (72 hours when you leave it out, at most a year), with your app's data and with the person's.
+- **When the store could not keep a file** (too large, another type, too many), your code does not run. The buyer is back on the page the form was on, with `?file_problem=<code>` in its address; `pageFileProblem(code)` has the words in English and Bangla. A script reads the same code in `error.code`.
+- The merchant approves this with "Asks buyers for files".
+
+In a test: `harness.route("public", "photo", { method: "POST", order: { id: "ord_1" } }, { photo: [{ content: bytes, filename: "a.jpg" }] })`. The [`returns`](../examples/returns/src/index.ts) and [`seller-portal`](../examples/seller-portal/src/index.ts) examples have it all.
 
 ### Devices outside the dashboard
 
@@ -670,7 +716,7 @@ const made = await ctx.api.call("theme.create_page", {
 
 ### Files
 
-`ctx.files` holds your app's own files: a CSV for the accountant, a payslip, a product feed, a courier's label. They are private to your app until you hand one out by its id. Three ways in:
+`ctx.files` holds your app's own files: a CSV for the accountant, a payslip, a product feed, a courier's label. They are private to your app until you hand one out by its id. A buyer or a seller gives you one on [a page of yours](#files-from-a-page). Three more ways in:
 
 ```ts fragment
 // 1. Your app writes it.
@@ -712,13 +758,14 @@ export_year: async (ctx, job) => {
 },
 ```
 
-- **Types:** `text/csv`, `text/plain`, `application/json`, `application/xml`, `application/pdf`, `.xlsx`, `image/png` and `image/jpeg`. Never a web page, an SVG or a script. A PDF, a picture and an `.xlsx` must start as one does, so an error page your service answered in place of a label is refused. Start a CSV in Bangla with `"\uFEFF"`, or Excel shows it broken.
+- **Types:** `text/csv`, `text/plain`, `application/json`, `application/xml`, `application/pdf`, `.xlsx`, `image/png`, `image/jpeg` and `image/webp`. Never a web page, an SVG or a script. A PDF, a picture and an `.xlsx` must start as one does, so an error page your service answered in place of a label is refused. Start a CSV in Bangla with `"\uFEFF"`, or Excel shows it broken.
 - **A public route is open to everyone.** A file with somebody's name, phone or pay goes to staff, never through a route. Staff who may open anything of your app can save a file whose id you gave them.
 - **An end.** A file lives `ttlSeconds`: 72 hours by default, from 60 seconds to a year. `delete(id)` ends it at once; whoever is reading it reads to its end, so swap a feed by making the next file, storing its id, then deleting the old one. When a customer is erased (`customer.erased`), delete the files that name them.
 - **Sizes:** one `create` or `append` takes 1 MiB, a file 500 pieces, and an app keeps 1,000 files; the rest is in [Limits](#limits).
 - **One writer.** Write a file from one job. A step that runs again after a crash replaces the pieces it wrote before, so nothing is in the file twice.
 - `from` goes where `ctx.http.fetch` may, checked again at every redirect, and counts as one of its calls. The store keeps none of the address, the headers and the body. An answer that is not 2xx throws `http_failed`.
 - `read` answers text in slices of whole lines. A PDF is handed out, not read.
+- `media.import_file` (`write_files`) makes a JPEG, PNG or WebP of yours a photo of the store, for a product or a page.
 
 ### Full screens
 

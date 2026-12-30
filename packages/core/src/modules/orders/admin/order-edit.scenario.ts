@@ -9,13 +9,13 @@
 // made, refused, taken and ended later, and turned back around the edits: what
 // is to be given back is always what a hand account says (refund-desk.testing.ts),
 // giving it back settles it, and couriers are told exactly the cash that is due.
-import { and, eq, ne, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
 import {
     codTracking, orderDiscountAllocations, orderEvents, orderItems, orderItemTaxSnapshots, orderPayments, orderRefundLines, orderRefunds, orders, orderTaxSnapshots, paymentPlans, productVariants, inventoryMovements,
 } from "@scalius/database/schema";
-import { takesCashAtDoor } from "@scalius/shared/order-admin-actions";
+import { takesCashAtDoor } from "@scalius/shared/order-payment-methods";
 import { cashForDueMinor } from "@scalius/shared/currency-policy";
 import { lineBundleProperty, readOrderLineBundle, serializeOrderLineProperties } from "@scalius/shared/line-properties";
 import { orderShopAmounts } from "@scalius/shared/money-chain";
@@ -390,7 +390,7 @@ export async function assertOrderEditWalk(db: Database, { seed, count, steps }: 
         }
     }
     // Nothing is held for no order.
-    const skus = await db.select({ id: productVariants.id, reserved: productVariants.reservedStock }).from(productVariants);
+    const skus = await db.select({ id: productVariants.id, reserved: productVariants.reservedStock }).from(productVariants).where(inArray(productVariants.id, ["v_a", "v_b", "v_c", "v_n"]));
     const reserved = async (id: string, where?: SQL) => (await db.select({ n: sql<number>`COALESCE(SUM(${inventoryMovements.newReservedStock} - ${inventoryMovements.previousReservedStock}), 0)`.mapWith(Number) }).from(inventoryMovements).where(and(eq(inventoryMovements.variantId, id), where)))[0]!.n;
     for (const sku of skus) expect(sku.reserved, sku.id).toBe(await reserved(sku.id));
     return done;

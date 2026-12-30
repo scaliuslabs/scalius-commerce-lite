@@ -13,19 +13,21 @@ import { eq } from "drizzle-orm";
 import { media, orderItems, currentLineEntries, orders } from "@scalius/database/schema";
 import { maskPhone } from "@scalius/core/modules/notifications";
 import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
-import { buyerLineNames, foldBuyerOrderLines, readOrderCharges, refundedMinorSql, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
-import { isPayLinkToken, orderLineTypesSql, readPayLink, startCheckoutOver } from "@scalius/core/modules/orders";
+import { buyerLineNames, foldBuyerOrderLines, orderPaymentPlanStatusSql, readOrderCharges, refundedMinorSql, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
+import { isPayLinkToken, orderLineTypesSql, parseOrderLineTypes, readPayLink, startCheckoutOver } from "@scalius/core/modules/orders";
 import { orderMoneyAmounts, orderMoneySelection } from "@scalius/core/modules/orders/browser";
 import { publishedMediaObjectKey } from "@scalius/core/modules/media-references";
 import { storedObjectKeyUrl } from "@scalius/core/integrations/storage";
+import { allowsCashOnDelivery } from "@scalius/shared/fulfilment";
 import { fromMinor } from "@scalius/shared/money";
+import { cashDuePlace } from "@scalius/shared/order-payment-methods";
 import { authMiddleware } from "../../middleware/auth";
 import { successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
 import { refuseClosedOrder, validateReceiptToken } from "../../utils/order-receipt-token";
 import { NotFoundError } from "../../utils/api-error";
 import { resolvePaymentSessionRecovery, type PaymentSessionProof } from "../payment/payment-session-create";
-import { buyerPaymentRecoverySchema } from "../shared/buyer-order-view";
+import { buyerPaymentRecoverySchema, cashDueSchema } from "../shared/buyer-order-view";
 import { firstNameOf } from "./shared";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -38,6 +40,8 @@ const payOrderSchema = z.object({
   paymentStatus: z.string(),
   paymentMethod: z.string().openapi({ description: "The order's own method (`cod`, `net_terms` or a gateway); it stays so until an online payment lands." }),
   address: z.string().nullable().openapi({ description: "The delivery area without the street line; null when nothing ships." }),
+  shippingCountryCode: z.string().nullable().openapi({ description: "The country it is sent to; null when nothing ships." }),
+  linesTakeCash: z.boolean().openapi({ description: "Whether cash at the hand-over may pay for every line (never for a key, a download or a gift card)." }),
   phone: z.string().nullable().openapi({ description: "The last four digits of the phone, masked." }),
   currencyCode: z.string(),
   subtotal: z.number(),
@@ -48,6 +52,7 @@ const payOrderSchema = z.object({
   total: z.number(),
   paid: z.number(),
   balanceDue: z.number(),
+  cashDue: cashDueSchema,
   returnedNotCharged: z.number().openapi({ description: "What the items that came back before they were paid for were worth: no part of what the buyer pays." }),
   refunded: z.number().openapi({ description: "Of the total, what refunds gave back: `paid`, `balanceDue`, `returnedNotCharged` and this make the total." }),
   items: z.array(z.object({
@@ -127,10 +132,14 @@ app.openapi(createRoute({
       customerName: orders.customerName,
       customerPhone: orders.customerPhone,
       requiresShipping: orders.requiresShipping,
+      shippingCountryCode: orders.shippingCountryCode,
       shippingLocality: orders.shippingLocality,
       cityName: orders.cityName,
       zoneName: orders.zoneName,
       paymentMethod: orders.paymentMethod,
+      paymentTermsDays: orders.paymentTermsDays,
+      paymentPlanStatus: orderPaymentPlanStatusSql(orderId),
+      shippingMethodKind: orders.shippingMethodKind,
       currencyCode: orders.currencyCode,
       subtotalAmountMinor: orders.subtotalAmountMinor,
       taxAmountMinor: orders.taxAmountMinor,
@@ -169,6 +178,8 @@ app.openapi(createRoute({
       address: order.requiresShipping
         ? [order.zoneName, order.shippingLocality ?? order.cityName].filter(Boolean).join(", ") || null
         : null,
+      shippingCountryCode: order.requiresShipping ? order.shippingCountryCode : null,
+      linesTakeCash: allowsCashOnDelivery(parseOrderLineTypes(order.lineTypes)),
       phone: order.customerPhone ? maskPhone(order.customerPhone) : null,
       currencyCode: order.currencyCode,
       subtotal: fromMinor(order.subtotalAmountMinor ?? 0, places),
@@ -179,6 +190,7 @@ app.openapi(createRoute({
       total: money.totalAmount,
       paid: money.paidAmount,
       balanceDue: money.balanceDue,
+      cashDue: cashDuePlace({ ...order, due: money.balanceDue }),
       returnedNotCharged: fromMinor(order.returnedMinor, places),
       refunded: fromMinor(refundedOfTotalMinor(order), places),
       // A kit's item split into two lines is one row.

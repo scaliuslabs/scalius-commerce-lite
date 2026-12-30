@@ -1,3 +1,5 @@
+import type { DateUnavailableProblem } from "@scalius/shared/line-date-input";
+import { dateProblemText } from "./date-input-copy";
 import { buyerApiErrorCopy, type BuyerApiErrorKind } from "./buyer-api-error-copy";
 import { checkoutText } from "./checkout-text";
 import { pageWait, refusalWaitSeconds } from "./rate-limit-wait";
@@ -21,6 +23,7 @@ export const CODE_KIND: Readonly<Record<string, BuyerApiErrorKind>> = {
   quantity_unavailable: "stock", insufficient_stock: "stock", out_of_stock: "stock",
   variant_required: "variantRequired", variant_mismatch: "variantRequired",
   properties_required: "propertiesInvalid", properties_invalid: "propertiesInvalid",
+  date_unavailable: "dateUnavailable",
   confirmation_required: "confirmationRequired", decision_required: "decisionRequired",
   terms_acceptance_required: "termsRequired",
   checkout_app_unavailable: "appUnavailable",
@@ -29,6 +32,8 @@ export const CODE_KIND: Readonly<Record<string, BuyerApiErrorKind>> = {
   upload_unavailable: "uploadUnavailable",
   // The upload control words these with the field's own types and sizes; elsewhere they read as invalid input.
   upload_type_not_accepted: "invalid", upload_too_large: "invalid", upload_input_unknown: "invalid",
+  // A form with files on an app's page has words of its own (@scalius/shared/plugins/page-file-problems).
+  upload_too_many: "invalid", uploads_full: "unavailable",
   attachments_pending: "attachmentsPending", uploads_pending: "uploadsPending",
   answers_too_many: "answersTooMany", warranty_not_active: "warrantyNotActive", warranty_expired: "warrantyNotActive", warranty_claim_open: "warrantyClaimOpen",
   product_unavailable: "notFound", variant_unavailable: "notFound",
@@ -102,5 +107,8 @@ export function buyerApiErrorText(
   if (kind === "rateLimited") {
     return rateLimitedText(options.showWait === false ? undefined : refusalWaitSeconds(payload, options.headers), locale);
   }
+  // A day that has become impossible: the first one that is not, or whatever else is wrong with it.
+  const problem = kind === "dateUnavailable" ? (payload as { dateProblem?: DateUnavailableProblem }).dateProblem : undefined;
+  if (problem) return dateProblemText(problem, locale);
   return kind ? copy[kind] : options.fallback ?? copy.failed;
 }

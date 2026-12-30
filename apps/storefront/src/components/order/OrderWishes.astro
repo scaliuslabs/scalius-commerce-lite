@@ -1,0 +1,76 @@
+---
+// Most parcels that come back find a buyer who is away or undecided, so an
+// order still on its way says its day and its sum, and here lets them ask for
+// another day, which they pick in place, or for a call first. Each is the
+// buyer's own message in the order's conversation with the shop (the same post
+// the message form makes, with or without a script: order-wishes.ts answers in
+// place and lets it be taken back), and WhatsApp opens with the order named.
+import { currentReturnPath, newClientMessageKey, type ConversationAccess } from "@/lib/account-inbox";
+import { wishDayChoices } from "@/lib/order-wish-days";
+import { shopCopy } from "@/lib/storefront-shop-copy";
+import { pageLanguage } from "@/lib/store-time-zone";
+import type { DeliveryPromise } from "@scalius/shared/delivery-promise";
+import type { StoreContactLink } from "@/lib/store-contact";
+
+interface Props {
+  orderId: string;
+  /** As the buyer reads it ("#1024"). */
+  orderNumber: string;
+  access: ConversationAccess;
+  /** The shop's own contacts (Business settings): its WhatsApp, where it has one. */
+  contact: readonly StoreContactLink[];
+  /** Something is brought to the buyer and has not arrived: only then is there a day to change. */
+  onItsWay: boolean;
+  /** The days promised with the order: another day begins there. The account's page fills them in once it has read the order. */
+  promise?: DeliveryPromise | null;
+  class?: string;
+}
+const { orderId, orderNumber, access, contact, onItsWay, promise, class: className } = Astro.props;
+const words = shopCopy(pageLanguage()).receipt;
+const action = `/api/conversations/orders/${encodeURIComponent(orderId)}/messages${access === "account" ? "?access=account" : ""}`;
+const whatsapp = contact.find((link) => link.kind === "whatsapp");
+const returnTo = currentReturnPath(Astro.url);
+const post = { method: "post", action, enctype: "multipart/form-data" } as const;
+---
+
+{(onItsWay || whatsapp) && (
+  <div class:list={["no-print flex flex-wrap gap-pair", className]} data-order-wishes>
+    {onItsWay && (
+      <Fragment>
+        <p class="basis-full text-base text-foreground" role="status" data-wish-said data-undo={words.undo} hidden></p>
+        {/* Open, its days take the whole width and the other two stand under them: the pressed button stays where it is. */}
+        <details class="group flex-1 basis-0 open:basis-full" data-wish>
+          <summary class="button-line w-full list-none whitespace-nowrap [&::-webkit-details-marker]:hidden">{words.anotherDay}</summary>
+          <form {...post} class="mt-pair" data-wish-form data-takes-back={words.dayIsFine}>
+            <input type="hidden" name="clientMessageKey" value={newClientMessageKey()} />
+            <input type="hidden" name="returnTo" value={returnTo} />
+            <input type="hidden" name="language" value={pageLanguage()} />
+            <fieldset class="min-w-0">
+              <legend class="mb-pair text-sm text-foreground">{words.whichDay}</legend>
+              <div class="grid grid-cols-3 gap-pair" data-wish-days>
+                {wishDayChoices(promise).map((day) => (
+                  <button type="submit" name="body" value={day.message} data-wish-answer={day.answer} class="button-line px-tie">{day.label}</button>
+                ))}
+              </div>
+            </fieldset>
+          </form>
+        </details>
+        <form {...post} class="flex-1 basis-0" data-wish data-wish-form data-takes-back={words.noCallNeeded}>
+          <input type="hidden" name="clientMessageKey" value={newClientMessageKey()} />
+          <input type="hidden" name="returnTo" value={returnTo} />
+          <input type="hidden" name="language" value={pageLanguage()} />
+          <button type="submit" name="body" value={words.callMeMessage} data-wish-answer={words.willCall} class="button-line w-full whitespace-nowrap">{words.callMe}</button>
+        </form>
+      </Fragment>
+    )}
+    {whatsapp && (
+      <a href={`${whatsapp.href}?text=${encodeURIComponent(words.whatsappMessage(orderNumber))}`} target="_blank" rel="noopener noreferrer" class="button-line flex-1 basis-0 whitespace-nowrap">{words.whatsapp}</a>
+    )}
+  </div>
+)}
+
+<script>
+  import { bindOrderWishes } from "@/components/order/order-wishes";
+
+  bindOrderWishes();
+</script>

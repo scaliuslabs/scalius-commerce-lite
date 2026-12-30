@@ -27,7 +27,6 @@ interface SampleWords {
   city: string;
   zone: string;
   delivery: string;
-  deliveryTime: string;
   firstProduct: string;
   firstVariant: string;
   secondProduct: string;
@@ -42,7 +41,6 @@ const WORDS: Record<StorefrontLanguage, SampleWords> = {
     city: "Dhaka",
     zone: "Mirpur",
     delivery: "Standard delivery",
-    deliveryTime: "2 to 3 days",
     firstProduct: "Sample product",
     firstVariant: "Size: M",
     secondProduct: "Another sample product",
@@ -55,7 +53,6 @@ const WORDS: Record<StorefrontLanguage, SampleWords> = {
     city: "ঢাকা",
     zone: "মিরপুর",
     delivery: "সাধারণ ডেলিভারি",
-    deliveryTime: "২ থেকে ৩ দিন",
     firstProduct: "নমুনা পণ্য",
     firstVariant: "সাইজ: M",
     secondProduct: "আরেকটি নমুনা পণ্য",
@@ -76,6 +73,8 @@ export interface SampleCurrency {
 const PHONE = "+8801700000000";
 const EMAIL = "buyer@example.com";
 const CREATED_AT = "2026-01-15T10:30:00.000Z";
+/** Two to three days later. */
+const EXPECTED = { from: "2026-01-17", by: "2026-01-18" };
 
 /** Two lines, a delivery fee and the total, in minor units of the store's currency. */
 function sampleAmounts(currency: SampleCurrency) {
@@ -130,8 +129,8 @@ export function themePreviewSampleCheckout(
       ...config,
       gateways,
       storeGateways: gateways,
-      activeDefaultMethod: gateways[0]?.id,
       partialPaymentEnabled: false,
+      discountCodesLive: true,
       partialPaymentAmount: 0,
       unavailable: false,
     },
@@ -163,7 +162,7 @@ export function themePreviewSampleCheckout(
       taxAmount: 0,
       totalMinor: amounts.total,
       totalAmount: major(amounts.total),
-      shippingMethod: { id: "sample_delivery", name: words.delivery, description: words.deliveryTime, baseAmountMinor: amounts.shipping, feeWaived: false },
+      shippingMethod: { id: "sample_delivery", name: words.delivery, description: null, expectedDelivery: EXPECTED, baseAmountMinor: amounts.shipping, feeWaived: false },
       shippingRateToken: null,
       deliveryMethodKind: "delivery",
       requiresShipping: true,
@@ -212,7 +211,8 @@ export function themePreviewSampleReceipt(currency: SampleCurrency, languageCode
     accountLinked: true,
     notes: words.note,
     shippingMethodName: words.delivery,
-    shippingMethodDescription: words.deliveryTime,
+    shippingMethodDescription: null,
+    expectedDelivery: EXPECTED,
     requiresShipping: true,
     shippingMethodKind: "delivery",
     createdAt: CREATED_AT,
@@ -267,6 +267,9 @@ export function themePreviewSampleAccount(currency: SampleCurrency, languageCode
     paymentStatus: "unpaid",
     paymentMethod: "cod",
     fulfillmentStatus: "unfulfilled",
+    requiresShipping: true,
+    shippingMethodKind: "delivery",
+    expectedDelivery: EXPECTED,
     shippingAddress: words.address,
     cityName: words.city,
     zoneName: words.zone,

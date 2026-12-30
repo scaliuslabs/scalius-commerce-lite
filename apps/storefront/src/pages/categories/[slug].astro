@@ -7,6 +7,7 @@ import Layout from "@/layouts/Layout.astro";
 import { resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
 import { resourceBindingContext } from "@/lib/setting-bindings";
 import {
+  getProductRecommendations,
   getProductsByCategory,
   getLayoutData,
   type Product,
@@ -18,7 +19,7 @@ import {
 } from "@/lib/api";
 import CatalogListingPage from "@/components/catalog/CatalogListingPage.astro";
 import { storefrontFieldValues } from "@/lib/extensions/data";
-import CatalogEmptyState from "@/components/catalog/CatalogEmptyState.astro";
+import NothingHere from "@/components/catalog/NothingHere.astro";
 import { catalogChildLinks } from "@/lib/catalog-listing";
 import { setRuntimeImageCdnPolicy } from "@/lib/api/runtime";
 import {
@@ -93,7 +94,7 @@ try {
 
 const facets: ProductFacet[] = productsResponse.facets ?? [];
 // The order shown is the one the read reports (the store's default when the URL named none).
-const queryState = resolveProductListQueryState({ url: Astro.url, facets, readSort: productsResponse.sort });
+const queryState = resolveProductListQueryState({ url: Astro.url, facets, readSort: productsResponse.sort, readRanking: productsResponse.rankingId });
 if (queryState.redirectPath) {
   const redirect = canonicalRedirect(Astro.url, queryState.redirectPath);
   if (redirect) return redirect;
@@ -201,7 +202,13 @@ const collectionJsonLd =
         ...(pagination.totalIsCapped ? {} : { numberOfItems: pagination.total }),
       })
     : null;
-settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingContext(category, `/categories/${category.slug}`)), productsResponse);
+// Empty for now: what sells is the way on. Under filters the buyer takes one off instead.
+const suggestions = products.length === 0 && activeFilterCount === 0 ? await getProductRecommendations([], 8).catch(() => null) : null;
+settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingContext(category, `/categories/${category.slug}`), {
+  kind: "collection",
+  named: [category.layout],
+  facts: (category.children?.length ?? 0) >= 3 ? { suits: ["parent_category"] } : {},
+}), productsResponse, suggestions);
 
 ---
 
@@ -250,7 +257,7 @@ settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingCon
       description: pagination.page === 1 ? categoryDescription : null,
       count: pagination.total,
       countCapped: pagination.totalIsCapped,
-      banner: category.imageUrl
+      image: category.imageUrl
         ? { src: mediaImageUrl(category.imageUrl, 1440), srcset: mediaImageSrcSet(category.imageUrl), alt: "" }
         : null,
     }}
@@ -264,23 +271,21 @@ settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingCon
       queryState,
       pathname: productListPathname,
       resetPath: `/categories/${category.slug}`,
-      searchLabel: copy.listing.searchCategory,
       countEndpoint: `/categories/${encodeURIComponent(slug)}/products`,
       currencySymbol,
       currencyCode,
       listingName: category.name,
       subListings: catalogChildLinks(category),
-      listingTemplate: category.listingTemplate ?? null,
     }}
     content={!hasListingQuery && categoryContent ? { html: categoryContent, label: copy.listing.guide(category.name) } : null}
     childCategories={category.children ?? []}
   >
-    <CatalogEmptyState
+    <NothingHere
       slot="empty"
-      title={activeFilterCount > 0 ? copy.search.noMatching : copy.listing.emptyTitle}
-      description={activeFilterCount > 0 ? copy.listing.emptyFiltered : copy.listing.emptyDescription}
-      actionHref={activeFilterCount > 0 ? `/categories/${category.slug}` : "/search"}
-      actionLabel={activeFilterCount > 0 ? copy.listing.clearFilters : copy.listing.browseProducts}
+      title={activeFilterCount > 0 ? copy.nothing.filters : copy.nothing.listing}
+      text={activeFilterCount > 0 ? copy.nothing.filtersText : copy.nothing.listingText}
+      undo={activeFilterCount > 0 ? { href: `/categories/${category.slug}`, label: copy.nothing.clear } : null}
+      goods={suggestions}
     />
   </CatalogListingPage>
 </Layout>

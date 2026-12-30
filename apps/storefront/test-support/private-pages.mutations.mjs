@@ -36,7 +36,7 @@ const KINDS = "review 4: every node kind under a dark summary and a dark line, i
 const COLUMNS = "review 3: two 480px columns on a phone";
 const ROW_EDGE = "weekly seed 229: a sentence that fills its row to the border";
 const HEADER = "the store's own header under dark tokens";
-const DEPTH = "review 6, B3: the cart unfolded, progress first, at its largest lines";
+const DEPTH = "review 6, B3: the cart unfolded, at its largest lines";
 const PROTECTED = "the customer's cart, protected";
 // rc-gate-hygiene's cases (private-pages.properties.browser.mjs `HYGIENE_CASES`).
 const WORDS_APART = "Place order's words apart from its dock's";
@@ -46,7 +46,6 @@ const EMPTY_LAZY = "an empty cart whose lazy file does not load";
 const YELLOW_ACTION = "a yellow action row beside Place order and Confirm in their own look";
 const EDGED_BESIDE = "an edged Place order beside an action row with no border";
 const DRAWER_BELOW = "the customer's offered cart in the drawer: a line's app block under the line";
-const PILL_PAYMENT = "a theme of pill buttons on soft surfaces: the payment step in the customer's look";
 const SQUARE_CART = "a square theme: every button and field of the cart";
 const ANATOMY = "packages/shared/src/storefront-theme/private-anatomy.ts";
 const DIALOG = "apps/storefront/src/lib/cart/confirm-dialog.ts";
@@ -68,13 +67,13 @@ const CHECKOUT_MUTATIONS = {
   },
   "P2 the total hidden": {
     why: "the summary's total row (what is due) is drawn hidden",
-    rewrites: [rewrite(CHECKOUT_SCRIPT, '"flex justify-between font-semibold text-foreground pt-2 border-t border-border mt-2 mb-2",', '"hidden flex justify-between font-semibold text-foreground pt-2 border-t border-border mt-2 mb-2",')],
+    rewrites: [rewrite(CHECKOUT_SCRIPT, '"flex justify-between font-semibold text-foreground pt-pair border-t border-border mt-pair mb-pair",', '"hidden justify-between font-semibold text-foreground pt-pair border-t border-border mt-pair mb-pair",')],
     cases: [CHECKOUT_LIST],
     expect: /^payment step: the total is not drawn/,
   },
   "P3 Pay weaker than a secondary action": {
     why: "Pay drawn small and light, under the gift card's Apply",
-    rewrites: [rewrite(STEP, "min-h-12 w-full rounded-button bg-primary px-4 py-3 text-base font-semibold", "min-h-12 w-full rounded-button bg-primary px-4 py-3 text-xs font-normal")],
+    rewrites: [rewrite(STEP, 'id="payButton"\n              class="button-main w-full ', 'id="payButton"\n              style="font-size:14px;font-weight:400" class="button-main w-full ')],
     cases: [CHECKOUT_LIST],
     expect: /^payment step: Pay is drawn (?:smaller|lighter) than a secondary action/,
   },
@@ -111,7 +110,7 @@ export const MUTATIONS = {
   "G4 the page draws its light colours always": {
     why: "the page marks its light colours where the store shows its dark ones",
     rewrites: [rewrite("apps/storefront/src/layouts/Layout.astro", "data-color-scheme={htmlColorScheme}", 'data-color-scheme="light"')],
-    cases: ["review 5: the store's own page under the marketplace palette's dark colours"],
+    cases: ["review 5: the store's own page under a mid-tone action's dark colours"],
     expect: /^scheme: the page draws its light colours/,
   },
   "G5 a box's padding a hundredfold": {
@@ -137,7 +136,7 @@ export const MUTATIONS = {
   },
   "G8 the required terms box is hidden": {
     why: "the store asks for its terms and the tick box and its words are not drawn: the buyer cannot accept them",
-    rewrites: [rewrite("apps/storefront/src/components/checkout/CheckoutTermsAgreement.astro", '<label for={id} class="flex min-h-11', '<label for={id} class="hidden min-h-11')],
+    rewrites: [rewrite("apps/storefront/src/components/checkout/CheckoutTermsAgreement.astro", '<label for={id} class="flex min-h-control', '<label for={id} class="hidden min-h-control')],
     cases: ["the required terms box, light and dark"],
     expect: /cartTermsAccepted.*(?:not visible|missing)/,
   },
@@ -148,17 +147,22 @@ export const MUTATIONS = {
     expect: /apps fit: .*runs out of/,
   },
   "G11 the phone field as wide as its font": {
-    why: "the phone input left to its own width (twenty characters of its font): at 320px the form's column grows past the form",
-    rewrites: [rewrite("apps/storefront/src/components/CheckoutPhoneField.astro", 'class="h-full w-0 min-w-0 flex-1', 'class="h-full min-w-0 flex-1')],
+    why: "the phone input left to its own width (twenty characters of its font): at 320px it runs out of its own box, onto the form",
+    rewrites: [],
+    css: ".field-form input[type=tel]{inline-size:20em!important;min-inline-size:20em!important;flex:none!important}",
+    undoes: { file: FOUNDATION, find: "  & :is(input, select, textarea) {\n    inline-size: 100%;" },
     cases: [B4],
-    expect: /fields fit: .* runs out of \[data-part=/,
+    expect: /placeholder of .*input#customerPhone-input: .* reads [\d.]+:1 on what is behind it|fields fit: .* runs out of \[data-part=/,
   },
   // The reviews' fixes, each reverted: its named case must fail again.
-  "B1 token mode draws the host's own page": {
-    why: "the default arrangement's tokens drawn on the host's page, whose summary sits in the lines panel",
-    rewrites: [rewrite(PLAN, "const layout = tokens ? [...arrangement?.layout ?? spec.layout] : privateLayoutIsDefault(page, arrangement) ? null : arrangement!.layout!;", "const layout = privateLayoutIsDefault(page, arrangement) ? null : arrangement!.layout!;")],
+  "B1 the store's page keeps the sums in the lines panel": {
+    why: "the store's own page draws the summary inside the lines panel, where the colour table does not have it: a dark panel's look never reaches its words",
+    rewrites: [
+      rewrite("apps/storefront/src/components/cart/CartPageLayout.astro", '          <slot name="lines" />\n        </div>\n', '          <slot name="lines" />\n        </div>\n        <div id="cartSummary" class="hidden space-y-pair" data-part="summary"><slot name="summary" /><slot name="summaryEnd" /></div>\n'),
+      rewrite("apps/storefront/src/components/cart/CartPageLayout.astro", '        <div id="cartSummary" class="hidden space-y-pair" data-part="summary">\n          <slot name="summary" />\n          <slot name="summaryEnd" />\n        </div>\n', ""),
+    ],
     cases: [B1],
-    expect: /reads [\d.]+:1 on what is behind it/,
+    expect: /\[data-part=summary\].* is none of its row's colours|reads [\d.]+:1 on what is behind it/,
   },
   // Three guards each keep an app's node readable in a dark line: its own rows (which write its colours), the
   // words inheriting their row's colour, and the palette classes reading the nearest row. Before the fix it had none.
@@ -167,7 +171,7 @@ export const MUTATIONS = {
     rewrites: [
       rewrite(TOKENS, "        ui([node.target], parent);\n", "\n"),
       rewrite(TOKENS, "{color:inherit;--focus-ring-color:var(--pt-r);--focus-ring-ink:var(--pt-r)}", "{--focus-ring-color:var(--pt-r)}"),
-      rewrite(TOKENS, '...["text-foreground", "text-card-foreground", "text-primary-foreground", "text-destructive-foreground"].map(', '...["text-card-foreground", "text-primary-foreground", "text-destructive-foreground"].map('),
+      rewrite(TOKENS, '...["text-foreground", "text-primary-foreground", "text-background"].map(', '...["text-primary-foreground", "text-background"].map('),
     ],
     cases: [B2],
     expect: /an app's node at cart\.line\.after has no row of its own/,
@@ -222,7 +226,7 @@ export const MUTATIONS = {
   },
   "M10 a title's clamp on its heading": {
     why: "the line title's heading clips its link's focus ring",
-    rewrites: [rewrite("apps/storefront/src/lib/cart/line-html.ts", '<h3 class="text-sm font-medium text-foreground sm:text-base" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="line-clamp-2 break-words', '<h3 class="line-clamp-2 text-sm font-medium text-foreground sm:text-base" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="break-words')],
+    rewrites: [rewrite("apps/storefront/src/lib/cart/line-html.ts", '<h3 class="press-lines min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="-mt-tie line-clamp-2 break-words pt-tie', '<h3 class="line-clamp-2 min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="break-words')],
     cases: [B4],
     expect: /\[data-part=line-title\]>a: its focus ring reads at/,
   },
@@ -247,12 +251,6 @@ export const MUTATIONS = {
     cases: [ROW_EDGE],
     expect: /"Add Arcade Protection.* reads \d\.\d+:1 on what is behind it/,
   },
-  "P1 the page row ignores the theme's page paint": {
-    why: "the table checks the page's words on its page colour while the body shows the theme's gradient",
-    rewrites: [rewrite(TOKENS, "} else if (place.parent === null && palette.pagePaint) {", "} else if (false) {")],
-    cases: ["page words that do not read on the theme's page paint", "a dark page paint under dark tokens"],
-    expect: /paints an image its row \(page\) does not|it must be refused \(contrast\)/,
-  },
   "T1 a dark row leaves out a cell its light row writes": {
     why: "the dark lines panel leaves its ring to its parent's, so the light panel's dark ring shows on it",
     rewrites: [rewrite(TOKENS, "(row[cell] !== inherited?.[cell] || also.has(property))", "row[cell] !== inherited?.[cell]")],
@@ -271,55 +269,41 @@ export const MUTATIONS = {
     cases: [B1],
     expect: /shows no hover/,
   },
-  "R5-S4 the page paint behind the default look": {
-    why: "a cart whose look this build has not compiled serves the default look on the theme's page paint, which no table checked",
-    rewrites: [rewrite("apps/storefront/src/layouts/Layout.astro", "themePaint(privateStyle !== undefined && !privateTokens ? { ...storefrontTheme, tokens: unpaintedTokens } : storefrontTheme, resolvedTheme, isThemePreview)", "themePaint(storefrontTheme, resolvedTheme, isThemePreview)")],
-    cases: ["review 5, S4: a page paint behind a look this build has not compiled"],
-    expect: /shows a paint of its own/,
-  },
   "R5-S6 the public header and its phone tab bar on a private page": {
     why: "a private page draws the public header too, and with it the theme's phone tab bar: surfaces and words no row of the table knows",
     rewrites: [rewrite("apps/storefront/src/layouts/Layout.astro", "        !hideHeader && (\n          <Header", "        (!hideHeader || privateHeader !== undefined) && (\n          <Header")],
     cases: ["review 5, S6: the phone tab bar setting, under a dark page"],
     expect: /paints .* no row of the table claims that surface/,
   },
-  "R5-A3 the dark colours' ring is the action colour": {
-    why: "the colours' focus ring is the action colour, which shows under 3:1 on a focused field's own border",
-    rewrites: [rewrite("packages/shared/src/storefront-theme/tokens.ts", "    ring: storefrontThemeFocusRing(colors),\n", "    ring: colors.primary,\n")],
-    cases: ["review 5: the store's own page under the marketplace palette's dark colours"],
+  "R5-A3 a focused field draws its ring in its border's colour": {
+    why: "a field being written in keeps the colour of its border at rest: nothing on it reads at 3:1 against how it stood before",
+    rewrites: [],
+    css: ".field-form:focus-within{border-color:var(--input)!important;outline-color:var(--border)!important}",
+    undoes: { file: FOUNDATION, find: "  &:focus-within {\n    border-color: var(--foreground);\n    outline: 1px solid var(--foreground);" },
+    cases: ["review 5: the store's own page under a mid-tone action's dark colours"],
     expect: /input#\w+: its focus ring reads at 3:1 on/,
   },
   "R6-S1 a saved colour set serves its stored ring": {
-    why: "the store serves the focus ring a colour set was saved with (the action colour), not the one made from its colours",
+    why: "a ring a colour set was saved with still reaches the page (here one nobody sees), instead of the one made from its colours: the small controls draw it",
     rewrites: [
-      rewrite("packages/shared/src/storefront-theme/tokens.ts", "    ring: storefrontThemeFocusRing(colors),\n", "    ring: (colors as { ring?: string }).ring ?? storefrontThemeFocusRing(colors),\n"),
+      rewrite("packages/shared/src/storefront-theme/tokens.ts", "    ring: storefrontThemeFocusRing(colors),\n", "    ring: (colors as { ring?: string }).ring ? colors.background : storefrontThemeFocusRing(colors),\n"),
       rewrite("packages/shared/src/storefront-theme/upgrade.ts", "  14: (document) => unstoredFocusRing(privatePageLayouts(document)),", "  14: privatePageLayouts,"),
       rewrite("packages/shared/src/storefront-theme/tokens.ts", "  Object.fromEntries(STOREFRONT_THEME_COLOR_KEYS.map((key) => [key, hexColorSchema]))", "  { ...Object.fromEntries(STOREFRONT_THEME_COLOR_KEYS.map((key) => [key, hexColorSchema])), ring: hexColorSchema.optional() }"),
     ],
     cases: ["review 6, S1: a colour set saved with the action colour as its ring, dark"],
-    expect: /input#\w+: its focus ring reads at 3:1 on/,
+    expect: /control \S.*: its focus ring reads at 3:1 on/,
   },
   "R5-A4 a filled button's hover is its colour over the page": {
     why: "the default look's filled-button hover mixes the action colour with the page, as bg-primary/90 did: white words read 4.42:1 on it",
     rewrites: [rewrite("packages/shared/src/storefront-theme/tokens.ts", '"primary-hover": storefrontThemeHoverSurface([colors.primary], [colors["primary-foreground"]]),', '"primary-hover": storefrontThemeMix(colors.primary, colors.background, 0.1),')],
-    cases: ["review 5: the store's own page under the marketplace palette's light colours"],
+    cases: ["review 5: the store's own page under a mid-tone action's light colours"],
     expect: /hovered: .* reads [\d.]+:1 on what is behind it/,
   },
   "R6-B3a Place order is not docked": {
     why: "Place order stays at the end of the cart: on a phone with many large lines it is screens away",
-    rewrites: [rewrite("apps/storefront/src/pages/cart.astro", 'class="sticky bottom-0 z-20 mt-4 hidden', 'class="relative z-20 mt-4 hidden')],
+    rewrites: [rewrite("apps/storefront/src/pages/cart.astro", 'class="sticky bottom-0 z-20 -mx-page mt-group hidden', 'class="relative z-20 -mx-page mt-group hidden')],
     cases: [DEPTH],
     expect: /^dock: scroll 0: Place order is not on screen/,
-  },
-  "P2 a page paint with no tokens draws the store's own page": {
-    why: "the theme's page paint shows behind the default look, whose rows no table checks on it",
-    // With the layout's guard too (review 5, S4), which draws no paint on a cart not in token mode.
-    rewrites: [
-      rewrite("packages/shared/src/storefront-theme/private-layout.ts", "painted && privatePageHasOwnPage(page) && privatePageNamed({ pages, tokens: value.tokens }, page) ? {} : null", "null"),
-      rewrite("apps/storefront/src/layouts/Layout.astro", "themePaint(privateStyle !== undefined && !privateTokens ? { ...storefrontTheme, tokens: unpaintedTokens } : storefrontTheme, resolvedTheme, isThemePreview)", "themePaint(storefrontTheme, resolvedTheme, isThemePreview)"),
-    ],
-    cases: ["a dark page paint, no private tokens"],
-    expect: /shows a paint of its own/,
   },
   // This release's model.
   "S1 per-scheme contrast checked in one palette only": {
@@ -347,7 +331,7 @@ export const MUTATIONS = {
     why: "the save stops ranking by size and weight: a 12px total under 18px rows, and a 40px label over a 20px amount, are saved and drawn",
     rewrites: [rewrite(TOKENS, "  issues.push(...prominenceIssues(page, valid));\n", "")],
     cases: ["a total drawn smaller than its rows", "a total's label drawn over its amount"],
-    expect: /prominence: the total's .* is drawn at [\d.]+px, under (?:the row|its label)/,
+    expect: /the save took it; it must be refused \(prominence\)|prominence: the total's .* is drawn at [\d.]+px, under (?:the row|its label)/,
   },
   "PR2 the total ranked by size only": {
     why: "the save stops ranking the total by weight and by how strongly its words read: a muted 400 total under rows in the words' colour is saved and drawn",
@@ -412,13 +396,13 @@ export const MUTATIONS = {
   // ─── The receipt and the account (w-p2-after-pages): what a buyer must keep there, hidden ───
   "after-order: the receipt's total hidden": {
     why: "the receipt's total row drawn hidden: a buyer must always read what the order costs",
-    rewrites: [rewrite("apps/storefront/src/components/order/ReceiptCard.astro", '<div class="flex justify-between gap-4 border-t border-border pt-3" data-summary-row="total">', '<div class="hidden" data-summary-row="total">')],
+    rewrites: [rewrite("apps/storefront/src/components/order/ReceiptCard.astro", '<div class="flex justify-between gap-field border-t border-border pt-pair" data-summary-row="total">', '<div class="hidden" data-summary-row="total">')],
     cases: ["the receipt in the customer's look"],
     expect: /^receipt: \[data-summary-row="total"\]: not visible/,
   },
   "after-order: the receipt's order number hidden": {
     why: "the order number drawn hidden: the one fact a buyer quotes to the store",
-    rewrites: [rewrite("apps/storefront/src/components/order/ReceiptCard.astro", '<span class="break-all text-end font-medium" data-part="order-number">', '<span class="hidden" data-part="order-number">')],
+    rewrites: [rewrite("apps/storefront/src/components/order/ReceiptStatusHeader.astro", 'const NUMBER = "text-foreground";', 'const NUMBER = "hidden";')],
     cases: ["the receipt in the customer's look"],
     expect: /^receipt: \[data-part="order-number"\]: not visible/,
   },
@@ -429,9 +413,11 @@ export const MUTATIONS = {
     expect: /^account: \[data-part="sign-out"\]: not visible/,
   },
   // ─── Drawn as the theme wrote it (rc-gate-hygiene): each of this release's fixes, undone ───
-  "H-a shape tokens at zero specificity": {
-    why: "a private page's shape tokens drop token mode's prefix: the store's button corners (one class) outrank a theme's radius 0 on Place order and Confirm",
-    rewrites: [rewrite(TOKENS, ".map((suffix) => `${PRIVATE_TOKEN_MODE} :where(${selector})${suffix}`).join(\",\");", ".map((suffix) => `:where(${selector})${suffix}`).join(\",\");")],
+  "H-a the store's button corners outrank a theme's": {
+    why: "the store's button corners reach a private page's buttons over the theme's: a theme's radius 0 is not drawn on Place order and Confirm",
+    rewrites: [],
+    css: "[data-private-tokens] .button-main.button-main{border-radius:var(--theme-button-radius)}",
+    undoes: { file: FOUNDATION, find: "@utility button-main {" },
     cases: [SQUARE_ACTIONS],
     expect: /drawn as written: .*corners where its target (?:submit|dialog-confirm|action) says 0px/,
   },
@@ -447,7 +433,7 @@ export const MUTATIONS = {
   },
   "H-c an empty cart's words left to its lazy file": {
     why: "the empty cart's heading is drawn without its words, which only the lazy file (refused here) would write, as before the fix",
-    rewrites: [rewrite(CART, '<h2 class="mt-2 type-block text-foreground">{copy.emptyCartText}</h2>', '<h2 class="mt-2 type-block text-foreground"></h2>')],
+    rewrites: [rewrite(CART, '<h2 class="type-section text-foreground">{copy.emptyCartText}</h2>', '<h2 class="type-section text-foreground"></h2>')],
     cases: [EMPTY_LAZY],
     expect: /\[data-part="cart-empty"\] h2: (?:not visible|missing)/,
   },
@@ -476,11 +462,11 @@ export const MUTATIONS = {
     expect: /a line's app block is drawn at .*the cart page puts it under the line/,
   },
   "H-g the host's other action buttons keep their surface radius": {
-    why: "an outline action button (the payment step's Apply, data-control=\"action\") draws the theme's control corners, not its round button corners",
+    why: "an outlined button (the account's See order, Buy again) draws the theme's control corners, not its round button corners",
     rewrites: [],
-    css: "@layer utilities{.rounded-button{border-radius:var(--radius)}}",
-    undoes: { file: FOUNDATION, find: "  --radius-button: var(--theme-button-radius);" },
-    cases: [PILL_PAYMENT],
+    css: "@layer utilities{.button-line{border-radius:var(--radius)}}",
+    undoes: { file: FOUNDATION, find: "@utility button-line {" },
+    cases: ["a theme of pill buttons: the account"],
     expect: /corners where the theme's buttons are pills/,
   },
   "H-h a corner of its own on a square theme": {
@@ -505,6 +491,12 @@ export const MUTATIONS = {
       "{scrollRegion(cart.totalItems === 0 ? emptyState : lineList(true))}{cart.totalItems > 0 && <>{offers}{extrasBox(<>{summaryRows}{footerTarget}</>)}</>}")],
     cases: ["five lines in the drawer on a phone", "five lines in the customer's drawer on a phone"],
     expect: /drawer lines: .*whole line|is not wholly on screen/,
+  },
+  "H-m the drawer stands at the foot of the page": {
+    why: "the class that holds the drawer to the screen lost to a missing space: the page goes dim, and the drawer opens thousands of pixels below",
+    rewrites: [rewrite("apps/storefront/src/components/CartFlyout.tsx", '" fixed inset-x-0 bottom-0 max-h-[90dvh]', '"fixed inset-x-0 bottom-0 max-h-[90dvh]')],
+    cases: ["five lines in the customer's drawer on a phone"],
+    expect: /^drawer: the drawer does not stand on the screen/,
   },
   "H-l the drawer's footer blocks in a pane shorter than they are": {
     why: "the rows above the total scroll in a pane of their own that can be shorter than an app's block: the block shows as a sliver",
@@ -582,7 +574,7 @@ export const MUTATIONS = {
   "after-order: a hover nobody sees": {
     why: "a hover surface a step from a near-white surface: the pointer changes nothing visible, and no underline stands in",
     rewrites: [rewrite(TOKENS, "storefrontThemeColorDistance(point, hover) >= PRIVATE_HOVER_DISTANCE) ? hover", "storefrontThemeColorDistance(point, hover) >= 0) ? hover")],
-    cases: ["the account's account-order just above every floor"],
+    cases: ["the account's account-thread just above every floor"],
     expect: /^account hover: control .*: shows no hover/,
   },
 };

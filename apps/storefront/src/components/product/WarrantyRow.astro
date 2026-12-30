@@ -1,6 +1,6 @@
 ---
-// Owned by B5 (warranty): the buy box's warranty trust row, under DeliveryFacts
-// and styled like it: "1 year brand warranty · 7-day replacement". It opens the
+// The warranty's line among the lines under the buttons (ProductLines.astro):
+// "1 year brand warranty · 7-day replacement". It opens the
 // terms in place (a `details` element, so it works without JavaScript): the
 // policy's name, its terms and how a claim works. Nothing without a policy.
 //
@@ -12,9 +12,6 @@
 // another; when every SKU shares one warranty there is no map (its one row
 // stays as drawn, whatever the choice). The markers are
 // host-only (`data-sx-*`: app markup in the buy box never carries them).
-//
-// Mount (ProductBuyBox.astro, in ProductSummary's `after-actions` slot):
-//   <WarrantyRow slot="after-actions" product={product} variants={variants} initialVariantId={id} copy={copy} />
 import Icon from "@/components/icons/Icon.astro";
 import type { Product, ProductVariant } from "@/lib/api";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA, type CheckoutLanguageData } from "@scalius/shared/checkout-language";
@@ -25,21 +22,20 @@ export interface Props {
   product: Product;
   /** The page's SKUs, each with its effective warranty. */
   variants?: readonly ProductVariant[];
-  /** The SKU the page opens with; null when the opening choice names none. */
-  initialVariantId?: string | null;
+  /** The SKUs the opening choice still allows (all of `variants` without it). */
+  opening?: readonly Pick<ProductVariant, "id">[];
   /** The page's resolved checkout-language copy (English when absent). */
   copy?: Partial<CheckoutLanguageData>;
 }
 
-const { product, variants = [], initialVariantId = null, copy: pageCopy } = Astro.props;
+const { product, variants = [], opening = variants, copy: pageCopy } = Astro.props;
 const copy = pickWarrantyCopy(pageCopy, ENGLISH_CHECKOUT_LANGUAGE_DATA);
 const perSku = skuWarranties(product, variants);
-// Without a chosen SKU, the warranty every SKU shares (none when they differ);
-// product-controller.ts keeps it the chosen SKU's.
+// The warranty every SKU the choice still allows shares (none when they
+// differ): product-controller.ts follows the choice by the same rule.
 const sharedIds = new Set(Object.values(perSku.byVariant));
-const shownId = initialVariantId !== null && initialVariantId in perSku.byVariant
-  ? perSku.byVariant[initialVariantId] ?? null
-  : sharedIds.size === 1 ? [...sharedIds][0] ?? null : null;
+const openingIds = new Set(opening.map(({ id }) => perSku.byVariant[id] ?? null));
+const shownId = openingIds.size === 1 ? [...openingIds][0] ?? null : null;
 const rows: Array<{ id: string; warranty: ProductWarrantyView; hidden: boolean }> =
   [...perSku.byId].map(([id, warranty]) => ({ id, warranty, hidden: id !== shownId }));
 // Every SKU with the same warranty: one row for every choice, no map to swap by.
@@ -49,24 +45,19 @@ const summaryOf = (warranty: ProductWarrantyView) => warrantySummaryText(warrant
 
 {rows.length > 0 && (
   <div data-sx-warranty-rows data-sx-warranty-by-variant={byVariant} data-buy-part="warranty">
-  {rows.map(({ id, warranty, hidden }) => (
-  <details class="group mt-3 rounded-card border border-border bg-card" data-sx-warranty-row data-sx-warranty-id={id} hidden={hidden}>
-    <summary class="flex cursor-pointer list-none items-center gap-3 rounded-card px-3 py-2.5 transition-colors hover:bg-muted/40 [&::-webkit-details-marker]:hidden">
-      <span class="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-foreground">
-        <Icon name="shield-check" class="size-4" aria-hidden="true" />
-      </span>
-      <span class="min-w-0 flex-1">
-        <span class="block text-sm font-semibold text-foreground">{summaryOf(warranty)}</span>
-        <span class="block text-sm leading-relaxed text-muted-foreground">{copy.warrantyTermsText}</span>
-      </span>
-      <Icon name="chevron-down" class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
-    </summary>
-    <div class="space-y-2 border-t border-border px-3 py-3 text-sm leading-relaxed">
-      <p class="font-medium text-foreground">{warranty.name}</p>
-      {warranty.terms && <p class="whitespace-pre-line text-muted-foreground">{warranty.terms}</p>}
-      <p class="text-muted-foreground">{copy.warrantyHowToClaimText}</p>
-    </div>
-  </details>
-  ))}
+    {rows.map(({ id, warranty, hidden }) => (
+      <details class="group" data-sx-warranty-row data-sx-warranty-id={id} hidden={hidden}>
+        <summary class="buy-line">
+          <Icon name="shield-check" class="buy-line-icon" aria-hidden="true" />
+          <span>{summaryOf(warranty)}</span>
+          <Icon name="chevron-down" class="buy-line-icon ms-auto group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div class="space-y-pair ps-group pb-pair text-sm">
+          <p class="font-semibold">{warranty.name}</p>
+          {warranty.terms && <p class="whitespace-pre-line text-muted-foreground">{warranty.terms}</p>}
+          <p class="text-muted-foreground">{copy.warrantyHowToClaimText}</p>
+        </div>
+      </details>
+    ))}
   </div>
 )}

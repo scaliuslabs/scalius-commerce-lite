@@ -1,5 +1,5 @@
 ---
-// The page market's languages side by side (the phone menu, the utility bar):
+// The page market's languages side by side in the menu:
 // one form, one button per language, the page's own marked and not a button.
 // The same plain POST to /localization as the footer's form, so the choice is
 // kept and it works without JavaScript. Nothing while the market has one
@@ -27,14 +27,11 @@ const choice = languageChoice((await getLayoutData())?.markets, getRuntimePresen
     {/* Inline, so a store with one language carries no rule of it. */}
     <style is:inline>
       .language-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.25rem; }
-      .language-buttons > :is(span, button) { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: 0.75rem; color: inherit; font-size: var(--theme-text-small); white-space: nowrap; }
+      .language-buttons > :is(span, button) { display: inline-flex; align-items: center; min-height: 3rem; padding-inline: 0.75rem; color: inherit; font-size: var(--theme-text-small); white-space: nowrap; }
       .language-buttons > span { font-weight: 600; }
       .language-buttons > span, .language-buttons > button:hover { text-decoration: underline; text-underline-offset: 0.35em; }
       .language-buttons > button { cursor: pointer; }
       .language-buttons > button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
-      .top-utility .language-buttons { flex-shrink: 0; margin-inline-start: auto; }
-      .top-utility .language-buttons > :is(span, button) { min-height: 2.25rem; }
-      @media (max-width: 63.99rem) { .top-utility .language-buttons { display: none; } }
     </style>
   </form>
 )}

@@ -1,0 +1,401 @@
+---
+// The one menu, once in the page: on a phone a sheet from the side of its
+// button, one level at a time; on a computer the panel under the names, with
+// every category at the left and what is in it beside it, or one name's own.
+// It is a `<dialog popover>`: its buttons open it without script, and
+// site-menu.ts makes it modal on a phone and gives it its place on a computer.
+import LanguageButtons from "@/components/markets/LanguageButtons.astro";
+import type { StoreContactLink } from "@/lib/store-contact";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { storefrontCopy } from "@/lib/storefront-copy";
+import type { HeaderMenu } from "./header-model";
+import { navigationLinkAttributes } from "./navigation-state";
+import MenuLevel from "./MenuLevel.astro";
+import SchemeRow from "./SchemeRow.astro";
+
+interface Props {
+  menu: HeaderMenu;
+  /** Call, WhatsApp: how to reach the shop. */
+  contact: StoreContactLink[];
+}
+
+const { menu, contact } = Astro.props;
+const { language, theme } = await currentRequestTheme(Astro.locals);
+const copy = storefrontCopy(language).chrome;
+const { offers, categories, links, pictures } = menu;
+---
+
+<dialog id="mobile-menu-panel" class="sheet menu" data-side="start" popover aria-label={copy.nav.menu}>
+  <div class="sheet-head menu-head">
+    <p class="type-group">{copy.nav.menu}</p>
+    <button type="button" class="button-icon" aria-label={copy.header.closeMenu} data-sheet-close popovertarget="mobile-menu-panel" popovertargetaction="hide">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+    </button>
+  </div>
+  <nav class="sheet-middle menu-middle" aria-label={copy.nav.main}>
+    {offers && <ul class="menu-own"><li><a href={offers.href} class="menu-row menu-sale" {...navigationLinkAttributes(offers)}><span>{offers.title}</span></a></li></ul>}
+    {categories.length > 0 && <div class="menu-categories"><MenuLevel items={categories} pictures={pictures} allOf={copy.nav.allOf} /></div>}
+    {links.length > 0 && (
+      <div class="menu-own menu-links"><MenuLevel items={links} allOf={copy.nav.allOf} /></div>
+    )}
+    <ul class="menu-own menu-help">
+      <li><a href="/account" class="menu-row" data-account-link><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M20 21a8 8 0 0 0-16 0" /></svg><span>{copy.header.account}</span></a></li>
+      <li><a href="/track-order" class="menu-row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10" /></svg><span>{copy.nav.trackOrder}</span></a></li>
+      {contact.map((link) => (
+        <li>
+          <a href={link.href} class="menu-row" {...(link.kind === "whatsapp" ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+            {link.kind === "phone"
+              ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2" /></svg>
+              : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.6 7.4L3.5 20.5l1.6-4.2a8.5 8.5 0 1 1 15.4-4.8" /></svg>}
+            <span>{link.kind === "phone" ? copy.header.call(link.label) : link.label}</span>
+          </a>
+        </li>
+      ))}
+      {theme.tokens.colorSchemeToggle && (
+        <li><button type="button" class="menu-row" data-color-scheme-toggle data-sx-host-color-scheme-toggle><SchemeRow label={copy.header.darkColors} /></button></li>
+      )}
+    </ul>
+    {/* Another language of the buyer's market, where it has one. */}
+    <LanguageButtons class="menu-language" />
+  </nav>
+</dialog>
+
+<style is:global>
+  .menu svg {
+    flex: none;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .menu ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .menu-head {
+    justify-content: space-between;
+    border-block-end: 1px solid var(--border);
+  }
+
+  .menu-head p {
+    margin: 0;
+  }
+
+  .menu-row {
+    display: flex;
+    align-items: center;
+    gap: var(--theme-space-field);
+    inline-size: 100%;
+    min-block-size: 3rem;
+    padding: 0.5rem var(--theme-gutter-phone, 1rem);
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 400 var(--theme-text-body) / var(--theme-line-group) var(--theme-font-body);
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .menu-row:has(> img) {
+    min-block-size: 3.5rem;
+  }
+
+  .menu-row > img {
+    flex: none;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    border-radius: var(--radius);
+    background: var(--muted);
+    object-fit: cover;
+  }
+
+  .menu-row > span:first-of-type {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .menu-row:is([aria-current], [data-current]) {
+    font-weight: 600;
+  }
+
+  .menu-row::-webkit-details-marker {
+    display: none;
+  }
+
+  .menu-row b {
+    font-weight: inherit;
+  }
+
+  .menu-group-name,
+  .menu-group-only {
+    display: none;
+  }
+
+  .menu .menu-whole {
+    font-weight: 600;
+  }
+
+  .menu .menu-sale {
+    color: var(--theme-sale, var(--destructive));
+    font-weight: 600;
+  }
+
+  .menu .menu-arrow {
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    color: var(--muted-foreground);
+  }
+
+  .menu-help {
+    margin-block-start: var(--theme-space-pair);
+    padding-block: var(--theme-space-pair);
+    border-block-start: 1px solid var(--border);
+  }
+
+  .menu-language {
+    padding-inline: calc(var(--theme-gutter-phone, 1rem) - 0.75rem);
+    border-block-start: 1px solid var(--border);
+  }
+
+  .menu-middle > .menu-help:first-child {
+    margin: 0;
+    border: 0;
+  }
+
+  .menu-back {
+    display: none;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .menu-row:hover {
+      background: color-mix(in srgb, currentColor 4%, transparent);
+    }
+  }
+
+  /* Without script a level opens under its name, a step in. */
+  .menu:not([data-live]) .menu-level {
+    padding-inline-start: 1rem;
+  }
+
+  /* A phone: a level covers the list before it. */
+  @media (max-width: 63.99rem) {
+    .menu[data-live] .menu-level {
+      position: fixed;
+      inset-block: 0;
+      inset-inline-start: 0;
+      z-index: 1;
+      inline-size: min(88vw, 22.5rem);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      background: var(--background);
+      animation: menu-level var(--theme-duration-base) var(--theme-ease);
+    }
+
+    [dir="rtl"] .menu[data-live] .menu-level {
+      --menu-from: -100%;
+    }
+
+    .menu[data-live] [data-leaving] > .menu-level {
+      animation: menu-level var(--theme-duration-base) var(--theme-ease) reverse forwards;
+    }
+
+    /* What a level covers is out of reach for the keyboard too. */
+    .menu[data-live] .menu-branch[open] > summary,
+    .menu[data-live] .menu-list:has(> li > .menu-branch[open]) > li:not(:has(> .menu-branch[open])),
+    .menu[data-live] .menu-middle:has(.menu-branch[open]) > :not(:has(.menu-branch[open])),
+    .menu[data-live]:has(.menu-branch[open]) > .menu-head,
+    .menu[data-live] .menu-level:has(.menu-branch[open]) > :is(.menu-back, .menu-whole) {
+      visibility: hidden;
+      transition: visibility 0s var(--theme-duration-base);
+    }
+
+    .menu[data-live] .menu-back {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      gap: var(--theme-space-pair);
+      inline-size: 100%;
+      min-block-size: 3.5rem;
+      padding-inline: 0.75rem;
+      border: 0;
+      border-block-end: 1px solid var(--border);
+      background: var(--background);
+      color: inherit;
+      font: 600 var(--theme-text-group) / var(--theme-line-group) var(--theme-font-body);
+      text-align: start;
+      cursor: pointer;
+    }
+  }
+
+  @keyframes menu-level {
+    from {
+      translate: var(--menu-from, 100%);
+    }
+  }
+
+  /* A computer: a panel under the names. It covers and pushes nothing. */
+  @media (min-width: 64rem) {
+    .menu:popover-open {
+      --menu-side: 16rem;
+      inset: var(--menu-top, 7.5rem) auto auto var(--menu-left, 2rem);
+      display: block;
+      inline-size: min(100vw - 4rem, 62rem);
+      block-size: min(100dvh - var(--menu-top, 7.5rem) - 2rem, var(--menu-high, 32rem));
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: var(--theme-sheet-radius);
+      box-shadow: var(--theme-float-shadow);
+      animation: menu-panel var(--theme-duration-fast) var(--theme-ease);
+    }
+
+    .menu::backdrop {
+      display: none;
+    }
+
+    .menu:is(.menu) :is(.menu-head, .menu-own, .menu-language) {
+      display: none;
+    }
+
+    .menu .menu-middle,
+    .menu .menu-categories {
+      block-size: 100%;
+    }
+
+    .menu .menu-row {
+      min-block-size: 2.5rem;
+      padding: 0.25rem 1rem;
+      font-size: var(--theme-text-small);
+    }
+
+    .menu .menu-row > img {
+      display: none;
+    }
+
+    .menu .menu-list[data-depth="0"] {
+      position: relative;
+      block-size: 100%;
+      inline-size: var(--menu-side);
+      padding-block: 0.5rem;
+      overflow-y: auto;
+      border-inline-end: 1px solid var(--border);
+      scrollbar-width: thin;
+    }
+
+    .menu .menu-list[data-depth="0"] > li > .menu-branch[open] > summary {
+      background: var(--muted);
+      font-weight: 600;
+    }
+
+    .menu .menu-list[data-depth="0"] > li > .menu-branch > .menu-level {
+      position: fixed;
+      inset-block-start: calc(var(--menu-top, 7.5rem) + 1px);
+      inset-inline-start: calc(var(--menu-left, 2rem) + var(--menu-side));
+      inline-size: calc(min(100vw - 4rem, 62rem) - var(--menu-side) - 2px);
+      block-size: calc(min(100dvh - var(--menu-top, 7.5rem) - 2rem, var(--menu-high, 32rem)) - 2px);
+      padding: 0.5rem 0.5rem 1rem;
+      overflow-y: auto;
+    }
+
+    /* What is in a category: its groups in columns, a group's name over its links. */
+    .menu .menu-list[data-depth="1"] {
+      columns: 4 11rem;
+      column-gap: 0;
+    }
+
+    .menu .menu-list[data-depth="1"] > li {
+      break-inside: avoid;
+    }
+
+    .menu .menu-list[data-depth="1"] .menu-row {
+      min-block-size: 2rem;
+    }
+
+    .menu .menu-list[data-depth="1"] > li:has(> details) {
+      padding-block-end: 0.75rem;
+    }
+
+    .menu .menu-list[data-depth="1"] summary,
+    .menu .menu-whole-name {
+      display: none;
+    }
+
+    .menu .menu-group-name,
+    .menu .menu-list[data-depth="1"] .menu-group-only {
+      display: inline;
+    }
+
+    .menu .menu-list[data-depth="1"] .menu-group-only {
+      display: flex;
+      margin: 0;
+      cursor: default;
+    }
+
+    /* One name's own categories, under that name. */
+    .menu[data-only]:popover-open {
+      inline-size: max-content;
+      min-inline-size: 13rem;
+      max-inline-size: min(100vw - 4rem, 60rem);
+      block-size: auto;
+      max-block-size: calc(100dvh - var(--menu-top, 7.5rem) - 2rem);
+      overflow-y: auto;
+    }
+
+    .menu[data-only] .menu-links:has([data-on]) {
+      display: block;
+    }
+
+    .menu[data-only] .menu-categories:not(:has([data-on])),
+    .menu[data-only] .menu-list[data-depth="0"] > li:not([data-on]),
+    .menu[data-only] .menu-list[data-depth="0"] > li > .menu-branch > summary {
+      display: none;
+    }
+
+    .menu[data-only] .menu-list[data-depth="0"] {
+      inline-size: auto;
+      padding: 0;
+      overflow: visible;
+      border: 0;
+    }
+
+    .menu[data-only] .menu-list[data-depth="0"] > li > .menu-branch > .menu-level {
+      position: static;
+      inline-size: auto;
+      block-size: auto;
+      padding: 0.5rem 0;
+      overflow: visible;
+    }
+
+    .menu[data-only] .menu-list[data-depth="1"] {
+      columns: auto;
+    }
+
+    .menu[data-only] .menu-list[data-depth="1"]:has(> li > details) {
+      display: grid;
+      grid-template-columns: repeat(var(--menu-groups, 3), minmax(11rem, 1fr));
+    }
+  }
+
+  @keyframes menu-panel {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .menu[data-live] .menu-level,
+    .menu[data-live] [data-leaving] > .menu-level,
+    .menu:popover-open {
+      animation: none;
+    }
+  }
+</style>

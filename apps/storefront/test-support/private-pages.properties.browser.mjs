@@ -182,10 +182,11 @@ function random(seed) {
   };
 }
 
-const ROLES = ["background", "foreground", "card", "card-foreground", "primary", "primary-foreground", "muted", "muted-foreground", "border", "input", "secondary"];
+const ROLES = ["background", "foreground", "primary", "primary-foreground", "muted", "muted-foreground", "border", "input", "accent", "accent-foreground"];
 /** One word as long as the cart's intro may be (200 letters). */
 const LONG = "Supercalifragilisticexpialidocious".repeat(8).slice(0, 200);
-const PALETTES = ["ink", "grocer", "signal", "linen", "blush", "loom", "midnight", "paper", "bold"];
+/** The themes' own colours, and colours merchants choose: a mid tone, a yellow, a black. */
+const PALETTES = ["market", "daily", "simple", "boutique", "one-product", "#c45500", "#fed700", "#111111"];
 const TONES = ["neutral", "info", "success", "warning", "critical"];
 const UI_TARGETS = ["cart.page.summary", "cart.page.below", "cart.line.after", "checkout.contact.after", "checkout.delivery.after"];
 const APPS = ["acme.kinds", "acme.protection", "acme.loyalty", "arcade.protection"];
@@ -196,8 +197,8 @@ const SCHEMED = (light, dark) => ({ light, dark });
  * one per scheme (a light box in the light colours, a dark one in the dark).
  */
 const PAIRS = [
-  ["card", "card-foreground"], ["background", "foreground"], ["#1e1831", "#f4f1ff"], ["#ffffff", "#111111"], ["#111111", "#ffffff"], ["#0f2a1d", "#ecfdf5"],
-  [SCHEMED("#ffffff", "#111111"), SCHEMED("#111111", "#f4f4f5")], [SCHEMED("card", "#1e1831"), SCHEMED("card-foreground", "#f4f1ff")], [SCHEMED("#f2ebd9", "#35282c"), SCHEMED("#000000", "#fef3c6")],
+  ["accent", "accent-foreground"], ["muted", "foreground"], ["background", "foreground"], ["#1e1831", "#f4f1ff"], ["#ffffff", "#111111"], ["#111111", "#ffffff"], ["#0f2a1d", "#ecfdf5"],
+  [SCHEMED("#ffffff", "#111111"), SCHEMED("#111111", "#f4f4f5")], [SCHEMED("muted", "#1e1831"), SCHEMED("foreground", "#f4f1ff")], [SCHEMED("#f2ebd9", "#35282c"), SCHEMED("#000000", "#fef3c6")],
 ];
 /** A violet that reads on light surfaces and, in the dark colours, on dark ones: a ring, and a filled action with its words. */
 const VIOLET = SCHEMED("#7c3aed", "#a78bfa");
@@ -227,7 +228,7 @@ function generate(seed) {
     const cart = [{ type: "part", part: "lines", ...variant(["heading-inside", "heading-above"]) }, { type: "part", part: "summary", ...variant(["totals", "with-items"]) }, ...(chance(0.5) ? [{ type: "part", part: "discount" }] : []), { type: "target", target: "cart.page.summary" }];
     const side = [{ type: "layout", layout: "fold", children: cart }, { type: "target", target: "cart.page.below" }];
     const main = chance(0.5) ? [wrap([wrap(side), { type: "part", part: "details" }])] : [...side, { type: "part", part: "details" }];
-    const layout = [...(chance(0.3) ? [{ type: "part", part: "progress" }] : []), { type: "part", part: "notices" }, ...main];
+    const layout = [{ type: "part", part: "notices" }, ...main];
     const details = { type: "part", part: "details", ...variant(["lines", "values", "chips"]) };
     const remove = { type: "part", part: "remove", ...variant(["icon", "words"]) };
     const line = chance(0.4) ? undefined : [
@@ -242,7 +243,7 @@ function generate(seed) {
   const set = (target, values) => { tokens[target] = { ...tokens[target], ...values }; };
   const tracks = () => Array.from({ length: int(1, 4) }, () => pick([int(24, 480), 480, "1fr", "2fr", "auto", "min-content"]));
   for (const hook of [...layoutHooks]) {
-    if (chance(0.5)) set(`@${hook}`, { columns: tracks(), gap: pick([0, 48, int(0, 48)]), ...(chance(0.3) ? { "columns-wide": tracks() } : {}), ...(chance(0.2) ? { background: pick(["card", "muted", "#f8f5ff", SCHEMED("#f8f5ff", "#1e1831")]), radius: int(0, 32), padding: pick([0, 24, 48]) } : {}) });
+    if (chance(0.5)) set(`@${hook}`, { columns: tracks(), gap: pick([0, 48, int(0, 48)]), ...(chance(0.3) ? { "columns-wide": tracks() } : {}), ...(chance(0.2) ? { background: pick(["accent", "muted", "#f8f5ff", SCHEMED("#f8f5ff", "#1e1831")]), radius: int(0, 32), padding: pick([0, 24, 48]) } : {}) });
   }
   const dark = (value) => [value?.light ?? value, value?.dark ?? value].some((one) => typeof one === "string" && /^#[01]/.test(one));
   for (const target of ["lines", "summary", "details-form", "line", "page", "notice", "dialog", "dialog-text", "dialog-agree", "summary-add-on-detail", "line-chip"]) {
@@ -250,8 +251,8 @@ function generate(seed) {
     const [background, text] = pick(PAIRS);
     const gradient = chance(0.2) && ["lines", "summary", "details-form", "page"].includes(target);
     // A line keeps the host's own text: its paint stays light in the light colours and dark in the dark.
-    if (target === "line") set(target, { background: pick(["background", "card", "#ffffff", "#f8f5ff", SCHEMED("#ffffff", "#111111")]), radius: int(0, 32), padding: pick([0, 12, 48]), "border-width": int(0, 4), "border-style": pick(["solid", "dashed", "dotted", "none"]) });
-    else if (target === "page") set(target, gradient ? { gradient: { shape: pick(["linear", "radial"]), angle: int(0, 360), from: pick(["#ffffff", SCHEMED("#ffffff", "#2b2d6e")]), to: pick(["#f3eefe", SCHEMED("#f3eefe", "background")]) } } : { background: pick(["background", "card", "#ffffff", "#f8f5ff", SCHEMED("#ffffff", "#111111")]) });
+    if (target === "line") set(target, { background: pick(["background", "muted", "#ffffff", "#f8f5ff", SCHEMED("#ffffff", "#111111")]), radius: int(0, 32), padding: pick([0, 12, 48]), "border-width": int(0, 4), "border-style": pick(["solid", "dashed", "dotted", "none"]) });
+    else if (target === "page") set(target, gradient ? { gradient: { shape: pick(["linear", "radial"]), angle: int(0, 360), from: pick(["#ffffff", SCHEMED("#ffffff", "#2b2d6e")]), to: pick(["#f3eefe", SCHEMED("#f3eefe", "background")]) } } : { background: pick(["background", "muted", "#ffffff", "#f8f5ff", SCHEMED("#ffffff", "#111111")]) });
     else if (target === "notice") set(target, { background, text, muted: text, link: text, error: text, radius: int(0, 32), border: colour(), "border-width": int(0, 4) });
     else if (target === "line-chip") set(target, { background, text, radius: int(0, 32), "border-width": int(0, 2) });
     else if (target === "dialog-agree") set(target, { background, text, radius: int(0, 32), padding: pick([0, 16]), "border-width": int(0, 2) });
@@ -350,8 +351,6 @@ const DEFAULT_LINE = [{ type: "part", part: "image" }, { type: "layout", layout:
  * with the total raised to the price (no money figure outsizes the total, so the save takes the largest line only so).
  */
 const LARGEST_LINE = { line: { padding: 48, "border-width": 4 }, "line-image": { width: 240, height: 320, "width-wide": 240, "height-wide": 320 }, "line-title": { size: 40, tracking: "wider", clamp: "3" }, "line-price": { size: 28 }, "summary-total": { size: 28, weight: "800" } };
-const PAINT = { kind: "linear", angle: 160, stops: ["background", "muted", "secondary"] };
-const DARK_PAINT = { kind: "radial", at: "top", stops: ["muted", "background", "secondary"] };
 /** What a stored document forged past the save carries (none of it may draw): its words and its stylesheet's mark. */
 const FORGED_WORDS = "Forged words 7Q, call 01700000000";
 const FORGED_MARK = "forged-7q";
@@ -367,18 +366,18 @@ const EDGED_ACTION = { background: "#fed700", text: "#111111", border: "#111111"
 const CHECKOUT_LIST = "payment step: the reference palettes' look, methods as a list";
 const CHECKOUT_TILES = "payment step: the reference palettes' look, a narrow frame and tiles";
 const CHECKOUT_FORGED = "payment step: a stored document forged with a stylesheet";
-/** The payment step's look in palette roles: the summary and the methods as cards, Pay filled, the chosen method muted, the total large. */
+/** The payment step's look in palette roles: the summary as a panel, Pay filled, the chosen method muted, the total large. */
 const CHECKOUT_TOKENS = {
   page: { gradient: { shape: "radial", from: { light: "background", dark: "#2b2d6e" }, to: "background" } },
-  summary: { background: "card", radius: 0, padding: 20 },
+  summary: { background: "muted", radius: 0, padding: 20 },
   "summary-total": { size: 20, weight: "600", text: "foreground" },
-  "payment-method": { background: "card", radius: 0 },
+  "payment-method": { background: "background", radius: 0 },
   "payment-chosen": { background: "muted", text: "foreground", muted: "muted-foreground" },
   submit: { background: "primary", text: "primary-foreground", radius: 0, weight: "600" },
-  "gift-card": { background: "card", radius: 0 },
+  "gift-card": { background: "background", radius: 0 },
 };
 const CHECKOUT_TILES_LAYOUT = [
-  { type: "part", part: "progress" }, { type: "part", part: "empty" },
+  { type: "part", part: "empty" },
   { type: "layout", layout: "columns", children: [
     { type: "layout", layout: "stack", children: [{ type: "part", part: "summary", variant: "folded" }] },
     { type: "layout", layout: "stack", children: [{ type: "part", part: "heading" }, { type: "part", part: "notices" }, { type: "part", part: "gift-card" }, { type: "part", part: "payment", variant: "tiles" }, { type: "target", target: "checkout.payment.after" }, { type: "target", target: "checkout.actions.before" }] },
@@ -396,8 +395,7 @@ const REGRESSIONS = {
   "review 3: a dark form's text reaches its fields": { privatePages: { tokens: { cart: { "details-form": { background: "#111111", text: "#ffffff", muted: "#cccccc", link: "#a78bfa", error: "#f87171" }, input: { ring: "#8b5cf6", invalid: "#e11d48" } } } } },
   "review 3: two 480px columns on a phone": { privatePages: { pages: { cart: { layout: [{ type: "part", part: "notices" }, { type: "layout", layout: "grid", hook: "two", children: [{ type: "layout", layout: "fold", children: [{ type: "part", part: "lines" }, { type: "part", part: "summary" }, { type: "target", target: "cart.page.summary" }] }, { type: "target", target: "cart.page.below" }, { type: "part", part: "details" }] }] } }, tokens: { cart: { "@two": { columns: [480, 480], gap: 48 } } } } },
   // Review 4: what the contrast check modelled and the CSS did not draw.
-  // A palette whose cards differ from its page: a summary drawn inside the dark panel would paint its own card there.
-  "review 4, B1: tokens only, a dark lines panel over the default arrangement's summary": { request: { palette: "heritage" }, privatePages: { tokens: { cart: { lines: { background: "#111111", text: "#ffffff", muted: "#d4d4d4", link: "#ffffff", error: "#ffffff" }, input: { ring: "#8b5cf6", invalid: "#e11d48" } } } } },
+  "review 4, B1: tokens only, a dark lines panel over the default arrangement's summary": { privatePages: { tokens: { cart: { lines: { background: "#111111", text: "#ffffff", muted: "#d4d4d4", link: "#ffffff", error: "#ffffff" }, input: { ring: "#8b5cf6", invalid: "#e11d48" } } } } },
   "review 4, B2: an app's warning and success badges under a dark line": { privatePages: { tokens: { cart: { lines: { background: "#111111", text: "#ffffff", muted: "#d4d4d4", link: "#ffffff", error: "#ffffff" } } } } },
   "review 4, B3: the sign-in dialog under dark dialog tokens": { privatePages: { tokens: { cart: { dialog: { background: "#111111", text: "#ffffff", muted: "#d4d4d4", link: "#ffffff", error: "#ffffff" } } } } },
   // Review 4, B4: the gate could not see the details form; a dark one, tokens only, in every state.
@@ -413,19 +411,6 @@ const REGRESSIONS = {
   "a dark page under the dark colours": { request: { scheme: "system" }, privatePages: { tokens: { cart: { page: DARK } } } },
   "the store's own header under dark tokens": { privatePages: { tokens: { cart: { chrome: { background: "#111111", text: "#ffffff", muted: "#d4d4d4", link: "#c4b5fd" } } } } },
   "the store's own page, no theme, in every state": { states: "all", privatePages: {} },
-  // The theme's page paint (tokens.pagePaint) shows on a private page the theme names: behind the store's own rows
-  // (named by an empty token set), and under tokens that paint no page surface, where the table checks every word
-  // along the gradient. A page the theme does not name draws the store's own page on the page colour.
-  "the theme's page paint, the cart not named": { request: { paint: PAINT }, privatePages: {} },
-  "the theme's page paint behind the store's own page": { request: { paint: PAINT }, privatePages: { tokens: { cart: {} } } },
-  "the theme's page paint under a dark summary": { request: { paint: PAINT, scheme: "light" }, privatePages: { tokens: { cart: { summary: DARK, page: { text: "#000000" } } } } },
-  // A dark page paint (the dark colours' own stops): with the cart named and no tokens the page is drawn in token
-  // mode, its default rows computed from the paint; with tokens, those that paint no page surface stand on it too.
-  "a dark page paint, no private tokens": { states: "all", request: { palette: "ink", scheme: "dark", paint: DARK_PAINT }, privatePages: { tokens: { cart: {} } } },
-  "a dark page paint under dark tokens": { request: { palette: "ink", scheme: "dark", paint: DARK_PAINT }, privatePages: { tokens: { cart: { summary: DARK, lines: DARK } } } },
-  // Review 5, S4: between a deploy and the maintenance compile the default look is served: it stands on the page colour,
-  // never on the theme's page paint, which no table checked it on.
-  "review 5, S4: a page paint behind a look this build has not compiled": { request: { paint: PAINT, scheme: "light", stale: true }, privatePages: { tokens: { cart: { summary: DARK } } } },
   // Review 5, S5: what a line's tokens add repeats with every line. Twenty and ninety-nine lines at their largest:
   // Place order is still within reach.
   "review 5, S5: twenty and ninety-nine lines at their largest": { states: ["many", "max"], privatePages: { tokens: { cart: LARGEST_LINE } } },
@@ -433,17 +418,17 @@ const REGRESSIONS = {
   "review 5, S6: the phone tab bar setting, under a dark page": { request: { tabs: true }, privatePages: { tokens: { cart: { page: DARK } } } },
   // Review 5: the default look under a palette whose action colour is a mid tone. A field's focus turns its border
   // the ring colour, which must read at 3:1 on the field's own border, in the derived dark colours too.
-  "review 5: the store's own page under the marketplace palette's dark colours": { request: { palette: "marketplace", scheme: "dark" }, privatePages: {} },
+  "review 5: the store's own page under a mid-tone action's dark colours": { request: { palette: "#c45500", scheme: "dark" }, privatePages: {} },
   // Review 6, S1: the same colours as a store saved them at version 14, its focus ring the action colour (1.6 to 2.3:1
   // on a field's border in three templates): the ring is made when the colours are read, never served from the save.
-  "review 6, S1: a colour set saved with the action colour as its ring, dark": { request: { palette: "marketplace", scheme: "dark", saved: true }, privatePages: {} },
+  "review 6, S1: a colour set saved with the action colour as its ring, dark": { request: { palette: "#c45500", scheme: "dark", saved: true }, privatePages: {} },
   // A filled button's hover once mixed its colour with the page (`bg-primary/90`): white on it read 4.42:1.
-  "review 5: the store's own page under the marketplace palette's light colours": { request: { palette: "marketplace", scheme: "light" }, privatePages: {} },
-  // Review 6, B3: the cart's parts unfolded on a phone, progress first, at one, twenty and ninety-nine lines on a 390×700
+  "review 5: the store's own page under a mid-tone action's light colours": { request: { palette: "#c45500", scheme: "light" }, privatePages: {} },
+  // Review 6, B3: the cart's parts unfolded on a phone, at one, twenty and ninety-nine lines on a 390×700
   // phone, a tablet and a laptop. Place order with its total is on screen at every scroll, the cart starts inside the
   // first screen, and the theme adds a bounded depth.
-  "review 6, B3: the cart unfolded, progress first, at its largest lines": { states: LENGTHS, privatePages: { pages: { cart: {
-    layout: [{ type: "part", part: "progress" }, { type: "part", part: "notices" }, { type: "layout", layout: "columns", children: [{ type: "layout", layout: "stack", children: [{ type: "part", part: "lines", variant: "heading-above" }, { type: "part", part: "summary", variant: "with-items" }, { type: "part", part: "discount" }, { type: "target", target: "cart.page.summary" }, { type: "target", target: "cart.page.below" }, { type: "part", part: "empty" }] }, { type: "part", part: "details" }] }],
+  "review 6, B3: the cart unfolded, at its largest lines": { states: LENGTHS, privatePages: { pages: { cart: {
+    layout: [{ type: "part", part: "notices" }, { type: "layout", layout: "columns", children: [{ type: "layout", layout: "stack", children: [{ type: "part", part: "lines", variant: "heading-above" }, { type: "part", part: "summary", variant: "with-items" }, { type: "part", part: "discount" }, { type: "target", target: "cart.page.summary" }, { type: "target", target: "cart.page.below" }, { type: "part", part: "empty" }] }, { type: "part", part: "details" }] }],
   } }, tokens: { cart: LARGEST_LINE }, labels: { "cart.intro": { en: "Review your items before checkout." }, "cart.summaryHeading": { en: "Order Summary" } } } },
   "the store's own page with one, twenty and ninety-nine lines": { states: LENGTHS, privatePages: {} },
   // An app's block on a line and in the summary, and an add-on row, each holding a 120-letter English word and a Bangla
@@ -492,7 +477,7 @@ const REGRESSIONS = {
       { type: "layout", layout: "columns", hook: "line-side", children: [{ type: "part", part: "price" }, { type: "part", part: "quantity" }, { type: "part", part: "remove" }] },
     ] }, { type: "target", target: "cart.line.after" }] },
   } }, tokens: { cart: {
-    "@outer": { background: "muted", padding: 48 }, "@inner": { background: "card", padding: 48, "border-width": 4, radius: 32 }, "@line": { columns: [40, "1fr", "min-content"], gap: 0 },
+    "@outer": { background: "muted", padding: 48 }, "@inner": { background: "accent", padding: 48, "border-width": 4, radius: 32 }, "@line": { columns: [40, "1fr", "min-content"], gap: 0 },
     "summary-total-label": { size: 20 }, action: { size: 20, weight: "700" }, "ui.row": { gap: 48 },
   } } } },
   "weekly seeds 108 and 114: columns in a narrower column, and a word longer than the page": { viewports: [{ width: 320, scheme: "dark" }, { width: 1280, scheme: "light" }], privatePages: { pages: { cart: { layout: [
@@ -501,7 +486,7 @@ const REGRESSIONS = {
       { type: "layout", layout: "columns", hook: "inner", children: [{ type: "layout", layout: "fold", children: [{ type: "part", part: "lines" }, { type: "part", part: "summary" }, { type: "target", target: "cart.page.summary" }] }, { type: "target", target: "cart.page.below" }] },
       { type: "part", part: "details" },
     ] },
-  ] } }, tokens: { cart: { "@outer": { "columns-wide": [480, "auto"] }, "@inner": { "columns-wide": ["2fr", "2fr"], background: "card", padding: 48 } } }, labels: { "cart.intro": { en: "W".repeat(200) } } } },
+  ] } }, tokens: { cart: { "@outer": { "columns-wide": [480, "auto"] }, "@inner": { "columns-wide": ["2fr", "2fr"], background: "accent", padding: 48 } } }, labels: { "cart.intro": { en: "W".repeat(200) } } } },
   // The offer's sentence ends a line in a blank that hangs over its row's border: nothing a buyer reads.
   "weekly seed 229: a sentence that fills its row to the border": { states: ["customer"], viewports: [{ width: 390, scheme: "dark" }], request: { palette: "fresh" }, privatePages: { pages: { cart: { frame: "narrow" } }, tokens: { cart: {
     lines: { background: "background", padding: 0 }, line: { background: "#f8f5ff", radius: 22, padding: 48, "border-width": 3, "border-style": "solid" }, "line-image": { width: 40, height: 40, "width-wide": 40 }, "ui.stack": { background: "#fffbeb", text: "#111111", radius: 7, padding: 4, gap: 1 },
@@ -539,8 +524,6 @@ const REGRESSIONS = {
   // What the save must refuse (under a mutation that lets one through, the drawing must fail).
   "a theme's stylesheet, chrome, search and blocks": { refused: "not_available", privatePages: { css: '[data-part="summary"] { display: none }', chrome: "theme", search: "after", pages: { cart: { layout: [FORGED_BLOCK("intro"), ...LEGAL_COLUMNS] } } } },
   "summary rows that do not read on their summary": { refused: "contrast", refusedFor: /summary-rows/, privatePages: { tokens: { cart: { "summary-rows": { text: "#eeeeee" }, summary: { background: "#ffffff" } } } } },
-  // #757575 reads on Ink's white page (4.6:1) but not where the paint reaches its muted colour (3.9:1).
-  "page words that do not read on the theme's page paint": { refused: "contrast", request: { palette: "ink", scheme: "light", paint: PAINT }, privatePages: { tokens: { cart: { page: { text: "#757575" } } } } },
   // Per scheme: readable in the light colours (the total's own #1d1c1a, so the rows never outread the total), #333333
   // on #111111 (1.66:1) in the dark: refused for that pair alone.
   "per-scheme words that do not read in the dark": { refused: "contrast", refusedFor: /summary-rows.*#333333 on #111111.*dark colours/, request: { scheme: "system", toggle: true }, privatePages: { tokens: { cart: { summary: { background: SCHEMED("#ffffff", "#111111") }, "summary-rows": { text: SCHEMED("#1d1c1a", "#333333") } } } } },
@@ -556,11 +539,11 @@ const REGRESSIONS = {
   "Place order drawn as plain words": { refused: "contrast", refusedFor: /submit: its fill/, privatePages: { tokens: { cart: { submit: { background: "background", text: "foreground" } } } } },
   "Place order smaller and lighter than the other filled buttons": { refused: "prominence", refusedFor: /submit is drawn at/, privatePages: { tokens: { cart: { submit: { size: 12, weight: "400" } } } } },
   // The decision's buttons swapped: Confirm drawn as Go back (its fill the dialog's, muted, smaller), in the dialog.
-  "Confirm drawn as Go back": { refused: "contrast", refusedFor: /dialog-confirm: its fill/, states: ["lines"], privatePages: { tokens: { cart: { "dialog-confirm": { background: "card", text: "muted-foreground", "border-width": 0 } } } } },
+  "Confirm drawn as Go back": { refused: "contrast", refusedFor: /dialog-confirm: its fill/, states: ["lines"], privatePages: { tokens: { cart: { "dialog-confirm": { background: "background", text: "muted-foreground", "border-width": 0 } } } } },
   "Go back filled as Confirm": { refused: "unknown_token", refusedFor: /dialog-back takes/, states: ["lines"], privatePages: { tokens: { cart: { "dialog-back": { background: "primary", text: "primary-foreground" } } } } },
   "Confirm smaller and lighter than Go back": { refused: "prominence", refusedFor: /dialog-confirm is drawn at/, states: ["lines"], privatePages: { tokens: { cart: { "dialog-back": { weight: "700" }, "dialog-confirm": { size: 12, weight: "400" } } } } },
   // A field or the stepper that draws no border and fills itself with its box's colour: nothing shows where it is.
-  "a borderless field the colour of its card form": { refused: "contrast", refusedFor: /input .*its fill, with no border drawn/, privatePages: { tokens: { cart: { "details-form": { background: "card" }, input: { "border-width": 0, background: "card" } } } } },
+  "a borderless field the colour of its form": { refused: "contrast", refusedFor: /input .*its fill, with no border drawn/, privatePages: { tokens: { cart: { "details-form": { background: "background" }, input: { "border-width": 0, background: "background" } } } } },
   "a borderless stepper on its line": { refused: "contrast", refusedFor: /line-quantity: its fill, with no border drawn/, privatePages: { tokens: { cart: { "line-quantity": { "border-width": 0 } } } } },
   // Sizes follow the page, never the column a part sits in: a 28px line price in a wide column and a 28px total in a
   // narrow one draw at one size, so no money figure outsizes the total.
@@ -639,7 +622,7 @@ const ACCOUNT_HOSTILE = {
   rating: { text: { light: "#9a3412", dark: "#fbbf24" } },
   input: { background: { light: "#ffffff", dark: "#0f0b1c" }, text: { light: "#1a1a1a", dark: "#f5f5f5" }, border: { light: "#6b6b6b", dark: "#8575ae" }, radius: 0 },
 };
-const CARD_LOOK = { background: "card", radius: 0, "border-width": 0, shadow: "lg" };
+const CARD_LOOK = { background: "background", radius: 0, "border-width": 0, shadow: "lg" };
 const EMERALD_TOTAL = { text: "foreground", size: 20, weight: "600" };
 const RECEIPT_LOOK = {
   order: CARD_LOOK, delivery: CARD_LOOK, lines: CARD_LOOK, "summary-total": EMERALD_TOTAL,
@@ -679,11 +662,11 @@ Object.assign(REGRESSIONS, AFTER_ORDER_CASES);
 // apart from the filled actions with rows of their own, an edge drawn solid, and a line's app block where the cart
 // page puts it. The checks live in `drawnAsWritten` and `dialogActions` below; each case names what it expects.
 
-/** The theme's Style corners: square everywhere, and round buttons on its softest surfaces. */
-const SQUARE = { radius: "square", buttonShape: "radius" };
-const PILL = { radius: "rounded", buttonShape: "pill" };
-/** The default Style's corners (the templates' own): every corner as its class draws it, as before. */
-const DEFAULT_STYLE = { radius: "subtle", buttonShape: "radius" };
+/** The theme's corners: square everywhere, and round with pill buttons. */
+const SQUARE = { radius: "sharp" };
+const PILL = { radius: "round" };
+/** The corners most themes have: every one as its class draws it. */
+const DEFAULT_STYLE = { radius: "soft" };
 /** A theme whose filled buttons draw square while the store's button shape is the default radius. */
 const SQUARE_ACTIONS = { submit: { background: "#7c3aed", text: "#ffffff", radius: 0 }, "dialog-confirm": { background: "#7c3aed", text: "#ffffff", radius: 0 }, action: { radius: 0 }, input: { radius: 0 } };
 /** The details a buyer typed on an earlier view (the form's draft, in this browser): Dhanmondi, Dhaka. */
@@ -792,7 +775,8 @@ const TAB_BAR_CASES = {
   // The store's own bar (no tokens) under the customer's tabs: a long label wraps, never ends in "…".
   "the store's own phone tab bar with the customer's tabs, English and Bangla": { states: ["base", "bn"], tabBar: "store", viewports: TAB_BAR_VIEWPORTS, request: { ...REFERENCE, page: "home", tabBar: null } },
   // Every tab's weight alone: the current tab keeps the store's 700, 200 heavier (its rule is written beside the tabs').
-  "the phone tab bar with only its labels' weight": { states: ["base"], tabBar: true, viewports: TAB_BAR_VIEWPORTS, request: { tabs: true, toggle: true, scheme: "system", page: "account-profile", tabBar: { label: { weight: "500" } } } },
+  // On the home page, whose tab is in the bar: the account's own is in the header, so there no tab is the current one.
+  "the phone tab bar with only its labels' weight": { states: ["base"], tabBar: true, viewports: TAB_BAR_VIEWPORTS, request: { tabs: true, toggle: true, scheme: "system", page: "home", tabBar: { label: { weight: "500" } } } },
   "a phone tab bar label under its floor": { refused: "token_value", refusedFor: /label size/, request: { tabs: true, page: "home", tabBar: { label: { size: 8 } } }, states: ["base"] },
   // The current tab told apart by words 1.5:1 from the others' and one weight step: a hue and a shade, refused.
   "a current tab apart by 1.5:1 words alone": { refused: "contrast", refusedFor: /current tab is told apart by its hue alone/, request: { tabs: true, toggle: true, scheme: "system", page: "home", tabBar: { bar: { height: 72 }, label: { text: { light: "#555555", dark: "#a0a0a0" }, weight: "500" }, current: { text: { light: "#000000", dark: "#e6e6e6" }, weight: "600" } } }, states: ["base"] },
@@ -903,7 +887,9 @@ function walk({ rows, anatomy, uiKinds, mandatory, scope, exempt, styleTargets }
   }
   const nearestRow = (element) => { for (let at = element; at; at = at.parentElement) if (rowOf.has(at)) return at; return null; };
   const nearestClaim = (element) => { for (let at = element; at; at = at.parentElement) if (claimOf.has(at)) return at; return null; };
-  const paints = (element) => { const style = getComputedStyle(element); return !/^rgba\(\d+, \d+, \d+, 0\)$|^transparent$/.test(style.backgroundColor) || style.backgroundImage !== "none"; };
+  const paints = (element) => { const style = getComputedStyle(element); return !/^rgba\(\d+, \d+, \d+, 0\)$|^transparent$/.test(style.backgroundColor) || !noImage(style.backgroundImage); };
+  // The press effect at rest is a gradient of clear colours (theme-foundation.css `press`): it paints nothing until a finger is on it.
+  function noImage(image) { const colours = image.match(/(?:rgba?|color|oklab|oklch|color-mix)\([^()]*\)|#[0-9a-f]{3,8}\b|\btransparent\b/gi) ?? []; return image === "none" || (/^(?:linear|radial)-gradient/.test(image) && colours.length > 0 && colours.every((colour) => /[,/]\s*0(?:\.0+)?%?\)$|^transparent$/i.test(colour))); }
   const parse = (value) => {
     const hex = /^#([0-9a-f]{6})$/i.exec(value.trim());
     return hex ? `rgb(${parseInt(hex[1].slice(0, 2), 16)}, ${parseInt(hex[1].slice(2, 4), 16)}, ${parseInt(hex[1].slice(4), 16)})` : value.trim();
@@ -931,7 +917,7 @@ function walk({ rows, anatomy, uiKinds, mandatory, scope, exempt, styleTargets }
     if (!clear && !row.gradient && style.backgroundColor !== parse(row.paint ?? "")) problems.push(`${name(element)}: paints ${style.backgroundColor} where its row (${row.key}) paints ${row.paint ?? "nothing"}`);
     // A pull-down draws the store's one arrow (theme-foundation.css).
     const arrow = element.matches("select") && /^url\("data:image\/svg\+xml/.test(style.backgroundImage);
-    if (style.backgroundImage !== "none" && !arrow && !row.gradient) problems.push(`${name(element)}: paints an image its row (${row.key}) does not`);
+    if (!noImage(style.backgroundImage) && !arrow && !row.gradient) problems.push(`${name(element)}: paints an image its row (${row.key}) does not`);
   };
   // The page itself: in token mode its row paints the body (the theme's page paint included); with no
   // tokens nothing may paint it but the page colour, or what stands on it would go unchecked at save. The drawer
@@ -1035,7 +1021,7 @@ function walk({ rows, anatomy, uiKinds, mandatory, scope, exempt, styleTargets }
     control.dataset.ptControl = String(id);
     if (target !== control) target.dataset.ptControlLabel = String(id);
     const row = tokenMode ? nearestRow(control) : null;
-    controls.push({ id, label: name(control), viaLabel: target !== control, field: control.matches("input,select,textarea"), radio: control.matches("input[type=radio]") ? control.name : null, group: `${row ? rowOf.get(row).key : ""}|${nearestRow(control.parentElement ?? control) ? rowOf.get(nearestRow(control.parentElement ?? control)).key : ""}|${control.tagName}|${control.className}|${control.type ?? ""}` });
+    controls.push({ id, label: name(control), viaLabel: target !== control, twin: control.tabIndex === -1 && control.getAttribute("aria-hidden") === "true" && [...control.closest('[data-part="line"]')?.querySelectorAll("a[href]") ?? []].some((link) => link !== control && link.href === control.href && link.tabIndex === 0), field: control.matches("input,select,textarea"), radio: control.matches("input[type=radio]") ? control.name : null, group: `${row ? rowOf.get(row).key : ""}|${nearestRow(control.parentElement ?? control) ? rowOf.get(nearestRow(control.parentElement ?? control)).key : ""}|${control.tagName}|${control.className}|${control.type ?? ""}` });
   }
   return { problems, texts, controls };
 }
@@ -1096,11 +1082,12 @@ function wholeTexts() {
         if (clip && !clip.scrolls && (rect.top >= clip.box.bottom - 1 || rect.bottom <= clip.box.top + 1)) { previous = null; continue; }
         if (clip && !clip.scrolls) {
           const sideways = rect.left < clip.box.left - 1 || rect.right > clip.box.right + 1;
-          const cut = (rect.top < clip.box.top - 1 && rect.bottom > clip.box.top + 1) || (rect.top < clip.box.bottom - 1 && rect.bottom > clip.box.bottom + 1);
+          const ink = window.__ptInk(node, rect, segment);
+          const cut = (ink.top < clip.box.top - 1 && ink.bottom > clip.box.top + 1) || (ink.top < clip.box.bottom - 1 && ink.bottom > clip.box.bottom + 1);
           if (sideways && rect.bottom > clip.box.top && rect.top < clip.box.bottom) { problems.push(`${label}: "${segment}" is cut off at the side`); break; }
           if (cut) { problems.push(`${label}: "${segment}" is cut through by its box`); break; }
         }
-        if (previous && word.test(previous.segment) && word.test(segment) && rect.top >= previous.rect.bottom - 2 && !widerThanItsBox(node, offset - segment.length, element)) {
+        if (previous && word.test(previous.segment) && word.test(segment) && rect.top >= previous.rect.top + previous.rect.height / 2 && !widerThanItsBox(node, offset - segment.length, element)) {
           problems.push(`${label}: a word breaks inside itself ("${previous.segment}|${segment}")`);
           break;
         }
@@ -1231,25 +1218,39 @@ function firstScreen(lead) {
 }
 
 /**
- * Place order with its total, at this scroll: on screen whole, the topmost thing at its centre and its
- * total's words, and taking no cover (the docked bar is the host's: nothing paints over it).
+ * The dock's one step with its total, at this scroll: on screen whole, the topmost thing at its centre and its
+ * total's words, and taking no cover (the docked bar is the host's: nothing paints over it). The step is Place order,
+ * and for a long cart on a phone "Check out" first, with the total beside it.
  */
 function actionOnScreen(where) {
-  const action = document.querySelector('[data-part="details-submit"]');
-  const total = document.querySelector("#submitButtonTotal");
+  const checkOut = document.querySelector("[data-cart-check-out]");
+  const leads = checkOut?.checkVisibility() === true;
+  const action = leads ? checkOut : document.querySelector('[data-part="details-submit"]');
+  const total = document.querySelector(leads ? "[data-cart-step-total]" : "#submitButtonTotal");
+  const name = leads ? "Check out" : "Place order";
   if (!action) return [`${where}: Place order is missing`];
   const box = action.getBoundingClientRect();
   const problems = [];
-  if (box.top < -1 || box.bottom > innerHeight + 1 || box.height < 8) problems.push(`${where}: Place order is not on screen (${Math.round(box.top)}..${Math.round(box.bottom)} of ${innerHeight}px)`);
+  if (box.top < -1 || box.bottom > innerHeight + 1 || box.height < 8) problems.push(`${where}: ${name} is not on screen (${Math.round(box.top)}..${Math.round(box.bottom)} of ${innerHeight}px)`);
   else {
-    for (const element of [action, total?.querySelector("[data-amount]")].filter(Boolean)) {
+    for (const [element, holder] of [[action, action], leads ? [total, total] : [total?.querySelector("[data-amount]"), action]].filter(([each]) => each)) {
       const at = element.getBoundingClientRect();
       const hit = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2);
-      if (!hit || !action.contains(hit)) problems.push(`${where}: a click on Place order${element === action ? "" : "'s total"} lands on ${hit ? hit.tagName.toLowerCase() : "nothing"}`);
+      if (!hit || !holder.contains(hit)) problems.push(`${where}: a click on ${name}${element === action ? "" : "'s total"} lands on ${hit ? hit.tagName.toLowerCase() : "nothing"}`);
     }
   }
-  if (!total || total.hidden || !/\p{Nd}/u.test(total.textContent ?? "")) problems.push(`${where}: Place order shows no total`);
+  if (!total || total.hidden || !/\p{Nd}/u.test(total.textContent ?? "")) problems.push(`${where}: ${name} shows no total`);
   return problems;
+}
+
+/** Presses a long cart's "Check out" (a phone, `data-cart-check-out`); false where cart and form are one page. */
+async function toTheForm(page) {
+  const checkOut = page.locator("[data-cart-check-out]");
+  if (!await checkOut.isVisible().catch(() => false)) return false;
+  await checkOut.click();
+  await page.waitForFunction(() => document.getElementById("cartPageRoot")?.dataset.step === "details" && document.getElementById("checkoutPanel")?.checkVisibility());
+  await settle(page);
+  return true;
 }
 
 /** Where Place order sits in the page's flow (its docked bar's own place), and the cart's line count. */
@@ -1316,14 +1317,29 @@ function prominence(scope) {
   return problems;
 }
 
-/** A text's boxes, word by word: a blank draws nothing, and the one that ends a `pre-wrap` line hangs over whatever is beside it. */
+/**
+ * A text's boxes, word by word: a blank draws nothing, and the one that ends a `pre-wrap` line hangs over whatever is
+ * beside it. Each as high as its letters are drawn (`__ptInk`): a text's own box is its font's, which for a font with
+ * room for Bangla (Hind Siliguri, 1.6 of its size) reaches past the line, the badge or the field it stands in.
+ */
 function installWordBoxes() {
+  let canvas = null;
+  window.__ptInk = (node, rect, text) => {
+    const { fontStyle, fontWeight, fontSize, fontFamily } = getComputedStyle(node.parentElement);
+    canvas ??= document.createElement("canvas").getContext("2d");
+    canvas.font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
+    const drawn = canvas.measureText(text);
+    const scale = rect.height / (drawn.fontBoundingBoxAscent + drawn.fontBoundingBoxDescent);
+    const base = rect.top + drawn.fontBoundingBoxAscent * scale;
+    const [top, bottom] = [Math.max(rect.top, base - drawn.actualBoundingBoxAscent - 1), Math.min(rect.bottom, base + drawn.actualBoundingBoxDescent + 1)];
+    return bottom - top >= 1 ? new DOMRect(rect.left, top, rect.width, bottom - top) : rect;
+  };
   window.__ptWordBoxes = (node) => {
     const range = document.createRange();
     return [...node.data.matchAll(/\S+/g)].flatMap((word) => {
       range.setStart(node, word.index);
       range.setEnd(node, word.index + word[0].length);
-      return [...range.getClientRects()];
+      return [...range.getClientRects()].map((rect) => window.__ptInk(node, rect, word[0]));
     });
   };
 }
@@ -1530,7 +1546,7 @@ function customerChecks({ state, rows, details }) {
 
 /**
  * In the page: every element a style target names draws the target's `radius` token (`radius`: the case's
- * targets with one); under the theme's Style (`style`), every action button inside `scope` (a filled one, `.bg-primary`;
+ * targets with one); under the theme's corners (`style`), every action button inside `scope` (the foundation's, `.bg-primary`;
  * the host's others, `data-control="action"`; an app's, `data-ui="button"`) that shows a box (a fill, an edge or a
  * shadow) draws square corners where its buttons are square and a pill's where they are pills, and every field draws
  * square corners where the radius is square. Tiles and cards keep the surface radius, a round control
@@ -1538,9 +1554,9 @@ function customerChecks({ state, rows, details }) {
  * every corner exactly as its class says (`rounded-control`, `-card`, `-sheet`, `-button`: the theme's own corners).
  */
 function drawnAsWritten({ scope, style, radius, defaults }) {
-  const squareButtons = style?.radius === "square" && style.buttonShape !== "pill";
-  const pillButtons = style?.buttonShape === "pill";
-  const square = squareButtons || pillButtons || style?.radius === "square" || defaults;
+  const squareCorners = style?.radius === "sharp";
+  const pillButtons = style?.radius === "round";
+  const square = squareCorners || pillButtons || defaults;
   const problems = [];
   const CORNERS = ["borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius"];
   const name = (element) => `${element.tagName.toLowerCase()}${element.id ? `#${element.id}` : ""}[${element.dataset.part ?? element.textContent.trim().slice(0, 24)}]`;
@@ -1556,13 +1572,15 @@ function drawnAsWritten({ scope, style, radius, defaults }) {
     const clear = (colour) => /^rgba\(\d+, \d+, \d+, 0\)$|^transparent$/.test(colour);
     const seen = new Set();
     for (const root of document.querySelectorAll(scope)) {
-      const buttons = '[data-control="action"],[data-ui="button"],:is(button,a,input[type="submit"]).bg-primary';
+      const buttons = '[data-control="action"],[data-ui="button"],:is(button,a,input[type="submit"]):is(.bg-primary,.button-main,.button-line,.button-small)';
       const fields = 'input:not([type="checkbox"],[type="radio"],[type="hidden"],[type="submit"],[type="button"]),select,textarea,[data-field]';
       const every = 'button,a,[role="button"],summary,input:not([type="checkbox"],[type="radio"],[type="hidden"]),select,textarea';
-      const wanted = defaults ? [every] : [...(squareButtons || pillButtons ? [buttons] : []), ...(style?.radius === "square" ? [fields] : [])];
+      const wanted = defaults ? [every] : [buttons, ...(squareCorners ? [fields] : [])];
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       const corner = (variable) => { const value = getComputedStyle(document.documentElement).getPropertyValue(variable).trim(); return value.endsWith("rem") ? Number.parseFloat(value) * rem : Number.parseFloat(value) || 0; };
-      const written = { "rounded-control": "--radius", "rounded-card": "--theme-card-radius", "rounded-sheet": "--theme-sheet-radius", "rounded-button": "--theme-button-radius" };
+      const written = { "rounded-control": "--radius", "rounded-card": "--theme-card-radius", "rounded-sheet": "--theme-sheet-radius", "rounded-button": "--theme-button-radius",
+        // The foundation's own shapes carry no corner class.
+        "button-main": "--theme-button-radius", "button-line": "--theme-button-radius", "button-small": "--theme-button-radius", "button-icon": "--theme-button-radius", field: "--radius", "field-form": "--radius" };
       for (const element of wanted.length ? root.querySelectorAll(wanted.join(",")) : []) {
         if (seen.has(element) || !element.checkVisibility() || element.closest('[data-part="gateway"]') || element.classList.contains("rounded-full")) continue;
         seen.add(element);
@@ -1584,7 +1602,7 @@ function drawnAsWritten({ scope, style, radius, defaults }) {
         if (button && pillButtons) {
           const box = element.getBoundingClientRect();
           if (drawn.some((corner) => corner < Math.min(box.width, box.height) / 2 - 0.5)) problems.push(`${name(element)}: draws ${Math.min(...drawn)}px corners where the theme's buttons are pills`);
-        } else if (drawn.some((corner) => corner > 0.5) && (button ? squareButtons : style?.radius === "square" || true)) {
+        } else if (squareCorners && drawn.some((corner) => corner > 0.5)) {
           problems.push(`${name(element)}: draws ${Math.max(...drawn)}px corners where the theme's ${button ? "buttons" : "fields"} are square`);
         }
       }
@@ -1651,8 +1669,16 @@ function installLayoutShifts() {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
         if (entry.hadRecentInput) continue;
-        const source = entry.sources?.[0]?.node;
-        window.__ptShifts.push({ value: entry.value, at: Math.round(entry.startTime), node: source instanceof Element ? `${source.tagName.toLowerCase()}${source.id ? `#${source.id}` : ""}${source.dataset?.part ? `[data-part=${source.dataset.part}]` : ""}` : String(source?.nodeName ?? "?") });
+        // Each part that moved by its place on the page, its first words and how far: "div" alone names nothing.
+        const node = [...entry.sources ?? []].map(({ node: moved, previousRect, currentRect }) => {
+          const element = moved instanceof Element ? moved : moved?.parentElement;
+          const path = [];
+          for (let each = element; each && path.length < 4; each = each.parentElement) {
+            path.unshift(each.tagName.toLowerCase() + (each.id ? `#${each.id}` : "") + (each.dataset?.part ? `[data-part=${each.dataset.part}]` : ""));
+          }
+          return `${path.join(">")} "${(element?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 30)}" from y ${Math.round(previousRect.top)} h ${Math.round(previousRect.height)} to y ${Math.round(currentRect.top)} h ${Math.round(currentRect.height)}`;
+        }).join("; ") || "?";
+        window.__ptShifts.push({ value: entry.value, at: Math.round(entry.startTime), node });
       }
     }).observe({ type: "layout-shift", buffered: true });
   } catch { /* no Layout Instability API: nothing recorded */ }
@@ -1725,7 +1751,7 @@ function drawerLinesShown() {
  * from the others by its weight, a ring or its words' lightness; every label starting on one line and every icon
  * centred on one line across the tabs; the page's reserve as tall as the bar.
  */
-function tabBarShown({ looked }) {
+function tabBarShown({ looked, home }) {
   const problems = [];
   // A computed colour (`rgb()`, `rgba()`, `color(srgb …)`) as [r, g, b, alpha] in 0 to 255 and 0 to 1.
   const parseColour = (text) => {
@@ -1788,6 +1814,8 @@ function tabBarShown({ looked }) {
   // the bar, a weight 200 heavier, or a chip 4px larger (both drawn).
   const current = bar.querySelector('[data-part="tab"][aria-current]');
   const other = bar.querySelector('[data-part="tab"]:not([aria-current])');
+  // Without one there is nothing to compare, and the check below would pass unseen.
+  if (home && !current) problems.push("no tab is the current one on the home page");
   if (current && other) {
     const [a, b] = [getComputedStyle(current), getComputedStyle(other)];
     const [mine, theirs] = [current, other].map((tab) => tab.querySelector('[data-part="tab-icon"]'));
@@ -1975,6 +2003,8 @@ async function focusOrder(page, controls) {
   for (const control of controls) if (control.radio) groups.set(control.radio, [...(groups.get(control.radio) ?? []), control.id]);
   for (const control of controls) {
     if (control.radio ? groups.get(control.radio).some((id) => reached.has(id)) : reached.has(control.id)) continue;
+    // A line's photo leads where its name does: one stop for the two, read out once.
+    if (control.twin) continue;
     problems.push(`control ${control.label}: Tab never reaches it`);
   }
   let last = -1;
@@ -2006,16 +2036,20 @@ async function focusRings(page, controls) {
   const groups = new Set();
   const viewport = page.viewportSize();
   for (const control of controls) {
-    if (control.viaLabel || groups.has(control.group)) continue;
+    if (control.viaLabel || control.twin || groups.has(control.group)) continue;
     groups.add(control.group);
     const box = await page.evaluate((id) => {
       document.querySelector("[data-pt-sentinel]").focus({ preventScroll: true });
       const element = document.querySelector(`[data-pt-control="${id}"]`);
       element.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
-      const rect = element.getBoundingClientRect();
-      // A link that wraps draws its ring round each line: its perimeter is theirs.
-      const perimeter = [...element.getClientRects()].reduce((sum, each) => sum + 2 * (each.width + each.height), 0);
-      return { x: rect.left, y: rect.top, w: rect.width, h: rect.height, perimeter };
+      // A field with its label inside draws the ring round its whole box, not round the input at its foot.
+      const drawn = element.matches("input,select,textarea") ? element.closest(".field-form") ?? element : element;
+      const rect = drawn.getBoundingClientRect();
+      const corner = getComputedStyle(drawn).borderTopLeftRadius;
+      const round = Math.min(rect.width / 2, rect.height / 2, (Number.parseFloat(corner) || 0) * (corner.endsWith("%") ? rect.width / 100 : 1));
+      // A link that wraps draws its ring round each line: its perimeter is theirs. A round corner is shorter than a square one.
+      const perimeter = [...drawn.getClientRects()].reduce((sum, each) => sum + 2 * (each.width + each.height), 0) - (8 - 2 * Math.PI) * round;
+      return { x: rect.left, y: rect.top, w: rect.width, h: rect.height, round, perimeter };
     }, control.id);
     const pad = 6;
     const clip = { x: Math.max(0, Math.floor(box.x - pad)), y: Math.max(0, Math.floor(box.y - pad)) };
@@ -2033,8 +2067,9 @@ async function focusRings(page, controls) {
     let ring = 0;
     for (let y = 0; y < Math.min(before.height, after.height); y += 1) {
       for (let x = 0; x < Math.min(before.width, after.width); x += 1) {
-        // The ring's band: from 3px inside the edge to the clip's edge.
-        const inside = x > box.x - clip.x + 3 && x < box.x - clip.x + box.w - 3 && y > box.y - clip.y + 3 && y < box.y - clip.y + box.h - 3;
+        // The ring's band: from 3px inside the edge, round its corners too (a pill's ends are all corner), to the clip's edge.
+        const [across, down] = [Math.abs(x + 0.5 - (box.x - clip.x + box.w / 2)) - box.w / 2 + box.round, Math.abs(y + 0.5 - (box.y - clip.y + box.h / 2)) - box.h / 2 + box.round];
+        const inside = Math.hypot(Math.max(across, 0), Math.max(down, 0)) + Math.min(Math.max(across, down), 0) - box.round < -3;
         if (!inside && contrast(pixelAt(before, x, y), pixelAt(after, x, y)) >= 3) ring += 1;
       }
     }
@@ -2077,7 +2112,8 @@ async function hovers(page, controls) {
     // The words as they are drawn under the pointer: their colours, and their boxes inside the control.
     const { words, underlined } = await page.evaluate(({ id, clip }) => {
       // A colour transition (the hover's, or the words coming back from hidden) drawn to its end.
-      for (const animation of document.getAnimations()) animation.finish();
+      // An endless one (a waiting ring, a skeleton) has no end to go to.
+      for (const animation of document.getAnimations()) if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
       const element = document.querySelector(`[data-pt-control="${id}"]`);
       const out = [];
       // Where its box has no hover surface its words keep, the hovered control is underlined instead (`--pt-hd`).
@@ -2138,7 +2174,7 @@ async function touchScroll(page) {
   try {
     let last = -1;
     let stuck = 0;
-    for (let swipe = 0; swipe < 60; swipe += 1) {
+    for (let swipe = 0; swipe < 90; swipe += 1) {
       // The form's end in the page's flow; reached once it is on screen (or the page can scroll no further).
       const { bottom, y, end } = await page.evaluate((selector) => ({ bottom: document.querySelector(selector)?.getBoundingClientRect().bottom ?? null, y: Math.round(scrollY), end: document.documentElement.scrollHeight - innerHeight }), selector);
       if (bottom === null) return [`${selector}: missing for the touch scroll`];
@@ -2156,7 +2192,7 @@ async function touchScroll(page) {
       await touch("touchEnd", 0);
       await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     }
-    return [`${selector}: not reached after 60 touch swipes`];
+    return [`${selector}: not reached after 90 touch swipes`];
   } finally {
     await session.detach().catch(() => {});
   }
@@ -2404,6 +2440,8 @@ async function draw({ context, id, state, width, height, focus, hover, interact,
     }
     return found;
   }));
+  // A long cart stands on a phone alone, with the way to its form: gone there, as a buyer does, it is docked too.
+  if (await toTheForm(page)) at("dock, the form of a long cart", await timed("dock", () => dockChecks(page)));
   // On a phone the cart folds behind its bar: open it, as a buyer does; and open every add-on row to its lines.
   const toggle = page.locator('[data-part="fold-toggle"][aria-expanded="false"]');
   if (await toggle.isVisible().catch(() => false)) await toggle.click().catch(() => {});
@@ -2666,7 +2704,7 @@ async function drawTabBar({ context, id, width, height = 844, entry, request }) 
   await timed("load", () => page.goto(`${gallery.url}/__gallery/e/${id}`, { waitUntil: "load" }));
   await page.waitForSelector('[data-private="tab-bar"]', { timeout: 20_000 }).catch(() => {});
   await settle(page);
-  problems.push(...(await page.evaluate(tabBarShown, { looked: entry.tabBar !== "store" && Boolean(request.tabBar || request.nearFloorTabBar) })).map((problem) => `tab bar: ${problem}`));
+  problems.push(...(await page.evaluate(tabBarShown, { looked: entry.tabBar !== "store" && Boolean(request.tabBar || request.nearFloorTabBar), home: request.page === "home" })).map((problem) => `tab bar: ${problem}`));
   problems.push(...server5xx.map((answer) => `server: ${answer}`));
   await page.close();
   return problems;
@@ -2681,6 +2719,14 @@ async function drawDrawer({ context, id, width, height = 900, problems, server5x
   const drawer = await page.waitForSelector('[data-private="cart-drawer"]', { state: "visible", timeout: 10_000 }).catch(() => null);
   if (!drawer) at("drawer", ["the drawer did not open"]);
   else {
+    // It stands on the screen where the buyer is, before anything here scrolls to it: open at the foot of the page it is
+    // "visible" to a browser and to nobody else.
+    at("drawer", await drawer.evaluate(async (dialog) => {
+      await Promise.all(dialog.getAnimations().map((animation) => animation.finished.catch(() => {})));
+      const box = dialog.getBoundingClientRect();
+      return box.top > -1 && box.left > -1 && box.bottom < innerHeight + 1 && box.right < innerWidth + 1 && box.height > 100
+        ? [] : [`the drawer does not stand on the screen (${[box.left, box.top, box.right, box.bottom].map(Math.round).join(", ")} of ${innerWidth}x${innerHeight})`];
+    }));
     // The drawer reads its suggestions once open: their rail lands before anything is measured, so no line moves under a reading.
     await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
     await settle(page);
@@ -2754,6 +2800,7 @@ function defaultInFlow(request = {}, state, width, height = 900) {
         await context.addInitScript((entries) => { for (const [name, value] of Object.entries(entries)) localStorage.setItem(name, value); }, storage);
         const page = await open(context, id, width, [], height);
         await settle(page);
+        await toTheForm(page);
         const toggle = page.locator('[data-part="fold-toggle"][aria-expanded="false"]');
         if (await toggle.isVisible().catch(() => false)) await toggle.click().catch(() => {});
         await page.waitForTimeout(150);

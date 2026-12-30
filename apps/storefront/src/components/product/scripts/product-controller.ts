@@ -1,3 +1,4 @@
+import { CHOOSE_PARAM } from "@/lib/product-link";
 import { checkoutText, pageDigits } from "@/lib/checkout-text";
 import { addToCart, cartLineKeyFor, replaceCartLine, startBuyNow, type CartAddFailureReason, type CartItemOption } from "@/store/cart";
 import { clearCartLineEdit, readCartLineEdit, type CartLineEdit } from "@/lib/cart/line-edit";
@@ -14,16 +15,16 @@ import {
 
 import { toLatinDigits } from "@scalius/shared/phone-input";
 import {
-  createInitialSelection,
   filterVariantsBySelection,
   getVariantOptionAvailabilityMap,
   loadOptionsFromDOM,
   loadVariantsFromDOM,
   reconcileSelectionForValue,
   resolveExactVariantSelection,
-  resolveVariantImageForSelection,
   shouldShowStartingVariantPrice,
   validateSelection,
+  selectionWithNamedValues,
+  variantInView,
   type Variant,
   type VariantSelection,
   type VariantOptionAvailability,
@@ -33,6 +34,7 @@ import {
   clampQuantity,
   QUANTITY_CONSTRAINTS,
 } from "../lib/product-validation";
+import { dropQuickPress, holdBusy } from "@/lib/busy";
 import { getBuyerStockSummary } from "@/lib/product-sellable-variants";
 import type { ProductOptionDefinition } from "@/lib/api";
 import { resolveVariantCartMedia } from "../lib/cart-media";
@@ -42,7 +44,7 @@ import {
 } from "../lib/product-actions";
 import { moneyPlaces, unitPriceWithSurcharge } from "../lib/line-price";
 import { priceLineClaim } from "@scalius/shared/money";
-import { BUYER_INPUT_FIELD_PREFIX, SKIN_BUY_CONTROL, SKIN_CHOOSE_CONTROL } from "../lib/buy-form";
+import { BUYER_INPUT_FIELD_PREFIX, BUYER_INPUT_TIME_SUFFIX, QUANTITY_PRICES_EVENT, SKIN_BUY_CONTROL, SKIN_CHOOSE_CONTROL } from "../lib/buy-form";
 import { buyFormQuery, buyFormQueryAll, buyFormScopes } from "../lib/buy-scope";
 import type { BuyerInputsController } from "./buyer-inputs-controller";
 import { pagePath } from "@/lib/presence-url";
@@ -104,8 +106,7 @@ const cache = {
   /** The buttons' row (`data-buy-part="actions"`). */
   actionsPart: null as HTMLElement | null,
   unavailableNotice: null as HTMLElement | null,
-  stockBadge: null as HTMLElement | null,
-  stockText: null as HTMLElement | null,
+  stock: null as HTMLElement | null,
   addButton: null as HTMLButtonElement | null,
   buyButton: null as HTMLButtonElement | null,
   addLabel: null as HTMLElement | null,
@@ -113,6 +114,8 @@ const cache = {
   priceElements: [] as HTMLElement[],
   originalPriceElements: [] as HTMLElement[],
   discountBadge: null as HTMLElement | null,
+  /** What the filled button says the buyer pays (the Order layout). */
+  sum: null as HTMLElement | null,
 };
 
 /**
@@ -192,8 +195,7 @@ export function init() {
   cache.statusPart = part("status");
   cache.actionsPart = part("ctas");
   cache.unavailableNotice = part("unavailable-notice");
-  cache.stockBadge = part("stock-badge");
-  cache.stockText = part("stock-text");
+  cache.stock = part("stock");
   cache.addButton = part<HTMLButtonElement>("add");
   cache.buyButton = part<HTMLButtonElement>("buy");
   cache.addLabel = part("add-label");
@@ -201,6 +203,7 @@ export function init() {
   cache.priceElements = parts("price");
   cache.originalPriceElements = parts("regular-price");
   cache.discountBadge = part("discount");
+  cache.sum = part("sum");
   errorMessage = null;
 
   state.variants = loadVariantsFromDOM(summary);
@@ -218,9 +221,15 @@ export function init() {
     currencyDecimalPlaces: Number.parseInt(cache.container.dataset.currencyDecimalPlaces ?? "", 10),
   };
 
-  const requestedId = new URLSearchParams(window.location.search).get(
-    "variant",
-  );
+  // A cart line being edited ("Edit" in the cart; products with buyer
+  // inputs only) is known at once: the buttons say "Update cart" from the
+  // first frame, and its answers fill the fields the buyer has not touched.
+  // The buyer inputs are the buy form itself (ProductBuyerInputs.astro), never a look-alike.
+  const buyerForm = cache.form?.hasAttribute("data-buyer-inputs") ? cache.form : null;
+  const productId = cache.container.dataset.productId;
+  state.edit = buyerForm && productId ? readCartLineEdit(productId) : null;
+  // A link names its SKU, an edited line is of one.
+  const requestedId = new URLSearchParams(window.location.search).get("variant") ?? state.edit?.variantId;
   state.hasRequestedVariant = Boolean(requestedId);
   state.hasVariantSelectionInteraction = false;
   const requested = requestedId
@@ -231,8 +240,14 @@ export function init() {
       ? requested.variant
       : null;
   // A link to a sold-out combination still shows that combination, marked sold out.
-  state.selection = requested?.selection ??
-    createInitialSelection(state.options, state.variants);
+  // What the page opens with is the server's decision (lib/variant-state-machine.ts), written beside each option;
+  // a link may name values ("brown bag" in the search, a colour of the filter), which are chosen over it.
+  const remembered = requested ? null : rememberedChoice();
+  const named = new URLSearchParams(window.location.search).getAll(CHOOSE_PARAM);
+  if (remembered || named.length > 0) state.hasVariantSelectionInteraction = true;
+  state.selection = requested?.selection ?? remembered ??
+    Object.fromEntries((state.options as Array<ProductOptionDefinition & { opens?: string }>).flatMap(({ id, opens }) => (opens ? [[id, opens]] : [])));
+  if (!requested && !remembered) state.selection = selectionWithNamedValues(state.options, state.variants, state.selection, named);
   hideExpiredOffers();
   installPlacedOfferButtons();
   warranty = readWarranty();
@@ -240,15 +255,8 @@ export function init() {
   state.purchaseBlocked = Boolean(part("blocked"));
   endAdd();
   state.error = null;
-  missingOption = null;
+  missingOptions.clear();
   state.buyerInputs = null;
-  // A cart line being edited ("Edit" in the cart; products with buyer
-  // inputs only) is known at once: the buttons say "Update cart" from the
-  // first frame, and its answers fill the fields the buyer has not touched.
-  // The buyer inputs are the buy form itself (ProductBuyerInputs.astro), never a look-alike.
-  const buyerForm = cache.form?.hasAttribute("data-buyer-inputs") ? cache.form : null;
-  const productId = cache.container.dataset.productId;
-  state.edit = buyerForm && productId ? readCartLineEdit(productId) : null;
   prefilled.clear();
   if (state.edit) prefillEdit(state.edit);
   // The inputs' own script loads only for a product that has them.
@@ -264,7 +272,10 @@ export function init() {
   bindActions();
   loadExtras();
   window.addEventListener("pageshow", restoreFromHistory, { signal: extrasBinding!.signal });
+  // A link to a part of the page (#reviews) is a new entry of the history: it remembers the choice too.
+  window.addEventListener("hashchange", () => { if (state.hasVariantSelectionInteraction) replaceVariantUrl(); }, { signal: extrasBinding!.signal });
   for (const input of purchaseOptionInputs()) input.addEventListener("change", changed);
+  document.addEventListener(QUANTITY_PRICES_EVENT, () => { updateSkuParts(); changed(); }, { signal: extrasBinding!.signal });
   refresh(true);
   // The pre-paint hold of a `?variant=` link (VARIANT_PREPAINT_SCRIPT) ends in
   // the frame that paints the linked SKU.
@@ -279,7 +290,7 @@ async function loadBuyerInputs(form: HTMLFormElement) {
   if (cache.form !== form) return;
   state.buyerInputs = initBuyerInputs(form, () => {
     // Editing an answer takes its message away; the problem ends with the last one.
-    const shown = state.buyerInputs?.form.querySelector("[data-buyer-input-error]:not(.hidden)");
+    const shown = state.buyerInputs?.form.querySelector("[data-buyer-input-error]:not([hidden])");
     if (state.error === "input_invalid" && !shown) state.error = null;
     dropRefusal();
     refresh();
@@ -292,7 +303,10 @@ function prefillEdit(edit: CartLineEdit) {
   if (cache.quantity && currentQuantity() === 1) cache.quantity.value = pageDigits(String(edit.quantity));
   const answers = new Map(edit.properties.map(({ key, value }) => [`${BUYER_INPUT_FIELD_PREFIX}${key}`, value]));
   for (const field of buyerInputFields()) {
-    const value = answers.get(field.name);
+    // A date's day and time stand in two controls.
+    const time = field.name.endsWith(BUYER_INPUT_TIME_SUFFIX);
+    const kept = answers.get(time ? field.name.slice(0, -BUYER_INPUT_TIME_SUFFIX.length) : field.name);
+    const value = time || field.type === "date" ? kept?.split("T")[time ? 1 : 0] : kept;
     // A field the buyer already answered keeps their answer.
     if (value === undefined || answer(field)) continue;
     if (field instanceof HTMLInputElement && field.type === "checkbox") field.checked = value === "true";
@@ -351,16 +365,19 @@ let placedOfferButtons = false;
 function installPlacedOfferButtons() {
   if (placedOfferButtons) return;
   placedOfferButtons = true;
+  const pressed = ({ target }: Event) => (target instanceof Element ? target.closest<HTMLButtonElement>("button[data-sx-bound][data-buy-offer]:not([data-needs-choices])") : null);
+  // On its way to the press already: the pointer over it, the finger down.
+  document.addEventListener("pointerover", (event) => { if (pressed(event)) void import("./offer-buy").catch(() => undefined); }, { passive: true });
   document.addEventListener("click", (event) => {
-    const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>("button[data-sx-bound][data-buy-offer]:not([data-needs-choices])") : null;
+    const button = pressed(event);
     if (!button || button.disabled || event.defaultPrevented || button.hasAttribute("aria-busy")) return;
     event.preventDefault();
-    button.setAttribute("aria-busy", "true");
+    const done = holdBusy(button);
     void import("./offer-buy")
       .then(({ buyPlacedOffer }) => buyPlacedOffer(button))
       .catch(() => false)
       .then((added) => {
-        button.removeAttribute("aria-busy");
+        done();
         if (!added) button.form?.requestSubmit(button);
       });
   });
@@ -374,7 +391,8 @@ function installPlacedOfferButtons() {
  */
 function updateSkuParts() {
   const exact = exactVariant();
-  for (const part of buyFormQueryAll(cache.scopes, "[data-sx-sku]")) part.hidden = part.dataset.sxSku !== exact?.id;
+  const inView = exact ?? variantInView(state.variants, state.selection);
+  for (const part of buyFormQueryAll(cache.scopes, "[data-sx-sku]")) part.hidden = part.dataset.sxSku !== inView?.id;
   const name = cache.container?.dataset.productName ?? "";
   const values = exact?.selectedOptions.map((option) => option.value).filter(Boolean).join(" / ");
   for (const title of parts("variant-title")) title.textContent = values ? `${name}, ${values}` : name;
@@ -411,10 +429,16 @@ function fieldlessQuantity(): number {
 function currentQuantity(): number {
   if (!cache.quantity) return fieldlessQuantity();
   const typed = typedQuantity(cache.quantity.value);
-  return clampQuantity(Number.isFinite(typed) ? typed : 1);
+  return Math.min(clampQuantity(Number.isFinite(typed) ? typed : 1), mostOfIt());
 }
 
-/** The quantity the field means, written back to it, with the limit's message when the buyer typed past it. */
+/** "Only 3 left", where the live check has said so and it is less than one order takes. */
+function stockLeftText(): string {
+  const most = mostOfIt();
+  return most < QUANTITY_CONSTRAINTS.MAX ? checkoutText(cache.actions?.dataset.stockLeftText ?? "", { count: pageDigits(String(most)) }) : "";
+}
+
+/** The quantity the field means, written back to it, with the limit's message when the buyer wanted more. */
 function readQuantity(): number {
   const input = cache.quantity;
   const message = part("quantity-message");
@@ -422,12 +446,12 @@ function readQuantity(): number {
   const typed = typedQuantity(input.value);
   const quantity = currentQuantity();
   input.value = pageDigits(String(quantity));
-  const capped = Number.isFinite(typed) && typed > QUANTITY_CONSTRAINTS.MAX;
+  const capped = Number.isFinite(typed) && typed > mostOfIt();
   if (message) {
     message.textContent = capped
-      ? checkoutText(cache.actions?.dataset.quantityLimitText ?? "", { count: QUANTITY_CONSTRAINTS.MAX })
+      ? stockLeftText() || checkoutText(cache.actions?.dataset.quantityLimitText ?? "", { count: pageDigits(String(QUANTITY_CONSTRAINTS.MAX)) })
       : "";
-    message.classList.toggle("hidden", !capped);
+    message.hidden = !capped;
   }
   return quantity;
 }
@@ -441,11 +465,21 @@ function initQuantity() {
     changed();
   };
   part("quantity-minus")?.addEventListener("click", () => update(-1));
+  // A step of the prices by quantity is the quantity it is for.
+  cache.summary?.addEventListener("click", (event) => {
+    const step = (event.target as Element).closest<HTMLElement>("[data-quantity-step]");
+    if (!step) return;
+    input.value = step.dataset.quantityStep!;
+    readQuantity();
+    changed();
+  });
   part("quantity-plus")?.addEventListener("click", () => update(1));
   input.addEventListener("change", () => {
     readQuantity();
     changed();
   });
+  // A press marks the number, and what is typed takes its place.
+  input.addEventListener("click", () => input.select());
   // Typing: the field is read as the buyer types, corrected when they leave it.
   onTextEdit(input, changed);
 }
@@ -460,10 +494,61 @@ function dropRefusal() {
   if (state.error === "unavailable" || state.error === "quantity_limit" || state.error === "failed") withdrawError();
 }
 
+/**
+ * How many of a SKU can be had, by its id, as the store's live check answered.
+ * The page itself never holds the number: it is cached and shared
+ * (buyer-availability.ts). Asked as soon as more than one is wanted, so the
+ * stepper stops where the stock does.
+ */
+const canBeHad = new Map<string, number>();
+let stockAsked = 0;
+
+async function askStock() {
+  const variant = exactVariant();
+  if (!variant || !cache.quantity || currentQuantity() < 2 || variant.trackInventory === false || variant.availabilityBand === "untracked" || canBeHad.has(variant.id)) return;
+  const mine = ++stockAsked;
+  const { validateCartLinesInBrowser } = await import("@/lib/cart/new-line");
+  const answer = await validateCartLinesInBrowser([{
+    cartKey: "new", productId: cache.container?.dataset.productId ?? "", variantId: variant.id, quantity: currentQuantity(),
+    productName: cache.container?.dataset.productName ?? "", variantLabel: null,
+  }]);
+  if (mine !== stockAsked || !answer || !("items" in answer)) return;
+  const available = answer.issues.find((issue) => issue.availableQuantity !== undefined)?.availableQuantity ?? answer.items[0]?.availableQuantity;
+  if (typeof available !== "number" || available < 1) return;
+  canBeHad.set(variant.id, available);
+  changed();
+}
+
+/** The most this line can hold: what is there of the chosen SKU, else what one order takes. */
+const mostOfIt = () => Math.min(QUANTITY_CONSTRAINTS.MAX, canBeHad.get(exactVariant()?.id ?? "") ?? Infinity);
+
 /** A change islands hear at once (the quantity, the purchase option). */
 function changed() {
+  void askStock().catch(() => undefined);
   dropRefusal();
+  updateQuantity();
+  updatePrice();
   publish();
+}
+
+/** The prices by quantity in view: the chosen SKU's, or the product's own offers. */
+function quantitySteps(): HTMLElement[] {
+  return buyFormQueryAll(cache.scopes, ".quantity-steps:not([hidden]) > [data-quantity-step]");
+}
+
+/** Minus is off at one; the step the quantity has reached is marked. */
+function updateQuantity() {
+  // Never under a buyer who is still typing: the field is corrected when they leave it.
+  if (cache.quantity && cache.quantity !== document.activeElement && typedQuantity(cache.quantity.value) > mostOfIt()) readQuantity();
+  const quantity = currentQuantity();
+  const minus = part<HTMLButtonElement>("quantity-minus");
+  if (minus) minus.disabled = quantity <= 1;
+  const plus = part<HTMLButtonElement>("quantity-plus");
+  if (plus) plus.disabled = quantity >= mostOfIt();
+  const steps = quantitySteps();
+  const reached = steps.findLast((step) => Number(step.dataset.quantityStep) <= quantity);
+  for (const step of steps) step.setAttribute("aria-pressed", String(step === reached));
+  updateStock();
 }
 
 /**
@@ -474,7 +559,7 @@ function changed() {
 function applySelection(selection: VariantSelection, announcement: string, chosen: readonly string[]) {
   state.hasVariantSelectionInteraction = true;
   state.unavailableRequestedVariant = null;
-  for (const definitionId of chosen) showMissingOption(definitionId, "");
+  for (const definitionId of chosen) markMissing(definitionId, "");
   dropRefusal();
   state.selection = selection;
   if (cache.announcer && announcement)
@@ -514,6 +599,11 @@ function bindOptions() {
       );
     });
   }
+  for (const all of buyFormQueryAll(cache.scopes, "[data-option-all]")) all.addEventListener("click", () => {
+    const list = all.previousElementSibling as HTMLElement;
+    delete list.dataset.folded;
+    list.querySelector<HTMLElement>("[data-more]")?.focus({ preventScroll: true });
+  });
   cache.optionButtons.forEach((button, _index, buttons) => {
     const definitionId = button.dataset.optionDefinitionId;
     const valueId = button.dataset.optionValueId;
@@ -674,6 +764,15 @@ function pressSkinControl(event: MouseEvent) {
   chooseVariant(choice.dataset.chooseVariant ?? "");
 }
 
+const historyState = (): { choice?: VariantSelection } => (history.state && typeof history.state === "object" ? history.state : {});
+
+/** The half choice this entry of the history remembers, where the product still offers it. */
+function rememberedChoice(): VariantSelection | null {
+  const { choice } = historyState();
+  const known = choice && Object.entries(choice).filter(([id, value]) => state.options.some((option) => option.id === id && option.values.some((each) => each.id === value)));
+  return known?.length ? Object.fromEntries(known) : null;
+}
+
 function replaceVariantUrl() {
   const url = new URL(window.location.href);
   const exact = resolveExactVariantSelection(
@@ -682,9 +781,9 @@ function replaceVariantUrl() {
   )?.variant;
   if (exact) url.searchParams.set("variant", exact.id);
   else url.searchParams.delete("variant");
-  url.searchParams.delete("size");
-  url.searchParams.delete("color");
-  history.replaceState(null, "", url.toString());
+  url.searchParams.delete(CHOOSE_PARAM);
+  // Half a choice has no SKU to name: this entry of the history remembers it for a reload and the way back.
+  history.replaceState({ ...historyState(), choice: state.selection }, "", url.toString());
 }
 
 /**
@@ -701,11 +800,14 @@ function refresh(revealSelection = false) {
     if (field) field.value = exactVariant()?.id ?? "";
     updateOptionButtons();
     if (revealSelection) revealSelectedOptions();
-    updateStockAndActions();
-    updatePrice();
-    updateVariantImage();
-    updateWarrantyRows();
     updateSkuParts();
+    updateQuantity();
+    updateStockAndActions();
+    // Another SKU, another stock.
+    void askStock().catch(() => undefined);
+    updatePrice();
+    updatePhotos();
+    updateWarrantyRows();
     updateBuyerInputSkus();
     publish();
   });
@@ -722,30 +824,16 @@ function setError(error: StorefrontProductError | null) {
   publish();
 }
 
+/** The chosen value of a row that slides is in view, and of a folded list is not hidden: only the list itself moves. */
 export function revealSelectedOptions(roots: readonly ParentNode[] = cache.scopes.length ? cache.scopes : [document]) {
-  roots.flatMap((root) => Array.from(root.querySelectorAll<HTMLElement>('[data-sx-buy="option-values"][data-option-overflow]'))).forEach((list) => {
-    const selected = list.querySelector<HTMLElement>('.variant-option-btn[aria-pressed="true"]');
-    if (!selected) return;
-    const listRect = list.getBoundingClientRect();
-    const selectedRect = selected.getBoundingClientRect();
-    if (selectedRect.top < listRect.top) list.scrollTop += selectedRect.top - listRect.top;
-    else if (selectedRect.bottom > listRect.bottom) list.scrollTop += selectedRect.bottom - listRect.bottom;
-  });
+  for (const selected of roots.flatMap((root) => Array.from(root.querySelectorAll<HTMLElement>('[data-sx-buy="option"][aria-pressed="true"]')))) {
+    const list = selected.parentElement!;
+    if (selected.hasAttribute("data-more")) delete list.dataset.folded;
+    if (!list.hasAttribute("data-slides")) continue;
+    const [item, box] = [selected.getBoundingClientRect(), list.getBoundingClientRect()];
+    if (item.left < box.left || item.right > box.right) list.scrollBy({ left: (item.left + item.right - box.left - box.right) / 2, behavior: "instant" });
+  }
 }
-
-const OPTION_CLASSES = [
-  "bg-foreground",
-  "text-background",
-  "border-foreground",
-  "bg-muted",
-  "border-dashed",
-  "border-muted-foreground",
-  "text-muted-foreground",
-  "line-through",
-  "cursor-not-allowed",
-  "ring-2",
-  "ring-destructive",
-];
 
 function updateOptionButtons() {
   for (const option of state.options) {
@@ -775,42 +863,10 @@ function updateOptionButtons() {
     const named = buttons[0]?.closest('[data-sx-buy="option-group"]')?.querySelector<HTMLElement>("[data-option-chosen]");
     if (named) named.textContent = chosenName;
     for (const button of buttons) {
-      const valueId = button.dataset.optionValueId!;
-      const status = availability.get(valueId) ?? "sold_out";
-      const selected = state.selection[option.id] === valueId;
-      button.classList.remove(...OPTION_CLASSES);
-      button.classList.add("bg-background", "text-foreground", "border-input");
-      if (selected) {
-        button.classList.remove(
-          "bg-background",
-          "text-foreground",
-          "border-input",
-        );
-        button.classList.add("bg-foreground", "text-background", "border-foreground");
-      } else if (status === "incompatible") {
-        button.classList.remove("bg-background", "border-input");
-        button.classList.add(
-          "bg-muted",
-          "border-dashed",
-          "border-muted-foreground",
-        );
-      } else if (status === "sold_out") {
-        button.classList.remove("text-foreground");
-        button.classList.add("text-muted-foreground");
-      }
-      // Dawn: sold-out values stay choosable, crossed out, so a buyer sees
-      // the photo and the "Sold out" state.
-      button.classList.toggle("line-through", status === "sold_out");
+      const status = availability.get(button.dataset.optionValueId!) ?? "sold_out";
       button.dataset.optionAvailability = status;
-      button.setAttribute("aria-pressed", String(selected));
-      button.setAttribute(
-        "aria-label",
-        optionButtonLabel(
-          option.name,
-          button.dataset.optionValue || "",
-          status,
-        ),
-      );
+      button.setAttribute("aria-pressed", String(state.selection[option.id] === button.dataset.optionValueId));
+      button.setAttribute("aria-label", optionButtonLabel(option.name, button.dataset.optionValue || "", status));
     }
   }
 }
@@ -851,14 +907,23 @@ function shownVariants(): { exact: Variant | null; candidates: Variant[] } {
   };
 }
 
+/** Plenty says nothing, the end of it how many there are; sold out is the button's own word. */
+function updateStock(summary = getBuyerStockSummary(shownVariants().candidates)) {
+  if (!cache.stock) return;
+  const copy = cache.actions?.dataset;
+  const left = summary.canPurchaseAny && currentQuantity() >= mostOfIt() ? stockLeftText() : "";
+  cache.stock.dataset.stockTone = summary.tone;
+  cache.stock.textContent = left || (summary.text === "In Stock" ? "" : summary.text === "Low Stock" ? copy?.stockLowText ?? "" : copy?.unavailableText ?? "");
+}
+
 function updateStockAndActions() {
-  const { exact, candidates } = shownVariants();
-  const summary = getBuyerStockSummary(candidates);
+  const summary = getBuyerStockSummary(shownVariants().candidates);
   const copy = cache.actions?.dataset;
   const actions = getProductActionsPresentation({
     productName: cache.container?.dataset.productName ?? "Product",
     anyVariantAvailable: getBuyerStockSummary(state.variants).canPurchaseAny,
-    chosenVariantSoldOut: Boolean(exact && !getBuyerStockSummary([exact]).canPurchaseAny),
+    // A size of a colour that is gone, or the whole SKU: nothing the choice allows can be bought.
+    chosenVariantSoldOut: !summary.canPurchaseAny,
     copy: {
       addToCartText: copy?.addToCartText ?? "",
       buyNowText: copy?.buyNowText ?? "",
@@ -871,39 +936,25 @@ function updateStockAndActions() {
     cache.unavailableNotice.textContent = linked
       ? `${linked.selectedOptions.map((option) => `${option.name} ${option.value}`).join(" / ")}: ${copy?.unavailableText ?? ""}`
       : "";
-    cache.unavailableNotice.classList.toggle("hidden", !linked);
+    cache.unavailableNotice.hidden = !linked;
   }
-  if (cache.stockBadge) {
-    cache.stockBadge.classList.toggle("text-success", summary.tone === "available");
-    cache.stockBadge.classList.toggle("text-destructive", summary.tone !== "available");
+  updateStock(summary);
+  setButton(cache.addButton, cache.addLabel, actions.addToCart);
+  setButton(cache.buyButton, cache.buyLabel, actions.buyNow);
+  // Which buttons stand there never depends on the choice; of two, only the filled one says "Sold out".
+  const row = cache.actionsPart?.dataset;
+  const [main, both] = [row?.main ?? "add", row?.both !== undefined && !state.edit];
+  if (cache.addButton) cache.addButton.hidden = !both && main !== "add" && !state.edit;
+  if (cache.buyButton) cache.buyButton.hidden = !both && (main !== "buy" || Boolean(state.edit));
+  if (both && actions.addToCart.disabled) {
+    const [label, text] = main === "add" ? [cache.buyLabel, copy?.buyNowText] : [cache.addLabel, copy?.addToCartText];
+    if (label) label.textContent = text ?? "";
   }
-  if (cache.stockText) {
-    // The stock line speaks the store's language: sold out is the button's own word.
-    cache.stockText.textContent =
-      summary.text === "In Stock" ? copy?.stockInText || summary.text
-        : summary.text === "Low Stock" ? copy?.stockLowText || summary.text
-          : copy?.unavailableText || summary.text;
-  }
-  setButton(
-    cache.addButton,
-    cache.addLabel,
-    actions.addToCart,
-  );
-  setButton(
-    cache.buyButton,
-    cache.buyLabel,
-    actions.buyNow,
-  );
-  // Like Shopify, a sold-out product shows one "Sold out" button, not two.
-  if (cache.buyButton) cache.buyButton.hidden = actions.buyNow.disabled;
   // A skin's `actions={false}`: the form's own buttons show only as the edited line's "Update cart".
   if (cache.actionsPart?.hasAttribute("data-sx-buy-off")) cache.actionsPart.hidden = !state.edit;
   if (state.purchaseBlocked) {
     if (cache.addButton) cache.addButton.disabled = true;
-    if (cache.buyButton) {
-      cache.buyButton.disabled = true;
-      cache.buyButton.hidden = true;
-    }
+    if (cache.buyButton) cache.buyButton.disabled = true;
   } else if (state.edit && !actions.addToCart.disabled) {
     // Editing a cart line: one "Update cart" button replaces that line.
     const label = cache.actions?.dataset.updateCartText ?? "";
@@ -912,7 +963,6 @@ function updateStockAndActions() {
       "aria-label",
       `${label} — ${cache.container?.dataset.productName ?? "Product"}`,
     );
-    if (cache.buyButton) cache.buyButton.hidden = true;
   }
   updateActionsState();
   syncSkinControls();
@@ -954,47 +1004,39 @@ function updatePrice() {
   // struck-through price alike; the product's discount applies to the base only.
   const surcharge = state.buyerInputs?.surchargeMinor() ?? 0;
   const places = moneyPlaces(state.productPricing.currencyDecimalPlaces, getCurrencyCode());
-  const pricing = surcharge > 0
-    ? {
-        ...basePricing,
-        finalPrice: unitPriceWithSurcharge(basePricing.finalPrice, surcharge, places),
-        originalPrice: unitPriceWithSurcharge(basePricing.originalPrice, surcharge, places),
-      }
-    : basePricing;
-  cache.priceElements.forEach((element) => {
-    const price = formatPrice(pricing.finalPrice);
-    element.textContent = starting
-      ? checkoutText(element.dataset.fromTemplate || "{price}", { price })
-      : price;
-  });
+  // From how many units on the price is another one (the market's price list, or the buyer's own).
+  // A "From" price speaks for several SKUs, a step for one.
+  const step = starting ? undefined : quantitySteps().findLast((each) => each.getAttribute("aria-pressed") === "true")?.dataset.stepPrice;
+  const unit = step === undefined ? basePricing.finalPrice : Number(step);
+  const pricing = {
+    ...basePricing,
+    finalPrice: surcharge > 0 ? unitPriceWithSurcharge(unit, surcharge, places) : unit,
+    originalPrice: surcharge > 0 ? unitPriceWithSurcharge(basePricing.originalPrice, surcharge, places) : basePricing.originalPrice,
+  };
+  const worded = (amount: number) => {
+    const price = formatPrice(amount);
+    return starting ? checkoutText(cache.priceElements[0]?.dataset.fromTemplate || "{price}", { price }) : price;
+  };
+  for (const element of cache.priceElements) element.textContent = worded(pricing.finalPrice);
+  if (cache.sum) cache.sum.textContent = worded(pricing.finalPrice * currentQuantity());
   // One rule with the product card: the struck price and percent are the shown SKU's own.
   const claim = priceLineClaim({ current: pricing.finalPrice, regular: pricing.originalPrice });
   cache.originalPriceElements.forEach((element) => {
     element.textContent = formatPrice(pricing.originalPrice);
-    element.classList.toggle("hidden", claim.compareAt === null);
+    element.hidden = claim.compareAt === null;
   });
   const badge = claim.percentOff !== null ? formatDiscountBadge(pricing.originalPrice, pricing.finalPrice) : null;
   if (cache.discountBadge) {
     cache.discountBadge.textContent = badge ?? "";
-    cache.discountBadge.classList.toggle("hidden", !badge);
+    cache.discountBadge.hidden = !badge;
   }
 }
 
-function updateVariantImage() {
-  if (!state.hasRequestedVariant && !state.hasVariantSelectionInteraction)
-    return;
-  const productMediaId = resolveVariantImageForSelection(
-    state.variants,
-    state.selection,
-  );
-  window.dispatchEvent(
-    new CustomEvent("product-media-select", {
-      detail: {
-        productMediaId,
-        source: "variant",
-      },
-    }),
-  );
+/** The gallery shows the photos of the SKUs the choice still allows (scripts/gallery.ts). */
+function updatePhotos() {
+  if (!state.hasRequestedVariant && !state.hasVariantSelectionInteraction) return;
+  const allowed = filterVariantsBySelection(state.variants, state.selection).map((variant) => variant.imageId ?? "");
+  window.dispatchEvent(new CustomEvent("product-photos", { detail: { allowed } }));
 }
 
 let warranty: { box: HTMLElement; byVariant: Record<string, string | null> } | null = null;
@@ -1061,37 +1103,40 @@ function selectedCartOptions(variant: Variant): CartItemOption[] {
   }));
 }
 
-/** The option whose "Choose a …" message shows. */
-let missingOption: string | null = null;
+/** The options whose "Choose a …" message shows. */
+const missingOptions = new Set<string>();
 
 /**
- * "Choose a Size" under the option the buyer has not picked yet; in the
- * form's status instead when the form leaves its options out (a skin
- * chooses the SKU). An empty message takes it away (a choice: its frame
- * publishes that).
+ * "Choose a Size" under an option the buyer has not picked yet. An empty
+ * message takes it away (a choice: its frame publishes that). False: the form
+ * leaves its options out (a skin chooses the SKU), so there is no place for it.
  */
-function showMissingOption(definitionId: string, message: string, focus = false) {
-  const group = buyFormQuery(cache.scopes,
-    `[data-sx-buy="option-group"][data-option-definition-id="${CSS.escape(definitionId)}"]`,
-  );
-  const note = group?.querySelector<HTMLElement>(".option-missing-message");
-  if (!message) {
-    if (note) {
-      note.textContent = "";
-      note.classList.add("hidden");
-    }
-    if (missingOption === definitionId) {
-      missingOption = null;
-      if (state.error === "option_required") withdrawError();
-    }
-    return;
+function markMissing(definitionId: string, message: string): boolean {
+  const note = optionGroup(definitionId)?.querySelector<HTMLElement>(".option-missing-message");
+  if (note) {
+    note.textContent = message;
+    note.hidden = !message;
   }
-  missingOption = definitionId;
-  if (!note) return showError(message, "option_required", focus);
-  note.textContent = message;
-  note.classList.remove("hidden");
-  group!.scrollIntoView({ behavior: "smooth", block: "center" });
-  group!.querySelector<HTMLElement>(".variant-option-btn, select[data-sx-buy=\"option-select\"]")?.focus({ preventScroll: true });
+  if (message) missingOptions.add(definitionId);
+  else if (missingOptions.delete(definitionId) && missingOptions.size === 0 && state.error === "option_required") withdrawError();
+  return Boolean(note);
+}
+
+const optionGroup = (definitionId: string) => buyFormQuery(cache.scopes, `[data-sx-buy="option-group"][data-option-definition-id="${CSS.escape(definitionId)}"]`);
+
+/** Everything that is missing is marked at once; the first of it gets the keyboard, in view and clear of the buttons. */
+function showMissing(options: readonly ProductOptionDefinition[], focus: boolean) {
+  const words = (option: ProductOptionDefinition) => checkoutText(cache.actions?.dataset.chooseOptionText || "{option}", { option: option.name });
+  const placed = options.filter((option) => markMissing(option.id, words(option)));
+  state.buyerInputs?.validate(false);
+  const group = placed[0] && optionGroup(placed[0].id);
+  if (!group) return showError(words(options[0]!), "option_required", focus);
+  const box = group.getBoundingClientRect();
+  const foot = Math.min(window.innerHeight, cache.actionsPart?.closest("[data-buy-row]")?.getBoundingClientRect().top ?? Infinity);
+  // One higher than the screen begins at its top: centred, its first value lies under the header.
+  if (box.top < 80 || box.bottom > foot) group.scrollIntoView({ block: box.height > foot - 160 ? "start" : "center" });
+  group.querySelector<HTMLElement>('[data-sx-buy="option"], [data-sx-buy="option-select"]')?.focus({ preventScroll: true });
+  dropQuickPress();
   setError("option_required");
 }
 
@@ -1108,9 +1153,8 @@ async function add(redirect: boolean, source: HTMLElement | null = null) {
   updateActionsState();
   publish();
   // Busy while the line is added, so a slow phone shows the press took.
-  busyButton = source ?? (redirect ? cache.buyButton : cache.addButton);
-  busyButton?.setAttribute("aria-busy", "true");
-  busyButton?.classList.add("opacity-70", "cursor-progress");
+  const button = source ?? (redirect ? cache.buyButton : cache.addButton);
+  if (button) letGo = holdBusy(button);
   let posted = false;
   try {
     // The SKU as it was pressed: a choice made while the add waits (for the
@@ -1124,14 +1168,13 @@ async function add(redirect: boolean, source: HTMLElement | null = null) {
   }
 }
 
-/** The button an add marks busy, until the add ends. */
-let busyButton: HTMLElement | null = null;
+/** Lets go of the button an add marks busy. */
+let letGo: (() => void) | null = null;
 
 function endAdd() {
   state.adding = false;
-  busyButton?.removeAttribute("aria-busy");
-  busyButton?.classList.remove("opacity-70", "cursor-progress");
-  busyButton = null;
+  letGo?.();
+  letGo = null;
 }
 
 /**
@@ -1159,15 +1202,8 @@ async function addSelected(redirect: boolean, focusProblem: boolean, selection: 
     state.options,
     state.variants,
   );
-  if (validation.missingOption) {
-    return showMissingOption(
-      validation.missingOption.id,
-      checkoutText(cache.actions?.dataset.chooseOptionText || "{option}", {
-        option: validation.missingOption.name,
-      }),
-      focusProblem,
-    );
-  }
+  const missing = state.options.filter((option) => !selection[option.id]);
+  if (missing.length > 0) return showMissing(missing, focusProblem);
   // The page's words, never the check's: the sold-out word, or the one for a choice no SKU has.
   if (!validation.valid || !validation.variant)
     return fail((validation.reason === "sold_out" ? cache.actions?.dataset.unavailableText : cache.actions?.dataset.combinationUnavailableText) ?? "", "unavailable");
@@ -1309,7 +1345,7 @@ function showError(message: string, error: StorefrontProductError, focus = false
   errorMessage?.remove();
   const element = (errorMessage = document.createElement("p"));
   element.dataset.productActionError = "";
-  element.className = "rounded-control border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive";
+  element.className = "buy-note is-wrong";
   element.textContent = message;
   element.setAttribute("role", "alert");
   element.tabIndex = -1;

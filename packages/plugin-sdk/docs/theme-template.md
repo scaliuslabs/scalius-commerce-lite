@@ -2,10 +2,10 @@
 
 # Template reference
 
-Every key of a template's `tokens` and `blocks` at `themeVersion` 17, its values and what the default theme has. `defineManifest` types the same keys, so your editor completes them and marks a wrong one. How a template works: [Build a theme](themes.md#templates).
+Every key of a template's `tokens` and `blocks` at `themeVersion` 18, its values and what the default theme has. `defineManifest` types the same keys, so your editor completes them and marks a wrong one. How a template works: [Build a theme](themes.md#templates).
 
 - **`tokens` is all or nothing.** Set it, and every token below is required (`darkColors` may be `null` while no page is dark).
-- **A block may leave keys out**: they take the default theme's value, as long as you keep its `variant`. A list is never filled in: a `listing` block states `toolbar`, a `product` block states `below`, a `receipt` block states `sections`.
+- **A block may leave keys out**: they take the default theme's value, as long as you keep its `variant`. A list is never filled in: a `product` block states `below`, a `receipt` block states `sections`.
 
 ## Tokens
 
@@ -13,41 +13,29 @@ Every key of a template's `tokens` and `blocks` at `themeVersion` 17, its values
 | --- | --- | --- | --- |
 | `colorScheme` | `light`, `dark`, `system` | `light` | Which colours buyers see: these, the dark ones, or what their device asks for |
 | `colorSchemeToggle` | `true`, `false` | `false` | A switch between light and dark in the header |
-| `typography` | `retail`, `market`, `editorial`, `fresh`, `beauty`, `heritage`, `tech`, `bilingual` | `retail` | The heading and text fonts, with a Bangla font for each |
-| `typeScale` | `standard`, `display` | `standard` | The size of titles |
-| `headingCase` | `sentence`, `uppercase` | `sentence` | Headings as written, or in capitals |
-| `density` | `dense`, `compact`, `comfortable`, `airy` | `compact` | Card width, gaps, control height and space between sections |
-| `radius` | `square`, `subtle`, `rounded` | `subtle` | Corners: a field, a card and a sheet, from one choice |
-| `buttonShape` | `radius`, `pill` | `radius` | Buttons with a field's corners, or round |
-| `surface` | `flat`, `hairline` | `hairline` | Cards without an edge, or with a line |
-| `imageRatio` | `auto`, `square`, `portrait`, `phone`, `landscape` | `auto` | The frame of a product photo on cards; `auto` takes the shape most photos of the page have |
-| `imageFit` | `contain`, `cover` | `contain` | A photo shown whole, or cropped to fill its shape |
+| `typography` | `plain`, `modern`, `book`, `poster` | `plain` | The heading and text fonts, with a Bangla font for each |
+| `radius` | `sharp`, `soft`, `round` | `soft` | Corners: a field, a card and a sheet, from one choice; `round` has round buttons |
+| `grid` | `shelf`, `basket`, `rows`, `menu`, `wall`, `gallery` | `shelf` | How products stand together: the page's margin, the gaps, the edge of a card and how many are across |
+| `cardSize` | `small`, `normal`, `large` | `normal` | One more or one fewer product across on a computer |
+| `imageRatio` | `auto`, `square`, `portrait`, `phone`, `landscape` | `auto` | The frame of a product photo on cards; `auto` takes the shape most photos of the page have, of those the grid allows |
 | `headerTone` | `light`, `dark`, `brand` | `light` | The colours of the store's header |
 | `colors`, `darkColors` | every colour below, as `#rrggbb`; `darkColors` may be `null` |  | The colours of light and of dark pages |
-| `pagePaint` | [a colour or a gradient](themes.md#templates) | none | The ground of every page the store draws |
 
 ### Colours
 
 | Key | Default theme | Where it shows |
 | --- | --- | --- |
 | `background` | `#ffffff` | The page |
-| `foreground` | `#1d1c1a` | Text on the page |
-| `card` | `#ffffff` | Product cards and panels |
-| `card-foreground` | `#1d1c1a` | Text on them |
-| `popover` | `#ffffff` | Menus, dialogs and drawers |
-| `popover-foreground` | `#1d1c1a` | Text on them |
-| `primary` | `#1d1c1a` | Buttons and links |
-| `primary-foreground` | `#fbfaf7` | Text on buttons |
-| `secondary` | `#f1eee8` | Quiet buttons and bands |
-| `secondary-foreground` | `#1d1c1a` | Text on them |
-| `muted` | `#f1eee8` | Tinted areas |
-| `muted-foreground` | `#5d5850` | Helper text |
-| `accent` | `#e9e3d8` | Search and highlights |
-| `accent-foreground` | `#1d1c1a` | Text on highlights |
-| `destructive` | `#b42318` | Errors, and a reduced price on a card |
-| `destructive-foreground` | `#ffffff` | Text on it |
-| `border` | `#e5e0d6` | Lines |
-| `input` | `#938e85` | The edge of a field |
+| `foreground` | `#14171c` | Text on the page |
+| `primary` | `#1450c4` | Buttons and links |
+| `primary-foreground` | `#ffffff` | Text on buttons |
+| `muted` | `#f3f4f6` | Tinted areas |
+| `muted-foreground` | `#535b66` | Helper text |
+| `accent` | `#dfe8fb` | Search and highlights |
+| `accent-foreground` | `#0f3a8c` | Text on highlights |
+| `destructive` | `#b3261e` | Errors, and a reduced price |
+| `border` | `#d9dde3` | Lines |
+| `input` | `#878d95` | The edge of a field |
 
 ## Blocks
 
@@ -59,23 +47,14 @@ The store's own header. With a header skin only the keys marked below still coun
 
 | Key | Values | Default theme | What it changes | With your skin |
 | --- | --- | --- | --- | --- |
-| `topBar.variant` | `none`, `announcement`, `utility` | `utility` | The bar above the header; with a skin, `none` leaves `data.announcement` empty | counts |
-| `topBar.settings.text` | text, up to 160 characters (`announcement`, `utility`) | empty | The announcement | counts |
-| `topBar.settings.link` | text, up to 2048 characters, `null` (`announcement`, `utility`) | `null` | Where a press on it goes | counts |
+| `topBar.variant` | `announcement` | `announcement` | The line above the header | no |
+| `topBar.settings.text` | text, up to 160 characters | empty | The announcement; empty: no line, and `data.announcement` is empty | counts |
+| `topBar.settings.link` | text, up to 2048 characters, `null` | `null` | Where a press on it goes | counts |
 | `header.variant` | `inline-nav`, `search-first`, `centered-logo` | `search-first` | The header's layout | no |
-| `header.settings.search` | `icon`, `field` (`inline-nav`, `centered-logo`); `field`, `scoped` (`search-first`) | `scoped` | Search as an icon, a field, or a field with a department | no |
-| `header.settings.rowTone` | `page`, `header` | `page` | The page's colours, or those of `headerTone` | no |
-| `header.settings.cartTotal` | `true`, `false` | `true` | The cart's amount beside its icon | no |
-| `navigation.source` | `menu+tree`, `tree+menu`, `menu`, `category-tree` | `menu+tree` | The links of the menu: the merchant's menu, the categories, or both | counts |
-| `navigation.maxTopItems` | 1 to 18 | `8` | Top entries before the rest go behind More | no |
-| `navigation.linkBudget` | 20 to 150 | `150` | The most links all menus of the header hold together | no |
-| `desktopNav.variant` | `dropdown`, `cascading`, `mega-panel`, `drill-in-drawer`, `departments-rail`, `sticky-category-bar` | `mega-panel` | How the menu opens on computers | no |
-| `desktopNav.settings.promoImages` | `true`, `false` (`mega-panel`) | `false` | Category pictures in the panel | no |
-| `desktopNav.settings.open` | `demand`, `always` (`departments-rail`) |  | The rail opens on a press, or stands beside every page | no |
-| `desktopNav.settings.flyouts` | `dropdown`, `cascading` (`sticky-category-bar`) |  | What each entry opens | no |
-| `mobileNav.variant` | `accordion-drawer`, `drill-in-drawer`, `bottom-tabs` | `accordion-drawer` | The phone menu, and whether the store draws its bottom bar | counts |
-| `mobileNav.settings.tabs` | 3 to 5 (`bottom-tabs`) |  | The bottom bar's tabs ([Templates](themes.md#templates)) | counts |
-| `mobileNav.settings.drawer` | `accordion`, `drill-in` (`bottom-tabs`) |  | How the menu opened from the bar shows its levels | counts |
+| `header.settings.talk` | `none`, `ask`, `call` | `none` | How a buyer reaches the shop from it: one button that asks, or the phone number | no |
+| `navigation.source` | `auto`, `menu`, `none` | `auto` | The links of the menus: the merchant's own and the categories, his menu alone, or none. How they open follows their number | counts |
+| `mobileNav.variant` | `menu`, `bottom-tabs` | `menu` | The menu alone on phones, or a bar of tabs at the foot too | counts |
+| `mobileNav.settings.tabs` | 3 to 5 (`bottom-tabs`) |  | The bar's tabs ([Templates](themes.md#templates)) | counts |
 
 ### Product card
 
@@ -84,9 +63,8 @@ One card for shelves, listings, search and related products. With a card skin on
 | Key | Values | Default theme | What it changes | With your skin |
 | --- | --- | --- | --- | --- |
 | `card.variant` | `standard` | `standard` | The card's layout | no |
-| `card.settings.facts` | `none`, `key-specs`, `swatches`, `delivery` | `none` | What stands under the title | no |
-| `card.settings.action` | `none`, `quick-add`, `full` | `full` | The add button | no |
-| `card.settings.hoverImage` | `true`, `false` | `false` | The second photo under the pointer | no |
+| `card.settings.line` | `none`, `facts`, `pack`, `brand`, `colours`, `words` | `facts` | The one line under the name: the facts of its kind, the pack, the brand, the colours or a few words | no |
+| `card.settings.action` | `none`, `add` | `add` | A round plus on the photo that adds, and counts in place | no |
 | `card.fields` | up to 3 |  | Custom fields on the card; a skin reads them in `product.fields` | counts |
 
 ### Listing
@@ -95,46 +73,58 @@ Categories, collections, brands and search. With a listing skin only the keys ma
 
 | Key | Values | Default theme | What it changes | With your skin |
 | --- | --- | --- | --- | --- |
-| `listing.layout.variant` | `grid`, `list`, `shelves`, `quick-grid` | `grid` | Cards, rows, or a shelf per sub-category | no |
-| `listing.layout.settings.maxShelves` | 1 to 8 (`shelves`) |  | The most shelves | no |
-| `listing.layout.settings.spacing` | `standard`, `airy` (`shelves`) |  | The gap between cards on a shelf | no |
-| `listing.searchLayout` | `same`, `grid`, `list` | `same` | Search results as the category layout, or their own | no |
-| `listing.descriptionPlacement` | `above`, `below` | `above` | The description above or below the results | no |
-| `listing.filters.style` | `sidebar-dense`, `sidebar-comfortable`, `bar-dropdowns`, `drawer` | `sidebar-dense` | Where the filters stand; with a skin a `drawer` is a sidebar | counts |
-| `listing.filters.openByDefault` | `true`, `false` | `true` | Filter groups start open; `false` with `bar-dropdowns` | counts |
-| `listing.filters.order` | list of `category`, `availability`, `price`, `rating`, `brand`, `other` |  | The order of the filter groups | counts |
-| `listing.filters.column` | 180 to 340 | `262` | The sidebar's width in px | counts |
-| `listing.filters.rowPitch` | 24 to 36 | `24` | The height of a filter's row in px | counts |
-| `listing.filters.label` | 12 to 18 | `14` | The size of a filter's words in px | counts |
-| `listing.filters.searchPlacement` | `same`, `drawer` | `same` | On search, a sidebar stays or becomes a drawer | no |
-| `listing.filters.ruled` | `true`, `false` | `false` | The sidebar as one ruled list that scrolls by itself | counts |
-| `listing.toolbar` | list of `breadcrumb`, `category-banner`, `subcategory-pills`, `facet-value-chips`, `popular-filter-chips`, `aspect-chips`, `result-count`, `sort`, `per-page`, `applied-chips`, `grid-list-toggle` | `["breadcrumb","result-count","sort","applied-chips"]` | What stands above the results; with a skin only `category-banner` counts: it fills `data.image` | counts |
-| `listing.phoneLayout` | `grid`, `list-row` | `grid` | Cards or rows on phones | no |
-| `listing.paging` | `numbered`, `load-more`, `infinite` | `numbered` | Page numbers, a button, or loading while scrolling | no |
-| `listing.surface` | `page`, `muted` | `page` | The ground behind the whole listing | counts |
-| `listing.band` | `standard`, `inline`, `beside-filters` | `standard` | Where the title and the controls stand | no |
-| `listing.links` | `chips`, `tabs` | `chips` | Sub-categories as chips or as tabs | no |
-| `listing.phoneBanner` | `true`, `false` | `true` | The category banner on phones too | no |
-| `listing.maxColumns` | 3 to 6, `null` | `null` | The most columns; `null`: as `density` allows | no |
+| `listing.layout.variant` | `auto`, `pictures`, `rows`, `overview` | `auto` | Pictures, rows with facts, or a row per sub-category; `auto` takes rows where the goods have facts | no |
+| `listing.filters` | `left`, `above` | `left` | The filters in a column at the left of a computer, or as buttons above the goods | counts |
 
 ### Product page
 
-With a product page skin these keys draw the store's parts you place: `<Gallery />`, `<BuyForm />`, `<ProductModule />` and the bars that stay in view.
+With a product page skin these keys draw the store's parts you place: `<Gallery />`, `<BuyForm />` and `<ProductModule />`.
 
 | Key | Values | Default theme | What it changes | With your skin |
 | --- | --- | --- | --- | --- |
-| `product.gallery.variant` | `classic`, `thumbs-below`, `thumbs-left`, `stacked`, `portrait`, `image-grid` | `classic` | `<Gallery />`: thumbnails beside or below, stacked photos, a grid | counts |
-| `product.gallery.settings.phoneSideThumbnails` | `true`, `false` (`thumbs-left`) |  | Thumbnails beside the photo on phones too | counts |
-| `product.buyBox.variant` | `classic` | `classic` | `<BuyForm />`: one column, or a delivery column beside it | counts |
-| `product.buyBox.settings.cta` | `row`, `stack` | `row` | The two buttons side by side or stacked | counts |
-| `product.buyBox.settings.features` | `true`, `false` | `true` | The product's key features under the buttons | counts |
-| `product.buyBox.settings.details` | `buy-box`, `below` | `below` | The description in the buy box or below | no |
-| `product.buyBox.settings.emi` | `true`, `false` | `false` | The cheapest monthly payment | counts |
-| `product.buyBox.settings.whatsapp` | `true`, `false` | `false` | The store's contact links | counts |
-| `product.below` | list of `key_attributes`, `about_bullets`, `spec_table`, `description`, `content_blocks`, `compare_similar`, `reviews`, `policies`, `related`, `recently_viewed` | a list | The modules of the page, in order. `<ProductModule />` draws only a module this list names (`description` always) | counts |
+| `product.layout` | `facts`, `quick`, `looks`, `stage`, `order` | `facts` | How the page stands; the table below says what each layout fixes | counts |
+| `product.quantity` | `true`, `false` | `true` | "How many" on the page; it is always in the cart | counts |
+| `product.secondButton` | `true`, `false` | `true` | Add to cart and Buy now; `false`: the layout's one button | counts |
+| `product.emi` | `true`, `false` | `false` | The cheapest monthly payment under the buttons | counts |
+| `product.whatsapp` | `true`, `false` | `false` | The store's WhatsApp and phone number under the buttons | counts |
+| `product.below` | list of `description`, `spec_table`, `content_blocks`, `policies`, `reviews`, `sections`, `compare_similar`, `related`, `recently_viewed` | a list | The modules of the page, in order. `<ProductModule />` draws only a module this list names (`description` always) | counts |
 | `product.apps` | up to 10 |  | Components of apps, in order | counts |
-| `product.sticky.phone` | `none`, `buy-bar` | `buy-bar` | The price and Add to cart that stay at the bottom on phones | counts |
-| `product.sticky.desktop` | `none`, `product-bar` | `none` | What stays in view on computers | counts |
+| `product.fewFacts.below` | 1 to 20 | `3` | A product with fewer facts to show (key details, options, offers) draws in another layout | counts |
+| `product.fewFacts.use` | text | `quick` | That layout: a ready-made one, or one of `layouts` | counts |
+
+What a layout fixes, and where its choices start. Nothing else depends on the layout.
+
+| | `facts` | `quick` | `looks` | `stage` | `order` |
+| --- | --- | --- | --- | --- | --- |
+| Photos on a computer: `one` large with small ones beside it, all in `pairs`, or all in a `column` | `one` | `one` | `pairs` | `column` | `one` |
+| Columns on a wide computer | `3` | `2` | `2` | `2` | `2` |
+| The most a photo takes of a phone's height, in percent | `46` | `37` | `46` | `46` | `46` |
+| Small photos under the large one on a phone, from five photos on | `true` | `false` | `false` | `true` | `false` |
+| The key facts: a table beside the photo, or one line | `table` | `line` | `line` | `line` | `line` |
+| The rows on a computer: beside the photos, or below them | `below` | `beside` | `beside` | `beside` | `beside` |
+| The one button; the filled one of two | `buy` | `add` | `add` | `add` | `buy` |
+| The filled button says what the buyer pays | `false` | `false` | `false` | `false` | `true` |
+| `product.quantity` starts as | `true` | `true` | `false` | `false` | `true` |
+| `product.secondButton` starts as | `true` | `false` | `false` | `false` | `false` |
+| `product.emi` starts as | `true` | `false` | `false` | `false` | `false` |
+| `product.whatsapp` starts as | `false` | `false` | `false` | `true` | `true` |
+| `product.fewFacts` starts as | `{"below":3,"use":"quick"}` |  |  |  |  |
+
+### Pages and blog posts
+
+How a content page and a post set the merchant's words. Their colours and letters are the tokens'.
+
+| Key | Values | Default theme | What it changes |
+| --- | --- | --- | --- |
+| `page.width` | `text`, `wide` | `text` | The words at reading width, or as wide as the page |
+| `page.image` | `inside`, `wide`, `edge`, `none` | `inside` | Where the page's own photo stands |
+| `page.headings` | `open`, `folded` | `open` | `folded`: each heading opens its own words, for questions and answers |
+| `page.contents` | `true`, `false` | `false` | A list of contents, once the words have four headings |
+| `post.width` | `text`, `wide` | `text` | As a page's |
+| `post.image` | `inside`, `wide`, `edge`, `none` | `wide` | As a page's |
+| `post.headings` | `open`, `folded` | `open` | As a page's |
+| `post.contents` | `true`, `false` | `false` | As a page's |
+| `post.byline` | `true`, `false` | `true` | The author, the date and the reading time under the title |
 
 ### Footer
 
@@ -142,12 +132,9 @@ The store's own footer. A footer skin replaces all of it: give your skin setting
 
 | Key | Values | Default theme | What it changes | With your skin |
 | --- | --- | --- | --- | --- |
-| `footer.variant` | `columns`, `centered-compact`, `directory` | `columns` | The footer's layout | no |
-| `footer.settings.tone` | `page`, `muted`, `header`, `ink` (`columns`, `centered-compact`) | `page` | Its colours | no |
-| `footer.settings.style` | `columns`, `bands` (`directory`) |  | Plain columns, or bands in the header's colours | no |
-| `footer.settings.tagline` | text, up to 160 characters | empty | Words under the logo | no |
-| `footer.settings.about` | text, up to 1000 characters | empty | A paragraph about the store | no |
-| `footer.settings.copyright` | text, up to 120 characters | empty | The name after ©; empty: the store's | no |
+| `footer.variant` | `columns`, `compact` | `columns` | Groups of links, or one block | no |
+| `footer.settings.tone` | `light`, `dark` | `light` | Its colours | no |
+| `footer.settings.about` | text, up to 1000 characters | empty | A line or two about the shop | no |
 
 ### The buyer's own pages
 

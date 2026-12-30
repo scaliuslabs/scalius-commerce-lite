@@ -84,7 +84,7 @@ function coloursOf(tokens: Record<string, Values>, palette: PrivatePalette) {
     chipEdge: tokens.icon?.border !== undefined ? pick("icon", "border", "border") : null,
     ring: tokens.current?.ring !== undefined ? pick("current", "ring", "foreground") : null,
     badge: pick("badge", "background", "destructive"),
-    badgeText: pick("badge", "text", "destructive-foreground"),
+    badgeText: pick("badge", "text", "background"),
     // What the label and icons stand on: the bar's colour, and under a blurred bar the colour with what shows through
     // it at its lightest and its darkest.
     under: tokens.bar?.backdrop === "solid" ? [bar] : [storefrontThemeMix(bar, "#ffffff", BLUR_BLEED), storefrontThemeMix(bar, "#000000", BLUR_BLEED)],
@@ -168,7 +168,8 @@ function css(tokens: Record<string, Values>, palettes: readonly PrivatePalette[]
   const shape = [
     bar.height !== undefined ? `:where(:root){--mobile-tabs-height:${px(bar.height)}}` : "",
     rule(SELECTORS.label, [
-      label.size !== undefined && `font-size:${px(label.size)}`,
+      // Its line follows it, as the bar's least height counts it: the store's own line is its own label's.
+      label.size !== undefined && `font-size:${px(label.size)};line-height:${PRIVATE_TAB_BAR_LABEL.leading}`,
       label.case !== undefined && `text-transform:${label.case === "uppercase" ? "uppercase" : "none"}`,
       label.tracking !== undefined && `letter-spacing:${({ normal: "normal", wide: "0.04em", wider: "0.08em" } as Record<string, string>)[String(label.tracking)]}`,
       label.clamp === "1" && "display:block;white-space:nowrap;-webkit-line-clamp:none;text-overflow:ellipsis",

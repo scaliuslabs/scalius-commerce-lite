@@ -161,7 +161,7 @@ export function storefrontUiSlotsOn(page: StorefrontUiSlotPage): StorefrontUiSlo
  * - `gallery`: the product's photos and videos as the theme's gallery draws
  *   them (one main image with thumbnails, a swipeable stage on phones,
  *   zoom, and the chosen SKU's photo when a variant is picked).
- * - `filters`, `toolbar` (sort and page size), `pagination`: the listing's.
+ * - `filters`, `toolbar` (the order of the list), `pagination`: the listing's.
  * - `order_form`: the single-page order form of a landing page, for a
  *   product the section was given (`data-product`, `data-max-quantity`,
  *   `data-submit-label`).
@@ -182,12 +182,10 @@ export const STOREFRONT_EMBED_TAG = "scalius-embed";
  * The product page's modules a product_main skin may place
  * (`product_module` embeds), the modules of the theme's product template
  * (Online store -> Theme):
- * - `description`: the store's details tabs as the page draws them. A skin
- *   that places it does not draw `descriptionHtml` itself; it draws even
- *   where the template lists no description module.
- * - `spec_table`: the specification table; `key_attributes`: its key-spec
- *   highlights.
- * - `about_bullets`: "About this item", the key features.
+ * - `description`: the description and the merchant's own headings, each a
+ *   row that opens. A skin that places it does not draw `descriptionHtml`
+ *   itself; it draws even where the template lists no description module.
+ * - `spec_table`: the specification table.
  * - `content_blocks`, `compare_similar`, `policies`, `recently_viewed`
  *   (this browser's list: it holds no space until filled).
  *
@@ -199,7 +197,7 @@ export const STOREFRONT_EMBED_TAG = "scalius-embed";
  * a `buy_form_part` embed (`warranty`).
  */
 export const STOREFRONT_PRODUCT_MODULE_EMBEDS = [
-  "description", "spec_table", "key_attributes", "about_bullets", "content_blocks", "compare_similar", "policies", "recently_viewed",
+  "description", "spec_table", "content_blocks", "compare_similar", "policies", "recently_viewed",
 ] as const;
 export type StorefrontProductModuleEmbed = (typeof STOREFRONT_PRODUCT_MODULE_EMBEDS)[number];
 
@@ -940,6 +938,14 @@ export interface StorefrontProductPage {
       options: string[];
       price: StorefrontMoney;
       compareAt: StorefrontMoney | null;
+      /**
+       * What one unit costs from more units of this SKU on, as the cart
+       * charges it: each quantity where the price changes, fewest first ("from
+       * 10: ৳380 each"). `[]` when the quantity changes nothing. A signed-in
+       * buyer's own prices are never here: this page is shared. Absent from
+       * older stores.
+       */
+      quantityPrices?: Array<{ minQuantity: number; price: StorefrontMoney }>;
       available: boolean;
       image: StorefrontImage | null;
       /**
@@ -966,6 +972,12 @@ export interface StorefrontProductPage {
      * offers, in order (`[]` without any). Absent from older stores.
      */
     placedOffers?: StorefrontPlacedOffer[];
+    /**
+     * How a parcel reaches this page's buyers: the store's delivery options
+     * for their market with what each costs this product and when it arrives.
+     * `[]` when nothing of the product is delivered. Absent from older stores.
+     */
+    delivery?: StorefrontDeliveryOption[];
     fields: StorefrontFieldValues;
     /**
      * Each warranty policy the SKUs have, once however many SKUs share it
@@ -989,6 +1001,22 @@ export interface StorefrontProductPage {
      */
     specifications?: StorefrontSpecification[];
   };
+}
+
+/** One way a product is delivered (`StorefrontProductPage.product.delivery`). */
+export interface StorefrontDeliveryOption {
+  id: string;
+  /** The merchant's name for it ("Inside Dhaka"). */
+  name: string;
+  /** What it costs this product, worded ("৳60", "free"); null when only the checkout knows. */
+  price: string | null;
+  /**
+   * The days it arrives for an order placed today, in the store's calendar
+   * (`YYYY-MM-DD`), and their words in the page's language ("2 to 4
+   * January"). Always say the late day too, never `from` alone. Null: the
+   * merchant promises none, so say none.
+   */
+  arrives: { from: string; by: string; text: string } | null;
 }
 
 /** One row of a product's specifications (`StorefrontProductPage.product.specifications`). */
@@ -1019,10 +1047,12 @@ export interface StorefrontBuyerInput {
   key: string;
   /**
    * `file`: an app's upload input (its answer is upload ids the buy form's
-   * own control makes). The list may grow: leave an input of a type you do
+   * own control makes). `date`: a day (`2027-01-05`), with one of the store's
+   * times where it offers any (`2027-01-05T14:30`, `2027-01-05T10:00-12:00`).
+   * The list may grow: leave an input of a type you do
    * not know to the buy form's `inputs` part.
    */
-  type: "text" | "textarea" | "select" | "checkbox" | "file";
+  type: "text" | "textarea" | "select" | "checkbox" | "date" | "file";
   label: string;
   required: boolean;
   /** text and textarea; null without a limit. */
@@ -1175,8 +1205,8 @@ export interface StorefrontSectionWords {
 }
 
 export interface StorefrontHeroSkinSettings {
-  /** The list may grow: treat an unknown value as `full-bleed`. */
-  layout: "full-bleed" | "contained-banners" | "split" | "full-screen" | "wide-editorial";
+  /** A low strip inside the page's margins, a photo from edge to edge, or one beside its words. The list may grow: treat an unknown value as `strip`. */
+  layout: "strip" | "cover" | "beside";
   slides: Array<{
     image: StorefrontImage | null;
     phoneImage?: StorefrontImage | null;
@@ -1191,24 +1221,20 @@ export interface StorefrontHeroSkinSettings {
     /** The product the slide shows (title, photo, price and old price, availability); null when it is not public. */
     product?: StorefrontProductCard | null;
   }>;
-  phonePlacement?: "after-categories";
-  sideBanners?: Array<{ image: StorefrontImage | null; alt: string; href: string | null }>;
-  /** The list may grow: treat an unknown value as `screen`. */
-  phoneHeight?: "screen" | "compact";
 }
 
 export interface StorefrontUspStripSkinSettings {
   eyebrow?: string; text?: string;
   heading?: string;
   /** The list may grow: treat an unknown value as `icons`. */
-  style: "icons" | "ticker";
+  style: "icons" | "line";
   source: StorefrontDeliveryFacts | { kind: "custom"; items: Array<{ title: string; detail: string }> };
 }
 
 export interface StorefrontCategoryTilesSkinSettings {
   eyebrow?: string; text?: string; cta?: { label: string; href: string } | null;
-  /** The list may grow: treat an unknown value as `photo`. */
-  style: "photo" | "photo-grid" | "round" | "round-small" | "round-row" | "icons" | "square";
+  /** The list may grow: treat an unknown value as `round`. */
+  style: "round" | "tiles" | "tall" | "wide";
   title: string;
   categories: StorefrontTile[];
 }
@@ -1241,7 +1267,6 @@ export interface StorefrontDealBlockSkinSettings {
   title: string;
   products: StorefrontProductList;
   promotion?: StorefrontPromotionEnd | null;
-  image?: StorefrontImage | null;
 }
 
 export interface StorefrontProductTabsSkinSettings {

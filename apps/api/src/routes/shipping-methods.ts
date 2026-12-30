@@ -1,7 +1,7 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../openapi/route";
 
-import { deliveryRateInCurrency, listDeliveryRatesForDestination, presenceMarketCurrency } from "@scalius/core/modules/delivery";
+import { deliveryRateInCurrency, expectedDeliveryToday, listDeliveryRatesForDestination, presenceMarketCurrency } from "@scalius/core/modules/delivery";
 import { readCountryMarketCurrency } from "@scalius/core/modules/markets";
 import { applyTranslation, readTranslationChains } from "@scalius/core/modules/translations";
 import { publicMarketPresence, publicTranslation } from "../utils/public-market";
@@ -11,6 +11,7 @@ import { getCurrencyConfig } from "@scalius/core/modules/settings";
 import { fromMinor } from "@scalius/shared/money";
 
 import { ok } from "../utils/api-response";
+import { deliveryDaysSchema, deliveryPromiseSchema } from "../schemas/delivery-promise";
 import { jsonResponse, successEnvelope } from "../schemas/responses";
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -58,6 +59,8 @@ const listShippingMethodsRoute = createRoute({
         pickupAddress: z.string().max(500).nullable(),
         pickupHours: z.string().max(120).nullable(),
         description: z.string().max(255).nullable(),
+        deliveryDays: deliveryDaysSchema.nullable().openapi({ description: "How many days the delivery takes; null: nothing is promised (always for pickup)." }),
+        expectedDelivery: deliveryPromiseSchema.nullable().openapi({ description: "The same as dates, for an order placed today in the store's time zone." }),
         isActive: z.boolean(),
         sortOrder: z.number().int(),
         createdAt: z.string().nullable(),
@@ -131,6 +134,7 @@ app.openapi(listShippingMethodsRoute, async (c) => {
       rateSource: rate.rateSource ?? "flat",
       fee: amount(feeMinor),
       currencyCode,
+      expectedDelivery: expectedDeliveryToday(rate),
       freeOver: amountOrNull(freeOverMinor),
       createdAt: createdAt instanceof Date ? createdAt.toISOString() : null,
       profileRates: profileRates.map((profileRate) => ({

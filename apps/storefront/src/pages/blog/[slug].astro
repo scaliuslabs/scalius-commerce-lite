@@ -1,16 +1,25 @@
 ---
 import { localizedPaths } from "@/lib/localized-paths";
 import Layout from "@/layouts/Layout.astro";
+import Container from "@/components/ui/Container.astro";
 import { getArticleBySlug } from "@/lib/api/articles";
 import { getLayoutData } from "@/lib/api";
 import { setRuntimeImageCdnPolicy } from "@/lib/api/runtime";
-import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
-import { firstRichContentImageUrl, renderRichHtml } from "@/lib/rich-html";
+import { mediaImageUrl } from "@/lib/media-url";
+import { firstRichContentImageUrl, renderRichDocument } from "@/lib/rich-html";
 import RichTextStyles from "@/components/RichTextStyles.astro";
 import { resolveStoreShareImage } from "@/lib/store-identity";
 import { resolveRequestTheme } from "@/lib/storefront-theme-context";
 import { withoutShortcodes } from "@/lib/shortcodes";
-import RichContentPieces from "@/components/RichContentPieces.astro";
+import ReadingPhoto from "@/components/content/ReadingPhoto.astro";
+import ReadingWords from "@/components/content/ReadingWords.astro";
+import TemplateSections from "@/components/homepage/TemplateSections.astro";
+import ThemeEditorMark from "@/components/ThemeEditorMark.astro";
+import { THEME_EDITOR_MARKS } from "@scalius/shared/theme-editor-bridge";
+import { STOREFRONT_CONTENTS_MIN_HEADINGS } from "@scalius/shared/storefront-theme";
+import { layoutCurrency } from "@/lib/currency";
+import { resourceBindingContext } from "@/lib/setting-bindings";
+import { templateSectionData } from "@/lib/template-sections";
 import {
   buildAbsoluteStorefrontSeoUrl,
   buildResourceCanonicalSeoUrl,
@@ -60,7 +69,8 @@ const featuredImageUrl = article.featuredImage?.url
 // Posts without a featured image share their first content image, then the
 // store's share image (the social image, else the theme's logo), so
 // BlogPosting always has an image.
-const { brand } = await resolveRequestTheme(Astro, layoutData);
+const requestTheme = await resolveRequestTheme(Astro, layoutData, resourceBindingContext(article, `/blog/${article.slug}`), { kind: "post", named: [article.layout] });
+const { brand } = requestTheme;
 const shareImageUrl =
   featuredImageUrl ||
   firstRichContentImageUrl(article.content, 1200) ||
@@ -73,14 +83,26 @@ const featuredImageAlt =
   article.featuredImage?.altText ||
   article.featuredImage?.filename ||
   article.title;
+// How the post's layout sets its words and photo, and its sections around them.
+const look = requestTheme.resolved.blocks.post;
+const templateData = await templateSectionData(Astro, "post", requestTheme);
+const templateProps = {
+  template: requestTheme.resolved.pages.templates.post,
+  data: templateData,
+  currencySymbol: layoutCurrency(layoutData).symbol,
+  currencyCode: layoutCurrency(layoutData).code,
+  preview: requestTheme.preview !== null,
+  languageCode: layoutData.storefrontCopy?.languageCode,
+};
 // Each product shortcode is drawn on the server as the listing's card.
-const pieces = await renderRichHtml(article.content, { shortcodes: true });
+const words = await renderRichDocument(article.content, { fold: look.headings === "folded" });
 
 function asDate(value: number | null): Date | null {
   if (!value) return null;
   const date = new Date(value < 1_000_000_000_000 ? value * 1000 : value);
   return Number.isNaN(date.getTime()) ? null : date;
 }
+const contentsBeside = look.contents && words.headings.length >= STOREFRONT_CONTENTS_MIN_HEADINGS;
 const publishedDate = asDate(article.publishedAt);
 const updatedDate = asDate(article.updatedAt ?? null);
 const language = pageLanguage();
@@ -195,77 +217,93 @@ const breadcrumbJsonLd =
     }
   </Fragment>
 
-  <div class="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+  <TemplateSections {...templateProps} region="before" />
+  <ThemeEditorMark id={templateProps.preview ? THEME_EDITOR_MARKS.pageContent : null}>
+  {article.featuredImage?.url && look.image === "edge" && <ReadingPhoto url={article.featuredImage.url} alt={featuredImageAlt} placement="edge" />}
+  <Container class="post">
     {/* The title, the words and the tags keep one edge and one measure; only the photo is wider. */}
-    <div class="mx-auto max-w-[42.5rem]">
-      <nav aria-label={home.label}>
-        <a href="/blog" class="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
-          <svg aria-hidden="true" class="h-4 w-[9px] rtl:rotate-180" fill="none" stroke="currentColor" viewBox="7 4 9 16"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
-          {blogName}
-        </a>
-      </nav>
-
-      <header class="mt-2">
-        <h1 class="type-page text-balance text-foreground">
-          {article.title}
-        </h1>
-        {
-          article.excerpt && (
-            <p class="mt-4 text-base text-muted-foreground">
-              {article.excerpt}
-            </p>
-          )
-        }
-        {
-          (displayDate || article.author) && (
-            <div class="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-              {article.author && <span>{article.author}</span>}
-              {article.author && displayDate && <span aria-hidden="true">·</span>}
-              {displayDate && (
-                <time datetime={publishedDate?.toISOString()}>{displayDate}</time>
-              )}
-              <span aria-hidden="true">·</span>
-              <span>{copy.minRead(formatCount(readingMinutes))}</span>
-            </div>
-          )
-        }
-      </header>
-    </div>
-
-    {
-      featuredImageUrl && (
-        <figure class="mt-8 overflow-hidden rounded-card bg-muted">
-          <img
-            src={featuredImageUrl}
-            srcset={mediaImageSrcSet(article.featuredImage?.url)}
-            sizes="(max-width: 1024px) calc(100vw - 2rem), 1024px"
-            alt={featuredImageAlt}
-            width="1440"
-            height="810"
-            loading="eager"
-            decoding="async"
-            class="aspect-video w-full object-cover"
-          />
-        </figure>
-      )
-    }
-
-    <article data-article class="prose mx-auto mt-8"><RichContentPieces pieces={pieces} /></article>
-
-    {
-      article.tags.length > 0 && (
-        <footer class="mx-auto mt-10 flex max-w-[42.5rem] flex-wrap gap-2 border-t border-border pt-6">
-          {article.tags.map((tag) => (
-            <a
-              href={`/blog?tag=${encodeURIComponent(tag)}`}
-              class="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm text-muted-foreground hover:border-foreground/40 hover:text-foreground md:min-h-9"
-            >
-              {tag}
-            </a>
-          ))}
-        </footer>
-      )
-    }
-  </div>
-
+    <header class="max-w-text">
+      <a href="/blog" class="post-back"><svg viewBox="8 4 8 16" aria-hidden="true" data-dir-icon><path d="m15 6-6 6 6 6" /></svg>{blogName}</a>
+      <h1 class="type-page">{article.title}</h1>
+      {article.excerpt && <p class="post-lead">{article.excerpt}</p>}
+      {look.byline && (displayDate || article.author) && (
+        <p>
+          {article.author && <span>{article.author} · </span>}{displayDate && <Fragment><time datetime={publishedDate?.toISOString()}>{displayDate}</time> · </Fragment>}{copy.minRead(formatCount(readingMinutes))}
+        </p>
+      )}
+    </header>
+    {article.featuredImage?.url && look.image !== "edge" && look.image !== "none" && (
+      <div class:list={["post-photo", look.image === "inside" && "max-w-text"]}><ReadingPhoto url={article.featuredImage.url} alt={featuredImageAlt} placement={look.image} /></div>
+    )}
+    <div class:list={[!contentsBeside && look.width === "text" && "max-w-text"]}><ReadingWords words={words} look={look} /></div>
+    {article.tags.length > 0 && <footer class="post-tags">{article.tags.map((tag) => <a href={`/blog?tag=${encodeURIComponent(tag)}`} class="chip">{tag}</a>)}</footer>}
+  </Container>
+  </ThemeEditorMark>
+  <TemplateSections {...templateProps} region="after" />
 </Layout>
+
+<style is:global>
+  .post {
+    display: grid;
+    gap: 1.25rem;
+    padding-block: 0.25rem var(--theme-space-end);
+  }
+
+  .post > header {
+    display: grid;
+    justify-items: start;
+    gap: 0.5rem;
+  }
+
+  .post > header > :is(h1, p) {
+    margin: 0;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+
+  .post > header > p:not(.post-lead),
+  .post-back {
+    color: var(--muted-foreground);
+    font-size: var(--theme-text-small);
+    line-height: var(--theme-line-small);
+  }
+
+  .post-lead {
+    font-size: var(--theme-text-body);
+    line-height: var(--theme-line-body);
+  }
+
+  .post-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-block-size: var(--theme-control);
+    margin-block-end: -0.5rem;
+    text-decoration: none;
+  }
+
+  .post-back > svg {
+    inline-size: 0.5rem;
+    block-size: 1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+  }
+
+  .post-photo {
+    max-inline-size: 60rem;
+  }
+
+  .post-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--theme-space-pair);
+  }
+
+  @media (min-width: 64rem) {
+    .post {
+      gap: 2rem;
+      padding-block-start: 1rem;
+    }
+  }
+</style>

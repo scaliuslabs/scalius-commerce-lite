@@ -16,7 +16,7 @@ import type { StorefrontSectionType } from "./sections";
  * choices are never text.
  */
 export const STOREFRONT_SECTION_TEXT = {
-  hero: ["slides.*.alt", "slides.*.eyebrow", "slides.*.heading", "slides.*.text", "slides.*.buttonLabel", "sideBanners.*.alt"],
+  hero: ["slides.*.alt", "slides.*.eyebrow", "slides.*.heading", "slides.*.text", "slides.*.buttonLabel"],
   "usp_strip": ["heading", "eyebrow", "text", "source.items.*.title", "source.items.*.detail"],
   "category_tiles": ["title", "eyebrow", "text", "cta.label"],
   collections: ["title"],
@@ -44,7 +44,7 @@ export const STOREFRONT_SECTION_TEXT = {
 /** The announcement's, the footer's and the bottom bar's link tab words (`blocks.<slot>.settings.<key>`). */
 export const STOREFRONT_BLOCK_TEXT = {
   topBar: ["text"],
-  footer: ["tagline", "about", "copyright"],
+  footer: ["about"],
   mobileNav: ["tabs.*.label"],
 } as const;
 
@@ -80,3 +80,18 @@ export type StorefrontThemeTranslation = z.infer<typeof storefrontThemeTranslati
 export const storefrontThemeTranslationsSchema = z.array(storefrontThemeTranslationSchema)
   .max(STOREFRONT_THEME_TRANSLATION_LIMITS.rows)
   .refine((rows) => new Set(rows.map((row) => `${row.locale}:${row.marketId ?? ""}`)).size === rows.length, "One row per language and market.");
+
+/** The document's translations with those a template or page preset brings; the merchant's own stay where both have one. */
+export function withStorefrontPartTranslations(
+  current: StorefrontThemeTranslation[] | undefined,
+  added: StorefrontThemeTranslation[] | undefined,
+): StorefrontThemeTranslation[] | undefined {
+  if (!added?.length) return current;
+  const rows = [...(current ?? [])];
+  for (const row of added) {
+    const index = rows.findIndex((each) => each.locale === row.locale && each.marketId === row.marketId);
+    if (index < 0) rows.push(row);
+    else rows[index] = { ...rows[index]!, fields: { ...row.fields, ...rows[index]!.fields } };
+  }
+  return rows;
+}

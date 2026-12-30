@@ -1,24 +1,16 @@
 ---
-// The buy form's stock part (`data-buy-part="stock"`): the chosen SKU's
-// stock line, which product-controller.ts keeps current, and the fulfilment
-// badge beside it. Drawn in the form (ProductSummary.astro) or where a
-// product_main skin placed it (`<BuyFormPart name="stock" />`).
-import Icon from "@/components/icons/Icon.astro";
-
+// The buy form's stock part (`data-buy-part="stock"`): the chosen SKU's stock
+// in words, only when it matters ("Few left", "Sold out"); plenty says
+// nothing. It stands at the end of the last option's label, a line that is
+// there anyway, so nothing moves when it comes. product-controller.ts keeps it
+// current. A product_main skin may place it (`<BuyFormPart name="stock" />`).
 interface Props {
-  available: boolean;
   tone: string;
+  /** Empty while there is plenty. */
   text: string;
-  fulfilmentBadge: string | null;
-  class?: string;
 }
 
-const { available, tone, text, fulfilmentBadge, class: className } = Astro.props;
+const { tone, text } = Astro.props;
 ---
 
-<div class:list={["flex flex-wrap items-center gap-2", className]} data-buy-part="stock">
-  <div id="product-stock-badge" data-sx-buy="stock-badge" class:list={["flex shrink-0 items-center whitespace-nowrap text-sm", available ? "text-success" : "text-destructive"]} data-stock-tone={tone} aria-live="polite">
-    <Icon name="circle" class="me-1 h-2 w-2 fill-current" aria-hidden="true" /><span id="product-stock-text" data-sx-buy="stock-text" class="font-medium">{text}</span>
-  </div>
-  {fulfilmentBadge ? <span class="flex shrink-0 items-center whitespace-nowrap rounded-full border border-border bg-muted px-2 py-0.5 text-sm font-medium text-foreground" data-fulfilment-badge>{fulfilmentBadge}</span> : null}
-</div>
+<span class="buy-stock" data-buy-part="stock" data-sx-buy="stock" data-stock-tone={tone} aria-live="polite">{text}</span>

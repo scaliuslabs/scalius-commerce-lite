@@ -16,7 +16,9 @@ const SIZES = {
   768: { viewport: { width: 768, height: 1024 }, isMobile: true, hasTouch: true },
   1280: { viewport: { width: 1280, height: 800 } },
 };
-const CASES = ["one", "two", "three", "bar", "bangla", "no-tabs"];
+const CASES = ["one", "two", "three", "bar", "bangla", "no-tabs", "quick"];
+/** Low enough that the buy row stands at the foot of a computer's screen. */
+const LOW = { width: 1280, height: 560 };
 
 async function startGallery() {
   const child = spawn(process.execPath, [resolve("apps/storefront/scripts/gallery-server.mjs"), "--port", "0", "--quiet"], { stdio: ["ignore", "pipe", "inherit"], env: process.env });
@@ -39,12 +41,13 @@ const standing = (page) => page.evaluate(() => {
   const list = (selector) => [...document.querySelectorAll(selector)].filter(seen);
   return {
     boxes: list("[data-app-floats] > *").map((node) => ({ kind: node.dataset.appFloat, id: node.dataset.appFloatId, open: node.hasAttribute("data-open"), ...rect(node) })),
-    bars: list("#mobile-tab-bar, [data-sticky-buy]:not(.invisible), #scalius-consent").map((node) => ({ name: node.id || "buy bar", ...rect(node) })),
+    // The buy row is a bar while it stands at the screen's foot; in its own place it is a part of the page.
+    bars: list("#mobile-tab-bar, [data-buy-row], #scalius-consent").filter((node) => node.id || node.getBoundingClientRect().bottom > innerHeight - 1).map((node) => ({ name: node.id || "buy bar", ...rect(node) })),
     buying: list('[data-sx-buy="ctas"]').map((node) => ({ name: "Add to cart and Buy now", ...rect(node) })),
     icons: list(".gf-button .gf-icon").map(rect),
     windows: [...document.querySelectorAll("[data-app-floats] .gf-window")].filter(seen).map((node) => ({ ...rect(node), box: rect(node.closest("[data-app-float]")) })),
     // Whatever is seen: where a tap on the store's own controls lands.
-    taken: list('[data-sx-buy="ctas"] button, [data-sticky-buy]:not(.invisible) button, #mobile-tab-bar a, #scalius-consent button').flatMap((node) => {
+    taken: list('[data-sx-buy="ctas"] button, #mobile-tab-bar a, #scalius-consent button').flatMap((node) => {
       const { left, top, right, bottom } = node.getBoundingClientRect();
       return [0.05, 0.5, 0.95].flatMap((x) => [0.1, 0.5, 0.9].map((y) => document.elementFromPoint(left + (right - left) * x, top + (bottom - top) * y)))
         .some((hit) => hit?.closest("[data-app-float]")) ? [node.textContent.trim().slice(0, 30)] : [];
@@ -88,7 +91,7 @@ let failed = 0;
 async function runCase(size, name) {
   const wide = Number(size) >= 1024;
   const problems = [];
-  const context = await browser.newContext(SIZES[size]);
+  const context = await browser.newContext(wide && name === "quick" ? { viewport: LOW } : SIZES[size]);
   const page = await context.newPage();
   const shot = async (state) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${size}-${name}-${state}.png` }); };
   const rest = () => page.waitForTimeout(400);
@@ -113,9 +116,10 @@ async function runCase(size, name) {
     if (!asked.bars.some(({ name: bar }) => bar === "scalius-consent")) problems.push("the page asks no cookie question: this case proves nothing about it");
     must("while the question is up", asked.boxes, []);
     await page.locator('#scalius-consent [data-consent-action="reject"]').click();
-    const buttons = name === "one" || name === "no-tabs" ? 1 : name === "two" ? 2 : 3;
+    const buttons = name === "one" || name === "no-tabs" ? 1 : ["two", "quick"].includes(name) ? 2 : 3;
     const bar = ["bar", "bangla", "no-tabs"].includes(name);
-    await holds("top");
+    const top = await holds("top");
+    if (wide && name === "quick") must("the buy row at the foot", top.bars.map(({ name: at }) => at), ["buy bar"]);
     await clear();
     const now = await holds("rest");
     const kinds = now.boxes.map(({ kind }) => kind);
@@ -159,11 +163,14 @@ async function runCase(size, name) {
       await page.keyboard.press("Tab");
       if (await aside()) must("a box the keyboard is in", await seenBox(), await page.evaluate(() => document.activeElement?.closest("[data-app-float]") !== null));
       await chat.evaluate((box) => { box.querySelector(".gf-probe").remove(); });
-      await page.mouse.click(4, 4);
+      // A press elsewhere: on the product's name, which does nothing.
+      await page.locator("h1").first().evaluate((name) => name.scrollIntoView({ block: "center", behavior: "instant" }));
+      const { x, y } = await page.locator("h1").first().boundingBox();
+      await page.mouse.click(x + 20, y + 10);
       await clear();
       must("opened again by the app alone", await page.evaluate(() => document.querySelector('[data-app-float="float.button"] scalius-island').float.open()), false);
     }
-    // Down the whole page: the buy button passes under them, the buy bar comes and goes.
+    // Down the whole page: the buy row leaves the foot of the screen for its own place.
     const length = await page.evaluate(() => document.documentElement.scrollHeight);
     for (let y = 0; y < length; y += 180) {
       await page.evaluate((to) => scrollTo(0, to), y);
@@ -177,23 +184,6 @@ async function runCase(size, name) {
       const { left, right, top, bottom } = node.getBoundingClientRect();
       return right > left && bottom > top && [0.1, 0.5, 0.9].some((x) => document.elementFromPoint(left + (right - left) * x, (top + bottom) / 2)?.closest("[data-app-float]"));
     }).map((node) => node.textContent.trim().slice(0, 30))), []);
-    // Where the buy bar's button stood a moment ago, no app stands now.
-    if (!wide) {
-      const bottom = await page.evaluate(() => document.querySelector('[data-sx-buy="ctas"]').getBoundingClientRect().bottom + scrollY);
-      await page.evaluate((to) => scrollTo(0, to), bottom + 60);
-      await page.waitForFunction(() => document.documentElement.hasAttribute("data-sticky-buy-visible"));
-      await rest();
-      const where = await page.evaluate(() => { const { left, top, right, bottom: low } = document.querySelector("[data-sticky-buy-action]").getBoundingClientRect(); return [(left + right) / 2, (top + low) / 2]; });
-      const met = await page.evaluate(async ([x, y, to]) => {
-        scrollTo(0, to);
-        for (let frame = 0; frame < 40; frame += 1) {
-          await new Promise(requestAnimationFrame);
-          if (document.elementFromPoint(x, y)?.closest("[data-app-float]")) return frame;
-        }
-        return null;
-      }, [...where, bottom - 30]);
-      must("an app where the buy bar's button was, by frame", met, null);
-    }
     await clear();
     if (bar) {
       // The keyboard closes the bar, and it stays closed on the next page.

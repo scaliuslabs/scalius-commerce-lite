@@ -2,6 +2,7 @@
 // checkout language catalogue (English and Bangla), keyed by the store's
 // language like lib/storefront-copy.ts. Both languages carry every key, so a
 // Bangla store never mixes English into these parts.
+import { pageLanguage } from "./store-time-zone";
 import { storefrontLanguage, type StorefrontLanguage } from "./storefront-language";
 
 export interface ShopCopy {
@@ -13,10 +14,9 @@ export interface ShopCopy {
   };
   product: {
     seeSimilar: string;
-    /** The stock line beside the price; "sold out" is the checkout language's. */
-    stock: { inStock: string; lowStock: string };
+    /** The stock line, only when few are left; "sold out" is the checkout language's. */
+    stock: { lowStock: string };
     showAllPhotos: (count: number) => string;
-    zoomPhoto: string;
     /** One photo of a gallery list: "Zoom photo 2 of 4". */
     zoomPhotoOf: (position: number | string, total: number | string) => string;
     previousPhoto: string;
@@ -37,7 +37,6 @@ export interface ShopCopy {
   compare: {
     title: string;
     /** The empty state when a product page can start a comparison. */
-    emptyHow: string;
     /** The empty state when nothing can start one. */
     empty: string;
     continueShopping: string;
@@ -56,11 +55,42 @@ export interface ShopCopy {
   cart: {
     popularNow: string;
     shopByCategory: string;
-    /** Under the cart page's lines (the drawer has only Check out). */
-    clearCart: string;
-    /** The phone checkout's order summary bar, beside the total. */
-    showSummary: string;
-    hideSummary: string;
+    /** The heading over the lines on the page the order is placed from. */
+    yourOrder: string;
+    /** On to the form, where a long cart stands on a page of its own. */
+    checkout: string;
+    /** What few buyers need, each behind its own words: the field opens under them. */
+    addEmail: string;
+    addWhatsapp: string;
+    addNote: string;
+    haveCode: string;
+    /** Said by a way to pay that can't pay this order. */
+    notForThisOrder: string;
+  };
+  /** The page after an order, and the order's own page. */
+  receipt: {
+    thankYou: (name: string) => string;
+    copyNumber: string;
+    copied: string;
+    /** What the buyer has ready at the door, so that the parcel is not sent back for it. */
+    haveReady: (amount: string) => string;
+    haveReadyPickup: (amount: string) => string;
+    /** One press each, sent to the shop in the order's conversation as the buyer's own words. */
+    anotherDay: string;
+    /** Over the days to pick from. */
+    whichDay: string;
+    /** The buyer's message for the day picked, what the page says then, and the message that takes it back. */
+    bringItOn: (day: string) => string;
+    askedFor: (day: string) => string;
+    dayIsFine: string;
+    callMe: string;
+    callMeMessage: string;
+    willCall: string;
+    noCallNeeded: string;
+    undo: string;
+    whatsapp: string;
+    /** What opens in WhatsApp: the shop reads at once which order it is. */
+    whatsappMessage: (orderNumber: string) => string;
   };
   /** A landing page's order form when it cannot take this order (buyers get the product's page instead). */
   orderForm: {
@@ -85,9 +115,8 @@ const EN: ShopCopy = {
   },
   product: {
     seeSimilar: "See similar items",
-    stock: { inStock: "In stock", lowStock: "Low stock" },
+    stock: { lowStock: "Only a few left" },
     showAllPhotos: (count) => `Show all photos (${count})`,
-    zoomPhoto: "Zoom photo",
     zoomPhotoOf: (position, total) => `Zoom photo ${position} of ${total}`,
     previousPhoto: "Previous photo",
     nextPhoto: "Next photo",
@@ -102,7 +131,6 @@ const EN: ShopCopy = {
   },
   compare: {
     title: "Compare products",
-    emptyHow: "Nothing to compare yet. Open a product and use its “Compare with similar items” section to see products side by side.",
     empty: "Nothing to compare yet.",
     continueShopping: "Continue shopping",
     description: "Compare products side by side: prices and specifications.",
@@ -117,9 +145,32 @@ const EN: ShopCopy = {
   cart: {
     popularNow: "Popular now",
     shopByCategory: "Shop by category",
-    clearCart: "Clear cart",
-    showSummary: "Show order summary",
-    hideSummary: "Hide order summary",
+    yourOrder: "Your order",
+    checkout: "Check out",
+    addEmail: "Get the receipt by email",
+    addWhatsapp: "Add a WhatsApp number",
+    addNote: "Add a note for the shop",
+    haveCode: "Have a discount code?",
+    notForThisOrder: "Can't be used for this order",
+  },
+  receipt: {
+    thankYou: (name) => `Thank you, ${name}`,
+    copyNumber: "Copy number",
+    copied: "Copied",
+    haveReady: (amount) => `Please have ${amount} ready for the courier.`,
+    haveReadyPickup: (amount) => `Please bring ${amount} when you collect it.`,
+    anotherDay: "Another day",
+    whichDay: "Which day suits you?",
+    bringItOn: (day) => `Please bring it on ${day}.`,
+    askedFor: (day) => `You asked for ${day}`,
+    dayIsFine: "The day you planned is fine after all.",
+    callMe: "Call me first",
+    callMeMessage: "Please call me before you bring it.",
+    willCall: "We'll call you first",
+    noCallNeeded: "No need to call me first after all.",
+    undo: "Undo",
+    whatsapp: "WhatsApp",
+    whatsappMessage: (orderNumber) => `Hello, this is about my order ${orderNumber}.`,
   },
   orderForm: {
     unavailable: "This product can't be ordered on this page right now. Its page has all its options and details.",
@@ -139,9 +190,8 @@ const BN: ShopCopy = {
   },
   product: {
     seeSimilar: "একই ধরনের পণ্য দেখুন",
-    stock: { inStock: "স্টকে আছে", lowStock: "স্টক কম" },
+    stock: { lowStock: "অল্প কয়েকটি আছে" },
     showAllPhotos: (count) => `সব ছবি দেখুন (${count})`,
-    zoomPhoto: "ছবি বড় করুন",
     zoomPhotoOf: (position, total) => `${total}টির মধ্যে ${position} নম্বর ছবি বড় করুন`,
     previousPhoto: "আগের ছবি",
     nextPhoto: "পরের ছবি",
@@ -156,7 +206,6 @@ const BN: ShopCopy = {
   },
   compare: {
     title: "পণ্য তুলনা",
-    emptyHow: "এখনো তুলনা করার কিছু নেই। একটি পণ্য খুলে তার তুলনার অংশ থেকে পণ্যগুলো পাশাপাশি দেখুন।",
     empty: "এখনো তুলনা করার কিছু নেই।",
     continueShopping: "কেনাকাটা চালিয়ে যান",
     description: "পণ্যগুলো পাশাপাশি তুলনা করুন: দাম ও স্পেসিফিকেশন।",
@@ -171,9 +220,32 @@ const BN: ShopCopy = {
   cart: {
     popularNow: "এখন জনপ্রিয়",
     shopByCategory: "ক্যাটাগরি অনুযায়ী কিনুন",
-    clearCart: "কার্ট খালি করুন",
-    showSummary: "অর্ডারের সারাংশ দেখুন",
-    hideSummary: "অর্ডারের সারাংশ লুকান",
+    yourOrder: "আপনার অর্ডার",
+    checkout: "চেকআউট",
+    addEmail: "ইমেইলে রসিদ নিন",
+    addWhatsapp: "WhatsApp নম্বর দিন",
+    addNote: "দোকানের জন্য নোট লিখুন",
+    haveCode: "ডিসকাউন্ট কোড আছে?",
+    notForThisOrder: "এই অর্ডারে ব্যবহার করা যাবে না",
+  },
+  receipt: {
+    thankYou: (name) => `ধন্যবাদ, ${name}`,
+    copyNumber: "নম্বর কপি করুন",
+    copied: "কপি হয়েছে",
+    haveReady: (amount) => `কুরিয়ারের জন্য ${amount} প্রস্তুত রাখুন।`,
+    haveReadyPickup: (amount) => `নিতে আসার সময় ${amount} সঙ্গে আনুন।`,
+    anotherDay: "অন্য দিন",
+    whichDay: "কোন দিন সুবিধা হবে?",
+    bringItOn: (day) => `অনুগ্রহ করে ${day} ডেলিভারি দিন।`,
+    askedFor: (day) => `আপনি ${day} চেয়েছেন`,
+    dayIsFine: "আগের দিনটিই ঠিক আছে।",
+    callMe: "আগে ফোন করুন",
+    callMeMessage: "পাঠানোর আগে অনুগ্রহ করে আমাকে ফোন করুন।",
+    willCall: "আমরা আগে ফোন করব",
+    noCallNeeded: "আগে ফোন করার দরকার নেই।",
+    undo: "ফিরিয়ে নিন",
+    whatsapp: "WhatsApp",
+    whatsappMessage: (orderNumber) => `আসসালামু আলাইকুম, আমার অর্ডার ${orderNumber} সম্পর্কে জানতে চাই।`,
   },
   orderForm: {
     unavailable: "এই পণ্যটি এখন এই পেজ থেকে অর্ডার করা যাচ্ছে না। পণ্যের পেজে এর সব অপশন ও বিস্তারিত আছে।",
@@ -187,4 +259,10 @@ const BN: ShopCopy = {
 
 export function shopCopy(language: StorefrontLanguage | string | null | undefined): ShopCopy {
   return (language === "bn" || storefrontLanguage(language) === "bn") ? BN : EN;
+}
+
+/** "Please have ৳6,176 ready for the courier." in the page's words, for a receipt's amounts. */
+export function haveReadyText(money: (amount: number) => string): (balanceDue: number, place: "ship" | "pickup") => string {
+  const words = shopCopy(pageLanguage()).receipt;
+  return (balanceDue, place) => (place === "ship" ? words.haveReady : words.haveReadyPickup)(money(balanceDue));
 }

@@ -1,27 +1,89 @@
 ---
 // The buy form's actions part (`data-buy-part="actions"`): Add to cart and
 // Buy now, submit buttons of the form wherever they are drawn (`form=`),
-// which product-controller.ts runs. Drawn in the form (ProductSummary.astro)
-// or where a product_main skin placed it (`<BuyFormPart name="actions" />`).
+// which product-controller.ts runs. One of them is the page's one filled
+// button (`main`); the other stands before it, filled with the quiet ground,
+// where the merchant wants both. Drawn in the form (ProductSummary.astro) or
+// where a product_main skin placed it (`<BuyFormPart name="actions" />`).
 // `off` (`<BuyForm actions={false} />`, honoured): hidden, and shown only
 // while the buyer edits a cart line, as its one "Update cart".
-import Icon from "@/components/icons/Icon.astro";
 import type { ProductActionPresentation } from "../lib/product-actions";
 
 interface Props {
   formId: string;
   actions: { addToCart: ProductActionPresentation; buyNow: ProductActionPresentation };
+  main: "add" | "buy";
+  both: boolean;
+  /** The filled button says what the buyer pays, kept current by the script: over a list (product-sheet.css), and on the page where the layout asks for it. */
+  sum?: string | null;
+  sumOnPage?: boolean;
   off?: boolean;
 }
 
-const { formId, actions, off = false } = Astro.props;
+const { formId, actions, main, both, sum = null, sumOnPage = false, off = false } = Astro.props;
+const shown = (button: "add" | "buy") => both || main === button;
 ---
 
-<div class="buy-box-ctas flex gap-2 pt-1" data-buy-part="actions" data-sx-buy="ctas" data-state={actions.addToCart.disabled ? "unavailable" : "ready"} hidden={off} data-sx-buy-off={off ? "" : undefined}>
-  <button type="submit" form={formId} data-action="add-to-cart" data-sx-buy="add" disabled={actions.addToCart.disabled} class="buy-box-cta flex min-h-12 flex-1 items-center justify-center rounded-button border border-primary bg-background px-2 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary-soft-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:border-border disabled:bg-muted disabled:text-muted-foreground" aria-label={actions.addToCart.ariaLabel}>
-    <Icon name="shopping-cart" class="me-1.5 h-4 w-4" aria-hidden="true" /><span data-action-label="add-to-cart" data-sx-buy="add-label">{actions.addToCart.label}</span>
+<div class="buy-box-ctas" data-buy-part="actions" data-sx-buy="ctas" data-main={main} data-both={both ? "" : undefined} data-state={actions.addToCart.disabled ? "unavailable" : "ready"} hidden={off} data-sx-buy-off={off ? "" : undefined}>
+  <button type="submit" form={formId} data-action="add-to-cart" data-sx-buy="add" disabled={actions.addToCart.disabled} hidden={!shown("add")} class:list={["button-main", main !== "add" && "buy-quiet"]} aria-label={actions.addToCart.ariaLabel}>
+    <span data-action-label="add-to-cart" data-sx-buy="add-label">{actions.addToCart.label}</span>{sum && main === "add" && <span class="buy-sum" data-sx-buy="sum" data-on-page={String(sumOnPage)}>{sum}</span>}
   </button>
-  <button type="submit" form={formId} data-action="buy-now" data-sx-buy="buy" disabled={actions.buyNow.disabled} hidden={actions.buyNow.disabled} class="buy-box-cta flex min-h-12 flex-1 items-center justify-center rounded-button border border-primary bg-primary px-2 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:border-border disabled:bg-muted disabled:text-muted-foreground" aria-label={actions.buyNow.ariaLabel}>
-    <span data-action-label="buy-now" data-sx-buy="buy-label">{actions.buyNow.label}</span>
+  <button type="submit" form={formId} data-action="buy-now" data-sx-buy="buy" disabled={actions.buyNow.disabled} hidden={!shown("buy")} class:list={["button-main", main !== "buy" && "buy-quiet"]} aria-label={actions.buyNow.ariaLabel}>
+    <span data-action-label="buy-now" data-sx-buy="buy-label">{actions.buyNow.label}</span>{sum && main === "buy" && <span class="buy-sum" data-sx-buy="sum" data-on-page={String(sumOnPage)}>{sum}</span>}
   </button>
 </div>
+
+<style is:global>
+  .buy-box-ctas:not([hidden]) {
+    display: flex;
+    flex: 1;
+    gap: var(--theme-space-pair);
+    min-inline-size: 0;
+  }
+
+  /* Every word in the same box: "Add to cart", "Sold out", "Update cart". */
+  .buy-box-ctas > button:not([hidden]) {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    padding-inline: var(--theme-space-pair);
+  }
+
+  .buy-box-ctas > button:disabled {
+    background-color: var(--muted);
+    color: var(--muted-foreground);
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  .buy-box-ctas > .buy-quiet {
+    --press-ink: var(--foreground);
+    order: -1;
+    background-color: var(--muted);
+    color: var(--foreground);
+  }
+
+  /* The amount grows with the number: where it finds no room beside the word it goes, and the button stays as it is. */
+  .buy-box-ctas > button:has(> .buy-sum) {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    block-size: var(--theme-control-main);
+    padding-block: 0;
+    overflow: hidden;
+  }
+
+  .buy-box-ctas > button:has(> .buy-sum) > * {
+    display: flex;
+    align-items: center;
+    block-size: var(--theme-control-main);
+  }
+
+  .buy-sum {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .buy-box-ctas > :disabled > .buy-sum,
+  .buy-sum[data-on-page="false"]:not(.product-sheet *) {
+    display: none;
+  }
+</style>

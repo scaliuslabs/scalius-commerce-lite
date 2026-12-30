@@ -1,0 +1,28 @@
+---
+// One group of the filters: its name opens it. `button`: it stands in the row
+// above the goods; `extra`: it waits under "More filters".
+import { catalogCopy } from "@/lib/catalog-copy";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { formatCount } from "@/lib/store-time-zone";
+
+interface Props {
+  id: string;
+  name: string;
+  /** How many of its values are chosen. */
+  chosen: number;
+  open: boolean;
+  extra: boolean;
+  button: boolean;
+}
+
+const { id, name, chosen, open, extra, button } = Astro.props;
+const { language } = await currentRequestTheme(Astro.locals);
+---
+
+<details class="flt-group" id={id} open={open} data-extra={extra ? "" : undefined} data-button={button ? "" : undefined} data-chosen={chosen > 0 ? "" : undefined}>
+  <summary>
+    <span>{name}{chosen > 0 && <Fragment><span aria-hidden="true"> ({formatCount(chosen)})</span><span class="sr-only">{catalogCopy(language).filters.selected(formatCount(chosen))}</span></Fragment>}</span>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+  </summary>
+  <slot />
+</details>

@@ -15,7 +15,7 @@ import {
   storefrontThemeReadableOn,
   type StorefrontThemeColors,
 } from "./contrast";
-import { STOREFRONT_SURFACE_BORDER, buildStorefrontColorCss, storefrontThemeColorsAreDark, type StorefrontThemeTokens } from "./tokens";
+import { buildStorefrontColorCss, storefrontThemeColorsAreDark, type StorefrontThemeTokens } from "./tokens";
 
 /** Colours a section can take, each made from the theme's own: a soft panel, the accent, the button colour, or dark. */
 export const STOREFRONT_SECTION_SCHEMES = ["soft", "accent", "brand", "dark"] as const;
@@ -82,11 +82,9 @@ export function storefrontSectionSchemeColors(colors: StorefrontThemeColors, sch
     const candidate = mix(surface, ink, weight);
     return reads(candidate) ? candidate : surface;
   };
-  // Cards on a tinted panel stay the page's; on a strong colour they are a step off it.
-  const card = (scheme === "soft" || scheme === "accent") && reads(colors.card) ? colors.card : step(0.06);
   const muted = step(0.1);
   const accent = step(0.14);
-  const surfaces = [surface, card, muted, accent];
+  const surfaces = [surface, muted, accent];
   const text = (color: string) => storefrontThemeReadableOn(color, surfaces, ink);
   const helper = text(mix(ink, surface, 0.3));
   // Charcoal buttons on a dark band turn into the ink; a coloured one keeps its colour, lifted until it reads.
@@ -96,14 +94,13 @@ export function storefrontSectionSchemeColors(colors: StorefrontThemeColors, sch
   // A colour that reads on the surface reads under words of the surface's colour.
   const on = (color: string, own: string) => (storefrontThemeContrast(own, color) >= STOREFRONT_THEME_MIN_CONTRAST ? own : surface);
   return {
-    background: surface, foreground: ink, card, "card-foreground": ink, popover: card, "popover-foreground": ink,
+    background: surface, foreground: ink,
     primary, "primary-foreground": on(primary, colors["primary-foreground"]),
-    secondary: muted, "secondary-foreground": ink,
     muted, "muted-foreground": helper,
     accent, "accent-foreground": ink,
-    destructive, "destructive-foreground": on(destructive, colors["destructive-foreground"]),
+    destructive,
     border: mix(surface, ink, 0.18),
-    input: storefrontThemeReadableOn(mix(surface, ink, 0.24), [surface, card], ink, STOREFRONT_THEME_MIN_FIELD_BORDER_CONTRAST),
+    input: storefrontThemeReadableOn(mix(surface, ink, 0.24), [surface], ink, STOREFRONT_THEME_MIN_FIELD_BORDER_CONTRAST),
   };
 }
 
@@ -116,12 +113,11 @@ export function storefrontShadeOver(surface: string, ink: string): number {
 }
 
 /** Custom properties of one scheme on one colour set (what the theme sets on `:root`, without the header's). */
-export function buildStorefrontSectionSchemeCss(tokens: Pick<StorefrontThemeTokens, "headerTone" | "surface">, colors: StorefrontThemeColors, scheme: StorefrontSectionScheme): Record<string, string> {
+export function buildStorefrontSectionSchemeCss(tokens: Pick<StorefrontThemeTokens, "headerTone">, colors: StorefrontThemeColors, scheme: StorefrontSectionScheme): Record<string, string> {
   const own = storefrontSectionSchemeColors(colors, scheme);
   const css = Object.entries(buildStorefrontColorCss(own, tokens.headerTone)).filter(([key]) => !/^theme-(header|ink)/.test(key));
   return {
     ...Object.fromEntries(css),
-    "theme-surface-border": STOREFRONT_SURFACE_BORDER[tokens.surface],
     "section-shade": `${storefrontShadeOver(own.background, own.foreground)}%`,
   };
 }

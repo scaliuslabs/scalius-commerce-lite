@@ -1,6 +1,7 @@
 // The payment page's own words (`/pay`), in English and Bangla, by the
 // page's language. Amounts arrive formatted in the page's digits. What it
 // shares with the receipt (totals, items) is the checkout language's.
+import type { CashDuePlace } from "@scalius/shared/order-payment-methods";
 import { storefrontLanguage, type StorefrontLanguage } from "./storefront-language";
 
 export interface PayCopy {
@@ -14,14 +15,16 @@ export interface PayCopy {
   payRest: (amount: string) => string;
   /** On the receipt of an order paid in part, in place of "your payment is confirmed". */
   partReceived: (paid: string, rest: string) => string;
+  /** The same where the rest is paid in cash, by where. */
+  partReceivedCash: Record<CashDuePlace, (paid: string, rest: string) => string>;
   /** On a cash order's own page: paying now is a choice. */
   payInstead: (amount: string) => string;
   payInsteadNote: string;
   methods: string;
   deliveryTo: string;
   phone: string;
-  /** Beside a cash order: paying here is a choice, not a second charge. */
-  cashNote: string;
+  /** Beside a sum paid in cash later: paying here is a choice, not a second charge. */
+  cashNote: Record<CashDuePlace, string>;
   leaving: (provider: string) => string;
   leavingLink: string;
   notice: Record<PayNotice, string>;
@@ -57,12 +60,21 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
     pay: (amount) => `Pay ${amount}`,
     payRest: (amount) => `Pay the remaining ${amount}`,
     partReceived: (paid, rest) => `We received ${paid}. ${rest} is left to pay.`,
+    partReceivedCash: {
+      on_delivery: (paid, rest) => `We received ${paid}. ${rest} in cash when it arrives.`,
+      at_pickup: (paid, rest) => `We received ${paid}. ${rest} in cash when you collect it.`,
+      at_service: (paid, rest) => `We received ${paid}. ${rest} in cash when the service is done.`,
+    },
     payInstead: (amount) => `Pay ${amount} online instead`,
-    payInsteadNote: "You're paying in cash. Paying online now is optional.",
+    payInsteadNote: "This is paid in cash. Paying it online now is optional.",
     methods: "Pay with",
     deliveryTo: "Delivery to",
     phone: "Phone",
-    cashNote: "You chose to pay in cash. Pay here instead and there is nothing left to pay on delivery.",
+    cashNote: {
+      on_delivery: "This is paid in cash when it arrives. Pay it here instead and nothing is left to pay then.",
+      at_pickup: "This is paid in cash when you collect it. Pay it here instead and nothing is left to pay then.",
+      at_service: "This is paid in cash when the service is done. Pay it here instead and nothing is left to pay then.",
+    },
     leaving: (provider) => `Opening ${provider}…`,
     leavingLink: "Continue to payment",
     notice: {
@@ -115,12 +127,21 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
     pay: (amount) => `${amount} পরিশোধ করুন`,
     payRest: (amount) => `বাকি ${amount} পরিশোধ করুন`,
     partReceived: (paid, rest) => `আমরা ${paid} পেয়েছি। ${rest} বাকি আছে।`,
+    partReceivedCash: {
+      on_delivery: (paid, rest) => `আমরা ${paid} পেয়েছি। পণ্য হাতে পাওয়ার সময় ${rest} নগদে দেবেন।`,
+      at_pickup: (paid, rest) => `আমরা ${paid} পেয়েছি। নিতে আসার সময় ${rest} নগদে দেবেন।`,
+      at_service: (paid, rest) => `আমরা ${paid} পেয়েছি। কাজ শেষ হলে ${rest} নগদে দেবেন।`,
+    },
     payInstead: (amount) => `নগদের বদলে অনলাইনে ${amount} দিন`,
-    payInsteadNote: "আপনি নগদে টাকা দেবেন। এখন অনলাইনে দেওয়া আপনার ইচ্ছা।",
+    payInsteadNote: "এই টাকা নগদে দেওয়ার কথা। এখন অনলাইনে দেওয়া আপনার ইচ্ছা।",
     methods: "যেভাবে টাকা দেবেন",
     deliveryTo: "ডেলিভারির এলাকা",
     phone: "ফোন",
-    cashNote: "আপনি নগদে টাকা দেওয়া বেছে নিয়েছিলেন। এখানে পরিশোধ করলে ডেলিভারির সময় আর কিছু দিতে হবে না।",
+    cashNote: {
+      on_delivery: "এই টাকা পণ্য হাতে পাওয়ার সময় নগদে দেওয়ার কথা। এখানে দিলে তখন আর কিছু দিতে হবে না।",
+      at_pickup: "এই টাকা নিতে আসার সময় নগদে দেওয়ার কথা। এখানে দিলে তখন আর কিছু দিতে হবে না।",
+      at_service: "এই টাকা কাজ শেষ হলে নগদে দেওয়ার কথা। এখানে দিলে তখন আর কিছু দিতে হবে না।",
+    },
     leaving: (provider) => `${provider} খোলা হচ্ছে…`,
     leavingLink: "পেমেন্টে যান",
     notice: {

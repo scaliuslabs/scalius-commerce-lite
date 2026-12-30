@@ -10,7 +10,7 @@ import { ArrowLeft, Copy, Eye, EyeOff, MousePointerClick, Trash2, X } from "luci
 import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n";
 import { themeEditorMessages } from "~/i18n/theme-editor";
-import { EDITOR_PARTS, selectedModule, type EditorPage } from "./editor-pages";
+import { EDITOR_PARTS, isResourcePage, selectedModule, type EditorPage } from "./editor-pages";
 
 export interface PaneActions {
   hidden?: boolean;
@@ -112,11 +112,10 @@ export function usePartTitle() {
       case EDITOR_PARTS.announcement: return t("announcement");
       case EDITOR_PARTS.header: return t("headerRow");
       case EDITOR_PARTS.footer: return t("footerRow");
-      case EDITOR_PARTS.page: return t(page.kind === "home" ? "homeSettings" : "pageSettings");
+      case EDITOR_PARTS.page: return t(page.kind === "home" ? "homeSettings" : page.kind === "landing" ? "pageSettings" : "layoutSettings");
       case EDITOR_PARTS.productMain: return t("productMain");
       case EDITOR_PARTS.productApps: return t("appBlocks");
       case EDITOR_PARTS.listing: return t("listingMain");
-      case EDITOR_PARTS.listingToolbar: return t("listingToolbar");
       case EDITOR_PARTS.listingFilters: return t("listingFilters");
       case EDITOR_PARTS.cart: return t("cartMain");
       case EDITOR_PARTS.checkout: return t("checkoutMain");
@@ -131,6 +130,6 @@ export function usePartTitle() {
 /** Whether a selected part has settings to show (the forms themselves load with SelectionPanes). */
 export function partHasSettings(selected: string, page: EditorPage): boolean {
   if (selectedModule(selected)) return true;
-  if (selected === EDITOR_PARTS.page) return page.kind === "home" || page.kind === "landing";
+  if (selected === EDITOR_PARTS.page) return page.kind === "home" || page.kind === "landing" || (isResourcePage(page) && page.layout !== undefined);
   return (Object.values(EDITOR_PARTS) as string[]).includes(selected);
 }

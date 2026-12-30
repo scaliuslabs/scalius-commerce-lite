@@ -54,8 +54,10 @@ export type PrivateTokens = Partial<Record<PrivatePageKey, Record<string, Partia
  * a line's track that may hold the stepper or a price is at least 88px, a
  * layout node's columns open by the room the node itself has, and its padding
  * and border never take a part under its floor.
+ * Version 16: a long cart's folded bar has its row on the store's own page too,
+ * and what a payment method asks stands under all of them in every style.
  */
-export const PRIVATE_CHECKER_VERSION = 14;
+export const PRIVATE_CHECKER_VERSION = 16;
 
 /**
  * Two versions of the private pages' compile, because they fail differently:
@@ -287,7 +289,7 @@ export const storefrontPrivatePagesSchema = z.object({
     sanitizer: z.number().int().min(0),
     /**
      * Each page's look, by page: the host's token rules. A page with an entry is drawn in token mode (the theme
-     * set its tokens, or has a page paint); a page serves only its own entry.
+     * set its tokens); a page serves only its own entry.
      */
     css: z.partialRecord(z.enum(PRIVATE_PAGE_KEYS as [PrivatePageKey, ...PrivatePageKey[]]), z.string().max(PRIVATE_COMPILED_CSS_MAX_BYTES)),
     /**

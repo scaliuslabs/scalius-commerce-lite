@@ -6,7 +6,9 @@
 // sample the editor adds.
 // What a sample still asks for is never drawn for buyers
 // (`storefrontThemeWithoutSamples`), and the publish window names it.
+import { mapStorefrontThemeSections, storefrontThemeSections } from "./section-lists";
 import type { StorefrontThemeDocument } from "./document";
+import { storefrontLibraryType, type StorefrontProductFill } from "./section-fills";
 import { STOREFRONT_COLLECTIONS_LIMIT, STOREFRONT_DEFAULT_FOCAL_POINT, storefrontSectionBlockLists, storefrontSectionDefault, storefrontSectionNeedsContent, storefrontSettingAt, storefrontSettingWith, storefrontVisibleSection, type StorefrontSection, type StorefrontSectionOf, type StorefrontSectionType } from "./sections";
 
 export interface StorefrontSampleRecords {
@@ -85,7 +87,6 @@ export function storefrontBlockSample(type: StorefrontSectionType, path: string,
         image, focalPoint: { ...STOREFRONT_DEFAULT_FOCAL_POINT }, alt: "",
         ...(index === 0 ? { heading: words.banner[0], text: words.banner[1], buttonLabel: words.shop } : {}), link: SHOP_LINK,
       } : null;
-    case "hero.sideBanners":
     case "banner_mosaic.tiles":
       return image ? { mediaId: image, alt: "", href: SHOP_LINK } : null;
     case "shop_by.cards":
@@ -204,21 +205,33 @@ function sectionWithoutSamples(section: StorefrontSection): StorefrontSection {
 /** The published theme as buyers may see it: a forgotten sample is never drawn. The editor's preview draws the document itself. */
 export function storefrontThemeWithoutSamples(theme: StorefrontThemeDocument): StorefrontThemeDocument {
   if (storefrontSectionsWithSamples(theme).length === 0) return theme;
-  const clean = <Page extends { sections: StorefrontSection[] }>(page: Page): Page => ({ ...page, sections: page.sections.map(sectionWithoutSamples) });
-  const pages = <Pages extends object>(all: Pages): Pages =>
-    Object.fromEntries(Object.entries(all).map(([key, page]) => [key, clean(page as { sections: StorefrontSection[] })])) as Pages;
-  return { ...theme, pages: { ...theme.pages, home: theme.pages.home.map(sectionWithoutSamples), landing: pages(theme.pages.landing), templates: pages(theme.pages.templates) } };
+  return mapStorefrontThemeSections(theme, (sections) => sections.map(sectionWithoutSamples));
 }
 
 /** The shown sections still holding a sample buyers will not see. */
 export function storefrontSectionsWithSamples(theme: StorefrontThemeDocument): StorefrontSection[] {
-  return [
-    ...theme.pages.home,
-    ...Object.values(theme.pages.landing).flatMap((page) => page.sections),
-    ...Object.values(theme.pages.templates).flatMap((page) => page.sections),
-  ].filter((section) => {
+  return storefrontThemeSections(theme).filter((section) => {
     if (section.hidden) return false;
     const visible = storefrontVisibleSection(section);
     return sectionWithoutSamples(visible) !== visible;
   });
+}
+
+/** Whether the store has what a fill names (its first category, its first collection). */
+export const storefrontFillHasRecords = (fill: StorefrontProductFill, records: StorefrontSampleRecords): boolean =>
+  fill === "category" ? records.categoryIds.length > 0 : fill === "collection" || fill === "collections" ? records.collectionIds.length > 0 : true;
+
+/** The new section a library entry adds, as its preview shows it. */
+export function storefrontLibrarySample(key: string, id: string, records: StorefrontSampleRecords): StorefrontSection | null {
+  const type = storefrontLibraryType(key);
+  if (!type) return null;
+  const section = storefrontSectionSample(type, id, records) as StorefrontSection;
+  if (section.type !== "product_grid" && section.type !== "product_rail") return section;
+  const fill = key.split(".")[1] as StorefrontProductFill | undefined;
+  const source = fill === undefined || !storefrontFillHasRecords(fill, records) ? section.settings.source
+    : fill === "category" ? { kind: fill, categoryId: records.categoryIds[0]! }
+      : fill === "collection" ? { kind: fill, collectionId: records.collectionIds[0]! }
+        : fill === "products" ? { kind: fill, productIds: [] }
+          : { kind: fill as "newest" | "on-sale" | "popular" };
+  return { ...section, settings: { ...section.settings, source } } as StorefrontSection;
 }

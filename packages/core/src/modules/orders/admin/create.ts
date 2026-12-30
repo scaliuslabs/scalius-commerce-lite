@@ -1,6 +1,7 @@
 // Staff-created (manual) orders: staff, app and agent policy (the actor's
 // idempotency claim, hand-set prices, the named customer) around the one
 // order commit (../commit-order.ts).
+import { orderDeliveryPromise } from "../../delivery";
 import { assertChannelSellsProducts, resolveStaffOrderSalesChannel } from "../../sales-channels";
 import type { Database } from "@scalius/database/client";
 import {
@@ -205,6 +206,7 @@ async function priceManualOrder(
         apps: options.apps,
         appProviders: options.appProviders,
         ...(options.calculatedRates ? { calculatedRates: options.calculatedRates } : {}),
+        ...("placedAt" in data && data.placedAt ? { placedAt: new Date(data.placedAt) } : {}),
         // Apps see who places it and the channel it sells from, as the order records them.
         channel: data.channel ?? "admin",
         salesChannelId,
@@ -432,6 +434,7 @@ export async function createManualOrder(
             shippingMethodId: method?.id ?? null,
             shippingMethodName: method?.name ?? null,
             shippingMethodDescription: method?.description ?? null,
+            ...orderDeliveryPromise(method, placedAt ? { at: new Date(placedAt * 1_000) } : {}),
             shippingMethodBaseAmountMinor: method?.feeMinor ?? null,
             shippingFeeWaived: deliveryWaived,
             ...(method?.rateSource && method.rateService ? { shippingRate: JSON.stringify({ courier: method.rateSource, service: method.rateService }) } : {}),

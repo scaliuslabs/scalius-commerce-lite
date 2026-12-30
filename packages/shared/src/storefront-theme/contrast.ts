@@ -7,20 +7,13 @@
 export const STOREFRONT_THEME_COLOR_KEYS = [
   "background",
   "foreground",
-  "card",
-  "card-foreground",
-  "popover",
-  "popover-foreground",
   "primary",
   "primary-foreground",
-  "secondary",
-  "secondary-foreground",
   "muted",
   "muted-foreground",
   "accent",
   "accent-foreground",
   "destructive",
-  "destructive-foreground",
   "border",
   "input",
 ] as const;
@@ -44,22 +37,19 @@ export type StorefrontThemeContrastPair = readonly [text: StorefrontThemeContras
  */
 export const STOREFRONT_THEME_TEXT_PAIRS = [
   ["foreground", "background"],
-  ["card-foreground", "card"],
-  ["popover-foreground", "popover"],
   ["primary-foreground", "primary"],
   ["primary", "background"],
-  ["secondary-foreground", "secondary"],
   ["muted-foreground", "background"],
+  ["foreground", "muted"],
   ["muted-foreground", "muted"],
-  ["muted-foreground", "card"],
   ["accent-foreground", "accent"],
-  ["destructive-foreground", "destructive"],
   ["destructive", "background"],
+  ["destructive", "muted"],
   ["header-foreground", "header-background"],
 ] as const satisfies ReadonlyArray<StorefrontThemeContrastPair>;
 
 export const STOREFRONT_THEME_MIN_CONTRAST = 4.5;
-/** A field's border against the page and the card: the only edge a text field has (WCAG 1.4.11). */
+/** A field's border against the page: the only edge a text field has (WCAG 1.4.11). */
 export const STOREFRONT_THEME_MIN_FIELD_BORDER_CONTRAST = 3;
 
 /**

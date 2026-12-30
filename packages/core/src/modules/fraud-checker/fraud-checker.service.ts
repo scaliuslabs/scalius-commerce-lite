@@ -207,8 +207,9 @@ export async function testFraudProvider(
 /**
  * What a lookup gives: the provider's check; or, when the buyer is in a
  * country the provider does not know (MARKETS-DESIGN step 3a), no call at all
- * and the reason; or, when the checker's app cannot be used now (not
- * installed, not active, not set up), no call and the app's reason.
+ * and the reason; or, when the checker cannot answer now, why: its app is not
+ * installed, active or set up (no call), or the service itself refused the
+ * key, the number or did not answer (the port's ProviderError, in its words).
  */
 export type FraudLookupResult =
   | { status: "checked"; check: CourierHistory }
@@ -228,7 +229,7 @@ function lookupCountry(phone: string, countryCode: string | null | undefined): s
 
 /**
  * Look a phone up with one saved checker. A provider's own merchant-facing
- * error (the port's ProviderError) is kept; anything else is masked.
+ * error (the port's ProviderError) is an answer; anything else is masked.
  */
 export async function fraudLookup(
   row: FraudCheckerProvider,
@@ -247,7 +248,8 @@ export async function fraudLookup(
     return { status: "checked", check: await provider.check({ phone }, {}) };
   } catch (error: unknown) {
     const failure = providerErrorOf(error);
-    throw new ServiceUnavailableError(failure ? failure.message : "Fraud check lookup failed");
+    if (failure) return { status: "unavailable", provider: provider.label, reason: failure.message };
+    throw new ServiceUnavailableError("Fraud check lookup failed");
   }
 }
 

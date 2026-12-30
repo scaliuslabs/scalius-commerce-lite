@@ -1,9 +1,9 @@
 ---
-// The one section header (README.md): the title, an optional subtitle and
-// one trailing "View all" link. Carousel arrows go in the `actions` slot,
-// after the link; the caller shows them from 1024px only. No decorative
-// bars and no unexplained chips. The link's name starts with its visible
-// words ("View all: New arrivals", WCAG 2.5.3).
+// The one head of a section: its title, and at the other end of the same line
+// the way to all of it. Both stand on one middle line; the link takes a press
+// on 44 without making the line higher. The link's name starts with its
+// visible words ("All: New arrivals", WCAG 2.5.3). The `line` slot stands
+// after the title (a countdown).
 import { namedActionLabel } from "@/lib/action-label";
 import type { StorefrontSectionWords } from "@scalius/shared/plugins/storefront-protocol";
 import SectionWords from "@/components/homepage/SectionWords.astro";
@@ -35,82 +35,87 @@ const external = href?.startsWith("https://");
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).section;
 const Heading = level === 3 ? "h3" : "h2";
-const hasActions = Astro.slots.has("actions");
 ---
 
-{/* His sentence has the row to itself on a phone, the link under it. */}
-<div class:list={["sf-section-header", className]} style={text ? "flex-wrap:wrap" : undefined}>
-  <div class="sf-section-header-text" style={text ? "flex:1 1 17rem" : undefined}>
+<div class:list={["sf-section-header", className]}>
+  <div class="sf-section-header-row">
     <SectionWords settings={{ eyebrow }}><Heading id={id} class="type-section sf-section-title">{title}</Heading></SectionWords>
-    {subtitle && <p class="sf-section-subtitle">{subtitle}</p>}
+    <slot name="line" />
+    {href && (
+      <a href={href} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined} class="sf-section-link" aria-label={namedActionLabel(linkLabel || copy.viewAll, title)}>
+        {linkLabel || copy.viewAll}<svg aria-hidden="true" data-dir-icon viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
+      </a>
+    )}
   </div>
-  {(href || hasActions) && (
-    <div class="sf-section-header-actions">
-      {href && (
-        <a href={href} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined} class="sf-section-link" aria-label={namedActionLabel(linkLabel || copy.viewAll, title)}>
-          {linkLabel || copy.viewAll}
-          <svg aria-hidden="true" data-dir-icon viewBox="0 0 24 24" width="16" height="16"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-        </a>
-      )}
-      <slot name="actions" />
-    </div>
-  )}
+  {subtitle && <p class="sf-section-subtitle">{subtitle}</p>}
 </div>
 
 <style is:global>
   .site-root .sf-section-header {
+    margin-block-end: var(--theme-space-title);
+  }
+
+  .site-root .sf-section-header-row {
     display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-block-end: 1rem;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.75rem;
   }
 
-  @media (min-width: 64rem) {
-    .site-root .sf-section-header {
-      margin-block-end: 1.5rem;
-    }
-  }
-
-  .site-root .sf-section-header-text {
-    min-inline-size: 0;
+  .site-root .sf-section-header-row > .sf-eyebrow {
+    inline-size: 100%;
   }
 
   .site-root .sf-section-title {
+    min-inline-size: 0;
     margin: 0;
   }
 
   .site-root .sf-section-subtitle {
-    margin: 0.25rem 0 0;
+    max-inline-size: 35rem;
+    margin: var(--theme-space-tie) 0 0;
     color: var(--muted-foreground);
     font-size: var(--theme-text-small);
-    line-height: 1.5;
-  }
-
-  .site-root .sf-section-header-actions {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 0.75rem;
+    line-height: var(--theme-line-small);
   }
 
   .site-root .sf-section-link {
+    position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 0.25rem;
-    min-block-size: var(--target-min, 1.5rem);
+    gap: 0.125rem;
+    margin-inline-start: auto;
     color: var(--foreground);
     font-size: var(--theme-text-small);
     font-weight: 600;
-    text-decoration: underline;
-    text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
-    text-underline-offset: 0.25em;
+    line-height: var(--theme-line-small);
+    text-decoration: none;
     white-space: nowrap;
+  }
+
+  .site-root .sf-section-link::before {
+    position: absolute;
+    inset: 50% -0.75rem auto;
+    block-size: 3rem;
+    content: "";
+    translate: 0 -50%;
+  }
+
+  .site-root .sf-section-link > svg {
+    inline-size: 1rem;
+    block-size: 1rem;
+    margin-inline-end: -0.25rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   @media (hover: hover) and (pointer: fine) {
     .site-root .sf-section-link:hover {
-      text-decoration-color: currentColor;
+      text-decoration: underline;
+      text-underline-offset: 0.25em;
     }
   }
 </style>

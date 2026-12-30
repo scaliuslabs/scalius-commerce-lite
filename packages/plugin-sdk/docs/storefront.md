@@ -212,10 +212,8 @@ A header or footer skin may declare `buyerPages: true` to draw on the buyer's ow
 
 | Name | Draws | Renders when |
 | --- | --- | --- |
-| `description` | The store's details tabs: the description, the merchant's extra tabs and the key features (when the buy form does not list them). Draw `descriptionHtml` yourself or place this module, never both; without it the store draws the other tabs below. | The product has any of them, even where the theme's template lists no description module |
+| `description` | The description, its key features first, and the merchant's own headings each as a row. Draw `descriptionHtml` yourself or place this module, never both; without it the store draws the other headings below. | The product has any of them, even where the theme's template lists no description module |
 | `spec_table` | The specification table | The product has specifications |
-| `key_attributes` | The key-spec highlights | The table has more rows than key specs |
-| `about_bullets` | "About this item": the key features | The theme's buy box does not list the features (`<BuyForm />` does then) |
 | `content_blocks`, `compare_similar`, `policies` | The content blocks, compare with similar items, the store's policies | The product or store has them |
 | `recently_viewed` | This browser's recently viewed products | The template lists it; it holds no space until the browser fills it, so place it below the fold |
 
@@ -242,11 +240,11 @@ A specification's `key` is the attribute's handle (`author`), the same on every 
 
 `listing_main` draws the listing between the collection template's sections. Page links are numbered links on every listing, so crawlers reach every product. A category listing carries `children` (published child categories with photos).
 
-**Filter placement is the merchant's.** `data.filters.placement` (`sidebar` or `bar`) says where `<Filters />` draws the form: lay the page out around it, a column beside the results or a full-width row above them. A skin cannot pick another placement; a `drawer` style draws as a sidebar. `data.filters` is absent when the listing shows no filters, and `<Filters />` then draws nothing, so leave no column for it.
+**Filter placement is the merchant's.** `data.filters.placement` (`sidebar` or `bar`) says where `<Filters />` draws the form: lay the page out around it, a column beside the results or a full-width row above them. A skin cannot pick another placement. `data.filters` is absent when the listing shows no filters, and `<Filters />` then draws nothing, so leave no column for it.
 
 - Style the wrapper with `[data-catalog-embed="filters"][data-placement="sidebar"]` and `[data-catalog-embed="filters"][data-placement="bar"]`. A skin that puts `<Filters />` in a fixed-width column needs a `[data-placement="bar"]` rule that lets it run across the results.
-- The wrapper carries the style's numbers as `--catalog-filter-column` (a sidebar's width), `--catalog-filter-row` (a row's height) and `--catalog-filter-label` (the label size). A missing one means the theme's density token applies.
-- Below 64rem a sidebar stays a column, and a bar is one sideways-scrolling row of closed dropdowns (about 52px tall), each opening as a modal sheet with its "Show N products" button. Without JavaScript the bar shows all its groups in that row.
+- The wrapper carries the style's numbers as `--catalog-filter-column` (a sidebar's width), `--catalog-filter-row` (a row's height) and `--catalog-filter-label` (the label size). The bar carries none.
+- Below 64rem either is one "Filter" button that opens the store's own sheet, so the products start on the first screen. Without JavaScript the filters stand open above the products.
 
 ### Cards
 
@@ -565,7 +563,7 @@ export default defineIsland((element, _props, context) => {
 | `gallery` (`<Gallery />`) | `product_main` (one) | The theme's gallery, in step with the chosen variant |
 | `reviews`, `recommendations` | `product_main` | The product's reviews and related products. Related products take your column (no band or page gutters of their own) and lay the store's cards out at the merchant's grid density; style them by `[data-recs-part]`: `root`, `title`, `list`, and `data-recs-reason` on the root |
 | `product_module` (`<ProductModule name="…" />`) | `product_main` (each name once) | One of the template's product modules, left out from below |
-| `filters`, `toolbar`, `pagination` | `listing_main` | The filter form, sort and page size, page links. The toolbar shows at every width and wraps on phones: it is the buyer's only sort |
+| `filters`, `toolbar`, `pagination` | `listing_main` | The filter form, the order of the list, page links. The toolbar is one control that shows at every width: it is the buyer's only way to sort |
 | `order_form` (`<OrderForm product={…} />`) | sections (up to two each) | The single-page order form |
 | `slot` (`<Slot name="…" />`) | header, footer and card skins | A component slot |
 
@@ -617,6 +615,8 @@ Buyer inputs, purchase options and messages always stay.
 A merchant can place other products' SKUs under a product's own offers (a kit, a cross-sold SKU). `data.product.placedOffers` lists them in order, at most 20, each a `StorefrontPlacedOffer`: `productId`, `variantId`, `title`, `url`, `sku`, `options`, `image`, `price`, `compareAt`, `available`, `availability`, `needsChoices`, `kit` and `fields`. One that cannot be bought now (a draft, out of stock) is left out. `compareAt` is its regular price while it is on sale, else a kit's items at their prices, else null. `available` is false for one cash can't pay for (a key, a download, a kit holding one) on a store that takes only cash and holds no live gift card: draw its button off.
 
 A kit (`StorefrontKit`, also `variants[].kit` of the page's own SKUs) has `components` (each `title`, `url` or null when its page is not public, `image`, `options`, `quantity`, `delivery` and one unit's `price`), `componentCount`, `unavailableItems`, `price`, `compareAt`, `saving`, `savingPercent` and `availability`.
+
+`variants[].quantityPrices` is what one unit costs from more units of that SKU on, each `{ minQuantity, price }` where the price changes, as the cart charges it ("From 10: ৳380 each"); `[]` when the quantity changes nothing. It holds what everybody in the market pays: a signed-in buyer's own prices are never in a shared page. `product.delivery` lists the market's delivery options, each `id`, `name`, `price` (worded, or null until checkout knows it) and `arrives`: `{ from, by, text }` for an order placed today, or null when the merchant promises no day. Say `text`, which always names the late day too.
 
 - `components` never names an item whose product is a draft, archived or deleted: `unavailableItems` counts them ("1 item is unavailable").
 - On a placed offer it lists the first `STOREFRONT_PLACED_KIT_ITEMS_MAX` (6) items: when `componentCount` is more, link `offer.url` for the full list.
@@ -695,6 +695,8 @@ A field's pieces are `[data-buy-field-part="…"]` with the names above. What th
 
 Under any header that leaves the phone navigation to the store, the store draws its bottom bar. Its look is a set of tokens ([The phone tab bar](private-pages.md#the-phone-tab-bar)). Your stylesheet may use these hooks only: the bar `[data-part="tab-bar"]`, each tab `[data-part="tab"]`, a tab's label `[data-part="tab-label"]` and icon `[data-part="tab-icon"]`, the cart tab's count `[data-part="tab-badge"]` (empty when the cart is), the current tab `[data-part="tab"][aria-current]`, and the bar's height `--mobile-tabs-height` (read it to keep your own fixed content above the bar).
 
+Two bars never share the foot of a phone. When a page of yours has its own bar there, as one that takes the order does, mark that bar `data-foot-bar`: the store's bar makes way on that page, and the header shows the cart and the account its tabs led to.
+
 ### Hooks that hold
 
 The store keeps a sealed list of hooks (`STOREFRONT_HOST_HOOKS`) that only grows. It holds those named above for the buy form, placed offers and kits, product modules, related products, the filters wrapper, the sticky buy column and the phone bar, and the attributes the SDK's helpers write and the store's scripts act on:
@@ -726,15 +728,14 @@ Every list of values a skin or a component reads may gain members in any release
 | `STOREFRONT_KIT_DELIVERY_KINDS` | How a kit's item reaches the buyer | say nothing for a kind you do not know |
 | `STOREFRONT_PRODUCT_ERRORS` | Why the buy form refused an add | treat a code you do not know as `failed` |
 | `StorefrontAvailability` | A buyer's availability band | treat an unknown value as `untracked`: show no stock word |
-| `StorefrontHeaderData.phoneNavigation.menu` | The phone menu drawer | treat an unknown value as `accordion` |
+| `StorefrontHeaderData.phoneNavigation.menu` | The phone menu | treat an unknown value as `accordion` |
 | `StorefrontHeaderData.page.lead.kind` | The homepage's lead unit | treat a lead of a kind you do not know as none (`null`) |
 | `StorefrontBuyerInput.type` | A buyer input's control | leave an input of a type you do not know to the buy form's `inputs` part |
 | `StorefrontListingPage.kind` | What a listing lists | treat an unknown value as `collection` |
 | `StorefrontListingPage.filters.placement` | Where a listing's filters sit | treat an unknown value as `sidebar` |
-| `StorefrontHeroSkinSettings.layout` | The hero's layout | treat an unknown value as `full-bleed` |
-| `StorefrontHeroSkinSettings.phoneHeight` | The hero's phone height | treat an unknown value as `screen` |
+| `StorefrontHeroSkinSettings.layout` | The hero's layout | treat an unknown value as `strip` |
 | `StorefrontUspStripSkinSettings.style` | The strip's style | treat an unknown value as `icons` |
-| `StorefrontCategoryTilesSkinSettings.style` | The tiles' style | treat an unknown value as `photo` |
+| `StorefrontCategoryTilesSkinSettings.style` | The tiles' style | treat an unknown value as `round` |
 | `StorefrontCollectionsSkinSettings.carousel` | The collections' carousel | treat an unknown value as `large` |
 | `StorefrontLookbookSkinSettings.photo` | The lookbook's photo | treat an unknown value as `tall` |
 | `StorefrontBannerSkinSettings.layout` | The banner's layout | treat an unknown value as `full` |

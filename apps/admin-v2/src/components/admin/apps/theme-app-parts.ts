@@ -38,19 +38,20 @@ const UNITS: Record<string, PartKey> = {
 
 function pageText(place: ThemeAppPart["place"], t: Translate): string {
   if (place.page === "landing") return t("page_landing", { slug: place.slug ?? "" });
+  if (place.page === "layout") return t("page_layout", { layout: place.layout ?? "" });
   if (place.page === "template") return t(`template_${place.template ?? "page"}` as PartKey);
   return t("page_home");
 }
 
-/** A part in plain words: "Header (its design)", "Home page: section 3 'Studio hero'", "Product page app component". */
+/** A part in plain words: "Header (its design)", "Home page: section 3 'Studio hero'", "Product page: app component". */
 export function themeAppPartText(part: ThemeAppPart, t: Translate): string {
   const named = part.name ? { name: part.name } : null;
   if (part.kind === "skin") {
-    const unit = t(UNITS[part.target ?? ""] ?? "unit_section");
+    const unit = part.place.page === "layout" ? pageText(part.place, t) : t(UNITS[part.target ?? ""] ?? "unit_section");
     return named ? t("partSkinNamed", { unit, ...named }) : t("partSkin", { unit });
   }
-  if (part.kind === "product_block") return named ? t("partProductBlockNamed", named) : t("partProductBlock");
   const vars = { page: pageText(part.place, t), position: (part.place.index ?? 0) + 1 };
+  if (part.kind === "product_block") return named ? t("partProductBlockNamed", { ...vars, ...named }) : t("partProductBlock", vars);
   if (part.kind === "section_skin") return named ? t("partSectionSkinNamed", { ...vars, ...named }) : t("partSectionSkin", vars);
   return named ? t("partSectionNamed", { ...vars, ...named }) : t("partSection", vars);
 }

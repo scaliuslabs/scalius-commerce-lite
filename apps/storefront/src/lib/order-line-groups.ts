@@ -4,6 +4,7 @@
 // inputs, and replace the address with pickup facts or "No delivery needed".
 // Pure: no DOM, no fetch. Properties are display-only here; they never go into
 // URLs, analytics payloads, logs or data attributes.
+import { pageLanguage, storeRegion } from "./store-time-zone";
 import { checkoutText, pageOrderNumber } from "@/lib/checkout-text";
 import type { DeliveryMethodKind, FulfillmentType } from "@scalius/shared/fulfilment";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
@@ -192,7 +193,7 @@ export function orderLinePropertyRows(
   return printedLineAnswers(properties, addOnApps).flatMap((frozen) => {
     // The platform's words ("Yes", "Add-on") in the receipt's language; the merchant's and apps' as frozen.
     const property = frozen && typeof frozen.key === "string" && typeof frozen.label === "string" && typeof frozen.displayValue === "string"
-      ? presentLineEntry(frozen, copy)
+      ? presentLineEntry(frozen, copy, { language: pageLanguage(), region: storeRegion() })
       : frozen;
     const label = (property?.label ?? "").trim();
     const value = (property?.displayValue ?? property?.value ?? "").trim();

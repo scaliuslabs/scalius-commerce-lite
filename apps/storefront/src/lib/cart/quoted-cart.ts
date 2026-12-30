@@ -10,6 +10,9 @@ import type { CartItem } from "@/store/cart";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 
 export * from "@/lib/checkout/tax-quote-client";
+// What a refused quote or check says about the delivery and the rules, and the codes and offers of a cart that has any.
+export { cartRuleRefusal, isDeliveryRateUnavailable, refusedDeliveryRates, refusedForItems, unavailableDeliveryLocation } from "@/lib/checkout/tax-quote-error-contract";
+export { describeRejectedCode, isPendingCodeReason, renderDiscountPanel } from "./discount-panel";
 
 /** The checkout button says a part due now and the rest in place of the total (`data-deposit`, cart.astro's styles). */
 function drawButtonDue(quote: CheckoutTaxQuote, copy: CheckoutLanguageData): void {
@@ -31,11 +34,11 @@ function drawChargeRows({ charges = [], decimalPlaces, currencyCode }: CheckoutT
   if (!container) return;
   redraw(container, charges.map((charge) => {
     const row = document.createElement("div");
-    row.className = "flex justify-between gap-3 text-sm text-muted-foreground";
+    row.className = "flex justify-between gap-field text-sm text-muted-foreground";
     const title = document.createElement("span");
     title.textContent = charge.title;
     const amount = document.createElement("span");
-    amount.className = "text-end font-medium tabular-nums text-foreground";
+    amount.className = "text-end font-normal tabular-nums text-foreground";
     amount.textContent = formatMoney(fromMinor(charge.amountMinor, decimalPlaces), { code: currencyCode });
     row.append(title, amount);
     return row;

@@ -131,6 +131,17 @@ export function limitedBodyStream(
   }
 }
 
+/** The same body, saying when something of it passes and when all of it has: what a slow or silent sender is timed by. */
+export function watchedBodyStream(body: ReadableStream<Uint8Array>, passes: () => void, ended: () => void): ReadableStream<Uint8Array> {
+  return body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      controller.enqueue(chunk);
+      passes();
+    },
+    flush: ended,
+  }));
+}
+
 /** The JSON answer to a body over its limit. */
 export function payloadTooLargeResponse(): Response {
   return new Response(JSON.stringify({ success: false, error: "Request too large" }), {

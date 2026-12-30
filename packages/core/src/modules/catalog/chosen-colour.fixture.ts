@@ -8,6 +8,7 @@ import type { Database } from "@scalius/database/client";
 import { resolvePublicAttributeFilters } from "./facets";
 import { seedCatalogue } from "./facets-live.fixture";
 import { getStorefrontProducts } from "./listing";
+import { search } from "./site-search";
 
 type Sku = { id: string; product: string; size: string; colour: string; image: string | null; left: number };
 
@@ -58,6 +59,7 @@ export async function expectChosenColourCards(db: Database, sqlite: DatabaseSync
             const navy = skus.filter((sku) => sku.product === card.id && sku.colour === "navy" && (!("option.size" in query) || sku.size === "m"));
             const chosen = navy.find((sku) => sku.id === card.chosenVariantId);
             expect(chosen, `${card.id}: a SKU with every chosen option`).toBeDefined();
+            expect(card.chosenValue, card.id).toBe("navy");
             // One with units left, where there is one.
             expect(chosen!.left, card.id).toBe(Math.max(...navy.map((sku) => sku.left)));
             // Any navy SKU's photo is navy, a size the buyer did not choose included.
@@ -70,4 +72,33 @@ export async function expectChosenColourCards(db: Database, sqlite: DatabaseSync
         }
     }
     expect(Math.min(seen.photo, seen.borrowed, seen.none), JSON.stringify(seen)).toBeGreaterThan(0);
+}
+
+/** A bag in black and in brown, black first, each with its photo: written with the triggers on, so the search finds it on every database. */
+export const BLACK_AND_BROWN_BAG = [
+    "INSERT INTO media (id, filename, kind, object_key, size, mime_type, status, width, height) VALUES ('med_bag_black', 'black.webp', 'image', 'media/bag-black.webp', 1, 'image/webp', 'ready', 800, 800), ('med_bag_brown', 'brown.webp', 'image', 'media/bag-brown.webp', 1, 'image/webp', 'ready', 800, 800)",
+    "INSERT INTO products (id, name, price_minor, slug, is_active, created_at) VALUES ('p_bag', 'Leather Bag', 162000, 'leather-bag', 1, 1700000000)",
+    "INSERT INTO product_media (id, product_id, media_id, is_primary, sort_order) VALUES ('pmed_bag_black', 'p_bag', 'med_bag_black', 1, 0), ('pmed_bag_brown', 'p_bag', 'med_bag_brown', 0, 1)",
+    "INSERT INTO product_option_definitions (id, product_id, name, normalized_name, position) VALUES ('opt_bag', 'p_bag', 'Colour', 'colour', 0)",
+    "INSERT INTO product_option_values (id, option_definition_id, value, normalized_value, position) VALUES ('ov_black', 'opt_bag', 'Black', 'black', 0), ('ov_brown', 'opt_bag', 'Brown', 'brown', 1)",
+    "INSERT INTO product_variants (id, product_id, sku, price_minor, stock, reserved_stock, is_default, track_inventory, option_combination_key, image_id) VALUES ('var_bag_black', 'p_bag', 'BAG-1', 162000, 4, 0, 0, 1, 'black', 'pmed_bag_black'), ('var_bag_brown', 'p_bag', 'BAG-2', 162000, 4, 0, 0, 1, 'brown', 'pmed_bag_brown')",
+    "INSERT INTO product_variant_option_values (variant_id, option_definition_id, option_value_id) VALUES ('var_bag_black', 'opt_bag', 'ov_black'), ('var_bag_brown', 'opt_bag', 'ov_brown')",
+];
+
+/** A colour named in the search does what a filter does; a search that names none, or another, changes nothing. */
+export async function expectNamedColourCard(db: Database): Promise<void> {
+    const card = async (search: string) => {
+        const { products } = await getStorefrontProducts(db, { limit: 60, search });
+        return products.map(({ id, imageMediaId, chosenVariantId, chosenValue }) => ({ id, imageMediaId, chosenVariantId, chosenValue }));
+    };
+    const brown = { id: "p_bag", imageMediaId: "med_bag_brown", chosenVariantId: "var_bag_brown", chosenValue: "brown" };
+    expect(await card("brown bag")).toEqual([brown]);
+    expect(await card("Leather bag Brown")).toEqual([brown]);
+    expect(await card("leather bag")).toEqual([{ id: "p_bag", imageMediaId: "med_bag_black" }]);
+
+    // The suggestions under the field say the same as the page they lead to.
+    const hit = async (query: string) => (await search(db, query, { searchPages: false, searchCategories: false })).products
+        .map(({ id, imageMediaId, chosenVariantId, chosenValue }) => ({ id, imageMediaId, chosenVariantId, chosenValue }));
+    expect(await hit("brown bag")).toEqual([brown]);
+    expect(await hit("leather bag")).toEqual([{ id: "p_bag", imageMediaId: "med_bag_black" }]);
 }

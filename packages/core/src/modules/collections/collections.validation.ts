@@ -5,7 +5,7 @@ import {
     isValidResourceCanonicalPath,
     normalizeCanonicalPathInput,
 } from "@scalius/shared/seo-canonical";
-import { templateAssignmentSchema } from "@scalius/shared/catalog-tree";
+import { layoutChoiceSchema } from "@scalius/shared/catalog-tree";
 import { COLLECTION_CONFIG_ID_LIMIT } from "./collection-config";
 import { HANDLE_MAX_LENGTH, HANDLE_MIN_LENGTH, HANDLE_PATTERN } from "@scalius/shared/handle-rules";
 
@@ -48,8 +48,8 @@ const collectionHandleSchema = z.string().trim().min(HANDLE_MIN_LENGTH).max(HAND
     .describe("The collection's handle: lower-case letters, digits and single dashes, unique in the store (trash included). Omit on create to derive it from the name.");
 
 /** Omitted keeps the current value (the theme's default listing on create). */
-const listingTemplateSchema = templateAssignmentSchema.optional()
-    .describe("A listing template id from the theme, or null for the theme's default collection listing.");
+const layoutSchema = layoutChoiceSchema.optional()
+    .describe("The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default.");
 
 // Ids are opaque; an active collection's products must exist (collections.service).
 const productIdSchema = z.string().trim().min(1).max(180);
@@ -107,7 +107,7 @@ export const createCollectionSchema = z.object({
     metaTitle: nullableText(70),
     metaDescription: nullableText(200),
     config: collectionConfigSchema,
-    listingTemplate: listingTemplateSchema,
+    layout: layoutSchema,
 }).superRefine(validatePublishReadiness);
 
 export const updateCollectionSchema = z.object({
@@ -124,7 +124,7 @@ export const updateCollectionSchema = z.object({
     metaTitle: optionalNullableText(70),
     metaDescription: optionalNullableText(200),
     config: collectionConfigUpdateSchema.optional(),
-    listingTemplate: listingTemplateSchema,
+    layout: layoutSchema,
 });
 
 const productIdListSchema = z.array(productIdSchema).max(COLLECTION_CONFIG_ID_LIMIT);

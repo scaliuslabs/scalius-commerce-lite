@@ -2,7 +2,7 @@
 
 # Stable app API reference
 
-Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 287 operations in 69 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
+Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 288 operations in 69 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
 
 ## Operations
 
@@ -37,7 +37,7 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 | inventory_transfers | [`cancel`](#inventory_transferscancel), [`create`](#inventory_transferscreate), [`get`](#inventory_transfersget), [`list`](#inventory_transferslist), [`receive`](#inventory_transfersreceive), [`ship`](#inventory_transfersship), [`update`](#inventory_transfersupdate) |
 | languages | [`list`](#languageslist) |
 | markets | [`create`](#marketscreate), [`delete`](#marketsdelete), [`get`](#marketsget), [`list`](#marketslist), [`update`](#marketsupdate) |
-| media | [`get`](#mediaget), [`import_url`](#mediaimport_url), [`list`](#medialist), [`trash`](#mediatrash), [`update`](#mediaupdate) |
+| media | [`get`](#mediaget), [`import_file`](#mediaimport_file), [`import_url`](#mediaimport_url), [`list`](#medialist), [`trash`](#mediatrash), [`update`](#mediaupdate) |
 | menus | [`create`](#menuscreate), [`get`](#menusget), [`update`](#menusupdate) |
 | notification_templates | [`get`](#notification_templatesget), [`list`](#notification_templateslist), [`update`](#notification_templatesupdate) |
 | object_types | [`create`](#object_typescreate), [`delete`](#object_typesdelete), [`get`](#object_typesget), [`list`](#object_typeslist), [`update`](#object_typesupdate) |
@@ -601,7 +601,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `items` | { name: string, description?: string \| null, logoMediaId?: string \| null, sortOrder?: integer, metaTitle?: string \| null, metaDescription?: string \| null, canonicalPath?: string \| null, noIndex?: boolean, excludeFromSitemap?: boolean, listingTemplate?: string \| null, slug?: string, status?: "draft" \| "published", key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created; 1 to 50 items |
+| `items` | { name: string, description?: string \| null, logoMediaId?: string \| null, sortOrder?: integer, metaTitle?: string \| null, metaDescription?: string \| null, canonicalPath?: string \| null, noIndex?: boolean, excludeFromSitemap?: boolean, layout?: string \| null, slug?: string, status?: "draft" \| "published", key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created; 1 to 50 items |
 
 Response `data`:
 
@@ -628,7 +628,7 @@ Body:
 | `canonicalPath` | string \| null |  |  |
 | `noIndex` | boolean |  | default `false` |
 | `excludeFromSitemap` | boolean |  | default `false` |
-| `listingTemplate` | string \| null |  | A listing template id from the theme, or null for the theme's default brand listing; pattern `^[a-z0-9][a-z0-9-]{0,39}$` |
+| `layout` | string \| null |  | The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default; pattern `^[a-z][a-z0-9-]{0,39}$` |
 | `slug` | string |  | Omit to derive the web address from the name; a taken one gets a -2, -3… suffix; 1 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `status` | "draft" \| "published" |  | default `"draft"` |
 
@@ -769,7 +769,7 @@ Body:
 | `canonicalPath` | string \| null |  |  |
 | `noIndex` | boolean |  |  |
 | `excludeFromSitemap` | boolean |  |  |
-| `listingTemplate` | string \| null |  | A listing template id from the theme, or null for the theme's default brand listing; pattern `^[a-z0-9][a-z0-9-]{0,39}$` |
+| `layout` | string \| null |  | The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default; pattern `^[a-z][a-z0-9-]{0,39}$` |
 | `slug` | string | yes | 1 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `status` | "draft" \| "published" | yes |  |
 | `expectedRevision` | integer | yes | at least 1 |
@@ -833,7 +833,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `items` | { name: string, description?: string \| null, content?: string \| null, slug?: string, metaTitle?: string \| null, metaDescription?: string \| null, canonicalPath?: string \| null, noIndex?: boolean, excludeFromSitemap?: boolean, image?: { id, url, filename, size, createdAt? } \| null, parentId?: string \| null, listingTemplate?: string \| null, status?: "draft" \| "published" \| "internal", key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created; 1 to 50 items |
+| `items` | { name: string, description?: string \| null, content?: string \| null, slug?: string, metaTitle?: string \| null, metaDescription?: string \| null, canonicalPath?: string \| null, noIndex?: boolean, excludeFromSitemap?: boolean, image?: { id, url, filename, size, createdAt? } \| null, parentId?: string \| null, layout?: string \| null, productLayout?: string \| null, status?: "draft" \| "published" \| "internal", key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created; 1 to 50 items |
 
 Response `data`:
 
@@ -862,7 +862,8 @@ Body:
 | `excludeFromSitemap` | boolean |  | default `false` |
 | `image` | { id: string, url: string, filename: string, size: integer, createdAt?: string } \| null |  |  |
 | `parentId` | string \| null |  | The parent category's id, or null for a top-level category. The tree has at most four levels; 1 to 180 characters |
-| `listingTemplate` | string \| null |  | A listing template id from the theme, or null for the theme's default category listing; pattern `^[a-z0-9][a-z0-9-]{0,39}$` |
+| `layout` | string \| null |  | The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default; pattern `^[a-z][a-z0-9-]{0,39}$` |
+| `productLayout` | string \| null |  | The layout the products in it use, sub-categories included, unless a product or a nearer category names one: an id from dashboard.theme.layouts_list, "default" for the theme's own, or null for none; pattern `^[a-z][a-z0-9-]{0,39}$` |
 | `status` | "draft" \| "published" \| "internal" |  | default `"draft"` |
 
 Response `data`:
@@ -1011,7 +1012,8 @@ Body:
 | `excludeFromSitemap` | boolean |  |  |
 | `image` | { id: string, url: string, filename: string, size: integer, createdAt?: string } \| null | yes |  |
 | `parentId` | string \| null |  | The parent category's id, or null for a top-level category. The tree has at most four levels; 1 to 180 characters |
-| `listingTemplate` | string \| null |  | A listing template id from the theme, or null for the theme's default category listing; pattern `^[a-z0-9][a-z0-9-]{0,39}$` |
+| `layout` | string \| null |  | The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default; pattern `^[a-z][a-z0-9-]{0,39}$` |
+| `productLayout` | string \| null |  | The layout the products in it use, sub-categories included, unless a product or a nearer category names one: an id from dashboard.theme.layouts_list, "default" for the theme's own, or null for none; pattern `^[a-z][a-z0-9-]{0,39}$` |
 | `expectedRevision` | integer | yes | at least 1 |
 | `status` | "draft" \| "published" \| "internal" | yes |  |
 
@@ -1045,7 +1047,7 @@ Body:
 | `metaTitle` | string \| null |  | at most 70 characters |
 | `metaDescription` | string \| null |  | at most 200 characters |
 | `config` | { source: "manual" \| "dynamic", categoryIds?: string[], productIds?: string[], featuredProductId?: string, maxProducts?: integer, title?: string, subtitle?: string } | yes |  |
-| `listingTemplate` | string \| null |  | A listing template id from the theme, or null for the theme's default collection listing; pattern `^[a-z0-9][a-z0-9-]{0,39}$` |
+| `layout` | string \| null |  | The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default; pattern `^[a-z][a-z0-9-]{0,39}$` |
 
 Response `data`:
 
@@ -1167,7 +1169,7 @@ Body:
 | `metaTitle` | string \| null |  | at most 70 characters |
 | `metaDescription` | string \| null |  | at most 200 characters |
 | `config` | { source?: "manual" \| "dynamic", categoryIds?: string[], productIds?: string[], featuredProductId?: string, maxProducts?: integer, title?: string, subtitle?: string } |  |  |
-| `listingTemplate` | string \| null |  | A listing template id from the theme, or null for the theme's default collection listing; pattern `^[a-z0-9][a-z0-9-]{0,39}$` |
+| `layout` | string \| null |  | The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default; pattern `^[a-z][a-z0-9-]{0,39}$` |
 | `expectedRevision` | integer | yes | The collection's `revision` you read; a collection changed since is refused with 409 and nothing changes; at least 1 |
 
 Response `data`:
@@ -3030,6 +3032,26 @@ Response `data`:
 | --- | --- | --- | --- |
 | `file` | { id: string, filename: string, url: string, kind: "image" \| "video", objectKey: string, size: number, mimeType: string, altText?: string \| null, caption?: string \| null, width?: number \| null, height?: number \| null, variantWidth?: integer \| null, durationMs?: number \| null, posterMediaId?: string \| null, posterUrl: string \| null, folderId: string \| null, status: "ready" \| "trashed" \| "deleting" \| "deleted", revision: integer, createdAt: string, updatedAt: string, trashedAt: string \| null, deletedAt: string \| null } | yes |  |
 
+### media.import_file
+
+`POST /api/v1/admin/media/uploads/import-file`. Scopes: any one of `write_files`. Risk: write.
+
+- Idempotency: supported: pass `idempotencyKey` to make a retry safe.
+
+Body:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `fileId` | string | yes | The file's `id`, from `request.files` or `ctx.files`; pattern `^(?:fil\|bup)_[A-Za-z0-9_-]{24}$` |
+| `filename` | string |  | Its name in Files; left out, the file's own. The extension follows the photo's type; 1 to 200 characters |
+| `folderId` | string \| null |  | 8 to 160 characters |
+
+Response `data`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `file` | { id: string, filename: string, url: string, kind: "image" \| "video", objectKey: string, size: number, mimeType: string, altText?: string \| null, caption?: string \| null, width?: number \| null, height?: number \| null, variantWidth?: integer \| null, durationMs?: number \| null, posterMediaId?: string \| null, posterUrl: string \| null, folderId: string \| null, status: "ready" \| "trashed" \| "deleting" \| "deleted", revision: integer, createdAt: string, updatedAt: string, trashedAt: string \| null, deletedAt: string \| null } | yes |  |
+
 ### media.import_url
 
 `POST /api/v1/admin/media/uploads/import-url`. Scopes: any one of `write_files`. Risk: write.
@@ -3921,7 +3943,7 @@ Response `data`:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `order` | [OrderResource](#orderresource) | yes |  |
-| `deliveryChange` | { currencyCode: string, currentMinor: integer, currentMethodName: string \| null, offered: { methodId, methodName, methodDescription, baseMinor, amountMinor } \| null, applied: boolean, locked: "invoice" \| "held" \| "paying" \| "refunding" \| "tax" \| "inventory" \| "discount" \| "cash" \| null \| null, after: { totalAmountMinor, balanceDueMinor, giveBackMinor } \| null } \| null | yes |  |
+| `deliveryChange` | { currencyCode: string, currentMinor: integer, currentMethodName: string \| null, offered: { methodId, methodName, methodDescription, deliveryDays, baseMinor, amountMinor } \| null, applied: boolean, locked: "invoice" \| "held" \| "paying" \| "refunding" \| "tax" \| "inventory" \| "discount" \| "cash" \| null \| null, after: { totalAmountMinor, balanceDueMinor, giveBackMinor } \| null } \| null | yes |  |
 
 ### orders.update_items
 
@@ -4015,6 +4037,7 @@ Body:
 | `hideHeader` | boolean |  | default `false` |
 | `hideFooter` | boolean |  | default `false` |
 | `hideTitle` | boolean |  | default `false` |
+| `layout` | string \| null |  | The layout it uses: an id from dashboard.theme.layouts_list, or null for the theme's default; pattern `^[a-z][a-z0-9-]{0,39}$`; default `null` |
 
 Response `data`:
 
@@ -4097,6 +4120,7 @@ Body:
 | `hideHeader` | boolean |  |  |
 | `hideFooter` | boolean |  |  |
 | `hideTitle` | boolean |  |  |
+| `layout` | string \| null |  | The layout it uses: an id from dashboard.theme.layouts_list, or null for the theme's default; pattern `^[a-z][a-z0-9-]{0,39}$` |
 | `featuredImage` | { id: string, url: string, filename: string, size: number, mimeType?: string, altText?: string \| null, width?: number \| null, height?: number \| null, folderId?: string \| null } \| null |  |  |
 
 Response `data`:
@@ -5198,6 +5222,7 @@ Body:
 | --- | --- | --- | --- |
 | `reason` | string | yes | 1 to 500 characters |
 | `notes` | string \| null |  | at most 2000 characters |
+| `itemsHere` | boolean |  |  |
 | `lines` | { orderItemId: string, quantity: integer, reason?: string \| null, notes?: string \| null }[] | yes | 1 to 50 items |
 | `expectedRevision` | integer | yes | The order's `revision` you read; an order changed since is refused with 409 and nothing changes; at least 1 |
 
@@ -5707,7 +5732,7 @@ Body:
 | `name` | string | yes | The zone's name in the dashboard and reports; 1 to 100 characters |
 | `regions` | { countryCode: string, scope?: "country" \| "admin_area" \| "postal_prefix", adminArea?: string \| null, postalPrefix?: string \| null }[] |  | Every country, admin area and postal prefix the zone serves; a region belongs to one zone. A country the zone serves in part is served whole only with `scope: country` (or a null part). The regions `shipping_zones.get` reads can be sent back as they are; at most 500 items |
 | `placeIds` | string[] |  | Every delivery place (`delivery_locations.list`: a Bangladesh city, thana or area) the zone serves; a place belongs to one zone; at most 2000 items |
-| `rates` | { id?: string, name?: string, feeMinor?: integer, freeOverMinor?: integer \| null, rateSource?: string, rateService?: string \| null, fallbackFeeMinor?: integer \| null, description?: string \| null, pickupAddress?: string \| null, pickupHours?: string \| null, isActive?: boolean }[] |  | The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged); at most 20 items |
+| `rates` | { id?: string, name?: string, feeMinor?: integer, freeOverMinor?: integer \| null, rateSource?: string, rateService?: string \| null, fallbackFeeMinor?: integer \| null, description?: string \| null, pickupAddress?: string \| null, pickupHours?: string \| null, deliveryDays?: { from, to } \| null, isActive?: boolean }[] |  | The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged); at most 20 items |
 
 Response `data`:
 
@@ -5795,7 +5820,7 @@ Body:
 | `name` | string |  | 1 to 100 characters |
 | `regions` | { countryCode: string, scope?: "country" \| "admin_area" \| "postal_prefix", adminArea?: string \| null, postalPrefix?: string \| null }[] |  | Every country, admin area and postal prefix the zone serves; a region belongs to one zone. A country the zone serves in part is served whole only with `scope: country` (or a null part). The regions `shipping_zones.get` reads can be sent back as they are; at most 500 items |
 | `placeIds` | string[] |  | Every delivery place (`delivery_locations.list`: a Bangladesh city, thana or area) the zone serves; a place belongs to one zone; at most 2000 items |
-| `rates` | { id?: string, name?: string, feeMinor?: integer, freeOverMinor?: integer \| null, rateSource?: string, rateService?: string \| null, fallbackFeeMinor?: integer \| null, description?: string \| null, pickupAddress?: string \| null, pickupHours?: string \| null, isActive?: boolean }[] |  | The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged); at most 20 items |
+| `rates` | { id?: string, name?: string, feeMinor?: integer, freeOverMinor?: integer \| null, rateSource?: string, rateService?: string \| null, fallbackFeeMinor?: integer \| null, description?: string \| null, pickupAddress?: string \| null, pickupHours?: string \| null, deliveryDays?: { from, to } \| null, isActive?: boolean }[] |  | The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged); at most 20 items |
 
 Response `data`:
 
@@ -6998,7 +7023,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `url` | string | yes | HTTPS endpoint on one of the app's approved hosts (`allowedHosts`). Private, loopback and reserved addresses are refused; 1 to 2048 characters |
-| `topics` | ("*" \| "order.*" \| "return.*" \| "product.*" \| "variant.*" \| "purchase_order.*" \| "inventory_transfer.*" \| "customer.*" \| "fulfillment.*" \| "refund.*" \| "shipment.*" \| "payment.*" \| "checkout.*" \| "discount.*" \| "review.*" \| "gift_card.*" \| "gift_card_transaction.*" \| "object.*" \| "conversation.*" \| "payout.*" \| "warranty.*" \| "order.created" \| "order.updated" \| "order.paid" \| "order.cancelled" \| "order.expired" \| "order.refunded" \| "return.updated" \| "product.created" \| "product.updated" \| "product.deleted" \| "product.publication_changed" \| "variant.inventory_changed" \| "purchase_order.updated" \| "inventory_transfer.updated" \| "customer.created" \| "customer.updated" \| "customer.consent_changed" \| "fulfillment.created" \| "fulfillment.voided" \| "refund.created" \| "refund.updated" \| "shipment.updated" \| "payment.updated" \| "checkout.abandoned" \| "discount.created" \| "discount.updated" \| "discount.deleted" \| "discount.redeemed" \| "review.created" \| "review.updated" \| "gift_card.created" \| "gift_card.updated" \| "gift_card_transaction.created" \| "object.created" \| "object.updated" \| "object.deleted" \| "customer.erased" \| "conversation.message_received" \| "payout.created" \| "payout.updated" \| "payout.reversal_updated" \| "warranty.issued" \| "warranty.voided" \| "order.delivered" \| "order.tags_changed" \| "customer.tags_changed" \| "variant.sellable_changed")[] | yes | 1 to 100 items |
+| `topics` | ("*" \| "order.*" \| "return.*" \| "product.*" \| "variant.*" \| "purchase_order.*" \| "inventory_transfer.*" \| "customer.*" \| "fulfillment.*" \| "refund.*" \| "shipment.*" \| "payment.*" \| "checkout.*" \| "discount.*" \| "review.*" \| "gift_card.*" \| "gift_card_transaction.*" \| "object.*" \| "conversation.*" \| "payout.*" \| "warranty.*" \| "order.created" \| "order.updated" \| "order.paid" \| "order.cancelled" \| "order.expired" \| "order.refunded" \| "return.updated" \| "product.created" \| "product.updated" \| "product.deleted" \| "product.publication_changed" \| "variant.inventory_changed" \| "purchase_order.updated" \| "inventory_transfer.updated" \| "customer.created" \| "customer.updated" \| "customer.consent_changed" \| "fulfillment.created" \| "fulfillment.voided" \| "refund.created" \| "refund.updated" \| "shipment.updated" \| "payment.updated" \| "checkout.abandoned" \| "discount.created" \| "discount.updated" \| "discount.deleted" \| "discount.redeemed" \| "review.created" \| "review.updated" \| "gift_card.created" \| "gift_card.updated" \| "gift_card_transaction.created" \| "object.created" \| "object.updated" \| "object.deleted" \| "customer.erased" \| "conversation.message_received" \| "payout.created" \| "payout.updated" \| "payout.reversal_updated" \| "warranty.issued" \| "warranty.voided" \| "order.delivered" \| "order.tags_changed" \| "customer.tags_changed" \| "variant.sellable_changed" \| "product.translation_changed")[] | yes | 1 to 100 items |
 | `description` | string \| null |  | at most 200 characters |
 | `customerData` | ("name" \| "email" \| "phone" \| "address")[] |  | The buyer contact data deliveries include, within the app's protected data scopes; the rest read null. None by default; at most 4 items |
 
@@ -7069,7 +7094,7 @@ Body:
 | --- | --- | --- | --- |
 | `expectedRevision` | integer | yes | The subscription's `revision` you read; a stale one is refused with 409; at least 0 |
 | `url` | string |  | HTTPS endpoint on one of the app's approved hosts (`allowedHosts`). Private, loopback and reserved addresses are refused; 1 to 2048 characters |
-| `topics` | ("*" \| "order.*" \| "return.*" \| "product.*" \| "variant.*" \| "purchase_order.*" \| "inventory_transfer.*" \| "customer.*" \| "fulfillment.*" \| "refund.*" \| "shipment.*" \| "payment.*" \| "checkout.*" \| "discount.*" \| "review.*" \| "gift_card.*" \| "gift_card_transaction.*" \| "object.*" \| "conversation.*" \| "payout.*" \| "warranty.*" \| "order.created" \| "order.updated" \| "order.paid" \| "order.cancelled" \| "order.expired" \| "order.refunded" \| "return.updated" \| "product.created" \| "product.updated" \| "product.deleted" \| "product.publication_changed" \| "variant.inventory_changed" \| "purchase_order.updated" \| "inventory_transfer.updated" \| "customer.created" \| "customer.updated" \| "customer.consent_changed" \| "fulfillment.created" \| "fulfillment.voided" \| "refund.created" \| "refund.updated" \| "shipment.updated" \| "payment.updated" \| "checkout.abandoned" \| "discount.created" \| "discount.updated" \| "discount.deleted" \| "discount.redeemed" \| "review.created" \| "review.updated" \| "gift_card.created" \| "gift_card.updated" \| "gift_card_transaction.created" \| "object.created" \| "object.updated" \| "object.deleted" \| "customer.erased" \| "conversation.message_received" \| "payout.created" \| "payout.updated" \| "payout.reversal_updated" \| "warranty.issued" \| "warranty.voided" \| "order.delivered" \| "order.tags_changed" \| "customer.tags_changed" \| "variant.sellable_changed")[] |  | 1 to 100 items |
+| `topics` | ("*" \| "order.*" \| "return.*" \| "product.*" \| "variant.*" \| "purchase_order.*" \| "inventory_transfer.*" \| "customer.*" \| "fulfillment.*" \| "refund.*" \| "shipment.*" \| "payment.*" \| "checkout.*" \| "discount.*" \| "review.*" \| "gift_card.*" \| "gift_card_transaction.*" \| "object.*" \| "conversation.*" \| "payout.*" \| "warranty.*" \| "order.created" \| "order.updated" \| "order.paid" \| "order.cancelled" \| "order.expired" \| "order.refunded" \| "return.updated" \| "product.created" \| "product.updated" \| "product.deleted" \| "product.publication_changed" \| "variant.inventory_changed" \| "purchase_order.updated" \| "inventory_transfer.updated" \| "customer.created" \| "customer.updated" \| "customer.consent_changed" \| "fulfillment.created" \| "fulfillment.voided" \| "refund.created" \| "refund.updated" \| "shipment.updated" \| "payment.updated" \| "checkout.abandoned" \| "discount.created" \| "discount.updated" \| "discount.deleted" \| "discount.redeemed" \| "review.created" \| "review.updated" \| "gift_card.created" \| "gift_card.updated" \| "gift_card_transaction.created" \| "object.created" \| "object.updated" \| "object.deleted" \| "customer.erased" \| "conversation.message_received" \| "payout.created" \| "payout.updated" \| "payout.reversal_updated" \| "warranty.issued" \| "warranty.voided" \| "order.delivered" \| "order.tags_changed" \| "customer.tags_changed" \| "variant.sellable_changed" \| "product.translation_changed")[] |  | 1 to 100 items |
 | `description` | string \| null |  | at most 200 characters |
 | `customerData` | ("name" \| "email" \| "phone" \| "address")[] |  | The buyer contact data deliveries include, within the app's protected data scopes; the rest read null. None by default; at most 4 items |
 | `status` | "active" \| "disabled" |  |  |
@@ -7251,7 +7276,7 @@ The resources and shapes the operations name.
 | `metaTitle` | string \| null | yes |  |
 | `metaDescription` | string \| null | yes |  |
 | `canonicalPath` | string \| null | yes |  |
-| `listingTemplate` | string \| null | yes |  |
+| `layout` | string \| null | yes |  |
 | `logoMediaId` | string \| null | yes |  |
 
 ### BulkRun
@@ -7293,7 +7318,8 @@ The resources and shapes the operations name.
 | `canonicalPath` | string \| null | yes |  |
 | `noIndex` | boolean | yes |  |
 | `excludeFromSitemap` | boolean | yes |  |
-| `listingTemplate` | string \| null | yes | A listing template id from the theme; null is the theme's default category listing |
+| `layout` | string \| null | yes | The layout its listing uses (dashboard.theme.layouts_list); null is the theme's default |
+| `productLayout` | string \| null | yes | The layout the products in it use, sub-categories included, unless a product or a nearer category names one; null names none |
 | `createdAt` | string | yes | ISO 8601 date-time |
 | `updatedAt` | string | yes | ISO 8601 date-time |
 | `deletedAt` | string \| null | yes | When it was moved to the trash; null when it is not in the trash; ISO 8601 date-time |
@@ -7317,7 +7343,7 @@ The resources and shapes the operations name.
 | `canonicalPath` | string \| null | yes |  |
 | `noIndex` | boolean | yes |  |
 | `excludeFromSitemap` | boolean | yes |  |
-| `listingTemplate` | string \| null | yes | A listing template id from the theme; null is the theme's default collection listing |
+| `layout` | string \| null | yes | The layout its listing uses (dashboard.theme.layouts_list); null is the theme's default |
 | `createdAt` | string | yes | ISO 8601 date-time |
 | `updatedAt` | string | yes | ISO 8601 date-time |
 | `deletedAt` | string \| null | yes | When it was moved to the trash; null when it is not in the trash; ISO 8601 date-time |
@@ -7931,6 +7957,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `hideHeader` | boolean | yes |  |
 | `hideFooter` | boolean | yes |  |
 | `hideTitle` | boolean | yes |  |
+| `layout` | string \| null | yes |  |
 | `featuredImage` | { id: string, url: string, filename: string, size: number, mimeType?: string, altText?: string \| null, width?: number \| null, height?: number \| null, folderId?: string \| null } \| null |  |  |
 | `publishedAt` | string \| null |  | ISO 8601 date-time |
 | `sortOrder` | number | yes |  |
@@ -8285,6 +8312,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `description` | string \| null | yes |  |
 | `pickupAddress` | string \| null | yes | Where a buyer collects the order (kind `pickup`) |
 | `pickupHours` | string \| null | yes |  |
+| `deliveryDays` | { from: integer, to: integer } \| null | yes | How many days the delivery takes; buyers read the dates it makes. Null: nothing is promised |
 | `isActive` | boolean | yes | Only an active rate is offered at checkout |
 | `profileRates` | { profileId: string, feeMinor: integer, minWeightGrams: integer \| null, maxWeightGrams: integer \| null, minSubtotalMinor: integer \| null, maxSubtotalMinor: integer \| null, freeOverMinor: integer \| null }[] | yes | The profile-specific rates behind this option: a profile's items pay the cheapest one whose weight and value bounds hold; items of a profile without one pay `feeMinor` |
 

@@ -1,16 +1,14 @@
 ---
-// The product page's `reviews` module (Wave B §2.4), laid out like Amazon's
-// "Customer reviews" and Daraz's "Ratings & Reviews": the average, the stars
-// and a 5-row histogram on the left (each bar links to that star's reviews),
-// the list on the right with Most recent / Highest / Lowest, the first five
-// reviews rendered here and "Show more" beneath.
+// What other buyers say (the product page's `reviews` module): a row like
+// every other under the buying part, open, its title with the average and the
+// number. Bars only from ten reviews on, the order only where more wait than
+// stand here, the first five rendered here and "Show more" beneath. A product
+// nobody has judged yet shows nothing.
 //
 // Without JavaScript every control is a link to /products/<slug>/reviews
 // (noindex, cached), and "Show more" continues the list there. With it, sort,
 // the star filter and "Show more" read the same pages through
 // /api/reviews/<productId> and update the list in place.
-//
-// Reviews off: nothing. On with no published review: the zero-state row.
 //
 // "Write a review" is personal, and this HTML is shared and publicly cached,
 // so the page ships one neutral link (to the account's Reviews page, which is
@@ -19,7 +17,10 @@
 // Sign in to review, the inline form, Edit your review, or "verified buyers
 // only".
 import "./product-reviews.css";
-import Container from "@/components/ui/Container.astro";
+import ProductRow from "../modules/ProductRow.astro";
+import { catalogCopy } from "@/lib/catalog-copy";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { formatCount } from "@/lib/store-time-zone";
 import type { Product } from "@/lib/api";
 import ReviewsOverview from "./ReviewsOverview.astro";
 import type { ReviewFormCopy } from "@/lib/account-reviews";
@@ -27,6 +28,7 @@ import { serializeJsonForInlineScript } from "@/lib/safe-json";
 import {
   DEFAULT_REVIEW_VIEW,
   REVIEW_SORTS,
+  formatReviewAverage,
   productReviewsPageHref,
   publicReviewListMarkup,
   readProductReviews,
@@ -44,6 +46,9 @@ export interface Props {
 
 const { product, copy, storeName, formCopy } = Astro.props;
 const reviews = readProductReviews(product.reviews);
+const title = catalogCopy((await currentRequestTheme(Astro.locals)).language).product.reviews;
+/** Bars say something from so many reviews on. */
+const BARS_FROM = 10;
 const summary = reviews?.summary ?? null;
 const hasReviews = Boolean(summary && summary.count > 0);
 const listMarkup = reviews && hasReviews
@@ -70,84 +75,58 @@ const scriptCopy = JSON.stringify({
 });
 ---
 
-{summary && (
-  <Container>
+{summary && hasReviews && (
+  <ProductRow id="customer-reviews" module="reviews" title={title} note={`${formatReviewAverage(summary.average)} · ${formatCount(summary.count)}`} open>
   <section
     id="reviews"
-    data-product-module="reviews"
-    class="product-reviews py-6 lg:py-10"
-    aria-labelledby="reviews-heading"
-    data-product-reviews={hasReviews ? "" : undefined}
+    class="product-reviews"
+    aria-label={title}
+    data-product-reviews
     data-product-id={product.id}
     data-product-slug={product.slug}
     data-review-store={storeName ?? ""}
-    data-review-copy={hasReviews ? scriptCopy : undefined}
-    data-review-cursor={reviews?.nextCursor ?? ""}
+    data-review-copy={scriptCopy}
   >
-    <div class="product-reviews-head">
-      <h2 id="reviews-heading" class="type-section text-foreground">{copy.reviewsTitleText}</h2>
-    </div>
-
-    {!hasReviews && <p class="product-reviews-empty" data-review-empty>{copy.reviewsEmptyText}</p>}
-    <div class={hasReviews ? "product-reviews-layout" : undefined}>
-      <div class="product-reviews-aside">
-        {hasReviews && <ReviewsOverview summary={summary} copy={copy} slug={product.slug} />}
-        {/* What others say, then the buyer's own word. */}
-        <div class="product-reviews-cta" data-review-cta>
-          <a href="/account/reviews" class="product-reviews-write" data-review-cta-link>{copy.reviewsWriteCtaText}</a>
-          <p class="product-reviews-cta-note" data-review-cta-note hidden></p>
-          {/* The form's words as JSON text: an attribute would escape every quote. */}
-          <script
-            is:inline
-            type="application/json"
-            data-review-form-copy
-            set:html={serializeJsonForInlineScript({
-              ...formCopy,
-              reviewsSignInToReviewText: copy.reviewsSignInToReviewText,
-              reviewsVerifiedOnlyText: copy.reviewsVerifiedOnlyText,
-              reviewsVisibleSoonText: copy.reviewsVisibleSoonText,
-              reviewsWriteCtaText: copy.reviewsWriteCtaText,
-            })}
-          />
-        </div>
-        <div class="product-reviews-own" data-review-cta-panel aria-live="polite" hidden></div>
+    {summary.count >= BARS_FROM && <ReviewsOverview summary={summary} copy={copy} slug={product.slug} />}
+    {summary.count > reviews!.items.length && (
+      <div class="product-reviews-toolbar">
+        <nav class="product-reviews-sort" aria-label={copy.reviewsSortLabelText}>
+          {REVIEW_SORTS.map((sort) => (
+            <a href={productReviewsPageHref(product.slug, { sort })} class="chip" data-review-sort={sort} aria-current={sort === DEFAULT_REVIEW_VIEW.sort ? "true" : undefined}>{sortLabels[sort]}</a>
+          ))}
+        </nav>
+        <p class="product-reviews-filter" data-review-filter hidden>
+          <span data-review-filter-label></span>
+          <a href={productReviewsPageHref(product.slug)} data-review-filter-clear class="link">{copy.reviewsFilterAllText}</a>
+        </p>
       </div>
-      {hasReviews && (
-        <div class="product-reviews-main">
-          <div class="product-reviews-toolbar">
-            <nav class="product-reviews-sort" aria-label={copy.reviewsSortLabelText}>
-              <span class="product-reviews-sort-label" aria-hidden="true">{copy.reviewsSortLabelText}</span>
-              {REVIEW_SORTS.map((sort) => (
-                <a
-                  href={productReviewsPageHref(product.slug, { sort })}
-                  class="product-reviews-sort-option"
-                  data-review-sort={sort}
-                  aria-current={sort === DEFAULT_REVIEW_VIEW.sort ? "true" : undefined}
-                >{sortLabels[sort]}</a>
-              ))}
-            </nav>
-            <p class="product-reviews-filter" data-review-filter hidden>
-              <span data-review-filter-label></span>
-              <a href={productReviewsPageHref(product.slug)} data-review-filter-clear class="product-reviews-filter-clear">{copy.reviewsFilterAllText}</a>
-            </p>
-          </div>
-
-          <ul class="product-reviews-list" data-review-list set:html={listMarkup}></ul>
-          <p class="product-reviews-status" data-review-status role="status" hidden></p>
-
-          <div class="product-reviews-more">
-            <a
-              href={nextHref ?? productReviewsPageHref(product.slug)}
-              class="product-reviews-more-button"
-              data-review-more
-              hidden={!nextHref}
-            >{copy.reviewsShowMoreText}</a>
-          </div>
-        </div>
-      )}
+    )}
+    <ul class="product-reviews-list" data-review-list set:html={listMarkup}></ul>
+    <p class="product-reviews-status" data-review-status role="status" hidden></p>
+    <div class="product-reviews-more">
+      <a href={nextHref ?? productReviewsPageHref(product.slug)} class="button-line" data-review-more hidden={!nextHref}>{copy.reviewsShowMoreText}</a>
+      {/* What others say, then the buyer's own word. */}
+      <div class="product-reviews-cta" data-review-cta>
+        <a href="/account/reviews" class="link press-area inline-flex min-h-control items-center text-sm" data-review-cta-link>{copy.reviewsWriteCtaText}</a>
+        <p class="text-sm text-muted-foreground" data-review-cta-note hidden></p>
+        {/* The form's words as JSON text: an attribute would escape every quote. */}
+        <script
+          is:inline
+          type="application/json"
+          data-review-form-copy
+          set:html={serializeJsonForInlineScript({
+            ...formCopy,
+            reviewsSignInToReviewText: copy.reviewsSignInToReviewText,
+            reviewsVerifiedOnlyText: copy.reviewsVerifiedOnlyText,
+            reviewsVisibleSoonText: copy.reviewsVisibleSoonText,
+            reviewsWriteCtaText: copy.reviewsWriteCtaText,
+          })}
+        />
+      </div>
     </div>
+    <div class="product-reviews-own" data-review-cta-panel aria-live="polite" hidden></div>
   </section>
-  </Container>
+  </ProductRow>
 )}
 
 <script>

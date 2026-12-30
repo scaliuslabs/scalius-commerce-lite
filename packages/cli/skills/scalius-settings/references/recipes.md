@@ -12,7 +12,7 @@ Every write: dryRun first. [approval] = a money, delete or security change: the 
 
 ## Enable cash on delivery for Bangladesh only
 1. read   dashboard.payments.methods_get: enabled methods and revision
-2. write  dashboard.payments.methods_update [approval]; rev; needs body.enabledMethods, body.defaultMethod: all enabled methods plus cod, defaultMethod, expectedRevision
+2. write  dashboard.payments.methods_update [approval]; rev; needs body.enabledMethods: all enabled methods plus cod, in the order buyers should see them, expectedRevision
 3. verify dashboard.checkout.readiness_get
 Note: COD is Bangladesh-only by its own country rule; nothing else to restrict.
 

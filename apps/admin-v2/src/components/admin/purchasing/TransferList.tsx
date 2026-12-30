@@ -16,7 +16,7 @@ import { transfersQueryOptions, type TransferSummary } from "~/lib/api-query-opt
 import { DocumentList } from "./DocumentList";
 import { formatDay } from "./purchasing-format";
 import { TRANSFER_TABS, transferListQuery, type TransferTab } from "./purchasing-list-state";
-import { TransferStatusBadge } from "./purchasing-status";
+import { TransferStatusBadge, receivedText } from "./purchasing-status";
 
 const TAB_LABEL = {
   all: "tabAll",
@@ -61,7 +61,7 @@ export function TransferList({ tab, onTabChange }: { tab: TransferTab; onTabChan
       id: "status",
       header: t("colStatus"),
       meta: { mobile: "status", priority: 90, minWidth: 130 },
-      cell: ({ row }) => <TransferStatusBadge status={row.original.status} />,
+      cell: ({ row }) => <TransferStatusBadge transfer={row.original} />,
     },
     {
       id: "units",
@@ -80,8 +80,8 @@ export function TransferList({ tab, onTabChange }: { tab: TransferTab; onTabChan
     {
       id: "received",
       header: t("colReceived"),
-      meta: { numeric: true, priority: 70, minWidth: 110 },
-      cell: ({ row }) => t("receivedOf", { received: row.original.receivedQuantity, total: row.original.quantity }),
+      meta: { numeric: true, priority: 70, minWidth: 140 },
+      cell: ({ row }) => receivedText(t, "receivedOf", { received: row.original.receivedQuantity, total: row.original.quantity, lost: row.original.lostQuantity }),
     },
     {
       id: "expected",

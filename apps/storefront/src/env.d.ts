@@ -141,8 +141,6 @@ interface Window {
   /** Click ids from the landing URL kept in memory until marketing is granted. */
   __scaliusClickIds?: Record<string, string>;
   gtag?: (...args: unknown[]) => void;
-  /** The store search app the predictive search asks (layout `appServices.search`). */
-  __SEARCH_PROVIDER__?: string;
   /** The address autocomplete app (layout `appServices.address`). */
   __ADDRESS_AUTOCOMPLETE__?: { id: string; countries: "any" | string[] };
   /** The sign-in apps ("Continue with <app>", layout `appServices.signIn`). */
@@ -152,9 +150,6 @@ interface Window {
   __CHECKOUT_LANGUAGE__?: unknown;
   __scaliusAuthModalOpenPending?: boolean;
   __scaliusAuthModalDetailPending?: import("@/components/AuthModal").AuthModalOpenDetail;
-  __scaliusSearchPaletteOpenPending?: boolean;
-  /** What the buyer typed in the header field before the palette loaded. */
-  __scaliusSearchPaletteQuery?: string;
   __scaliusCartPendingEvents?: Array<
     | {
         type: "open";
@@ -203,6 +198,7 @@ interface Window {
   updateCartQuantity?: (cartKey: string, quantity: number) => void;
   removeFromCart?: (cartKey: string) => void;
   /** Hands a line with buyer inputs to its product page; returns true to follow the link. */
+  undoCartRemoval?: (cartKey: string) => void;
   editCartLine?: (cartKey: string) => boolean;
   removeCartIssueItem?: (cartKey: string) => void;
   reduceCartIssueItem?: (cartKey: string) => void;

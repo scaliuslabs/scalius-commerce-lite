@@ -108,6 +108,11 @@ if [ -n "${SCALIUS_WRANGLER_STATE:-}" ]; then
   export SCALIUS_WRANGLER_STATE
 fi
 
+# Where local Workers find each other: the storefront's BACKEND_API reaches the API through it. Left to
+# themselves, wrangler (the API) and Cloudflare's Vite plugin (the storefront) use two different folders,
+# and every public page answers 503. One folder in the stack's own state also keeps parallel stacks apart.
+export CLOUDFLARE_DEV_REGISTRY_PATH="${SCALIUS_WRANGLER_STATE:-$ROOT_DIR/.wrangler/state}/dev-registry"
+
 # The defaults come from the one port source, never from this file.
 if ! DEFAULT_PORTS="$(node "$ROOT_DIR/scripts/dev-ports.mjs" defaults)"; then
   echo "Could not read the default dev ports from scripts/dev-ports.mjs." >&2
@@ -388,8 +393,8 @@ validate_numeric_setting() {
 
 start_api() {
   echo "Starting API worker (port $API_PORT)..."
-  # apps/api `pnpm dev` names the Worker from the same source (wrangler --name):
-  # wrangler's dev registry is machine-wide, so parallel stacks need distinct names.
+  # apps/api `pnpm dev` names the Worker from the same source (wrangler --name).
+  echo "Local Workers find each other in: $CLOUDFLARE_DEV_REGISTRY_PATH"
   echo "API worker name: $(cd "$ROOT_DIR" && node scripts/dev-ports.mjs api-worker-name)"
   if [ "$DRY_RUN" = "1" ]; then
     echo "[dry-run] cd apps/api && $PNPM_BIN dev"

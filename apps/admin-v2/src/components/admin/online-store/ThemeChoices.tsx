@@ -3,14 +3,9 @@ import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import { Check } from "lucide-react";
 import type {
   ResolvedStorefrontThemeLayout,
-  StorefrontFooterRenderer,
-  StorefrontGalleryRenderer,
   StorefrontHeaderRenderer,
   StorefrontMobileNavigationRenderer,
-  StorefrontNavigationRenderer,
-  StorefrontHeadingCase,
   StorefrontThemeTokens,
-  StorefrontTypeScale,
 } from "@scalius/shared/storefront-theme";
 import { cn } from "@scalius/shared/utils";
 
@@ -32,7 +27,7 @@ export function VisualChoice<Value extends string>({
   /** Null when no option matches (a fine-tuned Style). */
   value: Value | null;
   /** `badge` sits beside the name (a template's default, say). */
-  options: ReadonlyArray<{ value: Value; label: string; help?: string; badge?: ReactNode; sketch: ReactNode; unavailable?: string }>;
+  options: ReadonlyArray<{ value: Value; label: string; help?: string; badge?: ReactNode; sketch: ReactNode }>;
   onChange: (value: Value) => void;
   /** Grid columns. */
   className?: string;
@@ -51,9 +46,7 @@ export function VisualChoice<Value extends string>({
           <RadioGroupPrimitive.Item
             key={option.value}
             value={option.value}
-            // An option the store cannot show yet stays readable (with why), and cannot be chosen; a chosen one stays chosen.
-            disabled={option.unavailable !== undefined && option.value !== value}
-            className="group flex flex-col rounded-xl border bg-card p-1.5 text-start hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-card data-[state=checked]:border-primary data-[state=checked]:outline-1 data-[state=checked]:outline-primary"
+            className="group flex flex-col rounded-xl border bg-card p-1.5 text-start hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card data-[state=checked]:border-primary data-[state=checked]:outline-1 data-[state=checked]:outline-primary"
           >
             {option.sketch}
             <span className="flex items-start justify-between gap-1 px-1 pt-1.5 text-body font-medium">
@@ -67,9 +60,7 @@ export function VisualChoice<Value extends string>({
                 <Check className="size-4 shrink-0" aria-hidden="true" />
               </span>
             </span>
-            {option.unavailable ? (
-              <span className="block px-1 pb-0.5 text-body text-muted-foreground">{option.unavailable}</span>
-            ) : option.help ? (
+            {option.help ? (
               <span className="block px-1 pb-0.5 text-body text-muted-foreground">{option.help}</span>
             ) : null}
           </RadioGroupPrimitive.Item>
@@ -212,78 +203,6 @@ export function HeaderSketch({ kind }: { kind: StorefrontHeaderRenderer; variant
   );
 }
 
-/** The page under the header: a menu open over it, a category row, or a side column. */
-export function NavigationSketch({ kind }: { kind: StorefrontNavigationRenderer }) {
-  const header = (
-    <span className="flex items-center gap-1">
-      <Logo />
-      <span className="flex gap-1">
-        <Line className="bg-(--sk-accent)" />
-        <Line />
-        <Line />
-      </span>
-      <span className="ms-auto flex gap-1">
-        <Dot />
-        <Dot />
-      </span>
-    </span>
-  );
-  if (kind === "pills") {
-    return (
-      <Sketch>
-        {header}
-        <span className="flex gap-1 overflow-clip">
-          {[0, 1, 2, 3, 4].map((index) => (
-            <span key={index} className="h-2 w-4 shrink-0 rounded-full border border-(--sk-line)" />
-          ))}
-        </span>
-        <Filler />
-      </Sketch>
-    );
-  }
-  if (kind === "sidebar") {
-    return (
-      <Sketch>
-        {header}
-        <span className="flex flex-1 gap-1.5">
-          <span className="flex w-1/4 shrink-0 flex-col gap-1 border-e border-(--sk-edge) pt-0.5 pe-1">
-            <Line className="w-full bg-(--sk-accent)" />
-            <Line className="w-full" />
-            <Line className="w-2/3" />
-            <Line className="w-full" />
-          </span>
-          <Filler />
-        </span>
-      </Sketch>
-    );
-  }
-  return (
-    <Sketch className="relative">
-      {header}
-      <Filler className="mt-1" />
-      {kind === "mega" ? (
-        // A full-width panel of columns, each led by a category photo.
-        <span className="absolute inset-x-1.5 top-4 flex gap-1.5 rounded-xs border border-(--sk-edge) bg-(--sk-paper) p-1">
-          {[0, 1, 2].map((index) => (
-            <span key={index} className="flex flex-1 flex-col gap-1">
-              <Block className="h-3" />
-              <Line className="w-full" />
-              <Line className="w-2/3" />
-            </span>
-          ))}
-        </span>
-      ) : (
-        // A short list under the open item.
-        <span className="absolute top-4 inset-s-7 flex w-8 flex-col gap-1 rounded-xs border border-(--sk-edge) bg-(--sk-paper) p-1">
-          <Line className="w-full" />
-          <Line className="w-2/3" />
-          <Line className="w-full" />
-        </span>
-      )}
-    </Sketch>
-  );
-}
-
 /** A phone: the menu drawer open from the side, or a tab bar along the bottom. */
 export function MobileNavigationSketch({ kind }: { kind: StorefrontMobileNavigationRenderer }) {
   return (
@@ -331,7 +250,7 @@ const LineStack = () => (
   </span>
 );
 
-export function FooterSketch({ kind }: { kind: StorefrontFooterRenderer }) {
+export function FooterSketch({ kind }: { kind: "columns" | "compact" }) {
   return (
     <Sketch>
       <Filler className="mb-1" />
@@ -346,15 +265,6 @@ export function FooterSketch({ kind }: { kind: StorefrontFooterRenderer }) {
             </span>
             <Dot />
             <Dot />
-          </span>
-        ) : kind === "contact" ? (
-          <span className="flex gap-2">
-            <LineStack />
-            <LineStack />
-            <span className="ms-auto flex flex-col gap-1">
-              <span className="h-1.5 w-5 rounded-full bg-(--sk-accent)" />
-              <span className="h-1.5 w-5 rounded-full border border-(--sk-accent)" />
-            </span>
           </span>
         ) : (
           <span className="flex gap-2">
@@ -373,12 +283,12 @@ export function FooterSketch({ kind }: { kind: StorefrontFooterRenderer }) {
 }
 
 const CORNERS: Record<StorefrontThemeTokens["radius"], string> = {
-  square: "rounded-none",
-  subtle: "rounded-xs",
-  rounded: "rounded-sm",
+  sharp: "rounded-none",
+  soft: "rounded-xs",
+  round: "rounded-sm",
 };
 
-/** What a card renders: its photo shape, badge, buy button and second photo. */
+/** What a card renders: its photo shape, its one line and its round button. */
 export type CardFacts = ResolvedStorefrontThemeLayout["productCard"];
 
 /** The photo box per image ratio token, as the storefront card draws it. */
@@ -391,7 +301,7 @@ export const SKETCH_RATIOS = {
 
 export function ProductTile({
   card,
-  radius = "subtle",
+  radius = "soft",
   badge = false,
   className,
 }: {
@@ -411,15 +321,12 @@ export function ProductTile({
           CORNERS[radius],
         )}
       >
-        {/* The second photo that shows on hover. */}
-        {card.hoverImage ? <span className="ms-auto w-1/3 bg-(--sk-edge)" /> : null}
         {badge ? <span className="absolute top-0.5 inset-s-0.5 h-1 w-2 rounded-xs bg-(--sk-accent)" /> : null}
-        {card.action === "quick-add" ? <span data-card-sketch-round-action className="absolute inset-e-0.5 bottom-0.5 size-1.5 rounded-full bg-(--sk-accent)" /> : null}
+        {card.action === "add" ? <span data-card-sketch-round-action className="absolute inset-e-0.5 bottom-0.5 size-1.5 rounded-full bg-(--sk-accent)" /> : null}
       </span>
       <Line className="w-full" />
-      {card.facts !== "none" ? <span data-card-sketch-facts={card.facts} className="h-0.5 w-2/3 rounded-xs bg-(--sk-edge)" /> : null}
+      {card.line !== "none" ? <span data-card-sketch-line={card.line} className="h-0.5 w-2/3 rounded-xs bg-(--sk-edge)" /> : null}
       <span className="h-1 w-2.5 rounded-xs bg-(--sk-ink)" />
-      {card.action === "full" ? <span data-card-sketch-full-action className={cn("h-1.5 w-full border border-(--sk-accent)", CORNERS[radius])} /> : null}
     </span>
   );
 }
@@ -429,84 +336,6 @@ export function CardStyleSketch({ card }: { card: CardFacts }) {
     <Sketch className="flex-row items-start justify-center gap-2">
       <ProductTile card={card} badge className="max-w-9" />
       <ProductTile card={card} className="max-w-9" />
-    </Sketch>
-  );
-}
-
-const Details = () => (
-  <span className="flex flex-1 flex-col gap-1">
-    <Logo className="w-full" />
-    <Line className="w-2/3" />
-    <Line className="w-1/2" />
-    <span className="mt-0.5 h-2 w-full rounded-xs bg-(--sk-accent)" />
-  </span>
-);
-
-const Thumbs = ({ className }: { className?: string }) => (
-  <span className={cn("flex shrink-0 gap-0.5", className)}>
-    <Block className="size-2" />
-    <Block className="size-2" />
-    <Block className="size-2" />
-  </span>
-);
-
-export function ProductPageSketch({ layout }: { layout: StorefrontGalleryRenderer }) {
-  // Stacked (Dawn) and grid (Target) show every photo beside the details.
-  const photo = layout.gallery === "stacked" ? (
-    <span className="flex min-w-0 flex-col gap-0.5">
-      <Block className="aspect-square w-full" />
-      <Block className="h-3 w-full" />
-    </span>
-  ) : layout.gallery === "grid" ? (
-    <span className="grid min-w-0 grid-cols-2 gap-0.5">
-      <Block className="aspect-square" />
-      <Block className="aspect-square" />
-      <Block className="aspect-square" />
-      <Block className="aspect-square" />
-    </span>
-  ) : (
-    <span className={cn("flex min-w-0 gap-0.5", layout.thumbnails === "beside" ? "flex-row" : "flex-col")}>
-      {layout.thumbnails === "beside" ? <Thumbs className="flex-col" /> : null}
-      <Block className={cn("min-w-0 flex-1", layout.stageRatio < 1 ? "aspect-3/4" : "aspect-square")} />
-      {layout.thumbnails === "below" ? <Thumbs /> : null}
-    </span>
-  );
-  return (
-    <Sketch className="flex-row gap-1.5">
-      <span className={cn("shrink-0", layout.gallery === "beside" ? "w-1/2" : "w-3/5")}>{photo}</span>
-      <Details />
-    </Sketch>
-  );
-}
-
-/**
- * Section titles against body text: the standard size and the
- * larger display one, as a bar over two lines of text.
- */
-const TYPE_SCALE_TITLE: Record<StorefrontTypeScale, string> = {
-  standard: "h-2.5 w-12",
-  display: "h-4 w-16",
-};
-
-export function TypeScaleSketch({ scale }: { scale: StorefrontTypeScale }) {
-  return (
-    <Sketch className="justify-center gap-1.5">
-      <span className={cn("shrink-0 rounded-xs bg-(--sk-ink)", TYPE_SCALE_TITLE[scale])} />
-      <Line className="w-full" />
-      <Line className="w-2/3" />
-    </Sketch>
-  );
-}
-
-/** A section title as buyers read it: sentence case or all capitals (product names never change). */
-export function HeadingCaseSketch({ headingCase, sample }: { headingCase: StorefrontHeadingCase; sample: string }) {
-  return (
-    <Sketch className="justify-center gap-1.5">
-      <span className="truncate text-body font-medium text-(--sk-ink)">
-        {headingCase === "uppercase" ? sample.toLocaleUpperCase("en") : sample}
-      </span>
-      <Line className="w-full" />
-      <Line className="w-2/3" />
     </Sketch>
   );
 }

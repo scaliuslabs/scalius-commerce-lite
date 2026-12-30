@@ -1,874 +1,501 @@
 ---
-import type { Product, ProductMedia, ProductVariant } from "@/lib/api";
-import { GALLERY_CONFIG } from "./config";
+// The product's photos and videos: one list, once in the page, for every
+// layout (product-layouts.ts `photos`). A phone and a tablet swipe it, the
+// browser's own way (CSS scroll snap: the photo follows the finger, no
+// script); a computer shows one at a time with the small ones beside it, or
+// the whole list in pairs or in a column. Every photo is a link to its large
+// file, which opens in the large view. scripts/gallery.ts adds what needs a
+// script: the photos of a choice, the strip, the zoom under the pointer.
 import Icon from "@/components/icons/Icon.astro";
-import { productImageSources, resolveProductImageUrl } from "@/lib/product-media";
-import { responsiveImageSources } from "@/lib/responsive-image";
-import {
-  GALLERY_IMAGE_WIDTHS,
-  boundedStageRatio,
-  productGalleryMainSlot,
-  productGalleryThumbnailSlot,
-  GALLERY_EAGER_THUMBNAILS,
-  type ProductGalleryLayout,
-} from "./lib/gallery-images";
-import { featuredGalleryItem, productGalleryItems } from "./lib/gallery-media";
-import { mediaImageUrl } from "@scalius/shared/media-variants";
 import VideoFacade from "./VideoFacade.astro";
+import type { Product, ProductMedia, ProductVariant } from "@/lib/api";
+import { STOREFRONT_PHOTO_FRAMES, STOREFRONT_PHOTO_FILL_WITHIN, type StorefrontPhotoFrame } from "@scalius/shared/storefront-theme/photo-frame";
+import type { StorefrontProductLayoutSpec } from "@scalius/shared/storefront-theme";
+import { mediaImageUrl } from "@/lib/media-url";
+import { responsiveImageSources } from "@/lib/responsive-image";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { catalogCopy } from "@/lib/catalog-copy";
 import { shopCopy } from "@/lib/storefront-shop-copy";
 import { formatCount } from "@/lib/store-time-zone";
+import { LARGE_PHOTO_WIDTH, LISTED_PHOTOS, STRIP_PHOTO_SLOT, ownPhotoRatio, photoStrip, productPhotoSlot } from "./lib/gallery-images";
+import { openingGallery } from "./lib/gallery-media";
 
 interface Props {
   product: Product;
   media: ProductMedia[];
-  /**
-   * The photo of the choice the page opens on (the first available SKU's own
-   * image), so the first paint shows the variant the buy box has selected.
-   */
-  initialProductMediaId?: string | null;
-  /** The buyer's SKUs: a SKU photo without its own words is named by its choice. */
-  variants?: ProductVariant[];
-  /** Theme -> Layout -> Product page: gallery placement and thumbnails. */
-  layout?: ProductGalleryLayout;
-  /** "Play video: {title}" in the store's language. */
-  playVideoLabel?: string;
-  /** The words of the computer zoom button, and of the stacked list's "show all" control. */
-  zoomLabel?: string;
-  /** One photo's zoom button in the stacked and grid lists ("Zoom photo 2 of 4"). */
-  zoomOfLabel?: (position: number | string, total: number | string) => string;
-  showAllLabel?: (count: number) => string;
-  /** The computer's previous and next photo buttons. */
-  stepLabels?: { previous: string; next: string };
-  /** The phone gallery's position, read out as it changes ("Photo 2 of 5"). */
-  positionLabel?: (position: number | string, total: number | string) => string;
+  /** The page's SKUs, whose photos follow the choice. */
+  variants?: readonly ProductVariant[];
+  /** The photos of the SKUs the page's opening choice still allows ("" for a SKU without one). */
+  openingPhotos?: readonly string[];
+  layout: Pick<StorefrontProductLayoutSpec, "photos" | "phonePhoto" | "phoneStrip">;
+  /** The one frame of all photos (lib/gallery-images.ts `productPhotoFrame`). */
+  frame: StorefrontPhotoFrame;
 }
 
+const { product, media, variants = [], openingPhotos, layout, frame } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const words = catalogCopy(language).product;
-// Every system word defaults to the page's language (lib/storefront-shop-copy.ts).
 const photoWords = shopCopy(language).product;
-const {
-  product,
-  media,
-  initialProductMediaId = null,
-  variants = [],
-  layout = { gallery: "beside", thumbnails: "beside", stageRatio: 1, thumbnailSize: null },
-  playVideoLabel = "Play video: {title}",
-  zoomLabel = photoWords.zoomPhoto,
-  zoomOfLabel = photoWords.zoomPhotoOf,
-  showAllLabel = photoWords.showAllPhotos,
-  stepLabels = { previous: photoWords.previousPhoto, next: photoWords.nextPhoto },
-  positionLabel = photoWords.photoOf,
-} = Astro.props;
-// Positions in the page's digits (Bangla digits on a Bangla page).
-const count = (value: number) => formatCount(value);
-// A video's length ("1:05") in the page's digits, digit by digit.
-const clock = (duration: string) => duration.replace(/\d/g, (digit) => count(Number(digit)));
-const thumbnails = layout.thumbnails;
-const desktopThumb = GALLERY_CONFIG.thumbnails.desktop;
-const mobileThumb = GALLERY_CONFIG.thumbnails.mobile;
 
-const galleryMedia = productGalleryItems(product, media, variants);
-// One page per product: the first paint shows the opening choice's SKU photo
-// (else the primary); a `?variant=` link's SKU photo is selected in the
-// browser (product-controller.ts).
-const featuredMedia = featuredGalleryItem(galleryMedia, initialProductMediaId);
-const hasMultipleMedia = galleryMedia.length > 1;
-const mainSlot = productGalleryMainSlot(layout, hasMultipleMedia);
-// Both rails share one slot, so the hidden rail's thumbnail names the
-// visible one's file (an eager thumbnail downloads once).
-const thumbnailSlot = productGalleryThumbnailSlot(layout);
-// Client switches rebuild src/srcset/sizes from these URLs with the same
-// helper (responsiveImageSources) and the same slot.
-const productFallbackUrl = resolveProductImageUrl(product.imageUrl);
-
-const galleryItems = galleryMedia.map((item) => {
-  const thumbSource = item.kind === "video" ? item.posterUrl : item.url;
-  return {
-    item,
-    altText: item.altText,
-    duration: item.duration,
-    /** Image: the CDN URL the slots derive from. Video: the video file. */
-    url: item.url,
-    /** Video: the poster's CDN URL; the main slot sizes it like a photo. */
-    posterUrl: item.posterUrl,
-    thumbs: thumbSource ? productImageSources(thumbSource, thumbnailSlot) : null,
-  };
-});
-// A thumbnail's name: its kind and position in the page's words, then the merchant's words for it.
-const thumbnailLabel = (item: (typeof galleryItems)[number], index: number) =>
-  (item.item.kind === "video" ? words.playVideo : words.viewImage)(count(index + 1), item.altText);
-const galleryImages = galleryItems.filter(({ item }) => item.kind === "image");
-// Phones swipe between the photos of every gallery, with the position shown
-// on the photo and read out. The strip of small photos under it is for the
-// layouts that name one (thumbnails below) and for a video, which no swipe
-// reaches; elsewhere the name and price stand on the first screen instead.
-const mobileSwipe = galleryImages.length > 1;
-const phoneStrip = (layout.gallery === "beside" && thumbnails === "below") || layout.phoneSideThumbnails || galleryImages.length < galleryItems.length;
-
-const initialMedia =
-  galleryItems.find(({ item }) => item.id === featuredMedia?.id) ?? null;
-const videoFirst = initialMedia?.item.kind === "video";
-const initialImage =
-  initialMedia?.item.kind === "image"
-    ? initialMedia
-    : (galleryItems.find(({ item }) => item.kind === "image") ?? null);
-const initialImageUrl = initialImage?.url ?? productFallbackUrl;
-const initialImageSources = responsiveImageSources(initialImageUrl, mainSlot);
-const initialImageAlt =
-  initialImage?.altText ?? product.imageAlt?.trim() ?? product.name;
-const initialImageIndex = galleryImages.findIndex(({ item }) => item.id === featuredMedia?.id);
-// The video stage holds one facade: the featured video, else the first one
-// (a thumbnail swaps its file and poster in). No video, no stage.
-const stageVideo = videoFirst
-  ? initialMedia
-  : (galleryItems.find(({ item }) => item.kind === "video") ?? null);
-const posterSources = (posterUrl: string | null) =>
-  posterUrl ? responsiveImageSources(posterUrl, mainSlot) : null;
-// When the video comes first its poster is the first paint: the photo
-// stages stay hidden, so their photo must not download at high priority.
-const mainImageLoading = videoFirst ? "lazy" : "eager";
-const mainImagePriority = videoFirst ? "low" : "high";
-// The stage's ratio (the page adapts it to the first photo, or the variant
-// states it) set inline; a square stage keeps the classes alone.
-const ratioStyle = (ratio: number) => (ratio === 1 ? undefined : `aspect-ratio: ${ratio};`);
-const stageStyle = ratioStyle(layout.stageRatio);
-const railStyle = layout.thumbnailSize === null ? "" : ` --gallery-thumb: ${layout.thumbnailSize}px;`;
-// Stacked (Dawn) and grid (Target): every photo in the wide column on
-// computers, the featured one first; phones keep the stage and the strip.
-const listMedia =
-  layout.gallery === "beside"
-    ? []
-    : initialMedia
-      ? [initialMedia, ...galleryItems.filter((entry) => entry !== initialMedia)]
-      : [];
-const listImages = listMedia.filter((entry) => entry.item.kind === "image");
-const playLabel = (title: string) => playVideoLabel.replace("{title}", title);
-// A long list shows its first photos; the rest open with one control (no script).
-const LIST_VISIBLE = 6;
-const listHidden = Math.max(0, listMedia.length - LIST_VISIBLE);
+const { order, owned, listed, total } = openingGallery(product, media, variants, openingPhotos);
+const ratio = STOREFRONT_PHOTO_FRAMES[frame];
+const slot = productPhotoSlot(layout.photos);
+const strip = photoStrip(layout, total);
+const place = (at: number) => `${formatCount(at + 1)}/${formatCount(total)}`;
+// It fills its frame where nothing of the product is lost by it.
+const fills = (own: number | null, shape: number) => own !== null && Math.max(own / shape, shape / own) - 1 < STOREFRONT_PHOTO_FILL_WITHIN;
+/** How many small ones stand whole beside a photo of that frame, half of the next after them. */
+const STRIP_ROWS: Record<StorefrontPhotoFrame, number> = { landscape: 4, square: 5, portrait: 7, phone: 7 };
+const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
 ---
 
-<div
-  id="product-gallery"
-  data-product-gallery
-  data-initial-product-media-id={featuredMedia?.id ?? undefined}
-  data-main-sizes={mainSlot.sizes}
-  data-fallback-url={productFallbackUrl}
-  data-fallback-media-id={product.imageMediaId ?? undefined}
-  data-fallback-alt={product.imageAlt?.trim() || product.name}
-  data-thumbnails={thumbnails}
-  data-gallery={layout.gallery}
-  data-phone-thumbnails={layout.phoneSideThumbnails ? "beside" : undefined}
-  data-mobile-swipe={mobileSwipe ? "" : undefined}
-  data-phone-strip={phoneStrip ? undefined : "none"}
-  class="group/gallery relative w-full md:col-span-6 lg:col-span-7 xl:col-span-6"
->
+{listed.length > 0 && (
   <div
-    class:list={[
-      "gallery-layout flex flex-col gap-2 lg:sticky lg:gap-5",
-      !hasMultipleMedia
-        ? "lg:block"
-        : layout.thumbnailSize === null || thumbnails === "below"
-          ? "lg:grid lg:grid-cols-[80px_1fr] xl:grid-cols-[100px_1fr]"
-          : "lg:grid lg:grid-cols-[var(--gallery-thumb)_1fr] lg:gap-3",
-    ]}
-    style={`top: 5rem; --gallery-mobile-max-height: ${GALLERY_CONFIG.mainImage.maxHeightMobile};${railStyle}`}
+    id="product-gallery"
+    class="gallery"
+    data-product-gallery
+    data-photos={layout.photos}
+    data-order={order.join(" ")}
+    data-owned={owned.join(" ")}
+    data-total={total}
+    data-odd={Math.min(total, LISTED_PHOTOS) % 2 === 1 ? "" : undefined}
+    data-phone-strip={strip.phone ? "" : undefined}
+    style={`--frame:${ratio};--phone-photo:${layout.phonePhoto}svh;--rows:${STRIP_ROWS[frame]}`}
   >
-    <div
-      class:list={[
-        "relative z-10 min-w-0 flex-1",
-        hasMultipleMedia && "lg:col-start-2 lg:row-start-1",
-      ]}
-    >
-      <div class="gallery-stage-row flex items-stretch gap-2">
-        <div class="group/main relative flex-1">
-          <button
-            type="button"
-            data-image-stage="mobile"
-            data-mobile-image-trigger
-            class:list={[
-              "mobile-media-stage relative aspect-square w-full cursor-zoom-in overflow-hidden rounded-card bg-muted text-start transition-transform active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground lg:hidden motion-reduce:transition-none",
-              mobileSwipe && "touch-pan-y",
-              videoFirst && "hidden",
-            ]}
-            style={stageStyle}
-            aria-label={zoomLabel}
-          >
-            <img
-              data-mobile-main-image
-              src={initialImageSources.src}
-              srcset={initialImageSources.srcset}
-              sizes={initialImageSources.sizes}
-              alt={initialImageAlt}
-              width="600"
-              height="600"
-              class="h-full w-full object-contain object-center"
-              loading={mainImageLoading}
-              fetchpriority={mainImagePriority}
-              decoding="sync"
-            />
-            <span
-              class="pointer-events-none absolute inset-e-3 bottom-3 flex items-center gap-1 rounded-full bg-black/40 p-2 text-xs font-medium text-white opacity-0 backdrop-blur-md transition-opacity duration-slow group-hover/main:opacity-100 motion-reduce:transition-none"
-            >
-              <Icon name="maximize-2" class="h-3 w-3" />
-              {words.zoom}
-            </span>
-          </button>
-
-          <div
-            data-image-stage="desktop"
-            class:list={[
-              "relative hidden aspect-square w-full cursor-zoom-in overflow-hidden rounded-card bg-muted lg:block",
-              videoFirst && "lg:!hidden",
-            ]}
-            style={stageStyle}
-          >
-            <div
-              data-desktop-image-zoom
-              class="group relative aspect-square w-full cursor-crosshair overflow-hidden rounded-card border border-border bg-background"
-              style={`contain: layout style;${stageStyle ? ` ${stageStyle}` : ""}`}
-            >
-              {/* Same src/srcset/sizes as the mobile image: the browser picks
-                  one candidate and fetches it once for both. */}
-              <img
-                data-desktop-main-image
-                src={initialImageSources.src}
-                srcset={initialImageSources.srcset}
-                sizes={initialImageSources.sizes}
-                alt={initialImageAlt}
-                width={GALLERY_IMAGE_WIDTHS.main}
-                height={GALLERY_IMAGE_WIDTHS.main}
-                class="h-full w-full object-contain object-center transition-opacity motion-reduce:transition-none"
-                loading={mainImageLoading}
-                fetchpriority={mainImagePriority}
-                decoding="async"
-              />
-              <div
-                data-desktop-zoom-layer
-                class="pointer-events-none absolute inset-0 bg-background bg-no-repeat opacity-0 transition-opacity motion-reduce:transition-none"
-                aria-hidden="true"
-              >
-              </div>
-              {/* Previous and next photo, for a mouse or keyboard on the main photo. */}
-              {hasMultipleMedia && (["previous", "next"] as const).map((step) => (
-                <button
-                  type="button"
-                  data-gallery-step={step === "previous" ? "-1" : "1"}
-                  class:list={[
-                    "gallery-step absolute top-1/2 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-background/90 text-foreground ring-1 ring-border backdrop-blur transition-opacity hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground motion-reduce:transition-none",
-                    step === "previous" ? "inset-s-3" : "inset-e-3",
-                  ]}
-                  aria-label={step === "previous" ? stepLabels.previous : stepLabels.next}
-                >
-                  <Icon name={step === "previous" ? "chevron-left" : "chevron-right"} class="h-5 w-5" aria-hidden="true" />
-                </button>
-              ))}
-              {/* The keyboard (and touch) way in to the zoom view: hover alone reached nobody else. */}
-              <button
-                type="button"
-                data-zoom-trigger
-                class="gallery-zoom-trigger absolute inset-e-3 bottom-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-background/90 text-foreground ring-1 ring-border backdrop-blur transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground motion-reduce:transition-none"
-                aria-label={zoomLabel}
-              >
-                <Icon name="maximize-2" class="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-
-          {stageVideo && (
-            <div
-              data-video-stage
-              class:list={[
-                "mobile-media-stage relative aspect-square w-full overflow-hidden rounded-card bg-muted lg:rounded-card",
-                !videoFirst && "hidden",
-              ]}
-              style={stageStyle}
-            >
-              <VideoFacade
-                src={stageVideo.url}
-                title={stageVideo.altText}
-                label={playLabel(stageVideo.altText)}
-                labelTemplate={playVideoLabel}
-                poster={posterSources(stageVideo.posterUrl)}
-                eager={videoFirst}
-                duration={stageVideo.duration}
-                gallery
-              />
-            </div>
-          )}
-          {mobileSwipe && (
-            <div data-gallery-position class:list={["pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center lg:hidden", initialImageIndex < 0 && "hidden"]} hidden={initialImageIndex < 0}>
-              {galleryImages.length <= 9 ? (
-                <div class="flex items-center gap-1.5 rounded-full bg-background/85 px-2 py-1" aria-hidden="true">
-                  {galleryImages.map(({ item }, index) => (
-                    <span data-gallery-dot data-product-media-id={item.id} class:list={["h-1.5 w-1.5 rounded-full", index === initialImageIndex ? "bg-foreground" : "bg-muted-foreground/40"]} />
-                  ))}
-                </div>
-              ) : (
-                <span data-gallery-position-count class="rounded-full bg-background/85 px-2 py-1 text-xs font-medium text-foreground" aria-hidden="true">{count(initialImageIndex + 1)} / {count(galleryImages.length)}</span>
-              )}
-              <span data-gallery-position-label data-template={positionLabel("{position}", "{total}")} class="sr-only" role="status" aria-live="polite">{positionLabel(count(initialImageIndex + 1), count(galleryImages.length))}</span>
-            </div>
-          )}
-        </div>
-
-        {
-          hasMultipleMedia && (
-            <div class="gallery-mobile-rail relative w-[18vw] max-w-[80px] shrink-0 lg:hidden">
-              <button
-                type="button"
-                data-scroll-control="mobile-up"
-                class="pointer-events-none absolute -top-1 inset-s-0 inset-e-0 z-10 flex h-11 items-start justify-center opacity-0 transition-opacity duration-slow focus-visible:outline-2 focus-visible:outline-foreground motion-reduce:transition-none"
-                aria-label={words.scrollMediaUp}
-                tabindex="-1"
-              >
-                <span class="rounded-full border border-border bg-background p-0.5 text-muted-foreground">
-                  <Icon name="chevron-up" class="h-3 w-3" />
-                </span>
-              </button>
-
-              <div
-                data-thumbnail-rail="mobile"
-                class="scrollbar-hide absolute inset-0 overflow-y-auto pb-2 snap-y snap-mandatory touch-pan-y"
-                aria-label={words.media}
-              >
-                <div class="flex flex-col gap-2 pt-0.5">
-                  {galleryItems.map((itemData, index) => (
-                    <button
-                      type="button"
-                      class="thumbnail-btn group"
-                      data-gallery-thumbnail
-                      data-product-media-id={itemData.item.id}
-                      data-media-id={itemData.item.mediaId}
-                      data-media-kind={itemData.item.kind}
-                      data-media-url={itemData.url}
-                      data-poster-url={itemData.posterUrl ?? undefined}
-                      data-video-duration={itemData.duration ?? undefined}
-                      data-alt-text={itemData.altText}
-                      aria-label={thumbnailLabel(itemData, index)}
-                      aria-current={
-                        itemData.item.id === featuredMedia?.id
-                          ? "true"
-                          : "false"
-                      }
-                      tabindex={itemData.item.id === featuredMedia?.id ? 0 : -1}
-                    >
-                      {itemData.thumbs ? (
-                        <img
-                          src={itemData.thumbs.src}
-                          srcset={itemData.thumbs.srcset}
-                          sizes={itemData.thumbs.sizes}
-                          alt=""
-                          width={mobileThumb.imageSize}
-                          height={mobileThumb.imageSize}
-                          class="h-full w-full object-contain object-center"
-                          loading={index < GALLERY_EAGER_THUMBNAILS ? "eager" : "lazy"}
-                          decoding="async"
-                          fetchpriority="low"
-                        />
-                      ) : (
-                        <span
-                          class="flex h-full w-full items-center justify-center bg-muted text-muted-foreground"
-                          aria-hidden="true"
-                        >
-                          <Icon name="video" class="h-5 w-5" />
-                        </span>
-                      )}
-                      {itemData.item.kind === "video" && (
-                        <>
-                          <span
-                            class="absolute inset-0 flex items-center justify-center bg-black/12 text-white"
-                            aria-hidden="true"
-                          >
-                            <span class="flex h-8 w-8 items-center justify-center rounded-full bg-black/65">
-                              <Icon name="play" class="ms-0.5 h-4 w-4 fill-current" />
-                            </span>
-                          </span>
-                          <span class="absolute bottom-1 inset-s-1 rounded-control bg-black/70 px-1 py-0.5 text-xs font-semibold leading-none text-white">
-                            {words.video}
-                            {itemData.duration ? ` · ${clock(itemData.duration)}` : ""}
-                          </span>
-                        </>
-                      )}
-                      <span
-                        data-thumb-ring
-                        class:list={[
-                          "thumb-ring",
-                          itemData.item.id === featuredMedia?.id &&
-                            "!border-foreground",
-                        ]}
-                        aria-hidden="true"
-                      />
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                data-scroll-control="mobile-down"
-                class="pointer-events-none absolute bottom-0 inset-s-0 inset-e-0 z-10 flex h-11 items-end justify-center pb-1 opacity-0 transition-opacity duration-slow focus-visible:outline-2 focus-visible:outline-foreground motion-reduce:transition-none"
-                aria-label={words.scrollMediaDown}
-                tabindex="-1"
-              >
-                <span class="rounded-full border border-border bg-background p-0.5 text-muted-foreground">
-                  <Icon name="chevron-down" class="h-3 w-3" />
-                </span>
-              </button>
-            </div>
-          )
-        }
-      </div>
-    </div>
-
-    {
-      hasMultipleMedia && (
-        <div class="gallery-desktop-rail relative hidden h-full w-full lg:col-start-1 lg:row-start-1 lg:block">
-          <button
-            type="button"
-            data-scroll-control="desktop-up"
-            class="pointer-events-none absolute -top-1 inset-s-0 inset-e-0 z-10 flex h-11 items-start justify-center opacity-0 transition-opacity duration-slow focus-visible:outline-2 focus-visible:outline-foreground motion-reduce:transition-none"
-            aria-label={words.scrollMediaUp}
-            tabindex="-1"
-          >
-            <span class="rounded-full border border-border bg-background p-0.5 text-muted-foreground">
-              <Icon name="chevron-up" class="h-4 w-4" />
-            </span>
-          </button>
-
-          <div
-            data-thumbnail-rail="desktop"
-            class="custom-scrollbar absolute inset-0 flex flex-col gap-3 overflow-y-auto scroll-smooth pe-1 pb-4 snap-y snap-mandatory motion-reduce:scroll-auto"
-            aria-label={words.media}
-          >
-            {galleryItems.map((itemData, index) => (
-              <button
-                type="button"
-                class="thumbnail-btn group"
-                data-gallery-thumbnail
-                data-product-media-id={itemData.item.id}
-                data-media-id={itemData.item.mediaId}
-                data-media-kind={itemData.item.kind}
-                data-media-url={itemData.url}
-                data-poster-url={itemData.posterUrl ?? undefined}
-                data-video-duration={itemData.duration ?? undefined}
-                data-alt-text={itemData.altText}
-                aria-label={thumbnailLabel(itemData, index)}
-                aria-current={
-                  itemData.item.id === featuredMedia?.id ? "true" : "false"
-                }
-                tabindex={itemData.item.id === featuredMedia?.id ? 0 : -1}
-              >
-                {itemData.thumbs ? (
+    <div class="gallery-stage">
+      <ul class="gallery-track" data-gallery-track aria-label={words.media}>
+        {listed.map((item) => {
+          // In a column a photo keeps its own shape; elsewhere all share the product's.
+          const own = layout.photos === "column" && item.aspectRatio ? ownPhotoRatio(item.aspectRatio) : null;
+          const sources = item.kind === "image" ? responsiveImageSources(item.url, slot) : null;
+          const poster = item.posterUrl ? responsiveImageSources(item.posterUrl, slot) : null;
+          return (
+            <li class="gallery-photo photo-table" data-gallery-photo={item.id} data-media-kind={item.kind} data-at={place(item.at)} data-current={item.at === 0 ? "" : undefined} data-more={item.at >= LISTED_PHOTOS ? "" : undefined} style={own ? `--own:${own}` : undefined} hidden={item.hidden}>
+              {sources ? (
+                <a class="gallery-open" href={large(item.url)} data-photo-open aria-label={photoWords.zoomPhotoOf(formatCount(item.at + 1), formatCount(total))}>
                   <img
-                    src={itemData.thumbs.src}
-                    srcset={itemData.thumbs.srcset}
-                    sizes={itemData.thumbs.sizes}
-                    alt=""
-                    width={desktopThumb.imageSize}
-                    height={desktopThumb.imageSize}
-                    class="h-full w-full object-contain object-center transition-transform group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-                    loading={index < GALLERY_EAGER_THUMBNAILS ? "eager" : "lazy"}
-                    decoding="async"
-                    fetchpriority="low"
+                    class="photo"
+                    src={sources.src}
+                    srcset={sources.srcset}
+                    sizes={sources.sizes}
+                    alt={item.altText}
+                    width="960"
+                    height={Math.round(960 / (own ?? ratio))}
+                    data-fills={fills(item.aspectRatio, own ?? ratio) ? "" : undefined}
+                    loading={item.at === 0 ? "eager" : "lazy"}
+                    fetchpriority={item.at === 0 ? "high" : undefined}
+                    decoding={item.at === 0 ? "sync" : "async"}
                   />
-                ) : (
-                  <span
-                    class="flex h-full w-full items-center justify-center bg-muted text-muted-foreground"
-                    aria-hidden="true"
-                  >
-                    <Icon name="video" class="h-5 w-5" />
-                  </span>
-                )}
-                {itemData.item.kind === "video" && (
-                  <>
-                    <span
-                      class="absolute inset-0 flex items-center justify-center bg-black/12 text-white"
-                      aria-hidden="true"
-                    >
-                      <span class="flex h-8 w-8 items-center justify-center rounded-full bg-black/65">
-                        <Icon name="play" class="ms-0.5 h-4 w-4 fill-current" />
-                      </span>
-                    </span>
-                    <span class="absolute bottom-1 inset-s-1 rounded-control bg-black/70 px-1.5 py-0.5 text-xs font-semibold leading-none text-white">
-                      {words.video}{itemData.duration ? ` · ${clock(itemData.duration)}` : ""}
-                    </span>
-                  </>
-                )}
-                <span
-                  data-thumb-ring
-                  class:list={[
-                    "thumb-ring",
-                    itemData.item.id === featuredMedia?.id && "!border-foreground",
-                  ]}
-                  aria-hidden="true"
-                />
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            data-scroll-control="desktop-down"
-            class="pointer-events-none absolute bottom-0 inset-s-0 inset-e-0 z-10 flex h-11 items-end justify-center pb-1 opacity-0 transition-opacity duration-slow focus-visible:outline-2 focus-visible:outline-foreground motion-reduce:transition-none"
-            aria-label={words.scrollMediaDown}
-            tabindex="-1"
-          >
-            <span class="rounded-full border border-border bg-background p-0.5 text-muted-foreground">
-              <Icon name="chevron-down" class="h-4 w-4" />
-            </span>
-          </button>
-        </div>
-      )
-    }
-  </div>
-
-  {listMedia.length > 0 && listHidden > 0 && (
-    <input type="checkbox" id="gallery-show-all" class="gallery-show-all peer sr-only" aria-label={showAllLabel(listMedia.length)} />
-  )}
-  {listMedia.length > 0 && (
-    <ul class="gallery-list hidden gap-2 lg:grid" aria-label={words.media}>
-      {/* Stacked: each photo in its own (bounded) ratio, as Dawn stacks them;
-          the two-across grid keeps one ratio so its rows line up. */}
-      {listMedia.map((entry, index) => {
-        const sources = entry.item.kind === "image"
-          ? responsiveImageSources(entry.url, mainSlot)
-          : null;
-        return (
-          <li
-            class:list={["relative aspect-square w-full overflow-hidden rounded-card bg-muted", index >= LIST_VISIBLE && "gallery-extra"]}
-            style={layout.gallery === "stacked" && entry.item.aspectRatio !== null ? ratioStyle(boundedStageRatio(entry.item.aspectRatio)) : stageStyle}
-          >
-            {sources ? (
-              <img
-                src={sources.src}
-                srcset={sources.srcset}
-                sizes={sources.sizes}
-                alt={entry.altText}
-                width={GALLERY_IMAGE_WIDTHS.main}
-                height={GALLERY_IMAGE_WIDTHS.main}
-                class="h-full w-full object-contain object-center"
-                loading={index === 0 ? "eager" : "lazy"}
-                fetchpriority={index === 0 ? "high" : undefined}
-                decoding="async"
-              />
-            ) : (
-              <VideoFacade
-                src={entry.url}
-                title={entry.altText}
-                label={playLabel(entry.altText)}
-                poster={posterSources(entry.posterUrl)}
-                eager={index === 0}
-                duration={entry.duration}
-              />
-            )}
-            {sources && (
-              <button
-                type="button"
-                data-zoom-trigger
-                data-zoom-url={mediaImageUrl(entry.url, GALLERY_IMAGE_WIDTHS.zoom) || entry.url}
-                data-zoom-alt={entry.altText}
-                class="gallery-zoom-trigger absolute inset-e-3 bottom-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-background/90 text-foreground ring-1 ring-border backdrop-blur transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground motion-reduce:transition-none"
-                aria-label={zoomOfLabel(count(listImages.indexOf(entry) + 1), count(listImages.length))}
-              >
-                <Icon name="maximize-2" class="h-4 w-4" aria-hidden="true" />
-              </button>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  )}
-  {listMedia.length > 0 && listHidden > 0 && (
-    <label for="gallery-show-all" class="gallery-show-all-label hidden min-h-11 cursor-pointer items-center justify-center rounded-card border border-border bg-background px-4 text-sm font-semibold text-foreground lg:flex">
-      {showAllLabel(listMedia.length)}
-    </label>
-  )}
-
-  <div
-    data-mobile-zoom-modal
-    class="pointer-events-none fixed inset-0 z-[var(--scalius-z-overlay,70)] flex touch-none flex-col bg-black/98 opacity-0 backdrop-blur-2xl transition-all duration-slow motion-reduce:transition-none"
-    role="dialog"
-    aria-modal="true"
-    aria-label={words.imageZoom}
-    aria-hidden="true"
-    inert
-  >
-    <div class="absolute top-0 inset-e-0 inset-s-0 z-20 flex justify-end p-4">
-      <button
-        type="button"
-        data-close-mobile-zoom
-        class="rounded-full bg-white/10 p-2.5 text-white backdrop-blur-md transition-colors active:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none"
-        aria-label={words.closeZoom}
-        tabindex="-1"
-      >
-        <Icon name="x" class="h-6 w-6" />
-      </button>
-    </div>
-    <div
-      data-panzoom-container
-      class="relative flex h-full w-full flex-1 items-center justify-center overflow-hidden"
-    >
-      <img
-        data-fullscreen-image
-        alt={words.zoomedView(initialImageAlt)}
-        data-zoomed-view={words.zoomedView("{name}")}
-        data-zoomed-image={words.zoomedImage}
-        width={GALLERY_IMAGE_WIDTHS.zoom}
-        height={GALLERY_IMAGE_WIDTHS.zoom}
-        loading="lazy"
-        decoding="async"
-        class="max-h-full max-w-full origin-center object-contain transition-transform will-change-transform motion-reduce:transition-none"
-      />
-    </div>
-    <div class="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2 text-xs text-white/70">
-      {galleryImages.length > 1 && (
-        <div class="pointer-events-auto flex items-center gap-4" data-zoom-steps>
-          {([-1, 1] as const).map((step) => (
-            <button type="button" data-zoom-step={step} class:list={["grid h-11 w-11 place-items-center rounded-full bg-white/15 text-white backdrop-blur-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-35", step > 0 && "order-3"]} aria-label={step < 0 ? stepLabels.previous : stepLabels.next}>
-              <Icon name={step < 0 ? "chevron-left" : "chevron-right"} class="h-5 w-5" />
-            </button>
-          ))}
-          <span data-zoom-count class="order-2 min-w-12 text-center text-sm font-medium tabular-nums text-white" aria-hidden="true"></span>
-          <span data-zoom-place data-template={positionLabel("{position}", "{total}")} class="sr-only" role="status"></span>
-        </div>
+                </a>
+              ) : (
+                <VideoFacade src={item.url} title={item.altText} label={words.playVideo(formatCount(item.at + 1), item.altText)} poster={poster} eager={item.at === 0} duration={item.duration} />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {strip.computer && ([-1, 1] as const).map((step) => (
+        <button type="button" class="gallery-step button-icon" data-gallery-step={step} aria-label={step < 0 ? photoWords.previousPhoto : photoWords.nextPhoto} hidden={step < 0}>
+          <Icon name={step < 0 ? "chevron-left" : "chevron-right"} class="size-5 rtl:rotate-180" aria-hidden="true" />
+        </button>
+      ))}
+      {layout.photos !== "one" && total > LISTED_PHOTOS && (
+        <button type="button" class="gallery-all button-line" data-gallery-all>{photoWords.showAllPhotos(total)}</button>
       )}
-      <span>{words.zoomHint}</span>
     </div>
+
+    {(strip.phone || strip.computer) && (
+      <div class="gallery-strip-box" data-phone={strip.phone ? "" : undefined} data-computer={strip.computer ? "" : undefined}>
+        <div class="gallery-strip" data-gallery-strip role="group" aria-label={words.media}>
+          {listed.map((item) => {
+            const source = item.kind === "image" ? item.url : item.posterUrl;
+            const sources = source ? responsiveImageSources(source, STRIP_PHOTO_SLOT) : null;
+            return (
+              <button type="button" class="gallery-thumb photo-table" data-gallery-thumbnail={item.id} aria-current={item.at === 0 ? "true" : undefined} aria-label={(item.kind === "video" ? words.playVideo : words.viewImage)(formatCount(item.at + 1), item.altText)} hidden={item.hidden}>
+                {sources && <img class="photo" src={sources.src} srcset={sources.srcset} sizes={sources.sizes} alt="" width="80" height="80" loading={item.at < 7 ? "eager" : "lazy"} decoding="async" fetchpriority="low" />}
+                {item.kind === "video" && <Icon name="play" class="gallery-play size-5 fill-current" aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
+        {strip.computer && ([-1, 1] as const).map((step) => (
+          <button type="button" class="gallery-strip-step button-icon" data-strip-step={step} tabindex="-1" aria-hidden="true" hidden>
+            <Icon name={step < 0 ? "chevron-up" : "chevron-down"} class="size-5" aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+    )}
+
+    <dialog class="sheet gallery-large" data-side="page" data-gallery-large aria-label={words.imageZoom}>
+      <div class="gallery-large-bar">
+        <p class="text-sm tabular-nums" data-large-place aria-live="polite" data-template={photoWords.photoOf("{position}", "{total}")}></p>
+        <button type="button" class="button-icon" data-sheet-close aria-label={words.closeZoom} autofocus><Icon name="x" class="size-6" aria-hidden="true" /></button>
+      </div>
+      <div class="gallery-large-stage photo-table" data-large-stage><img class="photo" data-large-photo alt="" decoding="async" /></div>
+      {([-1, 1] as const).map((step) => (
+        <button type="button" class="gallery-large-step button-icon" data-large-step={step} aria-label={step < 0 ? photoWords.previousPhoto : photoWords.nextPhoto}>
+          <Icon name={step < 0 ? "chevron-left" : "chevron-right"} class="size-6 rtl:rotate-180" aria-hidden="true" />
+        </button>
+      ))}
+      <div class="gallery-large-strip" data-large-strip></div>
+    </dialog>
+    <noscript><style is:inline>.gallery-photo[hidden]{display:block}.gallery-step,.gallery-all,.gallery-strip-box{display:none!important}</style></noscript>
   </div>
-</div>
+)}
 
 <style is:global>
-  /* The thumbnail button and its selection ring, once here instead of the
-     same utility strings on every thumbnail of both rails: Tailwind's values
-     at zero specificity, so every rule that won over the utilities still
-     wins. The ring's `!border-foreground` stays a class (the media
-     controller toggles it). */
-  :where(.thumbnail-btn) {
+  @import "../../styles/sheet.css";
+
+  /* ── The list: swiped below 1024 ── */
+  .gallery-stage {
     position: relative;
-    aspect-ratio: 1;
-    width: 100%;
-    min-height: calc(var(--spacing) * 11);
-    flex-shrink: 0;
-    overflow: hidden;
-    border-radius: var(--radius);
-    border-style: var(--tw-border-style);
-    border-width: 1px;
-    border-color: var(--border);
-    background-color: var(--background);
-    scroll-snap-align: start;
-    transition-property: all;
-    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
-    --tw-duration: 0.2s;
-    transition-duration: 0.2s;
+    container-type: inline-size;
   }
 
-  :where(.thumbnail-btn):focus-visible {
-    outline-style: var(--tw-outline-style);
-    outline-width: 2px;
-    outline-offset: 2px;
-    outline-color: var(--foreground);
-  }
-
-  :where(.thumbnail-btn):active {
-    --tw-scale-x: 95%;
-    --tw-scale-y: 95%;
-    --tw-scale-z: 95%;
-    scale: var(--tw-scale-x) var(--tw-scale-y);
-  }
-
-  :where(.thumb-ring) {
-    pointer-events: none;
-    position: absolute;
-    inset: 0;
-    border-radius: var(--radius);
-    border-style: var(--tw-border-style);
-    border-width: 2px;
-    border-color: transparent;
-    transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to;
-    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
-    --tw-duration: 0.2s;
-    transition-duration: 0.2s;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    :where(.thumbnail-btn, .thumb-ring) {
-      transition-property: none;
-    }
-  }
-</style>
-
-<style is:global>
-  /* Global, written as Astro scoped it: each `:not(.\#)` (always true) carries
-     the weight of the scope attribute it replaces, so the cascade is unchanged
-     and no element carries data-astro-cid-* (it repeated on every element). */
-  [data-gallery-position][hidden]:not(.\#) { display: none; }
-  /* No `contain` on #product-gallery: layout/paint containment makes it the
-     containing block and stacking context of the fixed zoom dialog below,
-     which then opened inside the photo box under the header on phones. */
-  .thumbnail-btn:not(.\#) {
-    contain: layout style paint;
-  }
-  /* The rail scrolls: a ring drawn outside a small photo is cut off by its edge. */
-  .thumbnail-btn:focus-visible:not(.\#) {
-    outline-offset: -2px;
-  }
-  .thumbnail-btn:not(.\#) img:not(.\#) {
-    contain: strict;
-  }
-  .custom-scrollbar:not(.\#)::-webkit-scrollbar {
-    width: 3px;
-  }
-  .custom-scrollbar:not(.\#)::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  /* The thumbnail rail's scrollbar in the theme's own neutrals. */
-  .custom-scrollbar:not(.\#)::-webkit-scrollbar-thumb {
-    background-color: var(--border);
-    border-radius: var(--radius);
-  }
-  .custom-scrollbar:hover:not(.\#)::-webkit-scrollbar-thumb {
-    background-color: var(--muted-foreground);
-  }
-  .thumbnail-btn:not(.\#) .thumb-ring.\!border-foreground:not(.\#) {
-    border-color: var(--foreground) !important;
-  }
-
-  /* Phones and tablets use a strip unless the merchant keeps the side rail. */
-  @media (max-width: 1023px) {
-    .gallery-stage-row:not(.\#) {
-      flex-direction: column;
-    }
-    .gallery-mobile-rail:not(.\#) {
-      width: 100%;
-      max-width: none;
-      height: 4.5rem;
-    }
-    [data-thumbnail-rail="mobile"]:not(.\#) {
-      overflow-x: auto;
-      overflow-y: hidden;
-      touch-action: pan-x;
-      scroll-snap-type: x mandatory;
-    }
-    [data-thumbnail-rail="mobile"]:not(.\#) > div:not(.\#) {
-      flex-direction: row;
-      height: 100%;
-    }
-    [data-phone-strip="none"]:not(.\#) .gallery-mobile-rail:not(.\#) {
-      display: none;
-    }
-    .gallery-mobile-rail:not(.\#) .thumbnail-btn:not(.\#) {
-      width: 4.25rem;
-      height: 4.25rem;
-    }
-    .gallery-mobile-rail:not(.\#) [data-scroll-control]:not(.\#) {
-      display: none;
-    }
-    [data-phone-thumbnails="beside"]:not(.\#) .gallery-stage-row:not(.\#) {
-      flex-direction: row;
-    }
-    [data-phone-thumbnails="beside"]:not(.\#) .gallery-mobile-rail:not(.\#) {
-      order: -1;
-      width: 48px;
-      max-width: 48px;
-      height: auto;
-      align-self: stretch;
-    }
-    [data-phone-thumbnails="beside"]:not(.\#) [data-thumbnail-rail="mobile"]:not(.\#) {
-      overflow-x: hidden;
-      overflow-y: auto;
-      touch-action: pan-y;
-      scroll-snap-type: y mandatory;
-    }
-    [data-phone-thumbnails="beside"]:not(.\#) [data-thumbnail-rail="mobile"]:not(.\#) > div:not(.\#) {
-      flex-direction: column;
-      height: auto;
-    }
-    [data-phone-thumbnails="beside"]:not(.\#) .gallery-mobile-rail:not(.\#) .thumbnail-btn:not(.\#) {
-      width: 48px;
-      height: 48px;
-    }
-  }
-  /* Computers, thumbnails below the photo: one horizontal strip. */
-  [data-thumbnails="below"]:not(.\#) [data-thumbnail-rail="desktop"]:not(.\#) {
+  /* Each photo is as wide as the screen or as its share of the screen's height allows; a narrower one lets the next show beside it. */
+  .gallery-track {
+    display: flex;
+    gap: 2px;
     overflow-x: auto;
-    overflow-y: hidden;
-    touch-action: pan-x;
+    overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
+    scrollbar-width: none;
   }
-  [data-thumbnails="below"]:not(.\#) .gallery-desktop-rail:not(.\#) [data-scroll-control]:not(.\#) {
+
+  .gallery-photo {
+    --shape: var(--frame);
+    position: relative;
+    flex: none;
+    overflow: hidden;
+    block-size: min(100cqi / var(--shape), var(--phone-photo) - var(--strip-room, 0px));
+    aspect-ratio: var(--shape);
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+
+  .gallery-photo[hidden],
+  .gallery-thumb[hidden],
+  .gallery [data-gallery-step][hidden],
+  .gallery [data-strip-step][hidden] {
     display: none;
   }
-  @media (min-width: 64rem) {
-    [data-thumbnails="below"]:not(.\#) .gallery-layout:not(.\#) {
-      display: flex;
-      flex-direction: column;
+
+  .gallery[data-total="1"] .gallery-track {
+    justify-content: center;
+    background: var(--theme-card-ground);
+  }
+
+  .gallery-open {
+    display: block;
+    block-size: 100%;
+    cursor: zoom-in;
+    outline-offset: -4px;
+  }
+
+  /* Which of how many, on the photo itself: it slides with it and needs no script. */
+  .gallery:not([data-total="1"]) .gallery-photo::after {
+    position: absolute;
+    inset-block-end: 0.75rem;
+    inset-inline-end: 0.75rem;
+    padding: 0.25rem 0.625rem;
+    border-radius: 9999px;
+    background: rgb(0 0 0 / 0.7);
+    color: #fff;
+    font: 600 var(--theme-text-small) / 1.25rem var(--theme-font-body);
+    font-variant-numeric: tabular-nums;
+    content: attr(data-at);
+    content: attr(data-at) / "";
+    pointer-events: none;
+  }
+
+  /* The small ones and the gap over them. */
+  .gallery[data-phone-strip] {
+    --strip-room: 3.375rem;
+  }
+
+  /* ── The small photos ── */
+  .gallery-strip-box {
+    display: none;
+    container-type: inline-size;
+  }
+
+  .gallery-strip {
+    display: flex;
+    gap: var(--theme-space-pair);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  /* The seventh is cut in half, so that one sees it goes on. */
+  .gallery-thumb {
+    position: relative;
+    flex: none;
+    inline-size: calc((100cqi - 6 * var(--theme-space-pair)) / 6.5);
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: var(--radius);
+    cursor: pointer;
+    outline-offset: -2px;
+  }
+
+  .gallery-thumb[aria-current="true"]::after {
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--foreground);
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 2px var(--background);
+    content: "";
+  }
+
+  .gallery-play {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    padding: 0.25rem;
+    box-sizing: content-box;
+    border-radius: 9999px;
+    background: rgb(0 0 0 / 0.7);
+    color: #fff;
+  }
+
+  .gallery-step,
+  .gallery-all,
+  .gallery-strip-step {
+    display: none;
+  }
+
+  @container product (max-width: 62.99rem) {
+    /* More than one: never so narrow that two fill the screen and the third is out of sight. */
+    .gallery:not([data-total="1"]) .gallery-photo {
+      min-inline-size: 62cqi;
     }
-    [data-thumbnails="below"]:not(.\#) .gallery-desktop-rail:not(.\#) {
+
+    .gallery-strip-box[data-phone] {
+      display: block;
+      margin-block-start: var(--theme-space-pair);
+    }
+  }
+
+  @container product (max-width: 46.99rem) {
+    .gallery-strip-box {
+      margin-inline: var(--theme-gutter);
+    }
+  }
+
+  /* On a narrow phone the sixth is the cut one: seven would each be less than a thumb. */
+  @container product (max-width: 23.99rem) {
+    .gallery[data-phone-strip] .gallery-stage {
+      --strip-room: 4rem;
+    }
+
+    .gallery-strip > .gallery-thumb {
+      inline-size: max(var(--theme-press-area), (100cqi - 5 * var(--theme-space-pair)) / 5.5);
+    }
+  }
+
+  /* ── On a computer ── */
+  @container product (min-width: 63rem) {
+    .gallery {
+      --photo-room: calc(100svh - var(--header-height, 4.5rem) - 3rem);
+    }
+
+    .gallery-photo {
+      inline-size: 100%;
+      block-size: min(100cqi / var(--shape), var(--photo-room));
+      aspect-ratio: auto;
+      border-radius: var(--theme-card-radius);
+    }
+
+    /* Where the screen's height ends the photo, it stands whole on its ground, never cut. */
+    .gallery-open {
+      inline-size: min(100%, calc(var(--photo-room) * var(--shape)));
+      margin-inline: auto;
+    }
+
+    .gallery:not([data-total="1"]) .gallery-photo::after {
+      content: none;
+    }
+
+    /* One at a time: the small ones upright at its side, exactly as high as the photo. */
+    .gallery[data-photos="one"] {
+      /* Never larger than a photo of a shop's bears, whatever the screen. */
+      --photo-room: min(100svh - var(--header-height, 4.5rem) - 3rem, 44rem);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .gallery[data-photos="one"]:has(> [data-computer]) {
+      grid-template-columns: var(--strip, 5rem) minmax(0, 1fr);
+      gap: 0.75rem;
+    }
+
+    .gallery[data-photos="one"]:has(> [data-computer]) > .gallery-stage {
       order: 2;
-      height: calc(var(--gallery-thumb, 5.5rem) + 0.5rem);
     }
-    [data-thumbnails="below"]:not(.\#) [data-thumbnail-rail="desktop"]:not(.\#) {
-      flex-direction: row;
+
+    .gallery-strip-box[data-computer] {
+      position: relative;
+      display: block;
+      container-type: size;
     }
-    [data-thumbnails="below"]:not(.\#) .gallery-desktop-rail:not(.\#) .thumbnail-btn:not(.\#) {
-      width: var(--gallery-thumb, 5.5rem);
-      height: var(--gallery-thumb, 5.5rem);
+
+    .gallery-strip-box[data-computer] > .gallery-strip {
+      flex-direction: column;
+      block-size: 100%;
     }
-    /* Stacked and grid: the list replaces the stage and the rail. */
-    [data-gallery="stacked"]:not(.\#) .gallery-layout:not(.\#),
-    [data-gallery="grid"]:not(.\#) .gallery-layout:not(.\#) {
-      display: none;
+
+    /* Each in the photo's own shape, or less high: as many whole ones as fit, and half of the next. */
+    .gallery-strip-box[data-computer] .gallery-thumb {
+      inline-size: 100%;
+      block-size: min((100cqb - var(--rows) * var(--theme-space-pair)) / (var(--rows) + 0.5), var(--strip, 5rem) / var(--frame));
+      aspect-ratio: auto;
     }
-    [data-gallery="grid"]:not(.\#) .gallery-list:not(.\#) {
+
+    .gallery-step:not([hidden]),
+    .gallery-strip-step:not([hidden]) {
+      position: absolute;
+      z-index: 1;
+      display: inline-grid;
+      border-radius: 9999px;
+      background-color: var(--background);
+      box-shadow: inset 0 0 0 1px var(--border);
+    }
+
+    .gallery-step {
+      inset-block-start: calc(50% - var(--theme-control) / 2);
+    }
+
+    .gallery-step[data-gallery-step="-1"] {
+      inset-inline-start: 0.75rem;
+    }
+
+    .gallery-step[data-gallery-step="1"] {
+      inset-inline-end: 0.75rem;
+    }
+
+    .gallery-strip-step {
+      inset-inline-start: calc(50% - var(--theme-control-small) / 2);
+      inline-size: var(--theme-control-small);
+      block-size: var(--theme-control-small);
+    }
+
+    .gallery-strip-step[data-strip-step="-1"] {
+      inset-block-start: 0.25rem;
+    }
+
+    .gallery-strip-step[data-strip-step="1"] {
+      inset-block-end: 0.25rem;
+    }
+
+    /* All of them: in pairs, an odd one leading alone, or in a column, each in its own shape. */
+    .gallery:not([data-photos="one"]) .gallery-track {
+      display: grid;
+      gap: 0.75rem;
+      overflow: visible;
+      background: none;
+    }
+
+    .gallery[data-photos="pairs"] .gallery-track {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    [data-gallery="grid"]:not(.\#) .gallery-list:not(.\#) > li:last-child:nth-child(odd) {
+
+    .gallery[data-photos="pairs"] .gallery-photo {
+      block-size: min((100cqi - 0.75rem) / 2 / var(--shape), var(--photo-room));
+    }
+
+    .gallery[data-photos="pairs"][data-odd] .gallery-photo:first-child {
       grid-column: 1 / -1;
+      block-size: min(100cqi / var(--shape), var(--photo-room));
     }
-    .gallery-list:not(.\#) .gallery-extra:not(.\#) {
+
+    .gallery[data-photos="column"] .gallery-photo {
+      --shape: var(--own, var(--frame));
+    }
+
+    .gallery:not([data-photos="one"]) .gallery-photo[data-more] {
       display: none;
     }
-    .gallery-show-all:checked:not(.\#) ~ .gallery-list:not(.\#) .gallery-extra:not(.\#) {
-      display: block;
+
+    .gallery-all {
+      position: absolute;
+      inset-block-end: 1rem;
+      inset-inline-end: 1rem;
+      display: inline-flex;
     }
-    .gallery-show-all:checked:not(.\#) ~ .gallery-show-all-label:not(.\#) {
-      display: none;
-    }
-    .gallery-show-all:focus-visible:not(.\#) ~ .gallery-show-all-label:not(.\#) {
-      outline: 2px solid var(--ring);
-      outline-offset: 2px;
-    }
-    .gallery-list:not(.\#) + .gallery-show-all-label:not(.\#) {
-      margin-top: 0.5rem;
-    }
-  }
-  /* From 768px the photo has a column of its own, which bounds it. */
-  @media (max-width: 767px) {
-    .mobile-media-stage:not(.\#) {
-      max-height: var(--gallery-mobile-max-height);
+
+    /* Twice the size under the pointer: the point it stands on stays where it is. */
+    .gallery-photo[data-zoomed] img {
+      transform: scale(2);
+      transform-origin: var(--at, 50% 50%);
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .thumbnail-btn:not(.\#),
-    .thumbnail-btn:not(.\#) img:not(.\#) {
-      scroll-behavior: auto;
-      animation: none;
-    }
+
+  /* ── The large view ── */
+  .gallery-large-bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    min-block-size: 3.5rem;
+    padding-inline: var(--theme-gutter) 0.375rem;
+  }
+
+  .gallery-large-stage {
+    flex: 1;
+    min-block-size: 0;
+    overflow: hidden;
+    touch-action: none;
+  }
+
+  .gallery-large-step {
+    position: absolute;
+    inset-block-start: calc(50% - var(--theme-control) / 2);
+    border-radius: 9999px;
+    background-color: var(--background);
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+
+  .gallery-large-step:disabled {
+    visibility: hidden;
+  }
+
+  .gallery-large-step[data-large-step="-1"] {
+    inset-inline-start: 0.75rem;
+  }
+
+  .gallery-large-step[data-large-step="1"] {
+    inset-inline-end: 0.75rem;
+  }
+
+  .gallery-large-strip {
+    display: flex;
+    flex: none;
+    gap: var(--theme-space-pair);
+    overflow-x: auto;
+    padding: var(--theme-space-field) var(--theme-gutter) max(var(--theme-space-field), var(--safe-area-inset-bottom, 0px));
+    scrollbar-width: none;
+  }
+
+  .gallery-large-strip:empty {
+    display: none;
+  }
+
+  .gallery-large-strip > .gallery-thumb {
+    inline-size: 3.5rem;
+  }
+
+  .gallery-large-strip > :first-child {
+    margin-inline-start: auto;
+  }
+
+  .gallery-large-strip > :last-child {
+    margin-inline-end: auto;
   }
 </style>
 
 <script>
-  import { initProductMediaGallery } from "./scripts/product-media-controller";
+  import { initGallery } from "./scripts/gallery";
 
-  const init = () => initProductMediaGallery();
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init, { once: true });
-  } else {
-    init();
-  }
-  document.addEventListener("astro:page-load", init);
+  for (const gallery of document.querySelectorAll<HTMLElement>("[data-product-gallery]")) initGallery(gallery);
 </script>

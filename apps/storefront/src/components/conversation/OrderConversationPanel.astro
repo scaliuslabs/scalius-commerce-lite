@@ -40,7 +40,7 @@ const copy = conversationCopy();
 const {
   orderId,
   access,
-  class: className = "rounded-card border border-border bg-card p-5",
+  class: className = "rounded-card border border-border bg-background p-inside",
 } = Astro.props;
 
 const target: ConversationTarget | null = isOrderId(orderId)
@@ -68,20 +68,20 @@ const latestHref = historyUrl.pathname + historyUrl.search + historyUrl.hash;
 
 {visible && (
   <section id="conversation" data-part="conversation" data-conversation-panel style="overflow-anchor:none" class={className} aria-labelledby="conversationHeading">
-    <h2 id="conversationHeading" class="text-base font-semibold text-foreground">{copy.orderPanelTitle}</h2>
-    <p class="mt-1 text-sm text-muted-foreground">{copy.orderPanelIntro}</p>
-    {unavailable && <p class="mt-3 text-sm text-destructive" role="alert">{copy.unavailable}</p>}
+    <h2 id="conversationHeading" class="type-group text-foreground">{copy.orderPanelTitle}</h2>
+    <p class="mt-tie text-sm text-muted-foreground">{copy.orderPanelIntro}</p>
+    {unavailable && <p class="mt-field text-sm text-destructive" role="alert">{copy.unavailable}</p>}
     {earlierHref && (
-      <a href={earlierHref} data-conversation-earlier data-before={earliestSeq} data-before-param="conversationBefore" class="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">{copy.earlierMessages}</a>
+      <a href={earlierHref} data-conversation-earlier data-before={earliestSeq} data-before-param="conversationBefore" class="mt-field inline-flex min-h-control items-center text-sm link text-foreground">{copy.earlierMessages}</a>
     )}
     <ol
       id="orderConversationMessages"
-      class="mx-auto mt-4 max-w-3xl [overflow-anchor:none]"
+      class="mx-auto mt-title max-w-3xl [overflow-anchor:none]"
       aria-label={copy.messagesLabel}
       hidden={!thread || thread.messages.length === 0}
       set:html={messagesHtml}
     />
-    {beforeSeq ? <a href={latestHref} class="mt-4 inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">{copy.latestMessages}</a> : <ConversationReplyForm
+    {beforeSeq ? <a href={latestHref} class="mt-title inline-flex min-h-control items-center text-sm link text-foreground">{copy.latestMessages}</a> : <ConversationReplyForm
       action={action}
       readAction={`/api/conversations/orders/${encodeURIComponent(orderId)}/read${access === "account" ? "?access=account" : ""}`}
       returnTo={currentReturnPath(Astro.url)}
@@ -94,8 +94,8 @@ const latestHref = historyUrl.pathname + historyUrl.search + historyUrl.hash;
       note={thread?.status === "closed" ? copy.closedNote : null}
     />}
     {access === "account" && thread && !thread.hasMore && (
-      <p class="mt-3 text-sm">
-        <a href={inboxHref} class="inline-flex min-h-11 items-center font-medium text-primary hover:underline">{copy.orderPanelOpenInbox}</a>
+      <p class="mt-field text-sm">
+        <a href={inboxHref} class="inline-flex min-h-control items-center link text-foreground">{copy.orderPanelOpenInbox}</a>
       </p>
     )}
   </section>

@@ -1,44 +1,38 @@
 ---
-// The product page's buy box: the summary (title, price, options, buyer
-// inputs, quantity, buttons) with what sits in it (rating, key features,
-// EMI, contact links, the buy box's app slots, digital promise, delivery facts,
-// warranty). One component for both places it draws: the core product page,
-// and a product_main skin's buy form embed (`<scalius-embed kind="buy_form">`),
-// so a skin always gets the store's own form, rules, scripts and words. A
-// skin's `<BuyFormPart />` draws one part of the same form where the skin
-// placed it (`only`), and the form leaves that part out (`placed`).
+// The product page's buying part: the summary (name, price, options, buyer
+// inputs, quantity, buttons) with what sits in it (the rating, the lines under
+// the buttons, contact links, sets, other products' offers, the apps' slots).
+// One component for both places it draws: the store's own product page, and a
+// product_main skin's buy form embed (`<scalius-embed kind="buy_form">`), so a
+// skin always gets the store's own form, rules, scripts and words. A skin's
+// `<BuyFormPart />` draws one part of the same form where the skin placed it
+// (`only`), and the form leaves that part out (`placed`).
 import type { ComponentProps } from "astro/types";
 import type { StorefrontBuyFormPart, StorefrontProductPage } from "@scalius/shared/plugins/storefront-protocol";
 import { BUY_FORM_PLACED_PART } from "./lib/buy-scope";
 import { skuWarranties } from "./sku-warranties";
-import type { DeliveryFact } from "@/lib/delivery-facts";
-import type { ProductFulfilment } from "@/lib/delivery-facts";
+import type { DeliveryFact, ProductFulfilment } from "@/lib/delivery-facts";
 import type { StoreContactLink } from "@/lib/store-contact";
 import type { ShopCopy } from "@/lib/storefront-shop-copy";
 import Icon from "@/components/icons/Icon.astro";
-import DeliveryFacts from "@/components/DeliveryFacts.astro";
 import AppSlot from "@/components/apps/AppSlot.astro";
-import DigitalPromise from "./DigitalPromise.astro";
-import ProductEmiLine from "./ProductEmiLine.astro";
 import ProductSummary from "./ProductSummary.astro";
+import ProductLines from "./ProductLines.astro";
 import WarrantyRow from "./WarrantyRow.astro";
-import ProductFeatureList from "./modules/ProductFeatureList.astro";
 import ReviewsSummary from "./reviews/ReviewsSummary.astro";
 import KitContents from "./KitContents.astro";
 import PlacedOffers from "./PlacedOffers.astro";
-import { buyBoxFeatures } from "./lib/product-page-modules";
+import { formatMoney } from "@/lib/currency";
+import type { ProductVariant } from "@/lib/api";
+import { isVariantAvailable } from "@/lib/product-sellable-variants";
 import { catalogCopy } from "@/lib/catalog-copy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
 
-type SummaryProps = ComponentProps<typeof ProductSummary>;
-
 interface Props {
-  summary: SummaryProps;
+  summary: ComponentProps<typeof ProductSummary>;
   reviewCopy: ComponentProps<typeof ReviewsSummary>["copy"];
-  /** Key features in the buy box (the template's choice). */
-  features: { shown: boolean; title: string };
-  /** The EMI line (the buy box's setting and the product's EMI plan). */
+  /** The EMI line (the page's choice and the product's EMI plan). */
   emi: boolean;
   contactLinks: readonly StoreContactLink[];
   /** The contact buttons' words in the store's language. */
@@ -47,9 +41,11 @@ interface Props {
   blockData: () => StorefrontProductPage;
   fulfilment: ProductFulfilment;
   deliveryFacts: DeliveryFact[];
+  /** Where the page says everything about delivery (`#delivery`); null when it does not. */
+  deliveryHref?: string | null;
   canPurchaseAny: boolean;
-  /** The SKU the page opens with (the page's opening choice); null when it names none. Its warranty row shows. */
-  openingVariantId: string | null;
+  /** The SKUs the page's opening choice still allows: their shared warranty shows, and the contents of the first that can be bought. Every SKU without it. */
+  opening?: readonly ProductVariant[];
   /** The parts a product_main skin places apart from the form (`<BuyFormPart />`): the form leaves them out. */
   placed?: readonly StorefrontBuyFormPart[];
   /** Draw only this part, where a skin placed it (a `buy_form_part` embed). */
@@ -61,62 +57,78 @@ interface Props {
   placedOffers?: boolean;
 }
 
-const { summary, reviewCopy, features, emi, contactLinks, contactCopy, blockData, fulfilment, deliveryFacts, canPurchaseAny, openingVariantId, placed = [], only, placedOffers = true } = Astro.props;
+const { summary, reviewCopy, emi, contactLinks, contactCopy, blockData, fulfilment, deliveryFacts, deliveryHref = null, canPurchaseAny, opening = summary.variants, placed = [], only, placedOffers = true } = Astro.props;
 const { product } = summary;
 // What a kit SKU of the page's own holds (the chosen one shows), and the offers placed under the
 // page's own, from the projection a skin gets: the same data, the store's own drawing.
 const projected = only ? null : blockData().product;
 const { language } = await currentRequestTheme(Astro.locals);
-const kitWords = catalogCopy(language).product.kit;
+const words = catalogCopy(language).product;
 const kitSkus = (projected?.variants ?? []).flatMap((variant) => (variant.kit ? [{ id: variant.id, kit: variant.kit }] : []));
+const inView = opening.find((variant) => isVariantAvailable(variant)) ?? opening[0];
 const onlySku = (projected?.variants.length ?? 0) === 1;
 const offers = placedOffers ? projected?.placedOffers ?? [] : [];
 const buttonWords = { ...ENGLISH_CHECKOUT_LANGUAGE_DATA, ...summary.actionCopy };
-const warrantyPlaced = placed.includes("warranty");
-const hasWarranty = only === "warranty" && skuWarranties(product, summary.variants).byId.size > 0;
-const placedPart = { [BUY_FORM_PLACED_PART]: only };
+const hasWarranty = skuWarranties(product, summary.variants).byId.size > 0;
+const formatPrice = (amount: number) => formatMoney(amount, { code: summary.currencyCode, symbol: summary.currencySymbol });
 ---
 
 {only === "warranty" ? (
   hasWarranty && (
-    <div {...placedPart}>
-      <WarrantyRow product={product} variants={summary.variants} initialVariantId={openingVariantId} copy={summary.actionCopy} />
+    <div {...{ [BUY_FORM_PLACED_PART]: only }}>
+      <WarrantyRow product={product} variants={summary.variants} opening={opening} copy={summary.actionCopy} />
     </div>
   )
 ) : only ? (
   <ProductSummary {...summary} projection={blockData()} only={only} />
 ) : (
 <ProductSummary {...summary} projection={blockData()} placed={placed}>
-  <ReviewsSummary slot="after-title" product={product} copy={reviewCopy} />
-  {kitSkus.map(({ id, kit }) => (
-    <KitContents slot="after-actions" class="mt-4" kit={kit} words={kitWords} language={language} variantId={onlySku ? undefined : id} hidden={!onlySku && id !== openingVariantId} open={onlySku} />
-  ))}
-  {offers.length > 0 && (
-    <PlacedOffers slot="after-actions" offers={offers} words={kitWords} language={language} addLabel={buttonWords.addToCartText} buyLabel={buttonWords.buyNowText} />
-  )}
+  <slot name="before-title" slot="before-title" />
   <AppSlot slot="after-title" name="product.buy_box.before" data={blockData} />
-  {features.shown && (
-    <ProductFeatureList slot="after-actions" features={buyBoxFeatures(product)} variant="list" title={features.title} />
-  )}
-  {emi && product.emi && (
-    <ProductEmiLine slot="after-price" emi={product.emi} currencyCode={summary.currencyCode ?? ""} currencySymbol={summary.currencySymbol ?? ""} />
-  )}
+  <ReviewsSummary slot="rating" product={product} copy={reviewCopy} />
   {contactLinks.length > 0 && (
-    <nav slot="after-actions" data-product-contact aria-label={contactCopy.nav} class="mt-3 flex gap-2">
+    <nav slot="after-buttons" data-product-contact aria-label={contactCopy.nav} class="buy-contact">
       {contactLinks.map((link) => (
         <a
           href={link.href}
           data-product-contact-link={link.kind}
-          class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-button border border-border px-4 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          class="button-line flex-1"
           aria-label={link.kind === "phone" ? contactCopy.callNumber(link.label) : contactCopy.whatsappLabel}
           {...(link.kind === "whatsapp" ? { target: "_blank", rel: "noopener noreferrer" } : {})}
         ><Icon name={link.kind === "phone" ? "phone" : "message-circle"} class="size-4 shrink-0" aria-hidden="true" />{link.kind === "phone" ? contactCopy.call : contactCopy.whatsapp}</a>
       ))}
     </nav>
   )}
+  <ProductLines
+    slot="after-buttons"
+    product={product}
+    variants={summary.variants}
+    opening={opening}
+    fulfilment={fulfilment}
+    facts={canPurchaseAny ? deliveryFacts : []}
+    serviceText={buttonWords.noDeliveryNeededBadgeText}
+    emi={emi && product.emi ? words.emi(formatPrice(product.emi.monthly)) : null}
+    detailsHref={deliveryHref}
+    copy={summary.actionCopy ?? {}}
+    formatPrice={formatPrice}
+    warranty={hasWarranty && !placed.includes("warranty")}
+  />
+  <slot name="facts" slot="after-actions" />
+  {kitSkus.map(({ id, kit }) => (
+    <KitContents slot="after-actions" kit={kit} words={words.kit} language={language} variantId={onlySku ? undefined : id} hidden={!onlySku && id !== inView?.id} open={onlySku} />
+  ))}
+  {offers.length > 0 && (
+    <PlacedOffers slot="after-actions" offers={offers} words={words.kit} language={language} addLabel={buttonWords.addToCartText} soldOutLabel={buttonWords.unavailableText} />
+  )}
   <AppSlot slot="after-actions" name="product.buy_box.after" data={blockData} />
-  <DigitalPromise slot="after-actions" product={product} fulfilment={fulfilment} />
-  {canPurchaseAny && <DeliveryFacts slot="after-actions" facts={deliveryFacts} variant="list" />}
-  {!warrantyPlaced && <WarrantyRow slot="after-actions" product={product} variants={summary.variants} initialVariantId={openingVariantId} copy={summary.actionCopy} />}
+  <slot name="rows" slot="rows" />
 </ProductSummary>
 )}
+
+<style is:global>
+  .buy-contact {
+    display: flex;
+    gap: var(--theme-space-pair);
+    margin-block-start: calc(var(--theme-space-field) - var(--theme-space-group));
+  }
+</style>

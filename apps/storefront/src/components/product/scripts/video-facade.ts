@@ -72,7 +72,7 @@ export function playVideoFacade(facade: HTMLElement): HTMLElement | null {
 
 /** Binds every facade under `root` that no one bound yet (content blocks). */
 export function bindVideoFacades(root: ParentNode = document, signal?: AbortSignal): void {
-  root.querySelectorAll<HTMLElement>("[data-video-facade]:not([data-gallery-video])").forEach((facade) => {
+  root.querySelectorAll<HTMLElement>("[data-video-facade]").forEach((facade) => {
     if (facade.dataset.videoBound === "true") return;
     facade.dataset.videoBound = "true";
     facade.addEventListener("click", (event) => {

@@ -8,14 +8,8 @@
 // all. The line's box is laid out (invisible) from the first paint, so
 // showing it shifts nothing.
 import type { Product } from "@/lib/api";
-import type { HomepageMediaAsset } from "@/lib/api/storefront";
-import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
 import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
-import ProductRail from "./ProductRail.astro";
-import Container from "@/components/ui/Container.astro";
-import SectionHeader from "@/components/ui/SectionHeader.astro";
-import ProductCard from "@/components/cards/ProductCard.astro";
-import ProductGrid from "@/components/cards/ProductGrid.astro";
+import ProductSection from "./ProductSection.astro";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import { formatStoreDateTime } from "@/lib/store-time-zone";
@@ -30,10 +24,9 @@ interface Props {
   aboveFold: boolean;
   /** The running promotion's end (`dealEndsAt`), or null for no countdown. */
   endsAt: string | null;
-  photo?: HomepageMediaAsset | null;
 }
 
-const { section, title, href, products, currencySymbol, currencyCode, aboveFold, endsAt, photo } = Astro.props;
+const { section, title, href, products, currencySymbol, currencyCode, aboveFold, endsAt } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).home;
 const headingId = `home-${section.id}-title`;
@@ -52,35 +45,14 @@ function lineAt(end: string, now: number): { label: string; clock: string | null
 const line = endsAt ? lineAt(endsAt, Date.now()) : null;
 ---
 
-<section class="home-section w-full" aria-labelledby={headingId} data-deal-block>
-  <Container>
-    <div class="deal-surface">
-      {photo && <img src={mediaImageUrl(photo.url, 1280)} srcset={mediaImageSrcSet(photo.url)} sizes="100vw" width={photo.width ?? 1280} height={photo.height ?? 720} alt="" loading={aboveFold ? "eager" : "lazy"} decoding="async" class="deal-image" />}
-      <SectionHeader id={headingId} title={title} words={section.settings} href={href} linkLabel={copy.shopAll} />
-      {endsAt && line && (
-        <p
-          class="deal-line invisible"
-          data-deal-countdown
-          data-ends-at={endsAt}
-          data-label-in={copy.endsIn}
-          data-label-on={copy.endsOn("%DATE%")}
-        >
-          <span data-deal-label>{line.label}</span>
-          <time datetime={endsAt} class="deal-clock" data-deal-remaining hidden={line.clock === null}>{line.clock ?? ""}</time>
-        </p>
-      )}
-      {products.length >= 4 ? (
-        <ProductRail title={title} href={null} products={products} currencySymbol={currencySymbol} currencyCode={currencyCode} aboveFold={aboveFold} bare />
-      ) : (
-        <ProductGrid wholeRows>
-          {products.map((product, index) => (
-            <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold={aboveFold} />
-          ))}
-        </ProductGrid>
-      )}
-    </div>
-  </Container>
-</section>
+<ProductSection words={section.settings} title={title} href={href} products={products} show="row" headingId={headingId} aboveFold={aboveFold} currencySymbol={currencySymbol} currencyCode={currencyCode}>
+  {endsAt && line && (
+    <p slot="line" class="deal-line invisible" data-deal-countdown data-ends-at={endsAt} data-label-in={copy.endsIn} data-label-on={copy.endsOn("%DATE%")}>
+      <span data-deal-label>{line.label}</span>
+      <time datetime={endsAt} data-deal-remaining hidden={line.clock === null}>{line.clock ?? ""}</time>
+    </p>
+  )}
+</ProductSection>
 
 <script>
   // One timer for every deal line on the page; paused while the tab is hidden.
@@ -140,43 +112,23 @@ const line = endsAt ? lineAt(endsAt, Date.now()) : null;
   }
 </script>
 
-<style>
-  .deal-surface {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    padding: var(--theme-surface-pad-phone, 0.75rem);
-    border: var(--theme-surface-border, 1px solid var(--border));
-    border-radius: var(--theme-card-radius);
-    background: var(--card);
-  }
-
-  .deal-image { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; opacity: 0.06; }
-
-  @media (min-width: 64rem) {
-    .deal-surface {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden; padding: var(--theme-surface-pad-desktop, 1.25rem); }
-  }
-
+<style is:global>
   .deal-line {
     display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin: -0.5rem 0 0.75rem;
-    color: var(--muted-foreground);
+    gap: 0.25rem;
+    margin: 0;
+    color: var(--theme-sale, var(--destructive));
     font-size: var(--theme-text-small);
+    font-weight: 600;
   }
 
-  .deal-clock {
-    padding: 0.125rem 0.5rem;
-    border-radius: var(--radius);
-    background: var(--primary);
-    color: var(--primary-foreground);
-    font-weight: 600;
+  .deal-line > time {
+    /* The digits run in one place. */
+    min-inline-size: 4.25rem;
     font-variant-numeric: tabular-nums;
   }
 
-  .deal-clock[hidden] { display: none; }
+  .deal-line.invisible {
+    visibility: hidden;
+  }
 </style>

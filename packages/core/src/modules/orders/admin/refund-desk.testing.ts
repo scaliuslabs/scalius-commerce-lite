@@ -95,7 +95,8 @@ export function createRefundDesk(db: Database) {
          * What is to be given back, by hand: all a cancelled order holds; else
          * what is beyond the total (less than a step of cash is settled once
          * money went back by hand), what was to go back as a gift or for units
-         * and did not, and money set aside.
+         * and did not, and money set aside. A refund with a part still on its
+         * way is not over: what became of its other parts is asked when it is.
          */
         async byHand(orderId: string): Promise<number> {
             const [order] = await db.select().from(orders).where(eq(orders.id, orderId));
@@ -107,7 +108,8 @@ export function createRefundDesk(db: Database) {
             const settled = (minor: number) => minor > (handed ? cashIncrementMinor(order!.currencyCode) - 1 : 0) ? minor : 0;
             if (order!.status === "cancelled") return settled(order!.paidAmountMinor) + aside;
             const over = settled(await beyond(orderId));
-            const tried = parts.reduce((sum, part) => sum + (unsent(part.status) ? letOff.get(part.id) ?? 0 : 0), 0);
+            const going = new Set(parts.filter((part) => !unsent(part.status) && part.status !== "refunded").map((part) => part.refundGroupId));
+            const tried = parts.reduce((sum, part) => sum + (unsent(part.status) && !going.has(part.refundGroupId) ? letOff.get(part.id) ?? 0 : 0), 0);
             return Math.min(over + tried, Math.max(over, order!.paidAmountMinor + aside)) + aside;
         },
     };

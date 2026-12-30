@@ -1,6 +1,6 @@
 // The rendered gate's reference look (apps/storefront/test-support/private-pages.properties.browser.mjs): a real
 // theme's released template with its names and its own words made neutral: its light and dark colours, its other
-// theme tokens, its phone bar and its private pages as the release ships them (structure, tokens, sizes, colours). Written by a private script from that release and
+// theme tokens, its phone bar and its private pages as a store reads the release (structure, tokens, sizes, colours). Written by a private script from that release and
 // checked against it, so the gate draws what stores draw; never edit it by hand. The theme authors' guide
 // (packages/plugin-sdk/docs/private-pages-reference.md) prints its private pages, and private-tokens.test.ts and
 // private-compile-golden.test.ts compile them against its colours.
@@ -14,20 +14,13 @@ export const REFERENCE_RELEASE = "3.7.0";
 export const REFERENCE_LIGHT_PALETTE: StorefrontThemeColors = {
   "background": "#ffffff",
   "foreground": "#000000",
-  "card": "#f1f1f1",
-  "card-foreground": "#000000",
-  "popover": "#ffffff",
-  "popover-foreground": "#000000",
   "primary": "#047857",
   "primary-foreground": "#ffffff",
-  "secondary": "#333e48",
-  "secondary-foreground": "#ffffff",
   "muted": "#f8f9fa",
   "muted-foreground": "#333333",
   "accent": "#fed700",
   "accent-foreground": "#333e48",
   "destructive": "#d52525",
-  "destructive-foreground": "#ffffff",
   "border": "#eaeaea",
   "input": "#6c757d"
 };
@@ -36,40 +29,27 @@ export const REFERENCE_LIGHT_PALETTE: StorefrontThemeColors = {
 export const REFERENCE_PALETTE: StorefrontThemeColors = {
   "background": "#100c20",
   "foreground": "#fafafa",
-  "card": "#1e1831",
-  "card-foreground": "#fafafa",
-  "popover": "#19152a",
-  "popover-foreground": "#fafafa",
   "primary": "#10b981",
   "primary-foreground": "#071b16",
-  "secondary": "#4659bb",
-  "secondary-foreground": "#ffffff",
   "muted": "#2b2346",
   "muted-foreground": "#b5afc5",
   "accent": "#514273",
   "accent-foreground": "#ffffff",
   "destructive": "#ff5368",
-  "destructive-foreground": "#25040a",
   "border": "#39314e",
   "input": "#514566"
 };
 
-/** Its other theme tokens (scheme, page paint, Style corners, type). */
+/** Its other theme tokens (scheme, lettering, corners, grid). */
 export const REFERENCE_THEME_TOKENS = {
   "colorScheme": "dark",
   "colorSchemeToggle": true,
-  "typography": "retail",
-  "typeScale": "retail",
-  "headingCase": "sentence",
-  "density": "comfortable",
-  "radius": "subtle",
-  "buttonShape": "square",
-  "surface": "flat",
+  "typography": "plain",
+  "radius": "soft",
   "imageRatio": "portrait",
-  "imageFit": "cover",
   "headerTone": "light",
-  "container": "1440",
-  "pagePaint": { "kind": "radial", "at": "top", "stops": ["muted", "background"] }
+  "grid": "gallery",
+  "cardSize": "normal"
 } as const;
 
 /** Its phone navigation (`blocks.mobileNav`). */
@@ -82,8 +62,7 @@ export const REFERENCE_MOBILE_NAV = {
       { "kind": "link", "label": "Latest News", "icon": { "source": "store", "name": "news" }, "href": "/blog" },
       { "kind": "link", "label": "Helpers", "icon": { "source": "store", "name": "support" }, "href": "/support" },
       { "kind": "account" }
-    ],
-    "drawer": "accordion"
+    ]
   }
 } as const;
 
@@ -166,14 +145,26 @@ export const REFERENCE_PRIVATE_PAGES = {
         "radius": 0,
         "border-width": 0
       },
-      "lines": { "background": "card", "border": "#524179", "border-width": 0, "radius": 0, "shadow": "lg" },
+      "lines": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border": "#524179",
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg"
+      },
       "lines-heading": { "size": 36, "weight": "600", "text": { "light": "#000000", "dark": "#ffffff" } },
       "lines-intro": { "text": { "light": "#111111", "dark": "#9f9fa9" }, "size": 14 },
       "cart-empty": {
         "text": { "light": "#000000", "dark": "#ffffff" },
         "muted": { "light": "#111111", "dark": "#9f9fa9" }
       },
-      "line-image": { "width": 64, "height": 80, "radius": 0, "fit": "cover", "background": "popover" },
+      "line-image": {
+        "width": 64,
+        "height": 80,
+        "radius": 0,
+        "fit": "cover",
+        "background": { "light": "#ffffff", "dark": "#19152a" }
+      },
       "line-details": { "text": { "light": "#111111", "dark": "#9f9fa9" }, "size": 12 },
       "line-title": {
         "weight": "600",
@@ -196,7 +187,7 @@ export const REFERENCE_PRIVATE_PAGES = {
       },
       "line-remove": { "text": { "light": "destructive", "dark": "#ffa2a2" }, "size": 14, "weight": "400", "radius": 0 },
       "summary": {
-        "background": "card",
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
         "text": { "light": "#000000", "dark": "#cbcbd1" },
         "border": "#524179",
         "border-width": 0,
@@ -220,7 +211,12 @@ export const REFERENCE_PRIVATE_PAGES = {
         "text": { "light": "#000000", "dark": "#d4d4d8" },
         "muted": { "light": "#111111", "dark": "#7e7e88" }
       },
-      "details-form": { "background": "card", "padding": 20, "radius": 0, "border-width": 0 },
+      "details-form": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "padding": 20,
+        "radius": 0,
+        "border-width": 0
+      },
       "section-heading": { "size": 20, "weight": "600" },
       "input": {
         "background": "muted",
@@ -230,7 +226,7 @@ export const REFERENCE_PRIVATE_PAGES = {
         "ring": { "light": "#907a00", "dark": "#a397ff" }
       },
       "field-label": { "size": 12, "weight": "600" },
-      "dock": { "background": "card", "border": "#524179", "border-width": 1 },
+      "dock": { "background": { "light": "#f1f1f1", "dark": "#1e1831" }, "border": "#524179", "border-width": 1 },
       "submit": {
         "background": { "light": "#fed700", "dark": "#00bc7d" },
         "text": { "light": "#333e48", "dark": "#06110d" },
@@ -411,7 +407,7 @@ export const REFERENCE_PRIVATE_PAGES = {
         "border-width": 0
       },
       "summary": {
-        "background": "card",
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
         "border-width": 0,
         "radius": 0,
         "shadow": "lg",
@@ -434,9 +430,25 @@ export const REFERENCE_PRIVATE_PAGES = {
         "text": { "light": "#000000", "dark": "#d4d4d8" },
         "muted": { "light": "#111111", "dark": "#7e7e88" }
       },
-      "fold-toggle": { "background": "card", "border": { "light": "#7b7b7b", "dark": "#8575ae" }, "radius": 0 },
-      "gift-card": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20 },
-      "checkout-empty": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20 },
+      "fold-toggle": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border": { "light": "#7b7b7b", "dark": "#8575ae" },
+        "radius": 0
+      },
+      "gift-card": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20
+      },
+      "checkout-empty": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20
+      },
       "payment-method": {
         "background": { "light": "#eeeeee", "dark": "#171225" },
         "border": { "light": "#8a8a8a", "dark": "#6b5f8a" },
@@ -490,9 +502,9 @@ export const REFERENCE_PRIVATE_PAGES = {
       },
       "legal": { "text": { "light": "#000000", "dark": "#d4d4d8" }, "size": 14 },
       "ui.badge.success@arcade.protection/checkout.summary.after": {
-        "background": "card",
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
         "text": { "light": "#000000", "dark": "#5ee9b5" },
-        "border": "card",
+        "border": { "light": "#f1f1f1", "dark": "#1e1831" },
         "radius": 0,
         "padding": 0,
         "weight": "600",
@@ -535,11 +547,29 @@ export const REFERENCE_PRIVATE_PAGES = {
         "gradient": { "shape": "radial", "from": { "light": "background", "dark": "#2b2d6e" }, "to": "background" }
       },
       "frame": { "max-width": 1400 },
-      "status": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20 },
+      "status": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20
+      },
       "status-title": { "size": 30, "weight": "600", "text": { "light": "#000000", "dark": "#ffffff" } },
       "status-message": { "text": { "light": "#111111", "dark": "#9f9fa9" } },
-      "tracking": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20 },
-      "order": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20 },
+      "tracking": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20
+      },
+      "order": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20
+      },
       "order-facts": {
         "text": { "light": "#000000", "dark": "#d4d4d8" },
         "muted": { "light": "#111111", "dark": "#9f9fa9" }
@@ -567,16 +597,28 @@ export const REFERENCE_PRIVATE_PAGES = {
         "text": { "light": "#000000", "dark": "#d4d4d8" },
         "muted": { "light": "#111111", "dark": "#7e7e88" }
       },
-      "delivery": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20 },
+      "delivery": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20
+      },
       "section-heading": { "size": 20, "weight": "600", "text": { "light": "#000000", "dark": "#ffffff" } },
       "delivery-contact": {
         "text": { "light": "#000000", "dark": "#d4d4d8" },
         "muted": { "light": "#111111", "dark": "#9f9fa9" }
       },
-      "lines": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20 },
+      "lines": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20
+      },
       "lines-heading": { "size": 20, "weight": "600", "text": { "light": "#000000", "dark": "#ffffff" } },
       "line": { "border": "#524179", "radius": 0 },
-      "line-image": { "radius": 0, "background": "popover" },
+      "line-image": { "radius": 0, "background": { "light": "#ffffff", "dark": "#19152a" } },
       "line-title": { "weight": "600", "text": { "light": "#000000", "dark": "#ffffff" } },
       "line-details": { "text": { "light": "#111111", "dark": "#9f9fa9" }, "size": 12 },
       "line-price": {
@@ -585,7 +627,13 @@ export const REFERENCE_PRIVATE_PAGES = {
         "text": { "light": "#000000", "dark": "#5ee9b5" },
         "muted": { "light": "#111111", "dark": "#83838d" }
       },
-      "conversation": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20 },
+      "conversation": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20
+      },
       "message": {
         "background": { "light": "#e6f6ef", "dark": "#1d2035" },
         "border": { "light": "#047857", "dark": "#34d399" },
@@ -688,7 +736,14 @@ export const REFERENCE_PRIVATE_PAGES = {
       },
       "heading-title": { "size": 24, "weight": "600", "text": { "light": "#000000", "dark": "#ffffff" } },
       "heading-intro": { "text": { "light": "#111111", "dark": "#9f9fa9" } },
-      "card": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20, "gap": 12 },
+      "card": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20,
+        "gap": 12
+      },
       "card-title": { "size": 18, "weight": "600", "text": { "light": "#000000", "dark": "#ffffff" } },
       "status-badge": {
         "background": "muted",
@@ -714,7 +769,7 @@ export const REFERENCE_PRIVATE_PAGES = {
         "muted": { "light": "#111111", "dark": "#7e7e88" }
       },
       "line": { "border": "#524179", "radius": 0 },
-      "line-image": { "radius": 0, "background": "popover", "fit": "cover" },
+      "line-image": { "radius": 0, "background": { "light": "#ffffff", "dark": "#19152a" }, "fit": "cover" },
       "line-title": { "weight": "600", "text": { "light": "#000000", "dark": "#ffffff" } },
       "line-details": { "text": { "light": "#111111", "dark": "#9f9fa9" }, "size": 12 },
       "line-price": { "size": 14, "weight": "600", "text": { "light": "#000000", "dark": "#5ee9b5" } },
@@ -732,7 +787,13 @@ export const REFERENCE_PRIVATE_PAGES = {
         "radius": 0,
         "size": 12
       },
-      "conversation": { "background": "card", "border-width": 0, "radius": 0, "shadow": "lg", "padding": 20 },
+      "conversation": {
+        "background": { "light": "#f1f1f1", "dark": "#1e1831" },
+        "border-width": 0,
+        "radius": 0,
+        "shadow": "lg",
+        "padding": 20
+      },
       "message": {
         "background": { "light": "#e6f6ef", "dark": "#1d2035" },
         "border": { "light": "#047857", "dark": "#34d399" },

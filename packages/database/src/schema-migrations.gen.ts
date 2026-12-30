@@ -259,5 +259,10 @@ export const SCHEMA_MIGRATIONS = [
   { version: 306, name: "0306_channel_photos", sourceSha256: "be039b85f2f496b31f3df5633bc4a2382f6fba34b49b834da940328e83533483" },
   { version: 307, name: "0307_deposit_rest_later", sourceSha256: "61f49bd43ac24ef4618f41de8a7c19a604f96778dc18d1c512ce498424986687" },
   { version: 308, name: "0308_order_line_answers", sourceSha256: "19a6c7bf6b704e07ab021d8f3600a8288b7f53923322dba8f48809494cebde5e" },
-  { version: 309, name: "0309_order_editing", sourceSha256: "f76467b8adaa13b9649732c511bbfb192457000c659c09103048dd8db5d9df26" },
+  { version: 309, name: "0309_delivery_days", sourceSha256: "75f851712db6b624c7887febcb8fdd09b684b3bb80be633c4413a4892d99cba4" },
+  { version: 310, name: "0310_layouts", sourceSha256: "956a35f05c9cb2817fb49861672a8dc622580828db350cf47a445c3f33eaf2cb" },
+  { version: 311, name: "0311_used_up_codes", sourceSha256: "23dab72c84a689d04f96ebb01566460ec3df21ffd0b4321b1c7030b971abf850" },
+  { version: 312, name: "0312_page_uploads", sourceSha256: "6f5a26cb7f88aaafb6560c0e45861f4b97a2d79d46a9d44c35eebeb3dee84071" },
+  { version: 313, name: "0313_search_app_answers", sourceSha256: "1712d4b6040966ff786743582b63a9adfa317c48f8ea8c71f54c42c3ba3cef9c" },
+  { version: 314, name: "0314_order_editing", sourceSha256: "f76467b8adaa13b9649732c511bbfb192457000c659c09103048dd8db5d9df26" },
 ] as const;

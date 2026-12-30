@@ -21,6 +21,7 @@ export {
 export * from "./compare";
 export * from "./cards-by-slug";
 export * from "./product-page";
+export * from "./buyer-quantity-prices";
 export {
   getPublicProductReviews,
   PRODUCT_PAGE_REVIEW_COUNT,
@@ -34,6 +35,7 @@ export {
   type PublicReviewSummary,
 } from "./product-reviews";
 export * from "./search";
+export * from "./search-app";
 export * from "./site-search";
 export * from "./feed";
 export * from "./feed-files";

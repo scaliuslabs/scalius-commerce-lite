@@ -256,7 +256,7 @@
     "packages/core/src/modules/checkout/storefront-checkout-commit.d1.test.ts": null,
     "packages/core/src/modules/checkout/tax-exempt-checkout.d1.test.ts": null,
     "packages/core/src/modules/checkout/wave-a-checkout.d1.test.ts": null,
-    "packages/core/src/modules/collections/collections.listing-template.d1.test.ts": null,
+    "packages/core/src/modules/collections/collections.layout.d1.test.ts": null,
     "packages/core/src/modules/collections/collections.membership-d1.test.ts": null,
     "packages/core/src/modules/collections/collections.sections.test.ts": null,
     "packages/core/src/modules/collections/collections.slug.d1.test.ts": null,

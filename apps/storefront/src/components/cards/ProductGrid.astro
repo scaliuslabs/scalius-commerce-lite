@@ -1,33 +1,30 @@
 ---
-// A fluid product grid (theme-foundation.css): the frame is the container
-// the grid's columns respond to, so the grid fits whatever room it has.
-// `list-row` shows one card per row, photo beside the text, while the grid
-// is narrower than the tablet step (pass the same value to each ProductCard
-// for its image `sizes`). `data-*` attributes and `style` go on the frame
-// (listing layouts mark their results and override the grid's variables).
-// `sparse` is for a home section with one or two products: a two-column grid
-// capped at a readable width, aligned to the section header, so a lone card
-// is neither stretched across the row nor left beside an empty row.
-// `wholeRows` is for a short pick of products (suggestions): two, three or
-// four across, and a last row that would stay unfilled is left out. A number
-// is the most columns on a computer.
-import type { ProductGridPhoneLayout } from "@/lib/product-card-layout";
+// The product grid (theme-foundation.css): as many across as the theme's grid
+// says for the room the frame has (`productGridCss`). `data-*` attributes and `style` go on the frame (listing
+// layouts mark their results). `grid`: another of the six than the theme's,
+// for this list only (a category drawn as rows).
+// `count` is how many goods the list holds, where it may be short: fewer than
+// fit across stand that many across, one or two at a readable width. `wholeRows`
+// leaves out a last row that would stay unfilled.
+import { FEW_PRODUCTS_MAX, STOREFRONT_GRIDS, type StorefrontGridId } from "@scalius/shared/storefront-theme";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
 
 interface Props {
   class?: string;
-  phoneLayout?: ProductGridPhoneLayout;
-  sparse?: boolean;
-  wholeRows?: boolean | number;
+  grid?: StorefrontGridId;
+  count?: number;
+  wholeRows?: boolean;
   style?: string;
   [data: `data-${string}`]: string | undefined;
 }
 
-const DEFAULT_COLUMNS = 4;
-const { class: className, phoneLayout = "grid", sparse = false, wholeRows = false, ...frame } = Astro.props;
+const { class: className, grid, count, wholeRows = false, ...frame } = Astro.props;
+const drawn = grid ?? (await currentRequestTheme(Astro.locals)).layout.grid;
+const few = count !== undefined && count < FEW_PRODUCTS_MAX ? String(count) : undefined;
 ---
 
-<div class:list={["product-grid-frame", className]} data-sparse={sparse ? "" : undefined} data-whole-rows={wholeRows ? (wholeRows === true || wholeRows === DEFAULT_COLUMNS ? "" : String(wholeRows)) : undefined} {...frame}>
-  <div class="product-grid" data-phone-layout={phoneLayout === "list-row" ? "list-row" : undefined}>
+<div class:list={["product-grid-frame", STOREFRONT_GRIDS[drawn].bleed && "bleed", className]} data-few={few} data-whole-rows={wholeRows ? "" : undefined} {...frame}>
+  <div class="product-grid" data-grid={drawn}>
     <slot />
   </div>
 </div>

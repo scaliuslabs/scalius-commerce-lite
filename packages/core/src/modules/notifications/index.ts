@@ -21,6 +21,7 @@ export {
   recordAndSendNotification,
   sanitizeNotificationData,
   serializeNotificationPayload,
+  heldFor,
 } from "./notification-outbox";
 export type {
   ClaimedNotificationOutbox,

@@ -1,22 +1,12 @@
 ---
-// The `bottom-tabs` phone navigation: a bottom tab bar below `lg` with the
-// tabs the theme chose (3 to 5: the store's destinations Home, Categories,
-// Offers, Search, Compare, Cart and Account, and the theme's link tabs;
-// Star Tech 61px, Apple Gadgets 60px, Fabrilife 56px). Compare shows only
-// where comparing is possible (`compare`: the product page lists the
-// compare-similar module): elsewhere nothing fills the comparison, so the tab
-// is left out rather than opening an empty page. A bar left with fewer than
-// three tabs takes the standard ones. The Compare tab links to /compare; the
-// compare script points it at the buyer's list. The tabs reuse the header's
-// openers (header.astro binds `[data-mobile-menu-open]` and
-// `[data-cart-open]`, HeaderLayout binds `[data-search-open]` and
-// `[data-account-link]`), and each is a real link first (the menu drawer's
-// :target, /search, /cart), so the bar works before hydration. The Cart tab
-// opens the drawer like the header's cart, and its count is the store's
-// (CoreHeader's script, or app-components under an app header). A link tab is the theme's words, its icon (the store's, or a
-// file of an active app) and a path of this store. The page reserves the
-// bar's height in CSS, so nothing sits under it. On product pages the phone
-// buy bar replaces the tab bar while it shows.
+// The phone's tabs (`blocks.mobileNav`, 3 to 5 of them), under the thumb of a
+// buyer who comes back every week: the store's destinations (Compare only
+// where the product page offers it) and the theme's link tabs, whose words,
+// icon and page are the theme's own. Each is a real link first, so the bar
+// works before any script: Categories then opens the menu, Cart the cart. The
+// page keeps the bar's height free. Never on a product's page: there the buy
+// row stands at the foot (Layout.astro); nor on a page that marks a bar of
+// its own (`data-foot-bar`).
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import { getLayoutData } from "@/lib/api";
@@ -31,11 +21,7 @@ interface Props {
   tabs?: readonly PhoneTab[];
   /** Comparing is possible (the product page offers compare-similar): show the Compare tab when the merchant chose it. */
   compare?: boolean;
-  /**
-   * Whose menu drawer the Categories tab opens: the store's (`#mobile-menu-panel`)
-   * or an app header's (the element it marked `menuDrawer()`), with the
-   * categories page as the link without JavaScript.
-   */
+  /** Whose menu the Categories tab opens: the store's, or an app header's (the element it marked `menuDrawer()`). */
   menu?: "core" | "app";
 }
 
@@ -74,32 +60,31 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
         return (
           <li>
             {tab.kind === "home" && (
-              <a href="/" class="mobile-tab" data-part="tab" aria-current={page}>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
+              <a href="/" class="press mobile-tab" data-part="tab" aria-current={page}>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
             )}
             {tab.kind === "categories" && (
               <a
-                href={menu === "app" ? "/categories" : "#mobile-menu-panel"}
+                href="/categories"
                 role="button"
-                class="mobile-tab" data-part="tab"
+                class="press mobile-tab" data-part="tab"
                 aria-current={current(tab) ? "true" : undefined}
                 aria-haspopup="dialog"
-                aria-controls={menu === "app" ? undefined : "mobile-menu-panel"}
                 aria-expanded="false"
-                data-mobile-menu-open={menu === "app" ? undefined : ""}
+                data-menu-open={menu === "app" ? undefined : ""}
                 data-app-menu-open={menu === "app" ? "" : undefined}
               >{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
             )}
             {tab.kind === "offers" && (
-              <a href={PHONE_OFFERS_HREF} class="mobile-tab" data-part="tab" aria-current={page}>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
+              <a href={PHONE_OFFERS_HREF} class="press mobile-tab" data-part="tab" aria-current={page}>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
             )}
             {tab.kind === "search" && (
-              <a href="/search" class="mobile-tab" data-part="tab" aria-current={page} data-search-open>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
+              <a href="/search" class="press mobile-tab" data-part="tab" aria-current={page} data-search-open>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
             )}
             {tab.kind === "compare" && (
-              <a href="/compare" rel="nofollow" class="mobile-tab" data-part="tab" aria-current={page} data-compare-tab>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
+              <a href="/compare" rel="nofollow" class="press mobile-tab" data-part="tab" aria-current={page} data-compare-tab>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
             )}
             {tab.kind === "cart" && (
-              <a href="/cart" class="mobile-tab" data-part="tab" aria-current={page} aria-haspopup="dialog" data-cart-open>
+              <a href="/cart" class="press mobile-tab" data-part="tab" aria-current={page} aria-haspopup="dialog" data-cart-open>
                 <span class="mobile-tab-icon">{glyph}<span class="mobile-tab-badge" data-part="tab-badge" data-tab-cart-count data-scalius-cart-count aria-hidden="true"></span></span>
                 <span data-part="tab-label">{labelOf(tab)}</span>
               </a>
@@ -107,13 +92,13 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
             {tab.kind === "account" && (
               <a
                 href="/account"
-                class="mobile-tab" data-part="tab"
+                class="press mobile-tab" data-part="tab"
                 aria-current={page}
                 data-account-link
               >{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
             )}
             {tab.kind === "link" && (
-              <a href={tab.href} class="mobile-tab" data-part="tab" aria-current={page}>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
+              <a href={tab.href} class="press mobile-tab" data-part="tab" aria-current={page}>{glyph}<span data-part="tab-label">{labelOf(tab)}</span></a>
             )}
           </li>
         );
@@ -126,6 +111,9 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
 <script>
   import { pagePath } from "@/lib/presence-url";
   import { bindAppMenuTab } from "./app-menu-tab";
+  import { keepTabBarRoom } from "./tab-bar-room";
+
+  keepTabBarRoom(document);
 
   // Under an app header: the Categories tab opens the header's own drawer.
   bindAppMenuTab(document);
@@ -153,29 +141,34 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
   /* The store's own bar. Every rule here has zero specificity (`:where`), so the theme's tokens (written after it)
      replace it and any rule of a theme's own stylesheet outranks it on a public page, whatever loads first. */
   :where(:root) {
-    /* Two lines of a 12px label with room for Bangla's vowel signs under a 22px icon (private-tab-bar.ts). */
-    --mobile-tabs-height: 3.75rem;
+    /* An icon of 24 and a line of 14 under it (private-tab-bar.ts). */
+    --mobile-tabs-height: 3.5rem;
+    /* The room under the page is the bar's own height, read off the bar (tab-bar-room.ts): a label of two lines, a
+       theme's larger chip or a buyer's larger letters grow both. This is what stands until it is read. */
     --mobile-tabs-reserve: calc(var(--mobile-tabs-height) + 1px + env(safe-area-inset-bottom, 0px));
   }
 
-  /* A Bangla label is 14px. */
+  /* Bangla's marks stand above and below its line. */
   :where(:root:lang(bn)) {
-    --mobile-tabs-height: 4.25rem;
+    --mobile-tabs-height: 3.75rem;
   }
 
-  /* `--page-bottom-room`: how much of the page's bottom edge the store's own bar covers now, the safe area included.
-     This bar writes it, the product buy bar while it shows (StickyBuyBar.astro); what floats above them reads it, with
-     its own distance on top (the consent banner), and works out nothing by itself. Unset: no bar.
-     Reserve the bar's height (the product buy bar's own reserve wins while it replaces the tabs), only where the bar
-     is drawn: an app header skin draws its own phone navigation and no tab bar. */
+  /* `--page-bottom-room`: how much of the page's foot the store's own bar covers now, the safe area included. This bar
+     writes it, a product's page writes its buy row's; what floats above them reads it, with its own distance on top.
+     Unset: no bar. Kept free only where the bar is drawn: an app header skin draws its own and no tab bar. */
   @media (max-width: 63.999rem) {
-    :where(html[data-mobile-nav="tabs"]:has(#mobile-tab-bar)) {
+    :where(html[data-mobile-nav="tabs"]:has(#mobile-tab-bar):not(:has([data-foot-bar]))) {
       --page-bottom-room: var(--mobile-tabs-reserve);
       scroll-padding-bottom: calc(var(--mobile-tabs-reserve) + 0.5rem);
     }
 
-    :where(html[data-mobile-nav="tabs"]:has(#mobile-tab-bar)) body {
+    :where(html[data-mobile-nav="tabs"]:has(#mobile-tab-bar):not(:has([data-foot-bar]))) body {
       padding-bottom: var(--mobile-tabs-reserve);
+    }
+
+    /* One bar at the foot: a page whose own stands there marks it, as an app's page that takes the order itself. */
+    :where(:root:has([data-foot-bar]) .mobile-tab-bar) {
+      display: none;
     }
   }
 
@@ -189,23 +182,12 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
     background: color-mix(in srgb, var(--background) 94%, transparent);
     -webkit-backdrop-filter: blur(16px) saturate(1.4);
     backdrop-filter: blur(16px) saturate(1.4);
-    transition:
-      transform var(--theme-duration-base) var(--theme-ease),
-      visibility 0s linear 0s;
   }
 
   @media (min-width: 64rem) {
     :where(.mobile-tab-bar) {
       display: none;
     }
-  }
-
-  :where(html[data-sticky-buy-visible] .mobile-tab-bar) {
-    transform: translateY(100%);
-    visibility: hidden;
-    transition:
-      transform var(--theme-duration-base) var(--theme-ease),
-      visibility 0s linear var(--theme-duration-base);
   }
 
   /* Every tab shares two rows, centred in the bar: the icons' row as tall as the largest icon box (the current tab's
@@ -242,10 +224,9 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
     height: 100%;
     min-height: 2.75rem;
     color: var(--muted-foreground);
-    font-size: var(--theme-text-note);
+    font-size: var(--theme-text-small);
     font-weight: 400;
     line-height: 1;
-    letter-spacing: var(--theme-label-tracking, 0.01em);
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -276,7 +257,7 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
     overflow-wrap: anywhere;
     white-space: normal;
     text-align: center;
-    line-height: 1.25;
+    line-height: var(--theme-line-small);
   }
 
   :where(.mobile-tab:active > :first-child) {
@@ -295,14 +276,14 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
   }
 
   :where(.mobile-tab img[data-part="tab-icon"]) {
-    width: 1.375rem;
-    height: 1.375rem;
+    width: 1.5rem;
+    height: 1.5rem;
     object-fit: contain;
   }
 
   :where(.mobile-tab svg[data-part="tab-icon"]) {
-    width: 1.375rem;
-    height: 1.375rem;
+    width: 1.5rem;
+    height: 1.5rem;
     fill: none;
     stroke: currentColor;
     stroke-width: 1.6;
@@ -331,15 +312,14 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
     padding-inline: 0.25rem;
     border-radius: 9999px;
     box-shadow: 0 0 0 2px var(--background);
-    background: var(--destructive);
-    color: var(--destructive-foreground);
-    font-size: var(--theme-text-note);
-    font-weight: 600;
+    background: var(--foreground);
+    color: var(--background);
+    font: 600 var(--theme-text-badge) / 1 var(--theme-font-body);
     font-variant-numeric: tabular-nums;
-    transition:
-      scale var(--theme-duration-base) var(--theme-ease),
-      opacity var(--theme-duration-base) var(--theme-ease),
-      transform var(--theme-duration-base) var(--theme-ease);
+  }
+
+  :where(.mobile-tab-badge[data-moved]) {
+    animation: hdr-count var(--theme-duration-slow) var(--theme-ease);
   }
 
   @media (prefers-reduced-motion: reduce) {

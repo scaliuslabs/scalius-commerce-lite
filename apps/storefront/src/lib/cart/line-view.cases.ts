@@ -116,7 +116,7 @@ export const CART_LINE_CASES: CartLineCase[] = [
     label: "a line with options and an app's way to buy it",
     key: "k6",
     item: { ...shirt, options: [{ name: "Size", label: "L" }, { name: "Colour", label: "Sand" }], purchaseOptions: [{ id: "acme.subs.monthly", title: "Subscribe monthly" }] },
-    shows: shown({ options: ["Size: L", "Colour: Sand"], purchaseOptions: ["Subscribe monthly"] }),
+    shows: shown({ options: ["L", "Sand"], purchaseOptions: ["Subscribe monthly"] }),
   },
   {
     label: "a line with the buyer's input and an app's line input, editable on the product page",
@@ -189,25 +189,25 @@ export const CART_LINE_CASES: CartLineCase[] = [
   // quantity is no longer available…" with no price or quantity; sold out the
   // same. One stock model, one sentence, and the line keeps its price and quantity.
   {
-    label: "a line over the limit, its price, its quantity and what the subtotal counts",
+    label: "a line over the limit, its price and its quantity as the buyer left them",
     key: "k11",
     item: lamp,
     issues: [lampIssue({ availableQuantity: 1 })],
-    shows: lampShown({ stock: "Only 1 left. The subtotal counts 1." }),
+    shows: lampShown({ stock: "Only 1 left" }),
   },
   {
     label: "a sold-out line, its price, its quantity and that the subtotal leaves it out",
     key: "k11",
     item: lamp,
     issues: [lampIssue({ action: "remove", availableQuantity: 0 })],
-    shows: lampShown({ stock: "Sold out. The subtotal leaves it out." }),
+    shows: lampShown({ stock: "Sold out" }),
   },
   {
     label: "a line whose product is gone",
     key: "k11",
     item: lamp,
     issues: [lampIssue({ code: "product_unavailable", action: "remove" })],
-    shows: lampShown({ stock: "No longer available. The subtotal leaves it out." }),
+    shows: lampShown({ stock: "No longer available" }),
   },
 ];
 
@@ -219,7 +219,7 @@ export function shownCartLine(line: Element): CartLineShown {
   const price = line.querySelector("[data-cart-line-price]");
   return {
     name: line.querySelector("[data-cart-line-name]")?.textContent?.trim() ?? "",
-    options: texts(line, "[data-cart-line-option]"),
+    options: texts(line, "[data-cart-line-options]").flatMap((values) => values.split(" · ")),
     purchaseOptions: texts(line, "[data-cart-line-purchase-option]"),
     inputs: [...line.querySelectorAll("[data-property-key]")].map((row) => (row.querySelector("[data-answer-text]") ?? row).textContent?.trim() ?? ""),
     components: texts(line, "[data-cart-line-component]"),

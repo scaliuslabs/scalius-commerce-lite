@@ -21,6 +21,8 @@ export const SKIN_BUY_CONTROL = "[data-sx-bound][data-buy-variant]";
 
 /** Form field names of the buyer inputs (ProductBuyerInputs.astro): `property.<key>`. */
 export const BUYER_INPUT_FIELD_PREFIX = "property.";
+/** A date input's time control posts beside its day: `property.<key>@time` (no input's key holds an `@`). */
+export const BUYER_INPUT_TIME_SUFFIX = "@time";
 
 /**
  * The SKU fields a buy form post can carry. The POST handler reads them by
@@ -62,3 +64,6 @@ export function offerBuyPath(productUrl: string): string | null {
   const match = /^\/products\/([^/?#]+)$/.exec(productUrl);
   return match ? `/buy/${match[1]}` : null;
 }
+
+/** On the document, once a signed-in buyer's own prices by quantity stand in the page: the price follows them. */
+export const QUANTITY_PRICES_EVENT = "quantity-prices";

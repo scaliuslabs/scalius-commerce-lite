@@ -85,11 +85,11 @@
              "type": "boolean",
              "default": false
             },
-            "listingTemplate": {
+            "layout": {
              "type": "string",
              "nullable": true,
-             "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
-             "description": "A listing template id from the theme, or null for the theme's default brand listing."
+             "pattern": "^[a-z][a-z0-9-]{0,39}$",
+             "description": "The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
             },
             "slug": {
              "type": "string",
@@ -289,11 +289,11 @@
           "type": "boolean",
           "default": false
          },
-         "listingTemplate": {
+         "layout": {
           "type": "string",
           "nullable": true,
-          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
-          "description": "A listing template id from the theme, or null for the theme's default brand listing."
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
          },
          "slug": {
           "type": "string",
@@ -774,11 +774,11 @@
          "excludeFromSitemap": {
           "type": "boolean"
          },
-         "listingTemplate": {
+         "layout": {
           "type": "string",
           "nullable": true,
-          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
-          "description": "A listing template id from the theme, or null for the theme's default brand listing."
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
          },
          "slug": {
           "type": "string",
@@ -961,11 +961,17 @@
              "maxLength": 180,
              "description": "The parent category's id, or null for a top-level category. The tree has at most four levels."
             },
-            "listingTemplate": {
+            "layout": {
              "type": "string",
              "nullable": true,
-             "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
-             "description": "A listing template id from the theme, or null for the theme's default category listing."
+             "pattern": "^[a-z][a-z0-9-]{0,39}$",
+             "description": "The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
+            },
+            "productLayout": {
+             "type": "string",
+             "nullable": true,
+             "pattern": "^[a-z][a-z0-9-]{0,39}$",
+             "description": "The layout the products in it use, sub-categories included, unless a product or a nearer category names one: an id from dashboard.theme.layouts_list, \"default\" for the theme's own, or null for none."
             },
             "status": {
              "type": "string",
@@ -1199,11 +1205,17 @@
           "maxLength": 180,
           "description": "The parent category's id, or null for a top-level category. The tree has at most four levels."
          },
-         "listingTemplate": {
+         "layout": {
           "type": "string",
           "nullable": true,
-          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
-          "description": "A listing template id from the theme, or null for the theme's default category listing."
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
+         },
+         "productLayout": {
+          "type": "string",
+          "nullable": true,
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The layout the products in it use, sub-categories included, unless a product or a nearer category names one: an id from dashboard.theme.layouts_list, \"default\" for the theme's own, or null for none."
          },
          "status": {
           "type": "string",
@@ -1631,11 +1643,17 @@
           "maxLength": 180,
           "description": "The parent category's id, or null for a top-level category. The tree has at most four levels."
          },
-         "listingTemplate": {
+         "layout": {
           "type": "string",
           "nullable": true,
-          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
-          "description": "A listing template id from the theme, or null for the theme's default category listing."
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
+         },
+         "productLayout": {
+          "type": "string",
+          "nullable": true,
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The layout the products in it use, sub-categories included, unless a product or a nearer category names one: an id from dashboard.theme.layouts_list, \"default\" for the theme's own, or null for none."
          },
          "expectedRevision": {
           "type": "integer",
@@ -1833,11 +1851,11 @@
            "source"
           ]
          },
-         "listingTemplate": {
+         "layout": {
           "type": "string",
           "nullable": true,
-          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
-          "description": "A listing template id from the theme, or null for the theme's default collection listing."
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
          }
         },
         "required": [
@@ -2176,11 +2194,11 @@
            }
           }
          },
-         "listingTemplate": {
+         "layout": {
           "type": "string",
           "nullable": true,
-          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
-          "description": "A listing template id from the theme, or null for the theme's default collection listing."
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
          },
          "expectedRevision": {
           "type": "integer",
@@ -2493,6 +2511,13 @@
          "hideTitle": {
           "type": "boolean",
           "default": false
+         },
+         "layout": {
+          "type": "string",
+          "nullable": true,
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "default": null,
+          "description": "The layout it uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
          }
         },
         "required": [
@@ -2698,6 +2723,12 @@
          },
          "hideTitle": {
           "type": "boolean"
+         },
+         "layout": {
+          "type": "string",
+          "nullable": true,
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The layout it uses: an id from dashboard.theme.layouts_list, or null for the theme's default."
          },
          "featuredImage": {
           "type": "object",
@@ -7374,6 +7405,205 @@
       "in": "path"
      }
     ]
+   },
+   "output": {
+    "type": "object",
+    "properties": {
+     "success": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "file": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "filename": {
+          "type": "string"
+         },
+         "url": {
+          "type": "string"
+         },
+         "kind": {
+          "type": "string",
+          "enum": [
+           "image",
+           "video"
+          ]
+         },
+         "objectKey": {
+          "type": "string"
+         },
+         "size": {
+          "type": "number"
+         },
+         "mimeType": {
+          "type": "string"
+         },
+         "altText": {
+          "type": "string",
+          "nullable": true
+         },
+         "caption": {
+          "type": "string",
+          "nullable": true
+         },
+         "width": {
+          "type": "number",
+          "nullable": true
+         },
+         "height": {
+          "type": "number",
+          "nullable": true
+         },
+         "variantWidth": {
+          "type": "integer",
+          "nullable": true
+         },
+         "durationMs": {
+          "type": "number",
+          "nullable": true
+         },
+         "posterMediaId": {
+          "type": "string",
+          "nullable": true
+         },
+         "posterUrl": {
+          "type": "string",
+          "nullable": true
+         },
+         "folderId": {
+          "type": "string",
+          "nullable": true
+         },
+         "status": {
+          "type": "string",
+          "enum": [
+           "ready",
+           "trashed",
+           "deleting",
+           "deleted"
+          ]
+         },
+         "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Send it as `expectedRevision` to change the file; every change advances it."
+         },
+         "createdAt": {
+          "type": "string",
+          "format": "date-time"
+         },
+         "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+         },
+         "trashedAt": {
+          "type": "string",
+          "nullable": true,
+          "format": "date-time"
+         },
+         "deletedAt": {
+          "type": "string",
+          "nullable": true,
+          "format": "date-time"
+         }
+        },
+        "required": [
+         "id",
+         "filename",
+         "url",
+         "kind",
+         "objectKey",
+         "size",
+         "mimeType",
+         "posterUrl",
+         "folderId",
+         "status",
+         "revision",
+         "createdAt",
+         "updatedAt",
+         "trashedAt",
+         "deletedAt"
+        ]
+       }
+      },
+      "required": [
+       "file"
+      ]
+     }
+    },
+    "required": [
+     "success",
+     "data"
+    ]
+   }
+  },
+  "media.import_file": {
+   "method": "POST",
+   "path": "/api/v1/admin/media/uploads/import-file",
+   "statuses": [
+    201
+   ],
+   "risk": "write",
+   "idempotency": "supported",
+   "revision": "none",
+   "scopes": [
+    "write_files"
+   ],
+   "input": {
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\x20-\\x7E]{8,200}$",
+       "minLength": 8,
+       "maxLength": 200
+      },
+      "required": false,
+      "description": "Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.",
+      "name": "idempotency-key",
+      "in": "header"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "fileId": {
+          "type": "string",
+          "pattern": "^(?:fil|bup)_[A-Za-z0-9_-]{24}$",
+          "description": "The file's `id`, from `request.files` or `ctx.files`."
+         },
+         "filename": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Its name in Files; left out, the file's own. The extension follows the photo's type."
+         },
+         "folderId": {
+          "type": "string",
+          "nullable": true,
+          "minLength": 8,
+          "maxLength": 160
+         }
+        },
+        "required": [
+         "fileId"
+        ]
+       }
+      }
+     }
+    }
    },
    "output": {
     "type": "object",
@@ -19836,6 +20066,26 @@
             "type": "string",
             "nullable": true
            },
+           "deliveryDays": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+             "from": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Calendar days after the day of the order it arrives at the earliest."
+             },
+             "to": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Calendar days after the day of the order it arrives at the latest (0 is the same day)."
+             }
+            },
+            "required": [
+             "from",
+             "to"
+            ]
+           },
            "baseMinor": {
             "type": "integer",
             "minimum": 0,
@@ -19859,6 +20109,7 @@
            "methodId",
            "methodName",
            "methodDescription",
+           "deliveryDays",
            "baseMinor",
            "amountMinor"
           ],
@@ -25661,6 +25912,9 @@
           "nullable": true,
           "maxLength": 2000
          },
+         "itemsHere": {
+          "type": "boolean"
+         },
          "lines": {
           "type": "array",
           "items": {
@@ -27983,7 +28237,7 @@
              "type": "string",
              "nullable": true,
              "maxLength": 255,
-             "description": "A line under the name, such as the delivery promise."
+             "description": "A line under the name. For how long it takes use `deliveryDays`: buyers then read dates."
             },
             "pickupAddress": {
              "type": "string",
@@ -27996,6 +28250,30 @@
              "nullable": true,
              "maxLength": 120,
              "description": "Local pickup only (zone `pickup`): when buyers can collect."
+            },
+            "deliveryDays": {
+             "type": "object",
+             "nullable": true,
+             "properties": {
+              "from": {
+               "type": "integer",
+               "minimum": 0,
+               "maximum": 365,
+               "description": "The earliest day it arrives; the same number as `to` names one day."
+              },
+              "to": {
+               "type": "integer",
+               "minimum": 0,
+               "maximum": 365,
+               "description": "The latest day it arrives."
+              }
+             },
+             "required": [
+              "from",
+              "to"
+             ],
+             "additionalProperties": false,
+             "description": "Deliveries only: calendar days after the day of the order in the store's time zone, packing, weekends and holidays counted in (0 is the same day). Buyers read dates (\"2 to 4 January\") on the product page, at checkout and in their messages, and the order keeps them. Null: nothing is promised."
             },
             "isActive": {
              "type": "boolean",
@@ -28428,7 +28706,7 @@
              "type": "string",
              "nullable": true,
              "maxLength": 255,
-             "description": "A line under the name, such as the delivery promise."
+             "description": "A line under the name. For how long it takes use `deliveryDays`: buyers then read dates."
             },
             "pickupAddress": {
              "type": "string",
@@ -28441,6 +28719,30 @@
              "nullable": true,
              "maxLength": 120,
              "description": "Local pickup only (zone `pickup`): when buyers can collect."
+            },
+            "deliveryDays": {
+             "type": "object",
+             "nullable": true,
+             "properties": {
+              "from": {
+               "type": "integer",
+               "minimum": 0,
+               "maximum": 365,
+               "description": "The earliest day it arrives; the same number as `to` names one day."
+              },
+              "to": {
+               "type": "integer",
+               "minimum": 0,
+               "maximum": 365,
+               "description": "The latest day it arrives."
+              }
+             },
+             "required": [
+              "from",
+              "to"
+             ],
+             "additionalProperties": false,
+             "description": "Deliveries only: calendar days after the day of the order in the store's time zone, packing, weekends and holidays counted in (0 is the same day). Buyers read dates (\"2 to 4 January\") on the product page, at checkout and in their messages, and the order keeps them. Null: nothing is promised."
             },
             "isActive": {
              "type": "boolean",
@@ -33852,7 +34154,8 @@
             "order.delivered",
             "order.tags_changed",
             "customer.tags_changed",
-            "variant.sellable_changed"
+            "variant.sellable_changed",
+            "product.translation_changed"
            ],
            "description": "An exact topic, `<resource>.*` for all of a resource's topics, or `*`; the app's grant must cover it (its manifest `events`)."
           },
@@ -34207,7 +34510,8 @@
             "order.delivered",
             "order.tags_changed",
             "customer.tags_changed",
-            "variant.sellable_changed"
+            "variant.sellable_changed",
+            "product.translation_changed"
            ],
            "description": "An exact topic, `<resource>.*` for all of a resource's topics, or `*`; the app's grant must cover it (its manifest `events`)."
           },
@@ -36280,7 +36584,7 @@
      "type": "string",
      "nullable": true
     },
-    "listingTemplate": {
+    "layout": {
      "type": "string",
      "nullable": true
     },
@@ -36307,7 +36611,7 @@
     "metaTitle",
     "metaDescription",
     "canonicalPath",
-    "listingTemplate",
+    "layout",
     "logoMediaId"
    ]
   },
@@ -36507,10 +36811,15 @@
     "excludeFromSitemap": {
      "type": "boolean"
     },
-    "listingTemplate": {
+    "layout": {
      "type": "string",
      "nullable": true,
-     "description": "A listing template id from the theme; null is the theme's default category listing."
+     "description": "The layout its listing uses (dashboard.theme.layouts_list); null is the theme's default."
+    },
+    "productLayout": {
+     "type": "string",
+     "nullable": true,
+     "description": "The layout the products in it use, sub-categories included, unless a product or a nearer category names one; null names none."
     },
     "createdAt": {
      "type": "string",
@@ -36543,7 +36852,8 @@
     "canonicalPath",
     "noIndex",
     "excludeFromSitemap",
-    "listingTemplate",
+    "layout",
+    "productLayout",
     "createdAt",
     "updatedAt",
     "deletedAt"
@@ -36657,10 +36967,10 @@
     "excludeFromSitemap": {
      "type": "boolean"
     },
-    "listingTemplate": {
+    "layout": {
      "type": "string",
      "nullable": true,
-     "description": "A listing template id from the theme; null is the theme's default collection listing."
+     "description": "The layout its listing uses (dashboard.theme.layouts_list); null is the theme's default."
     },
     "createdAt": {
      "type": "string",
@@ -36693,7 +37003,7 @@
     "canonicalPath",
     "noIndex",
     "excludeFromSitemap",
-    "listingTemplate",
+    "layout",
     "createdAt",
     "updatedAt",
     "deletedAt"
@@ -42705,6 +43015,10 @@
     "hideTitle": {
      "type": "boolean"
     },
+    "layout": {
+     "type": "string",
+     "nullable": true
+    },
     "featuredImage": {
      "type": "object",
      "nullable": true,
@@ -42795,6 +43109,7 @@
     "hideHeader",
     "hideFooter",
     "hideTitle",
+    "layout",
     "sortOrder",
     "revision",
     "createdAt",
@@ -45208,6 +45523,27 @@
      "type": "string",
      "nullable": true
     },
+    "deliveryDays": {
+     "type": "object",
+     "nullable": true,
+     "properties": {
+      "from": {
+       "type": "integer",
+       "minimum": 0,
+       "description": "Calendar days after the day of the order it arrives at the earliest."
+      },
+      "to": {
+       "type": "integer",
+       "minimum": 0,
+       "description": "Calendar days after the day of the order it arrives at the latest (0 is the same day)."
+      }
+     },
+     "required": [
+      "from",
+      "to"
+     ],
+     "description": "How many days the delivery takes; buyers read the dates it makes. Null: nothing is promised."
+    },
     "isActive": {
      "type": "boolean",
      "description": "Only an active rate is offered at checkout."
@@ -45270,6 +45606,7 @@
     "description",
     "pickupAddress",
     "pickupHours",
+    "deliveryDays",
     "isActive",
     "profileRates"
    ]

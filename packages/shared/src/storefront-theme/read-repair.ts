@@ -94,8 +94,9 @@ function listEntry(path: readonly PropertyKey[], name: string): { list: readonly
   return at_ >= 0 && typeof index === "number" ? { list: path.slice(0, at_ + 1), index } : null;
 }
 
-/** A section list's entry: the homepage, a landing page's or a page template's. */
+/** A section list's entry: the homepage, a landing page's, a page template's or a named layout's. */
 function sectionEntry(path: readonly PropertyKey[]): { list: readonly PropertyKey[]; index: number } | null {
+  if (path[0] === "layouts") return path[2] === "sections" && typeof path[3] === "number" ? { list: path.slice(0, 3), index: path[3] } : null;
   if (path[0] !== "pages") return null;
   const list = path[1] === "home" ? path.slice(0, 2) : (path[1] === "landing" || path[1] === "templates") && path[3] === "sections" ? path.slice(0, 4) : null;
   if (!list) return null;
@@ -261,11 +262,11 @@ export function repairStoredStorefrontTheme(
       unknown = true;
       done = withoutPage(path.slice(0, 3));
     } else if (issue.code === "invalid_value" && path.length === 2 && path[0] === "tokens" && typeof at(next, path) === "string" && defaultAt(path) !== undefined) {
-      // A token value (a font, a density) this build does not know: the default theme's.
+      // A token value (a font, a grid) this build does not know: the default theme's.
       unknown = true;
       done = set(path, structuredClone(defaultAt(path)));
     } else if ((issue.code === "invalid_union" || issue.code === "invalid_value") && path.length > 2 && path[0] === "tokens" && path[1] !== "colors" && path[1] !== "darkColors") {
-      // A member this build does not know inside a token (the page paint's kind or colour): the default theme's
+      // A member this build does not know inside a token: the default theme's
       // token, or none where it has none (an optional token).
       unknown = true;
       const token = path.slice(0, 2);
@@ -274,8 +275,8 @@ export function repairStoredStorefrontTheme(
       // A destination this build does not know: the tab is left out; a store icon it does not know: the link icon.
       unknown = true;
       done = path.at(-1) === "name" && path.at(-2) === "icon" ? set(path, "link") : drop(tab);
-    } else if ((issue.code === "invalid_union" || issue.code === "invalid_value") && (path[0] === "template" || path[0] === "style" || (path[0] === "pages" && path[1] === "homeMode"))) {
-      // A template id, a style or a homepage kind this build does not know: the default theme's.
+    } else if ((issue.code === "invalid_union" || issue.code === "invalid_value") && (path[0] === "template" || path[0] === "start" || (path[0] === "pages" && path[1] === "homeMode"))) {
+      // A template id, a start or a homepage kind this build does not know: the default theme's.
       unknown = true;
       const place = path[0] === "pages" ? path.slice(0, 2) : path.slice(0, 1);
       done = set(place, structuredClone(defaultAt(place)));
@@ -287,6 +288,11 @@ export function repairStoredStorefrontTheme(
       // A section type, or a choice of its settings, this build does not know: the section is left out.
       unknown = true;
       done = drop(sectionEntry(path)!);
+    }
+    if (!done && (path[0] === "layouts" || path[0] === "removedLayouts") && path.length > 1) {
+      // A layout this build cannot read whole is left out: what names it draws the next choice or the theme's default.
+      unknown = true;
+      done = remove(path.slice(0, 2));
     }
     if (!done) {
       // A field a missing-field repair filled that the rest of its object refuses (a choice another one rules out):
@@ -317,7 +323,7 @@ export function repairStoredStorefrontTheme(
     }
     set(list, kept);
     // A page template's fixed part keeps its place among the sections that stay.
-    const template = list[1] === "templates" ? at(next, list.slice(0, -1)) : null;
+    const template = list[1] === "templates" || list[0] === "layouts" ? at(next, list.slice(0, -1)) : null;
     if (isRecord(template) && typeof template.main === "number") {
       template.main -= [...indexes].filter((index) => index < (template.main as number)).length;
     }

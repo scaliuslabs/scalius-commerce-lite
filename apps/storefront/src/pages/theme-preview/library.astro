@@ -54,7 +54,7 @@ for (const [name, value] of Object.entries(THEME_PREVIEW_ROUTE_HEADERS)) Astro.r
 Astro.response.headers.set("Vary", "Cookie");
 const { content, currencySymbol, currencyCode } = data;
 ---
-<Layout title="Section preview" layoutData={layoutData} hideHeader hideFooter hideNavigationSidebar noindex analytics={false} libraryPreview>
+<Layout title="Section preview" layoutData={layoutData} hideHeader hideFooter noindex analytics={false} libraryPreview>
   <Fragment slot="head">
     {/* Islands use their immutable scripts, but this read-only document cannot
         fetch buyer/app APIs, send beacons, submit forms or navigate links. */}

@@ -10,7 +10,11 @@ import Layout from "@/layouts/Layout.astro";
 import AccountShell from "@/components/account/AccountShell.astro";
 import StoreContact from "@/components/StoreContact.astro";
 import OrderConversationPanel from "@/components/conversation/OrderConversationPanel.astro";
+import OrderWishes from "@/components/order/OrderWishes.astro";
+import { storeContactLinks } from "@/lib/store-contact";
+import { shopCopy } from "@/lib/storefront-shop-copy";
 import { getActiveCheckoutLanguage, getLayoutData } from "@/lib/api";
+import { getCheckoutConfig, storeGatewayNames } from "@/lib/api/checkout";
 import { accountCopy } from "@/lib/account-copy";
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
 import { storeAddressLine } from "@scalius/shared/store-address";
@@ -31,10 +35,11 @@ export const prerender = false;
 
 const orderId = Astro.params.id ?? "";
 const signedIn = Boolean(sessionCookieOf(Astro.request));
-const [layoutData, summary, checkoutLanguage] = await Promise.all([
+const [layoutData, summary, checkoutLanguage, checkoutConfig] = await Promise.all([
   getLayoutData(),
   signedIn ? readAccountSummaryForRequest(Astro.request) : Promise.resolve(null),
   signedIn ? getActiveCheckoutLanguage().catch(() => null) : Promise.resolve(null),
+  signedIn ? getCheckoutConfig() : Promise.resolve(null),
 ]);
 // The store's language: the page's words, and the checkout language the
 // order renders with in the browser (status, delivery, payment wording).
@@ -47,8 +52,9 @@ const checkoutCopy = checkoutLanguage?.languageData && checkoutLanguageBaseCode(
 Astro.response.headers.set("Cache-Control", PRIVATE_NO_STORE_CACHE_CONTROL);
 const trackHref = `/track-order?${new URLSearchParams({ order: orderId })}`;
 const receiptHref = isOrderId(orderId) ? `/order-success?${new URLSearchParams({ orderId })}` : null;
+const receiptWords = shopCopy(pageLanguage()).receipt;
 const card = `${ui.card} ${ui.cardBody}`;
-const heading = `${ui.cardTitle} mb-3`;
+const heading = `${ui.cardTitle} mb-title`;
 const skeleton = "theme-skeleton block";
 // The shop's name on the paper: its header is not printed.
 const storeName = layoutData?.business?.companyName?.trim() || null;
@@ -69,27 +75,29 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
 
     <div data-order-detail-page data-order-id={orderId}>
       {signedIn && <script type="application/json" id="orderCheckoutCopy" set:html={serializeJsonForInlineScript(checkoutCopy)}></script>}
+      {/* The store's methods by name: an app's wallet reads by its own, never by its id. */}
+      {signedIn && checkoutConfig && <script type="application/json" id="orderGateways" set:html={serializeJsonForInlineScript(storeGatewayNames(checkoutConfig).map(({ id, name, label }) => ({ id, name, label })))}></script>}
       <noscript>
         <style>#orderLoading { display: none; }</style>
         <div class={ui.empty}>
           <p class={ui.emptyBody}>{orderWords.noScript}</p>
-          <a href={trackHref} class={`${ui.secondaryButton} mt-6`}>{orderWords.trackThis}</a>
+          <a href={trackHref} class={`${ui.secondaryButton} mt-group`}>{orderWords.trackThis}</a>
         </div>
       </noscript>
       <div id="orderLoading" aria-busy="true" aria-label={orderWords.loading}>
         {/* The heading's own type, so the page stands still in every type scale when the order comes. */}
         <span class={`${skeleton} type-page w-56`}>&nbsp;</span>
-        <span class={`${skeleton} mt-1 w-40 text-sm`}>&nbsp;</span>
-        <div class="mt-6 grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-6">
-          <div class="grid gap-4 lg:gap-6"><span class={`${skeleton} h-64`}></span><span class={`${skeleton} h-80`}></span></div>
-          <div class="grid gap-4 lg:gap-6"><span class={`${skeleton} h-44`}></span><span class={`${skeleton} h-48`}></span></div>
+        <span class={`${skeleton} mt-tie w-40 text-sm`}>&nbsp;</span>
+        <div class="mt-group grid items-start gap-group lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div class="grid gap-group"><span class={`${skeleton} h-64`}></span><span class={`${skeleton} h-80`}></span></div>
+          <div class="grid gap-group"><span class={`${skeleton} h-44`}></span><span class={`${skeleton} h-48`}></span></div>
         </div>
       </div>
 
       <div id="orderUnauthenticated" class="hidden">
-        <div class="mx-auto max-w-md py-12 text-center">
-          <h1 class="mb-6 type-page text-foreground">{orderWords.signInTitle}</h1>
-          <div class="flex flex-col justify-center gap-3 sm:flex-row">
+        <div class="mx-auto max-w-md py-section text-center">
+          <h1 class="mb-group type-page text-foreground">{orderWords.signInTitle}</h1>
+          <div class="flex flex-col justify-center gap-field sm:flex-row">
             <button type="button" data-open-auth class={ui.primaryButton}>{words.shell.signIn}</button>
             <a href={trackHref} class={ui.secondaryButton}>{orderWords.trackInstead}</a>
           </div>
@@ -97,10 +105,10 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
       </div>
 
       <div id="orderError" class="hidden">
-        <div class="mx-auto max-w-md py-12 text-center" role="alert">
-          <h1 id="orderErrorTitle" class="mb-2 type-page text-foreground"></h1>
-          <p id="orderErrorMessage" class="mb-6 text-muted-foreground"></p>
-          <div class="flex flex-col justify-center gap-3 sm:flex-row">
+        <div class="mx-auto max-w-md py-section text-center" role="alert">
+          <h1 id="orderErrorTitle" class="mb-pair type-page text-foreground"></h1>
+          <p id="orderErrorMessage" class="mb-group text-muted-foreground"></p>
+          <div class="flex flex-col justify-center gap-field sm:flex-row">
             <button type="button" id="orderRetry" class={ui.primaryButton}>{words.shell.retry}</button>
             <a href="/account" class={ui.secondaryButton}>{orderWords.backToOrders}</a>
           </div>
@@ -108,93 +116,99 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
       </div>
 
       <div id="orderContent" class="hidden">
-        <header class="mb-6 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <header class="mb-group flex flex-wrap items-start justify-between gap-x-group gap-y-field">
           <div class="min-w-0">
-            {storeName && <p class="mb-1 hidden font-semibold text-foreground print:block">{storeName}</p>}
-            <div class="flex flex-wrap items-center gap-3">
+            {storeName && <p class="mb-tie hidden font-semibold text-foreground print:block">{storeName}</p>}
+            <div class="flex flex-wrap items-center gap-field">
               <h1 id="orderTitle" tabindex="-1" data-part="heading-title" class="break-all type-page text-foreground focus:outline-none"></h1>
               <span id="orderStatus"></span>
             </div>
-            <p id="orderSubtitle" data-part="heading-intro" class="mt-1 text-sm text-muted-foreground"></p>
+            <p id="orderSubtitle" data-part="heading-intro" class="mt-tie text-sm text-muted-foreground"></p>
           </div>
-          {receiptHref && <a href={receiptHref} data-order-receipt class={`${ui.secondaryButton} no-print min-h-10`}>{orderWords.receipt}</a>}
+          {receiptHref && <a href={receiptHref} data-order-receipt class="button-small no-print">{orderWords.receipt}</a>}
         </header>
 
-        <div id="orderRefundNotice" role="status" class={`${ui.notice} mb-4 hidden`}></div>
+        <div id="orderRefundNotice" role="status" class={`${ui.notice} mb-title hidden`}></div>
 
-        <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-6">
-          <div class="grid gap-4 lg:gap-6">
+        <div class="grid items-start gap-group lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div class="grid gap-group">
+            {/* What comes next, first: a payment that is awaited, with its button; else the day, the sum to have ready, and one press to change either (the script knows which). */}
+            <div id="orderNext" class={`${ui.notice} hidden`} data-order-next>
+              <p id="orderToPay" class="hidden text-base font-semibold"></p>
+              <p id="orderExpectedDelivery" class="hidden text-base font-semibold"></p>
+              <p id="orderHaveReady" data-text={receiptWords.haveReady("{amount}")} class="hidden text-base"></p>
+              <OrderWishes orderId={orderId} orderNumber="{orderNumber}" access="account" contact={storeContactLinks(layoutData?.business)} onItsWay class="mt-field" />
+            </div>
             <section class={card} aria-labelledby="statusHeading" data-part="card">
               <h2 id="statusHeading" data-part="card-title" class={heading}>{orderWords.status}</h2>
               <div id="orderProgress"></div>
-              <p id="orderExpectedDelivery" class="mt-3 hidden text-sm text-muted-foreground"></p>
-              <details class="group mt-4 border-t border-border pt-2" open>
-                <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-semibold text-foreground">
+              <details class="group mt-title border-t border-border pt-pair" open>
+                <summary class="press-area flex min-h-control cursor-pointer list-none items-center justify-between text-sm font-semibold text-foreground">
                   {orderWords.updates}
                   <svg aria-hidden="true" class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                 </summary>
-                <ol id="orderTimeline" class="mt-2 space-y-3 border-s border-border ps-4"></ol>
+                <ol id="orderTimeline" class="mt-pair space-y-field border-s border-border ps-inside"></ol>
               </details>
             </section>
 
             <section class={card} aria-labelledby="summaryHeading" data-part="card">
-              <div class="mb-3 flex items-center justify-between gap-3">
-                <h2 id="summaryHeading" data-part="card-title" class={ui.cardTitle}>{orderWords.items}</h2>
-                <button type="button" id="orderBuyAgain" class={`${ui.secondaryButton} min-h-10`}>{words.orders.buyAgain}</button>
+              <div class="mb-field flex items-center justify-between gap-field">
+                <h2 id="summaryHeading" data-part="card-title" class={ui.cardTitle}>{checkoutCopy.orderReceiptItemsText}</h2>
+                <button type="button" id="orderBuyAgain" class="button-small">{words.orders.buyAgain}</button>
               </div>
-              <p id="orderBuyAgainMessage" role="status" class="mb-3 text-sm text-muted-foreground empty:hidden"></p>
+              <p id="orderBuyAgainMessage" role="status" class="mb-field text-sm text-muted-foreground empty:hidden"></p>
               <ul id="orderItems" class="divide-y divide-border"></ul>
-              <div id="orderSummary" data-part="summary" class="mt-4 space-y-2 border-t border-border pt-4 text-sm"></div>
+              <div id="orderSummary" data-part="summary" class="mt-title space-y-pair border-t border-border pt-inside text-sm"></div>
             </section>
           </div>
 
-          <div class="grid gap-4 lg:gap-6">
+          <div class="grid gap-group">
             <section class={card} aria-labelledby="deliveryHeading" data-part="card">
-              <h2 id="deliveryHeading" data-part="card-title" class={heading}>{orderWords.shippingAddress}</h2>
+              <h2 id="deliveryHeading" data-part="card-title" class={heading}>{checkoutCopy.orderReceiptDeliveryDetailsText}</h2>
               <div id="orderAddress" class="space-y-0.5 break-words text-sm text-muted-foreground"></div>
-              <div id="orderNote" class="mt-3 hidden border-t border-border pt-3 text-sm"></div>
+              <div id="orderNote" class="mt-field hidden border-t border-border pt-inside text-sm"></div>
               <div id="orderAppAnswers" class="text-sm empty:hidden"></div>
-              <div id="orderShipments" class="mt-4 space-y-3 empty:hidden"></div>
+              <div id="orderShipments" class="mt-title space-y-field empty:hidden"></div>
             </section>
 
             <section class={card} aria-labelledby="paymentHeading" data-part="card">
               <h2 id="paymentHeading" data-part="card-title" class={heading}>{orderWords.payment}</h2>
-              <div id="orderPayment" class="space-y-1 text-sm"></div>
-              <a id="orderPay" hidden href={serverPagePath(`/pay?${new URLSearchParams({ orderId })}`)} data-part="pay" class={`${ui.primaryButton} no-print mt-4 w-full [&[hidden]]:hidden`}></a>
+              <div id="orderPayment" class="space-y-tie text-sm"></div>
+              <a id="orderPay" hidden href={serverPagePath(`/pay?${new URLSearchParams({ orderId })}`)} data-part="pay" class={`${ui.primaryButton} no-print mt-title w-full [&[hidden]]:hidden`}></a>
             </section>
 
             <section class={card} aria-labelledby="helpHeading" data-part="card">
               <h2 id="helpHeading" data-part="card-title" class={ui.cardTitle}>{orderWords.help}</h2>
-              <p id="orderSupportIntro" class="mt-1 text-sm text-muted-foreground"></p>
-              <div id="orderSupportActions" class="mt-4 grid gap-2 empty:hidden"></div>
-              <div id="orderSupportRequests" data-store-address={storeAddressLine(layoutData?.business)} class="mt-4 space-y-3 empty:hidden"></div>
-              <div id="orderSupportForm" class="mt-4 hidden rounded-card border border-border p-4">
+              <p id="orderSupportIntro" class="mt-tie text-sm text-muted-foreground"></p>
+              <div id="orderSupportActions" class="mt-title grid gap-pair empty:hidden"></div>
+              <div id="orderSupportRequests" data-store-address={storeAddressLine(layoutData?.business)} class="mt-title space-y-field empty:hidden"></div>
+              <div id="orderSupportForm" class="mt-title hidden rounded-card border border-border p-inside">
                 <h3 id="orderSupportFormTitle" class="text-sm font-semibold text-foreground"></h3>
-                <fieldset id="orderSupportItemsField" class="mt-3" hidden>
-                  <legend class="text-sm font-medium text-foreground">{orderWords.returnItems}</legend>
-                  <div id="orderSupportItems" class="mt-1 space-y-2"></div>
+                <fieldset id="orderSupportItemsField" class="mt-field" hidden>
+                  <legend class="text-sm font-normal text-foreground">{orderWords.returnItems}</legend>
+                  <div id="orderSupportItems" class="mt-tie space-y-pair"></div>
                 </fieldset>
-                <fieldset class="mt-3">
-                  <legend class="text-sm font-medium text-foreground">{orderWords.reason}</legend>
-                  <div id="orderSupportReasons" class="mt-1"></div>
+                <fieldset class="mt-field">
+                  <legend class="text-sm font-normal text-foreground">{orderWords.reason}</legend>
+                  <div id="orderSupportReasons" class="mt-tie"></div>
                 </fieldset>
-                <label class="mt-3 block text-sm font-medium text-foreground" for="orderSupportMessage">{orderWords.note}</label>
-                <textarea id="orderSupportMessage" class={`${ui.field} mt-1.5 min-h-20`} maxlength="1000"></textarea>
-                <p id="orderSupportFormError" role="alert" class="mt-2 hidden text-sm text-destructive"></p>
-                <div class="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <label class="mt-field block text-sm font-semibold text-foreground" for="orderSupportMessage">{orderWords.note}</label>
+                <textarea id="orderSupportMessage" class={`${ui.field} mt-tie min-h-20`} maxlength="1000"></textarea>
+                <p id="orderSupportFormError" role="alert" class="mt-pair hidden text-sm text-destructive"></p>
+                <div class="mt-title flex flex-col gap-pair sm:flex-row sm:justify-end">
                   <button type="button" id="orderSupportCancel" class={ui.secondaryButton}>{orderWords.close}</button>
                   <button type="button" id="orderSupportSubmit" class={ui.primaryButton}>{orderWords.submit}</button>
                 </div>
               </div>
-              <StoreContact layoutData={layoutData} class="mt-4 text-sm text-muted-foreground" />
+              <StoreContact layoutData={layoutData} class="mt-title text-sm text-muted-foreground" />
             </section>
           </div>
         </div>
 
-        <div data-buyer-ui-target="account.order" class="mt-4 empty:hidden lg:mt-6"></div>
+        <div data-buyer-ui-target="account.order" class="mt-title empty:hidden lg:mt-group"></div>
 
         {/* The order's conversation with the store (renders nothing without access). */}
-        <OrderConversationPanel orderId={orderId} access="account" class={`${card} mt-4 print:hidden lg:mt-6`} />
+        <OrderConversationPanel orderId={orderId} access="account" class={`${card} mt-title print:hidden lg:mt-group`} />
       </div>
     </div>
   </AccountShell>

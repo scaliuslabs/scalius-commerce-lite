@@ -80,63 +80,39 @@ const firstHref = view.cursor ? productReviewsPageHref(product.slug, { sort: vie
   layoutData={layoutData}
   noindex
 >
-  <Container>
-  <section class="product-reviews product-reviews-page py-4 lg:py-8" aria-labelledby="reviews-page-heading">
-    <p class="mb-3">
-      <a href={productHref} class="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary hover:underline">
-        <svg aria-hidden="true" viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 19l-7-7 7-7" /></svg>
-        {copy.reviewsBackToProductText}
-      </a>
-    </p>
-    <h1 id="reviews-page-heading" class="product-reviews-heading">{title}</h1>
-
+  <Container class="@container pt-title">
+    <a href={productHref} class="link inline-flex min-h-control items-center text-sm">{copy.reviewsBackToProductText}</a>
+    <h1 class="type-page mb-group">{title}</h1>
     {!reviews ? (
-      <p class="product-reviews-empty" role="alert">{copy.reviewsLoadFailedText}</p>
+      <p role="alert">{copy.reviewsLoadFailedText}</p>
     ) : reviews.summary.count === 0 ? (
-      <p class="product-reviews-empty">{copy.reviewsEmptyText}</p>
+      <p>{copy.reviewsEmptyText}</p>
     ) : (
-      <div class="product-reviews-layout">
+      <section class="product-reviews" aria-label={title}>
         <ReviewsOverview summary={reviews.summary} copy={copy} slug={product.slug} selectedRating={view.rating} />
-
-        <div class="product-reviews-main">
-          <div class="product-reviews-toolbar">
-            <nav class="product-reviews-sort" aria-label={copy.reviewsSortLabelText}>
-              <span class="product-reviews-sort-label" aria-hidden="true">{copy.reviewsSortLabelText}</span>
-              {REVIEW_SORTS.map((sort) => (
-                <a
-                  href={productReviewsPageHref(product.slug, { sort, rating: view.rating })}
-                  class="product-reviews-sort-option"
-                  aria-current={sort === view.sort ? "true" : undefined}
-                >{sortLabels[sort]}</a>
-              ))}
-            </nav>
-            {view.rating !== null && (
-              <p class="product-reviews-filter">
-                <span>{checkoutText(copy.reviewsFilteredText, { stars: view.rating })}</span>
-                <a href={productReviewsPageHref(product.slug, { sort: view.sort })} class="product-reviews-filter-clear">{copy.reviewsFilterAllText}</a>
-              </p>
-            )}
+        <nav class="product-reviews-sort" aria-label={copy.reviewsSortLabelText}>
+          {REVIEW_SORTS.map((sort) => (
+            <a href={productReviewsPageHref(product.slug, { sort, rating: view.rating })} class="chip" aria-current={sort === view.sort ? "true" : undefined}>{sortLabels[sort]}</a>
+          ))}
+        </nav>
+        {view.rating !== null && (
+          <p class="product-reviews-filter">
+            <span>{checkoutText(copy.reviewsFilteredText, { stars: view.rating })}</span>
+            <a href={productReviewsPageHref(product.slug, { sort: view.sort })} class="link">{copy.reviewsFilterAllText}</a>
+          </p>
+        )}
+        {reviews.items.length > 0 ? (
+          <ul class="product-reviews-list" set:html={listMarkup}></ul>
+        ) : (
+          <p class="product-reviews-status">{view.rating !== null ? checkoutText(copy.reviewsFilterEmptyText, { stars: view.rating }) : copy.reviewsEmptyText}</p>
+        )}
+        {(nextHref || firstHref) && (
+          <div class="product-reviews-more">
+            {nextHref && <a href={nextHref} class="button-line">{copy.reviewsNextPageText}</a>}
+            {firstHref && <a href={firstHref} class="link inline-flex min-h-control items-center text-sm">{copy.reviewsFirstPageText}</a>}
           </div>
-
-          {reviews.items.length > 0 ? (
-            <ul class="product-reviews-list" set:html={listMarkup}></ul>
-          ) : (
-            <p class="product-reviews-status">
-              {view.rating !== null
-                ? checkoutText(copy.reviewsFilterEmptyText, { stars: view.rating })
-                : copy.reviewsEmptyText}
-            </p>
-          )}
-
-          {(nextHref || firstHref) && (
-            <div class="product-reviews-more">
-              {nextHref && <a href={nextHref} class="product-reviews-more-button">{copy.reviewsNextPageText}</a>}
-              {firstHref && <a href={firstHref} class="product-reviews-all">{copy.reviewsFirstPageText}</a>}
-            </div>
-          )}
-        </div>
-      </div>
+        )}
+      </section>
     )}
-  </section>
   </Container>
 </Layout>

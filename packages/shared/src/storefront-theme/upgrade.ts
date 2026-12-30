@@ -10,6 +10,14 @@
 // Section types keep their own chains in the registry (`upgrades` beside
 // `version`, sections.ts), run on every section list after the document steps.
 
+import {
+  STOREFRONT_THEME_MIN_CONTRAST,
+  STOREFRONT_THEME_MIN_MUTED_ERROR_DISTANCE,
+  isStorefrontThemeHexColor,
+  storefrontThemeColorDistance,
+  storefrontThemeContrast,
+  storefrontThemeMix,
+} from "./contrast";
 import { STOREFRONT_THEME_DOCUMENT_VERSION, storefrontThemeDocumentSchema, type StorefrontThemeDocument } from "./document";
 import { STOREFRONT_SECTION_REGISTRY, type StorefrontSectionSettingsUpgrade } from "./sections";
 import { storefrontPrivatePageDefaults } from "./private-pages";
@@ -53,20 +61,21 @@ const V11_KEBAB_SECTION_TYPES: ReadonlySet<string> = new Set([
 /** The skin units version 11 wrote kebab-case (`apps.skins` keys). */
 const V11_KEBAB_SKIN_UNITS: ReadonlySet<string> = new Set(["product-card", "product-main", "listing-main"]);
 
-/** Each section list of a (partial) document through `map`: the homepage, each landing page, each page template. */
+/** Each section list of a (partial) document through `map`: the homepage, each landing page, each page template, each named layout. */
 function mapSectionLists(document: Json, map: (list: unknown) => unknown): Json {
   const pages = document.pages;
-  if (!isRecord(pages)) return document;
   const each = (record: unknown) => isRecord(record)
     ? Object.fromEntries(Object.entries(record).map(([key, page]) => [key, isRecord(page) && "sections" in page
       ? { ...page, sections: map(page.sections) }
       : page]))
     : record;
+  const layouts = "layouts" in document ? { layouts: each(document.layouts) } : {};
+  if (!isRecord(pages)) return { ...document, ...layouts };
   const next: Json = { ...pages };
   if ("home" in pages) next.home = map(pages.home);
   if ("landing" in pages) next.landing = each(pages.landing);
   if ("templates" in pages) next.templates = each(pages.templates);
-  return { ...document, pages: next };
+  return { ...document, ...layouts, pages: next };
 }
 
 /** Version 11 → 12: core section types and skin units in snake_case. */
@@ -290,6 +299,189 @@ function threeLooks(document: Json): Json {
   }) : list);
 }
 
+/** The lettering version 17 named, each as the pair nearest to it. */
+const V17_TYPOGRAPHY: Readonly<Record<string, string>> = {
+  retail: "plain", market: "plain", fresh: "plain", tech: "plain", editorial: "modern", beauty: "modern", heritage: "modern", bilingual: "book",
+};
+const V17_RADIUS: Readonly<Record<string, string>> = { square: "sharp", subtle: "soft", rounded: "round" };
+/** The styles version 17 named, each as the theme and the start for the same goods. */
+const V17_STARTS: Readonly<Record<string, readonly [template: string, start: string]>> = {
+  ink: ["market", "general"], signal: ["market", "electronics"], grocer: ["daily", "grocery"],
+  linen: ["boutique", "clothes"], blush: ["boutique", "beauty"], loom: ["boutique", "clothes"], midnight: ["boutique", "clothes"],
+  paper: ["one-product", "single"], bold: ["one-product", "single"],
+};
+/** A theme named without its style (a section a switch kept from another theme). */
+const V17_TEMPLATES: Readonly<Record<string, string>> = { department: "market" };
+/** Cards without a line, in the themes that have a grid of their own for their goods: tall photos edge to edge, and one product's few companions. */
+const V17_FLAT_GRIDS: Readonly<Record<string, string>> = { boutique: "wall", "one-product": "shelf" };
+/** The colours version 17 stored beside the eleven, each as the one it repeated. */
+const V17_COLORS: Readonly<Record<string, string>> = {
+  card: "background", popover: "background", secondary: "muted", "destructive-foreground": "background",
+  "card-foreground": "foreground", "popover-foreground": "foreground", "secondary-foreground": "foreground",
+};
+
+/**
+ * A private page's token values with the colours that went: each as the one it repeated, or, in a theme that gave it a
+ * colour of its own (grey cards on a white page), as that colour itself, so the page keeps its look.
+ */
+function elevenColorNames(value: unknown, light: Json, dark: Json | null): unknown {
+  if (Array.isArray(value)) return value.map((entry) => elevenColorNames(entry, light, dark));
+  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key,
+    // One colour a scheme: each name is of its own scheme's colours.
+    key === "light" ? elevenColorNames(entry, light, null) : key === "dark" ? elevenColorNames(entry, dark ?? light, null) : elevenColorNames(entry, light, dark)]));
+  const moved = typeof value === "string" ? V17_COLORS[value] : undefined;
+  if (moved === undefined) return value;
+  const own = (colors: Json) => typeof colors[value as string] === "string" && colors[value as string] !== colors[moved];
+  const color = (colors: Json) => colors[value as string] ?? colors[moved];
+  if (!own(light) && !(dark && own(dark))) return moved;
+  return dark ? { light: color(light), dark: color(dark) } : color(light);
+}
+
+/**
+ * The header, menus, card, listing and footer of version 17 in the choices that stay: the rest follows from the shop's
+ * goods and categories. A choice an app's template leaves out stays out: it is the default's.
+ */
+function fewerBlockChoices(blocks: Json): Json {
+  const { desktopNav: _menus, ...next } = blocks;
+  const settingsOf = (value: unknown): Json => isRecord(value) && isRecord(value.settings) ? value.settings : {};
+  const variantOf = (value: unknown): unknown => isRecord(value) ? value.variant : undefined;
+  const { topBar, header, navigation, mobileNav, card, listing, footer } = next;
+  if (isRecord(topBar)) {
+    const { text = "", link = null } = variantOf(topBar) === "none" ? {} : settingsOf(topBar);
+    next.topBar = { ...topBar, variant: "announcement", settings: { text, link } };
+  }
+  if (isRecord(header)) next.header = { ...header, settings: { talk: "none" } };
+  if (isRecord(navigation)) next.navigation = { source: navigation.source === "menu" ? "menu" : "auto" };
+  if (isRecord(mobileNav)) {
+    next.mobileNav = variantOf(mobileNav) === "bottom-tabs"
+      ? { ...mobileNav, settings: { tabs: settingsOf(mobileNav).tabs } }
+      : { ...mobileNav, variant: "menu", settings: {} };
+  }
+  if (isRecord(card)) {
+    const { facts, action } = settingsOf(card);
+    next.card = { ...card, settings: {
+      ...(facts === undefined ? {} : { line: facts === "key-specs" ? "facts" : facts === "swatches" ? "colours" : "none" }),
+      ...(action === undefined ? {} : { action: action === "none" ? "none" : "add" }),
+    } };
+  }
+  if (isRecord(listing)) {
+    const style = isRecord(listing.filters) ? listing.filters.style : null;
+    const layouts: Readonly<Record<string, string>> = { grid: "pictures", "quick-grid": "pictures", list: "rows", shelves: "overview" };
+    const variant = variantOf(listing.layout);
+    next.listing = {
+      ...(isRecord(listing.layout) ? { layout: { ...listing.layout, variant: layouts[String(variant)] ?? variant, settings: {} } } : {}),
+      ...(listing.filters === undefined ? {} : { filters: typeof style === "string" && style.startsWith("sidebar") ? "left" : "above" }),
+    };
+  }
+  if (isRecord(footer)) {
+    const { tone, about = "" } = settingsOf(footer);
+    next.footer = { ...footer, variant: variantOf(footer) === "centered-compact" ? "compact" : "columns", settings: {
+      // The directory of categories had no tone of its own.
+      ...(tone === undefined && variantOf(footer) !== "directory" ? {} : { tone: tone === "ink" ? "dark" : "light" }), about,
+    } };
+  }
+  return next;
+}
+
+const V17_HERO: Readonly<Record<string, string>> = { "contained-banners": "strip", "wide-editorial": "beside", split: "beside", "full-bleed": "cover", "full-screen": "cover" };
+const V17_TILES: Readonly<Record<string, string>> = { photo: "tall", "photo-grid": "tall", round: "round", "round-small": "round", "round-row": "round", icons: "tiles", square: "tiles" };
+
+/** The banner, the category pictures and the delivery facts of version 17 in the looks that stay; a look version 17 never had stays, for the check to name. */
+function fewerSectionChoices(type: unknown, settings: Json): Json {
+  if (type === "hero") return { layout: V17_HERO[String(settings.layout)] ?? settings.layout, slides: settings.slides ?? [] };
+  if (type === "category_tiles") return { ...settings, style: V17_TILES[String(settings.style)] ?? settings.style };
+  if (type === "usp_strip") return { ...settings, style: settings.style === "ticker" ? "line" : settings.style };
+  if (type === "deal_block") return Object.fromEntries(Object.entries(settings).filter(([key]) => key !== "mediaId"));
+  if (type !== "banner") return settings;
+  const { look: _look, ...banner } = settings;
+  return banner;
+}
+
+/** The photo arrangements version 17 named, each as the product layout nearest to it. */
+const V17_GALLERIES: Readonly<Record<string, string>> = {
+  classic: "facts", "thumbs-left": "facts", "thumbs-below": "quick", portrait: "looks", "image-grid": "looks", stacked: "stage",
+};
+/** Modules of version 17 that are part of the buying part now. */
+const V17_BUYING_MODULES: ReadonlySet<unknown> = new Set(["key_attributes", "about_bullets"]);
+
+/** A product block (or part of one) of version 17: its photos and its buy box become one layout with its choices. */
+function oneProductLayout(product: unknown): unknown {
+  if (!isRecord(product)) return product;
+  const { gallery, buyBox, sticky: _sticky, below, ...rest } = product;
+  const settings = isRecord(buyBox) && isRecord(buyBox.settings) ? buyBox.settings : {};
+  return {
+    ...rest,
+    ...(gallery === undefined && buyBox === undefined ? {} : {
+      layout: (isRecord(gallery) && V17_GALLERIES[String(gallery.variant)]) || "facts",
+      quantity: true, secondButton: true, emi: settings.emi === true, whatsapp: settings.whatsapp === true,
+    }),
+    ...(below === undefined ? {} : { below: Array.isArray(below) ? below.filter((module) => !V17_BUYING_MODULES.has(module)) : below }),
+  };
+}
+
+/**
+ * A colour set of version 17 whose words read on its panels as they do on its page, the error (and sale price) too,
+ * which version 17 did not ask. The error takes the nearest shade that does and still stands apart from the lighter
+ * words; where there is none, the panels come nearer to the page. So a set version 17 took is one this version takes,
+ * and its theme saves; one whose words do not read on the page either stays the merchant's to mend.
+ */
+function wordsOnPanels(colors: Json): Json {
+  const { background: page, foreground: text, muted: panel, destructive: error, "muted-foreground": small } = colors as Record<string, string>;
+  if (page === undefined || text === undefined || panel === undefined || error === undefined || small === undefined) return colors;
+  if (![page, text, panel, error, small].every(isStorefrontThemeHexColor)) return colors;
+  const reads = (color: string, on: string) => storefrontThemeContrast(color, on) >= STOREFRONT_THEME_MIN_CONTRAST;
+  const lost = [text, small, error].filter((color) => !reads(color, panel));
+  if (lost.length === 0 || ![text, small, error].every((color) => reads(color, page))) return colors;
+  const steps = Array.from({ length: 40 }, (_, step) => (step + 1) / 40);
+  if (lost.every((color) => color === error)) {
+    const ink = storefrontThemeContrast("#000000", page) >= storefrontThemeContrast("#ffffff", page) ? "#000000" : "#ffffff";
+    const shade = steps.map((step) => storefrontThemeMix(error, ink, step))
+      .find((each) => reads(each, page) && reads(each, panel) && storefrontThemeColorDistance(small, each) >= STOREFRONT_THEME_MIN_MUTED_ERROR_DISTANCE);
+    if (shade) return { ...colors, destructive: shade };
+  }
+  const nearer = steps.map((step) => storefrontThemeMix(panel, page, step)).find((each) => [text, small, error].every((color) => reads(color, each)));
+  return nearer ? { ...colors, muted: nearer } : colors;
+}
+
+/** Version 17 → 18: one foundation for every theme. The tokens that said how large, how dense and how framed become `grid`. */
+function oneFoundation(document: Json): Json {
+  const next: Json = { ...document };
+  if ("style" in next) {
+    const [template, start] = V17_STARTS[String(next.style)] ?? ["market", "general"];
+    delete next.style;
+    Object.assign(next, { template, start });
+  }
+  if (isRecord(next.tokens)) {
+    const { typeScale: _scale, headingCase: _case, pagePaint: _paint, density, surface, imageFit: _fit, buttonShape, ...tokens } = next.tokens;
+    const eleven = (colors: unknown) => isRecord(colors) ? wordsOnPanels(Object.fromEntries(Object.entries(colors).filter(([key]) => !Object.hasOwn(V17_COLORS, key)))) : colors;
+    const named = (value: unknown, names: Readonly<Record<string, string>>) => typeof value === "string" ? names[value] ?? value : value;
+    next.tokens = {
+      ...tokens,
+      ...("colors" in tokens ? { colors: eleven(tokens.colors) } : {}),
+      ...("darkColors" in tokens ? { darkColors: eleven(tokens.darkColors) } : {}),
+      ...("typography" in tokens ? { typography: named(tokens.typography, V17_TYPOGRAPHY) } : {}),
+      ...("radius" in tokens ? { radius: buttonShape === "pill" ? "round" : named(tokens.radius, V17_RADIUS) } : {}),
+      grid: tokens.grid ?? V17_FLAT_GRIDS[surface === "flat" && !(isRecord(next.apps) && next.apps.template) ? String(next.template) : ""] ?? (surface !== "flat" ? "shelf" : density === "dense" || density === "compact" ? "basket" : "gallery"),
+      cardSize: tokens.cardSize ?? "normal",
+    };
+  }
+  if (isRecord(next.blocks)) next.blocks = fewerBlockChoices(next.blocks);
+  const { privatePages, blocks, layouts } = next;
+  if (isRecord(privatePages) && "tokens" in privatePages) {
+    const { colors, darkColors } = isRecord(document.tokens) ? document.tokens : {} as Json;
+    next.privatePages = { ...privatePages, tokens: elevenColorNames(privatePages.tokens, isRecord(colors) ? colors : {}, isRecord(darkColors) ? darkColors : null) };
+  }
+  if (isRecord(blocks) && "product" in blocks) next.blocks = { ...blocks, product: oneProductLayout(blocks.product) };
+  if (isRecord(layouts)) next.layouts = Object.fromEntries(Object.entries(layouts).map(([id, layout]) => [id, isRecord(layout) ? {
+    ...layout,
+    ...("product" in layout ? { product: oneProductLayout(layout.product) } : {}),
+    ...("listing" in layout ? { listing: fewerBlockChoices({ listing: layout.listing }).listing } : {}),
+  } : layout]));
+  return mapSectionLists(next, (list) => Array.isArray(list)
+    ? list.map((section) => isRecord(section) ? { ...section, ...(isRecord(section.settings) ? { settings: fewerSectionChoices(section.type, section.settings) } : {}), ...(typeof section.keptFrom === "string" ? { keptFrom: V17_TEMPLATES[section.keptFrom] ?? section.keptFrom } : {}) } : section)
+    : list);
+}
+
 /**
  * The document steps by the version they upgrade from: entry `n` turns a
  * version `n` document into version `n + 1`. compat.test.ts requires one for
@@ -327,6 +519,13 @@ function threeLooks(document: Json): Json {
  *   phones and one for computers (the section links are gone); the listing's
  *   one phone bar needs no name; the facts column reads as the one buy box,
  *   the four-in-one tiles as square ones.
+ * - 17 → 18: one foundation (`oneFoundation`): `template` and `start` name the
+ *   theme and the goods the look stood for; four pairs of lettering, three
+ *   corners, eleven colours that read on the panels too (`wordsOnPanels`), and `grid` in place of density, surface, photo
+ *   fit, title size, capitals, button shape and page paint; the header,
+ *   menus, card, listing and footer in their few choices (`fewerBlockChoices`);
+ *   and one layout of five (`oneProductLayout`) in place of the product page's
+ *   gallery, buy box and sticky bars.
  */
 export const STOREFRONT_THEME_DOCUMENT_UPGRADES: Readonly<Record<number, StorefrontThemeDocumentUpgrade>> = {
   10: (document) => snakeAppKeys(document) as Json,
@@ -336,6 +535,7 @@ export const STOREFRONT_THEME_DOCUMENT_UPGRADES: Readonly<Record<number, Storefr
   14: (document) => unstoredFocusRing(privatePageLayouts(document)),
   15: mobileTabObjects,
   16: threeLooks,
+  17: oneFoundation,
 };
 
 /** A chain: the versions it reads, its document steps and each section type's own. */
@@ -566,7 +766,8 @@ function repairedRead(document: Json): { ok: true; document: StorefrontThemeDocu
     if (result.success) return { ok: true, document: result.data, repairs };
     const repaired = round < READ_REPAIR_ROUNDS ? repairStoredStorefrontTheme(candidate, result.error.issues, repairs) : null;
     if (!repaired) {
-      const issue = result.error.issues[0];
+      // The one that stopped the read, not one a repair would have settled.
+      const issue = result.error.issues.find((each) => !repairStoredStorefrontTheme(candidate, [each], repairs)) ?? result.error.issues[0];
       return { ok: false, reason: `${issue?.path.join(".") || "(root)"}: ${issue?.message ?? "invalid"}` };
     }
     candidate = repaired.document;

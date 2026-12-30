@@ -1,6 +1,7 @@
 
 import { siteSettingsRoutes } from "./settings/site";
 import { themeBuilderRoutes } from "./settings/theme-builder";
+import { themeLayoutRoutes } from "./settings/theme-layouts";
 import { paymentSettingsRoutes } from "./settings/payments";
 import { systemSettingsRoutes } from "./settings/system";
 import { shippingMethodsSettingsRoutes } from "./settings/shipping";
@@ -10,6 +11,7 @@ import { trackingSettingsRoutes } from "./settings/tracking";
 import { notificationChannelsRoutes } from "./settings/notification-channels";
 import { notificationTemplatesRoutes } from "./settings/notification-templates";
 import { smsSettingsRoutes } from "./settings/sms";
+import { searchSettingsRoutes } from "./settings/search";
 import { businessSettingsRoutes } from "./settings/business";
 import { customerRequestPolicyRoutes } from "./settings/customer-requests";
 import { conversationTopicRoutes } from "./settings/conversation-topics";
@@ -31,6 +33,7 @@ const app = adminRouter();
 // (Frontend expects /api/v1/admin/settings/stripe, not /api/v1/admin/settings/payments/stripe)
 app.route("/", siteSettingsRoutes);
 app.route("/", themeBuilderRoutes);
+app.route("/", themeLayoutRoutes);
 app.route("/", feedRowPreviewRoutes);
 app.route("/", businessSettingsRoutes);
 app.route("/", paymentSettingsRoutes);
@@ -47,6 +50,7 @@ app.route("/tracking", trackingSettingsRoutes);
 app.route("/notification-channels/templates", notificationTemplatesRoutes);
 app.route("/notification-channels", notificationChannelsRoutes);
 app.route("/", smsSettingsRoutes);
+app.route("/", searchSettingsRoutes);
 app.route("/", customerRequestPolicyRoutes);
 app.route("/", conversationTopicRoutes);
 app.route("/", storePoliciesRoutes);

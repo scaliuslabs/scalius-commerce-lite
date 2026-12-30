@@ -39,10 +39,10 @@ Small capacity; the standard budgets are in the same file. The table is generate
 | `checkout-3-commit-signed-in` | 12 | 61 | 46 | 56 | 19 | - |
 | `order-refund-signed-in` | 23 | 44 | 22 | 22 | 2 | - |
 | `order-refund-signed-in-300` | 23 | 44 | 22 | 22 | 2 | - |
-| `page-home-miss` | 11 | 31 | 0 | 52 | 17 | - |
+| `page-home-miss` | 11 | 32 | 0 | 58 | 17 | - |
 | `page-home-hit` | 1 | 1 | 0 | 1 | 0 | - |
-| `page-home-miss-hero-products` | 11 | 35 | 0 | 60 | 19 | - |
-| `page-product-miss` | 19 | 36 | 0 | 51 | 10 | - |
+| `page-home-miss-hero-products` | 11 | 36 | 0 | 66 | 19 | - |
+| `page-product-miss` | 19 | 38 | 0 | 60 | 10 | - |
 | `page-product-hit` | 1 | 1 | 0 | 1 | 0 | - |
 | `page-category-miss` | 6 | 20 | 0 | 54 | 5 | - |
 | `page-category-hit` | 1 | 1 | 0 | 1 | 0 | - |
@@ -119,7 +119,7 @@ Small capacity; the standard budgets are in the same file. The table is generate
 | `order-refund-gift-card` | 23 | 60 | 22 | 40 | 2 | - |
 | `sku-stock-change` | 9 | 17 | 6 | 14 | 2 | - |
 | `market-currency-change` | 21 | 28 | 6,672 | 3,357 | 3 | - |
-| `cron-idle` | 10 | 19 | 92 | 7,020 | 7 | 0 / 1.65 |
+| `cron-idle` | 10 | 20 | 92 | 7,020 | 7 | 0 / 1.65 |
 | `cron-nightly` | 26 | 50 | 197 | 20,316 | 38 | - |
 | `drain-busy` | 8 | 19 | 13 | 620 | 13 | - |
 | `drain-idle-pages` | 10 | 12 | 2 | 3 | 0 | - |
@@ -129,6 +129,7 @@ Small capacity; the standard budgets are in the same file. The table is generate
 | `order-3-line-commit-tracking` | 23 | 85 | 65 | 80 | 19 | - |
 | `payment-webhook-confirmed` | 27 | 53 | 17 | 35 | 0 | - |
 | `notification-order-created` | 9 | 20 | 10 | 14 | 3 | - |
+| `notification-order-created-payable` | 13 | 25 | 11 | 19 | 3 | - |
 | `event-drain-5-apps-3-webhooks` | 23 | 38 | 567 | 867 | 0 | - |
 | `event-drain-lapsed-backlog` | 21 | 32 | 12 | 16 | 0 | - |
 | `event-drain-lapsed-backlog-5-apps-3-webhooks` | 30 | 48 | 39 | 53 | 0 | - |

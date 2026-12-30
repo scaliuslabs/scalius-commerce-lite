@@ -1,4 +1,4 @@
-import { cashCollectionPoint } from "./order-payment-methods";
+import { cashCollectionPoint, cashDuePlace, type CashDuePlace } from "./order-payment-methods";
 import { orderPaymentWord, type OrderPaymentWord, type OrderPaymentWordsFacts } from "./order-payment-words";
 import { normalizeOrderStatus } from "./order-state";
 
@@ -16,6 +16,9 @@ import { normalizeOrderStatus } from "./order-state";
  *   the courier still has is on its way back is `coming_back`; a pickup order that is ready
  *   is `ready_for_pickup`, a collected one `picked_up`).
  * - `payment`: the shared payment word (`orderPaymentWord`).
+ * - `cashDue`: where what is still owed is paid in cash (`cashDuePlace`): a
+ *   cash order, or the rest of an advance once it is paid. Null: nothing is
+ *   owed, or it is asked for another way.
  */
 export const BUYER_ORDER_KINDS = ["order_placed", "order_updated", "payment_pending", "payment_issue", "checkout_expired"] as const;
 export type BuyerOrderKind = (typeof BUYER_ORDER_KINDS)[number];
@@ -113,6 +116,10 @@ export interface BuyerOrderFacts extends OrderPaymentWordsFacts {
   fulfillmentStatus?: string | null;
   /** The courier brings back every parcel it still has: nothing is on its way to the buyer. */
   comingBack?: boolean | null;
+  /** What the buyer still owes (`orderDueMinor`). */
+  due?: number | null;
+  /** The order's plan in force (`orderPaymentPlanStatusSql`): a deposit paid online, the rest in cash or later. */
+  paymentPlanStatus?: string | null;
 }
 
 export interface BuyerOrderView {
@@ -120,6 +127,8 @@ export interface BuyerOrderView {
   status: BuyerOrderStatusWord;
   /** Null only for a payment status the platform does not write. */
   payment: OrderPaymentWord | null;
+  /** Where the buyer pays what is owed in cash; null when nothing is, or not in cash. */
+  cashDue: CashDuePlace | null;
 }
 
 /** What the receipt and the account order add: what the buyer can do and expect about money. */
@@ -181,7 +190,7 @@ function kindOf(facts: BuyerOrderFacts): BuyerOrderKind {
 /** The view a proof may see: a lookup sees no dispute. */
 export function buyerOrderView(facts: BuyerOrderFacts, proof: BuyerOrderProof): BuyerOrderView {
   const visible = proof === "lookup" ? { ...facts, disputeOpen: false, disputedAmount: 0 } : facts;
-  return { kind: kindOf(visible), status: buyerOrderStatusWord(visible), payment: orderPaymentWord(visible) };
+  return { kind: kindOf(visible), status: buyerOrderStatusWord(visible), payment: orderPaymentWord(visible), cashDue: visible.paidLater ? null : cashDuePlace(visible) };
 }
 
 export function buyerOrderDetailView(

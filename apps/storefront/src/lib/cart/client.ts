@@ -1,5 +1,5 @@
 import { readLastPlacedOrderId } from "../checkout/submitted-cart";
-import { installCartCalls } from "./cart-calls";
+import { cartCallAttributes, installCartCalls } from "./cart-calls";
 import { checkoutText, pageOrderNumber } from "@/lib/checkout-text";
 import { holdFocus, redraw, redrawHtml } from "@/lib/redraw";
 import { buyerApiErrorTextNow, loadBuyerApiErrors } from "../buyer-api-error-text-later";
@@ -22,7 +22,6 @@ import {
   addDiscountCode,
   removeCartItemByKey,
   removeDiscountCode,
-  clearCart,
   updateCartItemByKey,
   getEffectiveCartShippingFee,
   cartShippedSubtotal,
@@ -40,6 +39,8 @@ import { purchaseOptionsField } from "./purchase-option";
 import { cartLineInputsId } from "./line-properties-view";
 import { cartEstimate, cartHasMixedFulfilment, cartLineDiscountsOf, cartLineEntries, cartLineIssues, cartLineView, cartPreviewLines, estimableCartLines, type CartLineView } from "./line-view";
 import { cartLineHtml, cartLinePending } from "./line-html";
+import { binAnswers, binAppeared } from "./stepper";
+import { REMOVED_STANDS_MS, closeRemovedLine, linePlace, withRemovedLines, type RemovedLine } from "./removed-lines";
 import { undoCartChange } from "./undo";
 import { loadLazyScript } from "@/scripts/lazy-script";
 import { cartLineInputFacts, NO_LINE_INPUTS, undecidedLineInputs, type CartLineInputFacts } from "./line-inputs";
@@ -69,25 +70,18 @@ import { cashUnpayableNames, pageBuyerSignedIn, type PayableGateway } from "@/li
 import { pageLanguage, storeRegion } from "@/lib/store-time-zone";
 import { nanoid } from "nanoid";
 import { applyCheckoutButtonState, storeNotDeliveringMessage } from "./checkout-button-state";
-import { renderCartIssueAction } from "./issue-action";
 import {
   readAndClearCartRepairState,
   readAndClearInlineCartRepairState,
 } from "./repair-state";
 import { reconcileValidatedCartSnapshot } from "./validation-reconciliation";
-import {
-  renderBulkCartRepairActions,
-  selectCartKeysForBulkRepair,
-  type BulkCartRepairAction,
-} from "./bulk-repair-actions";
+import type { BulkCartRepairAction } from "./bulk-repair-actions";
 import { resolveCartKeyForValidatedLine } from "./cart-key-resolution";
 import {
   cartLineRuleErrorsId,
-  fillCartRuleBanner,
   groupCartRuleErrors,
   mergeCartRuleErrors,
   parseCartRuleErrors,
-  renderCartLineRuleErrors,
 } from "./rule-errors";
 import {
   clearCheckoutAttemptSession,
@@ -99,15 +93,7 @@ import {
   writeReviewedCheckoutQuote,
 } from "../checkout/session-state";
 import { inspectCheckoutRecovery } from "../checkout/recovery-status";
-import {
-  cartRuleRefusal,
-  isDeliveryRateUnavailable,
-  refusedDeliveryRates,
-  refusedForItems,
-  unavailableDeliveryLocation,
-  type DeliveryLocationLevel,
-  type ItemsDeliveryRefusal,
-} from "../checkout/tax-quote-error-contract";
+import type { DeliveryLocationLevel, ItemsDeliveryRefusal } from "../checkout/tax-quote-error-contract";
 import type { LocationSelection } from "../checkout/location-select";
 import { onTextEdit } from "@/lib/text-edits";
 
@@ -116,8 +102,9 @@ import { onTextEdit } from "@/lib/text-edits";
  * first quote is the first thing that needs them, and `initCartFunctionality` starts the download at once.
  */
 let taxQuoteClient: Promise<typeof import("./quoted-cart")> | null = null;
+let quotedCart: typeof import("./quoted-cart") | null = null;
 function loadTaxQuoteClient(): Promise<typeof import("./quoted-cart")> {
-  taxQuoteClient ??= import("./quoted-cart");
+  taxQuoteClient ??= import("./quoted-cart").then((module) => (quotedCart = module));
   taxQuoteClient.catch(() => {
     // A failed download is tried again with the next quote.
     taxQuoteClient = null;
@@ -156,11 +143,6 @@ import {
   cartItemVariantLabel as optionVariantLabel,
   cartLineName,
 } from "./item-options";
-import {
-  describeRejectedCode,
-  isPendingCodeReason,
-  renderDiscountPanel,
-} from "./discount-panel";
 import { fetchWithTransientRetry } from "@/lib/transient-fetch";
 import { CART_VALIDATION_TIMEOUT_MS, QUOTE_RETRY_DELAYS_MS } from "../checkout/check-budgets";
 import { currentPresence } from "@/lib/presence-url";
@@ -206,8 +188,10 @@ let checkedLines: string | null = null;
 let cartQuoteAbort: AbortController | null = null;
 /** How often the buyer changed the lines since a total was shown (what a check adopts is not a change of theirs). */
 let changesSinceTotal = 0;
-/** A cart being changed is quoted once it rests this long: taps on plus are one quote, not one each. */
-const QUOTE_REST_MS = 300;
+/** The last change was a number on its way (more taps may follow); a line taken out or put back is priced at once. */
+let numberTapped = false;
+/** A cart being changed is checked and quoted once it rests this long: taps on plus are one quote, not one each. */
+const QUOTE_REST_MS = 220;
 let cartTotalsInFlight: Promise<void> = Promise.resolve();
 /**
  * The cart lines a refused quote already sent back to the availability check.
@@ -509,15 +493,7 @@ function syncCartPagePresentation(shown: boolean): void {
   const hideOperationalPanels = !ready || !hasItems;
   cartSummary?.classList.toggle("hidden", hideOperationalPanels);
   checkoutPanel?.classList.toggle("hidden", hideOperationalPanels);
-  // The cart drawer's "Checkout" lands on the form (`#checkoutFormCard`). It is
-  // shown only now, after the browser tried the fragment, so scroll here once.
-  if (!hideOperationalPanels && !checkoutFragmentShown && window.location.hash === "#checkoutFormCard") {
-    checkoutFragmentShown = true;
-    document.getElementById("checkoutFormCard")?.scrollIntoView({ block: "start" });
-  }
 }
-
-let checkoutFragmentShown = false;
 
 async function processQuickBuy() {
   try {
@@ -563,7 +539,7 @@ function showDiscountMessage(message: string, type: "success" | "error", about: 
   messageElement.dataset.tone = type;
   messageElement.dataset.about = about;
   messageElement.textContent = message;
-  messageElement.className = `mt-1.5 text-sm ${type === "error" ? "text-destructive" : "text-primary"}`;
+  messageElement.className = `mt-tie text-sm ${type === "error" ? "text-destructive" : "text-foreground"}`;
   messageElement.hidden = !message;
   if (type === "error" && message) input?.setAttribute("aria-invalid", "true");
   else input?.removeAttribute("aria-invalid");
@@ -680,6 +656,18 @@ function formCanonicalPhoneValue(): string | null {
  * the address and a delivery rate, pickup only the pickup rate, and a cart
  * with nothing physical nothing at all (no method, no fee, store-wide tax).
  */
+/** How the buyer means to pay, as chosen on the page (payment-choice.ts). */
+let cartPaymentMethod: string | null = null;
+/** The last quote's price depends on how it is paid: another choice asks for another. */
+let pricedByPayment = false;
+
+/** The buyer chose a way to pay: the total is asked again where that moves it. */
+export function setCartPaymentMethod(method: string | null): void {
+  if (method === cartPaymentMethod) return;
+  cartPaymentMethod = method;
+  if (pricedByPayment) void updateTotals();
+}
+
 function cartTaxQuoteInput(): Record<string, unknown> | null {
   const mode = readCheckoutDeliveryMode();
   const method = window.lastShippingEventDetail;
@@ -693,6 +681,8 @@ function cartTaxQuoteInput(): Record<string, unknown> | null {
     attributes: readBuyerAttributes(),
     deliveryMode: mode,
     discountCodes: cartStore.get().discountCodes,
+    // A courier may charge for collecting cash, and a store app may price by how the buyer pays: the total is for the way chosen.
+    ...(cartPaymentMethod ? { quotedPaymentMethod: cartPaymentMethod, cod: cartPaymentMethod === "cod" } : {}),
   };
   // Nothing physical: taxed at the billing country, region and postal code (MARKETS-DESIGN, 0119).
   if (mode === "none") {
@@ -724,14 +714,18 @@ function setAcceptedDiscountCodes(facts: CheckoutDiscountFacts | null): void {
 function renderDiscountFacts(facts: CheckoutDiscountFacts | null): void {
   latestDiscountFacts = facts;
   setAcceptedDiscountCodes(facts);
-  const summary = document.getElementById("cartSummary");
-  if (!summary) return;
   // The use is this browser's own order, which the notice above leads to: nothing against the code.
   const shown = facts && pendingCheckoutForThisTab()
     ? { ...facts, rejectedCodes: facts.rejectedCodes.filter(({ reason }) => reason !== "already_used") }
     : facts;
-  renderDiscountPanel(
-    summary,
+  if (!quotedCart) {
+    // Nothing to list, or its code is on its way: the list is drawn once it is here.
+    if (facts || cartStore.get().discountCodes.length > 0) void loadTaxQuoteClient().then(() => renderDiscountFacts(latestDiscountFacts), () => undefined);
+    return;
+  }
+  // The page's whole: the codes and offers stand beside their field, the discount rows with the sums.
+  quotedCart.renderDiscountPanel(
+    document,
     { codes: cartStore.get().discountCodes, facts: shown },
     activeCheckoutCopy(),
     {
@@ -794,17 +788,15 @@ function renderShippingLine(
   const parts: Array<Node | string> = [];
   if (net < shipping.baseFee) {
     const struck = document.createElement("s");
-    struck.className = "me-1.5 font-normal text-muted-foreground";
+    struck.className = "me-tie text-muted-foreground";
     struck.textContent = formatMoney(shipping.baseFee, { code: currency });
     parts.push(struck);
   }
   const price = net === 0 ? copy.freeText : formatMoney(net, { code: currency });
   parts.push(price);
-  const beside = document.getElementById("submitButtonDelivery");
-  if (beside) beside.textContent = price;
   if (delivery.length > 0) {
     const codes = document.createElement("span");
-    codes.className = "ms-1 font-normal text-muted-foreground";
+    codes.className = "ms-tie text-muted-foreground";
     codes.textContent = `(${delivery.map(({ code, title }) => code ?? title).join(", ")})`;
     parts.push(codes);
   }
@@ -871,7 +863,8 @@ function renderAuthoritativeCartQuote(
   latestAllowedPaymentMethods = quote.allowedPaymentMethods;
   latestNoPaymentMethod = quote.noPaymentMethod && { ...quote.noPaymentMethod, currency: quote.currencyCode, amount: quote.due.now };
   latestQuotedTotal = { amountMinor: quote.totalMinor, currency: quote.currencyCode };
-  // The cart page drops the payment step when these leave cash alone (lib/checkout/payment-step.ts).
+  pricedByPayment = quote.paymentMethodPrices === true || Boolean(quote.shippingRateToken);
+  // The page's choice of how to pay keeps to these (lib/cart/payment-choice.ts).
   window.dispatchEvent(new CustomEvent("cart-quote-payment-methods", { detail: quote.allowedPaymentMethods }));
   if (quote.shippingMethod) {
     const quotedFee = quote.shippingMethod.baseAmountMinor / 10 ** quote.decimalPlaces;
@@ -904,7 +897,7 @@ function setTaxStatus(elements: TotalsElements, message: string): void {
   status.append(document.createTextNode(`${message} `));
   const retry = document.createElement("button");
   retry.type = "button";
-  retry.className = "font-medium underline underline-offset-2";
+  retry.className = "font-normal link";
   retry.textContent = activeCheckoutCopy().retryText;
   retry.addEventListener("click", () => {
     // A clear state while it asks again: the button says so and cannot be pressed twice.
@@ -1218,21 +1211,30 @@ function hasBlockingCartIssues(): boolean {
 function renderCartRuleBanner(): boolean {
   const banner = document.getElementById("cartRuleErrors");
   if (!banner) return false;
+  if (!hasCartRuleErrors()) {
+    redraw(banner, []);
+    banner.classList.add("hidden");
+    delete banner.dataset.ruleKey;
+    return false;
+  }
+  // Until its words are here the generic line says that the cart is held back.
+  const words = refusalWordsNow();
+  if (!words) return false;
   const groups = groupCartRuleErrors(cartRuleErrors(), cartStore.get().items);
   const key = JSON.stringify([groups.cart, Object.keys(groups.lines)]);
   if (banner.dataset.ruleKey !== key) {
     banner.dataset.ruleKey = key;
-    fillCartRuleBanner(banner, groups, activeCheckoutCopy());
+    words.fillCartRuleBanner(banner, groups, activeCheckoutCopy());
   }
   return !banner.classList.contains("hidden");
 }
 
-/** The one line that holds the cart back, by name and in its own words ("Mug: Sold out. …"); the generic line until they have loaded. */
+/** What to do about the one line that holds the cart back, by name ("Remove Mug to go on"); the generic line until the words have loaded. */
 function oneLineBlockedMessage(): string {
   const generic = activeCheckoutCopy().cartItemChangedText;
   const cartKey = Object.keys(cartValidationIssues)[0]!;
   const item = cartStore.get().items[cartKey];
-  return item && refusalWordsNow()?.stoppedLineText(item.name, cartLineIssueText(cartKey, currentCartLineView(cartKey, item, false)), generic) || generic;
+  return item && refusalWordsNow()?.stoppedLineText(item.name, cartLineIssueText(cartKey, currentCartLineView(cartKey, item, false)), generic, cartValidationIssues[cartKey]?.[0]) || generic;
 }
 
 /** Why the cart stops; `named`: a single line by its name and its own words, where there is room for them. */
@@ -1291,16 +1293,18 @@ function paintCartValidationMessage() {
 
   // Rules alone are said once, by the banner above the checkout action.
   const rulesOnly = ruleBannerShown && !cartValidationGlobalError && cartIssueCount() === 0 && !paymentRefusedForCart();
-  if (hasBlockingCartIssues() && !rulesOnly) {
+  // One line in the way says what is wrong with it itself, and the button under it what to do: no third time here.
+  const oneLine = cartIssueCount() > 0 && Object.keys(cartValidationIssues).length === 1 && !cartValidationGlobalError && !cartValidationSummaryMessage && !hasCartRuleErrors();
+  if (hasBlockingCartIssues() && !rulesOnly && !oneLine) {
     message.textContent = cartBlockedMessage();
     if (!cartValidationGlobalError) {
       message.insertAdjacentHTML(
         "beforeend",
-        renderBulkCartRepairActions(cartValidationIssues),
+        refusalWordsNow()?.renderBulkCartRepairActions(cartValidationIssues) ?? "",
       );
     }
     message.classList.remove("hidden");
-  } else if (!rulesOnly && noMethodForCart()) {
+  } else if (!rulesOnly && !oneLine && noMethodForCart()) {
     // Not a stop: what can pay for this cart; the buyer goes on with their gift card.
     message.textContent = paymentMessage();
     message.classList.remove("hidden");
@@ -1449,11 +1453,14 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
       });
     }
 
+    // What a refused check says about the delivery and the rules is read by the quote's own reader.
+    const refused = response.ok ? null : await loadTaxQuoteClient().catch(() => null);
+    const ruleErrors = response.ok && json?.success && json.data ? parseCartRuleErrors(json.data.ruleErrors) : refused?.cartRuleRefusal(json) ?? [];
     // The words of a refusal load before it is drawn, so no generic line shows first.
-    if (!refusalWords && ((json?.data?.issues ?? json?.details?.itemIssues ?? []).length > 0 || noMethodForCart(json?.data?.allowedPaymentMethods ?? null))) {
+    if (!refusalWords && (ruleErrors.length > 0 || (json?.data?.issues ?? json?.details?.itemIssues ?? []).length > 0 || noMethodForCart(json?.data?.allowedPaymentMethods ?? null))) {
       await loadRefusalWords();
-      if (sequence !== cartValidationSequence) return !hasBlockingCartIssues();
     }
+    if (sequence !== cartValidationSequence) return !hasBlockingCartIssues();
 
     // What the lines and the summary show: a check that changes none of it re-renders (and
     // re-prices) nothing, so choosing a delivery option quotes once; new add-on rows draw at once.
@@ -1484,9 +1491,7 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
         : "";
     preserveCartValidationSummaryOnce = false;
     // Rules are checked only once nothing else is wrong; no rules clears them.
-    validationRuleErrors = response.ok && json?.success && json.data
-      ? parseCartRuleErrors(json.data.ruleErrors)
-      : cartRuleRefusal(json) ?? [];
+    validationRuleErrors = ruleErrors;
     if (response.ok && json?.success && json.data) {
       isApplyingCartSnapshot = true;
       try {
@@ -1497,6 +1502,8 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
       // A quote on its way or here decides who can pay: it knows the delivery chosen since this check was sent.
       if (Array.isArray(json.data.allowedPaymentMethods) && !quoteStands) {
         latestAllowedPaymentMethods = json.data.allowedPaymentMethods;
+        // Which ways can pay for these items, before an address: the page's choice follows it before the cart is judged.
+        window.dispatchEvent(new CustomEvent("cart-check-payment-methods", { detail: latestAllowedPaymentMethods }));
         const none = readNoPaymentMethod(json.data.noPaymentMethod);
         latestNoPaymentMethod = none && { ...none, currency: json.data.currencyCode ?? cartCurrencyCode() };
       }
@@ -1509,9 +1516,9 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
     }
     setCartValidationIssues(issues, cartStore.get().items, summaryMessage);
     const deliveryRateRefused =
-      !response.ok && issues.length === 0 && isDeliveryRateUnavailable(json);
-    if (deliveryRateRefused) rejectDeliveryRate((body as { shippingMethodId?: string }).shippingMethodId, refusedDeliveryRates(json), refusedForItems(json));
-    const locationGone = !response.ok && issues.length === 0 ? unavailableDeliveryLocation(json) : null;
+      issues.length === 0 && refused?.isDeliveryRateUnavailable(json) === true;
+    if (refused && deliveryRateRefused) rejectDeliveryRate((body as { shippingMethodId?: string }).shippingMethodId, refused.refusedDeliveryRates(json), refused.refusedForItems(json));
+    const locationGone = issues.length === 0 ? refused?.unavailableDeliveryLocation(json) ?? null : null;
     if (locationGone) rejectDeliveryLocation(locationGone);
     if (!response.ok || !json?.success) {
       // Refusals use catalogue copy selected by code and status.
@@ -1580,7 +1587,7 @@ function scheduleCartValidation() {
   cartValidationTimer = setTimeout(() => {
     cartValidationTimer = null;
     void validateCartSnapshot({ renderUnchanged: false });
-  }, 350);
+  }, QUOTE_REST_MS);
 }
 
 /** The cart is checked once the buyer comes back to this tab. */
@@ -1594,12 +1601,7 @@ function renderIssueAction(
   issue: CartValidationIssue,
   describedBy = "",
 ): string {
-  return renderCartIssueAction(
-    cartKey,
-    issue,
-    cartStore.get().items[cartKey],
-    describedBy,
-  );
+  return refusalWordsNow()?.renderCartIssueAction(cartKey, issue, cartStore.get().items[cartKey], describedBy) ?? "";
 }
 
 /** What stops a line, when it is its stock, in the drawer's words; null for any other issue. */
@@ -1622,8 +1624,8 @@ function renderCartItemIssues(cartKey: string, describedBy: string, view: CartLi
   const message = cartLineIssueText(cartKey, view);
   // Units his own unpaid order holds need no repair: that order is paid, or ended from the notice above the cart.
   const action = stock && refusalWordsNow()?.heldInOwnOrder() ? "" : renderIssueAction(cartKey, issue, describedBy);
-  return `<div class="mt-1 flex flex-wrap items-center justify-between gap-x-3" role="alert" data-cart-line-issue data-part="line-issue">
-        <p class="min-w-0 flex-1 basis-40 break-words text-xs font-medium text-destructive"${stock ? ` data-cart-line-stock="${view.stock!.state}"` : ""}>${escapeHtml(message)}</p>
+  return `<div class="mt-tie flex flex-wrap items-center justify-between gap-x-field" role="alert" data-cart-line-issue data-part="line-issue">
+        <p class="min-w-0 flex-1 basis-40 break-words text-sm font-normal text-destructive"${stock ? ` data-cart-line-stock="${view.stock!.state}"` : ""}>${escapeHtml(message)}</p>
         <div class="shrink-0">${action}</div>
       </div>`;
 }
@@ -1793,7 +1795,7 @@ async function refreshTotals() {
   totalEl.setAttribute("aria-busy", "true");
   if (changesSinceTotal > 1 || !/\p{Nd}/u.test(totalEl.textContent ?? "")) totalEl.textContent = activeCheckoutCopy().calculatingText;
   try {
-    if (changesSinceTotal > 0) await new Promise((resolve) => setTimeout(resolve, QUOTE_REST_MS));
+    if (changesSinceTotal > 0 && numberTapped) await new Promise((resolve) => setTimeout(resolve, QUOTE_REST_MS));
     if (signal.aborted) return;
     const { fetchAuthoritativeTaxQuote, drawQuoted, quotedLineShares, quoteMovesPrices } = await loadTaxQuoteClient();
     const quote = await fetchAuthoritativeTaxQuote(quoteInput, fetch, QUOTE_RETRY_DELAYS_MS, signal);
@@ -1890,7 +1892,7 @@ function renderCartLine(
   const view = currentCartLineView(cartKey, item, mixed);
   // A store app's rule about this line: under its controls, which name it for assistive technology.
   const ruleErrorsId = cartLineRuleErrorsId(position);
-  const ruleBlock = renderCartLineRuleErrors(ruleErrors, ruleErrorsId);
+  const ruleBlock = ruleErrors.length > 0 ? refusalWordsNow()?.renderCartLineRuleErrors(ruleErrors, ruleErrorsId) ?? "" : "";
   // The line's buyer inputs describe its controls too: two engravings of one SKU are two lines.
   const inputsId = cartLineInputsId(position);
   const descriptions = [view.inputs.length > 0 ? inputsId : "", ruleBlock ? ruleErrorsId : ""].filter(Boolean);
@@ -1899,6 +1901,7 @@ function renderCartLine(
   return cartLineHtml(view, {
     words: {
       remove: checkoutText(copy.removeFromCartText, named),
+      removeWord: cartLineCopy().remove,
       decrease: checkoutText(copy.decreaseQuantityText, named),
       increase: checkoutText(
         view.increaseBlocked === "checking"
@@ -1941,9 +1944,14 @@ function paintCartLines(): void {
   paintedLineRuleErrors = JSON.stringify(lineRules);
   // A cart that ships some lines says which ones don't (the receipt groups them the same way).
   const mixed = cartHasMixedFulfilment(items);
-  redrawHtml(container, `<ul class="divide-y divide-border">${cartLineEntries(items)
-    .map(([cartKey, item], position) => renderCartLine(cartKey, item, position, lineRules[cartKey] ?? [], mixed))
+  const lines = cartLineEntries(items).map(([cartKey, item], position) => renderCartLine(cartKey, item, position, lineRules[cartKey] ?? [], mixed));
+  redrawHtml(container, `<ul class="divide-y divide-border">${withRemovedLines(lines, removedLines)
+    .map((line) => (typeof line === "string" ? line : removedLineHtml(line)))
     .join("")}</ul>`);
+  // By the element, never in the markup: the page's policy takes no inline style.
+  for (const { key, height } of removedLines) {
+    container.querySelector<HTMLElement>(`[data-removed-key="${CSS.escape(key)}"]`)?.style.setProperty("min-block-size", `${height}px`);
+  }
   keepReservedBlockHeights(container);
   paintLineInputs();
 }
@@ -2001,7 +2009,7 @@ function lineInputBar(): void {
   const items = document.getElementById("cartItems");
   if (!items || document.querySelector("[data-cart-line-input-bulk]")) return;
   const bar = document.createElement("div");
-  bar.className = "flex flex-wrap gap-2 px-4 pt-4 group-data-[cart-state=loading]:hidden";
+  bar.className = "flex flex-wrap gap-pair px-inside pt-inside group-data-[cart-state=loading]:hidden";
   bar.dataset.cartLineInputBulk = "";
   bar.hidden = true;
   const status = document.createElement("p");
@@ -2227,9 +2235,11 @@ async function handleApplyDiscount() {
       return;
     }
     const rejection = preview.rejectedCodes.find((candidate) => candidate.code === code);
+    const words = rejection ? quotedCart ?? await loadTaxQuoteClient().catch(() => null) : null;
+    if (pendingDiscountValidation !== requestSequence) return;
     // A code the bundle saving beats is kept: it wins again if the cart changes.
-    if (rejection && !isPendingCodeReason(rejection.reason) && !rejection.bundleSavesMore) {
-      showDiscountMessage(describeRejectedCode(rejection, copy, cartCurrencyCode()), "error");
+    if (rejection && !words?.isPendingCodeReason(rejection.reason) && !rejection.bundleSavesMore) {
+      showDiscountMessage(words?.describeRejectedCode(rejection, copy, cartCurrencyCode()) ?? copy.discountApplyFailedText, "error");
       return;
     }
     codeInput.value = "";
@@ -2260,7 +2270,7 @@ function offerUndo(message: string, before: ReturnType<typeof cartStore.get>): v
   redraw(status, [`${message} · `]);
   const undo = document.createElement("button");
   undo.type = "button";
-  undo.className = "font-medium text-foreground underline underline-offset-2";
+  undo.className = "link press-area font-semibold text-foreground";
   undo.textContent = activeCheckoutCopy().undoText;
   undo.addEventListener("click", () => {
     undoCartChange(before, after);
@@ -2281,11 +2291,42 @@ function hideUndo(): void {
   undoTimer = null;
 }
 
+/** The lines taken out whose places still stand among the others (removed-lines.ts). */
+let removedLines: RemovedLine[] = [];
+
+function closeRemovedPlace(cartKey: string): void {
+  removedLines = closeRemovedLine(removedLines, cartKey);
+  paintCartLines();
+}
+
 function removeLineWithUndo(cartKey: string): void {
-  const snapshot = cartStore.get();
-  const item = snapshot.items[cartKey];
-  if (!item || !removeCartItemByKey(cartKey)) return;
-  offerUndo(checkoutText(activeCheckoutCopy().itemRemovedText, { item: cartLineName(item) }), snapshot);
+  const before = cartStore.get();
+  const item = before.items[cartKey];
+  if (!item) return;
+  const list = document.getElementById("cartItems");
+  const place: RemovedLine = { key: cartKey, ...linePlace(list, cartKey), name: cartLineName(item), before, after: before };
+  const others = removedLines.filter(({ key }) => key !== cartKey);
+  const lastOne = Object.keys(before.items).length === 1;
+  const held = list?.contains(document.activeElement) === true;
+  // The last line leaves the empty cart's own words, with its way back under them.
+  removedLines = lastOne ? [] : [...others, place];
+  if (!removeCartItemByKey(cartKey)) {
+    removedLines = others;
+    return;
+  }
+  place.after = cartStore.get();
+  if (lastOne) return offerUndo(checkoutText(activeCheckoutCopy().itemRemovedText, { item: place.name }), before);
+  if (held) list?.querySelector<HTMLElement>(`[data-removed-key="${CSS.escape(cartKey)}"] button`)?.focus({ preventScroll: true });
+  setTimeout(() => {
+    // The same line may have come back and gone again since: that is another place.
+    if (removedLines.some(({ key, after }) => key === cartKey && after === place.after)) closeRemovedPlace(cartKey);
+  }, REMOVED_STANDS_MS);
+}
+
+/** A removed line's place: what went, and the way back. The way back stands at the row's end, apart from the bin and the link that removed it: a second quick press does not take it back. */
+function removedLineHtml({ key, name }: RemovedLine): string {
+  const copy = activeCheckoutCopy();
+  return `<li class="flex items-center justify-between gap-field py-field text-sm text-muted-foreground first:pt-0" data-removed-key="${escapeHtml(key)}" data-part="lines-undo"><p role="status" class="min-w-0 break-words">${escapeHtml(checkoutText(copy.itemRemovedText, { item: name }))}</p><button type="button" class="link press-area shrink-0 font-semibold text-foreground"${cartCallAttributes("undoCartRemoval", key)}>${escapeHtml(copy.undoText)}</button></li>`;
 }
 
 // --- Initialization ---
@@ -2295,6 +2336,7 @@ export async function initCartFunctionality() {
   // A page start knows no add-on rows yet: the first check's are the page's, never one the buyer just added.
   latestAddOnRows = undefined;
   addOnRowsShown.keys = undefined;
+  removedLines = [];
   hydrateCartFromStorage();
   if (Object.keys(cartStore.get().items).length > 0) loadTaxQuoteClient().catch(() => undefined);
   hostedPaymentRecoverySession = readHostedPaymentRecoverySession();
@@ -2334,13 +2376,21 @@ export async function initCartFunctionality() {
     const nextQuantity =
       typeof quantityLimit === "number" ? Math.min(qty, quantityLimit) : qty;
     clearCartValidationSummary();
+    if (nextQuantity === 1 && currentQuantity > 1) binAppeared(cartKey);
     if (nextQuantity <= 0) removeLineWithUndo(cartKey);
     else updateCartItemByKey(cartKey, { quantity: nextQuantity });
   };
   window.removeFromCart = (cartKey) => {
+    if (!binAnswers(cartKey)) return;
     clearCartValidationSummary();
     delete cartQuantityLimits[cartKey];
     removeLineWithUndo(cartKey);
+  };
+  window.undoCartRemoval = (cartKey) => {
+    const place = removedLines.find(({ key }) => key === cartKey);
+    if (!place) return;
+    removedLines = removedLines.filter((each) => each !== place);
+    undoCartChange(place.before, place.after);
   };
   window.editCartLine = (cartKey) => {
     const item = cartStore.get().items[cartKey];
@@ -2392,7 +2442,8 @@ export async function initCartFunctionality() {
     });
   };
   const applyBulkCartRepair = (action: BulkCartRepairAction) => {
-    const keys = selectCartKeysForBulkRepair(cartValidationIssues, action);
+    // Its buttons were drawn by the same words.
+    const keys = refusalWords?.selectCartKeysForBulkRepair(cartValidationIssues, action) ?? [];
     keys.forEach((cartKey) => {
       if (action === "remove") {
         window.removeCartIssueItem?.(cartKey);
@@ -2415,6 +2466,7 @@ export async function initCartFunctionality() {
 
   let cartSubscriptionIsLive = false;
   let lastItemsJson = JSON.stringify(cartStore.get().items);
+  let lines = Object.keys(cartStore.get().items).length;
   cartStoreUnsubscribe = cartStore.subscribe((state) => {
     // Nanostores invokes subscribers once immediately. Initialization already
     // renders and validates the hydrated cart below, so treating that first
@@ -2427,6 +2479,9 @@ export async function initCartFunctionality() {
     const itemsChanged = itemsJson !== lastItemsJson;
     // A check's own prices are what is known too: another tab putting its own back is then a change.
     lastItemsJson = itemsJson;
+    const linesNow = Object.keys(state.items).length;
+    if (itemsChanged) numberTapped = linesNow === lines;
+    lines = linesNow;
     if (isApplyingCartSnapshot) return;
     if (itemsChanged) changesSinceTotal += 1;
     // Two tabs may stand in two countries: only the one the buyer is in prices the cart they share, or each
@@ -2481,19 +2536,6 @@ export async function initCartFunctionality() {
   );
   const discountCodeInput = document.getElementById("discountCodeInput");
   if (discountCodeInput) onTextEdit(discountCodeInput, clearDiscountMessage, { signal: runtimeSignal });
-  // Clear cart lives on the cart page (the drawer keeps one action), with Undo.
-  document.getElementById("clearCartButton")?.addEventListener(
-    "click",
-    () => {
-      const snapshot = cartStore.get();
-      if (Object.keys(snapshot.items).length === 0) return;
-      clearCartValidationSummary();
-      clearCart();
-      offerUndo(activeCheckoutCopy().cartClearedText, snapshot);
-    },
-    { signal: runtimeSignal },
-  );
-
   document.getElementById("customerPhone-input")?.addEventListener(
     "blur",
     () => attemptToTrackInitiateCheckout(),

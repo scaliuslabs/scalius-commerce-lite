@@ -11,7 +11,7 @@ import {
     type TranslationScope,
     type TranslatedRowColumns,
 } from "../translations";
-import { declareNoProductRow, declareRequestedProducts, deps } from "./declare-deps";
+import { declareNoProductRow, declareProductCards, deps } from "./declare-deps";
 import type { Database } from "@scalius/database/client";
 import { products, categories, pages } from "@scalius/database/schema";
 import { desc, eq, sql, and, or, type SQL } from "drizzle-orm";
@@ -23,16 +23,19 @@ import {
 import {
   buyerCatalogHasSkuInPriceRange,
   quickAddEligibleSql,
+  resolveProductCardImages,
 } from "../products";
 import { buyerState, publicBuyerStateCondition } from "./buyer-state";
 import { publicCategoryConditions } from "../categories";
 import { planNextPagePublication, publicPageVisibilityCondition } from "../pages";
 import { storeCurrencyCodeSql, storeDecimalPlacesFromCode } from "../settings";
 import { marketPriceContextOf, priceProductCards, type MarketPricing } from "../price-lists";
-import { loadProductCardImages, priceFilterBoundsMinor } from "./shared";
+import { chosenColourSkus } from "./facets";
+import { declareChosenPhotos, readCatalogCardRows } from "./card-facts";
+import { priceFilterBoundsMinor } from "./shared";
 import { fromMinor } from "@scalius/shared/money";
 import { suggestSearchCorrection } from "./search-correction";
-import { productCategoryNameMatch, productIdsBySku, productSearchBestMatches, productSearchRank, productSearchRelevanceOrder } from "./search-relevance";
+import { productCategoryNameMatch, productIdsBySku, productSearchBestMatches, productSearchRank, productSearchRelevanceOrder, rankedProducts } from "./search-relevance";
 
 // Types for search results
 export type ProductSearchResult = {
@@ -48,6 +51,9 @@ export type ProductSearchResult = {
   imageUrl: string | null;
   imageMediaId: string | null;
   imageAlt: string | null;
+  /** Only where the words name one of its colours: a SKU in it, whose photo the hit shows, and the colour. */
+  chosenVariantId?: string;
+  chosenValue?: string;
   categoryId: string | null;
   categoryName: string | null;
   type: "product";
@@ -81,9 +87,10 @@ type SearchOptions = {
   /** Buyer search: when no words match, look the query up as a SKU, then retry once with the closest catalog words. */
   correctTypos?: boolean;
   /**
-   * Product ids an app search provider ranked for the words (best first): the
-   * product hits are these, in this order, still only public, buyable and
-   * priced by core; pages and categories match the words as usual.
+   * The products a search app ranked for the words, or those a code names,
+   * best first and each once: the product hits are these, in this order, still
+   * only public, buyable and priced by core; pages and categories match the
+   * words as usual.
    */
   productIds?: readonly string[];
 };
@@ -147,15 +154,15 @@ async function runSearch(
     // SKU topology) let a direct SQL write that leaves the buyer state as it
     // was bring in a product the answer had declared no key of.
     const productConditions: SQL[] = [publicBuyerStateCondition({ drivenByIdSet: true })];
-    const ranked = options?.productIds ? JSON.stringify(options.productIds.slice(0, 50)) : null;
+    // Named products (a search app's ranking, a SKU's): their own order, read from the list by primary key.
+    const ranked = options?.productIds
+      ? rankedProducts({ productIds: options.productIds })
+      : null;
     // Read as the buyer types, one letter matching half the catalogue: its best matches, as a listing's search.
     const best = hasValidQuery && !ranked && !options?.categoryId && typeof options?.minPrice !== "number" && typeof options?.maxPrice !== "number"
       ? productSearchBestMatches(db, query, translation?.locale)?.page(sql`LIMIT ${limit}`)
       : undefined;
-    if (ranked) {
-      declareRequestedProducts(options!.productIds!.slice(0, 50));
-      productConditions.push(sql`${products.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${ranked}))`);
-    } else if (hasValidQuery && !best) {
+    if (hasValidQuery && !ranked && !best) {
       const cond = or(searchMatch(db, "products", query), productCategoryNameMatch(db, query, translation?.locale));
       if (cond) productConditions.push(cond);
     }
@@ -223,11 +230,12 @@ async function runSearch(
       .$dynamic();
     const rankJoin = hasValidQuery && !ranked && !best ? productSearchRank(db, query)?.join : undefined;
     if (rankJoin) productQuery.leftJoin(rankJoin.table, rankJoin.on);
+    if (ranked) productQuery.innerJoin(ranked, sql`ranked.product_id = ${products.id}`);
     if (best) productQuery.innerJoin(sql`(${best}) AS best_page`, sql`best_page.page_product_id = ${products.id}`);
     productQuery
       .where(and(...productConditions))
       .orderBy(...(ranked
-        ? [sql`(SELECT CAST(ranked_id.key AS INTEGER) FROM json_each(${ranked}) AS ranked_id WHERE CAST(ranked_id.value AS TEXT) = ${products.id})`]
+        ? [sql`ranked.position`]
         : best ? [sql`best_page.relevance_tier`, sql`best_page.relevance_score`, products.name]
         : hasValidQuery ? productSearchRelevanceOrder(db, query, translation?.locale) : [products.name]),
         // Equal ranks read newest first, then by id, as on a listing.
@@ -286,7 +294,14 @@ async function runSearch(
       ...(nextPage?.statements ?? []),
     ]);
     nextPage?.declare(nextPageResult, 0);
-    const images = await loadProductCardImages(db, productsResult.map((row) => row.id));
+    // "brown bag" shows and opens the brown one here as in the results; a hit without options has no colour to choose.
+    const hitIds = productsResult.map((row) => row.id);
+    const cards = await readCatalogCardRows(db, hitIds, null, {
+      facts: false, fields: [],
+      chosen: productsResult.some((row) => Boolean(row.hasVariants)) ? chosenColourSkus(undefined, false, query) : undefined,
+    });
+    declareProductCards(hitIds, cards.media);
+    declareChosenPhotos(cards);
     if (productsResult.length === 0) declareNoProductRow();
     // The hits in the page's market (as read at the root or in a neutral market).
     const pricedHits = await priceProductCards(db, await marketPriceContextOf(options?.pricing), translateSearchProducts(translation, productsResult).map((row) => ({
@@ -310,7 +325,8 @@ async function runSearch(
       storeCurrencyCode: _storeCurrencyCode,
       ...product
     }) => {
-      const image = images.get(product.id);
+      const chosen = cards.chosen.get(product.id);
+      const image = resolveProductCardImages(cards.media.get(product.id) ?? [], chosen?.imageId);
       return {
         ...product,
         price: fromMinor(basePriceMinor, decimalPlaces),
@@ -319,9 +335,10 @@ async function runSearch(
         quickAddEligible: Boolean(quickAddEligible),
         hasVariants: Boolean(hasVariants),
         priceVaries: maxBuyerPriceMinor > effectivePriceMinor,
-        imageUrl: image?.url ?? null,
-        imageMediaId: image?.mediaId ?? null,
-        imageAlt: image?.alt ?? null,
+        imageUrl: image.imageUrl,
+        imageMediaId: image.imageMediaId,
+        imageAlt: image.imageAlt,
+        ...(chosen ? { chosenVariantId: chosen.skuId, chosenValue: chosen.value } : {}),
         type: "product" as const,
       };
     });

@@ -14,7 +14,8 @@ import {
 import { brandSlugSchema } from "@scalius/core/modules/brands/browser";
 import { getStorefrontBrandProducts, resolvePublicAttributeFilters, storefrontListingSort } from "@scalius/core/modules/catalog";
 import { marketPresenceQueryField } from "../schemas/markets";
-import { publicMarketPricing, publicTranslation } from "../utils/public-market";
+import { publicMarketPresence, publicMarketPricing, publicTranslation } from "../utils/public-market";
+import { storeSearchRanking } from "../plugins/providers/search-ranking";
 import { localizedHandleFields } from "../schemas/translations";
 import { appliedFacetFilterSchema, appliedFacetFilters, productFacetSchema } from "../schemas/catalog-facets";
 import { NotFoundError } from "../utils/api-error";
@@ -35,7 +36,7 @@ import {
   normalizePublicListingSearchParam,
   readRepeatedPublicQueryValues,
 } from "../utils/public-search-query";
-import { optionalProductCardFacts } from "../schemas/product-card-facts";
+import { chosenColourFields, optionalProductCardFacts } from "../schemas/product-card-facts";
 import { storefrontCustomFieldsSchema, storefrontCardFieldsSchema } from "../schemas/custom-fields";
 import { majorMoney } from "@scalius/shared/money-field";
 
@@ -102,7 +103,7 @@ const brandDetailSchema = brandSummarySchema.extend({
   metaDescription: z.string().nullable(),
   noIndex: z.boolean(),
   excludeFromSitemap: z.boolean(),
-  listingTemplate: z.string().nullable(),
+  layout: z.string().nullable(),
   customFields: storefrontCustomFieldsSchema,
   createdAt: z.string().nullable(),
   updatedAt: z.string().nullable(),
@@ -128,9 +129,7 @@ const brandProductSchema = z.object({
   imageAlt: z.string().nullable(),
   secondaryImageUrl: z.string().nullable(),
   imageAspect: z.number().nullable(),
-  chosenVariantId: z.string().optional().openapi({
-    description: "Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.",
-  }),
+  ...chosenColourFields,
   cardFacts: optionalProductCardFacts,
   fields: storefrontCardFieldsSchema.optional(),
   category: z.object({ id: z.string(), name: z.string(), slug: z.string() }).nullable(),
@@ -275,10 +274,12 @@ app.openapi(getBrandProductsRoute, async (c) => {
   if (!brand) throw new NotFoundError("Brand not found");
 
   const { presence: _presence, ...filters } = params;
+  const search = normalizePublicListingSearchParam(params.search);
   const result = await getStorefrontBrandProducts(db, brand, {
     ...filters,
     sort,
-    search: normalizePublicListingSearchParam(params.search),
+    search,
+    ...await storeSearchRanking(c, search, publicMarketPresence(c)),
     attributeFilters,
   }, publicMarketPricing(c));
   const appliedFilters: z.infer<typeof appliedFiltersSchema> = { attributes: appliedFacetFilters(attributeFilters) };

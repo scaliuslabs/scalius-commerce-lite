@@ -1,569 +1,716 @@
 ---
-// The storefront header: top bar, header, desktop menu and phone navigation,
-// each the variant the resolved theme chose (theme blocks topBar, header,
-// desktopNav, mobileNav; the resolver already applied fit fallbacks). Every
-// menu renders one tree, the theme's navigation source (`blocks.navigation`:
-// the header menu, the category tree or both, each target once; nav-tree.ts)
-// and every surface shows at most `maxTopItems` top entries, the rest behind
-// "More" or "All categories" (/categories). The surfaces share the theme's
-// link budget (`planHeaderNavigation`), so a 1,000-category store drills
-// into its tree instead of dumping it into the HTML. The logo and its width
-// are the theme's brand (the request theme's resolved logo image); the store
-// name, phone and social profiles are Business settings.
+// The storefront's header: one bar in three arrangements (`blocks.header`),
+// the announcement above it, the names of what the shop sells, the one menu
+// (SiteMenu.astro) and the phone's tabs. What the menus hold and how they open
+// follows the shop's categories (header-model.ts); the logo is the theme's
+// brand; name, phone and WhatsApp are Business settings.
+//
+// On a phone `search-first` is two rows of 56, of which the second (the
+// field, and the cart at its end) stays while the page scrolls: the bar
+// sticks 48 above the screen's edge. The others stay whole, 56. Nothing
+// changes its size on scrolling, so nothing under it can move. A product's
+// page keeps none of it: there the buy row stands at the foot.
 import SurfaceSheet from "@/components/SurfaceSheet.astro";
-import type { CategoryNavigationTree, NavigationItem, SocialLink } from "@/lib/api";
-import HeaderLayout from "./HeaderLayout.astro";
-import TopBar from "./TopBar.astro";
-import DesktopNav from "./DesktopNav.astro";
-import CascadingNav from "./CascadingNav.astro";
-import CategoryBar from "./CategoryBar.astro";
-import DepartmentsRail from "./DepartmentsRail.astro";
-import DrawerTrigger from "./DrawerTrigger.astro";
-import MobileMenu from "./MobileMenu.astro";
-import MobileTabBar from "./MobileTabBar.astro";
-import { phoneDrops, phoneNavigation } from "./phone-navigation";
-import PillNav from "./PillNav.astro";
-import { normalizeHeaderLogoWidth } from "@scalius/shared/brand-presentation";
-import type {
-  StorefrontHeaderRenderer,
-  StorefrontMobileNavigationRenderer,
-  StorefrontNavigationRenderer,
-} from "@scalius/shared/storefront-theme";
+import { getLayoutData, type CategoryNavigationTree, type NavigationItem } from "@/lib/api";
+import { getMobileHeaderLogoWidth, normalizeHeaderLogoWidth } from "@scalius/shared/brand-presentation";
+import type { StorefrontHeaderTalk, StorefrontMobileNavigationRenderer } from "@scalius/shared/storefront-theme";
+import { THEME_EDITOR_MARKS } from "@scalius/shared/theme-editor-bridge";
+import AppSlot from "@/components/apps/AppSlot.astro";
+import ThemeEditorMark from "@/components/ThemeEditorMark.astro";
+import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
+import { storeContactLinks } from "@/lib/store-contact";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
-import { THEME_EDITOR_MARKS } from "@scalius/shared/theme-editor-bridge";
-import ThemeEditorMark from "@/components/ThemeEditorMark.astro";
-import { headerCondense, headerGeometryStyle, headerSpec, lightLogoClass, type HeaderLogo } from "./header-variants";
-import {
-  countNavigationLinks,
-  estimateNavRowFit,
-  navigationIndexMode,
-  navigationShortcuts,
-  planHeaderNavigation,
-  sourceNavigation,
-} from "./nav-tree";
+import { headerMenu, lightLogoClass } from "./header-model";
+import HeaderNames from "./HeaderNames.astro";
+import HeaderSearch from "./HeaderSearch.astro";
+import MobileTabBar from "./MobileTabBar.astro";
+import { navigationChildren } from "./navigation-state";
+import { phoneDrops, phoneNavigation } from "./phone-navigation";
+import SchemeButton from "./SchemeButton.astro";
+import SiteMenu from "./SiteMenu.astro";
+import TopBar from "./TopBar.astro";
 
 interface Props {
   /** The header menu (Online store -> Navigation). */
   navigation: NavigationItem[];
-  /** The reachable category tree (layout data), for tree-sourced navigation. */
+  /** The categories that hold goods (layout data). */
   categoryTree?: CategoryNavigationTree | null;
-  /** The store's support phone and single social set (see lib/store-identity). */
   storeName: string | null;
-  storePhone: string | null;
-  social: SocialLink[];
-  /** The coarse renderer facts (`resolved.layout`); the variants come from the resolved theme. */
-  variant: StorefrontHeaderRenderer;
-  navigationStyle: StorefrontNavigationRenderer;
-  /** Layout's coarse phone fact; the phone menu follows the resolved `mobileNav` variant. */
+  /** The Layout decides where the phone's tabs draw (never where the buyer is paying). */
   mobileNavigation: StorefrontMobileNavigationRenderer;
 }
 
-const {
-  navigation: menuItems,
-  categoryTree,
-  storeName,
-  storePhone,
-  social,
-  variant: headerStyle,
-  navigationStyle,
-  mobileNavigation,
-} = Astro.props;
-
+const { navigation, categoryTree, storeName, mobileNavigation } = Astro.props;
 const { theme, resolved, brand, preview, language } = await currentRequestTheme(Astro.locals);
-const { topBar, header, desktopNav, mobileNav, navigation } = resolved.blocks;
+const { blocks } = resolved;
 const copy = storefrontCopy(language).chrome;
+const kind = blocks.header.variant;
+const searching = kind === "search-first";
+const toned = theme.tokens.headerTone !== "light";
+const talk = blocks.header.settings.talk as StorefrontHeaderTalk;
+const contact = storeContactLinks((await getLayoutData())?.business).filter((link) => link.kind !== "email");
+const [phone, chat] = (["phone", "whatsapp"] as const).map((each) => contact.find((link) => link.kind === each));
+const ask = chat ?? phone;
+const { text = "", link = null } = blocks.topBar.settings as { text?: string; link?: string | null };
 
-// The theme's logo with the store name as its alt text (the text logo without one).
-const logo: HeaderLogo = {
-  src: brand.logo?.url ?? "",
-  darkSrc: brand.darkLogo?.url ?? "",
-  darkFirst: theme.tokens.colorScheme === "dark",
-  light: lightLogoClass(theme, (header.settings as { rowTone?: unknown }).rowTone === "header" ? "header" : "background"),
-  alt: storeName || copy.home,
-  width: normalizeHeaderLogoWidth(resolved.brand.logoWidth),
-};
-// The bar above the header: `none` is its only off switch; the others carry
-// the announcement's words and optional link.
-const topBarSettings = topBar.settings as { text?: unknown; link?: unknown };
-const announcementText = typeof topBarSettings.text === "string" ? topBarSettings.text : "";
-const announcementLink = typeof topBarSettings.link === "string" && topBarSettings.link ? topBarSettings.link : null;
-
-// ── The tree, and which menus render where ─────────────────────────────
-const categoryNodes = categoryTree?.nodes ?? [];
-const tree = sourceNavigation(navigation.source, menuItems, categoryNodes);
-const treeSourced = navigation.source !== "menu";
-const hasNavigation = tree.length > 0;
-// Shortcut rows (beside "All", the phone's pills) lead with the merchant's
-// own links when the departments come from the tree (Amazon's Deals, Sell...).
-const menuTree = sourceNavigation("menu", menuItems, []);
-const mallLinks = header.variant === "search-first" && desktopNav.variant === "departments-rail"
-  ? navigationShortcuts(menuTree.filter((item) => !item.href?.startsWith("/categories/")), 7)
-  : [];
-const shortcutTree = navigation.source === "tree+menu" && menuTree.length > 0
-  ? [...menuTree, ...tree.filter((item) => !menuTree.some((entry) => entry.href && entry.href === item.href))]
-  : tree;
-const desktopKind = desktopNav.variant;
-const desktopSettings = desktopNav.settings as Record<string, unknown>;
-const railAlways = desktopKind === "departments-rail" && desktopSettings.open === "always";
-const phone = phoneNavigation(resolved.blocks);
-const phoneTree = phone.menu;
-// The Layout decides where the bar draws (never where the buyer is paying); the theme, which tabs.
-const tabBar = phone.tabBar && mobileNavigation === "tabs";
-const tabs = tabBar ? phone.tabs ?? null : null;
-const comparable = phone.compare;
-const desktopDrill = hasNavigation && desktopKind === "drill-in-drawer";
-// One drawer serves both screens when both drill in.
-const sharedDrawer = desktopDrill && phoneTree === "drill";
-const desktopDrawer = sharedDrawer ? "mobile-menu" : "nav-drawer";
-// The departments column (always open) is the Layout's, beside the page.
-const desktopMenu = hasNavigation && !railAlways;
-
-const spec = headerSpec(header.variant, header.settings as Record<string, unknown>);
-// The phone's row of departments is for looking around (home, listings, search, pages of words). A product's own page
-// leads back by its breadcrumb, and a buyer in the account or on an order is not looking for a department.
-const lookingAround = !/\/(?:products\/[^/]+|account|track-order|order-success|gift-card-balance|warranty-claims)(?:\/|$)/.test(Astro.url.pathname);
-const shortcutRow = spec.phoneShortcuts && hasNavigation && lookingAround;
-const rowLinks = desktopDrill ? 8 : 0;
-const menuPlacement: "inline" | "row" = desktopKind === "sticky-category-bar" ? "row" : spec.menu;
-
-// ── The link budget, across every surface ──────────────────────────────
-const rowKinds = ["dropdown", "mega-panel", "cascading", "sticky-category-bar"];
-const desktopRendering = desktopMenu && !sharedDrawer;
-const topBarShown = topBar.variant !== "none";
-// Logo, account, track order, search icon, the drawer's own rows and phone.
-const reserved =
-  8 + social.length + (tabs?.length ?? 0) + (topBarShown ? 3 : 0) + (shortcutRow ? 10 : 0) + rowLinks + mallLinks.length;
-const plan = planHeaderNavigation(
-  tree,
-  {
-    maxTopItems: navigation.maxTopItems,
-    linkBudget: navigation.linkBudget,
-    index: navigationIndexMode(treeSourced, categoryNodes.length > 0),
-  },
-  {
-    desktop: desktopRendering,
-    desktopRow: rowKinds.includes(desktopKind),
-    // Every parent costs one more: its "All X" link, or its toggle and panel
-    // (the header's bytes budget as much as its anchors).
-    desktopAllLinks: true,
-    drawerAllLinks: true,
-    desktopWeight: desktopKind === "mega-panel" ? 0.65 : 0.5,
-    reserved,
-  },
-);
-const desktopTree = desktopRendering ? plan.desktop : [];
-// Panels cut to the budget fill up to their whole content on intent (a
-// hover, focus or touch on the menu): /navigation/panels, nav-panels.ts.
-const panelKinds = ["dropdown", "mega-panel", "cascading", "sticky-category-bar"];
-const panelsSrc =
-  desktopRendering &&
-  panelKinds.includes(desktopKind) &&
-  (Boolean(categoryTree?.truncated) ||
-    countNavigationLinks(desktopTree) < countNavigationLinks(tree.slice(0, navigation.maxTopItems)))
-    ? "/navigation/panels"
-    : undefined;
-// Without JavaScript an inline row (between the logo and the search) cannot
-// wrap: it shows what the narrowest desktop (1024px) surely fits, then "All
-// categories". Rows of their own wrap instead.
-const inlineRowPx = menuPlacement === "inline"
-  ? 1024 - 64 - logo.width - (spec.search === "icon" ? 44 : 304) - 100 - 4 * 24
-  : null;
-const noScriptFit = inlineRowPx !== null && plan.allCategories
-  ? estimateNavRowFit(desktopTree.map((item) => item.title), {
-      fontPx: 14,
-      itemChromePx: 28,
-      gapPx: 4,
-      availablePx: Math.max(0, inlineRowPx),
-      maxLabelPx: 208,
-    })
-  : undefined;
-
-const flyouts = desktopSettings.flyouts === "cascading" ? "cascading" : "dropdown";
-const departments = tree.filter((item) => item.href?.startsWith("/categories/")).slice(0, navigation.maxTopItems);
-const phoneDrop = phoneDrops(tabs);
-const drawerTitle = treeSourced ? copy.nav.shopByDepartment : copy.nav.menu;
-
-// A menu row of its own stays when the top row scrolls away; a centred header
-// stays whole (its logo, search and cart), its top row condensed.
-// The menu starts at the page's edge like everything under it; only the centred logo keeps it in the middle.
-const menuAlign = spec.layout === "centered-logo" ? "center" as const : "start" as const;
-const stickyMenuRow = desktopMenu && menuPlacement === "row" && spec.layout !== "centered-logo";
-// Heights and the scroll reserve, from the layout data (HeaderLayout's CSS).
-const geometryStyle = headerGeometryStyle(headerCondense(spec));
+const menu = headerMenu(blocks.navigation.source, navigation, categoryTree?.nodes ?? []);
+// Two or three names stand on the home page itself; a menu sign leads to more, or to what only it holds.
+const sign = menu.categories.length + menu.links.length > 3 || menu.names.some((item) => navigationChildren(item).length > 0);
+const tabBar = mobileNavigation === "tabs" && phoneNavigation(blocks).tabBar;
+const { tabs, compare } = phoneNavigation(blocks);
+const logoWidth = normalizeHeaderLogoWidth(resolved.brand.logoWidth);
+const phoneLogoWidth = getMobileHeaderLogoWidth(logoWidth);
+const light = lightLogoClass(theme, toned ? "header" : "background");
+const { logo, darkLogo } = brand;
+const darkFirst = theme.tokens.colorScheme === "dark";
+const name = storeName || copy.home;
+// With its own shape written down, nothing beside a logo moves once it is here.
+const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean, look: string) => ({
+  src: mediaImageUrl(url, 320), srcset: mediaImageSrcSet(url), sizes: mediaImageSrcSet(url) ? `(min-width: 1024px) ${logoWidth}px, ${phoneLogoWidth}px` : undefined,
+  alt: name, ...(width && height ? { width, height } : { width: 240, height: 80 }), decoding: "async" as const, loading: lazy ? "lazy" as const : "eager" as const, class: `hdr-logo-image ${look}`.trim(),
+});
 ---
 
 {/* The header's styles, unless the head linked them (lib/surface-sheets.ts). */}
 <SurfaceSheet surface="header" />
-<header id="site-header" class="contents" style={geometryStyle} data-header-variant={header.variant} data-desktop-nav={desktopKind} data-mobile-nav-variant={mobileNav.variant} data-nav-source={navigation.source}>
-  <ThemeEditorMark id={preview && topBarShown ? THEME_EDITOR_MARKS.announcement : null}>
-    <TopBar
-      variant={topBar.variant}
-      text={announcementText}
-      link={announcementLink}
-      phone={storePhone}
-    />
-  </ThemeEditorMark>
+<header id="site-header" class="contents" data-header-variant={kind}>
+  <ThemeEditorMark id={preview ? THEME_EDITOR_MARKS.announcement : null}><TopBar text={text} link={link} /></ThemeEditorMark>
 
-  {/* The editor's preview marks the header's rows, not the drawers and phone tab bar it also holds. */}
+  {/* The editor's preview marks the header's rows, not the menu and the tabs it also holds. */}
   <ThemeEditorMark id={preview ? THEME_EDITOR_MARKS.header : null}>
-  <HeaderLayout
-    logo={logo}
-    variantId={header.variant}
-    spec={spec}
-    headerStyle={headerStyle}
-    navigationStyle={navigationStyle}
-    hasMenu={desktopMenu}
-    menuPlacement={menuPlacement}
-    stickyMenuRow={stickyMenuRow}
-    departments={departments}
-    phoneDrop={phoneDrop}
-  >
-    <Fragment slot="menu">
-      {desktopMenu && desktopKind === "dropdown" && (
-        <DesktopNav
-          navigation={desktopTree}
-          id="desktop-nav"
-          navStyle="menu"
-          align={menuAlign}
-          extras={plan.extras}
-          allCategories={plan.allCategories}
-          noScriptFit={noScriptFit}
-          panelsSrc={panelsSrc}
-        />
-      )}
-      {desktopMenu && desktopKind === "mega-panel" && (
-        <DesktopNav
-          navigation={desktopTree}
-          id="desktop-nav"
-          navStyle="mega"
-          align={menuAlign}
-          promoImages={desktopSettings.promoImages === true}
-          extras={plan.extras}
-          allCategories={plan.allCategories}
-          noScriptFit={noScriptFit}
-          panelsSrc={panelsSrc}
-        />
-      )}
-      {desktopMenu && desktopKind === "cascading" && (
-        <CascadingNav
-          navigation={desktopTree}
-          id="cascading-nav"
-          layout="row"
-          flyouts="cascade"
-          extras={plan.extras}
-          allCategories={plan.allCategories}
-          panelsSrc={panelsSrc}
-        />
-      )}
-      {desktopMenu && desktopKind === "sticky-category-bar" && (
-        <CategoryBar
-          navigation={desktopTree}
-          flyouts={flyouts}
-          extras={plan.extras}
-          allCategories={plan.allCategories}
-          panelsSrc={panelsSrc}
-        />
-      )}
-      {desktopMenu && desktopKind === "departments-rail" && (
-        <>
-          <DepartmentsRail navigation={desktopTree} allCategories={plan.allCategories} />
-          {mallLinks.length > 0 && <DesktopNav navigation={mallLinks} id="mall-shortcuts-nav" navStyle="menu" align="start" label={copy.nav.storeLinks} />}
-        </>
-      )}
-      {desktopDrill && (
-        <div class="drill-row-menu">
-          <DrawerTrigger drawer={desktopDrawer} label={copy.header.allScopes} />
-          {rowLinks > 0 && (
-            <DesktopNav
-              navigation={navigationShortcuts(shortcutTree, rowLinks)}
-              id="drill-row-nav"
-              navStyle="menu"
-              align="start"
-              label={copy.nav.shortcuts}
-            />
+    <div id="main-header" class="hdr" data-sticky-header data-kind={kind} data-tone={toned ? "tone" : "page"} data-phone-drop={(tabBar && phoneDrops(tabs ?? null)) || undefined} data-sign={sign ? "" : undefined}>
+      <div class="hdr-in" style={`--logo: ${logoWidth}px; --logo-phone: ${phoneLogoWidth}px`}>
+        {sign && (
+          <button id="mobile-menu-toggle" type="button" class="button-icon hdr-sign" popovertarget="mobile-menu-panel" aria-label={copy.header.openMenu} aria-haspopup="dialog" data-menu-open>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+          </button>
+        )}
+        <a href="/" class="press-area hdr-logo">
+          {logo ? <img {...picture(logo, Boolean(darkLogo && darkFirst), `${darkLogo ? "dark:hidden" : ""} ${light}`)} /> : <span class:list={["hdr-name-logo shop-name", darkLogo && "dark:hidden"]}>{name}</span>}
+          {/* Dark pages show the dark logo (CSS picks it: a hidden lazy image never loads). */}
+          {darkLogo && <img {...picture(darkLogo, !darkFirst, "hidden dark:block")} />}
+        </a>
+        {!searching && menu.names.length > 0 && <HeaderNames menu={menu} />}
+        <div class="hdr-end">
+        {blocks.navigation.source !== "none" && <div class="hdr-find"><HeaderSearch shape={searching ? "field" : "icon"} />{searching && <HeaderSearch shape="icon" />}</div>}
+        <div class="hdr-tools">
+          {talk === "ask" && ask && (
+            <a href={ask.href} class="press press-area hdr-talk" {...(ask.kind === "whatsapp" ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.6 7.4L3.5 20.5l1.6-4.2a8.5 8.5 0 1 1 15.4-4.8" /></svg><span>{copy.header.ask}</span>
+            </a>
           )}
+          {talk === "call" && phone && (
+            <a href={phone.href} class="press press-area hdr-talk hdr-call" aria-label={copy.header.call(phone.label)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2" /></svg><span dir="ltr">{phone.label}</span>
+            </a>
+          )}
+          <AppSlot name="header.actions" />
+          {theme.tokens.colorSchemeToggle && <SchemeButton label={copy.header.darkColors} />}
+          {searching && <a href="/track-order" class="press press-area hdr-tool hdr-wide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10" /></svg><span>{copy.header.track}</span></a>}
+          <a id="account-link" href="/account" class="press press-area hdr-tool hdr-account" data-header-account aria-label={copy.header.account}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M20 21a8 8 0 0 0-16 0" /></svg><span>{copy.header.account}</span>
+          </a>
         </div>
-      )}
-    </Fragment>
-    {
-      shortcutRow && (
-        <div slot="phone-extras" class="header-phone-shortcuts">
-          <PillNav navigation={navigationShortcuts(shortcutTree, 10)} />
+        <button id="cart-button" type="button" class="press press-area hdr-tool hdr-cart" data-header-cart aria-haspopup="dialog" aria-label={copy.header.cart}>
+          <span class="hdr-bag">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l1 12.5H4zM8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5" /></svg>
+            <span id="cart-count" class="hdr-count" hidden></span>
+          </span>
+        </button>
         </div>
-      )
-    }
-  </HeaderLayout>
+      </div>
+    </div>
+    {searching && menu.names.length > 0 && <div class="hdr-row"><HeaderNames menu={menu} /></div>}
   </ThemeEditorMark>
 
-  <MobileMenu
-    navigation={plan.drawer}
-    phone={storePhone}
-    social={social}
-    tree={phoneTree}
-    screens={sharedDrawer ? "all" : "phone"}
-    title={drawerTitle}
-    allCategories={plan.drawerAllCategories}
-  />
-
-  {
-    desktopDrill && !sharedDrawer && (
-      <MobileMenu
-        id="nav-drawer"
-        navigation={desktopTree}
-        phone={storePhone}
-        tree="drill"
-        screens="all"
-        title={drawerTitle}
-        allCategories={plan.drawerAllCategories}
-      />
-    )
-  }
-
-  {tabBar && <MobileTabBar tabs={tabs ?? undefined} compare={comparable} />}
-
-  {/* Without JavaScript, menu rows wrap instead of fitting into "More" (never clipped), and a "More" that needs the script gives way to "All categories". */}
-  <noscript><style is:inline>[data-nav-overflow]{flex-wrap:wrap!important;opacity:1!important;animation:none!important}[data-nav-overflow]>[data-nav-nojs-hidden]{display:none!important}[data-nav-overflow]>[data-nav-nojs-only]{display:flex!important}[data-nav-overflow]>.desktop-nav-more{display:none!important}</style></noscript>
+  {(sign || menu.all) && <SiteMenu menu={menu} contact={contact} />}
+  {tabBar && <MobileTabBar tabs={tabs} compare={compare} />}
 </header>
 
 <style is:global>
-  /* The menus' chevrons, painted by CSS (masks in currentColor) instead of an
-     inline <svg> per row, and the menus' styles are global (no per-element
-     scope attribute): both keep the header HTML within its budget. */
-  :root {
-    --nav-chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
-    --nav-chevron-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 4 4 4-4 4'/%3E%3C/svg%3E");
-    --nav-chevron-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m10 4-4 4 4 4'/%3E%3C/svg%3E");
+  .hdr {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: var(--scalius-z-header, 50);
+    background: var(--background);
+    color: var(--foreground);
   }
 
-  /* Right-to-left pages: "next" points left and "back" right. */
-  :root[dir="rtl"] {
-    --nav-chevron-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m10 4-4 4 4 4'/%3E%3C/svg%3E");
-    --nav-chevron-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 4 4 4-4 4'/%3E%3C/svg%3E");
+  .hdr[data-tone="tone"] {
+    background: var(--theme-header-background);
+    color: var(--theme-header-foreground);
   }
 
-  .nav-chevron {
-    display: inline-block;
-    flex-shrink: 0;
-    width: 0.875rem;
-    height: 0.875rem;
-    background: currentColor;
-    -webkit-mask: var(--nav-chevron-down) center / contain no-repeat;
-    mask: var(--nav-chevron-down) center / contain no-repeat;
-    transition: transform var(--theme-duration-base) var(--theme-ease);
+  /* The line that parts it from what slides under it, only once something does; without scroll timelines it stays. */
+  .hdr::after {
+    position: absolute;
+    inset: auto 0 0;
+    block-size: 1px;
+    background: var(--border);
+    content: "";
   }
 
-  .nav-chevron--right {
-    -webkit-mask-image: var(--nav-chevron-right);
-    mask-image: var(--nav-chevron-right);
+  .hdr[data-tone="tone"]::after {
+    display: none;
   }
 
-  .nav-chevron--left {
-    -webkit-mask-image: var(--nav-chevron-left);
-    mask-image: var(--nav-chevron-left);
-  }
-
-  /* A long top-level name wraps to two lines (then ends in an ellipsis, the
-     whole name in its title) instead of pushing the rest of its row into
-     "More"; in the "More" list it reads whole. */
-  .nav-label {
-    display: -webkit-box;
-    max-width: 13rem;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-height: 1.2;
-    text-align: center;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  /* Its hover and current marks underline the words (on both lines). */
-  .desktop-nav-link:has(> .nav-label) {
-    background-image: none;
-  }
-
-  .desktop-nav-link:is(:hover, [aria-current]) > .nav-label,
-  .desktop-nav-item:has(> [aria-expanded="true"]) > .desktop-nav-link > .nav-label {
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 0.3em;
-  }
-
-  [data-nav-more-list] .nav-label {
-    display: inline;
-    max-width: none;
-    -webkit-line-clamp: unset;
-    text-align: start;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .nav-chevron {
-      transition: none;
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: scroll()) {
+      .hdr::after {
+        animation: hdr-line linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0 8px;
+      }
     }
   }
-</style>
 
-<style>
-  .drill-row-menu {
+  @keyframes hdr-line {
+    from {
+      opacity: 0;
+    }
+  }
+
+  .hdr svg {
+    flex: none;
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .hdr-in,
+  .hdr-row {
+    inline-size: 100%;
+    max-inline-size: var(--theme-container-width);
+    margin-inline: auto;
+    padding-inline: var(--theme-gutter);
+  }
+
+  /* An icon at the end reaches the margin with its lines, not with its press area. */
+  .hdr-in {
     display: flex;
-    flex: 1;
     align-items: center;
-    gap: 0.5rem;
-    min-width: 0;
+    block-size: 3.5rem;
   }
 
-  .drill-row-menu > :global(.desktop-nav) {
-    flex: 1;
+  /* The lens, the tools and the cart: one group only where the logo stands in the middle of a computer's bar. */
+  .hdr-end {
+    display: contents;
   }
 
-  /* PillNav bleeds to the screen edges by its gutter; this row supplies it. */
-  .header-phone-shortcuts {
-    padding-inline: 1rem;
-    overflow-x: clip;
-    border-bottom: 1px solid var(--border);
-    background: var(--background);
+  .hdr-sign {
+    margin-inline-start: -0.625rem;
   }
 
-  @media (min-width: 40rem) {
-    .header-phone-shortcuts {
-      padding-inline: 1.5rem;
+  .hdr-cart {
+    margin-inline-end: -0.625rem;
+  }
+
+  .hdr-logo {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    min-inline-size: 0;
+    min-block-size: var(--theme-control);
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .hdr-sign + .hdr-logo {
+    margin-inline-start: 0.25rem;
+  }
+
+  .hdr-logo-image {
+    inline-size: auto;
+    block-size: auto;
+    max-inline-size: min(var(--logo-phone), 10rem);
+    max-block-size: 2.25rem;
+    object-fit: contain;
+  }
+
+  .hdr-name-logo {
+    overflow: hidden;
+    font-size: var(--theme-text-section);
+    line-height: var(--theme-line-section);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Short of room, the word on the talk button goes first and the shop's name last. */
+  .hdr-tools {
+    display: flex;
+    flex: 0 999999 auto;
+    min-inline-size: 0;
+    align-items: center;
+    margin-inline-start: auto;
+  }
+
+  .hdr-tool,
+  .hdr-talk {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--theme-space-pair);
+    min-inline-size: var(--theme-control);
+    block-size: var(--theme-control);
+    border: 0;
+    border-radius: var(--theme-button-radius);
+    background-color: transparent;
+    color: inherit;
+    font: 400 var(--theme-text-small) / 1.25 var(--theme-font-body);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .hdr-tool > span:not(.hdr-bag) {
+    display: none;
+  }
+
+  /* The number, or the word, stands where there is room for all of it; else the sign says it alone. */
+  .hdr-talk {
+    flex-flow: row wrap;
+    flex-shrink: 1;
+    min-inline-size: var(--theme-control);
+    /* Its press area reaches 2 px past it; the line that does not fit begins further down. */
+    overflow: clip;
+    overflow-clip-margin: 2px;
+    padding-inline: 0.625rem;
+    font-weight: 600;
+  }
+
+  .hdr-talk > svg {
+    block-size: var(--theme-control);
+  }
+
+  .hdr-talk > span {
+    display: flex;
+    align-items: center;
+    block-size: var(--theme-control);
+  }
+
+  .hdr-bag {
+    position: relative;
+    display: grid;
+  }
+
+  .hdr-count {
+    position: absolute;
+    inset-block-start: -0.375rem;
+    inset-inline-start: 0.875rem;
+    min-inline-size: 1.125rem;
+    padding-inline: 0.25rem;
+    border-radius: 9999px;
+    background: var(--foreground);
+    color: var(--background);
+    font: 600 var(--theme-text-badge) / 1.125rem var(--theme-font-body);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  [data-tone="tone"] .hdr-count {
+    background: var(--theme-header-foreground);
+    color: var(--theme-header-background);
+  }
+
+  .hdr-count[data-moved] {
+    animation: hdr-count var(--theme-duration-slow) var(--theme-ease);
+  }
+
+  @keyframes hdr-count {
+    40% {
+      scale: 1.3;
+    }
+  }
+
+  /* What the phone's tabs lead to is not said twice; the account is in the menu wherever there is one, the dark colours there or in the footer. */
+  @media (max-width: 63.99rem) {
+    .hdr-names,
+    .hdr-row,
+    .hdr-wide,
+    .hdr .hdr-scheme,
+    .hdr:is([data-kind="inline-nav"], [data-kind="centered-logo"])[data-sign] .hdr-account,
+    :where(:root:not(:has([data-foot-bar]))) .hdr[data-phone-drop~="account"] .hdr-account,
+    :where(:root:not(:has([data-foot-bar]))) .hdr[data-phone-drop~="cart"] .hdr-cart {
+      display: none;
+    }
+
+    .hdr-find {
+      display: flex;
+    }
+
+    /* The logo in the middle: as much at its left as at its right. */
+    .hdr[data-kind="centered-logo"] .hdr-in {
+      display: grid;
+      grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+      grid-template-areas: "find logo end";
+    }
+
+    .hdr[data-kind="centered-logo"] .hdr-sign {
+      grid-area: find;
+      justify-self: start;
+    }
+
+    .hdr[data-kind="centered-logo"] .hdr-find {
+      grid-area: find;
+      justify-self: start;
+    }
+
+    .hdr[data-kind="centered-logo"][data-sign] .hdr-find {
+      margin-inline-start: 2.125rem;
+    }
+
+    .hdr[data-kind="centered-logo"]:not([data-sign]) .hdr-find {
+      margin-inline-start: -0.625rem;
+    }
+
+    .hdr[data-kind="centered-logo"] .hdr-logo {
+      grid-area: logo;
+      margin-inline: 0.25rem;
+    }
+
+    .hdr[data-kind="centered-logo"] :is(.hdr-tools, .hdr-cart) {
+      grid-area: end;
+      justify-self: end;
+    }
+
+    .hdr[data-kind="centered-logo"] .hdr-tools {
+      margin-inline-end: 2.125rem;
+    }
+
+    .hdr-talk {
+      justify-content: flex-end;
+    }
+
+    /* Beside a logo in the middle there is room for the sign, not for its words. */
+    .hdr[data-kind="centered-logo"] .hdr-talk > span {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+
+    .hdr[data-kind="search-first"] {
+      inset-block-start: -3rem;
+    }
+
+    /* The keyboard comes to what has gone up with the first row: the row is back. */
+    .hdr[data-kind="search-first"]:has(:is(.hdr-sign, .hdr-logo, .hdr-tools *):focus-visible) {
+      inset-block-start: 0;
+    }
+
+    .hdr[data-kind="search-first"] .hdr-in {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+      grid-template-rows: 3.5rem 3.5rem;
+      block-size: auto;
+    }
+
+    .hdr[data-kind="search-first"]:not([data-sign]) .hdr-in {
+      grid-template-columns: 0 minmax(0, 1fr) auto auto;
+    }
+
+    .hdr[data-kind="search-first"] .hdr-logo {
+      grid-column: 2;
+    }
+
+    .hdr[data-kind="search-first"] .hdr-tools {
+      grid-column: 3 / 5;
+      margin-inline-end: -0.625rem;
+    }
+
+    .hdr[data-kind="search-first"] .hdr-find {
+      grid-column: 1 / 4;
+      grid-row: 2;
+      align-self: start;
+    }
+
+    .hdr[data-kind="search-first"] .hdr-cart {
+      grid-column: 4;
+      grid-row: 2;
+      align-self: start;
+      margin-inline-start: 0.375rem;
+    }
+
+    :where(:root:not(:has([data-foot-bar]))) .hdr[data-kind="search-first"][data-phone-drop~="cart"] .hdr-find {
+      grid-column: 1 / -1;
+    }
+
+    /* A product's page is one bar of 56, so that its photo, name, price and button share the first screen, and it goes
+       with the page: the buy row stands at the foot. No line above it, and the lens in place of the field. */
+    [data-storefront-route="product"] .hdr.hdr {
+      position: relative;
+      inset-block-start: 0;
+    }
+
+    [data-storefront-route="product"] .top-line,
+    [data-storefront-route="product"] .hdr-field {
+      display: none;
+    }
+
+    [data-storefront-route="product"] .hdr[data-kind="search-first"] .hdr-in {
+      display: flex;
+      block-size: 3.5rem;
+    }
+
+    [data-storefront-route="product"] .hdr[data-kind="search-first"] :is(.hdr-find, .hdr-cart) {
+      align-self: center;
+      margin-inline-start: 0;
+    }
+
+    /* Name, then all that is pressed at the end: how to ask, the lens, the account, the cart. A word there is no
+       room for leaves its room between the name and the signs, not among them. */
+    :is(.hdr[data-kind="inline-nav"], [data-storefront-route="product"] .hdr[data-kind="search-first"]) .hdr-tools {
+      display: contents;
+    }
+
+    :is(.hdr[data-kind="inline-nav"], [data-storefront-route="product"] .hdr[data-kind="search-first"]) .hdr-talk {
+      flex: 0 999999 auto;
+    }
+
+    :is(.hdr[data-kind="inline-nav"], [data-storefront-route="product"] .hdr[data-kind="search-first"]) .hdr-logo {
+      margin-inline-end: auto;
+    }
+
+    :is(.hdr[data-kind="inline-nav"], [data-storefront-route="product"] .hdr[data-kind="search-first"]) .hdr-find {
+      order: 1;
+    }
+
+    :is(.hdr[data-kind="inline-nav"], [data-storefront-route="product"] .hdr[data-kind="search-first"]) :is(.hdr-tool, .hdr-tools > [data-sx-slot]) {
+      order: 2;
+    }
+
+    :is(.hdr[data-kind="inline-nav"], [data-storefront-route="product"] .hdr[data-kind="search-first"]) .hdr-cart {
+      order: 3;
+    }
+
+    :not([data-storefront-route="product"]) > .site-wrapper .hdr-field + .hdr-lens {
+      display: none;
     }
   }
 
   @media (min-width: 64rem) {
-    .header-phone-shortcuts {
+    .hdr-field + .hdr-lens {
       display: none;
+    }
+
+    .hdr-in {
+      gap: var(--theme-space-group);
+      block-size: 4rem;
+    }
+
+    .hdr[data-kind="search-first"] .hdr-in {
+      block-size: 4.5rem;
+    }
+
+    .hdr-sign {
+      display: none;
+    }
+
+    .hdr-logo {
+      flex: none;
+    }
+
+    .hdr-logo-image {
+      max-inline-size: min(var(--logo), 12.5rem);
+      max-block-size: 2.75rem;
+    }
+
+    .hdr-tools {
+      gap: 0.25rem;
+    }
+
+    .hdr-find ~ .hdr-tools {
+      margin-inline-start: 0;
+    }
+
+    .hdr-cart {
+      margin-inline-start: calc(0.25rem - var(--theme-space-group));
+    }
+
+    .hdr:not([data-kind="search-first"]) :is(.hdr-find) {
+      margin-inline: auto calc(0.25rem - var(--theme-space-group));
+    }
+
+    .hdr[data-kind="search-first"] .hdr-find {
+      flex: 1;
+      max-inline-size: 40rem;
+      margin-inline: auto;
+    }
+
+    .hdr[data-kind="search-first"] .hdr-tool {
+      padding-inline: 0.75rem;
+    }
+
+    .hdr[data-kind="search-first"] .hdr-tool > span:not(:empty) {
+      display: grid;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hdr[data-kind="centered-logo"] .hdr-in {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      grid-template-areas: "names logo end";
+    }
+
+    .hdr[data-kind="centered-logo"] .hdr-names {
+      grid-area: names;
+    }
+
+    .hdr[data-kind="centered-logo"] .hdr-logo {
+      grid-area: logo;
+    }
+
+    .hdr[data-kind="centered-logo"] .hdr-end {
+      display: flex;
+      grid-area: end;
+      align-items: center;
+      gap: 0.25rem;
+      justify-self: end;
+    }
+
+    .hdr[data-kind="centered-logo"] :is(.hdr-find, .hdr-tools, .hdr-cart) {
+      margin-inline-start: 0;
+    }
+
+    .hdr[data-kind="centered-logo"] .hdr-find {
+      margin-inline-end: 0;
+    }
+
+    .hdr-names {
+      --focus-ring-offset: -2px;
+      display: flex;
+      flex: 1;
+      align-items: center;
+      gap: var(--theme-space-group);
+      min-inline-size: 0;
+      block-size: var(--theme-control);
+    }
+
+    /* A name that does not fit whole falls into a second line, which is not drawn, until the row's script keeps it in the one line, unseen (NAMES_ROW_SCRIPT). */
+    .hdr-names > ul {
+      display: flex;
+      flex: 1;
+      flex-wrap: wrap;
+      column-gap: 1.5rem;
+      block-size: var(--theme-control);
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      list-style: none;
+    }
+
+    .hdr-name {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      block-size: var(--theme-control);
+      padding: 0;
+      border: 0;
+      background: none;
+      box-shadow: inset 0 0 0 0 currentColor;
+      color: inherit;
+      font: 400 var(--theme-text-small) / 1 var(--theme-font-body);
+      text-decoration: none;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .hdr-name > svg {
+      inline-size: 1rem;
+      block-size: 1rem;
+    }
+
+    .hdr-name:is(:hover, [aria-expanded="true"]) {
+      box-shadow: inset 0 -1px 0 0 currentColor;
+    }
+
+    .hdr-name[aria-current] {
+      box-shadow: inset 0 -2px 0 0 currentColor;
+    }
+
+    .hdr-row {
+      display: flex;
+      align-items: center;
+      block-size: 2.75rem;
+    }
+
+    .hdr-row .hdr-offers {
+      color: var(--theme-sale, var(--destructive));
+      font-weight: 600;
+    }
+
+    .hdr-row svg,
+    .hdr-all svg {
+      inline-size: 1.125rem;
+      block-size: 1.125rem;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .hdr-all {
+      display: flex;
+      flex: none;
+      align-items: center;
+      gap: var(--theme-space-pair);
+      block-size: var(--theme-control-small);
+      padding-inline: 0.75rem;
+      border: 0;
+      border-radius: var(--theme-button-radius);
+      background: var(--muted);
+      color: var(--foreground);
+      font: 600 var(--theme-text-small) / 1 var(--theme-font-body);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .hdr-all:is(:hover, [aria-expanded="true"]) {
+      box-shadow: inset 0 0 0 1px var(--foreground);
     }
   }
 </style>
 
 <script>
   import { cartStore, hydrateCartFromStorage } from "@/store/cart";
-  import { formatMoney } from "@/lib/cart/money";
-  import { debounce } from "@/lib/utils";
   import { formatCount } from "@/lib/store-time-zone";
-  import { installNavDisclosure } from "./nav-disclosure";
-  import { installNavMenus } from "./nav-menus";
-  import { installDrawer } from "./drawer";
-  import { installNavPanels } from "./nav-panels";
+  import { installSiteMenu } from "./site-menu";
 
-  installNavDisclosure();
-  installNavMenus();
-  installNavPanels();
-
-  const openCart = debounce(() => {
-    document.dispatchEvent(new CustomEvent("open-cart"));
-  }, 50);
-
-  type HeaderRuntimeWindow = Window & {
-    __scaliusHeaderCleanup?: () => void;
-  };
-
-  function initializeHeader() {
-    const runtimeWindow = window as HeaderRuntimeWindow;
-    runtimeWindow.__scaliusHeaderCleanup?.();
-
-    hydrateCartFromStorage();
-
-    // The first update only reveals what the cart holds: no pop, no flash.
-    let cartKnown = false;
-    function updateCartDisplay() {
-      const { totalItems, totalAmount } = cartStore.get();
-      const formattedTotal = formatMoney(totalAmount);
-
-      // The header's count and the bottom bar's Cart tab badge.
-      const countElements = document.querySelectorAll(
-        "#cart-count, [data-tab-cart-count]",
-      );
-      countElements.forEach((el) => {
-        if (el instanceof HTMLElement) {
-          el.textContent = totalItems > 0 ? formatCount(totalItems) : "";
-          el.classList.remove(
-            "scale-0",
-            "opacity-0",
-            "scale-100",
-            "opacity-100",
-          );
-          if (totalItems > 0) {
-            el.classList.add("scale-100", "opacity-100");
-            if (cartKnown) {
-              requestAnimationFrame(() => {
-                el.style.transform = "scale(1.2)";
-                setTimeout(() => (el.style.transform = "scale(1)"), 150);
-              });
-            }
-          } else {
-            el.classList.add("scale-0", "opacity-0");
-          }
-        }
-      });
-
-      const totalDisplay = document.getElementById("cart-total-display");
-      if (totalDisplay) {
-        totalDisplay.textContent = formattedTotal;
-        totalDisplay.removeAttribute("data-pending");
-      }
-      cartKnown = true;
+  /** The count on the cart's shoulder and on the tab, 1 to 99 and then 99+. */
+  let known: number | null = null;
+  function drawCart() {
+    const { totalItems } = cartStore.get();
+    for (const mark of document.querySelectorAll<HTMLElement>("#cart-count, [data-tab-cart-count]")) {
+      mark.textContent = totalItems > 99 ? `${formatCount(99)}+` : totalItems > 0 ? formatCount(totalItems) : "";
+      mark.hidden = totalItems === 0;
+      // It moves once when something was added, never when the page opens.
+      if (known === null || totalItems <= known) continue;
+      delete mark.dataset.moved;
+      requestAnimationFrame(() => (mark.dataset.moved = ""));
     }
-
-    updateCartDisplay();
-    const unsubscribeCart = cartStore.subscribe(updateCartDisplay);
-    document.addEventListener("cart-updated", updateCartDisplay);
-
-    const handleOpenCart = (event: MouseEvent) => {
-      event.preventDefault();
-      openCart();
-    };
-    // The header cart and the phone tab bar's Cart tab open the same drawer.
-    const cartOpeners = document.querySelectorAll<HTMLElement>("#cart-button, [data-cart-open]");
-    cartOpeners.forEach((opener) => (opener.onclick = handleOpenCart));
-
-    const hydrateDeferredHeaderImages = () => {
-      document.querySelectorAll<HTMLImageElement>("[data-mobile-header-image]").forEach((image) => {
-        if (image.hasAttribute("src")) return;
-        const source = image.dataset.deferredSrc;
-        if (source) image.src = source;
-      });
-    };
-
-    // Each drawer: the phone menu (header button, the tab bar's Categories
-    // tab, and the "All" button when it serves computers too) and the
-    // computer's separate drill-in drawer.
-    const cleanups: Array<() => void> = [];
-    document.querySelectorAll<HTMLElement>("[data-drawer]").forEach((panel) => {
-      const id = panel.dataset.drawer!;
-      const overlay = document.getElementById(`${id}-overlay`);
-      if (!overlay) return;
-      const openers = [
-        ...(id === "mobile-menu"
-          ? [
-              document.getElementById("mobile-menu-toggle"),
-              ...document.querySelectorAll<HTMLElement>("[data-mobile-menu-open]"),
-            ]
-          : []),
-        ...document.querySelectorAll<HTMLElement>(`[data-drawer-open="${id}"]`),
-      ].filter((opener): opener is HTMLElement => opener !== null);
-      cleanups.push(
-        installDrawer({
-          panel,
-          overlay,
-          closeButton: document.getElementById(`${id}-close`),
-          openers: [...new Set(openers)],
-          historyKey: id === "mobile-menu" ? "__scaliusMobileMenu" : `__scalius_${id}`,
-          phoneOnly: panel.dataset.drawerScreens !== "all",
-          onOpen: hydrateDeferredHeaderImages,
-        }),
-      );
-    });
-
-    runtimeWindow.__scaliusHeaderCleanup = () => {
-      unsubscribeCart();
-      document.removeEventListener("cart-updated", updateCartDisplay);
-      cleanups.forEach((cleanup) => cleanup());
-    };
+    known = totalItems;
   }
 
-  document.addEventListener("DOMContentLoaded", initializeHeader);
-  document.addEventListener("astro:page-load", initializeHeader);
+  function start() {
+    installSiteMenu();
+    hydrateCartFromStorage();
+    drawCart();
+  }
+
+  cartStore.subscribe(drawCart);
+  document.addEventListener("cart-updated", drawCart);
+  document.addEventListener("click", (event) => {
+    const opener = event.target instanceof Element ? event.target.closest("#cart-button, [data-cart-open]") : null;
+    if (!opener || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    document.dispatchEvent(new CustomEvent("open-cart"));
+  });
+  document.addEventListener("DOMContentLoaded", start);
+  document.addEventListener("astro:page-load", start);
 </script>

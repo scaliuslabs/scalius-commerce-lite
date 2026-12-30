@@ -5,6 +5,7 @@ import { formatStoreDateTime } from "./store-time-zone";
 import { formatMoney } from "@/lib/currency";
 import { countryName } from "@/lib/country-name";
 import { getOrderPaymentPresentation } from "@/lib/order-success-state";
+import type { ServedGateway } from "@/lib/checkout/gateway-presentation";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA, type CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { addressPlaces } from "@scalius/shared/address";
 import { accountCopy } from "./account-copy";
@@ -21,15 +22,15 @@ type PaymentFacts = Parameters<typeof getOrderPaymentPresentation>[0] & { curren
 /**
  * How an order is paid and what, if anything, the buyer still owes, in the
  * checkout language's words (`copy`: the page's checkout language), from the
- * server's payment word: the receipt says the same.
+ * server's payment word: the receipt says the same. `gateways`: the store's methods, whose names an app's method reads by.
  */
-export function orderPaymentLine(order: PaymentFacts, copy: CheckoutLanguageData = ENGLISH_CHECKOUT_LANGUAGE_DATA): {
+export function orderPaymentLine(order: PaymentFacts, copy: CheckoutLanguageData = ENGLISH_CHECKOUT_LANGUAGE_DATA, gateways?: readonly ServedGateway[] | null): {
   method: string;
   state: string;
   balanceDue: number;
   balanceLabel: string;
 } {
-  const payment = getOrderPaymentPresentation(order, copy);
+  const payment = getOrderPaymentPresentation(order, copy, gateways);
   const state = payment.word === "failed"
     ? accountCopy().format.paymentNeedsAttention
     : payment.balanceDue > 0

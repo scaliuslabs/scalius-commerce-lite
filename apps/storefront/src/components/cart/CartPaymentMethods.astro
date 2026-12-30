@@ -1,0 +1,54 @@
+---
+// How to pay, on the page the order is placed from: the store's methods in the
+// merchant's own order, the first one chosen. Cash on delivery is placed here;
+// any other way goes on to its own page with the choice made. Drawn on the
+// server from the public checkout configuration, so nothing arrives late; the
+// buyer's quote then says which of them can pay this order (lib/cart/
+// payment-choice.ts): one that can't keeps its place and says so.
+import { gatewayInPageLanguage, type CheckoutConfig } from "@/lib/api/checkout";
+import { getGatewayPresentation } from "@/lib/checkout/gateway-presentation";
+import { CHOICE_RADIO, CHOICE_ROW } from "@/lib/checkout/choice-row";
+import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
+
+interface Props {
+  gateways: CheckoutConfig["gateways"];
+  copy: CheckoutLanguageData;
+  heading: string;
+  /** Said by a method that can't pay this order. */
+  notHere: string;
+}
+
+const { gateways, copy, heading, notHere } = Astro.props;
+const methods = gateways.map((gateway) => ({
+  id: gateway.id,
+  // Only a signed-in buyer whom it names is offered the invoice: it stands here once his quote says so.
+  asksFirst: gateway.flow === "deferred",
+  ...getGatewayPresentation(gateway.id, gatewayInPageLanguage(gateway), copy),
+}));
+const single = methods.length === 1;
+// One way is no choice: a line that says it, with nothing to press.
+const Row = single ? "div" : "label";
+---
+
+<fieldset class="min-w-0 space-y-field" data-cart-payment data-part="payment-choice">
+  <legend class="type-group mb-field text-foreground">{heading}</legend>
+  <div class="grid gap-pair" data-cart-payment-methods>
+    {methods.map((method, index) => (
+      <Row class:list={[single ? "flex items-center gap-field" : CHOICE_ROW, method.asksFirst && !single && "not-[[data-offered]]:hidden"]} data-cart-pays={method.id} data-label={method.buyerLabel} data-hosted={method.hosted ? "" : undefined} data-asks-first={method.asksFirst ? "" : undefined}>
+        <input type="radio" name="paymentChoice" value={method.id} checked={index === 0} class={CHOICE_RADIO} hidden={single} />
+        <span class="min-w-0 flex-1">
+          <span class="block break-words text-base font-semibold text-foreground">{method.buyerLabel}</span>
+          {method.description && <span class="block text-sm text-muted-foreground" data-pays-how>{method.description}</span>}
+          <span class="block text-sm text-muted-foreground" data-pays-not hidden>{notHere}</span>
+        </span>
+        {method.markSrc && (
+          <span class:list={["flex h-8 w-12 shrink-0 items-center justify-center rounded-control border border-border bg-white px-tie", method.darkMarkSrc && "dark:bg-background"]} aria-hidden="true">
+            <img src={method.markSrc} alt="" width={method.markKind === "wordmark" ? 52 : 20} height="20" class:list={[method.markKind === "wordmark" ? "h-5 w-full" : "size-5", "object-contain", method.darkMarkSrc && "dark:hidden"]} />
+            {method.darkMarkSrc && <img src={method.darkMarkSrc} alt="" width="20" height="20" loading="lazy" class="hidden size-5 object-contain dark:block" />}
+          </span>
+        )}
+      </Row>
+    ))}
+  </div>
+  <p class="text-base text-foreground" data-cart-nothing-to-pay hidden>{copy.nothingToPayText}</p>
+</fieldset>

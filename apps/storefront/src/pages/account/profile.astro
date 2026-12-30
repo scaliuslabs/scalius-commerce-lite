@@ -265,7 +265,7 @@ const offline = (locations: { cities: LocationData[] | null; zones: LocationData
   zones: locations.zones ?? [],
   areas: locations.areas ?? [],
 });
-const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
+const row = "flex items-start justify-between gap-group py-inside first:pt-0 last:pb-0";
 ---
 
 <Layout title={words.title} layoutData={layoutData} {...look}>
@@ -279,16 +279,16 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
     unavailable={{ text: offlineText, retryHref: "/account/profile" }}
   >
     {customer && (
-      <div class="grid gap-6">
+      <div class="grid gap-group">
         {savedFlag && <p role="status" class={ui.notice}>{profileSavedText(savedFlag)}</p>}
 
         <section data-part="card" class={ui.card} aria-labelledby="profileDetailsHeading">
-          <h2 id="profileDetailsHeading" data-part="card-title" class={`${ui.cardTitle} flex min-h-12 items-center border-b border-border px-4 sm:px-5`}>{words.details}</h2>
+          <h2 id="profileDetailsHeading" data-part="card-title" class={`${ui.cardTitle} flex min-h-12 items-center border-b border-border px-inside`}>{words.details}</h2>
           <div class={`${ui.cardBody} divide-y divide-border`}>
             <div class={row}>
               <div class="min-w-0">
                 <p class={ui.muted}>{words.name}</p>
-                <p class="mt-0.5 break-words font-medium text-foreground">{customer.name}</p>
+                <p class="mt-0.5 break-words font-normal text-foreground">{customer.name}</p>
               </div>
               {!detailsFailed && <button type="button" popovertarget="editDetails" class={ui.textButton}>{words.edit}</button>}
             </div>
@@ -302,7 +302,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
               </div>
             )}
             <AccountDialog id="editDetails" title={words.editDetails} inline={detailsFailed}>
-              <form method="post" action="/account/profile" class="space-y-4" novalidate data-save-when-changed>
+              <form method="post" action="/account/profile" class="space-y-group" novalidate data-save-when-changed>
                 <input type="hidden" name="intent" value="details" />
                 <div>
                   <label for="fieldName" class={ui.label}>{words.fullName}</label>
@@ -313,12 +313,12 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
                   <div>
                     <label for="fieldWhatsapp" class={ui.label}>{words.whatsapp}</label>
                     <input id="fieldWhatsapp" name="whatsapp" type="tel" data-phone-country-choice inputmode="tel" autocomplete="tel" maxlength="32" value={whatsappValue} data-saved={savedWhatsapp} aria-invalid={fieldErrors.whatsapp ? "true" : undefined} aria-describedby={fieldErrors.whatsapp ? "whatsappError whatsappHint" : "whatsappHint"} class={ui.field} autofocus={Boolean(fieldErrors.whatsapp)} />
-                    <p id="whatsappHint" class="mt-1 text-sm text-muted-foreground">{words.whatsappHint}</p>
+                    <p id="whatsappHint" class="mt-tie text-sm text-muted-foreground">{words.whatsappHint}</p>
                     {fieldErrors.whatsapp && <p id="whatsappError" class={ui.fieldError}>{fieldErrors.whatsapp}</p>}
                   </div>
                 )}
                 {detailsFailed && formMessage && <p role="alert" class="text-sm text-destructive">{formMessage}</p>}
-                <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <div class="flex flex-col-reverse gap-pair sm:flex-row sm:justify-end">
                   {detailsFailed
                     ? <a href="/account/profile" class={ui.secondaryButton}>{words.cancel}</a>
                     : <button type="button" popovertarget="editDetails" popovertargetaction="hide" class={ui.secondaryButton}>{words.cancel}</button>}
@@ -335,7 +335,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
             <div class={row}>
               <div class="min-w-0">
                 <p class={ui.muted}>{words.phone}</p>
-                <p class="mt-0.5 flex flex-wrap items-center gap-2 text-foreground">
+                <p class="mt-0.5 flex flex-wrap items-center gap-pair text-foreground">
                   <span class="tabular-nums">{customer.phone ? pagePhone(customer.phone) : words.notAdded}</span>
                   {customer.phone && <span data-part="status-badge" class={accountPill(customer.phoneVerified ? "success" : "neutral")} data-phone-verified={customer.phoneVerified ? "true" : "false"}>{customer.phoneVerified ? words.verified : words.notVerified}</span>}
                 </p>
@@ -348,46 +348,46 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
 
         <AccountDialog id="changePhone" title={customer.phone ? phoneWords.changeTitle : phoneWords.addTitle}>
           <div id="phoneChange" data-phone={customer.phone ?? ""} data-verified={customer.phoneVerified ? "true" : "false"} data-confirm-with={customer.email ? "email" : "phone"}></div>
-          <StoreContact layoutData={layoutData} id="phoneChangeContact" hidden class="mt-2 text-sm text-muted-foreground" />
+          <StoreContact layoutData={layoutData} id="phoneChangeContact" hidden class="mt-pair text-sm text-muted-foreground" />
         </AccountDialog>
 
         <section data-part="card" class={ui.card} aria-labelledby="addressesHeading">
-          <div class="flex min-h-12 items-center justify-between gap-3 border-b border-border px-4 sm:px-5">
+          <div class="flex min-h-12 items-center justify-between gap-field border-b border-border px-inside">
             <h2 id="addressesHeading" data-part="card-title" class={ui.cardTitle}>{words.addresses}</h2>
             {addresses && addresses.length > 0 && !addForm?.failed && (
               <button type="button" popovertarget="addAddress" class={ui.textButton}>{words.addAddress}</button>
             )}
           </div>
           <div class={ui.cardBody}>
-            {removeFailed && formMessage && <p role="alert" class={`${ui.errorNotice} mb-4`}>{formMessage}</p>}
+            {removeFailed && formMessage && <p role="alert" class={`${ui.errorNotice} mb-title`}>{formMessage}</p>}
             {!addresses ? (
               <p class={ui.muted}>{offlineText}</p>
             ) : addresses.length === 0 && !addForm?.failed ? (
-              <div class="py-4 text-center">
-                <p class="font-medium text-foreground">{words.noAddress}</p>
-                <p class="mt-1 text-sm text-muted-foreground">{words.noAddressBody}</p>
-                <button type="button" popovertarget="addAddress" class={`${ui.secondaryButton} mt-4`}>{words.addAddress}</button>
+              <div class="py-inside text-center">
+                <p class="font-normal text-foreground">{words.noAddress}</p>
+                <p class="mt-tie text-sm text-muted-foreground">{words.noAddressBody}</p>
+                <button type="button" popovertarget="addAddress" class={`${ui.secondaryButton} mt-title`}>{words.addAddress}</button>
               </div>
             ) : (
-              <div class="grid gap-3 sm:grid-cols-2">
+              <div class="grid gap-field sm:grid-cols-2">
                 {addresses.map((address) => (
-                  <article class="rounded-card border border-border p-4" aria-label={address.isDefault ? words.defaultAddress : words.address}>
+                  <article class="rounded-card border border-border p-inside" aria-label={address.isDefault ? words.defaultAddress : words.address}>
                     {(address.isDefault || address.isDefaultBilling) && (
-                      <div class="flex flex-wrap gap-1.5">
+                      <div class="flex flex-wrap gap-tie">
                         {address.isDefault && <span data-part="status-badge" class={accountPill("neutral")}>{words.default}</span>}
                         {address.isDefaultBilling && <span data-part="status-badge" class={accountPill("neutral")}>{words.defaultBilling}</span>}
                       </div>
                     )}
-                    <div class:list={["space-y-0.5 break-words text-sm text-foreground", (address.isDefault || address.isDefaultBilling) && "mt-3"]}>
-                      <p class="font-medium">{address.name ?? customer.name}</p>
+                    <div class:list={["space-y-0.5 break-words text-sm text-foreground", (address.isDefault || address.isDefaultBilling) && "mt-field"]}>
+                      <p class="font-normal">{address.name ?? customer.name}</p>
                       {address.company && <p>{address.company}</p>}
                       {formatAddressLines(address, builtInWords()).map((line) => <p>{line}</p>)}
                       {(address.phone ?? customer.phone) && <p class="tabular-nums text-muted-foreground">{pagePhone((address.phone ?? customer.phone)!)}</p>}
                     </div>
                     {failedAddressId !== address.id && (
-                      <div class="mt-3 flex flex-wrap gap-x-4">
+                      <div class="mt-field flex flex-wrap gap-x-group">
                         <button type="button" popovertarget={`editAddress-${address.id}`} class={ui.textButton}>{words.edit}</button>
-                        <button type="button" popovertarget={`removeAddress-${address.id}`} class="inline-flex min-h-11 items-center text-sm font-medium text-destructive hover:underline">{words.remove}</button>
+                        <button type="button" popovertarget={`removeAddress-${address.id}`} class="inline-flex min-h-control items-center text-sm font-normal text-destructive hover:underline">{words.remove}</button>
                         {!address.isDefault && (
                           <form method="post" action="/account/profile">
                             <input type="hidden" name="intent" value="default-address" />
@@ -431,11 +431,11 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
                     {addresses.length > 1 ? words.removeDefaultNote : words.removeNote}
                   </p>
                 )}
-                <form method="post" action="/account/profile" class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <form method="post" action="/account/profile" class="mt-group flex flex-col-reverse gap-pair sm:flex-row sm:justify-end">
                   <input type="hidden" name="intent" value="remove-address" />
                   <input type="hidden" name="addressId" value={address.id} />
                   <button type="button" popovertarget={`removeAddress-${address.id}`} popovertargetaction="hide" class={ui.secondaryButton}>{words.cancel}</button>
-                  <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-button bg-destructive px-5 text-sm font-medium text-destructive-foreground hover:bg-destructive/90">{words.removeAddress}</button>
+                  <button type="submit" class="inline-flex min-h-control items-center justify-center rounded-button bg-destructive px-inside text-sm font-semibold text-background hover:bg-destructive/90">{words.removeAddress}</button>
                 </form>
               </AccountDialog>
             ))}
@@ -444,32 +444,32 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
 
         {showPaymentMethods && (
           <section id={ACCOUNT_PAYMENT_METHODS_ANCHOR} data-part="card" class={ui.card} aria-labelledby="paymentMethodsHeading" data-account-payment-methods>
-            <h2 id="paymentMethodsHeading" data-part="card-title" class={`${ui.cardTitle} flex min-h-12 items-center border-b border-border px-4 sm:px-5`}>{paymentWords.heading}</h2>
+            <h2 id="paymentMethodsHeading" data-part="card-title" class={`${ui.cardTitle} flex min-h-12 items-center border-b border-border px-inside`}>{paymentWords.heading}</h2>
             <div class={ui.cardBody}>
-              {paymentMethodFlag && <p role="status" class={`${ui.notice} mb-4`}>{paymentWords.removed}</p>}
-              {paymentMethodFailure && <p role="alert" class={`${ui.errorNotice} mb-4`}>{paymentMethodRemoveFailureText(paymentMethodFailure)}</p>}
+              {paymentMethodFlag && <p role="status" class={`${ui.notice} mb-title`}>{paymentWords.removed}</p>}
+              {paymentMethodFailure && <p role="alert" class={`${ui.errorNotice} mb-title`}>{paymentMethodRemoveFailureText(paymentMethodFailure)}</p>}
               <p class={ui.muted}>{paymentWords.text}</p>
               {!paymentMethods ? (
-                <p class={`${ui.muted} mt-4`}>{offlineText}</p>
+                <p class={`${ui.muted} mt-title`}>{offlineText}</p>
               ) : paymentMethods.length > 0 && (
-                <ul class="mt-4 grid gap-3 sm:grid-cols-2">
+                <ul class="mt-title grid gap-field sm:grid-cols-2">
                   {paymentMethods.map((method) => {
                     const ending = paymentMethodEnding(method.last4);
                     const expiry = paymentMethodExpiry(method);
                     const savedFor = paymentMethodSavedFor(method.savedFor);
                     const titleId = `paymentMethod-${method.id}`;
                     return (
-                      <li class="rounded-card border border-border p-4" data-payment-method>
+                      <li class="rounded-card border border-border p-inside" data-payment-method>
                         <article aria-labelledby={titleId}>
-                          <p id={titleId} class="break-words font-medium text-foreground">
+                          <p id={titleId} class="break-words font-normal text-foreground">
                             {paymentMethodBrand(method)}
                             {ending && <span class="font-normal text-muted-foreground"><span aria-hidden="true"> · <span class="tabular-nums">•••• {method.last4}</span></span><span class="sr-only">, {ending}</span></span>}
                           </p>
                           {expiry && (
-                            <p class:list={["mt-1 text-sm tabular-nums", expiry.expired ? "text-destructive" : "text-muted-foreground"]}>{expiry.text}</p>
+                            <p class:list={["mt-tie text-sm tabular-nums", expiry.expired ? "text-destructive" : "text-muted-foreground"]}>{expiry.text}</p>
                           )}
-                          {savedFor && <p class="mt-1 break-words text-sm text-muted-foreground">{savedFor}</p>}
-                          <button type="button" popovertarget={`removePaymentMethod-${method.id}`} class="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-destructive hover:underline">{paymentWords.remove}</button>
+                          {savedFor && <p class="mt-tie break-words text-sm text-muted-foreground">{savedFor}</p>}
+                          <button type="button" popovertarget={`removePaymentMethod-${method.id}`} class="mt-pair inline-flex min-h-control items-center text-sm font-normal text-destructive hover:underline">{paymentWords.remove}</button>
                         </article>
                       </li>
                     );
@@ -478,15 +478,15 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
               )}
               {paymentMethods?.map((method) => (
                 <AccountDialog id={`removePaymentMethod-${method.id}`} title={paymentWords.removeTitle}>
-                  <p class="font-medium text-foreground">
+                  <p class="font-normal text-foreground">
                     {paymentMethodBrand(method)}{paymentMethodEnding(method.last4) && <span class="tabular-nums"> •••• {method.last4}</span>}
                   </p>
-                  <p class="mt-2 text-sm text-muted-foreground">{paymentWords.removeNote}</p>
-                  <form method="post" action="/account/profile" class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <p class="mt-pair text-sm text-muted-foreground">{paymentWords.removeNote}</p>
+                  <form method="post" action="/account/profile" class="mt-group flex flex-col-reverse gap-pair sm:flex-row sm:justify-end">
                     <input type="hidden" name="intent" value={ACCOUNT_PAYMENT_METHOD_INTENT} />
                     <input type="hidden" name="methodId" value={method.id} />
                     <button type="button" popovertarget={`removePaymentMethod-${method.id}`} popovertargetaction="hide" class={ui.secondaryButton}>{words.cancel}</button>
-                    <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-button bg-destructive px-5 text-sm font-medium text-destructive-foreground hover:bg-destructive/90">{paymentWords.removeConfirm}</button>
+                    <button type="submit" class="inline-flex min-h-control items-center justify-center rounded-button bg-destructive px-inside text-sm font-semibold text-background hover:bg-destructive/90">{paymentWords.removeConfirm}</button>
                   </form>
                 </AccountDialog>
               ))}
@@ -495,15 +495,15 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
         )}
 
         <section id={ACCOUNT_MARKETING_ANCHOR} data-part="card" class={ui.card} aria-labelledby="marketingHeading" lang={marketingLanguage} data-account-marketing>
-          <h2 id="marketingHeading" data-part="card-title" class={`${ui.cardTitle} flex min-h-12 items-center border-b border-border px-4 sm:px-5`}>{marketingCopy.heading}</h2>
+          <h2 id="marketingHeading" data-part="card-title" class={`${ui.cardTitle} flex min-h-12 items-center border-b border-border px-inside`}>{marketingCopy.heading}</h2>
           <div class={ui.cardBody}>
             {marketingFlag && (
-              <p role="status" class={`${ui.notice} mb-4`}>{marketingFlag === "confirm" ? marketingCopy.confirmRequested : marketingCopy.saved}</p>
+              <p role="status" class={`${ui.notice} mb-title`}>{marketingFlag === "confirm" ? marketingCopy.confirmRequested : marketingCopy.saved}</p>
             )}
-            {marketingFailure && <p role="alert" class={`${ui.errorNotice} mb-4`}>{marketingFailure === "not_verified" ? marketingCopy.verifyFirst : marketingCopy.failed}</p>}
+            {marketingFailure && <p role="alert" class={`${ui.errorNotice} mb-title`}>{marketingFailure === "not_verified" ? marketingCopy.verifyFirst : marketingCopy.failed}</p>}
             <p class={ui.muted}>{marketingCopy.text}</p>
             {marketing ? (
-              <form method="post" action="/account/profile" class="mt-4 space-y-4">
+              <form method="post" action="/account/profile" class="mt-title space-y-group">
                 <input type="hidden" name="intent" value={ACCOUNT_MARKETING_INTENT} />
                 <input type="hidden" name="language" value={marketingLanguage} />
                 <fieldset class="divide-y divide-border">
@@ -516,9 +516,9 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
                       ? (entry.channel === "email" ? marketingCopy.needsEmail : marketingCopy.needsPhone)
                       : entry.status === "pending" ? marketingCopy.pending : null;
                     return (
-                      <div class="py-3 first:pt-0 last:pb-0">
+                      <div class="py-inside first:pt-0 last:pb-0">
                         {entry.available && <input type="hidden" name={`was_${entry.channel}`} value={on ? "on" : "off"} />}
-                        <label for={id} class:list={["flex min-h-11 items-center gap-3", entry.available ? "cursor-pointer" : "cursor-not-allowed opacity-60"]}>
+                        <label for={id} class:list={["flex min-h-control items-center gap-field", entry.available ? "cursor-pointer" : "cursor-not-allowed opacity-60"]}>
                           <input
                             id={id}
                             type="checkbox"
@@ -527,11 +527,11 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
                             checked={on && entry.available}
                             disabled={!entry.available}
                             aria-describedby={hint ? hintId : undefined}
-                            class="size-5 shrink-0 accent-primary"
+                            class="size-5 shrink-0 accent-foreground"
                           />
-                          <span class="font-medium text-foreground">{marketingCopy.channelLabel[entry.channel]}</span>
+                          <span class="font-normal text-foreground">{marketingCopy.channelLabel[entry.channel]}</span>
                         </label>
-                        {hint && <p id={hintId} class={`${ui.muted} ps-8`}>{hint}</p>}
+                        {hint && <p id={hintId} class={`${ui.muted} ps-section`}>{hint}</p>}
                       </div>
                     );
                   })}
@@ -539,24 +539,24 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
                 <button type="submit" class={ui.primaryButton}>{marketingCopy.save}</button>
               </form>
             ) : (
-              <p class={`${ui.muted} mt-4`}>{offlineText}</p>
+              <p class={`${ui.muted} mt-title`}>{offlineText}</p>
             )}
           </div>
         </section>
 
         <section id="notifications" data-part="card" class={ui.card} aria-labelledby="pushHeading" lang={marketingLanguage} data-account-push data-copy={JSON.stringify(pushCopy)} hidden>
-          <h2 id="pushHeading" data-part="card-title" class={`${ui.cardTitle} flex min-h-12 items-center border-b border-border px-4 sm:px-5`}>{pushCopy.heading}</h2>
+          <h2 id="pushHeading" data-part="card-title" class={`${ui.cardTitle} flex min-h-12 items-center border-b border-border px-inside`}>{pushCopy.heading}</h2>
           <div class={ui.cardBody}>
             <p class={ui.muted}>{pushCopy.text}</p>
-            <p class="mt-3 text-sm font-medium text-foreground" role="status" aria-live="polite" data-push-status></p>
-            <p class={`${ui.muted} mt-1`} data-push-hint hidden></p>
-            <button type="button" class={`${ui.secondaryButton} mt-3`} data-push-toggle></button>
+            <p class="mt-field text-sm font-normal text-foreground" role="status" aria-live="polite" data-push-status></p>
+            <p class={`${ui.muted} mt-tie`} data-push-hint hidden></p>
+            <button type="button" class={`${ui.secondaryButton} mt-field`} data-push-toggle></button>
           </div>
         </section>
 
       </div>
     )}
-    <div data-buyer-ui-target="account.profile" data-buyer-ui={JSON.stringify(summary?.buyerUi ?? [])} class="mt-8 empty:hidden"></div>
+    <div data-buyer-ui-target="account.profile" data-buyer-ui={JSON.stringify(summary?.buyerUi ?? [])} class="mt-section empty:hidden"></div>
   </AccountShell>
 </Layout>
 

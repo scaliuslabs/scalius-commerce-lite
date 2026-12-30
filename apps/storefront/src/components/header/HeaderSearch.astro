@@ -1,191 +1,112 @@
 ---
-// The header's search, in the shape a header layout asks for. Fields are a
-// real GET form to /search, so searching works before hydration and without
-// JavaScript; with it, a pointer press on the field opens the typeahead
-// palette instead, and typing in any whole-store field opens it with the
-// typed letters (predictive search, scripts/storefront-actions.ts). A field
-// scoped to a department stays a plain form. The select scopes search to a category page (?q= there) with
-// JavaScript; without it, the whole store is searched.
-// - icon: a 44px button that opens the palette (a link to /search before
-//   hydration).
-// - field: a filled field with a button inside.
-// - scoped: department select, field and a filled button as one unit.
-import type { NavigationItem } from "@/lib/api";
+// The header's search. `field`: a real form to /search, so it works before
+// any script and without one; a press on it, or the first letter, opens the
+// suggestions (scripts/storefront-actions.ts). Its lens is a button of 48 at
+// the end that searches; on the results page the field keeps the word, with a
+// cross that clears it. `icon`: a link to /search that opens the same.
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 
 interface Props {
-  shape: "icon" | "field" | "scoped";
-  /** Unique per instance (ids of the field and its label). */
-  id: string;
-  /** Top-level menu items that link a category: the scope choices. */
-  departments?: NavigationItem[];
-  class?: string;
+  shape: "icon" | "field";
 }
 
-const { shape, id, departments: scopes = [], class: className } = Astro.props;
+const { shape } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).chrome.header;
-const currentQuery = Astro.url.pathname === "/search" ? Astro.url.searchParams.get("q")?.slice(0, 200) ?? "" : "";
+const words = Astro.url.pathname.endsWith("/search") ? Astro.url.searchParams.get("q")?.slice(0, 200) ?? "" : "";
 ---
 
-{
-  shape === "icon" ? (
-    <a href="/search" class:list={["hsearch-icon", className]} aria-label={copy.search} aria-haspopup="dialog" data-search-open>
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="11" cy="11" r="7" />
-        <path d="m20 20-3.5-3.5" />
-      </svg>
-    </a>
-  ) : (
-    <form
-      role="search"
-      action="/search"
-      method="get"
-      class:list={["hsearch", `hsearch--${shape}`, className]}
-      data-header-search
-    >
-      {shape === "scoped" && scopes.length > 0 && (
-        <select class="hsearch-scope" aria-label={copy.searchIn} data-search-scope>
-          <option value="">{copy.allScopes}</option>
-          {scopes.map((item) => (
-            <option value={item.href}>{item.title}</option>
-          ))}
-        </select>
-      )}
-      <label for={id} class="sr-only">{copy.searchProducts}</label>
-      <input
-        id={id}
-        class="hsearch-input"
-        type="search"
-        name="q"
-        value={currentQuery}
-        placeholder={copy.searchProducts}
-        autocomplete="off"
-        enterkeyhint="search"
-        maxlength="200"
-        data-search-inline={shape === "scoped" ? undefined : ""}
-      />
-      <button type="submit" class="hsearch-submit" aria-label={copy.search}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="11" cy="11" r="7" />
-          <path d="m20 20-3.5-3.5" />
-        </svg>
-      </button>
-    </form>
-  )
-}
+{shape === "icon" ? (
+  <a href="/search" class="button-icon hdr-lens" aria-label={copy.search} aria-haspopup="dialog" data-search-open>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+  </a>
+) : (
+  <form role="search" action="/search" method="get" class="hdr-field" data-header-search>
+    <label for="header-search-input" class="sr-only">{copy.searchProducts}</label>
+    <input
+      id="header-search-input"
+      type="search"
+      name="q"
+      value={words}
+      placeholder={copy.searchProducts}
+      autocomplete="off"
+      enterkeyhint="search"
+      maxlength="200"
+      data-search-inline
+    />
+    {words && <a href="/search" class="hdr-clear press-area" aria-label={copy.clearSearch}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg></a>}
+    <button type="submit" aria-label={copy.search}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+    </button>
+  </form>
+)}
 
-<style>
-  .hsearch-icon {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    width: 2.75rem;
-    height: 2.75rem;
-    border-radius: 9999px;
-    color: inherit;
-  }
-
-  .hsearch-icon:hover {
-    background: color-mix(in srgb, currentColor 10%, transparent);
-  }
-
-  svg {
-    width: 1.25rem;
-    height: 1.25rem;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  /* The field is always the card or muted surface with its own ink, whatever
-     the header tone around it (an AA pair of the base set). */
-  .hsearch {
+<style is:global>
+  .hdr-field {
     display: flex;
-    align-items: stretch;
-    width: 100%;
-    min-width: 0;
-    /* The phone search row's reserve is built from the same variable. */
-    height: var(--hdr-search-field, 2.75rem);
-    overflow: hidden;
+    inline-size: 100%;
+    block-size: var(--theme-press-area);
     border: 1px solid var(--input);
     border-radius: var(--theme-button-radius);
-    background: var(--card);
-    color: var(--card-foreground);
-  }
-
-  .hsearch:focus-within {
-    outline: 2px solid var(--ring, var(--foreground));
-    outline-offset: 1px;
-  }
-
-  .hsearch--field {
-    background: var(--muted);
+    background: var(--background);
     color: var(--foreground);
-    border-color: transparent;
   }
 
-  .hsearch-scope {
-    flex-shrink: 0;
-    max-width: 9rem;
-    padding-inline: 0.75rem 0.5rem;
-    border: 0;
-    border-inline-end: 1px solid var(--border);
-    background: var(--muted);
-    color: var(--foreground);
-    font-size: var(--theme-text-small);
+  /* On a coloured bar its own ground parts it; in dark pages, where both grounds are one, this line does. */
+  [data-tone="tone"] .hdr-field {
+    border-color: color-mix(in srgb, var(--theme-header-foreground) 45%, transparent);
   }
 
-  .hsearch-input {
+  .hdr-field:focus-within {
+    border-color: var(--foreground);
+    box-shadow: inset 0 0 0 1px var(--foreground);
+  }
+
+  .site-root .hdr-field input {
     flex: 1;
-    min-width: 0;
-    padding-inline: 1rem 0.5rem;
+    min-inline-size: 0;
+    min-block-size: 0;
+    padding-inline: 1rem 0;
     border: 0;
-    background: transparent;
+    outline: none;
+    background: none;
     color: inherit;
-    font-size: var(--theme-text-body);
+    font: 400 var(--theme-text-body) / 1.5 var(--theme-font-body);
+    text-overflow: ellipsis;
   }
 
-  .hsearch-input::placeholder {
+  .hdr-field input::placeholder {
     color: var(--muted-foreground);
     opacity: 1;
   }
 
-  .hsearch-input:focus,
-  .hsearch-scope:focus {
-    outline: none;
+  .hdr-field input::-webkit-search-cancel-button {
+    display: none;
   }
 
-  .hsearch-input::-webkit-search-cancel-button {
-    -webkit-appearance: none;
+  .hdr-field :is(button, a) {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 3rem;
+    border: 0;
+    border-radius: var(--theme-button-radius);
+    background: none;
+    color: inherit;
+    cursor: pointer;
   }
 
-  .hsearch-submit {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    width: 2.75rem;
+  /* What it takes a press on is 48 high; the field looks 44. */
+  .hdr-field :is(button, a)::before {
+    position: absolute;
+    inset: -0.1875rem 0;
+    content: "";
+  }
+
+  .hdr-field .hdr-clear {
+    inline-size: 2.5rem;
     color: var(--muted-foreground);
-  }
-
-  .hsearch-submit:hover {
-    color: var(--foreground);
-  }
-
-  .hsearch-submit:focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: -4px;
-  }
-
-  /* The scoped search ends in a filled button. */
-  .hsearch--scoped .hsearch-submit {
-    width: 3rem;
-    background: var(--primary);
-    color: var(--primary-foreground);
   }
 </style>

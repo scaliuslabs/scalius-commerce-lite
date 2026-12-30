@@ -40,10 +40,10 @@ function phoneShape(index: number): string {
 }
 ---
 
-<section class="home-section w-full" aria-labelledby={heading ? headingId : undefined} aria-label={heading ? undefined : copy.promotions}>
+<section class="home-section" aria-labelledby={heading ? headingId : undefined} aria-label={heading ? undefined : copy.promotions}>
   <Container>
     {heading ? <SectionHeader id={headingId} title={heading} words={section.settings} /> : <SectionWords settings={section.settings} />}
-    <div class:list={["grid grid-cols-2 gap-3 md:gap-4", tiles.length > 1 && "lg:aspect-[2/1] lg:grid-cols-4 lg:grid-rows-2"]}>
+    <div class:list={["grid grid-cols-2 gap-pair", tiles.length > 1 && "lg:aspect-[2/1] lg:grid-cols-4 lg:grid-rows-2"]}>
       {tiles.map((tile, index) => {
         const large = index === 0;
         const Frame = tile.href ? "a" : "div";
@@ -72,7 +72,7 @@ function phoneShape(index: number): string {
               height={tile.photo.height ?? 800}
               loading={aboveFold && large ? "eager" : "lazy"}
               decoding="async"
-              class="absolute inset-0 h-full w-full object-cover transition-transform group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+              class="absolute inset-0 h-full w-full object-cover"
             />
           </Frame>
         );

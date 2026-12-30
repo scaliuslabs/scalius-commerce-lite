@@ -1,0 +1,54 @@
+---
+// The shop's categories as a row of words under the header of the home page,
+// on a phone only (a computer's header names them): from two on they stand in
+// sight, since every second buyer comes for one of them and few open a menu.
+import { getLayoutData } from "@/lib/api";
+import { CHIP_ROW_SCRIPT } from "@/lib/inline-boot-scripts";
+import { headerMenu } from "@/components/header/header-model";
+import { navigationLinkAttributes } from "@/components/header/navigation-state";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { storefrontCopy } from "@/lib/storefront-copy";
+
+interface Props {
+  /** The page draws them otherwise already (small pictures first). */
+  shown: boolean;
+}
+
+const { resolved, language } = await currentRequestTheme(Astro.locals);
+const layout = Astro.props.shown ? null : await getLayoutData();
+const menu = layout ? headerMenu(resolved.blocks.navigation.source, layout.navigation ?? [], layout.categoryTree?.nodes ?? []) : null;
+const links = menu ? [...(menu.offers ? [menu.offers] : []), ...menu.categories].filter((item) => item.href).slice(0, 12) : [];
+---
+
+{links.length >= 2 && (
+  <nav class="home-cats" aria-label={storefrontCopy(language).chrome.nav.categories}>
+    {links.map((item) => <a href={item.href} class:list={["chip", item === menu!.offers && "text-sale"]} {...navigationLinkAttributes(item)}>{item.title}</a>)}
+  </nav>
+  <script is:inline set:html={CHIP_ROW_SCRIPT} />
+)}
+
+<style>
+  .home-cats {
+    display: flex;
+    gap: var(--theme-space-pair);
+    padding: 0.625rem var(--theme-gutter);
+    overflow-x: auto;
+    scroll-padding-inline: var(--theme-gutter);
+    scrollbar-width: none;
+  }
+
+  .home-cats::-webkit-scrollbar {
+    display: none;
+  }
+
+  .home-cats > a {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  @media (min-width: 64rem) {
+    .home-cats {
+      display: none;
+    }
+  }
+</style>

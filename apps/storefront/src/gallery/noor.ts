@@ -2,7 +2,7 @@
 import { parsePluginManifest } from "@scalius/shared/plugins/manifest";
 import { storefrontSettingsIn } from "@scalius/shared/plugins/settings-schema";
 import { storefrontSettingNeeds, type StorefrontExtension, type StorefrontSkinTarget } from "@scalius/shared/plugins/storefront-components";
-import { applyStorefrontAppTemplate, readStorefrontAppTemplateTheme, readStorefrontPagePresetSections, type StorefrontSection, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
+import { applyStorefrontAppTemplate, resolveStorefrontAppTemplateTheme, readStorefrontAppTemplateTheme, readStorefrontPagePresetSections, type StorefrontSection, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 import { BUNDLED_STOREFRONT_EXTENSIONS } from "../extensions/bundled.gen";
 import { manifest } from "../../../../plugins/noor/src/index";
 import type { HomepageAppSurface } from "../lib/app-surfaces";
@@ -33,8 +33,11 @@ export const NOOR_EXTENSION: StorefrontExtension = {
 };
 
 /** Apply the actual plugin template through the same shared operation as the merchant builder. */
-export function noorTheme(base: StorefrontThemeDocument): StorefrontThemeDocument {
-  const template = readStorefrontAppTemplateTheme(storefront.templates[0]?.theme, storefront.templates[0]?.themeVersion, NOOR_ID);
+/** `language`: the shop's own, in which a theme's words arrive. */
+export function noorTheme(base: StorefrontThemeDocument, language = "en"): StorefrontThemeDocument {
+  // A shop's own language comes with its words; the gallery has none of the things a theme may name.
+  const read = language === "en" ? null : resolveStorefrontAppTemplateTheme(storefront.templates[0]?.theme, storefront.templates[0]?.themeVersion ?? 0, () => null, NOOR_ID, "noor", { defaultLocale: language, locales: [language] });
+  const template = read ? (read.ok ? read.value : null) : readStorefrontAppTemplateTheme(storefront.templates[0]?.theme, storefront.templates[0]?.themeVersion, NOOR_ID);
   if (!template) throw new Error("The Noor template no longer fits the theme document.");
   const theme = applyStorefrontAppTemplate(base, `${NOOR_ID}/noor`, template);
   theme.pages.home = theme.pages.home.map((section) => {

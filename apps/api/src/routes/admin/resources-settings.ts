@@ -46,6 +46,7 @@ import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
+import { deliveryDaysSchema } from "../../schemas/delivery-promise";
 import { storeTimeZoneOf } from "../../utils/store-time-zone";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { MARKETS_VIEW } from "@scalius/core/auth/rbac/route-permissions/shared";
@@ -233,6 +234,7 @@ const ShippingRate = z.object({
   description: z.string().nullable(),
   pickupAddress: z.string().nullable().openapi({ description: "Where a buyer collects the order (kind `pickup`)." }),
   pickupHours: z.string().nullable(),
+  deliveryDays: deliveryDaysSchema.nullable().openapi({ description: "How many days the delivery takes; buyers read the dates it makes. Null: nothing is promised." }),
   isActive: z.boolean().openapi({ description: "Only an active rate is offered at checkout." }),
   profileRates: z.array(z.object({
     profileId: z.string().openapi({ description: "The shipping profile whose items these rates price." }),

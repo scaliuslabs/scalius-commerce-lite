@@ -13,8 +13,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 export interface SearchableSelectOption {
   value: string;
   label: string;
-  /** Muted text after the label, e.g. a place's parents ("Mirpur-2 · Dhaka"). */
+  /** Muted text after the label, e.g. a place's parents ("Mirpur-2 · Dhaka"); under it beside a picture. */
   description?: string;
+  /** A small picture of the option, before its label; hidden from a screen reader, which hears the label. */
+  picture?: React.ReactNode;
+  /** What choosing it does, under the label in the list; the closed field shows the label alone. */
+  help?: string;
   /** Options with the same group sit under one heading, in the order given. */
   group?: string;
   keywords?: string[];
@@ -116,7 +120,7 @@ function StaticSearchableSelect({ options, maxVisibleOptions, searchable, ...com
     () =>
       options.filter((option) => {
         if (!normalizedQuery) return true;
-        return [option.label, option.value, option.description ?? "", ...(option.keywords ?? [])].some((term) =>
+        return [option.label, option.value, option.description ?? "", option.help ?? "", ...(option.keywords ?? [])].some((term) =>
           term.toLocaleLowerCase().includes(normalizedQuery),
         );
       }),
@@ -369,10 +373,21 @@ function ComboboxView({
             data-selected={option.value === value || undefined}
             className="size-3.5 shrink-0 opacity-0 data-[selected]:opacity-100"
           />
-          <span className="min-w-0 truncate">
-            {option.label}
-            {option.description ? <span className="text-muted-foreground"> · {option.description}</span> : null}
-          </span>
+          {option.picture ? (
+            <>
+              <span aria-hidden="true">{option.picture}</span>
+              <span className="min-w-0">
+                <span className="block truncate">{option.label}</span>
+                {option.description ? <span className="line-clamp-3 text-muted-foreground">{option.description}</span> : null}
+              </span>
+            </>
+          ) : (
+            <span className={cn("min-w-0", !option.help && "truncate")}>
+              {option.label}
+              {option.help ? <span className="block text-muted-foreground">{option.help}</span> : null}
+              {option.description ? <span className="text-muted-foreground"> · {option.description}</span> : null}
+            </span>
+          )}
         </button>
       </React.Fragment>
     );
@@ -502,7 +517,7 @@ function ComboboxView({
           // one-line "Loading…" it stayed below a field near the bottom of a
           // dialog, then capped the arriving rows to the little room there
           // (an unscrollable sliver on phones) instead of opening above.
-          className={cn("max-h-60 min-h-0 overflow-y-auto overscroll-contain p-1.5", state === "loading" && "h-60")}
+          className={cn("min-h-0 overflow-y-auto overscroll-contain p-1.5", options.some((option) => Boolean(option.picture)) ? "max-h-96" : "max-h-60", state === "loading" && "h-60")}
         >
           {state === "loading" ? (
             <p role="status" className="flex items-center justify-center gap-2 px-3 py-5 text-body text-muted-foreground">

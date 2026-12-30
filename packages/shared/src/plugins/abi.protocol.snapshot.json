@@ -26780,7 +26780,8 @@
      "navigate"
     ],
     "targets": [
-     "store"
+     "store",
+     "app-page"
     ],
     "images": "asset",
     "maxNodes": 200,
@@ -28264,7 +28265,8 @@
    "order.delivered": "order",
    "order.tags_changed": "order",
    "customer.tags_changed": "customer",
-   "variant.sellable_changed": "variant"
+   "variant.sellable_changed": "variant",
+   "product.translation_changed": "product"
   },
   "facts": {
    "order.created": {
@@ -30512,6 +30514,39 @@
      "sellable"
     ],
     "additionalProperties": false
+   },
+   "product.translation_changed": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "productId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "locale": {
+      "type": "string",
+      "pattern": "^[a-z]{2}$"
+     },
+     "marketId": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "productId",
+     "locale",
+     "marketId"
+    ],
+    "additionalProperties": false
    }
   }
  },
@@ -30617,8 +30652,6 @@
   "STOREFRONT_PRODUCT_MODULE_EMBEDS": [
    "description",
    "spec_table",
-   "key_attributes",
-   "about_bullets",
    "content_blocks",
    "compare_similar",
    "policies",
@@ -30792,20 +30825,13 @@
    "value": [
     "--background",
     "--foreground",
-    "--card",
-    "--card-foreground",
-    "--popover",
-    "--popover-foreground",
     "--primary",
     "--primary-foreground",
-    "--secondary",
-    "--secondary-foreground",
     "--muted",
     "--muted-foreground",
     "--accent",
     "--accent-foreground",
     "--destructive",
-    "--destructive-foreground",
     "--border",
     "--input",
     "--ring",
@@ -30813,37 +30839,50 @@
     "--theme-font-heading",
     "--theme-heading-weight",
     "--theme-heading-tracking",
-    "--theme-heading-leading",
-    "--theme-heading-transform",
     "--theme-text-banner",
     "--theme-text-page",
     "--theme-text-product",
     "--theme-text-section",
     "--theme-text-price",
-    "--theme-text-block",
+    "--theme-text-group",
     "--theme-text-body",
     "--theme-text-small",
-    "--theme-text-note",
+    "--theme-text-badge",
+    "--theme-line-banner",
+    "--theme-line-page",
+    "--theme-line-product",
+    "--theme-line-section",
+    "--theme-line-price",
+    "--theme-line-group",
+    "--theme-line-body",
+    "--theme-line-small",
+    "--theme-line-badge",
     "--radius",
     "--theme-card-radius",
     "--theme-sheet-radius",
     "--theme-button-radius",
-    "--theme-control-height",
     "--theme-container-width",
     "--theme-gutter-phone",
     "--theme-gutter-tablet",
     "--theme-gutter-desktop",
     "--theme-grid-gap-phone",
+    "--theme-grid-gap-tablet",
     "--theme-grid-gap-desktop",
+    "--theme-grid-row-gap-phone",
+    "--theme-grid-row-gap-tablet",
+    "--theme-grid-row-gap-desktop",
+    "--theme-section-gap-phone",
+    "--theme-section-gap-desktop",
     "--theme-image-ratio",
-    "--theme-image-fit",
     "--theme-header-background",
     "--theme-header-foreground",
     "--theme-sale",
     "--theme-success",
     "--theme-warning",
     "--theme-rating",
-    "--theme-surface-border",
+    "--theme-card-edge",
+    "--theme-card-inside",
+    "--theme-card-ground",
     "--theme-float-shadow",
     "--theme-duration-fast",
     "--theme-duration-base",
@@ -31018,6 +31057,7 @@
      "data-props": []
     },
     "phoneBar": {
+     "data-foot-bar": [],
      "data-part": [
       "tab-bar",
       "tab",
@@ -31178,6 +31218,7 @@
      ],
      "form": [
       "action",
+      "enctype",
       "method"
      ],
      "img": [
@@ -31191,6 +31232,7 @@
       "width"
      ],
      "input": [
+      "accept",
       "autocomplete",
       "checked",
       "disabled",
@@ -31199,6 +31241,7 @@
       "maxlength",
       "min",
       "minlength",
+      "multiple",
       "name",
       "pattern",
       "placeholder",
@@ -31362,6 +31405,7 @@
      "checkbox",
      "date",
      "email",
+     "file",
      "hidden",
      "number",
      "radio",
@@ -31387,6 +31431,9 @@
       "auto",
       "ltr",
       "rtl"
+     ],
+     "enctype": [
+      "multipart/form-data"
      ],
      "fetchpriority": [
       "auto",

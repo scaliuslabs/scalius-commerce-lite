@@ -31,7 +31,7 @@ interface Intent extends Record<string, unknown> {
 }
 
 const KEY_LIFETIME_MS = 24 * 60 * 60 * 1000;
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "request-id": "req_fake" } });
 const missing = (what: string, id: string) => json({ error: { type: "invalid_request_error", code: "resource_missing", message: `No such ${what}: '${id}'` } }, 404);
 
 /** Unique across every Stripe in memory, as real ids are. */
@@ -91,7 +91,11 @@ export function createFakeStripe() {
       const customer = form.get("customer");
       const card = form.get("payment_method");
       if (customer && !customers.has(customer)) return missing("customer", customer);
-      if (card && cards.get(card)?.customer !== customer) return missing("payment_method", card);
+      if (card && !cards.has(card)) return missing("payment_method", card);
+      // As a Stripe test account answers it (tried Dec 30 2026): a card taken off its Customer is refused with no code.
+      if (card && cards.get(card)!.customer !== customer) {
+        return json({ error: { type: "invalid_request_error", message: "The provided PaymentMethod was previously used with a PaymentIntent or SetupIntent without Customer attachment, shared with a connected account without Customer attachment, or was detached from a Customer. It may not be used again. To use a PaymentMethod multiple times, you must attach it to a Customer first." } }, 400);
+      }
       const intentId = id("pi");
       const intent: Intent = {
         id: intentId, object: "payment_intent", status: "requires_payment_method", amount: Number(form.get("amount")), amount_received: 0,
@@ -111,7 +115,12 @@ export function createFakeStripe() {
       if (method === "GET") return json({ object: "list", has_more: false, data: given.reverse() });
       const left = paid.amount_received - given.reduce((sum, each) => sum + each.amount, 0);
       const amount = Number(form.get("amount") ?? left);
-      if (amount > left) return json({ error: { type: "invalid_request_error", code: "charge_already_refunded", message: "The charge has already been refunded." } }, 400);
+      if (amount > left) {
+        const dollars = (minor: number) => `$${(minor / 100).toFixed(2)}`;
+        return json({ error: left > 0
+          ? { type: "invalid_request_error", param: "amount", message: `Refund amount (${dollars(amount)}) is greater than unrefunded amount on charge (${dollars(left)})` }
+          : { type: "invalid_request_error", code: "charge_already_refunded", message: `Charge ${paid.latest_charge} has already been refunded.` } }, 400);
+      }
       const refund = { id: id("re"), object: "refund" as const, status: "succeeded" as const, amount, currency: paid.currency, charge: paid.latest_charge, payment_intent: paid.id, metadata };
       refunds.push(refund);
       return json(refund);
@@ -167,7 +176,7 @@ export function createFakeStripe() {
     const lost = fault === "lost_answer";
     fault = null;
     if (lost) throw new TypeError("fetch failed");
-    return new Response(answer.body, { status: answer.status, headers: { "content-type": "application/json" } });
+    return new Response(answer.body, { status: answer.status, headers: { "content-type": "application/json", "request-id": "req_fake" } });
   }
 
   return {

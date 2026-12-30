@@ -5,6 +5,7 @@
 // to home, never swapped silently. Without a live preview it says why: ended
 // (the cookie goes) or no answer from the API (the cookie stays; Try again).
 // Its words follow the store's language.
+import { STOREFRONT_LAYOUT_PREVIEW_QUERY } from "@scalius/shared/storefront-cache-path";
 import { getLayoutData, resolveThemePreview } from "@/lib/api";
 import { getRuntimeDashboardUrl } from "@/lib/api/runtime";
 import { storefrontLanguage } from "@/lib/storefront-language";
@@ -40,6 +41,10 @@ if (method !== "GET") {
 
 const target = themePreviewTarget(requestedPath);
 const routePath = target.kind === "page" ? target.path : null;
+// The page's own address, as the merchant knows it: the layout being tried is ours to know.
+const shown = routePath ? new URL(routePath, Astro.url) : null;
+shown?.searchParams.delete(STOREFRONT_LAYOUT_PREVIEW_QUERY);
+const shownPath = shown ? `${shown.pathname}${shown.search}` : "";
 const initialDevice = normalizeThemePreviewDevice(requestedDevice);
 const [layoutData, resolution] = await Promise.all([
   getLayoutData(),
@@ -79,8 +84,8 @@ if (method === "GET" && !preview && !ended) {
       .preview-shell { min-height: 100vh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
       .preview-bar { position: sticky; top: 0; z-index: 2; min-height: 3.25rem; display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; padding: .55rem .8rem; border-bottom: 1px solid #34343a; background: rgba(17,17,19,.96); backdrop-filter: blur(14px); }
       .preview-title { min-width: 0; margin-right: auto; }
-      .preview-title strong { display: block; font-size: .82rem; line-height: 1.15rem; }
-      .preview-title span { display: block; overflow: hidden; max-width: min(38rem, 74vw); text-overflow: ellipsis; white-space: nowrap; color: #a1a1aa; font-size: .7rem; line-height: 1rem; }
+      .preview-title strong { display: block; font-size: .82rem; line-height: var(--theme-line-small); }
+      .preview-title span { display: block; overflow: hidden; max-width: min(38rem, 74vw); text-overflow: ellipsis; white-space: nowrap; color: #a1a1aa; font-size: .7rem; line-height: var(--theme-line-small); }
       .preview-badge { border: 1px solid #52525b; border-radius: 999px; padding: .22rem .5rem; color: #d4d4d8; font-size: .7rem; white-space: nowrap; }
       .device-switch { display: flex; align-items: center; gap: .2rem; padding: .18rem; border: 1px solid #3f3f46; border-radius: .5rem; background: #18181b; }
       .device-switch button, .exit-button { min-height: 2rem; border: 0; border-radius: .35rem; padding: 0 .65rem; background: transparent; color: #a1a1aa; cursor: pointer; font-size: .75rem; font-weight: 600; }
@@ -95,11 +100,11 @@ if (method === "GET" && !preview && !ended) {
       .unavailable { min-height: 100vh; display: grid; place-items: center; padding: 1.25rem; background: #f4f4f5; color: #18181b; }
       .unavailable article { width: min(100%, 30rem); border: 1px solid #d4d4d8; border-radius: .8rem; background: white; padding: 1.25rem; box-shadow: 0 10px 32px rgba(0,0,0,.08); }
       .unavailable h1 { margin: 0; font-size: 1.15rem; }
-      .unavailable p { margin: .55rem 0 0; color: #52525b; font-size: .875rem; line-height: 1.45; }
+      .unavailable p { margin: .55rem 0 0; color: #52525b; font-size: .875rem; line-height: var(--theme-line-small); }
       .refused { min-height: calc(100vh - 4.75rem); display: grid; place-items: center; padding: 1.25rem; background: #27272a; }
       .refused article { width: min(100%, 30rem); border: 1px solid #3f3f46; border-radius: .8rem; background: #18181b; padding: 1.25rem; }
       .refused h1 { margin: 0; font-size: 1.15rem; }
-      .refused p { margin: .55rem 0 0; color: #a1a1aa; font-size: .875rem; line-height: 1.45; }
+      .refused p { margin: .55rem 0 0; color: #a1a1aa; font-size: .875rem; line-height: var(--theme-line-small); }
       .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
       .actions a { display: inline-flex; align-items: center; min-height: 2.5rem; border: 1px solid #a1a1aa; border-radius: .45rem; padding: 0 .9rem; color: inherit; font-size: .85rem; font-weight: 600; text-decoration: none; }
       .actions a.primary { border-color: #18181b; background: #18181b; color: #fafafa; }
@@ -123,7 +128,7 @@ if (method === "GET" && !preview && !ended) {
         <header class="preview-bar">
           <div class="preview-title">
             <strong>{copy.title}</strong>
-            {routePath && <span>{routePath}</span>}
+            {shownPath && <span>{shownPath}</span>}
           </div>
           <span class="preview-badge">{copy.revisions(formatCount(preview.draftRevision), formatCount(preview.basePublishedRevision))}</span>
           <div class="device-switch" role="group" aria-label={copy.width}>
@@ -142,7 +147,7 @@ if (method === "GET" && !preview && !ended) {
             <div class="preview-frame-wrap" data-preview-frame data-device={initialDevice}>
               <iframe
                 src={routePath}
-                title={copy.frameTitle(routePath)}
+                title={copy.frameTitle(shownPath)}
                 referrerpolicy="no-referrer"
                 sandbox="allow-same-origin allow-scripts"
               ></iframe>

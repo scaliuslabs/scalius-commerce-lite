@@ -88,18 +88,25 @@ function id(form: FormData, name: string): string {
 
 /**
  * The `<noscript>` part of the `/buy/<slug>` page: the line, in the body of a
- * form, on to this checkout. With scripts on it is inert and the page's
- * script adds the line to the cart as before.
+ * form, on to this checkout, under what it is: the size and colour chosen,
+ * how many, and the price. With scripts on it is inert and the page's script
+ * adds the line to the cart as before.
  */
 export function quickBuyNoScriptForm(
   cartItems: Record<string, unknown>,
   continueLabel: string,
   /** The checkout under the page's presence (`/bn/checkout/quick`): the order keeps the buyer's language. */
   action: string = QUICK_CHECKOUT_PATH,
+  /** What was chosen ("M / Bottle green", an answer), and the price as the buyer reads it ("2 × ৳1,490", "৳2,980"). */
+  line: { chosen: readonly string[]; each: string | null; total: string } | null = null,
 ): string {
+  const said = line
+    ? [...line.chosen, ...(line.each ? [line.each] : [])].map((text) => `<p style="margin:0 0 0.25rem;overflow-wrap:anywhere">${escapeHtml(text)}</p>`).join("")
+      + `<p style="margin:0.5rem 0 1rem;font-size:1.25rem;font-weight:600">${escapeHtml(line.total)}</p>`
+    : "";
   return `<noscript>
           <style>.loader, #status-text { display: none; } .card { animation: none; opacity: 1; transform: none; }</style>
-          <form method="post" action="${escapeHtml(action)}">
+          ${said}<form method="post" action="${escapeHtml(action)}">
             <input type="hidden" name="cartItems" value="${escapeHtml(JSON.stringify(cartItems))}">
             <input type="hidden" name="checkoutId" value="${newQuickCheckoutId()}">
             <button type="submit" style="width:100%;min-height:44px;border:0;border-radius:0.5rem;background:#111827;color:#fff;font:inherit;font-weight:600;cursor:pointer">${escapeHtml(continueLabel)}</button>

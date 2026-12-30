@@ -99,9 +99,9 @@ app.openapi(createRoute({
   path: "/orders/{id}/returns",
   tags: ["App API - Orders"],
   summary: "Request an item return",
-  description: "Requests the return of a delivered order's lines (`orderItemId` and quantity, at most what is still returnable) with a reason. No stock moves until the return is received. The order timeline records it. Send the order's `revision` as expectedRevision and an Idempotency-Key: a repeat returns the first return.",
+  description: "Requests the return of a delivered order's lines (`orderItemId` and quantity, at most what is still returnable) with a reason. No stock moves until the return is received. With `itemsHere` (the items are in the shop already) the return is approved as it is made and the customer is not asked to send anything. The order timeline records it. Send the order's `revision` as expectedRevision and an Idempotency-Key: a repeat returns the first return.",
   request: { params: idParam, headers: returnHeaders, body: jsonBody(createBody) },
-  responses: { 201: jsonResponse("The return, requested", returnEnvelope) },
+  responses: { 201: jsonResponse("The return, requested (approved with `itemsHere`)", returnEnvelope) },
   errors: [409, 503],
 }), async (c) => {
   const { expectedRevision, ...body } = c.req.valid("json");

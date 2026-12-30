@@ -24,6 +24,9 @@ export function storeTimeZone(): string {
   return DEFAULT_STORE_TIME_ZONE;
 }
 
+/** The store's clock now, which a chosen date is judged by (`@scalius/shared/line-date-input`). */
+export const storeClock = () => ({ now: Date.now(), timeZone: storeTimeZone() });
+
 /** The page's country (ISO 3166-1 alpha-2): the presence's, else the store's; Bangladesh by default. */
 export function storeRegion(): string {
   const server = getRuntimeStoreRegion();

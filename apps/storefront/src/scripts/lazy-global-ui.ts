@@ -1,3 +1,4 @@
+import { holdBusy } from "@/lib/busy";
 import type { AddToCartEventDetail, OpenCartEventDetail } from "@/components/CartFlyout";
 import type { AuthModalOpenDetail } from "@/components/AuthModal";
 import { installRailFocus } from "@/scripts/rail-focus";
@@ -11,20 +12,17 @@ function hasCustomerAuthMirrorCookie(): boolean {
 }
 
 /**
- * The three parts every page loads on first use (sign-in, search and the
- * cart flyout), and the cart itself, which adds a queued line when the
+ * The two parts every page loads on first use (sign-in and the cart flyout), and the cart itself, which adds a queued line when the
  * flyout cannot load.
  */
 export interface LazyGlobalUiLoaders {
   auth: () => Promise<{ mountAuthModal: () => unknown }>;
-  search: () => Promise<{ mountCommandPalette: () => unknown }>;
   cart: () => Promise<{ mountCartFlyout: () => unknown }>;
   cartStore: () => Promise<{ addToCart: (line: AddToCartEventDetail) => Promise<boolean> }>;
 }
 
 const LOADERS: LazyGlobalUiLoaders = {
   auth: () => import("@/components/client/mount-auth-modal"),
-  search: () => import("@/components/client/mount-command-palette"),
   cart: () => import("@/components/client/mount-cart-flyout"),
   cartStore: async () => {
     const { addToCart } = await import("@/store/cart");
@@ -33,7 +31,7 @@ const LOADERS: LazyGlobalUiLoaders = {
 };
 
 /**
- * Sign-in, search and the cart flyout load the first time a buyer reaches
+ * Sign-in and the cart flyout load the first time a buyer reaches
  * for them. Each loads through `loadLazyScript`: a failed download is tried
  * once more, or the page reloads when the store serves a newer build and
  * nothing typed would be lost. When it still fails, the attempt is
@@ -47,6 +45,22 @@ export function installLazyGlobalUi(loaders: LazyGlobalUiLoaders = LOADERS, opti
   if (window.__scaliusLazyGlobalUiInstalled) return;
   window.__scaliusLazyGlobalUiInstalled = true;
   installRailFocus();
+
+  // What opens on the first press loads its code then. The control that was pressed says at once that it works (its own
+  // ring, `aria-busy`), however long that takes on a slow line, and a second press on it does nothing.
+  let pressed: Element | null = null;
+  document.addEventListener("click", (event) => {
+    pressed = event.target instanceof Element ? event.target.closest("button, a, summary") : null;
+    if (pressed?.getAttribute("aria-busy") === "true") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, { capture: true });
+  const working = (load: Promise<unknown>) => {
+    const control = pressed;
+    if (!control?.isConnected) return;
+    void load.finally(holdBusy(control));
+  };
 
   let authLoading: Promise<unknown> | null = null;
   const loadAuth = (openModal: boolean, detail?: AuthModalOpenDetail) => {
@@ -62,6 +76,7 @@ export function installLazyGlobalUi(loaders: LazyGlobalUiLoaders = LOADERS, opti
         delete window.__scaliusAuthModalDetailPending;
       },
     );
+    if (openModal) working(authLoading);
     return authLoading;
   };
   window.addEventListener("open-auth-modal", (event) => {
@@ -76,31 +91,6 @@ export function installLazyGlobalUi(loaders: LazyGlobalUiLoaders = LOADERS, opti
       window.setTimeout(resumeAuth, 1);
     }
   }
-
-  let searchLoading: Promise<unknown> | null = null;
-  let searchReady = false;
-  const loadSearch = () => {
-    window.__scaliusSearchPaletteOpenPending = true;
-    searchLoading ??= loadLazyScript(loaders.search, options).then(
-      ({ mountCommandPalette }) => {
-        mountCommandPalette();
-        searchReady = true;
-      },
-      () => {
-        searchLoading = null;
-        delete window.__scaliusSearchPaletteOpenPending;
-      },
-    );
-  };
-  document.addEventListener("open-search-palette", () => {
-    if (!searchReady) loadSearch();
-  });
-  document.addEventListener("keydown", (event) => {
-    if (!searchReady && (event.metaKey || event.ctrlKey) && event.key === "k") {
-      event.preventDefault();
-      loadSearch();
-    }
-  });
 
   let cartLoading: Promise<void> | null = null;
   let cartReady = false;
@@ -146,6 +136,7 @@ export function installLazyGlobalUi(loaders: LazyGlobalUiLoaders = LOADERS, opti
     event.stopImmediatePropagation();
     (window.__scaliusCartPendingEvents ??= []).push(pending);
     loadCart();
+    if (cartLoading) working(cartLoading);
   };
   // Start loading the drawer when a buyer reaches for an add button, so it is
   // ready the moment the line is in and opens without a visible gap.

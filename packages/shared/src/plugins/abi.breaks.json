@@ -5674,13 +5674,244 @@
     "from": "8afe889475d463aa",
     "change": "sdk.packages/plugin-sdk/src/manifest-types.d.ts#TypeAliasDeclaration:OnlyKnownKeys: an existing signature changed or gained a required member.",
     "reason": "Pre-release (a theme arranges the cart, Dec 29, 2026): the check of a typed manifest's keys refused every arrangement of a private page (`privatePages.pages.cart.layout`), which the store itself accepts; it now takes one, and the store checks its names as before. Nothing it took before is refused.",
-     "type": "break"
-   },
-   {
-     "snapshot": "./abi.sdk.snapshot.txt",
-     "from": "8afe889475d463aa",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
     "change": "sdk.packages/shared/src/plugins/providers/kinds.d.ts#variable:PROVIDER_OPERATIONS: an existing signature changed or gained a required member.",
     "reason": "Pre-release (cards charged once, Dec 29, 2026): the payment port gains the optional `findCharge` operation (what became of a charge whose answer was lost); a provider without it keeps working, and is sent a charge again only while the order still owes it.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "755ad7b4cdacc9fd",
+    "change": "tables.hostCssVariables: \"--card\" was removed.",
+    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): eleven colours instead of eighteen, one size and line height per role, one grid. A card and a menu are the page (`--background`), a quiet button and a band a panel (`--muted`), words on an error are the page's; `--theme-text-block` is `--theme-text-group`, `--theme-text-note` is `--theme-text-badge`; titles have no capitals, a photo is never cut, and a card's edge is `--theme-card-edge`.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "755ad7b4cdacc9fd",
+    "change": "tables.hostCssVariables: \"--card-foreground\" was removed.",
+    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): eleven colours instead of eighteen, one size and line height per role, one grid. A card and a menu are the page (`--background`), a quiet button and a band a panel (`--muted`), words on an error are the page's; `--theme-text-block` is `--theme-text-group`, `--theme-text-note` is `--theme-text-badge`; titles have no capitals, a photo is never cut, and a card's edge is `--theme-card-edge`.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "755ad7b4cdacc9fd",
+    "change": "tables.hostCssVariables: \"--popover\" was removed.",
+    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): eleven colours instead of eighteen, one size and line height per role, one grid. A card and a menu are the page (`--background`), a quiet button and a band a panel (`--muted`), words on an error are the page's; `--theme-text-block` is `--theme-text-group`, `--theme-text-note` is `--theme-text-badge`; titles have no capitals, a photo is never cut, and a card's edge is `--theme-card-edge`.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "755ad7b4cdacc9fd",
+    "change": "tables.hostCssVariables: \"--popover-foreground\" was removed.",
+    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): eleven colours instead of eighteen, one size and line height per role, one grid. A card and a menu are the page (`--background`), a quiet button and a band a panel (`--muted`), words on an error are the page's; `--theme-text-block` is `--theme-text-group`, `--theme-text-note` is `--theme-text-badge`; titles have no capitals, a photo is never cut, and a card's edge is `--theme-card-edge`.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "755ad7b4cdacc9fd",
+    "change": "tables.hostCssVariables: \"--secondary\" was removed.",
+    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): eleven colours instead of eighteen, one size and line height per role, one grid. A card and a menu are the page (`--background`), a quiet button and a band a panel (`--muted`), words on an error are the page's; `--theme-text-block` is `--theme-text-group`, `--theme-text-note` is `--theme-text-badge`; titles have no capitals, a photo is never cut, and a card's edge is `--theme-card-edge`.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "755ad7b4cdacc9fd",
+    "change": "tables.hostCssVariables: \"--secondary-foreground\" was removed.",
+    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): eleven colours instead of eighteen, one size and line height per role, one grid. A card and a menu are the page (`--background`), a quiet button and a band a panel (`--muted`), words on an error are the page's; `--theme-text-block` is `--theme-text-group`, `--theme-text-note` is `--theme-text-badge`; titles have no capitals, a photo is never cut, and a card's edge is `--theme-card-edge`.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "755ad7b4cdacc9fd",
+    "change": "tables.hostCssVariables: \"--destructive-foreground\" was removed.",
+    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): eleven colours instead of eighteen, one size and line height per role, one grid. A card and a menu are the page (`--background`), a quiet button and a band a panel (`--muted`), words on an error are the page's; `--theme-text-block` is `--theme-text-group`, `--theme-text-note` is `--theme-text-badge`; titles have no capitals, a photo is never cut, and a card's edge is `--theme-card-edge`.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "755ad7b4cdacc9fd",
+    "change": "tables.hostCssVariables: \"--theme-heading-leading\" was removed.",
+    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): eleven colours instead of eighteen, one size and line height per role, one grid. A card and a menu are the page (`--background`), a quiet button and a band a panel (`--muted`), words on an error are the page's; `--theme-text-block` is `--theme-text-group`, `--theme-text-note` is `--theme-text-badge`; titles have no capitals, a photo is never cut, and a card's edge is `--theme-card-edge`.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "755ad7b4cdacc9fd",
+    "change": "tables.hostCssVariables: \"--theme-heading-transform\" was removed.",
+    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): eleven colours instead of eighteen, one size and line height per role, one grid. A card and a menu are the page (`--background`), a quiet button and a band a panel (`--muted`), words on an error are the page's; `--theme-text-block` is `--theme-text-group`, `--theme-text-note` is `--theme-text-badge`; titles have no capitals, a photo is never cut, and a card's edge is `--theme-card-edge`.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "755ad7b4cdacc9fd",
+    "change": "tables.hostCssVariables: \"--theme-text-block\" was removed.",
+    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): eleven colours instead of eighteen, one size and line height per role, one grid. A card and a menu are the page (`--background`), a quiet button and a band a panel (`--muted`), words on an error are the page's; `--theme-text-block` is `--theme-text-group`, `--theme-text-note` is `--theme-text-badge`; titles have no capitals, a photo is never cut, and a card's edge is `--theme-card-edge`.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "755ad7b4cdacc9fd",
+    "change": "tables.hostCssVariables: \"--theme-text-note\" was removed.",
+    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): eleven colours instead of eighteen, one size and line height per role, one grid. A card and a menu are the page (`--background`), a quiet button and a band a panel (`--muted`), words on an error are the page's; `--theme-text-block` is `--theme-text-group`, `--theme-text-note` is `--theme-text-badge`; titles have no capitals, a photo is never cut, and a card's edge is `--theme-card-edge`.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "755ad7b4cdacc9fd",
+    "change": "tables.hostCssVariables: \"--theme-control-height\" was removed.",
+    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): eleven colours instead of eighteen, one size and line height per role, one grid. A card and a menu are the page (`--background`), a quiet button and a band a panel (`--muted`), words on an error are the page's; `--theme-text-block` is `--theme-text-group`, `--theme-text-note` is `--theme-text-badge`; titles have no capitals, a photo is never cut, and a card's edge is `--theme-card-edge`.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "755ad7b4cdacc9fd",
+    "change": "tables.hostCssVariables: \"--theme-image-fit\" was removed.",
+    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): eleven colours instead of eighteen, one size and line height per role, one grid. A card and a menu are the page (`--background`), a quiet button and a band a panel (`--muted`), words on an error are the page's; `--theme-text-block` is `--theme-text-group`, `--theme-text-note` is `--theme-text-badge`; titles have no capitals, a photo is never cut, and a card's edge is `--theme-card-edge`.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "755ad7b4cdacc9fd",
+    "change": "tables.hostCssVariables: \"--theme-surface-border\" was removed.",
+    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): eleven colours instead of eighteen, one size and line height per role, one grid. A card and a menu are the page (`--background`), a quiet button and a band a panel (`--muted`), words on an error are the page's; `--theme-text-block` is `--theme-text-group`, `--theme-text-note` is `--theme-text-badge`; titles have no capitals, a photo is never cut, and a card's edge is `--theme-card-edge`.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#TypeAliasDeclaration:StorefrontAppTemplateDeclaration: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): a theme's tokens are its colours, lettering, corners, grid, card size, photo shape and header; the values a store no longer has left the types.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#variable:storefrontAppTemplateThemeSchema: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): a theme's tokens are its colours, lettering, corners, grid, card size, photo shape and header; the values a store no longer has left the types.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/blocks.d.ts#TypeAliasDeclaration:StorefrontThemeBlocks: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): a theme's tokens are its colours, lettering, corners, grid, card size, photo shape and header; the values a store no longer has left the types.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/contrast.d.ts#TypeAliasDeclaration:StorefrontThemeContrastRole: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one foundation for every theme, Dec 30, 2026): a theme's tokens are its colours, lettering, corners, grid, card size, photo shape and header; the values a store no longer has left the types.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#TypeAliasDeclaration:StorefrontAppTemplateDeclaration: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (layouts for each thing, Dec 30, 2026): a theme may bring named layouts (`layouts`) and set how a content page and a post read (`blocks.page`, `blocks.post`). All optional: a declaration that states none is taken as before.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/blocks.d.ts#TypeAliasDeclaration:StorefrontThemeBlocks: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (layouts for each thing, Dec 30, 2026): the blocks gain `page` and `post`, how a content page's and a post's words are set. A stored document without them reads as the defaults, which draw what was drawn before.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "755ad7b4cdacc9fd",
+    "change": "storefront.STOREFRONT_PRODUCT_MODULE_EMBEDS: \"key_attributes\" was removed.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the key facts and the features belong to the buying part of the product page, so no skin places them as modules of their own.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.protocol.snapshot.json",
+    "from": "755ad7b4cdacc9fd",
+    "change": "storefront.STOREFRONT_PRODUCT_MODULE_EMBEDS: \"about_bullets\" was removed.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): the key facts and the features belong to the buying part of the product page, so no skin places them as modules of their own.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#variable:STOREFRONT_PRODUCT_MODULE_EMBEDS: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a skin reads the sections as the merchant can set them now: a banner is a strip, a cover or a photo beside its words, without side banners, phone heights or a look; pictures of categories are round, tiles, tall or wide; a delivery strip has icons or is a line; an offer has no picture of its own; a template states the blocks' settings that are left.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#InterfaceDeclaration:StorefrontHeroSkinSettings: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a skin reads the sections as the merchant can set them now: a banner is a strip, a cover or a photo beside its words, without side banners, phone heights or a look; pictures of categories are round, tiles, tall or wide; a delivery strip has icons or is a line; an offer has no picture of its own; a template states the blocks' settings that are left.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#InterfaceDeclaration:StorefrontUspStripSkinSettings: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a skin reads the sections as the merchant can set them now: a banner is a strip, a cover or a photo beside its words, without side banners, phone heights or a look; pictures of categories are round, tiles, tall or wide; a delivery strip has icons or is a line; an offer has no picture of its own; a template states the blocks' settings that are left.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#InterfaceDeclaration:StorefrontCategoryTilesSkinSettings: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a skin reads the sections as the merchant can set them now: a banner is a strip, a cover or a photo beside its words, without side banners, phone heights or a look; pictures of categories are round, tiles, tall or wide; a delivery strip has icons or is a line; an offer has no picture of its own; a template states the blocks' settings that are left.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#InterfaceDeclaration:StorefrontDealBlockSkinSettings: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a skin reads the sections as the merchant can set them now: a banner is a strip, a cover or a photo beside its words, without side banners, phone heights or a look; pictures of categories are round, tiles, tall or wide; a delivery strip has icons or is a line; an offer has no picture of its own; a template states the blocks' settings that are left.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#TypeAliasDeclaration:StorefrontAppSectionsDeclaration: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a skin reads the sections as the merchant can set them now: a banner is a strip, a cover or a photo beside its words, without side banners, phone heights or a look; pictures of categories are round, tiles, tall or wide; a delivery strip has icons or is a line; an offer has no picture of its own; a template states the blocks' settings that are left.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#TypeAliasDeclaration:WordKey: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a skin reads the sections as the merchant can set them now: a banner is a strip, a cover or a photo beside its words, without side banners, phone heights or a look; pictures of categories are round, tiles, tall or wide; a delivery strip has icons or is a line; an offer has no picture of its own; a template states the blocks' settings that are left.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/blocks.d.ts#InterfaceDeclaration:StorefrontGalleryRenderer: the declaration was removed.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): how a product's photos stand belongs to its page's one layout (product-layouts.ts), so no arrangement of them is chosen.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/fit.d.ts#TypeAliasDeclaration:FitCondition: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a condition asks for facts of the shop alone; how menus are browsed follows from its categories and is no choice to fit.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/fit.d.ts#TypeAliasDeclaration:StoreShapeCountFact: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a condition asks for facts of the shop alone; how menus are browsed follows from its categories and is no choice to fit.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "8afe889475d463aa",
+    "change": "sdk.packages/shared/src/storefront-theme/sections.d.ts#TypeAliasDeclaration:StorefrontPlatformSection: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (one header, card, list, banner and footer follow from the shop's goods, Dec 30, 2026): a skin reads the sections as the merchant can set them now: a banner is a strip, a cover or a photo beside its words, without side banners, phone heights or a look; pictures of categories are round, tiles, tall or wide; a delivery strip has icons or is a line; an offer has no picture of its own; a template states the blocks' settings that are left.",
     "type": "break"
   }
 ]

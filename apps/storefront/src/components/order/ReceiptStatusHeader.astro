@@ -1,10 +1,13 @@
 ---
 // The receipt's heading: the order's state (a success mark, or what still
-// needs the buyer), its title and message and the next steps. The page puts
+// needs the buyer), whose order it is and its number, then what happens next:
+// the day, the sum to have ready, and a press to change either. The page puts
 // its payment actions (retry, card form) in the slot. The receipt page and
 // the theme editor's sample receipt both draw it.
 import type { CheckoutLanguageData } from "@/lib/api";
 import type { ReceiptSuccessView } from "@/lib/order-receipt-view";
+import { shopCopy } from "@/lib/storefront-shop-copy";
+import { pageLanguage } from "@/lib/store-time-zone";
 
 interface Props {
   merchantReceiptName: string | null;
@@ -14,48 +17,62 @@ interface Props {
   orderSuccessView: ReceiptSuccessView;
   statusTitle: string;
   nextSteps: string[];
+  /** Who ordered: an order just placed thanks them by name. */
+  customerName?: string | null;
+  /** As the buyer reads it ("#1024"), to copy for the call to the shop. */
+  orderNumber?: string;
   copy: CheckoutLanguageData["languageData"];
 }
 
-const { merchantReceiptName, statusView, paymentNeedsBuyer, showsSuccessHero, orderSuccessView, statusTitle, nextSteps, copy } = Astro.props;
+const { merchantReceiptName, statusView, paymentNeedsBuyer, showsSuccessHero, orderSuccessView, statusTitle, nextSteps, customerName, orderNumber, copy } = Astro.props;
+const words = shopCopy(pageLanguage()).receipt;
+const thanks = showsSuccessHero && orderSuccessView.kind === "order_placed" && customerName?.trim() ? words.thankYou(customerName.trim()) : null;
+const hero = !(statusView && !paymentNeedsBuyer);
+const title = statusView ? statusTitle : thanks ?? orderSuccessView.title;
+// The number is always there to read out to the shop: marked where a sentence says it, on its own where none does (a
+// payment that failed; words the merchant wrote without it).
+const around = (text: string): [string, string] | null => {
+  const at = orderNumber ? text.indexOf(orderNumber) : -1;
+  return at < 0 ? null : [text.slice(0, at), text.slice(at + orderNumber!.length)];
+};
+const NUMBER = "text-foreground";
+const inTitle = around(title);
+const inMessage = inTitle ? null : around(orderSuccessView.message);
 ---
 
-<div class="order-success-print-header text-center mb-8 animate-fade-in" data-part="status">
+<div class="order-success-print-header" data-part="status">
   {merchantReceiptName && <p class="order-success-print-merchant hidden font-semibold">{merchantReceiptName}</p>}
-  {statusView && !paymentNeedsBuyer ? null : showsSuccessHero ? (
-    <div class="success-checkmark" aria-hidden="true" data-part="status-mark">
-      <svg class="size-8" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-        <path d="m5 12 4 4L19 6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"></path>
-      </svg>
+  <div class="flex items-center gap-field">
+    {hero && (
+      <span data-part="status-mark" aria-hidden="true" class:list={["success-checkmark flex size-10 shrink-0 items-center justify-center rounded-full", showsSuccessHero ? "bg-foreground text-background" : orderSuccessView.kind === "payment_issue" ? "bg-destructive text-background" : "bg-muted text-foreground"]}>
+        <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5">
+          <path d={showsSuccessHero ? "m5 12 4 4L19 6" : orderSuccessView.kind === "payment_issue" ? "M12 7v6m0 4h.01" : orderSuccessView.kind === "payment_pending" ? "M12 6v6l4 2" : "M12 17h.01M12 7v6"}></path>
+        </svg>
+      </span>
+    )}
+    <div class="min-w-0">
+      <h1 class="type-page break-words" data-part="status-title">{inTitle ? <>{inTitle[0]}<span class={NUMBER} data-part="order-number">{orderNumber}</span>{inTitle[1]}</> : title}</h1>
+      {statusView && <p class="type-group text-foreground">{orderSuccessView.title}</p>}
     </div>
-  ) : (
-    <div data-part="status-mark" class={`mx-auto mb-4 flex size-16 items-center justify-center rounded-full ${orderSuccessView.kind === "payment_issue" ? "bg-destructive text-destructive-foreground" : orderSuccessView.kind === "payment_pending" ? "bg-warning/15 text-foreground" : "bg-muted text-foreground"}`}>
-      <svg class="size-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={orderSuccessView.kind === "payment_issue" ? "M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" : orderSuccessView.kind === "payment_pending" ? "M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z" : "M12 16h.01M12 8v4m9 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"}></path>
-      </svg>
-    </div>
-  )}
-  {statusView ? (
-    <>
-      <h1 class="mb-1 type-page" data-part="status-title">{statusTitle}</h1>
-      <p class="mb-2 type-block text-foreground">{orderSuccessView.title}</p>
-    </>
-  ) : (
-    <h1 class="mb-2 type-page" data-part="status-title">{orderSuccessView.title}</h1>
-  )}
-  <p class="text-muted-foreground" data-part="status-message">{orderSuccessView.message}</p>
+  </div>
+  <p class="mt-pair text-sm text-muted-foreground" data-part="status-message">
+    {inMessage ? <>{inMessage[0]}<span class={NUMBER} data-part="order-number">{orderNumber}</span>{inMessage[1]}</> : orderSuccessView.message}
+    {orderNumber && !inTitle && !inMessage && <span class={NUMBER} data-part="order-number">{orderNumber}</span>}
+    {orderNumber && !statusView && <button type="button" class="link press-area no-print ms-tie text-foreground" data-copy-order={orderNumber} data-copied={words.copied} hidden>{words.copyNumber}</button>}
+  </p>
   {nextSteps.length > 0 && (
-    <div class="no-print mx-auto mt-5 max-w-xl rounded-card border border-border p-4 text-start" data-part="status-steps">
-      <h2 class="text-sm font-semibold text-foreground">{copy.orderReceiptNextStepsTitleText}</h2>
-      {nextSteps.map((step) => <p class="mt-1 text-sm text-muted-foreground">{step}</p>)}
+    <div class="no-print box-fill mt-title" data-part="status-steps">
+      <h2 class="sr-only">{copy.orderReceiptNextStepsTitleText}</h2>
+      {nextSteps.map((step, index) => <p class:list={["text-base text-foreground", index === 0 && "font-semibold"]}>{step}</p>)}
+      <slot name="wishes" />
     </div>
   )}
   {orderSuccessView.kind === "payment_pending" && (
-    <div class="mt-3 text-sm text-muted-foreground">
+    <div class="mt-title text-sm text-muted-foreground">
       <p data-payment-status-message aria-live="polite">
         {copy.orderReceiptCheckingPaymentText}
       </p>
-      <button type="button" class="mt-2 hidden min-h-11 rounded-button border border-border px-4 py-2 font-medium text-foreground hover:bg-muted" data-control="action" data-payment-check-now>
+      <button type="button" class="button-line mt-pair hidden" data-control="action" data-payment-check-now>
         {copy.orderReceiptCheckPaymentText}
       </button>
     </div>
@@ -63,46 +80,26 @@ const { merchantReceiptName, statusView, paymentNeedsBuyer, showsSuccessHero, or
   <slot />
 </div>
 
-<style>
-  /* A short, unambiguous success cue that remains visible after motion ends. */
-  .success-checkmark {
-    width: 4rem;
-    height: 4rem;
-    margin: 0 auto 1rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--color-primary) 12%, transparent);
-    color: var(--color-primary);
-    animation: success-pop 320ms ease-out both;
+<script>
+  // The number the shop asks for on the phone, on the clipboard with one press; without a clipboard there is no button.
+  // The press marks the number at once, so it answers before the browser does, and where the browser refuses, the number
+  // stands ready for the phone's own "copy".
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy-order]")) {
+    if (!navigator.clipboard) continue;
+    button.hidden = false;
+    const label = button.textContent;
+    button.addEventListener("click", () => {
+      const number = button.closest('[data-part="status"]')?.querySelector('[data-part="order-number"]');
+      if (number) {
+        getSelection()?.selectAllChildren(number);
+        // An iPhone does not show what a script selects: a line under it does, for as long as "Copied" stands.
+        number.classList.add("underline");
+        setTimeout(() => number.classList.remove("underline"), 2_000);
+      }
+      void navigator.clipboard.writeText(button.dataset.copyOrder ?? "").then(() => {
+        button.textContent = button.dataset.copied ?? label;
+        setTimeout(() => { button.textContent = label; }, 2_000);
+      }, () => undefined);
+    });
   }
-
-  @keyframes success-pop {
-    from { opacity: 0; transform: scale(0.86); }
-    to { opacity: 1; transform: scale(1); }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .success-checkmark,
-    .animate-fade-in {
-      animation: none;
-      opacity: 1;
-      transform: none;
-    }
-  }
-
-  /* Fade in animation */
-  .animate-fade-in {
-    animation: fadeIn 1s ease-out forwards;
-  }
-
-  @keyframes fadeIn {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-</style>
+</script>

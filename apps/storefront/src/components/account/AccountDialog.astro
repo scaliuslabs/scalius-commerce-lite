@@ -24,14 +24,14 @@ const titleId = `${id}-title`;
   class:list={[
     ui.card,
     inline
-      ? "my-4 p-4 sm:p-5"
-      : "fixed inset-0 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(calc(100%-2rem),30rem)] overflow-y-auto p-5 text-foreground shadow-float backdrop:bg-black/50 sm:p-6",
+      ? "my-group p-inside"
+      : "fixed inset-0 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(calc(100%-2rem),30rem)] overflow-y-auto p-group text-foreground shadow-float backdrop:bg-black/40",
   ]}
 >
-  <div class="mb-4 flex items-start justify-between gap-3">
-    <h2 id={titleId} data-part="card-title" class="type-block text-foreground">{title}</h2>
+  <div class="mb-title flex items-start justify-between gap-field">
+    <h2 id={titleId} data-part="card-title" class="type-group text-foreground">{title}</h2>
     {!inline && (
-      <button type="button" popovertarget={id} popovertargetaction="hide" class="-me-2 -mt-2 inline-flex h-11 w-11 items-center justify-center rounded-button text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={accountCopy().shell.close}>
+      <button type="button" popovertarget={id} popovertargetaction="hide" class="-me-pair -mt-pair inline-flex h-11 w-11 items-center justify-center rounded-button text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={accountCopy().shell.close}>
         <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path></svg>
       </button>
     )}

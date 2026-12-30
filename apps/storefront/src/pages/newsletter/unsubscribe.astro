@@ -82,7 +82,7 @@ if (preview === null) Astro.response.status = 503;
 const channel = shown ? copy.channelName[shown.channel] : "";
 ---
 
-<Layout title={shown ? copy.unsubscribeTitle : notice!.title} layoutData={layoutData} documentLanguage={language} noindex hideNavigationSidebar analytics={false}>
+<Layout title={shown ? copy.unsubscribeTitle : notice!.title} layoutData={layoutData} documentLanguage={language} noindex analytics={false}>
   <meta slot="head" name="referrer" content="no-referrer" />
   <script is:inline set:html={URL_TOKEN_SCRUB_SCRIPT} />
   <section class="container mx-auto px-4 py-10 sm:py-14" data-newsletter-unsubscribe>
@@ -109,7 +109,7 @@ const channel = shown ? copy.channelName[shown.channel] : "";
         <>
           <h1 class="type-page text-foreground">{notice!.title}</h1>
           <p class="mt-2 text-base text-muted-foreground">{notice!.text}</p>
-          <a href="/" class="mt-6 inline-flex min-h-11 items-center justify-center rounded-button border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted">
+          <a href="/" class="mt-6 inline-flex min-h-11 items-center justify-center rounded-button border border-border bg-background px-5 text-sm font-semibold text-foreground hover:bg-muted">
             {copy.continueShopping}
           </a>
         </>

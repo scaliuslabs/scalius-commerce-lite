@@ -4,6 +4,7 @@
 //
 // Entity schemas define strict shapes for OpenAPI documentation and SDK type generation.
 
+import { deliveryPromiseSchema } from "./delivery-promise";
 import { skuCustomsSchema } from "@scalius/shared/sku-customs";
 import { localizedHandleFields } from "./translations";
 import { z } from "@hono/zod-openapi";
@@ -307,7 +308,7 @@ const orderListActiveRefundOperationSchema = z.object({
   lastProbeAt: nullableTimestampSchema,
   providerStatus: z.string().nullable(),
   providerProcessing: z.boolean().optional().openapi({
-    description: "The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.",
+    description: "The provider is completing the refund; only another refund or a dispute's settling waits for it.",
   }),
   locksOrder: z.boolean().optional().openapi({
     description: "Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.",
@@ -369,7 +370,7 @@ const orderListFactsShape = {
   refundDue: z.number().openapi({ description: "Owed for returned goods." }),
   moneyToReturn: z.number().optional().openapi({ description: "All to give back; in lists, on view=money_to_return only." }),
   refundedAmount: z.number(),
-  disputedAmount: z.number().openapi({ description: "Money banks withdrew in disputes and kept: the store's loss, never a balance the buyer owes." }),
+  disputedAmount: z.number().openapi({ description: "Money banks withdrew in disputes and kept: never a balance the buyer owes." }),
   disputeOpen: z.boolean().openapi({ description: "A dispute on the order is still open: the bank has not decided, so nothing is lost yet." }),
   ...orderFulfilmentListShape,
   actions: orderAdminActionsSchema,
@@ -451,7 +452,7 @@ export const customerAddressSchema = z.object({
  * buyer saw it: on delivery, at pickup, or on service (`cashCollectionPoint`).
  */
 const orderPaymentMethodSchema = z.string().nullable().openapi({
-  description: "How the buyer pays: `cod`, cash where the order is handed over (at the door, at pickup, on service); `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.",
+  description: "How the buyer pays: `cod`, cash at the door, at pickup or on service; `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.",
 });
 
 /** Order summary — returned by listOrders (admin). */
@@ -539,7 +540,7 @@ export const orderRefundAttemptSchema = z.object({
   refundedAt: nullableTimestampSchema,
   failedAt: nullableTimestampSchema,
   providerProcessing: z.boolean().optional().openapi({
-    description: "The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.",
+    description: "The provider is completing the refund; only another refund or a dispute's settling waits for it.",
   }),
   locksOrder: z.boolean().optional().openapi({
     description: "Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.",
@@ -573,7 +574,7 @@ export const activeRefundOperationSchema = z.object({
   lastProbeAt: nullableTimestampSchema,
   providerStatus: z.string().nullable(),
   providerProcessing: z.boolean().optional().openapi({
-    description: "The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.",
+    description: "The provider is completing the refund; only another refund or a dispute's settling waits for it.",
   }),
   locksOrder: z.boolean().optional().openapi({
     description: "Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.",
@@ -670,6 +671,8 @@ export const orderDetailSchema = z.object({
   shippingMethodId: z.string().nullable(),
   shippingMethodName: z.string().nullable(),
   shippingMethodDescription: z.string().nullable(),
+  /** The delivery days promised when the order got its delivery method; null when none were. */
+  expectedDelivery: deliveryPromiseSchema.nullable(),
   shippingMethodBaseAmountMinor: z.number().int().nullable(),
   shippingFeeWaived: z.boolean().nullable(),
   discountAmountMinor: z.number().int().nullable(),
@@ -820,7 +823,9 @@ export const categoryDetailSchema = z.object({
   revision: z.number().int().min(1),
   parentId: z.string().nullable(),
   depth: z.number().int().min(0).max(3),
-  listingTemplate: z.string().nullable(),
+  /** The layout of its own listing, and the one of the products in it; null names none. */
+  layout: z.string().nullable(),
+  productLayout: z.string().nullable(),
   publishReadiness: z.object({
     ready: z.boolean(),
     eligibleProductCount: z.number().int().min(0),
@@ -936,8 +941,8 @@ export const collectionSummarySchema = z.object({
   sortOrder: z.number(),
   isActive: z.boolean(),
   revision: z.number().int().min(1),
-  /** A listing template id from the theme; null is the theme's default collection listing. */
-  listingTemplate: z.string().nullable(),
+  /** The layout its listing uses; null is the theme's default. */
+  layout: z.string().nullable(),
   canonicalPath: z.string().nullable(),
   noIndex: z.boolean(),
   excludeFromSitemap: z.boolean(),
@@ -993,6 +998,7 @@ export const pageSchema = z.object({
   hideHeader: z.boolean(),
   hideFooter: z.boolean(),
   hideTitle: z.boolean(),
+  layout: z.string().nullable(),
   featuredImage: pageFeaturedImageSchema.nullable().optional(),
   publishedAt: nullableIsoTimestampSchema.optional(),
   sortOrder: z.number(),

@@ -18,7 +18,7 @@ const copy = pagesCopy(language).unavailable;
 const requestTheme = await currentRequestTheme(Astro.locals).catch(() => null);
 let paint: ReturnType<typeof themePaint> | null = null;
 try {
-  paint = requestTheme ? themePaint(requestTheme.theme, requestTheme.resolved) : null;
+  paint = requestTheme ? themePaint(requestTheme.theme) : null;
 } catch {
   paint = null;
 }
@@ -35,7 +35,6 @@ try {
   </head>
   <body class="flex min-h-screen flex-col bg-background text-foreground">
     <ErrorPageState
-      code="500"
       title={copy.title}
       message={copy.message}
       primaryHref={retryHref}

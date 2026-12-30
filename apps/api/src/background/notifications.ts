@@ -149,7 +149,14 @@ async function dispatchOrderNotification(
     input.notificationType,
     input.data,
     db,
-    { ...shared, waitsOn: input.waitsOn },
+    {
+      ...shared,
+      waitsOn: input.waitsOn,
+      takesOnlinePayment: async () => {
+        const { orderTakesOnlinePayment } = await import("../routes/payment/payment-session-create");
+        return orderTakesOnlinePayment({ db, env, ctx }, input.orderId);
+      },
+    },
   );
   const buyer = dispatched(customerNotificationResult);
   const retryableFailures = buyer.failures.map((failure) => `customer channels: ${failure}`);
@@ -388,7 +395,7 @@ async function dispatchResolvedOrderNotification(
   const extraTemplateData = claim.notificationType === "order_digital_delivered"
     ? await resolveDigitalDeliveryContent(db, env, input)
     : claim.notificationType === "payment_request"
-      ? await resolvePaymentRequestContent(db, env, { ...input, outboxId: claim.outboxId })
+      ? await resolvePaymentRequestContent(db, env, { ...input, outboxId: claim.outboxId }, ctx)
       : await resolveReviewRequestContent(db, env, input);
   if (!extraTemplateData) return nothingToSend(db, claim, claim.subjectId);
 
@@ -532,7 +539,7 @@ async function dispatchClaimedNotification(
       },
       withPayLink: async ({ orderId, words, channel, address, conversationId }) => {
         const { makeMessagePayLink, withPayLinkShown } = await import("../notification-content/message-pay-link");
-        const link = await makeMessagePayLink(db, env.STOREFRONT_URL, orderId, { ...(channel === "whatsapp" ? { phone: address } : {}), conversationId });
+        const link = await makeMessagePayLink({ db, env, ctx }, orderId, { ...(channel === "whatsapp" ? { phone: address } : {}), conversationId });
         return "url" in link ? {
           words: withPayLinkShown(words, link.url),
           left: async () => {

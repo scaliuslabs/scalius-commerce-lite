@@ -56,7 +56,7 @@ Each part is a pure function of three inputs: the settings the merchant chose, t
 | You need | Read it from | Never |
 | --- | --- | --- |
 | The store's name and logo | `data.store.name`, `data.store.logo` and `data.store.darkLogo` (header and footer), `data.store.footerLogo`, `context.store.name`, `context.store.logo` and `context.store.darkLogo` (every part) | A wordmark, your app's name, the header's markup |
-| The merchant's footer words | `data.store.tagline`, `data.store.about` (blank lines separate its paragraphs), `data.store.copyright ?? data.store.name` after © (footer) | Text settings of your own for them: the words would vanish under your theme |
+| The merchant's footer words | `data.store.about` (blank lines separate its paragraphs), `data.store.name` after © (footer) | Text settings of your own for them: the words would vanish under your theme |
 | Social profiles | `data.store.social` (footer): `url`, `label`, `icon`, `network`, `id`, in the merchant's order | Your own profile URLs, icon uploads or artwork settings |
 | Specifications, key specs | `product.specifications` (product page), `card.keySpecs` | Comparing a `label`: ask by `key` |
 | The store's product modules (spec table, details tabs, content blocks) in your layout | `<ProductModule name="spec_table" />`, `<ProductModule name="description" />` in a product skin | Moving the store's markup with an island |
@@ -80,7 +80,7 @@ Every header and footer skin gets `data.store`: `name`, `logo` (`StorefrontImage
 | --- | --- |
 | A header | `logo` on light pages, `darkLogo` on dark ones when there is one. Draw both, load both eagerly, and show one [by the page's scheme](#7-every-language-and-logical-css) |
 | A footer that follows the page | `footerLogo ?? logo` on light pages; on dark ones `darkLogo`, or that logo knocked out in white |
-| A footer that is always dark (Noor's) | `footerLogo` as it is, else `darkLogo`, else `logo` knocked out in white |
+| A footer that is always dark | `footerLogo` as it is, else `darkLogo`, else `logo` knocked out in white |
 
 Wrong: every store that installs the theme shows your wordmark.
 
@@ -175,7 +175,7 @@ A store that just installed your theme may have no products, categories, collect
 | In the projection | On a new store |
 | --- | --- |
 | `data.menu`, `data.categories`, footer `data.menus`, `data.policies`, `data.store.social` | `[]` |
-| `data.store.logo`, `darkLogo`, `context.store.logo`, `context.store.darkLogo`, `footerLogo`, `phone`, `email`, `address`, `tagline`, `about`, `copyright`, `data.announcement` | `null` |
+| `data.store.logo`, `darkLogo`, `context.store.logo`, `context.store.darkLogo`, `footerLogo`, `phone`, `email`, `address`, `about`, `data.announcement` | `null` |
 | A `products` setting, a section's `products.cards`, a listing's `cards` | `[]` |
 | An `image` setting | `null` |
 | A card's `image`, `hoverImage`, `compareAt`, `rating` | `null` |
@@ -238,9 +238,9 @@ Right:
 - Write sides as logical properties so a right-to-left page mirrors without a second stylesheet: `margin-inline-start` (not `margin-left`), `padding-inline`, `inset-inline-start`, `border-inline-end`, `text-align: start`.
 - Style on the store's tokens so the merchant's colours and type still apply (`var(--primary)`). The store writes these on every page and keeps each one for good (`STOREFRONT_HOST_CSS_VARIABLES`, sealed: the list only grows):
   <!-- host-css-variables -->
-  `--background`, `--foreground`, `--card`, `--card-foreground`, `--popover`, `--popover-foreground`, `--primary`, `--primary-foreground`, `--secondary`, `--secondary-foreground`, `--muted`, `--muted-foreground`, `--accent`, `--accent-foreground`, `--destructive`, `--destructive-foreground`, `--border`, `--input`, `--ring`, `--theme-font-body`, `--theme-font-heading`, `--theme-heading-weight`, `--theme-heading-tracking`, `--theme-heading-leading`, `--theme-heading-transform`, `--theme-text-banner`, `--theme-text-page`, `--theme-text-product`, `--theme-text-section`, `--theme-text-price`, `--theme-text-block`, `--theme-text-body`, `--theme-text-small`, `--theme-text-note`, `--radius`, `--theme-card-radius`, `--theme-sheet-radius`, `--theme-button-radius`, `--theme-control-height`, `--theme-container-width`, `--theme-gutter-phone`, `--theme-gutter-tablet`, `--theme-gutter-desktop`, `--theme-grid-gap-phone`, `--theme-grid-gap-desktop`, `--theme-image-ratio`, `--theme-image-fit`, `--theme-header-background`, `--theme-header-foreground`, `--theme-sale`, `--theme-success`, `--theme-warning`, `--theme-rating`, `--theme-surface-border`, `--theme-float-shadow`, `--theme-duration-fast`, `--theme-duration-base`, `--theme-duration-slow`, `--theme-ease`
+  `--background`, `--foreground`, `--primary`, `--primary-foreground`, `--muted`, `--muted-foreground`, `--accent`, `--accent-foreground`, `--destructive`, `--border`, `--input`, `--ring`, `--theme-font-body`, `--theme-font-heading`, `--theme-heading-weight`, `--theme-heading-tracking`, `--theme-text-banner`, `--theme-text-page`, `--theme-text-product`, `--theme-text-section`, `--theme-text-price`, `--theme-text-group`, `--theme-text-body`, `--theme-text-small`, `--theme-text-badge`, `--theme-line-banner`, `--theme-line-page`, `--theme-line-product`, `--theme-line-section`, `--theme-line-price`, `--theme-line-group`, `--theme-line-body`, `--theme-line-small`, `--theme-line-badge`, `--radius`, `--theme-card-radius`, `--theme-sheet-radius`, `--theme-button-radius`, `--theme-container-width`, `--theme-gutter-phone`, `--theme-gutter-tablet`, `--theme-gutter-desktop`, `--theme-grid-gap-phone`, `--theme-grid-gap-tablet`, `--theme-grid-gap-desktop`, `--theme-grid-row-gap-phone`, `--theme-grid-row-gap-tablet`, `--theme-grid-row-gap-desktop`, `--theme-section-gap-phone`, `--theme-section-gap-desktop`, `--theme-image-ratio`, `--theme-header-background`, `--theme-header-foreground`, `--theme-sale`, `--theme-success`, `--theme-warning`, `--theme-rating`, `--theme-card-edge`, `--theme-card-inside`, `--theme-card-ground`, `--theme-float-shadow`, `--theme-duration-fast`, `--theme-duration-base`, `--theme-duration-slow`, `--theme-ease`
   <!-- /host-css-variables -->
-  Take each size, corner, shadow and duration from its role and your parts stand beside the store's own as one design: `font-size: var(--theme-text-page)` on the page's own title and nowhere else, `--theme-text-section` on a section's, `--theme-text-block` on a card's or a form's title in `--theme-font-body` (the heading face is never under 20 px; a heading element has the body face until you give it `--theme-font-heading`); `--radius` on fields, `--theme-card-radius` on cards and photos, `--theme-sheet-radius` on what opens over the page, which alone has `--theme-float-shadow`; `--theme-success` for in stock and paid, `--theme-warning` for take care.
+  Take each size, corner, shadow and duration from its role and your parts stand beside the store's own as one design: `font-size: var(--theme-text-page)` on the page's own title and nowhere else, with `line-height: var(--theme-line-page)` (each role has its own, taller in Bangla), `--theme-text-section` on a section's, `--theme-text-group` on a card's or a form's title in `--theme-font-body` (the heading face is never under 18 px; a heading element has the body face until you give it `--theme-font-heading`); `--radius` on fields, `--theme-card-radius` on cards and photos, `--theme-sheet-radius` on what opens over the page, which alone has `--theme-float-shadow`; `--theme-success` for in stock and paid, `--theme-warning` for take care.
   Any other custom property in the store's own CSS is internal and may change in any release; define your own under your app's prefix.
 - The tokens follow the store's colour scheme: on dark pages they hold the theme's dark colours, on every page, private ones included. Don't ship a second palette or your own light/dark switch; `colorSchemeToggle()` on a native button is the store's.
 - For what tokens can't say (a dark logo, an image swap), select dark pages by `data-color-scheme` on `<html>`. The server writes the theme's choice (`light`, `dark`, or `system`), and before the first paint the head script settles `system` to `light` or `dark`: the buyer's own choice first, else the device. With scripts off `system` stays. So a dark rule needs both selectors:
@@ -259,17 +259,18 @@ A template sets tokens, blocks, which skins draw the units (`apps.skins`), the h
 
 - A block may leave required nested fields out: they take the default theme's. An optional field it leaves out stays out (the style's own value applies), and a block naming another `variant` than the default's takes nothing from the default.
 - A page or block you leave out keeps the merchant's.
+- `sells` lists what a shop on your template sells, in the merchant's words (`sells: [{ en: "Furniture, home, light", bn: "আসবাব, ঘর, আলো" }]`, at most 6). Each is one more answer to "What do you sell?", the question that picks a theme, beside the built-in themes' own.
 
 **Private pages.** `privatePages` designs the cart page, the cart drawer and the payment step (an arrangement of the store's parts), and gives the cart page, the payment step, the receipt, the account and the phone tab bar their look (typed tokens), with your words and icons. No script, markup, stylesheet or section of yours runs on those pages. The drawer opens over public pages: it takes no tokens, and its look comes from your stylesheet ([Design the buyer's private pages](private-pages.md)). An arranged payment step (`privatePages.pages.checkout`) replaces `blocks.checkout`. The receipt and the account take their layout choices in `blocks`.
 
-**The phone bottom bar** is `blocks.mobileNav` as `{ "variant": "bottom-tabs", "settings": { "tabs": [...], "drawer": "accordion" } }` with 3 to 5 tabs in your order. Left out, it is the store's: Home, Categories, Offers, Account. It never shows where the buyer is paying. Its look is [the phone tab bar's tokens](private-pages.md#the-phone-tab-bar), not your stylesheet. A tab is one of:
+**The phone bottom bar** is `blocks.mobileNav` as `{ "variant": "bottom-tabs", "settings": { "tabs": [...] } }` with 3 to 5 tabs in your order. `{ "variant": "menu", "settings": {} }` is the menu sheet alone. It never shows where the buyer is paying. Its look is [the phone tab bar's tokens](private-pages.md#the-phone-tab-bar), not your stylesheet. A tab is one of:
 
 - a store destination, `{ "kind": "home" }` (also `categories`, `offers`, `search`, `compare`, `cart`, `account`), whose page, words and icon are the store's;
 - a link, `{ "kind": "link", "label": "News", "icon": { "source": "store", "name": "news" }, "href": "/blog" }`. The label is at most 24 characters and translatable. The icon is one of the store's (`STOREFRONT_MOBILE_TAB_ICONS`) or a file of your own app, `{ "source": "app", "app": "<your app id>", "file": "icons/support.svg" }`; another app's file is refused (`foreign_asset`). `href` is a path of the store. A save refuses a repeated tab (`tab_repeated`) and a link that leaves the store (`tab_link_external`).
 
 **Dark pages.** While `colorScheme` is not `light`, or the switch (`colorSchemeToggle`) is on, `darkColors` is required and held to the same readable-text checks. A template that leaves dark off keeps the merchant's own scheme, dark colours and switch when applied; one that shows dark brings its own.
 
-**`pagePaint`** paints behind every page the store draws, the cart, checkout and account too: `{ kind: "color", color }`, `{ kind: "linear", angle, stops }` (`angle` 0 to 359) or `{ kind: "radial", at, stops }` (`at`: `top`, `center`, `bottom`), with palette names (`"primary"`) as colours and two to four `stops`. Dark pages paint it with the dark colours. The store's text (`foreground`, `muted-foreground`, `primary`, `destructive`) must read on every colour it shows (4.5:1), or the theme is refused. Never paint `body` in your stylesheet.
+**How products stand** is one token, `grid`: `shelf` (many goods, a thin line round each), `basket` (smaller, more across), `rows` (the photo beside the facts), `menu` (words first, a small photo beside them), `wall` (photo to photo, edge to edge) or `gallery` (large photos with room around them). It sets the page's margin, the gaps and a card's edge (`--theme-card-edge`, `--theme-card-inside`), and how many are across for the room there is. A photo is always whole in its frame, on one table in every grid (`--theme-card-ground`, a breath under the page's colour, light on dark pages too); give the box round your own photo the background and the photo `mix-blend-mode: darken`, and a studio's white ground goes into it. The page behind every part is `background`: never paint `body` in your stylesheet.
 
 **What the store refuses is what validate refuses.** Both apply the template to the default theme and run the check every theme save runs: readable text in every colour set the template shows, helper text apart from the error colour, the private pages and the homepage sections. A template that fails is not offered in the store's template library, and the app's page says why. `validate` prints each refused value with its place in your manifest, what is wrong and what is allowed:
 
@@ -298,6 +299,34 @@ templates: [{
 - Header and footer skin values carry no links of your own; the store's menus fill them.
 - When a merchant applies the template again, a section whose id they already have keeps their values.
 
+### Layouts
+
+A layout is what one kind of page looks like: its fixed part and the sections before and after it. The kinds are `product`, `collection` (every listing: category, collection, brand, search), `page` and `post`. Each has one default, which your template's `blocks.product`, `blocks.listing`, `blocks.page` and `blocks.post` set. A merchant gives another layout to one product, a whole category's products, one collection, page or post: the store's ready-made ones, their own, or yours.
+
+```ts fragment
+theme: {
+  layouts: {
+    lookbook: {
+      kind: "product",
+      name: { en: "Lookbook", bn: "লুকবুক" },
+      for: { en: "The season's pieces", bn: "মৌসুমের সেরা পোশাক" },
+      product: { below: ["content_blocks", "related"] },
+      skin: { app: "acme.studio/lookbook", values: {} },
+      sections: [{ id: "care", type: "app", version: 1, settings: { app: "acme.studio/care", values: {} } }],
+      main: 1,
+    },
+  },
+},
+```
+
+- State only what differs from your own default. A key of `product`, `listing`, `page` or `post` you leave out is the default's; each you name is whole.
+- `skin` is your design of the product page (`product_main`) or listing (`listing_main`) for this layout. Left out, the page is drawn as your theme draws every other; `null` lets the store draw it.
+- `main` is how many of the sections come before the fixed part. A section naming a handle the store lacks is left out, as on the homepage.
+- Bring at most four of a kind. An id is lowercase, starts with a letter and is not `default`. It never changes: products name it. A merchant's own layout under the same id stays, and yours is left out.
+- Your update replaces a layout the merchant has not changed. One they changed is theirs from then on. When the store goes to another theme your layouts go with yours, and what named one draws the new theme's default until your theme is back.
+
+An app gives a layout through the ordinary writes: `layout` of a product, category, collection, brand or page, and `productLayout` of a category for every product below it. `dashboard.theme.layouts_list` lists what there is, with whom each is for and how many things use it; `dashboard.theme.layout_assign` gives one to many things at once.
+
 ### Shipping an update to your template
 
 When a store updates your app, it compares three things: your template as the release the store applied shipped it, the same template in your new release, and the store's theme now. Every part you changed that the merchant never touched is offered as an improvement; every part you both changed is the merchant's choice ("the theme now suggests X; you have Y"). The merchant puts the result in their draft, previews and publishes; the draft it replaced stays in the theme's history.
@@ -306,10 +335,10 @@ You declare nothing extra. What makes an update land well:
 
 - **Set every value your look needs in the first release.** What you set later for the first time is a value the store already has of its own, so the update asks the merchant instead of improving it.
 - **A value you leave out is no opinion.** Drop a skin's or your own section's setting from the template and a merchant who changed it keeps theirs, unasked; one who did not gets the setting's default.
-- **Add a language any time.** Stores on your theme are offered it in one line ("Noor now speaks Bangla: your own words stay"). It fills only sentences the merchant has not translated.
+- **Add a language any time.** Stores on your theme are offered it in one line ("Showroom now speaks Bangla: your own words stay"). It fills only sentences the merchant has not translated.
 - **Keep section ids and the template id.** Homepage sections match by `id`, and a store matches your release by `<app id>/<template id>`; a new id is a new section or template. `scalius-plugin validate --previous <your last release.zip>` warns when one changes or disappears.
 - **Keep what merchants filled in.** A section, a skin or a setting your release no longer has takes their words, pictures and choices out of sight. The same command names each one. Keep it, or tell merchants in your release notes where it went.
-- **Change what you mean to change.** Tokens, a block's fields, a section's settings and a private page's tokens merge one value at a time. These are each one value, taken whole and only where the merchant left them as you shipped them: a private page's arrangement; a label, with all its languages; an icon; any list (tabs, product modules, a receipt's cards); and an object whose `variant`, `type`, `kind`, `app`, `layout` or `style` changed.
+- **Change what you mean to change.** Tokens, a block's fields, a section's settings and a private page's tokens merge one value at a time. These are each one value, taken whole and only where the merchant left them as you shipped them: a private page's arrangement; a label, with all its languages; an icon; any list (tabs, product modules, a receipt's cards); a layout; and an object whose `variant`, `type`, `kind`, `app`, `layout` or `style` changed.
 - **Ship a template that saves.** The merged theme passes the same save check as any theme; a value the check refuses blocks that update in every store that takes it.
 
 ## Test on more than one store

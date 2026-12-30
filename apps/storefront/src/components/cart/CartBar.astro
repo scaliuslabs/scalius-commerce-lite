@@ -1,0 +1,119 @@
+---
+// The cart under the thumb (a phone, where goods are added in the list itself:
+// Daily's `basket` and Simple's `menu`): how many things, the way to the cart
+// and what they come to, from the first thing on. In place of the drawer a
+// buyer who adds, adds and adds again would have to close each time. It stands
+// over the tab bar where the theme has one, and the page keeps its height free
+// below, so no last row lies under it. A real link: it works before scripts,
+// which only show it once something is in the cart.
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { cartDrawerCopy } from "@/lib/cart-drawer-copy";
+
+const { language } = await currentRequestTheme(Astro.locals);
+const words = cartDrawerCopy(language);
+---
+
+<a href="/cart" class="cart-bar press focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" data-cart-bar data-focus-surface hidden>
+  <span class="cart-bar-count" aria-hidden="true" data-cart-bar-count></span>
+  <span class="min-w-0 flex-1 text-base font-semibold">{words.viewCart}<span class="sr-only" data-cart-bar-items></span></span>
+  <span class="shrink-0 text-base font-semibold tabular-nums" data-cart-bar-sum></span>
+</a>
+
+<script>
+  import { cartStore, hydrateCartFromStorage } from "@/store/cart";
+  import { formatMoney } from "@/lib/currency";
+  import { formatCount } from "@/lib/store-time-zone";
+  import { cartDrawerCopy } from "@/lib/cart-drawer-copy";
+  import { pagePath } from "@/lib/presence-url";
+
+  const bar = document.querySelector<HTMLElement>("[data-cart-bar]");
+  if (bar) {
+    hydrateCartFromStorage();
+    const say = (name: string, text: string) => {
+      const slot = bar.querySelector<HTMLElement>(`[data-cart-bar-${name}]`);
+      if (slot && slot.textContent !== text) slot.textContent = text;
+    };
+    let known = false;
+    const draw = () => {
+      const { totalItems, totalAmount } = cartStore.get();
+      say("count", formatCount(totalItems));
+      say("items", ` (${cartDrawerCopy().itemCount(formatCount(totalItems), totalItems === 1)})`);
+      say("sum", formatMoney(totalAmount));
+      // It comes up with the first thing the buyer adds here; a page opened with a full cart has it from the start.
+      if (bar.hidden && totalItems > 0 && known) bar.dataset.comes = "";
+      bar.hidden = totalItems === 0;
+      known = true;
+    };
+    cartStore.subscribe(draw);
+    // On a phone the bar leads to the cart, and so does every other way in: no drawer over a list one adds from.
+    document.addEventListener("open-cart", (event) => {
+      if (bar.hidden || getComputedStyle(bar).display === "none") return;
+      event.stopImmediatePropagation();
+      location.href = pagePath("/cart");
+    }, { capture: true });
+  }
+</script>
+
+<style is:global>
+  .cart-bar {
+    display: none;
+  }
+
+  @media (max-width: 63.999rem) {
+    .cart-bar:not([hidden]) {
+      --press-ink: var(--primary-foreground);
+      position: fixed;
+      inset-inline: var(--theme-gutter);
+      inset-block-end: calc(var(--mobile-tabs-reserve, 0px) + max(var(--theme-space-field), env(safe-area-inset-bottom, 0px)));
+      z-index: var(--scalius-z-content-bar, 40);
+      display: flex;
+      align-items: center;
+      gap: var(--theme-space-field);
+      min-block-size: var(--theme-control-form);
+      padding-inline: var(--theme-space-inside);
+      border-radius: var(--theme-button-radius);
+      background-color: var(--primary);
+      color: var(--primary-foreground);
+      box-shadow: var(--theme-float-shadow);
+      text-decoration: none;
+    }
+
+    /* Over a tab bar the safe area is the tab bar's. */
+    html[data-mobile-nav="tabs"]:has(#mobile-tab-bar) .cart-bar:not([hidden]) {
+      inset-block-end: calc(var(--mobile-tabs-reserve, 0px) + var(--theme-space-field));
+    }
+
+    /* Its height and the same room over it stay free under the page, and what floats at the foot stands above it. */
+    :where(html:has([data-cart-bar]:not([hidden]))) {
+      --cart-bar-room: calc(var(--theme-control-form) + 2 * var(--theme-space-field));
+      --page-bottom-room: calc(var(--mobile-tabs-reserve, env(safe-area-inset-bottom, 0px)) + var(--cart-bar-room));
+      scroll-padding-block-end: var(--page-bottom-room);
+    }
+    :where(html:has([data-cart-bar]:not([hidden]))) body {
+      padding-block-end: var(--page-bottom-room);
+    }
+  }
+
+  .cart-bar-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 1.5rem;
+    block-size: 1.5rem;
+    padding-inline: var(--theme-space-tie);
+    border-radius: 9999px;
+    background-color: var(--primary-foreground);
+    color: var(--primary);
+    font: 600 var(--theme-text-small) / 1 var(--theme-font-body);
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .cart-bar[data-comes] {
+      animation: cart-bar-comes var(--theme-duration-slow) var(--theme-ease);
+    }
+    @keyframes cart-bar-comes {
+      from { transform: translateY(100%); opacity: 0; }
+    }
+  }
+</style>

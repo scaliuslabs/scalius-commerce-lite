@@ -46,7 +46,7 @@ const copy = newsletterCopy(language);
 const invalid = copy.status.link_invalid;
 ---
 
-<Layout title={linkWorks ? copy.confirmTitle : invalid.title} layoutData={layoutData} documentLanguage={language} noindex hideNavigationSidebar analytics={false}>
+<Layout title={linkWorks ? copy.confirmTitle : invalid.title} layoutData={layoutData} documentLanguage={language} noindex analytics={false}>
   <meta slot="head" name="referrer" content="no-referrer" />
   <script is:inline set:html={URL_TOKEN_SCRUB_SCRIPT} />
   <section class="container mx-auto px-4 py-10 sm:py-14" data-newsletter-confirm>
@@ -66,7 +66,7 @@ const invalid = copy.status.link_invalid;
         <>
           <h1 class="type-page text-foreground">{invalid.title}</h1>
           <p class="mt-2 text-base text-muted-foreground">{invalid.text}</p>
-          <a href={NEWSLETTER_RESULT_PATH} class="mt-6 inline-flex min-h-11 items-center justify-center rounded-button border border-border bg-background px-5 text-sm font-medium text-foreground hover:bg-muted">{copy.button}</a>
+          <a href={NEWSLETTER_RESULT_PATH} class="mt-6 inline-flex min-h-11 items-center justify-center rounded-button border border-border bg-background px-5 text-sm font-semibold text-foreground hover:bg-muted">{copy.button}</a>
         </>
       )}
     </div>

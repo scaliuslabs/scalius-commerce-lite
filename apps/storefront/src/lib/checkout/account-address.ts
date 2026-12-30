@@ -60,11 +60,11 @@ function offer(form: CheckoutAddressForm, saved: SavedAddress, country: string, 
   const copy = COPY[language];
   const offer = document.createElement("p");
   offer.id = OFFER_ID;
-  offer.className = "mt-1 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground";
+  offer.className = "mt-tie flex flex-wrap items-center gap-x-pair text-sm text-muted-foreground";
   offer.setAttribute("role", "status");
   const use = document.createElement("button");
   use.type = "button";
-  use.className = "min-h-11 font-medium text-foreground underline underline-offset-2 sm:min-h-0";
+  use.className = "min-h-control font-normal text-foreground link sm:min-h-0";
   use.textContent = copy.use;
   const sentence = document.createElement("span");
   sentence.textContent = copy.elsewhere(countryName(country, language));

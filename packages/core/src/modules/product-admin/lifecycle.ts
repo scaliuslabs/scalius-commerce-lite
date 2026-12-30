@@ -514,7 +514,8 @@ export async function bulkRestoreProducts(
     return { outcomes };
 }
 
-export type ProductBulkChanges = { isActive?: boolean; categoryId?: string };
+/** `layout`: the layout their pages use; null follows each one's category. */
+export type ProductBulkChanges = { isActive?: boolean; categoryId?: string; layout?: string | null };
 
 export type ProductBulkUpdateResult = {
     products: Array<{ id: string; aggregateRevision: number }>;
@@ -526,7 +527,7 @@ export type ProductBulkUpdateResult = {
 export const PRODUCT_BULK_UPDATE_MOVED = "PRODUCT_BULK_UPDATE_MOVED";
 
 /**
- * Sets status and/or category on up to 90 products in one batch. Every applied
+ * Sets status, category and/or layout on up to 90 products in one batch. Every applied
  * claim is revision-guarded, so those change together or not at all. Activating
  * skips (and reports) products without a positive price on the product and
  * every live SKU; the others still change. `recordedWith` commits a caller's
@@ -544,7 +545,7 @@ export async function bulkUpdateProducts(
     if (new Set(ids).size !== ids.length) {
         throw new ValidationError("Each product may appear only once in a bulk change.");
     }
-    if (changes.isActive === undefined && changes.categoryId === undefined) {
+    if (changes.isActive === undefined && changes.categoryId === undefined && changes.layout === undefined) {
         throw new ValidationError("Choose what to change.");
     }
     // Activating skips products (or variants) without a price above 0; the rest still change.
@@ -571,6 +572,7 @@ export async function bulkUpdateProducts(
     const differs = [
         ...(changes.isActive !== undefined ? [sql`${products.isActive} IS NOT ${changes.isActive ? 1 : 0}`] : []),
         ...(changes.categoryId !== undefined ? [sql`${products.categoryId} IS NOT ${changes.categoryId}`] : []),
+        ...(changes.layout !== undefined ? [sql`${products.layout} IS NOT ${changes.layout}`] : []),
     ];
     const changed = sql`(${sql.join(differs, sql` OR `)})`;
     const category = namesLive(db, "category", [changes.categoryId]);
@@ -581,6 +583,7 @@ export async function bulkUpdateProducts(
             .set({
                 ...(changes.isActive !== undefined ? { isActive: changes.isActive } : {}),
                 ...(changes.categoryId !== undefined ? { categoryId: changes.categoryId } : {}),
+                ...(changes.layout !== undefined ? { layout: changes.layout } : {}),
                 aggregateRevision: sql`CASE WHEN ${changed} THEN ${products.aggregateRevision} + 1 ELSE ${products.aggregateRevision} END`,
                 updatedAt: sql`CASE WHEN ${changed} THEN unixepoch() ELSE ${products.updatedAt} END`,
             })

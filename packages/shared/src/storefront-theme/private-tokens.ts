@@ -34,7 +34,7 @@ import { z } from "zod";
 export { privateTokensSchema, type PrivateTokens } from "./private-schema";
 import { buyerUiButtonProminenceIssues, PRIVATE_UI_BUTTON_UNDER } from "./private-buyer-ui";
 import { STOREFRONT_THEME_COLOR_KEYS, STOREFRONT_THEME_MIN_MUTED_ERROR_DISTANCE, storefrontThemeColorDistance, storefrontThemeContrast, storefrontThemeHoverSurface, storefrontThemeMix, type StorefrontThemeColors } from "./contrast";
-import { STOREFRONT_RATING_COLOR, storefrontPagePaintColors, storefrontPagePaintCss, storefrontThemeFocusRing, type StorefrontPagePaint } from "./tokens";
+import { STOREFRONT_RATING_COLOR, storefrontThemeFocusRing } from "./tokens";
 import { privateTokensSchema, type PrivateTokens } from "./private-schema";
 import {
   PRIVATE_BUYER_UI_STYLES,
@@ -194,11 +194,11 @@ export const PRIVATE_TOKEN_SPECS: Record<PrivateTokenName, TokenSpec> = /* @__PU
   inset: { schema: px(0, 32), write: (value: number) => `padding-inline:min(${value}px,4vw)` },
   font: choice({ body: "font-family:var(--theme-font-body)", heading: "font-family:var(--theme-font-heading)", mono: "font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,Liberation Mono,monospace" }),
   // On the words inside too, as a size is (the store's type classes set their own): a weight the check ranks is a weight drawn.
-  weight: { ...choice({ 400: "font-weight:400", 500: "font-weight:500", 600: "font-weight:600", 700: "font-weight:700", 800: "font-weight:800" }), on: ["", " :where(.text-foreground,.text-card-foreground)"] },
+  weight: { ...choice({ 400: "font-weight:400", 500: "font-weight:500", 600: "font-weight:600", 700: "font-weight:700", 800: "font-weight:800" }), on: ["", " :where(.text-foreground)"] },
   // Scaled down on a narrow page, never in a narrow column: 7% of the page's width (`PAGE_FIT`), never under 12px.
-  size: { schema: px(12, 40), write: (value: number) => `font-size:min(${value}px,max(12px,${PAGE_FIT}))`, on: ["", " :where(.text-foreground,.text-card-foreground)"] },
+  size: { schema: px(12, 40), write: (value: number) => `font-size:min(${value}px,max(12px,${PAGE_FIT}))`, on: ["", " :where(.text-foreground)"] },
   // Never under 1.25: lines never overlap. On the words inside too (the store's type classes set their own).
-  leading: { ...choice({ tight: "line-height:1.25", snug: "line-height:1.375", normal: "line-height:1.5", relaxed: "line-height:1.625" }), on: ["", " :where(.text-foreground,.text-card-foreground)"] },
+  leading: { ...choice({ tight: "line-height:1.25", snug: "line-height:1.375", normal: "line-height:1.5", relaxed: "line-height:1.625" }), on: ["", " :where(.text-foreground)"] },
   case: choice({ none: "text-transform:none", uppercase: "text-transform:uppercase" }),
   tracking: choice({ normal: "letter-spacing:normal", wide: "letter-spacing:0.04em", wider: "letter-spacing:0.08em" }),
   align: choice({ start: "text-align:start", center: "text-align:center", end: "text-align:end" }),
@@ -255,15 +255,12 @@ export interface PrivatePalettesInput {
   darkColors?: StorefrontThemeColors | null;
   colorScheme: "light" | "dark" | "system";
   colorSchemeToggle: boolean;
-  /** The theme's page paint (`tokens.pagePaint`): what the page row stands on when its tokens paint nothing. */
-  pagePaint?: StorefrontPagePaint | undefined;
 }
 
-/** A palette buyers can see, the scheme it is drawn under (`<html data-color-scheme>`) and the page's paint. */
+/** A palette buyers can see, the scheme it is drawn under (`<html data-color-scheme>`). */
 export interface PrivatePalette {
   scheme: "light" | "dark";
   colors: StorefrontThemeColors;
-  pagePaint?: StorefrontPagePaint | undefined;
 }
 
 /** What a page's tokens are checked against: its arrangement (layout hooks and where each part sits) and the palettes. */
@@ -706,6 +703,9 @@ function placesOf(spec: PrivatePageSpec, tokens: Record<string, Values>, context
     if (targets.length > 0) ui(targets, key);
     for (const [name, style] of styles) {
       if (style.on !== key || style.absolute) continue;
+      // What only the store's own page draws there (a long cart's lines folded over the form): under a theme's
+      // arrangement it is in that layout's place, or nowhere.
+      if (style.layout && context.layout !== spec.layout) continue;
       // Under this variant of its part, its element sits outside the part's box, on what the part stands on.
       const out = beside !== undefined && variant !== undefined && style.outside?.includes(variant) === true;
       place(name, style, out ? beside! : key);
@@ -927,11 +927,6 @@ function resolveRows(places: readonly Place[], tokens: Record<string, Values>, p
       surface = parents.length === 1 ? parents[0]!.surface : parents.length > 1 ? [...new Set(parents.flatMap((row) => row.surface))] : [colors.background];
       paint = surface.length === 1 && !place.writes ? surface[0]! : null;
       from.surface = parents.map((row) => row.from.surface).find(Boolean);
-    } else if (place.parent === null && palette.pagePaint) {
-      // The page row with no surface token stands on the theme's page paint, in this palette's colours.
-      surface = storefrontPagePaintColors(palette.pagePaint, colors);
-      paint = surface[0]!;
-      gradient = palette.pagePaint.kind === "color" ? null : storefrontPagePaintCss(palette.pagePaint, (key) => colors[key]);
     } else if (place.boundary === "fill") {
       // A filled button the theme leaves at its palette's fill: that fill where it reads on what is around it, else
       // the palette's inverse (its words' colour), else black or white, so a dark dialog's Confirm is still a button.
@@ -1270,10 +1265,9 @@ export function privateTableCss(tables: readonly PrivateTokenTable[]): string {
 export function privatePalettes(theme: PrivatePalettesInput, dark: (colors: StorefrontThemeColors) => StorefrontThemeColors): PrivatePalette[] {
   const light = theme.colorScheme !== "dark" || theme.colorSchemeToggle;
   const showsDark = theme.colorScheme !== "light" || theme.colorSchemeToggle;
-  const paint = theme.pagePaint ? { pagePaint: theme.pagePaint } : {};
   return [
-    ...(light ? [{ scheme: "light" as const, colors: theme.colors, ...paint }] : []),
-    ...(showsDark ? [{ scheme: "dark" as const, colors: theme.darkColors ?? dark(theme.colors), ...paint }] : []),
+    ...(light ? [{ scheme: "light" as const, colors: theme.colors }] : []),
+    ...(showsDark ? [{ scheme: "dark" as const, colors: theme.darkColors ?? dark(theme.colors) }] : []),
   ];
 }
 
@@ -1293,6 +1287,11 @@ function tracksFit(value: Tracks, gap: number, floors: readonly number[]): numbe
  * here is a theme's text.
  */
 /** Parts whose own rows keep 16px at their sides (`--part-room`: cart.astro, CheckoutPaymentStep.astro) while the theme sets no padding on them. */
+/**
+ * The parts the store draws straight on the page, with no box round them: one a theme paints or edges takes the
+ * foundation's own inside space (unless it says its own padding), so no word stands on its panel's edge.
+ */
+const OPEN_PARTS: Readonly<Partial<Record<PrivatePageKey, readonly string[]>>> = { cart: ["lines", "summary", "details-form"], receipt: ["tracking", "order", "delivery", "lines"] };
 const PARTS_WITH_ROOM: ReadonlySet<string> = /* @__PURE__ */ new Set(["lines", "summary", "gift-card"]);
 
 function shapeCss(page: PrivatePageKey, tokens: Record<string, Values>, context: PrivateTokenContext): string {
@@ -1308,6 +1307,11 @@ function shapeCss(page: PrivatePageKey, tokens: Record<string, Values>, context:
     ...Object.keys(tokens).filter((target) => target.startsWith("ui.")).sort(),
     ...Object.keys(tokens).filter((target) => target.startsWith("@")).sort(),
   ];
+  // On a page or a layout node a theme paints, or painted or edged itself, a part keeps its words off its own edge.
+  const paints = (values: Values | undefined) => values !== undefined && (values.background !== undefined || values.gradient !== undefined || Number(values["border-width"] ?? 0) > 0);
+  const beneath = [tokens.page, tokens.frame, ...Object.keys(tokens).filter((target) => target.startsWith("@")).map((target) => tokens[target])].some(paints);
+  const roomy = (OPEN_PARTS[page] ?? []).filter((target) => tokens[target]?.padding === undefined && (beneath || paints(tokens[target])));
+  if (roomy.length > 0) narrow.push(`${PRIVATE_TOKEN_MODE} :where(${roomy.map((target) => `${root} ${styleOf(spec, target)!.selector}`).join(",")}){padding:var(--theme-space-inside)}`);
   for (const target of order) {
     const style = target.startsWith("@") ? null : styleOf(spec, target);
     const selector = style
@@ -1428,12 +1432,18 @@ const IN_SCOPE = /* @__PURE__ */ (() => `:is(${[...TOKEN_SCOPE, ...TOKEN_SCOPE.m
  * classes). A class missing here fails the storefront's vocabulary test.
  */
 export const PRIVATE_TOKEN_MODE_CLASSES: Readonly<Record<string, readonly [declaration: string, state?: string]>> = /* @__PURE__ */ (() => Object.fromEntries([
-  ...["bg-background", "bg-card", "bg-muted", "bg-muted/40", "bg-muted/50", "bg-muted/60", "bg-primary", "bg-primary/10", "bg-primary/5", "bg-destructive", "bg-destructive/10",
-    "bg-success/10", "bg-warning/10", "dark:bg-card",
+  ...["bg-background", "bg-muted", "bg-muted/40", "bg-muted/50", "bg-muted/60", "bg-primary", "bg-primary/10", "bg-primary/5", "bg-destructive", "bg-destructive/10",
+    "bg-success/10", "bg-warning/10", "dark:bg-background", "lg:bg-muted",
+    // The receipt's mark: its own row's ink on what is around it.
+    "bg-foreground",
+    // The foundation's own (theme-foundation.css): a button, a field, a box. Their lines and states: FOUNDATION_CSS.
+    "button-main", "button-line", "button-small", "chip", "field", "field-form", "box-fill", "lg:box-fill",
   ].map((name) => [name, ["background-color:transparent"]] as const),
+  ["box-line", ["border-color:var(--pt-b)"]],
+  ["chosen", ["box-shadow:inset 0 0 0 2px var(--pt-t)"]],
   // A hover surface is the nearest row's: visibly not its surface, its words readable on it.
   ...["hover:bg-background/70", "hover:bg-muted", "hover:bg-muted/40", "hover:bg-muted/50", "hover:bg-primary-hover", "sm:hover:bg-muted/60"].map((name) => [name, ["background-color:var(--pt-h)", ":hover"]] as const),
-  ...["text-foreground", "text-card-foreground", "text-primary-foreground", "text-destructive-foreground"].map((name) => [name, ["color:var(--pt-t)"]] as const),
+  ...["text-foreground", "text-primary-foreground", "text-background"].map((name) => [name, ["color:var(--pt-t)"]] as const),
   ...["text-muted-foreground", "text-muted-foreground/60", "text-muted-foreground/40"].map((name) => [name, ["color:var(--pt-m)"]] as const),
   ...["text-primary", "text-primary-ink"].map((name) => [name, ["color:var(--pt-l)"]] as const),
   // A filled button's words are its row's own words (`text`), whatever its role; the error words are a row's `error`.
@@ -1454,6 +1464,7 @@ export const PRIVATE_TOKEN_MODE_CLASSES: Readonly<Record<string, readonly [decla
   ["ring-border", ["--tw-ring-color:var(--pt-b)"]],
   ["ring-destructive", ["--tw-ring-color:var(--pt-e)"]],
   ["accent-primary", ["accent-color:var(--pt-l)"]],
+  ["accent-foreground", ["accent-color:var(--pt-t)"]],
   ["focus-visible:outline-ring", ["outline-color:var(--pt-r)", ":focus-visible"]],
   ["has-[:focus-visible]:outline-ring", ["outline-color:var(--pt-r)", ":has(:focus-visible)"]],
   ...["focus-visible:ring-ring", "focus-visible:ring-ring/30"].map((name) => [name, ["--tw-ring-color:var(--pt-r)", ":focus-visible"]] as const),
@@ -1546,6 +1557,16 @@ const UI_WORDS_CSS = /* @__PURE__ */ (() => {
     .map(([cell, selectors]) => `${PRIVATE_TOKEN_MODE} :where([data-buyer-ui-target] :is(${selectors.join(",")})){color:var(${CELL_PROPERTY[cell as PrivateRowColour]})}`).join("");
 })();
 
+/** What the foundation's classes draw beside their surface, in the row's colours: a line, a chosen chip, a field being written in, a busy ring. */
+const FOUNDATION_CSS = /* @__PURE__ */ (() => {
+  const rule = (selector: string, declarations: string) => `${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}${selector}){${declarations}}`;
+  return rule(":is(.button-line,.button-small,.chip,.field,.field-form)", "border-color:var(--pt-b)")
+    + rule(':is(.chip,.chosen):is([aria-pressed="true"],[aria-checked="true"],[aria-current]:not([aria-current="false"]),:has(>input:checked))', "border-color:var(--pt-t);box-shadow:inset 0 0 0 1px var(--pt-t)")
+    + rule(":is(.field:focus-visible,.field-form:focus-within)", "border-color:var(--pt-r);outline-color:var(--pt-r)")
+    + rule(':is(.field[aria-invalid="true"],.field-form:has([aria-invalid="true"]))', "border-color:var(--pt-i)")
+    + rule(".button-main", "--press-ink:currentColor");
+})();
+
 export const PRIVATE_TOKEN_MODE_CSS = {
   // Words inherit their row's colour (no store rule picks a palette colour for them, a long answer's toggle
   // included); the store's one focus ring (theme-foundation.css) reads `--focus-ring-color` and `--focus-ring-ink`: the row's ring.
@@ -1555,9 +1576,12 @@ export const PRIVATE_TOKEN_MODE_CSS = {
     // The recommendations paint the palette's page under them: the store's own cards on the store's own page.
     + `${PRIVATE_TOKEN_MODE} :where([data-part="recommendations"]){background-color:var(--color-background)}`
     + `${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}:focus-visible){outline-color:var(--pt-r)}${UI_WORDS_CSS}`
+    // A button inside a field's box (the phone number's country) stands on the field, not on the form around it: its
+    // ring is the field's own words' colour.
+    + `${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}:is([data-field] button)){--focus-ring-color:var(--pt-t);--focus-ring-ink:var(--pt-t)}`
     // A rating's stars (rating-stars.css): the filled ones its row's colour, the empty ones its muted colour.
     + `${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}[data-part="rating"]){--sc-star-on:var(--pt-t);--sc-star-off:var(--pt-m)}`,
-  after: `${classRules(Object.keys(PRIVATE_TOKEN_MODE_CLASSES).filter((name) => !SURFACE_CLASSES.includes(name)))}`
+  after: `${classRules(Object.keys(PRIVATE_TOKEN_MODE_CLASSES).filter((name) => !SURFACE_CLASSES.includes(name)))}${FOUNDATION_CSS}`
     // A hovered control whose row has no hover surface that keeps its words readable: underlined instead (`--pt-hd`).
     + `@media (hover:hover){${PRIVATE_TOKEN_MODE} :where(${IN_SCOPE}:is(${HOVER_SURFACE_CLASSES.map(classSelector).join(",")}):hover){text-decoration-line:var(--pt-hd,none)}}`
     // A mark the store fills with its action colour that is no button and no part of its own (an unread dot, a progress

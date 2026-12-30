@@ -106,11 +106,11 @@ const TAG_ATTRIBUTES: Record<string, ReadonlySet<string>> = {
   a: new Set(["href", "rel", "target", "hreflang"]),
   button: new Set(["type", "name", "value", "disabled"]),
   details: new Set(["open"]),
-  form: new Set(["action", "method"]),
+  form: new Set(["action", "method", "enctype"]),
   img: new Set(["src", "srcset", "sizes", "alt", "width", "height", "loading", "decoding"]),
   input: new Set([
     "type", "name", "value", "placeholder", "required", "min", "max", "step", "minlength", "maxlength", "pattern",
-    "checked", "disabled", "readonly", "autocomplete", "inputmode", "size",
+    "checked", "disabled", "readonly", "autocomplete", "inputmode", "size", "accept", "multiple",
   ]),
   ol: new Set(["start", "reversed", "type"]),
   optgroup: new Set(["label", "disabled"]),
@@ -146,7 +146,7 @@ const BOOLEAN_ATTRIBUTES = new Set([
   "hidden", "disabled", "required", "checked", "selected", "readonly", "multiple", "open", "reversed", "inert",
   "autofocus", "muted", "loop", "playsinline", "controls", "autoplay",
 ]);
-const INPUT_TYPES = new Set(["hidden", "text", "email", "tel", "number", "search", "checkbox", "radio", "submit", "button", "reset", "date", "url"]);
+const INPUT_TYPES = new Set(["hidden", "text", "email", "tel", "number", "search", "checkbox", "radio", "submit", "button", "reset", "date", "url", "file"]);
 const BUTTON_TYPES = new Set(["button", "submit", "reset"]);
 const INTEGER_ATTRIBUTES = new Set(["width", "height", "colspan", "rowspan", "rows", "cols", "size", "start", "minlength", "maxlength"]);
 const ENUMERATED: Readonly<Record<string, ReadonlySet<string>>> = {
@@ -159,6 +159,8 @@ const ENUMERATED: Readonly<Record<string, ReadonlySet<string>>> = {
   popover: new Set(["", "auto", "manual", "hint"]),
   popovertargetaction: new Set(["show", "hide", "toggle"]),
   translate: new Set(["yes", "no"]),
+  // The one a form with files is sent as; the others are how a form is sent anyway.
+  enctype: new Set(["multipart/form-data"]),
 };
 const MAX_ATTRIBUTE_VALUE = 2_000;
 const MAX_CLASS_TOKENS = 40;
@@ -399,6 +401,8 @@ function attribute(name: string, value: string, tag: string, svg: boolean, scope
     }
     case "method":
       return [name, value.toLowerCase() === "post" ? "post" : "get"];
+    case "accept":
+      return /^[a-z0-9 .,/*+-]{1,200}$/i.test(value) ? [name, value] : null;
     case "autocomplete":
       return /^[a-z -]{1,40}$/.test(value) ? [name, value] : null;
     default:
@@ -422,7 +426,7 @@ function attributes(tag: string, input: Record<string, string>, svg: boolean, sc
       }
     }
   }
-  if (tag === "input" && input.type !== undefined && !result.has("type")) return null; // a password, file or image input
+  if (tag === "input" && input.type !== undefined && !result.has("type")) return null; // a password or image input
   if (tag === "a" && result.get("target") === "_blank") {
     const rel = new Set((result.get("rel") ?? "").split(/\s+/).filter(Boolean));
     rel.add("noopener");

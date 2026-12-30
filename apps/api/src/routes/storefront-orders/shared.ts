@@ -1,4 +1,5 @@
 // Helpers and schemas shared by the storefront order routes.
+import { deliveryPromiseSchema } from "../../schemas/delivery-promise";
 import { z } from "@hono/zod-openapi";
 import { getSessionCookie } from "@scalius/core/modules/customers";
 import { CUSTOMER_ORDER_SUPPORT_REQUEST_TYPES, type StorefrontGiftCardTenderSummary } from "@scalius/core/modules/orders";
@@ -76,6 +77,7 @@ export const storefrontShippingMethodSnapshotSchema = z.object({
   id: z.string().min(1).max(180),
   name: z.string().min(1).max(100),
   description: z.string().max(255).nullable(),
+  expectedDelivery: deliveryPromiseSchema.nullable().openapi({ description: "The delivery days an order placed now is promised; the order keeps its own. Null: the method promises none." }),
   baseAmountMinor: z.number().int().nonnegative(),
   feeWaived: z.boolean(),
 });
@@ -130,8 +132,20 @@ export function presentGiftCardTenderQuote(
   };
 }
 
-/** All a page shows of a name to whoever may not be the buyer. */
+/** Written before a name, and not what anybody is called: "Md.", "Mst.", "Dr.", "মোঃ". The full "Mohammad" is a name. */
+const NAME_TITLES: ReadonlySet<string> = new Set([
+  "md", "mhd", "mohd", "muhd", "mst", "most", "mosa", "mosammat", "mr", "mrs", "ms", "miss", "dr", "prof", "engr", "adv",
+  "মো", "মোহা", "মুহা", "মোসা", "মোছা", "মোসাম্মৎ", "মোছাম্মৎ", "জনাব", "মিস", "মিসেস", "ডা", "ড", "ইঞ্জি",
+]);
+const isNameTitle = (word: string) => NAME_TITLES.has(word.replace(/(?:[.:]|ঃ)+$/u, "").toLowerCase());
+
+/** All a page shows of a name to whoever may not be the buyer: one word, the first they are called by ("Md. Rahim Uddin": "Rahim"). */
 export function firstNameOf(name: string | null): string | null {
-  const first = name?.trim().split(/\s+/)[0] ?? "";
+  const words = (name?.trim().split(/\s+/) ?? []).map((word) => {
+    // "Md.Rahim": typed without the space.
+    const end = word.search(/(?:[.:]|ঃ)./u);
+    return end > 0 && isNameTitle(word.slice(0, end)) ? word.slice(end + 1) : word;
+  });
+  const first = words.find((word) => /\p{L}/u.test(word) && !isNameTitle(word)) ?? words[0];
   return first ? first.slice(0, 40) : null;
 }

@@ -10,7 +10,7 @@
  *   /__gallery/index.json  the entries as data (the quality audit reads it)
  *   /__gallery/e/<id>      one entry: a real page rendered with its theme
  *   /__gallery/media/<id>  the fixture images (generated SVG)
- *   /__gallery/pairs.json?seed=1&rows=200  setting combinations (gallery/combinations.ts)
+ *   /__gallery/pairs.json?seed=1&set=pair  setting combinations, or the difficult goods with set=goods (gallery/combinations.ts)
  *
  * No secrets, no API, no Wrangler: it never runs in a deployed Worker and
  * nothing in the production build imports it (docs/STOREFRONT-QUALITY.md).
@@ -108,7 +108,7 @@ export function storefrontRoute(file) {
   return { pattern: new RegExp(`^${source || "/"}/?$`), module: `/src/pages${file}`, names, dynamic: names.length };
 }
 
-/** The storefront page or endpoint for a path (`/navigation/panels`, `/api/reviews/<id>/mine`), or null. */
+/** The storefront page or endpoint for a path (`/categories/women`, `/api/reviews/<id>/mine`), or null. */
 function routeModule(routes, pathname) {
   for (const route of routes) {
     const match = route.pattern.exec(pathname);
@@ -157,9 +157,10 @@ function galleryTables(shared, privatePages, context, page = "cart") {
  * with NODE_ENV=production: the gallery is never part of a deployment.
  * `audit`: every element names the source line it is written on (Astro's own
  * marks for its toolbar), and the browser keeps the modules it loaded, since
- * no file changes during an audit.
+ * no file changes during an audit. `photoMs`: a photo takes this long the
+ * first time, as on a buyer's line, so one that is taken away too early shows.
  */
-export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host = "127.0.0.1", quiet = false, audit = false } = {}) {
+export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host = "127.0.0.1", quiet = false, audit = false, photoMs = 0 } = {}) {
   if (process.env.NODE_ENV === "production") {
     throw new Error("The storefront gallery is dev and test only; it does not run with NODE_ENV=production.");
   }
@@ -317,7 +318,7 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
       }
       // The private pages' rendered property tests: a generated theme compiled with the store's own
       // compiler (a refusal answers its issues, as a save would) and drawn on the buyer UI cart entry in
-      // one of its states, under a palette, colour scheme and page paint, with Noor installed (`noor`: the
+      // one of its states, under a palette (a theme's, or the one made from a merchant's colour) and colour scheme, with Noor installed (`noor`: the
       // theme's own app, whose files an icon may name), a store of two markets (`localization`), a look an
       // older checker compiled (`stale`), the phone tab bar setting (`tabs`), the homepage, where the cart
       // drawer opens (`page: "home"`), a colour set saved at version 14 (`saved`), and the customer's
@@ -335,13 +336,12 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
         const { noorTheme } = await vite.ssrLoadModule("/src/gallery/noor.ts");
         const found = findEntry(makeId("app", "buyer-ui")).theme;
         const base = body.noor ? noorTheme(structuredClone(found)) : found;
-        const colors = reference ? { ...reference.REFERENCE_LIGHT_PALETTE } : body.palette && shared.STOREFRONT_THEME_PALETTES[body.palette] ? { ...shared.STOREFRONT_THEME_PALETTES[body.palette] } : base.tokens.colors;
+        const colors = reference ? { ...reference.REFERENCE_LIGHT_PALETTE } : body.palette?.startsWith("#") ? shared.storefrontBrandPalette(body.palette) : body.palette && shared.STOREFRONT_THEME_PALETTES[body.palette] ? { ...shared.STOREFRONT_THEME_PALETTES[body.palette] } : base.tokens.colors;
         const darkColors = reference ? { ...reference.REFERENCE_PALETTE } : shared.storefrontDarkPalette(colors);
-        // `style`: the theme's Style corners (Theme -> Style: `radius` for surfaces and fields, `buttonShape` for buttons).
-        // The reference's other theme tokens (its page paint, Style corners and type) as its release ships them; the case's scheme rules.
-        // Its release wrote them at version 16: read as the store reads that document.
-        const { colorScheme: _scheme, colorSchemeToggle: _toggle, ...referenceTokens } = reference ? shared.upgradeStorefrontThemeDocument({ version: 16, tokens: { ...reference.REFERENCE_THEME_TOKENS } }).tokens : {};
-        let tokens = { ...base.tokens, ...structuredClone(referenceTokens), colors, colorScheme: body.scheme ?? "system", colorSchemeToggle: body.toggle === true, darkColors, ...(body.paint ? { pagePaint: body.paint } : {}), ...(body.style?.radius ? { radius: body.style.radius } : {}), ...(body.style?.buttonShape ? { buttonShape: body.style.buttonShape } : {}) };
+        // `style`: the theme's Style corners (Theme -> Style: `radius`).
+        // The reference's other theme tokens (its corners, lettering and grid) as a store reads its release; the case's scheme rules.
+        const { colorScheme: _scheme, colorSchemeToggle: _toggle, ...referenceTokens } = reference?.REFERENCE_THEME_TOKENS ?? {};
+        let tokens = { ...base.tokens, ...structuredClone(referenceTokens), colors, colorScheme: body.scheme ?? "system", colorSchemeToggle: body.toggle === true, darkColors, ...(body.style?.radius ? { radius: body.style.radius } : {}) };
         // A colour set a store saved at version 14 (`saved`): its colours and made dark colours kept the action
         // colour as their focus ring. Read as the store reads a stored document.
         if (body.saved === true) {
@@ -353,11 +353,9 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
           if (!read.ok) return sendJson(response, 400, { error: "The saved colour set did not read." });
           tokens = read.document.tokens;
         }
-        // A page paint the palette cannot read on is dropped by a save: a case that asks for one names a readable paint.
-        if (body.paint && !shared.storefrontTokensWithReadablePaint(tokens).pagePaint) return sendJson(response, 400, { error: "The page paint does not read on this palette." });
         // The phone tab bar (`tabs`: the theme's bottom-tabs phone navigation; the reference's own under `reference`).
         // The reference's own bar where it has one: the real theme's tabs and words.
-        const mobileNav = reference?.REFERENCE_MOBILE_NAV ? structuredClone(reference.REFERENCE_MOBILE_NAV) : body.tabs === true ? { variant: "bottom-tabs", settings: { tabs: [{ kind: "home" }, { kind: "categories" }, { kind: "offers" }, { kind: "account" }], drawer: "accordion" } } : null;
+        const mobileNav = reference?.REFERENCE_MOBILE_NAV ? structuredClone(reference.REFERENCE_MOBILE_NAV) : body.tabs === true ? shared.storefrontBlockDefault("mobileNav", "bottom-tabs") : null;
         const theme = { ...base, tokens, ...(mobileNav ? { blocks: { ...base.blocks, mobileNav } } : {}) };
         // Saved as the store saves it (site-settings.service.ts): read by the document's schema (a refusal naming its
         // reason, as `not_available`, answers it), then compiled.
@@ -451,10 +449,19 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
       if (url.pathname === `${GALLERY_PREFIX}/pairs.json`) {
         const { combinations, singleChanges } = await vite.ssrLoadModule("/src/gallery/combinations.ts");
         if (url.searchParams.has("singles")) return sendJson(response, 200, { singles: singleChanges().map((single) => ({ ...single, storage: gallery.galleryStorage(single.id, origin) })) });
-        return sendJson(response, 200, combinations(Number(url.searchParams.get("seed") ?? 1)));
+        return sendJson(response, 200, combinations(Number(url.searchParams.get("seed") ?? 1), url.searchParams.get("set") ?? "pair"));
+      }
+      // Every built-in theme on the pages a buyer goes through, each with its starting storage and what the page is told before its scripts.
+      if (url.pathname === `${GALLERY_PREFIX}/themes.json`) {
+        const { lookDocuments, THEME_ENTRIES } = await vite.ssrLoadModule("/src/gallery/themes.ts");
+        if (url.searchParams.has("documents")) return sendJson(response, 200, { looks: lookDocuments() });
+        return sendJson(response, 200, { entries: THEME_ENTRIES.map((entry) => {
+          const plan = gallery.galleryRenderPlan(entry.id, origin);
+          return { ...entry, path: `${new URL(plan.url).pathname}${new URL(plan.url).search}`, before: plan.before, storage: gallery.galleryStorage(entry.id, origin) };
+        }) });
       }
       if (url.pathname === `${GALLERY_PREFIX}/pairs-storage.json`) {
-        const ids = (url.searchParams.get("rows") ?? "").split(",").map((row) => `pair-${Number(url.searchParams.get("seed") ?? 1)}-${row}`);
+        const ids = (url.searchParams.get("rows") ?? "").split(",").map((row) => `${url.searchParams.get("set") ?? "pair"}-${Number(url.searchParams.get("seed") ?? 1)}-${row}`);
         return sendJson(response, 200, { entries: ids.map((id) => ({ id, storage: gallery.galleryStorage(id, origin) })) });
       }
       if (url.pathname === GALLERY_PREFIX || url.pathname === `${GALLERY_PREFIX}/`) {
@@ -465,6 +472,7 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
       if (url.pathname.startsWith(`${GALLERY_PREFIX}/media/`)) {
         const media = gallery.galleryMedia(decodeURIComponent(url.pathname.slice(`${GALLERY_PREFIX}/media/`.length)));
         if (!media) return sendJson(response, 404, { error: "unknown media" });
+        if (photoMs) await new Promise((done) => setTimeout(done, photoMs));
         response.writeHead(200, { "Content-Type": media.contentType, "Cache-Control": "public, max-age=3600" });
         return response.end(media.body);
       }
@@ -536,7 +544,7 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
       const rendered = await currentEntry.run(plan.entry, () =>
         runtimeModule.requestRuntime.run(plan.runtime, () =>
           container.renderToResponse(modulePath.endsWith(".ts") ? loaded : loaded.default, {
-            request: new Request(cleanUrl.href, { method: request.method, headers: { cookie: String(request.headers.cookie ?? ""), "content-type": String(request.headers["content-type"] ?? "") }, body }),
+            request: new Request(cleanUrl.href, { method: request.method, headers: { cookie: String(request.headers.cookie ?? ""), accept: String(request.headers.accept ?? "*/*"), "content-type": String(request.headers["content-type"] ?? "") }, body }),
             params: route.params,
             locals: {},
             ...(modulePath.endsWith(".ts") ? { routeType: "endpoint" } : {}),
@@ -570,7 +578,8 @@ const invokedDirectly = process.argv[1] && fileURLToPath(import.meta.url) === pr
 if (invokedDirectly) {
   const portIndex = process.argv.indexOf("--port");
   const port = portIndex > 0 ? Number(process.argv[portIndex + 1]) : DEFAULT_GALLERY_PORT;
-  const { url, close } = await startStorefrontGallery({ port, quiet: process.argv.includes("--quiet"), audit: process.argv.includes("--audit") });
+  const photoIndex = process.argv.indexOf("--photo-ms");
+  const { url, close } = await startStorefrontGallery({ port, photoMs: photoIndex > 0 ? Number(process.argv[photoIndex + 1]) : 0, quiet: process.argv.includes("--quiet"), audit: process.argv.includes("--audit") });
   // The audit runs several of these as children: it reads each one's address here.
   process.send?.({ url });
   console.log(`Storefront gallery: ${url}${GALLERY_PREFIX}/`);

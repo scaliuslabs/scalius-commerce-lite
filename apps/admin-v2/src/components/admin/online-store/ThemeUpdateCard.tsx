@@ -18,6 +18,7 @@ import {
   getApiV1AdminSettingsThemeTemplateUpdate,
   postApiV1AdminSettingsThemeTemplateUpdate,
 } from "@scalius/api-client/sdk";
+import { wordsIn, type AppWords } from "@scalius/shared/plugins/reader-text";
 import type { StorefrontSection, StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -196,6 +197,13 @@ export function ThemeUpdateCard({ draft, theme, apps, templateName, sectionName,
       const conflict = kind === "conflict";
       if (item.area === "words") {
         found.push({ id: item.id, label: t("themeUpdateSpeaks", { name: templateName(update.template), language: languageName(item.path[1]!, getLocale()) }), items: [item], help: null });
+        continue;
+      }
+      if (item.area === "layouts") {
+        // A layout the theme brings, whole: the merchant's own are never in an update.
+        const layout = (item.theirs ?? item.mine) as { name: AppWords };
+        const label = item.change === "add" ? "themeUpdateNewLayout" : item.change === "remove" ? "themeUpdateRemoveLayout" : "themeUpdateLayout";
+        found.push({ id: item.id, label: t(label, { name: wordsIn(layout.name, getLocale()) }), items: [item], help: conflict ? t("themeUpdateLayoutRemoved") : null });
         continue;
       }
       if (item.change === "order") {

@@ -705,9 +705,9 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     surface: "dashboard",
     kind: "write",
     title: "Configure payment methods",
-    summary: "Read payment configuration, update enabled and default methods, and verify checkout.",
+    summary: "Read payment configuration, change which methods are on and their order, and verify checkout.",
     examples: [
-      "Make COD active and default only if it is actually configured, then verify the buyer sees it.",
+      "Make COD active and the first choice only if it is actually configured, then verify the buyer sees it.",
     ],
     tags: ["payments", "checkout", "configuration"],
     operationIds: [
@@ -720,7 +720,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     requiresVerification: true,
     rules: [
       "Read the complete payment-method configuration first.",
-      "Activate or default only a method that is truthfully configured.",
+      "Activate only a method that is truthfully configured. Checkout chooses the first of enabledMethods beforehand.",
       "Confirm the write, fail closed on missing settings, and verify checkout.",
     ],
   },
@@ -1235,7 +1235,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     title: "Update the storefront look",
     summary: "Change the logo, announcement, footer words and homepage sections in the theme draft, publish it, and verify layout and homepage.",
     examples: [
-      "Update the header logo, the footer tagline, and the homepage category tiles in the theme draft, publish that draft revision, then verify layout and homepage.",
+      "Update the header logo, the footer's words, and the homepage category tiles in the theme draft, publish that draft revision, then verify layout and homepage.",
     ],
     tags: ["storefront", "theme", "logo", "announcement", "footer", "homepage"],
     operationIds: [
@@ -1252,7 +1252,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     requiresVerification: true,
     rules: [
       "Every look choice is the theme document: brand (logo, footer logo, tab icon as media ids), topBar and footer settings, homepage sections (hero slides, category tiles, collections) and pages.homeMode.",
-      "Read the workspace; change only the requested fields of the draft and preserve every other choice; save at the draft and base revisions (dashboard.theme.draft_patch for a few values, such as the footer tagline or the logo, without resending the whole theme).",
+      "Read the workspace; change only the requested fields of the draft and preserve every other choice; save at the draft and base revisions (dashboard.theme.draft_patch for a few values, such as the footer's words or the logo, without resending the whole theme).",
       "Store identity (name, phone, email, address, social links) is Settings -> Store, not the theme.",
       "Confirm, publish that draft revision, then verify storefront layout and homepage projections.",
     ],

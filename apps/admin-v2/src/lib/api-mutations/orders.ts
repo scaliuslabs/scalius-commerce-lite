@@ -485,7 +485,7 @@ const returnCommand = (action: string) => ({
 }) as const;
 
 export const useCreateOrderReturn = () => useOrderCommand({
-  ...returnCommand("create"), done: "toast.returnRequested",
+  ...returnCommand("create"), done: ({ status }) => (status === "approved" ? "toast.returnRecorded" : "toast.returnRequested"),
   mutationFn: ({ orderId, ...body }: CreateOrderReturnInput, commandKey: string) =>
     apiData(postApiV1AdminOrdersByIdReturns({ path: { id: orderId }, body: { ...body, commandKey } })),
 });

@@ -17,6 +17,7 @@ import { accountSummaryStats } from "@/lib/account-tabs";
 import { accountCopy } from "@/lib/account-copy";
 import { formatCount } from "@/lib/store-time-zone";
 import { getCheckoutLanguagePreset } from "@scalius/shared/checkout-language";
+import { getCheckoutConfig, storeGatewayNames } from "@/lib/api/checkout";
 import { accountUi as ui } from "@/lib/account-ui";
 import { PRIVATE_NO_STORE_CACHE_CONTROL } from "@/lib/cache-policy";
 import { resolveRequestTheme } from "@/lib/storefront-theme-context";
@@ -26,8 +27,9 @@ export const prerender = false;
 
 const rawCursor = Astro.url.searchParams.get("cursor");
 const cursor = rawCursor && rawCursor.length <= 512 ? rawCursor : null;
-const [layoutData, read, summary] = await Promise.all([
+const [layoutData, checkoutConfig, read, summary] = await Promise.all([
   getLayoutData(),
+  getCheckoutConfig(),
   readAccountOrders(Astro.request, cursor),
   readAccountSummaryForRequest(Astro.request),
 ]);
@@ -47,7 +49,7 @@ const checkoutCopy = getCheckoutLanguagePreset(layoutData?.storefrontCopy?.langu
 const stats = accountSummaryStats(summary, { storeCurrency: layoutCurrency(layoutData).code, ordersHref: "#accountOrders" });
 const countText = page && !stats ? words.count(formatCount(page.totalOrders), page.totalOrders === 1) : null;
 
-const cards = accountOrderCards(orders, copy, checkoutCopy);
+const cards = accountOrderCards(orders, copy, checkoutCopy, storeGatewayNames(checkoutConfig));
 // The theme's look for the account, only when it set tokens for it: else the page draws as without a theme.
 const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutData)).theme);
 ---
@@ -63,21 +65,21 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
     signedOut={{ title: words.signInTitle, body: words.signInBody }}
     unavailable={{ text: copy.shell.unavailable, retryHref: "/account" }}
   >
-    {phoneVerified && <p role="status" class={`${ui.notice} mb-6`}>{words.phoneVerified}</p>}
+    {phoneVerified && <p role="status" class={`${ui.notice} mb-group`}>{words.phoneVerified}</p>}
     {page?.phoneVerification && (
-      <div class="mb-6">
+      <div class="mb-group">
         <div id="phoneVerification" data-phone={page.phoneVerification.phone} data-part="card" class={`${ui.card} ${ui.cardBody}`}></div>
-        <StoreContact layoutData={layoutData} id="phoneVerificationContact" hidden class="mt-2 text-sm text-muted-foreground" />
+        <StoreContact layoutData={layoutData} id="phoneVerificationContact" hidden class="mt-pair text-sm text-muted-foreground" />
       </div>
     )}
 
     {stats && (
-      <section aria-label={words.summary} class="mb-6 grid grid-cols-2 gap-3 sm:mb-8 sm:grid-cols-3 sm:gap-4" data-account-summary>
+      <section aria-label={words.summary} class="mb-group grid grid-cols-2 gap-field sm:mb-section sm:grid-cols-3 sm:gap-group" data-account-summary>
         {stats.map((stat) => (
-          <a href={stat.href} data-account-stat={stat.key} data-part="card" class:list={[ui.card, "block p-4 transition-colors hover:border-foreground/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", stat.key === "spent" && "col-span-2 sm:col-span-1"]}>
+          <a href={stat.href} data-account-stat={stat.key} data-part="card" class:list={[ui.card, "block p-inside transition-colors hover:border-foreground/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", stat.key === "spent" && "col-span-2 sm:col-span-1"]}>
             <span class="block text-sm text-muted-foreground">{stat.label}</span>
-            {stat.values.map((value) => <span class="mt-1 block break-words type-price text-foreground">{value}</span>)}
-            {stat.note && <span class="mt-1 block text-sm font-medium text-primary">{stat.note}</span>}
+            {stat.values.map((value) => <span class="mt-tie block break-words type-price text-foreground">{value}</span>)}
+            {stat.note && <span class="mt-tie block text-sm font-normal text-primary">{stat.note}</span>}
           </a>
         ))}
       </section>
@@ -86,10 +88,10 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
 
     {cards.length === 0 ? (
       <div class={ui.empty}>
-        <svg aria-hidden="true" class="mx-auto mb-3 h-10 w-10 text-muted-foreground" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z"></path></svg>
+        <svg aria-hidden="true" class="mx-auto mb-field h-10 w-10 text-muted-foreground" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z"></path></svg>
         <h2 class={ui.emptyTitle}>{cursor ? words.noOlder : words.none}</h2>
         <p class={ui.emptyBody}>{words.noneBody}</p>
-        <div class="mt-6 flex flex-col items-center justify-center gap-2 sm:flex-row">
+        <div class="mt-group flex flex-col items-center justify-center gap-pair sm:flex-row">
           <a href="/" class={ui.primaryButton}>{words.startShopping}</a>
           <a href="/track-order" class={ui.secondaryButton}>{words.trackGuest}</a>
         </div>
@@ -99,12 +101,12 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
     )}
 
     {(olderHref || cursor) && (
-      <div class="mt-8 flex flex-wrap justify-center gap-3">
+      <div class="mt-section flex flex-wrap justify-center gap-field">
         {cursor && <a href="/account" class={ui.secondaryButton}>{words.newest}</a>}
         {olderHref && <a href={olderHref} class={ui.secondaryButton}>{words.older}</a>}
       </div>
     )}
-    <div data-buyer-ui-target="account.overview" data-buyer-ui={JSON.stringify(summary?.buyerUi ?? [])} class="mt-8 empty:hidden"></div>
+    <div data-buyer-ui-target="account.overview" data-buyer-ui={JSON.stringify(summary?.buyerUi ?? [])} class="mt-section empty:hidden"></div>
   </AccountShell>
 </Layout>
 

@@ -208,6 +208,7 @@ export const STABLE_APP_OPERATIONS = {
   "media.list": "dashboard.media.list",
   "media.get": "dashboard.media.get",
   "media.import_url": "dashboard.media.import_url",
+  "media.import_file": "dashboard.media.import_file",
   "media.update": "dashboard.media.update",
   "media.trash": "dashboard.media.trash",
   "menus.get": "dashboard.resources.menus.get",

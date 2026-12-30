@@ -84,7 +84,6 @@ export interface CheckoutConfig {
   gateways: CheckoutGateway[];
   /** Every method the store takes, in any currency (`storeMethods`): a quote names the ones that pay its order. */
   storeGateways?: CheckoutGateway[];
-  activeDefaultMethod?: string;
   guestCheckoutEnabled: boolean;
   /** Settings → Customer accounts; `channels` are only chosen ones that can send. */
   customerIdentity?: CustomerIdentitySettings;
@@ -103,4 +102,6 @@ export interface CheckoutConfig {
   unavailableMessage?: string;
   /** The store holds a live gift card (one can pay what cash can't); absent: not known to. */
   giftCardsLive?: boolean;
+  /** A buyer could use some discount code now; absent: not known to. */
+  discountCodesLive?: boolean;
 }

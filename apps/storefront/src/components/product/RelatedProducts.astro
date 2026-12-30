@@ -3,11 +3,9 @@
 // labels read identically everywhere. `data-recs-part` (`root`, `title`,
 // `list`) and `data-recs-reason` are permanent styling hooks a product_main
 // skin's `<Recommendations />` styles by (packages/plugin-sdk docs). Placed
-// by a skin (`placed`), it takes the skin's column: no spacing of its own and no
-// page container, so its grid fills the room the skin gave it.
+// by a skin (`placed`), it takes the skin's column and no spacing of its own.
 import ProductCard from "@/components/cards/ProductCard.astro";
 import ProductGrid from "@/components/cards/ProductGrid.astro";
-import Container from "@/components/ui/Container.astro";
 import type { ProductRecommendations } from "@/lib/api";
 import { recommendationTitle } from "@/lib/recommendations";
 
@@ -15,7 +13,7 @@ interface Props {
   recommendations: ProductRecommendations;
   currencySymbol: string;
   currencyCode: string;
-  /** A skin placed it: no band background, spacing or page container. */
+  /** A skin placed it: no spacing of its own. */
   placed?: boolean;
 }
 
@@ -25,36 +23,33 @@ const {
   currencyCode,
   placed = false,
 } = Astro.props;
-const Frame = placed ? "div" : Container;
 ---
 
 {
   recommendations.products.length > 0 && (
     <section
-      class={placed ? undefined : "py-6 lg:py-10"}
+      class={placed ? undefined : "product-shelf"}
       id="related-products"
       data-product-module="related"
       aria-labelledby="related-products-title"
       data-recs-part="root"
       data-recs-reason={recommendations.reason}
     >
-      <Frame>
-        <h2 id="related-products-title" class="type-section text-foreground mb-4" data-recs-part="title">
+        <h2 id="related-products-title" class="type-section" data-recs-part="title">
           {recommendationTitle(recommendations.reason)}
         </h2>
         <div data-recs-part="list">
-          <ProductGrid wholeRows>
+          <ProductGrid count={recommendations.products.length} wholeRows>
             {recommendations.products.map((relatedProduct) => (
               <ProductCard
                 product={relatedProduct}
                 currencySymbol={currencySymbol}
                 currencyCode={currencyCode}
-                maxColumns={4}
+                count={recommendations.products.length}
               />
             ))}
           </ProductGrid>
         </div>
-      </Frame>
     </section>
   )
 }

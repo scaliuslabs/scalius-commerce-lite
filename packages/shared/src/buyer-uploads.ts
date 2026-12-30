@@ -49,8 +49,8 @@ export {
 import { BUYER_UPLOAD_DECLARATION_LIMITS, BUYER_UPLOAD_TYPES, type BuyerUploadType } from "./buyer-upload-value";
 
 /**
- * How long an upload waits to be attached to an order before the sweep
- * deletes it: a buyer may leave a cart for a few days.
+ * How long an upload lives when no order takes it and nobody said otherwise:
+ * a buyer may leave a cart for a few days.
  */
 export const BUYER_UPLOAD_ORPHAN_SECONDS = 72 * 3_600;
 /**
@@ -178,6 +178,11 @@ export function sniffAdminUploadType(bytes: Uint8Array): AdminUploadType | null 
   return "text/csv";
 }
 
+/** Any upload's type, read from its bytes alone, or null for one no place takes. */
+export function sniffUploadType(bytes: Uint8Array): StoredUploadType | null {
+  return sniffBuyerUploadType(bytes) ?? sniffAdminUploadType(bytes);
+}
+
 /**
  * A safe display name for the file: its last path segment, NFC, with control
  * and path characters removed, at most 120 characters, and the extension of
@@ -207,7 +212,7 @@ export const BUYER_UPLOAD_ERROR_CODES = [
   "upload_too_large",
   "upload_input_unknown",
   "upload_unavailable",
-  /** 409: the visitor's staged files are at the store's cap until they order or remove some. */
+  /** 409: the person's files are at the store's cap until they order, remove some or the files end. */
   "uploads_pending",
 ] as const;
 export type BuyerUploadErrorCode = (typeof BUYER_UPLOAD_ERROR_CODES)[number];

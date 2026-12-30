@@ -13,6 +13,8 @@ import {
   resolveStorefrontAppTemplateTheme,
   resolveStorefrontPagePresetSections,
   storefrontAppTemplateCardFields,
+  storefrontThemeSections,
+  storefrontThemeSkinValues,
   withStorefrontCardFields,
   storefrontThemeTranslationsSchema,
   type StorefrontHandleLookup,
@@ -269,6 +271,8 @@ const themeAppSurfacesSchema = z.object({
     id: z.string(),
     name: z.string(),
     description: z.string().nullable(),
+    /** What a shop on it sells: its answers to "What do you sell?", in this language. */
+    sells: z.array(z.string()).max(6),
     theme: z.record(z.string(), z.unknown()),
     /** Card fields (`<namespace>.<key>`) the template names that are not storefront-visible product fields here: left out of `theme`. */
     omittedCardFields: z.array(z.string()).max(3),
@@ -369,6 +373,7 @@ function themeAppSurfaces(
             key: pluginSurfaceKey(installation.pluginId, template.id),
             id: template.id,
             ...named(template),
+            sells: (template.sells ?? []).map(said),
             theme: theme as Record<string, unknown>,
             omittedCardFields: omitted,
           }];
@@ -411,13 +416,9 @@ function themeAppMediaIds(theme: StorefrontThemeDocument, installations: PluginI
     for (const section of storefront.sections) put(pluginSurfaceKey(installation.pluginId, section.type), section.settings);
     for (const skin of storefront.skins) put(`skin:${pluginSurfaceKey(installation.pluginId, skin.id)}`, skin.settings);
   }
-  const placed = [
-    ...theme.pages.home,
-    ...Object.values(theme.pages.landing).flatMap((page) => page.sections),
-    ...Object.values(theme.pages.templates).flatMap((template) => template.sections),
-  ].flatMap((section) => (section.type === "app" ? [{ schema: sections.get(section.settings.app), values: section.settings.values }] : []));
-  // Unit skins name top-level images (section skins and lists never do).
-  for (const skin of Object.values(theme.apps?.skins ?? {})) {
+  const placed = storefrontThemeSections(theme).flatMap((section) => (section.type === "app" ? [{ schema: sections.get(section.settings.app), values: section.settings.values }] : []));
+  // The designs of units and layouts name top-level images (section skins and lists never do).
+  for (const skin of storefrontThemeSkinValues(theme)) {
     if (skin) placed.push({ schema: sections.get(`skin:${skin.app}`), values: skin.values });
   }
   return [...new Set(placed.flatMap(({ schema, values }) => (schema ? storefrontSettingNeeds(schema, values).mediaIds : [])))];
@@ -467,8 +468,8 @@ const getThemeEditorRoute = createRoute({
       apps: z.array(themeAppSurfacesSchema),
       /** Installed apps that draw nothing now (turned off, or waiting for approval): their parts in a theme show again once they do. */
       stoppedApps: z.array(z.object({ id: z.string(), name: z.string() })),
-      /** Templates whose last design the store keeps: switching to one brings that design back. */
-      templateDesigns: z.array(z.object({ template: z.string().max(200), updatedAt: dateTimeSchema })).max(THEME_TEMPLATE_DESIGN_LIMIT),
+      /** Templates whose last design the store keeps, and the start it was made from: switching to that one brings the design back. */
+      templateDesigns: z.array(z.object({ template: z.string().max(200), start: z.string().max(40).nullable(), updatedAt: dateTimeSchema })).max(THEME_TEMPLATE_DESIGN_LIMIT),
       /** Active apps' AI providers (Draft with AI); empty when no app provides one. */
     }))),
   },
@@ -514,7 +515,7 @@ app.openapi(getThemeEditorRoute, async (c) => {
     media,
     apps,
     stoppedApps,
-    templateDesigns: templateDesigns.map((design) => ({ template: design.template, updatedAt: iso(design.updatedAt) })),
+    templateDesigns: templateDesigns.map((design) => ({ template: design.template, start: design.start, updatedAt: iso(design.updatedAt) })),
   });
 });
 

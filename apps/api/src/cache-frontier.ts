@@ -7,8 +7,8 @@
  * SQLite dialect, which the PostgreSQL adapter compiles (`json_each` included).
  *
  * - `readValidationSnapshot`: the batch's one read. The clock, the
- *   pruning floor, the Platform settings row, and every key of the hit
- *   entries whose seq is above the entries' smallest s0. Key lists travel as
+ *   pruning floor, the Platform settings row, who may answer the store's
+ *   search (when a part searches), and every key of the hit entries whose seq is above the entries' smallest s0. Key lists travel as
  *   one bound JSON value, never as one parameter per key (D1's 100-parameter
  *   limit).
  * - `readFrontierDelta`: the storefront frontier.
@@ -25,6 +25,7 @@
  */
 import { sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
+import { SEARCH_APPS_COLUMNS, type SearchAppsRow } from "@scalius/core/integrations/search-apps";
 import {
   CACHE_FRONTIER_CHECK_MAX_DEPS,
   CACHE_FRONTIER_CHECK_PATH,
@@ -58,8 +59,11 @@ export interface ValidationSnapshot {
   /** Keys of the asked set with seq > since, and their seq. */
   readonly changed: ReadonlyMap<string, number>;
   readonly platform: PlatformSettingsRow | null;
+  /** Who may answer the store's search, read with the clock when a part searches (`searches`). */
+  readonly searchApps: SearchAppsRow | null;
 }
 
+const textOrNull = (value: unknown): string | null => (typeof value === "string" ? value : null);
 const toNumber = (value: unknown): number => (value === null || value === undefined ? 0 : Number(value));
 
 /** Zero is a valid initial clock; a missing authority row is not. */
@@ -118,17 +122,20 @@ export async function readValidationSnapshot(
   db: Database,
   deps: readonly string[],
   since: number,
+  /** Whether a part of the batch searches: its render needs to know the store's search app, without a read of its own. */
+  searches = false,
 ): Promise<ValidationSnapshot> {
-  const rows = await namedRows<{ s: unknown; floor: unknown; pv: unknown; pr: unknown; dep: unknown; seq: unknown }>(db.all(sql`
+  const rows = await namedRows<{ s: unknown; floor: unknown; pv: unknown; pr: unknown; dep: unknown; seq: unknown; ss?: unknown; sa?: unknown }>(db.all(sql`
     SELECT clock.s AS s, clock.floor AS floor,
       (SELECT st."value" FROM "settings" st WHERE st."category" = 'platform' AND st."key" = 'document') AS pv,
       (SELECT st."revision" FROM "settings" st WHERE st."category" = 'platform' AND st."key" = 'document') AS pr,
-      d."dep" AS dep, d."seq" AS seq
+      d."dep" AS dep, d."seq" AS seq${searches ? sql`,
+      ${SEARCH_APPS_COLUMNS.searchSettings} AS ss, ${SEARCH_APPS_COLUMNS.searchApps} AS sa` : sql``}
     FROM ${CLOCK}
     LEFT JOIN "cache_dep" d
       ON d."seq" > ${since}
       AND d."dep" IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(deps)}))
-  `), ["s", "floor", "pv", "pr", "dep", "seq"]);
+  `), ["s", "floor", "pv", "pr", "dep", "seq", ...(searches ? ["ss", "sa"] as const : [])]);
   const changed = new Map(latestPerKey(rows));
   const first = rows[0]!;
   return {
@@ -136,6 +143,7 @@ export async function readValidationSnapshot(
     floor: toNumber(first.floor),
     changed,
     platform: typeof first.pv === "string" ? { value: first.pv, revision: toNumber(first.pr) } : null,
+    searchApps: searches ? { searchSettings: textOrNull(first.ss), searchApps: textOrNull(first.sa) } : null,
   };
 }
 

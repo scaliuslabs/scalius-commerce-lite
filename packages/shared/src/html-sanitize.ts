@@ -143,9 +143,11 @@ export interface SanitizeHtmlOptions {
      * allowed tag to write instead, or "unwrap" to write only its children.
      * `shortText` reads the element's text when it is short (at most
      * `SHORT_TEXT_NODES` nodes and `SHORT_TEXT_LENGTH` characters), else null:
-     * it stops early, so asking it of every element stays linear.
+     * it stops early, so asking it of every element stays linear. `top` is an
+     * element no other holds: only one of those may become a slot, which the
+     * page then draws in its place, so cutting there never splits markup.
      */
-    element?: (tag: string, attributes: Map<string, string>, shortText: () => string | null) => string | void;
+    element?: (tag: string, attributes: Map<string, string>, shortText: () => string | null, top: boolean) => string | PresentedSlot | void;
     /** A text: the strings and elements to write in its place, or nothing to write it as it is. */
     text?: (value: string) => ReadonlyArray<string | PresentedElement | PresentedSlot> | void;
   };
@@ -271,7 +273,11 @@ function writeSanitized(nodes: ParsedNode[], options: SanitizeHtmlOptions): stri
       continue;
     }
     const attributes = sanitizeAttributes(tag, node.attribs);
-    const presented = options.present?.element?.(tag, attributes, () => shortTextOf(node.children));
+    const presented = options.present?.element?.(tag, attributes, () => shortTextOf(node.children), frame.depth === 0);
+    if (typeof presented === "object") {
+      if (frame.depth === 0) out.push(`\u0000${presented.slot}\u0000`);
+      continue;
+    }
     if (presented === "unwrap") {
       stack.push({ nodes: node.children, index: 0, close: "", depth: frame.depth });
       continue;

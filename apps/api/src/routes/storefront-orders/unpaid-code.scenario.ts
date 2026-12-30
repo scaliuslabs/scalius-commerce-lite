@@ -9,7 +9,7 @@ import { promotionUsageDriftSql } from "@scalius/database/derived-projections";
 import { archiveStaleIncompleteOrders, readEndedCheckout, startCheckoutOver, updateOrderStatus } from "@scalius/core/modules/orders";
 import { processPaymentConfirmed, processPaymentFailed } from "@scalius/core/modules/payments";
 import { activatePromotion, createPromotionDraft, getPromotionOrderUsage } from "@scalius/core/modules/promotions";
-import { checkoutDocument, currencyDocument, paymentMethodsDocument, stripeDocument } from "@scalius/core/modules/settings";
+import { checkoutDocument, paymentMethodsDocument, stripeDocument } from "@scalius/core/modules/settings";
 import { storefrontBrowser, storefrontCheckoutApp } from "../../testing/storefront-checkout";
 
 const CREDENTIAL_KEY = btoa("u".repeat(32));
@@ -58,9 +58,8 @@ const REFUSED = { status: 400 };
 
 export async function openShop(store: UnpaidCodeStore) {
   const { db, env } = store;
-  await currencyDocument.write(db, { currencyCode: "BDT" });
   await checkoutDocument.write(db, { checkoutMode: "all", partialPaymentEnabled: false, partialPaymentAmount: 0 });
-  await paymentMethodsDocument.write(db, { enabledMethods: ["cod", "stripe"], defaultMethod: "cod" });
+  await paymentMethodsDocument.write(db, { enabledMethods: ["cod", "stripe"] });
   // Test-mode keys made per run, never sent to a provider.
   const key = (...prefix: string[]) => `${prefix.join("_")}_${crypto.randomUUID().replaceAll("-", "")}`;
   await stripeDocument.write(db, { enabled: true, secretKey: key("sk", "test"), publishableKey: key("pk", "test"), webhookSecret: key("whsec") }, { encryptionKey: CREDENTIAL_KEY });

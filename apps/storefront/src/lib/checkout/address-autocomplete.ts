@@ -174,7 +174,7 @@ export function enhanceAddressAutocomplete(options: AddressAutocompleteOptions):
   list.hidden = true;
   list.setAttribute("role", "listbox");
   if (label) list.setAttribute("aria-labelledby", label.id);
-  list.className = "absolute inset-x-0 z-30 mt-1 max-h-64 overflow-y-auto overscroll-contain rounded-card border border-border bg-background py-1 shadow-float";
+  list.className = "absolute inset-x-0 z-30 mt-tie max-h-64 overflow-y-auto overscroll-contain rounded-card border border-border bg-background py-tie shadow-float";
   const status = doc.createElement("p");
   status.className = "sr-only";
   status.setAttribute("role", "status");
@@ -247,14 +247,14 @@ export function enhanceAddressAutocomplete(options: AddressAutocompleteOptions):
       item.setAttribute("role", "option");
       item.setAttribute("aria-selected", "false");
       item.dataset.index = String(index);
-      item.className = "flex min-h-11 cursor-pointer flex-col justify-center px-4 py-1.5 text-start text-foreground sm:px-3 sm:hover:bg-muted/60";
+      item.className = "flex min-h-control cursor-pointer flex-col justify-center px-inside py-tie text-start text-foreground sm:hover:bg-muted/60";
       const main = doc.createElement("span");
-      main.className = "text-sm font-medium";
+      main.className = "text-sm font-normal";
       main.textContent = suggestion.text;
       item.append(main);
       if (suggestion.secondaryText) {
         const secondary = doc.createElement("span");
-        secondary.className = "text-xs text-muted-foreground";
+        secondary.className = "text-sm text-muted-foreground";
         secondary.textContent = suggestion.secondaryText;
         item.append(secondary);
       }

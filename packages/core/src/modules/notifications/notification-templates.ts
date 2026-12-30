@@ -3,6 +3,7 @@
 // staff email, the dashboard preview and test sends all run. Pure (no
 // database), so the dashboard bundle can import it.
 
+import { deliveryPromiseText } from "@scalius/shared/delivery-promise";
 import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 import type { OrderDueFacts } from "@scalius/shared/order-due";
 import { notChargedText, orderSummaryRows, REFUNDED_TEXT, type OrderDeliveryMode, type OrderSummaryRow, type OrderSummaryRowWords } from "@scalius/shared/order-summary-rows";
@@ -36,6 +37,8 @@ export const NOTIFICATION_VARIABLES = [
   "support_status",
   "pickup_address",
   "pickup_hours",
+  // The delivery days the order was promised; empty when none were, or once it arrived.
+  "expected_delivery",
   "pending_downloads",
   // What part of the order this message is about; empty when it is about all of it.
   "items",
@@ -121,7 +124,8 @@ export function variablesForEvent(event: TemplatedNotificationType): readonly No
   if (event === "gift_card_sent") {
     return ["customer_name", "store_name", "order_number", "gift_card_value", "gift_card_recipient"];
   }
-  if (event === "order_shipped") return [...ORDER_VARIABLES, "items", "tracking_id", "courier_name", "tracking_url"];
+  if (event === "order_created" || event === "order_confirmed" || event === "order_processing") return [...ORDER_VARIABLES, "expected_delivery"];
+  if (event === "order_shipped") return [...ORDER_VARIABLES, "expected_delivery", "items", "tracking_id", "courier_name", "tracking_url"];
   if (event === "order_ready_for_pickup") return [...ORDER_VARIABLES, "pickup_address", "pickup_hours"];
   if (event === "order_returned") return [...ORDER_VARIABLES, "paid_amount"];
   if (event === "return_approved") return [...ORDER_VARIABLES, "items", "return_address"];
@@ -343,10 +347,15 @@ export interface EmailStore {
 }
 
 export type EmailPayment =
-  | { state: "refunded" | "partially_refunded" | "nothing_due" | "paid" | "partially_paid" | "not_completed" }
-  | { state: "cod"; due: string | null; partiallyPaid: boolean; at: CashCollectionPoint; about?: CashMessageSubject }
+  | { state: "refunded" | "partially_refunded" | "nothing_due" | "paid" }
+  /** Nothing came in yet; `asks`: a deposit asked for now, and how the rest is paid. */
+  | { state: "not_completed"; asks?: string | null }
+  /** Paid in part, the rest asked for now. */
+  | { state: "partially_paid"; due: string | null; received: string | null }
+  /** What is owed is cash: all of it, or what a paid advance left. `received` says what came in, null before anything did. */
+  | { state: "cod"; due: string | null; received: string | null; at: CashCollectionPoint; about?: CashMessageSubject }
   /** An invoice (net terms): what is left to pay and by when (the date in the store's language). */
-  | { state: "invoice"; due: string | null; dueDate: string; partiallyPaid: boolean };
+  | { state: "invoice"; due: string | null; dueDate: string; received: string | null };
 
 /** One order's facts for an email, money already formatted in its saved currency. */
 export interface OrderEmailFacts {
@@ -395,8 +404,9 @@ export interface OrderEmailFacts {
     returned: OrderSummaryRow | null;
     refunded: OrderSummaryRow | null;
     giftCards: readonly OrderSummaryRow[];
-    /** What is left after the gift cards; null when nothing is, or when no card paid. */
-    due: string | null;
+    /** What came in, gift cards apart, and what is left (named for where it is paid when it is cash); null when the total says it all. */
+    paid: OrderSummaryRow | null;
+    due: OrderSummaryRow | null;
   } | null;
   payment: EmailPayment;
   /** Who the order is for and where they get it, under its own heading (never a delivery one when nothing is delivered). */
@@ -466,14 +476,14 @@ export function orderSummaryRowWords(language: MessageLanguage, order: OrderDueF
 function paymentLine(language: MessageLanguage, payment: EmailPayment): string {
   const copy = MESSAGE_COPY[language];
   switch (payment.state) {
-    case "cod": return copy.cod(payment.due, payment.partiallyPaid, payment.at, payment.about);
-    case "invoice": return copy.invoice(payment.due, payment.dueDate, payment.partiallyPaid);
+    case "cod": return copy.cod(payment.due, payment.received, payment.at, payment.about);
+    case "invoice": return copy.invoice(payment.due, payment.dueDate, payment.received);
     case "refunded": return copy.refunded;
     case "partially_refunded": return copy.partiallyRefunded;
     case "nothing_due": return copy.nothingDue;
     case "paid": return copy.paid;
-    case "partially_paid": return copy.partiallyPaid;
-    case "not_completed": return copy.paymentNotCompleted;
+    case "partially_paid": return [payment.received ?? copy.partiallyPaid, payment.due && copy.leftToPay(payment.due)].filter(Boolean).join(" ");
+    case "not_completed": return payment.asks ? `${copy.paymentNotCompleted}: ${payment.asks}` : copy.paymentNotCompleted;
   }
 }
 
@@ -516,7 +526,7 @@ export function renderOrderEmail(input: {
       });
     }
     summary.push({ label: copy.total, value: amounts.total, strong: true }, ...(amounts.returned ? [amounts.returned] : []), ...(amounts.refunded ? [amounts.refunded] : []), ...amounts.giftCards);
-    if (amounts.due) summary.push({ label: copy.amountDue, value: amounts.due });
+    summary.push(...(amounts.paid ? [amounts.paid] : []), ...(amounts.due ? [amounts.due] : []));
   }
   const payment = paymentLine(language, facts.payment);
   const { mode } = facts.recipient;
@@ -538,9 +548,11 @@ export function renderOrderEmail(input: {
     ? { label: facts.orderLink.kind === "account" ? copy.viewOrder : copy.trackOrder, href: facts.orderLink.href }
     : null;
   const pay = !action && input.payLink ? { label: (input.payLink.cash ? copy.payOnlineInstead : copy.payNow)(input.payLink.amount), href: input.payLink.href } : null;
-  // One button: paying when something is due online, else the order.
-  const cta = action ?? pay ?? orderAction;
-  const secondary = pay ? orderAction : null;
+  // One button: paying when something is due online, else the order. An order whose cash is due where it is
+  // handed over asks for nothing now: paying online is a choice beside it.
+  const [first, second] = input.payLink?.cash ? [orderAction, pay] : [pay, orderAction];
+  const cta = action ?? first ?? second;
+  const secondary = !action && first ? second : null;
 
   const text = [
     facts.store.name, subject, body,
@@ -628,6 +640,7 @@ export function sampleVariables(storeName: string, language: MessageLanguage, re
     order_total: money(1250),
     cod_amount: money(1250),
     store_name: storeName,
+    expected_delivery: deliveryPromiseText({ from: "2027-01-02", by: "2027-01-04" }, reader),
     items: "1 × Cotton panjabi (L)",
     return_address: "12 Mirpur Road, Dhaka 1205",
     paid_amount: money(1250),
@@ -698,9 +711,10 @@ export function sampleOrderEmail(options: {
         }, orderSummaryRowWords(options.language, { status: "confirmed", paymentStatus: "unpaid" }), money),
         tax: null,
         total: money(1250),
+        paid: null,
         due: null,
       },
-      payment: { state: "cod", due: money(1250), partiallyPaid: false, at: "delivery" },
+      payment: { state: "cod", due: money(1250), received: null, at: "delivery" },
       recipient: { mode: "ship", lines: ["Rahim Uddin", "01712-345678", "House 12, Road 5", "Dhanmondi, Dhaka"] },
       origin,
       orderLink: origin ? { kind: "track", href: `${origin}/track-order?order=1001` } : null,

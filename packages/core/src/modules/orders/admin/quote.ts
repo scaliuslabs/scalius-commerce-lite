@@ -1,4 +1,6 @@
 // Manual order quotes: SKU resolution, inventory facts and money for staff-created orders.
+import { deliveryDaysOf, type DeliveryDays } from "@scalius/shared/delivery-promise";
+import { currentStoreTimeZone } from "../../../utils/store-time-zone";
 import { type BuyerLineWords, buyerLineTitle } from "../../order-kernel";
 import { cartProductTranslationsSql, cartVariantOptionsSql, orderBuyerRead, translateCartRows, type CartBuyerRead } from "../../products";
 import type { AppProviders } from "../../../integrations/provider-port";
@@ -123,6 +125,8 @@ type AdminOrderSkuIssueCode =
     | "properties_invalid"
     /** A choice that needs the buyer's agreement was sent without the agreement's current revision. */
     | "confirmation_required"
+    /** A chosen date can't be had now: too soon, a closed weekday, a time not offered. */
+    | "date_unavailable"
     | "fulfilment_unavailable"
     /** More units than the store has free. */
     | "quantity_unavailable"
@@ -134,6 +138,7 @@ export interface ManualOrderDeliveryMethod {
     id: string;
     name: string;
     description: string | null;
+    deliveryDays: DeliveryDays | null;
     feeMinor: number;
     kind: DeliveryMethodKind;
     pickupAddress: string | null;
@@ -300,6 +305,8 @@ export interface PreparedManualOrderQuote extends ResolvedManualOrderLines {
 }
 
 export interface ManualOrderLineOptions {
+    /** A past order's own moment; now for any other. */
+    placedAt?: Date;
     /**
      * An order whose delivery method is decided already (a counter sale, an
      * edit of a placed order): its kind decides the type of physical lines.
@@ -313,7 +320,7 @@ export interface ManualOrderLineOptions {
     takenBundleIds?: Iterable<string>;
 }
 
-export interface ManualOrderQuoteOptions extends Pick<ManualOrderLineOptions, "fixedDeliveryMethodKind"> {
+export interface ManualOrderQuoteOptions extends Pick<ManualOrderLineOptions, "fixedDeliveryMethodKind" | "placedAt"> {
     /**
      * The apps' checkout functions, channel "admin", injected by the API
      * (checkout's `createManualOrderAppFunctions`).
@@ -381,6 +388,8 @@ async function loadManualOrderDeliveryMethod(
         kind: shippingMethods.kind,
         pickupAddress: shippingMethods.pickupAddress,
         pickupHours: shippingMethods.pickupHours,
+        deliveryDaysFrom: shippingMethods.deliveryDaysFrom,
+        deliveryDaysTo: shippingMethods.deliveryDaysTo,
         rateSource: shippingMethods.rateSource,
         rateService: shippingMethods.rateService,
     }).from(shippingMethods).where(and(
@@ -388,8 +397,10 @@ async function loadManualOrderDeliveryMethod(
         isNull(shippingMethods.deletedAt),
     )).get();
     if (!row) throw new ValidationError("That delivery method no longer exists. Choose another.");
+    const { deliveryDaysFrom, deliveryDaysTo, ...method } = row;
     return {
-        ...row,
+        ...method,
+        deliveryDays: deliveryDaysOf(deliveryDaysFrom, deliveryDaysTo),
         kind: row.kind === "pickup" ? "pickup" : "delivery",
         pickupAddress: row.pickupAddress?.trim() || null,
         pickupHours: row.pickupHours?.trim() || null,
@@ -402,6 +413,8 @@ function resolveManualOrderLineProperties(
     purchaseOptions: ReadonlyMap<string, string> = new Map(),
     /** The active apps' line inputs, resolved after the product's own (none without apps: a line naming one is refused). */
     lineInputs: readonly AppLineInputs[] = [],
+    /** When the order was placed: a past order's dates are judged by its own day. */
+    placedAt: Date = new Date(),
 ) {
     const issues: AdminOrderSkuIssue[] = [];
     const lines = items.map((item, index) => {
@@ -416,12 +429,13 @@ function resolveManualOrderLineProperties(
         const resolved = resolveLineProperties(item.isGiftCard ? schema.schema : withAppLineInputs(schema.schema, lineInputs, (appId, input) => appLineInputApplies(appId, input, {
             product: parseAppLineInputFlags(item.appFlags.product),
             variant: parseAppLineInputFlags(item.appFlags.variant),
-        })), item.properties);
+        })), item.properties, { now: placedAt, timeZone: currentStoreTimeZone() });
         if (!resolved.ok) {
             addAdminOrderSkuIssue(issues, item, index, resolved.code, resolved.code === "properties_required"
                 ? "Fill in the buyer inputs this product requires."
                 : resolved.code === "confirmation_required"
                     ? "Read the agreement for this choice to the buyer and tick that they agree."
+                    : resolved.code === "date_unavailable" ? `This date can't be had: ${resolved.reason}.`
                     : "Check the buyer inputs for this item.");
             return null;
         }
@@ -613,6 +627,7 @@ export async function resolveManualOrderLines(
         }),
         options.choices?.purchaseOptions,
         options.choices?.lineInputs,
+        options.placedAt,
     );
     const trackedItems: PreparedManualOrderLine[] = resolvedItems.map((item, index) => ({
         ...item,
@@ -640,7 +655,7 @@ export async function prepareManualOrderQuote(
     data: ManualOrderPricingInput,
     options: ManualOrderQuoteOptions = {},
 ): Promise<PreparedManualOrderQuote> {
-    const resolved = await resolveManualOrderLines(db, data, { ...(options.fixedDeliveryMethodKind === undefined ? {} : { fixedDeliveryMethodKind: options.fixedDeliveryMethodKind }), choices: options.apps });
+    const resolved = await resolveManualOrderLines(db, data, { ...(options.fixedDeliveryMethodKind === undefined ? {} : { fixedDeliveryMethodKind: options.fixedDeliveryMethodKind }), choices: options.apps, placedAt: options.placedAt });
     const { currency, locationNames, shippingCountryCode, address, trackedItems, marketCountry, deliveryMethod, allocationLineIds, requiresShipping, deliveryMethodKind } = resolved;
     if (options.refusesShortStock) {
         const asked = new Map<string, number>();

@@ -1,8 +1,9 @@
 ---
 // The buy form's quantity part (`data-buy-part="quantity"`): the stepper,
-// a field of the form wherever it is drawn (`form=`). Drawn in the form
+// a field of the form wherever it is drawn (`form=`). It stands beside the one
+// button, or on a row of its own with its label over two. Drawn in the form
 // (ProductSummary.astro) or where a product_main skin placed it
-// (`<BuyFormPart name="quantity" />`).
+// (`<BuyFormPart name="quantity" />`). Minus is off at one; the limit is said.
 import Icon from "@/components/icons/Icon.astro";
 import { pageDigits } from "@/lib/checkout-text";
 
@@ -13,19 +14,72 @@ interface Props {
   label: string;
   decrease: string;
   increase: string;
+  /** Beside the button: the label is for screen readers. */
+  beside?: boolean;
 }
 
-const { formId, hidden, label, decrease, increase } = Astro.props;
+const { formId, hidden, label, decrease, increase, beside = false } = Astro.props;
 ---
 
-{/* The label and the stepper on one row: a phone keeps the buttons in view. */}
-<div hidden={hidden} class="[&:not([hidden])]:flex flex-wrap items-center justify-between gap-x-4 gap-y-1 lg:justify-start" data-buy-part="quantity" data-buy-field="quantity">
-  <label for="quantity" data-buy-field-part="label" class="block text-sm font-medium text-foreground">{label}</label>
-  {/* The one in focus lies over its neighbours, so its ring is whole. */}
-  <div class="flex items-center [&>:focus-visible]:relative [&>:focus-visible]:z-10">
-    <button type="button" id="quantity-minus" data-sx-buy="quantity-minus" data-buy-field-part="decrease" class="inline-flex h-11 w-11 items-center justify-center rounded-s-button border border-input bg-background text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring lg:h-10 lg:w-10" aria-label={decrease}><Icon name="minus" class="h-4 w-4" aria-hidden="true" /></button>
-    <input type="text" inputmode="numeric" pattern="[0-9০-৯]*" id="quantity" name="quantity" value={pageDigits("1")} form={formId} data-sx-buy="quantity" data-buy-field-part="control" aria-describedby="quantity-message" class="h-11 w-14 border-y border-input bg-background text-center text-base font-medium tabular-nums text-foreground focus:outline-2 focus:-outline-offset-2 focus:outline-ring lg:h-10" />
-    <button type="button" id="quantity-plus" data-sx-buy="quantity-plus" data-buy-field-part="increase" class="inline-flex h-11 w-11 items-center justify-center rounded-e-button border border-input bg-background text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring lg:h-10 lg:w-10" aria-label={increase}><Icon name="plus" class="h-4 w-4" aria-hidden="true" /></button>
+<div hidden={hidden} class:list={["buy-quantity", !beside && "is-row"]} data-buy-part="quantity" data-buy-field="quantity">
+  <label for="quantity" data-buy-field-part="label" class:list={[beside ? "sr-only" : "type-group"]}>{label}</label>
+  <div class="buy-stepper">
+    <button type="button" id="quantity-minus" data-sx-buy="quantity-minus" data-buy-field-part="decrease" class="press press-area" aria-label={decrease} disabled><Icon name="minus" class="size-4" aria-hidden="true" /></button>
+    <input type="text" inputmode="numeric" pattern="[0-9০-৯]*" id="quantity" name="quantity" value={pageDigits("1")} form={formId} data-sx-buy="quantity" data-buy-field-part="control" aria-describedby="quantity-message" autocomplete="off" />
+    <button type="button" id="quantity-plus" data-sx-buy="quantity-plus" data-buy-field-part="increase" class="press press-area" aria-label={increase}><Icon name="plus" class="size-4" aria-hidden="true" /></button>
   </div>
-  <p id="quantity-message" data-sx-buy="quantity-message" data-buy-field-part="help" class="hidden basis-full text-sm text-muted-foreground" role="status"></p>
+  <p id="quantity-message" data-sx-buy="quantity-message" data-buy-field-part="help" class="buy-quantity-message text-sm text-muted-foreground" role="status" hidden></p>
 </div>
+
+<style is:global>
+  .buy-quantity:not([hidden]) {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--theme-space-group);
+  }
+
+  /* 40, 48, 40: a button takes its press on 48, into the number and the room around it. */
+  .buy-stepper {
+    display: grid;
+    grid-template-columns: 2.5rem 3rem 2.5rem;
+    block-size: var(--theme-control-main);
+    border: 1px solid var(--input);
+    border-radius: var(--theme-button-radius);
+  }
+
+  .buy-stepper > * {
+    display: grid;
+    min-inline-size: 0;
+    place-items: center;
+    border-radius: var(--theme-button-radius);
+  }
+
+  .buy-stepper > button:disabled {
+    color: color-mix(in srgb, currentColor 40%, transparent);
+    pointer-events: none;
+  }
+
+  .buy-stepper > input {
+    background: transparent;
+    font: 600 var(--theme-text-body) / var(--theme-line-body) var(--theme-font-body);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .buy-quantity-message:not([hidden]) {
+    flex-basis: 100%;
+    margin-block-start: var(--theme-space-tie);
+  }
+
+  .buy-quantity:not(.is-row) .buy-quantity-message:not([hidden]) {
+    position: absolute;
+    inset-block-end: 100%;
+    inset-inline: 0;
+    margin: 0;
+    padding: var(--theme-space-tie) var(--theme-gutter);
+    background: var(--background);
+  }
+</style>

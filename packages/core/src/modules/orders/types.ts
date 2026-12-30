@@ -1,6 +1,7 @@
 // src/modules/orders/types.ts
 // Shared TypeScript interfaces for the orders module.
 
+import type { DeliveryDays, DeliveryPromise } from "@scalius/shared/delivery-promise";
 import type { OrderNotificationType } from "../notifications/browser";
 import type { ActiveRefundOperationView, OrderRefundAttemptView } from "../payments/browser";
 import type { TaxQuote } from "../tax/browser";
@@ -398,6 +399,8 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
     shippingMethodId: string | null;
     shippingMethodName: string | null;
     shippingMethodDescription: string | null;
+    /** The delivery days promised when it got its delivery method; null when none were. */
+    expectedDelivery: DeliveryPromise | null;
     shippingMethodBaseAmountMinor: number | null;
     shippingFeeWaived: boolean | null;
     discountAmountMinor: number | null;
@@ -644,6 +647,8 @@ export interface StorefrontOrderShippingMethodSnapshot {
     id: string;
     name: string;
     description: string | null;
+    /** How many days it takes; null promises nothing. */
+    deliveryDays: DeliveryDays | null;
     /** Configured method fee before any product-level delivery waiver. */
     baseAmountMinor: number;
     feeWaived: boolean;
@@ -678,6 +683,8 @@ export type OrderFacts = OrderShippingAddressFields & Partial<OrderBillingAddres
     shippingMethodId: string | null;
     shippingMethodName: string | null;
     shippingMethodDescription: string | null;
+    /** The delivery days promised (`orderDeliveryPromise`). */
+    expectedDelivery?: string | null;
     shippingMethodBaseAmountMinor: number | null;
     shippingFeeWaived: boolean | null;
     /** The courier rate chosen, JSON `{ courier, service }` (`orders.shipping_rate`). */

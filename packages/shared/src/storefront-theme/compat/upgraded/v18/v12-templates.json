@@ -1,0 +1,1335 @@
+[
+ {
+  "version": 18,
+  "template": "market",
+  "start": "general",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#1d1c1a",
+    "primary": "#1d1c1a",
+    "primary-foreground": "#fbfaf7",
+    "muted": "#f1eee8",
+    "muted-foreground": "#5d5850",
+    "accent": "#e9e3d8",
+    "accent-foreground": "#1d1c1a",
+    "destructive": "#b42318",
+    "border": "#e5e0d6",
+    "input": "#d3ccbf"
+   },
+   "colorScheme": "light",
+   "darkColors": null,
+   "colorSchemeToggle": false,
+   "typography": "plain",
+   "radius": "soft",
+   "grid": "shelf",
+   "cardSize": "normal",
+   "imageRatio": "square",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery inside Dhaka on orders over ৳3,000",
+     "link": "/delivery"
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "line": "none",
+     "action": "add"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "left"
+   },
+   "product": {
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "reviews",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "Nakshi Bazar started as one stall in New Market in 2009.\n\nToday we ship to all 64 districts from our warehouse in Tejgaon, with cash on delivery and official warranty."
+    }
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "strip",
+      "slides": [
+       {
+        "image": "banner-eid",
+        "phoneImage": "phone-eid",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: eid",
+        "heading": "Eid collection 2026",
+        "text": "Handwoven jamdani, delivered in 2 days across Dhaka",
+        "buttonLabel": "Shop the edit",
+        "link": "/collections/col-eid"
+       },
+       {
+        "image": "banner-tech",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: tech",
+        "heading": "Galaxy A56 5G",
+        "text": "From ৳48,999 or ৳4,083/month EMI",
+        "buttonLabel": "Buy now",
+        "link": "/products/galaxy-a56"
+       },
+       {
+        "image": "banner-boishakh",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: boishakh",
+        "heading": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ",
+        "buttonLabel": "কিনুন",
+        "link": "/collections/col-eid"
+       }
+      ]
+     }
+    },
+    {
+     "id": "collections",
+     "type": "collections",
+     "version": 1,
+     "settings": {
+      "carousel": "large",
+      "collectionIds": [
+       "col-eid",
+       "col-new",
+       "col-tech",
+       "col-bangla"
+      ]
+     }
+    },
+    {
+     "id": "categories",
+     "type": "category_tiles",
+     "version": 1,
+     "settings": {
+      "style": "tall",
+      "title": "Shop by category",
+      "categoryIds": [
+       "cat-0",
+       "cat-1",
+       "cat-2",
+       "cat-3",
+       "cat-4",
+       "cat-5",
+       "cat-6",
+       "cat-7",
+       "cat-8",
+       "cat-9",
+       "cat-10",
+       "cat-11"
+      ]
+     }
+    },
+    {
+     "id": "delivery",
+     "type": "usp_strip",
+     "version": 1,
+     "settings": {
+      "style": "icons",
+      "source": {
+       "kind": "delivery-facts"
+      }
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 0,
+    "css": {}
+   }
+  }
+ },
+ {
+  "version": 18,
+  "template": "boutique",
+  "start": "clothes",
+  "tokens": {
+   "colors": {
+    "background": "#f6f4ef",
+    "foreground": "#242220",
+    "primary": "#242220",
+    "primary-foreground": "#f6f4ef",
+    "muted": "#ebe7df",
+    "muted-foreground": "#5a554d",
+    "accent": "#e3ddd2",
+    "accent-foreground": "#242220",
+    "destructive": "#9b1c1c",
+    "border": "#d9d3c7",
+    "input": "#c9c1b3"
+   },
+   "colorScheme": "light",
+   "darkColors": null,
+   "colorSchemeToggle": false,
+   "typography": "modern",
+   "radius": "sharp",
+   "grid": "wall",
+   "cardSize": "normal",
+   "imageRatio": "square",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery inside Dhaka on orders over ৳3,000",
+     "link": "/delivery"
+    }
+   },
+   "header": {
+    "variant": "inline-nav",
+    "settings": {
+     "talk": "none"
+    }
+   },
+   "navigation": {
+    "source": "menu"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "line": "colours",
+     "action": "none"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "above"
+   },
+   "product": {
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "content_blocks",
+     "policies",
+     "reviews",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "Nakshi Bazar started as one stall in New Market in 2009.\n\nToday we ship to all 64 districts from our warehouse in Tejgaon, with cash on delivery and official warranty."
+    }
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "beside",
+      "slides": [
+       {
+        "image": "banner-eid",
+        "phoneImage": "phone-eid",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: eid",
+        "heading": "Eid collection 2026",
+        "text": "Handwoven jamdani, delivered in 2 days across Dhaka",
+        "buttonLabel": "Shop the edit",
+        "link": "/collections/col-eid"
+       },
+       {
+        "image": "banner-tech",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: tech",
+        "heading": "Galaxy A56 5G",
+        "text": "From ৳48,999 or ৳4,083/month EMI",
+        "buttonLabel": "Buy now",
+        "link": "/products/galaxy-a56"
+       },
+       {
+        "image": "banner-boishakh",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: boishakh",
+        "heading": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ",
+        "buttonLabel": "কিনুন",
+        "link": "/collections/col-eid"
+       }
+      ]
+     }
+    },
+    {
+     "id": "intro",
+     "type": "editorial",
+     "version": 1,
+     "settings": {
+      "layout": "rich-text",
+      "heading": "Made by hand in Bangladesh",
+      "body": "Every saree is woven by a master weaver in Narayanganj.\n\nWe pay fair wages and ship from our own warehouse in Dhaka."
+     }
+    },
+    {
+     "id": "featured",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "Best sellers this week",
+      "source": {
+       "kind": "newest"
+      },
+      "columns": 4,
+      "rows": 2
+     }
+    },
+    {
+     "id": "values",
+     "type": "editorial",
+     "version": 1,
+     "settings": {
+      "layout": "multicolumn",
+      "heading": "Made by hand in Bangladesh",
+      "columns": []
+     }
+    },
+    {
+     "id": "testimonials",
+     "type": "editorial",
+     "version": 1,
+     "settings": {
+      "layout": "testimonial",
+      "quotes": []
+     }
+    },
+    {
+     "id": "newsletter",
+     "type": "newsletter",
+     "version": 1,
+     "settings": {
+      "heading": "Get Eid offers first",
+      "text": "SMS and email, twice a month. Unsubscribe any time.",
+      "mediaId": "banner-eid",
+      "email": "optional",
+      "whatsapp": false,
+      "buttonLabel": "Subscribe"
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 0,
+    "css": {}
+   }
+  }
+ },
+ {
+  "version": 18,
+  "template": "market",
+  "start": "electronics",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#0f1111",
+    "primary": "#c2410c",
+    "primary-foreground": "#ffffff",
+    "muted": "#f2f4f5",
+    "muted-foreground": "#565959",
+    "accent": "#fff1e6",
+    "accent-foreground": "#7a2e0e",
+    "destructive": "#b12704",
+    "border": "#e3e6e6",
+    "input": "#c7cccc"
+   },
+   "colorScheme": "light",
+   "darkColors": null,
+   "colorSchemeToggle": false,
+   "typography": "plain",
+   "radius": "soft",
+   "grid": "basket",
+   "cardSize": "normal",
+   "imageRatio": "square",
+   "headerTone": "dark"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery inside Dhaka on orders over ৳3,000",
+     "link": "/delivery"
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "line": "none",
+     "action": "none"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "left"
+   },
+   "product": {
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "spec_table",
+     "description",
+     "reviews",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "Nakshi Bazar started as one stall in New Market in 2009.\n\nToday we ship to all 64 districts from our warehouse in Tejgaon, with cash on delivery and official warranty."
+    }
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "cover",
+      "slides": [
+       {
+        "image": "banner-eid",
+        "phoneImage": "phone-eid",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: eid",
+        "heading": "Eid collection 2026",
+        "text": "Handwoven jamdani, delivered in 2 days across Dhaka",
+        "buttonLabel": "Shop the edit",
+        "link": "/collections/col-eid"
+       },
+       {
+        "image": "banner-tech",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: tech",
+        "heading": "Galaxy A56 5G",
+        "text": "From ৳48,999 or ৳4,083/month EMI",
+        "buttonLabel": "Buy now",
+        "link": "/products/galaxy-a56"
+       },
+       {
+        "image": "banner-boishakh",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: boishakh",
+        "heading": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ",
+        "buttonLabel": "কিনুন",
+        "link": "/collections/col-eid"
+       }
+      ]
+     }
+    },
+    {
+     "id": "categories",
+     "type": "category_tiles",
+     "version": 1,
+     "settings": {
+      "style": "tiles",
+      "title": "Shop by category",
+      "categoryIds": [
+       "cat-0",
+       "cat-1",
+       "cat-2",
+       "cat-3",
+       "cat-4",
+       "cat-5",
+       "cat-6",
+       "cat-7",
+       "cat-8",
+       "cat-9",
+       "cat-10",
+       "cat-11"
+      ]
+     }
+    },
+    {
+     "id": "flash-sale",
+     "type": "deal_block",
+     "version": 1,
+     "settings": {
+      "title": "Flash sale",
+      "source": {
+       "kind": "on-sale"
+      },
+      "promotionId": "promo-flash"
+     }
+    },
+    {
+     "id": "for-you",
+     "type": "endless_grid",
+     "version": 1,
+     "settings": {
+      "title": "Just for you",
+      "pageSize": 24
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 0,
+    "css": {}
+   }
+  }
+ },
+ {
+  "version": 18,
+  "template": "daily",
+  "start": "grocery",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#15231b",
+    "primary": "#0b7a3e",
+    "primary-foreground": "#ffffff",
+    "muted": "#f1f6f1",
+    "muted-foreground": "#4b5a51",
+    "accent": "#e3f4e6",
+    "accent-foreground": "#0b4f2a",
+    "destructive": "#c0262d",
+    "border": "#dde8de",
+    "input": "#c6d6c8"
+   },
+   "colorScheme": "light",
+   "darkColors": null,
+   "colorSchemeToggle": false,
+   "typography": "plain",
+   "radius": "round",
+   "grid": "basket",
+   "cardSize": "normal",
+   "imageRatio": "square",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery inside Dhaka on orders over ৳3,000",
+     "link": "/delivery"
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "bottom-tabs",
+    "settings": {
+     "tabs": [
+      {
+       "kind": "home"
+      },
+      {
+       "kind": "categories"
+      },
+      {
+       "kind": "offers"
+      },
+      {
+       "kind": "account"
+      }
+     ]
+    }
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "line": "none",
+     "action": "add"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "left"
+   },
+   "product": {
+    "layout": "facts",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": true,
+    "below": [
+     "description",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "Nakshi Bazar started as one stall in New Market in 2009.\n\nToday we ship to all 64 districts from our warehouse in Tejgaon, with cash on delivery and official warranty."
+    }
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "cover",
+      "slides": [
+       {
+        "image": "banner-eid",
+        "phoneImage": "phone-eid",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: eid",
+        "heading": "Eid collection 2026",
+        "text": "Handwoven jamdani, delivered in 2 days across Dhaka",
+        "buttonLabel": "Shop the edit",
+        "link": "/collections/col-eid"
+       },
+       {
+        "image": "banner-tech",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: tech",
+        "heading": "Galaxy A56 5G",
+        "text": "From ৳48,999 or ৳4,083/month EMI",
+        "buttonLabel": "Buy now",
+        "link": "/products/galaxy-a56"
+       },
+       {
+        "image": "banner-boishakh",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: boishakh",
+        "heading": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ",
+        "buttonLabel": "কিনুন",
+        "link": "/collections/col-eid"
+       }
+      ]
+     }
+    },
+    {
+     "id": "categories",
+     "type": "category_tiles",
+     "version": 1,
+     "settings": {
+      "style": "tall",
+      "title": "Shop by category",
+      "categoryIds": [
+       "cat-0",
+       "cat-1",
+       "cat-2",
+       "cat-3",
+       "cat-4",
+       "cat-5",
+       "cat-6",
+       "cat-7",
+       "cat-8",
+       "cat-9",
+       "cat-10",
+       "cat-11"
+      ]
+     }
+    },
+    {
+     "id": "popular",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "Top selling products",
+      "source": {
+       "kind": "popular"
+      },
+      "columns": 4,
+      "rows": 1
+     }
+    },
+    {
+     "id": "brands",
+     "type": "brand_wall",
+     "version": 1,
+     "settings": {
+      "title": "Official brand partners",
+      "style": "rail"
+     }
+    },
+    {
+     "id": "offers",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "Best sellers this week",
+      "source": {
+       "kind": "on-sale"
+      },
+      "columns": 4,
+      "rows": 2
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 0,
+    "css": {}
+   }
+  }
+ },
+ {
+  "version": 18,
+  "template": "one-product",
+  "start": "single",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#1d1c1a",
+    "primary": "#1d1c1a",
+    "primary-foreground": "#fbfaf7",
+    "muted": "#f1eee8",
+    "muted-foreground": "#5d5850",
+    "accent": "#e9e3d8",
+    "accent-foreground": "#1d1c1a",
+    "destructive": "#b42318",
+    "border": "#e5e0d6",
+    "input": "#d3ccbf"
+   },
+   "colorScheme": "light",
+   "darkColors": null,
+   "colorSchemeToggle": false,
+   "typography": "plain",
+   "radius": "round",
+   "grid": "shelf",
+   "cardSize": "normal",
+   "imageRatio": "square",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery inside Dhaka on orders over ৳3,000",
+     "link": "/delivery"
+    }
+   },
+   "header": {
+    "variant": "inline-nav",
+    "settings": {
+     "talk": "none"
+    }
+   },
+   "navigation": {
+    "source": "menu"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "line": "none",
+     "action": "add"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "above"
+   },
+   "product": {
+    "layout": "quick",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": true,
+    "below": [
+     "content_blocks",
+     "description",
+     "reviews"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "Nakshi Bazar started as one stall in New Market in 2009.\n\nToday we ship to all 64 districts from our warehouse in Tejgaon, with cash on delivery and official warranty."
+    }
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "cover",
+      "slides": [
+       {
+        "image": "banner-eid",
+        "phoneImage": "phone-eid",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: eid",
+        "heading": "Eid collection 2026",
+        "text": "Handwoven jamdani, delivered in 2 days across Dhaka",
+        "buttonLabel": "Shop the edit",
+        "link": "/collections/col-eid"
+       },
+       {
+        "image": "banner-tech",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: tech",
+        "heading": "Galaxy A56 5G",
+        "text": "From ৳48,999 or ৳4,083/month EMI",
+        "buttonLabel": "Buy now",
+        "link": "/products/galaxy-a56"
+       },
+       {
+        "image": "banner-boishakh",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: boishakh",
+        "heading": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ",
+        "buttonLabel": "কিনুন",
+        "link": "/collections/col-eid"
+       }
+      ]
+     }
+    },
+    {
+     "id": "promise",
+     "type": "usp_strip",
+     "version": 1,
+     "settings": {
+      "style": "icons",
+      "source": {
+       "kind": "delivery-facts"
+      }
+     }
+    },
+    {
+     "id": "featured",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "Best sellers this week",
+      "source": {
+       "kind": "newest"
+      },
+      "columns": 3,
+      "rows": 2
+     }
+    },
+    {
+     "id": "feature",
+     "type": "editorial",
+     "version": 1,
+     "settings": {
+      "layout": "image-with-text",
+      "heading": "Made by hand in Bangladesh",
+      "body": "Every saree is woven by a master weaver in Narayanganj.\n\nWe pay fair wages and ship from our own warehouse in Dhaka.",
+      "mediaId": null,
+      "imageSide": "end"
+     }
+    },
+    {
+     "id": "highlights",
+     "type": "editorial",
+     "version": 1,
+     "settings": {
+      "layout": "multicolumn",
+      "heading": "Made by hand in Bangladesh",
+      "columns": []
+     }
+    },
+    {
+     "id": "testimonials",
+     "type": "editorial",
+     "version": 1,
+     "settings": {
+      "layout": "testimonial",
+      "quotes": []
+     }
+    },
+    {
+     "id": "faq",
+     "type": "faq",
+     "version": 1,
+     "settings": {
+      "heading": "Frequently asked questions",
+      "items": [
+       {
+        "question": "Do you deliver outside Dhaka?",
+        "answer": "Yes, to all 64 districts in 2-4 days. Delivery is ৳120 outside Dhaka."
+       },
+       {
+        "question": "Can I pay cash on delivery?",
+        "answer": "Yes. You can also pay with bKash, Nagad or a card."
+       },
+       {
+        "question": "ফেরত দেওয়ার নিয়ম কী?",
+        "answer": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ"
+       },
+       {
+        "question": "Do phones come with an official warranty?",
+        "answer": "Every phone and laptop has the brand's official warranty. Keep the box and the invoice."
+       }
+      ]
+     }
+    },
+    {
+     "id": "order",
+     "type": "banner",
+     "version": 1,
+     "settings": {
+      "layout": "full",
+      "heading": "Winter shawls are here",
+      "text": "Pashmina and cotton shawls woven in Rajshahi, from ৳1,250.",
+      "mediaId": "banner-shawl",
+      "cta": {
+       "label": "Shop shawls",
+       "href": "/categories/women"
+      }
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 0,
+    "css": {}
+   }
+  }
+ }
+]

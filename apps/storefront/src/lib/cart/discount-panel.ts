@@ -118,7 +118,7 @@ function element<K extends keyof HTMLElementTagNameMap>(
 }
 
 const ACTION_CLASS =
-  "inline-flex min-h-11 items-center rounded-button border border-border bg-background px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-9";
+  "button-line";
 
 /**
  * The items that complete an offer, one row each: the name (one line, cut
@@ -132,9 +132,9 @@ function offerActions(
   actions: DiscountPanelActions,
 ): HTMLElement | null {
   if (offer.products.length === 0) return null;
-  const list = element("ul", "mt-2 divide-y divide-primary/15");
+  const list = element("ul", "mt-pair divide-y divide-border");
   offer.products.forEach((product, index) => {
-    const row = element("li", "flex min-w-0 items-center gap-2 py-1.5 first:pt-0 last:pb-0");
+    const row = element("li", "flex min-w-0 items-center gap-pair py-tie first:pt-0 last:pb-0");
     row.dataset.itemKey = product.variantId ?? product.slug;
     const name = element("span", "min-w-0 flex-1 truncate", product.name);
     name.title = product.name;
@@ -184,9 +184,9 @@ export function renderDiscountPanel(
   // listed here (a store app's discount too, keyed by its app and position).
   if (lines) redraw(lines, (facts?.discounts ?? []).flatMap((line, position) => {
     if (line.amount <= 0) return [];
-    const row = element("div", "flex justify-between gap-3 text-sm text-primary");
+    const row = element("div", "flex justify-between gap-field text-sm text-primary");
     row.dataset.discountLine = discountLineKey(line, position);
-    row.append(element("span", "min-w-0", formatDiscountLineLabel(copy.discountText, line)), element("span", "shrink-0 font-medium tabular-nums", `-${formatMoney(line.amount, { code: facts?.currencyCode })}`));
+    row.append(element("span", "min-w-0", formatDiscountLineLabel(copy.discountText, line)), element("span", "shrink-0 font-normal tabular-nums", `-${formatMoney(line.amount, { code: facts?.currencyCode })}`));
     return [row];
   }));
 
@@ -195,11 +195,11 @@ export function renderDiscountPanel(
     const rejection = facts?.rejectedCodes.find((candidate) => candidate.code === code);
     const chip = element(
       "li",
-      `inline-flex min-h-9 items-center gap-1 rounded-full border ps-3 text-sm ${rejection ? "border-dashed border-border text-muted-foreground" : "border-primary/40 bg-primary/5 font-medium text-foreground"}`,
+      `inline-flex min-h-control-small items-center gap-tie rounded-full border ps-field text-sm ${rejection ? "border-dashed border-border text-muted-foreground" : "border-input text-foreground"}`,
     );
     chip.dataset.itemKey = code;
     chip.append(element("span", "font-mono", code));
-    const remove = element("button", "inline-flex h-9 min-w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring");
+    const remove = element("button", "press-area inline-flex h-9 min-w-9 items-center justify-center rounded-full text-base leading-none text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring");
     remove.type = "button";
     remove.setAttribute("aria-label", checkoutText(copy.removeDiscountCodeText, { code }));
     remove.textContent = "×";
@@ -230,8 +230,8 @@ export function renderDiscountPanel(
 
   // An earned offer: what it gives, the discount's title, then the items to choose from.
   if (offers) redraw(offers, (facts?.offers ?? []).map((offer) => {
-    const item = element("li", "min-w-0 rounded-card border border-primary/30 bg-primary/5 px-3 py-2.5 text-sm text-foreground");
-    item.append(element("p", "font-medium", offerHeadline(offer, copy)));
+    const item = element("li", "min-w-0 rounded-card border border-primary/30 bg-primary/5 px-inside py-pair text-sm text-foreground");
+    item.append(element("p", "font-normal", offerHeadline(offer, copy)));
     if (offer.title.trim()) {
       const title = element("p", "line-clamp-2 break-words text-muted-foreground", offer.title);
       title.title = offer.title;

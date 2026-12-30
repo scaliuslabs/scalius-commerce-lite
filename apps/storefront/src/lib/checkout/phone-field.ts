@@ -22,6 +22,7 @@
 // order can carry. The canonical E.164 value lives in the hidden
 // `customerPhone` input (also exposed as `data-e164-value`); it stays empty
 // until the visible number validates.
+import { holdBusy } from "@/lib/busy";
 import type { PhoneCountryPolicy } from "@scalius/shared/customer-utils";
 import { whenPressEnds } from "../press-end";
 import { compactPhone } from "@scalius/shared/phone-input";
@@ -400,7 +401,8 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
   button?.addEventListener(
     "click",
     () => void (async () => {
-      const rules = await intl.load();
+      // The list's code comes with the press: the button says at once that it works.
+      const rules = await intl.load().finally(holdBusy(button));
       if (!rules || signal?.aborted || root.querySelector("[data-phone-country-select]")) return;
       const select = rules.createCountrySelect({
         policy,

@@ -1,5 +1,6 @@
 import { MAX_LINE_QUANTITY } from "@scalius/shared/order-limits";
 import type { CartRuleError, CartValidationIssue } from "../api/orders";
+import type { DateUnavailableProblem } from "@scalius/shared/line-date-input";
 import { parseQuotedShippingRate, withoutLaterShippingRates, type QuotedShippingRate } from "./quote-facts";
 import { parseCartRuleErrors } from "../cart/rule-errors";
 import { isRecord } from "@/lib/is-record";
@@ -16,6 +17,7 @@ const ISSUE_CODES = new Set(Object.keys({
   properties_required: true,
   properties_invalid: true,
   confirmation_required: true,
+  date_unavailable: true,
   decision_required: true,
   fulfilment_unavailable: true,
   purchase_option_unavailable: true,
@@ -36,6 +38,22 @@ function boundedString(value: unknown, maxLength: number): string | null {
 
 function optionalFiniteNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+/** The kinds a `date_unavailable` issue names, and whether each says a day (a Record, as above). */
+const DATE_PROBLEM_HAS_DAY = {
+  too_early: true,
+  too_late: true,
+  closed_day: false,
+  time_required: false,
+  time_unavailable: false,
+} satisfies Record<DateUnavailableProblem["kind"], boolean>;
+
+function dateProblemOf(value: unknown): Pick<CartValidationIssue, "dateProblem"> {
+  if (!isRecord(value) || typeof value.kind !== "string" || !Object.hasOwn(DATE_PROBLEM_HAS_DAY, value.kind)) return {};
+  const kind = value.kind as DateUnavailableProblem["kind"];
+  if (!DATE_PROBLEM_HAS_DAY[kind]) return { dateProblem: { kind } as DateUnavailableProblem };
+  return typeof value.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.day) ? { dateProblem: { kind, day: value.day } as DateUnavailableProblem } : {};
 }
 
 function issueDetails(payload: unknown): Record<string, unknown> | null {
@@ -100,6 +118,7 @@ export function parseTaxQuoteCartIssues(payload: unknown): CartValidationIssue[]
         ? { currentPrice: optionalFiniteNumber(value.currentPrice) }
         : {}),
       ...(boundedString(value.propertyKey, 40) ? { propertyKey: boundedString(value.propertyKey, 40) } : {}),
+      ...dateProblemOf(value.dateProblem),
     }];
   });
 }

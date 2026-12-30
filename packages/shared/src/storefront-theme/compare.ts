@@ -9,11 +9,11 @@ import { STOREFRONT_PAGE_TEMPLATES } from "./pages";
 /** Theme-wide settings, grouped the way the editor shows them. */
 export const THEME_CHANGE_AREAS = [
   "template", "colors", "typography", "style", "brand", "header", "announcement", "navigation", "footer",
-  "productCard", "listing", "productPage", "homeMode", "translations", "buyerPages",
+  "productCard", "listing", "productPage", "homeMode", "translations", "buyerPages", "contentPage", "blogPost",
 ] as const;
 export type ThemeChangeArea = (typeof THEME_CHANGE_AREAS)[number];
 
-/** `home`, `landing/<slug>` or `template/<product|collection|cart|page>`. */
+/** `home`, `landing/<slug>`, `template/<product|collection|page|post>` or `layout/<id>` (section-lists.ts). */
 const pageKey = z.string().max(108);
 const sectionRef = { page: pageKey, sectionId: z.string().max(40), sectionType: z.string().max(32) };
 
@@ -35,11 +35,12 @@ export const THEME_VERSION_CHANGES_MAX = 20;
 const TOKEN_AREA: Record<string, ThemeChangeArea> = {
   // The colour scheme, its dark colours and the buyers' switch are set with the colours.
   colors: "colors", colorScheme: "colors", darkColors: "colors", colorSchemeToggle: "colors",
-  typography: "typography", typeScale: "typography", headingCase: "typography",
+  typography: "typography",
 };
 const BLOCK_AREA: Record<string, ThemeChangeArea> = {
-  topBar: "announcement", header: "header", navigation: "navigation", desktopNav: "navigation", mobileNav: "navigation",
+  topBar: "announcement", header: "header", navigation: "navigation", mobileNav: "navigation",
   card: "productCard", listing: "listing", product: "productPage", footer: "footer",
+  page: "contentPage", post: "blogPost",
   checkout: "buyerPages", receipt: "buyerPages", account: "buyerPages",
 };
 
@@ -66,6 +67,7 @@ function equal(left: unknown, right: unknown): boolean {
 }
 
 type SectionLike = { id: string; type: string };
+type PageAround = { sections: readonly SectionLike[]; main: number };
 
 function compareSections(page: string, before: readonly SectionLike[], after: readonly SectionLike[]): ThemeDocumentChange[] {
   const previous = new Map(before.map((section) => [section.id, section]));
@@ -98,12 +100,14 @@ export function themeSettings(theme: StorefrontThemeDocument): ThemeSetting[] {
     Object.entries(record).map(([key, value]) => ({ area: areaOf(key), path: [...at, key], value }));
   return [
     { area: "template", path: ["template"], value: theme.template },
+    { area: "template", path: ["start"], value: theme.start },
     { area: "template", path: ["apps", "template"], value: theme.apps?.template },
     ...each(theme.tokens, ["tokens"], (key) => TOKEN_AREA[key] ?? "style"),
     { area: "brand", path: ["brand"], value: theme.brand },
     ...each(theme.blocks, ["blocks"], (key) => BLOCK_AREA[key] ?? "style"),
     ...each(theme.apps?.skins ?? {}, ["apps", "skins"], (key) => SKIN_AREA[key] ?? "template"),
     { area: "homeMode", path: ["pages", "homeMode"], value: theme.pages.homeMode },
+    { area: "listing", path: ["pages", "searchLayout"], value: theme.pages.searchLayout },
     { area: "translations", path: ["translations"], value: theme.translations ?? [] },
     ...each(privatePages, ["privatePages"], () => "buyerPages"),
   ];
@@ -124,16 +128,27 @@ export function compareThemeDocuments(before: StorefrontThemeDocument, after: St
       changes.push(...compareSections(page, old.sections, next.sections));
     }
   }
-  for (const kind of STOREFRONT_PAGE_TEMPLATES) {
-    const page = `template/${kind}`;
-    const old = before.pages.templates[kind];
-    const next = after.pages.templates[kind];
+  const around = (page: string, old: PageAround, next: PageAround) => {
     const sections = compareSections(page, old.sections, next.sections);
     // The fixed part moving among the sections is a reorder too.
     if (old.main !== next.main && !sections.some((change) => change.kind === "sections-reordered")) {
       sections.push({ kind: "sections-reordered", page });
     }
     changes.push(...sections);
+  };
+  for (const kind of STOREFRONT_PAGE_TEMPLATES) around(`template/${kind}`, before.pages.templates[kind], after.pages.templates[kind]);
+  const [oldLayouts, newLayouts] = [before.layouts ?? {}, after.layouts ?? {}];
+  for (const id of new Set([...Object.keys(oldLayouts), ...Object.keys(newLayouts)])) {
+    const page = `layout/${id}`;
+    const old = oldLayouts[id];
+    const next = newLayouts[id];
+    if (!old) changes.push({ kind: "page-added", page });
+    else if (!next) changes.push({ kind: "page-removed", page });
+    else {
+      const own = { sections: null, main: null, from: null };
+      if (!equal({ ...old, ...own }, { ...next, ...own })) changes.push({ kind: "page-changed", page });
+      around(page, old, next);
+    }
   }
   const byPath = (theme: StorefrontThemeDocument) => new Map(themeSettings(theme).map((setting) => [setting.path.join("/"), setting]));
   const [old, next] = [byPath(before), byPath(after)];

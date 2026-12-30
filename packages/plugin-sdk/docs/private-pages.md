@@ -30,7 +30,7 @@ A template sets them under `privatePages`. The merchant's theme document holds t
 | --- | --- |
 | `controls` | Where the store's controls sit on the cart page ([the store's controls](#the-stores-controls)) |
 | `pages.cart`, `pages.checkout`, `pages.cartDrawer` | An arrangement per page (`checkout` is the payment step). Left out, the store's own. |
-| `tokens` | The look, per page and style target: `{ "cart": { "summary": { "background": "card", "radius": 0 } } }` |
+| `tokens` | The look, per page and style target: `{ "cart": { "summary": { "background": "muted", "radius": 0 } } }` |
 | `labels` | The store's word you choose for an action or an amount (`{ "dialog.confirm": "continue-checkout" }`), or your own words per language for a heading or an empty state (`{ "cart.heading": { "en": "Your Cart", "bn": "আপনার কার্ট" } }`) |
 | `icons` | Your image for a store icon: `{ "cart.empty": { "app": "acme.studio", "file": "icons/bag.svg" } }`, a file in your `public/`. `app` is the app your template comes from (`foreign_asset` otherwise). |
 
@@ -101,16 +101,16 @@ Every arrangement holds each **mandatory** part and every target exactly once. Y
 
 | Unit | Mandatory | Optional |
 | --- | --- | --- |
-| Cart page | `notices`, `lines`, `summary`, `details`; targets `cart.page.summary`, `cart.page.below` | `progress`, `discount`, `empty` |
+| Cart page | `notices`, `lines`, `summary`, `details`; targets `cart.page.summary`, `cart.page.below` | `discount`, `empty` |
 | Cart line | `title`, `details`, `inputs`, `quantity`, `price`, `remove`, `limit`, `issue`, `rule`; target `cart.line.after` | `image` |
 | Drawer | `header`, `lines`, `undo`, `summary`, `actions`; target `cart_drawer.footer` | `added`, `recommendations`, `offers` |
 | Drawer line | as the cart line | `image` |
-| Payment step | `empty` (no checkout to pay for), `heading`, `notices`, `summary` (its target `checkout.summary.after` sits inside it), `gift-card`, `payment`; targets `checkout.payment.after`, `checkout.actions.before` | `progress` |
+| Payment step | `empty` (no checkout to pay for), `heading`, `notices`, `summary` (its target `checkout.summary.after` sits inside it), `gift-card`, `payment`; targets `checkout.payment.after`, `checkout.actions.before` | |
 
 **Order.** Reading order is your order at every width.
 
 - `notices` come before `details` on the cart, and before `payment` on the payment step (`part_order`).
-- Only `progress` and `notices` may come before the first of the cart's lead parts, `lines`, `summary` and `details`, so a buyer's first screen reaches one (`lead_order`).
+- Only `notices` may come before the first of the cart's lead parts, `lines`, `summary` and `details`, so a buyer's first screen reaches one (`lead_order`).
 - What follows `lines` or `summary` shows only once the cart has loaded, because the lines come from the buyer's browser. Put `details` before them to have the form drawn at once.
 - A line reads its title first in the markup, then details, price, stepper and actions, whatever you draw before it (CSS `order` keeps your place on screen).
 
@@ -166,14 +166,13 @@ A whole theme's private pages are printed in [the reference](private-pages-refer
 
 Each page names its **style targets**, the elements of its parts that take a look. You set values; the store writes every CSS rule from them. The [anatomy](private-pages-reference.md#anatomy) lists each target with its selector and the tokens it takes.
 
-**Token mode.** A page with any token is drawn in token mode (`data-private-tokens` on `<html>`), and so is a page you name in a theme with a page paint (`tokens.pagePaint`, [themes](themes.md)): `tokens: { "cart": {} }` draws the cart on your paint. A page in neither case is drawn exactly as the store draws it. The drawer takes no tokens (`unknown_style`).
+**Token mode.** A page with any token is drawn in token mode (`data-private-tokens` on `<html>`). Any other page is drawn exactly as the store draws it. The drawer takes no tokens (`unknown_style`).
 
 In token mode every colour a buyer reads comes from one **colour table** the store resolves when you save:
 
 - It has a row for every style target at every place your arrangement puts it, in each palette a buyer can see; for each app node kind and tone at each target, and inside each app box that paints a surface; for the dialogs, filled buttons, fields and labels in every box that holds them, and the store's chrome and controls.
 - A row holds a surface (or a gradient's points), the target's own words, its muted, link and error words, its border and focus ring, its hover surface, and for a field its placeholder and error border.
 - Each is your token where you set one, else a default that reads on the surface beneath: a dark box gives its untouched children readable words, and Place order takes a fill that shows where the palette's would not.
-- The page stands on the theme's page paint unless your `page` tokens give it a surface, so every row on the page is checked along the whole paint.
 - The store writes exactly those rows as CSS and checks exactly those rows ([floors](#floors)).
 
 **A colour per scheme.** A colour token takes one colour for both schemes, or `{ "light": <colour>, "dark": <colour> }` with both keys. A colour is a palette role (`card`, `primary`, `muted-foreground`, …) or an opaque lowercase `#rrggbb`. Each palette is checked on its own, and a refusal names the scheme. A scheme your theme never shows is not checked.
@@ -258,7 +257,7 @@ A target is a **box** (a surface that holds other things), a **field** (its own 
 | `gift-card` | The gift card form | box (`card`), holds fields | where `gift-card` sits |
 | `payment-method` | One payment method's card | box (`card`) | where `payment` sits |
 | `payment-chosen` | The method the buyer chose (drawn over `payment-method`) | box | `payment-method` |
-| `payment-details` | The chosen method's details: its notice, the provider's surface, the terms and Pay | box | `payment-chosen`; with `tiles`, where `payment` sits |
+| `payment-details` | The chosen method's details, under all the methods: its notice, the provider's surface, the terms and Pay | box | where `payment` sits |
 
 The payment provider's own surface (`data-part="gateway"`: its card form, its frame) has no target: it keeps the store's colours, and nothing of yours covers or reorders it. The provider's mark keeps its white badge.
 

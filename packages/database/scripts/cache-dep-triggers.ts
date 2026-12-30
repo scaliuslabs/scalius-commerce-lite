@@ -91,6 +91,8 @@ export const CACHE_DEP_LATER_TABLES: Readonly<Record<string, string>> = {
   product_page_offers: "0224_kits_and_page_offers",
   // Whether a live gift card exists (`gc`): checkout configuration's giftCardsLive.
   gift_cards: "0228_gift_card_liveness",
+  // Whether a code is used up (`promo`): checkout configuration's discountCodesLive.
+  promotion_usage: "0311_used_up_codes",
 };
 /**
  * Triggers added after their table's migration, by trigger name: the table's
@@ -145,7 +147,8 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   cdep_products_price_order_old: "0122_sales_channels",
   // A market's currency (0123) is a visible column of its row.
   cdep_markets_upd: "0123_market_currencies",
-  cdep_shipping_methods_upd: "0155_v2_beta_contract",
+  // How many days a method takes (0309) are visible columns of its row.
+  cdep_shipping_methods_upd: "0309_delivery_days",
   // A redemption advances its promotion only when it exhausts it (or a removed one un-exhausts it),
   // its spend counted in the budget's currency (0237).
   cdep_promotion_redemptions_ins: "0237_promotion_budget_currency",
@@ -190,6 +193,11 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   cdep_pages_srch: "0219_search_plain_text_and_unicode_fold",
   // What a custom script is for (0246) is a visible column of its row.
   cdep_analytics_upd: "0279_script_consent_type",
+  // The layout a page or post names (0310) is a visible column of its row; the one a category gives
+  // its products reaches their pages alone (`cl:`).
+  cdep_pages_upd: "0310_layouts",
+  cdep_categories_product_layout: "0310_layouts",
+  cdep_categories_product_layout_old: "0310_layouts",
 };
 
 /**
@@ -204,6 +212,8 @@ export const CACHE_DEP_ADDED_BASELINE_TRIGGERS: ReadonlySet<string> = new Set([
   "cdep_products_price_order_old",
   "cdep_warranty_policies_sku_upd",
   "cdep_warranty_policies_sku_upd_old",
+  "cdep_categories_product_layout",
+  "cdep_categories_product_layout_old",
 ]);
 
 /**
@@ -423,8 +433,7 @@ export interface DroppedCacheDepRules {
  * triggers on both chains.
  */
 export const CACHE_DEP_DROPPED_RULES: Readonly<Record<string, DroppedCacheDepRules>> = {
-  // A code's uses: no public read shows whether a limited code is used up
-  // (its cart prices are never cached, and automatic discounts have no limit).
+  // A code's uses: their counts (`promotion_usage`, 0311) say when one is used up.
   promotion_redemptions: {
     after: "promotion_effects",
     inBaseline: true,

@@ -25,7 +25,6 @@ import { buildAbsoluteStorefrontSeoUrl } from "@/lib/seo-base-url";
 import { storefrontDataUnavailableResponse } from "@/lib/storefront-unavailable-response";
 import { formatMoney } from "@/lib/currency";
 import { getProductImageSrcSet, getProductImageUrl } from "@/lib/product-media";
-import { isUnrenderedMediaOriginal } from "@scalius/shared/media-variants";
 import { layoutCurrency } from "@/lib/currency";
 
 const ids = parseCompareIds(Astro.url.searchParams.get("ids"));
@@ -39,8 +38,6 @@ if (!layoutData || !comparison) {
 const { resolved, language } = await resolveRequestTheme(Astro, layoutData);
 const copy = shopCopy(language).compare;
 const words = storefrontCopy(language);
-// The empty state names the way in only where it exists: a product page that lists compare-similar.
-const canStartCompare = resolved.blocks.product.below.includes("compare_similar");
 
 const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData);
 const money = (amount: number) => formatMoney(amount, { symbol: currencySymbol, code: currencyCode });
@@ -51,7 +48,7 @@ const withoutProduct = (id: string) => {
   return rest.length > 0 ? `/compare?ids=${rest.map(encodeURIComponent).join(",")}` : "/compare";
 };
 const photo = (product: CompareProduct) =>
-  product.imageUrl && !isUnrenderedMediaOriginal(product.imageUrl)
+  product.imageUrl
     ? { src: getProductImageUrl(product.imageUrl, 320), srcset: getProductImageSrcSet(product.imageUrl) }
     : null;
 ---
@@ -69,8 +66,8 @@ const photo = (product: CompareProduct) =>
     {
       products.length === 0 ? (
         <div class="mt-4 max-w-xl">
-          <p class="text-base text-muted-foreground">{canStartCompare ? copy.emptyHow : copy.empty}</p>
-          <a href="/" class="mt-6 inline-flex min-h-12 items-center rounded-button bg-primary px-6 text-base font-semibold text-primary-foreground hover:bg-primary-hover">{copy.continueShopping}</a>
+          <p class="text-base text-muted-foreground">{copy.empty}</p>
+          <a href="/search" class="mt-6 inline-flex min-h-12 items-center rounded-button bg-primary px-6 text-base font-semibold text-primary-foreground hover:bg-primary-hover">{copy.continueShopping}</a>
         </div>
       ) : (
         <div class="compare-scroll mt-4 overflow-x-auto" role="region" aria-label={copy.region} tabindex="0">
@@ -113,11 +110,11 @@ const photo = (product: CompareProduct) =>
                         <a
                           href={product.hasVariants ? `/products/${product.slug}` : `/buy/${encodeURIComponent(product.slug)}`}
                           rel={product.hasVariants ? undefined : "nofollow"}
-                          class="compare-action flex min-h-11 w-full items-center justify-center rounded-button border border-primary bg-background px-2 py-1 text-center text-sm font-medium text-primary hover:bg-primary-soft-hover"
+                          class="compare-action press-area flex min-h-11 w-full items-center justify-center rounded-button border border-primary bg-background px-2 py-1 text-center text-sm font-semibold text-primary hover:bg-primary-soft-hover"
                           aria-label={named(product.hasVariants ? words.card.chooseOptions : words.productEmbed.buyNow)}
                         >{product.hasVariants ? words.card.chooseOptions : words.productEmbed.buyNow}</a>
                       )}
-                      <a href={withoutProduct(product.id)} rel="nofollow" class="compare-remove inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground" aria-label={named(copy.remove)}>
+                      <a href={withoutProduct(product.id)} rel="nofollow" class="compare-remove press-area inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground" aria-label={named(copy.remove)}>
                         {copy.remove}
                       </a>
                     </th>
@@ -181,7 +178,7 @@ const photo = (product: CompareProduct) =>
     display: block;
     min-inline-size: calc(var(--compare-count) * 8.5rem);
     font-size: var(--theme-text-small);
-    line-height: 1.5;
+    line-height: var(--theme-line-small);
     color: var(--foreground);
   }
 
@@ -304,7 +301,7 @@ const photo = (product: CompareProduct) =>
 
   .compare-table th[scope="rowgroup"] {
     padding: 1.5rem 0 0.5rem;
-    font-size: var(--theme-text-block);
+    font-size: var(--theme-text-group);
     font-weight: 600;
   }
 

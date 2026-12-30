@@ -14,7 +14,8 @@ import { buildBatchGuard, isBatchGuardError, isDatabaseError, type Database } fr
 import {
     orderAmendments, orderDiscountReductions, orderFulfillmentLines, orderItems, orderItemTaxSnapshots, orderItemWarranties, orderLineMessages, orders, PaymentPlanStatus,
 } from "@scalius/database/schema";
-import { orderMoneyDue, takesCashAtDoor } from "@scalius/shared/order-admin-actions";
+import { orderMoneyDue } from "@scalius/shared/order-admin-actions";
+import { takesCashAtDoor } from "@scalius/shared/order-payment-methods";
 import { fromMinor } from "@scalius/shared/money";
 import { sha256Hex } from "@scalius/shared/hash";
 import { readOrderLineProperties } from "@scalius/shared/line-properties";
@@ -182,7 +183,7 @@ async function editedMethod(db: Database, order: EditableOrder["row"], delivery:
     if (delivery.shippingMethodId === null) return NO_DELIVERY_METHOD;
     const rate = (await listDeliveryRatesForDestination(db, deliveryDestinationOf(order))).find((candidate) => candidate.id === delivery.shippingMethodId && candidate.kind === "delivery");
     if (!rate) throw new ConflictError("This delivery method isn't offered at the order's address any more. Reload and choose one again.", { reason: "delivery_method_unavailable" });
-    return offeredMethodColumns({ methodId: rate.id, methodName: rate.name, methodDescription: rate.description, baseMinor: delivery.amountMinor, amountMinor: delivery.amountMinor });
+    return offeredMethodColumns({ methodId: rate.id, methodName: rate.name, methodDescription: rate.description, deliveryDays: rate.deliveryDays, baseMinor: delivery.amountMinor, amountMinor: delivery.amountMinor });
 }
 
 async function workOutEdit(db: Database, orderId: string, input: OrderEditInput, editKey: string, services: OrderEditServices): Promise<WorkedEdit> {

@@ -5,7 +5,7 @@ import type { OrderShipmentDto } from "~/lib/api-query-options/orders";
 import type { OrderOperationalReadState } from "@/lib/order-operational-read-state";
 import type { OrderShipmentRecoveryReason } from "@scalius/core/modules/orders/browser";
 import type { DeliveryMethodKind, FulfillmentRecordStatus, FulfillmentType } from "@scalius/shared/fulfilment";
-import type { LineInputFieldType } from "@scalius/shared/line-properties";
+import type { LineAnswerType } from "@scalius/shared/line-properties";
 import type { OrderCharge } from "@scalius/shared/order-charges";
 import type { OrderChannel } from "@scalius/shared/order-channel";
 import type { OrderAdminActions } from "@scalius/shared/order-admin-actions";
@@ -65,7 +65,7 @@ interface OrderLineExtras {
 
 interface OrderLineProperty {
   key: string;
-  type: LineInputFieldType;
+  type: LineAnswerType;
   label: string;
   value: string;
   displayValue: string;

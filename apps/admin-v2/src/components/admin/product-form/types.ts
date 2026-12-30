@@ -33,6 +33,8 @@ export interface Category {
   /** The category it sits under (null: top level), to name it by its path. */
   parentId?: string | null;
   depth?: number;
+  /** The layout it gives the products in it. */
+  productLayout?: string | null;
 }
 
 export const productFormSchema = z.object({

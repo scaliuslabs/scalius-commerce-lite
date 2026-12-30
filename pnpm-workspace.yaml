@@ -10,16 +10,8 @@ packages:
 # as written, so those keep the version, equal to the one here.
 catalog:
   "@cloudflare/workers-types": "5.20261208.1"
-  "@fontsource-variable/cormorant-garamond": "^5.3.0"
-  "@fontsource-variable/dm-sans": "^5.3.0"
   "@fontsource-variable/inter": "5.3.0"
   "@fontsource-variable/noto-sans-bengali": "5.3.0"
-  "@fontsource-variable/noto-serif-bengali": "^5.3.0"
-  "@fontsource-variable/nunito-sans": "^5.3.0"
-  "@fontsource/dm-serif-display": "^5.3.0"
-  "@fontsource/hind-siliguri": "^5.3.0"
-  "@fontsource/instrument-serif": "^5.3.0"
-  "@fontsource/tiro-bangla": "^5.3.0"
   "@modelcontextprotocol/server": "2.5.0"
   "@paralleldrive/cuid2": "^3.3.0"
   "@radix-ui/react-dialog": "^1.1.23"
@@ -76,6 +68,7 @@ overrides:
   "semver@>=7.0.0 <7.8.6": "7.8.6"
   "semver@>=6.0.0 <6.3.2": "6.3.2"
   "postcss-selector-parser@>=7.0.0 <7.1.8": "7.1.8"
+  "minimatch@>=11.0.0 <11.0.25": "11.0.25"
   # Wrangler pins an exact Miniflare, which pins the workerd build and its own
   # @cloudflare/workers-types. Move the catalog's wrangler and workers-types and the
   # root miniflare together (a caret there would add a second copy). The Vite plugin pins its own (older) Miniflare: this keeps Astro's

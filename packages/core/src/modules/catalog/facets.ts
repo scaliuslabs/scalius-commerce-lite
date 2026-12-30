@@ -29,7 +29,7 @@ import { POINT_DECIMAL } from "@scalius/shared/number-text";
 import { normalizeProductOptionIdentity } from "@scalius/shared/product-options";
 import { ValidationError } from "@scalius/core/errors";
 import type { Database } from "@scalius/database/client";
-import { skuInStockSql, type CatalogFacetFilter } from "../products";
+import { skuInStockSql, type CatalogFacetFilter, type SearchRanking } from "../products";
 import { publicCategorySubtreeCondition } from "../categories";
 import { buyerState, publicBuyerStateCondition } from "./buyer-state";
 import { buildStorefrontBuyerStateConditions, productMinRatingCondition, reviewStats } from "./shared";
@@ -38,7 +38,7 @@ import { reviewsEnabledSql, storeCurrencyCodeSql } from "../settings";
 import { REVIEW_RATING_FACET_STARS } from "@scalius/shared/reviews";
 import { storeLimits } from "@scalius/shared/capacity";
 import { allOf } from "../../utils/all-of";
-import { COLOUR_AXIS_NAMES, type ChosenCardSkus } from "./card-facts";
+import { COLOUR_AXIS_NAMES } from "./card-facts";
 import { namedRows } from "../../utils/named-rows";
 
 /** URL/facet key prefix for merchant option axes, e.g. `option.size`. */
@@ -478,34 +478,41 @@ function productMatchesOptionFilters(product: SQL, filters: readonly CatalogFace
     )`;
 }
 
+/** The words of a search as option values are kept: each, and each two beside each other ("navy blue"). */
+function searchedValueKeys(search: string | undefined): string[] {
+    const words = (search ?? "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 12);
+    return [...new Set([...words, ...words.slice(1).map((word, index) => `${words[index]} ${word}`)])];
+}
+
 /**
- * With a colour chosen, the SKUs of that colour of each listed product, and
- * which of them carry every other chosen option (`chosenCardSkus` picks one).
- * Undefined without a colour among the filters (a colour axis is known by its
- * name here): such a listing reads nothing more. Units left is the SKU's band,
+ * With a colour chosen, or named in the search ("brown bag"), the SKUs of that
+ * colour of each listed product, and which of them carry every other chosen
+ * option (`chosenCardSkus` picks one): the card then shows and opens what was
+ * asked for. Undefined without a colour among the filters and without a
+ * search (a colour axis is known by its name here): such a listing reads
+ * nothing more. Units left is the SKU's band,
  * which the product's own key covers; "Exclude out of stock" asks what the
  * online store can sell, as the listing's own condition does.
  */
-export function chosenColourSkus(db: Database, filters: readonly CatalogFacetFilter[] | undefined, inStock: boolean): ChosenCardSkus | undefined {
+export function chosenColourSkus(filters: readonly CatalogFacetFilter[] | undefined, inStock: boolean, search?: string): SQL | undefined {
     const { options } = splitFacetFilters(filters);
     const colour = options.find((filter) => COLOUR_AXIS_NAMES.some((name) => filter.id === `${OPTION_FACET_PREFIX}${name}`));
-    if (!colour) return undefined;
+    const searched = colour ? [] : searchedValueKeys(search);
+    if (!colour && searched.length === 0) return undefined;
+    const axes = colour ? [colour.id] : COLOUR_AXIS_NAMES.map((name) => `${OPTION_FACET_PREFIX}${name}`);
     // The other chosen axes, each one probe by the SKU's own key.
     const others = options.filter((filter) => filter !== colour).map((filter) => sql`EXISTS (
         SELECT 1 FROM product_facet_values AS other_row
         WHERE other_row.owner_id = colour_row.owner_id AND other_row.facet_key = ${filter.id} AND other_row.value_key IN ${jsonTextSet(filter.keys)})`);
     const fits = allOf([...others, inStock ? skuInStockSql("colour_sku") : undefined]) ?? sql`1 = 1`;
-    return (productIds) => db.select({
-        productId: sql<string>`colour_row.product_id`.as("productId"),
-        valueKey: sql<string>`colour_row.value_key`.as("valueKey"),
-        skuId: sql<string>`colour_sku.id`.as("skuId"),
-        imageId: sql<string | null>`colour_sku.image_id`.as("imageId"),
-        unitsLeft: sql<number>`CASE WHEN colour_sku.track_inventory = 0 OR colour_sku.stock - colour_sku.reserved_stock > 0 THEN 1 ELSE 0 END`.as("unitsLeft"),
-        fits: sql<number>`CASE WHEN ${fits} THEN 1 ELSE 0 END`.as("fits"),
-    }).from(sql`product_facet_values AS colour_row
-        INNER JOIN product_variants AS colour_sku ON colour_sku.id = colour_row.variant_id AND colour_sku.deleted_at IS NULL`)
-        .where(sql`colour_row.product_id IN ${jsonTextSet(productIds)}
-          AND colour_row.facet_key = ${colour.id} AND colour_row.value_key IN ${jsonTextSet(colour.keys)}`);
+    // One more column of the cards' own facts (card-facts.ts), so a search reads no statement more for it.
+    return sql`(SELECT json_group_array(json_array(colour_row.value_key, colour_sku.id, colour_sku.image_id,
+            CASE WHEN colour_sku.track_inventory = 0 OR colour_sku.stock - colour_sku.reserved_stock > 0 THEN 1 ELSE 0 END,
+            CASE WHEN ${fits} THEN 1 ELSE 0 END))
+        FROM product_facet_values AS colour_row
+        INNER JOIN product_variants AS colour_sku ON colour_sku.id = colour_row.variant_id AND colour_sku.deleted_at IS NULL
+        WHERE colour_row.product_id = card_product."id"
+          AND colour_row.facet_key IN ${jsonTextSet(axes)} AND colour_row.value_key IN ${jsonTextSet(colour?.keys ?? searched)})`;
 }
 
 function brandMatches(brandColumn: SQL, filter: CatalogFacetFilter | undefined): SQL | undefined {
@@ -1808,12 +1815,13 @@ export async function getPublicSearchFacets(
     db: Database,
     search: string,
     category?: string,
+    ranking: SearchRanking | null = null,
 ): Promise<{ facets: PublicProductFacet[] }> {
     deps.listFacets("all");
     deps.listMembership("all");
     deps.search();
     deps.anyCategory();
-    const { conditions, needsProducts } = buildStorefrontBuyerStateConditions(db, { search, category });
+    const { conditions, needsProducts } = buildStorefrontBuyerStateConditions(db, { search, category, ranking });
     const rows = await buildCatalogFacetCountQuery(db, {
         baseConditions: conditions,
         needsProducts,

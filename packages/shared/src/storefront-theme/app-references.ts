@@ -11,7 +11,9 @@ import { wordsIn, type AppWords } from "../plugins/reader-text";
 import { parsePluginSurfaceKey } from "../plugins/storefront";
 import { storefrontComponentProductSlot, type StorefrontSkinTarget } from "../plugins/storefront-protocol";
 import type { StorefrontThemeDocument } from "./document";
+import { STOREFRONT_LAYOUT_SKIN_UNIT } from "./layout-shape";
 import type { StorefrontPageTemplate } from "./pages";
+import { storefrontThemeSectionLists } from "./section-lists";
 import type { StorefrontSection } from "./sections";
 import type { StorefrontThemeSkinUnit } from "./apps";
 
@@ -24,11 +26,13 @@ export type StorefrontThemeAppPartKind = "section" | "section_skin" | "skin" | "
 
 /** Where the part sits: a page's sections (by position), the product page, or the whole theme (a unit skin). */
 export interface StorefrontThemeAppPlace {
-  page: "home" | "landing" | "template" | "theme";
+  page: "home" | "landing" | "template" | "layout" | "theme";
   /** A landing page's handle. */
   slug?: string;
   /** A page template (`product` for a product app block). */
   template?: StorefrontPageTemplate;
+  /** A named layout's id, with its kind as `template`. */
+  layout?: string;
   /** The section's (or product block's) position, from 0. */
   index?: number;
 }
@@ -76,18 +80,26 @@ export function storefrontThemeAppReferences(theme: StorefrontThemeDocument): St
     const key = ref ? parsePluginSurfaceKey(ref.app) : null;
     return key ? [{ ...key, kind: "skin", target: unit, path: `apps.skins.${unit}.app`, place: { page: "theme" } }] : [];
   });
-  const blocks = (theme.blocks.product.apps ?? []).flatMap((block, index): StorefrontThemeAppReference[] => {
-    const key = parsePluginSurfaceKey(block.app);
-    return key ? [{ ...key, kind: "product_block", path: `blocks.product.apps.${index}.app`, place: { page: "template", template: "product", index } }] : [];
+  const productBlocks = (apps: StorefrontThemeDocument["blocks"]["product"]["apps"], path: string, place: Omit<StorefrontThemeAppPlace, "index">) =>
+    (apps ?? []).flatMap((block, index): StorefrontThemeAppReference[] => {
+      const key = parsePluginSurfaceKey(block.app);
+      return key ? [{ ...key, kind: "product_block", path: `${path}.${index}.app`, place: { ...place, index } }] : [];
+    });
+  // A named layout's own design of its fixed part and its product blocks.
+  const layouts = Object.entries(theme.layouts ?? {}).flatMap(([id, layout]): StorefrontThemeAppReference[] => {
+    const place = { page: "layout" as const, template: layout.kind, layout: id };
+    const skin = "skin" in layout && layout.skin ? parsePluginSurfaceKey(layout.skin.app) : null;
+    const target = STOREFRONT_LAYOUT_SKIN_UNIT[layout.kind];
+    return [
+      ...(skin && target ? [{ ...skin, kind: "skin" as const, target, path: `layouts.${id}.skin.app`, place }] : []),
+      ...(layout.kind === "product" ? productBlocks(layout.product.apps, `layouts.${id}.product.apps`, place) : []),
+    ];
   });
   return [
     ...units,
-    ...blocks,
-    ...sectionReferences(theme.pages.home, "pages.home", { page: "home" }),
-    ...Object.entries(theme.pages.landing).flatMap(([slug, page]) =>
-      sectionReferences(page.sections, `pages.landing.${slug}.sections`, { page: "landing", slug })),
-    ...(Object.entries(theme.pages.templates) as Array<[StorefrontPageTemplate, { sections: StorefrontSection[] }]>).flatMap(([template, value]) =>
-      sectionReferences(value.sections, `pages.templates.${template}.sections`, { page: "template", template })),
+    ...productBlocks(theme.blocks.product.apps, "blocks.product.apps", { page: "template", template: "product" }),
+    ...layouts,
+    ...storefrontThemeSectionLists(theme).flatMap(({ sections, path, place }) => sectionReferences(sections, path, place)),
   ];
 }
 

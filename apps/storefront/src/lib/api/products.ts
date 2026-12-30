@@ -32,6 +32,7 @@ import {
   normalizeProductPageData,
   normalizeRatingFacet,
   readListingSort,
+  readRankingId,
   type ProductBySlugResult,
   type ProductPageData,
 } from "./product-payloads";
@@ -41,6 +42,7 @@ export {
   normalizeProductFacets,
   normalizeRatingFacet,
   readListingSort,
+  readRankingId,
 } from "./product-payloads";
 export type { ProductBySlugResult, ProductPageData } from "./product-payloads";
 
@@ -403,6 +405,7 @@ export async function getProductsByCategory(
           facets?: ProductFacet[];
           ratingFacet?: unknown;
           sort?: unknown;
+          pageInfo?: unknown;
         }>(data);
         return d
           ? {
@@ -414,6 +417,7 @@ export async function getProductsByCategory(
               facets: normalizeProductFacets(d.facets),
               ratingFacet: normalizeRatingFacet(d.ratingFacet),
               sort: readListingSort(d.sort),
+              rankingId: readRankingId(d),
             }
           : null;
       } catch (error: unknown) {

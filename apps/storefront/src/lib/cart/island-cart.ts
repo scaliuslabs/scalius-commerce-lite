@@ -64,7 +64,7 @@ async function checkCart(items: Readonly<Record<string, VariantCartItem>>): Prom
 }
 
 /** The answers the store refuses as given (its reason a check names on the answer's key). */
-const REFUSALS = new Set(["properties_invalid", "properties_required", "confirmation_required"]);
+const REFUSALS = new Set(["properties_invalid", "properties_required", "confirmation_required", "date_unavailable"]);
 
 function money(amountMinor: number, currency: string) {
   const value = { amountMinor, currency };

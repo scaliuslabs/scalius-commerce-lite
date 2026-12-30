@@ -391,7 +391,7 @@ Declare `storefront.extensions: [{ target, reads }]`, one per UI slot ([the slot
 | `ui.cart.addLine`, `ui.cart.setAttribute`, `ui.cart.applyCode` | The cart operation they name |
 | `ui.cart.setLineInput(key, value, lineKeys?)`, `ui.cart.clearLineInput(key, lineKeys?)` | Sets or clears one of your own line inputs on the named lines, or on every line it applies to. The store checks that the input applies, asks for an agreement in its own dialog, and prices the line in the next cart check; checkout checks every answer again. |
 | `ui.route(name)` | Calls a declared public route |
-| `ui.navigate(ui.to.store(path))` | Opens a page of the store |
+| `ui.navigate(ui.to.store(path))`, `ui.navigate(ui.to.page(name))` | Opens a page of the store, or one of your own |
 
 A buyer button runs when pressed: a buyer tree that sets `confirm` is refused. Write money with `moneyFor(input.language, { amountMinor, currency: input.currency })` ("৳350", in Bangla "৳৩৫০").
 
@@ -418,9 +418,9 @@ A theme styles these pieces with tokens under `ui.<kind>[.<tone>]` ([private pag
 
 **Words** follow [the store's words](#the-stores-words). Every word is read with its bidi marks removed, so a mark can never reverse "redro ecalP" into "Place order"; a label is also trimmed, and a control character becomes a space. A sentence's links are read joined across pieces that hold only spaces. Key-value values are free ("Paid" beside "Status").
 
-**Links** (`ui.to.store(path)`) open a page of the store. Refused, as `function_invalid_output` with reason `store_path_reserved`:
+**Links** open a page of the store (`ui.to.store(path)`) or one of your own (`ui.to.page(name, query?)`, by the name of a public route that answers `GET`; one that `needs` an order opens for the order the page shows, and has no link where there is none). Refused as a path, as `function_invalid_output` with reason `store_path_reserved`:
 
-- `/api`, `/apps` (reach your own routes with a `route` action), `/_x` (your files are `{ app }` image sources) and every path whose first segment starts with `_` or `~`;
+- `/api`, `/apps` (use `ui.to.page`, or a `route` action), `/_x` (your files are `{ app }` image sources) and every path whose first segment starts with `_` or `~`;
 - a path with an escape it does not need (`%61`, `%2F`, `%5C`), one a second decoding would read (`%2561pps`) or a malformed one. An escape a path needs (a Bangla slug, a space, `/pages/50%25-off`) stays.
 
 ## 3. The stable app API
@@ -833,7 +833,7 @@ checkout: {
 - Each upload is bound to your input, its product and one order: an id copied from another buyer, product or earlier order refuses checkout (`upload_unavailable`).
 - After the order, `order_uploads.list` (`read_orders`) answers your inputs' files on it. `url` streams the file for 5 minutes: fetch it when you need it, never store or log it.
 - Files no order takes are deleted after 72 hours; ordered ones a year after the order, and when the store erases the customer. Keep your own copy only if your service needs one, under your own privacy terms.
-- Without JavaScript a file input cannot upload.
+- Without JavaScript a file input cannot upload. A form on [a page of yours](apps.md#files-from-a-page) can, after the purchase or from a signed-in customer.
 
 #### Example: an engraving priced per letter
 

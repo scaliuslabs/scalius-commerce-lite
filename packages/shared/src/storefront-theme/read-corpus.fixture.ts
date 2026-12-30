@@ -3,7 +3,8 @@
 // member added to a closed list. Shared by the stored read's proof
 // (read-future-keys.test.ts) and the storefront's read of what the API sends
 // (apps/storefront storefront-theme-read-corpus.test.ts).
-import { STOREFRONT_TEMPLATE_IDS, storefrontThemeDocumentSchema } from "./document";
+import { storefrontThemeDocumentSchema } from "./document";
+import { STOREFRONT_TEMPLATE_IDS } from "./starts";
 import { PRIVATE_PAGES } from "./private-anatomy";
 import { PRIVATE_PAGE_KEYS } from "./private-keys";
 import { checkStorefrontThemeSave } from "./save";
@@ -43,7 +44,6 @@ export async function storedThemeDocuments(): Promise<Array<[string, unknown]>> 
  */
 export function privateLookDocument(): unknown {
   const doc = structuredClone(DEFAULT_STOREFRONT_THEME) as Json & { tokens: Json; privatePages: Json };
-  doc.tokens = { ...doc.tokens, pagePaint: { kind: "color", color: "muted" } };
   const styled = PRIVATE_PAGE_KEYS.filter((page) => Object.keys(PRIVATE_PAGES[page].styles).length > 0);
   doc.privatePages = {
     ...doc.privatePages,

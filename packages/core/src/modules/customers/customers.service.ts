@@ -4,6 +4,7 @@
 import { listCountCap } from "@scalius/shared/pagination";
 import {
     agentAuditEvents,
+    buyerUploads,
     customerAddresses,
     customerMarketingConsents,
     customerOrderStats,
@@ -22,7 +23,7 @@ import { nanoid } from "nanoid";
 import { currencyExponent } from "@scalius/shared/currency-policy";
 import { fromMinor } from "@scalius/shared/money";
 import { buyerContacts } from "./buyer-contacts";
-import { deleteThreadsOf } from "./customer-erasure";
+import { deleteThreadsOf, deleteUploadsOf } from "./customer-erasure";
 import { eraseOptOutContacts } from "./marketing-opt-outs";
 import { customerKind, findContactCustomer, guestRecordForContact, normalizeContactEmail, trustOrderPhones } from "./customer-identity";
 import { insertCustomer, isSignInChangedError, SIGN_IN_RECOVERY_DAYS, signInChangedConflict, trashCustomers, writeCustomerWhere, writeSignIn } from "./sign-in-writes";
@@ -945,6 +946,8 @@ export async function bulkDeleteCustomers(db: Database, ids: string[], permanent
             // In trash first: only the threads of such a customer may go.
             trashCustomers(db, and(inSet(customers.id), isNull(customers.deletedAt))!),
             ...deleteThreadsOf(db, inSet),
+            // Their files on apps' pages; without an order they have no others.
+            ...deleteUploadsOf(db, buyerUploads.customerId, sql`${buyerUploads.customerId} IS NOT NULL AND ${inSet(buyerUploads.customerId)}`),
             permanentDeleteRecord(db, actorId, inSet(customers.id)),
             db.delete(customerSessions).where(inSet(customerSessions.customerId)),
             db.delete(customerHistory).where(inSet(customerHistory.customerId)),

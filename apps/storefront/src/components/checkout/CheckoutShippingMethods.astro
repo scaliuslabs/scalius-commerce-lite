@@ -16,7 +16,6 @@ interface Props {
   waivedShippingFeeText: string;
   pickupFromText: string;
   pickupHoursText: string;
-  chooseAddressText: string;
   noDeliveryText: string;
   /** The options couldn't be read while the browser is offline. */
   failedText: string;
@@ -47,7 +46,6 @@ const { shippingMethods, shippingMethodLabel, pickupLocationLabel, modeSwitch, .
   data-waived-text={copy.waivedShippingFeeText}
   data-pickup-from-text={copy.pickupFromText}
   data-pickup-hours-text={copy.pickupHoursText}
-  data-choose-address-text={copy.chooseAddressText}
   data-no-delivery-text={copy.noDeliveryText}
   data-failed-text={copy.failedText}
   data-unavailable-text={copy.unavailableText}
@@ -63,23 +61,12 @@ const { shippingMethods, shippingMethodLabel, pickupLocationLabel, modeSwitch, .
   data-items-unavailable-none-text={copy.itemsUnavailableNoneText}
 >
   <script is:inline type="application/json" data-shipping-rates set:html={serializeJsonForInlineScript(shippingMethods)} />
-  <fieldset id="shippingMethods" class="rounded-card" aria-describedby="shippingMethodNotice shippingMethodNote shippingMethodError">
-    <legend class="mb-2 block text-sm font-medium text-foreground" data-shipping-legend data-part="field-label">{shippingMethodLabel}</legend>
-    <p id="shippingMethodNote" class="mb-2 hidden text-sm text-muted-foreground" role="status" data-shipping-note></p>
-    <p id="shippingMethodNotice" class="mb-2 hidden rounded-control border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive" role="alert" data-shipping-notice></p>
-    {/* The same stand-in `enhanceShippingMethods` shows until an address is chosen. */}
-    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2" data-shipping-options>
-      <p class="flex min-h-[4.25rem] items-center sm:col-span-2 rounded-card border border-dashed border-border px-3 text-sm text-muted-foreground" data-choose-address>{copy.chooseAddressText}</p>
-    </div>
+  {/* Until the place is known there is nothing to choose, so nothing stands here: the sums say what the price waits for. */}
+  <fieldset id="shippingMethods" class="min-w-0" aria-describedby="shippingMethodNotice shippingMethodNote shippingMethodError">
+    <legend class="sr-only" data-shipping-legend data-part="field-label">{shippingMethodLabel}</legend>
+    <p id="shippingMethodNote" class="hidden text-sm text-muted-foreground" role="status" data-shipping-note></p>
+    <p id="shippingMethodNotice" class="mb-pair hidden rounded-card border border-destructive/30 bg-destructive/10 p-inside text-sm text-destructive" role="alert" data-shipping-notice></p>
+    <div class="grid gap-pair" data-shipping-options></div>
   </fieldset>
-  <p id="shippingMethodError" class="mt-1 hidden text-sm font-medium text-destructive" role="alert"></p>
+  <p id="shippingMethodError" class="mt-tie hidden text-sm text-destructive" role="alert"></p>
 </div>
-
-<style is:global>
-  /* One message, not two: while the checkout shows its "choose a city and
-     thana" error under those fields, the delivery options (still only the
-     same request in their place) step aside until there is a choice to make. */
-  form:has(#shippingLocationError:not(.hidden):not(:empty)) [data-shipping-methods]:has([data-shipping-options] > [data-choose-address]) {
-    display: none;
-  }
-</style>

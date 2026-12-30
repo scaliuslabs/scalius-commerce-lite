@@ -1,0 +1,33 @@
+---
+// A content page's or post's own photo, where its layout puts it
+// (content-blocks.ts): in the words' column, wider than they are, or edge to
+// edge above the title. `none` draws nothing.
+import type { StorefrontPageBlock } from "@scalius/shared/storefront-theme";
+import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
+
+interface Props {
+  url: string;
+  alt: string;
+  placement: StorefrontPageBlock["image"];
+}
+
+const { url, alt, placement } = Astro.props;
+const edge = placement === "edge";
+---
+
+{placement !== "none" && (
+  <figure class:list={["overflow-hidden bg-muted", !edge && "rounded-card"]} data-reading-photo={placement}>
+    <img
+      src={mediaImageUrl(url, edge ? 1920 : 1280)}
+      srcset={mediaImageSrcSet(url)}
+      sizes={edge ? "100vw" : placement === "wide" ? "(max-width: 1024px) calc(100vw - 2rem), 1024px" : "(max-width: 767px) calc(100vw - 2rem), 680px"}
+      alt={alt}
+      width="1280"
+      height={edge ? 480 : 640}
+      loading="eager"
+      fetchpriority="high"
+      decoding="async"
+      class:list={["w-full object-cover", edge ? "aspect-[3/2] sm:aspect-[8/3]" : "aspect-[3/2] sm:aspect-[2/1]"]}
+    />
+  </figure>
+)}

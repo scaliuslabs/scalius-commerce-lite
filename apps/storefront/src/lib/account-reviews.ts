@@ -12,6 +12,8 @@
 // return path and, on a receipt, the order id (the proof stays in its
 // httpOnly cookie).
 import { pageOrderNumber, checkoutText } from "@/lib/checkout-text";
+import { pagePath } from "@/lib/presence-url";
+import { checkedReturnPath } from "@/lib/return-path";
 import { PRODUCT_IMAGE_FALLBACK } from "@/lib/product-media";
 import { checkoutRateLimitedText, readRetryAt, setRetryAt } from "@/lib/rate-limit-wait";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
@@ -337,8 +339,7 @@ const RETURN_PATH = /^\/(?:account\/orders\/[A-Za-z0-9_-]{1,128}|account\/review
 /** A same-origin page a review form may return to; anything else is refused. */
 export function safeReviewReturnPath(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 300 || value.includes("//") || value.includes("\\")) return null;
-  const path = value.split("#", 1)[0]!;
-  return RETURN_PATH.test(path) ? path : null;
+  return checkedReturnPath(value.split("#", 1)[0]!, (path) => RETURN_PATH.test(path) ? path : null);
 }
 
 export function defaultReviewReturnPath(access: ReviewAccess): string {
@@ -407,29 +408,29 @@ const STAR_PATH = "M12 1.6l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.7l-6.4 3.5L7 14.1l-
 // Tailwind classes (these pages render the markup into places whose own
 // stylesheet knows nothing about reviews).
 const CLASS = {
-  line: "mt-3 rounded-card border border-border bg-background p-3 text-sm text-foreground",
-  summary: "inline-flex min-h-11 cursor-pointer items-center gap-2 font-semibold text-primary hover:underline",
-  form: "mt-2 space-y-4",
-  label: "mb-1.5 block text-sm font-medium text-foreground",
-  input: "w-full rounded-control border border-border bg-background px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 sm:text-sm",
-  help: "mt-1 text-xs leading-relaxed text-muted-foreground",
-  submit: "inline-flex min-h-11 items-center justify-center rounded-card bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:cursor-wait disabled:opacity-60",
-  withdraw: "inline-flex min-h-11 items-center justify-center rounded-card border border-border bg-background px-4 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:cursor-wait disabled:opacity-60",
-  notice: "mb-3 rounded-card border p-3 text-sm font-medium leading-relaxed",
-  starsRow: "sc-rating flex w-max flex-row-reverse justify-end gap-1",
+  line: "mt-field rounded-card border border-border bg-background p-inside text-sm text-foreground",
+  summary: "inline-flex min-h-control cursor-pointer items-center gap-pair font-semibold link text-foreground",
+  form: "mt-pair space-y-group",
+  label: "mb-tie block text-sm font-normal text-foreground",
+  input: "w-full rounded-control border border-border bg-background px-inside py-pair text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 sm:text-sm",
+  help: "mt-tie text-sm text-muted-foreground",
+  submit: "disabled:cursor-wait disabled:opacity-60 button-main",
+  withdraw: "disabled:cursor-wait disabled:opacity-60 button-line",
+  notice: "mb-field rounded-card border p-inside text-sm font-normal",
+  starsRow: "sc-rating flex w-max flex-row-reverse justify-end gap-tie",
   // Radios in reverse order: a checked or hovered star colours itself and
   // every star before it on screen (the siblings after it in the markup).
   starInput: "peer sr-only",
   // Its colours are the rating's (rating-stars.css `.sc-rating`, a private page's `rating` row), each 3:1 on the surface;
   // a chosen star differs by more than colour: it is filled, an unchosen one only outlined.
   starLabel: "peer inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-control text-[var(--sc-star-off)] transition-colors hover:text-[var(--sc-star-on)] hover:[&>svg]:fill-current peer-hover:text-[var(--sc-star-on)] peer-hover:[&>svg]:fill-current peer-checked:text-[var(--sc-star-on)] peer-checked:[&>svg]:fill-current [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-inset [input:focus-visible+&]:ring-ring",
-  badge: "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
+  badge: "inline-flex items-center rounded-full px-pair py-0.5 text-sm font-normal",
 } as const;
 
 /** Five stars filled to `rating` (decorative). */
 export function reviewStarsMarkup(rating: number, size = "1rem"): string {
   const fill = Math.round(Math.min(Math.max(rating, 0), 5) * 2) * 10;
-  return `<span data-part="rating" class="sc-stars sc-rating" style="--sc-fill:${fill}%;--sc-star:${escapeHtml(size)}" aria-hidden="true"></span>`;
+  return `<span data-part="rating" class="sc-stars" style="--sc-fill:${fill}%;--sc-star:${escapeHtml(size)}" aria-hidden="true"></span>`;
 }
 
 function statusText(status: BuyerReviewStatus, copy: ReviewFormCopy): string {
@@ -508,7 +509,7 @@ export function reviewFormMarkup(options: ReviewFormOptions): string {
     + `<div><label for="${id("name")}" class="${CLASS.label}">${escapeHtml(copy.reviewNameLabelText)}</label>`
     + `<input id="${id("name")}" name="displayName" type="text" maxlength="${REVIEW_LIMITS.displayNameLength}" value="${escapeHtml(review?.displayName ?? "")}" class="${CLASS.input}" autocomplete="off" aria-describedby="${id("name-help")}">`
     + `<p id="${id("name-help")}" class="${CLASS.help}">${escapeHtml(copy.reviewNameHelpText)}</p></div>`
-    + `<p class="text-sm font-medium text-destructive" data-review-form-error role="alert" hidden></p>`
+    + `<p class="text-sm font-normal text-destructive" data-review-form-error role="alert" hidden></p>`
     + `<div><button type="submit" class="${CLASS.submit}">${escapeHtml(review ? copy.reviewSaveText : copy.reviewSubmitText)}</button></div>`
     + `</form>`;
 }
@@ -517,7 +518,7 @@ export function reviewFormMarkup(options: ReviewFormOptions): string {
 export function reviewWithdrawFormMarkup(review: BuyerReview, options: Pick<ReviewFormOptions, "access" | "returnTo" | "copy">): string {
   const { access, returnTo, copy } = options;
   // Removing can't be undone: the page's script asks first (review-form-client.ts), in these words.
-  return `<form method="post" action="${REVIEW_FORM_ACTION}" class="mt-4 border-t border-border pt-4" data-review-form data-review-withdraw`
+  return `<form method="post" action="${REVIEW_FORM_ACTION}" class="mt-title border-t border-border pt-inside" data-review-form data-review-withdraw`
     + ` data-confirm-title="${escapeHtml(copy.reviewWithdrawConfirmTitleText)}" data-confirm-text="${escapeHtml(copy.reviewWithdrawHelpText)}"`
     + ` data-confirm-yes="${escapeHtml(copy.reviewWithdrawText)}" data-confirm-no="${escapeHtml(copy.reviewWithdrawKeepText)}">`
     + field("intent", "withdraw")
@@ -526,8 +527,8 @@ export function reviewWithdrawFormMarkup(review: BuyerReview, options: Pick<Revi
     + field("reviewId", review.id)
     + field("version", String(review.version))
     + (access.kind === "receipt" ? field("orderId", access.orderId) : "")
-    + `<p class="${CLASS.help} mb-2">${escapeHtml(copy.reviewWithdrawHelpText)}</p>`
-    + `<p class="text-sm font-medium text-destructive" data-review-form-error role="alert" hidden></p>`
+    + `<p class="${CLASS.help} mb-pair">${escapeHtml(copy.reviewWithdrawHelpText)}</p>`
+    + `<p class="text-sm font-normal text-destructive" data-review-form-error role="alert" hidden></p>`
     + `<button type="submit" class="${CLASS.withdraw}">${escapeHtml(copy.reviewWithdrawText)}</button>`
     + `</form>`;
 }
@@ -554,9 +555,9 @@ export function buyerReviewSummaryMarkup(
 ): string {
   const rated = checkoutText(copy.reviewsRatedText, { average: review.rating });
   // The rating in words beside the stars (a buyer reads the number, the stars repeat it), then its state.
-  return `<p class="flex flex-wrap items-center gap-2">${reviewStarsMarkup(review.rating)}<span class="text-sm text-muted-foreground">${escapeHtml(rated)}</span>${reviewStatusBadgeMarkup(review.status, copy)}</p>`
-    + (review.title ? `<p class="mt-1.5 font-semibold text-foreground [overflow-wrap:anywhere]">${escapeHtml(review.title)}</p>` : "")
-    + (review.body ? `<p class="mt-1 whitespace-pre-line leading-relaxed text-foreground [overflow-wrap:anywhere]">${escapeHtml(review.body)}</p>` : "");
+  return `<p class="flex flex-wrap items-center gap-pair">${reviewStarsMarkup(review.rating)}<span class="text-sm text-muted-foreground">${escapeHtml(rated)}</span>${reviewStatusBadgeMarkup(review.status, copy)}</p>`
+    + (review.title ? `<p class="mt-tie font-semibold text-foreground [overflow-wrap:anywhere]">${escapeHtml(review.title)}</p>` : "")
+    + (review.body ? `<p class="mt-tie whitespace-pre-line text-foreground [overflow-wrap:anywhere]">${escapeHtml(review.body)}</p>` : "");
 }
 
 export interface LineReviewOptions {
@@ -591,21 +592,21 @@ export function lineReviewMarkup(orderItemId: string, extra: LineReviewExtra | n
   if (!own && extra.eligible) {
     // Open after an error, so the buyer sees the form again at once.
     const open = startOpen || (noticeHere && !isReviewSuccess(noticeHere.flag)) ? " open" : "";
-    body = `<details${open}><summary class="${CLASS.summary}">${reviewStarsMarkup(0, "1.125rem")}${escapeHtml(copy.reviewWriteTitleText)}</summary>`
+    body = `<details${open}><summary class="${CLASS.summary}">${escapeHtml(copy.reviewWriteTitleText)}</summary>`
       + reviewFormMarkup({ access, returnTo, copy, orderItemId, idPrefix })
       + `</details>`;
   } else if (own) {
     const full = review && review.id === own.id ? review : null;
     const editable = full ? full.canEdit : own.status === "pending" || own.status === "published";
     const link = !full && editable ? editHref?.(own.id) ?? null : null;
-    body = `<p class="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">${escapeHtml(copy.reviewYourReviewText)}</p>`
+    body = `<p class="mb-tie text-sm font-semibold text-muted-foreground">${escapeHtml(copy.reviewYourReviewText)}</p>`
       + buyerReviewSummaryMarkup(full ?? own, copy)
       + (full && editable
-        ? `<details class="mt-2"><summary class="${CLASS.summary}">${escapeHtml(copy.reviewEditText)}</summary>`
+        ? `<details class="mt-pair"><summary class="${CLASS.summary}">${escapeHtml(copy.reviewEditText)}</summary>`
           + reviewFormMarkup({ access, returnTo, copy, orderItemId, idPrefix, review: full })
           + reviewWithdrawFormMarkup(full, { access, returnTo, copy })
           + `</details>`
-        : link ? `<p class="mt-1"><a href="${escapeHtml(link)}" class="${CLASS.summary}">${escapeHtml(copy.reviewEditText)}</a></p>` : "");
+        : link ? `<p class="mt-tie"><a href="${escapeHtml(link)}" class="${CLASS.summary}">${escapeHtml(copy.reviewEditText)}</a></p>` : "");
   }
   return `<div class="${CLASS.line}" id="${reviewAnchor(orderItemId)}" data-review-line>${noticeMarkup}${body}</div>`;
 }
@@ -636,14 +637,14 @@ function productHeader(
 ): string {
   const name = escapeHtml(product.name);
   const title = product.slug
-    ? `<a href="/products/${encodeURIComponent(product.slug)}" class="font-semibold text-foreground hover:underline">${name}</a>`
+    ? `<a href="${pagePath(`/products/${encodeURIComponent(product.slug)}`)}" class="font-semibold text-foreground hover:underline">${name}</a>`
     : `<span class="font-semibold text-foreground">${name}</span>`;
   const image = product.image === undefined
     ? ""
     : `<img src="${escapeHtml(product.image || PRODUCT_IMAGE_FALLBACK)}" alt="" width="64" height="64" loading="lazy" decoding="async" class="h-16 w-16 shrink-0 rounded-control border border-border bg-muted object-contain">`;
-  return `<div class="flex items-start gap-3">${image}<div class="min-w-0 [overflow-wrap:anywhere]"><p>${title}</p>`
+  return `<div class="flex items-start gap-field">${image}<div class="min-w-0 [overflow-wrap:anywhere]"><p>${title}</p>`
     + (product.variantLabel ? `<p class="text-sm text-muted-foreground">${escapeHtml(product.variantLabel)}</p>` : "")
-    + `<p class="text-xs text-muted-foreground">${escapeHtml(meta)}</p></div></div>`;
+    + `<p class="text-sm text-muted-foreground">${escapeHtml(meta)}</p></div></div>`;
 }
 
 /** "To review": each delivered line with its form (the first open, so one tap starts). */
@@ -661,7 +662,7 @@ export function toReviewListMarkup(lines: readonly ReviewableLine[], options: Ac
       open: index === 0,
       editHref: (reviewId) => `/account/reviews#written-${reviewId}`,
     });
-    return `<li data-part="card" class="rounded-card border border-border bg-card p-4">`
+    return `<li data-part="card" class="rounded-card border border-border bg-background p-inside">`
       + productHeader({ name: line.productName, slug: line.productSlug, variantLabel: line.variantLabel, image: options.imageUrl(line.imageUrl) }, meta)
       + form
       + `</li>`;
@@ -680,20 +681,20 @@ export function writtenReviewListMarkup(reviews: readonly BuyerReview[], options
       ? checkoutText(copy.reviewsReplyText, { store: storeName })
       : copy.reviewsReplyFallbackText;
     const reply = review.reply
-      ? `<div class="mt-3 rounded-e-card border-s-4 border-primary bg-muted/50 px-3 py-2"><p class="text-xs font-semibold text-foreground">${escapeHtml(replyTitle)}</p>`
-        + `<p class="mt-1 whitespace-pre-line text-sm text-foreground [overflow-wrap:anywhere]">${escapeHtml(review.reply.body)}</p></div>`
+      ? `<div class="mt-field rounded-e-card border-s-4 border-primary bg-muted/50 px-inside py-pair"><p class="text-sm font-semibold text-foreground">${escapeHtml(replyTitle)}</p>`
+        + `<p class="mt-tie whitespace-pre-line text-sm text-foreground [overflow-wrap:anywhere]">${escapeHtml(review.reply.body)}</p></div>`
       : "";
     const edit = review.canEdit
-      ? `<details class="mt-2"${noticeHere && !isReviewSuccess(notice!.flag) ? " open" : ""}><summary class="${CLASS.summary}">${escapeHtml(copy.reviewEditText)}</summary>`
+      ? `<details class="mt-pair"${noticeHere && !isReviewSuccess(notice!.flag) ? " open" : ""}><summary class="${CLASS.summary}">${escapeHtml(copy.reviewEditText)}</summary>`
         + reviewFormMarkup({ access: { kind: "account" }, returnTo: RETURN_TO_ACCOUNT_REVIEWS, copy, orderItemId: review.orderItemId, idPrefix: `written-${review.id}`, review })
         + reviewWithdrawFormMarkup(review, { access: { kind: "account" }, returnTo: RETURN_TO_ACCOUNT_REVIEWS, copy })
         + `</details>`
       : "";
-    return `<li data-part="card" class="rounded-card border border-border bg-card p-4" id="${reviewAnchor(review.orderItemId)}">`
+    return `<li data-part="card" class="rounded-card border border-border bg-background p-inside" id="${reviewAnchor(review.orderItemId)}">`
       + `<span id="written-${escapeHtml(review.id)}" class="block scroll-mt-24" aria-hidden="true"></span>`
       + noticeHere
       + productHeader({ name: review.productName, slug: review.productSlug, variantLabel: review.variantLabel }, meta)
-      + `<div class="mt-3 text-sm">${buyerReviewSummaryMarkup(review, copy)}</div>`
+      + `<div class="mt-field text-sm">${buyerReviewSummaryMarkup(review, copy)}</div>`
       + reply
       + edit
       + `</li>`;

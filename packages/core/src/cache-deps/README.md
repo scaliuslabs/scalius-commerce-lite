@@ -37,7 +37,7 @@ What the triggers keep:
 - A buyer-visible change of a registered row advances every key its rule derives, from the old and the new row image, in the same transaction, whatever code wrote the row. A move out of a menu, category, brand, product or promotion advances the one it left.
 - Every change also advances `t:<table>`, except a change of a search text alone (filled in the background), which advances only `srch` (or `pg:*` for a page).
 - A stock change inside the SKU availability band advances nothing. A band change advances the product keys.
-- A discount code's use advances nothing: no public read shows whether a limited code is used up.
+- A discount code's use advances nothing, except the one that uses the code up (or gives such a use back): checkout configuration says whether any code still works.
 - `rebuildCatalogProjections` sets `cache_clock.coarse = 1` for its batches. Every trigger then advances only `store`.
 - Every entry depends on `store`. `POST /api/v1/cache/clear` (Settings, Advanced, "Refresh store"; permission `settings.cache.manage`) advances it.
 
@@ -89,12 +89,14 @@ Inside core, import `deps` from the `cache-deps` folder (`../../cache-deps` in a
    | Custom field values | `deps.customFieldDefinitions(ownerType)` plus the owner's own keys |
    | The store-shape counts | `deps.key(cacheDep.storeShape())` (`lm:shape`) plus the "any row" keys the read uses |
    | App output (sections, product blocks) and active apps' scripts | `deps.plugin(id)` (one installation), `deps.anyPlugin()` (which apps are active), `deps.objects(typeIds)` (public object types a section reads), declared in `packages/core/src/modules/plugins/storefront.ts` |
+   | The layout of a product's page | `deps.categoryLayouts(ids)` for the categories above it (`cl:<id>`, advanced when a category's `product_layout` changes or the category goes to or leaves the trash); its own layout is part of `deps.product(id)` |
    | Recommendations | `deps.recommendations(sourceId)`, even when rows are missing. The fallback without a stored list declares its list memberships, `deps.popular()` and the products it read, never order signals |
    | A card's units sold | `deps.sold(productId)`; the popular home list and every `sort=popular` listing also `deps.popular()` |
 
    One row, one settings document or a global fact has a same-named call: `deps.category(id)`, `deps.brand(id)`, `deps.settings(category, key)`, `deps.theme()`, `deps.navigation(menuId)`, `deps.shipping()` and so on. `deps.anyX()` covers a list of all rows. Id helpers skip `null` and `undefined`, so `deps.brand(product.brandId)` works inline.
 
 3. For a scheduled switch such as a promotion `starts_at` or `ends_at`, call `deps.validUntil(nextTransition)` with the next future instant among the facts read.
+   An order that comes from outside and holds for a while (a search app's ranking) calls `deps.softOrdering(secondsLeft)`: the entry ends with it, and the 1-in-1,000 audit leaves it alone.
 4. Facts no key can validate (a KV hint, a live provider call, a per-buyer value) make the output uncacheable. Call `deps.uncacheable("short-code")`. Never put a value in the reason.
 5. Run the reader under `withDependencyScope(render, { strict: true })`. Strict mode throws `CacheDepCoverageError` when a table has no covering key, a table is neither registered nor exempt, or a key is malformed. A nested scope inherits strict mode.
 

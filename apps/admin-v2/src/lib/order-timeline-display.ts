@@ -179,7 +179,7 @@ export function describeTimelineEvent(
         const reason = text(data.reason);
         return {
           text: t("timeline.paymentLinkNotSent"),
-          detail: reason === "turned_off" || reason === "nothing_due" || reason === "held" ? t(`timeline.paymentLinkNotSent.${reason}`) : null,
+          detail: reason === "turned_off" || reason === "nothing_due" || reason === "held" || reason === "not_payable" ? t(`timeline.paymentLinkNotSent.${reason}`) : null,
         };
       }
       return {

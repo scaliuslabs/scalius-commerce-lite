@@ -7,11 +7,5 @@
  * pages read this sheet too: no nested rule, no @font-face.
  */
 @import "./styles/base.css";
-@import "./styles/card.css";
-@import "./styles/header.css";
-@import "./styles/footer.css";
-@import "./styles/cart.css";
-@import "./styles/hero.css";
 @import "./styles/sections.css";
-@import "./styles/product.css";
 @import "./styles/landing.css";

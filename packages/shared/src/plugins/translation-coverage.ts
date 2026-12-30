@@ -164,6 +164,7 @@ function storefrontWordsWithout(storefront: Storefront, tag: string): string[] {
   for (const template of storefront.templates ?? []) {
     said(`templates.${template.id}.name`, template.name);
     said(`templates.${template.id}.description`, template.description);
+    template.sells?.forEach((goods, index) => said(`templates.${template.id}.sells.${index}`, goods));
     values(`templates.${template.id}`, template.theme, null);
   }
   for (const preset of storefront.pagePresets ?? []) {

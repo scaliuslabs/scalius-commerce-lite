@@ -6,6 +6,7 @@
 import { escapeHtml } from "@scalius/shared/html-escape";
 import { formatMoney } from "@/lib/currency";
 import type { LineExtrasContext, OrderLine } from "@/lib/order-line-extras";
+import { pagePath } from "@/lib/presence-url";
 import { pageLanguage } from "@/lib/store-time-zone";
 import { storefrontLanguage } from "@/lib/storefront-language";
 import { isRecord } from "@/lib/is-record";
@@ -93,12 +94,12 @@ export function giftCardLineDeliveryMarkup(line: OrderLine, context: LineExtrasC
   const cards = readLineGiftCards(line.extras?.giftCards);
   if (cards.length === 0) return "";
   const items = cards.map((card) => `
-      <li class="flex flex-wrap items-baseline justify-between gap-x-3">
-        <span class="font-medium text-foreground">${escapeHtml(lineGiftCardText(card))}</span>
+      <li class="flex flex-wrap items-baseline justify-between gap-x-field">
+        <span class="font-normal text-foreground">${escapeHtml(lineGiftCardText(card))}</span>
         <span class="text-muted-foreground">${escapeHtml(lineGiftCardDestination(card))}</span>
       </li>`).join("");
   const link = lineGiftCardsShowCodeLink(cards, context)
-    ? `<a href="/account/gift-cards" class="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">${escapeHtml(giftCardLineCopy().showCode)}</a>`
+    ? `<a href="${pagePath("/account/gift-cards")}" class="inline-flex min-h-control items-center text-sm link text-foreground">${escapeHtml(giftCardLineCopy().showCode)}</a>`
     : "";
-  return `<div class="mt-2 text-sm" data-line-gift-cards><ul class="space-y-1">${items}</ul>${link}</div>`;
+  return `<div class="mt-pair text-sm" data-line-gift-cards><ul class="space-y-tie">${items}</ul>${link}</div>`;
 }

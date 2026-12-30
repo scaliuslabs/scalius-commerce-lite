@@ -111,10 +111,12 @@ export function useBlockName() {
   };
 }
 
-export function useEditorTree({ theme, page, pageName, resolved, appSections, apps, heldSections, templateName, readOnly, handlers }: {
+export function useEditorTree({ theme, page, pageName, layoutName, resolved, appSections, apps, heldSections, templateName, readOnly, handlers }: {
   theme: Theme;
   page: EditorPage;
   pageName: string;
+  /** The named layout being edited; null: the theme's default, or a page without layouts. */
+  layoutName: string | null;
   resolved: ResolvedStorefrontTheme;
   appSections: ReadonlyMap<string, AppSectionEntry>;
   /** The running apps the theme may draw with. */
@@ -149,7 +151,7 @@ export function useEditorTree({ theme, page, pageName, resolved, appSections, ap
     }
     const fallback = resolved.fallbacks.find((each) => each.kind === "section" && each.key === section.id);
     if (fallback) return { note: store("sectionHidden", { reason: fitReason(fallback) }) };
-    const failed = failedFitConditions(STOREFRONT_SECTION_REGISTRY[section.type].requires, { facts: resolved.facts, blocks: {} });
+    const failed = failedFitConditions(STOREFRONT_SECTION_REGISTRY[section.type].requires, resolved.facts);
     if (failed.length > 0) return { note: store("sectionHidden", { reason: fitReason({ failed }) }) };
     if (storefrontSectionNeedsContent(section)) return { note: store("sectionNeedsContent") };
     return {};
@@ -158,8 +160,6 @@ export function useEditorTree({ theme, page, pageName, resolved, appSections, ap
   const blockRows = (section: Section): TreeItemModel[] => {
     if (isStorefrontAppSection(section)) return [];
     return storefrontSectionBlockLists(section.type)
-      // A hero's side promotions show with the contained layout only.
-      .filter((list) => !(section.type === "hero" && list.path === "sideBanners" && (section.settings as { layout?: string }).layout !== "contained-banners"))
       .filter((list) => Array.isArray(blockList(section, list.path)) && (blockList(section, list.path).length > 0 || canAddBlock(section, list.path)))
       .flatMap((list) => {
         const blocks = blockList(section, list.path);
@@ -237,7 +237,6 @@ export function useEditorTree({ theme, page, pageName, resolved, appSections, ap
         return part(EDITOR_PARTS.listing, LayoutGrid, t("listingMain"), {
           move,
           children: [
-            part(EDITOR_PARTS.listingToolbar, SlidersHorizontal, t("listingToolbar")),
             part(EDITOR_PARTS.listingFilters, ListFilter, t("listingFilters")),
           ],
         });
@@ -258,9 +257,6 @@ export function useEditorTree({ theme, page, pageName, resolved, appSections, ap
   const main = pageMain(theme, page);
   const items = sections ? pageItems(sections, main) : [];
   const pageRows: TreeItemModel[] = [];
-  if (page.kind === "home" || page.kind === "landing") {
-    pageRows.push(part(EDITOR_PARTS.page, Settings2, t(page.kind === "home" ? "homeSettings" : "pageSettings")));
-  }
   items.forEach((item, index) => {
     pageRows.push(item.kind === "fixed" ? fixedRow(index, items.length) : sectionRow(item.section, index, items.length));
   });
@@ -268,25 +264,31 @@ export function useEditorTree({ theme, page, pageName, resolved, appSections, ap
   if (sections && editable) {
     pageRows.push({ id: "add-section", name: t("addSection"), add: () => handlers.addSectionAt(items.length) });
   }
+  // Set once, if ever: after what the merchant came for.
+  if (page.kind === "home" || page.kind === "landing" || layoutName !== null) {
+    pageRows.push(part(EDITOR_PARTS.page, Settings2, t(page.kind === "home" ? "homeSettings" : page.kind === "landing" ? "pageSettings" : "layoutSettings")));
+  }
 
   const shared = pageShowsSharedParts(page);
+  const template = pageTemplate(page);
   const homeIsProduct = page.kind === "home" && theme.pages.homeMode.kind === "product";
   return [
-    {
+    // The cart and the payment page show neither header nor footer: nothing is listed that is not on the page.
+    ...(shared ? [{
       id: "header",
       label: t("groupShared"),
       shared: true,
-      note: shared ? undefined : t(page.kind === "checkout" ? "sharedHiddenOnCheckout" : "sharedHiddenOnCart"),
-      items: shared ? [
-        part(EDITOR_PARTS.announcement, Megaphone, t("announcement"), theme.blocks.topBar.variant === "none" ? { note: t("off") } : {}),
+      items: [
+        part(EDITOR_PARTS.announcement, Megaphone, t("announcement"), theme.blocks.topBar.settings.text.trim() === "" ? { note: t("off") } : {}),
         part(EDITOR_PARTS.header, PanelTop, t("headerRow")),
-      ] : [],
-    },
+      ],
+    }] : []),
     {
       id: "page",
-      label: pageName,
+      // A layout's sections are on every product (collection, page) that has it: the heading says so before the first edit.
+      label: layoutName !== null ? t("groupLayout", { name: layoutName }) : template ? t(`groupTemplate_${template}`) : t("groupPage"),
       treeLabel: t("treeSections", { page: pageName }),
-      note: homeIsProduct ? t("homeIsProduct") : page.kind === "search" ? t("searchNoSections") : isSamplePage(page) ? t("sampleNote") : pageTemplate(page) ? t("templateNote", { pages: t(`templateName_${pageTemplate(page)!}`) }) : undefined,
+      note: homeIsProduct ? t("homeIsProduct") : page.kind === "search" ? t("searchNoSections") : isSamplePage(page) ? t("sampleNote") : undefined,
       items: pageRows,
     },
     ...(shared ? [{

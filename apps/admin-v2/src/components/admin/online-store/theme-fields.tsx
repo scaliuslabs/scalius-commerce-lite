@@ -20,7 +20,6 @@ import {
   type StorefrontColorScheme,
   type StorefrontThemeColorSet,
   type StorefrontThemeDocument,
-  type StorefrontThemeFallback,
   type StorefrontThemePaletteKey,
 } from "@scalius/shared/storefront-theme";
 import { cn } from "@scalius/shared/utils";
@@ -62,12 +61,11 @@ import {
   themeColorFix,
   themePalette,
 } from "./theme-color-edits";
+import { useLogo } from "./logo-color";
 import { PreviewColorSetContext, useThemeReveal } from "./theme-reveal";
 import { ChoiceField, Field } from "~/components/ui/field";
 import { Button } from "~/components/ui/button";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
-
-export { useFitReason } from "./use-fit-reason";
 
 export type Theme = StorefrontThemeDocument;
 export type SetTheme = (next: Theme | ((theme: Theme) => Theme)) => void;
@@ -268,13 +266,18 @@ function PaletteChoice({ theme, setDraft }: { theme: Theme; setDraft: SetTheme }
 }
 
 /** One colour, the logo's, and the whole set is made from it: the shortest way to a store that looks like the brand. */
-function BrandColorField({ theme, setDraft }: { theme: Theme; setDraft: SetTheme }) {
+function BrandColorField({ theme, setDraft, logoUrl }: { theme: Theme; setDraft: SetTheme; logoUrl?: string | null }) {
   const t = useMessages(onlineStoreMessages);
   const { colors } = theme.tokens;
   // What the merchant picked stays in the field while the colours are the ones made from it, even where the buttons take a deeper shade.
   const [picked, setPicked] = useState<string | null>(null);
   // A set the merchant edited, or a ready-made one, has no single brand colour: the field shows its action colour.
   const brand = useMemo(() => (picked && themeHasBrandColor(colors, picked) ? picked : storefrontBrandOf(colors)), [colors, picked]);
+  const logo = useLogo(logoUrl).color;
+  const pick = (value: string) => {
+    setPicked(value);
+    setDraft((current) => setThemeBrandColor(current, value));
+  };
   return (
     <ColorField
       id="theme-brand-color"
@@ -283,10 +286,9 @@ function BrandColorField({ theme, setDraft }: { theme: Theme; setDraft: SetTheme
       help={t("brandColorHelp")}
       value={brand ?? colors.primary}
       problems={[]}
-      onChange={(value) => {
-        setPicked(value);
-        setDraft((current) => setThemeBrandColor(current, value));
-      }}
+      // The logo's colour, one press away while the store has another.
+      fix={logo && !themeHasBrandColor(colors, logo) ? { label: t("logoColor"), color: logo, apply: () => pick(logo) } : null}
+      onChange={pick}
     />
   );
 }
@@ -300,7 +302,7 @@ const SHOWN_REVEALS = new WeakSet<object>();
  * two tabs once the store shows dark pages. Turning dark on stores dark
  * colours made from the colours, so a newcomer gets a finished look.
  */
-export function ColorFields({ theme, setDraft }: { theme: Theme; setDraft: SetTheme }) {
+export function ColorFields({ theme, setDraft, logoUrl }: { theme: Theme; setDraft: SetTheme; logoUrl?: string | null }) {
   const t = useMessages(onlineStoreMessages);
   const preview = useContext(PreviewColorSetContext);
   const [ownSet, setOwnSet] = useState<StorefrontThemeColorSet>("colors");
@@ -338,7 +340,7 @@ export function ColorFields({ theme, setDraft }: { theme: Theme; setDraft: SetTh
   };
   return (
     <div className="space-y-4">
-      <BrandColorField theme={theme} setDraft={setDraft} />
+      <BrandColorField theme={theme} setDraft={setDraft} logoUrl={logoUrl} />
       <PaletteChoice theme={theme} setDraft={setDraft} />
       <Field id="theme-color-scheme" label={t("colorScheme")}>
         <SearchableSelect
@@ -431,34 +433,16 @@ export function ColorFields({ theme, setDraft }: { theme: Theme; setDraft: SetTh
   );
 }
 
-/** Under a picker: the choice does not fit this store, what shows instead and why. */
-export function FitNote({ fallback, name, reason }: {
-  fallback: StorefrontThemeFallback | null;
-  name: (variant: string) => string;
-  reason: (fallback: StorefrontThemeFallback) => string;
-}) {
-  const t = useMessages(onlineStoreMessages);
-  if (!fallback?.resolved) return null;
-  return (
-    <p role="status" className="text-body text-muted-foreground">
-      {t("fitShowsInstead", { name: name(fallback.resolved), reason: reason(fallback) })}
-    </p>
-  );
-}
-
 /** The document with a block's settings replaced, wherever the block sits. */
 function withBlockSettings(theme: Theme, slot: StorefrontBlockSlot, settings: Record<string, unknown>, changes?: { bindings?: SettingBindings }): Theme {
   const block = { ...storefrontBlockValue(theme.blocks, slot), settings, ...changes } as never;
   if (slot === "listing") return { ...theme, blocks: { ...theme.blocks, listing: { ...theme.blocks.listing, layout: block } } };
-  if (slot === "gallery" || slot === "buyBox") {
-    return { ...theme, blocks: { ...theme.blocks, product: { ...theme.blocks.product, [slot]: block } } };
-  }
   return { ...theme, blocks: { ...theme.blocks, [slot]: block } };
 }
 
 /** The document path of a block's settings, for its field ids. */
 const blockPath = (slot: StorefrontBlockSlot) =>
-  slot === "listing" ? "blocks.listing.layout.settings" : slot === "gallery" || slot === "buyBox" ? `blocks.product.${slot}.settings` : `blocks.${slot}.settings`;
+  slot === "listing" ? "blocks.listing.layout.settings" : `blocks.${slot}.settings`;
 
 /** The field id prefix of a block's settings (`theme-blocks-topBar-settings`). */
 const blockFieldPrefix = (slot: StorefrontBlockSlot) => `theme-${blockPath(slot).replace(/\./g, "-")}`;

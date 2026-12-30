@@ -19,8 +19,9 @@ import { bulkUpdateProducts, deleteProduct, restoreProduct } from "@scalius/core
 import { adjustStock } from "@scalius/core/modules/inventory";
 import { moveCategory } from "@scalius/core/modules/categories";
 import { refreshProductRecommendations, refreshProductSalesStats } from "@scalius/core/modules/catalog";
-import { catalogDocument, getThemeWorkspace, publishThemeDraft, saveThemeDraft, saveThemePageDraft } from "@scalius/core/modules/settings";
+import { assignThemeLayout, catalogDocument, getThemeWorkspace, publishThemeDraft, saveThemeDraft, saveThemePageDraft } from "@scalius/core/modules/settings";
 import { STOREFRONT_DEFAULT_LISTING_SORTS } from "@scalius/shared/listing-sorts";
+import { removeStorefrontLayout, storefrontLayoutList } from "@scalius/shared/storefront-theme";
 import { setProductChannels, setProductPublications, updateSalesChannel } from "@scalius/core/modules/sales-channels";
 import { updatePage } from "@scalius/core/modules/pages";
 import { getMarket, updateMarket } from "@scalius/core/modules/markets";
@@ -28,7 +29,7 @@ import { marketPriceListWrites } from "@scalius/core/modules/price-lists";
 import { LIST_PRICE_CHOICES } from "@scalius/shared/market-pricing";
 import { backfillSearchText, reindexFts5Slice } from "@scalius/core/search";
 import { storeLimits } from "@scalius/shared/capacity";
-import { DVC_SEARCH_WORDS } from "./seed-store";
+import { DVC_SEARCH_WORDS, everySectionTheme } from "./seed-store";
 import type { Rng } from "./rng";
 
 export interface CuratedAction {
@@ -126,6 +127,24 @@ export const CURATED_ACTIONS: readonly CuratedAction[] = [
     },
   },
   {
+    // A layout given to things of any kind at once (dashboard.theme.layout_assign): a product's own, a
+    // category's for the products below it, a listing's, a page's.
+    name: "layout-assign",
+    weight: 5,
+    async run({ sqlite, db, rng }) {
+      const user = rng.pick(["products", "productCategories", "productCategories", "categories", "collections", "brands", "pages"] as const);
+      const table = user === "productCategories" ? "categories" : user;
+      const rows = ids(sqlite, `SELECT id FROM ${table} WHERE deleted_at IS NULL${user === "pages" ? " AND content_type = 'page'" : ""}`);
+      if (rows.length === 0) return null;
+      const kind = user === "products" || user === "productCategories" ? "product" as const : user === "pages" ? "page" as const : "collection" as const;
+      const { draft, published } = await getThemeWorkspace(db);
+      const layout = rng.pick([null, "default", ...[draft, published].flatMap(({ theme }) => storefrontLayoutList(theme, kind)).map(({ id }) => id)]);
+      const chosen = rng.sample(rows, rng.int(1, Math.min(3, rows.length)));
+      const { changed } = await assignThemeLayout(db, { kind, layout, things: { [user]: chosen } });
+      return `assignThemeLayout ${user} ${chosen.join(",")} ${layout} changed=${changed}`;
+    },
+  },
+  {
     name: "theme-page-draft-publish",
     weight: 2,
     async run({ db, rng }) {
@@ -142,6 +161,16 @@ export const CURATED_ACTIONS: readonly CuratedAction[] = [
         page.sections.reverse();
         saved = await saveThemePageDraft(db, { page: "landing", slug: "eid", value: page }, revision, basePublishedRevision);
         what = "landing";
+      } else if (rng.chance(0.4)) {
+        // A named layout: its sections turned round, or the layout removed while things still name it.
+        const { theme } = workspace.draft;
+        const wide = theme.layouts?.wide;
+        const remove = !wide || rng.chance(0.2);
+        const next = wide && !remove ? { ...theme, layouts: { ...theme.layouts, wide: { ...wide, sections: [...wide.sections].reverse() } } }
+          : wide ? removeStorefrontLayout(theme, "wide", { inUse: true, use: rng.pick(["stage", "default", null]) })
+            : { ...theme, layouts: { ...theme.layouts, wide: everySectionTheme().layouts!.wide! }, removedLayouts: undefined };
+        saved = await saveThemeDraft(db, next, revision, basePublishedRevision);
+        what = remove ? wide ? "layout removed" : "layout back" : "layout sections";
       } else {
         const theme = structuredClone(workspace.draft.theme);
         theme.blocks.product = { ...theme.blocks.product, below: [...theme.blocks.product.below].reverse() };

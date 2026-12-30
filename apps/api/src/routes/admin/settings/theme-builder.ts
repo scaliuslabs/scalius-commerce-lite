@@ -13,9 +13,11 @@ import {
   STOREFRONT_PAGE_TEMPLATES,
   STOREFRONT_SECTION_REGISTRY,
   STOREFRONT_SECTION_RENDERERS,
-  STOREFRONT_STYLE_IDS,
+  STOREFRONT_START_IDS,
   STOREFRONT_TEMPLATE_IDS,
   storefrontLandingSlugSchema,
+  storefrontLayoutIdSchema,
+  storefrontLogoDrawingSchema,
   type StorefrontTemplateChoice,
   type StorefrontTemplateId,
 } from "@scalius/shared/storefront-theme";
@@ -75,14 +77,14 @@ app.openapi(createRoute({
   method: "post",
   path: "/theme/template",
   tags: ["Admin - Settings"],
-  summary: "Switch the theme draft to another template or style (it goes live only when the draft is published)",
+  summary: "Switch the theme draft to another template or start (it goes live only when the draft is published)",
   description: "The design the store last had on that template comes back if there is one; otherwise the template's look and homepage take the merchant's content by section type, and a section it has no place for stays on the homepage, hidden. The draft it replaces is kept as a restore point (reason `template`) and as the design of the template it leaves. `plan` says which sections moved, stayed hidden or left the homepage. An app template's catalogue handles resolve against the store; a homepage section naming one the store lacks is left out and listed in `unresolved`.",
   operationId: "dashboard.theme.template_switch",
   permission: PERMISSIONS.SETTINGS_THEME_EDIT,
   // Builder: switching templates, restore points (the draft before a restore, discard or switch) and drafted sections.
   agent: { revision: "required", limits: { response: 4096 } },
   when: "Use when changing the store's theme to another template (built-in or an app's); the draft it replaces stays recoverable.",
-  request: { body: jsonBody(z.object({ ...draftRevisionFields, template: templateKeySchema, style: z.enum(STOREFRONT_STYLE_IDS).optional().openapi({ description: "A built-in look's style; its first when left out." }) }).strict()) },
+  request: { body: jsonBody(z.object({ ...draftRevisionFields, template: templateKeySchema, start: z.enum(STOREFRONT_START_IDS).optional().openapi({ description: "What the shop sells (a built-in template's start): the few values those goods need beyond the template's own. Left out: the template as it is." }), logo: storefrontLogoDrawingSchema.optional().openapi({ description: "How the store's logo is drawn, read from its pixels: the mean colour and share (0 to 1) of its dark and its light part, and whether the picture brings its own background. The header then takes a tone the logo is seen on. Left out: the template's own tone." }) }).strict()) },
   responses: {
     200: jsonResponse("The draft's new revision, what the switch did and the template's handles the store lacks", successEnvelope(themeDraftReceiptSchema.extend({ plan: templateSwitchPlanSchema, unresolved: z.array(themeUnresolvedHandleApiSchema).max(200) }))),
   },
@@ -95,7 +97,7 @@ app.openapi(createRoute({
   let declaration: ThemeTemplateDeclaration | undefined;
   let unresolved: Array<z.infer<typeof themeUnresolvedHandleApiSchema>> = [];
   if ((STOREFRONT_TEMPLATE_IDS as readonly string[]).includes(body.template)) {
-    choice = { kind: "core", key: body.template as StorefrontTemplateId, style: body.style };
+    choice = { kind: "core", key: body.template as StorefrontTemplateId, start: body.start };
   } else {
     const read = await readOfferedAppTemplate(db, body.template, installations);
     if (!read.ok && read.reason === "missing") throw new NotFoundError("No active app offers that template.");
@@ -107,6 +109,7 @@ app.openapi(createRoute({
   const switched = await switchThemeTemplate(db, choice, body.expectedDraftRevision, body.basePublishedRevision, requestActorId(c), {
     fromTheme: (template) => offeredAppTemplateTheme(db, template, installations),
     declaration,
+    logo: body.logo,
   });
   return ok(c, {
     ...themeDraftReceipt({ revision: switched.revision, basePublishedRevision: switched.basePublishedRevision, updatedAt: switched.updatedAt }),
@@ -138,7 +141,7 @@ function pageOf<Item>(items: readonly Item[], offset: number): Item[] {
 const templateUpdateItemSchema = z.object({
   id: z.string().max(400),
   kind: z.enum(["improvement", "conflict"]),
-  area: z.enum(["tokens", "blocks", "skins", "privatePages", "home", "words"]),
+  area: z.enum(["tokens", "blocks", "skins", "privatePages", "home", "layouts", "words"]),
   change: z.enum(["set", "add", "remove", "order"]),
   path: z.array(z.string().max(120)).max(12),
   mine: z.unknown().optional().openapi({ description: "The store's value now (absent: none); for `order`, the template sections' ids in the store's order." }),
@@ -389,7 +392,7 @@ function aiDraftSchema(limit: number): Record<string, unknown> {
   };
 }
 
-const AI_PAGE_NAMES = { home: "the homepage", landing: "a landing page", product: "product pages", collection: "category and collection pages", cart: "the cart page", page: "content pages" } as const;
+const AI_PAGE_NAMES = { home: "the homepage", landing: "a landing page", product: "product pages", collection: "category and collection pages", cart: "the cart page", page: "content pages", post: "blog posts" } as const;
 
 function aiDraftInstructions(page: keyof typeof AI_PAGE_NAMES, limit: number): string {
   return [
@@ -490,7 +493,7 @@ app.openapi(createRoute({
 const draftScopeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("home") }).strict(),
   z.object({ kind: z.literal("landing"), slug: storefrontLandingSlugSchema }).strict(),
-  z.object({ kind: z.literal("template"), template: z.enum(STOREFRONT_PAGE_TEMPLATES), region: z.enum(["before", "after"]) }).strict(),
+  z.object({ kind: z.literal("template"), template: z.enum(STOREFRONT_PAGE_TEMPLATES), region: z.enum(["before", "after"]), layout: storefrontLayoutIdSchema.optional() }).strict(),
 ]);
 
 app.openapi(createRoute({
@@ -498,7 +501,7 @@ app.openapi(createRoute({
   path: "/theme/draft-sections",
   tags: ["Admin - Settings"],
   summary: "Add drafted sections to the shared theme draft (an AI's draft for the merchant to review)",
-  description: `Adds up to ${THEME_DRAFT_SECTIONS_MAX} sections to a page of the shared draft: the homepage, a landing page, or a template before or after its fixed part, after \`afterId\` or at the end. Each is \`{ type, settings }\` from the section registry (read the draft with \`document_get\` to see the shapes); invalid ones are left out and counted, app sections are not accepted. The sections are marked as AI drafts until someone opens them in the editor, and the publish summary names them. Nothing goes live until someone publishes.`,
+  description: `Adds up to ${THEME_DRAFT_SECTIONS_MAX} sections to a page of the shared draft: the homepage, a landing page, or a template before or after its fixed part (a kind's default layout, or the one \`layout\` names), after \`afterId\` or at the end. Each is \`{ type, settings }\` from the section registry (read the draft with \`document_get\` to see the shapes); invalid ones are left out and counted, app sections are not accepted. The sections are marked as AI drafts until someone opens them in the editor, and the publish summary names them. Nothing goes live until someone publishes.`,
   operationId: "dashboard.theme.draft_sections",
   permission: PERMISSIONS.SETTINGS_THEME_EDIT,
   agent: { revision: "required", limits: { request: 65_536, response: 4096 } },

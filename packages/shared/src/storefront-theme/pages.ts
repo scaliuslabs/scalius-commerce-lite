@@ -2,7 +2,7 @@
 // sections around the product, listing, cart and CMS pages' fixed parts),
 // composed from the same section registry, draft, preview and publish as
 // the homepage. A fixed part's own structure is the document's
-// `blocks.product` and `blocks.listing` (modules, toolbar pieces, filters).
+// `blocks.product` and `blocks.listing` (modules, filters).
 import { z } from "zod";
 import { MARKET_SUBFOLDER_PATTERN } from "../markets";
 import { STOREFRONT_MAX_SECTIONS, storefrontSectionListSchema } from "./sections";
@@ -61,17 +61,18 @@ export const storefrontLandingPageSchema = storefrontLandingPageSchemaOf(storefr
 export type StorefrontLandingPage = z.infer<typeof storefrontLandingPageSchema>;
 
 /**
- * The page templates a merchant adds ordinary sections to (Online Store
- * 2.0): every product page, every collection, category and brand page, and
- * every CMS page. Each has one fixed part (the product information, the
- * products and filters, the page's content) that moves among the sections
- * but is never removed. The fixed part's own structure stays
- * `blocks.product` and `blocks.listing`. A buyer's private page (the cart,
+ * The kinds of page a merchant adds ordinary sections to: every product page,
+ * every collection, category and brand page, every CMS page and every blog
+ * post. Each has one fixed part (the product information, the products and
+ * filters, the page's or post's content) that moves among the sections but is
+ * never removed. The fixed part's own structure stays `blocks.product`,
+ * `blocks.listing`, `blocks.page` and `blocks.post`. `pages.templates` holds
+ * each kind's default layout; named ones are `layouts` (layouts.ts). A buyer's private page (the cart,
  * checkout, receipt, account) takes no template sections: the theme only
  * arranges its host parts (`privatePages`); a document naming a cart template
  * is refused (`STOREFRONT_PRIVATE_TEMPLATE_REASON`).
  */
-export const STOREFRONT_PAGE_TEMPLATES = ["product", "collection", "page"] as const;
+export const STOREFRONT_PAGE_TEMPLATES = ["product", "collection", "page", "post"] as const;
 /** The machine-readable reason a theme naming a template for a private page is refused. */
 export const STOREFRONT_PRIVATE_TEMPLATE_REASON = "private_page_template";
 export type StorefrontPageTemplate = (typeof STOREFRONT_PAGE_TEMPLATES)[number];
@@ -88,7 +89,13 @@ export function storefrontPageTemplateSchemaOf<Sections extends typeof storefron
 }
 
 export function storefrontPageTemplatesSchemaOf<Template extends z.ZodType>(template: Template) {
-  const templates = z.object(Object.fromEntries(STOREFRONT_PAGE_TEMPLATES.map((kind) => [kind, template])) as Record<StorefrontPageTemplate, Template>).strict();
+  const templates = z.object({
+    product: template,
+    collection: template,
+    page: template,
+    // Posts got a layout after the others: a document without one has none of its own sections there.
+    post: template.default(() => ({ sections: [], main: 0 }) as never),
+  }).strict();
   // The cart's template, once offered: an empty one (what every document carried) is left out; one with
   // sections is refused by name and reason, never as a bare unknown key. A preprocess keeps the input and
   // output JSON Schema the strict object's.

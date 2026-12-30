@@ -1,17 +1,10 @@
-import {
-    abortMediaUpload,
-    completeMediaUpload,
-    initiateMediaUpload,
-    uploadMediaPart,
-} from "@scalius/core/modules/media";
 import { ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
 import { MAX_IN_REQUEST_TIMEOUT_MS, providerFetch } from "@scalius/core/integrations/provider-fetch";
 import { checkOutboundUrl, describeOutboundUrlIssue } from "@scalius/shared/outbound-url";
 import type { Database } from "@scalius/database/client";
 import { tracePhase } from "../../agent-access/mcp/trace";
+import { storeMediaBody } from "./media-body";
 import {
-    MEDIA_MULTIPART_PART_SIZE_BYTES,
-    MEDIA_SIGNATURE_READ_BYTES,
     getMediaPolicy,
     normalizeMediaMimeType,
     validateMediaFileMetadata,
@@ -115,43 +108,6 @@ function remoteMetadata(response: Response, requestedFilename?: string) {
     return validated.value;
 }
 
-async function readRemoteParts(
-    body: ReadableStream<Uint8Array>,
-    totalSize: number,
-    consume: (partNumber: number, value: ArrayBuffer) => Promise<void>,
-) {
-    const reader = body.getReader();
-    let carry: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
-    let consumed = 0;
-    let partNumber = 1;
-    try {
-        while (consumed < totalSize) {
-            const size = Math.min(MEDIA_MULTIPART_PART_SIZE_BYTES, totalSize - consumed);
-            const value = new Uint8Array(size);
-            let offset = 0;
-            while (offset < size) {
-                if (carry.byteLength === 0) {
-                    const next = await reader.read();
-                    if (next.done) throw new ValidationError("Remote media ended before Content-Length.");
-                    carry = next.value;
-                }
-                const length = Math.min(carry.byteLength, size - offset);
-                value.set(carry.subarray(0, length), offset);
-                carry = carry.subarray(length);
-                offset += length;
-            }
-            await consume(partNumber, value.buffer);
-            consumed += size;
-            partNumber += 1;
-        }
-        if (carry.byteLength > 0 || !(await reader.read()).done) {
-            throw new ValidationError("Remote media exceeded Content-Length.");
-        }
-    } finally {
-        try { await reader.cancel(); } catch { /* validation error remains authoritative */ }
-    }
-}
-
 export async function importMediaFromUrl(input: {
     db: Database;
     bucket: R2Bucket;
@@ -179,33 +135,15 @@ export async function importMediaFromUrl(input: {
         await response.body?.cancel().catch(() => undefined);
         throw new ValidationError(`Remote media is ${mebibytes(metadata.size)} MB; this import takes files of at most ${mebibytes(input.maxBytes)} MB. Import it with dashboard.media.import_url and name it by mediaId.`);
     }
-    const file = {
-        filename: metadata.filename,
-        mimeType: metadata.mimeType,
-        size: metadata.size,
-        folderId: input.folderId,
-    };
-    return tracePhase("media.store", async () => {
-        const session = input.mediaId
-            ? await initiateMediaUpload(input.db, file, input.bucket, { mediaId: input.mediaId })
-            : await initiateMediaUpload(input.db, file, input.bucket);
-        try {
-            await readRemoteParts(response.body!, metadata.size, async (partNumber, value) => {
-                await uploadMediaPart(input.db, {
-                    sessionId: session.id,
-                    partNumber,
-                    size: value.byteLength,
-                    value,
-                    signatureBytes: partNumber === 1
-                        ? value.slice(0, Math.min(value.byteLength, MEDIA_SIGNATURE_READ_BYTES))
-                        : undefined,
-                }, input.bucket);
-            });
-            return await completeMediaUpload(input.db, session.id, input.bucket);
-        } catch (error) {
-            try { await abortMediaUpload(input.db, session.id, input.bucket); } catch { /* scheduled expiry is the fallback */ }
-            throw isDeadline(error) ? new ServiceUnavailableError(UNAVAILABLE) : error;
-        }
-    });
+    try {
+        return await tracePhase("media.store", () => storeMediaBody({
+            db: input.db,
+            bucket: input.bucket,
+            file: { ...metadata, folderId: input.folderId },
+            body: response.body!,
+            mediaId: input.mediaId,
+        }));
+    } catch (error) {
+        throw isDeadline(error) ? new ServiceUnavailableError(UNAVAILABLE) : error;
+    }
 }
-

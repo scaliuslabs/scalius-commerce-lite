@@ -34,18 +34,18 @@ function renderLines(list: HTMLElement, lines: readonly PreviewLine[]) {
   const copy = cartShareCopy();
   list.replaceChildren(...lines.map((line) => {
     const item = document.createElement("li");
-    item.className = "flex items-start justify-between gap-4";
+    item.className = "flex items-start justify-between gap-group";
     const label = document.createElement("span");
     label.className = "min-w-0 break-words [overflow-wrap:anywhere]";
     label.textContent = line.title || copy.noLongerAvailable;
     if (line.variantLabel) {
       const variant = document.createElement("span");
-      variant.className = "mt-0.5 block text-xs text-muted-foreground";
+      variant.className = "mt-0.5 block text-sm text-muted-foreground";
       variant.textContent = line.variantLabel; label.append(variant);
     }
     if (line.unavailable && line.title) {
       const unavailable = document.createElement("span");
-      unavailable.className = "mt-0.5 block text-xs text-muted-foreground";
+      unavailable.className = "mt-0.5 block text-sm text-muted-foreground";
       unavailable.textContent = copy.noLongerAvailable; label.append(unavailable);
     }
     const quantity = document.createElement("span");

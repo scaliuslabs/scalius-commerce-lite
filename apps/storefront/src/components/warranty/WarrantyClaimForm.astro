@@ -39,7 +39,7 @@ const sinkId = `${idPrefix}Messages`;
   <p role="status" class:list={["text-sm text-destructive", className]}>{warrantyClaimFlagText(flag, copy, retryAfterSeconds)}</p>
 )}
 {canClaim && <details class:list={["group", className]} open={open || Boolean(flag)} data-warranty-claim>
-  <summary class="inline-flex min-h-11 cursor-pointer list-none items-center text-sm font-medium text-primary hover:underline [&::-webkit-details-marker]:hidden">
+  <summary class="link inline-flex min-h-control cursor-pointer list-none items-center text-sm text-foreground [&::-webkit-details-marker]:hidden">
     {copy.warrantyMakeClaimText}
   </summary>
   {/* The enhanced post navigates to the new thread; this list only lets it run. */}

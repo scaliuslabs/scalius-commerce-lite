@@ -3,25 +3,26 @@ import { countryDisplayName, usesDeliveryHierarchy } from "@scalius/shared/addre
 import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-metadata";
 import { safeBatch, type Database } from "@scalius/database/client";
 import { deliveryShipments, orderPayments, orderReturnLines, orders, orderItems, currentLineEntries, paymentPlans } from "@scalius/database/schema";
-import { asBuyerReads, buyerLineNames, cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readOrderCharges, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, returnOwedMinorSql, unitsLeftSql } from "../order-kernel";
+import { asBuyerReads, buyerLineNames, cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readOrderCharges, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, returnOwedMinorSql, unitsLeftSql, orderPaymentPlanStatusSql } from "../order-kernel";
 import { orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "../gift-cards";
 import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
 import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
 import { orderDueMinor } from "@scalius/shared/order-due";
-import { orderDeliveryMode, orderSummaryRows, refundedOfTotalMinor, type OrderDeliveryMode } from "@scalius/shared/order-summary-rows";
-import { cashCollectionPoint } from "@scalius/shared/order-payment-methods";
+import { orderDeliveryMode, orderSummaryRows, refundedOfTotalMinor, type OrderDeliveryMode, type OrderSummaryRow } from "@scalius/shared/order-summary-rows";
+import { cashCollectionPoint, cashDuePlace, HAND_SETTLED_PAYMENT_METHODS } from "@scalius/shared/order-payment-methods";
 import { readerFormat, type ReaderFormat, type ReaderLocale } from "@scalius/shared/reader-format";
 import { presentLineEntry, type LineEntryWords } from "@scalius/shared/line-entry-words";
 import { printedLineAnswers } from "@scalius/shared/line-input-surfaces";
 import { buyerLineAddOnRows, rowItemsOnly } from "@scalius/shared/buyer-line-add-on-text";
 import { addOnDocumentRows } from "@scalius/shared/add-on-document";
 import { buyerOrderAddOnTotals } from "@scalius/shared/add-on-folding";
+import { deliveryNoteText, deliveryPromiseText, readDeliveryPromise } from "@scalius/shared/delivery-promise";
 import { currentStoreTimeZone } from "../../utils/store-time-zone";
 import { formatOrderNumberIn } from "@scalius/shared/order-utils";
 import { storeAddressLine } from "@scalius/shared/store-address";
 import { formatBdMobile } from "@scalius/shared/phone-input";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { MESSAGE_COPY, requestCopy, type MessageLanguage } from "./message-copy";
 import { messageFactColumns, overtakenBy } from "./message-truth";
 import type { OrderNotificationType, OvertakingFact } from "./notification-types";
@@ -43,12 +44,11 @@ import { messageLineCopyColumns, messageLineWords } from "./line-words";
 import { checkoutAttributeAppsFromJson, orderAttributeAppsColumn } from "../order-kernel";
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
 import { checkoutAttributeLines, presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
-import { isOnlinePaymentMethod } from "@scalius/shared/order-payment-methods";
-import { emailDocument, firebaseDocument, paymentMethodsDocument } from "../settings";
+import { checkoutDocument, emailDocument, firebaseDocument, paymentMethodsDocument, stripeDocument } from "../settings";
 import { rememberSettingsDocuments, selectSettingsDocuments, type SettingsDocumentRow } from "../../settings-store";
 
-/** The documents an order message's channels read, `firebase` for the staff push. */
-const MESSAGE_DOCUMENTS = [notificationsDocument, notificationTemplatesDocument, emailDocument, paymentMethodsDocument, firebaseDocument];
+/** The documents an order message's channels read: `firebase` for the staff push, and those that say whether the order can be paid online. */
+const MESSAGE_DOCUMENTS = [notificationsDocument, notificationTemplatesDocument, emailDocument, paymentMethodsDocument, stripeDocument, checkoutDocument, firebaseDocument];
 
 /**
  * The emails that offer paying online what is still due. Not once a parcel is
@@ -86,7 +86,7 @@ export interface OrderMessageContext {
   facts: OrderEmailFacts;
   /** The same variables and facts in the store's language (money, dates, words), for staff. */
   staff: { variables: NotificationVariableValues; facts: OrderEmailFacts };
-  /** What the buyer may pay online now, when the store takes online payments; the email then carries a payment link. */
+  /** What the buyer may pay online now; the email offers it only when a method can take it (`takesOnlinePayment` of the send). */
   payable: { amount: string; cash: boolean } | null;
 }
 
@@ -154,6 +154,7 @@ function orderFactStatements(db: Database, input: OrderMessageInput) {
     cityName: orders.cityName,
     shippingMethodName: orders.shippingMethodName,
     shippingMethodDescription: orders.shippingMethodDescription,
+    expectedDelivery: orders.expectedDelivery,
     shippingMethodBaseAmountMinor: orders.shippingMethodBaseAmountMinor,
     accountOwnerCustomerId: orders.accountOwnerCustomerId,
     presence: orders.presence,
@@ -168,6 +169,11 @@ function orderFactStatements(db: Database, input: OrderMessageInput) {
     // A deposit not paid yet is what the order asks for now, and a payment held for it asks for no other.
     depositDueMinor: sql<number | null>`(SELECT ${paymentPlans.depositAmountMinor} FROM ${paymentPlans}
       WHERE ${paymentPlans.orderId} = ${orderId} AND ${paymentPlans.status} = 'pending')`.mapWith((value) => value === null ? null : Number(value)),
+    // How a deposit's rest is paid: cash where the order is handed over, unless an app said `later`.
+    depositRest: sql<string | null>`(SELECT ${paymentPlans.rest} FROM ${paymentPlans} WHERE ${paymentPlans.orderId} = ${orderId})`,
+    paymentPlanStatus: orderPaymentPlanStatusSql(orderId),
+    paidByHand: sql<number>`EXISTS (SELECT 1 FROM ${orderPayments} WHERE ${orderPayments.orderId} = ${orderId}
+      AND ${orderPayments.status} = 'succeeded' AND ${inArray(orderPayments.paymentMethod, [...HAND_SETTLED_PAYMENT_METHODS])})`.mapWith(Number),
     paymentHeld: sql<number>`(SELECT count(*) FROM ${orderPayments} WHERE ${orderPayments.orderId} = ${orderId}
       AND ${orderPayments.status} = 'authorized' AND coalesce(json_extract(${orderPayments.metadata}, '$.latePayment.counts'), '') <> 'no')`.mapWith(Number),
     currencyCode: orders.currencyCode,
@@ -241,7 +247,7 @@ function resolveOrderFacts([orderRows, discountRows, appRows]: OrderFactRows) {
  * app-drawn choice the row's add-on of the same app states (`addOnApps`) is
  * not printed beside it (`printedLineAnswers`).
  */
-function linePropertiesText(stored: string | null, money: ((minor: number) => string) | null, words: LineEntryWords, count: (value: number) => string, addOnApps: ReadonlyArray<string | null> = []): string[] {
+function linePropertiesText(stored: string | null, money: ((minor: number) => string) | null, words: LineEntryWords, reader: ReaderLocale, addOnApps: ReadonlyArray<string | null> = []): string[] {
   if (!stored) return [];
   let parsed: unknown;
   try {
@@ -255,7 +261,7 @@ function linePropertiesText(stored: string | null, money: ((minor: number) => st
     // The platform's words ("Yes", "Add-on") in the message's language; the merchant's and apps' as frozen.
     const { priceMinor } = frozen;
     const { label, value, displayValue } = typeof frozen.key === "string" && typeof frozen.label === "string" && typeof frozen.displayValue === "string"
-      ? presentLineEntry({ key: frozen.key, label: frozen.label, displayValue: frozen.displayValue, type: typeof frozen.type === "string" ? frozen.type : undefined, value: typeof frozen.value === "string" ? frozen.value : undefined }, words, count)
+      ? presentLineEntry({ key: frozen.key, label: frozen.label, displayValue: frozen.displayValue, type: typeof frozen.type === "string" ? frozen.type : undefined, value: typeof frozen.value === "string" ? frozen.value : undefined }, words, reader)
       : frozen;
     const shown = typeof displayValue === "string" ? displayValue : typeof value === "string" ? value : null;
     if (typeof label !== "string" || shown === null) return [];
@@ -279,6 +285,10 @@ function refundAmount(amount: unknown, currency: string | null, language: Messag
   }
   return formatted;
 }
+
+/** Placed and not yet handed over: a promised day is still ahead. */
+const AWAITED_STATUSES = new Set(["pending", "confirmed", "processing", "shipped"]);
+const summaryRow = (label: string, value: string): OrderSummaryRow => ({ label, value, struck: null, codes: "" });
 
 const CLOSED_STATUSES = new Set(["cancelled", "returned", "refunded", "partially_refunded"]);
 
@@ -416,7 +426,9 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
   const scope = buyerMessageScope(store, order.presence);
   const { language } = scope;
 
-  const currency = normalizeSupportedCurrencyCode(order.currencyCode);
+  // Null: the order's money can't be written, and nothing says an amount.
+  const decimals = order.currencyDecimalPlaces;
+  const currency = Number.isInteger(decimals) && decimals >= 0 && decimals <= 3 ? normalizeSupportedCurrencyCode(order.currencyCode) : null;
   // Account orders open in the account; guests verify on the public order page.
   // Phone and email never go into these URLs.
   // Links open in the presence the buyer ordered on (`/bn/...`), so its pages speak the email's language.
@@ -436,32 +448,43 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     support.push({ label: phone, href: `tel:${phone.replace(/[ ()-]/g, "")}` });
   }
 
+  // Where the cash for what is owed is paid, null when it is paid another way; and what came in, gift cards apart.
+  const cashAt = cashDuePlace({ ...order, due: dueMinor }) && cashCollectionPoint(order);
+  const handedOver = input.type === "order_delivered" || order.status === "delivered" || order.status === "completed";
+  const receivedMinor = Math.max(0, order.paidAmountMinor - giftCards.reduce((sum, card) => sum + card.amountMinor, 0));
+
   // The buyer's words, numbers and dates, and the store's for staff.
   const presentIn = (lang: MessageLanguage, reader: ReaderLocale, bought: typeof items) => {
     const format = readerFormat(reader);
     // Resolved from the whole checkout language, so once and not for every line.
     const words = messageLineWords(order, lang);
-    const decimals = order.currencyDecimalPlaces;
-    const money = currency && Number.isInteger(decimals) && decimals >= 0 && decimals <= 3
-      ? (minor: number) => format.money(fromMinor(minor, decimals), currency)
-      : null;
+    const money = currency ? (minor: number) => format.money(fromMinor(minor, decimals), currency) : null;
+
+    const copy = MESSAGE_COPY[lang];
+    const online = !order.paidByHand;
+    const due = money && dueMinor > 0 ? money(dueMinor) : null;
+    const received = order.paymentStatus !== "partial" ? null : money && receivedMinor > 0 ? copy.received(money(receivedMinor), online) : copy.partiallyPaid;
 
     let payment: EmailPayment;
     if (order.paymentStatus === "refunded" || order.status === "refunded") payment = { state: "refunded" };
     else if (order.paymentStatus === "partially_refunded" || order.status === "partially_refunded") payment = { state: "partially_refunded" };
     else if (CLOSED_STATUSES.has(order.status)) payment = { state: "nothing_due" };
     else if (order.paymentStatus === "paid") payment = { state: "paid" };
-    else if (order.paymentMethod === "cod") {
-      payment = { state: "cod", due: money ? money(dueMinor) : null, partiallyPaid: order.paymentStatus === "partial", at: cashCollectionPoint(order), about: input.type === "order_delivered" ? "delivered" : shipmentRows && partItems.length > 0 ? "parcel" : undefined };
+    else if (cashAt) {
+      payment = { state: "cod", due, received, at: cashAt, about: handedOver ? "delivered" : shipmentRows && partItems.length > 0 ? "parcel" : undefined };
     } else if (order.paymentTermsDays !== null && order.paymentDueAt) {
       // An invoice: what is left and the day it is due, as the buyer's pages write it, in the store's time zone.
       payment = {
         state: "invoice",
-        due: money ? money(dueMinor) : null,
+        due,
         dueDate: format.date(order.paymentDueAt, { dateStyle: "long", timeZone: currentStoreTimeZone() }),
-        partiallyPaid: order.paymentStatus === "partial",
+        received,
       };
-    } else payment = { state: order.paymentStatus === "partial" ? "partially_paid" : "not_completed" };
+    } else if (dueMinor === 0) payment = { state: "nothing_due" };
+    else if (order.paymentStatus === "partial") payment = { state: "partially_paid", due, received };
+    else payment = { state: "not_completed", asks: currency && order.depositDueMinor !== null && order.depositDueMinor < dueMinor
+      ? amountToPayText(order, { nowMinor: order.depositDueMinor, laterMinor: dueMinor - order.depositDueMinor, inCash: order.depositRest !== "later" }, { language: lang, reader })
+      : null };
 
     // The apps' add-ons as their own summary rows, the receipt's rows and words: Subtotal is then the items alone, and so is each row.
     const addOns = money ? addOnDocumentRows(order.subtotalAmountMinor, buyerOrderAddOnTotals(lines, order.subtotalAmountMinor, lang).rows, {
@@ -469,6 +492,8 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     }) : null;
     const addOnsInSummary = (addOns?.rows.length ?? 0) > 0;
     const mode = orderDeliveryMode(order);
+    // The day it was promised for, while it is still on its way.
+    const promise = AWAITED_STATUSES.has(order.status) ? readDeliveryPromise(order.expectedDelivery) : null;
     const rows = money ? orderSummaryRows({
       mode,
       methodName: order.shippingMethodName,
@@ -481,7 +506,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
       returnedMinor: order.returnedMinor,
       refundedMinor: refundedOfTotalMinor(order),
     }, orderSummaryRowWords(lang, order), money) : null;
-    const { request, status } = requestCopy(MESSAGE_COPY[lang], input.data?.supportRequestType, input.data?.supportRequestStatus);
+    const { request, status } = requestCopy(copy, input.data?.supportRequestType, input.data?.supportRequestStatus);
     const codDue = payment.state === "cod" ? payment.due : null;
     return {
       variables: {
@@ -495,11 +520,12 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
         tracking_url: shipment?.trackingUrl ?? "",
         refund_amount: refundAmount(input.data?.amount, currency, lang, format, input.data),
         payment_amount: input.type === "payment_balance_paid" ? refundAmount(input.data?.amount, currency, lang, format) : "",
-        balance_due: money && dueMinor > 0 ? money(dueMinor) : "",
+        balance_due: due && cashAt && !handedOver ? copy.inCash(due, cashAt) : due ?? "",
         support_request: request,
         support_status: status,
         pickup_address: order.pickupAddress?.trim() ?? "",
         pickup_hours: order.pickupHours?.trim() ?? "",
+        expected_delivery: promise ? deliveryPromiseText(promise, reader) : "",
         pending_downloads: pendingDownloadNames(bought),
         items: partItemsText(partItems, lang, format),
         return_address: storeAddressLine(store.business),
@@ -520,7 +546,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
           unitPrice: money && own.unitPriceMinor !== null ? money(own.unitPriceMinor) : null,
           subtotal: money ? money(own.grossSubtotalMinor) : null,
           properties: [
-            ...linePropertiesText(item.properties, money, words, format.count, (item.addOns ?? []).map((addOn) => addOn.appId)),
+            ...linePropertiesText(item.properties, money, words, reader, (item.addOns ?? []).map((addOn) => addOn.appId)),
             // What the apps charged on the row: its `addOns`, the one place a row says it.
             ...(money ? buyerLineAddOnRows(item.addOns, { label: words.lineAddOnText, money, language: lang }).map((row) => row.text) : []),
           ],
@@ -534,7 +560,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
           addOns: (addOns?.rows ?? []).map(({ title, amount, details }) => ({ title, amount, details })),
           discounts: rows.discounts,
           charges: rows.charges,
-          delivery: rows.delivery && { ...rows.delivery, details: [order.shippingMethodDescription?.trim() ?? ""].filter(Boolean) },
+          delivery: rows.delivery && { ...rows.delivery, details: [deliveryNoteText(order.shippingMethodDescription, promise, reader)].filter(Boolean) },
           tax: order.taxAmountMinor > 0
             ? { label: order.taxLabel, amount: money(order.taxAmountMinor), included: Boolean(order.pricesIncludeTax) }
             : null,
@@ -542,7 +568,8 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
           returned: rows.returned,
           refunded: rows.refunded,
           giftCards: rows.giftCards,
-          due: (giftCards.length > 0 || rows.returned || rows.refunded) && dueMinor > 0 ? money(dueMinor) : null,
+          paid: due && received && receivedMinor > 0 ? summaryRow(copy.paidRow(online), money(receivedMinor)) : null,
+          due: due && (giftCards.length > 0 || rows.returned || rows.refunded || received) ? summaryRow(cashAt && !handedOver ? copy.cashDue[cashAt] : copy.amountDue, due) : null,
         } : null,
         payment,
         recipient: { mode, lines: recipientLines(order, mode, lang, format) },
@@ -556,7 +583,6 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
   const buyer = presentIn(language, scope.reader, items.map(asBuyerReads));
   const owes = PAY_NOW_EVENTS.has(input.type) && dueMinor > 0
     && order.paymentHeld === 0 && currency !== null;
-  const takesOnlinePayment = owes && ((await paymentMethodsDocument.read(db)).enabledMethods ?? []).some(isOnlinePaymentMethod);
   return {
     event: input.type,
     overtaken: overtakenBy(input.type, { ...order, parcelStatus: shipment?.status ?? null }),
@@ -565,8 +591,8 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     path: scope.path,
     locale: scope.locale,
     contact: { email: order.customerEmail, phone: order.customerPhone, customerId: order.customerId },
-    payable: takesOnlinePayment
-      ? { amount: readerFormat(scope.reader).money(fromMinor(order.depositDueMinor ?? dueMinor, order.currencyDecimalPlaces), currency!), cash: order.paymentMethod === "cod" && order.depositDueMinor === null }
+    payable: owes
+      ? { amount: readerFormat(scope.reader).money(fromMinor(order.depositDueMinor ?? dueMinor, decimals), currency!), cash: cashAt !== null }
       : null,
     ...buyer,
     // Staff read the store's language and numbers: the same facts in them, when the buyer's differ.

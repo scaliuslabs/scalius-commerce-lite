@@ -17,8 +17,10 @@ export type OrderPrimaryAction =
   | "markDelivered"
   | "reviewCancellation"
   | "countReturned";
+/** What gets a parcel out of the way of cancelling its order: asked by the status card, answered on the parcel. */
+export type ParcelStep = "cancelBooking" | "cameBack" | "parcelBack";
 /** The next step asked of a card; a new `id` repeats the request. */
-export type OrderActionRequest = { action: OrderPrimaryAction | "refund" | "paymentLink" | "cancel"; id: number };
+export type OrderActionRequest = { action: OrderPrimaryAction | ParcelStep | "refund" | "paymentLink" | "cancel"; id: number };
 
 /** The customer's open request to cancel, if any. */
 export function openCancellationRequest(order: Pick<Order, "supportRequests">): OrderSupportRequest | null {

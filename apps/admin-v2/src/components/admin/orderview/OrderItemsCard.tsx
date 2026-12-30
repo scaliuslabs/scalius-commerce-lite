@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cashCollectionPoint } from "@scalius/shared/order-payment-methods";
 import { shortFxRate } from "@scalius/shared/presentment";
-import { Link } from "@tanstack/react-router";
+import { RecordLink } from "~/components/admin/shared/RecordLink";
 import { useOrderCurrency, useOrderMoney } from "~/hooks/use-order-currency";
 import { useMessages } from "~/i18n";
 import { orderDetailMessages } from "~/i18n/order-detail";
@@ -24,15 +24,13 @@ function DiscountName({ discount, name }: { discount: OrderDiscount; name: strin
     return (
       <>
         {name} · {before}
-        <Link to="/admin/apps/$pluginId" params={{ pluginId: discount.appId }} className="text-link hover:underline">
-          {discount.appName ?? t("summary.anApp")}
-        </Link>
+        <RecordLink record="app" id={discount.appId} className="text-link hover:underline">{discount.appName ?? t("summary.anApp")}</RecordLink>
         {after}
       </>
     );
   }
   if (discount.promotionId) {
-    return <Link to="/admin/discounts/$discountId" params={{ discountId: discount.promotionId }} className={standaloneLinkClassName}>{name}</Link>;
+    return <RecordLink record="discount" id={discount.promotionId} className={standaloneLinkClassName}>{name}</RecordLink>;
   }
   return <>{name}</>;
 }

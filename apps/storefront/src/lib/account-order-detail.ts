@@ -26,6 +26,8 @@ import {
   requestReason,
   refundUpdateText,
 } from "@/lib/account-format";
+import { expectedDeliveryLine } from "@/lib/expected-delivery";
+import { orderIsClosed, cashAtTheDoor, orderIsOnItsWay } from "@/lib/order-success-state";
 import { accountCopy } from "@/lib/account-copy";
 import { formatCount, formatStoreDateTime, pageLanguage, storeRegion } from "@/lib/store-time-zone";
 import { presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
@@ -63,6 +65,8 @@ import { pagePath } from "@/lib/presence-url";
 import { longAnswerHtml, longAnswerWords } from "@/lib/long-answer";
 import type { MoneySummaryRow } from "@/lib/money-summary-order";
 import { getOrderReceiptReturnAddressText, getOrderReceiptSupportActionLabel } from "@/lib/order-success-localization";
+import type { ServedGateway } from "@/lib/checkout/gateway-presentation";
+import { writeWishDays } from "@/lib/order-wish-days";
 import { renderBuyerUiWhenNeeded } from "@/lib/buyer-ui/lazy";
 import { buyerOrderStatusText } from "@/lib/buyer-order-words";
 
@@ -88,12 +92,19 @@ const detailWindow = window as DetailWindow;
  */
 let copy: CheckoutLanguageData = ENGLISH_CHECKOUT_LANGUAGE_DATA;
 
+/** The store's methods by name (`#orderGateways`): an app's method reads by its own. */
+let gateways: ServedGateway[] | null = null;
 function readCheckoutCopy(): void {
   try {
     const parsed = JSON.parse(document.getElementById("orderCheckoutCopy")?.textContent ?? "null") as Partial<CheckoutLanguageData> | null;
     copy = parsed && typeof parsed === "object" ? { ...ENGLISH_CHECKOUT_LANGUAGE_DATA, ...parsed } : ENGLISH_CHECKOUT_LANGUAGE_DATA;
   } catch {
     copy = ENGLISH_CHECKOUT_LANGUAGE_DATA;
+  }
+  try {
+    gateways = JSON.parse(document.getElementById("orderGateways")?.textContent ?? "null") as ServedGateway[] | null;
+  } catch {
+    gateways = null;
   }
 }
 
@@ -164,8 +175,8 @@ function openSupportForm(type: CustomerOrderSupportRequestType): void {
   const reasons = byId("orderSupportReasons");
   if (reasons) {
     reasons.innerHTML = supportReasons(type).map((reason) => `
-      <label class="flex min-h-11 items-center gap-3 text-sm text-foreground">
-        <input type="radio" name="orderSupportReason" value="${escapeHtml(reason)}" class="h-4 w-4 accent-primary" />
+      <label class="flex min-h-control items-center gap-field text-sm text-foreground">
+        <input type="radio" name="orderSupportReason" value="${escapeHtml(reason)}" class="h-4 w-4 accent-foreground" />
         ${escapeHtml(reason)}
       </label>`).join("");
   }
@@ -179,8 +190,8 @@ function openSupportForm(type: CustomerOrderSupportRequestType): void {
     itemsList.innerHTML = lines.map((line) => {
       const name = line.variantLabel ? `${line.productName} (${line.variantLabel})` : line.productName;
       return `
-      <div class="flex min-h-11 items-center gap-3 text-sm text-foreground">
-        <input type="checkbox" name="orderSupportItem" value="${escapeHtml(line.orderItemId)}" id="returnItem-${escapeHtml(line.orderItemId)}" class="h-4 w-4 accent-primary" />
+      <div class="flex min-h-control items-center gap-field text-sm text-foreground">
+        <input type="checkbox" name="orderSupportItem" value="${escapeHtml(line.orderItemId)}" id="returnItem-${escapeHtml(line.orderItemId)}" class="h-4 w-4 accent-foreground" />
         <label for="returnItem-${escapeHtml(line.orderItemId)}" class="min-w-0 flex-1">${escapeHtml(name)}</label>
         ${line.quantity > 1 ? `<input inputmode="numeric" autocomplete="off" value="${pageDigits("1")}" data-return-max="${line.quantity}" data-return-quantity="${escapeHtml(line.orderItemId)}" aria-label="${escapeHtml(words.returnQuantityFor.replace("{name}", name))}" class="${RETURN_QUANTITY_CLASS}" />` : ""}
       </div>`;
@@ -192,7 +203,7 @@ function openSupportForm(type: CustomerOrderSupportRequestType): void {
   (itemsList?.querySelector("input") ?? reasons?.querySelector("input"))?.focus();
 }
 
-const RETURN_QUANTITY_CLASS = "h-11 w-20 rounded-control border border-input bg-background px-2 text-end tabular-nums";
+const RETURN_QUANTITY_CLASS = "h-11 w-20 rounded-control border border-input bg-background px-pair text-end tabular-nums";
 
 /** The chosen return lines; null when the form names items but none is chosen. */
 function chosenReturnItems(): Array<{ orderItemId: string; quantity: number }> | null | undefined {
@@ -226,21 +237,21 @@ function renderSupport(detail: AccountOrderDetail): void {
   if (requests) {
     const returnAddress = (request: { goodsAwaited?: boolean }) => {
       const text = getOrderReceiptReturnAddressText(request, requests.dataset.storeAddress, copy);
-      return text ? `<p class="mt-1 text-foreground">${escapeHtml(text)}</p>` : "";
+      return text ? `<p class="mt-tie text-foreground">${escapeHtml(text)}</p>` : "";
     };
     requests.innerHTML = detail.supportRequests.map((request) => `
-      <article class="rounded-card border border-border p-4 text-sm">
-        <h3 class="font-medium text-foreground">${escapeHtml(requestLabel(request.type, request.status))}</h3>
-        <p class="mt-1 text-muted-foreground">${escapeHtml(requestReason(request.reason))}</p>${returnAddress(request)}
-        <time class="mt-1 block text-muted-foreground" datetime="${escapeHtml(request.submittedAt || request.createdAt || "")}">${escapeHtml(formatAccountDate(request.submittedAt || request.createdAt))}</time>
+      <article class="rounded-card border border-border p-inside text-sm">
+        <h3 class="font-normal text-foreground">${escapeHtml(requestLabel(request.type, request.status))}</h3>
+        <p class="mt-tie text-muted-foreground">${escapeHtml(requestReason(request.reason))}</p>${returnAddress(request)}
+        <time class="mt-tie block text-muted-foreground" datetime="${escapeHtml(request.submittedAt || request.createdAt || "")}">${escapeHtml(formatAccountDate(request.submittedAt || request.createdAt))}</time>
       </article>`).join("");
   }
   const actions = byId("orderSupportActions");
   if (actions) {
     actions.hidden = !canRequest;
     actions.innerHTML = detail.supportRequestActions.map((action) => `
-      <button type="button" data-support-request-type="${escapeHtml(action.type)}" ${action.eligible ? "" : "disabled"} class="min-h-11 rounded-card border border-border px-3 py-2 text-start text-sm transition-colors ${action.eligible ? "text-foreground hover:bg-muted" : "cursor-not-allowed text-muted-foreground"}">
-        <span class="font-medium">${escapeHtml(getOrderReceiptSupportActionLabel(action.type, copy))}</span>
+      <button type="button" data-support-request-type="${escapeHtml(action.type)}" ${action.eligible ? "" : "disabled"} class="min-h-control rounded-card border border-border px-inside py-pair text-start text-sm transition-colors ${action.eligible ?"text-foreground hover:bg-muted" : "cursor-not-allowed text-muted-foreground"}">
+        <span class="font-normal">${escapeHtml(getOrderReceiptSupportActionLabel(action.type, copy))}</span>
         <span class="mt-0.5 block text-muted-foreground">${escapeHtml(requestText(action, detail.order))}</span>
       </button>`).join("");
   }
@@ -307,17 +318,41 @@ function renderProgress(detail: AccountOrderDetail): void {
   // pickup and no-delivery orders track as "Ready for pickup"/"Picked up" or "Preparing"/"Completed".
   const worded = presentOrderTracking(detail, detail.order, copy);
   if (progress && worded.progress) progress.innerHTML = orderProgressMarkup(worded.progress, trackingText());
-  const expected = byId("orderExpectedDelivery");
-  if (expected) {
-    const show = Boolean(detail.order.expectedDelivery)
-      && resolveOrderDeliveryBlock(detail.order, copy).mode === "ship"
-      && !detail.progress?.outcome
-      && !detail.progress?.steps[3]?.done;
-    expected.textContent = show ? accountCopy().order.expectedDelivery(detail.order.expectedDelivery!) : "";
-    expected.classList.toggle("hidden", !show);
-  }
+  renderNext(detail);
   const timeline = byId("orderTimeline");
   if (timeline) timeline.innerHTML = orderTimelineMarkup(worded.timeline, trackingText());
+}
+
+/** "Quantity: 2 × ৳2,450", as the receipt says it. */
+const quantityTimes = (count: number, unit: string): string => `${checkoutText(copy.orderReceiptQuantityText, { quantity: formatCount(count) })} × ${unit}`;
+
+/** An order on its way to the door: its day, the cash to have ready, and one press to change either; else none of it. */
+function renderNext(detail: AccountOrderDetail): void {
+  const next = byId("orderNext");
+  if (!next) return;
+  const { order, buyerView } = detail;
+  const onItsWay = orderIsOnItsWay({ ...order, buyerView });
+  const cash = cashAtTheDoor({ buyerView, balanceDue: orderPaymentLine(paymentFacts(detail), copy, gateways).balanceDue });
+  const say = (id: string, line: string) => {
+    const element = byId(id);
+    if (!element) return;
+    element.textContent = line;
+    element.classList.toggle("hidden", !line);
+  };
+  say("orderExpectedDelivery", onItsWay ? expectedDeliveryLine(order, detail.progress) : "");
+  say("orderHaveReady", onItsWay && cash > 0 ? checkoutText(byId("orderHaveReady")?.dataset.text ?? "", { amount: accountMoney(cash, order.currencyCode) }) : "");
+  // An order that waits for its payment: that is what the buyer has to do, so it stands first and its button in the box.
+  const awaited = Boolean(buyerView.paymentAction) && (buyerView.kind === "payment_pending" || buyerView.kind === "payment_issue");
+  say("orderToPay", awaited ? orderPaymentLine(paymentFacts(detail), copy, gateways).state : "");
+  const pay = byId("orderPay");
+  if (pay) (awaited ? next : byId("orderPayment")?.parentElement)?.append(pay);
+  next.querySelector<HTMLElement>("[data-order-wishes]")?.toggleAttribute("hidden", !onItsWay);
+  // Another day begins where the promise does.
+  if (onItsWay) writeWishDays(next, order.expectedDelivery);
+  // The shop reads at once which order the chat is about.
+  const chat = next.querySelector<HTMLAnchorElement>("[data-order-wishes] a");
+  if (chat) chat.href = chat.href.replace(encodeURIComponent("{orderNumber}"), encodeURIComponent(pageOrderNumber(order.orderNumber, order.id)));
+  next.classList.toggle("hidden", !onItsWay && !awaited);
 }
 
 function renderItemsAndSummary(detail: AccountOrderDetail): void {
@@ -354,23 +389,23 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
     const nameMarkup = (item: Row) => {
       const name = escapeHtml(item.productName || words.product);
       return item.productSlug
-        ? `<a href="${escapeHtml(pagePath(`/products/${encodeURIComponent(item.productSlug)}`))}" class="font-medium text-foreground hover:underline" data-part="line-title">${name}</a>`
-        : `<p class="font-medium text-foreground" data-part="line-title">${name}</p>`;
+        ? `<a href="${escapeHtml(pagePath(`/products/${encodeURIComponent(item.productSlug)}`))}" class="link text-foreground" data-part="line-title">${name}</a>`
+        : `<p class="font-normal text-foreground" data-part="line-title">${name}</p>`;
     };
     // The image in its box, as the cart draws it: a theme sizes the box and fits the image in it.
-    const image = (item: Row) => `<div class="h-16 w-16 shrink-0 overflow-hidden rounded-card border border-border bg-card" data-part="line-image"><img src="${escapeHtml(getProductImageUrl(item.productImage, 128))}" alt="" class="h-full w-full object-contain" loading="lazy" /></div>`;
+    const image = (item: Row) => `<div class="h-16 w-16 shrink-0 overflow-hidden rounded-card border border-border bg-background" data-part="line-image"><img src="${escapeHtml(getProductImageUrl(item.productImage, 128))}" alt="" class="h-full w-full object-contain" loading="lazy" /></div>`;
     // The apps' blocks for one row (`order.line.after`, keyed by the row's id as the API keys them), under it.
     const lineTarget = (item: Row) => {
       const name = item.productName || words.product;
-      return `<div data-buyer-ui-target="order.line.after" data-buyer-ui-line="${escapeHtml(item.id)}" data-buyer-ui-line-name="${escapeHtml(item.variantLabel ? `${name} (${item.variantLabel})` : name)}" class="mt-2 grid gap-2" hidden></div>`;
+      return `<div data-buyer-ui-target="order.line.after" data-buyer-ui-line="${escapeHtml(item.id)}" data-buyer-ui-line-name="${escapeHtml(item.variantLabel ? `${name} (${item.variantLabel})` : name)}" class="mt-pair grid gap-pair" hidden></div>`;
     };
     // Files, keys, card codes, the store's message and the review form get the line's full width.
     const extrasOf = (item: Row) => lineExtrasMarkup(item, { orderId: order.id, access: "account", languageData: copy });
     const priceMarkup = (amounts: ReturnType<typeof amountsOf>, fallback: number) => {
       const total = amounts ? minor(presentedLineTotalMinor(amounts, showsLineDiscounts)) : accountMoney(fallback, order.currencyCode);
       // A free gift reads its full price struck, then zero.
-      const struck = amounts && isFreeOrderLine(amounts) ? `<s class="me-1.5 text-muted-foreground">${escapeHtml(minor(amounts.grossSubtotalMinor))}</s>` : "";
-      return `<p class="shrink-0 text-sm font-medium tabular-nums text-foreground" data-part="line-price">${struck}${escapeHtml(total)}</p>`;
+      const struck = amounts && isFreeOrderLine(amounts) ? `<s class="me-tie text-muted-foreground">${escapeHtml(minor(amounts.grossSubtotalMinor))}</s>` : "";
+      return `<p class="shrink-0 text-sm font-normal tabular-nums text-foreground" data-part="line-price">${struck}${escapeHtml(total)}</p>`;
     };
     const lineMarkup = (item: Row) => {
       // A kit's item charged as two lines is one row here, its unit price null when its total does not divide.
@@ -384,19 +419,19 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
         ...addOnRowsOf([item]),
       ];
       const extras = extrasOf(item);
-      return `<li class="py-4 first:pt-0 last:pb-0" data-part="line"><div class="flex gap-3">
+      return `<li class="py-inside first:pt-0 last:pb-0" data-part="line"><div class="flex gap-field">
         ${image(item)}
         <div class="min-w-0 flex-1 text-sm">
           ${nameMarkup(item)}
           <div data-part="line-details">
             ${item.variantLabel ? `<p class="text-muted-foreground">${escapeHtml(item.variantLabel)}</p>` : ""}
             ${rowsMarkup(properties)}
-            <p class="text-muted-foreground">${escapeHtml(words.quantity(formatCount(item.quantity), unit))}</p>
+            <p class="text-muted-foreground">${escapeHtml(quantityTimes(item.quantity, unit))}</p>
             ${showsLineDiscounts && (item.discountAmountMinor ?? 0) > 0 ? `<p class="text-muted-foreground">${escapeHtml(words.lineDiscount(minor(item.discountAmountMinor!)))}</p>` : ""}
           </div>
         </div>
         ${priceMarkup(amounts, item.lineTotal)}
-      </div>${extras ? `<div class="text-sm sm:ps-[4.75rem]">${extras}</div>` : ""}${lineTarget(item)}</li>`;
+      </div>${extras ? `<div class="text-sm sm:ps-19">${extras}</div>` : ""}${lineTarget(item)}</li>`;
     };
     /**
      * One bundle as the buyer bought it: its name, sets and price once, the
@@ -412,13 +447,13 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
       const total = totalMinor ?? rows.reduce((sum, row) => sum + row.lineTotal, 0);
       const units = entry.units;
       const perSet = units && totalMinor !== null && totalMinor % units === 0 ? minor(totalMinor / units) : null;
-      const quantity = units ? (perSet ? words.quantity(formatCount(units), perSet) : words.sets(formatCount(units))) : "";
+      const quantity = units ? (perSet ? quantityTimes(units, perSet) : words.sets(formatCount(units))) : "";
       const itemMarkup = (item: Row) => {
         const status = orderLineGroupStatusText(groupOrderLines([item], order, copy)[0] ?? { statusLabel: null, progressLabel: null });
         // How many each set holds; the row's units when the sets are not known.
         const each = item.bundle?.perUnit && entry.units ? words.perSet(formatCount(item.bundle.perUnit)) : words.sets(formatCount(item.quantity));
         const extras = extrasOf(item);
-        return `<li class="py-3 first:pt-0 last:pb-0" data-bundle-item><div class="flex gap-3">
+        return `<li class="py-inside first:pt-0 last:pb-0" data-bundle-item><div class="flex gap-field">
           ${image(item)}
           <div class="min-w-0 flex-1 text-sm">
             ${nameMarkup(item)}
@@ -428,20 +463,20 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
               <p class="text-muted-foreground">${escapeHtml([each, status].filter(Boolean).join(" · "))}</p>
             </div>
           </div>
-        </div>${extras ? `<div class="text-sm sm:ps-[4.75rem]">${extras}</div>` : ""}${lineTarget(item)}</li>`;
+        </div>${extras ? `<div class="text-sm sm:ps-19">${extras}</div>` : ""}${lineTarget(item)}</li>`;
       };
-      return `<li class="py-4 first:pt-0 last:pb-0" data-order-bundle="${escapeHtml(entry.bundle.id)}" data-part="line">
-        <div class="flex gap-3">
+      return `<li class="py-inside first:pt-0 last:pb-0" data-order-bundle="${escapeHtml(entry.bundle.id)}" data-part="line">
+        <div class="flex gap-field">
           <div class="min-w-0 flex-1 text-sm">
-            <p class="font-medium text-foreground" data-part="line-title">${escapeHtml(entry.bundle.title)}</p>
+            <p class="font-normal text-foreground" data-part="line-title">${escapeHtml(entry.bundle.title)}</p>
             <div data-part="line-details">
               ${rowsMarkup(addOnRowsOf(rows))}
               ${quantity ? `<p class="text-muted-foreground">${escapeHtml(quantity)}</p>` : ""}
             </div>
           </div>
-          <p class="shrink-0 text-sm font-medium tabular-nums text-foreground" data-part="line-price">${escapeHtml(totalMinor !== null ? minor(totalMinor) : accountMoney(total, order.currencyCode))}</p>
+          <p class="shrink-0 text-sm font-normal tabular-nums text-foreground" data-part="line-price">${escapeHtml(totalMinor !== null ? minor(totalMinor) : accountMoney(total, order.currencyCode))}</p>
         </div>
-        <ul class="mt-3 divide-y divide-border border-s-2 border-border ps-3">${rows.map(itemMarkup).join("")}</ul>
+        <ul class="mt-field divide-y divide-border border-s-2 border-border ps-inside">${rows.map(itemMarkup).join("")}</ul>
       </li>`;
     };
     const entryMarkup = (entry: OrderEntry<Row>) => entry.kind === "row" ? lineMarkup(entry.row) : bundleMarkup(entry);
@@ -454,8 +489,8 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
           const members = entries.filter((entry) => typeOf(entry) === group.type);
           if (members.length === 0) return [];
           const status = orderLineGroupStatusText(group);
-          return [`<li class="py-4 first:pt-0 last:pb-0" data-order-line-group="${escapeHtml(group.type)}">
-        <div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          return [`<li class="py-inside first:pt-0 last:pb-0" data-order-line-group="${escapeHtml(group.type)}">
+        <div class="mb-field flex flex-wrap items-baseline justify-between gap-x-field gap-y-tie">
           <h3 class="text-sm font-semibold text-foreground">${escapeHtml(group.heading)}</h3>
           ${status ? `<p class="text-sm text-muted-foreground">${escapeHtml(status)}</p>` : ""}
         </div>
@@ -471,10 +506,10 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
     // Rows of label and amount, as on every money summary (an add-on row may open to its app's lines, a
     // <details>: so the summary is plain rows, never a <dl>, which holds only its terms and descriptions).
     const row = (label: string, valueHtml: string, kind: MoneySummaryRow) =>
-      `<div class="flex justify-between gap-4 ${kind === "total" ? "border-t border-border pt-2 font-semibold text-foreground" : kind === "due" ? "font-semibold text-foreground" : "text-muted-foreground"}" data-summary-row="${kind}"><span${kind === "total" ? ' data-part="summary-total-label"' : ""}>${escapeHtml(label)}</span><span class="text-end tabular-nums">${valueHtml}</span></div>`;
+      `<div class="flex justify-between gap-group ${kind ==="total" ? "border-t border-border pt-pair font-semibold text-foreground" : kind === "due" ? "font-semibold text-foreground" : "text-muted-foreground"}" data-summary-row="${kind}"><span${kind === "total" ? ' data-part="summary-total-label"' : ""}>${escapeHtml(label)}</span><span class="text-end tabular-nums">${valueHtml}</span></div>`;
     const money = (value: number) => accountMoney(value, order.currencyCode);
     const tax = order.taxAmountMinor ?? 0;
-    const paymentLine = orderPaymentLine(paymentFacts(detail), copy);
+    const paymentLine = orderPaymentLine(paymentFacts(detail), copy, gateways);
     const paidInPart = paymentLine.balanceDue > 0 && order.paidAmount > 0;
     const { delivery, discounts, charges, giftCards, returned, refunded } = placedOrderRows(paymentFacts(detail), {
       shippingMinor: order.shippingAmountMinor ?? 0,
@@ -483,12 +518,12 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
       decimalPlaces: places,
     }, copy, minor);
     summary.innerHTML = [
-      row(words.subtotal, cell(minor(addOns.itemsSubtotalMinor)), "subtotal"),
+      row(copy.subtotalText, cell(minor(addOns.itemsSubtotalMinor)), "subtotal"),
       ...addOns.rows.map((addOn) => addOnRowHtml(addOn, addOn.amount, "account")),
       !delivery ? "" : row(
         delivery.label,
         [
-          delivery.struck ? `<s class="me-1.5">${escapeHtml(delivery.struck)}</s>` : "",
+          delivery.struck ? `<s class="me-tie">${escapeHtml(delivery.struck)}</s>` : "",
           cell(delivery.value, "text-foreground"),
           delivery.codes ? ` ${cell(`(${delivery.codes})`)}` : "",
         ].join(""),
@@ -497,7 +532,7 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
       ...discounts.map((line) => row(line.label, cell(line.value, "text-foreground"), "discount")),
       ...charges.map((charge) => row(charge.label, cell(charge.value, "text-foreground"), "charge")),
       tax > 0 ? row(order.pricesIncludeTax ? words.taxIncluded(order.taxLabel || words.tax) : order.taxLabel || words.tax, cell(minor(tax)), "tax") : "",
-      row(words.total, cell(minor(order.totalAmountMinor ?? 0)), "total"),
+      row(copy.totalText, cell(minor(order.totalAmountMinor ?? 0)), "total"),
       returned ? row(returned.label, cell(returned.value, "text-foreground"), "returned") : "",
       refunded ? row(refunded.label, cell(refunded.value, "text-foreground"), "refunded") : "",
       // What was paid follows the total (gift cards are payment: one row a card), then what is left.
@@ -516,7 +551,7 @@ function renderDelivery(detail: AccountOrderDetail): void {
   const block = resolveOrderDeliveryBlock(order, copy);
   const heading = byId("deliveryHeading");
   if (heading) {
-    heading.textContent = block.mode === "pickup" ? block.heading : block.mode === "none" ? copy.orderReceiptDeliveryText : words.shippingAddress;
+    heading.textContent = block.mode === "pickup" ? block.heading : block.mode === "none" ? copy.orderReceiptDeliveryText : copy.orderReceiptDeliveryDetailsText;
   }
   const address = byId("orderAddress");
   if (address) {
@@ -544,7 +579,7 @@ function renderDelivery(detail: AccountOrderDetail): void {
   if (note) {
     note.classList.toggle("hidden", !order.notes);
     note.innerHTML = order.notes
-      ? `<p class="font-medium text-foreground">${escapeHtml(copy.orderReceiptNoteText)}</p><p class="whitespace-pre-line break-words text-muted-foreground">${escapeHtml(order.notes)}</p>`
+      ? `<p class="font-normal text-foreground">${escapeHtml(copy.orderReceiptNoteText)}</p><p class="whitespace-pre-line break-words text-muted-foreground">${escapeHtml(order.notes)}</p>`
       : "";
   }
   // The apps' answers the buyer gave (a delivery day and window), under the apps' words, in the page's language.
@@ -553,7 +588,7 @@ function renderDelivery(detail: AccountOrderDetail): void {
     const language = pageLanguage();
     answers.innerHTML = presentCheckoutAttributes(detail.appAnswers ?? {}, detail.attributeApps ?? [], {
       locale: language, defaultLocale: language, words: copy, numbers: { language: pageLanguage(), region: storeRegion() },
-    }).map((group) => `<div class="mt-3 border-t border-border pt-3"><p class="font-medium text-foreground">${escapeHtml(group.appName)}</p>${group.entries
+    }).map((group) => `<div class="mt-field border-t border-border pt-inside"><p class="font-normal text-foreground">${escapeHtml(group.appName)}</p>${group.entries
       .map((entry) => `<p class="break-words text-muted-foreground">${escapeHtml(entry.label)}: <span class="text-foreground">${escapeHtml(entry.value)}</span></p>`).join("")}</div>`).join("");
   }
   const shipments = byId("orderShipments");
@@ -576,14 +611,15 @@ function renderDelivery(detail: AccountOrderDetail): void {
 function renderPayment(detail: AccountOrderDetail): void {
   const { order } = detail;
   // "Gift card + Cash on delivery" and "৳800 due on delivery" when cards paid part.
-  const line = orderPaymentLine(paymentFacts(detail), copy);
+  const line = orderPaymentLine(paymentFacts(detail), copy, gateways);
   const words = accountCopy().order;
   const money = (value: number) => accountMoney(value, order.currencyCode);
   const payment = byId("orderPayment");
   if (payment) {
     payment.innerHTML = [
-      `<p class="font-medium text-foreground">${escapeHtml(line.method)}</p>`,
-      `<p class="text-muted-foreground">${escapeHtml(line.state)}</p>`,
+      `<p class="font-normal text-foreground">${escapeHtml(line.method)}</p>`,
+      // Handed over, nothing is "due on delivery" any more, whether or not the shop has booked the cash yet.
+      orderIsClosed(detail.buyerView.status) && detail.buyerView.cashDue ? "" : `<p class="text-muted-foreground">${escapeHtml(line.state)}</p>`,
       // An invoice still owed: "Payment due by November 20, 2026 (30 days to pay)", as the receipt says it.
       order.paymentTerms && line.balanceDue > 0
         ? `<p class="text-muted-foreground" data-payment-terms>${escapeHtml(checkoutText(order.paymentTerms.overdue ? copy.invoiceOverdueText : copy.invoiceDueText, {
@@ -600,14 +636,20 @@ function renderPayment(detail: AccountOrderDetail): void {
   const pay = byId("orderPay");
   if (pay) {
     pay.hidden = !detail.buyerView.paymentAction;
-    pay.textContent = payCopy(pageLanguage())[detail.buyerView.paymentAction === "pay_balance" && order.paidAmount > 0 ? "payRest" : "pay"](money(detail.paymentRecovery.amountDue));
+    // What is paid in cash is owed by nobody now: the button says that paying online is a choice, and looks like one, as on the receipt.
+    const awaited = detail.buyerView.kind === "payment_pending" || detail.buyerView.kind === "payment_issue";
+    const cashInHand = Boolean(detail.buyerView.cashDue) && !awaited;
+    const words = payCopy(pageLanguage());
+    pay.textContent = words[cashInHand ? "payInstead" : detail.buyerView.paymentAction === "pay_balance" && order.paidAmount > 0 ? "payRest" : "pay"](money(detail.paymentRecovery.amountDue));
+    pay.classList.toggle("button-main", awaited);
+    pay.classList.toggle("button-line", !awaited);
   }
   const refundNotice = byId("orderRefundNotice");
   if (refundNotice) {
     const active = detail.activeRefundOperation;
     refundNotice.classList.toggle("hidden", !active);
     refundNotice.innerHTML = active
-      ? `<p class="font-medium">${escapeHtml(refundUpdateText(active.status, active.amount, active.currency))}</p>`
+      ? `<p class="font-normal">${escapeHtml(refundUpdateText(active.status, active.amount, active.currency))}</p>`
       : "";
   }
 }

@@ -5003,5 +5003,222 @@
   "change": "orders.quote output data.quote.shippingMinor: the response may now be null.",
   "reason": "Pre-release (selling in a chat, Dec 26, 2026): null only answers `shippingMinor: \"store\"` without a `shippingMethodId`, which is new: the buyer has yet to choose one of `deliveryOptions`, and no total holds delivery. A quote with an amount, or with a method, answers a number as before.",
   "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "brands.batch_create input body.items[].listingTemplate: the field is no longer accepted.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "brands.batch_create output data.items[].brand.listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "brands.create input body.listingTemplate: the field is no longer accepted.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "brands.create output data.brand.listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "brands.get output data.brand.listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "brands.restore output data.brands[].listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "brands.set_status output data.brand.listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "brands.trash output data.brands[].listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "brands.update input body.listingTemplate: the field is no longer accepted.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "brands.update output data.brand.listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "categories.batch_create input body.items[].listingTemplate: the field is no longer accepted.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "categories.batch_create output data.items[].category.listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "categories.create input body.listingTemplate: the field is no longer accepted.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "categories.create output data.category.listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "categories.restore output data.category.listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "categories.set_status output data.category.listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "categories.trash output data.category.listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "categories.update input body.listingTemplate: the field is no longer accepted.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "categories.update output data.category.listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "collections.create input body.listingTemplate: the field is no longer accepted.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "collections.create output data.collection.listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "collections.restore output data.collection.listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "collections.trash output data.collection.listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "collections.update input body.listingTemplate: the field is no longer accepted.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "collections.update output data.collection.listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "collections.update_products output data.collection.listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "brands.list output data.brands[].listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "categories.get output data.category.listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "categories.list output data.categories[].listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "collections.get output data.collection.listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "db610b3555644c3c",
+  "change": "collections.list output data.collections[].listingTemplate: the field was removed.",
+  "reason": "Pre-release (layouts for each thing, Dec 30, 2026): `listingTemplate` is now `layout`, one name for what a product, a listing, a page or a post looks like. It holds the id of one of the theme's layouts (`dashboard.theme.layouts_list`), \"default\" for the theme's own, or null to follow. Read and send `layout` instead.",
+  "type": "break"
  }
 ]

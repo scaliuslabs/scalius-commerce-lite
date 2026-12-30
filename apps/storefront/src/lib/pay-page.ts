@@ -2,6 +2,7 @@
 // the proof this browser holds, starting a payment, and deciding what the
 // page says. The proof travels in request bodies between servers only: never
 // in a page URL, a log or the browser's scripts.
+import type { CashDuePlace } from "@scalius/shared/order-payment-methods";
 import type { PaymentRefusal } from "@scalius/shared/buyer-order-view";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { apiFetch } from "@/lib/api/transport";
@@ -26,6 +27,9 @@ interface PayOrder {
   paymentStatus: string;
   paymentMethod: string;
   address: string | null;
+  /** Absent from an API a release behind: then cash is not promised. */
+  linesTakeCash?: boolean;
+  shippingCountryCode?: string | null;
   phone: string | null;
   currencyCode: string;
   subtotal: number;
@@ -36,6 +40,8 @@ interface PayOrder {
   total: number;
   paid: number;
   balanceDue: number;
+  /** Where `balanceDue` is paid in cash; null where it is not. */
+  cashDue?: CashDuePlace | null;
   returnedNotCharged?: number;
   refunded?: number;
   items: Array<{ productName: string | null; variantLabel: string | null; quantity: number; productImage: string | null }>;

@@ -8,9 +8,9 @@ import {
     resolveOrderCurrencySnapshot,
     type OrderCurrencySnapshot,
 } from "@scalius/core/modules/payments/browser";
-import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import { allowsCashOnDelivery, type FulfillmentType } from "@scalius/shared/fulfilment";
 import { fromMinor, toMinor } from "@scalius/shared/money";
+import { CASH_DUE_PLACES } from "@scalius/shared/order-payment-methods";
 import { ValidationError } from "../../utils/api-error";
 import type { CheckoutFlowSettings } from "./payment-method-allowlist";
 
@@ -45,7 +45,7 @@ export interface RequestedPaymentSession {
  * How what a deposit leaves is paid: the store's own advance in cash where the
  * order is handed over, a deposit an app asked for `later`, never at the door.
  */
-export const DEPOSIT_RESTS = ["on_delivery", "at_pickup", "at_service", "later"] as const;
+export const DEPOSIT_RESTS = [...CASH_DUE_PLACES, "later"] as const;
 export type DepositRest = (typeof DEPOSIT_RESTS)[number];
 
 /** Where an order's cash is handed over, by its lines. */
@@ -125,7 +125,6 @@ async function paymentOwed(
   order: PaymentSessionOrder,
   currency: OrderCurrencySnapshot,
   readSettings: () => Promise<PartialPaymentSettings | null>,
-  readCurrentCurrencyCode: (() => Promise<string>) | undefined,
 ): Promise<{ owed: PaymentSessionPolicy; planned: boolean }> {
   const present = (minor: number) => fromMinor(minor, currency.decimalPlaces);
   const orderTotalMinor = assertPositiveMinor(order.totalAmountMinor, "Order total");
@@ -173,18 +172,12 @@ async function paymentOwed(
     const configured = Number(settings.partialPaymentAmount ?? 0);
     if (!Number.isFinite(configured) || configured < 0) throw new ValidationError("Configured deposit amount is invalid");
     if (configured > 0) {
-      // The setting has no currency of its own: it belongs to the store's current one.
-      const currentCode = normalizeSupportedCurrencyCode(readCurrentCurrencyCode ? await readCurrentCurrencyCode() : null);
-      if (!currentCode) {
-        throw new ValidationError(
-          "Partial-payment settings use a different currency than this order. Restore matching currency settings or repair the order with a verified saved payment plan.",
-        );
-      }
       // The quote's and the order's own rule: what they said is due now is what the payment asks.
       const due = orderDue({
         flow: orderPaymentFlow({ ...settings, partialPaymentEnabled: true, partialPaymentAmount: configured }, {
           currencyCode: currency.code,
-          shopCurrencyCode: currentCode,
+          // The setting has no currency of its own: it is in the store's, as the quote read it (the default one where none was ever saved).
+          shopCurrencyCode: (await currencyDocument.read(db)).currencyCode,
           paymentCountryCode: await readOrderPaymentCountry(db, order.id),
         }),
         currencyCode: currency.code,
@@ -198,23 +191,12 @@ async function paymentOwed(
   return { owed: { paymentType: "full", chargeAmount: present(dueMinor), chargeAmountMinor: dueMinor }, planned: false };
 }
 
-export async function loadCurrentCurrencyCode(db: Database): Promise<string> {
-  const stored = await currencyDocument.readDetailed(db);
-  const code = stored.stored ? normalizeSupportedCurrencyCode(stored.value.currencyCode) : null;
-  if (!code) {
-    throw new ValidationError(
-      "Current store currency settings are incomplete. Save the currency settings before applying them to an order payment.",
-    );
-  }
-  return code;
-}
-
 /**
  * What a message asks the buyer for: what the payment page asks now
  * (`paymentOwed`), and what is left after it: for the order's cash, or `inCash: false` for a later payment.
  */
 export async function orderAsksFor(db: Database, order: PaymentSessionOrder): Promise<{ nowMinor: number; laterMinor: number; inCash: boolean }> {
-  const { owed } = await paymentOwed(db, order, resolveOrderCurrencySnapshot(order), () => checkoutDocument.read(db), () => loadCurrentCurrencyCode(db));
+  const { owed } = await paymentOwed(db, order, resolveOrderCurrencySnapshot(order), () => checkoutDocument.read(db));
   return owed.paymentType === "deposit"
     ? { nowMinor: owed.chargeAmountMinor, laterMinor: owed.balanceDueMinor, inCash: owed.rest !== "later" }
     : { nowMinor: owed.chargeAmountMinor, laterMinor: 0, inCash: true };
@@ -232,11 +214,10 @@ export async function resolvePaymentSessionPolicy(
   requested: RequestedPaymentSession,
   checkoutFlowSettings?: PartialPaymentSettings | null,
   currencySource?: OrderCurrencySnapshot,
-  getCurrentCurrencyCode?: () => Promise<string>,
 ): Promise<PaymentSessionPolicy> {
   const currency = currencySource ?? resolveOrderCurrencySnapshot(order);
   const { owed, planned } = await paymentOwed(db, order, currency,
-    async () => checkoutFlowSettings === undefined ? checkoutDocument.read(db) : checkoutFlowSettings, getCurrentCurrencyCode);
+    async () => checkoutFlowSettings === undefined ? checkoutDocument.read(db) : checkoutFlowSettings);
   const asked = requested.paymentType ?? (requested.depositAmount !== undefined ? "deposit" : owed.paymentType);
   if (asked !== owed.paymentType && (planned || asked !== "full" || owed.paymentType !== "balance")) {
     throw new ValidationError(

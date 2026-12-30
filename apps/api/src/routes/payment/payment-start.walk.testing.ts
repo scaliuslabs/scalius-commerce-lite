@@ -9,6 +9,7 @@ import { allowPayLinks, issuePayLink, readPayLink, turnOffPayLinks } from "@scal
 import { expect } from "vitest";
 import { resolvePaymentRequestContent } from "../../notification-content/payment-request";
 import type { Rng } from "../../testing/cache-dvc/rng";
+import { detachedExecutionContext } from "../../utils/execution-context";
 import { type createPayStore, METHOD_A, METHOD_B } from "./payment-start.testing";
 
 interface Page { method: string; orderId: string; amountMinor: number; open: boolean; taken: number; refunded: number; held: boolean }
@@ -171,7 +172,7 @@ export function createPaymentWalk(input: { store: Awaited<ReturnType<typeof crea
     async message() {
       const message = queued.shift();
       if (!message) return "none waiting";
-      const content = await resolvePaymentRequestContent(db, env, message);
+      const content = await resolvePaymentRequestContent(db, env, message, detachedExecutionContext());
       if (!content) return "not sent";
       expect(message.data.turnedOff, `a message carries no link once they were turned off\n${log.join("\n")}`).toBe(offs);
       links.push({ token: String(content.payment_link).split("/pay/")[1]!, offs });

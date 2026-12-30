@@ -4,9 +4,10 @@
 // the merchant's labels, the buyer's text and apps' words stay as frozen.
 import { useCallback } from "react";
 import { lineEntryWords, presentLineEntry, type LineEntryText } from "@scalius/shared/line-entry-words";
-import { formatNumber, useLocale } from "~/i18n";
+import { useLocale } from "~/i18n";
+import { getStoreRegion } from "~/lib/store-time-zone";
 
 export function useLineEntryText() {
   const locale = useLocale();
-  return useCallback(<T extends LineEntryText>(entry: T): T => presentLineEntry(entry, lineEntryWords(locale), (value) => formatNumber(value)), [locale]);
+  return useCallback(<T extends LineEntryText>(entry: T): T => presentLineEntry(entry, lineEntryWords(locale), { language: locale, region: getStoreRegion() }), [locale]);
 }

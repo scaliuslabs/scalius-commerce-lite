@@ -307,8 +307,11 @@ export function clearCheckoutFormDraft(): void {
   dropCheckoutFormDraft();
 }
 
+/** A method's id: a built-in one's, or an app's (`<plugin id>:<provider id>`). */
+const PAYMENT_METHOD_ID = /^[a-z0-9_.:-]{1,64}$/i;
+
 export function writeCheckoutPaymentSelection(methodId: string): void {
-  if (!/^[a-z0-9_-]{1,64}$/i.test(methodId)) return;
+  if (!PAYMENT_METHOD_ID.test(methodId)) return;
   try {
     sessionStorage.setItem("scalius_checkout_payment_method", methodId);
   } catch {
@@ -319,7 +322,7 @@ export function writeCheckoutPaymentSelection(methodId: string): void {
 export function readCheckoutPaymentSelection(): string | null {
   try {
     const methodId = sessionStorage.getItem("scalius_checkout_payment_method");
-    return methodId && /^[a-z0-9_-]{1,64}$/i.test(methodId) ? methodId : null;
+    return methodId && PAYMENT_METHOD_ID.test(methodId) ? methodId : null;
   } catch {
     return null;
   }

@@ -17,6 +17,7 @@ import CheckoutPaymentStep from "@/components/checkout/CheckoutPaymentStep.astro
 import AccountShell from "@/components/account/AccountShell.astro";
 import AccountOrderCards from "@/components/account/AccountOrderCards.astro";
 import ReceiptCards from "@/components/order/ReceiptCards.astro";
+import { haveReadyText } from "@/lib/storefront-shop-copy";
 import ReceiptStatusHeader from "@/components/order/ReceiptStatusHeader.astro";
 import { getActiveCheckoutLanguage, getLayoutData, type CheckoutLanguageData } from "@/lib/api";
 import { getCheckoutConfig, pageCheckoutConfig } from "@/lib/api/checkout";
@@ -112,7 +113,7 @@ const accountCards = account
   ? accountOrderCards(account.orders, accountWords, getCheckoutLanguagePreset(layoutData?.storefrontCopy?.languageCode))
   : [];
 const title = page === "checkout" ? copy.paymentPageTitle : page === "receipt" ? receiptState?.title ?? copy.orderReceiptPageTitleText : accountWords.orders.title;
-const noticeClass = "mx-auto mt-3 w-fit max-w-[calc(100%-2rem)] rounded-full border border-border bg-muted px-3 py-1 text-center text-xs font-medium text-foreground";
+const noticeClass = "mx-auto mt-3 w-fit max-w-[calc(100%-2rem)] rounded-full border border-border bg-muted px-3 py-1 text-center text-sm font-normal text-foreground";
 ---
 
 <Layout
@@ -121,7 +122,6 @@ const noticeClass = "mx-auto mt-3 w-fit max-w-[calc(100%-2rem)] rounded-full bor
   documentLanguage={checkoutLanguageBaseCode(checkoutLanguage.code)}
   hideHeader={page === "checkout"}
   hideFooter={page === "checkout"}
-  hideNavigationSidebar={page !== "account"}
   {...(page === "checkout" ? { privateStyle: checkoutStyle, privateTokens: checkoutPlan?.tokens ?? false } : page === "receipt" || page === "account" ? privatePageLook(requestTheme.theme, page) : {})}
 >
   <meta slot="head" name="robots" content="noindex,nofollow" />
@@ -137,8 +137,8 @@ const noticeClass = "mx-auto mt-3 w-fit max-w-[calc(100%-2rem)] rounded-full bor
     </>
   )}
   {page === "receipt" && receiptOrder && receiptState && receiptView && (
-    <section class={blocks.receipt.layout === "split" ? "container mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8" : "container mx-auto max-w-3xl px-4 py-6 sm:py-8"} data-private="receipt" data-order-success-print="receipt" data-order-success-state={receiptState.kind} data-theme-section-id={THEME_EDITOR_MARKS.receipt}>
-      <p class={`${noticeClass} mb-4`} role="note" data-theme-preview-sample>{words.notice}</p>
+    <section class={blocks.receipt.layout === "split" ? "mx-auto w-full max-w-5xl space-y-group px-page pb-end pt-group" : "mx-auto w-full max-w-2xl space-y-group px-page pb-end pt-group"} data-private="receipt" data-order-success-print="receipt" data-order-success-state={receiptState.kind} data-theme-section-id={THEME_EDITOR_MARKS.receipt}>
+      <p class={noticeClass} role="note" data-theme-preview-sample>{words.notice}</p>
       <ReceiptStatusHeader
         merchantReceiptName={layoutData?.business?.companyName?.trim() || null}
         statusView={false}
@@ -146,7 +146,9 @@ const noticeClass = "mx-auto mt-3 w-fit max-w-[calc(100%-2rem)] rounded-full bor
         showsSuccessHero={receiptState.kind === "order_placed"}
         orderSuccessView={receiptState}
         statusTitle={checkoutText(copy.orderStatusTitleText, { orderNumber: receiptView.orderNumber })}
-        nextSteps={getOrderSuccessNextSteps(receiptOrder, receiptState.kind, copy)}
+        nextSteps={getOrderSuccessNextSteps(receiptOrder, receiptState.kind, copy, { haveReady: haveReadyText(receiptView.formatReceiptAmount) })}
+        customerName={receiptOrder.customerName}
+        orderNumber={receiptView.orderNumber}
         copy={copy}
       />
       <ReceiptCards
@@ -159,7 +161,7 @@ const noticeClass = "mx-auto mt-3 w-fit max-w-[calc(100%-2rem)] rounded-full bor
         block={blocks.receipt}
       />
       {/* Where the store apps' typed blocks land on a buyer's receipt. */}
-      <div data-buyer-ui-target="order.confirmation" data-buyer-ui="[]" class="mt-6 empty:hidden print:hidden"></div>
+      <div data-buyer-ui-target="order.confirmation" data-buyer-ui="[]" class="empty:hidden print:hidden"></div>
     </section>
   )}
   {page === "account" && account && (

@@ -84,15 +84,68 @@ export function getVariantOptionAvailabilityMap(
 }
 
 /**
- * Shopify's "selected or first available variant": the first purchasable SKU in
- * the merchant's option order. Nothing is selected when every SKU is sold out.
+ * Whether a buyer chooses an option by looking at it: a colour, or an option
+ * whose values each have a swatch or a photo of their own.
+ */
+function isLookOption(option: ProductOptionDefinition, variants: readonly Variant[]): boolean {
+  return option.standardMapping === "color"
+    || option.values.some((value) => value.swatch?.color || value.swatch?.imageUrl)
+    || valuePhotos(option, variants).size > 0;
+}
+
+/** Each value's own photo, where every value has one and they differ; else none. */
+export function valuePhotos(option: ProductOptionDefinition, variants: readonly Variant[]): Map<string, { id: string; url: string }> {
+  const photos = new Map<string, { id: string; url: string }>();
+  for (const variant of variants) {
+    const value = variant.selectedOptions.find((each) => each.optionDefinitionId === option.id)?.optionValueId;
+    if (!value) continue;
+    const seen = photos.get(value);
+    if (!variant.imageId || !variant.imageUrl || (seen && seen.id !== variant.imageId)) return new Map();
+    photos.set(value, { id: variant.imageId, url: variant.imageUrl });
+  }
+  return new Set([...photos.values()].map(({ id }) => id)).size === photos.size && photos.size > 1 ? photos : new Map();
+}
+
+/**
+ * The choice a page opens with: what is
+ * chosen by looking (the first one that can be bought: the photo needs one),
+ * and an option with one value, which is no choice. Every other question, a
+ * size above all, stays open: a size nobody looked at comes back at the shop's
+ * cost. Nothing is chosen when every SKU is sold out.
  */
 export function createInitialSelection(
   options: ProductOptionDefinition[],
   variants: Variant[],
 ): VariantSelection {
-  const firstAvailable = variantsInOptionOrder(options, variants.filter(isVariantPurchasable))[0];
-  return firstAvailable ? selectedValueMap(firstAvailable) : {};
+  const first = variantsInOptionOrder(options, variants.filter(isVariantPurchasable))[0];
+  if (!first) return {};
+  const values = selectedValueMap(first);
+  const selection: VariantSelection = {};
+  for (const option of options) {
+    const made = new Set(variants.map((variant) => selectedValueMap(variant)[option.id]));
+    if (values[option.id] && (made.size === 1 || isLookOption(option, variants))) selection[option.id] = values[option.id]!;
+  }
+  return selection;
+}
+
+/** The opening choice with the values a link names, found by their words whatever the case; a word no option has is ignored. */
+export function selectionWithNamedValues(options: readonly Pick<ProductOptionDefinition, "id">[], variants: Variant[], selection: VariantSelection, named: readonly string[]): VariantSelection {
+  const same = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+  const order = options.map(({ id }) => id);
+  return named.reduce((chosen, word) => {
+    const value = variants.flatMap(({ selectedOptions }) => selectedOptions).find((option) => same(option.value, word));
+    return value ? reconcileSelectionForValue(variants, value.optionDefinitionId, value.optionValueId, chosen, order) : chosen;
+  }, selection);
+}
+
+/**
+ * The SKU whose own parts (a set's contents, its prices by quantity) stand on
+ * the page: the chosen one, else the first the choice still allows, so
+ * choosing it adds nothing and pushes nothing.
+ */
+export function variantInView<TVariant extends Variant>(variants: TVariant[], selection: VariantSelection): TVariant | null {
+  const allowed = variants.filter((variant) => variantMatchesSelection(variant, selection));
+  return allowed.find(isVariantPurchasable) ?? allowed[0] ?? null;
 }
 
 /**

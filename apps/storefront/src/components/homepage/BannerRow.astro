@@ -1,12 +1,10 @@
 ---
-// Campaign banners: one full-width banner, or a row of consecutive two-up or
-// four-up banners that share it (a short run spreads over the row: one
-// banner is full width, three share a three-column row). A banner with a
-// photo shows its words on a dark band (HeroCopy), so white text keeps AA
-// contrast over any photo; one without a photo is a colour banner on the
-// theme's secondary colour. Photos have a fixed ratio, so nothing shifts
-// while they load.
-import { storefrontBannerHeightFactor, type StorefrontSectionOf } from "@scalius/shared/storefront-theme";
+// The merchant's own banners: one over the page's width, or two or four beside
+// each other (consecutive banners of one kind share a row; a short run spreads
+// over it). A banner draws as the page's opening does (Banner.astro): the
+// photo, its words at the foot on a shade, the whole of it the link. One
+// without a photo is its words on the tint.
+import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import { bannerRowLayout } from "@/lib/homepage-sections";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
@@ -14,7 +12,6 @@ import { coverSizes } from "@scalius/shared/responsive-sizes";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import Container from "@/components/ui/Container.astro";
-import HeroCopy from "@/components/sliders/HeroCopy.astro";
 
 interface Props {
   layout: "full" | "two-up" | "four-up";
@@ -31,91 +28,45 @@ const { layout: requested, banners, aboveFold, grouped = false, previewMarks = f
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).home;
 const layout = requested === "full" ? "full" : bannerRowLayout(requested, banners.length);
-const RATIO = {
-  full: "aspect-[4/3] sm:aspect-[16/7] lg:aspect-[18/5]",
-  "two-up": "aspect-[4/3] sm:aspect-[16/9]",
-  "three-up": "aspect-[4/3] sm:aspect-[4/5]",
-  "four-up": "aspect-[4/5]",
-} as const;
 const SIZES = {
-  full: "(max-width: 639px) calc(100vw - 2rem), (max-width: 1279px) calc(100vw - 2rem), 1216px",
-  "two-up": "(max-width: 639px) calc(100vw - 2rem), (max-width: 1279px) 50vw, 600px",
-  "three-up": "(max-width: 639px) calc(100vw - 2rem), (max-width: 1279px) 33vw, 400px",
-  "four-up": "(max-width: 1023px) 50vw, 300px",
+  full: "(max-width: 1023px) calc(100vw - 2rem), 1376px",
+  "two-up": "(max-width: 639px) calc(100vw - 2rem), 50vw",
+  "three-up": "(max-width: 639px) calc(100vw - 2rem), 33vw",
+  "four-up": "(max-width: 1023px) 50vw, 25vw",
 } as const;
-// Each entry's own frame (RATIO).
-const FRAMES = {
-  full: [4 / 3, 16 / 7, 18 / 5],
-  "two-up": [4 / 3, 16 / 9, 16 / 9],
-  "three-up": [4 / 3, 4 / 5, 4 / 5],
-  "four-up": [4 / 5, 4 / 5],
-} as const;
-// A height one banner of the row chose is the row's, so its banners stay level.
-const height = banners.find(({ section }) => section.settings.look?.height)?.section.settings.look?.height;
-const HEIGHT = {
-  short: layout === "full" ? "clamp(10rem,22vw,18rem)" : "clamp(9rem,18vw,15rem)",
-  tall: layout === "full" ? "clamp(20rem,42vw,38rem)" : "clamp(18rem,38vw,34rem)",
-} as const;
-const columns = {
-  full: "",
-  "two-up": "sm:grid-cols-2",
-  "three-up": "sm:grid-cols-3",
-  "four-up": "grid-cols-2 lg:grid-cols-4",
-}[layout];
+const FRAME = { full: 2.5, "two-up": 16 / 9, "three-up": 4 / 5, "four-up": 4 / 5 } as const;
 ---
 
-<section class="home-section w-full" aria-label={banners.length > 1 ? copy.promotions : undefined}>
+<section class="home-section" aria-label={banners.length > 1 ? copy.promotions : undefined}>
   <Container>
-    <div class:list={["grid gap-3 md:gap-4", columns]}>
+    <div class="bnr-row" data-row={layout}>
       {banners.map(({ section, photo }) => {
         const { eyebrow, heading, text, cta } = section.settings;
         const title = heading.trim();
         const body = text.trim();
         const Frame = cta ? "a" : "div";
-        // A linked banner is named by its own words (heading, text, button),
-        // so the name always holds the visible text (WCAG 2.5.3).
-        const headingId = `home-${section.id}-title`;
         const external = cta?.href.startsWith("https://");
+        const words = Boolean(title || body || eyebrow || cta);
         return (
-          <Frame
-            href={cta?.href}
-            target={external ? "_blank" : undefined}
-            rel={external ? "noopener noreferrer" : undefined}
-            class:list={[
-              "group relative overflow-hidden rounded-card",
-              photo ? "banner-frame grid bg-muted" : "flex min-h-40 flex-col justify-center bg-secondary p-6 md:min-h-56 md:p-10",
-            ]}
-            data-home-section={grouped ? "banner" : undefined}
-            data-section-id={grouped ? section.id : undefined}
-            data-theme-section-id={grouped && previewMarks ? section.id : undefined}
-          >
-            {photo && <span class:list={["banner-size", !height && RATIO[layout]]} style={height ? `height:${HEIGHT[height]}` : undefined} />}
-            {photo && (
-              <img
-                src={mediaImageUrl(photo.url, 960)}
-                srcset={mediaImageSrcSet(photo.url)}
-                sizes={coverSizes(SIZES[layout], FRAMES[layout].map((frame) => frame / storefrontBannerHeightFactor({ height })), photo)}
-                alt={title ? "" : photo.alt}
-                width={photo.width ?? 1600}
-                height={photo.height ?? 600}
-                loading={aboveFold ? "eager" : "lazy"}
-                decoding="async"
-                class="absolute inset-0 h-full w-full object-cover transition-transform group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-              />
-            )}
-            <HeroCopy
-              previewFields={previewMarks}
-              eyebrow={eyebrow}
-              heading={title}
-              text={body}
-              buttonLabel={cta?.label}
-              tone={photo ? "band" : "plain"}
-              size={layout === "four-up" || layout === "three-up" ? "md" : "lg"}
-              headingId={headingId}
-              headingLevel="h2"
-              look={section.settings.look}
-            />
-          </Frame>
+          <div class="bnr" data-layout="strip" data-plain={photo ? undefined : ""} data-home-section={grouped ? "banner" : undefined} data-section-id={grouped ? section.id : undefined} data-theme-section-id={grouped && previewMarks ? section.id : undefined}>
+            <Frame class="bnr-slide" href={cta?.href} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined}>
+              {photo && (
+                <picture>
+                  <img src={mediaImageUrl(photo.url, 960)} srcset={mediaImageSrcSet(photo.url)} sizes={coverSizes(SIZES[layout], FRAME[layout], photo)} alt={title ? "" : photo.alt} width={photo.width ?? 1600} height={photo.height ?? 600} loading={aboveFold ? "eager" : "lazy"} decoding="async" />
+                </picture>
+              )}
+              {words && (
+                <div class="bnr-words">
+                  <div>
+                    {eyebrow && <p class="bnr-small">{eyebrow}</p>}
+                    {title && <h2 class="bnr-title" data-theme-field={previewMarks ? "heading" : undefined}>{title}</h2>}
+                    {body && <p class="bnr-text" data-theme-field={previewMarks ? "text" : undefined}>{body}</p>}
+                    {cta && <span class="bnr-go"><span data-theme-field={previewMarks ? "cta.label" : undefined}>{cta.label}</span></span>}
+                  </div>
+                </div>
+              )}
+            </Frame>
+          </div>
         );
       })}
     </div>
@@ -123,24 +74,73 @@ const columns = {
 </section>
 
 <style is:global>
-  /* The photo's frame is as tall as its shape says, and taller where the words need it: they are never cut. */
-  .site-root .banner-frame > :is(.banner-size, .hero-copy) {
-    position: relative;
-    grid-area: 1 / 1;
-    min-inline-size: 0;
-  }
-
-  .site-root .banner-frame > .hero-copy {
+  .bnr-row {
     display: grid;
-    align-items: end;
-    justify-items: start;
+    gap: var(--theme-space-pair);
   }
 
-  .site-root .banner-frame :is(.hero-copy-heading, .hero-copy-text) {
-    display: block;
+  .bnr-row .bnr-slide {
+    border-radius: var(--theme-card-radius);
   }
 
-  .site-root .banner-frame .hero-copy-body {
-    padding-block-start: 1.25rem;
+  .bnr-row h2 {
+    margin: 0;
+  }
+
+  .bnr-row:not([data-row="full"]) .bnr[data-layout="strip"] picture {
+    aspect-ratio: 16 / 9;
+    block-size: auto;
+  }
+
+  .bnr-row:not([data-row="full"]) .bnr .bnr-title {
+    font-size: var(--theme-text-section);
+  }
+
+  .bnr-row:not([data-row="full"]) .bnr:is(.bnr) .bnr-words {
+    padding-inline: 1rem;
+  }
+
+  .bnr-row[data-row="four-up"] {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .bnr-row:is([data-row="three-up"], [data-row="four-up"]) .bnr[data-layout="strip"] picture {
+    aspect-ratio: 4 / 5;
+  }
+
+  .bnr[data-plain] .bnr-slide {
+    background: var(--accent);
+  }
+
+  .bnr[data-plain]:is(.bnr) .bnr-words {
+    padding: 1rem;
+    background: none;
+    color: var(--accent-foreground);
+  }
+
+  @media (max-width: 47.99rem) {
+    .bnr[data-plain]:is(.bnr) :is(.bnr-text, .bnr-small) {
+      display: block;
+    }
+  }
+
+  @media (min-width: 48rem) {
+    .bnr-row[data-row="two-up"] {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .bnr-row[data-row="three-up"] {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    .bnr-row {
+      gap: 1rem;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .bnr-row[data-row="four-up"] {
+      grid-template-columns: repeat(4, 1fr);
+    }
   }
 </style>

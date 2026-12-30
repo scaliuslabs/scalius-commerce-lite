@@ -22,10 +22,10 @@ export interface StorefrontTemplateRefusal {
 export const STOREFRONT_TEMPLATE_REFUSAL_VERSION = STOREFRONT_THEME_DOCUMENT_VERSION;
 
 export const STOREFRONT_TEMPLATE_REFUSALS: readonly StorefrontTemplateRefusal[] = [
-  // The light palette: the sale price (destructive) on the product card below 4.5:1.
+  // The light palette: the sale price (destructive) on the page below 4.5:1.
   { id: "light_contrast", theme: { tokens: { ...tokens, colors: { ...tokens.colors, destructive: "#e5484d" } } }, path: "tokens.colors.destructive", reason: "contrast" },
   // The dark palette the template shows, as written (applying never remakes a template's own).
-  { id: "dark_contrast", theme: { tokens: { ...tokens, colorScheme: "dark", darkColors: { ...dark, destructive: dark.card } } }, path: "tokens.darkColors.destructive", reason: "contrast" },
+  { id: "dark_contrast", theme: { tokens: { ...tokens, colorScheme: "dark", darkColors: { ...dark, destructive: dark.background } } }, path: "tokens.darkColors.destructive", reason: "contrast" },
   // Helper text that reads as a brand colour or an error.
   { id: "muted_colour", theme: { tokens: { ...tokens, colors: { ...tokens.colors, "muted-foreground": "#2b50aa" } } }, path: "tokens.colors.muted-foreground", reason: "semantic_color" },
   // A private page's token text the buyer could not read.

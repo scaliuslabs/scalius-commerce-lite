@@ -1,0 +1,103 @@
+---
+// The description: what the product is in the merchant's words, its features
+// first. A long one folds between two blocks (lib/description-fold.ts) and
+// opens on a press, with no script: the box to tick lies under the very words
+// that are pressed, so nothing scrolls.
+import RichContent from "@/components/RichContent.astro";
+import Icon from "@/components/icons/Icon.astro";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { shopCopy } from "@/lib/storefront-shop-copy";
+import { FOLD_LINES, foldDescription } from "../lib/description-fold";
+
+interface Props {
+  features: readonly string[];
+  html: string | null;
+}
+
+const { features, html } = Astro.props;
+const words = shopCopy((await currentRequestTheme(Astro.locals)).language).description;
+const fold = html ? foldDescription(html) : null;
+---
+
+{features.length > 0 && (
+  <ul class="product-features" data-product-features="list">
+    {features.map((feature) => <li><Icon name="check" class="size-4" aria-hidden="true" /><span>{feature}</span></li>)}
+  </ul>
+)}
+{html && (
+  <div class:list={["product-words type-reading max-w-text", fold?.cut && "is-cut"]} style={fold?.cut ? `--lines:${FOLD_LINES}` : undefined}>
+    <RichContent content={fold?.shown ?? html} />
+    {fold?.rest && <div class="product-rest"><RichContent content={fold.rest} /></div>}
+  </div>
+)}
+{fold && (
+  <label class="product-more link">
+    <input type="checkbox" />
+    <span class="is-shut">{words.readMore}</span><span class="is-open">{words.readLess}</span>
+  </label>
+)}
+
+<style is:global>
+  .product-features {
+    display: grid;
+    gap: var(--theme-space-tie);
+    margin-block-end: var(--theme-space-field);
+  }
+
+  .product-features > li {
+    display: flex;
+    gap: var(--theme-space-pair);
+  }
+
+  .product-features svg {
+    flex: none;
+    block-size: calc(var(--theme-text-body) * var(--theme-line-body));
+  }
+
+  .product-rest {
+    margin-block-start: var(--theme-space-field);
+  }
+
+  .product-rest:has(> .prose > :is(h2, h3, h4, table):first-child) {
+    margin-block-start: var(--theme-space-group);
+  }
+
+  .product-words:has(+ .product-more > :not(:checked)) > .product-rest {
+    display: none;
+  }
+
+  /* What has the keyboard inside is never cut. */
+  .product-words.is-cut:has(+ .product-more > :not(:checked)) > .prose > :last-child:not(:focus-within) {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--lines);
+    line-clamp: var(--lines);
+  }
+
+  .product-more {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--theme-control);
+    font: 600 var(--theme-text-small) / var(--theme-line-small) var(--theme-font-body);
+    cursor: pointer;
+  }
+
+  .product-more > input {
+    position: absolute;
+    inset: 0;
+    cursor: inherit;
+    opacity: 0;
+  }
+
+  .product-more:has(> :checked) > .is-shut,
+  .product-more:has(> :not(:checked)) > .is-open {
+    display: none;
+  }
+
+  .product-more:has(> :focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+</style>

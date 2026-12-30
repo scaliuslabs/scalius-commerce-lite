@@ -4,6 +4,7 @@
  * so the server reads (products.ts, through the SDK) and the browser reads
  * (browser-products.ts, plain fetch) normalize the same way.
  */
+import { RANKING_ID_PATTERN } from "@scalius/shared/catalog-filter-keys";
 import type {
   BuyerPriceRange,
   PaginatedResponse,
@@ -69,6 +70,12 @@ type ProductListPayload = {
 /** A listing response's `sort` (the order it was read in), when it is one. */
 export function readListingSort(value: unknown): StorefrontSearchSort | undefined {
   return (STOREFRONT_SEARCH_SORTS as readonly unknown[]).includes(value) ? value as StorefrontSearchSort : undefined;
+}
+
+/** The order a search began with, where the answer names one: the later pages of the same words ask for it again. */
+export function readRankingId(payload: object): string | undefined {
+  const id = (payload as { pageInfo?: { rankingId?: unknown } | null }).pageInfo?.rankingId;
+  return typeof id === "string" && RANKING_ID_PATTERN.test(id) ? id : undefined;
 }
 
 export function normalizeBuyerPriceRange(value: unknown): BuyerPriceRange | undefined {
@@ -180,5 +187,6 @@ export function normalizeProductListPayload(
     ratingFacet: normalizeRatingFacet(candidate.ratingFacet),
     correctedQuery: typeof candidate.correctedQuery === "string" ? candidate.correctedQuery : null,
     sort: readListingSort(candidate.sort),
+    rankingId: readRankingId(candidate),
   };
 }

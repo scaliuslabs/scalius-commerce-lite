@@ -6,13 +6,16 @@
 import { CLS_INIT } from "../quality-shared/page-checks.mjs";
 import { DESIGN_RULES, measureDesign, measureFocus, measureScrollJump, pageFingerprint } from "./design-rules.mjs";
 import { contrastFindings } from "./pixel-rules.mjs";
+import { browserOptions } from "./gallery.mjs";
+import { usePressCases } from "./press-cases.mjs";
+import { PRESS_RULES } from "./press-page.mjs";
 
 const BASE = `<style>
-:root{--primary:#17493a;--theme-text-banner:48px;--theme-text-page:28px;--theme-text-product:26px;--theme-text-section:24px;--theme-text-price:22px;--theme-text-block:16px;--theme-text-body:16px;--theme-text-small:14px;--theme-text-note:12px}
+:root{--primary:#17493a;--theme-text-banner:48px;--theme-text-page:28px;--theme-text-product:26px;--theme-text-section:24px;--theme-text-price:22px;--theme-text-group:16px;--theme-text-body:16px;--theme-text-small:14px;--theme-text-badge:12px}
 *{box-sizing:border-box}body{margin:0;font:16px/1.5 "Liberation Sans",Arial,sans-serif;color:#18201c;background:#fff}main{padding:16px}h1,h2,p{margin:0}h2{font-size:24px;line-height:1.2}
-.btn{display:inline-flex;align-items:center;justify-content:center;height:44px;min-width:96px;padding:0 16px;border:1px solid #7f8a83;border-radius:6px;background:#fff;color:inherit;font:600 16px Arial}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:48px;min-width:96px;padding:0 16px;border:1px solid #7f8a83;border-radius:6px;background:#fff;color:inherit;font:600 16px Arial}
 .main{background:var(--primary);border-color:var(--primary);color:#fff}.row{display:flex;gap:8px;align-items:center}.stack>*+*{margin-top:16px}
-.dot{display:inline-block;width:24px;height:24px;border-radius:50%}input[type=text]{height:44px;border:1px solid #7f8a83;border-radius:6px;padding:0 12px;font:inherit}
+.dot{display:inline-block;width:24px;height:24px;border-radius:50%}input[type=text]{height:48px;border:1px solid #7f8a83;border-radius:6px;padding:0 12px;font:inherit}
 </style><main class="stack">`;
 const page = (body) => `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">${BASE}${body}</main></html>`;
 const colours = (width) => `<fieldset style="border:0;padding:0;margin:0;display:flex;gap:8px;flex-wrap:wrap">${["Bottle green", "Deep maroon", "Mustard"].map((name) => `<label style="display:inline-flex;gap:8px;align-items:center;height:44px;${width}"><input type="radio" name="c" style="position:absolute;opacity:0"><span class="dot" style="background:#1f5f4a"></span><span style="white-space:nowrap">${name}</span></label>`).join("")}</fieldset>`;
@@ -41,11 +44,11 @@ export const KNOWN_CASES = {
   "overlap": {
     // Noor's colour choice, 29 December 2026: each label as wide as its dot, so a name ran over the next dot.
     bad: [page(colours("width:44px")), page(`<div class="row"><button class="btn">Add to cart</button><button class="btn" style="margin-left:-20px">Buy now</button></div>`), PANEL("")],
-    good: [PANEL("background:#fff;border:1px solid #7f8a83"), page(colours("")), page(`<a href="#" style="position:relative;display:block;width:160px;height:200px;background:#dde"><img alt="" width="160" height="200"><span style="position:absolute;left:8px;top:8px;background:#b3261e;color:#fff;padding:2px 6px;font-size:12px">-20%</span></a>`), page(`<a href="#" class="btn" style="position:relative;width:44px;min-width:0;padding:0"><svg width="24" height="24"><rect width="24" height="24"/></svg><span style="position:absolute;top:2px;right:2px;min-width:16px;border-radius:8px;background:#b3261e;color:#fff;font-size:12px;line-height:16px;text-align:center">3</span></a>`)],
+    good: [PANEL("background:#fff;border:1px solid #7f8a83"), page(colours("")), page(`<a href="#" style="position:relative;display:block;width:160px;height:200px;background:#dde"><img alt="" width="160" height="200"><span style="position:absolute;left:8px;top:8px;background:#b3261e;color:#fff;padding:2px 6px;font-size:12px">-20%</span></a>`), page(`<a href="#" class="btn" style="position:relative;width:48px;min-width:0;padding:0"><svg width="24" height="24"><rect width="24" height="24"/></svg><span style="position:absolute;top:2px;right:2px;min-width:16px;border-radius:8px;background:#b3261e;color:#fff;font-size:12px;line-height:16px;text-align:center">3</span></a>`)],
   },
   "cut-text": {
-    bad: [page(`<p style="width:110px;overflow:hidden;white-space:nowrap;font-weight:700">৳11,11,11,110 onwards</p>`), page(`<h2 style="height:20px;overflow:hidden;line-height:20px;font-size:24px">Jamdani gypsy pieces</h2>`)],
-    good: [page(`<p style="width:160px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">Handwoven Dhakai Jamdani Saree in cotton</p>`), page(`<section style="overflow:hidden;margin:0 -16px"><div style="display:flex;overflow-x:auto;gap:12px">${"<p style='flex:none;width:200px'>Handwoven Dhakai Jamdani Saree</p>".repeat(3)}</div></section>`), page(`<p style="width:200px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${words}</p>`)],
+    bad: [page(`<div><h1 style="font-size:28px;line-height:1.1;margin:0">Bags &amp; Carry</h1><div style="position:relative;margin-top:-8px;height:80px;background:#fff">Price</div></div>`), page(`<p style="width:110px;overflow:hidden;white-space:nowrap;font-weight:700">৳11,11,11,110 onwards</p>`), page(`<h2 style="height:20px;overflow:hidden;line-height:20px;font-size:24px">Jamdani gypsy pieces</h2>`)],
+    good: [page(`<div><h1 style="font-size:28px;line-height:1.1;margin:0">Bags &amp; Carry</h1><div style="position:relative;margin-top:8px;height:80px;background:#fff">Price</div></div>`), page(`<p style="width:160px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">Handwoven Dhakai Jamdani Saree in cotton</p>`), page(`<section style="overflow:hidden;margin:0 -16px"><div style="display:flex;overflow-x:auto;gap:12px">${"<p style='flex:none;width:200px'>Handwoven Dhakai Jamdani Saree</p>".repeat(3)}</div></section>`), page(`<p style="width:200px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${words}</p>`)],
   },
   "squeezed-text": {
     bad: [page(`<div class="row" style="width:300px"><p style="width:76px;flex:none">Nakshi Kantha Cushion Cover set</p><button class="btn">Add</button></div>`), page(`<p style="width:90px;overflow-wrap:anywhere">Unstitchedembroidery</p>`)],
@@ -70,7 +73,7 @@ export const KNOWN_CASES = {
   },
   "small-target": {
     bad: [page(`<button class="btn" style="height:32px">Sort</button>`), page(`<nav style="display:grid"><a href="#1">Track your order</a><a href="#2">Returns</a><a href="#3">Delivery</a></nav>`)],
-    good: [page(`<button class="btn">Sort</button>`), page(`<nav style="display:grid"><a href="#1" style="padding:10px 0">Track your order</a><a href="#2" style="padding:10px 0">Returns</a></nav>`), page(`<div style="display:flex;height:44px;width:200px;border:1px solid #7f8a83"><button aria-label="Less" style="flex:1;border:0;padding:0">-</button><button aria-label="More" style="flex:1;border:0;padding:0">+</button></div>`), page(`<p>Read our <a href="#1">return policy</a> before you order, or ask us.</p>`), page(`<button aria-label="Close" style="position:relative;width:24px;height:24px;border:0;padding:0"><style>button::after{content:"";position:absolute;inset:-10px}</style></button>`)],
+    good: [page(`<button class="btn">Sort</button>`), page(`<nav style="display:grid"><a href="#1" style="padding:10px 0">Track your order</a><a href="#2" style="padding:10px 0">Returns</a></nav>`), page(`<div style="display:flex;height:48px;width:200px;border:1px solid #7f8a83"><button aria-label="Less" style="flex:1;border:0;padding:0">-</button><button aria-label="More" style="flex:1;border:0;padding:0">+</button></div>`), page(`<p>Read our <a href="#1">return policy</a> before you order, or ask us.</p>`), page(`<button aria-label="Close" style="position:relative;width:24px;height:24px;border:0;padding:0"><style>button::after{content:"";position:absolute;inset:-12px}</style></button>`)],
   },
   "uneven-row": {
     bad: [page(`<div class="row"><input type="text" value="saree" aria-label="Search"><button class="btn" style="height:40px">Go</button></div>`)],
@@ -154,7 +157,7 @@ export const KNOWN_CASES = {
 
 export async function runKnownCases() {
   const { chromium } = await import("playwright");
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(browserOptions());
   const wrong = [];
   let drawn = 0;
   try {
@@ -188,9 +191,10 @@ export async function runKnownCases() {
         await page.close();
       }
     }
+    wrong.push(...await usePressCases(browser));
   } finally {
     await browser.close();
   }
-  console.log(wrong.length ? wrong.join("\n") : `Every design rule reports its bad pages and leaves its good ones alone (${drawn} pages, ${Object.keys(DESIGN_RULES).length} rules).`);
+  console.log(wrong.length ? wrong.join("\n") : `Every rule reports its bad pages and leaves its good ones alone (${drawn} pages looked at under ${Object.keys(DESIGN_RULES).length} rules, the ones to use under ${Object.keys(PRESS_RULES).length}).`);
   return wrong.length ? 1 : 0;
 }

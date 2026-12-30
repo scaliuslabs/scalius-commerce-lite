@@ -221,8 +221,9 @@ function expectedReport(recount: Recount, ctx: AnalyticsContext, id: AnalyticsRe
         const cost = total(costed, (line) => line.cost! * line.kept);
         const net = recount.lineMeasures(costed).net_sales;
         return [key, {
-          items_kept: total(own, (line) => line.kept), costed_items: total(costed, (line) => line.kept), net_sales: recount.lineMeasures(own).net_sales, cost_of_goods: cost,
-          gross_profit: net - cost, gross_margin: percent(net - cost, net),
+          items_kept: total(own, (line) => line.kept), costed_items: total(costed, (line) => line.kept), net_sales: recount.lineMeasures(own).net_sales,
+          // Nothing of it has a cost: no cost and no profit to show.
+          cost_of_goods: costed.length > 0 ? cost : null, gross_profit: costed.length > 0 ? net - cost : null, gross_margin: percent(net - cost, net),
         }];
       }),
       ...besideRow({ items_kept: 0, costed_items: 0, net_sales: -beside, cost_of_goods: 0, gross_profit: -beside }),

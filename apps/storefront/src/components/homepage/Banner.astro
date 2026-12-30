@@ -1,0 +1,331 @@
+---
+// The banner: one photo with at most three things to say, in one of three
+// ways. `strip`: low, inside the page's margins, the whole of it a link;
+// `cover`: from edge to edge, never so high that the goods under it are out of
+// sight; `beside`: the photo and its words next to each other, under each
+// other on a phone. Words over a photo stand at its foot on a shade of their
+// own height, so they read over any photo. More slides wait at the side: a
+// finger, an arrow or a dot moves them, nothing moves by itself.
+import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
+import { getHeroSlideObjectPosition, type HeroSlide } from "@scalius/shared/hero-slider";
+import { heroImageCandidate, type ResolvedHomepageHero } from "@/lib/homepage-hero";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { storefrontCopy } from "@/lib/storefront-copy";
+
+interface Props {
+  hero: ResolvedHomepageHero;
+  layout: StorefrontSectionOf<"hero">["settings"]["layout"];
+  /** It opens the page: its first photo is the page's largest. */
+  priority: boolean;
+}
+
+const { hero, layout, priority } = Astro.props;
+const { language } = await currentRequestTheme(Astro.locals);
+const copy = storefrontCopy(language).home;
+const slides = hero.desktop.map((slide, at) => ({ slide, phone: hero.mobile[at] ?? slide }));
+const picture = (image: HeroSlide, viewport: "desktop" | "mobile") => {
+  const { src, srcset, sizes } = heroImageCandidate(image, viewport, layout);
+  return { srcset: srcset ?? src, sizes: srcset ? sizes : undefined };
+};
+const external = (href: string) => href.startsWith("https://");
+---
+
+<div class:list={["bnr", layout !== "cover" && "sf-container"]} data-layout={layout} data-banner={slides.length > 1 ? "" : undefined}>
+  <div class="bnr-track">
+    {slides.map(({ slide, phone }, at) => {
+      const Frame = slide.link ? "a" : "div";
+      const words = Boolean(slide.heading || slide.supportingText || slide.price);
+      return (
+        <Frame class="bnr-slide" href={slide.link || undefined} {...(slide.link && external(slide.link) ? { target: "_blank", rel: "noopener noreferrer" } : {})} aria-label={slide.link && !words && !slide.title ? copy.banner(at + 1) : undefined} data-words={words ? "" : undefined}>
+          <picture>
+            <source media="(max-width: 767px)" {...picture(phone, "mobile")} />
+            <img {...picture(slide, "desktop")} alt={words ? "" : slide.title} width="1300" height="500" style={`--at:${getHeroSlideObjectPosition(slide.focalPoint)};--at-phone:${getHeroSlideObjectPosition(phone.focalPoint)}`} loading={at === 0 && priority ? "eager" : "lazy"} fetchpriority={at === 0 && priority ? "high" : undefined} decoding={at === 0 && priority ? "sync" : "async"} />
+          </picture>
+          {words && (
+            <div class="bnr-words">
+              <div>
+                {slide.eyebrow && <p class="bnr-small">{slide.eyebrow}</p>}
+                {slide.heading && <p class="bnr-title">{slide.heading}</p>}
+                {slide.supportingText && <p class="bnr-text">{slide.supportingText}</p>}
+                {slide.price && <p class="bnr-text"><strong>{slide.price.current}</strong>{slide.price.regular && <Fragment> <s>{slide.price.regular}</s></Fragment>}{slide.price.soldOut && ` · ${slide.price.soldOut}`}</p>}
+                {slide.link && slide.buttonLabel && <span class="bnr-go">{slide.buttonLabel}<svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="M5 12h14m-6-6 6 6-6 6" /></svg></span>}
+              </div>
+            </div>
+          )}
+        </Frame>
+      );
+    })}
+  </div>
+  {slides.length > 1 && (
+    <div class="bnr-steps">
+      {slides.map((_, at) => <button type="button" data-banner-to={at} aria-label={copy.goToSlide(at + 1)} aria-current={at === 0 ? "true" : undefined}></button>)}
+    </div>
+  )}
+</div>
+
+<style is:global>
+  .bnr {
+    position: relative;
+  }
+
+  .bnr-track {
+    --focus-ring-offset: -2px;
+    display: flex;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .bnr-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .bnr-slide {
+    position: relative;
+    display: grid;
+    flex: 0 0 100%;
+    min-inline-size: 0;
+    overflow: hidden;
+    color: inherit;
+    text-decoration: none;
+    scroll-snap-align: start;
+  }
+
+  .bnr picture {
+    display: block;
+    grid-area: 1 / 1;
+    min-inline-size: 0;
+    background: var(--muted);
+  }
+
+  .bnr img {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    object-position: var(--at-phone, 50% 50%);
+  }
+
+  .bnr p {
+    margin: 0;
+  }
+
+  .bnr-title {
+    font: var(--theme-title-weight) var(--theme-text-page) / var(--theme-line-page) var(--theme-font-heading);
+    letter-spacing: var(--theme-title-tracking);
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+
+  .bnr-small,
+  .bnr-text {
+    font-size: var(--theme-text-body);
+    line-height: var(--theme-line-body);
+  }
+
+  .bnr-small {
+    font-size: var(--theme-text-small);
+    font-weight: 600;
+  }
+
+  .bnr-go {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-block-size: var(--theme-control);
+    font: 600 var(--theme-text-small) / 1.25 var(--theme-font-body);
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+  }
+
+  .bnr-go svg {
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* Words over a photo: at its foot, on a shade as high as they are and no higher than it must be. */
+  .bnr:not([data-layout="beside"]) .bnr-words {
+    position: relative;
+    display: grid;
+    grid-area: 1 / 1;
+    align-self: end;
+    --fade: 5rem;
+    padding: var(--fade) 1rem 1rem;
+    /* Dark enough for white words on a white photo: 4.5:1 under the small ones at the foot, 3:1 under the title, then it fades. */
+    background: linear-gradient(to top, rgb(0 0 0 / 0.66), rgb(0 0 0 / 0.62) calc((100% - var(--fade)) * 0.6), rgb(0 0 0 / 0.52) calc(100% - var(--fade)), rgb(0 0 0 / 0.2) calc(100% - var(--fade) * 0.55), rgb(0 0 0 / 0.06) calc(100% - var(--fade) * 0.2), transparent);
+    color: #fff;
+  }
+
+  .bnr[data-layout="strip"] .bnr-track {
+    border-radius: var(--theme-card-radius);
+  }
+
+  .bnr[data-layout="strip"] picture {
+    aspect-ratio: 5 / 2;
+  }
+
+  .bnr[data-layout="strip"] .bnr-words {
+    --fade: 2.5rem;
+    padding: var(--fade) 0.75rem 0.625rem;
+  }
+
+  /* As high as the goods under it allow, on every phone. */
+  .bnr[data-layout="cover"] picture {
+    aspect-ratio: 4 / 5;
+    inline-size: 100%;
+    max-block-size: 58svh;
+  }
+
+  .bnr[data-layout="cover"] .bnr-words > div {
+    inline-size: 100%;
+    max-inline-size: calc(var(--theme-container-width) - 2 * var(--theme-gutter));
+    margin-inline: auto;
+  }
+
+  .bnr[data-layout="beside"] picture {
+    aspect-ratio: 4 / 3;
+    margin-inline: calc(var(--theme-gutter) * -1);
+  }
+
+  .bnr[data-layout="beside"] .bnr-words {
+    padding-block-start: 1rem;
+  }
+
+  .bnr[data-layout="beside"] .bnr-text {
+    margin-block-start: 0.25rem;
+    color: var(--muted-foreground);
+  }
+
+  .bnr-steps {
+    display: flex;
+    justify-content: center;
+    margin-block: -0.375rem;
+  }
+
+  .bnr-steps > button {
+    display: grid;
+    place-items: center;
+    inline-size: var(--theme-press-area);
+    margin-inline: -0.5rem;
+    block-size: var(--theme-press-area);
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+
+  .bnr-steps > button::before {
+    inline-size: 0.375rem;
+    block-size: 0.375rem;
+    border-radius: 9999px;
+    background: var(--foreground);
+    content: "";
+    opacity: 0.3;
+    transition: inline-size var(--theme-duration-fast) var(--theme-ease);
+  }
+
+  .bnr-steps > button[aria-current]::before {
+    inline-size: 1.25rem;
+    opacity: 1;
+  }
+
+  @media (max-width: 47.99rem) {
+    .bnr[data-layout="strip"] :is(.bnr-text, .bnr-small, .bnr-go) {
+      display: none;
+    }
+
+    .bnr[data-layout="strip"] .bnr-title {
+      font-size: var(--theme-text-section);
+    }
+  }
+
+  @media (min-width: 48rem) {
+    .bnr img {
+      object-position: var(--at, 50% 50%);
+    }
+
+    .bnr[data-layout="strip"] picture {
+      aspect-ratio: auto;
+      block-size: clamp(16rem, 27.5vw, 24.75rem);
+    }
+
+    .bnr:not([data-layout="beside"]) .bnr-words {
+      --fade: 8rem;
+      padding: var(--fade) 2rem 1.5rem;
+    }
+
+    .bnr[data-layout="cover"] picture {
+      aspect-ratio: auto;
+      block-size: clamp(22rem, 39vw, 35rem);
+      max-block-size: 66svh;
+    }
+
+    .bnr[data-layout="cover"] .bnr-words {
+      padding-inline: var(--theme-gutter);
+    }
+
+    .bnr[data-layout="cover"] .bnr-title {
+      font-size: var(--theme-text-banner);
+      line-height: var(--theme-line-banner);
+    }
+
+    .bnr[data-layout="beside"] .bnr-slide[data-words] {
+      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+      gap: 3rem;
+      align-items: center;
+    }
+
+    .bnr[data-layout="beside"] picture {
+      aspect-ratio: auto;
+      block-size: clamp(20rem, 39vw, 35rem);
+      margin: 0;
+      border-radius: var(--theme-card-radius);
+      overflow: hidden;
+    }
+
+    .bnr[data-layout="beside"] .bnr-words {
+      padding: 0;
+    }
+
+    .bnr[data-layout="beside"] .bnr-title {
+      font-size: var(--theme-text-banner);
+      line-height: var(--theme-line-banner);
+    }
+
+    .bnr[data-layout="beside"] .bnr-text {
+      margin-block-start: 1rem;
+    }
+  }
+</style>
+
+<script>
+  const start = () => document.querySelectorAll<HTMLElement>("[data-banner]:not([data-bound])").forEach((banner) => {
+    banner.dataset.bound = "";
+    const track = banner.querySelector<HTMLElement>(".bnr-track")!;
+    const steps = [...banner.querySelectorAll<HTMLElement>("[data-banner-to]")];
+    const mark = (at: number) => steps.forEach((step, index) => (index === at ? step.setAttribute("aria-current", "true") : step.removeAttribute("aria-current")));
+    let asked: number | null = null;
+    banner.addEventListener("click", (event) => {
+      const step = (event.target as Element).closest<HTMLElement>("[data-banner-to]");
+      if (!step) return;
+      asked = Number(step.dataset.bannerTo);
+      // The dot answers the press, the photo follows it.
+      mark(asked);
+      // The row alone moves, never the page it stands in.
+      track.scrollTo({ left: (document.dir === "rtl" ? -1 : 1) * asked * track.clientWidth, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    });
+    track.addEventListener("scroll", () => {
+      const at = Math.round(Math.abs(track.scrollLeft) / Math.max(1, track.clientWidth));
+      if (asked !== null && at !== asked) return;
+      asked = null;
+      mark(at);
+    }, { passive: true });
+  });
+  document.addEventListener("DOMContentLoaded", start);
+  document.addEventListener("astro:page-load", start);
+</script>

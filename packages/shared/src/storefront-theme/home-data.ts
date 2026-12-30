@@ -15,10 +15,10 @@ import { storefrontSectionMedia } from "./section-media";
 import { STOREFRONT_PAGE_SLIDE_PRODUCTS_LIMIT, storefrontVisibleSection, type StorefrontProductSource, type StorefrontSection } from "./sections";
 
 /** Most products one source feeds (a 6x6 grid). */
-export const HOME_PRODUCT_LIST_LIMIT = 36;
+export const HOME_PRODUCT_LIST_LIMIT = 60;
 /** Distinct product sources one homepage reads; later sources render nothing. */
 export const HOME_MAX_PRODUCT_LISTS = 8;
-/** Images (hero slides, banners, lookbook and editorial photos, side banners, cards, mosaic tiles) one homepage reads. */
+/** Images (hero slides, banners, lookbook and editorial photos, cards, mosaic tiles) one homepage reads. */
 export const HOME_MAX_MEDIA = 40;
 /** Categories the category tiles of one homepage read, all sections together. */
 export const HOME_MAX_CATEGORIES = 24;
@@ -143,9 +143,9 @@ export function homeSectionProductLists(section: StorefrontSection): Array<{ sou
     // Daraz "Just For You": the newest products, the listing continues them.
     case "endless_grid":
       return [{ source: { kind: "newest" }, limit: section.settings.pageSize }];
-    // A hero without a slide to show: the newest product with a photo, or an app's design beside the newest products.
+    // An app's design of a hero without a slide opens with the newest products; the store's own shows nothing.
     case "hero":
-      return section.settings.slides.some((slide) => !slide.hidden) ? [] : [{ source: { kind: "newest" }, limit: section.skin ? HOME_OPENING_PRODUCTS : HOME_COLLECTIONS_FALLBACK_LIMIT }];
+      return section.skin && !section.settings.slides.some((slide) => !slide.hidden) ? [{ source: { kind: "newest" }, limit: HOME_OPENING_PRODUCTS }] : [];
     // A store without homepage collections shows its newest products instead.
     case "collections":
       return [{ source: { kind: "newest" }, limit: HOME_COLLECTIONS_FALLBACK_LIMIT }];
@@ -159,10 +159,9 @@ export function homeSectionProductIds(section: StorefrontSection): string[] {
   return section.type === "hero" ? section.settings.slides.flatMap((slide) => slide.product ? [slide.product] : []) : [];
 }
 
-/** The files a section shows, by media id (side banners only beside the hero that draws them). */
+/** The files a section shows, by media id. */
 export function homeSectionMediaIds(section: StorefrontSection): string[] {
-  const unseen = section.type === "hero" && section.settings.layout !== "contained-banners" ? "settings.sideBanners." : null;
-  return storefrontSectionMedia(section).flatMap(({ path, mediaId }) => unseen && path.startsWith(unseen) ? [] : [mediaId]);
+  return storefrontSectionMedia(section).map(({ mediaId }) => mediaId);
 }
 
 /**

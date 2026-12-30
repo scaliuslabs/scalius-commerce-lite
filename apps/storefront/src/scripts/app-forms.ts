@@ -4,7 +4,8 @@
  * load. Loaded by the proxy page route, so only app pages carry it.
  *
  * - `form[data-app-form]` whose action is this store's `/apps/...` proxy
- *   posts its fields with `fetch` and reads a JSON answer
+ *   posts its fields (and, as `multipart/form-data`, its files) with `fetch`
+ *   and reads a JSON answer
  *   `{ pressed?, message?, navigate?, redirect? }`: `pressed` sets the
  *   submit button's `aria-pressed` and swaps its `[data-app-label]` text to
  *   `data-app-label-on|off`; `message` goes into the form's
@@ -18,6 +19,9 @@
  * plain form posts, and the proxy answers the navigation with a redirect back.
  */
 import { logicalPathname, pagePath } from "@/lib/presence-url";
+import { pageFileProblem } from "@scalius/shared/plugins/page-file-problems";
+import { pathOfUrl } from "@scalius/shared/same-origin-path";
+import { textByLanguage } from "@scalius/shared/plugins/reader-text";
 
 /** What an app answers a form or state read with (anything else is ignored). */
 export interface AppFormAnswer {
@@ -48,7 +52,7 @@ export function sameOriginPath(value: unknown, origin: string): string | null {
   if (value.includes("\\") || hasControlCharacter(value)) return null;
   try {
     const url = new URL(value, origin);
-    return url.origin === origin ? `${url.pathname}${url.search}${url.hash}` : null;
+    return url.origin === origin ? pathOfUrl(url) : null;
   } catch {
     return null;
   }
@@ -74,14 +78,20 @@ export function appProxyUrl(value: unknown, origin: string): string | null {
   return `${url.origin}${url.pathname}${url.search}`;
 }
 
-/** The fields an app may answer with, typed; a `{ success: false, error: { message } }` error envelope gives its message. */
-export function readAppFormAnswer(value: unknown): AppFormAnswer {
+/**
+ * The fields an app may answer with, typed; a `{ success: false, error: { code, message } }`
+ * error envelope gives its message, in the page's `language` when the store could not keep a file.
+ */
+export function readAppFormAnswer(value: unknown, language = "en"): AppFormAnswer {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
   const record = value as Record<string, unknown>;
   const answer: AppFormAnswer = {};
   if (typeof record.pressed === "boolean") answer.pressed = record.pressed;
   const error = typeof record.error === "object" && record.error !== null ? (record.error as Record<string, unknown>) : null;
-  const message = typeof record.message === "string" ? record.message : typeof error?.message === "string" ? error.message : null;
+  const problem = typeof error?.code === "string" ? pageFileProblem(error.code) : null;
+  const message = typeof record.message === "string" ? record.message
+    : problem ? textByLanguage(language, problem) ?? problem.en
+      : typeof error?.message === "string" ? error.message : null;
   if (message?.trim()) answer.message = message.trim().slice(0, MAX_MESSAGE);
   if (typeof record.navigate === "string") answer.navigate = record.navigate;
   if (typeof record.redirect === "string") answer.redirect = record.redirect;
@@ -120,13 +130,15 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-function formFields(form: HTMLFormElement, submitter: HTMLElement | null): URLSearchParams {
+/** What the form sends: as it is when it says it may hold files, else its text fields. */
+function formFields(form: HTMLFormElement, submitter: HTMLElement | null): FormData | URLSearchParams {
   let data: FormData;
   try {
     data = submitter ? new FormData(form, submitter) : new FormData(form);
   } catch {
     data = new FormData(form);
   }
+  if (form.enctype === "multipart/form-data") return data;
   const fields = new URLSearchParams();
   for (const [name, value] of data) {
     if (typeof value === "string") fields.append(name, value);
@@ -159,7 +171,8 @@ async function submitAppForm(form: HTMLFormElement, action: string, submitter: H
     response = await fetch(action, {
       method: "POST",
       credentials: "same-origin",
-      headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+      // The browser names the type of either body, with a form's boundary.
+      headers: { Accept: "application/json" },
       body: fields,
     });
   } catch {
@@ -168,7 +181,7 @@ async function submitAppForm(form: HTMLFormElement, action: string, submitter: H
     HTMLFormElement.prototype.submit.call(form);
     return;
   }
-  const answer = readAppFormAnswer(await readJson(response));
+  const answer = readAppFormAnswer(await readJson(response), document.documentElement.lang);
   settle();
   if (answer.pressed !== undefined) applyAppPressed(form, answer.pressed);
   if (answer.message) applyAppMessage(form, answer.message);

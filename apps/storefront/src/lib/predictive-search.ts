@@ -10,9 +10,9 @@ import { STOREFRONT_SEARCH_SUGGESTIONS_MAX } from "@scalius/shared/plugins/store
 import { priceLineClaim, toMinor } from "@scalius/shared/money";
 import { isSearchableQuery } from "@scalius/shared/search-query";
 import { marketApiUrl } from "@/lib/api/browser-url";
-import { pageLocale, searchProvider } from "@/lib/app-services";
 import { formatMinorMoney, getCurrencyCode, getDecimalPlaces } from "@/lib/currency";
-import { pagePath } from "@/lib/presence-url";
+import { currentPresence, pagePath } from "@/lib/presence-url";
+import { productHref } from "@/lib/product-link";
 import { getProductImageUrl, hasProductImage } from "@/lib/product-media";
 import { normalizeSearchQuery } from "@/lib/search-query";
 
@@ -29,6 +29,9 @@ export interface PredictiveSearchItem {
   discountedPrice?: number;
   priceVaries?: boolean;
   availableForSale?: boolean;
+  /** The colour the words name, and a SKU in it. */
+  chosenValue?: string;
+  chosenVariantId?: string;
 }
 
 export interface PredictiveSearchResponse {
@@ -147,13 +150,6 @@ export function predictiveSearchUrl(query: string): string {
     searchCategories: "true",
     searchPages: "true",
   });
-  // The store's search app ranks the hits; the API falls back to built-in
-  // search by itself, so nothing changes without one.
-  const provider = searchProvider();
-  if (provider) {
-    params.set("provider", provider);
-    params.set("locale", pageLocale());
-  }
   return marketApiUrl(`/search?${params}`);
 }
 
@@ -238,7 +234,7 @@ export function searchSuggestionOf(item: PredictiveSearchItem): StorefrontSearch
   return {
     productId: item.id,
     title,
-    url: pagePath(`/products/${item.slug}`),
+    url: pagePath(productHref(item, currentPresence())),
     image: suggestionImage(item, title),
     price: money(paid),
     compareAt: (() => {

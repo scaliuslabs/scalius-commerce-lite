@@ -14,6 +14,7 @@ import {
     orders,
 } from "@scalius/database/schema";
 import { getDecimalPlaces } from "@scalius/shared/currency";
+import type { DeliveryDays } from "@scalius/shared/delivery-promise";
 import { fromMinor } from "@scalius/shared/money";
 import { invertFxRate, type PresentmentMoney } from "@scalius/shared/presentment";
 import {
@@ -43,6 +44,8 @@ export interface OfferedDelivery {
     methodId: string;
     methodName: string;
     methodDescription: string | null;
+    /** How many days it takes; null promises nothing. */
+    deliveryDays: DeliveryDays | null;
     /** The fee before its free-over amount, as an order keeps it. */
     baseMinor: number;
     amountMinor: number;
@@ -172,6 +175,7 @@ export async function deliveryChargeAt(
             methodId: pick.rate.id,
             methodName: pick.rate.name,
             methodDescription: pick.rate.description,
+            deliveryDays: pick.rate.deliveryDays,
             baseMinor: pick.charge.baseMinor,
             amountMinor: pick.charge.chargeMinor,
         } : null,
@@ -183,6 +187,7 @@ export const offeredMethodColumns = (offered: OfferedDelivery): PlacedDeliveryMe
     shippingMethodId: offered.methodId,
     shippingMethodName: offered.methodName,
     shippingMethodDescription: offered.methodDescription,
+    deliveryDays: offered.deliveryDays,
     shippingMethodBaseAmountMinor: offered.baseMinor,
     shippingMethodKind: "delivery" as const,
 });

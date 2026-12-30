@@ -94,8 +94,7 @@ export type PrivateTokenName = (typeof PRIVATE_TOKEN_NAMES)[number];
 
 /** A palette role (contrast.ts `STOREFRONT_THEME_COLOR_KEYS`), as the anatomy names one. */
 export type PrivatePaletteRole =
-  | "background" | "foreground" | "card" | "card-foreground" | "popover" | "popover-foreground" | "primary" | "primary-foreground"
-  | "secondary" | "secondary-foreground" | "muted" | "muted-foreground" | "accent" | "accent-foreground" | "destructive" | "destructive-foreground"
+  | "background" | "foreground" | "primary" | "primary-foreground" | "muted" | "muted-foreground" | "accent" | "accent-foreground" | "destructive"
   | "border" | "input";
 
 /**
@@ -305,14 +304,15 @@ const CART_LINE_PARTS = {
 
 /**
  * The cart page's line: the shared parts, with the cart's own variants. Its
- * details as labelled lines (`lines`), as the chosen values only, on one line
- * where they fit (`values`, "Rockstar Launcher / Account") or as a chip per fact (`chips`,
- * `line-chip`); its remove as the × button (`icon`) or the word (`words`),
- * both 44px to tap. The drawer draws its lines as the public pages do.
+ * details as the chosen values only, on one line where they fit (`values`,
+ * "43 · Slate"), as labelled lines (`lines`) or as a chip per fact (`chips`,
+ * `line-chip`); its remove, from two pieces on (at one the stepper's bin is
+ * it), as the × button (`icon`) or the word (`words`), both 44px to tap. The
+ * drawer draws its lines as the public pages do.
  */
 const CART_PAGE_LINE_PARTS = {
   ...CART_LINE_PARTS,
-  details: part(true, ["line-details", "line-chip"], null, ["lines", "values", "chips"]),
+  details: part(true, ["line-details", "line-chip"], null, ["values", "lines", "chips"]),
   inputs: part(true, ["line-inputs", "field-label"], "fields"),
   remove: part(true, ["line-remove"], null, ["icon", "words"]),
 } as const satisfies Record<string, PrivatePartSpec>;
@@ -348,10 +348,10 @@ export function privatePageStyles(root: string, options: { dialogs?: boolean; ch
     // The page's paint (F2: a gradient behind everything) and its frame's width.
     page: { selector: "body[data-private-body]", absolute: true, tokens: ["background", "gradient", "text", "muted", "link", "error"], kind: "box", surface: "background", ink: "foreground" },
     frame: { selector: "", tokens: ["max-width"], kind: "box", surface: "under", ink: "foreground", on: "page" },
-    // Every filled button or link the host draws without a target of its own (bg-primary, never another element filled with
+    // Every filled button or link the host draws without a target of its own (`button-main`, bg-primary, never another element filled with
     // the action colour), and every field, on the page and in its dialogs. An ordinary button is found by its words (they
     // read 4.5:1 on its fill); only the main action's fill is checked against what is around it (`boundary: "fill"`).
-    action: { selector: `${scope} .bg-primary:is(button,a,[role="button"])`, absolute: true, tokens: [...BUTTON_TOKENS], kind: "control", surface: "primary", ink: "primary-foreground", hostSize: 14, hostWeight: 600 },
+    action: { selector: `${scope} :is(.button-main,.bg-primary):is(button,a,[role="button"])`, absolute: true, tokens: [...BUTTON_TOKENS], kind: "control", surface: "primary", ink: "primary-foreground", hostSize: 14, hostWeight: 600 },
     input: { selector: `${scope} ${FIELD_ELEMENTS}`, absolute: true, element: FIELD_ELEMENTS, tokens: [...FIELD_TOKENS], kind: "field", surface: "background", ink: "foreground" },
     // Every field's label (and a group of fields' legend), wherever fields are drawn: on the box that holds them.
     "field-label": { selector: `${scope} [data-part="field-label"]`, absolute: true, element: '[data-part="field-label"]', tokens: ["text", "size", "weight", "case", "tracking"], kind: "text", surface: "under", ink: "foreground" },
@@ -359,7 +359,7 @@ export function privatePageStyles(root: string, options: { dialogs?: boolean; ch
   };
   const tail: Record<string, PrivateStyleSpec> = options.dialogs ? {
     // The store's dialogs over the page (confirmation, sign-in): their surface, words, fields and buttons.
-    dialog: { selector: '[data-private="dialog"]', absolute: true, tokens: ["background", "text", "muted", "link", "error", "border", "border-width", "radius", "shadow"], kind: "box", surface: "card", ink: "foreground", on: "page", fields: true },
+    dialog: { selector: '[data-private="dialog"]', absolute: true, tokens: ["background", "text", "muted", "link", "error", "border", "border-width", "radius", "shadow"], kind: "box", surface: "background", ink: "foreground", on: "page", fields: true },
     "dialog-title": { selector: '[data-private="dialog"] [data-part="dialog-title"]', absolute: true, tokens: [...TEXT_TOKENS], kind: "text", surface: "under", ink: "foreground", on: "dialog" },
     // What the buyer agrees to, and the tick box saying so: boxes side by side in the dialog, neither inside the other.
     "dialog-text": { selector: '[data-private="dialog"] [data-part="dialog-text"]', absolute: true, tokens: ["background", "text", "muted", "border", "border-width", "radius", "padding"], kind: "box", surface: "under", ink: "foreground", on: "dialog", bare: true },
@@ -403,7 +403,7 @@ export function privateSummaryStyles(options: {
 }): Record<string, PrivateStyleSpec> {
   const total = options.due ? ':is([data-summary-row="total"],[data-summary-row="due"])' : '[data-summary-row="total"]';
   return {
-    summary: { selector: '[data-part="summary"]', tokens: [...BOX_TOKENS, "gap"], kind: "box", surface: "card", ink: "foreground", ...(options.on ? { on: options.on } : { part: options.part ?? "summary" }) },
+    summary: { selector: '[data-part="summary"]', tokens: [...BOX_TOKENS, "gap"], kind: "box", surface: "background", ink: "foreground", ...(options.on ? { on: options.on } : { part: options.part ?? "summary" }) },
     "summary-heading": { selector: '[data-part="summary-heading"]', tokens: [...TEXT_TOKENS], kind: "text", surface: "under", ink: "foreground", on: "summary" },
     // Every money row but the total (items, subtotal, add-ons, delivery, discount, tax): never drawn larger than the total.
     "summary-rows": { selector: `[data-summary-row]:not(${total})`, tokens: ["text", "size"], kind: "text", surface: "under", ink: "muted-foreground", on: "summary", hostSize: options.rows.size, hostWeight: options.rows.weight },
@@ -443,7 +443,7 @@ const CART_PAGE_STYLES = privatePageStyles("cart", { dialogs: true });
 /** The cart page's style targets (and the store's dialogs over it), outer before inner. */
 const CART_STYLES: Record<string, PrivateStyleSpec> = {
   ...CART_PAGE_STYLES.head,
-  lines: { selector: '[data-part="lines"]', tokens: [...BOX_TOKENS], kind: "box", surface: "card", ink: "foreground", part: "lines" },
+  lines: { selector: '[data-part="lines"]', tokens: [...BOX_TOKENS], kind: "box", surface: "background", ink: "foreground", part: "lines" },
   // The heading and the theme's intro under it: in the card, or (`heading-above`) on what the card stands on.
   "lines-heading": { selector: '[data-part="lines-heading"]', tokens: [...TEXT_TOKENS], kind: "text", surface: "under", ink: "foreground", on: "lines", outside: ["heading-above"] },
   "lines-intro": { selector: '[data-part="lines-intro"]', tokens: ["text", "size", "weight", "leading"], kind: "text", surface: "under", ink: "muted-foreground", on: "lines", outside: ["heading-above"] },
@@ -457,9 +457,10 @@ const CART_STYLES: Record<string, PrivateStyleSpec> = {
   "line-price": { selector: '[data-part="line-price"]', tokens: ["text", "muted", "font", "weight", "size", "align"], kind: "text", surface: "under", ink: "foreground", item: "line", part: "price" },
   "line-quantity": { selector: '[data-part="line-quantity"]', tokens: ["background", "text", "border", "border-width", "border-style", "radius", "ring"], kind: "control", surface: "under", ink: "foreground", item: "line", part: "quantity", boundary: "edge" },
   "line-remove": { selector: '[data-part="line-remove"]', tokens: ["text", "size", "weight", "radius", "ring"], kind: "control", surface: "under", ink: "muted-foreground", item: "line", part: "remove" },
-  "fold-toggle": { selector: '[data-part="fold-toggle"]', tokens: ["background", "text", "border", "border-width", "radius", "shadow", "ring"], kind: "control", surface: "card", ink: "foreground", layout: "fold", boundary: "edge" },
+  // A theme's own fold, and the store's: a long cart's lines, one row over the form on a phone.
+  "fold-toggle": { selector: '[data-part="fold-toggle"]', tokens: ["background", "text", "border", "border-width", "radius", "shadow", "ring"], kind: "control", surface: "background", ink: "foreground", layout: "fold", on: "lines", boundary: "edge" },
   ...privateSummaryStyles({ rows: { size: 14, weight: 500 }, total: { size: 20, weight: 600 }, label: { size: 14, weight: 600 }, over: { "line-price": ["size"] }, apps: ["cart.page.summary"] }),
-  "details-form": { selector: '[data-part="details-form"]', tokens: [...BOX_TOKENS], kind: "box", surface: "card", ink: "foreground", part: "details", targets: ["checkout.contact.after", "checkout.delivery.after"] },
+  "details-form": { selector: '[data-part="details-form"]', tokens: [...BOX_TOKENS], kind: "box", surface: "background", ink: "foreground", part: "details", targets: ["checkout.contact.after", "checkout.delivery.after"] },
   "section-heading": { selector: ':is([data-part="contact"],[data-part="delivery"]) h2', tokens: [...TEXT_TOKENS], kind: "text", surface: "under", ink: "foreground", on: "details-form" },
   // Place order with its total, the agreement and why it may be off: the page's last box, docked at the bottom
   // edge whenever its place is not in view (`position: sticky`), at every width, under every arrangement. It
@@ -469,7 +470,8 @@ const CART_STYLES: Record<string, PrivateStyleSpec> = {
     selector: '[data-part="details-submit"]', tokens: [...BUTTON_TOKENS], kind: "control", surface: "primary", ink: "primary-foreground", on: "dock", boundary: "fill", hostSize: 16, hostWeight: 600, typeFrom: "action",
     outranks: { why: "Place order is the page's one filled action: never smaller or lighter than the store's other filled buttons", over: { action: ["size", "weight"] } },
   },
-  legal: { selector: '[data-part="legal"]', tokens: ["text", "size", "align"], kind: "text", surface: "under", ink: "muted-foreground", on: "dock" },
+  // The terms stand in the page, right before the dock's own place.
+  legal: { selector: '[data-private="cart"] [data-part="legal"]', absolute: true, tokens: ["text", "size", "align"], kind: "text", surface: "under", ink: "muted-foreground", on: "page" },
   ...CART_PAGE_STYLES.tail,
 };
 
@@ -481,11 +483,10 @@ const CART_PAGE: PrivatePageSpec = {
   // The fold starts closed on phones: it may hold the cart, never what a buyer must fill in or read first.
   layoutContents: { fold: ["lines", "summary", "discount", "cart.page.summary"] },
   parts: {
-    progress: part(false, ["progress"]),
     notices: part(true, ["notice"]),
     // Its heading (with the theme's intro under it and the way back to the store) inside the card (`heading-inside`),
     // or above it on what the card stands on, in `lines-header` (`heading-above`).
-    lines: part(true, ["lines", "lines-header", "lines-heading", "lines-intro", "lines-continue", "lines-loading", "lines-list", "lines-clear", "lines-undo", "cart-empty", "cart-empty-icon"], null, ["heading-inside", "heading-above"]),
+    lines: part(true, ["lines", "lines-header", "lines-heading", "lines-intro", "lines-loading", "lines-list", "lines-undo", "fold-toggle", "fold-body", "cart-empty", "cart-empty-icon"], null, ["heading-inside", "heading-above"]),
     // Its money rows carry `data-summary-row` (items, subtotal, add-on, delivery, discount, tax, total), as on every surface;
     // the theme's heading over them (`summary-heading`, only when set), an Items row first (`with-items`), the total's
     // label apart from its amount (`summary-total-label`); an add-on row with the app's lines under it opens to them
@@ -500,17 +501,14 @@ const CART_PAGE: PrivatePageSpec = {
   order: [["notices", "details"]],
   layouts: ["stack", "columns", "grid", "group", "fold"],
   styles: actionApart("cart", CART_STYLES),
+  // What is bought, open; the form with how to pay; then what it comes to. On a wide screen the store stands the lines
+  // over the sums beside the form (cart-page-scripts.ts), which an arrangement does with `columns`.
   layout: [
-    p("progress"),
     p("notices"),
-    l("columns", [
-      l("stack", [
-        l("fold", [p("lines"), p("summary"), p("discount"), t("cart.page.summary")]),
-        t("cart.page.below"),
-        p("empty"),
-      ]),
-      p("details"),
-    ]),
+    p("lines"),
+    p("details"),
+    l("stack", [p("discount"), p("summary"), t("cart.page.summary"), t("cart.page.below")]),
+    p("empty"),
   ],
   items: {
     line: {
@@ -597,17 +595,18 @@ const CHECKOUT_PAGE_STYLES = privatePageStyles("checkout");
 const CHECKOUT_STYLES: Record<string, PrivateStyleSpec> = {
   ...CHECKOUT_PAGE_STYLES.head,
   // No checkout to pay for: the way back to the shop.
-  "checkout-empty": { selector: '[data-part="checkout-empty"]', tokens: [...BOX_TOKENS], kind: "box", surface: "card", ink: "foreground", part: "empty" },
+  "checkout-empty": { selector: '[data-part="checkout-empty"]', tokens: [...BOX_TOKENS], kind: "box", surface: "background", ink: "foreground", part: "empty" },
   heading: { selector: '[data-part="heading"]', tokens: [...TEXT_TOKENS], kind: "text", surface: "under", ink: "foreground", part: "heading" },
   ...privateSummaryStyles({ rows: { size: 14, weight: 400 }, total: { size: 14, weight: 700 }, label: { size: 14, weight: 700 }, due: true, apps: ["checkout.summary.after"] }),
   // The summary's bar that states the total and opens it (phones; every width when `folded`): the cart's fold bar.
   "fold-toggle": { selector: '[data-part="fold-toggle"]', tokens: ["background", "text", "border", "border-width", "radius", "shadow", "ring"], kind: "control", surface: "under", ink: "foreground", on: "summary", boundary: "edge" },
-  "gift-card": { selector: '[data-part="gift-card"]', tokens: [...BOX_TOKENS], kind: "box", surface: "card", ink: "foreground", part: "gift-card" },
+  "gift-card": { selector: '[data-part="gift-card"]', tokens: [...BOX_TOKENS], kind: "box", surface: "background", ink: "foreground", part: "gift-card" },
   // One payment method, and the one the buyer chose (drawn after it, so it wins where both reach).
-  "payment-method": { selector: '[data-part="payment-method"]', tokens: [...BOX_TOKENS], kind: "box", surface: "card", ink: "foreground", part: "payment" },
+  "payment-method": { selector: '[data-part="payment-method"]', tokens: [...BOX_TOKENS], kind: "box", surface: "background", ink: "foreground", part: "payment" },
   "payment-chosen": { selector: '[data-part="payment-method"][data-chosen]', tokens: ["background", "text", "muted", "border", "border-width", "shadow"], kind: "box", surface: "under", ink: "foreground", on: "payment-method" },
-  // The chosen method's details (its notice, Pay, the terms): in its card, or (`tiles`) under the grid on what the methods stand on.
-  "payment-details": { selector: '[data-part="payment-details"]', tokens: ["background", "text", "muted", "link", "error", "border", "border-width", "radius", "padding"], kind: "box", surface: "under", ink: "foreground", on: "payment-chosen", outside: ["tiles"] },
+  // The chosen method's details (its notice, Pay, the terms): under all the methods, on what they stand on, so that no
+  // method moves when another is chosen.
+  "payment-details": { selector: '[data-part="payment-details"]', tokens: ["background", "text", "muted", "link", "error", "border", "border-width", "radius", "padding"], kind: "box", surface: "under", ink: "foreground", part: "payment" },
   submit: {
     selector: '[data-part="pay"]', tokens: [...BUTTON_TOKENS], kind: "control", surface: "primary", ink: "primary-foreground", on: "payment-details", boundary: "fill", hostSize: 16, hostWeight: 600, typeFrom: "action",
     outranks: { why: "Pay is the page's one filled action: never smaller or lighter than the store's other filled buttons", over: { action: ["size", "weight"] } },
@@ -626,7 +625,6 @@ const CHECKOUT_PAGE: PrivatePageSpec = {
   root: "checkout",
   frames: ["standard", "narrow"],
   parts: {
-    progress: part(false, ["progress"]),
     empty: part(true, ["checkout-empty"]),
     // `open-wide`: folded behind its bar on phones, open from 64rem; `folded`: behind its bar at every width.
     summary: part(true, ["summary", "fold-toggle", "summary-panel", "summary-heading", "summary-total-label", "add-on-details", "add-on-detail"], null, ["open-wide", "folded"]),
@@ -642,7 +640,6 @@ const CHECKOUT_PAGE: PrivatePageSpec = {
   layouts: ["stack", "columns", "grid", "group"],
   styles: actionApart("checkout", { ...CHECKOUT_STYLES, summary: { ...CHECKOUT_STYLES.summary!, targets: ["checkout.summary.after"] } }),
   layout: [
-    p("progress"),
     p("empty"),
     l("columns", [
       l("stack", [p("summary")]),
@@ -709,7 +706,7 @@ const MESSAGE_TOKENS = ["background", "text", "muted", "link", "error", "border"
  * store's status lines stand on the conversation.
  */
 const conversationStyles = (where: { part: string } | { on: string }): Record<string, PrivateStyleSpec> => ({
-  conversation: { selector: '[data-part="conversation"]', tokens: [...BOX_TOKENS], kind: "box", surface: "card", ink: "foreground", ...where, fields: true },
+  conversation: { selector: '[data-part="conversation"]', tokens: [...BOX_TOKENS], kind: "box", surface: "background", ink: "foreground", ...where, fields: true },
   // Their default surfaces come from the conversation's own row: the store's a step from it, the buyer's its link colour.
   message: { selector: '[data-part="message"]', tokens: [...MESSAGE_TOKENS], kind: "box", surface: "under-hover", ink: "foreground", on: "conversation", bare: true },
   "message-own": { selector: '[data-part="message-own"]', tokens: [...MESSAGE_TOKENS], kind: "box", surface: "under-link", ink: "foreground", on: "conversation", bare: true },
@@ -766,8 +763,7 @@ const RECEIPT_PAGE: PrivatePageSpec = {
   // `standard`: one column (48rem); `wide`: room for two (64rem).
   frames: ["standard", "wide"],
   parts: {
-    progress: part(false, ["progress"]),
-    status: part(true, ["status", "status-mark", "status-title", "status-message", "status-steps", "status-retry", "pay"]),
+    status: part(true, ["status", "status-mark", "status-title", "status-message", "order-number", "status-steps", "status-retry", "pay"]),
     // The order's way to the buyer (its status view, when the order has tracking).
     tracking: part(true, ["tracking"]),
     // The order's number, state and payment, then every money row and the total.
@@ -785,7 +781,6 @@ const RECEIPT_PAGE: PrivatePageSpec = {
   layouts: ["stack", "columns", "grid", "group"],
   styles: actionApart("receipt", RECEIPT_STYLES),
   layout: [
-    p("progress"),
     p("status"),
     p("tracking"),
     l("stack", [p("summary"), p("delivery"), p("lines")]),
@@ -814,7 +809,7 @@ const ACCOUNT_STYLES: Record<string, PrivateStyleSpec> = {
   ...withoutNotices(ACCOUNT_PAGE_STYLES.head),
   // Every filled button that removes something (Remove address, Remove a saved card): found by its words, which read on
   // its fill, as `action`'s do; its fill is not checked against what is around it.
-  "action-critical": { ...ACCOUNT_PAGE_STYLES.head.action!, selector: ACCOUNT_PAGE_STYLES.head.action!.selector.replace(".bg-primary:is(", ".bg-destructive:is("), surface: "destructive", ink: "destructive-foreground", hostWeight: 500 },
+  "action-critical": { ...ACCOUNT_PAGE_STYLES.head.action!, selector: ACCOUNT_PAGE_STYLES.head.action!.selector.replace(":is(.button-main,.bg-primary):is(", ".bg-destructive:is("), surface: "destructive", ink: "background", hostWeight: 500 },
   // The shell: the navigation (each page, the current one, Sign out) and the page's heading.
   navigation: { selector: '[data-part="navigation"]', tokens: [...BOX_TOKENS], kind: "box", surface: "under", ink: "foreground", part: "navigation" },
   "nav-item": { selector: '[data-part="nav-item"]:not([aria-current="page"])', tokens: ["text", "size", "weight", "radius", "ring"], kind: "control", surface: "under", ink: "muted-foreground", on: "navigation" },
@@ -829,7 +824,7 @@ const ACCOUNT_STYLES: Record<string, PrivateStyleSpec> = {
   // The page's content, with the apps' account targets in it. It takes no tokens: most account pages draw no box of
   // their own around it (only the workspace layout does), so it never paints; what stands in it stands on the page.
   content: { selector: '[data-part="content"]', tokens: [], kind: "box", surface: "under", ink: "foreground", part: "content", targets: ["account.overview", "account.order", "account.profile"] },
-  card: { selector: '[data-part="card"]', tokens: [...BOX_TOKENS, "gap"], kind: "box", surface: "card", ink: "foreground", on: "content", fields: true, opaque: true },
+  card: { selector: '[data-part="card"]', tokens: [...BOX_TOKENS, "gap"], kind: "box", surface: "background", ink: "foreground", on: "content", fields: true, opaque: true },
   // An order's payment methods to choose between (its payment card): the chosen one's edge in the row's link colour, the
   // others' in its border colour, clearly apart; never by colour alone: the chosen one also shows a dot in its round mark,
   // as on the payment step.
@@ -893,7 +888,7 @@ const TAB_BAR: PrivatePageSpec = {
     // Each tab's icon, in its tab's colour: its size and an optional chip (fill, edge, corners, room around the icon).
     icon: { selector: `${TAB_BAR_ROOT} [data-part="tab-icon"]`, absolute: true, tokens: ["size", "background", "border", "border-width", "radius", "padding"], kind: "box", surface: "under", ink: "muted-foreground", on: "bar", graphic: true },
     // The cart count.
-    badge: { selector: `${TAB_BAR_ROOT} [data-part="tab-badge"]`, absolute: true, tokens: ["background", "text"], kind: "box", surface: "destructive", ink: "destructive-foreground", on: "bar" },
+    badge: { selector: `${TAB_BAR_ROOT} [data-part="tab-badge"]`, absolute: true, tokens: ["background", "text"], kind: "box", surface: "destructive", ink: "background", on: "bar" },
   },
   layout: [p("bar")],
   items: {},

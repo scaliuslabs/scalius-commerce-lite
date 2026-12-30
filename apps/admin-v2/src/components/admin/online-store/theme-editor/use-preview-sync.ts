@@ -1,20 +1,31 @@
 /**
- * Keeps the preview in step with the working document without reloads or
- * waiting for autosave (research P11, P12): theme tokens at once as custom
- * properties (then painted by the preview-only paint route) in the colour
- * set the Colours group edits (the canvas shows that set), a text setting
- * replaced in place while typing, sections moved and hidden in the page at
- * once, then drawn from the unsaved document by the preview-only render
- * route. What only a whole page can show (a header layout, the product
- * page's modules, a card style, an app filling the header, footer or card)
- * is saved at once and the page loads again in a hidden frame, swapped in
- * when ready.
+ * Keeps the shown page in step with the working document without reloads or
+ * waiting for autosave (research P11, P12), each change in the cheapest way
+ * that is exact:
+ *
+ * - in the page, in the same frame: theme tokens as custom properties and
+ *   attributes (in the colour set the Colours group edits: the canvas shows
+ *   that set), a text setting's words, a section's own style, sections moved
+ *   and hidden;
+ * - one trip: the changed section drawn by the preview-only render route, and
+ *   the exact paint (fonts, colours of every kind of section) by the paint
+ *   route. Nothing waits before the first one; while one is on its way only
+ *   the newest state waits behind it (use-preview.ts `send`);
+ * - the page drawn anew behind the shown one, once the change is saved: what
+ *   sits outside sections and tokens (`redraws`).
+ *
+ * A page that comes up is brought here by its difference from the document
+ * it shows: the draft it was drawn from, or what this editor last made of it.
  */
 import { useEffect, useRef } from "react";
 import {
-  buildStorefrontThemeTokens,
   isStorefrontThemeHexColor,
+  storefrontPaintAttributes,
+  storefrontPaintGridCss,
+  storefrontPaintVars,
   storefrontScopeRegions,
+  storefrontSectionFrameCss,
+  storefrontSectionStyleScheme,
   storefrontThemeShowsDarkColors,
   type StorefrontSection,
   type StorefrontThemeColorSet,
@@ -22,14 +33,16 @@ import {
 } from "@scalius/shared/storefront-theme";
 import { canvasTextField } from "./canvas-text";
 import type { AppSectionEntry } from "./section-names";
-import { pageScope, pageSections, type EditorPage } from "./editor-pages";
-import type { PreviewCommand } from "./use-preview";
+import { pageScope, pageSections, pageView, type EditorPage } from "./editor-pages";
+import type { PreviewCommand, ShownPage } from "./use-preview";
 import { sameFormValue } from "~/lib/form-values";
 
 type Theme = StorefrontThemeDocument;
 
-/** Edits settle this long before a section is drawn again (typed words show at once by the `text` patch). */
-export const PREVIEW_RENDER_DELAY_MS = 90;
+/** How long the page may report itself behind before it is drawn once from the latest document. */
+export const PREVIEW_RECONCILE_DELAY_MS = 90;
+/** Documents of pages the canvas may come back to. */
+const SHOWN_DOCUMENTS_MAX = 12;
 
 /** The string values that changed between two values (same shape), each with where it was. */
 function changedTexts(before: unknown, after: unknown, limit = 12): Array<{ field: string; from: string; to: string }> {
@@ -68,22 +81,42 @@ export function previewColorDocument(theme: Theme, set: StorefrontThemeColorSet)
   return { ...theme, tokens: { ...theme.tokens, colorScheme } };
 }
 
-/** The tokens the canvas takes at once: those of the set it shows. */
-function instantTokens(theme: Theme): Record<string, string> | null {
+/** What the canvas takes at once: the tokens of the set it shows, and the attributes its styles select on. */
+function instantPaint(theme: Theme): { vars: Record<string, string>; attributes: Record<string, string>; grid: string } | null {
   const colors = theme.tokens.colorScheme === "dark" ? theme.tokens.darkColors : theme.tokens.colors;
   if (!colors || !Object.values(colors).every((color) => isStorefrontThemeHexColor(color))) return null;
-  return buildStorefrontThemeTokens({ tokens: { ...theme.tokens, colors } });
+  const vars = storefrontPaintVars({ tokens: { ...theme.tokens, colors } });
+  // The page's own photos choose an automatic shape: only the storefront knows them.
+  if (theme.tokens.imageRatio === "auto") delete vars["theme-image-ratio"];
+  return { vars, attributes: storefrontPaintAttributes(theme), grid: storefrontPaintGridCss(theme) };
 }
 
-/** What a change outside the page's sections and tokens needs: the page drawn again from the saved draft. */
-function needsWholePage(before: Theme, after: Theme, page: EditorPage): boolean {
-  // The core header draws the shoppers' colour switch.
-  return before.tokens.colorSchemeToggle !== after.tokens.colorSchemeToggle
-    || !sameFormValue(before.blocks, after.blocks)
-    || !sameFormValue(before.brand, after.brand)
-    || !sameFormValue(before.apps, after.apps)
-    || !sameFormValue(before.translations, after.translations)
-    || (page.kind === "home" && !sameFormValue(before.pages.homeMode, after.pages.homeMode));
+type Block = keyof Theme["blocks"];
+/** Blocks only some pages draw; the others are on every page. */
+const PAGE_BLOCKS: Partial<Record<Block, readonly EditorPage["kind"][]>> = {
+  product: ["product"],
+  listing: ["collection", "category", "search"],
+  checkout: ["checkout"],
+  receipt: ["receipt"],
+  account: ["account"],
+  page: ["page"],
+  post: ["post"],
+};
+
+/**
+ * Whether a change needs the page drawn anew from the saved draft, and how
+ * far it reaches: what stands outside the page's sections and tokens (the
+ * header and its menus, the footer, the announcement bar, the product page's
+ * parts, listings, card facts, the logo, app designs, translations, the
+ * shoppers' colour switch the header draws).
+ */
+function redraws(before: Theme, after: Theme, page: EditorPage): "no" | "page" | "everywhere" {
+  const blocks = (Object.keys(after.blocks) as Block[]).filter((block) => !sameFormValue(before.blocks[block], after.blocks[block]));
+  if (blocks.some((block) => !PAGE_BLOCKS[block])
+    || before.tokens.colorSchemeToggle !== after.tokens.colorSchemeToggle
+    || (["brand", "apps", "translations", "privatePages"] as const).some((part) => !sameFormValue(before[part], after[part]))) return "everywhere";
+  return blocks.some((block) => PAGE_BLOCKS[block]!.includes(page.kind))
+    || (page.kind === "home" && !sameFormValue(before.pages.homeMode, after.pages.homeMode)) ? "page" : "no";
 }
 
 /** What a section draws from: its settings, the style around them, the app's design that draws it and the store data in it. */
@@ -97,93 +130,115 @@ function textFieldOf(section: StorefrontSection, path: string): string | null {
   return key && !key.includes(".") ? key : null;
 }
 
-export function usePreviewSync({ send, reload, connectedAt, working, sendable, savedTheme, page, presence, marks, appSections, onNeedSave, enabled = true, fieldsEnabled = false, resyncAt = 0, colorSet = "colors" }: {
+export function usePreviewSync({ send, reload, spoil, shown: target, working: document, sendable, savedTheme, draftAt, page, presence, marks, appSections, onNeedSave, fieldsEnabled = false, resyncAt = 0, colorSet = "colors" }: {
   send: (command: PreviewCommand) => void;
-  /** Historical frames must never receive optimistic working-document edits. */
-  enabled?: boolean;
+  /** Draws the page anew behind the shown one; `everywhere`: the pages kept for later too. */
+  reload: (everywhere: boolean) => void;
+  /** An edit will not reach the shown page: it is drawn again before it comes back. */
+  spoil: () => void;
+  /**
+   * The page on the canvas, once it is the editor's page and shows the draft.
+   * Null while another one is still up, or a published version: neither may
+   * receive the working document's edits.
+   */
+  shown: ShownPage | null;
   /** Optional capability from the active bridge; older previews use canonical renders only. */
   fieldsEnabled?: boolean;
   /** A stale response needs the latest complete document once, after edits settle. */
   resyncAt?: number;
-  reload: () => void;
-  /** Bumps each time a frame connects (it shows the saved draft then). */
-  connectedAt: number;
+  /** The whole working document; the page's own parts are compared as the page sees them (`pageView`). */
   working: Theme;
   /** What can be saved now: every part valid (the render and paint routes accept only that). */
   sendable: Theme | null;
   savedTheme: Theme;
+  /** The draft a page was drawn from, by its revision, while the editor still has it. */
+  draftAt: (revision: number) => Theme | undefined;
   page: EditorPage;
   presence: string | null;
   /** The marks the shown page has (a moved or shown section already drawn needs no render). */
   marks: readonly string[];
   /** The active apps' sections: which of an app section's settings are its canvas text. */
   appSections?: ReadonlyMap<string, AppSectionEntry>;
-  /** A change only a reload shows: save it now. */
+  /** A change only a page drawn anew shows: save it now. */
   onNeedSave: () => void;
   /** The colour set the canvas shows (the one the Colours group edits). */
   colorSet?: StorefrontThemeColorSet;
 }) {
-  /** What the preview shows now. */
-  const shown = useRef<Theme | null>(null);
+  /** What each page alive shows now, by its frame. */
+  const documents = useRef(new Map<number, Theme>());
   const revision = useRef(0);
   const reconciled = useRef(0);
-  const renderTimers = useRef(new Map<string, number>());
-  const paintTimer = useRef(0);
-  /** A change waits for its save, then the page loads again. */
-  const reloadAfterSave = useRef(false);
-  const latest = useRef({ sendable, page, presence, marks, enabled, colorSet });
-  latest.current = { sendable, page, presence, marks, enabled, colorSet };
+  const reconcileTimer = useRef(0);
+  /** A change waits for its save, then the page is drawn anew. */
+  const redraw = useRef<"no" | "page" | "everywhere">("no");
+  const latest = useRef({ sendable, page, presence, marks, target, colorSet });
+  latest.current = { sendable, page, presence, marks, target, colorSet };
   /** What the paint route paints: the sendable document in the colour set the canvas shows. */
   const paintable = () => {
     const document = latest.current.sendable;
     return document ? previewColorDocument(document, latest.current.colorSet) : null;
   };
   const emit = (command: PreviewCommand) => {
-    if (latest.current.enabled) send({ ...command, revision: Math.max(1, revision.current) });
-  };
-
-  // A frame that connects shows the saved draft.
-  useEffect(() => {
-    shown.current = enabled && connectedAt > 0 ? savedTheme : null;
-    if (!enabled) reloadAfterSave.current = false;
-  }, [connectedAt, enabled]); // eslint-disable-line react-hooks/exhaustive-deps -- the saved draft as of the connection
-
-  const later = (key: string, delay: number, task: () => void) => {
-    window.clearTimeout(renderTimers.current.get(key));
-    renderTimers.current.set(key, window.setTimeout(() => {
-      renderTimers.current.delete(key);
-      if (latest.current.enabled) task();
-    }, delay));
+    if (latest.current.target) send({ ...command, revision: Math.max(1, revision.current) });
   };
 
   const renderBody = (extra: Record<string, unknown>) => {
-    const { sendable: document, page: current, presence: market } = latest.current;
-    if (!document) return null;
+    const { sendable, page: current, presence: market } = latest.current;
+    if (!sendable) return null;
+    const document = pageView(sendable, current);
     const scope = pageScope(document, current);
     const sections = pageSections(document, current);
     if (!scope || !sections) return null;
     return { scope, sections, ...(market ? { presence: market } : {}), ...extra };
   };
 
+  /** Draws one changed section, or leaves it for when its settings are valid. */
+  const renderSection = (section: StorefrontSection) => {
+    const document = latest.current.sendable && pageView(latest.current.sendable, latest.current.page);
+    const valid = document && pageSections(document, latest.current.page)?.find((each) => each.id === section.id);
+    if (!document || !valid || !sameDrawing(valid, section)) return;
+    const scope = pageScope(document, latest.current.page);
+    const region = scope && storefrontScopeRegions(document.pages, scope).find((each) => each.sections.some((item) => item.id === section.id));
+    if (!region) return;
+    const preceding = region.sections.slice(0, region.sections.findIndex((each) => each.id === section.id));
+    const after = preceding.filter((each) => !each.hidden && latest.current.marks.includes(each.id)).at(-1)?.id ?? null;
+    const body = renderBody({ only: section.id, region: region.region });
+    if (body) emit({ type: "render", body, after });
+  };
+
+  /** The page drawn anew, once the draft it is drawn from holds the change. */
+  const redrawWhenSaved = () => {
+    const document = latest.current.sendable;
+    if (redraw.current === "no" || !document || redraws(pageView(savedTheme, page), pageView(document, page), page) !== "no") return;
+    const everywhere = redraw.current === "everywhere";
+    redraw.current = "no";
+    reload(everywhere);
+  };
+
   useEffect(() => {
-    const before = shown.current;
-    if (!enabled || !before || connectedAt === 0) return;
-    if (before === working) return;
-    shown.current = working;
+    // A page just drawn shows the draft it was drawn from; one that comes back shows what it did when it left.
+    if (target?.fresh) documents.current.set(target.id, draftAt(target.shows.revision) ?? savedTheme);
+  }, [target]); // eslint-disable-line react-hooks/exhaustive-deps -- once per page that comes up
+
+  useEffect(() => {
+    if (!target) return;
+    const shownDocument = documents.current.get(target.id) ?? savedTheme;
+    documents.current.delete(target.id);
+    documents.current.set(target.id, document);
+    for (const old of [...documents.current.keys()].slice(0, -SHOWN_DOCUMENTS_MAX)) documents.current.delete(old);
+    if (shownDocument === document) return;
+    const before = pageView(shownDocument, page);
+    const working = pageView(document, page);
     revision.current += 1;
 
-    // Theme tokens: at once as custom properties, then painted (fonts, card attributes).
+    // Theme tokens: at once in the page, then the storefront's exact paint (fonts, every section's colours).
     if (!sameFormValue(before.tokens, working.tokens)) {
-      const vars = instantTokens(previewColorDocument(working, colorSet));
-      if (vars) emit({ type: "tokens", vars });
-      window.clearTimeout(paintTimer.current);
-      paintTimer.current = window.setTimeout(() => {
-        const document = latest.current.sendable;
-        if (document && sameFormValue(document.tokens, shown.current?.tokens)) emit({ type: "paint", theme: paintable()! });
-      }, PREVIEW_RENDER_DELAY_MS);
+      const paint = instantPaint(previewColorDocument(working, colorSet));
+      if (paint) emit({ type: "tokens", ...paint });
+      if (sendable && sameFormValue(sendable.tokens, working.tokens)) emit({ type: "paint", theme: paintable()! });
     }
 
-    // The page's sections: moved and hidden at once, then drawn from the unsaved document.
+    // The page's sections: moved, hidden and styled at once, then drawn from the unsaved document.
     const was = pageSections(before, page) ?? [];
     const now = pageSections(working, page) ?? [];
     const scope = pageScope(working, page);
@@ -199,11 +254,7 @@ export function usePreviewSync({ send, reload, connectedAt, working, sendable, s
     const groupChanged = (shapeChanged && [...was, ...now].some(grouped))
       || settingsChanged.some((section) => grouped(section) || was.some((old) => old.id === section.id && grouped(old)));
     const drawn = new Set(latest.current.marks);
-    // Hero placement follows category tiles. Other units keep their phone slot
-    // through replacements without rereading unrelated sibling dependencies.
-    const phoneOrdered = [...was, ...now].some((section) => !section.hidden && section.type === "hero" && section.settings.phonePlacement === "after-categories");
-    const phonePlacementChanged = settingsChanged.some((section) => section.type === "hero" || section.type === "category_tiles");
-    let regionsNeeded = groupChanged || mainMoved || (phoneOrdered && (shapeChanged || phonePlacementChanged));
+    let regionsNeeded = groupChanged || mainMoved;
     if (shapeChanged && scope && !groupChanged) {
       for (const region of storefrontScopeRegions({ ...working.pages }, scope)) {
         const order = region.sections.filter((section) => !section.hidden).map((section) => section.id);
@@ -220,86 +271,69 @@ export function usePreviewSync({ send, reload, connectedAt, working, sendable, s
         // Removing/defaulting text, paragraph bodies and unknown fields require the renderer.
         if (field?.patch && text.from.trim() && text.to.trim()) emit({ type: "text", id: section.id, field: field.field, value: text.to.trim() });
       }
+      if (!grouped(section) && !sameFormValue(old.style, section.style)) {
+        const style = section.style ?? {};
+        emit({ type: "frame", id: section.id, scheme: storefrontSectionStyleScheme(style), hideOn: style.hideOn ?? null, css: storefrontSectionFrameCss(style) });
+      }
       // Empty-to-visible has no reliable DOM anchor (several may appear together).
       // A canonical region render preserves page/before/after and document order.
       if (!drawn.has(section.id)) regionsNeeded = true;
     }
     if (regionsNeeded) {
-      for (const timer of renderTimers.current.values()) window.clearTimeout(timer);
-      renderTimers.current.clear();
-      later("regions", PREVIEW_RENDER_DELAY_MS, () => {
-        const body = renderBody({});
-        if (body) emit({ type: "render", body, after: null });
-      });
-    } else {
-      for (const section of settingsChanged) {
-        later(section.id, PREVIEW_RENDER_DELAY_MS, () => {
-          const document = latest.current.sendable;
-          if (!document) return;
-          const valid = pageSections(document, latest.current.page)?.find((each) => each.id === section.id);
-          if (!valid || !sameDrawing(valid, section)) return;
-          const currentScope = pageScope(document, latest.current.page);
-          const region = currentScope && storefrontScopeRegions(document.pages, currentScope)
-            .find((each) => each.sections.some((item) => item.id === section.id));
-          if (!region) return;
-          const preceding = region.sections.slice(0, region.sections.findIndex((each) => each.id === section.id));
-          const after = preceding.filter((each) => !each.hidden && latest.current.marks.includes(each.id)).at(-1)?.id ?? null;
-          const body = renderBody({ only: section.id, region: region.region });
-          if (body) emit({ type: "render", body, after });
-        });
-      }
-    }
+      const body = renderBody({});
+      if (body) emit({ type: "render", body, after: null });
+    } else settingsChanged.forEach(renderSection);
 
-    // Unmarked/shared copy uses the existing saved-page refresh, never word matching.
-    if (needsWholePage(before, working, page)) {
-      reloadAfterSave.current = true;
+    // Unmarked and shared parts: saved at once, then the page drawn anew, never word matching.
+    const reach = redraws(before, working, page);
+    if (reach !== "no") {
+      if (redraw.current !== "everywhere") redraw.current = reach;
       onNeedSave();
+      redrawWhenSaved();
     }
-  }, [working, connectedAt, enabled]); // eslint-disable-line react-hooks/exhaustive-deps -- runs per edit; the rest is read through refs
+  }, [document, target]); // eslint-disable-line react-hooks/exhaustive-deps -- runs per edit and per page that comes up; the rest is read through refs
 
   // A discarded cross-kind response may contain an edit another unit did not.
   // Reconcile one latest snapshot; no stale-response loop between sibling units.
   useEffect(() => {
-    if (!enabled || !sendable || connectedAt === 0 || resyncAt <= reconciled.current) return;
-    later("reconcile", PREVIEW_RENDER_DELAY_MS, () => {
-      const document = latest.current.sendable;
+    if (!target || !sendable || resyncAt <= reconciled.current) return;
+    window.clearTimeout(reconcileTimer.current);
+    reconcileTimer.current = window.setTimeout(() => {
+      reconcileTimer.current = 0;
       const body = renderBody({});
-      if (!document || !body) return;
+      const theme = paintable();
+      if (!latest.current.target || !theme) return;
       reconciled.current = resyncAt;
-      emit({ type: "render", body, after: null });
-      emit({ type: "paint", theme: paintable()! });
-    });
-  }, [resyncAt, sendable, enabled, connectedAt]); // eslint-disable-line react-hooks/exhaustive-deps -- latest snapshot at dispatch
+      if (body) emit({ type: "render", body, after: null });
+      emit({ type: "paint", theme });
+    }, PREVIEW_RECONCILE_DELAY_MS);
+  }, [resyncAt, sendable, target]); // eslint-disable-line react-hooks/exhaustive-deps -- latest snapshot at dispatch
 
-  // The canvas shows the colour set the Colours group edits: painted again when it changes, and on a new frame.
+  // The canvas shows the colour set the Colours group edits: painted again when it changes, and on a page that comes up.
   const paintedSet = useRef(colorSet);
   useEffect(() => {
-    if (!enabled || connectedAt === 0) return;
-    const saved = latest.current.sendable;
-    if (!saved) return;
-    const document = previewColorDocument(saved, colorSet);
+    const document = paintable();
+    if (!target || !document) return;
     const switched = paintedSet.current !== colorSet;
     paintedSet.current = colorSet;
-    // A new frame shows the saved draft as stored: paint only when the canvas shows another set.
-    if (!switched && document === saved) return;
+    // A new page shows the draft as stored: paint only when the canvas shows another set.
+    if (!switched && document === latest.current.sendable) return;
     revision.current += 1;
-    const vars = instantTokens(document);
-    if (vars) emit({ type: "tokens", vars });
+    const paint = instantPaint(document);
+    if (paint) emit({ type: "tokens", ...paint });
     emit({ type: "paint", theme: document });
-  }, [colorSet, connectedAt, enabled]); // eslint-disable-line react-hooks/exhaustive-deps -- the latest document through refs
+  }, [colorSet, target]); // eslint-disable-line react-hooks/exhaustive-deps -- the latest document through refs
 
-  // The saved draft caught up with a change only a whole page shows: load it again (in a hidden frame).
+  // The saved draft caught up with a change only a page drawn anew shows.
   useEffect(() => {
-    if (!enabled || !reloadAfterSave.current) return;
-    if (!sendable || !sameFormValue(sendable.blocks, savedTheme.blocks) || !sameFormValue(sendable.brand, savedTheme.brand) || !sameFormValue(sendable.apps, savedTheme.apps)
-      || !sameFormValue(sendable.translations, savedTheme.translations)) return;
-    reloadAfterSave.current = false;
-    reload();
+    if (target) redrawWhenSaved();
   }, [savedTheme]); // eslint-disable-line react-hooks/exhaustive-deps -- once per save
 
+  // Leaving a page with an edit still on its way: it does not come back as it is.
   useEffect(() => () => {
-    window.clearTimeout(paintTimer.current);
-    for (const timer of renderTimers.current.values()) window.clearTimeout(timer);
-    renderTimers.current.clear();
-  }, [enabled, page, presence]);
+    if (reconcileTimer.current || redraw.current !== "no") spoil();
+    window.clearTimeout(reconcileTimer.current);
+    reconcileTimer.current = 0;
+    redraw.current = "no";
+  }, [page, presence, target === null]); // eslint-disable-line react-hooks/exhaustive-deps -- once per page left
 }

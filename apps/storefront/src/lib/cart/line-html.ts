@@ -11,10 +11,14 @@ import { longAnswerHtml, type LongAnswerWords } from "@/lib/long-answer";
 import { loadLazyScript } from "@/scripts/lazy-script";
 import type { CartLineView } from "./line-view";
 import { escapeHtml } from "@scalius/shared/html-escape";
+import { stepperHtml, stepperView } from "./stepper";
 
 /** The cart page's words on a line, already filled in with the line's name where they name it. */
 interface CartLineHtmlWords {
+  /** "Remove Rice from cart": what the control is called. */
   remove: string;
+  /** "Remove": what its link says. */
+  removeWord: string;
   decrease: string;
   increase: string;
   edit: string;
@@ -45,18 +49,12 @@ export interface CartLineHtmlSlots {
   ruleBlock: string;
 }
 
-// Each stepper button keeps 24px (WCAG 2.5.8's least target) where a narrow column squeezes it. A "+" that is off says
-// so (`aria-disabled`, cart-calls.ts) and keeps the focus: a `disabled` one drops the keyboard that just pressed it.
-const STEPPER_BUTTON =
-  "flex h-full w-11 min-w-6 items-center justify-center text-sm text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground aria-disabled:hover:bg-transparent sm:w-9";
-
 /** One fact of a line's details, its text escaped, as a variant draws it (here: a block of its own). */
 export type LineFact = (text: string, attribute: string, className?: string) => string;
 const blockFact: LineFact = (text, attribute, className = "block") => `<span class="${className}" ${attribute}>${text}</span>`;
 
 /**
- * What the buyer chose, as the host draws it (each fact on its own line), in
- * its four groups: the options, the purchase options, the answers to the
+ * What the buyer chose, each fact on its own line, in its four groups: the options, the purchase options, the answers to the
  * store's inputs (rows their controls replace by key, in every variant) and
  * how the line is fulfilled. A theme's other variants (theme-line.ts) draw
  * from the same groups.
@@ -65,7 +63,7 @@ export function lineDetails(view: CartLineView, slots: CartLineHtmlSlots, fact =
   const { words } = slots;
   const options = view.options.map((each) => fact(`${escapeHtml(each.name)}: ${escapeHtml(each.label)}`, "data-cart-line-option")).join("");
   const purchaseOptions = view.purchaseOptions
-    .map((each) => fact(escapeHtml(each.title), "data-cart-line-purchase-option", "block font-medium text-foreground"))
+    .map((each) => fact(escapeHtml(each.title), "data-cart-line-purchase-option", "block text-foreground"))
     .join("");
   // An input's row names its key: the app inputs' controls replace their rows once drawn.
   const rows = [
@@ -73,36 +71,52 @@ export function lineDetails(view: CartLineView, slots: CartLineHtmlSlots, fact =
     ...view.components.map((component) => `<li class="break-words" data-cart-line-component>${escapeHtml(component)}</li>`),
   ].join("");
   const edit = view.editHref
-    ? `<a href="${escapeHtml(view.editHref)}" class="mt-0.5 inline-flex min-h-11 items-center text-sm font-medium text-foreground underline underline-offset-2 hover:text-primary sm:min-h-0" aria-label="${escapeHtml(words.editLabel)}"${slots.describedBy} ${cartCallAttributes("editCartLine", slots.cartKey)} data-cart-line-edit>${escapeHtml(words.edit)}</a>`
+    ? `<a href="${escapeHtml(view.editHref)}" class="link press-area inline-flex items-center text-foreground" aria-label="${escapeHtml(words.editLabel)}"${slots.describedBy} ${cartCallAttributes("editCartLine", slots.cartKey)} data-cart-line-edit>${escapeHtml(words.edit)}</a>`
     : "";
   const properties = rows
-    ? `<div class="mt-0.5 text-sm text-muted-foreground" data-cart-line-properties><ul${view.inputs.length > 0 ? ` id="${escapeHtml(slots.inputsId)}"` : ""}>${rows}</ul>${edit}</div>`
+    ? `<div class="text-sm text-muted-foreground" data-cart-line-properties><ul${view.inputs.length > 0 ? ` id="${escapeHtml(slots.inputsId)}"` : ""}>${rows}</ul>${edit}</div>`
     : "";
   const fulfilment = view.fulfilment === "ships-free"
-    ? fact(escapeHtml(words.shipsFree), 'data-cart-line-fulfilment="ships-free"', "block font-medium text-foreground")
+    ? fact(escapeHtml(words.shipsFree), 'data-cart-line-fulfilment="ships-free"', "block text-foreground")
     : view.fulfilment
       ? fact(escapeHtml(view.fulfilment === "digital" ? words.digital : words.service), `data-cart-line-fulfilment="${view.fulfilment}"`)
       : "";
   return [options, purchaseOptions, properties, fulfilment];
 }
 
-/** The `details` sub-part around what a variant drew. */
-export const detailsPart = (inner: string): string => `<div class="mt-0.5 text-sm text-muted-foreground" data-part="line-details">${inner}</div>`;
-
-/** The `remove` sub-part: the same named control in every variant, its look and content the variant's. */
-export function lineRemove({ words, describedBy, cartKey }: CartLineHtmlSlots, look: string, content: string): string {
-  return `<button type="button" aria-label="${escapeHtml(words.remove)}"${describedBy} ${cartCallAttributes("removeFromCart", cartKey)} data-part="line-remove" data-control="action" class="shrink-0 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring ${look}">${content}</button>`;
+/**
+ * What the buyer chose as the store's own line says it: the values alone on one line ("43 · Slate"), wrapped and never
+ * cut, since they are what tells two lines of one product apart; then what is more than an option.
+ */
+function lineValues(view: CartLineView, slots: CartLineHtmlSlots, separator = " · "): string {
+  const [, purchaseOptions, properties, fulfilment] = lineDetails(view, slots);
+  const values = view.options.map((each) => escapeHtml(each.label)).join(separator);
+  return (values && `<span class="block break-words" data-cart-line-options>${values}</span>`) + purchaseOptions + properties + fulfilment;
 }
 
-function priceHtml(view: CartLineView, words: CartLineHtmlWords): string {
+/** The `details` sub-part around what a variant drew. */
+export const detailsPart = (inner: string): string => `<div class="min-w-0 text-sm text-muted-foreground" data-part="line-details">${inner}</div>`;
+
+/**
+ * The `remove` sub-part: the same named control in every variant, its look and content the variant's. At one piece the
+ * stepper's own bin is that control (stepper.ts), so a line never shows two.
+ */
+export function lineRemove(view: CartLineView, { words, describedBy, cartKey }: CartLineHtmlSlots, look: string, content: string): string {
+  if (view.decreaseTo === 0) return "";
+  return `<button type="button" aria-label="${escapeHtml(words.remove)}"${describedBy} ${cartCallAttributes("removeFromCart", cartKey)} data-part="line-remove" data-control="action" class="press press-area shrink-0 items-center justify-center rounded-control text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring ${look}">${content}</button>`;
+}
+
+const unitPriceHtml = (view: CartLineView, words: CartLineHtmlWords): string => `${escapeHtml(view.unitPrice ?? "")} ${escapeHtml(words.each)}`;
+
+function priceHtml(view: CartLineView, words: CartLineHtmlWords, unitUnder = true): string {
   // A free line reads as the receipt draws it: struck, then zero, heard as one phrase.
   const amount = view.compareAt
-    ? `<span class="sr-only">${escapeHtml(words.freeLine(view.compareAt))}</span><span aria-hidden="true"><s class="me-1.5 text-muted-foreground" data-cart-line-compare-at>${escapeHtml(view.compareAt)}</s><span data-cart-line-amount>${escapeHtml(view.linePrice)}</span></span>`
+    ? `<span class="sr-only">${escapeHtml(words.freeLine(view.compareAt))}</span><span aria-hidden="true"><s class="me-tie font-normal text-muted-foreground" data-cart-line-compare-at>${escapeHtml(view.compareAt)}</s><span data-cart-line-amount>${escapeHtml(view.linePrice)}</span></span>`
     : `<span data-cart-line-amount>${escapeHtml(view.linePrice)}</span>`;
-  const unit = view.unitPrice
-    ? `<div class="text-sm tabular-nums text-muted-foreground" data-cart-line-unit-price>${escapeHtml(view.unitPrice)} ${escapeHtml(words.each)}</div>`
+  const unit = view.unitPrice && unitUnder
+    ? `<div class="text-sm font-normal tabular-nums text-muted-foreground" data-cart-line-unit-price>${unitPriceHtml(view, words)}</div>`
     : "";
-  return `<div class="text-end" data-part="line-price"><div class="text-sm font-medium tabular-nums text-foreground sm:text-base" data-cart-line-price${view.free ? " data-cart-line-free" : ""}>${amount}</div>${unit}</div>`;
+  return `<div class="text-end" data-part="line-price"><div class="text-sm font-semibold tabular-nums text-foreground" data-cart-line-price${view.free ? " data-cart-line-free" : ""}>${amount}</div>${unit}</div>`;
 }
 
 /**
@@ -111,7 +125,7 @@ function priceHtml(view: CartLineView, words: CartLineHtmlWords): string {
  * the server draws it: the page's policy would block it.
  */
 function lineImageUrl(url: string | null | undefined): string {
-  const src = getProductImageUrl(url, 96);
+  const src = getProductImageUrl(url, 128);
   const allowed = typeof window === "undefined" ? undefined : (window as { __PRIVATE_IMAGE_ORIGINS__?: unknown }).__PRIVATE_IMAGE_ORIGINS__;
   return Array.isArray(allowed) && !cspSourcesAllowImage(src, allowed as string[], window.location.origin) ? PRODUCT_IMAGE_FALLBACK : src;
 }
@@ -121,23 +135,21 @@ export function hostLineParts(view: CartLineView, slots: CartLineHtmlSlots): Rec
   const { words, cartKey, describedBy } = slots;
   const key = escapeHtml(view.key);
   return {
-    image: `<div class="h-16 w-16 max-w-full shrink-0 overflow-hidden rounded-card bg-muted sm:h-20 sm:w-20" data-part="line-image"><img src="${escapeHtml(lineImageUrl(view.image))}" alt="" width="80" height="80" loading="lazy" decoding="async" class="h-full w-full object-contain object-center" /></div>`,
-    title: `<h3 class="text-sm font-medium text-foreground sm:text-base" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="line-clamp-2 break-words hover:text-muted-foreground" data-cart-line-name>${escapeHtml(view.name)}</a></h3>`,
-    details: detailsPart(lineDetails(view, slots).join("")),
-    inputs: `<div class="mt-1.5 grid max-w-sm gap-2" data-cart-line-inputs data-line-key="${key}" data-part="line-inputs" hidden></div>`,
-    target: `<div class="mt-2 grid gap-2" data-buyer-ui-target="cart.line.after" data-buyer-ui-line="${key}" data-buyer-ui-line-name="${escapeHtml(view.lineName)}" hidden></div>`,
-    remove: lineRemove(slots, "flex h-11 w-11 sm:h-9 sm:w-9", `<svg aria-hidden="true" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M6 18L18 6M6 6l12 12" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`),
-    // The stepper never shrinks beside a large price (the row wraps), nor below its 24px buttons and count with a
-    // 4px border (88px) in a theme's narrow column (a layout node is a size container: its content never widens
-    // a `min-content` track): it never cuts "−" or "+". Its edge is a border, so a theme's `border-width` and
-    // `border-style` are what a buyer sees, and the save checks the edge it draws (or, with none, its fill).
-    quantity: `<div class="flex h-11 min-w-22 shrink-0 items-center justify-center overflow-hidden rounded-control border border-border sm:h-9" data-part="line-quantity">
-                <button type="button" aria-label="${escapeHtml(words.decrease)}"${describedBy} class="${STEPPER_BUTTON}" ${cartCallAttributes("updateCartQuantity", cartKey, view.decreaseTo)}>−</button>
-                <span class="flex h-full min-w-8 items-center justify-center px-1 text-center text-sm tabular-nums text-foreground" aria-live="polite" data-cart-line-quantity>${escapeHtml(view.quantityText)}</span>
-                <button type="button" aria-label="${escapeHtml(words.increase)}"${describedBy} ${view.increaseBlocked ? 'aria-disabled="true"' : ""} class="${STEPPER_BUTTON}" ${cartCallAttributes("updateCartQuantity", cartKey, view.increaseTo)}>+</button>
-              </div>`,
+    image: `<a href="${escapeHtml(view.productHref)}" tabindex="-1" aria-hidden="true" class="block size-16 max-w-full shrink-0 overflow-hidden rounded-control bg-muted" data-part="line-image"><img src="${escapeHtml(lineImageUrl(view.image))}" alt="" width="64" height="64" loading="lazy" decoding="async" class="h-full w-full object-contain object-center" /></a>`,
+    title: `<h3 class="press-lines min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="-mt-tie line-clamp-2 break-words pt-tie" data-cart-line-name>${escapeHtml(view.name)}</a></h3>`,
+    details: detailsPart(lineValues(view, slots)),
+    inputs: `<div class="mt-pair grid max-w-form gap-pair" data-cart-line-inputs data-line-key="${key}" data-part="line-inputs" hidden></div>`,
+    target: `<div class="mt-pair grid gap-pair" data-buyer-ui-target="cart.line.after" data-buyer-ui-line="${key}" data-buyer-ui-line-name="${escapeHtml(view.lineName)}" hidden></div>`,
+    remove: lineRemove(view, slots, "inline-flex size-9", `<svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M6 18L18 6M6 6l12 12" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`),
+    quantity: stepperHtml(stepperView(view.increaseTo - 1, view.increaseBlocked !== null), {
+      count: view.quantityText,
+      countAttribute: "data-cart-line-quantity",
+      labels: { decrease: words.decrease, increase: words.increase, remove: words.remove },
+      less: `${describedBy} ${view.decreaseTo === 0 ? cartCallAttributes("removeFromCart", cartKey) : cartCallAttributes("updateCartQuantity", cartKey, view.decreaseTo)}`,
+      more: `${describedBy} ${cartCallAttributes("updateCartQuantity", cartKey, view.increaseTo)}`,
+    }),
     price: priceHtml(view, words),
-    limit: view.stock?.state === "at-limit" && words.stock ? `<p class="mt-1 text-xs text-muted-foreground" data-cart-line-limit data-part="line-limit">${escapeHtml(words.stock)}</p>` : "",
+    limit: view.stock?.state === "at-limit" && words.stock ? `<p class="text-sm text-muted-foreground" data-cart-line-limit data-part="line-limit">${escapeHtml(words.stock)}</p>` : "",
     issue: slots.issueBlock,
     rule: slots.ruleBlock,
   };
@@ -167,24 +179,31 @@ export function cartLinePending(): Promise<void> | undefined {
   );
 }
 
+/**
+ * Under what was chosen, from two pieces on: what one costs, and the whole line out in one press. At one piece the
+ * stepper's bin is that way out, and the same row stands there unseen: so a line is as high with one piece as with ten,
+ * in every language and width, and nothing below it moves under a finger on the stepper.
+ */
+function lineFoot(view: CartLineView, slots: CartLineHtmlSlots): string {
+  const { words } = slots;
+  const row = "flex flex-wrap items-baseline gap-x-field text-sm tabular-nums text-muted-foreground";
+  if (view.decreaseTo === 0) return `<div class="invisible ${row}" aria-hidden="true"><span>${escapeHtml(view.linePrice)} ${escapeHtml(words.each)}</span><span>${escapeHtml(words.removeWord)}</span></div>`;
+  const unit = view.unitPrice ? `<span data-cart-line-unit-price>${unitPriceHtml(view, words)}</span>` : "";
+  return `<div class="${row}">${unit}${lineRemove(view, slots, "link min-h-0", escapeHtml(words.removeWord))}</div>`;
+}
+
 export function cartLineHtml(view: CartLineView, slots: CartLineHtmlSlots): string {
   if (themeLine) return themeLine(view, slots);
   const parts = hostLineParts(view, slots);
-  // The quantity and the price stay on every line, an issue or not: the issue says what is wrong under them.
-  const quantityRow = `<div class="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-2">
-              ${parts.quantity}
-              ${parts.price}
-            </div>${parts.limit ? `
-            ${parts.limit}` : ""}${parts.issue}`;
+  // The name with the line's sum; under it what was chosen and what one costs, with how many. Only then, across the line, what is asked of
+  // the buyer: an answer, a repair, a rule. So the two rows every line has stand alike in all of them.
   return `
-      <li class="@container py-3 first:pt-0" data-line-key="${escapeHtml(view.key)}" data-part="line"><div class="flex gap-3">
+      <li class="@container py-field first:pt-0" data-line-key="${escapeHtml(view.key)}" data-part="line"><div class="flex gap-field">
           ${parts.image}
           <div class="min-w-0 flex-1">
-            <div class="flex justify-between gap-2">
-              <div class="min-w-0">${parts.title}${parts.details}${parts.inputs}${parts.target}</div>
-              ${parts.remove}
-            </div>
-            ${quantityRow}
+            <div class="flex items-start justify-between gap-field">${parts.title}<div class="shrink-0">${priceHtml(view, slots.words, false)}</div></div>
+            <div class="mt-tie flex flex-wrap items-start justify-between gap-x-field gap-y-pair"><div class="min-w-0 flex-1 basis-28">${parts.details}${lineFoot(view, slots)}</div>${parts.quantity}</div>
+            ${parts.limit}${parts.inputs}${parts.target}${parts.issue}
             ${parts.rule}
           </div>
         </div></li>`;

@@ -2,14 +2,14 @@
 // The SKUs of other products a merchant placed under the page's own offers
 // (`product.placedOffers`: a kit, a cross-sold SKU), each an offer row: its
 // picture, product, option values, price with the compare-at and saving, a
-// kit's contents (KitContents.astro) and its own Add to cart and Buy now.
+// kit's contents (KitContents.astro) and its own Add to cart.
 // Drawn from the page's projection, the same data a product_main skin gets
 // (a skin draws its own rows with `buyOffer`, and then the form draws none).
 // The buttons are submit buttons of the page's one offer form
 // (`OFFER_FORM_ID`, empty and hidden) posting their own SKU to its product's
 // buy route, so an offer buys without JavaScript; product-controller.ts adds
 // it in place with it. They never carry the page's own options or inputs.
-// None is filled: the page's own buy button is the one next step.
+// It is a quiet one: the page's own buy button is the one next step.
 import type { StorefrontPlacedOffer } from "@scalius/shared/plugins/storefront-protocol";
 import { formatCount } from "@/lib/store-time-zone";
 import type { CatalogCopy } from "@/lib/catalog-copy";
@@ -20,12 +20,12 @@ interface Props {
   offers: readonly StorefrontPlacedOffer[];
   words: CatalogCopy["product"]["kit"];
   language: string;
-  /** The buy form's words for its buttons (the theme's or the store's). */
+  /** The buy form's words for its button (the theme's or the store's), and for a sold-out one. */
   addLabel: string;
-  buyLabel: string;
+  soldOutLabel: string;
 }
 
-const { offers, words, language, addLabel, buyLabel } = Astro.props;
+const { offers, words, language, addLabel, soldOutLabel } = Astro.props;
 const rows = offers.flatMap((offer) => {
   const action = offerBuyPath(offer.url);
   return action ? [{ offer, action }] : [];
@@ -34,9 +34,9 @@ const headingId = "placed-offers-title";
 ---
 
 {rows.length > 0 && (
-  <section class="mt-4 space-y-2" data-placed-offers aria-labelledby={headingId}>
-    <h2 id={headingId} class="text-sm font-semibold text-foreground">{words.moreOffers}</h2>
-    <ul class="space-y-2">
+  <section data-placed-offers aria-labelledby={headingId}>
+    <h2 id={headingId} class="type-group mb-pair">{words.moreOffers}</h2>
+    <ul class="space-y-field">
       {rows.map(({ offer, action }) => {
         const facts = offer.options.map((option) => option.value).filter(Boolean).join(" / ");
         // The saving stands beside the price it is counted from: a kit on sale says it under its contents instead.
@@ -44,69 +44,27 @@ const headingId = "placed-offers-title";
         const off = !offer.available;
         const titleId = `placed-offer-${offer.variantId}`;
         return (
-          <li class="space-y-2 rounded-card border border-border bg-card p-3" data-placed-offer={offer.variantId} data-availability={offer.available ? "available" : "sold-out"}>
-            <div class="flex items-start gap-3">
-              {offer.image ? (
-                <img
-                  src={offer.image.url}
-                  srcset={offer.image.srcset ?? undefined}
-                  sizes="4rem"
-                  width="64"
-                  height="64"
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  class="size-16 shrink-0 rounded-control border border-border bg-muted object-cover"
-                />
-              ) : null}
-              <div class="min-w-0 flex-1 text-sm">
-                <a id={titleId} href={offer.url} class="font-semibold text-foreground underline-offset-2 hover:underline" data-offer-part="title">{offer.title}</a>
+          <li data-placed-offer={offer.variantId} data-availability={offer.available ? "available" : "sold-out"}>
+            <div class="flex items-center gap-field text-sm">
+              {offer.image && <img src={offer.image.url} srcset={offer.image.srcset ?? undefined} sizes="3.5rem" width="56" height="56" alt="" loading="lazy" decoding="async" class="size-14 shrink-0 rounded-control bg-muted object-cover" />}
+              <div class="min-w-0 flex-1">
+                <a id={titleId} href={offer.url} class="link" data-offer-part="title">{offer.title}</a>
                 {facts && <p class="text-muted-foreground" data-offer-part="options">{facts}</p>}
-                <p class="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1" data-offer-part="price">
-                  <span class="text-base font-semibold text-foreground" data-price-current>{offer.price.formatted}</span>
+                <p class="flex flex-wrap items-baseline gap-x-pair tabular-nums" data-offer-part="price">
+                  <span class="font-semibold" data-price-current>{offer.price.formatted}</span>
                   {offer.compareAt && <s class="text-muted-foreground" data-price-regular>{offer.compareAt.formatted}</s>}
-                  {saving && (
-                    <span class="rounded-control bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary-ink" data-offer-part="saving">
-                      {words.save(saving.saving.formatted, formatCount(saving.savingPercent))}
-                    </span>
-                  )}
+                  {saving && <span class="font-semibold text-sale" data-offer-part="saving">{words.save(saving.saving.formatted, formatCount(saving.savingPercent))}</span>}
                 </p>
               </div>
+              <div class="shrink-0" data-offer-part="actions">
+                {offer.needsChoices ? (
+                  <a href={offer.url} class="button-line" data-offer-part="choose" aria-describedby={titleId}>{words.chooseOptions}</a>
+                ) : (
+                  <button type="submit" form={OFFER_FORM_ID} formaction={action} name="variant" value={offer.variantId} data-buy-offer={offer.variantId} data-buy-intent="add" data-sx-bound aria-describedby={titleId} disabled={off} class="button-line disabled:text-muted-foreground">{off ? soldOutLabel : addLabel}</button>
+                )}
+              </div>
             </div>
-            {offer.kit && <KitContents plain kit={offer.kit} words={words} language={language} moreUrl={offer.url} />}
-            {offer.needsChoices ? (
-              <a href={offer.url} class="flex min-h-11 items-center justify-center rounded-button border border-primary bg-background px-2 text-sm font-medium text-primary hover:bg-primary-soft-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" data-offer-part="choose" aria-describedby={titleId}>{words.chooseOptions}</a>
-            ) : (
-            <div class="flex gap-2" data-offer-part="actions">
-              <button
-                type="submit"
-                form={OFFER_FORM_ID}
-                formaction={action}
-                name="variant"
-                value={offer.variantId}
-                data-buy-offer={offer.variantId}
-                data-buy-intent="add"
-                data-sx-bound
-                aria-describedby={titleId}
-                disabled={off}
-                class="flex min-h-11 flex-1 items-center justify-center rounded-button border border-primary bg-background px-2 text-sm font-medium text-primary hover:bg-primary-soft-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:border-border disabled:bg-muted disabled:text-muted-foreground"
-              >{addLabel}</button>
-              <button
-                type="submit"
-                form={OFFER_FORM_ID}
-                formaction={action}
-                name="variant"
-                value={offer.variantId}
-                data-buy-offer={offer.variantId}
-                data-buy-intent="buy"
-                data-sx-bound
-                aria-describedby={titleId}
-                disabled={off}
-                hidden={off}
-                class="flex min-h-11 flex-1 items-center justify-center rounded-button border border-primary bg-background px-2 text-sm font-medium text-primary hover:bg-primary-soft-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >{buyLabel}</button>
-            </div>
-            )}
+            {offer.kit && <KitContents kit={offer.kit} words={words} language={language} moreUrl={offer.url} />}
           </li>
         );
       })}

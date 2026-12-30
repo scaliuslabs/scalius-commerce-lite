@@ -84,12 +84,16 @@ import {
   type PrivatePageKey,
   type PrivatePageRefusal,
   type StorefrontLandingPage,
+  type StorefrontLogoDrawing,
   type StorefrontPageTemplate,
   type StorefrontSection,
   type StorefrontTemplateChoice,
   type StorefrontTemplateSwitchPlan,
   type StorefrontThemeDocument,
   type StorefrontThemeSaveIssue,
+  storefrontLayoutOf,
+  storefrontThemeFromLayoutView,
+  storefrontThemeWithLayout,
   type StorefrontThemeSaveReason,
   type StorefrontThemeReadRepair,
   type ThemeDocumentChange,
@@ -1164,6 +1168,8 @@ export const THEME_TEMPLATE_DESIGN_LIMIT = 16;
 /** A template whose last design the store keeps (without the design). */
 export interface ThemeTemplateDesignSummary {
   template: string;
+  /** The start it was made from: another start of the same template is a new design (`switchStorefrontTemplate`). */
+  start: string | null;
   updatedAt: Date;
 }
 
@@ -1189,7 +1195,11 @@ function rememberTemplateDesignStatements(db: Database, template: string, theme:
 
 /** The templates whose last design the store keeps, newest first. */
 export async function listThemeTemplateDesigns(db: Database): Promise<ThemeTemplateDesignSummary[]> {
-  const rows = await db.select({ template: themeTemplateDesigns.template, updatedAt: themeTemplateDesigns.updatedAt })
+  const rows = await db.select({
+    template: themeTemplateDesigns.template,
+    start: sql<string | null>`json_extract(${themeTemplateDesigns.theme}, '$.start')`,
+    updatedAt: themeTemplateDesigns.updatedAt,
+  })
     .from(themeTemplateDesigns)
     .orderBy(desc(themeTemplateDesigns.updatedAt), desc(themeTemplateDesigns.template))
     .limit(THEME_TEMPLATE_DESIGN_LIMIT);
@@ -1224,6 +1234,8 @@ export async function switchThemeTemplate(
     fromTheme?: (template: string) => Promise<StorefrontAppTemplateTheme | null>;
     /** An app template's declaration as its release ships it: recorded as the template's base when the switch applies it (not when it brings a remembered design back). */
     declaration?: ThemeTemplateDeclaration;
+    /** How the store's logo is drawn, as the dashboard read it from the file: the header takes a tone it is seen on. */
+    logo?: StorefrontLogoDrawing;
   } = {},
 ): Promise<ThemeDraftDocument & { plan: StorefrontTemplateSwitchPlan }> {
   const workspace = await getThemeWorkspace(db);
@@ -1238,7 +1250,7 @@ export async function switchThemeTemplate(
     leaving ? readThemeTemplateDesign(db, choice.key) : null,
     options.fromTheme && from.includes("/") ? options.fromTheme(from) : undefined,
   ]);
-  const switched = switchStorefrontTemplate(current, choice, { remembered, fromTheme });
+  const switched = switchStorefrontTemplate(current, choice, { remembered, fromTheme, logo: options.logo });
   const theme = storefrontThemeWithoutMedia(switched.theme, await readMissingThemeImages(db, switched.theme));
   const saved = await writeThemeDraft(db, theme, expectedDraftRevision, basePublishedRevision, basePublishedRevision, actorId, {
     previous: current,
@@ -1413,7 +1425,8 @@ export const THEME_DRAFT_SECTIONS_MAX = 8;
 export type ThemeDraftSectionsScope =
   | { kind: "home" }
   | { kind: "landing"; slug: string }
-  | { kind: "template"; template: StorefrontPageTemplate; region: "before" | "after" };
+  /** Around the fixed part of a kind's default layout, or of the named one. */
+  | { kind: "template"; template: StorefrontPageTemplate; region: "before" | "after"; layout?: string };
 
 /**
  * Drafted sections as they may enter a document: each validated against the
@@ -1464,6 +1477,10 @@ export function themeWithDraftedSections(
       return { ...theme, pages: { ...theme.pages, landing: { ...theme.pages.landing, [scope.slug]: { ...page, sections: insert(page.sections) } } } };
     }
     case "template": {
+      if (scope.layout) {
+        const drawn = themeWithDraftedSections(layoutView(theme, scope), { ...scope, layout: undefined }, sections, afterId);
+        return storefrontThemeFromLayoutView(theme, scope.template, scope.layout, drawn);
+      }
       const template = theme.pages.templates[scope.template];
       const before = scope.region === "before";
       const next = before ? insert(template.sections, 0, template.main) : insert(template.sections, template.main);
@@ -1478,11 +1495,18 @@ export function themeWithDraftedSections(
   }
 }
 
+/** The document as the pages of a scope's named layout see it. */
+function layoutView(theme: StorefrontThemeDocument, scope: Extract<ThemeDraftSectionsScope, { kind: "template" }>): StorefrontThemeDocument {
+  if (!scope.layout) return theme;
+  if (!storefrontLayoutOf(theme, scope.template, scope.layout)) throw new NotFoundError("That layout is not in the draft.");
+  return storefrontThemeWithLayout(theme, scope.template, scope.layout);
+}
+
 /** The sections of a scope's page (ids are unique per page). */
 function scopeSections(theme: StorefrontThemeDocument, scope: ThemeDraftSectionsScope): readonly StorefrontSection[] {
   if (scope.kind === "home") return theme.pages.home;
   if (scope.kind === "landing") return theme.pages.landing[scope.slug]?.sections ?? [];
-  return theme.pages.templates[scope.template].sections;
+  return layoutView(theme, scope).pages.templates[scope.template].sections;
 }
 
 /**

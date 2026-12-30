@@ -387,6 +387,7 @@ export const policies = [
     rule: "storefront and dashboard code read only the bundler's built-in import.meta.env flags, never process.env",
     why: "the build replaces any other import.meta.env name with its local value, and a bare import.meta.env (even in a comment) with every variable the file names; runtime values come from the Worker env or the API (apps/storefront/integrations/build-env-isolation.mjs)",
     paths: [storefront, "apps/admin-v2/src"],
+    allow: { "apps/storefront/src/gallery/shops.ts": "the gallery's own server in Node, never in a build: a file of photos for a look at the samples, named for one run" },
     forbid: [/\bimport\.meta\.env\b(?!\.(?:DEV|PROD|SSR|MODE|BASE_URL)\b)/, /\bprocess\.env\b/],
     sample: "const secret = import.meta.env.SCALIUS_SECRET;",
   },
@@ -457,6 +458,17 @@ export const policies = [
     sample: 'const savedCountry = saved?.countryCode || "BD";',
   },
   {
+    rule: "two parts of a class list meet with a space between them",
+    why: "\"duration-slow\" + \"fixed inset-x-0\" is the class duration-slowfixed: nothing held the cart drawer, it opened below the page's end, and to every test it was visible",
+    paths: ["apps/storefront/src", "apps/admin-v2/src", "packages/shared/src", "plugins"],
+    allow: {},
+    forbid: [
+      // …a class with a dash, the quote, +, the quote, and a class again: with a dash, a state or a width before it, or one that places.
+      /(?:^|[\s"])(?:[\w[\]=&>-]+:)*[a-z]+-[\w[\]./%()-]*[\w\])]"\s*\+\s*"(?:(?:[\w[\]=&>-]+:)+[a-z]|[a-z]+-[\w[\]]|(?:fixed|absolute|relative|sticky|flex|grid|block|hidden)[\s"])/m,
+    ],
+    sample: '"transition-transform duration-slow"\n  + "fixed inset-x-0 bottom-0"',
+  },
+  {
     rule: "the cart and the checkout replace a part of the page through redraw (apps/storefront/src/lib/redraw.ts)",
     why: "these parts are drawn again after every answer, and a raw replacement drops the focus of the button just pressed on <body>: by keyboard the second press on a quantity's + did nothing",
     paths: ["apps/storefront/src/lib/cart", "apps/storefront/src/lib/checkout", "apps/storefront/src/lib/add-on-row.ts"],
@@ -472,6 +484,13 @@ export const policies = [
     },
     forbid: [/\.innerHTML\s*=(?!=)/, /\.replaceChildren\s*\(/],
     sample: "container.innerHTML = lines.join('');",
+  },
+  {
+    rule: "a product's gallery follows a choice within its strip of thumbnails (apps/storefront/src/scripts/reveal-in-strip.ts), never by moving the page",
+    why: "scrollIntoView scrolls every box around the thumbnail, the page too: choosing a colour under a tall photo took the page away under the buyer's pointer, on every layout whose thumbnails stand below the fold.",
+    paths: ["apps/storefront/src/components/product/scripts/gallery.ts"],
+    forbid: [/\.scrollIntoView\b/],
+    sample: 'target.scrollIntoView({ block: "nearest" });',
   },
   {
     rule: "every HTML sink takes sanitizeHtml's SafeHtml (renderRichHtml, innerHtml) or is a listed safe source",
@@ -503,18 +522,18 @@ export const policies = [
       "apps/storefront/src/components/checkout/CheckoutPageLayout.astro": "the payment step's own parts (its rendered slots) in the theme's arrangement of host layouts (lib/private-pages/html.ts)",
       "apps/storefront/src/components/apps/AppHeadTags.astro": "apps' JSON-LD, each string written by serializeSchemaJsonLd (serializeJsonLd escapes `<`) when the API read the app's head",
       "apps/storefront/src/components/icons/Icon.astro": "constant SVG glyphs",
-      "apps/storefront/src/components/footer/FooterBottom.astro": "constant SVG glyphs (socialGlyphMarkup)",
-      "apps/storefront/src/components/header/MobileMenu.astro": "constant SVG glyphs (socialGlyphMarkup)",
+      "apps/storefront/src/components/CoreFooter.astro": "constant SVG glyphs (socialGlyphMarkup)",
       "apps/storefront/src/lib/checkout/location-combobox.ts": "constant SVG icons",
       "apps/storefront/src/components/RichContentPieces.astro": "writes renderRichHtml's pieces: SafeHtml cut only at the slots its product cards fill",
-      "apps/storefront/src/components/header/nav-panels.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
       "apps/storefront/src/components/conversation/conversation-live.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
       "apps/storefront/src/components/conversation/inbox-live.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
       "apps/admin-v2/src/components/ui/tiptap/kept-formatting.ts": "sanitizeHtml's output parsed into an inert document and only counted, never inserted",
-      "apps/storefront/src/components/homepage/endless-grid.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
+      "apps/storefront/src/components/product/scripts/product-sheet.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
+      "apps/storefront/src/components/cards/scripts/quick-add-card.ts": "the card's stepper (lib/cart/stepper.ts), every value escaped, and the button's own glyph put back",
       "apps/storefront/src/lib/catalog-paging.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
       "apps/storefront/src/lib/receipt-download-poll.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route",
       "apps/storefront/src/lib/theme-preview-bridge.ts": "HTML the storefront's own server rendered (Astro escapes every value), fetched from its own route (the theme editor's preview)",
+      "apps/storefront/src/lib/theme-preview-embed.ts": "a script-free copy of the store's own page that the bridge kept in this browser, shown under a policy that runs no script but the page's own (by its hash)",
       "apps/storefront/src/components/conversation/OrderConversationPanel.astro": "code-built markup: every value it interpolates goes through escapeHtml",
       "apps/storefront/src/components/order/DigitalLineDelivery.astro": "code-built markup: every value it interpolates goes through escapeHtml",
       "apps/storefront/src/components/order/ReviewLineAction.astro": "code-built markup: every value it interpolates goes through escapeHtml",
@@ -549,7 +568,6 @@ export const policies = [
     why: "JSON quoting does not stop an HTML parser from closing a script element inside merchant-controlled text",
     paths: [storefront],
     allow: {
-      "apps/storefront/src/components/product/scripts/product-desktop-zoom-controller.ts": "JSON quotes a CSS url(), never HTML or JavaScript",
       "apps/storefront/src/gallery/navigation.mjs": "the dev-only script ID has a bounded alphanumeric validation with closing-tag regression coverage",
       "apps/storefront/src/lib/checkout/shipping-methods.ts": "JSON appears only in a private announcement deduplication key",
       "apps/storefront/src/lib/extensions/host.ts": "JSON appears only in a render-cache lookup key",
@@ -1713,8 +1731,6 @@ export const PHYSICAL_UTILITY_ALLOW = {
   // The preview frame and its outlines sit at measured pixels from the canvas' left edge (the frame never mirrors).
   "apps/admin-v2/src/components/admin/online-store/theme-editor/EditorCanvas.tsx": ["left-(--ox)", "left-0", "left-1/2"],
   "apps/admin-v2/src/components/admin/online-store/theme-editor/CanvasTextEditor.tsx": ["left-(--ox)"],
-  "apps/storefront/src/components/header/variants/ClassicHeader.astro": ["left-1/2"],
-  "apps/storefront/src/components/sliders/CustomCarousel.astro": ["left-1/2"],
 };
 
 /** A class token's utility: the part after its variants (`md:hover:` ...) and `!`. */

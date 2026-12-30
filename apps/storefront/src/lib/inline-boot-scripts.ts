@@ -66,15 +66,16 @@ export const STALE_ASSET_RECOVERY_SCRIPT =
 
 /**
  * VARIANT_PREPAINT_SCRIPT: a product page is one cached page whatever its
- * `?variant=<sku id>` says (feed rows, shared links). Run by the buy box
+ * `?variant=<sku id>` or `?choose=<value>` says (feed rows, shared links, a
+ * colour the buyer searched for). Run by the buy box
  * (ProductSummary.astro) before its first paint, it marks the document
- * `data-variant-pending` when the URL names a SKU, so the opening choice's
+ * `data-variant-pending` when the URL names a choice, so the opening choice's
  * price, stock and option states never paint; product-controller.ts selects
- * the named SKU and clears the mark. It clears itself after 3 s if the
+ * it and clears the mark. It clears itself after 3 s if the
  * controller never runs.
  */
 export const VARIANT_PREPAINT_SCRIPT =
-  '(()=>{try{if(!new URLSearchParams(location.search).get("variant"))return;' +
+  '(()=>{try{const q=new URLSearchParams(location.search);if(!q.get("variant")&&!q.get("choose"))return;' +
   'const d=document.documentElement;d.dataset.variantPending="";' +
   'setTimeout(()=>{delete d.dataset.variantPending},3e3)}catch{}})();';
 
@@ -97,22 +98,74 @@ export const SKIN_CHOICE_PREPAINT_SCRIPT =
 // in every page's policy); a value it needs rides on its own element's
 // attributes or in a JSON block beside it, never in its code.
 
-/** On phones, the hero follows the category tiles when the theme asks for it (moved before first paint, back on wide screens). */
-export const HOMEPAGE_PHONE_REORDER_SCRIPT = `(() => {
-  const root = document.querySelector("[data-home-phone-reorder]");
-  if (!root) return;
-  const hero = root.querySelector(':scope > [data-home-section="hero"]');
-  const categories = root.querySelector(':scope > [data-home-section="category_tiles"]');
-  if (!hero || !categories) return;
-  const desktopNext = hero.nextElementSibling;
-  const phone = matchMedia("(max-width: 767px)");
-  const sync = () => {
-    if (phone.matches) categories.after(hero);
-    else root.insertBefore(hero, desktopNext);
+/**
+ * The account's links stand in one row, before they paint: where it runs past the screen, the last link in sight is cut
+ * through its middle (the gaps take up the difference), so a buyer sees that there is more, and the current one is in view.
+ */
+export const ACCOUNT_NAV_SCRIPT = `(() => {
+  const row = document.querySelector("[data-account-nav]");
+  const fit = () => {
+  row.style.columnGap = "";
+  if (row.scrollWidth <= row.clientWidth) return;
+  const box = row.getBoundingClientRect();
+  const from = (each) => { const at = each.getBoundingClientRect(); return row.matches(":dir(rtl)") ? box.right - at.right : at.left - box.left; };
+  const middle = (each) => from(each) + each.offsetWidth / 2;
+  const links = [...row.children];
+  const cut = links.findLastIndex((each) => middle(each) <= row.clientWidth);
+  if (cut > 0) row.style.columnGap = (row.clientWidth - middle(links[cut])) / cut + "px";
+  const current = row.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+  if (current && (current.left < box.left || current.right > box.right)) row.scrollLeft += current.left + current.width / 2 - box.left - box.width / 2;
   };
-  sync();
-  phone.addEventListener("change", sync);
+  if (!row) return;
+  fit();
+  // The words take their own width once their font is here, and another room when the phone is turned.
+  document.fonts?.ready.then(fit);
+  window.addEventListener("resize", fit, { passive: true });
 })();`;
+
+/**
+ * The names that fit whole stand in a computer's header, for the eye and for the keyboard; the others keep their place
+ * in the one line, unseen. (Without this script they fall into a second line, which is not drawn.) Measured again before
+ * the same frame is drawn whenever a name takes another width, as it does when its letters arrive. A name that fell into
+ * the second line then would count as a jump across the whole screen, for everything that moves with it by a pixel.
+ * Stands right after its row.
+ */
+export const NAMES_ROW_SCRIPT = `((row) => {
+  const names = [...row.children];
+  row.style.flexWrap = "nowrap";
+  const sizes = new ResizeObserver(() => {
+    const box = row.getBoundingClientRect();
+    for (const name of names) {
+      const { left, right } = name.getBoundingClientRect();
+      name.style.visibility = left < box.left - 1 || right > box.right + 1 ? "hidden" : "";
+    }
+  });
+  for (const each of [row, ...names]) sizes.observe(each);
+})(document.currentScript.previousElementSibling)`;
+
+/**
+ * A row of chips that runs past the screen shows that it does: where it would end with a whole one, the gaps give or
+ * take the little it needs to cut one. Stands right after its row.
+ */
+export const CHIP_ROW_SCRIPT = `((script) => {
+  const row = script.previousElementSibling, PEEK = 14;
+  const fit = () => {
+    row.style.columnGap = "";
+    if (row.scrollWidth <= row.clientWidth + 1) return;
+    const box = row.getBoundingClientRect(), rtl = getComputedStyle(row).direction === "rtl", gap = parseFloat(getComputedStyle(row).columnGap);
+    const chips = [...row.children].filter((each) => each.offsetWidth);
+    const start = (each) => { const at = each.getBoundingClientRect(); return rtl ? box.right - at.right : at.left - box.left; };
+    const last = chips.findLastIndex((each) => start(each) <= row.clientWidth - PEEK);
+    const wider = row.clientWidth + PEEK - start(chips[last]) - chips[last].offsetWidth;
+    if (last < 1 || wider <= 0) return;
+    const next = chips[last + 1], closer = next ? start(next) + PEEK - row.clientWidth : Infinity;
+    const less = closer / (last + 1), more = wider / last;
+    row.style.columnGap = (less < more && gap - less >= 4 ? gap - less : gap + more) + "px";
+  };
+  fit();
+  document.fonts?.ready.then(fit);
+  window.addEventListener("resize", fit, { passive: true });
+})(document.currentScript)`;
 
 /** Measures the account workspace's top before it paints, and keeps it measured. */
 export const ACCOUNT_WORKSPACE_MEASURE_SCRIPT = `(() => {
@@ -165,7 +218,7 @@ export const GIFT_CARD_EARLY_APPLY_SCRIPT =
 
 /** Footer menus fold on phones and stay open on wide screens. */
 export const FOOTER_MENU_FOLD_SCRIPT =
-  '(function(){var m=matchMedia("(min-width: 64rem)");var s=function(){document.querySelectorAll(".footer-menu").forEach(function(d){d.open=m.matches})};if(!m.matches)s();m.addEventListener("change",s)})()';
+  '(function(){var m=matchMedia("(min-width: 64rem)");var s=function(){document.querySelectorAll(".footer-menu").forEach(function(d){d.open=m.matches;d.firstElementChild.tabIndex=m.matches?-1:0})};s();m.addEventListener("change",s)})()';
 
 /** Copies the JSON block just before it (components/WindowGlobals.astro) onto `window` as the parser reaches it: page values for the module scripts, with no value in any script's code. */
 export const WINDOW_GLOBALS_SCRIPT =

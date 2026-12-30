@@ -43,6 +43,7 @@ import {
   paymentSessionsExhausted,
   PaymentProviderError,
   paymentHeldSql,
+  paymentProvidersFor,
   requestSessionCancelStatement,
   retireOpenSessions,
   sessionTransition,
@@ -54,7 +55,7 @@ import { assertNoActivePaymentSessionAttempt, pricedForMethodSql, noActivePaymen
 import { PAYMENT_HOLDING_STATUSES } from "@scalius/shared/payment-record-state";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { RETURN_ATTEMPT_PARAM } from "./payment-return";
-import { requestPaymentProviders } from "../../plugins/providers/payment";
+import { appPaymentProvidersLoader, requestPaymentProviders } from "../../plugins/providers/payment";
 import {
   resolveOrderCurrencySnapshot,
   type OrderCurrencySnapshot,
@@ -64,7 +65,6 @@ import type { FulfillmentType } from "@scalius/shared/fulfilment";
 import { orderLineTypesSql, parseOrderLineTypes } from "@scalius/core/modules/orders";
 import {
   assertPaymentSessionOrderPayable,
-  loadCurrentCurrencyCode,
   resolvePaymentSessionPolicy,
   type DepositRest,
   type PaymentSessionPolicy,
@@ -91,6 +91,20 @@ import {
 } from "../../utils/api-error";
 
 type PaymentRouteContext = Context<{ Bindings: Env }>;
+
+/** All that deciding a payment needs: a request has it, and so has a message that leaves in the background. */
+interface PaymentPlanContext {
+  db: Database;
+  env: Env;
+  /** The request's own address, for a deployment without a configured API origin; null outside a request. */
+  requestUrl: string | null;
+  /** The gateways that can answer for this id. */
+  providers(gatewayId: string): Promise<PaymentProviders>;
+}
+
+const planContextOf = (c: PaymentRouteContext): PaymentPlanContext => ({
+  db: c.get("db"), env: c.env, requestUrl: c.req.url, providers: (gatewayId) => requestPaymentProviders(c, gatewayId),
+});
 
 type WaitUntilExecutionContext = {
   waitUntil(promise: Promise<unknown>): void;
@@ -287,16 +301,6 @@ export type CustomerPaymentSessionRecoveryOrder = Pick<
   | "accountOwnerCustomerId"
 >;
 
-function createCurrentCurrencyReader(db: Database) {
-  let codePromise: Promise<string> | undefined;
-  return {
-    getCode: () => {
-      codePromise ??= loadCurrentCurrencyCode(db);
-      return codePromise;
-    },
-  };
-}
-
 export async function createPaymentSession(
   c: PaymentRouteContext,
   gatewayId: string,
@@ -349,14 +353,14 @@ interface PaymentSessionPlan {
  * order offer a payment exactly when the route would start one.
  */
 async function planPaymentSession(
-  c: PaymentRouteContext,
+  context: PaymentPlanContext,
   providers: PaymentProviders,
   gateway: PaymentGateway,
   input: CreatePaymentSessionInput,
   order: CustomerPaymentSessionRecoveryOrder,
-  reads: OrderPlanReads = orderPlanReads(c.get("db"), order.id),
+  reads: OrderPlanReads = orderPlanReads(context.db, order.id),
 ): Promise<PaymentSessionPlan> {
-  const db = c.get("db");
+  const { db, env } = context;
   assertOrderCanReachGatewayReadinessCheck(order, gateway.id, gateway.label);
   if (order.paymentHeld) {
     throw new AppError(409, "payment_held", "A card is already authorized for this order. The store will confirm the payment.");
@@ -364,15 +368,14 @@ async function planPaymentSession(
   const orderCurrency = resolveAuthoritativeOrderCurrency(order);
   const currencyIssue = providers.currencyIssue(gateway.id, orderCurrency.code);
   if (currencyIssue) throw new ValidationError(currencyIssue);
-  const currentCurrency = createCurrentCurrencyReader(db);
 
-  const encryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);
+  const encryptionKey = getCredentialEncryptionKey(env as unknown as Record<string, unknown>);
   const checkoutFlowSettings = await assertGatewaySelectedForCheckout(db, gateway.id, providers, await reads.checkout());
   // The payment the order takes does not depend on the method: decided once per read.
   const policy = await reads.policy(() => resolvePaymentSessionPolicy(db, order, {
     paymentType: input.paymentType,
     depositAmount: input.depositAmount,
-  }, checkoutFlowSettings, orderCurrency, currentCurrency.getCode));
+  }, checkoutFlowSettings, orderCurrency));
   const currency = orderCurrency.code;
   const amountMinor = policy.chargeAmountMinor;
   // The provider's limits, then its wire form (the one payment amount codec, D2): an amount it
@@ -382,7 +385,7 @@ async function planPaymentSession(
   const { wire } = providers.encodeAmount(gateway.id, amountMinor, currency);
 
   const settings = await loadCheckoutGatewaySettings(db, encryptionKey, gateway);
-  const urls = buildGatewayUrls(c, gateway.id, input, policy);
+  const urls = buildGatewayUrls(context, gateway.id, input, policy);
   // A provider still completing the buyer's payment (a bank debit), or any attempt on the order
   // being set up (another tab, another method, a staff capture or void): no new session meanwhile.
   if (await reads.inFlight()) {
@@ -517,7 +520,7 @@ async function startPaymentSession(
 ): Promise<CreatedCustomerPaymentSession | PaymentSessionProcessingResponse> {
   const db = c.get("db");
   const encryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);
-  const plan = await planPaymentSession(c, providers, gateway, input, order);
+  const plan = await planPaymentSession(planContextOf(c), providers, gateway, input, order);
   const { policy, currency, amountMinor, settings, urls } = plan;
   if (plan.processing) return processingBody(order, gateway, policy);
   assertShownAmount(input.shown, policy, order, currency);
@@ -698,18 +701,48 @@ export async function resolvePaymentSessionRecovery(
     order?: CustomerPaymentSessionRecoveryOrder;
   },
 ): Promise<CustomerPaymentSessionRecovery> {
-  const db = c.get("db");
-  const order = input.order ?? await loadPaymentSessionOrder(db, input.orderId, input.expectedCustomerId);
+  const order = input.order ?? await loadPaymentSessionOrder(c.get("db"), input.orderId, input.expectedCustomerId);
   if (order.id !== input.orderId) {
     throw new ValidationError("Payment recovery order does not match the requested order");
   }
+  return paymentRecoveryOf(planContextOf(c), order, input.proof);
+}
+
+/**
+ * The same question for a message that offers paying (an order email, a pay
+ * link an app or staff send): whether its page would take money for the order.
+ * What is over in a minute is no reason to leave the offer out: a courier
+ * being booked, another payment being set up. It reads the store's settings
+ * and never calls a provider.
+ */
+export async function orderTakesOnlinePayment({ db, env, ctx }: { db: Database; env: Env; ctx: ExecutionContext }, orderId: string): Promise<boolean> {
+  const reads: OrderPlanReads = { ...orderPlanReads(db, orderId), inFlight: async () => false };
+  // A store with no online method chosen reads nothing more.
+  if (!(await reads.checkout()).preferences.enabledMethods.some(isOnlinePaymentMethod)) return false;
+  const order = await loadPaymentSessionOrder(db, orderId);
+  const apps = appPaymentProvidersLoader(env, db, ctx);
+  const { eligible } = await paymentRecoveryOf(
+    { db, env, requestUrl: null, providers: (gatewayId) => paymentProvidersFor(apps, gatewayId) },
+    { ...order, shipmentClaimId: null, shipmentClaimExpiresAt: null },
+    { kind: "pay_link", token: "message" },
+    reads,
+  );
+  return eligible;
+}
+
+/** What `resolvePaymentSessionRecovery` answers, for an order as read. */
+async function paymentRecoveryOf(
+  context: PaymentPlanContext,
+  order: CustomerPaymentSessionRecoveryOrder,
+  proof: PaymentSessionProof,
+  reads: OrderPlanReads = orderPlanReads(context.db, order.id),
+): Promise<CustomerPaymentSessionRecovery> {
   // Paid, closed or deleted: no gateway is read.
   if (getUnpayableOrderReason(order)) return inactiveRecovery("not_payable");
   if (order.paymentHeld) return inactiveRecovery("payment_held");
   if (checkoutExpiredReason(order)) return inactiveRecovery("checkout_expired");
   const own = getOrderPaymentGateway(order);
   const isBalancePayment = shouldRequestBalancePayment(order);
-  const reads = orderPlanReads(db, order.id);
   // An unfinished checkout already paid in part (gift cards) goes on with the method it chose.
   const candidateGateways = own && !isPlaced(order) && isBalancePayment
     ? [own]
@@ -719,13 +752,13 @@ export async function resolvePaymentSessionRecovery(
       ])];
   if (candidateGateways.length === 0) return inactiveRecovery("no_online_method");
   // App gateways are read only when a candidate is one.
-  const providers = await requestPaymentProviders(c, candidateGateways.find(isQualifiedProviderId) ?? candidateGateways[0]!);
+  const providers = await context.providers(candidateGateways.find(isQualifiedProviderId) ?? candidateGateways[0]!);
   // What the pages send: the payment type they were given, replacing the checkout's attempt unless paying a balance.
   const sessionInput: CreatePaymentSessionInput = {
     orderId: order.id,
     paymentType: isBalancePayment ? "balance" : undefined,
-    proof: input.proof,
-    returnTarget: input.proof.kind === "agent_context" ? { kind: "receipt" } : { kind: input.proof.kind },
+    proof,
+    returnTarget: proof.kind === "agent_context" ? { kind: "receipt" } : { kind: proof.kind },
     replaceExistingAttempt: !isBalancePayment,
   };
 
@@ -737,7 +770,7 @@ export async function resolvePaymentSessionRecovery(
     let policy: PaymentSessionPolicy | null = null;
     try {
       candidate = providers.require(candidateGateway);
-      const plan = await planPaymentSession(c, providers, candidate, sessionInput, order, reads);
+      const plan = await planPaymentSession(context, providers, candidate, sessionInput, order, reads);
       policy = plan.policy;
       outcome = plan.processing ? "payment_in_progress" : plan.rateWindowEnded ? "payment_window_ended" : null;
     } catch (error: unknown) {
@@ -765,7 +798,7 @@ export async function resolvePaymentSessionRecovery(
     refusal: null,
     requiresCardForm: first.gateway.flow === "card",
     hostedRedirect: first.gateway.flow === "hosted",
-    keepsPaymentMethod: await keptBy(db, order, accepted.map((entry) => entry.gateway).filter((gateway) => keepsMethodWith(gateway, order, input.proof))),
+    keepsPaymentMethod: await keptBy(context.db, order, accepted.map((entry) => entry.gateway).filter((gateway) => keepsMethodWith(gateway, order, proof))),
   };
 }
 
@@ -1208,12 +1241,12 @@ function buildCallbackUrl(baseUrl: string, path: string, params: Record<string, 
 
 /** Provider callback URLs. The webhook path is also what merchants configure in provider dashboards. */
 function buildGatewayUrls(
-  c: PaymentRouteContext,
+  context: Pick<PaymentPlanContext, "env" | "requestUrl">,
   gatewayId: string,
   input: CreatePaymentSessionInput,
   policy: PaymentSessionPolicy,
 ): { success: string; fail: string; cancel: string; webhook: string } {
-  const apiBase = `${getTrustedApiOrigin(c.env, c.req.url)}/api/v1`;
+  const apiBase = `${getTrustedApiOrigin(context.env, context.requestUrl)}/api/v1`;
   const callbackParams = {
     order_id: input.orderId,
     ...buildCallbackParams(input.returnTarget, policy.paymentType, policy.paymentType === "deposit" ? policy.depositAmount : undefined),
@@ -1233,8 +1266,9 @@ function returnUrlsOfAttempt(urls: ReturnType<typeof buildGatewayUrls>, attempt:
   return { ...urls, success: of(urls.success), fail: of(urls.fail), cancel: of(urls.cancel) };
 }
 
-function getTrustedApiOrigin(env: { PUBLIC_API_BASE_URL?: string }, requestUrl: string): string {
+function getTrustedApiOrigin(env: { PUBLIC_API_BASE_URL?: string }, requestUrl: string | null): string {
   const configured = env.PUBLIC_API_BASE_URL?.trim();
-  const base = configured || new URL(requestUrl).origin;
+  // Outside a request nothing is started: without an origin the plan still says whether it could be.
+  const base = configured || (requestUrl ? new URL(requestUrl).origin : "");
   return trimTrailingCharacter(base, "/");
 }

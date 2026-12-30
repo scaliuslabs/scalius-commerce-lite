@@ -15,26 +15,19 @@ import { withOrder } from "./line-reading-order";
 /** A line's sub-parts' variants (private-anatomy.ts), by part; a part not named draws its default. */
 export type CartLineVariants = Readonly<Record<string, string>>;
 
-const chip: LineFact = (text, attribute) => `<li class="max-w-full rounded-control bg-muted px-2 py-0.5 text-xs text-foreground" data-part="line-chip" ${attribute}>${text}</li>`;
+const chip: LineFact = (text, attribute) => `<li class="max-w-full rounded-control bg-muted px-pair text-sm text-foreground" data-part="line-chip" ${attribute}>${text}</li>`;
 
 /**
- * What the buyer chose, as the `details` variant draws it: `lines` (the
- * host's: each fact on its own line, undefined here), `values` (the option
- * values only, " / ", on one line where they fit and wrapped where not: never
- * cut, so a phone still shows what tells two lines of one product apart) or
- * `chips` (each fact a chip). The answers to the store's inputs stay rows in
- * every variant: their controls replace them by key.
+ * What the buyer chose, as the `details` variant draws it: `values` (the store's own: the option values on one line,
+ * undefined here), `lines` (each fact named, on its own line) or `chips` (each fact a chip). The answers to the store's
+ * inputs stay rows in every variant: their controls replace them by key.
  */
 function detailsHtml(view: CartLineView, slots: CartLineHtmlSlots, variant: string | undefined): string | undefined {
-  if (variant === "values") {
-    const [, purchaseOptions, properties, fulfilment] = lineDetails(view, slots);
-    const values = view.options.map((each) => escapeHtml(each.label)).join(" / ");
-    return (values && `<span class="block break-words" data-cart-line-options>${values}</span>`) + purchaseOptions + properties + fulfilment;
-  }
+  if (variant === "lines") return lineDetails(view, slots).join("");
   if (variant !== "chips") return undefined;
   const [options, purchaseOptions, properties, fulfilment] = lineDetails(view, slots, chip);
   const list = options + purchaseOptions + fulfilment;
-  return (list ? `<ul class="mt-1 flex flex-wrap gap-1.5">${list}</ul>` : "") + properties;
+  return (list ? `<ul class="flex flex-wrap gap-tie">${list}</ul>` : "") + properties;
 }
 
 /** A line's sub-parts by their anatomy names (private-anatomy.ts), each "" when the line has none, each in its variant. */
@@ -42,9 +35,9 @@ export function cartLineParts(view: CartLineView, slots: CartLineHtmlSlots, vari
   const parts = hostLineParts(view, slots);
   const details = detailsHtml(view, slots, variants.details);
   if (details !== undefined) parts.details = detailsPart(details);
-  // `words`: the word on a 44px target at every width, named as the icon is (the word is in its name).
+  // `words`: the word, named as the icon is (the word is in its name).
   if (variants.remove === "words") {
-    parts.remove = lineRemove(slots, "inline-flex min-h-11 min-w-11 px-2 text-sm font-medium", escapeHtml(privateVariantWord("remove", pageLanguage())));
+    parts.remove = lineRemove(view, slots, "inline-flex min-h-control-small px-pair text-sm", escapeHtml(privateVariantWord("remove", pageLanguage())));
   }
   return parts;
 }

@@ -16,17 +16,28 @@
 
 import { z } from "zod";
 import { parsePluginSurfaceKey } from "../plugins/storefront";
-import { storefrontThemeAppsSchema } from "./apps";
+import { storefrontSkinRefSchema, storefrontThemeAppsSchema } from "./apps";
 import { storefrontThemeBlocksSchema, type StorefrontThemeBlocks } from "./blocks";
+import { storefrontPageBlockSchema, storefrontPostBlockSchema } from "./content-blocks";
+import { storefrontLayoutIdSchema } from "./layout-ids";
+import {
+  STOREFRONT_LAYOUT_KINDS,
+  STOREFRONT_LAYOUT_NAME_MAX,
+  STOREFRONT_LAYOUT_PURPOSE_MAX,
+  STOREFRONT_THEME_LAYOUTS_PER_KIND,
+  completeStorefrontLayout,
+  type StorefrontLayout,
+  type StorefrontLayoutDeclaration,
+} from "./layout-shape";
 import { storefrontPrivatePagesDefault, storefrontPrivatePagesTemplateSchema, type StorefrontPrivatePages } from "./private-schema";
 import { checkStorefrontThemeSave, storefrontThemeSaveReason, type StorefrontThemeSaveIssue } from "./save";
-import { storefrontSectionListSchema, type StorefrontProductSource, type StorefrontSection } from "./sections";
+import { STOREFRONT_MAX_SECTIONS, storefrontSectionListSchema, type StorefrontProductSource, type StorefrontSection } from "./sections";
 import { storefrontDarkColorsMissing, storefrontThemeShowsDarkColors, storefrontThemeTokensSchema, storefrontTokensKeepingColorScheme } from "./tokens";
 import { storefrontThemeWithReadableDarkColors, type StorefrontThemeDocument } from "./document";
 import { StorefrontThemeUpgradeError, upgradeStorefrontThemeDocument } from "./upgrade";
 import { DEFAULT_STOREFRONT_THEME } from "./templates";
 import { storefrontFingerprint } from "./fingerprint";
-import { carryStorefrontHome, storefrontBlocksWithTemplate, storefrontHomeModeAfterSwitch, storefrontTemplateHome, storefrontThemeTemplateKey, type StorefrontHomeCarry } from "./content";
+import { carryStorefrontHome, storefrontBlocksWithTemplate, storefrontHomeModeAfterSwitch, storefrontLayoutsAfterTheme, storefrontTemplateHome, storefrontThemeTemplateKey, type StorefrontHomeCarry } from "./content";
 import type { StorefrontThemeSkins } from "./apps";
 import {
   resolveStorefrontHandles,
@@ -34,18 +45,48 @@ import {
   type StorefrontHandleLookup,
   type StorefrontHandleRef,
 } from "./handles";
-import { STOREFRONT_WORD_KEYS, storefrontThemeTranslationsSchema, type STOREFRONT_BLOCK_TEXT, type STOREFRONT_SECTION_TEXT } from "./text";
+import { STOREFRONT_WORD_KEYS, storefrontThemeTranslationsSchema, withStorefrontPartTranslations, type STOREFRONT_BLOCK_TEXT, type STOREFRONT_SECTION_TEXT } from "./text";
 import { textByLanguage, wordsIn, type AppSentence, type AppWords } from "../plugins/reader-text";
-import { LANGUAGE_TAG } from "../plugins/reader-text-schema";
+import { LANGUAGE_TAG, appWordsSchema } from "../plugins/reader-text-schema";
 import { isRecord } from "../record";
 import { nameKnownKeys } from "../plugins/unknown-keys";
 
+/** One layout as an app's theme states it (`StorefrontLayoutDeclaration`). */
+const layoutBase = {
+  name: appWordsSchema(STOREFRONT_LAYOUT_NAME_MAX),
+  for: appWordsSchema(STOREFRONT_LAYOUT_PURPOSE_MAX).optional(),
+  sections: storefrontSectionListSchema.optional(),
+  main: z.number().int().min(0).max(STOREFRONT_MAX_SECTIONS).optional(),
+};
+const blockShape = storefrontThemeBlocksSchema.shape;
+const storefrontTemplateLayoutsSchema = z.record(storefrontLayoutIdSchema, z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("product"), ...layoutBase, product: blockShape.product.partial().optional(), skin: storefrontSkinRefSchema.nullable().optional() }).strict(),
+  z.object({ kind: z.literal("collection"), ...layoutBase, listing: blockShape.listing.partial().optional(), skin: storefrontSkinRefSchema.nullable().optional() }).strict(),
+  z.object({ kind: z.literal("page"), ...layoutBase, page: storefrontPageBlockSchema.partial().optional() }).strict(),
+  z.object({ kind: z.literal("post"), ...layoutBase, post: storefrontPostBlockSchema.partial().optional() }).strict(),
+])).superRefine((layouts, context) => {
+  for (const kind of STOREFRONT_LAYOUT_KINDS) {
+    const ids = Object.entries(layouts).filter(([, layout]) => layout.kind === kind).map(([id]) => id);
+    if (ids.length > STOREFRONT_THEME_LAYOUTS_PER_KIND) context.addIssue({ code: "custom", path: [ids[STOREFRONT_THEME_LAYOUTS_PER_KIND]!], message: `Bring at most ${STOREFRONT_THEME_LAYOUTS_PER_KIND} layouts for one kind of page.` });
+  }
+  for (const [id, layout] of Object.entries(layouts)) {
+    if ((layout.main ?? 0) > (layout.sections?.length ?? 0)) context.addIssue({ code: "custom", path: [id, "main"], message: "The fixed part sits between the layout's sections." });
+  }
+});
+
 export const storefrontAppTemplateThemeSchema = z.object({
   tokens: storefrontThemeTokensSchema.optional(),
-  blocks: storefrontThemeBlocksSchema.partial().optional(),
+  // A block left out stays the store's: the two with a default of their own are named without it.
+  blocks: storefrontThemeBlocksSchema.extend({ page: storefrontPageBlockSchema, post: storefrontPostBlockSchema }).partial().optional(),
   apps: storefrontThemeAppsSchema.omit({ template: true, templateSkins: true }).optional(),
   /** The homepage sections. */
   sections: storefrontSectionListSchema.optional(),
+  /**
+   * Layouts for single products, listings, pages and posts, beside the
+   * default each kind has (its block above). Each states what it changes of
+   * that default; the store completes it when it reads the declaration.
+   */
+  layouts: storefrontTemplateLayoutsSchema.optional(),
   /**
    * The cart page and drawer: an arrangement per page, typed tokens, words
    * and icons (never markup or CSS); applied, it replaces the merchant's whole
@@ -97,11 +138,14 @@ type WithWords<T> = T extends object
 
 /** Sections as an app writes them in a template or a page preset. */
 export type StorefrontAppSectionsDeclaration = Array<ByHandle<WithWords<StorefrontSection>>>;
+/** A layout as an app writes it: its sections as a template's own. */
+type WithSections<T> = T extends object ? Omit<T, "sections"> & { sections?: StorefrontAppSectionsDeclaration } : T;
 /** A template's `theme` as an app writes it, at this build's document version (docs/theme-template.md lists every key). */
-export type StorefrontAppTemplateDeclaration = Omit<z.input<typeof storefrontAppTemplateThemeSchema>, "apps" | "blocks" | "sections" | "translations"> & Checked & {
+export type StorefrontAppTemplateDeclaration = Omit<z.input<typeof storefrontAppTemplateThemeSchema>, "apps" | "blocks" | "sections" | "layouts" | "translations"> & Checked & {
   apps?: WithWords<z.input<typeof storefrontAppTemplateThemeSchema>["apps"]>;
   blocks?: Checked & { [Slot in keyof StorefrontThemeBlocks]?: Fillable<WithWords<StorefrontThemeBlocks[Slot]>> };
   sections?: StorefrontAppSectionsDeclaration;
+  layouts?: { [id: string]: WithSections<StorefrontLayoutDeclaration> };
 };
 
 /**
@@ -172,21 +216,6 @@ function inStoreLanguages(declaration: unknown, languages: StorefrontLanguages |
   return { value, translations };
 }
 
-/** The document's translations with those a template or page preset brings; the merchant's own stay where both have one. */
-export function withStorefrontPartTranslations(
-  current: StorefrontThemeDocument["translations"],
-  added: StorefrontThemeDocument["translations"],
-): StorefrontThemeDocument["translations"] {
-  if (!added?.length) return current;
-  const rows = [...(current ?? [])];
-  for (const row of added) {
-    const index = rows.findIndex((each) => each.locale === row.locale && each.marketId === row.marketId);
-    if (index < 0) rows.push(row);
-    else rows[index] = { ...rows[index]!, fields: { ...row.fields, ...rows[index]!.fields } };
-  }
-  return rows;
-}
-
 /** Parts of a document at `version`, upgraded to the current version (`pages.home` carries sections). */
 function upgradeParts(parts: Record<string, unknown>, version: number): StorefrontAppThemeRead<Record<string, unknown>> {
   try {
@@ -233,6 +262,37 @@ function resolveSectionHandles(sections: unknown, lookup: StorefrontHandleLookup
   return { sections: kept, unresolved };
 }
 
+/** A template's layouts with their handles resolved: a section naming one the store lacks is left out of its layout, as on the homepage. */
+function resolveLayoutHandles(layouts: unknown, lookup: StorefrontHandleLookup): { ok: true; value: unknown; unresolved: StorefrontUnresolvedHandle[] } | Extract<StorefrontAppThemeRead<never>, { ok: false }> {
+  if (!isRecord(layouts)) return { ok: true, value: layouts, unresolved: [] };
+  const unresolved: StorefrontUnresolvedHandle[] = [];
+  const value: Record<string, unknown> = {};
+  for (const [id, layout] of Object.entries(layouts)) {
+    if (!isRecord(layout)) {
+      value[id] = layout;
+      continue;
+    }
+    const { sections, main, ...declared } = layout;
+    const parts = resolveTemplateParts(declared, lookup);
+    if (!parts.ok) return parts;
+    if (sections === undefined) {
+      value[id] = { ...parts.value, ...(main === undefined ? {} : { main }) };
+      continue;
+    }
+    // Resolved in the two halves, so the fixed part keeps its place when a section goes.
+    const at = Array.isArray(sections) && typeof main === "number" ? main : 0;
+    const list = Array.isArray(sections) ? sections : [];
+    const [before, after] = [resolveSectionHandles(list.slice(0, at), lookup), resolveSectionHandles(list.slice(at), lookup)];
+    unresolved.push(...before.unresolved, ...after.unresolved);
+    value[id] = {
+      ...parts.value,
+      sections: Array.isArray(sections) ? [...before.sections as unknown[], ...after.sections as unknown[]] : sections,
+      ...(main === undefined ? {} : { main: Array.isArray(sections) && at <= list.length ? (before.sections as unknown[]).length : main }),
+    };
+  }
+  return { ok: true, value, unresolved };
+}
+
 /** The handles outside the template's sections (blocks, skins): one the store lacks makes the template unusable. */
 function resolveTemplateParts(parts: Record<string, unknown>, lookup: StorefrontHandleLookup): StorefrontAppThemeRead<Record<string, unknown>> {
   const { value, unresolved } = resolveStorefrontHandles(parts, lookup);
@@ -248,20 +308,6 @@ function valueAt(root: unknown, path: readonly PropertyKey[]): unknown {
     value = (value as Record<PropertyKey, unknown>)[key];
   }
   return value;
-}
-
-/**
- * A required field whose right default depends on a sibling the template
- * named, not on the default theme: listing filters in the bar-dropdowns style
- * open on demand only, so their `openByDefault` is false (the default theme's
- * sidebar opens its groups). Undefined: the default theme's value.
- */
-function styleFallback(path: readonly PropertyKey[], parent: Record<string, unknown>): unknown {
-  const [block, field, key] = path;
-  if (block === "listing" && field === "filters" && key === "openByDefault" && path.length === 3) {
-    return parent.style === "bar-dropdowns" ? false : undefined;
-  }
-  return undefined;
 }
 
 /** A list, or an object with a list anywhere inside it. */
@@ -307,7 +353,7 @@ export function fillRequiredBlockFields(
       return isRecord(declared) && isRecord(standard) && "variant" in declared && declared.variant !== standard.variant;
     });
     if (crossesVariant) continue;
-    parent[key as string] = structuredClone(styleFallback(path, parent) ?? fallback);
+    parent[key as string] = structuredClone(fallback);
     filled = true;
   }
   return filled;
@@ -332,8 +378,8 @@ function templatePath(path: string, template: StorefrontAppTemplateTheme): strin
 /**
  * The template applied to the default theme, as the template library applies
  * it, through the store's one save checker (`checkStorefrontThemeSave`):
- * palette contrast per colour set the template shows (its dark colours and
- * page paint as written, never the remade ones), the muted and error colours,
+ * palette contrast per colour set the template shows (its dark colours as
+ * written, never the remade ones), the muted and error colours,
  * translations, private pages (arrangements, tokens against the applied
  * palettes, words, icons from the template's own app) and size. So a template
  * an app ships, an install lists and `scalius-plugin validate` passes saves
@@ -360,7 +406,7 @@ const TEMPLATE_VERDICTS_MAX = 64;
 
 function uncachedTemplateSaveIssues(template: StorefrontAppTemplateTheme, key: string): StorefrontThemeSaveIssue[] {
   const applied = applyStorefrontAppTemplate(DEFAULT_STOREFRONT_THEME, key, template);
-  // Applying remakes dark colours and drops a page paint a look leaves unreadable (the merchant's own,
+  // Applying remakes dark colours a look leaves unreadable (the merchant's own,
   // kept across templates); a template's own palette is checked as it is written, every colour set it shows.
   const written = template.tokens ? { ...applied, tokens: storefrontTokensKeepingColorScheme(template.tokens, DEFAULT_STOREFRONT_THEME.tokens) } : applied;
   const checked = checkStorefrontThemeSave(written);
@@ -370,11 +416,14 @@ function uncachedTemplateSaveIssues(template: StorefrontAppTemplateTheme, key: s
 function readTemplate(declaration: unknown, themeVersion: number, lookup: StorefrontHandleLookup, key: string, languages: StorefrontLanguages | null): StorefrontAppThemeResolvedRead<StorefrontAppTemplateTheme> {
   if (!isRecord(declaration)) return unfit("The template's theme is not an object.");
   const { value, translations } = inStoreLanguages(declaration, languages);
-  const { sections: declared, ...declaredRest } = value as Record<string, unknown>;
+  const { sections: declared, layouts: declaredLayouts, ...declaredRest } = value as Record<string, unknown>;
   const rest = resolveTemplateParts(declaredRest, lookup);
   if (!rest.ok) return rest;
   const { sections, unresolved } = declared === undefined ? { sections: undefined, unresolved: [] } : resolveSectionHandles(declared, lookup);
-  const upgraded = upgradeParts(sections === undefined ? rest.value : { ...rest.value, pages: { home: sections } }, themeVersion);
+  const layouts = resolveLayoutHandles(declaredLayouts, lookup);
+  if (!layouts.ok) return layouts;
+  const withLayouts = { ...rest.value, ...(layouts.value === undefined ? {} : { layouts: layouts.value }) };
+  const upgraded = upgradeParts(sections === undefined ? withLayouts : { ...withLayouts, pages: { home: sections } }, themeVersion);
   if (!upgraded.ok) return upgraded;
   const { pages, ...parts } = upgraded.value;
   const home = isRecord(pages) ? pages.home : undefined;
@@ -388,7 +437,7 @@ function readTemplate(declaration: unknown, themeVersion: number, lookup: Storef
   const theme = translations.length > 0 ? { ...parsed.data, translations: withStorefrontPartTranslations(parsed.data.translations, translations)! } : parsed.data;
   const saved = templateSaveIssues(theme, key);
   if (saved.length > 0) return unfit(`${saved[0]!.path}: ${saved[0]!.message}`, saved);
-  return { ok: true, value: theme, unresolved };
+  return { ok: true, value: theme, unresolved: [...unresolved, ...layouts.unresolved] };
 }
 
 /**
@@ -517,10 +566,9 @@ export function applyStorefrontAppTemplateCarry(
   const carry = template.sections
     ? carryStorefrontHome(template.sections, document.pages.home, { from: storefrontThemeTemplateKey(document), to: key, fromHome })
     : null;
-  return {
-    carry,
-    theme: storefrontThemeWithReadableDarkColors({
-      ...document,
+  const { layouts: _layouts, ...current } = document;
+  const applied = storefrontThemeWithReadableDarkColors({
+      ...current,
       tokens: template.tokens ? storefrontTokensKeepingColorScheme(template.tokens, document.tokens) : document.tokens,
       blocks: storefrontBlocksWithTemplate(document.blocks, template.blocks),
       privatePages: privatePagesAfterTemplate(document.privatePages, key, template),
@@ -531,8 +579,14 @@ export function applyStorefrontAppTemplateCarry(
         ...(carry ? { home: carry.home, homeMode: storefrontHomeModeAfterSwitch(document, key, { kind: "sections" }) } : {}),
       },
       ...(template.translations ? { translations: withStorefrontPartTranslations(document.translations, template.translations) } : {}),
-    }),
-  };
+  });
+  const layouts = storefrontLayoutsAfterTheme(document, { from: storefrontThemeTemplateKey(document), to: key, brings: storefrontTemplateLayouts(applied, template) });
+  return { carry, theme: layouts ? { ...applied, layouts } : applied };
+}
+
+/** A template's layouts made whole against the document it is applied to. */
+export function storefrontTemplateLayouts(applied: StorefrontThemeDocument, template: Pick<StorefrontAppTemplateTheme, "layouts">): Record<string, StorefrontLayout> {
+  return Object.fromEntries(Object.entries(template.layouts ?? {}).map(([id, declared]) => [id, completeStorefrontLayout(applied, declared as StorefrontLayoutDeclaration)]));
 }
 
 /**

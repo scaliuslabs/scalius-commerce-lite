@@ -67,6 +67,7 @@ import { requestCourierProviders } from "../../plugins/providers/courier";
 import type { Database } from "@scalius/database/client";
 import type { StorefrontGiftCardIssue } from "@scalius/core/modules/orders";
 import { shopPresentment, type PresentmentMoney } from "@scalius/shared/presentment";
+import type { DateUnavailableProblem } from "@scalius/shared/line-date-input";
 import { DELIVERY_HIERARCHY_COUNTRY, normalizeMarketCountry } from "@scalius/shared/markets";
 
 
@@ -79,6 +80,15 @@ import { DELIVERY_HIERARCHY_COUNTRY, normalizeMarketCountry } from "@scalius/sha
 const CART_VALIDATION_UI_SLOTS = [...storefrontUiSlotsOn("checkout"), ...storefrontUiSlotsOn("cart_drawer"), ...storefrontUiSlotsOn("cart")];
 
 // ─── POST / ──────────────────────────────────────────────────────────────────
+
+/** Why a chosen day can't be had now, as data: a page says it in its own language. */
+const dateProblemSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("too_early"), day: z.string().openapi({ description: "The first day possible now (YYYY-MM-DD).", example: "2027-01-03" }) }),
+  z.object({ kind: z.literal("too_late"), day: z.string().openapi({ description: "The last day possible now (YYYY-MM-DD)." }) }),
+  z.object({ kind: z.literal("closed_day") }),
+  z.object({ kind: z.literal("time_required") }),
+  z.object({ kind: z.literal("time_unavailable") }),
+]) satisfies z.ZodType<DateUnavailableProblem>;
 
 const cartIssueSchema = z.object({
   index: z.number(),
@@ -95,6 +105,7 @@ const cartIssueSchema = z.object({
     "properties_required",
     "properties_invalid",
     "confirmation_required",
+    "date_unavailable",
     "decision_required",
     "fulfilment_unavailable",
     "purchase_option_unavailable",
@@ -112,6 +123,8 @@ const cartIssueSchema = z.object({
   currentPrice: z.number().optional(),
   /** The buyer input a PROPERTIES_* issue is about, when it is one field. */
   propertyKey: z.string().nullable().optional(),
+  /** On `date_unavailable` only. */
+  dateProblem: dateProblemSchema.optional(),
   /** On a bundle line (a kit, an app's bundle): the item SKU the issue is about. */
   componentVariantId: z.string().nullable().optional(),
 }).openapi("StorefrontCartIssue");
@@ -526,7 +539,7 @@ export async function validateContextCart(
       credentialEncryptionKey: getCredentialEncryptionKey(c.env as Record<string, unknown>),
     },
   );
-  const presented = presentStorefrontDeliveryPreflight(delivery, decimalPlaces);
+  const presented = presentStorefrontDeliveryPreflight(delivery, decimalPlaces, data.inventoryPool);
   const { ruleErrors, discount, appCart } = await priceCheck(delivery);
   return {
     contextRevision: call.state.row.revision,
@@ -538,12 +551,12 @@ export async function validateContextCart(
     ...await payment(delivery.fulfilment, delivery.address?.countryCode ?? null),
     giftCardIssues,
     ...(discount ? { discount } : {}),
-    ...(delivery.kind && delivery.shippingMethod
+    ...(delivery.kind && presented.shippingMethod
       ? {
         delivery: {
           kind: delivery.kind,
           shippingCharge: presented.shippingCharge,
-          shippingMethod: delivery.shippingMethod,
+          shippingMethod: presented.shippingMethod,
           cityName: delivery.cityName,
           zoneName: delivery.zoneName,
           areaName: delivery.areaName,

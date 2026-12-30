@@ -1,6 +1,6 @@
-import type { LinePropertyInput } from "@scalius/shared/line-properties";
+import type { CustomizationDateField, LinePropertyInput } from "@scalius/shared/line-properties";
 import type { ProductCustomizationField } from "@/lib/api/types";
-import { BUYER_INPUT_FIELD_PREFIX } from "../lib/buy-form";
+import { BUYER_INPUT_FIELD_PREFIX, BUYER_INPUT_TIME_SUFFIX } from "../lib/buy-form";
 import { loadBuyerUploads } from "@/lib/buyer-uploads/load";
 import {
   buyerInputsSurchargeMinor,
@@ -11,7 +11,11 @@ import {
   type BuyerInputCopy,
   type BuyerInputsValidation,
 } from "../lib/buyer-inputs";
+import { dateAnswerValue, dateInputBounds, dateInputProblem, openDateInputTimes } from "@scalius/shared/line-date-input";
+import { dateProblemText } from "@/lib/date-input-copy";
+import { storeClock } from "@/lib/store-time-zone";
 import { onTextEdit } from "@/lib/text-edits";
+import { dropQuickPress } from "@/lib/busy";
 
 /**
  * The live side of the buyer-inputs form (`ProductBuyerInputs.astro`):
@@ -23,9 +27,12 @@ export interface BuyerInputsController {
   form: HTMLFormElement;
   values(): LinePropertyInput[];
   surchargeMinor(): number;
-  /** Shows a message under every field that needs one and focuses the first. */
-  validate(): BuyerInputsValidation;
+  /** Shows a message under every field that needs one and focuses the first; `focus` false leaves the keyboard where it is. */
+  validate(focus?: boolean): BuyerInputsValidation;
 }
+
+/** The counter shows from this share of the limit on. */
+const COUNT_FROM = 0.8;
 
 type FieldControl = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 
@@ -50,6 +57,9 @@ export function initBuyerInputs(form: HTMLFormElement, onChange: () => void): Bu
 
   const control = (key: string) =>
     form.elements.namedItem(`${BUYER_INPUT_FIELD_PREFIX}${key}`) as FieldControl | null;
+  /** The time beside a date input's day, when the store offers times. */
+  const timeControl = (key: string) =>
+    form.elements.namedItem(`${BUYER_INPUT_FIELD_PREFIX}${key}${BUYER_INPUT_TIME_SUFFIX}`) as HTMLSelectElement | null;
   const container = (key: string) =>
     form.querySelector<HTMLElement>(`[data-buyer-input="${CSS.escape(key)}"]`);
 
@@ -59,7 +69,8 @@ export function initBuyerInputs(form: HTMLFormElement, onChange: () => void): Bu
     if (element instanceof HTMLInputElement && element.type === "checkbox") {
       return element.checked ? "true" : "";
     }
-    return element.value;
+    const time = timeControl(key);
+    return time ? dateAnswerValue(element.value, time.value) : element.value;
   };
 
   // An app's input for other SKUs (a disabled fieldset, product-controller.ts) is not this line's.
@@ -73,10 +84,12 @@ export function initBuyerInputs(form: HTMLFormElement, onChange: () => void): Bu
     const element = control(key);
     if (note) {
       note.textContent = message;
-      note.classList.toggle("hidden", !message);
+      note.hidden = !message;
     }
-    if (message) element?.setAttribute("aria-invalid", "true");
-    else element?.removeAttribute("aria-invalid");
+    for (const part of [element, timeControl(key)]) {
+      if (message) part?.setAttribute("aria-invalid", "true");
+      else part?.removeAttribute("aria-invalid");
+    }
   };
 
   const updateCounter = (key: string) => {
@@ -84,15 +97,47 @@ export function initBuyerInputs(form: HTMLFormElement, onChange: () => void): Bu
     const counter = container(key)?.querySelector<HTMLElement>("[data-buyer-input-counter]");
     const max = Number(element?.dataset.buyerInputMax);
     if (!element || !counter || !(max > 0)) return;
+    const used = characterCount(element.value);
     counter.textContent = counterText(copy, element.value, max);
-    const over = characterCount(element.value) > max;
+    // A number nobody asked for, until the end is near.
+    counter.hidden = used < max * COUNT_FROM;
+    const over = used > max;
     counter.classList.toggle("text-destructive", over);
     counter.classList.toggle("text-muted-foreground", !over);
+  };
+
+  /** What can be chosen now: the page may have been drawn earlier. */
+  const updateDate = (field: CustomizationDateField) => {
+    const element = control(field.key);
+    if (!(element instanceof HTMLInputElement)) return;
+    const { min, max } = dateInputBounds(field.date, storeClock());
+    element.min = min;
+    element.max = max;
+    const open = element.value ? openDateInputTimes(field.date, element.value, storeClock()) : field.date.times;
+    for (const option of timeControl(field.key)?.options ?? []) option.disabled = option.value !== "" && !open.includes(option.value);
+  };
+  /** A day that can't be had is said at once, not first at the button; a day still without its time is not. */
+  const sayDateProblem = (field: CustomizationDateField) => {
+    const value = valueOf(field.key);
+    const problem = value ? dateInputProblem(field.date, value, storeClock()) : null;
+    if (problem && problem.kind !== "time_required") showError(field.key, dateProblemText(problem));
   };
 
   for (const field of schema.fields) {
     const element = control(field.key);
     if (!element) continue;
+    if (field.type === "date") {
+      updateDate(field);
+      for (const part of [element, timeControl(field.key)]) {
+        part?.addEventListener("change", () => {
+          showError(field.key, "");
+          updateDate(field);
+          sayDateProblem(field);
+          onChange();
+        });
+      }
+      continue;
+    }
     const onEdit = () => {
       showError(field.key, "");
       updateCounter(field.key);
@@ -113,7 +158,7 @@ export function initBuyerInputs(form: HTMLFormElement, onChange: () => void): Bu
     form,
     values,
     surchargeMinor: () => buyerInputsSurchargeMinor(current(), values()),
-    validate() {
+    validate(focus = true) {
       for (const field of schema.fields) showError(field.key, "");
       let result = validateBuyerInputs(current(), values(), copy);
       // A file still uploading: the line waits for it (the picker carries the control's words).
@@ -126,9 +171,10 @@ export function initBuyerInputs(form: HTMLFormElement, onChange: () => void): Bu
       if (!result.ok) {
         for (const error of result.errors) showError(error.key, error.message);
         const first = focusable(result.errors[0]!.key);
-        if (first) {
+        if (first && focus) {
           container(result.errors[0]!.key)?.scrollIntoView({ behavior: "smooth", block: "center" });
           first.focus({ preventScroll: true });
+          dropQuickPress();
         }
       }
       return result;

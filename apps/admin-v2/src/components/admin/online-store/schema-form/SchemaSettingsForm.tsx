@@ -12,12 +12,12 @@ import { bindingSettingType } from "@scalius/shared/storefront-theme/bindings";
 import { DynamicSourcePicker } from "./DynamicSourcePicker";
 import { createContext, useContext, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Minus, Plus, Trash2 } from "lucide-react";
-import { STOREFRONT_CATEGORY_TILES_LIMIT, STOREFRONT_PICKED_PRODUCTS_LIMIT, storefrontButtonSample, storefrontCategoryTilesMinimum, type StorefrontCategoryTileStyle } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_CATEGORY_TILES_LIMIT, STOREFRONT_PICKED_PRODUCTS_LIMIT, storefrontButtonSample, STOREFRONT_CATEGORY_TILES_MINIMUM } from "@scalius/shared/storefront-theme";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { NumberInput } from "~/components/ui/number-input";
-import { SearchableSelect } from "~/components/ui/searchable-select";
+import { SearchableSelect, type SearchableSelectOption } from "~/components/ui/searchable-select";
 import { Switch } from "~/components/ui/switch";
 import { Textarea } from "~/components/ui/textarea";
 import { formatNumber, useMessages } from "~/i18n";
@@ -37,7 +37,6 @@ import { type LabelScope } from "./label-keys";
 import { settingHelpKey, settingLabelKey } from "./labels";
 import { useStarterLanguage } from "../theme-editor/starter-language";
 import { ObjectTypeWidget } from "./ObjectTypeWidget";
-import { PlacementField } from "./PlacementField";
 import {
   CategoryPicks,
   CategorySelect,
@@ -111,8 +110,7 @@ function useLabels() {
     },
     /** The help under a setting: its chosen value's own (`<value key>.help`), else the setting's. */
     help: (path: string, value?: unknown) => {
-      const chosen = typeof value === "string" ? settingHelpKey(settingLabelKey(scope, path, value)) : null;
-      const key = chosen ?? settingHelpKey(settingLabelKey(scope, path));
+      const key = (typeof value === "string" ? settingHelpKey(scope, path, value) : null) ?? settingHelpKey(scope, path);
       return key ? t(key) : undefined;
     },
     value: (path: string, value: string | number) => {
@@ -175,7 +173,7 @@ const KEY_WIDGETS: Readonly<Record<string, SettingWidget>> = {
       label={label}
       ids={(value as string[] | undefined) ?? []}
       max={spec.kind === "list" && spec.max !== null ? spec.max : STOREFRONT_CATEGORY_TILES_LIMIT}
-      minimum={typeof parent.style === "string" ? storefrontCategoryTilesMinimum(parent.style as StorefrontCategoryTileStyle) : 0}
+      minimum={typeof parent.style === "string" ? STOREFRONT_CATEGORY_TILES_MINIMUM : 0}
       error={error()}
       onChange={onChange}
     />
@@ -201,7 +199,6 @@ const KEY_WIDGETS: Readonly<Record<string, SettingWidget>> = {
     />
   ),
   typeId: ObjectTypeWidget,
-  placement: PlacementField,
   // A slide's product: the theme editor's product picker.
   product: ({ id, label, help, value, onChange, error }) => (
     <Field id={id} label={label} help={help} error={error()} noteId={`${id}-note`}>
@@ -369,6 +366,14 @@ function SwitchSetting({ id, label, help, value, onChange }: {
   );
 }
 
+/** "Wall: photo to photo" is its name, and in the list what it does under it: a closed field in a narrow panel never cuts its words. */
+function choiceOption(value: string, label: string): SearchableSelectOption {
+  const at = label.indexOf(": ");
+  if (at < 0) return { value, label };
+  const help = label.slice(at + 2);
+  return { value, label: label.slice(0, at), help: help.charAt(0).toLocaleUpperCase() + help.slice(1) };
+}
+
 function ChoiceSetting({ id, label, help, error, path, value, spec, onChange }: {
   id: string;
   label: string;
@@ -382,8 +387,8 @@ function ChoiceSetting({ id, label, help, error, path, value, spec, onChange }: 
   const labels = useLabels();
   const unset = spec.optional ? labels.suffix(path, "unset") : null;
   const options = [
-    ...(unset ? [{ value: "", label: unset }] : []),
-    ...spec.values.map((each) => ({ value: String(each), label: labels.value(path, each) })),
+    ...(unset ? [choiceOption("", unset)] : []),
+    ...spec.values.map((each) => choiceOption(String(each), labels.value(path, each))),
   ];
   // An optional choice without an unset option shows its first value (its default).
   const shown = value === undefined || value === null ? (unset ? "" : String(spec.values[0])) : String(value);
@@ -611,7 +616,7 @@ function SettingControl({ fieldKey, spec, path, dataPath, value, parent, onChang
 function Setting(props: Parameters<typeof SettingControl>[0]) {
   const form = useForm();
   const labels = useLabels();
-  return <div className="space-y-1">
+  return <div className="relative space-y-1">
     <SettingControl {...props} />
     <DynamicSourcePicker id={settingFieldId(form.idPrefix, props.dataPath)} path={props.dataPath}
       type={bindingSettingType(props.spec.kind, props.fieldKey)} label={labels.label(props.path, props.fieldKey)} />
@@ -692,7 +697,7 @@ function VariantFields({ id, label, help, spec, path, dataPath, value, onChange 
         <SearchableSelect
           id={id}
           value={option.value}
-          options={spec.options.map((each) => ({ value: each.value, label: labels.value(keyPath, each.value) }))}
+          options={spec.options.map((each) => choiceOption(each.value, labels.value(keyPath, each.value)))}
           onValueChange={(next) => {
             if (next !== option.value) onChange(switchVariant(spec, value, next));
           }}

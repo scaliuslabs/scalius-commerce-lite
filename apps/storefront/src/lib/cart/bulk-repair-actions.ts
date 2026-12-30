@@ -58,7 +58,7 @@ export function selectCartKeysForBulkRepair(
 
 function actionButton(label: (count: string) => string, count: number, call: CartCall): string {
   if (count <= 0) return "";
-  return `<button type="button" data-control="action" class="rounded-button border border-current/20 px-2.5 py-1 text-xs font-semibold hover:bg-background/70"${cartCallAttributes(call)}>${label(formatCount(count))}</button>`;
+  return `<button type="button" data-control="action" class="rounded-button border border-current/20 px-pair py-tie text-sm font-semibold hover:bg-background/70"${cartCallAttributes(call)}>${label(formatCount(count))}</button>`;
 }
 
 export function renderBulkCartRepairActions(
@@ -73,5 +73,5 @@ export function renderBulkCartRepairActions(
   ].filter(Boolean);
 
   if (actions.length === 0) return "";
-  return `<div class="mt-2 flex flex-wrap gap-2">${actions.join("")}</div>`;
+  return `<div class="mt-pair flex flex-wrap gap-pair">${actions.join("")}</div>`;
 }

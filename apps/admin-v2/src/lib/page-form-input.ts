@@ -39,6 +39,7 @@ function commonPageInput(values: PageFormValues) {
     hideHeader: values.hideHeader,
     hideFooter: values.hideFooter,
     hideTitle: values.hideTitle,
+    layout: values.layout,
     featuredImage: serializeFeaturedImage(values.featuredImage),
   };
 }

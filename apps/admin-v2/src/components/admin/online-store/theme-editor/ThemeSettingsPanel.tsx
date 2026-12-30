@@ -18,9 +18,10 @@ import {
 import {
   STOREFRONT_HEADER_TONES,
   STOREFRONT_NAVIGATION_SOURCES,
-  failedFitConditions,
   storefrontBlockVariants,
-  storefrontVariantSpec,
+  storefrontLogoOnHeader,
+  storefrontThemeWithLogoDrawn,
+  storefrontThemeWithLogoSeen,
   type ResolvedStorefrontTheme,
   type ResolvedStorefrontThemeLayout,
   type StorefrontHeaderTone,
@@ -36,11 +37,13 @@ import type { ThemeApp } from "~/lib/api-query-options/online-store";
 import { STYLE_LABEL_SCOPE, styleTokensSpec } from "../schema-form/registry-forms";
 import { SchemaSettingsForm } from "../schema-form/SchemaSettingsForm";
 import { MediaField, type MediaPreviews, type SectionMediaPreview } from "../schema-form/resource-fields";
-import { BlockSettingsFields, ColorFields, FitNote, useFitReason, variantRenders, type SetTheme, type Theme } from "../theme-fields";
-import { CardStyleSketch, FooterSketch, HeaderSketch, MobileNavigationSketch, NavigationSketch, VisualChoice } from "../ThemeChoices";
+import { BlockSettingsFields, ColorFields, variantRenders, type SetTheme, type Theme } from "../theme-fields";
+import { CardStyleSketch, FooterSketch, HeaderSketch, MobileNavigationSketch, VisualChoice } from "../ThemeChoices";
 import { SwitchField } from "./ListingPanels";
-import { blockFallback, darkLogoHelp, darkLogoMissing, darkLogoOffered, lightLogoOffered, setBlockVariant, THEME_FIELD_IDS, type ThemeBlockSlot } from "../theme-settings";
+import { darkLogoHelp, darkLogoMissing, darkLogoOffered, lightLogoOffered } from "../theme-logos";
+import { setBlockVariant, THEME_FIELD_IDS, type ThemeBlockSlot } from "../theme-settings";
 import { headerTone, setHeaderTone } from "../theme-color-edits";
+import { useLogo, useReadLogo } from "../logo-color";
 import { TypographyCard } from "../TypographyCard";
 import { ShowPreviewDeviceContext, ThemeRevealContext, useThemeReveal, type ThemeRevealRequest, type ThemeSettingsGroup } from "../theme-reveal";
 import { Field } from "~/components/ui/field";
@@ -105,7 +108,7 @@ function SettingsGroup({ title, description, action, defaultOpen = false, name, 
   );
 }
 
-/** The store-wide look beyond colours and type: spacing, width, corners, buttons, edges and photos. */
+/** The store-wide look beyond colours and type: how products stand, the size of a card, photos and corners. */
 function StyleFields({ theme, media, setDraft, onShowCards }: { theme: Theme; media: MediaPreviews; setDraft: SetTheme; onShowCards?: () => void }) {
   return (
     <SchemaSettingsForm
@@ -122,35 +125,27 @@ function StyleFields({ theme, media, setDraft, onShowCards }: { theme: Theme; me
     />
   );
 }
-const CARD_TOKENS = ["surface", "imageRatio", "imageFit"] as const;
+const CARD_TOKENS = ["grid", "cardSize", "imageRatio"] as const;
 
-/** A block's variant picker as sketches, its fit note and its generated settings. */
-function useBlockChoice(theme: Theme, resolved: ResolvedStorefrontTheme, setDraft: SetTheme, media: MediaPreviews) {
+/** A block's variant picker as sketches, and its generated settings. */
+function useBlockChoice(theme: Theme, setDraft: SetTheme, media: MediaPreviews) {
   const t = useMessages(onlineStoreMessages);
   const option = (key: string) => t(key as MessageKey);
-  const fitReason = useFitReason(resolved.facts);
-  // Header, menu and footer layouts this store cannot show yet say why (card styles depend on other blocks: their note stays below).
-  const unavailable = (slot: ThemeBlockSlot, value: string): string | undefined => {
-    if (slot !== "header" && slot !== "desktopNav" && slot !== "mobileNav" && slot !== "footer") return undefined;
-    const failed = failedFitConditions(storefrontVariantSpec(slot, value).requires ?? [], { facts: resolved.facts, blocks: {} });
-    return failed.length > 0 ? fitReason({ failed }) : undefined;
-  };
   return {
     options: <Render,>(slot: ThemeBlockSlot, prefix: string, sketch: (render: Render, variant: string) => ReactNode, help = false) =>
       storefrontBlockVariants(slot).map((value) => ({
         value,
         label: option(`${prefix}_${value}`),
         help: help ? option(`${prefix}_${value}Help`) : undefined,
-        unavailable: unavailable(slot, value),
         sketch: sketch(variantRenders<Render>(slot, value), value),
       })),
     set: (slot: ThemeBlockSlot) => (variant: string) => setDraft((current) => setBlockVariant(current, slot, variant)),
-    fitNote: (slot: ThemeBlockSlot, prefix: string) => (
-      <FitNote fallback={blockFallback(resolved, slot)} name={(variant) => option(`${prefix}_${variant}`)} reason={fitReason} />
-    ),
     fields: (slot: ThemeBlockSlot) => <BlockSettingsFields slot={slot} theme={theme} setDraft={setDraft} media={media} />,
   };
 }
+
+/** Where the header logo's file is, once Files has said so. */
+const logoUrlOf = (theme: Theme, media: MediaPreviews) => (theme.brand.logo ? media.previews.get(theme.brand.logo)?.url : null);
 
 /**
  * The brand: header logo (and its width), the logo for dark pages, footer logo and browser tab icon,
@@ -160,6 +155,8 @@ function useBlockChoice(theme: Theme, resolved: ResolvedStorefrontTheme, setDraf
 function BrandFields({ theme, media, setDraft }: { theme: Theme; media: MediaPreviews; setDraft: SetTheme }) {
   const t = useMessages(onlineStoreMessages);
   const { brand } = theme;
+  const { drawing } = useLogo(logoUrlOf(theme, media));
+  const readLogo = useReadLogo();
   const setBrand = (next: Partial<Theme["brand"]>) =>
     setDraft((current) => ({ ...current, brand: { ...current.brand, ...next } }));
   const image = (key: "logo" | "darkLogo" | "footerLogo" | "favicon") => ({
@@ -169,6 +166,8 @@ function BrandFields({ theme, media, setDraft }: { theme: Theme; media: MediaPre
     onPick: (picked: SectionMediaPreview) => {
       media.remember(picked);
       setBrand({ [key]: picked.id } as Partial<Theme["brand"]>);
+      // A new logo brings a header it is seen on.
+      if (key === "logo") void readLogo(picked.url).then((read) => setDraft((current) => (current.brand.logo === picked.id ? storefrontThemeWithLogoSeen(current, read.drawing) : current)));
     },
     onRemove: () => setBrand({ [key]: null } as Partial<Theme["brand"]>),
   });
@@ -202,7 +201,7 @@ function BrandFields({ theme, media, setDraft }: { theme: Theme; media: MediaPre
           onCheckedChange={(lightLogo) => setBrand({ lightLogo })}
         />
       ) : null}
-      {darkLogoMissing(theme) ? (
+      {darkLogoMissing(theme, drawing) ? (
         <Alert variant="warning">
           <TriangleAlert aria-hidden="true" />
           <AlertDescription>{t("darkLogoMissing")}</AlertDescription>
@@ -228,14 +227,14 @@ export function ThemeSettingsPanel({ theme, resolved, media, apps, setDraft, rev
 }) {
   const t = useMessages(onlineStoreMessages);
   const editor = useMessages(themeEditorFull);
-  const block = useBlockChoice(theme, resolved, setDraft, media);
+  const block = useBlockChoice(theme, setDraft, media);
   // One group open at a time; the panel opens as a short list of its groups.
   const [open, setOpen] = useState<string | null>(null);
   return (
     <ThemeRevealContext.Provider value={reveal}>
     <OpenGroup.Provider value={{ open, toggle: (id) => setOpen(id || null) }}>
       <SettingsGroup title={t("colors")} name="colors">
-        <ColorFields theme={theme} setDraft={setDraft} />
+        <ColorFields theme={theme} setDraft={setDraft} logoUrl={logoUrlOf(theme, media)} />
       </SettingsGroup>
       <TypographyCard theme={theme} setDraft={setDraft} frame={SettingsGroup} />
       <SettingsGroup title={editor("styleGroup")}>
@@ -244,7 +243,7 @@ export function ThemeSettingsPanel({ theme, resolved, media, apps, setDraft, rev
       <SettingsGroup title={t("logo")} name="logo">
         <BrandFields theme={theme} media={media} setDraft={setDraft} />
       </SettingsGroup>
-      {/* One card for the whole store: its facts, buy action and hover photo; its shape follows the style above. */}
+      {/* One card for the whole store: the line under the name and the buy action; its shape follows the style above. */}
       <SettingsGroup title={t("productCards")} name="productCards" onOpen={onShowCards}>
         <AppSkinSettings unit="product_card" theme={theme} apps={apps} media={media} setDraft={setDraft}>
           {() => (
@@ -263,58 +262,47 @@ export function ThemeSettingsPanel({ theme, resolved, media, apps, setDraft, rev
   );
 }
 
-/** The announcement bar over the header. */
-export function AnnouncementSettings({ theme, resolved, media, setDraft }: { theme: Theme; resolved: ResolvedStorefrontTheme; media: MediaPreviews; setDraft: SetTheme }) {
-  const t = useMessages(onlineStoreMessages);
-  const block = useBlockChoice(theme, resolved, setDraft, media);
-  return (
-    <div className="space-y-4">
-      <Field id="theme-top-bar" label={t("topBar")}>
-        <SearchableSelect
-          id="theme-top-bar"
-          value={theme.blocks.topBar.variant}
-          options={storefrontBlockVariants("topBar").map((variant) => ({
-            value: variant,
-            label: t(`topBar_${variant}` as MessageKey),
-            description: t(`topBar_${variant}Help` as MessageKey),
-          }))}
-          onValueChange={block.set("topBar")}
-          triggerClassName="w-full"
-        />
-      </Field>
-      {block.fields("topBar")}
-    </div>
-  );
+/** The announcement over the header: its words and its link; without words there is none. */
+export function AnnouncementSettings({ theme, media, setDraft }: Omit<PartProps, "apps">) {
+  return <div className="space-y-4">{useBlockChoice(theme, setDraft, media).fields("topBar")}</div>;
 }
 
-type PartProps = { theme: Theme; resolved: ResolvedStorefrontTheme; media: MediaPreviews; apps: readonly ThemeApp[]; setDraft: SetTheme };
+type PartProps = { theme: Theme; media: MediaPreviews; apps: readonly ThemeApp[]; setDraft: SetTheme };
 
 /** The header's layout and the menus it shows on computers and phones (or the app that draws the header), and its colour, which either wears. */
-export function HeaderSettings({ theme, resolved, media, apps, setDraft }: PartProps) {
+export function HeaderSettings({ theme, media, apps, setDraft }: PartProps) {
   const words = useMessages(themeSettingMessages);
+  const t = useMessages(onlineStoreMessages);
+  const { drawing } = useLogo(logoUrlOf(theme, media));
+  const stands = drawing && theme.brand.logo ? storefrontLogoOnHeader(theme, drawing) : "own";
   return (
     <div className="space-y-4">
-      <Field id="theme-header-tone" label={words("t.headerTone")}>
+      <Field id="theme-header-tone" label={words("t.headerTone")} help={stands === "white" ? t("logoInWhite") : undefined}>
         <SearchableSelect
           id="theme-header-tone"
           value={headerTone(theme)}
           options={STOREFRONT_HEADER_TONES.map((tone) => ({ value: tone, label: words(`t.headerTone.${tone}`) }))}
-          onValueChange={(tone) => setDraft((current) => setHeaderTone(current, tone as StorefrontHeaderTone))}
+          onValueChange={(tone) => setDraft((current) => storefrontThemeWithLogoDrawn(setHeaderTone(current, tone as StorefrontHeaderTone), drawing))}
           triggerClassName="w-full"
         />
       </Field>
+      {stands === "lost" ? (
+        <Alert variant="warning">
+          <TriangleAlert aria-hidden="true" />
+          <AlertDescription>{t("logoLost")}</AlertDescription>
+        </Alert>
+      ) : null}
       <AppSkinSettings unit="header" theme={theme} apps={apps} media={media} setDraft={setDraft}>
-        {(place) => <BuiltInHeaderSettings theme={theme} resolved={resolved} media={media} setDraft={setDraft} place={place} />}
+        {(place) => <BuiltInHeaderSettings theme={theme} media={media} setDraft={setDraft} place={place} />}
       </AppSkinSettings>
     </div>
   );
 }
 
-function BuiltInHeaderSettings({ theme, resolved, media, setDraft, place }: Omit<PartProps, "apps"> & { place: SkinSettingsPlace }) {
+function BuiltInHeaderSettings({ theme, media, setDraft, place }: Omit<PartProps, "apps"> & { place: SkinSettingsPlace }) {
   const t = useMessages(onlineStoreMessages);
-  const fitReason = useFitReason(resolved.facts);
   const editor = useMessages(themeEditorFull);
-  const block = useBlockChoice(theme, resolved, setDraft, media);
+  const block = useBlockChoice(theme, setDraft, media);
   const [open, setOpen] = useState<string | null | undefined>(undefined);
   const showDevice = useContext(ShowPreviewDeviceContext);
   return (
@@ -329,7 +317,6 @@ function BuiltInHeaderSettings({ theme, resolved, media, setDraft, place }: Omit
           options={block.options<ResolvedStorefrontThemeLayout["header"]>("header", "header", (kind, variant) => <HeaderSketch kind={kind} variant={variant} />)}
           onChange={block.set("header")}
         />
-        {block.fitNote("header", "header")}
         {block.fields("header")}
       </SettingsGroup>
       <SettingsGroup
@@ -352,22 +339,7 @@ function BuiltInHeaderSettings({ theme, resolved, media, setDraft, place }: Omit
             }))}
             triggerClassName="w-full"
           />
-          <FitNote
-            fallback={resolved.fallbacks.find((fallback) => fallback.kind === "navigation" && fallback.key === "source") ?? null}
-            name={(source) => t(`menuSource_${source}` as MessageKey)}
-            reason={fitReason}
-          />
         </Field>
-        <VisualChoice
-          label={t("menuStyleDesktop")}
-          showLabel
-          value={theme.blocks.desktopNav.variant}
-          className="grid-cols-2"
-          options={block.options<ResolvedStorefrontThemeLayout["navigation"]>("desktopNav", "navigation", (kind) => <NavigationSketch kind={kind} />, true)}
-          onChange={block.set("desktopNav")}
-        />
-        {block.fitNote("desktopNav", "navigation")}
-        {block.fields("desktopNav")}
       </SettingsGroup>
       <SettingsGroup title={t("menuStylePhone")} onOpen={() => showDevice?.("phone")}>
         <VisualChoice
@@ -385,9 +357,9 @@ function BuiltInHeaderSettings({ theme, resolved, media, setDraft, place }: Omit
 }
 
 /** The footer's layout and words (or the app that draws the footer). */
-export function FooterSettings({ theme, resolved, media, apps, setDraft }: PartProps) {
+export function FooterSettings({ theme, media, apps, setDraft }: PartProps) {
   const t = useMessages(onlineStoreMessages);
-  const block = useBlockChoice(theme, resolved, setDraft, media);
+  const block = useBlockChoice(theme, setDraft, media);
   return (
     <AppSkinSettings unit="footer" theme={theme} apps={apps} media={media} setDraft={setDraft}>
       {() => (
@@ -397,10 +369,9 @@ export function FooterSettings({ theme, resolved, media, apps, setDraft }: PartP
             label={t("footer")}
             value={theme.blocks.footer.variant}
             className="grid-cols-2"
-            options={block.options<ResolvedStorefrontThemeLayout["footer"]>("footer", "footer", (kind) => <FooterSketch kind={kind} />)}
+            options={block.options<"columns" | "compact">("footer", "footer", (kind) => <FooterSketch kind={kind} />, true)}
             onChange={block.set("footer")}
           />
-          {block.fitNote("footer", "footer")}
           {block.fields("footer")}
         </div>
       )}

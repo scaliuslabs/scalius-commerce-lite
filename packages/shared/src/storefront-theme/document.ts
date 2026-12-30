@@ -27,6 +27,7 @@ import {
   type StorefrontBlockSlot,
   type StorefrontThemeBlocks,
 } from "./blocks";
+import { storefrontPageBlockSchema, storefrontPostBlockSchema } from "./content-blocks";
 import { storefrontAppValuesSchema, storefrontSkinRefSchemaOf, storefrontThemeAppsSchemaOf } from "./apps";
 import { storefrontThemeBrandSchema } from "./brand";
 import { storefrontSectionStyleSchema } from "./section-style";
@@ -35,8 +36,6 @@ import { storefrontSettingBindingsSchema } from "./bindings";
 import { storefrontLandingPageSchemaOf, storefrontLandingPagesSchemaOf, storefrontPageTemplateSchemaOf, storefrontPageTemplatesSchemaOf } from "./pages";
 import {
   buildStorefrontTokenCss,
-  listStorefrontPagePaintContrastProblems,
-  storefrontTokensWithReadablePaint,
   storefrontDarkColorsMissing,
   storefrontDarkPalette,
   storefrontThemeColorsSchema,
@@ -47,31 +46,12 @@ import {
 } from "./tokens";
 import { storefrontThemeTranslationsSchema } from "./text";
 import { storefrontPrivatePagesSchema } from "./private-schema";
+import { STOREFRONT_START_IDS, STOREFRONT_TEMPLATE_IDS } from "./starts";
 import { STOREFRONT_THEME_DOCUMENT_VERSION } from "./version";
+import { storefrontLayoutIdSchema } from "./layout-ids";
+import { storefrontLayoutsSchemasOf } from "./layout-shape";
 
 export { STOREFRONT_THEME_DOCUMENT_VERSION };
-
-/**
- * The looks, each a set of token values and block choices on the one design
- * system: Department (the default: many kinds of goods), Boutique (one
- * brand) and One product (a seller of one to ten).
- */
-export const STOREFRONT_TEMPLATE_IDS = ["department", "boutique", "one-product"] as const;
-export type StorefrontTemplateId = (typeof STOREFRONT_TEMPLATE_IDS)[number];
-
-/** The styles, by the look each belongs to; a look's first is its default. A style is colours, type and a few settings chosen together. */
-export const STOREFRONT_TEMPLATE_STYLES = {
-  department: ["ink", "grocer", "signal"],
-  boutique: ["linen", "blush", "loom", "midnight"],
-  "one-product": ["paper", "bold"],
-} as const satisfies Record<StorefrontTemplateId, readonly string[]>;
-export type StorefrontStyleId = (typeof STOREFRONT_TEMPLATE_STYLES)[StorefrontTemplateId][number];
-export const STOREFRONT_STYLE_IDS = STOREFRONT_TEMPLATE_IDS.flatMap((id) => [...STOREFRONT_TEMPLATE_STYLES[id]]) as [StorefrontStyleId, ...StorefrontStyleId[]];
-
-/** The look a style belongs to. */
-export function storefrontStyleTemplate(style: StorefrontStyleId): StorefrontTemplateId {
-  return STOREFRONT_TEMPLATE_IDS.find((id) => (STOREFRONT_TEMPLATE_STYLES[id] as readonly string[]).includes(style))!;
-}
 
 /**
  * A variant and every variant it can fall back to: the resolver picks one
@@ -116,16 +96,13 @@ export function listStorefrontThemeDocumentContrastProblems(document: {
  * colours, so applying a template never opens a draft with a setting to fix.
  */
 export function storefrontThemeWithReadableDarkColors<Document extends {
-  tokens: Pick<StorefrontThemeTokens, "colors" | "headerTone" | "colorScheme" | "darkColors" | "colorSchemeToggle"> & Partial<Pick<StorefrontThemeTokens, "pagePaint">>;
+  tokens: Pick<StorefrontThemeTokens, "colors" | "headerTone" | "colorScheme" | "darkColors" | "colorSchemeToggle">;
   blocks: StorefrontThemeBlocks;
 }>(document: Document): Document {
   const { darkColors } = document.tokens;
   const readable = !darkColors || !storefrontThemeShowsDarkColors(document.tokens) || (listStorefrontThemeDocumentContrastProblems(document, "darkColors").length === 0
     && listStorefrontThemeSemanticColorProblems(darkColors).length === 0);
-  const tokens = readable ? document.tokens : { ...document.tokens, darkColors: storefrontDarkPalette(document.tokens.colors) };
-  // A page paint the look's colours cannot read on goes: the page colour paints.
-  const painted = storefrontTokensWithReadablePaint(tokens);
-  return painted === document.tokens ? document : { ...document, tokens: painted };
+  return readable ? document : { ...document, tokens: { ...document.tokens, darkColors: storefrontDarkPalette(document.tokens.colors) } };
 }
 
 /** The colour token behind a contrast role in one colour set (header roles follow the header tone). */
@@ -175,6 +152,12 @@ export function buildStorefrontThemeDocumentSchemas(name: StorefrontSchemaNamer 
   const sections = name("StorefrontSectionList", storefrontSectionListSchemaOf({ skin, bindings, productSource, appValues, keptFrom, eyebrow, text, cta, style }));
   const landingPage = name("StorefrontLandingPage", storefrontLandingPageSchemaOf(sections));
   const pageTemplate = name("StorefrontPageTemplate", storefrontPageTemplateSchemaOf(sections));
+  const plainBlocks = storefrontThemeBlocksSchemaOf(bindings, appValues);
+  // Named once: the default layout's blocks and every named layout's are the same.
+  const product = name("StorefrontProductBlock", plainBlocks.shape.product);
+  const listing = name("StorefrontListingBlock", plainBlocks.shape.listing);
+  const blocks = plainBlocks.extend({ product, listing });
+  const { layouts, removed } = storefrontLayoutsSchemasOf({ product, listing, page: storefrontPageBlockSchema, post: storefrontPostBlockSchema, skin, sections });
   const tokens = storefrontThemeTokensSchemaOf(name("StorefrontThemeColors", storefrontThemeColorsSchema));
   const document = z.object({
     version: z.literal(STOREFRONT_THEME_DOCUMENT_VERSION),
@@ -184,12 +167,12 @@ export function buildStorefrontThemeDocumentSchemas(name: StorefrontSchemaNamer 
      * blocks from any template (or a builder) mix freely.
      */
     template: z.enum(STOREFRONT_TEMPLATE_IDS),
-    /** The style the tokens and blocks started from: a label too. */
-    style: z.enum(STOREFRONT_STYLE_IDS),
+    /** The start the tokens and blocks came from (starts.ts, "What do you sell?"): a label too. */
+    start: z.enum(STOREFRONT_START_IDS),
     tokens,
     /** The logo, its width, the footer logo and the tab icon (media ids). */
     brand: storefrontThemeBrandSchema,
-    blocks: storefrontThemeBlocksSchemaOf(bindings, appValues),
+    blocks,
     /**
      * The units app skins draw (header, footer, product card, product page,
      * listing) and the app template the look came from. Absent: core draws
@@ -207,7 +190,17 @@ export function buildStorefrontThemeDocumentSchemas(name: StorefrontSchemaNamer 
       homeMode: storefrontHomeModeSchema,
       landing: storefrontLandingPagesSchemaOf(landingPage),
       templates: storefrontPageTemplatesSchemaOf(pageTemplate),
+      /** The layout of the search page (`layouts`); absent: the default listing. */
+      searchLayout: storefrontLayoutIdSchema.optional(),
     }).strict(),
+    /**
+     * Layouts a single product, listing, page or post can use beside its
+     * kind's default (layouts.ts), by id: the merchant's own and those an
+     * app's theme brought.
+     */
+    layouts: layouts.optional(),
+    /** Layouts removed while things still named them, and what those use instead. */
+    removedLayouts: removed.optional(),
     /**
      * The words of sections, skins, the announcement, the footer and landing
      * pages in the store's other languages, keyed by the source words
@@ -221,7 +214,7 @@ export function buildStorefrontThemeDocumentSchemas(name: StorefrontSchemaNamer 
      */
     privatePages: name("StorefrontPrivatePages", storefrontPrivatePagesSchema),
   }).strict();
-  return { document, sections, landingPage, pageTemplate };
+  return { document, sections, landingPage, pageTemplate, layoutParts: { product, listing, page: storefrontPageBlockSchema, post: storefrontPostBlockSchema, skin } };
 }
 
 /**
@@ -248,9 +241,8 @@ export interface StorefrontThemePolicyIssue {
 /**
  * What a write refuses in a well-formed document: dark colours wherever a
  * scheme or the switch shows them, readable text (AA) in each colour set
- * buyers see for the blocks chosen and every variant they fall back to, a
- * neutral helper text apart from the error colour, and the store's page
- * text on every colour the page paint shows. Never run on a read: a stored
+ * buyers see for the blocks chosen and every variant they fall back to, and a
+ * neutral helper text apart from the error colour. Never run on a read: a stored
  * document a later, stricter policy refuses still reads and draws as it
  * was saved, and is refused only when it is saved again.
  */
@@ -274,14 +266,6 @@ export function storefrontThemeDocumentPolicyIssues(document: Pick<StorefrontThe
     }
     for (const problem of listStorefrontThemeSemanticColorProblems(colors)) {
       issues.push({ path: ["tokens", set, "muted-foreground"], reason: "semantic_color", message: problem });
-    }
-    // The page's paint is the surface of the store's page text: it reads on every colour the paint shows.
-    for (const { text, surface, ratio } of listStorefrontPagePaintContrastProblems(tokens.pagePaint, colors)) {
-      issues.push({
-        path: ["tokens", "pagePaint"],
-        reason: "contrast",
-        message: `${text} on the page paint (${set === "darkColors" ? "dark colours, " : ""}${surface}) has contrast ${ratio.toFixed(2)}:1; it needs at least 4.5:1.`,
-      });
     }
   }
   return issues;

@@ -1,5 +1,7 @@
 // src/lib/api/orders.ts
 
+import type { DateUnavailableProblem } from "@scalius/shared/line-date-input";
+import type { DeliveryPromise } from "@scalius/shared/delivery-promise";
 import { apiFetch } from "./transport";
 import { runStorefrontContextStep } from "../checkout/context-session";
 import { checkoutVisit } from "../tracking/checkout-signals";
@@ -73,6 +75,8 @@ export type CartValidationIssue = {
     | "properties_invalid"
     /** A choice that needs the buyer's agreement was not agreed to at the words shown now: agree again. */
     | "confirmation_required"
+    /** A chosen date can't be had now: too soon by now, a closed weekday, a time not offered. */
+    | "date_unavailable"
     /** An app input needs a decision on the line before the order (placing only). */
     | "decision_required"
     | "fulfilment_unavailable"
@@ -89,6 +93,8 @@ export type CartValidationIssue = {
   currentPrice?: number;
   /** The buyer input a PROPERTIES_* issue is about, when it is one field. */
   propertyKey?: string | null;
+  /** On `date_unavailable`: why the day can't be had now (`dateProblemText` says it in the page's language). */
+  dateProblem?: DateUnavailableProblem;
 };
 
 /**
@@ -195,6 +201,7 @@ export type CartValidationResult = {
       id: string;
       name: string;
       description: string | null;
+      expectedDelivery?: DeliveryPromise | null;
       baseAmountMinor: number;
       feeWaived: boolean;
     };

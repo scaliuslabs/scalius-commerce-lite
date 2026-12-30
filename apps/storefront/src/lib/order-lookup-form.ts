@@ -213,7 +213,7 @@ export function enhanceOrderCodeForm(
     const operation = intent === "verify" ? "verify" : "send";
     if (intent === "send" && failure.status === 429) {
       // The code already sent still works: open its field, wait on the resend button.
-      const refusal = describeOrderCodeSendRefusal(copy, failure, text.unavailable, text.codeSent);
+      const refusal = describeOrderCodeSendRefusal(copy, failure, text.unavailable);
       showCodeStep();
       submit.disabled = false;
       setMessage(refusal.message, "danger");

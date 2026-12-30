@@ -14,6 +14,7 @@ import {
 import AppComponent from "@/components/apps/AppComponent.astro";
 import AppSlot from "@/components/apps/AppSlot.astro";
 import { appSkin, appSlotComponents, renderAppSkin } from "@/lib/extensions";
+import { dateInputWords } from "@/lib/date-input-copy";
 import { productPageData } from "@/lib/extensions/data";
 import {
   buyFormLabel,
@@ -32,41 +33,37 @@ import TemplateSections from "@/components/homepage/TemplateSections.astro";
 import { templateSectionData } from "@/lib/template-sections";
 import { bangladeshAddressesOffered, buildDeliveryFacts, noDeliveryText, physicalDeliveryOffered, productFulfilment, shippingMethodsForProfile, shippingMethodsForUnitPrice } from "@/lib/delivery-facts";
 import { productBuyerInputFields, resolveProductPageCopy } from "@/components/product/lib/buyer-inputs";
-import { formatMoney, pageMoney } from "@/lib/currency";
+import { pageMoney } from "@/lib/currency";
 import { localizedPaths } from "@/lib/localized-paths";
 import Layout from "@/layouts/Layout.astro";
-import ProductBreadcrumbs from "@/components/product/ProductBreadcrumbs.astro";
 import ProductGallery from "@/components/product/ProductGallery.astro";
 import Container from "@/components/ui/Container.astro";
-import ProductPageLayout from "@/components/product/ProductPageLayout.astro";
+import ProductPage from "@/components/product/ProductPage.astro";
+import ProductKeyFacts from "@/components/product/ProductKeyFacts.astro";
 import ProductBuyBox from "@/components/product/ProductBuyBox.astro";
 import RelatedProducts from "@/components/product/RelatedProducts.astro";
 import RecentlyViewedRecord from "@/components/homepage/RecentlyViewedRecord.astro";
-import StickyBuyBar from "@/components/product/StickyBuyBar.astro";
 import ProductReviews from "@/components/product/reviews/ProductReviews.astro";
 import ProductPageModule from "@/components/product/modules/ProductPageModule.astro";
 import {
-  KEY_ATTRIBUTES_MAX,
   compareSimilarProducts,
-  descriptionInInfoColumn,
-  featuresPlacement,
   productPageModules,
   publicSpecificationRows,
   type RenderedProductModule,
 } from "@/components/product/lib/product-page-modules";
 import { reviewStructuredData } from "@/lib/review-structured-data";
-import { pickReviewCopy, readProductReviews } from "@/components/product/reviews/review-format";
+import { pickReviewCopy } from "@/components/product/reviews/review-format";
 import { pickReviewFormCopy } from "@/lib/account-reviews";
-import { readStoreShape, resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
+import { resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
 import { resourceBindingContext } from "@/lib/setting-bindings";
-import { resolveProductPageTheme } from "@/components/product/lib/product-page-theme";
+import { productLayoutFacts } from "@/components/product/lib/product-layout-facts";
 import { storeContactLinks } from "@/lib/store-contact";
 import { shopCopy } from "@/lib/storefront-shop-copy";
 import { catalogCopy } from "@/lib/catalog-copy";
-import { galleryStageRatio } from "@/components/product/lib/gallery-images";
-import { productGalleryMainSlot } from "@/components/product/lib/gallery-images";
-import { featuredGalleryItem, productGalleryItems } from "@/components/product/lib/gallery-media";
-import { getProductImageUrl, hasProductImage, productImageSources } from "@/lib/product-media";
+import { STOREFRONT_PRODUCT_LAYOUTS } from "@scalius/shared/storefront-theme/product-layouts";
+import { productPhotoFrame, productPhotoSlot } from "@/components/product/lib/gallery-images";
+import { openingGallery } from "@/components/product/lib/gallery-media";
+import { getProductImageUrl, hasProductImage } from "@/lib/product-media";
 import { resolveMediaUrl } from "@/lib/media-url";
 import { responsiveImageSources } from "@/lib/responsive-image";
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
@@ -93,7 +90,7 @@ import {
   getBuyerVariantPricePresentation,
   getVariantDiscountedPrice,
 } from "@/components/product/lib/pricing-engine";
-import { initialVariantPresentation, resolveVariantImageForSelection } from "@/components/product/lib/variant-state-machine";
+import { filterVariantsBySelection, initialVariantPresentation } from "@/components/product/lib/variant-state-machine";
 import { storefrontDataUnavailableResponse } from "@/lib/storefront-unavailable-response";
 import {
   normalizeSavedProductCondition,
@@ -143,37 +140,30 @@ if (productResult.state === "unavailable" || !layoutData) {
 const productData = productResult.data;
 const { product, category, media, variants, recommendations } = productData;
 
-const requestTheme = await resolveRequestTheme(Astro, layoutData, resourceBindingContext(product, `/products/${product.slug}`, media));
+const requestTheme = await resolveRequestTheme(Astro, layoutData, resourceBindingContext(product, `/products/${product.slug}`, media), {
+  kind: "product",
+  named: [product.layout, ...product.categoryLayouts ?? []],
+  facts: productLayoutFacts(product, variants),
+});
 settlePhotoFrame(requestTheme, recommendations);
 // The theme editor's preview marks the page's parts so a click selects them.
 const editorMarks = requestTheme.preview !== null;
 const shop = shopCopy(requestTheme.language);
 const productWords = catalogCopy(requestTheme.language).product;
-const templateData = await templateSectionData("product", requestTheme);
+const templateData = await templateSectionData(Astro, "product", requestTheme);
 const productTemplate = requestTheme.resolved.pages.templates.product;
 
-// Theme -> Layout -> Product page: the gallery, the buy box's look and the
-// modules below the fold, in the template's order.
-const resolvedTheme = resolveProductPageTheme(
-  requestTheme,
-  product,
-  readStoreShape(layoutData.storeShape),
-);
-const themeLayout = resolvedTheme.layout;
-const productPageLayout = themeLayout.productPage;
-const buyBoxLook = themeLayout.buyBox.look;
-// Call and WhatsApp links and the EMI line show only when the buy box's settings ask for them.
-const contactLinks = themeLayout.buyBox.whatsapp
+// The product's layout, chosen with the request's theme, and the merchant's choices in it.
+const resolvedTheme = requestTheme.resolved;
+const choices = resolvedTheme.blocks.product;
+const layout = STOREFRONT_PRODUCT_LAYOUTS[choices.layout];
+const contactLinks = choices.whatsapp
   ? storeContactLinks(layoutData.business).filter((link) => link.kind !== "email")
   : [];
-const buyBoxShowsEmi = themeLayout.buyBox.emi;
 
 const similarProducts = compareSimilarProducts({ id: product.id, categoryId: category?.id ?? product.categoryId ?? null }, recommendations);
 const storePolicies = layoutData.policies ?? [];
-const sticky = resolvedTheme.blocks.product.sticky;
-const detailsInBuyBox = descriptionInInfoColumn(buyBoxLook);
-const specificationRows = publicSpecificationRows(product.attributes ?? []);
-const keySpecificationRows = specificationRows.filter((row) => row.keySpec).slice(0, KEY_ATTRIBUTES_MAX);
+const keySpecificationRows = publicSpecificationRows(product.attributes ?? []).filter((row) => row.keySpec);
 const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData);
 const configuredCurrencyDecimalPlaces = layoutData.currency?.decimalPlaces;
 const currencyDecimalPlaces =
@@ -200,13 +190,10 @@ const buyerInitialPresentation = initialVariantPresentation(
   buyerVariants,
 );
 const buyerPricingVariants = buyerInitialPresentation.pricingVariants;
-// The opening choice's own photo is the gallery's first paint (Dawn's
-// "selected or first available variant" featured media), so the selected
-// swatch and the photo agree before any script runs.
-const initialVariantMediaId = resolveVariantImageForSelection(
-  buyerVariants,
-  buyerInitialPresentation.selection,
-);
+// The photos of the SKUs the opening choice still allows: the gallery's first
+// paint agrees with the chosen colour before any script runs.
+const openingVariants = filterVariantsBySelection(buyerVariants, buyerInitialPresentation.selection);
+const openingPhotos = openingVariants.map((variant) => variant.imageId ?? "");
 const buyerPricePresentation = getBuyerVariantPricePresentation(
   {
     basePrice: product.price,
@@ -250,6 +237,7 @@ const reviewFormCopy = pickReviewFormCopy(productPageCopy, productPageCopy);
 const quickBuyNoticeByError: Record<string, string> = {
   customization_required: productPageCopy.customizationNeededText,
   customization_invalid: productPageCopy.customizationInvalidText,
+  date_unavailable: dateInputWords().unavailable,
   customization_unavailable: productPageCopy.customizationUnavailableText,
   product_unavailable: productWords.quickBuy.productUnavailable,
   variant_required: productWords.quickBuy.variantRequired,
@@ -284,29 +272,12 @@ const productImageCandidates = [
   ...media.map((item) => (item.kind === "image" ? item.url : item.posterUrl)),
 ].filter((url): url is string => hasProductImage(url));
 const primaryImageUrl = productImageCandidates[0] ?? null;
-// The gallery's own order and featured item (lib/gallery-media): the LCP
-// preload names exactly the file the first paint shows, with the srcset and
-// sizes of its slot. A video first paints its poster (in the photo's slot),
-// never the video.
-const galleryItems = productGalleryItems(product, media, buyerVariants);
-const initialGalleryMedia = featuredGalleryItem(galleryItems, initialVariantMediaId);
-// The photo box adapts to the photo the page paints first (its stored size,
-// within bounds), so a square photo never sits in a tall box with bands.
-const galleryLayout = {
-  ...productPageLayout,
-  stageRatio: galleryStageRatio(productPageLayout, requestTheme.layout.productCard.imageRatio, initialGalleryMedia?.aspectRatio ?? null),
-};
-const galleryMainSlot = productGalleryMainSlot(productPageLayout, galleryItems.length > 1);
-const initialGalleryPreload =
-  initialGalleryMedia?.kind === "video"
-    ? initialGalleryMedia.posterUrl
-      ? responsiveImageSources(initialGalleryMedia.posterUrl, galleryMainSlot)
-      : null
-    : initialGalleryMedia
-      ? responsiveImageSources(initialGalleryMedia.url, galleryMainSlot)
-      : primaryImageUrl
-        ? productImageSources(primaryImageUrl, galleryMainSlot)
-        : null;
+// The gallery's own order: the preload names exactly the file the first paint
+// shows, with the srcset and sizes of its slot. A video first paints its poster.
+const { listed: galleryPhotos, total: photoCount } = openingGallery(product, media, buyerVariants, openingPhotos);
+const openingPhoto = galleryPhotos[0] ?? null;
+const openingPhotoUrl = openingPhoto?.kind === "video" ? openingPhoto.posterUrl : openingPhoto?.url;
+const openingPhotoPreload = openingPhotoUrl ? responsiveImageSources(openingPhotoUrl, productPhotoSlot(layout.photos)) : null;
 const serializedProductImageUrl = getProductImageUrl(primaryImageUrl, 640);
 const schemaImageUrls = storefrontUrl
   ? Array.from(
@@ -462,8 +433,6 @@ const deliveryFacts = buildDeliveryFacts({
   formatMoney: pageMoney({ code: currencyCode, symbol: currencySymbol }),
   countries: pageCountries,
 });
-const fulfilmentBadge =
-  pageFulfilment === "service" ? productPageCopy.noDeliveryNeededBadgeText : null;
 // Digital items, gift cards and kits holding one are never paid in cash
 // (core's `cashPayable`). On a store that lists no other way to pay (no
 // gateway, no invoice) only a gift card pays for them: without a live one in
@@ -546,6 +515,7 @@ const productPageProjection = (): StorefrontProductPage => pageProjection ??= pr
   warrantyCopy: productPageCopy,
   // The form's inputs: the product's, then the apps' line inputs shown on it.
   buyerInputs: productBuyerInputFields(product, layoutData.lineInputs, productPageCopy),
+  delivery: deliveryFacts.find((fact) => fact.kind === "delivery")?.options,
 });
 const productMainSkin = await appSkin(Astro.locals, Astro.url, "product_main");
 const productMainMarkup = productMainSkin
@@ -556,33 +526,37 @@ const productMainMarkup = productMainSkin
   : null;
 const skinEmbeds = productMainMarkup?.embeds ?? new Set<string>();
 
-// Modules the product has data for, in the template's order (a module with
-// nothing to show is left out); the description stays in the buy box on
-// classic and Dawn, but a skin's buy form draws no details, so with a skin
-// the details module carries them. Every module reads data this page already has.
-const pageModules = productPageModules(resolvedTheme.blocks.product.below, product, {
-  look: productMainMarkup ? { ...buyBoxLook, details: "below" } : buyBoxLook,
+// What this product has something to say in, in the template's order: rows that
+// open, then shelves of goods. A skin that draws the description itself gets
+// the row only where it places it. Every module reads data this page already has.
+const { rows: pageRows, shelves } = productPageModules(resolvedTheme.blocks.product.below, product, {
   hasRelated: recommendations.products.length > 0,
   similar: similarProducts.length,
-  policies: storePolicies.length,
+  policies: storePolicies.length + deliveryFacts.length,
+  factsTable: layout.facts === "table" && !productMainMarkup,
 });
-const featuresAt = featuresPlacement(pageModules, buyBoxLook);
-// A module the skin places draws there and not again below.
 const placedModules = productMainMarkup ? placedProductModules(productMainMarkup.parts) : new Set<RenderedProductModule>();
-// The details module draws the description, except below a skin (the skin
-// draws it itself) unless the skin places the module, which is then the
-// store's whole details module. With nothing to draw it goes.
-const detailsDescription = !productMainMarkup || placedModules.has("description");
-const detailsContent = (detailsDescription && Boolean(product.description))
-  || (product.additionalInfo?.length ?? 0) > 0 || (featuresAt === "description" && (product.features?.length ?? 0) > 0);
-// Every module the page draws, below or where the skin placed it.
-const drawnModules = pageModules.filter((module) => module !== "description" || detailsContent);
-const shownModules = drawnModules.filter((module) => !placedModules.has(module)
-  && !(module === "reviews" && skinEmbeds.has("reviews")) && !(module === "related" && skinEmbeds.has("recommendations")));
+const descriptionRow = !productMainMarkup || placedModules.has("description");
+const hasDetails = (descriptionRow && Boolean(product.description)) || (product.features?.length ?? 0) > 0 || (product.additionalInfo?.length ?? 0) > 0;
+// Every module the page draws, here or where the skin placed it.
+const drawnModules = [...pageRows, ...shelves].filter((module) => module !== "description" || hasDetails);
+const isHere = (module: RenderedProductModule) => drawnModules.includes(module) && !placedModules.has(module)
+  && !(module === "reviews" && skinEmbeds.has("reviews")) && !(module === "related" && skinEmbeds.has("recommendations"));
+const shownRows = pageRows.filter(isHere);
+// The merchant's own sections may stand between two rows (`sections`): what is before them stays with the buying part.
+const cut = shownRows.indexOf("sections");
+const firstRows = cut < 0 ? shownRows : shownRows.slice(0, cut);
+const laterRows = cut < 0 ? [] : shownRows.slice(cut + 1);
+// Beside the photos stand the short rows; what others say is long and takes the width under both columns, unless the
+// photos go on for screens: then it stands beside them too.
+const manyPhotos = photoCount >= { one: Infinity, pairs: 5, column: 3 }[layout.photos];
+const besideEnd = layout.rows !== "beside" || productMainMarkup ? 0 : firstRows.includes("reviews") && !manyPhotos ? firstRows.indexOf("reviews") : firstRows.length;
+const [besideRows, underRows] = [firstRows.slice(0, besideEnd), firstRows.slice(besideEnd)];
+const detailsHref = shownRows.includes("spec_table") ? "#specifications" : null;
+const deliveryHref = shownRows.includes("policies") ? "#delivery" : null;
 const appsBelow = (await appSlotComponents(Astro.locals, Astro.url, "product.below")).length > 0;
 const buyBox = {
-  // The warranty row opens on the SKU the page opens with.
-  openingVariantId: buyerInitialPresentation.stockVariant?.id ?? null,
+  opening: openingVariants,
   summary: {
     product,
     category: productCategory,
@@ -599,32 +573,31 @@ const buyBox = {
     deliveryUnavailableText,
     deliveryPreviewHint: editorMarks && deliveryUnavailable,
     actionCopy: productPageCopy,
-    fulfilmentBadge,
-    look: buyBoxLook,
+    layout: choices.layout,
+    secondButton: choices.secondButton,
+    boughtAtOnce: pageFulfilment === "digital",
+    nativeQuantity: choices.quantity,
     stockWords: shop.product.stock,
     soldOutLink: shop.product.seeSimilar,
-    details: detailsInBuyBox,
-    detailsFeatures: featuresAt === "description",
   },
   reviewCopy,
-  features: { shown: featuresAt === "buy-box", title: productPageCopy.productKeyFeaturesText },
-  emi: buyBoxShowsEmi,
+  emi: choices.emi,
   contactLinks,
   contactCopy: shop.product.contact,
   blockData: productPageProjection,
   fulfilment: pageFulfilment,
   deliveryFacts,
+  deliveryHref,
   canPurchaseAny: buyerStockSummary.canPurchaseAny,
 };
 // One of the template's modules, below the fold or where a skin places it.
 const moduleProps = (module: RenderedProductModule) => ({
   module,
   mark: editorMarks ? themeEditorModuleMark(module) : null,
+  first: module === shownRows[0],
   product,
-  description: detailsDescription,
-  detailsFeatures: featuresAt === "description",
-  specificationRows,
-  keySpecificationRows,
+  description: descriptionRow,
+  deliveryFacts,
   similarProducts,
   policies: storePolicies,
   recommendations,
@@ -634,21 +607,26 @@ const moduleProps = (module: RenderedProductModule) => ({
   words: productWords,
   reviews: { copy: reviewCopy, formCopy: reviewFormCopy, storeName: sellerSchemaName },
 });
+/** The merchant's own sections before and after the product (`pages.templates.product`). */
+const ownSections = {
+  template: productTemplate,
+  data: templateData,
+  deliveryFacts,
+  currencySymbol,
+  currencyCode,
+  preview: editorMarks,
+  languageCode: layoutData.storefrontCopy?.languageCode,
+};
 // What a product_main skin's embeds render: the store's own buy box (the
 // skin owns the description), gallery, reviews, related products and the
 // template's modules it places.
 const productGalleryProps = {
   product,
   media,
-  initialProductMediaId: initialVariantMediaId,
   variants: buyerVariants,
-  layout: galleryLayout,
-  playVideoLabel: productPageCopy.productPlayVideoText,
-  zoomLabel: shop.product.zoomPhoto,
-  zoomOfLabel: shop.product.zoomPhotoOf,
-  showAllLabel: shop.product.showAllPhotos,
-  stepLabels: { previous: shop.product.previousPhoto, next: shop.product.nextPhoto },
-  positionLabel: shop.product.photoOf,
+  openingPhotos,
+  layout,
+  frame: productPhotoFrame(openingPhoto?.aspectRatio ?? null, requestTheme.layout.productCard.imageRatio),
 };
 // The skin's one buy form, and the parts it places apart from it
 // (`<BuyFormPart />`): each part draws from the same summary, so its options,
@@ -664,7 +642,6 @@ const skinBuyBox = {
   placedOffers: skinBuyFormData.offers !== "false",
   summary: {
     ...buyBox.summary,
-    details: false,
     title: skinBuyFormData.title !== "false",
     nativeOptions: skinBuyFormData.options !== "false",
     optionsLayout: buyFormOptionLayoutOf(skinBuyFormData["options-layout"]) ?? "swatches",
@@ -699,7 +676,7 @@ const productEmbeds: EmbedRenderers = {
   // template lists none: the skin that places it draws no description itself.
   "product_module": ({ data }) => {
     const module = productModuleOf(data.name);
-    return module && (drawnModules.includes(module) || (module === "description" && detailsContent))
+    return module && (drawnModules.includes(module) || (module === "description" && hasDetails))
       ? { component: ProductPageModule as EmbedRender["component"], props: moduleProps(module) }
       : null;
   },
@@ -713,7 +690,7 @@ const schemaDescription = productSchemaDescription(product.description, product.
 // Review items are stated only where the page shows them (the `reviews`
 // module); the rating stays with the summary under the title.
 const pageReviewSchema = reviewStructuredData(product);
-const reviewSchema = pageReviewSchema && !shownModules.includes("reviews") && !skinEmbeds.has("reviews")
+const reviewSchema = pageReviewSchema && !drawnModules.includes("reviews")
   ? { aggregateRating: pageReviewSchema.aggregateRating }
   : pageReviewSchema;
 const productJsonLd =
@@ -857,37 +834,27 @@ const productCategoryAnalytics = productCategory
   ogCurrency={currencyCode}
   noindex={product.noIndex === true}
 >
-  {/* The details' rich text paints styled from the head; a skin that draws the
-      description itself needs no sheet (RichContent links it wherever else rich text draws). */}
+  {/* The rows' rich text paints styled from the head (RichContent links the sheet wherever else rich text draws). */}
   <Fragment slot="head">
-    <RichTextStyles when={detailsContent} />
+    <RichTextStyles when={hasDetails} />
   </Fragment>
 
   <Fragment slot="preload">
     {
-      initialGalleryPreload && (!productMainMarkup || skinEmbeds.has("gallery")) && (
+      openingPhotoPreload && (!productMainMarkup || skinEmbeds.has("gallery")) && (
         <link
           rel="preload"
           as="image"
-          href={initialGalleryPreload.srcset ? undefined : initialGalleryPreload.src}
-          imagesrcset={initialGalleryPreload.srcset}
-          imagesizes={initialGalleryPreload.sizes}
+          href={openingPhotoPreload.srcset ? undefined : openingPhotoPreload.src}
+          imagesrcset={openingPhotoPreload.srcset}
+          imagesizes={openingPhotoPreload.sizes}
           fetchpriority="high"
         />
       )
     }
   </Fragment>
 
-  <TemplateSections
-    template={productTemplate}
-    region="before"
-    data={templateData}
-    deliveryFacts={deliveryFacts}
-    currencySymbol={currencySymbol}
-    currencyCode={currencyCode}
-    preview={editorMarks}
-    languageCode={layoutData.storefrontCopy?.languageCode}
-  />
+  <TemplateSections region="before" {...ownSections} />
 
   <div
     class="min-h-screen product-container"
@@ -920,34 +887,26 @@ const productCategoryAnalytics = productCategory
         <AppComponent markup={productMainMarkup} embeds={productEmbeds} />
       </div>
     ) : (
-      <Fragment>
-        <ProductBreadcrumbs product={product} category={productCategory} />
-
-        <Container
-          as="section"
-          class="pt-2 pb-6 sm:pt-4 lg:pt-6 lg:pb-8"
-          data-theme-section-id={editorMarks ? THEME_EDITOR_MARKS.productMain : undefined}
-        >
-          <ProductPageLayout gallery={productPageLayout.gallery}>
-            <ProductGallery {...productGalleryProps} />
-            <ProductBuyBox {...buyBox} />
-          </ProductPageLayout>
-        </Container>
-      </Fragment>
+      <ProductPage layout={choices.layout} photos={openingPhoto !== null} path={productPageProjection().product.breadcrumbs.slice(0, -1)} pathLabel={catalogCopy(requestTheme.language).breadcrumb.label} mark={editorMarks ? THEME_EDITOR_MARKS.productMain : undefined}>
+        {openingPhoto && <ProductGallery slot="photos" {...productGalleryProps} />}
+        <ProductBuyBox slot="buy" {...buyBox}>
+          <ProductKeyFacts slot="facts" rows={keySpecificationRows} table={layout.facts === "table"} detailsHref={detailsHref} words={productWords} />
+          {besideRows.length > 0 && (
+            <div slot="rows" class="product-rows">{besideRows.map((module) => <ProductPageModule {...moduleProps(module)} />)}</div>
+          )}
+        </ProductBuyBox>
+        {underRows.length > 0 && (
+          <div slot="rows" class="product-rows">{underRows.map((module) => <ProductPageModule {...moduleProps(module)} />)}</div>
+        )}
+      </ProductPage>
     )}
 
-    <StickyBuyBar
-      productName={product.name}
-      action={buyerStockSummary.canPurchaseAny && product.customizationUnavailable !== true && !purchaseUnavailable
-        ? { label: skinBuyLabels.add ?? productPageCopy.addToCartText, disabled: false }
-        : { label: productPageCopy.unavailableText, disabled: true }}
-      price={formatMoney(buyerDisplayedPrice, { code: currencyCode, symbol: currencySymbol })}
-      phone={sticky.phone === "buy-bar"}
-      desktop={sticky.desktop === "product-bar"}
-    />
+    {productMainMarkup && firstRows.length > 0 && <Container><div class="product-rows">{firstRows.map((module) => <ProductPageModule {...moduleProps(module)} />)}</div></Container>}
+    {cut >= 0 && <TemplateSections region="after" {...ownSections} />}
+    {laterRows.length > 0 && <Container class="mt-section"><div class="product-rows">{laterRows.map((module) => <ProductPageModule {...moduleProps(module)} />)}</div></Container>}
 
-    {/* The template's modules below the fold, in its order (each a preview mark in the theme editor). */}
-    {shownModules.map((module) => <ProductPageModule {...moduleProps(module)} />)}
+    {/* The goods like it after the last row. */}
+    <Container>{shelves.filter(isHere).map((module) => <ProductPageModule {...moduleProps(module)} />)}</Container>
 
     {placedOfferLines && (
       <Fragment>
@@ -962,16 +921,7 @@ const productCategoryAnalytics = productCategory
     </ThemeEditorMark>
   </div>
 
-  <TemplateSections
-    template={productTemplate}
-    region="after"
-    data={templateData}
-    deliveryFacts={deliveryFacts}
-    currencySymbol={currencySymbol}
-    currencyCode={currencyCode}
-    preview={editorMarks}
-    languageCode={layoutData.storefrontCopy?.languageCode}
-  />
+  {cut < 0 && <TemplateSections region="after" {...ownSections} />}
 
   <RecentlyViewedRecord
     id={product.id}
@@ -1009,36 +959,10 @@ const productCategoryAnalytics = productCategory
   installStickyColumns();
 </script>
 <script>
-  import type { Product, Category, ProductVariant } from "@/lib/api";
-  import { scheduleNonCriticalAnalytics } from "@/lib/non-critical-analytics";
+  import { productViewed } from "@/lib/buyer-events/product-viewed";
 
-  // `product_viewed` (buyer-events.ts), outside the first paint: the product,
-  // the SKU shown when the page names one price, and its category.
-  document.addEventListener("DOMContentLoaded", () => {
-    const container = document.getElementById("product-container");
-    const { fbProductDetails, fbCategoryDetails, fbVariantsDetails } = container?.dataset ?? {};
-    if (!fbProductDetails || !fbCategoryDetails || !fbVariantsDetails) return;
-    try {
-      const product: Product = JSON.parse(fbProductDetails);
-      const category: Category | null = JSON.parse(fbCategoryDetails);
-      const [variant]: ProductVariant[] = JSON.parse(fbVariantsDetails);
-      // The bus loads then too, off the first paint.
-      scheduleNonCriticalAnalytics(() => {
-        // Each import names what it takes, so neither module ships a namespace of every export.
-        void Promise.all([
-          import("@/lib/buyer-events/bus").then(({ emitBuyerEvent }) => emitBuyerEvent),
-          import("@/lib/buyer-events/lines").then(({ merchandise }) => merchandise),
-        ]).then(([emitBuyerEvent, merchandise]) => {
-          emitBuyerEvent("product_viewed", {
-            merchandise: merchandise({ productId: product.id, variantId: variant?.id ?? null, title: product.name, price: product.discountedPrice }),
-            category: category?.name ?? null,
-          });
-        }, () => undefined);
-      });
-    } catch (error: unknown) {
-      console.error("product_viewed: the page's product data did not parse", error);
-    }
-  });
+  // Outside the first paint.
+  document.addEventListener("DOMContentLoaded", () => productViewed(document.getElementById("product-container")));
 </script>
 
 <style is:inline>

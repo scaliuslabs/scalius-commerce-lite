@@ -8,6 +8,7 @@
 import {
   PRIVATE_PAGES,
   PRIVATE_TOKEN_MODE_CSS,
+  privateCartTopArrangement,
   privateFrame,
   privatePagesCss,
   privateItemIsDefault,
@@ -44,11 +45,14 @@ export interface PrivatePagePlan {
   icons: Record<string, string>;
   /**
    * The page is in token mode (the theme set tokens): every colour comes from
-   * the compiled table, and the page is drawn from its arrangement (the
-   * default one when the theme set none), so the table's places are the page's.
+   * the compiled table, and the page is drawn as the arrangement its look was
+   * checked on (the default one when the theme set none), so the table's places are the page's.
    */
   tokens: boolean;
 }
+
+/** The least width of the page (its `max-width`) the store's own cart draws its two columns in. */
+const CART_COLUMNS_PAGE = 1024;
 
 export function privatePagePlan(theme: StorefrontThemeDocument, page: PrivatePageKey, language: string, asset: PrivateAssetUrl): PrivatePagePlan {
   const privatePages = servedPrivatePages(theme.privatePages);
@@ -56,7 +60,14 @@ export function privatePagePlan(theme: StorefrontThemeDocument, page: PrivatePag
   const tokens = privatePageTokenMode(theme.privatePages, page);
   // In token mode a page with no arrangement draws the one its look was checked on (the payment step's from its block).
   const arrangement = privatePageArrangement(privatePages, page) ?? (tokens && page === "checkout" ? privateCheckoutBlockArrangement(theme.blocks.checkout) : undefined);
-  const layout = tokens ? [...arrangement?.layout ?? spec.layout] : privateLayoutIsDefault(page, arrangement) ? null : arrangement!.layout!;
+  // The store's own cart page stands as its default arrangement does (CartPageLayout.astro), so a look checked on that
+  // one is drawn on it: with its column on a wide screen, and a long cart's lines folded over the form on a phone.
+  const own = privateLayoutIsDefault(page, arrangement) && (!tokens || page === "cart");
+  const frame = privateFrame(page, arrangement);
+  // Its two columns ask the screen's width, not the page's: a page the theme keeps narrow has no room for them (the form
+  // was left 280px, a line's title 10px), so it stands in one column at every width.
+  const slim = own && page === "cart" && (frame === "narrow" || Number(privatePages.tokens.cart?.frame?.["max-width"] ?? CART_COLUMNS_PAGE) < CART_COLUMNS_PAGE);
+  const layout = slim ? privateCartTopArrangement().layout! : own ? null : [...arrangement?.layout ?? spec.layout];
   const icons = Object.fromEntries(spec.icons.flatMap((key) => {
     const ref = privatePages.icons[key];
     const url = ref ? asset(ref) : null;
@@ -64,7 +75,7 @@ export function privatePagePlan(theme: StorefrontThemeDocument, page: PrivatePag
   }));
   return {
     page,
-    frame: privateFrame(page, arrangement),
+    frame,
     layout,
     items: Object.fromEntries(Object.keys(spec.items).map((item) => [item, privateItemIsDefault(page, item, arrangement) ? null : arrangement!.items![item]!])),
     variants: partVariants(spec.parts, layout ?? []),

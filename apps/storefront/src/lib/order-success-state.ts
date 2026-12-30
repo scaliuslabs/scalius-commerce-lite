@@ -17,6 +17,8 @@ import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 
 import { baseLanguage, numberLocale } from "@scalius/shared/locale-format";
 import { formatUnitRange } from "@scalius/shared/locale-words";
+import { expectedDeliveryLine } from "./expected-delivery";
+import { readDeliveryDuration } from "@scalius/shared/delivery-promise";
 import { storefrontLanguage } from "./storefront-language";
 import { pageLanguage, storeRegion } from "./store-time-zone";
 import { isPaymentMethodIdShape } from "./payment-method-id";
@@ -64,7 +66,7 @@ export function readReceiptGiftCardTenders(order: OrderGiftCardFacts): ReceiptGi
 export function formatOrderSuccessPaymentMethod(
   value: string | null | undefined,
   copy: CheckoutLanguageData,
-  order: OrderGiftCardFacts & { shippingMethodKind?: string | null; requiresShipping?: boolean | null } = {},
+  order: OrderGiftCardFacts & { shippingMethodKind?: string | null; requiresShipping?: boolean | null; buyerView?: Partial<Pick<BuyerOrderView, "cashDue">> } = {},
   /** The store's checkout gateways: an app wallet reads by their checkout name. */
   gateways?: readonly ServedGateway[] | null,
 ): string {
@@ -72,7 +74,9 @@ export function formatOrderSuccessPaymentMethod(
   if (normalize(value) === GIFT_CARD_PAYMENT_METHOD) return giftCard;
   // Cash reads "Pay at pickup" / "Pay on service" from the order's delivery facts.
   const method = formatGatewayPaymentMethod(value, copy, order, gateways);
-  return readReceiptGiftCardTenders(order).length > 0 ? `${giftCard} + ${method}` : method;
+  // An advance paid online, the rest in cash: "bKash + Cash on delivery".
+  const cash = order.buyerView?.cashDue && normalize(value) !== "cod" ? [formatGatewayPaymentMethod("cod", copy, order, gateways)] : [];
+  return [...(readReceiptGiftCardTenders(order).length > 0 ? [giftCard] : []), method, ...cash].join(" + ");
 }
 
 /** What a hosted payment's return (or a payment that could not start) says in `result`. */
@@ -142,7 +146,7 @@ export function codDueText(order: OrderDeliveryFacts, copy: CheckoutLanguageData
 
 /** The order facts the payment words and balance read: the server's view, the method and what is owed. */
 type OrderPaymentFacts = Pick<OrderReceipt, "paymentMethod" | "balanceDue">
-  & { buyerView: Pick<BuyerOrderView, "payment"> }
+  & { buyerView: Pick<BuyerOrderView, "payment"> & Partial<Pick<BuyerOrderView, "cashDue">> }
   & OrderDeliveryFacts
   & OrderGiftCardFacts;
 
@@ -151,18 +155,18 @@ type OrderPaymentFacts = Pick<OrderReceipt, "paymentMethod" | "balanceDue">
  * (`orderPaymentWord`), the method, any gift cards and what is still owed
  * (the API sends only a balance the buyer owes: none on a closed order).
  */
-export function getOrderPaymentPresentation(order: OrderPaymentFacts, copy: CheckoutLanguageData) {
-  const isCod = normalize(order.paymentMethod) === "cod";
+export function getOrderPaymentPresentation(order: OrderPaymentFacts, copy: CheckoutLanguageData, gateways?: readonly ServedGateway[] | null) {
   const giftCardTenders = readReceiptGiftCardTenders(order);
   const word = order.buyerView.payment;
   return {
     word,
     statusLabel: buyerPaymentText(word, copy),
     badgeClass: buyerPaymentBadgeClass(word),
-    methodLabel: formatOrderSuccessPaymentMethod(order.paymentMethod, copy, order),
+    methodLabel: formatOrderSuccessPaymentMethod(order.paymentMethod, copy, order, gateways),
     giftCardTenders,
     balanceDue: Math.max(0, Number(order.balanceDue) || 0),
-    balanceLabel: isCod
+    // In cash where it is handed over, a cash order's as the rest of an advance.
+    balanceLabel: order.buyerView.cashDue
       ? codDueText(order, copy)
       : giftCardTenders.length > 0
         ? giftCardCheckoutCopy(copy).amountDueText
@@ -288,10 +292,6 @@ export function isOrderStatusView(
   return kind === "order_updated" && !opened.freshCheckout;
 }
 
-// "2-3 days", "24 hours", "৩-৫ কার্যদিবস": only a duration the merchant wrote.
-const DELIVERY_ESTIMATE =
-  /([0-9০-৯]+)(?:\s*[-–]\s*([0-9০-৯]+))?\s*((?:business|working)\s+)?(days?|hours?|কার্যদিবস|দিন|ঘণ্টা)/i;
-
 /**
  * The merchant's duration in the page's language: an English "1–2 days" on a
  * Bangla receipt reads "১–২ দিন" (the suggested delivery zones write English),
@@ -299,15 +299,10 @@ const DELIVERY_ESTIMATE =
  * page's words, or a business-day count (no CLDR unit), stays as written.
  */
 export function localizedDeliveryEstimate(description: string, language: string, region?: string | null): string | null {
-  const match = DELIVERY_ESTIMATE.exec(description);
-  if (!match) return null;
-  const [text, from, to, business, unitWord] = match;
-  const english = /^(?:days?|hours?)$/i.test(unitWord!);
-  if (!english || business || baseLanguage(language) === "en") return text;
-  const start = Number(from);
-  const end = to === undefined ? start : Number(to);
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return text;
-  return formatUnitRange(start, end, /^day/i.test(unitWord!) ? "day" : "hour", numberLocale(language, region), { unitDisplay: "long" });
+  const said = readDeliveryDuration(description);
+  if (!said) return null;
+  if (!said.english || said.workingDays || baseLanguage(language) === "en") return said.text;
+  return formatUnitRange(said.from, said.to, said.unit, numberLocale(language, region), { unitDisplay: "long" });
 }
 
 /**
@@ -331,24 +326,57 @@ export function isDigitalLinePreparing(
   return normalize(order.paymentStatus) === "paid" || order.balanceDue === 0;
 }
 
+/** Handed over, or never to be: no day to expect and no sum to have ready. */
+const HANDED_OVER_WORDS: ReadonlySet<BuyerOrderStatusWord> = new Set<BuyerOrderStatusWord>(["delivered", "picked_up", "completed", "cancelled", "returned", "refunded", "coming_back", "checkout_expired"]);
+
+/** The order still goes to the buyer's door: its day can be asked to change, and its sum has to be there. */
+export function orderIsOnItsWay(order: OrderDeliveryFacts & { buyerView: Pick<BuyerOrderView, "status" | "kind"> }): boolean {
+  return orderDeliveryMode(order) === "ship" && !HANDED_OVER_WORDS.has(order.buyerView.status)
+    && (order.buyerView.kind === "order_placed" || order.buyerView.kind === "order_updated");
+}
+
+/** Nothing more happens to the order: it was handed over, or ended another way. */
+export const orderIsClosed = (status: BuyerOrderStatusWord): boolean => HANDED_OVER_WORDS.has(status);
+
+/** What is still to be paid in cash as the goods are handed over; 0 where nothing is. */
+export function cashAtTheDoor(order: { buyerView: Partial<Pick<BuyerOrderView, "cashDue">>; balanceDue?: number }): number {
+  return order.buyerView.cashDue ? Math.max(0, order.balanceDue ?? 0) : 0;
+}
+
+/**
+ * What happens next, the thing to know first: the day, the sum to have ready, then who does what. Most parcels that
+ * come back meet a buyer who is away or has no money at hand, so an order on its way keeps saying the first two.
+ */
 export function getOrderSuccessNextSteps(
-  order: Pick<OrderReceipt, "paymentMethod" | "shippingMethodDescription"> & OrderDeliveryFacts & {
+  order: Pick<OrderReceipt, "paymentMethod" | "shippingMethodDescription" | "expectedDelivery"> & OrderDeliveryFacts & {
     items?: readonly ReceiptLineFacts[];
+    buyerView: Pick<BuyerOrderView, "status"> & Partial<Pick<BuyerOrderView, "cashDue">>;
+    balanceDue?: number;
   },
   kind: OrderSuccessStateKind,
   copy: CheckoutLanguageData,
-  /** The order is paid in part: what came and what is left, in place of "your payment is confirmed". */
-  partReceived: string | null = null,
+  /** The amounts as the receipt writes them; `partReceived`: what came and what is left of an order paid in part, in place of "your payment is confirmed". */
+  { partReceived = null, haveReady }: {
+    partReceived?: string | null;
+    /** What to have at hand for a sum still owed in cash, at the door or at the counter. */
+    haveReady?: (balanceDue: number, place: "ship" | "pickup") => string;
+  } = {},
 ): string[] {
-  if (kind !== "order_placed") return [];
+  if ((kind !== "order_placed" && kind !== "order_updated") || HANDED_OVER_WORDS.has(order.buyerView.status)) return [];
   const paid = isPrepaidPaymentMethod(order.paymentMethod);
   const mode = orderDeliveryMode(order);
-  const estimate = mode === "ship" ? localizedDeliveryEstimate(order.shippingMethodDescription ?? "", storefrontLanguage(pageLanguage()), storeRegion()) : null;
-  const estimated = estimate ? [checkoutText(copy.orderReceiptDeliveryEstimateText, { estimate })] : [];
-  if (paid && partReceived) return [partReceived, ...estimated];
+  const cash = cashAtTheDoor(order);
+  const ready = haveReady && cash > 0 && mode !== "none" ? [haveReady(cash, mode)] : [];
+  // The day promised, else how long the merchant's own note says it takes.
+  const promised = mode === "ship" ? expectedDeliveryLine(order) : "";
+  const estimate = mode === "ship" && !promised ? localizedDeliveryEstimate(order.shippingMethodDescription ?? "", storefrontLanguage(pageLanguage()), storeRegion()) : null;
+  const day = promised ? [promised] : estimate ? [checkoutText(copy.orderReceiptDeliveryEstimateText, { estimate })] : [];
+  // On its way: who calls and packs is past.
+  if (kind === "order_updated") return [...day, ...ready];
+  if (paid && partReceived) return [partReceived, ...day];
   // Nothing goes to a courier for a pickup or a service.
   if (mode === "pickup") {
-    return [paid ? copy.orderReceiptNextStepsPickupPaidText : copy.orderReceiptNextStepsPickupCodText];
+    return [paid ? copy.orderReceiptNextStepsPickupPaidText : copy.orderReceiptNextStepsPickupCodText, ...ready];
   }
   // Downloads arrive on the receipt and by email; nobody calls to arrange them.
   if (mode === "none" && order.items?.length && order.items.every((line) => line.fulfillmentType === "digital")) {
@@ -357,7 +385,7 @@ export function getOrderSuccessNextSteps(
   if (mode === "none") {
     return [paid ? copy.orderReceiptNextStepsServicePaidText : copy.orderReceiptNextStepsServiceCodText];
   }
-  return [paid ? copy.orderReceiptNextStepsPaidText : copy.orderReceiptNextStepsCodText, ...estimated];
+  return [...day, ...ready, paid ? copy.orderReceiptNextStepsPaidText : copy.orderReceiptNextStepsCodText];
 }
 
 /** The checkout's cart is done with once the order is placed or moved on, and not closed. */

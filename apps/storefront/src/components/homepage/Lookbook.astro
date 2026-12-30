@@ -1,20 +1,16 @@
 ---
-// A lookbook: a lifestyle photo with its caption beside a 4x2 grid of the
-// list's products whose last tile is "View more". The photo fills its cell
-// (square, or the grid's height); the product cards show their own titles
-// and prices. On phones the photo sits above a two-column grid. Without its
-// photo it is the product grid under a SectionHeader.
+// A look: one photo and the goods in it. On a phone the photo runs to the
+// edges of the screen and its two to four goods stand under it; on a computer
+// they stand beside it, at its height. Words never lie on the photo.
 import type { Product } from "@/lib/api";
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
 import { coverSizes } from "@scalius/shared/responsive-sizes";
 import ProductCard from "@/components/cards/ProductCard.astro";
-import SectionWords from "./SectionWords.astro";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
-import { currentRequestTheme } from "@/lib/storefront-theme-context";
-import { storefrontCopy } from "@/lib/storefront-copy";
-import Icon from "@/components/icons/Icon.astro";
+import ProductGrid from "@/components/cards/ProductGrid.astro";
+import { cardFactNames } from "@/components/cards/card-model";
 import Container from "@/components/ui/Container.astro";
 
 interface Props {
@@ -29,60 +25,66 @@ interface Props {
 }
 
 const { section, title, products, photo, currencySymbol, currencyCode, aboveFold } = Astro.props;
-const { language } = await currentRequestTheme(Astro.locals);
-const copy = storefrontCopy(language).home;
 const headingId = `home-${section.id}-title`;
 // `photo: square` is Fabrilife's square photo in a 1:2 split; `tall` fills the grid's height.
-const fashionPhoto = Boolean(photo) && section.settings.photo === "square";
-// "No link" is none at all: the last tile is one too.
 const href = section.settings.cta === null ? null : Astro.props.href;
-// Eight tiles at most: with more to see, the eighth is "View more".
-const viewMore = Boolean(href) && products.length >= 8;
-const shown = products.slice(0, viewMore ? 7 : 8);
+const shown = products.slice(0, photo ? 4 : 8);
+const facts = cardFactNames(shown);
 ---
 
-<section class="home-section w-full" aria-labelledby={headingId}>
+<section class="home-section look" aria-labelledby={headingId} data-photo={photo ? section.settings.photo : undefined}>
   <Container>
-    <div class:list={["grid gap-4 md:gap-6", photo && (fashionPhoto ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" : "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")]}>
-      {photo && (
-        <figure class="relative aspect-square overflow-hidden rounded-card bg-muted lg:aspect-auto lg:min-h-80">
-          <img
-            src={mediaImageUrl(photo.url, 960)}
-            srcset={mediaImageSrcSet(photo.url)}
-            sizes={coverSizes("(max-width: 1023px) calc(100vw - 2rem), 40vw", 1, photo)}
-            alt={photo.alt}
-            width={photo.width ?? 800}
-            height={photo.height ?? 800}
-            loading={aboveFold ? "eager" : "lazy"}
-            decoding="async"
-            class="absolute inset-0 h-full w-full object-cover"
-          />
-          <figcaption class="absolute inset-x-0 bottom-0">
-            <div class="h-10 bg-linear-to-t from-black/70 to-transparent md:h-14" aria-hidden="true" />
-            <div class="bg-black/70 px-4 pb-4 md:px-6 md:pb-6">
-              <SectionWords settings={section.settings} onPhoto><h2 id={headingId} class="type-section text-white [overflow-wrap:anywhere]">{title}</h2></SectionWords>
-            </div>
-          </figcaption>
-        </figure>
-      )}
-      <div class="min-w-0">
-        {!photo && <SectionHeader id={headingId} title={title} words={section.settings} href={href} />}
-        <ul class="grid grid-cols-2 gap-2 sm:grid-cols-4 md:gap-3">
-          {shown.map((product, index) => (
-            <li class="min-w-0">
-              <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold={aboveFold} />
-            </li>
-          ))}
-          {viewMore && (
-            <li class="min-w-0">
-              <a href={href!} class="flex h-full min-h-40 flex-col items-center justify-center gap-2 rounded-card border border-border bg-muted p-4 text-center text-sm font-semibold text-foreground transition-colors hover:border-primary">
-                {copy.viewMore}
-                <Icon name="arrow-right" class="h-4 w-4" />
-              </a>
-            </li>
-          )}
-        </ul>
+    <div class="look-in">
+      {photo && <img src={mediaImageUrl(photo.url, 960)} srcset={mediaImageSrcSet(photo.url)} sizes={coverSizes("(max-width: 1023px) 100vw, 744px", section.settings.photo === "square" ? 1 : 4 / 5, photo)} alt={photo.alt} width={photo.width ?? 800} height={photo.height ?? 1000} loading={aboveFold ? "eager" : "lazy"} decoding="async" />}
+      <div>
+        <SectionHeader id={headingId} title={title} words={section.settings} href={href} />
+        <ProductGrid count={shown.length} class="look-goods">
+          {shown.map((product, index) => <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold={aboveFold} count={shown.length} facts={facts} />)}
+        </ProductGrid>
       </div>
     </div>
   </Container>
 </section>
+
+<style is:global>
+  .look-in {
+    display: grid;
+    gap: var(--theme-space-inside);
+  }
+
+  .look-in > img {
+    aspect-ratio: 4 / 5;
+    inline-size: 100vw;
+    max-inline-size: none;
+    block-size: auto;
+    margin-inline: calc(var(--theme-gutter) * -1);
+    background: var(--muted);
+    object-fit: cover;
+  }
+
+  .look[data-photo="square"] .look-in > img {
+    aspect-ratio: 1;
+  }
+
+  .look-in > div {
+    min-inline-size: 0;
+  }
+
+  @media (min-width: 64rem) {
+    .look[data-photo] .look-in {
+      grid-template-columns: minmax(0, 744fr) minmax(0, 584fr);
+      gap: 3rem;
+      align-items: start;
+    }
+
+    .look-in > img {
+      inline-size: 100%;
+      margin: 0;
+      border-radius: var(--theme-card-radius);
+    }
+
+    .look[data-photo] .look-goods > .product-grid {
+      --across: 2;
+    }
+  }
+</style>

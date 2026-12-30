@@ -1,25 +1,22 @@
 {
- "checker": 14,
+ "checker": 16,
  "policy": 2,
  "css": {
   "store's own pages": {},
   "cart shape tokens": {
-   "cart": "9jggdt48y7y1"
+   "cart": "kku4f2qgvhdi"
   },
   "payment step tokens": {
-   "checkout": "15ji5ka1urz2sc"
-  },
-  "page paint, cart named": {
-   "cart": "1wppxfiybtf34"
+   "checkout": "nntmz01o3qb3s"
   },
   "dark scheme cart tokens": {
-   "cart": "1m214ze1sb6hc6"
+   "cart": "1v0u7n389vaxx"
   },
   "the reference cart, both schemes": {
-   "cart": "1cifq8d10i1w7f"
+   "cart": "1eevkxn65subn"
   },
   "phone tab bar tokens": {
-   "tabBar": "1gisclg1s8oen8"
+   "tabBar": "1uho3nr18b0shv"
   },
   "refused: an 8px tab label": {},
   "refused: unreadable total": {},
@@ -30,7 +27,6 @@
   "store's own pages": [],
   "cart shape tokens": [],
   "payment step tokens": [],
-  "page paint, cart named": [],
   "dark scheme cart tokens": [],
   "the reference cart, both schemes": [],
   "phone tab bar tokens": [],

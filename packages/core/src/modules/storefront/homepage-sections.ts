@@ -101,16 +101,16 @@ const NO_BRAND_MEDIA_ID = "none";
 
 /**
  * The media ids a stored theme row names, read leniently for the read's
- * dependencies: its brand images, and the values its unit skins' settings
+ * dependencies: its brand images, and the values its app designs' settings
  * hold that could name an image (`storefrontThemeSkinMediaCandidates`).
  */
 function storedThemeMediaIds(value: string | null | undefined): { brand: string[]; skins: string[] } {
     try {
-        const stored = JSON.parse(value ?? "null") as { brand?: Record<string, unknown>; apps?: { skins?: unknown } } | null;
+        const stored = JSON.parse(value ?? "null") as { brand?: Record<string, unknown> } | null;
         const brand = stored?.brand ?? {};
         return {
             brand: [...new Set(STOREFRONT_BRAND_IMAGE_KEYS.map((key) => brand[key]).filter((id): id is string => typeof id === "string" && id !== ""))],
-            skins: storefrontThemeSkinMediaCandidates(stored?.apps?.skins),
+            skins: storefrontThemeSkinMediaCandidates(stored),
         };
     } catch {
         return { brand: [], skins: [] };
@@ -119,8 +119,8 @@ function storedThemeMediaIds(value: string | null | undefined): { brand: string[
 
 /**
  * One statement for the published theme's brand images (logo, footer logo,
- * tab icon) and the images its unit skins' settings name (`apps.skins.*`
- * `image` settings), joined in the layout batch through the stored theme
+ * tab icon) and the images its app designs' settings name (`image` settings
+ * of `apps.skins.*` and of the named layouts' designs), joined in the layout batch through the stored theme
  * row, so the layout needs no second round trip. `resolve` takes the stored
  * row and the document the layout renders (the default when the row is
  * unreadable); `skinMedia` the images among the skins' values (each app's
@@ -139,8 +139,13 @@ export function planPublishedThemeBrandMedia(db: Database) {
         SELECT CAST(skin_value.value AS TEXT)
         FROM ${themeSettings}, json_each(${themeSettings.colors}, '$.apps.skins') AS skin_unit, json_each(skin_unit.value, '$.values') AS skin_value
         WHERE ${themeSettings.id} = 'default' AND skin_value.type = 'text'`;
+    // The named layouts' own designs, the same way: this read comes before the page's layout is known.
+    const layoutIds = sql`
+        SELECT CAST(layout_value.value AS TEXT)
+        FROM ${themeSettings}, json_each(${themeSettings.colors}, '$.layouts') AS named_layout, json_each(named_layout.value, '$.skin.values') AS layout_value
+        WHERE ${themeSettings.id} = 'default' AND layout_value.type = 'text'`;
     const statement = db.select(homeMediaColumns).from(media).where(and(
-        sql`${media.id} IN (${sql.join([brandIds, skinIds], sql` UNION ALL `)})`,
+        sql`${media.id} IN (${sql.join([brandIds, skinIds, layoutIds], sql` UNION ALL `)})`,
         notInArray(media.status, ["deleting", "deleted"]),
     ));
     return {
@@ -161,9 +166,9 @@ export function planPublishedThemeBrandMedia(db: Database) {
     };
 }
 
-/** The images a theme's unit skins may name (a preview's draft), in one read. */
+/** The images a theme's app designs may name (a preview's draft), in one read. */
 export async function readThemeSkinMedia(db: Database, theme: StorefrontThemeDocument): Promise<HomeMediaAsset[]> {
-    const ids = storefrontThemeSkinMediaCandidates(theme.apps?.skins);
+    const ids = storefrontThemeSkinMediaCandidates(theme);
     if (ids.length === 0) return [];
     const plan = planHomeMedia(db, ids);
     return plan.resolve([await runAlone(plan.statements[0]!)], 0);

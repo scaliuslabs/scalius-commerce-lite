@@ -75,7 +75,7 @@ export async function resolveAddedLines(db: Database, order: EditableOrder, inpu
         shippingAdminArea: row.shippingAdminArea, shippingPostalCode: row.shippingPostalCode,
         billingCountryCode: row.billingCountryCode, billingAdminArea: row.billingAdminArea, billingPostalCode: row.billingPostalCode,
         paymentMethod: cashAtDoor ? "cod" : "manual",
-    }, { fixedDeliveryMethodKind: deliveryKindOf(row), presence: row.presence, choices: services.apps, takenBundleIds: order.lines.flatMap((line) => line.kit?.id ?? line.bundle?.id ?? []) });
+    }, { fixedDeliveryMethodKind: deliveryKindOf(row), presence: row.presence, ...(order.past ? { placedAt: row.createdAt } : {}), choices: services.apps, takenBundleIds: order.lines.flatMap((line) => line.kit?.id ?? line.bundle?.id ?? []) });
     if (order.past && trackedItems.some((item) => isAutoFulfillmentType(item.fulfillmentType))) {
         throw new ValidationError("A past order can't hold a download or a gift card: it would be handed over today.");
     }

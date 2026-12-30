@@ -1,6 +1,7 @@
 import { appScopedKey, appScopedKeyAppId, isAppScopedKey } from "./plugins/ids";
 import { toLatinDigits } from "./phone-input";
 import { sha256HexSync } from "./hash";
+import { dateAnswerText, dateInputProblem, readDateInputRules, type DateInputClock, type DateInputProblem, type DateInputRules, type DateUnavailableProblem } from "./line-date-input";
 import { LINE_ADJUSTMENT_KEY, LINE_BUNDLE_KEY, LINE_ENTRY_WORDS_EN } from "./line-entry-words";
 import { ADD_ON_DETAILS_MAX, readAddOnDetails } from "./add-on-totals";
 import {
@@ -50,35 +51,21 @@ export {
   type LinePurchaseOptionsResult,
 } from "./line-identity";
 
-export const CUSTOMIZATION_SCHEMA_VERSION = 1 as const;
-export const CUSTOMIZATION_FIELD_TYPES = ["text", "textarea", "select", "checkbox"] as const;
+export const CUSTOMIZATION_FIELD_TYPES = ["text", "textarea", "select", "checkbox", "date"] as const;
 export type CustomizationFieldType = (typeof CUSTOMIZATION_FIELD_TYPES)[number];
-/**
- * What a line input may be: the product's own types, and `file` (an app's
- * line input only: buyer uploads, `@scalius/shared/buyer-uploads`).
- */
-export const LINE_INPUT_FIELD_TYPES = [...CUSTOMIZATION_FIELD_TYPES, "file"] as const;
+/** What an app's line input may be: `file` takes buyer uploads (`@scalius/shared/buyer-uploads`). A date is the merchant's own input. */
+export const LINE_INPUT_FIELD_TYPES = ["text", "textarea", "select", "checkbox", "file"] as const;
 export type LineInputFieldType = (typeof LINE_INPUT_FIELD_TYPES)[number];
+/** What an answered input on a line may be: the product's or an app's. */
+export const LINE_ANSWER_TYPES = [...CUSTOMIZATION_FIELD_TYPES, "file"] as const;
+export type LineAnswerType = (typeof LINE_ANSWER_TYPES)[number];
 
 export { LINE_INPUT_SURFACES, lineInputDrawnOn, isAppDrawnChoice, printedLineAnswers, type LineInputSurface } from "./line-input-surfaces";
 import { isAppDrawnChoice, type LineInputSurface } from "./line-input-surfaces";
 import { isRecord } from "./record";
+import { CUSTOMIZATION_LIMITS, CUSTOMIZATION_SCHEMA_VERSION, RESERVED_PROPERTY_KEY_PREFIX } from "./line-input-limits";
 
-export const CUSTOMIZATION_LIMITS = {
-  fields: 10,
-  keyPattern: /^[a-z0-9_]{1,40}$/,
-  labelLength: 60,
-  helpLength: 200,
-  textMaxLength: 200,
-  textareaMaxLength: 1_000,
-  selectOptions: 20,
-  optionValueLength: 60,
-  optionLabelLength: 60,
-  /** Largest surcharge per field or option, in minor units. */
-  priceMinor: 10_000_000_000,
-  /** Serialized schema bound; the `products` CHECK enforces the same number. */
-  serializedLength: 4_096,
-} as const;
+export { CUSTOMIZATION_LIMITS, CUSTOMIZATION_SCHEMA_VERSION, RESERVED_PROPERTY_KEY_PREFIX };
 
 /** What a choice's confirmation (`options[].confirm`) and an input's bulk actions hold. */
 export const LINE_INPUT_CONFIRM_LIMITS = {
@@ -118,9 +105,6 @@ export const ORDER_LINE_PROPERTIES_MAX_LENGTH = 65_536;
  * past it (`add_on_unavailable`), so freezing a line never overflows.
  */
 export const LINE_ADD_ONS_SERIALIZED_MAX = 12_288;
-
-/** Keys with this prefix carry gift-card recipient details (Wave B) and are reserved. */
-export const RESERVED_PROPERTY_KEY_PREFIX = "_gc_";
 
 interface CustomizationFieldBase {
   key: string;
@@ -197,7 +181,16 @@ export interface CustomizationFileField extends CustomizationFieldBase {
   priceMinor: 0;
 }
 
+/** A day, with one of the offered times when there are any (./line-date-input). */
+export interface CustomizationDateField extends CustomizationFieldBase {
+  type: "date";
+  date: DateInputRules;
+  /** Added once when the buyer chooses a day. */
+  priceMinor: number;
+}
+
 export type CustomizationField =
+  | CustomizationDateField
   | CustomizationTextField
   | CustomizationCheckboxField
   | CustomizationSelectField
@@ -320,8 +313,18 @@ function readField(
     issues.push(`${path}.required must be true or false`);
   }
   const base = { key, label, required: raw.required === true, help };
+  if (raw.date !== undefined && raw.type !== "date") issues.push(`${path}.date is only for date fields`);
 
   switch (raw.type) {
+    case "date":
+      if (raw.options !== undefined) issues.push(`${path}.options are only for select fields`);
+      if (raw.maxLength !== undefined) issues.push(`${path}.maxLength is only for text fields`);
+      return {
+        ...base,
+        type: "date",
+        date: readDateInputRules(raw.date, `${path}.date`, issues),
+        priceMinor: readPrice(issues, `${path}.priceMinor`, raw.priceMinor, options),
+      };
     case "text":
     case "textarea": {
       const limit = raw.type === "text"
@@ -625,12 +628,12 @@ export function readOrderLineProperties(properties: string | readonly unknown[] 
     if (
       !isRecord(entry) || typeof entry.key !== "string" || typeof entry.label !== "string"
       || typeof entry.value !== "string"
-      || !(LINE_INPUT_FIELD_TYPES as readonly unknown[]).includes(entry.type)
+      || !(LINE_ANSWER_TYPES as readonly unknown[]).includes(entry.type)
     ) continue;
     const details = entry.key === LINE_ADJUSTMENT_PROPERTY_KEY ? readAddOnDetails(entry.details, ADD_ON_DETAILS_MAX) ?? [] : [];
     resolved.push({
       key: entry.key,
-      type: entry.type as LineInputFieldType,
+      type: entry.type as LineAnswerType,
       label: entry.label,
       value: entry.value,
       displayValue: typeof entry.displayValue === "string" ? entry.displayValue : entry.value,
@@ -865,7 +868,7 @@ export function appVisibleLineProperties<T extends { key: string }>(properties: 
 /** The frozen `order_items.properties` entry. */
 export interface ResolvedLineProperty {
   key: string;
-  type: LineInputFieldType;
+  type: LineAnswerType;
   label: string;
   value: string;
   /** What to print after the label: the option label for selects, "Yes" for ticked boxes, "2 files" for uploads. */
@@ -900,9 +903,11 @@ export interface ResolvedLineProperty {
  * Why a line's inputs are refused: a required one is missing, one is unknown
  * or malformed, or a choice that needs confirmation was not agreed to at the
  * words shown now (no revision, or an older one: the agreement changed since
- * the buyer agreed), so the buyer must read and agree again.
+ * the buyer agreed), so the buyer must read and agree again; or a chosen date
+ * can't be had now (it has come too close, the store closed that weekday or
+ * that time), so the buyer must choose another: it is never moved for him.
  */
-export const LINE_PROPERTY_ISSUE_CODES = ["properties_required", "properties_invalid", "confirmation_required"] as const;
+export const LINE_PROPERTY_ISSUE_CODES = ["properties_required", "properties_invalid", "confirmation_required", "date_unavailable"] as const;
 export type LinePropertyIssueCode = (typeof LINE_PROPERTY_ISSUE_CODES)[number];
 
 export type ResolveLinePropertiesResult =
@@ -913,7 +918,8 @@ export type ResolveLinePropertiesResult =
       /** Sum of the surcharges; the line's unit price is base + this. */
       propertiesPriceMinor: number;
     }
-  | { ok: false; code: LinePropertyIssueCode; key: string | null; reason: string };
+  | { ok: false; code: Exclude<LinePropertyIssueCode, "date_unavailable">; key: string | null; reason: string }
+  | { ok: false; code: "date_unavailable"; key: string; reason: string; dateProblem: DateUnavailableProblem };
 
 const CHECKBOX_TICKED = "true";
 const CHECKBOX_DISPLAY = LINE_ENTRY_WORDS_EN.lineCheckedText;
@@ -978,7 +984,7 @@ export type LineInputProblem =
   | { kind: "required" }
   | { kind: "too_long"; maxLength: number }
   | { kind: "not_digits" }
-  | { kind: "invalid" };
+  | DateInputProblem;
 
 /**
  * The one rule for a filled, normalized value of one field: within its
@@ -989,30 +995,49 @@ export type LineInputProblem =
 function fieldValueProblem(
   field: CustomizationField,
   value: string,
-): (Exclude<LineInputProblem, { kind: "required" }> & { reason: string }) | null {
+  clock: DateInputClock | undefined,
+): { problem: Exclude<LineInputProblem, { kind: "required" }>; reason: string } | null {
   switch (field.type) {
+    case "date": {
+      // Never judged without the store's clock: a date that has passed would be taken.
+      if (!clock) throw new RangeError("A date input is checked against the store's clock.");
+      const problem = dateInputProblem(field.date, value, clock);
+      return problem && { problem, reason: DATE_PROBLEM_REASONS[problem.kind]("day" in problem ? problem.day : "") };
+    }
     case "text":
     case "textarea":
       if (characterLength(value) > field.maxLength) {
-        return { kind: "too_long", maxLength: field.maxLength, reason: `at most ${field.maxLength} characters` };
+        return { problem: { kind: "too_long", maxLength: field.maxLength }, reason: `at most ${field.maxLength} characters` };
       }
       if (hasControlCharacter(value) || (field.type === "text" && LINE_BREAKS.test(value))) {
-        return { kind: "invalid", reason: "contains characters that are not allowed" };
+        return { problem: { kind: "invalid" }, reason: "contains characters that are not allowed" };
       }
       if (field.type === "text" && field.digits && !/^[0-9]+$/.test(fieldValue(field, value)!)) {
-        return { kind: "not_digits", reason: "numbers only (0-9)" };
+        return { problem: { kind: "not_digits" }, reason: "numbers only (0-9)" };
       }
       return null;
     case "checkbox":
-      return value === CHECKBOX_TICKED ? null : { kind: "invalid", reason: "a ticked box sends \"true\"" };
+      return value === CHECKBOX_TICKED ? null : { problem: { kind: "invalid" }, reason: "a ticked box sends \"true\"" };
     case "select":
-      return field.options.some((option) => option.value === value) ? null : { kind: "invalid", reason: "not one of the choices" };
+      return field.options.some((option) => option.value === value) ? null : { problem: { kind: "invalid" }, reason: "not one of the choices" };
     case "file":
       return parseBuyerUploadValue(value, field.maxFiles)
         ? null
-        : { kind: "invalid", reason: `upload ids, at most ${field.maxFiles}` };
+        : { problem: { kind: "invalid" }, reason: `upload ids, at most ${field.maxFiles}` };
   }
 }
+
+const isDateUnavailable = (problem: LineInputProblem): problem is DateUnavailableProblem =>
+  problem.kind in DATE_PROBLEM_REASONS && problem.kind !== "invalid";
+
+const DATE_PROBLEM_REASONS: Record<DateInputProblem["kind"], (day: string) => string> = {
+  too_early: (day) => `too soon: ${day} is the first day possible now`,
+  too_late: (day) => `too far ahead: ${day} is the last day possible now`,
+  closed_day: () => "the store is closed on that weekday",
+  time_required: () => "choose one of the offered times",
+  time_unavailable: () => "not one of the offered times",
+  invalid: () => "a day like 2027-01-05, with a time like 2027-01-05T14:30 or 2027-01-05T10:00-12:00 where times are offered",
+};
 
 /** One field's problem, for a message under that field. */
 export interface LineInputIssue {
@@ -1031,6 +1056,8 @@ export interface LineInputIssue {
 export function lineInputIssues(
   schema: CustomizationSchema | null,
   values: readonly LinePropertyInput[],
+  /** The store's clock; a schema with a date input needs it. */
+  clock?: DateInputClock,
 ): LineInputIssue[] {
   if (!schema) return [];
   const byKey = new Map<string, string>();
@@ -1042,8 +1069,8 @@ export function lineInputIssues(
       if (field.required) issues.push({ key: field.key, problem: { kind: "required" } });
       continue;
     }
-    const problem = fieldValueProblem(field, value);
-    if (problem) issues.push({ key: field.key, problem: problem.kind === "too_long" ? { kind: "too_long", maxLength: problem.maxLength } : { kind: problem.kind } });
+    const refused = fieldValueProblem(field, value, clock);
+    if (refused) issues.push({ key: field.key, problem: refused.problem });
   }
   return issues;
 }
@@ -1065,6 +1092,8 @@ export function lineInputLength(value: string): number {
 export function resolveLineProperties(
   schema: CustomizationSchema | null,
   input: unknown,
+  /** The store's clock; a schema with a date input needs it. */
+  clock?: DateInputClock,
 ): ResolveLinePropertiesResult {
   if (input !== undefined && input !== null && !Array.isArray(input)) {
     return invalid(null, "properties must be a list");
@@ -1089,8 +1118,11 @@ export function resolveLineProperties(
     }
     const value = normalizePropertyText(entry.value);
     if (!value) continue;
-    const problem = fieldValueProblem(field, value);
-    if (problem) return invalid(entry.key, problem.reason);
+    const refused = fieldValueProblem(field, value, clock);
+    if (refused) {
+      const { problem, reason } = refused;
+      return isDateUnavailable(problem) ? { ok: false, code: "date_unavailable", key: entry.key, reason, dateProblem: problem } : invalid(entry.key, reason);
+    }
     values.set(entry.key, fieldValue(field, value)!);
     if (entry.revision !== undefined && entry.revision !== null) {
       if (typeof entry.revision !== "string" || !LINE_PROPERTY_REVISION_PATTERN.test(entry.revision)) return invalid(entry.key, "a malformed revision");
@@ -1124,7 +1156,8 @@ export function resolveLineProperties(
         ? CHECKBOX_DISPLAY
         : field.type === "file"
           ? buyerUploadDisplayValue(parseBuyerUploadValue(value, field.maxFiles)!.length)
-          : value;
+          // Kept in English for the API's readers; every surface words it for its own (`presentLineEntry`).
+          : field.type === "date" ? dateAnswerText(value, { language: "en", region: null }) : value;
     canonical.push({ key: field.key, value });
     const revision = revisions.get(field.key);
     const confirm = lineInputConfirmOption(field, value)?.confirm;

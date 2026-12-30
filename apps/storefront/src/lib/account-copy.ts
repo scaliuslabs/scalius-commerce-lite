@@ -64,6 +64,7 @@ export interface AccountCopy {
     order: (number: string) => string;
     items: (count: string, one: boolean) => string;
     buyAgain: string;
+    seeOrder: string;
     newest: string;
     older: string;
     allGone: string;
@@ -97,7 +98,6 @@ export interface AccountCopy {
     status: string;
     updates: string;
     items: string;
-    shippingAddress: string;
     payment: string;
     paymentMethod: string;
     help: string;
@@ -132,16 +132,13 @@ export interface AccountCopy {
     couldNotShow: string;
     expectedDelivery: (date: string) => string;
     product: string;
-    quantity: (count: string, unit: string) => string;
     /** An item of a bundle: how many of it each set holds. */
     perSet: (count: string) => string;
     /** A bundle's quantity when no one set price is exact. */
     sets: (count: string) => string;
     lineDiscount: (amount: string) => string;
-    subtotal: string;
     tax: string;
     taxIncluded: (label: string) => string;
-    total: string;
     returnedNotCharged: string;
     notCharged: string;
     refunded: string;
@@ -302,6 +299,7 @@ const EN: AccountCopy = {
     order: (number) => `Order ${number}`,
     items: (count, one) => `${count} ${one ? "item" : "items"}`,
     buyAgain: "Buy again",
+    seeOrder: "See order",
     newest: "Newest orders",
     older: "Older orders",
     allGone: "These items are no longer available.",
@@ -329,7 +327,6 @@ const EN: AccountCopy = {
     status: "Status",
     updates: "Updates",
     items: "Items",
-    shippingAddress: "Delivery address",
     payment: "Payment",
     paymentMethod: "Payment method",
     help: "Order help",
@@ -361,14 +358,11 @@ const EN: AccountCopy = {
     couldNotShow: "This order could not be shown. Try again.",
     expectedDelivery: (date) => `Expected delivery: ${date}`,
     product: "Product",
-    quantity: (count, unit) => `Qty ${count} × ${unit}`,
     perSet: (count) => `${count} per set`,
     sets: (count) => `Qty ${count}`,
     lineDiscount: (amount) => `Discount -${amount}`,
-    subtotal: "Subtotal",
     tax: "Tax",
     taxIncluded: (label) => `${label} (included)`,
-    total: "Total",
     returnedNotCharged: RETURNED_NOT_CHARGED_TEXT.en,
     notCharged: NOT_CHARGED_TEXT.en,
     refunded: REFUNDED_TEXT.en,
@@ -535,6 +529,7 @@ const BN: AccountCopy = {
     order: (number) => `অর্ডার ${number}`,
     items: (count) => `${count}টি পণ্য`,
     buyAgain: "আবার কিনুন",
+    seeOrder: "অর্ডার দেখুন",
     newest: "সাম্প্রতিক অর্ডার",
     older: "পুরোনো অর্ডার",
     allGone: "এই পণ্যগুলো আর পাওয়া যাচ্ছে না।",
@@ -562,7 +557,6 @@ const BN: AccountCopy = {
     status: "অবস্থা",
     updates: "আপডেট",
     items: "পণ্য",
-    shippingAddress: "ডেলিভারির ঠিকানা",
     payment: "পেমেন্ট",
     paymentMethod: "পেমেন্টের মাধ্যম",
     help: "অর্ডার নিয়ে সাহায্য",
@@ -594,14 +588,11 @@ const BN: AccountCopy = {
     couldNotShow: "অর্ডারটি দেখানো যায়নি। আবার চেষ্টা করুন।",
     expectedDelivery: (date) => `সম্ভাব্য ডেলিভারি: ${date}`,
     product: "পণ্য",
-    quantity: (count, unit) => `পরিমাণ ${count} × ${unit}`,
     perSet: (count) => `প্রতি সেটে ${count}টি`,
     sets: (count) => `পরিমাণ ${count}`,
     lineDiscount: (amount) => `ছাড় -${amount}`,
-    subtotal: "সাবটোটাল",
     tax: "ট্যাক্স",
     taxIncluded: (label) => `${label} (দামে ধরা আছে)`,
-    total: "মোট",
     returnedNotCharged: RETURNED_NOT_CHARGED_TEXT.bn,
     notCharged: NOT_CHARGED_TEXT.bn,
     refunded: REFUNDED_TEXT.bn,

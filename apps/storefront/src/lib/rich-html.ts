@@ -24,16 +24,62 @@ export interface RichHtmlOptions {
   shortcodes?: boolean;
 }
 
+/** A heading of a text, for its list of contents. */
+interface RichHeading {
+  id: string;
+  level: 2 | 3;
+  text: string;
+}
+
+/** A folded heading, which the page draws itself over the words up to the next one. */
+export type RichFoldedHeading = { kind: "heading"; id: string; text: string };
+
+/** A page's or post's words: its pieces, and its headings with the ids they stand under. */
+export interface RichHtml {
+  pieces: Array<RichContentPiece | RichFoldedHeading>;
+  headings: RichHeading[];
+}
+
+/** A whole text of a content page or post: each heading can be led to, or (`fold`) each second-level one is drawn by the page over its own words. */
+export async function renderRichDocument(content: string | null | undefined, options: { fold: boolean }): Promise<RichHtml> {
+  const headings: RichHeading[] = [];
+  const pieces = await renderPieces(content, { shortcodes: true }, (tag, text) => {
+    if (tag !== "h2" && tag !== "h3") return null;
+    const heading: RichHeading = { id: `part-${headings.length + 1}`, level: tag === "h2" ? 2 : 3, text };
+    headings.push(heading);
+    return { id: heading.id, own: options.fold && tag === "h2" };
+  });
+  return { pieces, headings };
+}
+
 export async function renderRichHtml(content: string | null | undefined, options: RichHtmlOptions = {}): Promise<RichContentPiece[]> {
+  return (await renderPieces(content, options)).filter((piece) => piece.kind !== "heading");
+}
+
+async function renderPieces(
+  content: string | null | undefined,
+  options: RichHtmlOptions,
+  /** Names a heading no other element holds; `own`: the page draws it. */
+  heading?: (tag: string, text: string) => { id: string; own: boolean } | null,
+): Promise<RichHtml["pieces"]> {
   if (!content) return [];
   const references = options.shortcodes && content.includes("[product") ? productShortcodeReferences(content) : [];
   const products = references.length > 0 ? await readShortcodeProducts(references) : new Map<string, never>();
-  const slots: RichContentPiece[] = [];
+  const slots: RichHtml["pieces"] = [];
   let images = 0;
   const html = sanitizeHtml(content, {
     present: {
-      element(tag, attributes, shortText) {
-        if (tag === "img") {
+      element(tag, attributes, shortText, top) {
+        if (heading && top && /^h[23]$/.test(tag)) {
+          const text = shortText()?.replace(/\s+/g, " ").trim();
+          const named = text ? heading(tag, text) : null;
+          if (!named) return;
+          if (named.own) {
+            slots.push({ kind: "heading", id: named.id, text: text! });
+            return { slot: slots.length - 1 };
+          }
+          attributes.set("id", named.id);
+        } else if (tag === "img") {
           if (presentRichContentImage(attributes, options.priorityImage === true && images === 0)) images += 1;
         } else if (tag === "source") {
           presentRichContentSource(attributes);

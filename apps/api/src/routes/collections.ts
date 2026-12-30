@@ -18,7 +18,8 @@ import {
 import { ok } from "../utils/api-response";
 import { getPublicCollectionCatalog, getPublicCollectionSitemapEntries, listPublicCollectionDirectory } from "@scalius/core/modules/catalog";
 import { marketPresenceQueryField } from "../schemas/markets";
-import { publicMarketPricing, publicTranslation } from "../utils/public-market";
+import { publicMarketPresence, publicMarketPricing, publicTranslation } from "../utils/public-market";
+import { storeSearchRanking } from "../plugins/providers/search-ranking";
 import { NAME_FIELDS, translateRows, translationColumns } from "@scalius/core/modules/translations";
 import { deps } from "@scalius/core/cache-deps";
 import { resolvePublicAttributeFilters } from "@scalius/core/modules/catalog";
@@ -29,7 +30,7 @@ import {
   normalizePublicListingSearchParam,
   readRepeatedPublicQueryValues,
 } from "../utils/public-search-query";
-import { optionalProductCardFacts } from "../schemas/product-card-facts";
+import { chosenColourFields, optionalProductCardFacts } from "../schemas/product-card-facts";
 import { storefrontCustomFieldsSchema, storefrontCardFieldsSchema } from "../schemas/custom-fields";
 import { PRODUCT_CONDITION_VALUES } from "@scalius/shared/product-condition";
 import { majorMoney } from "@scalius/shared/money-field";
@@ -73,7 +74,7 @@ const storefrontCollectionSchema = z.object({
 // No updatedAt or version: internal row facts, never shown to buyers.
 const storefrontCollectionDetailSchema = storefrontCollectionSchema.omit({ updatedAt: true }).extend({
   /** The listing template id from the theme; null renders the theme's default collection listing. */
-  listingTemplate: z.string().nullable(),
+  layout: z.string().nullable(),
   description: z.string().nullable(),
   content: z.string().nullable(),
   metaTitle: z.string().nullable(),
@@ -100,9 +101,7 @@ const collectionProductSchema = z.object({
   imageAlt: z.string().nullable(),
   secondaryImageUrl: z.string().nullable(),
   imageAspect: z.number().nullable(),
-  chosenVariantId: z.string().optional().openapi({
-    description: "Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.",
-  }),
+  ...chosenColourFields,
   productCondition: z.enum(PRODUCT_CONDITION_VALUES).nullable(),
   cardFacts: optionalProductCardFacts,
   fields: storefrontCardFieldsSchema.optional(),
@@ -310,16 +309,20 @@ app.openapi(getCollectionByIdRoute, async (c) => {
   const { id } = c.req.valid("param");
   const params = c.req.valid("query");
   const search = normalizePublicListingSearchParam(params.search);
-  const attributeFilters = await resolvePublicAttributeFilters(
-    db,
-    readRepeatedPublicQueryValues(c.req.url),
-    Object.keys(params),
-  );
+  const [attributeFilters, ranked] = await Promise.all([
+    resolvePublicAttributeFilters(
+      db,
+      readRepeatedPublicQueryValues(c.req.url),
+      Object.keys(params),
+    ),
+    storeSearchRanking(c, search, publicMarketPresence(c)),
+  ]);
   const { presence: _presence, ...filters } = params;
   // Without `sort`, the collection read applies the store's default order (in its first batch).
   const result = await getPublicCollectionCatalog(db, id, {
     ...filters,
     search,
+    ...ranked,
     attributeFilters,
   }, publicMarketPricing(c));
 

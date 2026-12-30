@@ -16,7 +16,7 @@ export const DESIGN_RULES = {
   "stray-mark": { fails: true, says: "A badge or a dot is not on its own control." },
   "tight-line": { fails: true, says: "Words touch a line drawn above or below them." },
   "sliver": { fails: true, says: "A thin strip of another ground shows between two bands." },
-  "small-target": { fails: true, says: "A control is smaller than a thumb (44 px) on a phone." },
+  "small-target": { fails: true, says: "A control's press area is smaller than a thumb (48 px) on a phone." },
   "uneven-row": { fails: true, says: "Controls in one row have different heights or sit at different heights." },
   "uneven-baseline": { fails: true, says: "Words side by side do not stand on one line." },
   "uneven-edge": { fails: true, says: "An edge is a few pixels out of line with the ones above and below it." },
@@ -357,6 +357,17 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       if (done) break;
     }
   }
+  // Nothing with a ground of its own lies over the feet of a title's letters, whichever word it is this time.
+  for (const text of texts.filter(({ el }) => el.closest("h1,h2,h3"))) {
+    const title = text.el.closest("h1,h2,h3"), line = text.visible.at(-1);
+    const foot = line.baseline + inkOf(text.style, text.script === "bangla" ? "কৃতু" : "gjpqy").bottom - 1;
+    const stack = document.elementsFromPoint(line.l + Math.min((line.r - line.l) / 2, 24) - scrollX, foot - scrollY);
+    const own = stack.findIndex((el) => el.contains(title) || title.contains(el));
+    // What scrolls goes under what stands still.
+    const scroller = (el) => { for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) if (/auto|scroll/.test(styleOf(node).overflowY)) return node; return null; };
+    const over = stack.slice(0, Math.max(0, own)).filter((el) => scroller(el) === scroller(title)).find((el) => rgba(styleOf(el).backgroundColor)[3] > 0.95);
+    if (over && !/fixed|sticky/.test(layerOf(over) === layerOf(title) ? styleOf(over).position : "fixed")) add("cut-text", text.el, `"${text.text.slice(0, 60)}" has the foot of its letters under ${over.tagName.toLowerCase()}.${over.className}.`, line.part);
+  }
   for (const [block, own] of blocks) {
     const text = own.map((each) => each.text).join(" ");
     const main = own.reduce((a, b) => (b.text.length > a.text.length ? b : a));
@@ -485,7 +496,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     const outer = targets.find((other) => other.el !== el && other.box.w >= box.w && other.box.h >= 44 && other.box.l <= box.l + 1 && other.box.r >= box.r - 1 && other.box.t <= box.t + 1 && other.box.b >= box.b - 1 && (other.el.contains(el) || (el.href && other.el.href === el.href)));
     if (outer) continue;
     const text = el.matches("a") && !paints(el) && /[\p{L}\p{N}]/u.test(el.textContent ?? "");
-    const [needW, needH] = text ? [24, 40] : [44, 44];
+    const [needW, needH] = text ? [24, 40] : [48, 48];
     if (box.h >= needH - 0.75 && box.w >= needW - 0.75) continue;
     // A plain link needs a thumb's room, not a thumb's box: nothing else to press within 22 px of its middle line.
     if (text && box.h >= 20) {
@@ -583,7 +594,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   // ── off-scale, too-many-styles ──
   const probe = document.createElement("span");
   (document.querySelector(".site-root") ?? document.body).append(probe);
-  const scale = ["banner", "page", "product", "section", "price", "block", "body", "small", "note"].map((role) => { probe.style.fontSize = `var(--theme-text-${role})`; return Number.parseFloat(getComputedStyle(probe).fontSize); });
+  const scale = ["banner", "page", "product", "product-long", "section", "price", "group", "reading", "body", "small", "badge"].map((role) => { probe.style.fontSize = `var(--theme-text-${role})`; return Number.parseFloat(getComputedStyle(probe).fontSize); });
   // A theme's app may bring one scale of its own (Noor's `--n-*`): its parts keep to that one or the store's.
   const own = document.querySelector(".noor-s,.noor-header-shell,.noor-footer");
   if (own) { own.append(probe); for (const size of ["12", "14", "16", "20", "28", "28-40", "40-64"]) { probe.style.fontSize = `var(--n-${size})`; scale.push(Number.parseFloat(getComputedStyle(probe).fontSize)); } (document.querySelector(".site-root") ?? document.body).append(probe); }

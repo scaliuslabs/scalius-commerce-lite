@@ -14,14 +14,19 @@ interface Props {
   /** The page's language: a date choice is written in it. */
   language?: string;
   class?: string; labelClass?: string; controlClass?: string; rows?: number;
+  /** One of the order form's own fields: the box of one height with its label inside (FormField.astro). */
+  form?: boolean;
 }
-const { attribute, name, id = name ?? attribute.key, value = "", placeholder, class: className, labelClass, controlClass, rows = 2, fieldKey, choices, language } = Astro.props;
+const { attribute, name, id = name ?? attribute.key, value = "", placeholder, class: className, labelClass, controlClass, rows = 2, fieldKey, choices, language, form = false } = Astro.props;
 const field = buyerFieldModel(attribute, name, value, choices, language);
 const upload = attribute.type === "file" && fieldKey
   ? buyerUploadField({ field: fieldKey, target: "attribute", accept: attribute.accept, maxBytes: attribute.maxBytes, maxFiles: attribute.maxFiles, required: attribute.required === true })
   : null;
+// A tick, a file and a number of choices keep their label above them; a line of words or a list stands in the box.
+const boxed = form && !upload && attribute.type !== "boolean";
 ---
 <div class={className}>
+  <div class={boxed ? "field-form" : "contents"} data-field={boxed ? "" : undefined}>
   <label for={id} class={labelClass} data-part="field-label">{attribute.label}</label>
   {upload ? (
     <BuyerUploadField field={upload} id={id} name={name ?? attribute.key} value={value} describedBy={attribute.help ? [`${id}-help`] : []} />
@@ -35,5 +40,6 @@ const upload = attribute.type === "file" && fieldKey
   ) : (
     <input {...field.attributes} id={id} value={attribute.type === "boolean" ? "true" : value} checked={attribute.type === "boolean" ? field.checked : undefined} placeholder={placeholder} class={controlClass} aria-describedby={attribute.help ? `${id}-help` : undefined} />
   )}
-  {attribute.help && <p id={`${id}-help`} class="mt-1 text-sm text-muted-foreground">{attribute.help}</p>}
+  </div>
+  {attribute.help && <p id={`${id}-help`} class="mt-tie text-sm text-muted-foreground">{attribute.help}</p>}
 </div>

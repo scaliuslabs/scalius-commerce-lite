@@ -189,7 +189,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 6,
-    budget: { calls: 7, describes: 1, resultBytes: 20800 },
+    budget: { calls: 7, describes: 1, resultBytes: 23800 },
     prompt: () => "Create a t-shirt in S/M/L × red/blue, ৳800 each, 10 of each",
     ops: ["dashboard.products.create"],
     writes: ["products", "product_variants", "inventory_*", "product_*", "search_*", "sku_*"],
@@ -613,9 +613,9 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
     async run(ctx) {
       await ctx.agent.search(this.prompt(ctx.fx), this.ops);
       await ctx.agent.describe(this.ops);
-      const methods = await ctx.agent.read("dashboard.payments.methods_get", {}, { select: ["/enabledMethods", "/defaultMethod", "/revision", "/gateways/*/id", "/gateways/*/countries"] });
+      const methods = await ctx.agent.read("dashboard.payments.methods_get", {}, { select: ["/enabledMethods", "/revision", "/gateways/*/id", "/gateways/*/countries"] });
       const enabled = new Set([...(methods.enabledMethods as string[] | undefined ?? []), "cod"]);
-      await ctx.agent.change("dashboard.payments.methods_update", { body: { enabledMethods: [...enabled], defaultMethod: "cod", expectedRevision: Number(methods.revision) } });
+      await ctx.agent.change("dashboard.payments.methods_update", { body: { enabledMethods: [...enabled], expectedRevision: Number(methods.revision) } });
       const after = await ctx.agent.read("dashboard.payments.methods_get", {}, { select: ["/activeMethods", "/gateways/*/id", "/gateways/*/countries"] });
       ctx.facts.after = after;
     },
@@ -772,7 +772,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 27,
-    budget: { calls: 8, describes: 1, resultBytes: 8000 },
+    budget: { calls: 8, describes: 1, resultBytes: 8500 },
     prompt: () => "Change the homepage hero headline and publish the theme",
     ops: ["dashboard.theme.publish"],
     grant: "full",

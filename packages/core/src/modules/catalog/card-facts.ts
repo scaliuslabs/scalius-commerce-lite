@@ -17,6 +17,7 @@ import { safeBatch, type Database } from "@scalius/database/client";
 import { BACKUP_MARKET_ID } from "@scalius/database/schema";
 import { fromMinor } from "@scalius/shared/money";
 import { CARD_KEY_SPECS_MAX } from "@scalius/shared/card-facts";
+import { htmlToPlainText } from "@scalius/shared/html-sanitize";
 import { isLanguageSubfolder } from "@scalius/shared/markets";
 import {
   PRODUCT_MEDIA_QUERY_CHUNK,
@@ -25,6 +26,7 @@ import {
   resolveProductMediaProjectionRows,
   selectProductMediaProjectionRows,
 } from "../products";
+import type { TranslationScope } from "../translations";
 import { deps } from "../../cache-deps";
 
 /** Swatches a card shows per colour axis (Amazon shows three to five). */
@@ -51,6 +53,8 @@ export interface ProductCardOptionFact {
 }
 
 export interface ProductCardFacts {
+    /** The first words of its description in the shop's own language; null in another (a page speaks one language). */
+    words: string | null;
     brand: { name: string; slug: string } | null;
     /** At most CARD_KEY_SPECS_MAX key specs, in spec-table order: the attribute's handle (`key`, the same in every language) and name, its display value (a number carries its unit), the unit of a number attribute and its number (for writing it in the page's digits). */
     keySpecRows: Array<{ key: string; label: string; value: string; unit: string | null; number: number | null }>;
@@ -67,7 +71,23 @@ export interface ProductCardFacts {
     delivery: { free: true } | { free: false; feeFrom: number } | null;
 }
 
+/** The first words of a description a card may show (`words`): about two lines of a phone. */
+export const CARD_WORDS_MAX = 120;
+/** How much of the stored description they are read from. */
+const CARD_WORDS_HTML = 600;
+
+/** The first words of a description, plain, cut between two of them. */
+export function cardWords(html: string | null | undefined): string | null {
+    const cut = typeof html === "string" && html.length >= CARD_WORDS_HTML;
+    // A tag the cut split is no word.
+    const plain = htmlToPlainText(cut ? html.replace(/<[^>]*$/, "") : html).replace(/\s+/g, " ").trim();
+    if (!plain) return null;
+    if (plain.length <= CARD_WORDS_MAX) return cut ? plain.replace(/\s\S*$/, "") : plain;
+    return plain.slice(0, CARD_WORDS_MAX + 1).replace(/\s\S*$/, "");
+}
+
 export const EMPTY_PRODUCT_CARD_FACTS: ProductCardFacts = Object.freeze({
+    words: null,
     brand: null,
     keySpecRows: [],
     options: [],
@@ -75,6 +95,10 @@ export const EMPTY_PRODUCT_CARD_FACTS: ProductCardFacts = Object.freeze({
     packSize: null,
     delivery: null,
 }) as ProductCardFacts;
+
+/** A card's facts on a page in another language than the shop's own: its description's words stay out. */
+export const inPageLanguage = (facts: ProductCardFacts, translation: TranslationScope | null): ProductCardFacts =>
+    translation && facts.words !== null ? { ...facts, words: null } : facts;
 
 /**
  * One row per product: the brand (published only), units sold (from
@@ -84,6 +108,8 @@ export const EMPTY_PRODUCT_CARD_FACTS: ProductCardFacts = Object.freeze({
  */
 export interface ProductCardFactRow {
     productId: string;
+    /** The start of its description, as stored. */
+    description?: string | null;
     brandName: string | null;
     brandSlug: string | null;
     sold: number | null;
@@ -94,6 +120,8 @@ export interface ProductCardFactRow {
     axes: string | unknown[] | null;
     /** `[label, axis position, hex, rank]` per colour swatch, the first CARD_SWATCHES_MAX of each colour axis. */
     swatches: string | unknown[] | null;
+    /** `[colour, SKU, its photo, units left, fits]` per SKU of a colour asked for. */
+    chosen?: string | unknown[] | null;
 }
 
 /** The names (lower-case) that make an option axis its product's colours. */
@@ -178,9 +206,10 @@ function cardIds(productIds: readonly string[] | SQLWrapper): SQL {
  * subquery of a card statement), one row per product; its specs, axes and
  * swatches are each one correlated read of that product. Batchable. Column
  * names are qualified by hand: drizzle renders column references inside a
- * raw subquery unqualified.
+ * raw subquery unqualified. `chosen`: the SKUs of a colour asked for
+ * (`chosenColourSkus`), read beside them.
  */
-export function selectProductCardFactRows(db: Database, productIds: readonly string[] | SQLWrapper) {
+export function selectProductCardFactRows(db: Database, productIds: readonly string[] | SQLWrapper, chosen?: SQL) {
     // Beyond each card's own `p:` key: the brand row it names and attribute
     // definitions (pack size, key specs, swatches). Visible sold counts declare sold:<id> while resolving the fact rows.
     deps.anyBrand();
@@ -191,6 +220,7 @@ export function selectProductCardFactRows(db: Database, productIds: readonly str
     // filled value; no "Brand" row, the brand is its record), each with its unit.
     const facts = sql`(
         SELECT CAST(card_product."id" AS TEXT) AS product_id,
+            CAST(substr(card_product."description", 1, ${sql.raw(String(CARD_WORDS_HTML))}) AS TEXT) AS description,
             CAST(card_brand."name" AS TEXT) AS brand_name, CAST(card_brand."slug" AS TEXT) AS brand_slug,
             CAST(sales."sold_30d" AS INTEGER) AS sold,
             CAST((
@@ -247,7 +277,7 @@ export function selectProductCardFactRows(db: Database, productIds: readonly str
                 WHERE axis."product_id" = card_product."id" AND axis."deleted_at" IS NULL
                   AND ${COLOUR_AXIS} AND ${VALUE_ON_LIVE_SKU}
             ) AS ranked_swatch
-            WHERE ranked_swatch.swatch_rank <= ${CARD_SWATCHES_MAX}) AS swatches
+            WHERE ranked_swatch.swatch_rank <= ${CARD_SWATCHES_MAX}) AS swatches${chosen ? sql`, ${chosen} AS chosen` : sql``}
         FROM "products" card_product
         LEFT JOIN "brands" card_brand ON card_brand."id" = card_product."brand_id"
             AND card_brand."status" = 'published' AND card_brand."deleted_at" IS NULL
@@ -258,6 +288,7 @@ export function selectProductCardFactRows(db: Database, productIds: readonly str
     return db
         .select({
             productId: sql<string>`card_fact.product_id`,
+            description: sql<string | null>`card_fact.description`,
             brandName: sql<string | null>`card_fact.brand_name`,
             brandSlug: sql<string | null>`card_fact.brand_slug`,
             sold: sql<number | null>`card_fact.sold`,
@@ -265,6 +296,7 @@ export function selectProductCardFactRows(db: Database, productIds: readonly str
             specs: sql<string | null>`card_fact.specs`,
             axes: sql<string | null>`card_fact.axes`,
             swatches: sql<string | null>`card_fact.swatches`,
+            chosen: chosen ? sql<string | null>`card_fact.chosen` : sql<string | null>`NULL`,
         })
         .from(facts);
 }
@@ -299,11 +331,12 @@ export function resolveProductCardFacts(
         swatches: Array<{ position: number; rank: number; label: string; hex: string | null }>;
         sold: number | null;
         packSize: string | null;
+        words: string | null;
     }>();
     const entry = (productId: string) => {
         let facts = byProduct.get(productId);
         if (!facts) {
-            facts = { brand: null, specs: [], axes: [], swatches: [], sold: null, packSize: null };
+            facts = { brand: null, specs: [], axes: [], swatches: [], sold: null, packSize: null, words: null };
             byProduct.set(productId, facts);
         }
         return facts;
@@ -311,6 +344,7 @@ export function resolveProductCardFacts(
     for (const row of rows) {
         if (!row.productId) continue;
         const facts = entry(row.productId);
+        facts.words = cardWords(row.description);
         deps.sold(row.productId);
         const brandName = clean(row.brandName);
         const brandSlug = clean(row.brandSlug);
@@ -359,6 +393,7 @@ export function resolveProductCardFacts(
             .slice(0, CARD_KEY_SPECS_MAX)
             .map(({ key, label, value, unit, number }) => ({ key, label, value, unit, number }));
         return {
+            words: facts.words,
             brand: facts.brand,
             keySpecRows,
             options: [...facts.axes]
@@ -391,24 +426,28 @@ export interface CatalogCardRows {
     chosen: Map<string, ChosenCardSku>;
 }
 
-/** The SKU a colour filter picked for a card, and that colour's photo (a gallery row's id). */
-export interface ChosenCardSku { skuId: string; imageId: string | null }
+/** The SKU a colour asked for picked for a card, that colour as its option keeps it, and its photo (a gallery row's id). */
+export interface ChosenCardSku { skuId: string; value: string; imageId: string | null }
 /** A SKU in a chosen colour; `fits`: it carries every other chosen option too (and can be bought, where only that is listed). */
-interface ChosenCardSkuRow { productId: string; valueKey: string; skuId: string; imageId: string | null; unitsLeft: number; fits: number }
-/** The statement that reads them for some products (`chosenColourSkus`, facets.ts): it joins the cards' own batch. */
-export type ChosenCardSkus = (productIds: readonly string[]) => unknown;
+interface ChosenCardSkuRow { value: string; skuId: string; imageId: string | null; unitsLeft: number; fits: boolean }
 
 /**
- * One SKU that fits per product: first one with units left, then one with a
- * photo. Its colour's photo is its own, else any other SKU's of that colour. Picked
- * here, where a window over the rows would cost D1 more than reading them.
+ * One SKU that fits: first one with units left, then one with a photo. Its
+ * colour's photo is its own, else any other SKU's of that colour. Picked here,
+ * where a window over the rows would cost D1 more than reading them.
  */
-function chosenCardSkus(rows: readonly ChosenCardSkuRow[]): Array<[string, ChosenCardSku]> {
-    const ranked = [...rows].sort((left, right) => Number(right.unitsLeft) - Number(left.unitsLeft)
+function chosenCardSku(rows: readonly ChosenCardSkuRow[]): ChosenCardSku | null {
+    const ranked = [...rows].sort((left, right) => right.unitsLeft - left.unitsLeft
         || Number(right.imageId !== null) - Number(left.imageId !== null) || (left.skuId < right.skuId ? -1 : 1));
-    const photos = new Map(ranked.filter((row) => row.imageId).reverse().map((row) => [`${row.productId}|${row.valueKey}`, row.imageId]));
-    return ranked.filter((row) => Number(row.fits) === 1).reverse().map((row) => [row.productId, { skuId: row.skuId, imageId: row.imageId ?? photos.get(`${row.productId}|${row.valueKey}`) ?? null }]);
+    const best = ranked.find((row) => row.fits);
+    if (!best) return null;
+    return { skuId: best.skuId, value: best.value, imageId: best.imageId ?? ranked.find((row) => row.value === best.value && row.imageId)?.imageId ?? null };
 }
+
+/** The SKUs of a colour asked for where the cards' facts are not read (the suggestions of a search). */
+const selectChosenCardSkus = (db: Database, productIds: readonly string[], chosen: SQL) => db
+    .select({ productId: sql<string>`card_sku.product_id`, chosen: sql<string | null>`card_sku.chosen` })
+    .from(sql`(SELECT CAST(card_product."id" AS TEXT) AS product_id, ${chosen} AS chosen FROM "products" card_product WHERE card_product."id" IN ${cardIds(productIds)}) AS card_sku`);
 
 /**
  * The card media of `productIds`, with their facts and the merchant's fields
@@ -419,7 +458,7 @@ export async function readCatalogCardRows(
     db: Database,
     productIds: readonly string[],
     presence: string | null,
-    reads: CardReads & { chosen?: ChosenCardSkus | undefined },
+    reads: CardReads & { chosen?: SQL | undefined },
 ): Promise<CatalogCardRows> {
     const uniqueIds = [...new Set(productIds.map((id) => id.trim()).filter(Boolean))];
     const media = new Map<string, ProductMediaProjection[]>();
@@ -430,22 +469,35 @@ export async function readCatalogCardRows(
     for (let index = 0; index < uniqueIds.length; index += PRODUCT_MEDIA_QUERY_CHUNK) {
         const chunk = uniqueIds.slice(index, index + PRODUCT_MEDIA_QUERY_CHUNK);
         const batch = await safeBatch(db, [
-            ...(reads.chosen ? [reads.chosen(chunk)] : []),
             selectProductMediaProjectionRows(db, chunk),
-            ...(reads.facts ? [selectProductCardFactRows(db, chunk)] : []),
+            ...(reads.facts ? [selectProductCardFactRows(db, chunk, reads.chosen)] : []),
             ...(reads.facts && index === 0 ? [selectCardDeliveryFee(db, presence)] : []),
+            ...(reads.chosen && !reads.facts ? [selectChosenCardSkus(db, chunk, reads.chosen)] : []),
             ...(reads.fields.length ? [selectProductCardFields(db, chunk, reads.fields)] : []),
         ] as unknown as Parameters<typeof safeBatch>[1]) as unknown[];
-        if (reads.chosen) for (const [productId, sku] of chosenCardSkus(batch.shift() as ChosenCardSkuRow[])) chosen.set(productId, sku);
         const [mediaRows, ...rest] = batch;
         for (const [productId, projections] of resolveProductMediaProjectionRows(mediaRows as ProductMediaProjectionRow[])) {
             media.set(productId, [...(media.get(productId) ?? []), ...projections]);
         }
         if (reads.facts) factRows.push(...(rest[0] as ProductCardFactRow[]));
+        if (reads.chosen) for (const { productId, chosen: skus } of (rest[0] as Array<Pick<ProductCardFactRow, "productId" | "chosen">>)) {
+            const sku = chosenCardSku(jsonRows(skus).map(([value, skuId, imageId, unitsLeft, fits]) => ({
+                value: String(value), skuId: String(skuId), imageId: text(imageId), unitsLeft: Number(unitsLeft), fits: Number(fits) === 1,
+            })));
+            if (sku) chosen.set(productId, sku);
+        }
         if (reads.facts && index === 0) deliveryFeeMinor = cardDeliveryFeeOf(rest[1]);
         if (reads.fields.length) fieldRows.push(...(rest.at(-1) as StorefrontCustomFieldRow[]));
     }
     return { media, factRows, deliveryFeeMinor, fields: resolveProductCardFields(fieldRows), chosen };
+}
+
+/** The photo of a colour asked for may stand anywhere in its product's gallery: its file is a key of its own. */
+export function declareChosenPhotos({ media, chosen }: Pick<CatalogCardRows, "media" | "chosen">): void {
+    for (const [productId, { imageId }] of chosen) {
+        const photo = imageId ? media.get(productId)?.find((item) => item.id === imageId) : undefined;
+        if (photo) deps.mediaItems([photo.mediaId]);
+    }
 }
 
 /** Each product's facts of `rows`, its delivery fee in the page's market. */
@@ -467,7 +519,8 @@ export async function loadCatalogCardData(
     decimalPlaces: number,
     presentShopAmount?: (shopMinor: number) => number,
     cardFields: readonly string[] = [],
-    chosen?: ChosenCardSkus,
+    /** The SKUs of a colour asked for (`chosenColourSkus`, facets.ts): a column of the facts. */
+    chosen?: SQL,
 ): Promise<{ media: Map<string, ProductMediaProjection[]>; facts: (productId: string) => ProductCardFacts; fields: ProductCardFieldsById; chosen: Map<string, ChosenCardSku> }> {
     const rows = await readCatalogCardRows(db, products.map((product) => product.id), presence, { facts: true, fields: cardFields, chosen });
     return { chosen: rows.chosen, media: rows.media, facts: catalogCardFacts(rows, products, decimalPlaces, presentShopAmount), fields: rows.fields };

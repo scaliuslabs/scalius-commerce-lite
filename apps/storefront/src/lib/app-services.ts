@@ -1,6 +1,6 @@
 /**
- * Buyer services of active apps (layout `appServices`): the search app that
- * ranks predictive search and the address app that completes a street line.
+ * Buyer services of active apps (layout `appServices`): the address app that
+ * completes a street line and the sign-in apps.
  * The layout writes them as page globals only when an app provides one, and
  * browser code reads them here, so a store without apps ships and loads none
  * of it.
@@ -14,7 +14,6 @@ export interface AddressAutocompleteService {
 }
 
 export interface AppServices {
-  search?: string | null;
   address?: AddressAutocompleteService | null;
   /** Sign-in apps ("Continue with <app>"). */
   signIn?: Array<{ id: string; name: string }>;
@@ -23,8 +22,6 @@ export interface AppServices {
 /** The layout's page globals for active apps' buyer services (components/WindowGlobals.astro writes them). */
 export function appServiceGlobals(services: AppServices | null | undefined): Record<string, unknown> {
   const globals: Record<string, unknown> = {};
-  const search = services?.search;
-  if (typeof search === "string" && search) globals.__SEARCH_PROVIDER__ = search;
   const address = services?.address;
   if (address && typeof address.id === "string" && address.id) {
     globals.__ADDRESS_AUTOCOMPLETE__ = {
@@ -40,13 +37,6 @@ export function appServiceGlobals(services: AppServices | null | undefined): Rec
 /** The sign-in apps the page's layout names (the sign-in dialog offers them). */
 export function signInApps(): SignInApp[] {
   return typeof window === "undefined" ? [] : readSignInApps(window.__SIGN_IN_APPS__);
-}
-
-/** The search app id the page's layout names, or null. */
-export function searchProvider(): string | null {
-  if (typeof window === "undefined") return null;
-  const id = window.__SEARCH_PROVIDER__;
-  return typeof id === "string" && id ? id : null;
 }
 
 /** The address autocomplete service the page's layout names, or null. */

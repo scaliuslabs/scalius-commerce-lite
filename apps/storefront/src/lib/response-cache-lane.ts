@@ -23,6 +23,7 @@ import {
   applyBrowserCachePolicyForPublicResponse,
   isSuccessfulPublicDiscoveryResponse,
 } from "@/lib/public-discovery-cache";
+import { isFramedBrowserContinuationRelayPathname } from "@/lib/browser-continuation-relay";
 import { getPublicStorefrontCachePolicy, isPublicNotFoundPage } from "@/lib/public-worker-cache";
 
 export type StorefrontCacheLane = "BYPASS_AUTH" | "NO_CACHE" | "BYPASS_DEGRADED" | "MISS" | "BYPASS";
@@ -35,6 +36,8 @@ export async function storefrontCacheLane(
 ): Promise<StorefrontCacheLane | null> {
   const url = new URL(request.url);
   const isGet = request.method === "GET" || request.method === "HEAD";
+  // The editor's embed page is constant: whatever cookie comes with it, the merchant's own browser keeps it.
+  if (isGet && isFramedBrowserContinuationRelayPathname(url.pathname)) return null;
   if (isGet && requestBypassesPublicStorefrontCache(request.headers)) return "BYPASS_AUTH";
   // The cart and checkout are private but cacheable shells; the rest are not.
   if (isGet && isUncachedPrivateStorefrontPathname(url.pathname)) return "NO_CACHE";

@@ -1,3 +1,4 @@
+import { takesCashAtDoor } from "./order-payment-methods";
 import {
   canProcessOrderCodAction,
   COD_MACHINE,
@@ -294,15 +295,6 @@ function deliverState(facts: OrderActionFacts, status: string): OrderActionState
   if (facts.paymentMethod === "cod" || typeof facts.paymentTermsDays === "number") return OK;
   const due = orderMoneyDue(facts);
   return due ? blocked(due === "cash_not_collected" ? "cash_not_collected" : "money_due") : OK;
-}
-
-/**
- * What the order still owes may be paid in cash at the door: a cash order, or
- * a plan's balance once its deposit is paid. Any other order's cash could
- * never be recorded, so no courier is told to collect it.
- */
-export function takesCashAtDoor(order: { paymentMethod?: string | null; paymentPlanStatus: string | null }): boolean {
-  return order.paymentPlanStatus !== null ? order.paymentPlanStatus === "deposit_paid" : order.paymentMethod === "cod";
 }
 
 const CASH_START_STATUSES = new Set(["pending", "processing", "confirmed", "shipped"]);

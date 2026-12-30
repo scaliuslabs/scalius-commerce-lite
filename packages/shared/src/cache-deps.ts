@@ -55,6 +55,8 @@ export const CACHE_DEP_KINDS = [
   "srch",
   /** `c:<categoryId>`, `c:*`: one category row (or any), its closure and filter set. */
   "c",
+  /** `cl:<categoryId>`: the layout one category gives the products below it (a product page depends on each category above it). */
+  "cl",
   /** `b:<brandId>`, `b:*`. */
   "b",
   /** `col:<collectionId>`, `col:*`. */
@@ -178,6 +180,7 @@ export const cacheDep = {
   listFacets: (scope: CacheDepScope) => `lf:${scope}`,
   search: () => "srch",
   category: (categoryId: string) => `c:${categoryId}`,
+  categoryLayout: (categoryId: string) => `cl:${categoryId}`,
   anyCategory: () => `c:${CACHE_DEP_ANY}`,
   brand: (brandId: string) => `b:${brandId}`,
   anyBrand: () => `b:${CACHE_DEP_ANY}`,
@@ -390,6 +393,15 @@ function everyChange(keys: readonly CacheDepKeyTemplate[]): CacheDepRule[] {
     { name: "upd", event: "update", image: "new", changed: "visible", keys },
   ];
 }
+
+/**
+ * The `promotion_usage` row image uses its code up: its uses with the other
+ * currencies' reach the limit, or what it gave the budget (in the budget's
+ * currency), as the guards of `promotion_redemptions` count them.
+ */
+const USED_UP_PROMOTION_OF_ROW = "SELECT 1 FROM promotions WHERE promotions.id = R.promotion_id"
+  + " AND (promotions.max_redemptions <= R.uses + coalesce((SELECT sum(others.uses) FROM promotion_usage AS others WHERE others.promotion_id = R.promotion_id AND others.currency_code <> R.currency_code), 0)"
+  + " OR (promotions.budget_currency_code = R.currency_code AND promotions.max_discount_spend_minor <= R.discount_minor))";
 
 /** Row-image columns a key template reads (`R.<column>`). */
 function templateColumns(template: CacheDepKeyTemplate): string[] {
@@ -720,12 +732,14 @@ const CACHE_DEP_TABLE_RULES = {
 
   // --- Catalogue structure ------------------------------------------------------
   categories: {
-    kinds: ["c", "srch", "lm"],
+    kinds: ["c", "cl", "srch", "lm"],
     // `description_search_text` and its revision: the description's search text (search reads it, `srch`; buyers never see it).
     // `attribute_set_revision`: the own attribute set's revision (category_attribute_sets carries the set's buyer-visible change).
-    noise: ["revision", "updated_at", "description_search_text", "description_search_rev", "attribute_set_revision"],
+    // `product_layout`: the layout of the products below it, which only their own pages read (`cl:`).
+    noise: ["revision", "updated_at", "description_search_text", "description_search_rev", "attribute_set_revision", "product_layout"],
     rules: [
       ...everyChange(own("c")),
+      { name: "product_layout", event: "update", image: "new", changed: ["product_layout", "deleted_at"], keys: [{ prefix: "cl:", columns: ["id"] }] },
       { name: "srch", event: "update", image: "new", changed: ["name", "description", "description_search_text"], keys: [{ dep: "srch" }], table: false },
       lastmod(own("c")),
     ],
@@ -883,6 +897,13 @@ const CACHE_DEP_TABLE_RULES = {
     note: "A promotion limited to customer segments is never shown on public offer reads (it depends on who is signed in), so linking or unlinking a segment changes which promotions public reads list. Segment definitions and membership are private and evaluated live at checkout.",
     rules: everyChange([{ prefix: "promo:", columns: ["promotion_id"] }, { dep: "promo:*" }]),
   },
+  promotion_usage: {
+    kinds: ["promo"],
+    noise: [],
+    note: "Private counts: a public read sees only whether a buyer could still use some code (checkout configuration's discountCodesLive). Only the use that spends a code's last use or the rest of its budget, or one given back from there, advances it: no other order costs a page.",
+    rules: everyChange([{ prefix: "promo:", columns: ["promotion_id"] }, { dep: "promo:*" }])
+      .map((rule) => ({ ...rule, where: { exists: USED_UP_PROMOTION_OF_ROW } })),
+  },
   // --- Custom fields ----------------------------------------
   custom_field_definitions: {
     kinds: ["cf"],
@@ -951,7 +972,9 @@ const CACHE_DEP_TABLE_RULES = {
     kinds: ["plg"],
     // 0179: a function's circuit is checkout bookkeeping, re-read with every checkout; no cached page shows it.
     // 0211: an app's refusal streak is the same bookkeeping, shown to staff only.
-    noise: ["circuit_failures", "circuit_window_at", "circuit_open_until", "circuit_inflight_at", "circuit_inflight_shared", "refusal_count", "refusing_since", "last_refusal_at", "last_refusal"],
+    noise: ["circuit_failures", "circuit_window_at", "circuit_open_until", "circuit_inflight_at", "circuit_inflight_shared", "refusal_count", "refusing_since", "last_refusal_at", "last_refusal",
+      // 0313: how often the store asked a search app today; the ranking it gave carries its own end.
+      "asks_day", "asks"],
     note: "Derived from the manifest in the batch of every installation write; read with the installation (which providers and functions an active app has).",
     rules: everyChange(own("plg", "plugin_id")),
   },
@@ -1157,6 +1180,7 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   categories_fts: FTS,
   pages_fts: "FTS index maintained by triggers from pages title and content, which advance pg:<id> and pg:*, and by the scheduled FTS5 fill after 0219, which advances pg:* in its own batch.",
   search_fts_terms: "The FTS index of Turso and PostgreSQL, maintained by triggers from the same columns as the FTS5 tables, whose rules advance srch and pg:<id>/pg:*.",
+  search_rankings: "What a search app answered, kept a few minutes: no change of the store makes it wrong, so an answer that reads it ends with it (deps.softOrdering).",
   cache_clock: MACHINERY,
   cache_dep: MACHINERY,
   scalius_schema_migrations: "Schema ledger; a release changes the Worker version, which is in every cache key.",
@@ -1266,11 +1290,9 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   customer_order_stats: PRIVATE,
   // A buyer account's orders and spend per currency (0225): the signed-in account summary only.
   account_order_totals: PRIVATE,
-  // Usage limits belong to code discounts, whose cart prices are never cached; the public offers are automatic
-  // discounts, and a countdown shows a promotion's schedule.
+  // A code's uses are read from their counts (`promotion_usage`).
   promotion_redemptions: PRIVATE,
   promotion_redemption_releases: PRIVATE,
-  promotion_usage: PRIVATE,
   analytics_order_facts: PRIVATE,
   analytics_sales_buckets: PRIVATE,
   analytics_sealed_days: PRIVATE,

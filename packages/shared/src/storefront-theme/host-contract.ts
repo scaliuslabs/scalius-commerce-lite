@@ -15,21 +15,24 @@
  */
 export const STOREFRONT_HOST_CSS_VARIABLES = [
   // The palette (`STOREFRONT_THEME_COLOR_KEYS`) and the focus ring made from it.
-  "--background", "--foreground", "--card", "--card-foreground", "--popover", "--popover-foreground",
-  "--primary", "--primary-foreground", "--secondary", "--secondary-foreground", "--muted", "--muted-foreground",
-  "--accent", "--accent-foreground", "--destructive", "--destructive-foreground", "--border", "--input", "--ring",
+  "--background", "--foreground", "--primary", "--primary-foreground", "--muted", "--muted-foreground",
+  "--accent", "--accent-foreground", "--destructive", "--border", "--input", "--ring",
   // Type: the faces, and one size per role (the heading face from `section` up).
-  "--theme-font-body", "--theme-font-heading", "--theme-heading-weight", "--theme-heading-tracking", "--theme-heading-leading",
-  "--theme-heading-transform",
+  "--theme-font-body", "--theme-font-heading", "--theme-heading-weight", "--theme-heading-tracking",
   "--theme-text-banner", "--theme-text-page", "--theme-text-product", "--theme-text-section",
-  "--theme-text-price", "--theme-text-block", "--theme-text-body", "--theme-text-small", "--theme-text-note",
+  "--theme-text-price", "--theme-text-group", "--theme-text-body", "--theme-text-small", "--theme-text-badge",
+  // The line height of each role: taller where the page or the element is in Bangla (`lang="bn"`).
+  "--theme-line-banner", "--theme-line-page", "--theme-line-product", "--theme-line-section",
+  "--theme-line-price", "--theme-line-group", "--theme-line-body", "--theme-line-small", "--theme-line-badge",
   // Shape and size: `--radius` is a control's corner.
-  "--radius", "--theme-card-radius", "--theme-sheet-radius", "--theme-button-radius", "--theme-control-height", "--theme-container-width",
-  "--theme-gutter-phone", "--theme-gutter-tablet", "--theme-gutter-desktop", "--theme-grid-gap-phone", "--theme-grid-gap-desktop",
-  "--theme-image-ratio", "--theme-image-fit",
+  "--radius", "--theme-card-radius", "--theme-sheet-radius", "--theme-button-radius", "--theme-container-width",
+  "--theme-gutter-phone", "--theme-gutter-tablet", "--theme-gutter-desktop", "--theme-grid-gap-phone", "--theme-grid-gap-tablet", "--theme-grid-gap-desktop",
+  "--theme-grid-row-gap-phone", "--theme-grid-row-gap-tablet", "--theme-grid-row-gap-desktop",
+  "--theme-section-gap-phone", "--theme-section-gap-desktop",
+  "--theme-image-ratio",
   // Surfaces and the colour roles beyond the palette.
   "--theme-header-background", "--theme-header-foreground", "--theme-sale", "--theme-success", "--theme-warning", "--theme-rating",
-  "--theme-surface-border", "--theme-float-shadow",
+  "--theme-card-edge", "--theme-card-inside", "--theme-card-ground", "--theme-float-shadow",
   // Motion: a press, a colour or a photo, a sheet, and the one curve.
   "--theme-duration-fast", "--theme-duration-base", "--theme-duration-slow", "--theme-ease",
 ] as const;
@@ -131,9 +134,12 @@ export const STOREFRONT_HOST_HOOKS = {
    * its icon (the store's `svg` or the theme's image) and the cart tab's
    * count, the current tab (`aria-current`), and the bar's height. Its old
    * `#mobile-tab-bar` id and `.mobile-tab` class stay in the markup but are
-   * not promised.
+   * not promised. A page whose own bar stands at the foot marks that bar
+   * (`data-foot-bar`): the store's makes way, and what only its tabs led to
+   * is in the header.
    */
   phoneBar: {
+    "data-foot-bar": [],
     "data-part": ["tab-bar", "tab", "tab-label", "tab-icon", "tab-badge"],
     "aria-current": [],
     "custom-properties": ["--mobile-tabs-height"],

@@ -247,7 +247,7 @@ export function InvoiceSheet({ document, packingSlip = false, buyerCopy = false 
                   {item.productName || t("items.unnamed")}
                   {item.variantLabel ? <small>{item.variantLabel}</small> : null}
                   {/* Buyer inputs as the order froze them: "Engraving: Rahim (+৳200)". */}
-                  {(item.properties ?? []).map((frozen) => presentLineEntry({ ...frozen, key: frozen.key ?? "" }, lineWords, formatNumber)).map((property, index) => (
+                  {(item.properties ?? []).map((frozen) => presentLineEntry({ ...frozen, key: frozen.key ?? "" }, lineWords, { language: locale, region: getStoreRegion() })).map((property, index) => (
                     <small key={`${property.label}-${index}`}>
                       {property.label}: {property.displayValue}
                       {property.priceMinor > 0 && saved ? ` (+${minor(property.priceMinor)})` : ""}

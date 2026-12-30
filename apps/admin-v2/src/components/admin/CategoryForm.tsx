@@ -3,12 +3,11 @@ import { SideColumn } from "~/components/admin/resource/Page";
 import { presenceKey } from "~/lib/realtime/store";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch, type Control } from "react-hook-form";
 import { FormField } from "../ui/form";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input } from "../ui/input";
 import { SearchableSelect } from "../ui/searchable-select";
-import { TemplateSelect } from "@/components/admin/catalog/TemplateSelect";
 import { CategoryAttributeSetCard } from "@/components/admin/catalog/CategoryAttributeSetCard";
 import { FormContainer } from "@/components/admin/shared/FormContainer";
 import { RecordField, RecordImageCard, RichTextRecordField, ViewOnStoreButton } from "@/components/admin/shared/record-fields";
@@ -28,6 +27,10 @@ import { queryKeys } from "@/lib/query-keys";
 import { readAdminApiErrorCode } from "@/lib/admin-api-error";
 import { readCategoryRevisionConflict } from "@/lib/admin-api-conflicts";
 import { useMessages } from "~/i18n";
+import { layoutMessages } from "~/i18n/layouts";
+import { LayoutCard } from "./layouts/LayoutCard";
+import { LayoutField } from "./layouts/LayoutField";
+import { layoutCategories } from "./layouts/layout-categories";
 import { categoryFormMessages } from "~/i18n/category-form";
 import { LazyCustomFieldsCard } from "./custom-fields/LazyCustomFieldsCard";
 import { AppActionsMenu } from "./apps/ui/AppActionsMenu";
@@ -57,7 +60,8 @@ function toCategoryInput(values: CategoryFormValues): CategoryInput {
     noIndex: values.noIndex,
     excludeFromSitemap: values.excludeFromSitemap,
     parentId: values.parentId,
-    listingTemplate: values.listingTemplate,
+    layout: values.layout,
+    productLayout: values.productLayout,
     image: image
       ? {
           id: image.id,
@@ -102,7 +106,8 @@ export function CategoryForm({ defaultValues, isEdit = false, publishReadiness }
       excludeFromSitemap: false,
       image: null,
       parentId: null,
-      listingTemplate: null,
+      layout: null,
+      productLayout: null,
       ...defaultValues,
       description: richTextOrNull(defaultValues?.description),
       content: richTextOrNull(defaultValues?.content),
@@ -217,7 +222,7 @@ export function CategoryForm({ defaultValues, isEdit = false, publishReadiness }
           </Card>
 
           <RecordImageCard
-            control={form.control} name="image" title={t("image")} readOnly={!canSave} saved={saved.image}
+            control={form.control} name="image" title={t("image")} description={t("imageHelp")} readOnly={!canSave} saved={saved.image}
             triggerLabel={t("chooseImage")} changeTriggerLabel={t("changeImage")} placeholder={t("noImage")}
           />
 
@@ -283,26 +288,44 @@ export function CategoryForm({ defaultValues, isEdit = false, publishReadiness }
                   />
                 )}
               />
-              <FormField
-                control={form.control}
-                name="listingTemplate"
-                render={({ field }) => !canSave ? <TemplateSelect kind="listing" value={saved.listingTemplate ?? null} onChange={field.onChange} readOnly /> : (
-                  <Field id="category-template" label={t("template")} help={t("templateHelp")}>
-                    <TemplateSelect
-                      id="category-template"
-                      kind="listing"
-                      value={field.value ?? null}
-                      onChange={field.onChange}
-                      disabled={!canSave}
-                    />
-                  </Field>
-                )}
-              />
             </CardContent>
           </Card>
+          <FormField control={form.control} name="layout" render={({ field }) => (
+            <LayoutCard
+              kind="collection" value={(canSave ? field.value : saved.layout) ?? null} onChange={field.onChange} readOnly={!canSave}
+              path={saved.id && saved.slug && saved.status === "published" ? `/categories/${saved.slug}` : null}
+            >
+              <ProductsLayout control={form.control} saved={saved} readOnly={!canSave} />
+            </LayoutCard>
+          )} />
         </SideColumn>
       </div>
     </FormContainer>
+  );
+}
+
+/** The layout of the products in the category; without one they follow the categories above it. */
+function ProductsLayout({ control, saved, readOnly }: { control: Control<CategoryFormInput, unknown, CategoryFormValues>; saved: CategoryFormInput; readOnly: boolean }) {
+  const t = useMessages(layoutMessages);
+  const { data } = useQuery(categoryFormOptionsQueryOptions());
+  const parentId = useWatch({ control, name: "parentId" });
+  const above = layoutCategories(readOnly ? saved.parentId : parentId, data?.categories ?? []);
+  return (
+    <FormField
+      control={control}
+      name="productLayout"
+      render={({ field }) => (
+        <LayoutField
+          kind="product"
+          label={t("productsLayout")}
+          help={t("productsLayoutHelp")}
+          value={(readOnly ? saved.productLayout : field.value) ?? null}
+          onChange={field.onChange}
+          {...(above.length > 0 ? { follows: { categories: above, label: "sameAsParent" as const } } : {})}
+          readOnly={readOnly}
+        />
+      )}
+    />
   );
 }
 
