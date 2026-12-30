@@ -24699,6 +24699,9 @@
           "nullable": true,
           "maxLength": 2000
          },
+         "itemsHere": {
+          "type": "boolean"
+         },
          "lines": {
           "type": "array",
           "items": {
