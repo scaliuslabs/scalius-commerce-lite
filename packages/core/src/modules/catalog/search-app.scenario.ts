@@ -5,8 +5,10 @@
 import { sql } from "drizzle-orm";
 import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
+import { PLUGIN_API_VERSION } from "@scalius/shared/plugins/api-version";
 import type { SearchRanking } from "../products";
 import { rebuildCatalogProjections } from "../products/catalog-projections";
+import { activatePlugin, deactivatePlugin, installPlugin, updatePluginInstallation } from "../plugins";
 import { catalogDocument } from "../settings";
 import { deleteResourceTranslation, saveTranslations } from "../translations";
 import { getPublicSearchFacets, resolvePublicAttributeFilters } from "./facets";
@@ -113,6 +115,7 @@ export async function walkSearchApp(db: Database, exec: (statement: string) => P
 
   await walkKeptRankings(db, exec);
   await walkAppBounds(db);
+  await walkCountCarriedOver(db, exec);
   await walkTranslationEvents(db, exec);
 }
 
@@ -204,13 +207,17 @@ async function walkAppBounds(db: Database): Promise<void> {
   expect(await takeAll(midnight + 6 * 3_600)).toBe(25);
   expect(searchAppAsksToday(await app(), midnight + 6 * 3_600)).toBe(35);
   expect(await takeAll(midnight + 86_399)).toBe(65);
+  // What the request read may be old: the store's own count decides.
+  expect(await takeSearchAppAsk(db, { ...(await app()), asks: 0 }, settings, midnight + 86_399)).toBe(false);
   // The next day begins again; a lowered limit does not change what was asked.
   expect(searchAppAsksToday(await app(), midnight + 86_400)).toBe(0);
   expect(await takeAll(midnight + 86_400)).toBe(10);
 
   let at = midnight + 90_000;
   const fail = async (words: string, failedBy: string, nowSeconds: number) => {
-    await keepSearchRanking(db, { app: await app(), presence: "", words }, null, { nowSeconds, freshSeconds: 60, failedBy });
+    const kept = await keepSearchRanking(db, { app: await app(), presence: "", words }, null, { nowSeconds, freshSeconds: 60, failedBy });
+    // It says who asked for as long as that is counted, and no longer.
+    expect(kept).toMatchObject({ ranking: null, freshUntil: nowSeconds + 60, expiresAt: nowSeconds + 120 });
     return noteSearchAppFailure(db, await app(), nowSeconds);
   };
   // One caller, however many words; pages count for two; the same word is one failure.
@@ -234,6 +241,31 @@ async function walkAppBounds(db: Database): Promise<void> {
   await noteSearchAppAnswer(db, await app(), at + 1);
   expect(await app()).toMatchObject({ failures: 0, openUntil: null });
   expect(await fail("last", "eeee", at + 2)).toBe(false);
+}
+
+/** Stopping an app, starting it and updating it leave the day's count; everything else about the registration starts anew. */
+async function walkCountCarriedOver(db: Database, exec: (statement: string) => Promise<unknown>): Promise<void> {
+  await exec(`INSERT INTO "user" (id, name, email, email_verified, role, is_super_admin) VALUES ('owner', 'Owner', 'owner@shop.test', 1, 'admin', 1)`);
+  const pluginId = "count.search";
+  const release = (version: string, providers: Record<string, unknown>) => ({
+    manifest: { id: pluginId, name: "Count", version, apiVersion: PLUGIN_API_VERSION, description: "Searches.", author: { name: "Acme" }, events: ["product.updated"], providers },
+    source: "upload" as const, bundleSha256: "b".repeat(64),
+  });
+  const searches = { search: [{ id: "main", name: "Main" }] };
+  const state = async () => (await readStoreSearchApps(db)).apps.find((app) => app.pluginId === pluginId);
+  const today = { asksDay: 20_000, asks: 42, failures: 0, openUntil: null };
+  let { revision } = await installPlugin(db, { ...release("1.0.0", searches), actorUserId: "owner" });
+  ({ revision } = await activatePlugin(db, pluginId, { actorUserId: "owner", expectedRevision: revision }));
+  await exec(`UPDATE plugin_registrations SET asks_day = 20000, asks = 42, circuit_failures = 5, circuit_open_until = 9000000000 WHERE plugin_id = '${pluginId}' AND kind = 'provider'`);
+  ({ revision } = await deactivatePlugin(db, pluginId, { expectedRevision: revision }));
+  ({ revision } = await activatePlugin(db, pluginId, { actorUserId: "owner", expectedRevision: revision }));
+  expect(await state()).toMatchObject(today);
+  await exec(`UPDATE plugin_registrations SET circuit_failures = 5, circuit_open_until = 9000000000 WHERE plugin_id = '${pluginId}' AND kind = 'provider'`);
+  ({ revision } = await updatePluginInstallation(db, pluginId, { ...release("1.1.0", searches), expectedRevision: revision }));
+  expect(await state()).toMatchObject(today);
+  // A release that searches no more leaves no registration of it.
+  await updatePluginInstallation(db, pluginId, { ...release("1.2.0", {}), expectedRevision: revision });
+  expect(await state()).toBeUndefined();
 }
 
 /** An index follows a product's text in every language. */
