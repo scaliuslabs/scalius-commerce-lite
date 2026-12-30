@@ -16,7 +16,8 @@ import {
 import { getStorefrontCategoryProducts, listingSortWithoutDefault, resolvePublicAttributeFilters, storefrontListingSort } from "@scalius/core/modules/catalog";
 import { catalogDocument } from "@scalius/core/modules/settings";
 import { marketPresenceQueryField } from "../schemas/markets";
-import { publicMarketPricing, publicTranslation } from "../utils/public-market";
+import { publicMarketPresence, publicMarketPricing, publicTranslation } from "../utils/public-market";
+import { storeSearchRanking } from "../plugins/providers/search-ranking";
 import { localizedHandleFields } from "../schemas/translations";
 import { appliedFacetFilterSchema, appliedFacetFilters, productFacetSchema } from "../schemas/catalog-facets";
 import { NotFoundError } from "../utils/api-error";
@@ -166,7 +167,10 @@ const storefrontCategoryProductSchema = z.object({
   secondaryImageUrl: z.string().nullable(),
   imageAspect: z.number().nullable(),
   chosenVariantId: z.string().optional().openapi({
-    description: "Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.",
+    description: "Only where a colour is asked for, by a filter or in the search's words: a SKU in that colour, whose photo the card shows.",
+  }),
+  chosenValue: z.string().optional().openapi({
+    description: "That colour, as the product's option keeps it: what the card's link opens the product on.",
   }),
   cardFacts: optionalProductCardFacts,
   fields: storefrontCardFieldsSchema.optional(),
@@ -547,6 +551,7 @@ app.openapi(getCategoryProductsRoute, async (c) => {
   const sort = namedSort ?? (await catalogDocument.fromRows(category.settingsRows ?? [])).value.defaultListingSort;
   const normalizedSearch = normalizePublicFtsSearchQuery(params.search);
   const search = normalizePublicListingSearchParam(params.search);
+  const ranked = await storeSearchRanking(c, search, publicMarketPresence(c));
 
   const categoryForProducts = {
     id: category.id,
@@ -574,6 +579,7 @@ app.openapi(getCategoryProductsRoute, async (c) => {
     ...filters,
     sort,
     search,
+    ...ranked,
     attributeFilters,
   }, {
     // Only a category with published children has a subtree to list.
@@ -662,6 +668,7 @@ app.openapi(getCategoryProductSummariesRoute, async (c) => {
   const queryParams = readRepeatedPublicQueryValues(c.req.url);
   const attributeFilters = await resolvePublicAttributeFilters(c.get("db"), queryParams, Object.keys(params));
   const { includeSubcategories, presence: _presence, ...filters } = params;
+  const search = normalizePublicListingSearchParam(params.search);
   const result = await getStorefrontCategoryProducts(c.get("db"), {
     id: category.id,
     name: category.name,
@@ -677,7 +684,8 @@ app.openapi(getCategoryProductSummariesRoute, async (c) => {
   }, {
     ...filters,
     sort,
-    search: normalizePublicListingSearchParam(params.search),
+    search,
+    ...await storeSearchRanking(c, search, publicMarketPresence(c)),
     attributeFilters,
   }, {
     includeDescendants: includeSubcategories === "true",

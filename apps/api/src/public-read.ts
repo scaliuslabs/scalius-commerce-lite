@@ -15,6 +15,7 @@ import {
 } from "@scalius/shared/cache-frontier-check";
 import { cacheDepKind } from "@scalius/shared/cache-deps";
 import type { PlatformConfig } from "@scalius/shared/platform-config";
+import type { SearchAppsRow } from "@scalius/core/integrations/search-apps";
 import type { Database } from "@scalius/database/client";
 import { withDependencyScope, type CacheDependencies } from "@scalius/core/cache-deps";
 import { platformSettingsFromRow } from "@scalius/core/modules/platform";
@@ -347,6 +348,12 @@ function frontierEntry(meta: DvcEntryMeta, apiVersion: string): CacheFrontierEnt
   return { ...meta, apiVersion, depHashes: meta.deps.map(hashCacheDep) };
 }
 
+/** Whether a read carries a buyer's words (`search`; `q` of the suggestions and the search facets). */
+function searches(request: Request): boolean {
+  const { searchParams } = new URL(request.url);
+  return Boolean(searchParams.get("search") || searchParams.get("q"));
+}
+
 /** Sampled rates (code constants). */
 export const DVC_AUDIT_RATE = 1 / 1000;
 const DVC_SUMMARY_LOG_RATE = 1 / 100;
@@ -398,6 +405,7 @@ interface StrictPart {
 interface RenderBase {
   readonly S: number;
   readonly platform: PlatformConfig | null;
+  readonly searchApps?: SearchAppsRow | null;
   /** The client was charged for this render already. */
   readonly charged?: boolean;
 }
@@ -430,7 +438,7 @@ export function createPublicPartReader(deps: PublicPartReaderDeps) {
   async function renderRecorded(request: Request, base: RenderBase): Promise<{ response: Response; dependencies: CacheDependencies }> {
     const label = new URL(request.url).pathname;
     const { value, dependencies } = await slot(() => withDependencyScope(
-      () => runWithPublicRenderContext({ platform: base.platform, charged: base.charged }, () => deps.render(request)),
+      () => runWithPublicRenderContext({ platform: base.platform, searchApps: base.searchApps, charged: base.charged }, () => deps.render(request)),
       { label },
     ));
     return { response: value, dependencies };
@@ -475,7 +483,7 @@ export function createPublicPartReader(deps: PublicPartReaderDeps) {
       parsed = platformSettingsFromRow(snapshot.platform).catch(() => null);
       parsedPlatform.set(snapshot, parsed);
     }
-    return parsed.then((platform) => ({ S: snapshot.S, platform, charged: Boolean(deps.direct) }));
+    return parsed.then((platform) => ({ S: snapshot.S, platform, searchApps: snapshot.searchApps, charged: Boolean(deps.direct) }));
   }
 
   /** A proven hit, its s0 raised to `provenAt`, the clock of its proof. */
@@ -514,7 +522,7 @@ export function createPublicPartReader(deps: PublicPartReaderDeps) {
       const began = performance.now();
       statement = (async () => {
         const { deps: keysToCheck, since } = validationInput(hits);
-        const snapshot = await readValidationSnapshot(deps.db(), keysToCheck, since);
+        const snapshot = await readValidationSnapshot(deps.db(), keysToCheck, since, parts.some(searches));
         summary.validationMs = Math.round((performance.now() - began) * 100) / 100;
         return { snapshot, verdicts: judgeDvcEntries(hits, snapshot, now()) };
       })();

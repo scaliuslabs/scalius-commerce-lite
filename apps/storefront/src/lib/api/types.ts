@@ -52,6 +52,8 @@ export interface PaginatedResponse<T> {
     totalPages: number;
     /** `total` is a lower bound (the API counts to a cap): show "1,000+". */
     totalIsCapped?: boolean;
+    /** False where only the first matches were looked through: a filter may then find fewer than the shop sells. */
+    coversEveryMatch?: boolean;
   };
   priceRange?: BuyerPriceRange;
   facets?: ProductFacet[];
@@ -61,6 +63,8 @@ export interface PaginatedResponse<T> {
   correctedQuery?: string | null;
   /** The order the listing was read in (the response's `sort`): the store's default when the URL named none. */
   sort?: StorefrontSearchSort;
+  /** The order this search began with: every later page, sort and filter of the same words sends it back. */
+  rankingId?: string;
 }
 
 /** One "N★ & up" row of a listing: products averaging at least `min` stars. */
@@ -615,6 +619,8 @@ export interface CollectionWithProducts extends Collection {
   ratingFacet?: RatingFacetValue[];
   /** The order the listing was read in (its own when it has picked products, else the store's default). */
   sort?: StorefrontSearchSort;
+  /** The order a search in it began with. */
+  rankingId?: string;
 }
 
 // ---------------------------------------------------------------------------

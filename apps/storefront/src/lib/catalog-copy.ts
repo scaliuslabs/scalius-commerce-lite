@@ -36,6 +36,8 @@ export interface CatalogCopy {
     searchText: string;
     filters: string;
     filtersText: string;
+    /** The same where only the first matches of the words were looked through. */
+    filtersPart: string;
     clear: string;
     listing: string;
     listingText: string;
@@ -275,6 +277,7 @@ const EN: CatalogCopy = {
     searchText: "Try another word, or look here.",
     filters: "Nothing fits all of these at once",
     filtersText: "Take one of them off, or all.",
+    filtersPart: "We looked through the closest matches only. Take one off, or search for it by name.",
     clear: "Clear all",
     listing: "Nothing here right now",
     listingText: "Look here instead.",
@@ -477,6 +480,7 @@ const BN: CatalogCopy = {
     searchText: "অন্য শব্দে খুঁজুন, বা এখানে দেখুন।",
     filters: "সবগুলো একসাথে মেলে এমন কিছু নেই",
     filtersText: "একটি সরান, বা সবগুলো।",
+    filtersPart: "শুধু সবচেয়ে কাছের ফলগুলো দেখা হয়েছে। একটি সরান, বা নাম দিয়ে খুঁজুন।",
     clear: "সব মুছুন",
     listing: "এখানে এখন কিছু নেই",
     listingText: "এর বদলে এখানে দেখুন।",

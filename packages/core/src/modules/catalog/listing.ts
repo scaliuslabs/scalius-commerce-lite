@@ -8,7 +8,7 @@ import { products, categories } from "@scalius/database/schema";
 import { and, sql, desc, eq, type SQL, type SQLWrapper } from "drizzle-orm";
 import { suggestSearchCorrection } from "./search-correction";
 import { marketPriceOrder } from "./market-price-order";
-import { productIdsBySku, productSearchBestMatches, productSearchRank, productSearchRelevanceOrder, searchBestMatchLimit } from "./search-relevance";
+import { productIdsBySku, productSearchBestMatches, productSearchRank, productSearchRelevanceOrder, rankedPageIds, searchBestMatchLimit } from "./search-relevance";
 import { unixToDate } from "@scalius/shared/utils";
 import { fromMinor } from "@scalius/shared/money";
 import { storeLimits } from "@scalius/shared/capacity";
@@ -258,7 +258,8 @@ async function withListingSort(
 /**
  * Reads one catalog page. A search whose words match nothing is looked up as
  * a SKU ("EW-1842"), then retried once with the closest catalog words ("kettel" → "kettle", "ব্যাগ" → "bag"); the
- * response then carries `correctedQuery` so the storefront can say so.
+ * response then carries `correctedQuery` so the storefront can say so. A
+ * search a search app ranked (`ranking`) is neither: the app read the words.
  */
 async function readStorefrontCatalogPage(
     db: Database,
@@ -269,6 +270,8 @@ async function readStorefrontCatalogPage(
     // `sort`: the order the page was read in, the store's default when none was asked for.
     const { sort } = params;
     const result = await readStorefrontCatalogResults(db, params, scope, pricing);
+    // A search app ranked the words: its products are the answer, and the correction is its own.
+    if (params.search && params.ranking) return { ...result, sort, correctedQuery: params.ranking.correctedQuery };
     if (!params.search || result.pagination.total > 0) return { ...result, sort, correctedQuery: null };
     const productIds = params.ids ? [] : await productIdsBySku(db, params.search);
     if (productIds.length > 0) {
@@ -415,7 +418,8 @@ async function readStorefrontCatalogResults(
     const filtered = Boolean(scope.condition || params.category || params.ids || params.attributeFilters?.length
         || params.minPrice !== undefined || params.maxPrice !== undefined || params.minRating !== undefined
         || params.freeDelivery || params.hasDiscount || params.inStock);
-    const best = search && sort === "relevance" && !cursor && !filtered && !scope.orderBy
+    const ranking = search ? params.ranking : undefined;
+    const best = search && !ranking && sort === "relevance" && !cursor && !filtered && !scope.orderBy
         ? productSearchBestMatches(db, search, searchLocale)
         : undefined;
     const setOptions = { drivenByIdSet: scope.drivenByIdSet, searchedIds: best?.productIds };
@@ -441,7 +445,8 @@ async function readStorefrontCatalogResults(
     const orderBy = scope.orderBy
         ? [scope.orderBy]
         : sort === "relevance" && search
-            ? [...productSearchRelevanceOrder(db, search, searchLocale), desc(buyerState.productCreatedAt)]
+            // A search app's order is its list's own (`rankedPageIds`).
+            ? ranking ? [] : [...productSearchRelevanceOrder(db, search, searchLocale), desc(buyerState.productCreatedAt)]
             : [getStorefrontProductOrderBy(sort, scope.sortAfterScope)];
     // A `cursor` continues the keyset orders; any other order pages by number
     // (within the store's offset bound).
@@ -516,12 +521,15 @@ async function readStorefrontCatalogResults(
         LIMIT ${limit}
     ` : null;
 
-    const rankJoin = !scope.orderBy && sort === "relevance" && search
+    const rankJoin = !scope.orderBy && sort === "relevance" && search && !ranking
         ? productSearchRank(db, search)
         : undefined;
     // Rank the matching IDs before reading card-only SKU, rating and translation
     // fields, which are then read for the page's rows alone.
-    const relevancePageIds = best ? best.page(sql`LIMIT ${limit + 1} OFFSET ${offset}`) : !scope.orderBy && sort === "relevance" && search ? sql`
+    const relevancePageIds = best ? best.page(sql`LIMIT ${limit + 1} OFFSET ${offset}`)
+        : ranking && !scope.orderBy && sort === "relevance"
+            ? rankedPageIds(ranking, { conditions, needsProducts: countNeedsProducts, window: sql`LIMIT ${limit + 1} OFFSET ${offset}` })
+            : !scope.orderBy && sort === "relevance" && search ? sql`
             SELECT ${buyerState.productId} AS page_product_id,
                 ${orderBy[0]!} AS relevance_tier,
                 ${rankJoin ? rankJoin.score : sql`0`} AS relevance_score
@@ -798,8 +806,10 @@ async function readStorefrontCatalogResults(
     // The page's market: its cards and price range in the market's prices.
     const market = await marketPriceContextOf(pricing);
     const decimalPlaces = marketDecimalPlaces(market, storeDecimalPlacesFromCode(totalCount?.storeCurrencyCode));
-    // A search that found all the best matches it looks for may have more.
-    const { total, totalIsCapped } = best && Number(totalCount?.count ?? 0) >= searchBestMatchLimit()
+    // A search that found all the best matches it looks for may have more; so has a search app's list it did not finish.
+    const { total, totalIsCapped } = ranking?.hasMore
+        ? { total: Number(totalCount?.count ?? 0), totalIsCapped: true }
+        : best && Number(totalCount?.count ?? 0) >= searchBestMatchLimit()
         ? { total: searchBestMatchLimit(), totalIsCapped: true }
         : capTotal(totalCount?.count ?? 0, lists.countCap);
     // In a market priced by its lists the range is the market's own: its
@@ -868,7 +878,8 @@ async function readStorefrontCatalogResults(
     ]);
     // A live list's prices order, bound and range a market's listing: any list price can move them.
     if (market?.listed) deps.table("price_list_prices");
-    declareListing(scope.dependencies ?? { scopes: ["all"] }, params, {
+    // A search app's products do not follow from the store's search text.
+    declareListing(scope.dependencies ?? { scopes: ["all"] }, ranking ? { ...params, search: undefined } : params, {
         facets: !unscoped || shopAllFacetsLive,
     });
     declareProductCards(productIds, cardData.media);
@@ -916,7 +927,7 @@ async function readStorefrontCatalogResults(
             availableForSale: Boolean(availableForSale),
             quickAddEligible: Boolean(quickAddEligible),
             ...resolveProductCardImages(cardData.media.get(product.id) ?? [], cardData.chosen.get(product.id)?.imageId),
-            ...(cardData.chosen.has(product.id) ? { chosenVariantId: cardData.chosen.get(product.id)!.skuId } : {}),
+            ...(cardData.chosen.has(product.id) ? { chosenVariantId: cardData.chosen.get(product.id)!.skuId, chosenValue: cardData.chosen.get(product.id)!.value } : {}),
             rating: presentCardRating(ratingAvgCenti, reviewCount),
             cardFacts: inPageLanguage(cardData.facts(product.id), translation),
             fields: cardData.fields.get(product.id) ?? {},
@@ -931,7 +942,12 @@ async function readStorefrontCatalogResults(
     return {
         products: shelfPreview ? productsWithImages.slice(0, limit) : productsWithImages,
         shelfProducts: shelfPreview ? productsWithImages : [],
-        pagination: { ...getPagination(cursor ? 0 : page, limit, total), totalIsCapped },
+        pagination: {
+            ...getPagination(cursor ? 0 : page, limit, total),
+            totalIsCapped,
+            // The total, the facets, the price range and every filter read the same products: all the matches, or the best ones.
+            coversEveryMatch: !(ranking ? ranking.hasMore : best && total >= searchBestMatchLimit()),
+        },
         // The cursor of the last card, for the orders a cursor continues; a
         // shelf preview's page is the first `limit` of its ordered rows.
         pageInfo: {
@@ -948,6 +964,8 @@ async function readStorefrontCatalogResults(
                     id: productsList[Math.min(limit, productsList.length) - 1]!.id,
                 })
                 : null,
+            // A search app is on: the search's later pages send this back, and read the list this page read.
+            ...(params.rankedBy ? { rankingId: params.rankedBy } : {}),
         },
         priceRange: listedRange ? {
             min: fromMinor(listedRange[0][0]?.price ?? 0, decimalPlaces),

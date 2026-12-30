@@ -152,6 +152,7 @@ const customerHistoryOrderSchema = z.object({
     totalAmount: z.number(),
     currencyCode: z.string(),
     status: z.string(),
+    paymentStatus: z.string(),
     createdAt: timestampSchema,
 });
 
@@ -911,6 +912,7 @@ app.openapi(getHistoryRoute, async (c) => {
                 currencyCode: orders.currencyCode,
                 currencyDecimalPlaces: orders.currencyDecimalPlaces,
                 status: orders.status,
+                paymentStatus: orders.paymentStatus,
                 createdAt: sql<number>`CAST(${orders.createdAt} AS INTEGER)`,
             })
             .from(orders)

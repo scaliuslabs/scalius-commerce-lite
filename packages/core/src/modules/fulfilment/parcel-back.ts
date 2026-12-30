@@ -24,7 +24,7 @@ import { shipmentMove } from "../delivery";
 import { isOrderInventoryConflictError, prepareRestock } from "../inventory";
 import { buildOrderNotificationOutboxInsert } from "../notifications";
 import { assertNoActiveShipmentClaim, noActiveShipmentClaimCondition, orderEndByUnits, shipmentClaimShipmentStatusSql, writeOrderRows } from "../order-kernel";
-import { buildOrderEventInsert, newOrderEventId, receivedParcelReturn } from "../orders";
+import { buildOrderEventInsert, endParcelsWithNothingOut, newOrderEventId, receivedParcelReturn } from "../orders";
 import { codMoveStatement, heldPaymentIdSql, requestSessionCancelStatement } from "../payments";
 import { isParcelOut, NOTHING_TO_SEND_AGAIN, takeBackHandOver } from "./parcel-cancel";
 import { PARCEL_ENDED, readCarried, unitsOnceBack, type CarriedLine } from "./parcel-units";
@@ -125,6 +125,8 @@ export async function takeParcelBack(
     for (let attempt = 1; ; attempt += 1) {
         const parcel = await db.select({
             orderId: deliveryShipments.orderId, status: deliveryShipments.status, returningAt: deliveryShipments.returningAt, courierName: deliveryShipments.courierName,
+            /** Another parcel of the order that staff are asked about. */
+            anotherAsked: sql`EXISTS (SELECT 1 FROM ${deliveryShipments} AS other WHERE other.order_id = ${orderId} AND other.id <> ${shipmentId} AND other.returning_at IS NOT NULL)`.mapWith(Boolean),
         }).from(deliveryShipments).where(eq(deliveryShipments.id, shipmentId)).get();
         if (!parcel) throw new NotFoundError("Shipment not found");
         if (parcel.orderId !== orderId) throw new ValidationError("Shipment does not belong to this order");
@@ -192,6 +194,8 @@ export async function takeParcelBack(
             db.update(orders).set({ status: nextStatus as typeof OrderStatus.RETURNED, version: order.version + 1, updatedAt: sql`unixepoch()` }).where(eq(orders.id, orderId)) as Statement,
             ...stock.statements,
             ...(received?.statements ?? []) as Statement[],
+            // Another one of the same items may have nothing in it any more: then nobody is asked about it.
+            ...(parcel.anotherAsked ? endParcelsWithNothingOut(db, orderId) as Statement[] : []),
             ...(whole ? [
                 ...(order.codStatus === CodStatus.PENDING || order.codStatus === CodStatus.FAILED ? [codMoveStatement(db, orderId, "returned") as Statement] : []),
                 // Nobody pays for a parcel that came back.

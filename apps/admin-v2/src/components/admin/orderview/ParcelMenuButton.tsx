@@ -7,7 +7,7 @@ import { lazy } from "~/lib/lazy";
 
 const ParcelActionsMenu = lazy(() => import("./parcel-parts").then((module) => ({ default: module.ParcelActionsMenu })));
 
-/** The menu of a parcel that asks nothing: a button and no more, until somebody presses it. */
+/** The menu of a parcel that asks nothing: a button and no more, until somebody presses it or the status card asks for its question. */
 export function ParcelMenuButton(parcel: Omit<ComponentProps<typeof ParcelActionsMenu>, "trigger" | "defaultOpen">) {
   const t = useMessages(orderDetailMessages);
   const [wanted, setWanted] = useState(false);
@@ -17,10 +17,10 @@ export function ParcelMenuButton(parcel: Omit<ComponentProps<typeof ParcelAction
       <MoreHorizontal className="size-4" />
     </Button>
   );
-  if (!wanted) return button;
+  if (!wanted && parcel.askedFor === undefined) return button;
   return (
     <Suspense fallback={button}>
-      <ParcelActionsMenu {...parcel} defaultOpen trigger={<Button variant="ghost" size="icon-sm" aria-label={label} title={label}><MoreHorizontal className="size-4" /></Button>} />
+      <ParcelActionsMenu {...parcel} defaultOpen={wanted} trigger={<Button variant="ghost" size="icon-sm" aria-label={label} title={label}><MoreHorizontal className="size-4" /></Button>} />
     </Suspense>
   );
 }

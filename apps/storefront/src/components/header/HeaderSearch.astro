@@ -53,8 +53,9 @@ const words = Astro.url.pathname.endsWith("/search") ? Astro.url.searchParams.ge
     color: var(--foreground);
   }
 
+  /* On a coloured bar its own ground parts it; in dark pages, where both grounds are one, this line does. */
   [data-tone="tone"] .hdr-field {
-    border-color: transparent;
+    border-color: color-mix(in srgb, var(--theme-header-foreground) 45%, transparent);
   }
 
   .hdr-field:focus-within {

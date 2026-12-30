@@ -127,16 +127,18 @@ const recentOrderSchema = z.object({
     totalAmount: z.number(),
     currencyCode: z.string(),
     status: z.string().max(DASHBOARD_ORDER_STATUS_MAX_LENGTH),
+    paymentStatus: z.string().max(DASHBOARD_ORDER_STATUS_MAX_LENGTH),
     createdAt: timestampSchema,
 });
 
-const boundedRecentOrder = (order: { id: string; orderNumber: number | null; customerName: string; totalAmount: number; currencyCode: string; status: string; createdAt: Date }) => ({
+const boundedRecentOrder = (order: { id: string; orderNumber: number | null; customerName: string; totalAmount: number; currencyCode: string; status: string; paymentStatus: string; createdAt: Date }) => ({
     id: boundedText(order.id, DASHBOARD_ORDER_ID_MAX_LENGTH),
     orderNumber: order.orderNumber,
     customerName: boundedText(order.customerName, DASHBOARD_CUSTOMER_NAME_MAX_LENGTH),
     totalAmount: order.totalAmount,
     currencyCode: order.currencyCode,
     status: boundedText(order.status, DASHBOARD_ORDER_STATUS_MAX_LENGTH),
+    paymentStatus: boundedText(order.paymentStatus, DASHBOARD_ORDER_STATUS_MAX_LENGTH),
     createdAt: order.createdAt,
 });
 
@@ -317,8 +319,8 @@ const setupGuideSchema = z.object({
     waitingScripts: z.number().int().min(0).openapi({
         description: "The store's own tracking code that runs only for visitors who allow marketing, because nobody said what it is for.",
     }),
-    orderEmailsNeedSetup: z.boolean().openapi({
-        description: "Somebody is to get new orders by email and email cannot be sent yet (Settings → Notifications). Those of orders placed meanwhile wait.",
+    emailWaitedForBy: z.enum(["customers", "staff"]).nullable().openapi({
+        description: "Email cannot be sent yet (Settings → Notifications) and somebody waits for it: a customer's order messages (`customers`), else only the staff who are to get new orders by email (`staff`). They go out once email works.",
     }),
     refusingApps: z.array(z.object({
         appId: z.string(),
@@ -393,9 +395,10 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
         setup.current.countryCode,
     );
     // The documents the setup read, so the shared readiness reads nothing again.
-    const orderEmailsNeedSetup = setup.emailsNewOrders && !isReady(await getEmailProviderReadiness({
+    const emailWantedBy = facts.customerEmailsWait ? "customers" as const : setup.emailsNewOrders ? "staff" as const : null;
+    const emailWaitedForBy = emailWantedBy && !isReady(await getEmailProviderReadiness({
         db: settingsReads, env: c.env as unknown as Record<string, unknown>, encryptionKey, appProviders: requestAppProviders(c),
-    }));
+    })) ? emailWantedBy : null;
     const storefrontOrigin = trimTrailingCharacter(setup.storefrontUrl, "/");
     return {
         countryCode,
@@ -420,7 +423,7 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
         placesApp: placesAppOf(PLACE_ADDRESS_COUNTRY, installations),
         onlinePayment: { ready: onlinePaymentReady, blockedProducts: onlinePaymentReady === false ? facts.onlinePaidProducts : 0 },
         waitingScripts: facts.waitingScripts,
-        orderEmailsNeedSetup,
+        emailWaitedForBy,
         oldRates: await nameOldRates(db, facts.oldAppRates),
     };
 }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { RecordLink, useCanOpenRecord } from "~/components/admin/shared/RecordLink";
 import { toast } from "~/lib/toast";
 import {
   postApiV1AdminDigitalEntitlementsByIdReset,
@@ -61,6 +61,7 @@ export function DigitalLinesBody({ orderId, delivery }: { orderId: string; deliv
     onSuccess: () => done(t("resent")),
     onError: failed,
   });
+  const canOpenProduct = useCanOpenRecord("product");
   const hasDelivered = lines.some((line) => line.downloads.length > 0 || line.keys.length > 0);
   const ended = accessEnded ? <Badge variant="secondary">{t("accessEnded")}</Badge> : null;
 
@@ -93,10 +94,8 @@ export function DigitalLinesBody({ orderId, delivery }: { orderId: string; deliv
               {undelivered ? (
                 <p role="status" className="text-warning">
                   {t("undelivered")}{" "}
-                  {item.productId ? (
-                    <Link to="/admin/products/$productId/edit" params={{ productId: item.productId }} className="text-link hover:underline">
-                      {t("openProduct")}
-                    </Link>
+                  {item.productId && canOpenProduct ? (
+                    <RecordLink record="product" id={item.productId} className="text-link hover:underline">{t("openProduct")}</RecordLink>
                   ) : null}
                 </p>
               ) : null}

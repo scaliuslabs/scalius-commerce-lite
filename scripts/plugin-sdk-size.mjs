@@ -170,6 +170,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "example reviews plugin.js": 24, // 21.8 (40.1)
     "example seller-portal plugin.js": 27.5, // 25.5
     "example seller-portal storefront.js": 14.5, // 12.7
+    "example search plugin.js": 30.5, // 28.8: a job, a page of the dashboard and the runtime they need
   },
 };
 

@@ -283,6 +283,37 @@ function pathaoWeightKg(weightGrams: number | null | undefined, settings: Plugin
   return kg > PATHAO_MAX_KG ? null : Math.max(PATHAO_MIN_KG, kg);
 }
 
+/** How many of an account's stores a connection test names; the rest are counted. */
+const STORES_NAMED = 4;
+
+/** The key works and no store is chosen yet: the account's own stores, by the ID to save and their name. */
+function chooseStore(stores: Array<Record<string, unknown>>, total: unknown): { ok: boolean; message: AppText } {
+  const open = stores.filter((store) => Number(store.is_active ?? 1) !== 0);
+  if (open.length === 0) {
+    return {
+      ok: false,
+      message: {
+        en: "The key works, but this Pathao account has no active store yet. Add one in the Pathao merchant panel, then test again.",
+        bn: "কী কাজ করছে, কিন্তু এই Pathao অ্যাকাউন্টে এখনো কোনো সক্রিয় স্টোর নেই। Pathao মার্চেন্ট প্যানেলে একটি যোগ করে আবার টেস্ট করুন।",
+      },
+    };
+  }
+  const list = open.slice(0, STORES_NAMED).map((store) => {
+    const name = typeof store.store_name === "string" ? store.store_name.trim().slice(0, 40) : "";
+    return name ? `${String(store.store_id)} (${name})` : String(store.store_id);
+  }).join(", ");
+  const more = (Number.isSafeInteger(total) ? Math.max(Number(total) - (stores.length - open.length), open.length) : open.length) - Math.min(open.length, STORES_NAMED);
+  return {
+    ok: true,
+    message: {
+      words: more > 0
+        ? { en: "The key works. Now save the ID of the store parcels leave from: {list}, and {more} more in the Pathao merchant panel.", bn: "কী কাজ করছে। এবার যে স্টোর থেকে পার্সেল যায় তার আইডি সেভ করুন: {list}, Pathao মার্চেন্ট প্যানেলে আরও {more}টি আছে।" }
+        : { en: "The key works. Now save the ID of the store parcels leave from: {list}.", bn: "কী কাজ করছে। এবার যে স্টোর থেকে পার্সেল যায় তার আইডি সেভ করুন: {list}।" },
+      values: { list, ...(more > 0 ? { more } : {}) },
+    },
+  };
+}
+
 const pathao = defineCourierProvider({
   async rates(input, ctx) {
     if (input.destination.country !== "BD" || input.currency !== "BDT" || input.decimalPlaces !== 2) return { rates: [] };
@@ -324,6 +355,7 @@ const pathao = defineCourierProvider({
         const answer = await pathao.get<unknown>(`/v2/stores${page > 1 ? `?page=${page}` : ""}`);
         const { data: stores, last_page: lastPage } = isObject(answer) && isObject(answer.data) ? answer.data : {};
         if (!Array.isArray(stores) || !stores.every(isObject) || typeof lastPage !== "number") throw new UnexpectedAnswer();
+        if (!storeId) return chooseStore(stores, (answer as { data: Record<string, unknown> }).data.total);
         const configured = stores.find((store) => String(store.store_id) === storeId);
         if (configured && Number(configured.is_active ?? 1) === 0) {
           return { ok: false, message: "Selected Pathao store is inactive. Choose an active store and test again." };
@@ -337,7 +369,7 @@ const pathao = defineCourierProvider({
             },
           };
         }
-        if (configured || !storeId) return { ok: true, message: "Connection successful" };
+        if (configured) return { ok: true, message: "Connection successful" };
         if (page >= lastPage) {
           return { ok: false, message: "The key works, but the saved store ID isn't one of this Pathao account's stores. Copy the store ID from the Pathao merchant panel, then test again." };
         }

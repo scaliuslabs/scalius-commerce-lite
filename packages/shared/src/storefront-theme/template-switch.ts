@@ -12,6 +12,7 @@ import {
   type StorefrontHomeCarry,
 } from "./content";
 import type { StorefrontThemeDocument } from "./document";
+import { storefrontThemeWithLogoSeen, type StorefrontLogoDrawing } from "./logo-on-header";
 import type { StorefrontStartId, StorefrontTemplateId } from "./starts";
 import { storefrontTemplateTheme } from "./templates";
 
@@ -51,19 +52,21 @@ export function storefrontRestoredTemplatePlan(current: StorefrontThemeDocument,
  * `fromTheme` is the current template's theme when it is an app's (null: no
  * app offers it any more; a built-in one is known): its homepage tells the
  * sections the merchant never changed apart, and its announcement and footer
- * words, where they still stand, are its own and stay with it.
+ * words, where they still stand, are its own and stay with it. `logo` is how
+ * the store's logo is drawn, where the caller could read it: the header takes
+ * a tone the logo is seen on (`storefrontThemeWithLogoSeen`).
  */
 export function switchStorefrontTemplate(
   current: StorefrontThemeDocument,
   choice: StorefrontTemplateChoice,
-  options: { remembered?: StorefrontThemeDocument | null; fromTheme?: Pick<StorefrontAppTemplateTheme, "sections" | "blocks"> | null } = {},
+  options: { remembered?: StorefrontThemeDocument | null; fromTheme?: Pick<StorefrontAppTemplateTheme, "sections" | "blocks"> | null; logo?: StorefrontLogoDrawing | null } = {},
 ): { theme: StorefrontThemeDocument; plan: StorefrontTemplateSwitchPlan } {
   const from = storefrontThemeTemplateKey(current);
   const source = storefrontThemeWithoutTemplateWords(current, options.fromTheme?.blocks);
   // Another start than the one remembered is a choice of its own.
   const restarted = choice.kind === "core" && choice.start !== undefined && choice.start !== options.remembered?.start;
   if (options.remembered && !restarted && from !== choice.key) {
-    return { theme: storefrontThemeWithDesign(options.remembered, source, choice.kind === "app" ? choice.theme.blocks : undefined), plan: storefrontRestoredTemplatePlan(current, choice.key) };
+    return { theme: storefrontThemeWithLogoSeen(storefrontThemeWithDesign(options.remembered, source, choice.kind === "app" ? choice.theme.blocks : undefined), options.logo), plan: storefrontRestoredTemplatePlan(current, choice.key) };
   }
   const fromHome = options.fromTheme === undefined ? undefined : options.fromTheme?.sections ?? null;
   const result = choice.kind === "core"
@@ -71,7 +74,7 @@ export function switchStorefrontTemplate(
     : applyStorefrontAppTemplateCarry(source, choice.key, choice.theme, fromHome);
   const carry = result.carry ?? { moved: [], kept: [], left: [] };
   return {
-    theme: result.theme,
+    theme: storefrontThemeWithLogoSeen(result.theme, options.logo),
     plan: { from, to: choice.key, restored: false, moved: carry.moved, kept: carry.kept, left: carry.left },
   };
 }

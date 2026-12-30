@@ -6,14 +6,20 @@ import {
 import { normalizeSearchQuery } from "./search-query";
 import { toLatinDigits } from "@scalius/shared/phone-input";
 import { formatList } from "@scalius/shared/locale-words";
-import { FACET_FILTER_KEY_PATTERN, FACET_RANGE_KEY_PATTERN } from "@scalius/shared/catalog-filter-keys";
+import { FACET_FILTER_KEY_PATTERN, FACET_RANGE_KEY_PATTERN, RANKING_ID_PATTERN } from "@scalius/shared/catalog-filter-keys";
 import { DEFAULT_LISTING_SORT, STOREFRONT_SEARCH_SORTS } from "@scalius/shared/listing-sorts";
 import { catalogCopy } from "./catalog-copy";
 import { storefrontLanguage } from "./storefront-language";
 import { pageLanguage } from "./store-time-zone";
 
 /** `limit` is the API's, never a filter's name: a URL that has it opens without it. */
-const PRODUCT_LIST_NAVIGATION_PARAMS = ["q", "page", "sortBy", "limit", "showAll"] as const;
+/**
+ * `rankingId`: the order a search began with (the answer's own), kept by every
+ * link and form of the same words, so that a later page never mixes two
+ * orders. No filter, and never in a canonical address.
+ */
+export const PRODUCT_LIST_RANKING_PARAM = "rankingId";
+const PRODUCT_LIST_NAVIGATION_PARAMS = ["q", "page", "sortBy", "limit", "showAll", PRODUCT_LIST_RANKING_PARAM] as const;
 
 /**
  * `showAll=<facet slug>`: the filter form lists every value of that facet
@@ -27,7 +33,7 @@ export const PRODUCT_LIST_SHOW_ALL_PARAM = "showAll";
 /** Products per page, on every listing: no URL chooses another number. */
 const PRODUCT_LIST_PAGE_SIZE = 24;
 /** Keys of the listing URL that choose a view (page, sort), not a filter. */
-const PRODUCT_LIST_VIEW_KEYS = new Set(["page", "sortBy", PRODUCT_LIST_SHOW_ALL_PARAM]);
+const PRODUCT_LIST_VIEW_KEYS = new Set(["page", "sortBy", PRODUCT_LIST_SHOW_ALL_PARAM, PRODUCT_LIST_RANKING_PARAM]);
 
 const PRODUCT_LIST_SORT_VALUES = STOREFRONT_SEARCH_SORTS satisfies readonly NonNullable<ProductListOptions["sort"]>[];
 
@@ -194,6 +200,8 @@ export function buildProductListHref({
   if (Number(nextFilters.page ?? 1) <= 1) {
     delete nextFilters.page;
   }
+  // Other words begin an order of their own.
+  if (nextFilters.q !== currentFilters.q) delete nextFilters[PRODUCT_LIST_RANKING_PARAM];
   // Best match is a search's fixed first order (no store setting moves it), so it stays out.
   if (nextFilters.sortBy === "relevance" && nextFilters.q) {
     delete nextFilters.sortBy;
@@ -315,6 +323,7 @@ export function resolveProductListQueryState({
   allowUnknownAttributes = false,
   rankByRelevance = false,
   readSort,
+  readRanking,
 }: {
   url: URL;
   facets?: readonly ProductFacet[];
@@ -322,6 +331,8 @@ export function resolveProductListQueryState({
   rankByRelevance?: boolean;
   /** The order the listing's read reported (its response's `sort`). */
   readSort?: ProductListSort | null;
+  /** The order a search began with, from its answer, where the address names none yet. */
+  readRanking?: string | null;
 }): ProductListQueryState {
   const params = url.searchParams;
   const rawQuery = getLastParam(params, "q");
@@ -358,6 +369,11 @@ export function resolveProductListQueryState({
   } else if (params.has("q")) {
     shouldRedirect = true;
   }
+  const namedRanking = getLastParam(params, PRODUCT_LIST_RANKING_PARAM);
+  const ranking = namedRanking && RANKING_ID_PATTERN.test(namedRanking) ? namedRanking : null;
+  if (query && ranking) options.rankingId = ranking;
+  if (query && (ranking ?? readRanking)) currentFilters[PRODUCT_LIST_RANKING_PARAM] = (ranking ?? readRanking)!;
+  if (namedRanking !== null && !(query && ranking)) shouldRedirect = true;
   if (page > 1) {
     currentFilters.page = String(page);
   }

@@ -21,9 +21,15 @@
 // The dataset is read only while seeding (a lazy import), so sends and
 // lookups never parse it.
 
-import type { PluginContext, PluginJob, PluginJobStepResult } from "@scalius/plugin-sdk";
+import { t, type AppText, type PluginContext, type PluginJob, type PluginJobStepResult } from "@scalius/plugin-sdk";
 import { platformErrorCode } from "./common";
 import dataset from "../places/manifest.json";
+
+/** The merchant took the pack's right to the places back. */
+export const PLACES_NOT_ALLOWED: AppText = {
+  en: "The Bangladesh pack may not edit delivery places. Approve its access again in Apps.",
+  bn: "বাংলাদেশ প্যাকের এলাকা বদলানোর অনুমতি নেই। অ্যাপস থেকে আবার অনুমতি দিন।",
+};
 
 /** The dataset version: the SHA-256 of places.json, as its manifest records it. */
 export const PLACES_VERSION: string = dataset.sha256;
@@ -68,7 +74,7 @@ export interface PlacesState {
   updated: number;
   conflicts: number;
   /** The last failure, in the merchant's words; null after a good chunk. */
-  error: string | null;
+  error: AppText | null;
   updatedAt: string;
 }
 
@@ -142,8 +148,8 @@ export async function seedPlaces(ctx: PluginContext, options: SeedOptions): Prom
       state = {
         ...state,
         error: result.status === 403
-          ? "Bangladesh pack may not edit delivery places. Approve its access again in Apps."
-          : `Places could not be loaded (${result.error?.code ?? `HTTP ${result.status}`}). They load again within the hour.`,
+          ? PLACES_NOT_ALLOWED
+          : { en: "Places could not be loaded. They load again within the hour.", bn: "এলাকা লোড করা যায়নি। এক ঘণ্টার মধ্যে আবার লোড হবে।" },
         updatedAt: new Date(now()).toISOString(),
       };
       ctx.log.warn("Place import chunk failed", { offset: state.next, status: result.status, code: result.error?.code ?? null });
@@ -176,7 +182,7 @@ export async function seedPlaces(ctx: PluginContext, options: SeedOptions): Prom
  */
 export async function loadPlacesStep(ctx: PluginContext, options: Partial<SeedOptions> = {}): Promise<PluginJobStepResult> {
   const state = await seedPlaces(ctx, { budgetMs: PLACES_STEP_BUDGET_MS, maxChunks: PLACES_STEP_CHUNKS, ...options });
-  if (state.error) throw new Error(state.error);
+  if (state.error) throw new Error(t("en", state.error));
   return { progress: { done: state.next, total: state.total }, message: `${state.next} of ${state.total}`, done: state.done };
 }
 

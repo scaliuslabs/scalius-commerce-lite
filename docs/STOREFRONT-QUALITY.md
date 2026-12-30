@@ -33,6 +33,7 @@ pnpm quality:storefront --press deep                      # every page of the go
 pnpm quality:storefront --press quick --only page=cart    # or --only goods-1-7
 pnpm quality:storefront --numbers                         # compactness and rhythm of each built-in theme
 pnpm build && pnpm quality:storefront --speed             # Lighthouse on each built-in theme (--only noor)
+pnpm build && pnpm quality:storefront --sheets            # every page of the built shop links the styles of what it draws
 pnpm quality:storefront --known-cases                     # every rule on pages it must and must not report
 ```
 
@@ -126,6 +127,7 @@ All limits stand in `limits.mjs`.
 
 - `--numbers` draws every look the store offers, read from its own list, on its home, listing, search, three products, cart and payment step at 390 x 844 and 1440 x 900: px down to the photo, the price, the first choice and the end of the buy buttons, products on the first two screens, what is missing on the first screen as a phone's browser leaves it (390 x 664 and 360 x 640), and every space between neighbours. The page is cut as the eye cuts it: into rows, each row into columns, each column into rows. It lists the spaces off the steps, labels nearer to what is above them than to their control, and questions that stick together.
 - `--speed` runs Lighthouse (phone and computer, median of three) on the built Worker in the platform's runtime, with the gallery's fixtures as its API and photos of a photo's weight. It reports the four scores and what costs points. Lighthouse is a dev dependency of the repository only.
+- `--sheets` asks the built Worker for every look's pages and the ones none of them has (an empty search, an address that is gone, the lists of lists, forms), and names each class a page draws that some sheet of the build styles and none of this page does. A build moves the styles of the header, footer, sections and cards into sheets of their own, so such a part is bare in the finished shop only: `pnpm dev` and the tests keep every style.
 
 ## What it cannot show
 

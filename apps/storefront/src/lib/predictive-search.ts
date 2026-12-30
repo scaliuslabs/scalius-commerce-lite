@@ -10,7 +10,6 @@ import { STOREFRONT_SEARCH_SUGGESTIONS_MAX } from "@scalius/shared/plugins/store
 import { priceLineClaim, toMinor } from "@scalius/shared/money";
 import { isSearchableQuery } from "@scalius/shared/search-query";
 import { marketApiUrl } from "@/lib/api/browser-url";
-import { pageLocale, searchProvider } from "@/lib/app-services";
 import { formatMinorMoney, getCurrencyCode, getDecimalPlaces } from "@/lib/currency";
 import { pagePath } from "@/lib/presence-url";
 import { getProductImageUrl, hasProductImage } from "@/lib/product-media";
@@ -147,13 +146,6 @@ export function predictiveSearchUrl(query: string): string {
     searchCategories: "true",
     searchPages: "true",
   });
-  // The store's search app ranks the hits; the API falls back to built-in
-  // search by itself, so nothing changes without one.
-  const provider = searchProvider();
-  if (provider) {
-    params.set("provider", provider);
-    params.set("locale", pageLocale());
-  }
   return marketApiUrl(`/search?${params}`);
 }
 

@@ -24950,6 +24950,9 @@
           "nullable": true,
           "maxLength": 2000
          },
+         "itemsHere": {
+          "type": "boolean"
+         },
          "lines": {
           "type": "array",
           "items": {
@@ -33189,7 +33192,8 @@
             "order.delivered",
             "order.tags_changed",
             "customer.tags_changed",
-            "variant.sellable_changed"
+            "variant.sellable_changed",
+            "product.translation_changed"
            ],
            "description": "An exact topic, `<resource>.*` for all of a resource's topics, or `*`; the app's grant must cover it (its manifest `events`)."
           },
@@ -33544,7 +33548,8 @@
             "order.delivered",
             "order.tags_changed",
             "customer.tags_changed",
-            "variant.sellable_changed"
+            "variant.sellable_changed",
+            "product.translation_changed"
            ],
            "description": "An exact topic, `<resource>.*` for all of a resource's topics, or `*`; the app's grant must cover it (its manifest `events`)."
           },

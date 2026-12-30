@@ -141,8 +141,6 @@ interface Window {
   /** Click ids from the landing URL kept in memory until marketing is granted. */
   __scaliusClickIds?: Record<string, string>;
   gtag?: (...args: unknown[]) => void;
-  /** The store search app the predictive search asks (layout `appServices.search`). */
-  __SEARCH_PROVIDER__?: string;
   /** The address autocomplete app (layout `appServices.address`). */
   __ADDRESS_AUTOCOMPLETE__?: { id: string; countries: "any" | string[] };
   /** The sign-in apps ("Continue with <app>", layout `appServices.signIn`). */

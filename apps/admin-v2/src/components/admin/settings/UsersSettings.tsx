@@ -370,6 +370,7 @@ export function StaffCard() {
             title={t("addStaff")}
             description={t("addStaffHelp")}
             savedMessage={t("inviteSent")}
+            saveLabel={t("sendInvite")}
             savingLabel={t("sendingInvite")}
             trigger={<Button type="button" variant="outline" size="sm">{t("addStaff")}</Button>}
           >

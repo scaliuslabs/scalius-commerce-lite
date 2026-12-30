@@ -414,6 +414,13 @@ export const EVENT_FACT_SCHEMAS = {
     /** As `sellable` of `variants.get`: null when nothing limits it. */
     sellable: z.number().int().nonnegative().nullable(),
   }),
+  /** The product's text in one of the store's languages was saved, changed or deleted: read it with `translations.get`. */
+  "product.translation_changed": z.object({
+    productId: id,
+    locale: z.string().regex(/^[a-z]{2}$/),
+    /** The market whose own adaptation changed; null for the translation every market shows. */
+    marketId: nullableId,
+  }),
 } as const satisfies Record<EventTopic, z.ZodType>;
 
 export type EventFacts<T extends EventTopic = EventTopic> = z.infer<(typeof EVENT_FACT_SCHEMAS)[T]>;

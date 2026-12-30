@@ -4,7 +4,8 @@
 // small print; on a computer the shop at the left, its groups in columns, and
 // from eight categories with more in them a directory of them. `compact` keeps
 // the shop and the law alone. Who the shop is comes from Business settings, the
-// line about it from the theme.
+// line about it from the theme. A phone's last line holds the buyer's own
+// choices, language and dark colours, beside the shop's profiles.
 import SurfaceSheet from "@/components/SurfaceSheet.astro";
 import AppSlot from "@/components/apps/AppSlot.astro";
 import { getLayoutData, type FooterMenu, type SocialLink } from "@/lib/api";
@@ -14,12 +15,14 @@ import { TRACK_ORDER_PATH } from "@/lib/footer-links";
 import { mediaImageUrl } from "@/lib/media-url";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
+import { FOOTER_MENU_FOLD_SCRIPT } from "@/lib/inline-boot-scripts";
 import { storeContactLinks } from "@/lib/store-contact";
 import { formatPageYear } from "@/lib/store-time-zone";
 import { footerDarkPagesLogo, footerModel } from "./footer/footer-model";
 import FooterLocalization from "./footer/FooterLocalization.astro";
 import type { FooterLocalizationModel } from "./footer/footer-localization";
 import FooterMenus from "./footer/FooterMenus.astro";
+import SchemeButton from "./header/SchemeButton.astro";
 import { socialGlyph, socialGlyphMarkup } from "./footer/social-icons";
 import Container from "./ui/Container.astro";
 
@@ -60,6 +63,9 @@ const phone = reach.find((link) => link.kind === "phone");
 const profiles = model.social.filter((link) => link.url !== chat?.url && socialGlyph(link.url, link.label) !== "whatsapp").slice(0, 5);
 const roots = compact ? [] : navigationFromCategoryTree((await getLayoutData())?.categoryTree?.nodes ?? []).filter((item) => item.subMenu?.length);
 const directory = roots.length >= 8 ? roots : [];
+const law = [...(compact ? model.flatLinks : model.policyLinks), ...(model.trackOrderInBottomRow ? [{ title: copy.footer.trackOrder, href: TRACK_ORDER_PATH }] : [])];
+// Beside other groups, more than one line of it is a group too.
+const lawGroup = !compact && model.menus.length > 0 && law.length > 2;
 const year = formatPageYear(new Date().getFullYear());
 ---
 
@@ -110,13 +116,17 @@ const year = formatPageYear(new Date().getFullYear());
       </nav>
     )}
     <AppSlot name="footer.columns" />
-    <FooterLocalization localization={localization} />
     <div class="ft-law">
-      <ul aria-label={copy.footer.storePolicies}>
-        {(compact ? model.flatLinks : model.policyLinks).map((link) => <li><a href={link.href}>{link.title}</a></li>)}
-        {model.trackOrderInBottomRow && <li><a href={TRACK_ORDER_PATH}>{copy.footer.trackOrder}</a></li>}
-        <slot name="law" />
-      </ul>
+      {lawGroup ? (
+        <details class="footer-menu ft-rules" open>
+          <summary><h2>{copy.footer.storePolicies}</h2></summary>
+          <ul>{law.map((link) => <li><a href={link.href}>{link.title}</a></li>)}</ul>
+        </details>
+      ) : law.length > 0 && <ul class="ft-rules" aria-label={copy.footer.storePolicies}>{law.map((link) => <li><a href={link.href}>{link.title}</a></li>)}</ul>}
+      <div class="ft-own">
+        <FooterLocalization localization={localization} />
+        {theme.tokens.colorSchemeToggle && <SchemeButton label={copy.header.darkColors} />}
+      </div>
       {profiles.length > 0 && (
         <ul class="ft-social">
           {profiles.map((item) => {
@@ -134,6 +144,7 @@ const year = formatPageYear(new Date().getFullYear());
       )}
       <p>{model.copyrightName ? copy.footer.rights(year, model.copyrightName) : copy.footer.rightsNoName(year)}</p>
     </div>
+    {!compact && model.menus.length > 0 && <script is:inline set:html={FOOTER_MENU_FOLD_SCRIPT} />}
   </Container>
 </footer>
 
@@ -235,8 +246,12 @@ const year = formatPageYear(new Date().getFullYear());
     text-align: center;
   }
 
+  .ft-reach > .button-line > svg {
+    margin-inline-end: -0.125rem;
+  }
+
   /* On the narrowest phones the sign stands over the word, so no word breaks. */
-  @media (max-width: 23rem) {
+  @media (max-width: 22rem) {
     .ft-reach > .button-line {
       flex-direction: column;
       gap: 0.25rem;
@@ -265,20 +280,30 @@ const year = formatPageYear(new Date().getFullYear());
     gap: 0.25rem 1.5rem;
   }
 
-  .ft-law > ul:not(.ft-social) {
+  .ft-rules {
     inline-size: 100%;
   }
 
-  .ft-law > ul {
+  .ft-law ul {
     display: flex;
     flex-wrap: wrap;
     column-gap: 1.25rem;
   }
 
   .ft-law > p {
-    inline-size: 100%;
     margin: 0;
     color: var(--muted-foreground);
+  }
+
+  .ft-own {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--theme-space-pair);
+  }
+
+  .ft-own:not(:has(form, .hdr-scheme)) {
+    display: none;
   }
 
   .ft .ft-social {
@@ -301,14 +326,28 @@ const year = formatPageYear(new Date().getFullYear());
       display: none;
     }
 
-    .ft-law > p {
-      flex: 1;
-      inline-size: auto;
-    }
-
     .ft-law > .ft-social {
       order: 1;
-      margin: 0 -0.75rem 0 0;
+      margin: 0 -0.75rem 0 auto;
+    }
+
+    /* With a language to choose in that line, the name goes under it. */
+    .ft-own:has(form) ~ p {
+      order: 2;
+      inline-size: 100%;
+    }
+
+    .ft-own:not(:has(form)) {
+      margin-inline-end: -1rem;
+    }
+
+    .ft-own:not(:has(form)) > .hdr-scheme {
+      margin-inline-start: -0.75rem;
+    }
+
+    /* The switch stands in the menu wherever a phone has one. */
+    :root:not(:has(.hdr:not([data-sign]))) .ft-own .hdr-scheme {
+      display: none;
     }
   }
 
@@ -368,13 +407,20 @@ const year = formatPageYear(new Date().getFullYear());
     }
 
     .ft-law > p {
-      inline-size: auto;
       order: -1;
     }
 
-    .ft-law > ul:not(.ft-social) {
+    .ft-rules {
       flex: 1;
       inline-size: auto;
+    }
+
+    .ft-rules > summary {
+      display: none;
+    }
+
+    .ft-own .hdr-scheme {
+      display: none;
     }
   }
 </style>

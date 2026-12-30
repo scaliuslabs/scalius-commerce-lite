@@ -2,7 +2,7 @@
 import { products, categories, productReviewStats } from "@scalius/database/schema";
 import { and, sql, eq, or, type AnyColumn, type SQL } from "drizzle-orm";
 import { searchMatch } from "../../search";
-import { productCategoryNameMatch } from "./search-relevance";
+import { productCategoryNameMatch, rankedProductIds } from "./search-relevance";
 import { declareProductCards, deps } from "./declare-deps";
 import {
   buyerCatalogHasSkuInPriceRange,
@@ -178,6 +178,7 @@ export function buildStorefrontProductConditions(
     const {
         category,
         search,
+        ranking,
         minPriceMinor,
         maxPriceMinor,
         freeDelivery,
@@ -187,7 +188,7 @@ export function buildStorefrontProductConditions(
 
     const conditions: (SQL | undefined)[] = [
         ...publicProductBaseConditions({ named: Boolean(search) || parsePublicLookupTokens(ids).length > 0 }),
-        ...storefrontProductSetConditions(db, { category, search, ids }, options),
+        ...storefrontProductSetConditions(db, { category, search, ranking, ids }, options),
     ];
 
     if (buyerPricing && (minPriceMinor !== undefined || maxPriceMinor !== undefined)) {
@@ -228,7 +229,7 @@ export function buildStorefrontBuyerStateConditions(
     },
     options: {
         drivenByIdSet?: boolean;
-        /** The products the search lists, in place of its condition (`productSearchBestMatches`). */
+        /** The products the search lists, in place of its condition (`productSearchBestMatches`); a search app's are `ranking`'s. */
         searchedIds?: SQL;
     } = {},
 ): { conditions: SQL[]; needsProducts: boolean } {
@@ -240,8 +241,9 @@ export function buildStorefrontBuyerStateConditions(
     const conditions: SQL[] = [publicBuyerStateCondition({ drivenByIdSet })];
     let needsProducts = false;
     if (params.category) conditions.push(buildCategoryLookupCondition(params.category, buyerState.categoryId));
-    if (params.search && options.searchedIds) {
-        conditions.push(sql`${buyerState.productId} IN (${options.searchedIds})`);
+    const searchedIds = params.ranking ? rankedProductIds(params.ranking) : options.searchedIds;
+    if (params.search && searchedIds) {
+        conditions.push(sql`${buyerState.productId} IN (${searchedIds})`);
     } else if (params.search) {
         needsProducts = true;
         conditions.push(
@@ -279,12 +281,14 @@ export function buildStorefrontBuyerStateConditions(
  */
 function storefrontProductSetConditions(
     db: Database,
-    params: Pick<StorefrontProductFilterInput, "category" | "search" | "searchLocale" | "ids">,
+    params: Pick<StorefrontProductFilterInput, "category" | "search" | "ranking" | "searchLocale" | "ids">,
     options: StorefrontProductConditionOptions = {},
 ): SQL[] {
     const conditions: SQL[] = [];
     if (params.category) conditions.push(buildCategoryLookupCondition(params.category));
-    if (params.search) {
+    if (params.search && params.ranking) {
+        conditions.push(sql`${products.id} IN (${rankedProductIds(params.ranking)})`);
+    } else if (params.search) {
         conditions.push(
             or(searchMatch(db, "products", params.search), productCategoryNameMatch(db, params.search, params.searchLocale))
                 ?? sql`0 = 1`,

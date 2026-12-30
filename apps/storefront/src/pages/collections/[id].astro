@@ -71,6 +71,7 @@ queryState = resolveProductListQueryState({
   rankByRelevance: true,
   // The order shown is the one the read reports (its own, or the store's default, when the URL named none).
   readSort: collection.sort,
+  readRanking: collection.rankingId,
 });
 if (queryState.redirectPath) {
   const redirect = canonicalRedirect(Astro.url, queryState.redirectPath);

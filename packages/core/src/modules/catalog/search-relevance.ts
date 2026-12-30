@@ -6,6 +6,9 @@ import { publicCategoryConditions } from "../categories";
 import { searchTerms } from "@scalius/shared/search-text";
 import { storeLimits } from "@scalius/shared/capacity";
 import { searchBestFirst, searchMatch, searchRank } from "../../search";
+import { allOf } from "../../utils/all-of";
+import type { SearchRanking } from "../products";
+import { buyerState } from "./buyer-state";
 import { deps } from "./declare-deps";
 
 /** The most products a SKU search lists: one page of a parts list. */
@@ -143,6 +146,34 @@ export function productSearchBestMatches(db: Database, query: string, locale?: s
       ORDER BY relevance_tier, relevance_score, page_product.name, page_state.product_created_at DESC, page_state.product_id
       ${window}`,
   };
+}
+
+/** The products a search app ranked, as a set (`SearchRanking`): one JSON value however many they are. */
+export function rankedProductIds(ranking: SearchRanking): SQL {
+  return sql`SELECT CAST(ranked.value AS TEXT) FROM json_each(${JSON.stringify(ranking.productIds)}) AS ranked`;
+}
+
+/** The same products with their place in the ranking, as a source to join: columns `product_id` and `position`, from 0. */
+export function rankedProducts(ranking: Pick<SearchRanking, "productIds">): SQL {
+  return sql`(SELECT CAST(value AS TEXT) AS product_id, CAST(key AS INTEGER) AS position FROM json_each(${JSON.stringify(ranking.productIds)})) AS ranked`;
+}
+
+/**
+ * A page of a search app's ranking: its products in its order, those the
+ * page's `conditions` (on the buyer state, and on `products` with
+ * `needsProducts`) leave. The app's list is the outer loop, so the page reads
+ * at most the list by primary key, whatever the catalogue's size.
+ */
+export function rankedPageIds(ranking: SearchRanking, input: { conditions: SQL[]; needsProducts: boolean; window: SQL }): SQL {
+  return sql`
+    SELECT ${buyerState.productId} AS page_product_id, 0 AS relevance_tier, ranked.position AS relevance_score
+    FROM ${rankedProducts(ranking)}
+    CROSS JOIN ${buyerState}
+    ${input.needsProducts ? sql`CROSS JOIN ${products}` : sql``}
+    WHERE ${buyerState.productId} = ranked.product_id
+      ${input.needsProducts ? sql`AND ${products.id} = ${buyerState.productId}` : sql``}
+      AND ${allOf(input.conditions)}
+    ORDER BY relevance_score ${input.window}`;
 }
 
 /**

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4fb89fd8-d36d-49a5-b3a6-7f868b9ff9f0",
+  "id": "fc41c919-486f-45b4-b32f-e5f2163d0611",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account": {
@@ -34748,6 +34748,21 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "asks_day": {
+          "name": "asks_day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "asks": {
+          "name": "asks",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
         }
       },
       "indexes": {
@@ -34797,6 +34812,171 @@
         "plugin_registrations_priority_range": {
           "name": "plugin_registrations_priority_range",
           "value": "\"plugin_registrations\".\"priority\" BETWEEN 0 AND 1000"
+        }
+      }
+    },
+    "search_rankings": {
+      "name": "search_rankings",
+      "columns": {
+        "words": {
+          "name": "words",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "presence": {
+          "name": "presence",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "plugin_id": {
+          "name": "plugin_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kept_at": {
+          "name": "kept_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "installation_revision": {
+          "name": "installation_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "fresh_until": {
+          "name": "fresh_until",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "failed_by": {
+          "name": "failed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "has_more": {
+          "name": "has_more",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "corrected_query": {
+          "name": "corrected_query",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "product_ids": {
+          "name": "product_ids",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "search_rankings_plugin_idx": {
+          "name": "search_rankings_plugin_idx",
+          "columns": [
+            "plugin_id",
+            "kept_at"
+          ],
+          "isUnique": false
+        },
+        "search_rankings_expires_idx": {
+          "name": "search_rankings_expires_idx",
+          "columns": [
+            "expires_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "search_rankings_plugin_id_plugin_installations_plugin_id_fk": {
+          "name": "search_rankings_plugin_id_plugin_installations_plugin_id_fk",
+          "tableFrom": "search_rankings",
+          "tableTo": "plugin_installations",
+          "columnsFrom": [
+            "plugin_id"
+          ],
+          "columnsTo": [
+            "plugin_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "search_rankings_words_presence_plugin_id_provider_kept_at_pk": {
+          "columns": [
+            "words",
+            "presence",
+            "plugin_id",
+            "provider",
+            "kept_at"
+          ],
+          "name": "search_rankings_words_presence_plugin_id_provider_kept_at_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "search_rankings_provider_length": {
+          "name": "search_rankings_provider_length",
+          "value": "length(\"search_rankings\".\"provider\") <= 160"
+        },
+        "search_rankings_presence_length": {
+          "name": "search_rankings_presence_length",
+          "value": "length(\"search_rankings\".\"presence\") <= 40"
+        },
+        "search_rankings_words_length": {
+          "name": "search_rankings_words_length",
+          "value": "length(\"search_rankings\".\"words\") BETWEEN 1 AND 120"
+        },
+        "search_rankings_product_ids_array": {
+          "name": "search_rankings_product_ids_array",
+          "value": "\"search_rankings\".\"product_ids\" IS NULL OR (json_valid(\"search_rankings\".\"product_ids\") AND json_type(\"search_rankings\".\"product_ids\") = 'array' AND length(\"search_rankings\".\"product_ids\") <= 131072)"
+        },
+        "search_rankings_corrected_length": {
+          "name": "search_rankings_corrected_length",
+          "value": "\"search_rankings\".\"corrected_query\" IS NULL OR length(\"search_rankings\".\"corrected_query\") BETWEEN 1 AND 120"
+        },
+        "search_rankings_failed_by_shape": {
+          "name": "search_rankings_failed_by_shape",
+          "value": "\"search_rankings\".\"failed_by\" IS NULL OR length(\"search_rankings\".\"failed_by\") IN (0, 4)"
+        },
+        "search_rankings_times": {
+          "name": "search_rankings_times",
+          "value": "\"search_rankings\".\"fresh_until\" <= \"search_rankings\".\"expires_at\""
         }
       }
     },
