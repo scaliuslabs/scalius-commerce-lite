@@ -8,7 +8,7 @@
 //
 // Sign out is a plain POST (works without JavaScript); with it, the browser's
 // cart and checkout state are cleared first (shared devices).
-import { ACCOUNT_WORKSPACE_MEASURE_SCRIPT } from "@/lib/inline-boot-scripts";
+import { ACCOUNT_NAV_SCRIPT, ACCOUNT_WORKSPACE_MEASURE_SCRIPT } from "@/lib/inline-boot-scripts";
 import { ACCOUNT_CONTAINER, accountUi as ui } from "@/lib/account-ui";
 import { accountNavTabs, type AccountSection, type AccountSummary } from "@/lib/account-tabs";
 import { getLayoutData } from "@/lib/api";
@@ -71,8 +71,8 @@ const tab = "relative inline-flex min-h-12 shrink-0 items-center gap-pair whites
     <nav aria-label={words.nav} data-part="navigation" class={sidebar
       ? (workspace ? "mb-field shrink-0 border-b border-border lg:mb-0 lg:border-b-0" : "mb-group border-b border-border sm:mb-section lg:mb-0 lg:border-b-0")
       : (workspace ? "mb-field shrink-0 border-b border-border" : "mb-group border-b border-border sm:mb-section")}>
-      {/* The tabs take a second row where they do not fit: scrolled sideways, a phone hid Sign out, and held in view it hid Downloads. A conversation has the phone's height to itself and a way back to the inbox: one row there, which clips what is drawn outside it, so every control's focus ring is drawn inside its edge. */}
-      <div class:list={["flex flex-wrap items-center [--focus-ring-offset:-2px]", workspace && "max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:none]", sidebar && "lg:flex-col lg:items-stretch"]} data-account-nav>
+      {/* One row on every width, before anything of the buyer's own: it slides where it does not fit (ACCOUNT_NAV_SCRIPT), Sign out its last. */}
+      <div class:list={["flex items-center overflow-x-auto [--focus-ring-offset:-2px] [scrollbar-width:none]", sidebar && "lg:flex-col lg:items-stretch"]} data-account-nav>
         {tabs.map((item) => (
           <a
             href={item.href}
@@ -93,6 +93,7 @@ const tab = "relative inline-flex min-h-12 shrink-0 items-center gap-pair whites
           </button>
         </form>
       </div>
+      <script is:inline set:html={ACCOUNT_NAV_SCRIPT} />
     </nav>
   )}
 
