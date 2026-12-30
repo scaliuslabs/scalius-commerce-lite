@@ -462,6 +462,18 @@ const external = (href: string) => href.startsWith("https://");
       text-align: center;
     }
 
+    /* The dots stand under the words, never across the photo's edge. */
+    .bnr[data-layout="half"] .bnr-steps {
+      inset-block-end: 1.25rem;
+      inset-inline: 50% 0;
+      justify-content: flex-start;
+      padding-inline: calc(clamp(2rem, 6vw, 6rem) - 0.75rem);
+    }
+
+    .bnr[data-layout="half"][data-side="middle"] .bnr-steps {
+      justify-content: center;
+    }
+
     .bnr[data-layout="trio"] .bnr-track {
       grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
       grid-template-rows: repeat(2, minmax(0, 1fr));

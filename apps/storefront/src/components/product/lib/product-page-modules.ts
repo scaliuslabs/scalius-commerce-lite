@@ -20,18 +20,17 @@ export type RenderedProductModule = StorefrontProductModule;
 /** Content-block types the product page renders (the shared list core's store shape counts). */
 const RENDERED_CONTENT_BLOCK_TYPES = new Set<ProductPageContentBlock["type"]>(STOREFRONT_RENDERED_CONTENT_BLOCK_TYPES);
 
-/** Similar products beside this one in the compare module (the compare page takes four). */
-const COMPARE_SIMILAR_MAX = 3;
+/** Similar products beside this one in the compare module (the compare page takes four); a single one is no comparison. */
+const COMPARE_SIMILAR = { least: 2, most: 3 } as const;
 
-/** Recommended products of this product's category, for comparing with it (none without a category). */
+/** Recommended products of this product's category, for comparing with it (none without a category, none where only one is like it). */
 export function compareSimilarProducts(
   product: Pick<Product, "id" | "categoryId">,
   recommendations: ProductRecommendations,
 ): Product[] {
   if (!product.categoryId) return [];
-  return recommendations.products
-    .filter((candidate) => candidate.id !== product.id && candidate.categoryId === product.categoryId)
-    .slice(0, COMPARE_SIMILAR_MAX);
+  const similar = recommendations.products.filter((candidate) => candidate.id !== product.id && candidate.categoryId === product.categoryId);
+  return similar.length < COMPARE_SIMILAR.least ? [] : similar.slice(0, COMPARE_SIMILAR.most);
 }
 
 /** Rows a key facts table shows beside the photo; under this many the facts are one line. */
