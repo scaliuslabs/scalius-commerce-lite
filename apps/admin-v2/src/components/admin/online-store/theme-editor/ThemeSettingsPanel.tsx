@@ -40,7 +40,8 @@ import { MediaField, type MediaPreviews, type SectionMediaPreview } from "../sch
 import { BlockSettingsFields, ColorFields, variantRenders, type SetTheme, type Theme } from "../theme-fields";
 import { CardStyleSketch, FooterSketch, HeaderSketch, MobileNavigationSketch, VisualChoice } from "../ThemeChoices";
 import { SwitchField } from "./ListingPanels";
-import { darkLogoHelp, darkLogoMissing, darkLogoOffered, lightLogoOffered, setBlockVariant, THEME_FIELD_IDS, type ThemeBlockSlot } from "../theme-settings";
+import { darkLogoHelp, darkLogoMissing, darkLogoOffered, lightLogoOffered } from "../theme-logos";
+import { setBlockVariant, THEME_FIELD_IDS, type ThemeBlockSlot } from "../theme-settings";
 import { headerTone, setHeaderTone } from "../theme-color-edits";
 import { useLogo, useReadLogo } from "../logo-color";
 import { TypographyCard } from "../TypographyCard";

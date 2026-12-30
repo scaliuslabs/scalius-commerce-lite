@@ -89,6 +89,7 @@ export const onlineStoreCommonMessages = defineMessages({
     searching: "Searching…",
     noResults: "Nothing found.",
     unavailable: "Unavailable",
+    templateUnknown: "an app's template",
   },
   bn: {
     // Built-in templates' names (the template library, the editor's notes and history).
@@ -172,5 +173,6 @@ export const onlineStoreCommonMessages = defineMessages({
     searching: "খোঁজা হচ্ছে…",
     noResults: "কিছু পাওয়া যায়নি।",
     unavailable: "পাওয়া যাচ্ছে না",
+    templateUnknown: "একটি অ্যাপের টেমপ্লেট",
   },
 });

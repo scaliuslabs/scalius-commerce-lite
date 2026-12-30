@@ -5,6 +5,7 @@ import {
   getApiV1AdminNavigationPlacementSettings,
   getApiV1AdminSettingsSeoFeedDiagnostics,
   getApiV1AdminSettingsThemeEditor,
+  getApiV1Platform,
 } from "@scalius/api-client/sdk";
 import type { StorefrontProductSlot } from "@scalius/shared/plugins/storefront-protocol";
 import { apiData, type ApiResult } from "../api";
@@ -35,6 +36,14 @@ export const themeWorkspaceQueryOptions = () =>
   queryOptions({
     queryKey: [...queryKeys.settings.theme(), "workspace"] as const,
     queryFn: () => apiData(getApiV1AdminSettingsThemeEditor()),
+  });
+
+/** Where the store is (its public address), as the canvas and the pictures of the shop frame it. */
+export const storeAddressQueryOptions = () =>
+  queryOptions({
+    queryKey: [...queryKeys.settings.platform(), "public"] as const,
+    queryFn: () => apiData(getApiV1Platform()),
+    staleTime: 300_000,
   });
 
 export const navigationMenusQueryOptions = () =>

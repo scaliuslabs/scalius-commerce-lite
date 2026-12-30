@@ -3,7 +3,7 @@ import { getApiV1AdminSettingsThemeLayouts, postApiV1AdminSettingsThemeLayoutsAs
 import { apiData, type ApiBody, type ApiResult } from "../api";
 import { queryKeys } from "../query-keys";
 
-type ThemeLayouts = ApiResult<typeof getApiV1AdminSettingsThemeLayouts>;
+export type ThemeLayouts = ApiResult<typeof getApiV1AdminSettingsThemeLayouts>;
 /** A layout to choose from, or one things still name though the theme lost it. */
 export type ThemeLayout = ThemeLayouts["layouts"][number];
 

@@ -27,13 +27,9 @@ import {
   STOREFRONT_DEFAULT_LAYOUT,
   STOREFRONT_SECTION_REGISTRY,
   STOREFRONT_SECTION_RENDERERS,
-  addStorefrontLayout,
   failedFitConditions,
   isStorefrontAppSection,
   storefrontSectionBlockLists,
-  removeStorefrontLayout,
-  setStorefrontSearchLayout,
-  storefrontLayoutList,
   storefrontSettingAt,
   storefrontThemeSectionLists,
   storefrontThemeShowsDarkColors,
@@ -71,10 +67,11 @@ import { goneFromApp } from "~/components/admin/apps/theme-app-parts";
 import { themePartsNotShown } from "~/components/admin/apps/theme-parts-not-shown";
 import { themeWorkspaceQueryOptions, type ThemeWorkspaceDocument } from "~/lib/api-query-options/online-store";
 import { languageName } from "~/lib/language-name";
+import { ahead } from "~/lib/ahead";
 import { lazy } from "~/lib/lazy";
 import { appSectionFieldPrefix, appSettingDefaults, appSettingFieldId, appSettingFixes } from "../schema-form/app-settings";
 import { useMediaPreviews } from "../schema-form/media-previews";
-import { LandingPageLinks } from "../NavigationResourcePicker";
+import { LandingPageLinks } from "../landing-page-links";
 import { StarterLanguage } from "./starter-language";
 import { settingErrors } from "../schema-form/errors";
 import { useFitReason } from "../use-fit-reason";
@@ -96,6 +93,7 @@ import {
   moduleId,
   pageExists,
   pageFixedPart,
+  pageLayout,
   pageMain,
   pageOfPlace,
   pageSections,
@@ -134,7 +132,7 @@ import { EditorTopBar, MarketSwitcher, TopBarButton } from "./EditorTopBar";
 import { ShortcutsDialog, matchesEditorShortcut } from "./EditorShortcuts";
 import { LayerTree } from "./LayerTree";
 import { landingPresetSections, landingPresets } from "./landing-presets";
-import { CreateLandingDialog, PageHead, PagePicker, layoutName, useDefaultResources, usePageName } from "./PagePicker";
+import { CreateLandingDialog, PageHeadPlace, PagePicker, layoutName, useDefaultResources, usePageName } from "./PagePicker";
 import type { LibraryChoice, LibraryOption } from "./SectionLibrary";
 import { SettingsEmpty, SettingsPane, partHasSettings, usePartTitle, type PaneActions } from "./SettingsPanel";
 import { themeVersionDocumentQuery } from "./theme-history-queries";
@@ -157,7 +155,10 @@ type Section = StorefrontSection;
  * content); a dialog loads when it first opens.
  */
 let panes: typeof import("./SelectionPanes") | null = null;
-const loadPanes = async () => (panes = await import("./SelectionPanes"));
+const loadPanes = ahead(async () => (panes = await import("./SelectionPanes")));
+// The editor opens on the home page, which has no layouts.
+const loadPageHead = ahead(() => import("./PageHead"));
+const PageHead = lazy(() => loadPageHead().then((module) => ({ default: module.PageHead })));
 const SectionPane = lazy(() => loadPanes().then((module) => ({ default: module.SectionPane })));
 const BlockPane = lazy(() => loadPanes().then((module) => ({ default: module.BlockPane })));
 const PartSettings = lazy(() => loadPanes().then((module) => ({ default: module.PartSettings })));
@@ -567,7 +568,8 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const adding = (add: (panes: Awaited<ReturnType<typeof loadPanes>>) => void) => {
     if (addingNow.current) return;
     addingNow.current = true;
-    void loadPanes().then(add, (error: unknown) => toast.error(actionErrorText(error))).finally(() => { addingNow.current = false; });
+    // In its own moment, also when the code is there: a double press is one press.
+    void Promise.resolve(loadPanes()).then(add, (error: unknown) => toast.error(actionErrorText(error))).finally(() => { addingNow.current = false; });
   };
   const editSection = (id: string, update: (section: Section) => Section) => editItems((current) => mapSection(current, id, update));
 
@@ -719,7 +721,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   // The settings panes load right after the first render (nothing is selected yet).
   useEffect(() => {
     const idle = window.requestIdleCallback ?? ((task: () => void) => window.setTimeout(task, 200));
-    idle(() => void loadPanes());
+    idle(() => void Promise.allSettled([loadPanes(), loadPageHead()]));
   }, []);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [creatingLanding, setCreatingLanding] = useState(false);
@@ -1038,17 +1040,19 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
 
   const tree = (
     <div className="flex h-full min-h-0 flex-col">
-      <PageHead
-        theme={whole}
-        page={page}
-        shown={resourceKind ? { ...defaults[resourceKind], resource } : null}
-        onLayout={(id) => {
-          if (isResourcePage(page)) setPage({ kind: page.kind, ...(id ? { layout: id } : {}) });
-          else setDocument((current) => setStorefrontSearchLayout(current, id));
-        }}
-        onNewLayout={editable ? () => afterText(() => setAddingLayout(true)) : undefined}
-        onResource={(next) => afterText(() => setResources((current) => ({ ...current, [next.contentType === "article" ? "post" : resourceKind!]: next })))}
-      />
+      {pageLayout(whole, page) ? (
+        <Suspense fallback={<PageHeadPlace page={page} />}>
+          <PageHead
+            theme={whole}
+            page={page}
+            shown={resourceKind ? { ...defaults[resourceKind], resource } : null}
+            onLayout={(id) => setPage({ kind: resourceKind!, ...(id ? { layout: id } : {}) })}
+            onTheme={setDocument}
+            onNewLayout={editable ? () => afterText(() => setAddingLayout(true)) : undefined}
+            onResource={(next) => afterText(() => setResources((current) => ({ ...current, [next.contentType === "article" ? "post" : resourceKind!]: next })))}
+          />
+        </Suspense>
+      ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6">
         <LayerTree groups={groups} selected={selected} onSelect={(id) => select(id, "tree")} onHover={(id) => setHovered(id)} onMove={onTreeMove} expandTo={expandTo} />
       </div>
@@ -1447,10 +1451,8 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
             kind={pageTemplate(page)!}
             from={page.layout ?? STOREFRONT_DEFAULT_LAYOUT}
             onClose={() => setAddingLayout(false)}
-            onCreate={(name, from) => {
-              const added = addStorefrontLayout(whole, { kind: pageTemplate(page)!, name, from });
+            onCreate={(added) => {
               setAddingLayout(false);
-              if ("refused" in added) return;
               setDocument(() => added.theme);
               // Saved at once, so the storefront draws the new layout without waiting for the next pause.
               draft.saveSoon();
@@ -1464,12 +1466,12 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         <Suspense fallback={null}>
           <RemoveLayoutDialog
             theme={whole}
-            layout={storefrontLayoutList(whole, pageTemplate(page)!).find((each) => each.id === page.layout)!}
+            kind={pageTemplate(page)!}
+            id={page.layout}
             onClose={() => setRemovingLayout(false)}
-            onRemove={(inUse, use) => {
-              const id = page.layout!;
+            onRemove={(update) => {
               setRemovingLayout(false);
-              setDocument((current) => removeStorefrontLayout(current, id, { inUse, use }));
+              setDocument(update);
             }}
           />
         </Suspense>
