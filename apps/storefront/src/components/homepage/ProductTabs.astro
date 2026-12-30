@@ -75,7 +75,7 @@ const labelled = Boolean(heading) || single;
             <div id={`${base}-panel-${index}`} class="home-tab-panel">
               <ProductRow title={tab.title} products={tab.products} currencySymbol={currencySymbol} currencyCode={currencyCode} aboveFold={eager} />
               {!single && tab.href && words.cta !== null && (
-                <p class="home-tab-all"><a href={tab.href} class="link" aria-label={namedActionLabel(copy.viewAll, tab.title)}>{copy.viewAll}</a></p>
+                <p class="home-tab-all"><a href={tab.href} class="link press-area" aria-label={namedActionLabel(copy.viewAll, tab.title)}>{copy.viewAll}</a></p>
               )}
             </div>
           );

@@ -144,6 +144,10 @@ const scriptCopy = JSON.stringify({ sending: copy.sending, status: copy.status, 
     gap: var(--theme-space-pair);
   }
 
+  [data-short] :is(.field, .button-line) {
+    min-block-size: var(--theme-press-area);
+  }
+
   [data-short] .newsletter-consent {
     grid-row: 2;
     grid-column: 1 / -1;

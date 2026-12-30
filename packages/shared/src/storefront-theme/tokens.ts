@@ -583,10 +583,9 @@ export function buildStorefrontTokenCss(tokens: StorefrontThemeTokens): Record<s
   const corners = STOREFRONT_CORNERS[tokens.radius];
   const grid: StorefrontGridSpec = STOREFRONT_GRIDS[tokens.grid];
   const rem = (px: number) => px === 0 ? "0px" : `${px / 16}rem`;
-  const { "theme-ink": _ink, "theme-ink-foreground": _inkForeground, ...colors } = buildStorefrontColorCss(tokens.colors, tokens.headerTone);
   const widths = ["phone", "tablet", "desktop"] as const;
   return {
-    ...colors,
+    ...buildStorefrontColorCss(tokens.colors, tokens.headerTone),
     "theme-font-heading": storefrontFontStack(type.heading),
     "theme-font-body": storefrontFontStack(type.text),
     "theme-heading-weight": String(type.headingWeight[0]),

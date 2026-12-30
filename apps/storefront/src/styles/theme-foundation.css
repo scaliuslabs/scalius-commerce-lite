@@ -369,7 +369,7 @@ body {
 }
 .footer-locale-row :is(select, button) {
   max-inline-size: min(100%, 16rem);
-  min-block-size: 2.75rem;
+  min-block-size: var(--theme-press-area);
   padding-block: 0;
   padding-inline-start: 0.75rem;
   border: 1px solid var(--border);

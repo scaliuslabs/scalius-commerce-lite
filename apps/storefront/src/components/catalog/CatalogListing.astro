@@ -109,7 +109,7 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
   {near.length > 0 && (
     <nav class="lst-near" data-pictured={pictured ? "" : undefined} data-in-tools={showFilters || showSort ? "" : undefined} aria-label={kind === "collection" ? copy.listing.categories : copy.listing.subCategories}>
       {near.map((link) => (
-        <a href={link.href}>{pictured && <img src={mediaImageUrl(link.image!, 160)} alt="" width="64" height="64" loading="lazy" decoding="async" />}<span>{link.label}</span></a>
+        <a class="press-area" href={link.href}>{pictured && <img src={mediaImageUrl(link.image!, 160)} alt="" width="64" height="64" loading="lazy" decoding="async" />}<span>{link.label}</span></a>
       ))}
     </nav>
   )}

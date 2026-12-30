@@ -61,6 +61,7 @@ const own = section.settings.title.trim() || section.settings.text || section.se
 
 <style is:global>
   .cats-list {
+    --focus-ring-offset: -2px;
     display: flex;
     gap: var(--theme-space-pair);
     margin: 0 calc(var(--theme-gutter) * -1);
@@ -139,14 +140,31 @@ const own = section.settings.title.trim() || section.settings.text || section.se
     }
   }
 
+  /* The last in sight is cut in half on every phone, so one sees that there are more; the first photo stands on the
+     page's edge, its room beside it does not. */
+  .cats[data-style="round"] .cats-list[data-pictured] {
+    --one: calc((100vw - var(--theme-gutter) - 4 * 0.5rem) / 4.5);
+    padding-inline-start: calc(var(--theme-gutter) - (var(--one) - 4rem) / 2);
+  }
+
   .cats[data-style="round"] .cats-list[data-pictured] > li {
-    /* The last in sight is cut in half on every phone, so one sees that there are more. */
-    inline-size: calc((100vw - var(--theme-gutter) - 4 * 0.5rem) / 4.5);
+    inline-size: var(--one);
+  }
+
+  /* A long name takes the room between two of them too, before it breaks. */
+  .cats:is([data-style="round"], [data-style="tiles"]) .cats-list[data-pictured] a > span:last-child {
+    margin-inline: -0.1875rem;
+  }
+
+  @media (max-width: 23.99rem) {
+    .cats[data-style="round"] .cats-list[data-pictured] {
+      --one: calc((100vw - var(--theme-gutter) - 3 * 0.5rem) / 3.5);
+    }
   }
 
   @media (min-width: 40rem) {
-    .cats[data-style="round"] .cats-list[data-pictured] > li {
-      inline-size: calc((100vw - var(--theme-gutter) - 7 * 0.5rem) / 7.5);
+    .cats[data-style="round"] .cats-list[data-pictured] {
+      --one: calc((100vw - var(--theme-gutter) - 7 * 0.5rem) / 7.5);
     }
   }
 
@@ -167,6 +185,12 @@ const own = section.settings.title.trim() || section.settings.text || section.se
     grid-template-columns: repeat(4, minmax(0, 1fr));
     margin: 0;
     padding: 0;
+  }
+
+  @media (max-width: 21.99rem) {
+    .cats[data-style="tiles"] .cats-list[data-pictured] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
 
   .cats[data-style="tiles"] .cats-list[data-pictured] a {
@@ -257,6 +281,7 @@ const own = section.settings.title.trim() || section.settings.text || section.se
 
     .cats[data-style="round"] .cats-list[data-pictured] {
       gap: 0;
+      padding: 0;
       overflow: visible;
     }
 
