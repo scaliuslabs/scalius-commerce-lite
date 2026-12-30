@@ -59,7 +59,7 @@ export function openLargePhotos(dialog: HTMLDialogElement, photos: HTMLElement[]
     const small = photo.querySelector("img")!;
     const thumb = document.createElement("button");
     thumb.type = "button";
-    thumb.className = "gallery-thumb";
+    thumb.className = "gallery-thumb photo-table";
     thumb.setAttribute("aria-label", photo.querySelector("a")?.getAttribute("aria-label") ?? small.alt);
     const image = new Image(56, 56);
     image.className = "photo";

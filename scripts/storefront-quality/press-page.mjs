@@ -62,6 +62,7 @@ export const PRESS_RULES = {
   "stars-without-number": "Stars stand without their number.",
   "payment-first": "The first way to pay is not the chosen one.",
   "small-text": "Words to be read are under 14 px.",
+  "photo-in-box": "A product photo with a white or nearly white ground stands as a box on what lies under it.",
   "no-name": "A control has no name for a screen reader.",
   "field-zooms": "A field's letters are so small that iPhones zoom the page.",
 };
@@ -239,7 +240,25 @@ export function installPress(limits) {
     return [...findings.values()];
   };
   /** What one sees without pressing: letters, fields and lists as they stand. */
+  /** A colour as the browser paints it, whatever way it is written: 0 to 255 a channel, and how solid it is. */
+  const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const painted = (colour) => { paint.clearRect(0, 0, 1, 1); paint.fillStyle = colour; paint.fillRect(0, 0, 1, 1); return [...paint.getImageData(0, 0, 1, 1).data]; };
+  /** What a studio's grounds (white, and the two greys most common) become where the photo lies, against what lies there. */
+  const boxOfPhoto = (img) => {
+    const { mixBlendMode: blend, filter } = getComputedStyle(img);
+    let under = [255, 255, 255];
+    for (let node = img.parentElement; node; node = node.parentElement) { const [r, g, b, solid] = painted(getComputedStyle(node).backgroundColor); if (solid > 250) { under = [r, g, b]; break; } }
+    const amount = (name) => Number(new RegExp(`${name}\\(([\\d.]+)\\)`).exec(filter)?.[1] ?? 1);
+    const seen = (value) => under.map((ground) => {
+      const own = Math.min(255, Math.max(0, (value * amount("brightness") - 127.5) * amount("contrast") + 127.5));
+      return blend === "multiply" ? own * ground / 255 : blend === "darken" ? Math.min(own, ground) : own;
+    });
+    const off = [255, 247, 240].map((value) => ({ value, by: Math.max(...seen(value).map((channel, at) => Math.abs(channel - under[at]))) })).filter(({ by }) => by > 4);
+    return off.length > 0 ? `A photo's ground of ${off[0].value} differs by ${Math.round(off[0].by)} of 255 from what lies under it (at most 4).` : null;
+  };
+
   P.asItStands = ({ phone, page }) => [
+    ...once(visible("[data-gallery-photo] img,[data-gallery-thumbnail] img,.product-card-photo:not(.product-card-hover-image)"), "photo-in-box", boxOfPhoto),
     ...once([...document.querySelectorAll("body *")].filter((el) => [...el.childNodes].some((node) => node.nodeType === 3 && /[\p{L}\p{N}]/u.test(node.textContent)) && !el.closest("script,style,noscript,template,svg,option") && shown(el)), "small-text", (el) => {
       const size = Number.parseFloat(getComputedStyle(el).fontSize);
       if (size >= limits.text) return null;
