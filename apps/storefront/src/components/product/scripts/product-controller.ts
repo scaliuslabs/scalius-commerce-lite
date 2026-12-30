@@ -34,6 +34,7 @@ import {
   clampQuantity,
   QUANTITY_CONSTRAINTS,
 } from "../lib/product-validation";
+import { holdBusy } from "@/lib/busy";
 import { getBuyerStockSummary } from "@/lib/product-sellable-variants";
 import type { ProductOptionDefinition } from "@/lib/api";
 import { resolveVariantCartMedia } from "../lib/cart-media";
@@ -371,12 +372,12 @@ function installPlacedOfferButtons() {
     const button = pressed(event);
     if (!button || button.disabled || event.defaultPrevented || button.hasAttribute("aria-busy")) return;
     event.preventDefault();
-    button.setAttribute("aria-busy", "true");
+    const done = holdBusy(button);
     void import("./offer-buy")
       .then(({ buyPlacedOffer }) => buyPlacedOffer(button))
       .catch(() => false)
       .then((added) => {
-        button.removeAttribute("aria-busy");
+        done();
         if (!added) button.form?.requestSubmit(button);
       });
   });
@@ -1150,8 +1151,8 @@ async function add(redirect: boolean, source: HTMLElement | null = null) {
   updateActionsState();
   publish();
   // Busy while the line is added, so a slow phone shows the press took.
-  busyButton = source ?? (redirect ? cache.buyButton : cache.addButton);
-  busyButton?.setAttribute("aria-busy", "true");
+  const button = source ?? (redirect ? cache.buyButton : cache.addButton);
+  if (button) letGo = holdBusy(button);
   let posted = false;
   try {
     // The SKU as it was pressed: a choice made while the add waits (for the
@@ -1165,13 +1166,13 @@ async function add(redirect: boolean, source: HTMLElement | null = null) {
   }
 }
 
-/** The button an add marks busy, until the add ends. */
-let busyButton: HTMLElement | null = null;
+/** Lets go of the button an add marks busy. */
+let letGo: (() => void) | null = null;
 
 function endAdd() {
   state.adding = false;
-  busyButton?.removeAttribute("aria-busy");
-  busyButton = null;
+  letGo?.();
+  letGo = null;
 }
 
 /**

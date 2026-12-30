@@ -1,3 +1,4 @@
+import { holdBusy } from "@/lib/busy";
 import type { AddToCartEventDetail, OpenCartEventDetail } from "@/components/CartFlyout";
 import type { AuthModalOpenDetail } from "@/components/AuthModal";
 import { installRailFocus } from "@/scripts/rail-focus";
@@ -58,8 +59,7 @@ export function installLazyGlobalUi(loaders: LazyGlobalUiLoaders = LOADERS, opti
   const working = (load: Promise<unknown>) => {
     const control = pressed;
     if (!control?.isConnected) return;
-    control.setAttribute("aria-busy", "true");
-    void load.finally(() => control.removeAttribute("aria-busy"));
+    void load.finally(holdBusy(control));
   };
 
   let authLoading: Promise<unknown> | null = null;
