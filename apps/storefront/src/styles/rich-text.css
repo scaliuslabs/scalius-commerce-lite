@@ -78,6 +78,11 @@
   margin-block-end: 0;
 }
 
+.prose figcaption {
+  font-size: var(--theme-text-small);
+  line-height: var(--theme-line-small);
+}
+
 .prose :is(img, video) {
   border-radius: var(--theme-card-radius);
 }

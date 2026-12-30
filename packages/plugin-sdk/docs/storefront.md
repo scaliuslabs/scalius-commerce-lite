@@ -695,6 +695,8 @@ A field's pieces are `[data-buy-field-part="…"]` with the names above. What th
 
 Under any header that leaves the phone navigation to the store, the store draws its bottom bar. Its look is a set of tokens ([The phone tab bar](private-pages.md#the-phone-tab-bar)). Your stylesheet may use these hooks only: the bar `[data-part="tab-bar"]`, each tab `[data-part="tab"]`, a tab's label `[data-part="tab-label"]` and icon `[data-part="tab-icon"]`, the cart tab's count `[data-part="tab-badge"]` (empty when the cart is), the current tab `[data-part="tab"][aria-current]`, and the bar's height `--mobile-tabs-height` (read it to keep your own fixed content above the bar).
 
+Two bars never share the foot of a phone. When a page of yours has its own bar there, as one that takes the order does, mark that bar `data-foot-bar`: the store's bar makes way on that page, and the header shows the cart and the account its tabs led to.
+
 ### Hooks that hold
 
 The store keeps a sealed list of hooks (`STOREFRONT_HOST_HOOKS`) that only grows. It holds those named above for the buy form, placed offers and kits, product modules, related products, the filters wrapper, the sticky buy column and the phone bar, and the attributes the SDK's helpers write and the store's scripts act on:

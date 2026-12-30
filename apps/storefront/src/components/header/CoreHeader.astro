@@ -276,6 +276,7 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
   .hdr-talk {
     flex-flow: row wrap;
     flex-shrink: 1;
+    min-inline-size: var(--theme-control);
     /* Its press area reaches 2 px past it; the line that does not fit begins further down. */
     overflow: clip;
     overflow-clip-margin: 2px;
@@ -334,8 +335,8 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
     .hdr-wide,
     .hdr .hdr-scheme,
     .hdr:is([data-kind="inline-nav"], [data-kind="centered-logo"])[data-sign] .hdr-account,
-    .hdr[data-phone-drop~="account"] .hdr-account,
-    .hdr[data-phone-drop~="cart"] .hdr-cart {
+    :where(:root:not(:has([data-foot-bar]))) .hdr[data-phone-drop~="account"] .hdr-account,
+    :where(:root:not(:has([data-foot-bar]))) .hdr[data-phone-drop~="cart"] .hdr-cart {
       display: none;
     }
 
@@ -386,6 +387,12 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
       justify-content: flex-end;
     }
 
+    /* Beside a logo in the middle there is room for the sign, not for its words. */
+    .hdr[data-kind="centered-logo"] .hdr-talk > span {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+
     .hdr[data-kind="search-first"] {
       inset-block-start: -3rem;
     }
@@ -428,7 +435,7 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
       margin-inline-start: 0.375rem;
     }
 
-    .hdr[data-kind="search-first"][data-phone-drop~="cart"] .hdr-find {
+    :where(:root:not(:has([data-foot-bar]))) .hdr[data-kind="search-first"][data-phone-drop~="cart"] .hdr-find {
       grid-column: 1 / -1;
     }
 

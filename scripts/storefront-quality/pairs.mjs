@@ -176,7 +176,7 @@ export async function runPairs(args) {
 /** What a still page cannot show, with the reason; every other choice must show somewhere. */
 const SEEN_IN_TIME = {
   "navigation.source=menu": "the gallery's menu and its categories hold the same links",
-  "token.imageRatio=portrait": "what the automatic shape gives the gallery's photos",
+  "token.imageRatio=square": "what the automatic shape gives the gallery's photos",
 };
 
 async function silentSettings({ browser, servers, pages }) {

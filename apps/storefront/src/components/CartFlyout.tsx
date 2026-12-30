@@ -584,7 +584,7 @@ export default function CartFlyout({ onReady }: Props) {
   }, [addedKey, isOpen]);
   const showsAdded = Boolean(addedItem) && (saysAdded || outcome !== null);
   const header = (
-    <div className="flex min-h-13 shrink-0 items-center justify-between gap-field border-b border-border bg-background ps-page pe-tie" data-part="drawer-header">
+    <div className="flex min-h-13 shrink-0 items-center justify-between gap-field border-b border-border ps-page pe-tie" data-part="drawer-header">
       <Dialog.Title className="type-section flex min-w-0 items-baseline gap-pair text-foreground" data-part="drawer-title">
         <span className={showsAdded ? "sr-only" : undefined}>{label("drawer.title", copy.title)}</span>
         {showsAdded && <span aria-hidden="true" className="text-base font-semibold" data-cart-added data-cart-added-text>{addedText}</span>}
@@ -652,7 +652,7 @@ export default function CartFlyout({ onReady }: Props) {
       ),
       title: (
         // The clamp is the link's own (as on the cart page): a clamp on the heading would clip the link's focus ring.
-        <h3 className="min-w-0 text-sm font-semibold text-foreground" data-part="line-title">
+        <h3 className="press-lines min-w-0 text-sm font-semibold text-foreground" data-part="line-title">
           <a href={view.productHref} className="-mt-tie line-clamp-2 break-words pt-tie" data-cart-line-name>{view.name}</a>
         </h3>
       ),
