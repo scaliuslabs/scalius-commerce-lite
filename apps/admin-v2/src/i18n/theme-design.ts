@@ -56,6 +56,7 @@ export const themeDesignMessages = defineMessages({
     "phoneBar.menu": "No bar", "phoneBar.bottom-tabs": "With a bar",
     talk: "Contact in the header",
     "talk.none": "Nothing", "talk.ask": "WhatsApp", "talk.call": "Phone number",
+    "talk.help": "Uses the number in your store settings.",
 
     cardShape: "Card style",
     "cardShape.plain": "No box", "cardShape.box": "White box", "cardShape.tile": "Colored tile", "cardShape.beside": "Side photo",
@@ -79,6 +80,7 @@ export const themeDesignMessages = defineMessages({
     "cardWords.start": "Left", "cardWords.middle": "Center",
     cardLine: "Line under the name",
     "cardLine.none": "None", "cardLine.facts": "Key facts", "cardLine.pack": "Pack size", "cardLine.brand": "Brand", "cardLine.colours": "Colors", "cardLine.words": "Short description",
+    "cardLine.help": "Shows only on products that have it.",
     acrossPhone: "Products in a row on phones",
     "acrossPhone.1": "1", "acrossPhone.2": "2",
 
@@ -92,6 +94,7 @@ export const themeDesignMessages = defineMessages({
     "listingHead.help": "The photo is the category's own. A category without one shows the title only.",
     listingGroups: "Subcategories",
     "listingGroups.pills": "Buttons", "listingGroups.pictures": "With photos", "listingGroups.words": "Text links",
+    "listingGroups.help": "Shows in categories that have at least three subcategories.",
     listingMore: "Next products",
     "listingMore.button": "Show more", "listingMore.numbers": "Page numbers", "listingMore.scroll": "Load while scrolling",
 
@@ -103,7 +106,7 @@ export const themeDesignMessages = defineMessages({
     "optionWords.soft": "Boxes", "optionWords.joined": "Joined", "optionWords.pills": "Pills", "optionWords.list": "List",
     optionColors: "Color options",
     "optionColors.dots": "Color dots", "optionColors.photos": "Photos", "optionColors.named": "Photos with names", "optionColors.words": "Text", "optionColors.list": "Dropdown",
-    "optionColors.help": "Your choice stays the same for 2 or 100 options. After three rows, buyers press \"Show all\".",
+    "optionColors.help": "Shows on products with a color option. Your choice stays the same for 2 or 100 options. After three rows, buyers press \"Show all\".",
     details: "Description",
     "details.open": "All open", "details.folds": "Sections that fold", "details.tabs": "Tabs", "details.more": "\"Read more\"",
     "details.help": "On phones, tabs become sections that fold.",
@@ -113,6 +116,7 @@ export const themeDesignMessages = defineMessages({
     "buyButtons.one": "One", "buyButtons.stacked": "Two, stacked", "buyButtons.side": "Two, side by side",
     facts: "Key facts",
     "facts.none": "Hidden", "facts.line": "One line", "facts.table": "Table", "facts.signs": "Three large",
+    "facts.help": "Shows on products that have specifications.",
     buyNow: "Main button",
     "buyNow.false": "Add to cart", "buyNow.true": "Buy now",
     amount: "Quantity",
@@ -188,6 +192,7 @@ export const themeDesignMessages = defineMessages({
     "phoneBar.menu": "বার নেই", "phoneBar.bottom-tabs": "বার আছে",
     talk: "হেডারে যোগাযোগ",
     "talk.none": "কিছু না", "talk.ask": "WhatsApp", "talk.call": "ফোন নম্বর",
+    "talk.help": "স্টোর সেটিংসে দেওয়া নম্বরটি ব্যবহার করে।",
 
     cardShape: "কার্ডের ধরন",
     "cardShape.plain": "বাক্স ছাড়া", "cardShape.box": "সাদা বাক্স", "cardShape.tile": "রঙিন টাইল", "cardShape.beside": "পাশে ছবি",
@@ -211,6 +216,7 @@ export const themeDesignMessages = defineMessages({
     "cardWords.start": "বামে", "cardWords.middle": "মাঝখানে",
     cardLine: "নামের নিচের লাইন",
     "cardLine.none": "নেই", "cardLine.facts": "মূল তথ্য", "cardLine.pack": "প্যাকের পরিমাণ", "cardLine.brand": "ব্র্যান্ড", "cardLine.colours": "রং", "cardLine.words": "ছোট বিবরণ",
+    "cardLine.help": "যে পণ্যে তথ্যটি আছে শুধু সেখানেই দেখায়।",
     acrossPhone: "ফোনে এক সারিতে পণ্য",
     "acrossPhone.1": "1", "acrossPhone.2": "2",
 
@@ -224,6 +230,7 @@ export const themeDesignMessages = defineMessages({
     "listingHead.help": "ছবিটি ক্যাটাগরির নিজের ছবি। ছবি না থাকলে শুধু শিরোনাম দেখায়।",
     listingGroups: "সাবক্যাটাগরি",
     "listingGroups.pills": "বাটন", "listingGroups.pictures": "ছবিসহ", "listingGroups.words": "শুধু লেখা",
+    "listingGroups.help": "যে ক্যাটাগরিতে অন্তত তিনটি সাবক্যাটাগরি আছে সেখানে দেখায়।",
     listingMore: "পরের পণ্য",
     "listingMore.button": "আরও দেখুন", "listingMore.numbers": "পেজ নম্বর", "listingMore.scroll": "স্ক্রল করলে আসে",
 
@@ -235,7 +242,7 @@ export const themeDesignMessages = defineMessages({
     "optionWords.soft": "বাক্স", "optionWords.joined": "জোড়া লাগানো", "optionWords.pills": "গোল", "optionWords.list": "তালিকা",
     optionColors: "রঙের অপশন",
     "optionColors.dots": "রঙের গোল চিহ্ন", "optionColors.photos": "ছবি", "optionColors.named": "নামসহ ছবি", "optionColors.words": "শুধু লেখা", "optionColors.list": "ড্রপডাউন",
-    "optionColors.help": "অপশন 2টি হোক বা 100টি, ধরন একই থাকে। তিন সারির পর কাস্টমার \"সব দেখুন\" চাপেন।",
+    "optionColors.help": "রঙের অপশন আছে এমন পণ্যে দেখায়। অপশন 2টি হোক বা 100টি, ধরন একই থাকে। তিন সারির পর কাস্টমার \"সব দেখুন\" চাপেন।",
     details: "বিবরণ",
     "details.open": "সব খোলা", "details.folds": "ভাঁজ করা অংশ", "details.tabs": "ট্যাব", "details.more": "\"আরও পড়ুন\"",
     "details.help": "ফোনে ট্যাবগুলো ভাঁজ করা অংশ হয়ে যায়।",
@@ -245,6 +252,7 @@ export const themeDesignMessages = defineMessages({
     "buyButtons.one": "একটি", "buyButtons.stacked": "দুটি, ওপরে-নিচে", "buyButtons.side": "দুটি, পাশাপাশি",
     facts: "মূল তথ্য",
     "facts.none": "দেখাবে না", "facts.line": "এক লাইনে", "facts.table": "টেবিলে", "facts.signs": "তিনটি বড় করে",
+    "facts.help": "যেসব পণ্যে স্পেসিফিকেশন আছে সেগুলোতে দেখায়।",
     buyNow: "মূল বাটন",
     "buyNow.false": "কার্টে যোগ করুন", "buyNow.true": "এখনই কিনুন",
     amount: "পরিমাণ",

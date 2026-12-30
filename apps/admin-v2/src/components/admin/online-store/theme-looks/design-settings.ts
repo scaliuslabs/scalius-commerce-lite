@@ -64,7 +64,7 @@ export const DESIGN_SETTINGS = {
   menu: { group: "header", path: header("menu"), values: STOREFRONT_HEADER_MENUS, across: 3, device: "desktop" },
   phoneMenu: { group: "header", path: header("phoneMenu"), values: STOREFRONT_PHONE_MENUS, across: 3, device: "phone" },
   phoneBar: { group: "header", path: ["blocks", "mobileNav", "variant"], values: ids(STOREFRONT_MOBILE_NAV_VARIANTS), across: 2, device: "phone" },
-  talk: { group: "header", path: header("talk"), values: STOREFRONT_HEADER_TALKS, across: 3, more: true },
+  talk: { group: "header", path: header("talk"), values: STOREFRONT_HEADER_TALKS, across: 3, more: true, help: true },
 
   cardShape: { group: "cards", path: card("shape"), values: STOREFRONT_CARD_SHAPES, across: 4 },
   photoShape: { group: "cards", path: token("imageRatio"), values: STOREFRONT_IMAGE_RATIOS, across: 4, help: true },
@@ -75,13 +75,13 @@ export const DESIGN_SETTINGS = {
   gap: { group: "cards", path: token("gap"), values: STOREFRONT_GAP_IDS, across: 3 },
   cardPrice: { group: "cards", path: card("price"), values: STOREFRONT_CARD_PRICES, across: 2, more: true },
   cardWords: { group: "cards", path: card("words"), values: STOREFRONT_CARD_WORDS, across: 2, more: true },
-  cardLine: { group: "cards", path: card("line"), values: STOREFRONT_CARD_LINES, across: 3, more: true },
+  cardLine: { group: "cards", path: card("line"), values: STOREFRONT_CARD_LINES, across: 3, more: true, help: true },
   acrossPhone: { group: "cards", path: token("acrossPhone"), values: STOREFRONT_ACROSS_PHONE, across: 2, more: true, device: "phone" },
 
   listing: { group: "category", path: ["blocks", "listing", "layout", "variant"], values: ids(STOREFRONT_LISTING_VARIANTS), across: 3 },
   filters: { group: "category", path: listing("filters"), values: STOREFRONT_LISTING_FILTERS, across: 3, device: "desktop", help: true },
   listingHead: { group: "category", path: listing("head"), values: STOREFRONT_LISTING_HEADS, across: 3, help: true },
-  listingGroups: { group: "category", path: listing("groups"), values: STOREFRONT_LISTING_GROUPS, across: 3 },
+  listingGroups: { group: "category", path: listing("groups"), values: STOREFRONT_LISTING_GROUPS, across: 3, help: true },
   listingMore: { group: "category", path: listing("more"), values: STOREFRONT_LISTING_MORE, across: 3 },
 
   photos: { group: "product", path: product("photos"), values: STOREFRONT_PRODUCT_PHOTOS, across: 3, device: "desktop" },
@@ -91,7 +91,7 @@ export const DESIGN_SETTINGS = {
   details: { group: "product", path: product("details"), values: STOREFRONT_PRODUCT_DETAILS, across: 4, help: true },
   detailsAt: { group: "product", path: product("detailsAt"), values: STOREFRONT_PRODUCT_DETAILS_AT, across: 2, device: "desktop" },
   buyButtons: { group: "product", path: product("buttons"), values: STOREFRONT_PRODUCT_BUTTONS, across: 3 },
-  facts: { group: "product", path: product("facts"), values: STOREFRONT_PRODUCT_FACTS, across: 4, more: true },
+  facts: { group: "product", path: product("facts"), values: STOREFRONT_PRODUCT_FACTS, across: 4, more: true, help: true },
   buyNow: { group: "product", path: product("buyNow"), values: YES_NO, across: 2, more: true },
   amount: { group: "product", path: product("amount"), values: STOREFRONT_PRODUCT_AMOUNTS, across: 3, more: true },
   sum: { group: "product", path: product("sum"), values: YES_NO, across: 2, more: true },
