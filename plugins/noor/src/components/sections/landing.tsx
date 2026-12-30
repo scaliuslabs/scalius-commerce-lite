@@ -240,7 +240,7 @@ export function LandingOrder({ settings, context, instanceId }: SectionProps<Lan
       </div>
       {settings.sticky_bar && !product.soldOut ? (
         <Island name="landing-bar" hydrate="idle" props={{ target: orderAnchor }} class="noor-bar">
-          <div class="noor-bar-inner">
+          <div class="noor-bar-inner" data-foot-bar>
             <Price price={product.price} compareAt={product.compareAt} from={product.priceVaries} context={context} class="noor-price" />
             <a class="noor-btn is-solid" href={`#${orderAnchor}`}>{barLabel}<Icon name="arrow" size={16} /></a>
           </div>

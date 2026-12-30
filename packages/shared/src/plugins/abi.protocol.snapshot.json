@@ -30845,6 +30845,7 @@
      "data-props": []
     },
     "phoneBar": {
+     "data-foot-bar": [],
      "data-part": [
       "tab-bar",
       "tab",

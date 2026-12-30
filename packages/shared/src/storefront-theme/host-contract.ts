@@ -134,9 +134,12 @@ export const STOREFRONT_HOST_HOOKS = {
    * its icon (the store's `svg` or the theme's image) and the cart tab's
    * count, the current tab (`aria-current`), and the bar's height. Its old
    * `#mobile-tab-bar` id and `.mobile-tab` class stay in the markup but are
-   * not promised.
+   * not promised. A page whose own bar stands at the foot marks that bar
+   * (`data-foot-bar`): the store's makes way, and what only its tabs led to
+   * is in the header.
    */
   phoneBar: {
+    "data-foot-bar": [],
     "data-part": ["tab-bar", "tab", "tab-label", "tab-icon", "tab-badge"],
     "aria-current": [],
     "custom-properties": ["--mobile-tabs-height"],

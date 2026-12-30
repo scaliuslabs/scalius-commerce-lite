@@ -18,12 +18,14 @@
 /* On a phone the price and the way to order share the first screen with it. */
 @media (max-width: 47.99rem) { .noor-lhero-photos .noor-table { max-block-size: 52svh; } }
 .noor-lhero-photos li { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; }
-.noor-thumbs { --focus-ring-offset: -2px; display: flex; gap: 0.5rem; margin: 0; padding: 0 var(--n-gutter); overflow-x: auto; list-style: none; }
+.noor-thumbs { display: flex; gap: 0.5rem; margin: 0; padding: 0 var(--n-gutter); overflow-x: auto; list-style: none; }
 @media (min-width: 48rem) { .noor-thumbs { padding: 0; } }
 .noor-thumbs button { position: relative; display: block; inline-size: 3.5rem; block-size: 3.5rem; overflow: hidden; background: var(--n-table); cursor: pointer; }
 .noor-thumbs button::after { content: ""; position: absolute; inset: 0; border: 2px solid transparent; transition: border-color var(--n-press); }
 .noor-thumbs button:hover::after { border-color: var(--n-field); }
 .noor-thumbs button[aria-current="true"]::after { border-color: var(--n-table-ink); }
+/* The row slides, so it cuts what stands past it: the ring stands inside. */
+.noor-s .noor-thumbs button:focus-visible { outline-offset: -2px; }
 .noor-thumbs .noor-cover { position: absolute; inset: 0; }
 
 .noor-lhero-info { display: grid; gap: 1rem; align-content: start; justify-items: start; min-inline-size: 0; }
