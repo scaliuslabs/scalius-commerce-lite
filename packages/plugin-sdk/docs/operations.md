@@ -601,7 +601,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `items` | { name: string, description?: string \| null, logoMediaId?: string \| null, sortOrder?: integer, metaTitle?: string \| null, metaDescription?: string \| null, canonicalPath?: string \| null, noIndex?: boolean, excludeFromSitemap?: boolean, listingTemplate?: string \| null, slug?: string, status?: "draft" \| "published", key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created; 1 to 50 items |
+| `items` | { name: string, description?: string \| null, logoMediaId?: string \| null, sortOrder?: integer, metaTitle?: string \| null, metaDescription?: string \| null, canonicalPath?: string \| null, noIndex?: boolean, excludeFromSitemap?: boolean, layout?: string \| null, slug?: string, status?: "draft" \| "published", key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created; 1 to 50 items |
 
 Response `data`:
 
@@ -628,7 +628,7 @@ Body:
 | `canonicalPath` | string \| null |  |  |
 | `noIndex` | boolean |  | default `false` |
 | `excludeFromSitemap` | boolean |  | default `false` |
-| `listingTemplate` | string \| null |  | A listing template id from the theme, or null for the theme's default brand listing; pattern `^[a-z0-9][a-z0-9-]{0,39}$` |
+| `layout` | string \| null |  | The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default; pattern `^[a-z][a-z0-9-]{0,39}$` |
 | `slug` | string |  | Omit to derive the web address from the name; a taken one gets a -2, -3… suffix; 1 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `status` | "draft" \| "published" |  | default `"draft"` |
 
@@ -769,7 +769,7 @@ Body:
 | `canonicalPath` | string \| null |  |  |
 | `noIndex` | boolean |  |  |
 | `excludeFromSitemap` | boolean |  |  |
-| `listingTemplate` | string \| null |  | A listing template id from the theme, or null for the theme's default brand listing; pattern `^[a-z0-9][a-z0-9-]{0,39}$` |
+| `layout` | string \| null |  | The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default; pattern `^[a-z][a-z0-9-]{0,39}$` |
 | `slug` | string | yes | 1 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `status` | "draft" \| "published" | yes |  |
 | `expectedRevision` | integer | yes | at least 1 |
@@ -833,7 +833,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `items` | { name: string, description?: string \| null, content?: string \| null, slug?: string, metaTitle?: string \| null, metaDescription?: string \| null, canonicalPath?: string \| null, noIndex?: boolean, excludeFromSitemap?: boolean, image?: { id, url, filename, size, createdAt? } \| null, parentId?: string \| null, listingTemplate?: string \| null, status?: "draft" \| "published" \| "internal", key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created; 1 to 50 items |
+| `items` | { name: string, description?: string \| null, content?: string \| null, slug?: string, metaTitle?: string \| null, metaDescription?: string \| null, canonicalPath?: string \| null, noIndex?: boolean, excludeFromSitemap?: boolean, image?: { id, url, filename, size, createdAt? } \| null, parentId?: string \| null, layout?: string \| null, productLayout?: string \| null, status?: "draft" \| "published" \| "internal", key: string }[] | yes | The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created; 1 to 50 items |
 
 Response `data`:
 
@@ -862,7 +862,8 @@ Body:
 | `excludeFromSitemap` | boolean |  | default `false` |
 | `image` | { id: string, url: string, filename: string, size: integer, createdAt?: string } \| null |  |  |
 | `parentId` | string \| null |  | The parent category's id, or null for a top-level category. The tree has at most four levels; 1 to 180 characters |
-| `listingTemplate` | string \| null |  | A listing template id from the theme, or null for the theme's default category listing; pattern `^[a-z0-9][a-z0-9-]{0,39}$` |
+| `layout` | string \| null |  | The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default; pattern `^[a-z][a-z0-9-]{0,39}$` |
+| `productLayout` | string \| null |  | The layout the products in it use, sub-categories included, unless a product or a nearer category names one: an id from dashboard.theme.layouts_list, "default" for the theme's own, or null for none; pattern `^[a-z][a-z0-9-]{0,39}$` |
 | `status` | "draft" \| "published" \| "internal" |  | default `"draft"` |
 
 Response `data`:
@@ -1011,7 +1012,8 @@ Body:
 | `excludeFromSitemap` | boolean |  |  |
 | `image` | { id: string, url: string, filename: string, size: integer, createdAt?: string } \| null | yes |  |
 | `parentId` | string \| null |  | The parent category's id, or null for a top-level category. The tree has at most four levels; 1 to 180 characters |
-| `listingTemplate` | string \| null |  | A listing template id from the theme, or null for the theme's default category listing; pattern `^[a-z0-9][a-z0-9-]{0,39}$` |
+| `layout` | string \| null |  | The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default; pattern `^[a-z][a-z0-9-]{0,39}$` |
+| `productLayout` | string \| null |  | The layout the products in it use, sub-categories included, unless a product or a nearer category names one: an id from dashboard.theme.layouts_list, "default" for the theme's own, or null for none; pattern `^[a-z][a-z0-9-]{0,39}$` |
 | `expectedRevision` | integer | yes | at least 1 |
 | `status` | "draft" \| "published" \| "internal" | yes |  |
 
@@ -1045,7 +1047,7 @@ Body:
 | `metaTitle` | string \| null |  | at most 70 characters |
 | `metaDescription` | string \| null |  | at most 200 characters |
 | `config` | { source: "manual" \| "dynamic", categoryIds?: string[], productIds?: string[], featuredProductId?: string, maxProducts?: integer, title?: string, subtitle?: string } | yes |  |
-| `listingTemplate` | string \| null |  | A listing template id from the theme, or null for the theme's default collection listing; pattern `^[a-z0-9][a-z0-9-]{0,39}$` |
+| `layout` | string \| null |  | The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default; pattern `^[a-z][a-z0-9-]{0,39}$` |
 
 Response `data`:
 
@@ -1167,7 +1169,7 @@ Body:
 | `metaTitle` | string \| null |  | at most 70 characters |
 | `metaDescription` | string \| null |  | at most 200 characters |
 | `config` | { source?: "manual" \| "dynamic", categoryIds?: string[], productIds?: string[], featuredProductId?: string, maxProducts?: integer, title?: string, subtitle?: string } |  |  |
-| `listingTemplate` | string \| null |  | A listing template id from the theme, or null for the theme's default collection listing; pattern `^[a-z0-9][a-z0-9-]{0,39}$` |
+| `layout` | string \| null |  | The layout its listing uses: an id from dashboard.theme.layouts_list, or null for the theme's default; pattern `^[a-z][a-z0-9-]{0,39}$` |
 | `expectedRevision` | integer | yes | The collection's `revision` you read; a collection changed since is refused with 409 and nothing changes; at least 1 |
 
 Response `data`:
@@ -3933,6 +3935,7 @@ Body:
 | `hideHeader` | boolean |  | default `false` |
 | `hideFooter` | boolean |  | default `false` |
 | `hideTitle` | boolean |  | default `false` |
+| `layout` | string \| null |  | The layout it uses: an id from dashboard.theme.layouts_list, or null for the theme's default; pattern `^[a-z][a-z0-9-]{0,39}$`; default `null` |
 
 Response `data`:
 
@@ -4015,6 +4018,7 @@ Body:
 | `hideHeader` | boolean |  |  |
 | `hideFooter` | boolean |  |  |
 | `hideTitle` | boolean |  |  |
+| `layout` | string \| null |  | The layout it uses: an id from dashboard.theme.layouts_list, or null for the theme's default; pattern `^[a-z][a-z0-9-]{0,39}$` |
 | `featuredImage` | { id: string, url: string, filename: string, size: number, mimeType?: string, altText?: string \| null, width?: number \| null, height?: number \| null, folderId?: string \| null } \| null |  |  |
 
 Response `data`:
@@ -7169,7 +7173,7 @@ The resources and shapes the operations name.
 | `metaTitle` | string \| null | yes |  |
 | `metaDescription` | string \| null | yes |  |
 | `canonicalPath` | string \| null | yes |  |
-| `listingTemplate` | string \| null | yes |  |
+| `layout` | string \| null | yes |  |
 | `logoMediaId` | string \| null | yes |  |
 
 ### BulkRun
@@ -7211,7 +7215,8 @@ The resources and shapes the operations name.
 | `canonicalPath` | string \| null | yes |  |
 | `noIndex` | boolean | yes |  |
 | `excludeFromSitemap` | boolean | yes |  |
-| `listingTemplate` | string \| null | yes | A listing template id from the theme; null is the theme's default category listing |
+| `layout` | string \| null | yes | The layout its listing uses (dashboard.theme.layouts_list); null is the theme's default |
+| `productLayout` | string \| null | yes | The layout the products in it use, sub-categories included, unless a product or a nearer category names one; null names none |
 | `createdAt` | string | yes | ISO 8601 date-time |
 | `updatedAt` | string | yes | ISO 8601 date-time |
 | `deletedAt` | string \| null | yes | When it was moved to the trash; null when it is not in the trash; ISO 8601 date-time |
@@ -7235,7 +7240,7 @@ The resources and shapes the operations name.
 | `canonicalPath` | string \| null | yes |  |
 | `noIndex` | boolean | yes |  |
 | `excludeFromSitemap` | boolean | yes |  |
-| `listingTemplate` | string \| null | yes | A listing template id from the theme; null is the theme's default collection listing |
+| `layout` | string \| null | yes | The layout its listing uses (dashboard.theme.layouts_list); null is the theme's default |
 | `createdAt` | string | yes | ISO 8601 date-time |
 | `updatedAt` | string | yes | ISO 8601 date-time |
 | `deletedAt` | string \| null | yes | When it was moved to the trash; null when it is not in the trash; ISO 8601 date-time |
@@ -7842,6 +7847,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `hideHeader` | boolean | yes |  |
 | `hideFooter` | boolean | yes |  |
 | `hideTitle` | boolean | yes |  |
+| `layout` | string \| null | yes |  |
 | `featuredImage` | { id: string, url: string, filename: string, size: number, mimeType?: string, altText?: string \| null, width?: number \| null, height?: number \| null, folderId?: string \| null } \| null |  |  |
 | `publishedAt` | string \| null |  | ISO 8601 date-time |
 | `sortOrder` | number | yes |  |
