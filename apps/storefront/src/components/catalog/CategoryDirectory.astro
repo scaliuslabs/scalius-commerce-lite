@@ -6,6 +6,7 @@ import { categoryInitial } from "@/components/header/header-model";
 import { navigationChildren } from "@/components/header/navigation-state";
 import type { NavigationItem } from "@/lib/api";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
+import TablePhoto from "@/components/ui/TablePhoto.astro";
 
 interface Props {
   departments: NavigationItem[];
@@ -16,14 +17,14 @@ interface Props {
 const { departments, anchor } = Astro.props;
 const pictures = departments.some((department) => department.imageUrl);
 const plain = departments.every((department) => navigationChildren(department).length === 0);
-const photo = (item: NavigationItem) => item.imageUrl ? { src: mediaImageUrl(item.imageUrl, 320), srcset: mediaImageSrcSet(item.imageUrl) } : null;
+const photo = (item: NavigationItem) => item.imageUrl ? { url: item.imageUrl, src: mediaImageUrl(item.imageUrl, 320), srcset: mediaImageSrcSet(item.imageUrl) } : null;
 ---
 
 {plain ? (
   <ul class="dir-tiles">
     {departments.map((department, index) => {
       const image = photo(department);
-      return <li id={anchor(index)}><a href={department.href}>{image ? <img {...image} sizes="(min-width: 1024px) 220px, 30vw" alt="" width="320" height="320" loading={index < 9 ? "eager" : "lazy"} decoding="async" /> : pictures && <b aria-hidden="true">{categoryInitial(department.title)}</b>}<span>{department.title}</span></a></li>;
+      return <li id={anchor(index)}><a href={department.href}>{image ? <TablePhoto {...image} sizes="(min-width: 1024px) 220px, 30vw" width={320} loading={index < 9 ? "eager" : "lazy"} fills /> : pictures && <b aria-hidden="true">{categoryInitial(department.title)}</b>}<span>{department.title}</span></a></li>;
     })}
   </ul>
 ) : (
@@ -33,7 +34,7 @@ const photo = (item: NavigationItem) => item.imageUrl ? { src: mediaImageUrl(ite
       const pictured = groups.length > 0 && groups.every((group) => group.imageUrl);
       return (
         <section id={anchor(index)} aria-labelledby={`${anchor(index)}-title`}>
-          <h2 id={`${anchor(index)}-title`} class="type-group"><a href={department.href}>{pictures && (department.imageUrl ? <img src={mediaImageUrl(department.imageUrl, 160)} alt="" width="40" height="40" loading="lazy" decoding="async" /> : <b aria-hidden="true">{categoryInitial(department.title)}</b>)}<span>{department.title}</span><svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="m9 6 6 6-6 6" /></svg></a></h2>
+          <h2 id={`${anchor(index)}-title`} class="type-group"><a href={department.href}>{pictures && (department.imageUrl ? <TablePhoto url={department.imageUrl} src={mediaImageUrl(department.imageUrl, 160)} width={40} fills /> : <b aria-hidden="true">{categoryInitial(department.title)}</b>)}<span>{department.title}</span><svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="m9 6 6 6-6 6" /></svg></a></h2>
           {groups.length > 0 && (
             <ul class={pictured ? "dir-tiles" : "dir-words"}>
               {groups.map((group) => {
@@ -41,7 +42,7 @@ const photo = (item: NavigationItem) => item.imageUrl ? { src: mediaImageUrl(ite
                 const leaves = navigationChildren(group);
                 return (
                   <li>
-                    <a href={group.href}>{image && <img {...image} sizes="(min-width: 1024px) 140px, 30vw" alt="" width="320" height="320" loading="lazy" decoding="async" />}<span>{group.title}</span></a>
+                    <a href={group.href}>{image && <TablePhoto {...image} sizes="(min-width: 1024px) 140px, 30vw" width={320} fills />}<span>{group.title}</span></a>
                     {!pictured && leaves.length > 0 && <ul>{leaves.slice(0, 8).map((leaf) => <li><a href={leaf.href}>{leaf.title}</a></li>)}</ul>}
                   </li>
                 );
@@ -76,18 +77,16 @@ const photo = (item: NavigationItem) => item.imageUrl ? { src: mediaImageUrl(ite
     min-block-size: 3.5rem;
   }
 
-  .dir h2 > a > span {
+  .dir h2 > a > span:not(.photo-table) {
     flex: 1;
     min-inline-size: 0;
   }
 
-  .dir h2 :is(img, b) {
+  .dir h2 :is(.photo-table, b) {
     flex: none;
     inline-size: 2.5rem;
     block-size: 2.5rem;
     border-radius: 9999px;
-    background: var(--muted);
-    object-fit: cover;
   }
 
   .dir b,
@@ -145,13 +144,10 @@ const photo = (item: NavigationItem) => item.imageUrl ? { src: mediaImageUrl(ite
     overflow-wrap: anywhere;
   }
 
-  .dir-tiles :is(img, b) {
+  .dir-tiles :is(.photo-table, b) {
     aspect-ratio: 1;
     inline-size: 100%;
-    block-size: auto;
     border-radius: var(--theme-card-radius);
-    background: var(--muted);
-    object-fit: cover;
   }
 
   .dir-words {
@@ -162,7 +158,7 @@ const photo = (item: NavigationItem) => item.imageUrl ? { src: mediaImageUrl(ite
   }
 
   /* Under the name, past its picture. */
-  .dir section:has(h2 :is(img, b)) > .dir-words {
+  .dir section:has(h2 :is(.photo-table, b)) > .dir-words {
     padding-inline-start: 3.25rem;
   }
 

@@ -209,9 +209,26 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
       animation-range: 40svh 48svh;
     }
 
+    /* Over a thing on white there is no dark to lie on: ink, and no shade. */
+    .site-root:has(.bnr[data-opens][data-pale]) .hdr[data-over] {
+      animation-name: hdr-over-pale;
+    }
+
+    .site-root:has(.bnr[data-opens][data-pale]) .hdr[data-over]::before {
+      content: none;
+    }
+
+    .site-root:has(.bnr[data-opens][data-pale]) .hdr[data-over] .hdr-logo-image {
+      animation: none;
+    }
+
     @media (min-width: 64rem) {
       .hdr[data-over] {
         --hdr-high: 4.25rem;
+      }
+
+      .site-root:has(.bnr[data-opens][data-pale]) .hdr[data-over] + .hdr-row {
+        color: #111;
       }
 
       .hdr[data-over][data-rows] {
@@ -247,6 +264,13 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
     from {
       background-color: transparent;
       color: #fff;
+    }
+  }
+
+  @keyframes hdr-over-pale {
+    from {
+      background-color: transparent;
+      color: #111;
     }
   }
 

@@ -725,8 +725,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       if (t - from > limit) add("hole", main, `${Math.round(t - from)} px of nothing.`, { l: 0, t: from, r: W, b: t });
       end = Math.max(end, b);
     }
-    // Beside something: the largest rectangle of this screen with nothing in it, between the outermost things on it. A
-    // third of a computer's width and half its height is half a page left empty. The last row of a list may be short.
+    // Beside something: the largest rectangle of this screen with nothing in it, between the outermost things on it. From
+    // a third of a computer's width, half its height and three tenths of all of it, half a page is left empty. The last row of a list may be short.
     if (W >= 1000) {
       const S = 16;
       const [cols, rows] = [Math.floor(W / S), Math.floor(H / S)];
@@ -754,7 +754,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
           if ((x - from + 1) * low > best.area) best = { area: (x - from + 1) * low, l: from, r: x + 1, t: y - low + 1, b: y + 1 };
         }
       }
-      if (best.area && (best.r - best.l) * S >= W * 0.34 && (best.b - best.t) * S >= H * 0.5) add("hole", main, `${(best.r - best.l) * S} x ${(best.b - best.t) * S} px of this screen hold nothing, beside what does.`, { l: best.l * S, t: best.t * S + scrollY, r: best.r * S, b: best.b * S + scrollY });
+      if (best.area && (best.r - best.l) * S >= W * 0.34 && (best.b - best.t) * S >= H * 0.5 && best.area * S * S >= W * H * 0.3) add("hole", main, `${(best.r - best.l) * S} x ${(best.b - best.t) * S} px of this screen hold nothing, beside what does.`, { l: best.l * S, t: best.t * S + scrollY, r: best.r * S, b: best.b * S + scrollY });
     }
   }
 

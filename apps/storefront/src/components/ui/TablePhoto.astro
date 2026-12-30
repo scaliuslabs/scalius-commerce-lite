@@ -1,0 +1,22 @@
+---
+// A small photo of a thing on the common photo ground (`photo-table`), so that a studio's white is no box of its own on
+// any page colour. The span is the frame (size, corner, part name); `fills` crops the photo to it.
+import type { HTMLAttributes } from "astro/types";
+import { mediaGroundOf } from "@scalius/shared/media-variants";
+
+interface Props extends HTMLAttributes<"span"> {
+  /** The photo's own address: it says what lies behind the thing. */
+  url: string | null | undefined;
+  src: string;
+  srcset?: string | null;
+  sizes?: string;
+  width: number;
+  height?: number;
+  loading?: "lazy" | "eager";
+  fills?: boolean;
+}
+
+const { url, src, srcset, sizes, width, height = width, loading = "lazy", fills = false, class: frame, ...rest } = Astro.props;
+---
+
+<span class:list={["photo-table block overflow-hidden", frame]} data-ground={mediaGroundOf(url) ?? undefined} {...rest}><img class="photo" src={src} srcset={srcset ?? undefined} sizes={sizes} alt="" width={width} height={height} loading={loading} decoding="async" data-fills={fills ? "" : undefined} /></span>

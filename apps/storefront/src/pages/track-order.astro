@@ -61,6 +61,7 @@ import { pageWait } from "@/lib/rate-limit-wait";
 import { serverPagePath } from "@/lib/server-presence";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
+import TablePhoto from "@/components/ui/TablePhoto.astro";
 
 const isPost = Astro.request.method === "POST";
 if (isPost && shouldRejectCrossOriginCookieRequest(Astro.request)) {
@@ -269,7 +270,7 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
             <ul class="mt-field divide-y divide-border">
               {status.items.map((item) => (
                 <li class="flex items-center gap-field py-inside">
-                  <img src={item.productImage || PRODUCT_IMAGE_FALLBACK} alt="" width="56" height="56" loading="lazy" class="h-14 w-14 shrink-0 rounded-card border border-border object-cover" />
+                  <TablePhoto url={item.productImage} src={item.productImage || PRODUCT_IMAGE_FALLBACK} width={56} class="size-14 shrink-0 rounded-control" />
                   <span class="min-w-0 flex-1 text-sm">
                     <span class="block font-normal text-foreground">{item.productName}</span>
                     {item.variantLabel && <span class="block text-muted-foreground">{item.variantLabel}</span>}

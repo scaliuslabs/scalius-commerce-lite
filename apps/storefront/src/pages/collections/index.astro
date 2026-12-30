@@ -14,6 +14,7 @@ import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
 import { buildAbsoluteStorefrontSeoUrl, getAbsoluteStorefrontSeoBaseUrl } from "@/lib/seo-base-url";
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
 import { storefrontDataUnavailableResponse } from "@/lib/storefront-unavailable-response";
+import { mediaGroundOf } from "@scalius/shared/media-variants";
 
 const { layoutData, pageData: collections } = await loadPageWithLayout(() => getCollectionDirectory());
 if (!layoutData || !collections) {
@@ -79,7 +80,7 @@ const letter = (name: string) => {
         {collections.map((collection, index) => (
           <li>
             <a href={hrefOf(collection)} class="group flex h-full flex-col overflow-hidden rounded-card border border-border bg-background text-foreground transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-              <span class="grid aspect-square w-full place-items-center overflow-hidden bg-muted" aria-hidden="true">
+              <span class:list={["grid aspect-square w-full place-items-center overflow-hidden", collection.imageUrl ? "photo-table" : "bg-muted"]} data-ground={mediaGroundOf(collection.imageUrl) ?? undefined} aria-hidden="true">
                 {collection.imageUrl ? (
                   <img
                     src={mediaImageUrl(collection.imageUrl, 480)}

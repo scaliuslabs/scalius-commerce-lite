@@ -30,6 +30,8 @@ import { formatCount } from "@/lib/store-time-zone";
 import { mediaImageUrl } from "@/lib/media-url";
 import { THEME_EDITOR_MARKS } from "@scalius/shared/theme-editor-bridge";
 import { wordsLang } from "@/lib/words-lang";
+import type { MediaGround } from "@scalius/shared/media-variants";
+import TablePhoto from "@/components/ui/TablePhoto.astro";
 
 export interface CatalogBand {
   title: string;
@@ -40,7 +42,7 @@ export interface CatalogBand {
   /** The same in words ("58 products"), read aloud. */
   countLabel?: string | null;
   /** The listing's own photo, for a head that shows it (`blocks.listing.head`). */
-  image?: { src: string; srcset?: string } | null;
+  image?: { src: string; srcset?: string; ground?: MediaGround | null } | null;
   /** Its first words, beside or on that photo. */
   text?: string | null;
 }
@@ -111,8 +113,8 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
 
 <div class="lst" data-place={showFilters ? presentation.filters : undefined} data-catalog-kind={kind}>
   {band.breadcrumb && <CatalogBreadcrumb crumbs={band.breadcrumb} current={band.title} showCurrent={false} />}
-  <header class="lst-head" data-head={head}>
-    {head !== "words" && <div class:list={["lst-head-photo", head === "half" && "photo-table"]}><img src={band.image!.src} srcset={band.image!.srcset} sizes={head === "half" ? "(min-width: 1024px) 50vw, 100vw" : "100vw"} alt="" width="1440" height="600" fetchpriority="high" decoding="async" /></div>}
+  <header class="lst-head" data-head={head} data-pale={band.image?.ground === "white" || band.image?.ground === "clear" ? "" : undefined}>
+    {head !== "words" && <div class:list={["lst-head-photo", head === "half" && "photo-table"]} data-ground={band.image?.ground ?? undefined}><img src={band.image!.src} srcset={band.image!.srcset} sizes={head === "half" ? "(min-width: 1024px) 50vw, 100vw" : "100vw"} alt="" width="1440" height="600" fetchpriority="high" decoding="async" /></div>}
     <div class="lst-head-words">
       <h1 class="type-page" lang={wordsLang(band.title)}>{band.title}</h1>
       {band.count && <p class="lst-count" data-catalog-count={pagination.total}><span aria-hidden="true">{band.count}</span><span class="sr-only">{band.countLabel}</span></p>}
@@ -124,7 +126,7 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
   {near.length > 0 && (
     <nav class="lst-near" data-as={pictured ? "pictures" : groupsAs === "words" ? "words" : "pills"} data-pictured={pictured ? "" : undefined} data-in-tools={showFilters || showSort ? "" : undefined} aria-label={kind === "collection" ? copy.listing.categories : copy.listing.subCategories}>
       {near.map((link) => (
-        <a class="press-area" href={link.href}>{pictured && <img src={mediaImageUrl(link.image!, 160)} alt="" width="64" height="64" loading="lazy" decoding="async" />}<span>{link.label}</span></a>
+        <a class="press-area" href={link.href}>{pictured && <TablePhoto url={link.image} src={mediaImageUrl(link.image!, 160)} width={64} fills />}<span>{link.label}</span></a>
       ))}
     </nav>
   )}

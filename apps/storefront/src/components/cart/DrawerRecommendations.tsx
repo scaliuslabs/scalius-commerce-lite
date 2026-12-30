@@ -11,6 +11,7 @@ import { productImageSources } from "@/lib/product-media";
 import { fetchRecommendationsFromBrowser, recommendationQuery, recommendationTitle } from "@/lib/recommendations";
 import type { ImageSlot } from "@/lib/responsive-image";
 import { pageLanguage } from "@/lib/store-time-zone";
+import { mediaGroundOf } from "@scalius/shared/media-variants";
 
 const CART_RECOMMENDATION_LIMIT = 4;
 const CART_RECOMMENDATION_IMAGE: ImageSlot = { width: 160, sizes: "98px", maxWidth: 320 };
@@ -70,7 +71,7 @@ export default function DrawerRecommendations({ productIds }: { productIds: read
                   href={pagePath(`/products/${encodeURIComponent(product.slug)}`)}
                   className="flex h-full flex-col rounded-card border border-border bg-background p-tie transition-colors hover:border-foreground/30"
                 >
-                  <span className="photo-table block aspect-square w-full overflow-hidden rounded-control">
+                  <span data-ground={mediaGroundOf(product.imageUrl) ?? undefined} className="photo-table block aspect-square w-full overflow-hidden rounded-control">
                     <img
                       src={src}
                       srcSet={srcset}

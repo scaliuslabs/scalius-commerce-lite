@@ -572,11 +572,12 @@ export function buildStorefrontColorCss(colors: StorefrontThemeColors, headerTon
     "theme-header-raised": bands.raised,
     "theme-sale": colors.destructive,
     "theme-card-ground": storefrontPhotoGround(colors),
+    "theme-page-ground": photoPage(colors),
     ...Object.fromEntries(storefrontTints(colors).map((tint, at) => [`theme-tint-${at + 1}`, tint])),
     // What lies on the page: white on a light one, a step lighter on a dark one.
     card: storefrontCardSurface(colors),
     // Under a photo that has no ground of its own in a box: a breath under its white, so that a studio's near-white goes into it.
-    "card-photo": dark ? storefrontPhotoGround(colors) : storefrontThemeMix(storefrontCardSurface(colors), colors.foreground, 0.035),
+    "card-photo": dark ? storefrontPhotoGround(colors) : groundForPhotos(storefrontThemeMix(storefrontCardSurface(colors), colors.foreground, 0.035)),
     // Its edge: a line where nothing else tells it from the page.
     "card-line": dark || storefrontThemeContrast(colors.background, "#ffffff") < 1.04 ? colors.border : "transparent",
     // The button's colour where it is written as text.
@@ -616,11 +617,34 @@ export function storefrontCardSurface(colors: Pick<StorefrontThemeColors, "backg
 }
 
 /** How far the light under photos on a dark page is turned down from the palette's own white: calm beside the page, and a photo loses no light that anybody misses. */
-const PHOTO_LIGHT_ON_DARK = 0.08;
+const PHOTO_LIGHT_ON_DARK = 0.05;
+
+/**
+ * How far from white (CIE76) the ground under a photo may stand. Of photo and ground the darker shows, so whatever a
+ * page is coloured, a white shoe takes on no more than this of it.
+ */
+export const STOREFRONT_PHOTO_GROUND_MAX_DISTANCE = 10;
+
+/** The lightest ground: a breath darker than a studio's near-white, which so goes into it. */
+const PALEST_PHOTO_GROUND = "#f5f5f5";
+
+/** This colour as a ground for photos: itself, or as much paler as they need. */
+function groundForPhotos(color: string): string {
+  for (let step = 0; step < 20; step += 1) {
+    const ground = storefrontThemeMix(color, PALEST_PHOTO_GROUND, step / 20);
+    if (storefrontThemeColorDistance(ground, "#ffffff") <= STOREFRONT_PHOTO_GROUND_MAX_DISTANCE) return ground;
+  }
+  return PALEST_PHOTO_GROUND;
+}
 
 /** What a photo of a thing lies on where the theme gives it a ground: the page's soft one, or on a dark page one even light grey. */
 export function storefrontPhotoGround(colors: Pick<StorefrontThemeColors, "background" | "foreground" | "muted">): string {
-  return storefrontThemeColorsAreDark(colors) ? storefrontThemeMix(colors.foreground, "#000000", PHOTO_LIGHT_ON_DARK) : colors.muted;
+  return groundForPhotos(storefrontThemeColorsAreDark(colors) ? storefrontThemeMix(colors.foreground, "#000000", PHOTO_LIGHT_ON_DARK) : colors.muted);
+}
+
+/** Where the theme gives it none: the page itself, as long as photos keep their colours on it. */
+function photoPage(colors: Pick<StorefrontThemeColors, "background" | "foreground" | "muted">): string {
+  return storefrontThemeColorsAreDark(colors) ? storefrontPhotoGround(colors) : groundForPhotos(colors.background);
 }
 
 function oklchHex(lightness: number, chroma: number, hue: number): string {
@@ -633,12 +657,15 @@ function oklchHex(lightness: number, chroma: number, hue: number): string {
   }).join("")}`;
 }
 
-/** Five quiet colours for "each on a colour of its own": the accent's and the four round it, all as light as each other. */
+/**
+ * Five quiet colours for "each on a colour of its own": the accent's and the four round it, all as light as each other,
+ * and so light that a white shoe on one is still white.
+ */
 export function storefrontTints(colors: Pick<StorefrontThemeColors, "background" | "foreground" | "accent">): string[] {
   const [, a, b] = storefrontThemeLab(colors.accent);
   const start = Math.hypot(a, b) < 6 ? 75 : (Math.atan2(b, a) * 180) / Math.PI;
   const dark = storefrontThemeColorsAreDark(colors);
-  return [0, 288, 72, 144, 216].map((turn) => oklchHex(dark ? 0.86 : 0.912, dark ? 0.045 : 0.038, (start + turn + 360) % 360));
+  return [0, 288, 72, 144, 216].map((turn) => groundForPhotos(oklchHex(dark ? 0.9 : 0.932, dark ? 0.035 : 0.03, (start + turn + 360) % 360)));
 }
 
 /** A status colour that reads (4.5:1) as text on every surface of a colour set, and on its own 10% tint there. */

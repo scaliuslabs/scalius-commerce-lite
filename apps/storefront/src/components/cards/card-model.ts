@@ -19,6 +19,7 @@ import type { ProductCondition } from "@scalius/shared/product-condition";
 import { storefrontCopy, storefrontLanguage } from "@/lib/storefront-copy";
 import { pageLanguage } from "@/lib/store-time-zone";
 import type { StorefrontPhotoFrame } from "@scalius/shared/storefront-theme";
+import { mediaGroundOf, type MediaGround } from "@scalius/shared/media-variants";
 
 export type ProductCardProduct = Product & { secondaryImageUrl?: string | null; imageAspect?: number | null; chosenVariantId?: string; chosenValue?: string };
 
@@ -52,7 +53,7 @@ export interface ProductCardModel {
   href: string;
   soldOut: boolean;
   /** Null when the product has no photo. `original`: it has no smaller copies yet. */
-  image: { src: string; srcset: string | undefined; alt: string; original: boolean } | null;
+  image: { src: string; srcset: string | undefined; alt: string; original: boolean; /** What lies behind the thing on it, once measured. */ ground: MediaGround | undefined } | null;
   /**
    * The hover photo's CDN URL and the card's `srcset` cap: the card names it
    * once and its intent script derives the same `src` (480px) and capped
@@ -208,6 +209,7 @@ export function productCardModel(
           alt: product.imageAlt || product.name,
           // Until its smaller copies are made a photo shows as it was uploaded, and waits for its turn.
           original: isUnrenderedMediaOriginal(photo),
+          ground: mediaGroundOf(photo) ?? undefined,
         }
       : null,
     hoverImage: hoverPhoto

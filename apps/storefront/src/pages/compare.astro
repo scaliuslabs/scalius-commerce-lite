@@ -26,6 +26,7 @@ import { storefrontDataUnavailableResponse } from "@/lib/storefront-unavailable-
 import { formatMoney } from "@/lib/currency";
 import { getProductImageSrcSet, getProductImageUrl } from "@/lib/product-media";
 import { layoutCurrency } from "@/lib/currency";
+import { mediaGroundOf } from "@scalius/shared/media-variants";
 
 const ids = parseCompareIds(Astro.url.searchParams.get("ids"));
 const { layoutData, pageData: comparison } = await loadPageWithLayout(() => getComparison(ids));
@@ -84,7 +85,7 @@ const photo = (product: CompareProduct) =>
                   return (
                     <th scope="col" role="columnheader" class="compare-product">
                       <a href={`/products/${product.slug}`} class="compare-open">
-                        <span class="compare-photo">
+                        <span class:list={["compare-photo", image && "photo-table"]} data-ground={mediaGroundOf(product.imageUrl) ?? undefined}>
                           {image ? (
                             <img
                               src={image.src}
@@ -230,18 +231,14 @@ const photo = (product: CompareProduct) =>
     aspect-ratio: 1;
     inline-size: 100%;
     max-inline-size: 13.75rem;
+    overflow: hidden;
+    border-radius: var(--theme-card-radius);
   }
 
   .compare-photo img {
     inline-size: 100%;
     block-size: 100%;
     object-fit: contain;
-    /* Any shape of photo stands on its name, at its edge. */
-    object-position: left bottom;
-  }
-
-  .compare-photo img:dir(rtl) {
-    object-position: right bottom;
   }
 
   .compare-placeholder {

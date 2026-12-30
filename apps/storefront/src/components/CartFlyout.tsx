@@ -49,6 +49,7 @@ import { undoCartChange } from "@/lib/cart/undo";
 import { REMOVED_STANDS_MS, closeRemovedLine, linePlace, withRemovedLines, type RemovedLine } from "@/lib/cart/removed-lines";
 import { STEPPER_LOOK, STEPPER_MARKS, binAnswers, binAppeared, stepperView } from "@/lib/cart/stepper";
 import { cartEstimate, cartHasMixedFulfilment, cartLineDiscountsOf, cartLineEntries, cartLineIssues, cartLineView, type CartLineDiscount } from "@/lib/cart/line-view";
+import { mediaGroundOf } from "@scalius/shared/media-variants";
 
 /** The drawer's suggestions: a chunk of their own, loaded with the open drawer (never with the first add to cart). Nobody waits for them: when it does not come, nothing is drawn and the drawer stays. */
 const DrawerRecommendations = React.lazy(() => import("./cart/DrawerRecommendations").catch(() => ({ default: () => null })));
@@ -333,7 +334,7 @@ function CartLineImage({ url, alt }: { url: string | undefined; alt: string }) {
         setStage((current) =>
           current === "rendition" && resolveProductImageUrl(url) !== sources.src ? "original" : "placeholder");
       }}
-      className="h-full w-full object-contain object-center"
+      className="photo"
     />
   );
 }
@@ -644,7 +645,7 @@ export default function CartFlyout({ onReady }: Props) {
     const parts: Record<string, React.ReactNode> = {
       image: (
         <div className="relative size-16 shrink-0" data-part="line-image">
-          <div className="size-full overflow-hidden rounded-control bg-muted"><CartLineImage url={view.image} alt="" /></div>
+          <div className="photo-table size-full overflow-hidden rounded-control" data-ground={mediaGroundOf(view.image) ?? undefined}><CartLineImage url={view.image} alt="" /></div>
           {key === addedKey && (
             <span aria-hidden="true" className="absolute -end-1 -top-1 flex size-5 items-center justify-center rounded-full bg-foreground text-background" data-line-added><Check className="size-3" strokeWidth={3} /></span>
           )}

@@ -13,6 +13,7 @@ import type { CartLineView } from "./line-view";
 import { escapeHtml } from "@scalius/shared/html-escape";
 import { stepperHtml, stepperView } from "./stepper";
 import { wordsLang } from "@/lib/words-lang";
+import { groundAttribute } from "@/lib/photo-ground";
 
 /** The cart page's words on a line, already filled in with the line's name where they name it. */
 interface CartLineHtmlWords {
@@ -136,7 +137,7 @@ export function hostLineParts(view: CartLineView, slots: CartLineHtmlSlots): Rec
   const { words, cartKey, describedBy } = slots;
   const key = escapeHtml(view.key);
   return {
-    image: `<a href="${escapeHtml(view.productHref)}" tabindex="-1" aria-hidden="true" class="photo-table block size-16 max-w-full shrink-0 overflow-hidden rounded-control" data-part="line-image"><img src="${escapeHtml(lineImageUrl(view.image))}" alt="" width="64" height="64" loading="lazy" decoding="async" class="photo" /></a>`,
+    image: `<a href="${escapeHtml(view.productHref)}" tabindex="-1" aria-hidden="true" class="photo-table block size-16 max-w-full shrink-0 overflow-hidden rounded-control" data-part="line-image"${groundAttribute(view.image)}><img src="${escapeHtml(lineImageUrl(view.image))}" alt="" width="64" height="64" loading="lazy" decoding="async" class="photo" /></a>`,
     title: `<h3 class="press-lines min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="-mt-tie line-clamp-2 break-words pt-tie"${wordsLang(view.name) ? ' lang="bn"' : ""} data-cart-line-name>${escapeHtml(view.name)}</a></h3>`,
     details: detailsPart(lineValues(view, slots)),
     inputs: `<div class="mt-pair grid max-w-form gap-pair" data-cart-line-inputs data-line-key="${key}" data-part="line-inputs" hidden></div>`,

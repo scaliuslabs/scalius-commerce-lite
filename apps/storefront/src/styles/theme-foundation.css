@@ -1136,20 +1136,19 @@ html {
   background-color: var(--muted);
 }
 
-/* What a photo of a thing lies on. Of photo and table the darker stays: a studio's ground, white or nearly, goes into
-   the table, all the rest is as it was taken (a room never paler or darker). On a dark page the table is one even light
-   grey and the photo is seen through it whole: a studio's white never glares, a pale thing on it keeps its shape, and
-   no photo has a shadow over it. */
+/* What a photo of a thing lies on. Of photo and table the darker stays, on a light page and on a dark one: a studio's
+   ground, white or nearly, goes into the table, and the thing keeps the colours of its file (`photo-truth` of the
+   storefront's quality check measures it; `multiply` would take a tenth of its light). No photo has a shadow over it. */
 @utility photo-table {
   background: var(--photo-ground, var(--theme-card-ground));
 
   & img {
-    mix-blend-mode: darken;
+    mix-blend-mode: var(--photo-blend, darken);
   }
 }
 
 .site-root[data-theme-photo$="none"] {
-  --photo-ground: var(--background);
+  --photo-ground: var(--theme-page-ground);
 }
 
 /* In a box, and on the page of goods that stand in boxes, that is the box's own white. */
@@ -1169,15 +1168,15 @@ html {
 .site-root[data-theme-photo$="tints"] :is(.product-grid, .product-row-track, .cats-list) > :nth-child(5n + 4) { --photo-ground: var(--theme-tint-4); }
 .site-root[data-theme-photo$="tints"] :is(.product-grid, .product-row-track, .cats-list) > :nth-child(5n + 5) { --photo-ground: var(--theme-tint-5); }
 
-/* On a dark page a photo lies on light, so its table is never the page. */
-:root[data-color-scheme="dark"] .site-root[data-theme-photo$="none"],
-:root[data-color-scheme="dark"] .site-root[data-theme-photo$="none"] :is([data-shape], .gallery, .option-photo) {
-  --photo-ground: var(--theme-card-ground);
+/* Once a photo says what lies behind its thing (mediaGroundOf): a scene is shown as it was taken, whatever the table's
+   colour, and on a dark page no light bars stand beside it; a cut-out simply stands on the table. The table itself says
+   how its photo is laid on it, so no rule further out can outweigh it. */
+.photo-table:is([data-ground="scene"], [data-ground="clear"]) {
+  --photo-blend: normal;
 }
 
-/* Not on a ground of its own colour: seen through that, a person or a room would take the colour on. */
-:root[data-color-scheme="dark"] .site-root:not([data-theme-photo$="tints"]) .photo-table img {
-  mix-blend-mode: multiply;
+:root[data-color-scheme="dark"] .site-root .photo-table[data-ground="scene"] {
+  --photo-ground: color-mix(in srgb, var(--foreground) 7%, var(--card));
 }
 
 /* In a niche: a half circle over the photo, the theme's corner under it. */

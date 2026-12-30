@@ -15,6 +15,7 @@ import { formatCount } from "@/lib/store-time-zone";
 import type { CatalogCopy } from "@/lib/catalog-copy";
 import { OFFER_FORM_ID, offerBuyPath } from "./lib/buy-form";
 import KitContents from "./KitContents.astro";
+import TablePhoto from "@/components/ui/TablePhoto.astro";
 
 interface Props {
   offers: readonly StorefrontPlacedOffer[];
@@ -46,7 +47,7 @@ const headingId = "placed-offers-title";
         return (
           <li data-placed-offer={offer.variantId} data-availability={offer.available ? "available" : "sold-out"}>
             <div class="flex items-center gap-field text-sm">
-              {offer.image && <img src={offer.image.url} srcset={offer.image.srcset ?? undefined} sizes="3.5rem" width="56" height="56" alt="" loading="lazy" decoding="async" class="size-14 shrink-0 rounded-control bg-muted object-cover" />}
+              {offer.image && <TablePhoto url={offer.image.url} src={offer.image.url} srcset={offer.image.srcset} sizes="3.5rem" width={56} class="size-14 shrink-0 rounded-control" />}
               <div class="min-w-0 flex-1">
                 <a id={titleId} href={offer.url} class="link" data-offer-part="title">{offer.title}</a>
                 {facts && <p class="text-muted-foreground" data-offer-part="options">{facts}</p>}

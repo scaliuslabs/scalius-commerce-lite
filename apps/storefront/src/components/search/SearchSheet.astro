@@ -13,6 +13,7 @@ import { navigationLinkAttributes } from "@/components/header/navigation-state";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import { mediaImageUrl } from "@/lib/media-url";
+import TablePhoto from "@/components/ui/TablePhoto.astro";
 
 interface Props {
   navigation: readonly NavigationItem[];
@@ -42,7 +43,7 @@ const pictured = categories.length > 2 && categories.every((item) => item.imageU
           <h2>{copy.categories}</h2>
           <ul>
             {categories.map((item) => (
-              <li><a href={item.href} class={pictured ? undefined : "chip"} {...navigationLinkAttributes(item)}>{pictured && <img src={mediaImageUrl(item.imageUrl!, 160)} alt="" width="64" height="64" loading="lazy" decoding="async" />}<span>{item.title}</span></a></li>
+              <li><a href={item.href} class={pictured ? undefined : "chip"} {...navigationLinkAttributes(item)}>{pictured && <TablePhoto url={item.imageUrl} src={mediaImageUrl(item.imageUrl!, 160)} width={64} fills />}<span>{item.title}</span></a></li>
             ))}
           </ul>
         </section>
@@ -237,16 +238,14 @@ const pictured = categories.length > 2 && categories.every((item) => item.imageU
     text-align: center;
   }
 
-  .srch-cats[data-pictured] a > span {
+  .srch-cats[data-pictured] a > span:last-child {
     inline-size: 100%;
   }
 
-  .srch-cats img {
+  .srch-cats .photo-table {
     inline-size: 4rem;
     block-size: 4rem;
     border-radius: 9999px;
-    background: var(--muted);
-    object-fit: cover;
   }
 
   /* Old answers stay, dimmed, until the new ones stand. */
@@ -279,13 +278,16 @@ const pictured = categories.length > 2 && categories.every((item) => item.imageU
     line-height: var(--theme-line-small);
   }
 
-  .srch-good :is(img, i) {
+  .srch-good :is(.photo-table, i) {
     flex: none;
     inline-size: 3rem;
     block-size: 3rem;
+    overflow: hidden;
     border-radius: var(--radius);
-    background: var(--muted);
-    object-fit: contain;
+  }
+
+  .srch-good i {
+    background: var(--theme-card-ground);
   }
 
   .srch-good b {

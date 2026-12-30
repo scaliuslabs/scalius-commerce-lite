@@ -31,6 +31,7 @@ import { readAccountSummaryForRequest } from "@/lib/account-server";
 import { accountPill, accountUi as ui } from "@/lib/account-ui";
 import { accountCopy } from "@/lib/account-copy";
 import { PRIVATE_NO_STORE_CACHE_CONTROL } from "@/lib/cache-policy";
+import TablePhoto from "@/components/ui/TablePhoto.astro";
 
 export const prerender = false;
 
@@ -91,7 +92,7 @@ const sections: Array<{ id: string; title: string; items: BuyerWarranty[] }> = [
                       <article aria-labelledby={headingId}>
                         <div class="flex items-start gap-field">
                           {warranty.imageUrl && (
-                            <img src={warranty.imageUrl} alt="" width="56" height="56" loading="lazy" decoding="async" class="size-14 shrink-0 rounded-card border border-border object-cover" />
+                            <TablePhoto url={warranty.imageUrl} src={warranty.imageUrl} width={56} class="size-14 shrink-0 rounded-control" />
                           )}
                           <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-start justify-between gap-x-field gap-y-tie">

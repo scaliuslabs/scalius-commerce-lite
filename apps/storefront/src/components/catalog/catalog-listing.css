@@ -95,6 +95,20 @@
   color: #fff;
 }
 
+/* A thing on white: on the look's quiet ground, the title in ink (as in a banner). */
+.lst-head[data-head="photo"][data-pale] {
+  background: var(--theme-card-ground);
+}
+
+.lst-head[data-head="photo"][data-pale] img {
+  mix-blend-mode: darken;
+}
+
+.lst-head[data-head="photo"][data-pale] > .lst-head-words {
+  background: linear-gradient(to top, var(--theme-card-ground), color-mix(in srgb, var(--theme-card-ground) 80%, transparent) 45%, transparent);
+  color: #111;
+}
+
 .lst-head[data-head="photo"] .lst-count {
   color: inherit;
 }
@@ -196,15 +210,13 @@
   white-space: normal;
 }
 
-.lst-near img {
+.lst-near .photo-table {
   inline-size: 4rem;
   block-size: 4rem;
   border-radius: 9999px;
-  background: var(--muted);
-  object-fit: cover;
 }
 
-.lst-near[data-pictured] span {
+.lst-near[data-pictured] span:last-child {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;

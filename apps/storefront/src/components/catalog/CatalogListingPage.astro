@@ -33,6 +33,7 @@ import { listingPageData, productCardsOf } from "@/lib/extensions/data";
 import { catalogControls, skinFilterPlacement } from "@/lib/catalog-controls";
 import type { EmbedRender, EmbedRenderers } from "@/lib/extensions/embeds";
 import type { StorefrontFieldValues, StorefrontListingPage } from "@scalius/shared/plugins/storefront-protocol";
+import type { MediaGround } from "@scalius/shared/media-variants";
 
 type ListingProps = ComponentProps<typeof CatalogListing>;
 
@@ -52,7 +53,7 @@ interface Props {
     /** `count` is a lower bound (the API counts to a cap): "1,000+ products". */
     countCapped?: boolean;
     /** The category's own picture, for a listing skin. */
-    image?: { src: string; srcset?: string; alt: string } | null;
+    image?: { src: string; srcset?: string; alt: string; ground?: MediaGround | null } | null;
   };
   /** The merchant's guide below the listing (unfiltered views only; the page decides). */
   content?: { html: string; label: string } | null;
