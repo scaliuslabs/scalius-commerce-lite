@@ -152,19 +152,6 @@
      "copyright": ""
     }
    },
-   "page": {
-    "width": "text",
-    "image": "inside",
-    "headings": "open",
-    "contents": false
-   },
-   "post": {
-    "width": "text",
-    "image": "wide",
-    "headings": "open",
-    "contents": false,
-    "byline": true
-   },
    "checkout": {
     "summary": "side",
     "paymentChoices": "list"
@@ -258,10 +245,6 @@
      "main": 0
     },
     "page": {
-     "sections": [],
-     "main": 0
-    },
-    "post": {
      "sections": [],
      "main": 0
     }
@@ -452,19 +435,6 @@
      "copyright": ""
     }
    },
-   "page": {
-    "width": "text",
-    "image": "inside",
-    "headings": "open",
-    "contents": false
-   },
-   "post": {
-    "width": "text",
-    "image": "wide",
-    "headings": "open",
-    "contents": false,
-    "byline": true
-   },
    "checkout": {
     "summary": "side",
     "paymentChoices": "list"
@@ -554,10 +524,6 @@
      "main": 0
     },
     "page": {
-     "sections": [],
-     "main": 0
-    },
-    "post": {
      "sections": [],
      "main": 0
     }
@@ -730,19 +696,6 @@
      "copyright": ""
     }
    },
-   "page": {
-    "width": "text",
-    "image": "inside",
-    "headings": "open",
-    "contents": false
-   },
-   "post": {
-    "width": "text",
-    "image": "wide",
-    "headings": "open",
-    "contents": false,
-    "byline": true
-   },
    "checkout": {
     "summary": "side",
     "paymentChoices": "list"
@@ -840,10 +793,6 @@
      "main": 0
     },
     "page": {
-     "sections": [],
-     "main": 0
-    },
-    "post": {
      "sections": [],
      "main": 0
     }
@@ -1010,19 +959,6 @@
      "copyright": ""
     }
    },
-   "page": {
-    "width": "text",
-    "image": "inside",
-    "headings": "open",
-    "contents": false
-   },
-   "post": {
-    "width": "text",
-    "image": "wide",
-    "headings": "open",
-    "contents": false,
-    "byline": true
-   },
    "checkout": {
     "summary": "side",
     "paymentChoices": "list"
@@ -1128,10 +1064,6 @@
      "main": 0
     },
     "page": {
-     "sections": [],
-     "main": 0
-    },
-    "post": {
      "sections": [],
      "main": 0
     }
@@ -1298,19 +1230,6 @@
      "copyright": ""
     }
    },
-   "page": {
-    "width": "text",
-    "image": "inside",
-    "headings": "open",
-    "contents": false
-   },
-   "post": {
-    "width": "text",
-    "image": "wide",
-    "headings": "open",
-    "contents": false,
-    "byline": true
-   },
    "checkout": {
     "summary": "side",
     "paymentChoices": "list"
@@ -1416,10 +1335,6 @@
      "main": 0
     },
     "page": {
-     "sections": [],
-     "main": 0
-    },
-    "post": {
      "sections": [],
      "main": 0
     }
@@ -1586,19 +1501,6 @@
      "copyright": ""
     }
    },
-   "page": {
-    "width": "text",
-    "image": "inside",
-    "headings": "open",
-    "contents": false
-   },
-   "post": {
-    "width": "text",
-    "image": "wide",
-    "headings": "open",
-    "contents": false,
-    "byline": true
-   },
    "checkout": {
     "summary": "side",
     "paymentChoices": "list"
@@ -1704,10 +1606,6 @@
      "main": 0
     },
     "page": {
-     "sections": [],
-     "main": 0
-    },
-    "post": {
      "sections": [],
      "main": 0
     }
@@ -1874,19 +1772,6 @@
      "copyright": ""
     }
    },
-   "page": {
-    "width": "text",
-    "image": "inside",
-    "headings": "open",
-    "contents": false
-   },
-   "post": {
-    "width": "text",
-    "image": "wide",
-    "headings": "open",
-    "contents": false,
-    "byline": true
-   },
    "checkout": {
     "summary": "side",
     "paymentChoices": "list"
@@ -1992,10 +1877,6 @@
      "main": 0
     },
     "page": {
-     "sections": [],
-     "main": 0
-    },
-    "post": {
      "sections": [],
      "main": 0
     }
@@ -2161,19 +2042,6 @@
      "copyright": ""
     }
    },
-   "page": {
-    "width": "text",
-    "image": "inside",
-    "headings": "open",
-    "contents": false
-   },
-   "post": {
-    "width": "text",
-    "image": "wide",
-    "headings": "open",
-    "contents": false,
-    "byline": true
-   },
    "checkout": {
     "summary": "side",
     "paymentChoices": "list"
@@ -2271,10 +2139,6 @@
      "main": 0
     },
     "page": {
-     "sections": [],
-     "main": 0
-    },
-    "post": {
      "sections": [],
      "main": 0
     }
@@ -2440,19 +2304,6 @@
      "copyright": ""
     }
    },
-   "page": {
-    "width": "text",
-    "image": "inside",
-    "headings": "open",
-    "contents": false
-   },
-   "post": {
-    "width": "text",
-    "image": "wide",
-    "headings": "open",
-    "contents": false,
-    "byline": true
-   },
    "checkout": {
     "summary": "side",
     "paymentChoices": "list"
@@ -2550,10 +2401,6 @@
      "main": 0
     },
     "page": {
-     "sections": [],
-     "main": 0
-    },
-    "post": {
      "sections": [],
      "main": 0
     }

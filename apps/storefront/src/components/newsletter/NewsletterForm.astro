@@ -67,6 +67,7 @@ const scriptCopy = JSON.stringify({ sending: copy.sending, status: copy.status, 
         autocomplete="tel"
         required={short || model.email !== "optional"}
         maxlength="32"
+        placeholder={short ? copy.phoneLabel : undefined}
         class="field"
       />
     </div>}
@@ -81,6 +82,7 @@ const scriptCopy = JSON.stringify({ sending: copy.sending, status: copy.status, 
           autocomplete="email"
           required={short || model.email === "required"}
           maxlength="254"
+          placeholder={short ? copy.emailLabel : undefined}
           class="field"
         />
       </div>

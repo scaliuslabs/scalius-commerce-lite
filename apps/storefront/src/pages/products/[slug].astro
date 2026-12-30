@@ -533,6 +533,7 @@ const { rows: pageRows, shelves } = productPageModules(resolvedTheme.blocks.prod
   hasRelated: recommendations.products.length > 0,
   similar: similarProducts.length,
   policies: storePolicies.length + deliveryFacts.length,
+  factsTable: layout.facts === "table" && !productMainMarkup,
 });
 const placedModules = productMainMarkup ? placedProductModules(productMainMarkup.parts) : new Set<RenderedProductModule>();
 const descriptionRow = !productMainMarkup || placedModules.has("description");

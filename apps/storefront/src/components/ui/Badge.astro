@@ -20,7 +20,7 @@ const copy = storefrontCopy(language).badge;
 const text = label || (kind === "sold-out" ? copy.soldOut : kind === "new" ? copy.new : "");
 ---
 
-{text && <span class:list={["sf-badge", className]} data-kind={kind}>{text}</span>}
+{text && <span class:list={["sf-badge", className]} data-kind={kind} dir={kind === "sale" ? "ltr" : undefined}>{text}</span>}
 
 <style is:global>
   .site-root .sf-badge {

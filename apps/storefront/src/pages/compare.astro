@@ -39,8 +39,6 @@ if (!layoutData || !comparison) {
 const { resolved, language } = await resolveRequestTheme(Astro, layoutData);
 const copy = shopCopy(language).compare;
 const words = storefrontCopy(language);
-// The empty state names the way in only where it exists: a product page that lists compare-similar.
-const canStartCompare = resolved.blocks.product.below.includes("compare_similar");
 
 const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData);
 const money = (amount: number) => formatMoney(amount, { symbol: currencySymbol, code: currencyCode });
@@ -69,8 +67,8 @@ const photo = (product: CompareProduct) =>
     {
       products.length === 0 ? (
         <div class="mt-4 max-w-xl">
-          <p class="text-base text-muted-foreground">{canStartCompare ? copy.emptyHow : copy.empty}</p>
-          <a href="/" class="mt-6 inline-flex min-h-12 items-center rounded-button bg-primary px-6 text-base font-semibold text-primary-foreground hover:bg-primary-hover">{copy.continueShopping}</a>
+          <p class="text-base text-muted-foreground">{copy.empty}</p>
+          <a href="/search" class="mt-6 inline-flex min-h-12 items-center rounded-button bg-primary px-6 text-base font-semibold text-primary-foreground hover:bg-primary-hover">{copy.continueShopping}</a>
         </div>
       ) : (
         <div class="compare-scroll mt-4 overflow-x-auto" role="region" aria-label={copy.region} tabindex="0">

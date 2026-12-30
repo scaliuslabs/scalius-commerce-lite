@@ -141,4 +141,3 @@ export function footerModel(input: FooterInput): FooterModel {
     social: social.map((item) => ({ ...item, optimizedIconUrl: socialProfileIconUrl(item.iconUrl) })),
   };
 }
-

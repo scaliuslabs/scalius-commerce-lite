@@ -82,8 +82,8 @@ const rest = sections.slice(SHOWN);
 const anchor = (section: Section) => (section.kind === "group" ? catalogFacetAnchor(section.key) : `catalog-facet-${section.key}`);
 const showAllHref = (key: string | null) => buildProductListHref({ pathname, currentFilters, overrides: { [PRODUCT_LIST_SHOW_ALL_PARAM]: key, page: null } });
 const priceFields = [
-  { name: "minPrice", label: copy.minPrice, hint: priceRange ? String(Math.floor(priceRange.min)) : "0" },
-  { name: "maxPrice", label: copy.maxPrice, hint: priceRange ? String(Math.ceil(priceRange.max)) : "" },
+  { name: "minPrice", label: copy.minPrice, hint: formatCount(Math.floor(priceRange?.min ?? 0)) },
+  { name: "maxPrice", label: copy.maxPrice, hint: priceRange ? formatCount(Math.ceil(priceRange.max)) : "" },
 ];
 ---
 

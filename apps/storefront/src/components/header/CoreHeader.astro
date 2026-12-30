@@ -91,31 +91,33 @@ const picture = (src: string, lazy: boolean, look: string) => ({
           {darkLogo && <img {...picture(darkLogo, !darkFirst, "hidden dark:block")} />}
         </a>
         {!searching && menu.names.length > 0 && <HeaderNames menu={menu} />}
+        <div class="hdr-end">
         {blocks.navigation.source !== "none" && <div class="hdr-find"><HeaderSearch shape={searching ? "field" : "icon"} />{searching && <HeaderSearch shape="icon" />}</div>}
         <div class="hdr-tools">
           {talk === "ask" && ask && (
-            <a href={ask.href} class="hdr-talk" {...(ask.kind === "whatsapp" ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+            <a href={ask.href} class="press hdr-talk" {...(ask.kind === "whatsapp" ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.6 7.4L3.5 20.5l1.6-4.2a8.5 8.5 0 1 1 15.4-4.8" /></svg><span>{copy.header.ask}</span>
             </a>
           )}
           {talk === "call" && phone && (
-            <a href={phone.href} class="hdr-talk hdr-call" aria-label={copy.header.call(phone.label)}>
+            <a href={phone.href} class="press hdr-talk hdr-call" aria-label={copy.header.call(phone.label)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2" /></svg><span dir="ltr">{phone.label}</span>
             </a>
           )}
           <AppSlot name="header.actions" />
           {theme.tokens.colorSchemeToggle && <SchemeButton label={copy.header.darkColors} />}
-          {searching && <a href="/track-order" class="hdr-tool hdr-wide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10" /></svg><span>{copy.header.track}</span></a>}
-          <a id="account-link" href="/account" class="hdr-tool hdr-account" data-header-account aria-label={copy.header.account}>
+          {searching && <a href="/track-order" class="press hdr-tool hdr-wide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10" /></svg><span>{copy.header.track}</span></a>}
+          <a id="account-link" href="/account" class="press hdr-tool hdr-account" data-header-account aria-label={copy.header.account}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M20 21a8 8 0 0 0-16 0" /></svg><span>{copy.header.account}</span>
           </a>
         </div>
-        <button id="cart-button" type="button" class="hdr-tool hdr-cart" data-header-cart aria-haspopup="dialog" aria-label={copy.header.cart}>
+        <button id="cart-button" type="button" class="press hdr-tool hdr-cart" data-header-cart aria-haspopup="dialog" aria-label={copy.header.cart}>
           <span class="hdr-bag">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l1 12.5H4zM8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5" /></svg>
             <span id="cart-count" class="hdr-count" hidden></span>
           </span>
         </button>
+        </div>
       </div>
     </div>
     {searching && menu.names.length > 0 && <div class="hdr-row"><HeaderNames menu={menu} /></div>}
@@ -152,11 +154,13 @@ const picture = (src: string, lazy: boolean, look: string) => ({
     display: none;
   }
 
-  @supports (animation-timeline: scroll()) {
-    .hdr::after {
-      animation: hdr-line linear both;
-      animation-timeline: scroll(root);
-      animation-range: 0 8px;
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: scroll()) {
+      .hdr::after {
+        animation: hdr-line linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0 8px;
+      }
     }
   }
 
@@ -190,6 +194,11 @@ const picture = (src: string, lazy: boolean, look: string) => ({
     display: flex;
     align-items: center;
     block-size: 3.5rem;
+  }
+
+  /* The lens, the tools and the cart: one group only where the logo stands in the middle of a computer's bar. */
+  .hdr-end {
+    display: contents;
   }
 
   .hdr-sign {
@@ -250,7 +259,7 @@ const picture = (src: string, lazy: boolean, look: string) => ({
     block-size: var(--theme-control);
     border: 0;
     border-radius: var(--theme-button-radius);
-    background: none;
+    background-color: transparent;
     color: inherit;
     font: 400 var(--theme-text-small) / 1.25 var(--theme-font-body);
     text-decoration: none;
@@ -279,12 +288,6 @@ const picture = (src: string, lazy: boolean, look: string) => ({
     display: flex;
     align-items: center;
     block-size: var(--theme-control);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    :is(.hdr-tool, .hdr-talk):hover {
-      background: color-mix(in srgb, currentColor 6%, transparent);
-    }
   }
 
   .hdr-bag {
@@ -514,7 +517,7 @@ const picture = (src: string, lazy: boolean, look: string) => ({
       gap: 0.25rem;
     }
 
-    :is(.hdr-names, .hdr-find) ~ .hdr-tools {
+    .hdr-find ~ .hdr-tools {
       margin-inline-start: 0;
     }
 
@@ -544,7 +547,6 @@ const picture = (src: string, lazy: boolean, look: string) => ({
 
     .hdr[data-kind="centered-logo"] .hdr-in {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto auto auto auto;
       grid-template-columns: 1fr auto 1fr;
       grid-template-areas: "names logo end";
     }
@@ -557,21 +559,20 @@ const picture = (src: string, lazy: boolean, look: string) => ({
       grid-area: logo;
     }
 
-    .hdr[data-kind="centered-logo"] :is(.hdr-find, .hdr-tools, .hdr-cart) {
+    .hdr[data-kind="centered-logo"] .hdr-end {
+      display: flex;
       grid-area: end;
+      align-items: center;
+      gap: 0.25rem;
       justify-self: end;
     }
 
-    .hdr[data-kind="centered-logo"] .hdr-tools {
-      margin-inline-end: 2.375rem;
+    .hdr[data-kind="centered-logo"] :is(.hdr-find, .hdr-tools, .hdr-cart) {
+      margin-inline-start: 0;
     }
 
     .hdr[data-kind="centered-logo"] .hdr-find {
-      margin-inline-end: calc(2.375rem + 3rem * var(--hdr-ends, 1));
-    }
-
-    .hdr[data-kind="centered-logo"]:has(.hdr-scheme) .hdr-find {
-      --hdr-ends: 2;
+      margin-inline-end: 0;
     }
 
     .hdr-names {

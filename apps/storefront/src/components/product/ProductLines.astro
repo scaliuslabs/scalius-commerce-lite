@@ -38,12 +38,13 @@ const { product, variants, opening, fulfilment, facts, serviceText, emi, details
 const words = catalogCopy((await currentRequestTheme(Astro.locals)).language).product;
 const offerCopy = { ...ENGLISH_CHECKOUT_LANGUAGE_DATA, ...copy };
 const digital = downloadCopy();
-interface Line { icon: LucideIconName; title: string; detail?: string; href?: string | null; kind: "delivery" | "digital" | null; endsAt?: number | null }
-/** Two ways to be delivered to are said whole: "Inside Dhaka ৳60, 1 to 2 January · Outside Dhaka ৳120, …"; more are their range. */
-const deliveryLine = (fact: DeliveryFact): Pick<Line, "title" | "detail"> => {
+/** `apart`: the detail is a second thing of the same kind and begins its own line. */
+interface Line { icon: LucideIconName; title: string; detail?: string; apart?: boolean; href?: string | null; kind: "delivery" | "digital" | null; endsAt?: number | null }
+/** Two ways to be delivered to are said whole, each on its line: "Inside Dhaka ৳60, 1 to 2 January"; more are their range. */
+const deliveryLine = (fact: DeliveryFact): Pick<Line, "title" | "detail" | "apart"> => {
   const options = fact.options ?? [];
   const said = options.map(({ name, price, promise }) => [`${name} ${price}`, deliveryDayText(promise, false)].filter(Boolean).join(", "));
-  if (options.length === 2 && options.every(({ price }) => price !== null)) return { title: said[0]!, detail: said[1]! };
+  if (options.length === 2 && options.every(({ price }) => price !== null)) return { title: said[0]!, detail: said[1]!, apart: true };
   return options.length > 2 && fact.promise ? { title: fact.title, detail: deliveryDayText(fact.promise, false) } : fact;
 };
 const ICONS: Record<DeliveryFact["kind"], LucideIconName> = { delivery: "truck", pickup: "store", cod: "banknote", returns: "rotate-ccw" };
@@ -59,6 +60,8 @@ const lines: Line[] = [
     href: fact.href ?? (fact.kind === "delivery" && (fact.options?.length ?? 0) > 1 ? detailsHref : null),
   })),
 ];
+/** What is one piece breaks as one: a way with its price ("Express Delivery ৳200"), a day ("2 to 4 January"). */
+const pieces = (text: string, by: " · " | ", ") => text.split(by).map((piece, at, all) => (at < all.length - 1 ? `${piece}${by.trimEnd()}` : piece));
 const offers = (product.offers ?? []).map((offer) => ({ ...offer, text: describeBuyGetOffer(offer, offerCopy, formatPrice) }));
 ---
 
@@ -78,13 +81,16 @@ const offers = (product.offers ?? []).map((offer) => ({ ...offer, text: describe
     )}
     {lines.length > 0 && (
       <ul aria-label={lines[0]!.kind === "digital" ? digital.promiseLabel : words.deliveryFacts} data-product-facts={lines[0]!.kind}>
-        {lines.map(({ icon, title, detail, href }) => {
+        {lines.map(({ icon, title, detail, apart, href }) => {
           const Line = href ? "a" : "div";
           return (
             <li>
               <Line class="buy-line" href={href ?? undefined}>
                 <Icon name={icon} class="buy-line-icon" data-fact-part="icon" />
-                <span><span data-fact-part="title">{title}</span>{detail && <span class="text-muted-foreground" data-fact-part="detail"> · {detail}</span>}</span>
+                <span>
+                  <span data-fact-part="title">{apart ? pieces(title, ", ").map((piece) => <><span class="buy-piece">{piece}</span>{" "}</>) : title}</span>
+                  {detail && <span class:list={["text-muted-foreground", apart && "block"]} data-fact-part="detail">{!apart && "· "}{apart || detail.includes(" · ") ? pieces(detail, apart ? ", " : " · ").map((piece) => <><span class="buy-piece">{piece}</span>{" "}</>) : detail}</span>}
+                </span>
                 {href && <Icon name="chevron-right" class="buy-line-icon ms-auto" aria-hidden="true" />}
               </Line>
             </li>
@@ -105,6 +111,11 @@ const offers = (product.offers ?? []).map((offer) => ({ ...offer, text: describe
     padding-block: var(--theme-space-tie);
     font-size: var(--theme-text-small);
     line-height: var(--theme-line-small);
+  }
+
+  /* Its words stay together where a line has room for them. */
+  .buy-piece {
+    display: inline-block;
   }
 
   /* On the first line's middle, whatever wraps under it. */

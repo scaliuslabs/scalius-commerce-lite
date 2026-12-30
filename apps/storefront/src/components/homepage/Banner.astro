@@ -314,7 +314,8 @@ const external = (href: string) => href.startsWith("https://");
       asked = Number(step.dataset.bannerTo);
       // The dot answers the press, the photo follows it.
       mark(asked);
-      (track.children[asked] as HTMLElement).scrollIntoView({ block: "nearest", inline: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      // The row alone moves, never the page it stands in.
+      track.scrollTo({ left: (document.dir === "rtl" ? -1 : 1) * asked * track.clientWidth, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     });
     track.addEventListener("scroll", () => {
       const at = Math.round(Math.abs(track.scrollLeft) / Math.max(1, track.clientWidth));

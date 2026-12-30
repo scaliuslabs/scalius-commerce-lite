@@ -64,7 +64,10 @@ export function setupCatalogPaging(): void {
     }
     pages += 1;
     const [first] = page.cards.map((card) => document.adoptNode(card) as HTMLElement);
+    // The new goods stand where the button stood; the browser would hold on to the button and carry the buyer past them.
+    document.documentElement.style.overflowAnchor = "none";
     grid.append(...page.cards);
+    requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.style.removeProperty("overflow-anchor")));
     const total = Number(progress?.dataset.total);
     const shown = Number(new URL(link.href).searchParams.get("page")) * Number(link.dataset.limit) - Number(link.dataset.limit) + page.cards.length;
     if (progress) progress.textContent = (progress.dataset.words ?? "").replace("{shown}", formatCount(shown)).replace("{total}", progress.dataset.totalText ?? formatCount(total));
@@ -102,12 +105,18 @@ export function setupCatalogPaging(): void {
     kept = null;
   }
   if (kept) {
-    // Its height first, so that the place is there before the goods are.
-    grid.style.minBlockSize = `${kept.high}px`;
-    window.scrollTo(0, kept.y);
+    // Its height first, so that the place is there before the goods are; the goods stand at its top, none grows to fill
+    // it, and the browser holds on to none of them while the rest come.
+    const { y, high, pages: had } = kept;
+    history.scrollRestoration = "manual";
+    Object.assign(grid.style, { minBlockSize: `${high}px`, alignContent: "start" });
+    document.documentElement.style.overflowAnchor = "none";
+    window.scrollTo(0, y);
     void (async () => {
-      while (pages < kept.pages && await load());
+      while (pages < had && await load());
       grid.style.removeProperty("min-block-size");
+      grid.style.removeProperty("align-content");
+      history.scrollRestoration = "auto";
     })();
     return;
   }

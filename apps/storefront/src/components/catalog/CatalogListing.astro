@@ -19,6 +19,7 @@ import ListingWait from "./ListingWait.astro";
 import { PRODUCT_LIST_SHOW_ALL_PARAM, buildProductListHref, type ProductListQueryState } from "@/lib/product-list-query";
 import { catalogCardSlot, catalogListingPresentation, catalogShelves, catalogSortOptions, catalogValueChips, type CatalogListingLink } from "@/lib/catalog-listing";
 import { catalogControls } from "@/lib/catalog-controls";
+import { CHIP_ROW_SCRIPT } from "@/lib/inline-boot-scripts";
 import { CATALOG_VIEW_RESTORE_SCRIPT } from "@/lib/catalog-paging";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { catalogCopy } from "@/lib/catalog-copy";
@@ -68,11 +69,11 @@ const { resolved, layout, preview, language } = await currentRequestTheme(Astro.
 const copy = catalogCopy(language);
 const hasReviews = resolved.facts.hasReviews;
 const controls = catalogControls({ facets, ratingFacet, priceRange, currentFilters, query, total: pagination.total, hasReviews, storeShown: resolved.blocks.listing.filters.shown });
-const presentation = catalogListingPresentation(resolved.blocks, products, pagination.total);
+const presentation = catalogListingPresentation(resolved.blocks, layout.grid, products, pagination.total);
 const { refinementCount } = controls;
 
-// The categories in this one that hold goods (the category facet names them), as pictures from three on, and only on
-// the plain list: once the buyer cuts it down he is no longer looking for another category.
+// The categories in this one that hold goods (the category facet names them), from three on, on a computer
+// with their pictures, and only on the plain list: once the buyer cuts it down he is no longer looking for another category.
 const live = controls.facets.find((facet) => facet.kind === "category");
 const filled = live ? new Set(live.values.filter(({ count }) => count > 0).map(({ value }) => value)) : null;
 const children = subListings.filter((link) => !filled || kind === "collection" || filled.has(decodeURIComponent(link.href.split("/").at(-1) ?? "")));
@@ -101,17 +102,19 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
   {band.breadcrumb && <CatalogBreadcrumb crumbs={band.breadcrumb} current={band.title} showCurrent={false} />}
   <header class="lst-head">
     <h1 class="type-page">{band.title}</h1>
-    {band.count && <p class="lst-count"><span aria-hidden="true">{band.count}</span><span class="sr-only">{band.countLabel}</span></p>}
+    {band.count && <p class="lst-count"><span aria-hidden="true" data-catalog-count>{band.count}</span><span class="sr-only">{band.countLabel}</span></p>}
   </header>
   <slot name="note" />
 
   {near.length > 0 && (
     <nav class="lst-near" data-pictured={pictured ? "" : undefined} data-in-tools={showFilters || showSort ? "" : undefined} aria-label={kind === "collection" ? copy.listing.categories : copy.listing.subCategories}>
       {near.map((link) => (
-        <a href={link.href}>{pictured && <img src={mediaImageUrl(link.image!, 160)} alt="" width="64" height="64" loading="eager" decoding="async" />}<span>{link.label}</span></a>
+        <a href={link.href}>{pictured && <img src={mediaImageUrl(link.image!, 160)} alt="" width="64" height="64" loading="lazy" decoding="async" />}<span>{link.label}</span></a>
       ))}
     </nav>
   )}
+
+  {near.length > 0 && !showFilters && !showSort && <script is:inline set:html={CHIP_ROW_SCRIPT} />}
 
   {(showFilters || showSort || presentation.switch) && (
     <div class="lst-tools" data-catalog-tools>
@@ -122,11 +125,12 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
           </button>
         )}
         {showSort && <CatalogSort options={sortOptions} selected={sortBy} pathname={pathname} currentFilters={currentFilters} />}
-        {/* On a phone the categories in this one, where they have no pictures, stand in this row: one row less over the goods. */}
-        {near.length > 0 && !pictured
+        {/* On a phone the categories in this one stand in this row, by name: one row less over the goods. */}
+        {near.length > 0
           ? near.map((link) => <a class="chip" href={link.href}>{link.label}</a>)
           : chips.map((chip) => <a class="chip" href={chip.href} rel="nofollow">{chip.label}</a>)}
       </div>
+      {(near.length > 0 || chips.length > 0) && <script is:inline set:html={CHIP_ROW_SCRIPT} />}
       {presentation.switch && shelves.length === 0 && (
         <div class="lst-switch" role="group" aria-label={copy.view.showAs} data-catalog-switch>
           <button type="button" data-view="pictures" aria-pressed={!rows} aria-label={copy.view.pictures}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg></button>

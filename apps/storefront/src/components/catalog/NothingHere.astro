@@ -35,7 +35,9 @@ const copy = catalogCopy(language).nothing;
 const layout = await getLayoutData();
 const chat = wanted ? storeContactLinks(layout?.business).find((link) => link.kind === "whatsapp") : undefined;
 const nodes = layout?.categoryTree?.nodes ?? [];
-const categories = undo ? [] : headerMenu(resolved.blocks.navigation.source, layout?.navigation ?? [], nodes).categories.slice(0, 6)
+const categories = undo ? [] : headerMenu(resolved.blocks.navigation.source, layout?.navigation ?? [], nodes).categories
+  // Not the empty one the buyer stands in.
+  .filter((item) => !item.href || !Astro.url.pathname.endsWith(item.href)).slice(0, 6)
   .flatMap((item) => (item.href ? [{ id: item.id ?? item.href, name: item.title, slug: "", canonicalPath: item.href, description: null, imageUrl: item.imageUrl ?? null }] : []));
 const currency = layoutCurrency(layout);
 const Title = whole ? "h1" : "h2";

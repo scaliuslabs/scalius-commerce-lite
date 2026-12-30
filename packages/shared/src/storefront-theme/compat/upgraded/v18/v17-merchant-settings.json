@@ -1,0 +1,4778 @@
+[
+ {
+  "version": 18,
+  "template": "market",
+  "start": "general",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#1d1c1a",
+    "primary": "#7a1f3d",
+    "primary-foreground": "#ffffff",
+    "muted": "#d1cfc9",
+    "muted-foreground": "#5d5850",
+    "accent": "#f3d9e0",
+    "accent-foreground": "#3a0d1c",
+    "destructive": "#a7251d",
+    "border": "#e5e0d6",
+    "input": "#938e85"
+   },
+   "colorScheme": "system",
+   "darkColors": {
+    "background": "#161514",
+    "foreground": "#f1f1f1",
+    "primary": "#ffb3c7",
+    "primary-foreground": "#3a0d1c",
+    "muted": "#323131",
+    "muted-foreground": "#9e9d9d",
+    "accent": "#372d30",
+    "accent-foreground": "#f1f1f1",
+    "destructive": "#ff675f",
+    "border": "#3b3a3a",
+    "input": "#717170"
+   },
+   "colorSchemeToggle": true,
+   "typography": "book",
+   "radius": "round",
+   "grid": "shelf",
+   "cardSize": "normal",
+   "imageRatio": "landscape",
+   "headerTone": "brand"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery in Dhaka",
+     "link": "/collections/sale"
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "bottom-tabs",
+    "settings": {
+     "tabs": [
+      {
+       "kind": "home"
+      },
+      {
+       "kind": "categories"
+      },
+      {
+       "kind": "link",
+       "label": "News",
+       "icon": {
+        "source": "store",
+        "name": "news"
+       },
+       "href": "/blog"
+      },
+      {
+       "kind": "account"
+      }
+     ]
+    }
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "line": "facts",
+     "action": "add"
+    },
+    "fields": [
+     "custom.care"
+    ]
+   },
+   "listing": {
+    "layout": {
+     "variant": "rows",
+     "settings": {}
+    },
+    "filters": "left"
+   },
+   "product": {
+    "layout": "stage",
+    "quantity": true,
+    "secondButton": true,
+    "emi": true,
+    "whatsapp": true,
+    "below": [
+     "reviews",
+     "policies",
+     "description",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "From the Sundarbans."
+    }
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "tiles"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "sidebar"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "my-faq",
+     "type": "faq",
+     "version": 1,
+     "settings": {
+      "heading": "My own questions",
+      "items": [
+       {
+        "question": "Do you deliver outside Dhaka?",
+        "answer": "Yes, to all 64 districts in 2-4 days. Delivery is ৳120 outside Dhaka."
+       },
+       {
+        "question": "Can I pay cash on delivery?",
+        "answer": "Yes. You can also pay with bKash, Nagad or a card."
+       },
+       {
+        "question": "ফেরত দেওয়ার নিয়ম কী?",
+        "answer": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ"
+       },
+       {
+        "question": "Do phones come with an official warranty?",
+        "answer": "Every phone and laptop has the brand's official warranty. Keep the box and the invoice."
+       }
+      ]
+     }
+    },
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "strip",
+      "slides": [
+       {
+        "image": "banner-eid",
+        "phoneImage": "phone-eid",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: eid",
+        "heading": "Eid collection 2026",
+        "text": "Handwoven jamdani, delivered in 2 days across Dhaka",
+        "buttonLabel": "Shop the edit",
+        "link": "/collections/col-eid"
+       },
+       {
+        "image": "banner-tech",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: tech",
+        "heading": "Galaxy A56 5G",
+        "text": "From ৳48,999 or ৳4,083/month EMI",
+        "buttonLabel": "Buy now",
+        "link": "/products/galaxy-a56"
+       },
+       {
+        "image": "banner-boishakh",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: boishakh",
+        "heading": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ",
+        "buttonLabel": "কিনুন",
+        "link": "/collections/col-eid"
+       }
+      ]
+     }
+    },
+    {
+     "id": "categories",
+     "type": "category_tiles",
+     "version": 1,
+     "hidden": true,
+     "settings": {
+      "style": "tall",
+      "title": "Shop by category",
+      "categoryIds": [
+       "cat-0",
+       "cat-1",
+       "cat-2",
+       "cat-3",
+       "cat-4",
+       "cat-5",
+       "cat-6",
+       "cat-7",
+       "cat-8",
+       "cat-9",
+       "cat-10",
+       "cat-11"
+      ]
+     }
+    },
+    {
+     "id": "collections",
+     "type": "collections",
+     "version": 1,
+     "settings": {
+      "carousel": "large",
+      "collectionIds": [
+       "col-eid",
+       "col-new",
+       "col-tech",
+       "col-bangla"
+      ]
+     }
+    },
+    {
+     "id": "offers",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "Best sellers this week",
+      "source": {
+       "kind": "on-sale"
+      },
+      "columns": 5,
+      "rows": 1
+     }
+    },
+    {
+     "id": "recent",
+     "type": "recently_viewed",
+     "version": 1,
+     "settings": {
+      "title": "Recently viewed"
+     }
+    },
+    {
+     "id": "delivery",
+     "type": "usp_strip",
+     "version": 1,
+     "settings": {
+      "style": "icons",
+      "source": {
+       "kind": "delivery-facts"
+      }
+     }
+    },
+    {
+     "id": "my-banner",
+     "type": "banner",
+     "version": 1,
+     "settings": {
+      "layout": "full",
+      "heading": "Winter shawls are here",
+      "text": "Pashmina and cotton shawls woven in Rajshahi, from ৳1,250.",
+      "mediaId": "banner-shawl",
+      "cta": {
+       "label": "Shop shawls",
+       "href": "/categories/women"
+      }
+     }
+    },
+    {
+     "id": "my-deal",
+     "type": "deal_block",
+     "version": 1,
+     "settings": {
+      "title": "Flash sale",
+      "source": {
+       "kind": "on-sale"
+      },
+      "promotionId": "promo-flash"
+     }
+    },
+    {
+     "id": "my-usp",
+     "type": "usp_strip",
+     "version": 1,
+     "settings": {
+      "style": "line",
+      "source": {
+       "kind": "custom",
+       "items": [
+        {
+         "title": "Cash on delivery",
+         "detail": "All 64 districts"
+        },
+        {
+         "title": "7-day returns",
+         "detail": "Free pickup in Dhaka"
+        },
+        {
+         "title": "Official warranty",
+         "detail": "On every phone and laptop"
+        },
+        {
+         "title": "বিকাশে পেমেন্ট",
+         "detail": "নিরাপদ ও দ্রুত"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {
+    "eid": {
+     "title": "Eid offers",
+     "description": "All in one place",
+     "sections": [
+      {
+       "id": "eid-words",
+       "type": "editorial",
+       "version": 1,
+       "settings": {
+        "layout": "rich-text",
+        "heading": "Made by hand in Bangladesh",
+        "body": "Every saree is woven by a master weaver in Narayanganj.\n\nWe pay fair wages and ship from our own warehouse in Dhaka."
+       }
+      },
+      {
+       "id": "eid-goods",
+       "type": "product_grid",
+       "version": 1,
+       "settings": {
+        "title": "Best sellers this week",
+        "source": {
+         "kind": "popular"
+        },
+        "columns": 4,
+        "rows": 2
+       }
+      }
+     ]
+    }
+   },
+   "templates": {
+    "product": {
+     "sections": [
+      {
+       "id": "product-faq",
+       "type": "faq",
+       "version": 1,
+       "settings": {
+        "heading": "Frequently asked questions",
+        "items": [
+         {
+          "question": "Do you deliver outside Dhaka?",
+          "answer": "Yes, to all 64 districts in 2-4 days. Delivery is ৳120 outside Dhaka."
+         },
+         {
+          "question": "Can I pay cash on delivery?",
+          "answer": "Yes. You can also pay with bKash, Nagad or a card."
+         },
+         {
+          "question": "ফেরত দেওয়ার নিয়ম কী?",
+          "answer": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ"
+         },
+         {
+          "question": "Do phones come with an official warranty?",
+          "answer": "Every phone and laptop has the brand's official warranty. Keep the box and the invoice."
+         }
+        ]
+       }
+      }
+     ],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {
+    "cart": {
+     "summary": {
+      "background": {
+       "light": "#ffffff",
+       "dark": "#222120"
+      },
+      "radius": 0
+     },
+     "line-title": {
+      "weight": "600"
+     }
+    }
+   },
+   "labels": {
+    "cart.heading": {
+     "en": "My basket",
+     "bn": "আমার ঝুড়ি"
+    }
+   },
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 13,
+    "css": {},
+    "policy": 2,
+    "digest": "or8ye4z42n40"
+   }
+  }
+ },
+ {
+  "version": 18,
+  "template": "daily",
+  "start": "grocery",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#15231b",
+    "primary": "#7a1f3d",
+    "primary-foreground": "#ffffff",
+    "muted": "#cbd1cc",
+    "muted-foreground": "#4b5a51",
+    "accent": "#f3d9e0",
+    "accent-foreground": "#3a0d1c",
+    "destructive": "#a82523",
+    "border": "#dde8de",
+    "input": "#88978b"
+   },
+   "colorScheme": "system",
+   "darkColors": {
+    "background": "#0e1712",
+    "foreground": "#f1f1f1",
+    "primary": "#ffb3c7",
+    "primary-foreground": "#3a0d1c",
+    "muted": "#2b332f",
+    "muted-foreground": "#9b9e9c",
+    "accent": "#312f2e",
+    "accent-foreground": "#f1f1f1",
+    "destructive": "#ff675f",
+    "border": "#353c38",
+    "input": "#6d726f"
+   },
+   "colorSchemeToggle": true,
+   "typography": "book",
+   "radius": "round",
+   "grid": "basket",
+   "cardSize": "normal",
+   "imageRatio": "landscape",
+   "headerTone": "brand"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery in Dhaka",
+     "link": "/collections/sale"
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "bottom-tabs",
+    "settings": {
+     "tabs": [
+      {
+       "kind": "home"
+      },
+      {
+       "kind": "categories"
+      },
+      {
+       "kind": "link",
+       "label": "News",
+       "icon": {
+        "source": "store",
+        "name": "news"
+       },
+       "href": "/blog"
+      },
+      {
+       "kind": "account"
+      }
+     ]
+    }
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "line": "facts",
+     "action": "add"
+    },
+    "fields": [
+     "custom.care"
+    ]
+   },
+   "listing": {
+    "layout": {
+     "variant": "rows",
+     "settings": {}
+    },
+    "filters": "left"
+   },
+   "product": {
+    "layout": "stage",
+    "quantity": true,
+    "secondButton": true,
+    "emi": true,
+    "whatsapp": true,
+    "below": [
+     "reviews",
+     "policies",
+     "description",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "From the Sundarbans."
+    }
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "tiles"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "sidebar"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "strip",
+      "slides": [
+       {
+        "image": "banner-eid",
+        "phoneImage": "phone-eid",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: eid",
+        "heading": "Eid collection 2026",
+        "text": "Handwoven jamdani, delivered in 2 days across Dhaka",
+        "buttonLabel": "Shop the edit",
+        "link": "/collections/col-eid"
+       },
+       {
+        "image": "banner-tech",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: tech",
+        "heading": "Galaxy A56 5G",
+        "text": "From ৳48,999 or ৳4,083/month EMI",
+        "buttonLabel": "Buy now",
+        "link": "/products/galaxy-a56"
+       },
+       {
+        "image": "banner-boishakh",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: boishakh",
+        "heading": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ",
+        "buttonLabel": "কিনুন",
+        "link": "/collections/col-eid"
+       }
+      ]
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [
+      {
+       "id": "product-faq",
+       "type": "faq",
+       "version": 1,
+       "settings": {
+        "heading": "Frequently asked questions",
+        "items": [
+         {
+          "question": "Do you deliver outside Dhaka?",
+          "answer": "Yes, to all 64 districts in 2-4 days. Delivery is ৳120 outside Dhaka."
+         },
+         {
+          "question": "Can I pay cash on delivery?",
+          "answer": "Yes. You can also pay with bKash, Nagad or a card."
+         },
+         {
+          "question": "ফেরত দেওয়ার নিয়ম কী?",
+          "answer": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ"
+         },
+         {
+          "question": "Do phones come with an official warranty?",
+          "answer": "Every phone and laptop has the brand's official warranty. Keep the box and the invoice."
+         }
+        ]
+       }
+      }
+     ],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {
+    "cart": {
+     "summary": {
+      "background": {
+       "light": "#ffffff",
+       "dark": "#1a231e"
+      },
+      "radius": 0
+     },
+     "line-title": {
+      "weight": "600"
+     }
+    }
+   },
+   "labels": {
+    "cart.heading": {
+     "en": "My basket",
+     "bn": "আমার ঝুড়ি"
+    }
+   },
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 13,
+    "css": {},
+    "policy": 2,
+    "digest": "fjuwbj1fvs68x"
+   }
+  }
+ },
+ {
+  "version": 18,
+  "template": "market",
+  "start": "electronics",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#10151d",
+    "primary": "#7a1f3d",
+    "primary-foreground": "#ffffff",
+    "muted": "#d5d7db",
+    "muted-foreground": "#525c69",
+    "accent": "#f3d9e0",
+    "accent-foreground": "#3a0d1c",
+    "destructive": "#b22820",
+    "border": "#dfe3e9",
+    "input": "#8f959f"
+   },
+   "colorScheme": "system",
+   "darkColors": {
+    "background": "#10151d",
+    "foreground": "#f1f1f1",
+    "primary": "#ffb3c7",
+    "primary-foreground": "#3a0d1c",
+    "muted": "#2d3139",
+    "muted-foreground": "#9c9da0",
+    "accent": "#332d37",
+    "accent-foreground": "#f1f1f1",
+    "destructive": "#ff675f",
+    "border": "#363a41",
+    "input": "#6d7175"
+   },
+   "colorSchemeToggle": true,
+   "typography": "book",
+   "radius": "round",
+   "grid": "shelf",
+   "cardSize": "normal",
+   "imageRatio": "landscape",
+   "headerTone": "brand"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery in Dhaka",
+     "link": "/collections/sale"
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "bottom-tabs",
+    "settings": {
+     "tabs": [
+      {
+       "kind": "home"
+      },
+      {
+       "kind": "categories"
+      },
+      {
+       "kind": "link",
+       "label": "News",
+       "icon": {
+        "source": "store",
+        "name": "news"
+       },
+       "href": "/blog"
+      },
+      {
+       "kind": "account"
+      }
+     ]
+    }
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "line": "facts",
+     "action": "add"
+    },
+    "fields": [
+     "custom.care"
+    ]
+   },
+   "listing": {
+    "layout": {
+     "variant": "rows",
+     "settings": {}
+    },
+    "filters": "left"
+   },
+   "product": {
+    "layout": "stage",
+    "quantity": true,
+    "secondButton": true,
+    "emi": true,
+    "whatsapp": true,
+    "below": [
+     "reviews",
+     "policies",
+     "description",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "From the Sundarbans."
+    }
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "tiles"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "sidebar"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "strip",
+      "slides": [
+       {
+        "image": "banner-eid",
+        "phoneImage": "phone-eid",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: eid",
+        "heading": "Eid collection 2026",
+        "text": "Handwoven jamdani, delivered in 2 days across Dhaka",
+        "buttonLabel": "Shop the edit",
+        "link": "/collections/col-eid"
+       },
+       {
+        "image": "banner-tech",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: tech",
+        "heading": "Galaxy A56 5G",
+        "text": "From ৳48,999 or ৳4,083/month EMI",
+        "buttonLabel": "Buy now",
+        "link": "/products/galaxy-a56"
+       },
+       {
+        "image": "banner-boishakh",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: boishakh",
+        "heading": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ",
+        "buttonLabel": "কিনুন",
+        "link": "/collections/col-eid"
+       }
+      ]
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [
+      {
+       "id": "product-faq",
+       "type": "faq",
+       "version": 1,
+       "settings": {
+        "heading": "Frequently asked questions",
+        "items": [
+         {
+          "question": "Do you deliver outside Dhaka?",
+          "answer": "Yes, to all 64 districts in 2-4 days. Delivery is ৳120 outside Dhaka."
+         },
+         {
+          "question": "Can I pay cash on delivery?",
+          "answer": "Yes. You can also pay with bKash, Nagad or a card."
+         },
+         {
+          "question": "ফেরত দেওয়ার নিয়ম কী?",
+          "answer": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ"
+         },
+         {
+          "question": "Do phones come with an official warranty?",
+          "answer": "Every phone and laptop has the brand's official warranty. Keep the box and the invoice."
+         }
+        ]
+       }
+      }
+     ],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {
+    "cart": {
+     "summary": {
+      "background": {
+       "light": "#ffffff",
+       "dark": "#1c2128"
+      },
+      "radius": 0
+     },
+     "line-title": {
+      "weight": "600"
+     }
+    }
+   },
+   "labels": {
+    "cart.heading": {
+     "en": "My basket",
+     "bn": "আমার ঝুড়ি"
+    }
+   },
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 13,
+    "css": {},
+    "policy": 2,
+    "digest": "u0xuzy1alv476"
+   }
+  }
+ },
+ {
+  "version": 18,
+  "template": "boutique",
+  "start": "clothes",
+  "tokens": {
+   "colors": {
+    "background": "#f6f4ef",
+    "foreground": "#242220",
+    "primary": "#7a1f3d",
+    "primary-foreground": "#ffffff",
+    "muted": "#d2cec7",
+    "muted-foreground": "#5a554d",
+    "accent": "#f3d9e0",
+    "accent-foreground": "#3a0d1c",
+    "destructive": "#a8241f",
+    "border": "#d9d3c7",
+    "input": "#8f8980"
+   },
+   "colorScheme": "system",
+   "darkColors": {
+    "background": "#161413",
+    "foreground": "#e9e7e2",
+    "primary": "#ffb3c7",
+    "primary-foreground": "#3a0d1c",
+    "muted": "#312f2e",
+    "muted-foreground": "#999793",
+    "accent": "#362a2d",
+    "accent-foreground": "#e9e7e2",
+    "destructive": "#ff6259",
+    "border": "#3a3836",
+    "input": "#6e6c69"
+   },
+   "colorSchemeToggle": true,
+   "typography": "book",
+   "radius": "round",
+   "grid": "wall",
+   "cardSize": "normal",
+   "imageRatio": "landscape",
+   "headerTone": "brand"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery in Dhaka",
+     "link": "/collections/sale"
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "bottom-tabs",
+    "settings": {
+     "tabs": [
+      {
+       "kind": "home"
+      },
+      {
+       "kind": "categories"
+      },
+      {
+       "kind": "link",
+       "label": "News",
+       "icon": {
+        "source": "store",
+        "name": "news"
+       },
+       "href": "/blog"
+      },
+      {
+       "kind": "account"
+      }
+     ]
+    }
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "line": "facts",
+     "action": "add"
+    },
+    "fields": [
+     "custom.care"
+    ]
+   },
+   "listing": {
+    "layout": {
+     "variant": "rows",
+     "settings": {}
+    },
+    "filters": "left"
+   },
+   "product": {
+    "layout": "stage",
+    "quantity": true,
+    "secondButton": true,
+    "emi": true,
+    "whatsapp": true,
+    "below": [
+     "reviews",
+     "policies",
+     "description",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "From the Sundarbans."
+    }
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "tiles"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "sidebar"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "cover",
+      "slides": [
+       {
+        "image": "banner-eid",
+        "phoneImage": "phone-eid",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: eid",
+        "heading": "Eid collection 2026",
+        "text": "Handwoven jamdani, delivered in 2 days across Dhaka",
+        "buttonLabel": "Shop the edit",
+        "link": "/collections/col-eid"
+       },
+       {
+        "image": "banner-tech",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: tech",
+        "heading": "Galaxy A56 5G",
+        "text": "From ৳48,999 or ৳4,083/month EMI",
+        "buttonLabel": "Buy now",
+        "link": "/products/galaxy-a56"
+       },
+       {
+        "image": "banner-boishakh",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: boishakh",
+        "heading": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ",
+        "buttonLabel": "কিনুন",
+        "link": "/collections/col-eid"
+       }
+      ]
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [
+      {
+       "id": "product-faq",
+       "type": "faq",
+       "version": 1,
+       "settings": {
+        "heading": "Frequently asked questions",
+        "items": [
+         {
+          "question": "Do you deliver outside Dhaka?",
+          "answer": "Yes, to all 64 districts in 2-4 days. Delivery is ৳120 outside Dhaka."
+         },
+         {
+          "question": "Can I pay cash on delivery?",
+          "answer": "Yes. You can also pay with bKash, Nagad or a card."
+         },
+         {
+          "question": "ফেরত দেওয়ার নিয়ম কী?",
+          "answer": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ"
+         },
+         {
+          "question": "Do phones come with an official warranty?",
+          "answer": "Every phone and laptop has the brand's official warranty. Keep the box and the invoice."
+         }
+        ]
+       }
+      }
+     ],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {
+    "cart": {
+     "summary": {
+      "background": {
+       "light": "#f6f4ef",
+       "dark": "#211f1e"
+      },
+      "radius": 0
+     },
+     "line-title": {
+      "weight": "600"
+     }
+    }
+   },
+   "labels": {
+    "cart.heading": {
+     "en": "My basket",
+     "bn": "আমার ঝুড়ি"
+    }
+   },
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 13,
+    "css": {},
+    "policy": 2,
+    "digest": "p7r2fkk5nbmw"
+   }
+  }
+ },
+ {
+  "version": 18,
+  "template": "boutique",
+  "start": "beauty",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#1f191b",
+    "primary": "#7a1f3d",
+    "primary-foreground": "#ffffff",
+    "muted": "#dfd5d5",
+    "muted-foreground": "#665b5d",
+    "accent": "#f3d9e0",
+    "accent-foreground": "#3a0d1c",
+    "destructive": "#b22725",
+    "border": "#efe0df",
+    "input": "#9e8f8f"
+   },
+   "colorScheme": "system",
+   "darkColors": {
+    "background": "#191416",
+    "foreground": "#f1f1f1",
+    "primary": "#ffb3c7",
+    "primary-foreground": "#3a0d1c",
+    "muted": "#353132",
+    "muted-foreground": "#9f9d9e",
+    "accent": "#3a2d31",
+    "accent-foreground": "#f1f1f1",
+    "destructive": "#ff6c64",
+    "border": "#3e3a3b",
+    "input": "#737071"
+   },
+   "colorSchemeToggle": true,
+   "typography": "book",
+   "radius": "round",
+   "grid": "wall",
+   "cardSize": "normal",
+   "imageRatio": "landscape",
+   "headerTone": "brand"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery in Dhaka",
+     "link": "/collections/sale"
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "bottom-tabs",
+    "settings": {
+     "tabs": [
+      {
+       "kind": "home"
+      },
+      {
+       "kind": "categories"
+      },
+      {
+       "kind": "link",
+       "label": "News",
+       "icon": {
+        "source": "store",
+        "name": "news"
+       },
+       "href": "/blog"
+      },
+      {
+       "kind": "account"
+      }
+     ]
+    }
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "line": "facts",
+     "action": "add"
+    },
+    "fields": [
+     "custom.care"
+    ]
+   },
+   "listing": {
+    "layout": {
+     "variant": "rows",
+     "settings": {}
+    },
+    "filters": "left"
+   },
+   "product": {
+    "layout": "stage",
+    "quantity": true,
+    "secondButton": true,
+    "emi": true,
+    "whatsapp": true,
+    "below": [
+     "reviews",
+     "policies",
+     "description",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "From the Sundarbans."
+    }
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "tiles"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "sidebar"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "cover",
+      "slides": [
+       {
+        "image": "banner-eid",
+        "phoneImage": "phone-eid",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: eid",
+        "heading": "Eid collection 2026",
+        "text": "Handwoven jamdani, delivered in 2 days across Dhaka",
+        "buttonLabel": "Shop the edit",
+        "link": "/collections/col-eid"
+       },
+       {
+        "image": "banner-tech",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: tech",
+        "heading": "Galaxy A56 5G",
+        "text": "From ৳48,999 or ৳4,083/month EMI",
+        "buttonLabel": "Buy now",
+        "link": "/products/galaxy-a56"
+       },
+       {
+        "image": "banner-boishakh",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: boishakh",
+        "heading": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ",
+        "buttonLabel": "কিনুন",
+        "link": "/collections/col-eid"
+       }
+      ]
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [
+      {
+       "id": "product-faq",
+       "type": "faq",
+       "version": 1,
+       "settings": {
+        "heading": "Frequently asked questions",
+        "items": [
+         {
+          "question": "Do you deliver outside Dhaka?",
+          "answer": "Yes, to all 64 districts in 2-4 days. Delivery is ৳120 outside Dhaka."
+         },
+         {
+          "question": "Can I pay cash on delivery?",
+          "answer": "Yes. You can also pay with bKash, Nagad or a card."
+         },
+         {
+          "question": "ফেরত দেওয়ার নিয়ম কী?",
+          "answer": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ"
+         },
+         {
+          "question": "Do phones come with an official warranty?",
+          "answer": "Every phone and laptop has the brand's official warranty. Keep the box and the invoice."
+         }
+        ]
+       }
+      }
+     ],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {
+    "cart": {
+     "summary": {
+      "background": {
+       "light": "#ffffff",
+       "dark": "#252022"
+      },
+      "radius": 0
+     },
+     "line-title": {
+      "weight": "600"
+     }
+    }
+   },
+   "labels": {
+    "cart.heading": {
+     "en": "My basket",
+     "bn": "আমার ঝুড়ি"
+    }
+   },
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 13,
+    "css": {},
+    "policy": 2,
+    "digest": "p0xd9rlmt193"
+   }
+  }
+ },
+ {
+  "version": 18,
+  "template": "boutique",
+  "start": "clothes",
+  "tokens": {
+   "colors": {
+    "background": "#faf6ef",
+    "foreground": "#2a2018",
+    "primary": "#7a1f3d",
+    "primary-foreground": "#ffffff",
+    "muted": "#d9d1c4",
+    "muted-foreground": "#665646",
+    "accent": "#f3d9e0",
+    "accent-foreground": "#3a0d1c",
+    "destructive": "#aa261e",
+    "border": "#e2d5bf",
+    "input": "#978974"
+   },
+   "colorScheme": "system",
+   "darkColors": {
+    "background": "#19130e",
+    "foreground": "#ede8e2",
+    "primary": "#ffb3c7",
+    "primary-foreground": "#3a0d1c",
+    "muted": "#352f2a",
+    "muted-foreground": "#9c9791",
+    "accent": "#382a29",
+    "accent-foreground": "#ede8e2",
+    "destructive": "#ff675f",
+    "border": "#3d3732",
+    "input": "#716c66"
+   },
+   "colorSchemeToggle": true,
+   "typography": "book",
+   "radius": "round",
+   "grid": "wall",
+   "cardSize": "normal",
+   "imageRatio": "landscape",
+   "headerTone": "brand"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery in Dhaka",
+     "link": "/collections/sale"
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "bottom-tabs",
+    "settings": {
+     "tabs": [
+      {
+       "kind": "home"
+      },
+      {
+       "kind": "categories"
+      },
+      {
+       "kind": "link",
+       "label": "News",
+       "icon": {
+        "source": "store",
+        "name": "news"
+       },
+       "href": "/blog"
+      },
+      {
+       "kind": "account"
+      }
+     ]
+    }
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "line": "facts",
+     "action": "add"
+    },
+    "fields": [
+     "custom.care"
+    ]
+   },
+   "listing": {
+    "layout": {
+     "variant": "rows",
+     "settings": {}
+    },
+    "filters": "left"
+   },
+   "product": {
+    "layout": "stage",
+    "quantity": true,
+    "secondButton": true,
+    "emi": true,
+    "whatsapp": true,
+    "below": [
+     "reviews",
+     "policies",
+     "description",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "From the Sundarbans."
+    }
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "tiles"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "sidebar"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "my-faq",
+     "type": "faq",
+     "version": 1,
+     "settings": {
+      "heading": "My own questions",
+      "items": [
+       {
+        "question": "Do you deliver outside Dhaka?",
+        "answer": "Yes, to all 64 districts in 2-4 days. Delivery is ৳120 outside Dhaka."
+       },
+       {
+        "question": "Can I pay cash on delivery?",
+        "answer": "Yes. You can also pay with bKash, Nagad or a card."
+       },
+       {
+        "question": "ফেরত দেওয়ার নিয়ম কী?",
+        "answer": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ"
+       },
+       {
+        "question": "Do phones come with an official warranty?",
+        "answer": "Every phone and laptop has the brand's official warranty. Keep the box and the invoice."
+       }
+      ]
+     }
+    },
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "cover",
+      "slides": [
+       {
+        "image": "banner-eid",
+        "phoneImage": "phone-eid",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: eid",
+        "heading": "Eid collection 2026",
+        "text": "Handwoven jamdani, delivered in 2 days across Dhaka",
+        "buttonLabel": "Shop the edit",
+        "link": "/collections/col-eid"
+       },
+       {
+        "image": "banner-tech",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: tech",
+        "heading": "Galaxy A56 5G",
+        "text": "From ৳48,999 or ৳4,083/month EMI",
+        "buttonLabel": "Buy now",
+        "link": "/products/galaxy-a56"
+       },
+       {
+        "image": "banner-boishakh",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: boishakh",
+        "heading": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ",
+        "buttonLabel": "কিনুন",
+        "link": "/collections/col-eid"
+       }
+      ]
+     }
+    },
+    {
+     "id": "intro",
+     "type": "editorial",
+     "version": 1,
+     "hidden": true,
+     "settings": {
+      "layout": "rich-text",
+      "heading": "Made by hand in Bangladesh",
+      "body": "Every saree is woven by a master weaver in Narayanganj.\n\nWe pay fair wages and ship from our own warehouse in Dhaka."
+     }
+    },
+    {
+     "id": "featured",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "Best sellers this week",
+      "source": {
+       "kind": "newest"
+      },
+      "columns": 4,
+      "rows": 2
+     }
+    },
+    {
+     "id": "categories",
+     "type": "category_tiles",
+     "version": 1,
+     "settings": {
+      "style": "tall",
+      "title": "Shop by category",
+      "categoryIds": [
+       "cat-0",
+       "cat-1",
+       "cat-2",
+       "cat-3",
+       "cat-4",
+       "cat-5",
+       "cat-6",
+       "cat-7",
+       "cat-8",
+       "cat-9",
+       "cat-10",
+       "cat-11"
+      ]
+     }
+    },
+    {
+     "id": "values",
+     "type": "editorial",
+     "version": 1,
+     "settings": {
+      "layout": "multicolumn",
+      "heading": "Made by hand in Bangladesh",
+      "columns": []
+     }
+    },
+    {
+     "id": "testimonials",
+     "type": "editorial",
+     "version": 1,
+     "settings": {
+      "layout": "testimonial",
+      "quotes": []
+     }
+    },
+    {
+     "id": "newsletter",
+     "type": "newsletter",
+     "version": 1,
+     "settings": {
+      "heading": "Get Eid offers first",
+      "text": "SMS and email, twice a month. Unsubscribe any time.",
+      "email": "optional",
+      "whatsapp": false
+     }
+    },
+    {
+     "id": "my-banner",
+     "type": "banner",
+     "version": 1,
+     "settings": {
+      "layout": "full",
+      "heading": "Winter shawls are here",
+      "text": "Pashmina and cotton shawls woven in Rajshahi, from ৳1,250.",
+      "mediaId": "banner-shawl",
+      "cta": {
+       "label": "Shop shawls",
+       "href": "/categories/women"
+      }
+     }
+    },
+    {
+     "id": "my-deal",
+     "type": "deal_block",
+     "version": 1,
+     "settings": {
+      "title": "Flash sale",
+      "source": {
+       "kind": "on-sale"
+      },
+      "promotionId": "promo-flash"
+     }
+    },
+    {
+     "id": "my-usp",
+     "type": "usp_strip",
+     "version": 1,
+     "settings": {
+      "style": "line",
+      "source": {
+       "kind": "custom",
+       "items": [
+        {
+         "title": "Cash on delivery",
+         "detail": "All 64 districts"
+        },
+        {
+         "title": "7-day returns",
+         "detail": "Free pickup in Dhaka"
+        },
+        {
+         "title": "Official warranty",
+         "detail": "On every phone and laptop"
+        },
+        {
+         "title": "বিকাশে পেমেন্ট",
+         "detail": "নিরাপদ ও দ্রুত"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {
+    "eid": {
+     "title": "Eid offers",
+     "description": "All in one place",
+     "sections": [
+      {
+       "id": "eid-words",
+       "type": "editorial",
+       "version": 1,
+       "settings": {
+        "layout": "rich-text",
+        "heading": "Made by hand in Bangladesh",
+        "body": "Every saree is woven by a master weaver in Narayanganj.\n\nWe pay fair wages and ship from our own warehouse in Dhaka."
+       }
+      },
+      {
+       "id": "eid-goods",
+       "type": "product_grid",
+       "version": 1,
+       "settings": {
+        "title": "Best sellers this week",
+        "source": {
+         "kind": "popular"
+        },
+        "columns": 4,
+        "rows": 2
+       }
+      }
+     ]
+    }
+   },
+   "templates": {
+    "product": {
+     "sections": [
+      {
+       "id": "product-faq",
+       "type": "faq",
+       "version": 1,
+       "settings": {
+        "heading": "Frequently asked questions",
+        "items": [
+         {
+          "question": "Do you deliver outside Dhaka?",
+          "answer": "Yes, to all 64 districts in 2-4 days. Delivery is ৳120 outside Dhaka."
+         },
+         {
+          "question": "Can I pay cash on delivery?",
+          "answer": "Yes. You can also pay with bKash, Nagad or a card."
+         },
+         {
+          "question": "ফেরত দেওয়ার নিয়ম কী?",
+          "answer": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ"
+         },
+         {
+          "question": "Do phones come with an official warranty?",
+          "answer": "Every phone and laptop has the brand's official warranty. Keep the box and the invoice."
+         }
+        ]
+       }
+      }
+     ],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {
+    "cart": {
+     "summary": {
+      "background": {
+       "light": "#fffdf8",
+       "dark": "#241e19"
+      },
+      "radius": 0
+     },
+     "line-title": {
+      "weight": "600"
+     }
+    }
+   },
+   "labels": {
+    "cart.heading": {
+     "en": "My basket",
+     "bn": "আমার ঝুড়ি"
+    }
+   },
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 13,
+    "css": {},
+    "policy": 2,
+    "digest": "1kc0l19xg95sz"
+   }
+  }
+ },
+ {
+  "version": 18,
+  "template": "boutique",
+  "start": "clothes",
+  "tokens": {
+   "colors": {
+    "background": "#0f0e0d",
+    "foreground": "#f3f0ea",
+    "primary": "#ffb3c7",
+    "primary-foreground": "#3a0d1c",
+    "muted": "#3a3735",
+    "muted-foreground": "#aaa49b",
+    "accent": "#3a0d1c",
+    "accent-foreground": "#f3d9e0",
+    "destructive": "#ff766e",
+    "border": "#2d2a27",
+    "input": "#686561"
+   },
+   "colorScheme": "system",
+   "darkColors": {
+    "background": "#0f0e0d",
+    "foreground": "#f3f0ea",
+    "primary": "#ffb3c7",
+    "primary-foreground": "#3a0d1c",
+    "muted": "#3a3735",
+    "muted-foreground": "#aaa49b",
+    "accent": "#3a0d1c",
+    "accent-foreground": "#f3d9e0",
+    "destructive": "#ff766e",
+    "border": "#2d2a27",
+    "input": "#686561"
+   },
+   "colorSchemeToggle": true,
+   "typography": "book",
+   "radius": "round",
+   "grid": "wall",
+   "cardSize": "normal",
+   "imageRatio": "landscape",
+   "headerTone": "brand"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery in Dhaka",
+     "link": "/collections/sale"
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "bottom-tabs",
+    "settings": {
+     "tabs": [
+      {
+       "kind": "home"
+      },
+      {
+       "kind": "categories"
+      },
+      {
+       "kind": "link",
+       "label": "News",
+       "icon": {
+        "source": "store",
+        "name": "news"
+       },
+       "href": "/blog"
+      },
+      {
+       "kind": "account"
+      }
+     ]
+    }
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "line": "facts",
+     "action": "add"
+    },
+    "fields": [
+     "custom.care"
+    ]
+   },
+   "listing": {
+    "layout": {
+     "variant": "rows",
+     "settings": {}
+    },
+    "filters": "left"
+   },
+   "product": {
+    "layout": "stage",
+    "quantity": true,
+    "secondButton": true,
+    "emi": true,
+    "whatsapp": true,
+    "below": [
+     "reviews",
+     "policies",
+     "description",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "From the Sundarbans."
+    }
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "tiles"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "sidebar"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "cover",
+      "slides": [
+       {
+        "image": "banner-eid",
+        "phoneImage": "phone-eid",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: eid",
+        "heading": "Eid collection 2026",
+        "text": "Handwoven jamdani, delivered in 2 days across Dhaka",
+        "buttonLabel": "Shop the edit",
+        "link": "/collections/col-eid"
+       },
+       {
+        "image": "banner-tech",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: tech",
+        "heading": "Galaxy A56 5G",
+        "text": "From ৳48,999 or ৳4,083/month EMI",
+        "buttonLabel": "Buy now",
+        "link": "/products/galaxy-a56"
+       },
+       {
+        "image": "banner-boishakh",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: boishakh",
+        "heading": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ",
+        "buttonLabel": "কিনুন",
+        "link": "/collections/col-eid"
+       }
+      ]
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [
+      {
+       "id": "product-faq",
+       "type": "faq",
+       "version": 1,
+       "settings": {
+        "heading": "Frequently asked questions",
+        "items": [
+         {
+          "question": "Do you deliver outside Dhaka?",
+          "answer": "Yes, to all 64 districts in 2-4 days. Delivery is ৳120 outside Dhaka."
+         },
+         {
+          "question": "Can I pay cash on delivery?",
+          "answer": "Yes. You can also pay with bKash, Nagad or a card."
+         },
+         {
+          "question": "ফেরত দেওয়ার নিয়ম কী?",
+          "answer": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ"
+         },
+         {
+          "question": "Do phones come with an official warranty?",
+          "answer": "Every phone and laptop has the brand's official warranty. Keep the box and the invoice."
+         }
+        ]
+       }
+      }
+     ],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {
+    "cart": {
+     "summary": {
+      "background": {
+       "light": "#181715",
+       "dark": "#181715"
+      },
+      "radius": 0
+     },
+     "line-title": {
+      "weight": "600"
+     }
+    }
+   },
+   "labels": {
+    "cart.heading": {
+     "en": "My basket",
+     "bn": "আমার ঝুড়ি"
+    }
+   },
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 13,
+    "css": {},
+    "policy": 2,
+    "digest": "2hmz1l1ctfd27"
+   }
+  }
+ },
+ {
+  "version": 18,
+  "template": "one-product",
+  "start": "single",
+  "tokens": {
+   "colors": {
+    "background": "#fdfcf9",
+    "foreground": "#1d211f",
+    "primary": "#7a1f3d",
+    "primary-foreground": "#ffffff",
+    "muted": "#d7d6cf",
+    "muted-foreground": "#575c57",
+    "accent": "#f3d9e0",
+    "accent-foreground": "#3a0d1c",
+    "destructive": "#b1261e",
+    "border": "#e4e1d6",
+    "input": "#8f8f86"
+   },
+   "colorScheme": "system",
+   "darkColors": {
+    "background": "#131514",
+    "foreground": "#efeeeb",
+    "primary": "#ffb3c7",
+    "primary-foreground": "#3a0d1c",
+    "muted": "#2f3130",
+    "muted-foreground": "#9b9c99",
+    "accent": "#352d30",
+    "accent-foreground": "#efeeeb",
+    "destructive": "#ff675f",
+    "border": "#383a39",
+    "input": "#6f6f6e"
+   },
+   "colorSchemeToggle": true,
+   "typography": "book",
+   "radius": "round",
+   "grid": "shelf",
+   "cardSize": "normal",
+   "imageRatio": "landscape",
+   "headerTone": "brand"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery in Dhaka",
+     "link": "/collections/sale"
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "bottom-tabs",
+    "settings": {
+     "tabs": [
+      {
+       "kind": "home"
+      },
+      {
+       "kind": "categories"
+      },
+      {
+       "kind": "link",
+       "label": "News",
+       "icon": {
+        "source": "store",
+        "name": "news"
+       },
+       "href": "/blog"
+      },
+      {
+       "kind": "account"
+      }
+     ]
+    }
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "line": "facts",
+     "action": "add"
+    },
+    "fields": [
+     "custom.care"
+    ]
+   },
+   "listing": {
+    "layout": {
+     "variant": "rows",
+     "settings": {}
+    },
+    "filters": "left"
+   },
+   "product": {
+    "layout": "stage",
+    "quantity": true,
+    "secondButton": true,
+    "emi": true,
+    "whatsapp": true,
+    "below": [
+     "reviews",
+     "policies",
+     "description",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "From the Sundarbans."
+    }
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "tiles"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "sidebar"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "my-faq",
+     "type": "faq",
+     "version": 1,
+     "settings": {
+      "heading": "My own questions",
+      "items": [
+       {
+        "question": "Do you deliver outside Dhaka?",
+        "answer": "Yes, to all 64 districts in 2-4 days. Delivery is ৳120 outside Dhaka."
+       },
+       {
+        "question": "Can I pay cash on delivery?",
+        "answer": "Yes. You can also pay with bKash, Nagad or a card."
+       },
+       {
+        "question": "ফেরত দেওয়ার নিয়ম কী?",
+        "answer": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ"
+       },
+       {
+        "question": "Do phones come with an official warranty?",
+        "answer": "Every phone and laptop has the brand's official warranty. Keep the box and the invoice."
+       }
+      ]
+     }
+    },
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "beside",
+      "slides": [
+       {
+        "image": "banner-eid",
+        "phoneImage": "phone-eid",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: eid",
+        "heading": "Eid collection 2026",
+        "text": "Handwoven jamdani, delivered in 2 days across Dhaka",
+        "buttonLabel": "Shop the edit",
+        "link": "/collections/col-eid"
+       },
+       {
+        "image": "banner-tech",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: tech",
+        "heading": "Galaxy A56 5G",
+        "text": "From ৳48,999 or ৳4,083/month EMI",
+        "buttonLabel": "Buy now",
+        "link": "/products/galaxy-a56"
+       },
+       {
+        "image": "banner-boishakh",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: boishakh",
+        "heading": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ",
+        "buttonLabel": "কিনুন",
+        "link": "/collections/col-eid"
+       }
+      ]
+     }
+    },
+    {
+     "id": "promise",
+     "type": "usp_strip",
+     "version": 1,
+     "hidden": true,
+     "settings": {
+      "style": "icons",
+      "source": {
+       "kind": "delivery-facts"
+      }
+     }
+    },
+    {
+     "id": "featured",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "Best sellers this week",
+      "source": {
+       "kind": "newest"
+      },
+      "columns": 3,
+      "rows": 2
+     }
+    },
+    {
+     "id": "feature",
+     "type": "editorial",
+     "version": 1,
+     "settings": {
+      "layout": "image-with-text",
+      "heading": "Made by hand in Bangladesh",
+      "body": "Every saree is woven by a master weaver in Narayanganj.\n\nWe pay fair wages and ship from our own warehouse in Dhaka.",
+      "mediaId": null,
+      "imageSide": "end"
+     }
+    },
+    {
+     "id": "testimonials",
+     "type": "editorial",
+     "version": 1,
+     "settings": {
+      "layout": "testimonial",
+      "quotes": []
+     }
+    },
+    {
+     "id": "faq",
+     "type": "faq",
+     "version": 1,
+     "settings": {
+      "heading": "Frequently asked questions",
+      "items": [
+       {
+        "question": "Do you deliver outside Dhaka?",
+        "answer": "Yes, to all 64 districts in 2-4 days. Delivery is ৳120 outside Dhaka."
+       },
+       {
+        "question": "Can I pay cash on delivery?",
+        "answer": "Yes. You can also pay with bKash, Nagad or a card."
+       },
+       {
+        "question": "ফেরত দেওয়ার নিয়ম কী?",
+        "answer": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ"
+       },
+       {
+        "question": "Do phones come with an official warranty?",
+        "answer": "Every phone and laptop has the brand's official warranty. Keep the box and the invoice."
+       }
+      ]
+     }
+    },
+    {
+     "id": "my-banner",
+     "type": "banner",
+     "version": 1,
+     "settings": {
+      "layout": "full",
+      "heading": "Winter shawls are here",
+      "text": "Pashmina and cotton shawls woven in Rajshahi, from ৳1,250.",
+      "mediaId": "banner-shawl",
+      "cta": {
+       "label": "Shop shawls",
+       "href": "/categories/women"
+      }
+     }
+    },
+    {
+     "id": "my-deal",
+     "type": "deal_block",
+     "version": 1,
+     "settings": {
+      "title": "Flash sale",
+      "source": {
+       "kind": "on-sale"
+      },
+      "promotionId": "promo-flash"
+     }
+    },
+    {
+     "id": "my-usp",
+     "type": "usp_strip",
+     "version": 1,
+     "settings": {
+      "style": "line",
+      "source": {
+       "kind": "custom",
+       "items": [
+        {
+         "title": "Cash on delivery",
+         "detail": "All 64 districts"
+        },
+        {
+         "title": "7-day returns",
+         "detail": "Free pickup in Dhaka"
+        },
+        {
+         "title": "Official warranty",
+         "detail": "On every phone and laptop"
+        },
+        {
+         "title": "বিকাশে পেমেন্ট",
+         "detail": "নিরাপদ ও দ্রুত"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "product",
+    "productId": null
+   },
+   "landing": {
+    "eid": {
+     "title": "Eid offers",
+     "description": "All in one place",
+     "sections": [
+      {
+       "id": "eid-words",
+       "type": "editorial",
+       "version": 1,
+       "settings": {
+        "layout": "rich-text",
+        "heading": "Made by hand in Bangladesh",
+        "body": "Every saree is woven by a master weaver in Narayanganj.\n\nWe pay fair wages and ship from our own warehouse in Dhaka."
+       }
+      },
+      {
+       "id": "eid-goods",
+       "type": "product_grid",
+       "version": 1,
+       "settings": {
+        "title": "Best sellers this week",
+        "source": {
+         "kind": "popular"
+        },
+        "columns": 4,
+        "rows": 2
+       }
+      }
+     ]
+    }
+   },
+   "templates": {
+    "product": {
+     "sections": [
+      {
+       "id": "product-faq",
+       "type": "faq",
+       "version": 1,
+       "settings": {
+        "heading": "Frequently asked questions",
+        "items": [
+         {
+          "question": "Do you deliver outside Dhaka?",
+          "answer": "Yes, to all 64 districts in 2-4 days. Delivery is ৳120 outside Dhaka."
+         },
+         {
+          "question": "Can I pay cash on delivery?",
+          "answer": "Yes. You can also pay with bKash, Nagad or a card."
+         },
+         {
+          "question": "ফেরত দেওয়ার নিয়ম কী?",
+          "answer": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ"
+         },
+         {
+          "question": "Do phones come with an official warranty?",
+          "answer": "Every phone and laptop has the brand's official warranty. Keep the box and the invoice."
+         }
+        ]
+       }
+      }
+     ],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {
+    "cart": {
+     "summary": {
+      "background": {
+       "light": "#ffffff",
+       "dark": "#1f211f"
+      },
+      "radius": 0
+     },
+     "line-title": {
+      "weight": "600"
+     }
+    }
+   },
+   "labels": {
+    "cart.heading": {
+     "en": "My basket",
+     "bn": "আমার ঝুড়ি"
+    }
+   },
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 13,
+    "css": {},
+    "policy": 2,
+    "digest": "1mw05qsll6wzy"
+   }
+  }
+ },
+ {
+  "version": 18,
+  "template": "one-product",
+  "start": "single",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#141414",
+    "primary": "#7a1f3d",
+    "primary-foreground": "#ffffff",
+    "muted": "#cac3a5",
+    "muted-foreground": "#55503d",
+    "accent": "#f3d9e0",
+    "accent-foreground": "#3a0d1c",
+    "destructive": "#981e18",
+    "border": "#e8e2c8",
+    "input": "#979179"
+   },
+   "colorScheme": "system",
+   "darkColors": {
+    "background": "#141414",
+    "foreground": "#f1f1f1",
+    "primary": "#ffb3c7",
+    "primary-foreground": "#3a0d1c",
+    "muted": "#313131",
+    "muted-foreground": "#9d9d9d",
+    "accent": "#362d30",
+    "accent-foreground": "#f1f1f1",
+    "destructive": "#ff675f",
+    "border": "#3a3a3a",
+    "input": "#707070"
+   },
+   "colorSchemeToggle": true,
+   "typography": "book",
+   "radius": "round",
+   "grid": "shelf",
+   "cardSize": "normal",
+   "imageRatio": "landscape",
+   "headerTone": "brand"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery in Dhaka",
+     "link": "/collections/sale"
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "bottom-tabs",
+    "settings": {
+     "tabs": [
+      {
+       "kind": "home"
+      },
+      {
+       "kind": "categories"
+      },
+      {
+       "kind": "link",
+       "label": "News",
+       "icon": {
+        "source": "store",
+        "name": "news"
+       },
+       "href": "/blog"
+      },
+      {
+       "kind": "account"
+      }
+     ]
+    }
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "line": "facts",
+     "action": "add"
+    },
+    "fields": [
+     "custom.care"
+    ]
+   },
+   "listing": {
+    "layout": {
+     "variant": "rows",
+     "settings": {}
+    },
+    "filters": "left"
+   },
+   "product": {
+    "layout": "stage",
+    "quantity": true,
+    "secondButton": true,
+    "emi": true,
+    "whatsapp": true,
+    "below": [
+     "reviews",
+     "policies",
+     "description",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "From the Sundarbans."
+    }
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "tiles"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "sidebar"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "beside",
+      "slides": [
+       {
+        "image": "banner-eid",
+        "phoneImage": "phone-eid",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: eid",
+        "heading": "Eid collection 2026",
+        "text": "Handwoven jamdani, delivered in 2 days across Dhaka",
+        "buttonLabel": "Shop the edit",
+        "link": "/collections/col-eid"
+       },
+       {
+        "image": "banner-tech",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: tech",
+        "heading": "Galaxy A56 5G",
+        "text": "From ৳48,999 or ৳4,083/month EMI",
+        "buttonLabel": "Buy now",
+        "link": "/products/galaxy-a56"
+       },
+       {
+        "image": "banner-boishakh",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: boishakh",
+        "heading": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ",
+        "buttonLabel": "কিনুন",
+        "link": "/collections/col-eid"
+       }
+      ]
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "product",
+    "productId": null
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [
+      {
+       "id": "product-faq",
+       "type": "faq",
+       "version": 1,
+       "settings": {
+        "heading": "Frequently asked questions",
+        "items": [
+         {
+          "question": "Do you deliver outside Dhaka?",
+          "answer": "Yes, to all 64 districts in 2-4 days. Delivery is ৳120 outside Dhaka."
+         },
+         {
+          "question": "Can I pay cash on delivery?",
+          "answer": "Yes. You can also pay with bKash, Nagad or a card."
+         },
+         {
+          "question": "ফেরত দেওয়ার নিয়ম কী?",
+          "answer": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ"
+         },
+         {
+          "question": "Do phones come with an official warranty?",
+          "answer": "Every phone and laptop has the brand's official warranty. Keep the box and the invoice."
+         }
+        ]
+       }
+      }
+     ],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {
+    "cart": {
+     "summary": {
+      "background": {
+       "light": "#ffffff",
+       "dark": "#202020"
+      },
+      "radius": 0
+     },
+     "line-title": {
+      "weight": "600"
+     }
+    }
+   },
+   "labels": {
+    "cart.heading": {
+     "en": "My basket",
+     "bn": "আমার ঝুড়ি"
+    }
+   },
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 13,
+    "css": {},
+    "policy": 2,
+    "digest": "62o62oletzta"
+   }
+  }
+ },
+ {
+  "version": 18,
+  "template": "market",
+  "start": "general",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#18201c",
+    "primary": "#17493a",
+    "primary-foreground": "#ffffff",
+    "muted": "#f1f4f1",
+    "muted-foreground": "#59635d",
+    "accent": "#e3ede6",
+    "accent-foreground": "#17493a",
+    "destructive": "#b3261e",
+    "border": "#dde3dd",
+    "input": "#7f8a83"
+   },
+   "colorScheme": "light",
+   "darkColors": null,
+   "colorSchemeToggle": false,
+   "typography": "book",
+   "radius": "soft",
+   "grid": "gallery",
+   "cardSize": "normal",
+   "imageRatio": "auto",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "",
+     "link": null
+    }
+   },
+   "header": {
+    "variant": "inline-nav",
+    "settings": {
+     "talk": "none"
+    }
+   },
+   "navigation": {
+    "source": "menu"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "line": "colours",
+     "action": "add"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "above"
+   },
+   "product": {
+    "layout": "stage",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "content_blocks",
+     "reviews",
+     "related",
+     "recently_viewed"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": ""
+    }
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "split",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "sidebar"
+   }
+  },
+  "apps": {
+   "skins": {
+    "header": {
+     "app": "scalius.noor/noor_header",
+     "values": {}
+    },
+    "footer": {
+     "app": "scalius.noor/noor_footer",
+     "values": {}
+    },
+    "product_card": {
+     "app": "scalius.noor/noor_card",
+     "values": {}
+    },
+    "product_main": {
+     "app": "scalius.noor/noor_product",
+     "values": {}
+    }
+   },
+   "template": "scalius.noor/noor",
+   "templateSkins": {
+    "header": "scalius.noor/noor_header",
+    "footer": "scalius.noor/noor_footer",
+    "product_card": "scalius.noor/noor_card",
+    "product_main": "scalius.noor/noor_product"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "noor-hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "beside",
+      "slides": [
+       {
+        "image": "banner-eid",
+        "phoneImage": "phone-eid",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: eid",
+        "heading": "Eid collection 2026",
+        "text": "Handwoven jamdani, delivered in 2 days across Dhaka",
+        "buttonLabel": "Shop the edit",
+        "link": "/collections/col-eid"
+       },
+       {
+        "image": "banner-tech",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: tech",
+        "heading": "Galaxy A56 5G",
+        "text": "From ৳48,999 or ৳4,083/month EMI",
+        "buttonLabel": "Buy now",
+        "link": "/products/galaxy-a56"
+       },
+       {
+        "image": "banner-boishakh",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: boishakh",
+        "heading": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ",
+        "buttonLabel": "কিনুন",
+        "link": "/collections/col-eid"
+       }
+      ]
+     },
+     "skin": {
+      "app": "scalius.noor/noor_hero",
+      "values": {}
+     }
+    },
+    {
+     "id": "noor-tiles",
+     "type": "category_tiles",
+     "version": 1,
+     "settings": {
+      "style": "tall",
+      "title": "Shop by category",
+      "cta": {
+       "label": "See all",
+       "href": "/categories"
+      },
+      "categoryIds": [
+       "cat-0",
+       "cat-1",
+       "cat-2",
+       "cat-3",
+       "cat-4",
+       "cat-5",
+       "cat-6",
+       "cat-7",
+       "cat-8",
+       "cat-9",
+       "cat-10",
+       "cat-11"
+      ]
+     },
+     "skin": {
+      "app": "scalius.noor/noor_tiles_categories",
+      "values": {}
+     }
+    },
+    {
+     "id": "noor-new",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "Best sellers this week",
+      "source": {
+       "kind": "on-sale"
+      },
+      "columns": 4,
+      "rows": 2
+     },
+     "skin": {
+      "app": "scalius.noor/noor_products_grid",
+      "values": {}
+     }
+    },
+    {
+     "id": "noor-feature",
+     "type": "app",
+     "version": 1,
+     "settings": {
+      "app": "scalius.noor/featured_product",
+      "values": {
+       "product": "prod_0"
+      }
+     }
+    },
+    {
+     "id": "noor-sale",
+     "type": "product_rail",
+     "version": 1,
+     "settings": {
+      "title": "On sale now",
+      "source": {
+       "kind": "on-sale"
+      },
+      "limit": 12
+     },
+     "skin": {
+      "app": "scalius.noor/noor_products_rail",
+      "values": {}
+     }
+    },
+    {
+     "id": "noor-facts",
+     "type": "usp_strip",
+     "version": 1,
+     "settings": {
+      "style": "icons",
+      "source": {
+       "kind": "delivery-facts"
+      }
+     },
+     "skin": {
+      "app": "scalius.noor/noor_promises",
+      "values": {}
+     }
+    },
+    {
+     "id": "noor-best",
+     "type": "product_rail",
+     "version": 1,
+     "settings": {
+      "title": "Popular",
+      "source": {
+       "kind": "popular"
+      },
+      "limit": 12
+     },
+     "skin": {
+      "app": "scalius.noor/noor_products_rail",
+      "values": {}
+     }
+    },
+    {
+     "id": "collections",
+     "type": "collections",
+     "version": 1,
+     "hidden": true,
+     "keptFrom": "market",
+     "settings": {
+      "carousel": "large",
+      "collectionIds": [
+       "col-eid",
+       "col-new",
+       "col-tech",
+       "col-bangla"
+      ]
+     }
+    },
+    {
+     "id": "recent",
+     "type": "recently_viewed",
+     "version": 1,
+     "hidden": true,
+     "keptFrom": "market",
+     "settings": {
+      "title": "Recently viewed"
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "translations": [
+   {
+    "locale": "bn",
+    "marketId": null,
+    "fields": {
+     "Shop by category": "ক্যাটাগরি ধরে দেখুন",
+     "See all": "সব দেখুন",
+     "New arrivals": "নতুন এসেছে",
+     "On sale now": "এখন ছাড়ে",
+     "Popular": "জনপ্রিয়"
+    }
+   }
+  ],
+  "privatePages": {
+   "controls": "footer",
+   "pages": {},
+   "tokens": {
+    "cart": {
+     "field-label": {
+      "size": 14,
+      "weight": "600"
+     },
+     "input": {
+      "background": "background",
+      "border": "input",
+      "ring": "foreground"
+     },
+     "summary-heading": {
+      "font": "body",
+      "weight": "600",
+      "size": 20,
+      "leading": "snug"
+     },
+     "summary-rows": {
+      "size": 14
+     },
+     "summary-total": {
+      "font": "body",
+      "weight": "600",
+      "size": 20
+     },
+     "summary-total-label": {
+      "size": 16,
+      "weight": "600"
+     },
+     "dialog": {
+      "background": "background",
+      "border-width": 0,
+      "radius": 0,
+      "shadow": "lg"
+     },
+     "dialog-title": {
+      "font": "body",
+      "weight": "600",
+      "size": 20,
+      "leading": "snug"
+     },
+     "dialog-text": {
+      "background": "muted",
+      "border-width": 0,
+      "radius": 0,
+      "padding": 16
+     },
+     "dialog-agree": {
+      "background": "muted",
+      "border-width": 0,
+      "radius": 0,
+      "padding": 16
+     },
+     "dialog-back": {
+      "weight": "600"
+     },
+     "dialog-confirm": {
+      "size": 16,
+      "weight": "600"
+     },
+     "line": {
+      "radius": 0
+     },
+     "line-title": {
+      "font": "body",
+      "weight": "400",
+      "size": 16
+     },
+     "line-details": {
+      "size": 14
+     },
+     "line-price": {
+      "font": "body",
+      "weight": "600",
+      "size": 16
+     },
+     "page": {
+      "background": "background"
+     },
+     "frame": {
+      "max-width": 1360
+     },
+     "chrome": {
+      "background": "background",
+      "border": "border",
+      "border-width": 0
+     },
+     "action": {
+      "size": 16,
+      "weight": "600",
+      "shadow": "none"
+     },
+     "submit": {
+      "size": 16,
+      "weight": "600",
+      "shadow": "none"
+     },
+     "notice": {
+      "background": "accent",
+      "text": "accent-foreground",
+      "border-width": 0,
+      "radius": 0
+     },
+     "lines": {
+      "background": "background",
+      "border-width": 0,
+      "radius": 0,
+      "shadow": "none",
+      "padding": 0
+     },
+     "lines-heading": {
+      "font": "heading",
+      "weight": "400",
+      "size": 28,
+      "leading": "snug"
+     },
+     "line-image": {
+      "background": "muted",
+      "border-width": 0,
+      "radius": 0,
+      "width": 72,
+      "height": 90,
+      "fit": "cover"
+     },
+     "line-quantity": {
+      "border": "input"
+     },
+     "line-remove": {
+      "size": 14
+     },
+     "fold-toggle": {
+      "background": "muted",
+      "border": "input",
+      "border-width": 1,
+      "radius": 6,
+      "shadow": "none"
+     },
+     "summary": {
+      "background": "muted",
+      "border-width": 0,
+      "radius": 0,
+      "shadow": "none",
+      "link": "foreground",
+      "padding": 16
+     },
+     "details-form": {
+      "background": "background",
+      "border-width": 0,
+      "radius": 0,
+      "shadow": "none",
+      "padding": 0
+     },
+     "section-heading": {
+      "font": "body",
+      "weight": "600",
+      "size": 20,
+      "leading": "snug"
+     },
+     "dock": {
+      "background": "background",
+      "border": "border",
+      "border-width": 0,
+      "shadow": "none"
+     },
+     "legal": {
+      "size": 14
+     }
+    },
+    "checkout": {
+     "field-label": {
+      "size": 14,
+      "weight": "600"
+     },
+     "input": {
+      "background": "background",
+      "border": "input",
+      "ring": "foreground"
+     },
+     "summary-heading": {
+      "font": "body",
+      "weight": "600",
+      "size": 20,
+      "leading": "snug"
+     },
+     "summary-rows": {
+      "size": 14
+     },
+     "summary-total": {
+      "font": "body",
+      "weight": "600",
+      "size": 20
+     },
+     "summary-total-label": {
+      "size": 16,
+      "weight": "600"
+     },
+     "page": {
+      "background": "background"
+     },
+     "frame": {
+      "max-width": 1360
+     },
+     "chrome": {
+      "background": "background",
+      "border": "border",
+      "border-width": 0
+     },
+     "action": {
+      "size": 16,
+      "weight": "600",
+      "shadow": "none"
+     },
+     "submit": {
+      "size": 16,
+      "weight": "600",
+      "shadow": "none"
+     },
+     "heading": {
+      "font": "heading",
+      "weight": "400",
+      "size": 28,
+      "leading": "snug"
+     },
+     "notice": {
+      "background": "accent",
+      "text": "accent-foreground",
+      "border-width": 0,
+      "radius": 0
+     },
+     "summary": {
+      "background": "background",
+      "border-width": 0,
+      "radius": 0,
+      "shadow": "none",
+      "link": "foreground",
+      "padding": 0
+     },
+     "gift-card": {
+      "background": "background",
+      "border-width": 0,
+      "radius": 0,
+      "shadow": "none",
+      "padding": 0
+     },
+     "checkout-empty": {
+      "background": "muted",
+      "border-width": 0,
+      "radius": 0,
+      "shadow": "none",
+      "padding": 24
+     },
+     "fold-toggle": {
+      "background": "muted",
+      "border": "input",
+      "border-width": 1,
+      "radius": 6,
+      "shadow": "none"
+     },
+     "payment-method": {
+      "background": "background",
+      "border": "border",
+      "border-width": 1,
+      "radius": 6,
+      "shadow": "none"
+     },
+     "payment-chosen": {
+      "background": "accent",
+      "text": "accent-foreground",
+      "muted": "foreground",
+      "border": "primary",
+      "border-width": 1
+     },
+     "payment-details": {
+      "background": "accent",
+      "text": "accent-foreground",
+      "border-width": 0,
+      "radius": 0,
+      "padding": 16
+     },
+     "legal": {
+      "size": 14
+     }
+    },
+    "receipt": {
+     "field-label": {
+      "size": 14,
+      "weight": "600"
+     },
+     "input": {
+      "background": "background",
+      "border": "input",
+      "ring": "foreground"
+     },
+     "summary-heading": {
+      "font": "body",
+      "weight": "600",
+      "size": 20,
+      "leading": "snug"
+     },
+     "summary-rows": {
+      "size": 14
+     },
+     "summary-total": {
+      "font": "body",
+      "weight": "600",
+      "size": 20
+     },
+     "summary-total-label": {
+      "size": 16,
+      "weight": "600"
+     },
+     "dialog": {
+      "background": "background",
+      "border-width": 0,
+      "radius": 0,
+      "shadow": "lg"
+     },
+     "dialog-title": {
+      "font": "body",
+      "weight": "600",
+      "size": 20,
+      "leading": "snug"
+     },
+     "dialog-text": {
+      "background": "muted",
+      "border-width": 0,
+      "radius": 0,
+      "padding": 16
+     },
+     "dialog-agree": {
+      "background": "muted",
+      "border-width": 0,
+      "radius": 0,
+      "padding": 16
+     },
+     "dialog-back": {
+      "weight": "600"
+     },
+     "dialog-confirm": {
+      "size": 16,
+      "weight": "600"
+     },
+     "line": {
+      "radius": 0
+     },
+     "line-title": {
+      "font": "body",
+      "weight": "400",
+      "size": 16
+     },
+     "line-details": {
+      "size": 14
+     },
+     "line-price": {
+      "font": "body",
+      "weight": "600",
+      "size": 16
+     },
+     "conversation": {
+      "background": "background",
+      "border-width": 0,
+      "radius": 0,
+      "shadow": "none",
+      "padding": 0
+     },
+     "message": {
+      "background": "muted",
+      "border-width": 0,
+      "radius": 0,
+      "padding": 12
+     },
+     "message-own": {
+      "background": "accent",
+      "text": "accent-foreground",
+      "border-width": 0,
+      "radius": 0,
+      "padding": 12
+     },
+     "page": {
+      "background": "background"
+     },
+     "frame": {
+      "max-width": 1360
+     },
+     "action": {
+      "size": 16,
+      "weight": "600",
+      "shadow": "none"
+     },
+     "submit": {
+      "size": 16,
+      "weight": "600",
+      "shadow": "none"
+     },
+     "status": {
+      "background": "background",
+      "border-width": 0,
+      "radius": 0,
+      "shadow": "none",
+      "padding": 0
+     },
+     "status-title": {
+      "font": "heading",
+      "weight": "400",
+      "size": 40,
+      "leading": "snug"
+     },
+     "status-message": {
+      "size": 16
+     },
+     "status-mark": {
+      "background": "accent",
+      "text": "accent-foreground",
+      "border-width": 0
+     },
+     "status-steps": {
+      "background": "muted",
+      "border-width": 0,
+      "radius": 0,
+      "shadow": "none",
+      "padding": 16
+     },
+     "status-badge": {
+      "background": "accent",
+      "text": "accent-foreground",
+      "border-width": 0,
+      "radius": 0
+     },
+     "summary": {
+      "background": "muted",
+      "link": "foreground"
+     },
+     "tracking": {
+      "background": "muted",
+      "border-width": 0,
+      "radius": 0,
+      "shadow": "none",
+      "padding": 24
+     },
+     "order": {
+      "background": "muted",
+      "border-width": 0,
+      "radius": 0,
+      "shadow": "none",
+      "padding": 24
+     },
+     "order-facts": {
+      "size": 16
+     },
+     "delivery": {
+      "background": "background",
+      "border-width": 0,
+      "radius": 0,
+      "shadow": "none",
+      "padding": 0
+     },
+     "section-heading": {
+      "font": "body",
+      "weight": "600",
+      "size": 20,
+      "leading": "snug"
+     },
+     "delivery-contact": {
+      "size": 16
+     },
+     "lines": {
+      "background": "background",
+      "border-width": 0,
+      "radius": 0,
+      "shadow": "none",
+      "padding": 0
+     },
+     "lines-heading": {
+      "font": "body",
+      "weight": "600",
+      "size": 20,
+      "leading": "snug"
+     },
+     "line-image": {
+      "background": "muted",
+      "border-width": 0,
+      "radius": 0,
+      "width": 72,
+      "height": 90
+     }
+    },
+    "account": {
+     "field-label": {
+      "size": 14,
+      "weight": "600"
+     },
+     "input": {
+      "background": "background",
+      "border": "input",
+      "ring": "foreground"
+     },
+     "summary-heading": {
+      "font": "body",
+      "weight": "600",
+      "size": 20,
+      "leading": "snug"
+     },
+     "summary-rows": {
+      "size": 14
+     },
+     "summary-total": {
+      "font": "body",
+      "weight": "600",
+      "size": 20
+     },
+     "summary-total-label": {
+      "size": 16,
+      "weight": "600"
+     },
+     "dialog": {
+      "background": "background",
+      "border-width": 0,
+      "radius": 0,
+      "shadow": "lg"
+     },
+     "dialog-title": {
+      "font": "body",
+      "weight": "600",
+      "size": 20,
+      "leading": "snug"
+     },
+     "dialog-text": {
+      "background": "muted",
+      "border-width": 0,
+      "radius": 0,
+      "padding": 16
+     },
+     "dialog-agree": {
+      "background": "muted",
+      "border-width": 0,
+      "radius": 0,
+      "padding": 16
+     },
+     "dialog-back": {
+      "weight": "600"
+     },
+     "dialog-confirm": {
+      "size": 16,
+      "weight": "600"
+     },
+     "line": {
+      "radius": 0
+     },
+     "line-title": {
+      "font": "body",
+      "weight": "400",
+      "size": 16
+     },
+     "line-details": {
+      "size": 14
+     },
+     "line-price": {
+      "font": "body",
+      "weight": "600",
+      "size": 16
+     },
+     "conversation": {
+      "background": "background",
+      "border-width": 0,
+      "radius": 0,
+      "shadow": "none",
+      "padding": 0
+     },
+     "message": {
+      "background": "muted",
+      "border-width": 0,
+      "radius": 0,
+      "padding": 12
+     },
+     "message-own": {
+      "background": "accent",
+      "text": "accent-foreground",
+      "border-width": 0,
+      "radius": 0,
+      "padding": 12
+     },
+     "page": {
+      "background": "background"
+     },
+     "frame": {
+      "max-width": 1360
+     },
+     "action": {
+      "size": 16,
+      "weight": "600",
+      "shadow": "none"
+     },
+     "action-critical": {
+      "size": 16,
+      "weight": "600",
+      "shadow": "none"
+     },
+     "submit": {
+      "size": 16,
+      "weight": "600",
+      "shadow": "none"
+     },
+     "navigation": {
+      "background": "background",
+      "border-width": 0,
+      "radius": 0,
+      "shadow": "none"
+     },
+     "nav-item": {
+      "size": 16,
+      "weight": "400"
+     },
+     "nav-current": {
+      "size": 16,
+      "weight": "600"
+     },
+     "sign-out": {
+      "size": 14,
+      "weight": "400"
+     },
+     "heading-title": {
+      "font": "heading",
+      "weight": "400",
+      "size": 28,
+      "leading": "snug"
+     },
+     "heading-intro": {
+      "size": 16
+     },
+     "summary": {
+      "background": "background",
+      "link": "foreground"
+     },
+     "card": {
+      "background": "background",
+      "border": "border",
+      "border-width": 1,
+      "radius": 0,
+      "shadow": "none"
+     },
+     "card-title": {
+      "font": "body",
+      "weight": "600",
+      "size": 16,
+      "leading": "snug"
+     },
+     "status-badge": {
+      "background": "accent",
+      "text": "accent-foreground",
+      "border-width": 0,
+      "radius": 0
+     },
+     "line-image": {
+      "background": "muted",
+      "border-width": 0,
+      "radius": 0,
+      "width": 72,
+      "height": 90,
+      "fit": "cover"
+     }
+    }
+   },
+   "labels": {},
+   "icons": {
+    "cart.empty": {
+     "app": "scalius.noor",
+     "file": "icons/bag.svg"
+    },
+    "drawer.empty": {
+     "app": "scalius.noor",
+     "file": "icons/bag.svg"
+    }
+   },
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 13,
+    "css": {},
+    "policy": 2,
+    "digest": "9j9s7n1rajf2t"
+   }
+  }
+ },
+ {
+  "version": 18,
+  "template": "market",
+  "start": "general",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#18201c",
+    "primary": "#7a1f3d",
+    "primary-foreground": "#ffffff",
+    "muted": "#dbdfdc",
+    "muted-foreground": "#59635d",
+    "accent": "#f3d9e0",
+    "accent-foreground": "#3a0d1c",
+    "destructive": "#b82921",
+    "border": "#dde3dd",
+    "input": "#7f8a83"
+   },
+   "colorScheme": "system",
+   "darkColors": {
+    "background": "#111614",
+    "foreground": "#f1f1f1",
+    "primary": "#ffb3c7",
+    "primary-foreground": "#3a0d1c",
+    "muted": "#2e3231",
+    "muted-foreground": "#9c9e9d",
+    "accent": "#332e30",
+    "accent-foreground": "#f1f1f1",
+    "destructive": "#ff675f",
+    "border": "#373b3a",
+    "input": "#6e7170"
+   },
+   "colorSchemeToggle": true,
+   "typography": "book",
+   "radius": "round",
+   "grid": "basket",
+   "cardSize": "normal",
+   "imageRatio": "landscape",
+   "headerTone": "brand"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery in Dhaka",
+     "link": "/collections/sale"
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "bottom-tabs",
+    "settings": {
+     "tabs": [
+      {
+       "kind": "home"
+      },
+      {
+       "kind": "categories"
+      },
+      {
+       "kind": "link",
+       "label": "News",
+       "icon": {
+        "source": "store",
+        "name": "news"
+       },
+       "href": "/blog"
+      },
+      {
+       "kind": "account"
+      }
+     ]
+    }
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "line": "colours",
+     "action": "add"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "rows",
+     "settings": {}
+    },
+    "filters": "left"
+   },
+   "product": {
+    "layout": "stage",
+    "quantity": true,
+    "secondButton": true,
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "content_blocks",
+     "reviews",
+     "related",
+     "recently_viewed"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "From the Sundarbans."
+    }
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "tiles"
+   },
+   "receipt": {
+    "layout": "split",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "sidebar"
+   }
+  },
+  "apps": {
+   "skins": {
+    "header": {
+     "app": "scalius.noor/noor_header",
+     "values": {}
+    },
+    "footer": {
+     "app": "scalius.noor/noor_footer",
+     "values": {}
+    },
+    "product_card": {
+     "app": "scalius.noor/noor_card",
+     "values": {}
+    },
+    "product_main": {
+     "app": "scalius.noor/noor_product",
+     "values": {}
+    }
+   },
+   "template": "scalius.noor/noor",
+   "templateSkins": {
+    "header": "scalius.noor/noor_header",
+    "footer": "scalius.noor/noor_footer",
+    "product_card": "scalius.noor/noor_card",
+    "product_main": "scalius.noor/noor_product"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "my-faq",
+     "type": "faq",
+     "version": 1,
+     "settings": {
+      "heading": "My own questions",
+      "items": [
+       {
+        "question": "Do you deliver outside Dhaka?",
+        "answer": "Yes, to all 64 districts in 2-4 days. Delivery is ৳120 outside Dhaka."
+       },
+       {
+        "question": "Can I pay cash on delivery?",
+        "answer": "Yes. You can also pay with bKash, Nagad or a card."
+       },
+       {
+        "question": "ফেরত দেওয়ার নিয়ম কী?",
+        "answer": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ"
+       },
+       {
+        "question": "Do phones come with an official warranty?",
+        "answer": "Every phone and laptop has the brand's official warranty. Keep the box and the invoice."
+       }
+      ]
+     }
+    },
+    {
+     "id": "noor-hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "beside",
+      "slides": [
+       {
+        "image": "banner-eid",
+        "phoneImage": "phone-eid",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: eid",
+        "heading": "Eid collection 2026",
+        "text": "Handwoven jamdani, delivered in 2 days across Dhaka",
+        "buttonLabel": "Shop the edit",
+        "link": "/collections/col-eid"
+       },
+       {
+        "image": "banner-tech",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: tech",
+        "heading": "Galaxy A56 5G",
+        "text": "From ৳48,999 or ৳4,083/month EMI",
+        "buttonLabel": "Buy now",
+        "link": "/products/galaxy-a56"
+       },
+       {
+        "image": "banner-boishakh",
+        "focalPoint": {
+         "x": 50,
+         "y": 40
+        },
+        "alt": "Campaign photo: boishakh",
+        "heading": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ",
+        "buttonLabel": "কিনুন",
+        "link": "/collections/col-eid"
+       }
+      ]
+     },
+     "skin": {
+      "app": "scalius.noor/noor_hero",
+      "values": {}
+     }
+    },
+    {
+     "id": "noor-tiles",
+     "type": "category_tiles",
+     "version": 1,
+     "hidden": true,
+     "settings": {
+      "style": "tall",
+      "title": "Shop by category",
+      "cta": {
+       "label": "See all",
+       "href": "/categories"
+      },
+      "categoryIds": [
+       "cat-0",
+       "cat-1",
+       "cat-2",
+       "cat-3",
+       "cat-4",
+       "cat-5",
+       "cat-6",
+       "cat-7",
+       "cat-8",
+       "cat-9",
+       "cat-10",
+       "cat-11"
+      ]
+     },
+     "skin": {
+      "app": "scalius.noor/noor_tiles_categories",
+      "values": {}
+     }
+    },
+    {
+     "id": "noor-new",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "Best sellers this week",
+      "source": {
+       "kind": "on-sale"
+      },
+      "columns": 4,
+      "rows": 2
+     },
+     "skin": {
+      "app": "scalius.noor/noor_products_grid",
+      "values": {}
+     }
+    },
+    {
+     "id": "noor-feature",
+     "type": "app",
+     "version": 1,
+     "settings": {
+      "app": "scalius.noor/featured_product",
+      "values": {
+       "product": "prod_0"
+      }
+     }
+    },
+    {
+     "id": "noor-sale",
+     "type": "product_rail",
+     "version": 1,
+     "settings": {
+      "title": "On sale now",
+      "source": {
+       "kind": "on-sale"
+      },
+      "limit": 12
+     },
+     "skin": {
+      "app": "scalius.noor/noor_products_rail",
+      "values": {}
+     }
+    },
+    {
+     "id": "noor-facts",
+     "type": "usp_strip",
+     "version": 1,
+     "settings": {
+      "style": "icons",
+      "source": {
+       "kind": "delivery-facts"
+      }
+     },
+     "skin": {
+      "app": "scalius.noor/noor_promises",
+      "values": {}
+     }
+    },
+    {
+     "id": "noor-best",
+     "type": "product_rail",
+     "version": 1,
+     "settings": {
+      "title": "Popular",
+      "source": {
+       "kind": "popular"
+      },
+      "limit": 12
+     },
+     "skin": {
+      "app": "scalius.noor/noor_products_rail",
+      "values": {}
+     }
+    },
+    {
+     "id": "collections",
+     "type": "collections",
+     "version": 1,
+     "hidden": true,
+     "keptFrom": "market",
+     "settings": {
+      "carousel": "large",
+      "collectionIds": [
+       "col-eid",
+       "col-new",
+       "col-tech",
+       "col-bangla"
+      ]
+     }
+    },
+    {
+     "id": "recent",
+     "type": "recently_viewed",
+     "version": 1,
+     "hidden": true,
+     "keptFrom": "market",
+     "settings": {
+      "title": "Recently viewed"
+     }
+    },
+    {
+     "id": "my-banner",
+     "type": "banner",
+     "version": 1,
+     "settings": {
+      "layout": "full",
+      "heading": "Winter shawls are here",
+      "text": "Pashmina and cotton shawls woven in Rajshahi, from ৳1,250.",
+      "mediaId": "banner-shawl",
+      "cta": {
+       "label": "Shop shawls",
+       "href": "/categories/women"
+      }
+     }
+    },
+    {
+     "id": "my-deal",
+     "type": "deal_block",
+     "version": 1,
+     "settings": {
+      "title": "Flash sale",
+      "source": {
+       "kind": "on-sale"
+      },
+      "promotionId": "promo-flash"
+     }
+    },
+    {
+     "id": "my-usp",
+     "type": "usp_strip",
+     "version": 1,
+     "settings": {
+      "style": "line",
+      "source": {
+       "kind": "custom",
+       "items": [
+        {
+         "title": "Cash on delivery",
+         "detail": "All 64 districts"
+        },
+        {
+         "title": "7-day returns",
+         "detail": "Free pickup in Dhaka"
+        },
+        {
+         "title": "Official warranty",
+         "detail": "On every phone and laptop"
+        },
+        {
+         "title": "বিকাশে পেমেন্ট",
+         "detail": "নিরাপদ ও দ্রুত"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {
+    "eid": {
+     "title": "Eid offers",
+     "description": "All in one place",
+     "sections": [
+      {
+       "id": "eid-words",
+       "type": "editorial",
+       "version": 1,
+       "settings": {
+        "layout": "rich-text",
+        "heading": "Made by hand in Bangladesh",
+        "body": "Every saree is woven by a master weaver in Narayanganj.\n\nWe pay fair wages and ship from our own warehouse in Dhaka."
+       }
+      },
+      {
+       "id": "eid-goods",
+       "type": "product_grid",
+       "version": 1,
+       "settings": {
+        "title": "Best sellers this week",
+        "source": {
+         "kind": "popular"
+        },
+        "columns": 4,
+        "rows": 2
+       }
+      }
+     ]
+    }
+   },
+   "templates": {
+    "product": {
+     "sections": [
+      {
+       "id": "product-faq",
+       "type": "faq",
+       "version": 1,
+       "settings": {
+        "heading": "Frequently asked questions",
+        "items": [
+         {
+          "question": "Do you deliver outside Dhaka?",
+          "answer": "Yes, to all 64 districts in 2-4 days. Delivery is ৳120 outside Dhaka."
+         },
+         {
+          "question": "Can I pay cash on delivery?",
+          "answer": "Yes. You can also pay with bKash, Nagad or a card."
+         },
+         {
+          "question": "ফেরত দেওয়ার নিয়ম কী?",
+          "answer": "হাতে বোনা ঢাকাই জামদানি শাড়ি, সুতি ও রেশমের মিশ্রণে তৈরি, নকশিকাঁথা ফোঁড়ের পাড় সহ উৎসবের বিশেষ সংস্করণ"
+         },
+         {
+          "question": "Do phones come with an official warranty?",
+          "answer": "Every phone and laptop has the brand's official warranty. Keep the box and the invoice."
+         }
+        ]
+       }
+      }
+     ],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "translations": [
+   {
+    "locale": "bn",
+    "marketId": null,
+    "fields": {
+     "Shop by category": "ক্যাটাগরি ধরে দেখুন",
+     "See all": "সব দেখুন",
+     "New arrivals": "নতুন এসেছে",
+     "On sale now": "এখন ছাড়ে",
+     "Popular": "জনপ্রিয়"
+    }
+   }
+  ],
+  "privatePages": {
+   "controls": "footer",
+   "pages": {},
+   "tokens": {
+    "cart": {
+     "summary": {
+      "background": {
+       "light": "#ffffff",
+       "dark": "#1d2220"
+      },
+      "radius": 0
+     },
+     "line-title": {
+      "weight": "600"
+     }
+    }
+   },
+   "labels": {
+    "cart.heading": {
+     "en": "My basket",
+     "bn": "আমার ঝুড়ি"
+    }
+   },
+   "icons": {
+    "cart.empty": {
+     "app": "scalius.noor",
+     "file": "icons/bag.svg"
+    },
+    "drawer.empty": {
+     "app": "scalius.noor",
+     "file": "icons/bag.svg"
+    }
+   },
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 13,
+    "css": {},
+    "policy": 2,
+    "digest": "y4uhu91if1fvt"
+   }
+  }
+ }
+]

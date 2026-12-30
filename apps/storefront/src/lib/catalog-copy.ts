@@ -476,7 +476,7 @@ const BN: CatalogCopy = {
     noExact: (query) => `“${query}”-এর হুবহু কোনো ফলাফল নেই।`,
   },
   nothing: {
-    search: (query) => `“${query}”-এর কিছু পাওয়া যায়নি`,
+    search: (query) => `“${query}”-\u2060এর কিছু পাওয়া যায়নি`,
     searchText: "অন্য শব্দে খুঁজুন, বা এখানে দেখুন।",
     filters: "সবগুলো একসাথে মেলে এমন কিছু নেই",
     filtersText: "একটি সরান, বা সবগুলো।",
@@ -486,7 +486,7 @@ const BN: CatalogCopy = {
     listingText: "এর বদলে এখানে দেখুন।",
     ask: "আমাদের জিজ্ঞেস করুন",
     wanted: (query) => `আপনাদের কাছে “${query}” আছে?`,
-    corrected: (query, shown) => `“${query}”-এর কিছু নেই, তাই “${shown}” দেখানো হচ্ছে।`,
+    corrected: (query, shown) => `“${query}”-\u2060এর কিছু নেই, তাই “${shown}” দেখানো হচ্ছে।`,
     categories: "ক্যাটাগরি",
     find: "পণ্য খুঁজুন",
     go: "খুঁজুন",
