@@ -204,7 +204,7 @@ export const PRESS_CASES = {
     bad: [dialog({ close: "" })],
     good: [dialog(),
       // What it suggests comes in once it is open, and there is less room beside it.
-      dialog({ tag: `style="inset:auto 0 0;margin:0;max-width:none;width:100%;box-sizing:border-box"`, open: "d.showModal();setTimeout(()=>{more.hidden=false},700)", body: `<h2>Cart</h2><button type="button" onclick="d.close()">Close</button><div id="more" hidden style="height:340px">You may also like</div>` })],
+      dialog({ tag: `style="inset:auto 0 0;margin:0;max-width:none;width:100%;box-sizing:border-box"`, open: "d.showModal();setTimeout(()=>{more.hidden=false},700)", body: `<h2>Cart</h2><div id="more" hidden style="height:340px">You may also like</div><button type="button" onclick="d.close()">Close</button>` })],
   },
   "rest-moves-badly": {
     bad: [resting("strip.scrollLeft+=70", 60), resting("strip.scrollLeft+=4", 16, "/* never stops */"), resting("strip.scrollLeft+=4", 16, "clearInterval(run)", "")],
