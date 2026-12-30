@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import { cashCollectionPoint } from "@scalius/shared/order-payment-methods";
 import { formatList } from "@scalius/shared/locale-words";
+import { MAX_ORDER_LINES } from "@scalius/shared/order-limits";
 import { MoneyInput } from "~/components/admin/shared/MoneyInput";
 import { SaveBarProvider, SaveErrorBanner, SaveNotCompleted, useSaveBar, type SaveProblem } from "~/components/admin/shared/SaveBar";
 import { NoPermissionState } from "~/components/admin/states/NotFound";
@@ -33,6 +34,7 @@ import { invalidateOrder } from "~/lib/api-mutations/orders";
 import { orderQueryOptions, type OrderDetailDto } from "~/lib/api-query-options/orders";
 import { sameFormValue } from "~/lib/form-values";
 import { InputRefusalsContext } from "~/lib/input-refusal-reporter";
+import { newRequestKey } from "~/lib/intent-request-key";
 import { lazyQuiet } from "~/lib/lazy";
 import { clearOrderNotice, showOrderNotice } from "~/lib/order-notice";
 import { formatOrderNumber } from "~/lib/order-number";
@@ -40,7 +42,7 @@ import { formatPhone } from "~/lib/phone-display";
 import { INTENT_PREFETCH_MOUNT_GRACE_MS } from "~/lib/route-query-warming";
 import { useToastsAboveBar } from "~/lib/toast-lift";
 import { typedMinor } from "~/lib/typed-money";
-import { editBody, editRows, EMPTY_DRAFT, itemName, leavesNothing, majorOf, unitsOf, withUnits, type EditDraft, type EditQuote } from "./edit-draft";
+import { editBody, editRows, EMPTY_DRAFT, itemName, leavesNothing, linesLeft, majorOf, unitsOf, withUnits, type EditDraft, type EditQuote } from "./edit-draft";
 import { editOutcome, editWarnings, moneyRows } from "./edit-outcome";
 import { editQuoteOptions } from "./edit-quote";
 import { readEditRefusal, type EditRefusal } from "./edit-refusal";
@@ -148,10 +150,10 @@ function Editor({ order, base, number, onEditing }: { order: OrderDetailDto; bas
   const askable = asked !== null && !nothingLeft && !save.isPending && !completed;
   const quoteQuery = useQuery({ ...editQuoteOptions(order.id, order.version, asked ?? {}), enabled: askable, placeholderData: keepPreviousData });
   const failure = settled && !quoteQuery.isFetching ? quoteQuery.error : null;
-  const refusal = nothingLeft ? { ...NO_REFUSAL, page: t("refused.empty") } : body === null ? { ...NO_REFUSAL, page: t("fixFirst") } : failure ? readEditRefusal(failure, rows, draft.added, words) : NO_REFUSAL;
+  const refusal = nothingLeft ? { ...NO_REFUSAL, page: t("refused.empty") } : linesLeft(draft, rows) > MAX_ORDER_LINES ? { ...NO_REFUSAL, page: t("refused.tooMany") } : body === null ? { ...NO_REFUSAL, page: t("fixFirst") } : failure ? readEditRefusal(failure, rows, draft.added, words) : NO_REFUSAL;
   const quote = quoteQuery.data ?? base;
-  const current = body !== null && settled && !nothingLeft && !failure && !quoteQuery.isPlaceholderData && quoteQuery.data !== undefined;
-  const working = body !== null && !nothingLeft && !current && !failure;
+  const current = body !== null && settled && !nothingLeft && !refusal.page && !failure && !quoteQuery.isPlaceholderData && quoteQuery.data !== undefined;
+  const working = body !== null && !refusal.page && !current && !failure;
 
   /** The edit can't be saved as it stands. */
   const stopped = refusal.page !== null && !refusal.moved;
@@ -257,10 +259,12 @@ function Editor({ order, base, number, onEditing }: { order: OrderDetailDto; bas
       await save.mutateAsync(attempt.input);
     } catch (error) {
       // An edit looks its key up before anything else, so one refused for what moved did nothing: the next is a new
-      // request. Any other failure is the dialog's to say, and a lost answer keeps its key for the same save again.
+      // request. Not after a lost answer: that save may be what moved the order, and it stays the only one to send.
       const { moved: outdated } = readEditRefusal(error, rows, draft.added, words);
-      setRefusedAsMoved(outdated === true);
-      if (outdated || readAdminApiError(error)?.code === "order_items_locked") save.forget({ orderId: order.id });
+      if (!unsure && (outdated || readAdminApiError(error)?.code === "order_items_locked")) {
+        setRefusedAsMoved(outdated === true);
+        save.forget({ orderId: order.id });
+      }
       // A price or the stock may have moved without the order.
       void askAgain();
       return;
@@ -294,7 +298,6 @@ function Editor({ order, base, number, onEditing }: { order: OrderDetailDto; bas
   const strip = useRef<HTMLDivElement>(null);
   useToastsAboveBar(strip);
 
-  const add = (key: string, line: EditDraft["added"][number]) => setDraft((now) => ({ ...now, added: [{ ...line, key }, ...now.added] }));
   const changes = [
     ...rows.flatMap((row) => {
       const units = unitsOf(row, draft);
@@ -347,7 +350,7 @@ function Editor({ order, base, number, onEditing }: { order: OrderDetailDto; bas
                         setDraft({ ...draft, added: draft.added.map((item) => item === staged ? { ...item, quantity: item.quantity + line.quantity } : item) });
                         setSaid(t("alreadyThere", { name, count: staged.quantity + line.quantity }));
                       } else {
-                        add(crypto.randomUUID(), { ...line, key: "", image: product.primaryImage ?? null });
+                        setDraft({ ...draft, added: [{ ...line, key: newRequestKey(), image: product.primaryImage ?? null }, ...draft.added] });
                         setSaid("");
                       }
                     }}

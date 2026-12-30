@@ -139,6 +139,9 @@ export function editBody(draft: EditDraft, rows: readonly EditRow[], base: EditQ
 /** Whether nothing would be left of the order. */
 export const leavesNothing = (draft: EditDraft, rows: readonly EditRow[]) => draft.added.length === 0 && rows.length > 0 && rows.every((row) => unitsOf(row, draft) === 0);
 
+/** The lines the order would have, a bundle as its items. */
+export const linesLeft = (draft: EditDraft, rows: readonly EditRow[]) => draft.added.length + rows.reduce((count, row) => unitsOf(row, draft) === 0 ? count : count + row.members.length, 0);
+
 /** What a row's lines come to at their full price, before and after, as the order's own rows show it. */
 export function rowTotal(quote: EditQuote, belongs: (line: QuoteLine) => boolean): { beforeMinor: number; afterMinor: number } {
   return quote.lines.filter(belongs).reduce((sum, line) => ({
