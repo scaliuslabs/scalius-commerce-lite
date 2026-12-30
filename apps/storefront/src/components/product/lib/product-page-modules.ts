@@ -64,11 +64,13 @@ export function productPageModules(
     similar?: number;
     /** Delivery facts and the store's published policy pages. */
     policies?: number;
+    /** The key facts stand as a table beside the photo. */
+    factsTable?: boolean;
   },
 ): { rows: RenderedProductModule[]; shelves: RenderedProductModule[] } {
   const has: Record<StorefrontProductModule, boolean> = {
     description: hasDescription(product),
-    spec_table: publicSpecificationRows(product.attributes ?? []).length > 0,
+    spec_table: publicSpecificationRows(product.attributes ?? []).length > 0 && !(context.factsTable && keyFactsSayAll(product)),
     content_blocks: renderedContentBlocks(product).length > 0,
     policies: (context.policies ?? 0) > 0,
     // A product nobody has judged yet says nothing about it.
@@ -86,6 +88,12 @@ export function productPageModules(
 /** Only saved specifications buyers can read; brand comes from the published brand record. */
 export function publicSpecificationRows(rows: NonNullable<Product["attributes"]>): NonNullable<Product["attributes"]> {
   return rows.filter((row) => row.name.trim() && row.value.trim() && row.name.trim().toLowerCase() !== "brand");
+}
+
+/** Whether the table of key facts holds every specification there is: the same rows once more, under a press, tell nobody anything. */
+function keyFactsSayAll(product: Pick<Product, "attributes">): boolean {
+  const rows = publicSpecificationRows(product.attributes ?? []);
+  return rows.length >= KEY_FACTS.least && rows.length <= KEY_FACTS.most && rows.every((row) => row.keySpec);
 }
 
 /** Specification rows grouped by attribute group, in the order they arrive. */

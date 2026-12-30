@@ -308,6 +308,8 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
 
     /* One at a time: the small ones upright at its side, exactly as high as the photo. */
     .gallery[data-photos="one"] {
+      /* Never larger than a photo of a shop's bears, whatever the screen. */
+      --photo-room: min(100svh - var(--header-height, 4.5rem) - 3rem, 44rem);
       display: grid;
       grid-template-columns: minmax(0, 1fr);
     }
@@ -332,10 +334,10 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
       block-size: 100%;
     }
 
-    /* As many whole ones as fit, and half of the next. */
+    /* Each in the photo's own shape, or less high: as many whole ones as fit, and half of the next. */
     .gallery-strip-box[data-computer] .gallery-thumb {
       inline-size: 100%;
-      block-size: calc((100cqb - var(--rows) * var(--theme-space-pair)) / (var(--rows) + 0.5));
+      block-size: min((100cqb - var(--rows) * var(--theme-space-pair)) / (var(--rows) + 0.5), var(--strip, 5rem) / var(--frame));
       aspect-ratio: auto;
     }
 
