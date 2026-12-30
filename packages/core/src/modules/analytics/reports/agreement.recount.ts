@@ -44,7 +44,7 @@ export interface Line {
 }
 export interface Counted {
   row: Row; id: string; at: number; day: string; identity: string; zone: string; zoneLabel: string; location: string; cod: boolean; collected: boolean; reversed: boolean;
-  /** Money given back beside (or, below zero, kept from) the returned goods and the units refunds name: it belongs to no line. */
+  /** Money given back beside (or, below zero, kept from) the returned goods: it belongs to no line. */
   beside: number;
   /** What it took off the taxes, below zero. */
   besideTax: number;
@@ -142,21 +142,6 @@ export class Recount {
       const offCharges = offGoods - Math.max(0, goods) - Math.max(0, charged);
       charges -= Math.max(0, Math.min(offCharges, chargesMade));
       taxes -= Math.max(0, Math.min(offCharges - chargesMade, taxes));
-    }
-    // What a refund gave back for units it names is those lines', shared by what the units not back yet were worth where it is less.
-    const named = lines.map((line) => {
-      const units = Math.min(line.quantity, mine(rows.refundLines).filter((entry) => entry.order_item_id === line.id
-        && ["refunded", "partial"].includes(str(rows.refunds.find((refund) => refund.id === entry.refund_id)?.status))).reduce((total, entry) => total + num(entry.quantity), 0));
-      return { line, worth: Math.max(0, Math.trunc((line.gross - line.disc) * units / line.quantity) - line.returns) };
-    }).filter(({ worth }) => worth > 0);
-    const beside = returns - sum((line) => line.returns);
-    const whole = named.reduce((total, { worth }) => total + worth, 0);
-    if (beside > 0) {
-      let upto = 0;
-      for (const { line, worth } of named) {
-        line.returns += beside >= whole ? worth : half((upto + worth) * (beside / whole)) - half(upto * (beside / whole));
-        upto += worth;
-      }
     }
     const gross = sum((line) => line.gross);
     const disc = sum((line) => line.disc);

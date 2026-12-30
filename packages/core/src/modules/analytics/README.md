@@ -86,7 +86,7 @@ Per line of a sales order:
 | Average order value | (Gross - discounts) / orders, rounded to the minor unit |
 | Refunded | Confirmed refunds on the period's placed orders, cancelled ones included. They leave sales through Returns. The overview converts an order's refunds together, the payment and refund reports each one, so an order in another currency can differ by a minor unit. |
 
-In the reports by line (product, variant, category, brand, collection, tax class and profit) what a refund gave back for units it names is off those products, up to what the units not already back were sold for, though the buyer kept them. Where the order gave back less than that, each named line takes its share by worth. What is left (goodwill, a lost dispute, the delivery) is in one row, "Refunds not tied to a product" (`__beside_goods`), so the reports still add up to the overview. The collection report has no such row: its rows overlap and have no total.
+A money refund is not itemised, so the reports by product, variant, category and brand, by tax class and of profit show the part no returned unit explains in one row, "Refunds not tied to a product" (`__beside_goods`), and still add up to the overview. The collection report has no such row: its rows overlap and have no total.
 
 Customers (identity is the customer record; an order without one is its own customer, never matched by phone):
 

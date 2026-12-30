@@ -120,13 +120,11 @@ function orderBreakdownReport(breakdown: OrderBreakdown, row: (group: OverviewBr
 
 /**
  * The row of a line-level report for money given back beside the returned
- * goods and the units refunds name: a goodwill refund or a lost dispute names
- * no product, so it is shown as what it is, and the report adds up to the
- * overview's returns and net sales.
+ * goods: a goodwill refund or a lost dispute names no product, so it is shown
+ * as what it is, and the report adds up to the overview's returns and net sales.
  */
 const BESIDE_GOODS = "__beside_goods";
-const BESIDE_ALL = "coalesce(sum(so.beside), 0) - (select coalesce(sum(nr.given), 0) from nr)";
-const BESIDE_GOODS_SQL = sql.raw(`(select ${BESIDE_ALL} as beside from so) as given where given.beside <> 0`);
+const BESIDE_GOODS_SQL = sql.raw("(select coalesce(sum(so.beside), 0) as beside from so) as given where given.beside <> 0");
 
 /** A line-level breakdown over merchandise lines. `labels`: the report's text columns and their expressions. */
 function lineDimensionReport(spec: { id: string; labels: Record<string, string>; linked?: true; joins: string; groupBy: string }): SqlReport {
@@ -769,7 +767,7 @@ const taxes: ReportImplementation = {
       from so
       union all
       select '${sql.raw(BESIDE_GOODS)}', -1 * given.beside, given.tax
-      from (select ${sql.raw(BESIDE_ALL)} as beside, coalesce(sum(so.beside_tax), 0) as tax from so) as given where given.beside <> 0 or given.tax <> 0`, ["tax_class", "taxable_sales", "tax_collected"]);
+      from (select coalesce(sum(so.beside), 0) as beside, coalesce(sum(so.beside_tax), 0) as tax from so) as given where given.beside <> 0 or given.tax <> 0`, ["tax_class", "taxable_sales", "tax_collected"]);
     return {
       rows: rows
         .filter((row) => !["__shipping", "__charges"].includes(String(row.tax_class)) || num(row.taxable_sales) !== 0 || num(row.tax_collected) !== 0)
@@ -918,8 +916,7 @@ const abandonedCheckouts: ReportImplementation = {
  * profit (never priced at today's cost); coverage says how much was costed.
  * A sold unit costs the store unless it is back on the shelf, or never left
  * (`costedLinesCtes`): goods refunded and not sent back, or back damaged, are lost.
- * Money given back beside the returned goods lowers profit by its whole amount,
- * the product's where a refund names it.
+ * Money given back beside the returned goods lowers profit by its whole amount.
  * A product none of whose sales has a cost has no cost of goods and no profit
  * to show, rather than nothing of either.
  */
