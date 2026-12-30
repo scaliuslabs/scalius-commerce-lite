@@ -78,7 +78,8 @@ export async function runSheets(args) {
         const shop = await openShop(built, gallery.url, noPhoto, entry);
         try {
           for (const [path, mark] of [[entry.path], ...(entry.page === "home" ? MORE : [])]) {
-            const response = await fetch(`${shop.origin}${path}`, { redirect: "manual" });
+            // As a browser goes: a shop of one product sends its home on to it.
+            const response = await fetch(`${shop.origin}${path}`);
             const html = await response.text();
             // A page that is not the one asked for would pass for the wrong reason.
             if (!/text\/html/.test(response.headers.get("content-type") ?? "") || response.status >= 500 || (mark && !html.includes(mark))) {
