@@ -79,7 +79,7 @@ export function DesignPanel({ theme, media, apps, setDraft, reveal = null, onLoo
     if (!reveal) return;
     setView(reveal.group === "productCards" ? "cards" : reveal.group === "logo" ? "logo" : reveal.colorSet === "darkColors" && themeColorSets(theme).includes("colors") ? "dark" : "colors");
     if (reveal.group === "colors") showSet.current?.(reveal.colorSet ?? "colors");
-  }, [reveal]);
+  }, [reveal]); // eslint-disable-line react-hooks/exhaustive-deps -- once per request, by the theme it was made for
 
   /** What scrolls is the tab: a group opens at its top, and the way back leads to where one was. */
   const scroller = (inside: HTMLElement | null) => inside?.closest<HTMLElement>("[role=tabpanel]");

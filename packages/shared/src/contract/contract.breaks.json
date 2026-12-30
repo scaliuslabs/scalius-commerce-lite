@@ -887,5 +887,12 @@
   "change": "$.layouts{}|product.product.fewFacts.below less_than: the max of 20 left the read (a refinement may hold it now).",
   "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): the automatic list and the layout for products with few facts are gone (nothing chooses a layout by itself), so nothing is read there.",
   "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/save-reasons.snapshot.json",
+  "from": "c3834811f7c56c5d",
+  "change": "checker: the version changed from 16 to 17: every stored private page is checked again.",
+  "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): new letters, corners and grounds of photos are checked on the buyer's own pages too. No store runs a prerelease.",
+  "type": "break"
  }
 ]
