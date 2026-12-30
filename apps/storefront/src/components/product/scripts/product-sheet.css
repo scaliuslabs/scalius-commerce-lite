@@ -31,7 +31,7 @@
 }
 
 /* The photo 16:9 across the sheet, the row's own until the product's are there: nothing moves when they come. */
-.product-sheet :is(.gallery-photo, .product-sheet-preview > img) {
+.product-sheet :is(.gallery-photo, .product-sheet-preview > .photo-table > img) {
   block-size: calc(100cqi * 9 / 16);
 }
 
@@ -39,9 +39,8 @@
   container-type: inline-size;
 }
 
-.product-sheet-preview > img {
+.product-sheet-preview > .photo-table > img {
   inline-size: 100%;
-  background: var(--photo-ground, var(--muted));
   object-fit: contain;
 }
 

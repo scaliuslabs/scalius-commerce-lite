@@ -51,18 +51,25 @@
 }
 
 /* The second photo: fetched on intent, appended once decoded, faded in while the pointer is on the card. */
+.site-root .product-card-photo {
+  transition: opacity var(--theme-duration-base) var(--theme-ease);
+}
+
 .site-root .product-card-hover-image {
   position: absolute;
   inset: 0;
-  background: var(--theme-card-ground, var(--muted));
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--theme-duration-base) var(--theme-ease);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .site-root .product-card:hover .product-card-media[data-hover-ready] > .product-card-hover-image {
     opacity: 1;
+  }
+
+  /* One lies on the table at a time. */
+  .site-root .product-card:hover .product-card-media[data-hover-ready] > .product-card-photo:not(.product-card-hover-image) {
+    opacity: 0;
   }
 }
 
@@ -294,7 +301,6 @@
 
 .site-root [data-grid="rows"] .product-card-media {
   aspect-ratio: 1;
-  background: none;
 }
 
 /* On a phone a row is read, not pressed: the button would hide a third of its photo. */
@@ -453,7 +459,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .site-root .product-card-hover-image,
+  .site-root .product-card-photo,
   .site-root .product-card-add > a {
     transition: none;
   }

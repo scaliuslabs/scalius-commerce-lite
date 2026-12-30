@@ -81,7 +81,7 @@ const missing = (id: string) => `product-option-${id}-missing`;
               {option.values.map((value) => (
                 <button
                   type="button"
-                  class:list={["variant-option-btn", value.swatch ? "option-look" : "chip"]}
+                  class:list={["variant-option-btn", value.swatch ? "option-look" : "chip", value.swatch?.imageUrl && "photo-table"]}
                   data-sx-buy="option"
                   data-buy-field-part="value"
                   data-option-definition-id={option.id}
@@ -257,7 +257,6 @@ const missing = (id: string) => `product-option-${id}-missing`;
   .option-photo {
     inline-size: 100%;
     block-size: 100%;
-    background: var(--photo-ground, var(--muted));
     object-fit: cover;
   }
 

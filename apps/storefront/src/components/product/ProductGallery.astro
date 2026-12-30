@@ -70,7 +70,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
           const sources = item.kind === "image" ? responsiveImageSources(item.url, slot) : null;
           const poster = item.posterUrl ? responsiveImageSources(item.posterUrl, slot) : null;
           return (
-            <li class="gallery-photo" data-gallery-photo={item.id} data-media-kind={item.kind} data-at={place(item.at)} data-current={item.at === 0 ? "" : undefined} data-more={item.at >= LISTED_PHOTOS ? "" : undefined} style={own ? `--own:${own}` : undefined} hidden={item.hidden}>
+            <li class="gallery-photo photo-table" data-gallery-photo={item.id} data-media-kind={item.kind} data-at={place(item.at)} data-current={item.at === 0 ? "" : undefined} data-more={item.at >= LISTED_PHOTOS ? "" : undefined} style={own ? `--own:${own}` : undefined} hidden={item.hidden}>
               {sources ? (
                 <a class="gallery-open" href={large(item.url)} data-photo-open aria-label={photoWords.zoomPhotoOf(formatCount(item.at + 1), formatCount(total))}>
                   <img
@@ -111,7 +111,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
             const source = item.kind === "image" ? item.url : item.posterUrl;
             const sources = source ? responsiveImageSources(source, STRIP_PHOTO_SLOT) : null;
             return (
-              <button type="button" class="gallery-thumb" data-gallery-thumbnail={item.id} aria-current={item.at === 0 ? "true" : undefined} aria-label={(item.kind === "video" ? words.playVideo : words.viewImage)(formatCount(item.at + 1), item.altText)} hidden={item.hidden}>
+              <button type="button" class="gallery-thumb photo-table" data-gallery-thumbnail={item.id} aria-current={item.at === 0 ? "true" : undefined} aria-label={(item.kind === "video" ? words.playVideo : words.viewImage)(formatCount(item.at + 1), item.altText)} hidden={item.hidden}>
                 {sources && <img class="photo" src={sources.src} srcset={sources.srcset} sizes={sources.sizes} alt="" width="80" height="80" loading={item.at < 7 ? "eager" : "lazy"} decoding="async" fetchpriority="low" />}
                 {item.kind === "video" && <Icon name="play" class="gallery-play size-5 fill-current" aria-hidden="true" />}
               </button>
@@ -131,7 +131,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
         <p class="text-sm tabular-nums" data-large-place aria-live="polite" data-template={photoWords.photoOf("{position}", "{total}")}></p>
         <button type="button" class="button-icon" data-sheet-close aria-label={words.closeZoom} autofocus><Icon name="x" class="size-6" aria-hidden="true" /></button>
       </div>
-      <div class="gallery-large-stage" data-large-stage><img class="photo" data-large-photo alt="" decoding="async" /></div>
+      <div class="gallery-large-stage photo-table" data-large-stage><img class="photo" data-large-photo alt="" decoding="async" /></div>
       {([-1, 1] as const).map((step) => (
         <button type="button" class="gallery-large-step button-icon" data-large-step={step} aria-label={step < 0 ? photoWords.previousPhoto : photoWords.nextPhoto}>
           <Icon name={step < 0 ? "chevron-left" : "chevron-right"} class="size-6 rtl:rotate-180" aria-hidden="true" />
@@ -169,7 +169,6 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     overflow: hidden;
     block-size: min(100cqi / var(--shape), var(--phone-photo) - var(--strip-room, 0px));
     aspect-ratio: var(--shape);
-    background: var(--photo-ground, var(--muted));
     scroll-snap-align: start;
     scroll-snap-stop: always;
   }
@@ -183,7 +182,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
 
   .gallery[data-total="1"] .gallery-track {
     justify-content: center;
-    background: var(--photo-ground, var(--muted));
+    background: var(--theme-card-ground);
   }
 
   .gallery-open {
@@ -191,10 +190,6 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     block-size: 100%;
     cursor: zoom-in;
     outline-offset: -4px;
-  }
-
-  :root:not([data-color-scheme="dark"]) .gallery-open > img {
-    mix-blend-mode: multiply;
   }
 
   /* Which of how many, on the photo itself: it slides with it and needs no script. */
@@ -240,13 +235,8 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     aspect-ratio: 1;
     overflow: hidden;
     border-radius: var(--radius);
-    background: var(--photo-ground, var(--muted));
     cursor: pointer;
     outline-offset: -2px;
-  }
-
-  :root:not([data-color-scheme="dark"]) .gallery-thumb > img {
-    mix-blend-mode: multiply;
   }
 
   .gallery-thumb[aria-current="true"]::after {

@@ -43,7 +43,7 @@ const own = section.settings.title.trim() || section.settings.text || section.se
         <li>
           <a href={hrefOf(category)}>
             {pictured && (
-              <span class="cats-photo">
+              <span class:list={["cats-photo", category.imageUrl && "photo-table"]}>
                 {category.imageUrl ? <img src={mediaImageUrl(category.imageUrl, 480)} srcset={mediaImageSrcSet(category.imageUrl)} sizes={SIZES[style]} alt="" width="320" height="320" loading={aboveFold && at < 6 ? "eager" : "lazy"} decoding="async" /> : <b aria-hidden="true">{categoryInitial(category.name)}</b>}
               </span>
             )}
@@ -119,10 +119,6 @@ const own = section.settings.title.trim() || section.settings.text || section.se
     block-size: 100%;
     object-fit: cover;
     transition: opacity var(--theme-duration-base) var(--theme-ease);
-  }
-
-  :root:not([data-color-scheme="dark"]) .cats-photo > img {
-    mix-blend-mode: multiply;
   }
 
   .cats-list a > span:last-child {

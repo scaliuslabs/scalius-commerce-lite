@@ -8,7 +8,7 @@ import type { Database } from "@scalius/database/client";
 import { recordOrderFulfilment } from "@scalius/core/modules/fulfilment";
 import { confirmManualOrderAmendment, createOrder, createOrderSchema, previewManualOrderAmendment, recordOrderReceipt, updateOrderStatus } from "@scalius/core/modules/orders";
 import { createPaymentProviders, type PaymentEvent, type PaymentProviders } from "@scalius/core/modules/payments";
-import { checkoutDocument, currencyDocument, paymentMethodsDocument } from "@scalius/core/modules/settings";
+import { checkoutDocument, paymentMethodsDocument } from "@scalius/core/modules/settings";
 import { createFakeGateway } from "@scalius/core/testing";
 import { errorResponseFromError } from "../../utils/api-response";
 import { paymentWebhookRoutes } from "../webhooks/payments";
@@ -58,7 +58,6 @@ export async function createPayStore(db: Database, env: Env, ctx: ExecutionConte
   const providers: PaymentProviders = createPaymentProviders(Object.values(gateways).map(({ gateway }) => gateway));
   await checkoutDocument.write(db, { checkoutMode: "all", partialPaymentEnabled: false, partialPaymentAmount: 0 });
   await paymentMethodsDocument.write(db, { enabledMethods: ["cod", METHOD_A, METHOD_B] });
-  await currencyDocument.write(db, { currencyCode: "BDT" });
 
   const app = new OpenAPIHono<{ Bindings: Env }>().basePath("/api/v1");
   app.onError((error, c) => {
