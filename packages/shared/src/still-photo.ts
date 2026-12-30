@@ -1,4 +1,5 @@
 import { crc32 } from "node:zlib";
+import type { StillPhotoType } from "./still-photo-types";
 
 /**
  * What a stored photo is made of. The browser shrinks and re-encodes a photo
@@ -14,9 +15,6 @@ import { crc32 } from "node:zlib";
  * writes an EXIF and a Photoshop block of its own into every one: a check
  * that refused such blocks would refuse every iPhone.
  */
-export const STILL_PHOTO_TYPES = ["image/webp", "image/jpeg"] as const;
-export type StillPhotoType = (typeof STILL_PHOTO_TYPES)[number];
-
 export interface StillPhoto<T extends string = StillPhotoType> {
   mediaType: T;
   bytes: Uint8Array<ArrayBuffer>;

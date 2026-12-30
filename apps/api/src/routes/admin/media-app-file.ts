@@ -14,13 +14,14 @@ import { appResourceOwners, media } from "@scalius/database/schema";
 import { storeLimits } from "@scalius/shared/capacity";
 import { getMediaPolicy, normalizeMediaMimeType, validateMediaFileMetadata } from "@scalius/shared/media-policy";
 import { cleanChannelPhoto } from "@scalius/shared/still-photo";
-import { and, eq, sum } from "drizzle-orm";
+import { and, eq, ne, sum } from "drizzle-orm";
 import { storeMediaBody } from "./media-body";
 
 const NO_PHOTO = "This file is no whole JPEG, PNG or WebP photo the store can show.";
 
 /**
- * What the app's photos take of the store's files, those in the trash too: a
+ * What the app's photos take of the store's files, however it brought them in
+ * and those in the trash too, but not one deleted for good (its row stays). A
  * file sent to an app is its sender's choice, so without an end to it a few
  * people could fill the storage through any app that shows their photos.
  */
@@ -28,7 +29,7 @@ async function requireRoom(db: Database, appId: string, sizeBytes: number): Prom
     const most = storeLimits().uploads.photoBytesPerApp;
     const taken = await db.select({ bytes: sum(media.size) }).from(appResourceOwners)
         .innerJoin(media, eq(media.id, appResourceOwners.resourceId))
-        .where(and(eq(appResourceOwners.pluginId, appId), eq(appResourceOwners.resourceType, "media"))).get();
+        .where(and(eq(appResourceOwners.pluginId, appId), eq(appResourceOwners.resourceType, "media"), ne(media.status, "deleted"))).get();
     if (Number(taken?.bytes ?? 0) + sizeBytes <= most) return;
     throw new AppError(507, "quota_storage", `This app's photos take the ${most / 1024 ** 2} MiB they may have in the store. Delete those it no longer shows (media.trash, then app_content.delete), or ask the owner for more (uploads.photoBytesPerApp).`);
 }

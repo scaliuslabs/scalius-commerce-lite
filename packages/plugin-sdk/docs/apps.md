@@ -319,7 +319,7 @@ The store's capacity sets each app's ceilings. Your manifest's `limits` apply in
 | One file (`ctx.files`) | 10 MiB | 100 MiB |
 | Files together | 500 MiB | 500 MiB |
 | Files people gave your pages: one form, one person, together (guests share half of it) | 5 MiB, 50 MiB (20 files), 1 GiB | 20 MiB, 50 MiB (60 files), 1 GiB |
-| Photos you made of your files (`media.import_file`), together | 4 GiB | 4 GiB |
+| Photos you brought into the store, together: past it `media.import_file` makes no more | 4 GiB | 4 GiB |
 | Event, route and cron runs per minute | 600 | 6,000 |
 | `ctx.api.call` calls per minute | 60 | 300 |
 | `ctx.http.fetch` requests per minute | 60 | 300 |
@@ -618,7 +618,7 @@ photo: async (request, ctx) => {
 - **Use `request.files` alone.** It holds what this form brought, by field, `[]` for one left empty. An id that a form sends as text is only the form's word: compare `givenBy` of `ctx.files.get(id)` with who asks.
 - **Refuse with a status of 400 or more** and the files are deleted again; so they are when your code throws.
 - **They are that person's.** Your app reads and deletes them (`ctx.files`), staff save one through `ui.to.file(id)`, and a route that answers `{ file: id }` hands it to the person who gave it alone: signed in, or with the same order proven. Everybody else reads 404.
-- **To show a photo to others, make it the store's:** `ctx.api.call("media.import_file", { body: { fileId } })` (`write_files`) answers the media id a product takes. The store writes the photo again without the place and time a phone puts in it, and refuses a file that is no whole photo. One app's photos take at most 4 GiB of the store (then `quota_storage`), so give each product or person an end too, and move a photo you could not use to the trash (`media.trash`).
+- **To show a photo to others, make it the store's:** `ctx.api.call("media.import_file", { body: { fileId } })` (`write_files`) answers the media id a product takes. The store writes the photo again without the place and time a phone puts in it, and refuses a file that is no whole photo. It makes no more once your app's photos take 4 GiB of the store (`quota_storage`; those from `media.import_url` and those in the trash count), so give each product or person an end too, and delete a photo you could not use (`media.trash`, then `app_content.delete`).
 - **They end** after `ttlSeconds` (72 hours when you leave it out, at most a year), with your app's data and with the person's.
 - **When the store could not keep a file** (too large, another type, too many), your code does not run. The buyer is back on the page the form was on, with `?file_problem=<code>` in its address; `pageFileProblem(code)` has the words in English and Bangla. A script reads the same code in `error.code`.
 - The merchant approves this with "Asks buyers for files".

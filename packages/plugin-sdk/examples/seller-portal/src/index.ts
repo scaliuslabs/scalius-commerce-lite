@@ -8,7 +8,7 @@
 // - `photo` declares `files`: the store checks and keeps the photo, private, before the handler runs. A refusal
 //   (status 400 or more) deletes it again, so somebody who is no seller leaves nothing behind.
 // - `media.import_file` makes that file a photo of the store: only then can anybody else see it. `products.update` puts it
-//   on the product under the revision that was read before; when that fails the photo goes to the trash. A product shows
+//   on the product under the revision that was read before; when that fails the photo is deleted again. A product shows
 //   eight at most, so no seller fills the store.
 
 import { definePlugin, PLUGIN_API_VERSION, ui, type PluginManifestInput, type PluginRouteRequest } from "@scalius/plugin-sdk";
@@ -118,8 +118,9 @@ export default definePlugin({
         const { file } = made.data;
         const saved = await ctx.api.call("products.update", { path: { id: productId }, body: { expectedRevision: revision, mediaIds: [file.id, ...media.map(({ mediaId }) => mediaId)] } });
         if (!saved.ok) {
-          // Somebody saved the product meanwhile: the photo goes to the trash, and the seller sends it again.
-          await ctx.api.call("media.trash", { path: { id: file.id }, body: { expectedRevision: file.revision } });
+          // Somebody saved the product meanwhile: the photo goes for good (the trash still takes room), and the seller sends it again.
+          const trashed = await ctx.api.call("media.trash", { path: { id: file.id }, body: { expectedRevision: file.revision } });
+          if (trashed.data) await ctx.api.call("app_content.delete", { body: { items: [{ type: "media", id: file.id, expectedRevision: trashed.data.file.revision }] } });
           return { status: 503, body: { redirect: PORTAL } };
         }
         await ctx.files.delete(photo.id);

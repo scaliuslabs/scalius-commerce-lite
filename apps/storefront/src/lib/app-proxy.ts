@@ -272,6 +272,11 @@ export async function proxyAppRequest(
     } as RequestInit);
     // It may answer before it has read the form (a refusal): the sender's time is over.
     clock.sent();
+    // The API may have read the part before the limit as if it were the whole form: its answer is to something nobody sent.
+    if (sent.exceeded()) {
+      void upstream.body?.cancel().catch(() => undefined);
+      return tooLarge();
+    }
   } catch {
     if (clock.late()) return plain(408, "The form took too long to arrive.");
     return sent.exceeded() ? tooLarge() : plain(502, "The app could not be reached.");

@@ -630,7 +630,7 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       floor: 4_096 * MIB, ceiling: 4_096 * MIB, ceilingWhy: "the storage is the store's own photos first",
     }),
     photoBytesPerApp: limit({
-      means: "Photos one app may have made of its own files (`media.import_file`), as long as the store keeps them, together.",
+      means: "Photos one app brought into the store, from its own files or from an address, together: past it `media.import_file` makes no more.",
       costs: {},
       from: "The same everywhere: about 1,300 of a phone's photos, and under half of the 10 GB a free account keeps",
       floor: 4_096 * MIB, ceiling: 4_096 * MIB, ceilingWhy: "whoever sends an app photos must not fill the store; a marketplace may raise it",
