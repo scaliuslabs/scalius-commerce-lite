@@ -138,6 +138,9 @@ export function gatewayInPageLanguage({ words, mark, ...gateway }: GatewayConfig
   };
 }
 
+/** Every method the store takes, by its name on this page: what an order that was placed reads by, whatever this page's currency. */
+export const storeGatewayNames = (config: CheckoutConfig): PageGateway[] => storeMethods(config).map(gatewayInPageLanguage);
+
 /**
  * The config a page carries for its scripts. What an app's methods look like (their label, line, provider and mark, in
  * the page's language alone) goes with the list the checkout draws, once, and nowhere else: `drawn` says the page draws it.

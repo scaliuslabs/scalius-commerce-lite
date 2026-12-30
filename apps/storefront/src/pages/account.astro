@@ -17,6 +17,7 @@ import { accountSummaryStats } from "@/lib/account-tabs";
 import { accountCopy } from "@/lib/account-copy";
 import { formatCount } from "@/lib/store-time-zone";
 import { getCheckoutLanguagePreset } from "@scalius/shared/checkout-language";
+import { getCheckoutConfig, storeGatewayNames } from "@/lib/api/checkout";
 import { accountUi as ui } from "@/lib/account-ui";
 import { PRIVATE_NO_STORE_CACHE_CONTROL } from "@/lib/cache-policy";
 import { resolveRequestTheme } from "@/lib/storefront-theme-context";
@@ -26,8 +27,9 @@ export const prerender = false;
 
 const rawCursor = Astro.url.searchParams.get("cursor");
 const cursor = rawCursor && rawCursor.length <= 512 ? rawCursor : null;
-const [layoutData, read, summary] = await Promise.all([
+const [layoutData, checkoutConfig, read, summary] = await Promise.all([
   getLayoutData(),
+  getCheckoutConfig(),
   readAccountOrders(Astro.request, cursor),
   readAccountSummaryForRequest(Astro.request),
 ]);
@@ -47,7 +49,7 @@ const checkoutCopy = getCheckoutLanguagePreset(layoutData?.storefrontCopy?.langu
 const stats = accountSummaryStats(summary, { storeCurrency: layoutCurrency(layoutData).code, ordersHref: "#accountOrders" });
 const countText = page && !stats ? words.count(formatCount(page.totalOrders), page.totalOrders === 1) : null;
 
-const cards = accountOrderCards(orders, copy, checkoutCopy);
+const cards = accountOrderCards(orders, copy, checkoutCopy, storeGatewayNames(checkoutConfig));
 // The theme's look for the account, only when it set tokens for it: else the page draws as without a theme.
 const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutData)).theme);
 ---

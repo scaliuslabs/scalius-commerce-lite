@@ -14,6 +14,7 @@ import OrderWishes from "@/components/order/OrderWishes.astro";
 import { storeContactLinks } from "@/lib/store-contact";
 import { shopCopy } from "@/lib/storefront-shop-copy";
 import { getActiveCheckoutLanguage, getLayoutData } from "@/lib/api";
+import { getCheckoutConfig, storeGatewayNames } from "@/lib/api/checkout";
 import { accountCopy } from "@/lib/account-copy";
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
 import { storeAddressLine } from "@scalius/shared/store-address";
@@ -34,10 +35,11 @@ export const prerender = false;
 
 const orderId = Astro.params.id ?? "";
 const signedIn = Boolean(sessionCookieOf(Astro.request));
-const [layoutData, summary, checkoutLanguage] = await Promise.all([
+const [layoutData, summary, checkoutLanguage, checkoutConfig] = await Promise.all([
   getLayoutData(),
   signedIn ? readAccountSummaryForRequest(Astro.request) : Promise.resolve(null),
   signedIn ? getActiveCheckoutLanguage().catch(() => null) : Promise.resolve(null),
+  signedIn ? getCheckoutConfig() : Promise.resolve(null),
 ]);
 // The store's language: the page's words, and the checkout language the
 // order renders with in the browser (status, delivery, payment wording).
@@ -73,6 +75,8 @@ const look = privateRouteLook(Astro, (await resolveRequestTheme(Astro, layoutDat
 
     <div data-order-detail-page data-order-id={orderId}>
       {signedIn && <script type="application/json" id="orderCheckoutCopy" set:html={serializeJsonForInlineScript(checkoutCopy)}></script>}
+      {/* The store's methods by name: an app's wallet reads by its own, never by its id. */}
+      {signedIn && checkoutConfig && <script type="application/json" id="orderGateways" set:html={serializeJsonForInlineScript(storeGatewayNames(checkoutConfig).map(({ id, name, label }) => ({ id, name, label })))}></script>}
       <noscript>
         <style>#orderLoading { display: none; }</style>
         <div class={ui.empty}>

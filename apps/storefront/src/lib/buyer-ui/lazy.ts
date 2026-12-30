@@ -1,7 +1,9 @@
 import { loadLazyScript } from "@/scripts/lazy-script";
 import type { BuyerUiOptions } from "./index";
 
-const loadRenderer = () => loadLazyScript(() => import("./index"));
+/** The renderer, once it is here. */
+let renderer: typeof import("./index") | null = null;
+const loadRenderer = () => loadLazyScript(() => import("./index")).then((module) => (renderer = module));
 
 /**
  * Starts the renderer's download beside the answer that brings the blocks, on a page whose store has an app that
@@ -9,7 +11,7 @@ const loadRenderer = () => loadLazyScript(() => import("./index"));
  */
 export function prepareBuyerUi(): void {
   // Ahead of need: a failure says nothing here, the draw itself tries again.
-  void loadLazyScript(() => import("./index"), { needed: false }).catch(() => undefined);
+  void loadLazyScript(() => import("./index"), { needed: false }).then((module) => { renderer = module; }, () => undefined);
 }
 
 /**
@@ -19,7 +21,10 @@ export function prepareBuyerUi(): void {
  * the order page call this, never the renderer itself, so a store without
  * app blocks never downloads it (the buyer-page budget,
  * `scripts/client-chunk-graph.mjs`, holds every buyer page to that). The
- * newest call for a root wins, whatever order the renderer arrives in.
+ * newest call for a root wins, whatever order the renderer arrives in. Once
+ * it is here it draws at once: a cart that draws its lines again draws their
+ * blocks in the same step, or a frame between the two shows the lines without
+ * them and the page jumps up and down again.
  */
 export function renderBuyerUiWhenNeeded(value: unknown, options: BuyerUiOptions = {}): Promise<void> {
   const root = options.root ?? document;
@@ -31,6 +36,10 @@ export function renderBuyerUiWhenNeeded(value: unknown, options: BuyerUiOptions 
   tickets.set(scope, ticket);
   const blocks = Array.isArray(value) ? value : [];
   if (blocks.length === 0 && !hasDrawnBlocks(root)) return Promise.resolve();
+  if (renderer) {
+    renderer.renderBuyerUi(value, options);
+    return Promise.resolve();
+  }
   // Without its file the page shows no app blocks; the next render tries again.
   return track(loadRenderer().then(({ renderBuyerUi }) => {
     if (tickets.get(scope) === ticket) renderBuyerUi(value, options);

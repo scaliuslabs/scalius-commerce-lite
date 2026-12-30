@@ -65,6 +65,7 @@ import { pagePath } from "@/lib/presence-url";
 import { longAnswerHtml, longAnswerWords } from "@/lib/long-answer";
 import type { MoneySummaryRow } from "@/lib/money-summary-order";
 import { getOrderReceiptReturnAddressText, getOrderReceiptSupportActionLabel } from "@/lib/order-success-localization";
+import type { ServedGateway } from "@/lib/checkout/gateway-presentation";
 import { writeWishDays } from "@/lib/order-wish-days";
 import { renderBuyerUiWhenNeeded } from "@/lib/buyer-ui/lazy";
 import { buyerOrderStatusText } from "@/lib/buyer-order-words";
@@ -91,12 +92,19 @@ const detailWindow = window as DetailWindow;
  */
 let copy: CheckoutLanguageData = ENGLISH_CHECKOUT_LANGUAGE_DATA;
 
+/** The store's methods by name (`#orderGateways`): an app's method reads by its own. */
+let gateways: ServedGateway[] | null = null;
 function readCheckoutCopy(): void {
   try {
     const parsed = JSON.parse(document.getElementById("orderCheckoutCopy")?.textContent ?? "null") as Partial<CheckoutLanguageData> | null;
     copy = parsed && typeof parsed === "object" ? { ...ENGLISH_CHECKOUT_LANGUAGE_DATA, ...parsed } : ENGLISH_CHECKOUT_LANGUAGE_DATA;
   } catch {
     copy = ENGLISH_CHECKOUT_LANGUAGE_DATA;
+  }
+  try {
+    gateways = JSON.parse(document.getElementById("orderGateways")?.textContent ?? "null") as ServedGateway[] | null;
+  } catch {
+    gateways = null;
   }
 }
 
@@ -324,7 +332,7 @@ function renderNext(detail: AccountOrderDetail): void {
   if (!next) return;
   const { order, buyerView } = detail;
   const onItsWay = orderIsOnItsWay({ ...order, buyerView });
-  const cash = cashAtTheDoor({ paymentMethod: order.paymentMethod, balanceDue: orderPaymentLine(paymentFacts(detail), copy).balanceDue });
+  const cash = cashAtTheDoor({ buyerView, balanceDue: orderPaymentLine(paymentFacts(detail), copy, gateways).balanceDue });
   const say = (id: string, line: string) => {
     const element = byId(id);
     if (!element) return;
@@ -335,7 +343,7 @@ function renderNext(detail: AccountOrderDetail): void {
   say("orderHaveReady", onItsWay && cash > 0 ? checkoutText(byId("orderHaveReady")?.dataset.text ?? "", { amount: accountMoney(cash, order.currencyCode) }) : "");
   // An order that waits for its payment: that is what the buyer has to do, so it stands first and its button in the box.
   const awaited = Boolean(buyerView.paymentAction) && (buyerView.kind === "payment_pending" || buyerView.kind === "payment_issue");
-  say("orderToPay", awaited ? orderPaymentLine(paymentFacts(detail), copy).state : "");
+  say("orderToPay", awaited ? orderPaymentLine(paymentFacts(detail), copy, gateways).state : "");
   const pay = byId("orderPay");
   if (pay) (awaited ? next : byId("orderPayment")?.parentElement)?.append(pay);
   next.querySelector<HTMLElement>("[data-order-wishes]")?.toggleAttribute("hidden", !onItsWay);
@@ -501,7 +509,7 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
       `<div class="flex justify-between gap-group ${kind ==="total" ? "border-t border-border pt-pair font-semibold text-foreground" : kind === "due" ? "font-semibold text-foreground" : "text-muted-foreground"}" data-summary-row="${kind}"><span${kind === "total" ? ' data-part="summary-total-label"' : ""}>${escapeHtml(label)}</span><span class="text-end tabular-nums">${valueHtml}</span></div>`;
     const money = (value: number) => accountMoney(value, order.currencyCode);
     const tax = order.taxAmountMinor ?? 0;
-    const paymentLine = orderPaymentLine(paymentFacts(detail), copy);
+    const paymentLine = orderPaymentLine(paymentFacts(detail), copy, gateways);
     const paidInPart = paymentLine.balanceDue > 0 && order.paidAmount > 0;
     const { delivery, discounts, charges, giftCards, returned, refunded } = placedOrderRows(paymentFacts(detail), {
       shippingMinor: order.shippingAmountMinor ?? 0,
@@ -603,7 +611,7 @@ function renderDelivery(detail: AccountOrderDetail): void {
 function renderPayment(detail: AccountOrderDetail): void {
   const { order } = detail;
   // "Gift card + Cash on delivery" and "৳800 due on delivery" when cards paid part.
-  const line = orderPaymentLine(paymentFacts(detail), copy);
+  const line = orderPaymentLine(paymentFacts(detail), copy, gateways);
   const words = accountCopy().order;
   const money = (value: number) => accountMoney(value, order.currencyCode);
   const payment = byId("orderPayment");
@@ -611,7 +619,7 @@ function renderPayment(detail: AccountOrderDetail): void {
     payment.innerHTML = [
       `<p class="font-normal text-foreground">${escapeHtml(line.method)}</p>`,
       // Handed over, nothing is "due on delivery" any more, whether or not the shop has booked the cash yet.
-      orderIsClosed(detail.buyerView.status) && order.paymentMethod === "cod" && line.balanceDue > 0 ? "" : `<p class="text-muted-foreground">${escapeHtml(line.state)}</p>`,
+      orderIsClosed(detail.buyerView.status) && detail.buyerView.cashDue ? "" : `<p class="text-muted-foreground">${escapeHtml(line.state)}</p>`,
       // An invoice still owed: "Payment due by November 20, 2026 (30 days to pay)", as the receipt says it.
       order.paymentTerms && line.balanceDue > 0
         ? `<p class="text-muted-foreground" data-payment-terms>${escapeHtml(checkoutText(order.paymentTerms.overdue ? copy.invoiceOverdueText : copy.invoiceDueText, {
@@ -628,9 +636,9 @@ function renderPayment(detail: AccountOrderDetail): void {
   const pay = byId("orderPay");
   if (pay) {
     pay.hidden = !detail.buyerView.paymentAction;
-    // A cash order owes nothing now: its button says that paying online is a choice, and looks like one, as on the receipt.
+    // What is paid in cash is owed by nobody now: the button says that paying online is a choice, and looks like one, as on the receipt.
     const awaited = detail.buyerView.kind === "payment_pending" || detail.buyerView.kind === "payment_issue";
-    const cashInHand = order.paymentMethod === "cod" && !awaited;
+    const cashInHand = Boolean(detail.buyerView.cashDue) && !awaited;
     const words = payCopy(pageLanguage());
     pay.textContent = words[cashInHand ? "payInstead" : detail.buyerView.paymentAction === "pay_balance" && order.paidAmount > 0 ? "payRest" : "pay"](money(detail.paymentRecovery.amountDue));
     pay.classList.toggle("button-main", awaited);
