@@ -46,7 +46,6 @@ const EMPTY_LAZY = "an empty cart whose lazy file does not load";
 const YELLOW_ACTION = "a yellow action row beside Place order and Confirm in their own look";
 const EDGED_BESIDE = "an edged Place order beside an action row with no border";
 const DRAWER_BELOW = "the customer's offered cart in the drawer: a line's app block under the line";
-const PILL_PAYMENT = "a theme of pill buttons on soft surfaces: the payment step in the customer's look";
 const SQUARE_CART = "a square theme: every button and field of the cart";
 const ANATOMY = "packages/shared/src/storefront-theme/private-anatomy.ts";
 const DIALOG = "apps/storefront/src/lib/cart/confirm-dialog.ts";
@@ -463,11 +462,11 @@ export const MUTATIONS = {
     expect: /a line's app block is drawn at .*the cart page puts it under the line/,
   },
   "H-g the host's other action buttons keep their surface radius": {
-    why: "an outline action button (the payment step's Apply, data-control=\"action\") draws the theme's control corners, not its round button corners",
+    why: "an outlined button (the account's See order, Buy again) draws the theme's control corners, not its round button corners",
     rewrites: [],
     css: "@layer utilities{.button-line{border-radius:var(--radius)}}",
     undoes: { file: FOUNDATION, find: "@utility button-line {" },
-    cases: [PILL_PAYMENT],
+    cases: ["a theme of pill buttons: the account"],
     expect: /corners where the theme's buttons are pills/,
   },
   "H-h a corner of its own on a square theme": {

@@ -1578,7 +1578,9 @@ function drawnAsWritten({ scope, style, radius, defaults }) {
       const wanted = defaults ? [every] : [buttons, ...(squareCorners ? [fields] : [])];
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       const corner = (variable) => { const value = getComputedStyle(document.documentElement).getPropertyValue(variable).trim(); return value.endsWith("rem") ? Number.parseFloat(value) * rem : Number.parseFloat(value) || 0; };
-      const written = { "rounded-control": "--radius", "rounded-card": "--theme-card-radius", "rounded-sheet": "--theme-sheet-radius", "rounded-button": "--theme-button-radius" };
+      const written = { "rounded-control": "--radius", "rounded-card": "--theme-card-radius", "rounded-sheet": "--theme-sheet-radius", "rounded-button": "--theme-button-radius",
+        // The foundation's own shapes carry no corner class.
+        "button-main": "--theme-button-radius", "button-line": "--theme-button-radius", "button-small": "--theme-button-radius", "button-icon": "--theme-button-radius", field: "--radius", "field-form": "--radius" };
       for (const element of wanted.length ? root.querySelectorAll(wanted.join(",")) : []) {
         if (seen.has(element) || !element.checkVisibility() || element.closest('[data-part="gateway"]') || element.classList.contains("rounded-full")) continue;
         seen.add(element);
