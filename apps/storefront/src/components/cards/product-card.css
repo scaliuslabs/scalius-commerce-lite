@@ -75,19 +75,18 @@
   padding-block-start: 1rem;
 }
 
-/* On a dark page the tile is a card and the photo keeps its lit table, a little in from the edges. */
+/* On a dark page the tile is a card; its photo reaches the edges. */
 :root[data-color-scheme="dark"] .site-root .product-card[data-shape="tile"] {
   background: var(--card);
 }
 
 :root[data-color-scheme="dark"] .site-root .product-card[data-shape="tile"] > .product-card-media {
-  margin: 0.5rem 0.5rem 0;
-  border-radius: max(0px, var(--theme-card-radius) - 0.5rem);
+  border-radius: 0;
   background: var(--photo-ground, var(--theme-card-ground));
 }
 
 :root[data-color-scheme="dark"] .site-root .product-card[data-shape="tile"] > .product-card-body {
-  padding-block-start: 0.75rem;
+  padding-block-start: 0.875rem;
 }
 
 @container product-grid (width >= 57rem) {
@@ -137,7 +136,7 @@
 
 /* ── Its price ── */
 .site-root .product-card[data-price="loud"] .sf-price-current {
-  font-size: 1.1875rem;
+  font-size: 1.3125rem;
   font-weight: 700;
 }
 
@@ -605,42 +604,15 @@
   }
 }
 
-/* ─── Goods without any photo ──────────────────────────────────────────── */
-/* One among others keeps its quiet panel with its first letter, so that the row stays a row. Where none has a photo
-   there is no panel to keep: names and prices alone, each in its own frame. */
-.site-root [data-stands="pictures"]:not(:has(.product-card:not([data-plain]))) {
-  & .product-card {
-    grid-template: "words" 1fr "add" auto / minmax(0, 1fr);
-    border: 1px solid var(--border);
-    border-radius: var(--theme-card-radius);
-    background: var(--card);
-  }
-
-  & .product-card-media {
-    display: none;
-  }
-
-  & .product-card-body.product-card-body {
-    padding: 0.875rem;
-  }
-
-  /* The name is all there is to tell them apart. */
-  & .product-card-name {
-    -webkit-line-clamp: 4;
-  }
-
-  & .product-card-add:not([data-button="full"]) {
-    grid-area: words;
-  }
-}
-
+/* ─── Goods without a photo ────────────────────────────────────────────── */
+/* The frame stays, quiet, with the first letter of the name: a shop that has no photos yet looks like one, not like a form. */
 .site-root .product-card-initial {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
   color: color-mix(in srgb, var(--foreground) 26%, transparent);
-  font: var(--theme-title-weight) 3rem / 1 var(--theme-font-heading);
+  font: var(--theme-title-weight) clamp(3rem, 30cqi, 6rem) / 1 var(--theme-font-heading);
 }
 
 @media (prefers-reduced-motion: reduce) {

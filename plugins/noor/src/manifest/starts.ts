@@ -33,7 +33,7 @@ const tokens = {
   radius: "arch", room: "airy",
   buttonShape: "pill", buttonEffect: "slide", secondButton: "soft",
   across: 3, acrossPhone: 1, gap: "close",
-  imageRatio: "square", photoFit: "whole", photoGround: "tints",
+  imageRatio: "square", photoFit: "fill", photoGround: "tints",
   headerTone: "light",
   colorScheme: "light", colorSchemeToggle: false,
 } as const;

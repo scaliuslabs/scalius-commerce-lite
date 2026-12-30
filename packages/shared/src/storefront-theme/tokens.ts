@@ -150,8 +150,8 @@ export const STOREFRONT_STATUS_COLORS = {
 /** One choice, three corners in px: a control, a card and what floats (a sheet, a menu, a dialog). */
 export const STOREFRONT_CORNERS = {
   sharp: { control: 0, card: 0, sheet: 0 },
-  soft: { control: 8, card: 10, sheet: 14 },
-  round: { control: 12, card: 24, sheet: 28 },
+  soft: { control: 8, card: 14, sheet: 16 },
+  round: { control: 14, card: 32, sheet: 32 },
   arch: { control: 14, card: 24, sheet: 28 },
 } as const satisfies Record<StorefrontThemeRadius, { control: number; card: number; sheet: number }>;
 export const STOREFRONT_BUTTON_CORNERS = { square: 0, soft: 10, pill: 9999 } as const satisfies Record<StorefrontButtonShape, number>;
@@ -181,8 +181,8 @@ export const STOREFRONT_ROOMS = {
 /** Between goods, across and down: phone, from 640, from 1024. */
 export const STOREFRONT_GAPS = {
   touching: [[2, 2], [2, 2], [2, 2]],
-  close: [[8, 8], [12, 12], [16, 16]],
-  wide: [[14, 28], [24, 36], [40, 56]],
+  close: [[8, 8], [12, 12], [14, 14]],
+  wide: [[16, 32], [28, 44], [48, 72]],
 } as const satisfies Record<StorefrontGapId, readonly [phone: readonly [number, number], tablet: readonly [number, number], computer: readonly [number, number]]>;
 
 /** What decides how goods stand. `rows`: one under the other, the photo beside the words. */

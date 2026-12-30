@@ -296,8 +296,10 @@ export const shopTagline = (shop: GalleryShop): string => SHOPS[shop].tagline;
 export const shopTotal = (shop: GalleryShop): number => SHOPS[shop].total;
 
 /** The shop's goods as listings and home rows read them; past its own list they repeat, up to its total. */
-export function shopProducts(shop: GalleryShop, count: number, offset: number, bangla: boolean): CardProduct[] {
-  const { goods, total, categories } = SHOPS[shop];
+export function shopProducts(shop: GalleryShop, count: number, offset: number, bangla: boolean, only: number | null = null): CardProduct[] {
+  const { goods: all, total, categories } = SHOPS[shop];
+  // A category lists its own goods first; what it has not, the sample shop fills with them again.
+  const goods = only === null ? all : all.filter((each) => each.in === only);
   return Array.from({ length: Math.max(0, Math.min(count, total - offset)) }, (_, at) => {
     const index = at + offset;
     const each = goods[index % goods.length]!;

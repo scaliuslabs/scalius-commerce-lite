@@ -38,7 +38,7 @@
 }
 
 .lst-head[data-head="words"] {
-  padding-block-start: 0.75rem;
+  padding-block: calc(var(--theme-space-title) * 0.9) calc(var(--theme-space-title) * 0.4);
 }
 
 .site-root[data-theme-titles="middle"] .lst-head[data-head="words"] .lst-head-words {
@@ -753,6 +753,15 @@
   .lst-head[data-head="half"] > .lst-head-words {
     grid-column: 1;
     padding: 2.5rem 3rem 2.5rem max(var(--theme-gutter), calc((100vw - var(--theme-container-width)) / 2 + var(--theme-gutter)));
+  }
+
+  /* In the true middle of the page, whatever stands at its end. */
+  .site-root[data-theme-titles="middle"] .lst > .lst-head[data-head="words"] {
+    padding-inline: 16rem;
+  }
+
+  .lst-head:not([data-head="words"]) ~ .lst-body {
+    margin-block-start: 1.5rem;
   }
 
   /* A column at the left: rows with a box and how many. */

@@ -1138,8 +1138,31 @@ html {
   --photo-ground: var(--theme-card-ground);
 }
 
+/* On a dark page a lamp stands over the photo: bright where the thing is, falling away to the card's own dark at its
+   edges, so that no white box is ever the brightest thing on the page. A photo with a clear ground stands on the card. */
+:where(:root[data-color-scheme="dark"] .site-root .photo-table) {
+  position: relative;
+}
+
+:root[data-color-scheme="dark"] .site-root .photo-table::before {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(ellipse 74% 74% at 50% 46%, transparent, color-mix(in srgb, var(--background) 34%, transparent) 52%, color-mix(in srgb, var(--background) 82%, transparent) 100%), rgb(0 0 0 / 0.1);
+  content: "";
+  pointer-events: none;
+}
+
+:root[data-color-scheme="dark"] .site-root:not([data-theme-photo$="tints"]) .photo-table:has(> .photo[data-fills], > a > .photo[data-fills]) {
+  background: var(--card);
+}
+
+:root[data-color-scheme="dark"] .site-root:not([data-theme-photo$="tints"]) .photo-table img {
+  mix-blend-mode: normal;
+}
+
 /* In a niche: a half circle over the photo, the theme's corner under it. */
-.site-root[data-theme-radius="arch"] :is(.product-card-media, .cats:is([data-style="tall"], [data-style="wide"]) .cats-photo, .gallery[data-photos] .gallery-photo:first-child, .gallery[data-one] .gallery-photo, .story-frame, .menu-photo) {
+.site-root[data-theme-radius="arch"] :is(.product-card-media, .cats:is([data-style="tall"], [data-style="wide"]) .cats-photo, .story-frame, .menu-photo) {
   overflow: hidden;
   border-radius: 50cqi 50cqi var(--theme-card-radius) var(--theme-card-radius);
   border-start-start-radius: 1000px;
@@ -1150,6 +1173,11 @@ html {
 .site-root[data-theme-radius="arch"] .product-card[data-shape="tile"] > .product-card-media {
   margin: var(--inside) var(--inside) 0;
   background: color-mix(in srgb, #fff 55%, var(--photo-ground, var(--theme-card-ground)));
+}
+
+:root[data-color-scheme="dark"] .site-root[data-theme-radius="arch"] .product-card[data-shape="tile"] > .product-card-media {
+  margin: 0;
+  border-radius: 1000px 1000px 0 0;
 }
 
 /* A photo of a product: whole in its frame. */

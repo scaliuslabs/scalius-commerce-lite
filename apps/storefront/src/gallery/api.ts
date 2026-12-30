@@ -219,7 +219,7 @@ async function browserPostAnswer(entry: GalleryEntry, path: string, request: Req
 
 /** Finite entries never wrap or invent products after the last identity. */
 function catalogProducts(entry: GalleryEntry, count: number, offset = 0): ReturnType<typeof cardProducts> {
-  if (entry.scenario.shop) return shopProducts(entry.scenario.shop, count, offset, inBangla(entry));
+  if (entry.scenario.shop) return shopProducts(entry.scenario.shop, count, offset, inBangla(entry), entry.page === "category" ? 1 : null);
   if (entry.scenario.young) {
     return cardProducts(Math.min(count, Math.max(0, (entry.scenario.catalogSize ?? 0) - offset)), offset, { bangla: entry.scenario.locale === "bn" })
       .map((product) => ({ ...product, imageUrl: null, secondaryImageUrl: null, imageAspect: null, rating: null }));
