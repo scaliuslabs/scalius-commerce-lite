@@ -690,8 +690,9 @@ function fixtureDiscounts(codes: readonly string[], lines: ReadonlyArray<{ minor
 }
 
 async function cartValidation(entry: GalleryEntry, request: Request) {
-  const body = (await request.clone().json().catch(() => null)) as { discountCodes?: string[]; items?: Array<{ cartKey?: string | null; productId: string; variantId: string; quantity: number; price: number; productName?: string | null; variantLabel?: string | null }> } | null;
-  const items = body?.items ?? [];
+  const body = (await request.clone().json().catch(() => null)) as { discountCodes?: string[]; items?: Array<{ cartKey?: string | null; productId: string; variantId: string; quantity: number; price?: number; productName?: string | null; variantLabel?: string | null }> } | null;
+  // A line sent without its price ("Buy now") gets today's, as the store's own check answers it.
+  const items = (body?.items ?? []).map((item) => ({ ...item, price: item.price ?? cardProduct(Number(/^prod_(\d+)$/.exec(item.productId)?.[1] ?? 0), { bangla: entry.scenario.locale === "bn" }).discountedPrice }));
   const issues = items.flatMap((item, index) => fixtureProductSoldOut(item.productId)
     ? [{ index, cartKey: item.cartKey ?? null, productId: item.productId, variantId: item.variantId, code: "quantity_unavailable", action: "remove", message: "Out of stock", productName: item.productName ?? null, variantLabel: item.variantLabel ?? null, requestedQuantity: item.quantity, availableQuantity: 0 }]
     : []);
