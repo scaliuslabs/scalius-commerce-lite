@@ -731,7 +731,8 @@ function repairedRead(document: Json): { ok: true; document: StorefrontThemeDocu
     if (result.success) return { ok: true, document: result.data, repairs };
     const repaired = round < READ_REPAIR_ROUNDS ? repairStoredStorefrontTheme(candidate, result.error.issues, repairs) : null;
     if (!repaired) {
-      const issue = result.error.issues[0];
+      // The one that stopped the read, not one a repair would have settled.
+      const issue = result.error.issues.find((each) => !repairStoredStorefrontTheme(candidate, [each], repairs)) ?? result.error.issues[0];
       return { ok: false, reason: `${issue?.path.join(".") || "(root)"}: ${issue?.message ?? "invalid"}` };
     }
     candidate = repaired.document;
