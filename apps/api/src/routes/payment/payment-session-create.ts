@@ -65,7 +65,6 @@ import type { FulfillmentType } from "@scalius/shared/fulfilment";
 import { orderLineTypesSql, parseOrderLineTypes } from "@scalius/core/modules/orders";
 import {
   assertPaymentSessionOrderPayable,
-  loadCurrentCurrencyCode,
   resolvePaymentSessionPolicy,
   type DepositRest,
   type PaymentSessionPolicy,
@@ -302,16 +301,6 @@ export type CustomerPaymentSessionRecoveryOrder = Pick<
   | "accountOwnerCustomerId"
 >;
 
-function createCurrentCurrencyReader(db: Database) {
-  let codePromise: Promise<string> | undefined;
-  return {
-    getCode: () => {
-      codePromise ??= loadCurrentCurrencyCode(db);
-      return codePromise;
-    },
-  };
-}
-
 export async function createPaymentSession(
   c: PaymentRouteContext,
   gatewayId: string,
@@ -379,7 +368,6 @@ async function planPaymentSession(
   const orderCurrency = resolveAuthoritativeOrderCurrency(order);
   const currencyIssue = providers.currencyIssue(gateway.id, orderCurrency.code);
   if (currencyIssue) throw new ValidationError(currencyIssue);
-  const currentCurrency = createCurrentCurrencyReader(db);
 
   const encryptionKey = getCredentialEncryptionKey(env as unknown as Record<string, unknown>);
   const checkoutFlowSettings = await assertGatewaySelectedForCheckout(db, gateway.id, providers, await reads.checkout());
@@ -387,7 +375,7 @@ async function planPaymentSession(
   const policy = await reads.policy(() => resolvePaymentSessionPolicy(db, order, {
     paymentType: input.paymentType,
     depositAmount: input.depositAmount,
-  }, checkoutFlowSettings, orderCurrency, currentCurrency.getCode));
+  }, checkoutFlowSettings, orderCurrency));
   const currency = orderCurrency.code;
   const amountMinor = policy.chargeAmountMinor;
   // The provider's limits, then its wire form (the one payment amount codec, D2): an amount it

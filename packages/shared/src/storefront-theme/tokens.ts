@@ -15,6 +15,7 @@ import {
   storefrontThemeContrast,
   storefrontThemeLuminance,
   storefrontThemeHoverSurface,
+  storefrontThemeLab,
   storefrontThemeMix,
   storefrontThemeReadableOn,
   type StorefrontThemeColorKey,
@@ -39,7 +40,7 @@ export const STOREFRONT_RATING_COLOR = "#f59e0b";
 export const STOREFRONT_TYPE_PAIRINGS = ["plain", "modern", "book", "poster"] as const;
 /** The one choice of corners (STOREFRONT_CORNERS); `round` has pill buttons. */
 export const STOREFRONT_THEME_RADII = ["sharp", "soft", "round"] as const;
-/** How products stand together (STOREFRONT_GRIDS): the page's margin, the gaps, the card's edge and ground, and how many are across. */
+/** How products stand together (STOREFRONT_GRIDS): the page's margin, the gaps, the card's edge, and how many are across. */
 export const STOREFRONT_GRID_IDS = ["shelf", "basket", "rows", "menu", "wall", "gallery"] as const;
 /** The merchant's word for the size of a card: one more or one fewer across on a computer; a phone stays as it is. */
 export const STOREFRONT_CARD_SIZES = ["small", "normal", "large"] as const;
@@ -151,8 +152,6 @@ export interface StorefrontGridSpec {
   edge: "box" | "between" | "none";
   /** A card's inside, round its words: at the sides, above and below. */
   inside: readonly [sides: number, above: number, below: number];
-  /** What a photo lies on. */
-  ground: "page" | "panel";
   /** Across by the width of the grid itself (its container), so a grid beside filters simply has fewer. */
   across: readonly StorefrontGridStep[];
   /** Whether the merchant's card size changes `across` on a computer. */
@@ -172,32 +171,32 @@ export interface StorefrontGridSpec {
 export const STOREFRONT_GRIDS = {
   /** Many goods, seen by photo and price. */
   shelf: {
-    page: STOREFRONT_PAGE_WIDTH_PX, margin: [12, 24, 32], gap: [[8, 8], [12, 12], [16, 16]], section: [32, 48], edge: "box", inside: [10, 8, 10], ground: "page",
+    page: STOREFRONT_PAGE_WIDTH_PX, margin: [12, 24, 32], gap: [[8, 8], [12, 12], [16, 16]], section: [32, 48], edge: "box", inside: [10, 8, 10],
     across: [[0, 2], [592, 3], [912, 4], [1216, 5]], sized: true, bleed: false, frames: ["square"],
   },
   /** The same goods every week: small cards, many across. */
   basket: {
-    page: STOREFRONT_PAGE_WIDTH_PX, margin: [12, 24, 32], gap: [[8, 8], [12, 12], [12, 12]], section: [32, 48], edge: "box", inside: [10, 8, 10], ground: "page",
+    page: STOREFRONT_PAGE_WIDTH_PX, margin: [12, 24, 32], gap: [[8, 8], [12, 12], [12, 12]], section: [32, 48], edge: "box", inside: [10, 8, 10],
     across: [[0, 2], [592, 4], [912, 5], [1216, 6]], sized: true, bleed: false, frames: ["landscape"],
   },
   /** Goods told apart by facts: the photo beside the words. */
   rows: {
-    page: STOREFRONT_PAGE_WIDTH_PX, margin: [12, 24, 32], gap: [[0, 0], [0, 0], [0, 0]], section: [32, 48], edge: "between", inside: [0, 12, 12], ground: "page",
+    page: STOREFRONT_PAGE_WIDTH_PX, margin: [12, 24, 32], gap: [[0, 0], [0, 0], [0, 0]], section: [32, 48], edge: "between", inside: [0, 12, 12],
     across: [[0, 1]], sized: false, bleed: false, frames: ["square"],
   },
   /** A short list read like a menu: words left, a small photo right. */
   menu: {
-    page: 1104, margin: [16, 24, 32], gap: [[0, 0], [24, 0], [24, 0]], section: [32, 48], edge: "between", inside: [0, 12, 12], ground: "panel",
+    page: 1104, margin: [16, 24, 32], gap: [[0, 0], [24, 0], [24, 0]], section: [32, 48], edge: "between", inside: [0, 12, 12],
     across: [[0, 1], [800, 2]], sized: false, bleed: false, frames: ["square"],
   },
   /** Goods chosen by looks: photo to photo, edge to edge. */
   wall: {
-    page: STOREFRONT_PAGE_WIDTH_PX, margin: [16, 24, 32], gap: [[2, 2], [2, 2], [2, 2]], section: [32, 64], edge: "none", inside: [12, 8, 20], ground: "panel",
+    page: STOREFRONT_PAGE_WIDTH_PX, margin: [16, 24, 32], gap: [[2, 2], [2, 2], [2, 2]], section: [32, 64], edge: "none", inside: [12, 8, 20],
     across: [[0, 2], [640, 3], [960, 4], [1600, 5]], sized: true, bleed: true, frames: ["phone", "square"],
   },
   /** Few, dear things with room around them. */
   gallery: {
-    page: STOREFRONT_PAGE_WIDTH_PX, margin: [16, 24, 32], gap: [[12, 24], [16, 32], [24, 48]], section: [32, 64], edge: "none", inside: [0, 12, 0], ground: "panel",
+    page: STOREFRONT_PAGE_WIDTH_PX, margin: [16, 24, 32], gap: [[12, 24], [16, 32], [24, 48]], section: [32, 64], edge: "none", inside: [0, 12, 0],
     across: [[0, 2], [912, 3]], sized: true, bleed: false, frames: ["square", "landscape"],
   },
 } as const satisfies Record<StorefrontGridId, StorefrontGridSpec>;
@@ -518,6 +517,7 @@ export function buildStorefrontColorCss(colors: StorefrontThemeColors, headerTon
     "theme-header-deep": bands.deep,
     "theme-header-raised": bands.raised,
     "theme-sale": colors.destructive,
+    "theme-card-ground": storefrontPhotoGround(colors),
     "theme-success": statusColor("success", colors),
     "theme-warning": statusColor("warning", colors),
     // The ink surface (a dark footer): the darker of text and page, as the
@@ -531,6 +531,23 @@ export function buildStorefrontColorCss(colors: StorefrontThemeColors, headerTon
     // A link's hover: the action colour toward the page, so it shows, then back toward the ink until it reads 4.5:1.
     "primary-link-hover": storefrontThemeReadableOn(storefrontThemeMix(colors.primary, colors.background, 0.25), [colors.background], colors.foreground),
   };
+}
+
+/** Under a photo on a page of a strong colour, and on a dark one. */
+const PHOTO_GROUND = { light: "#f2f2f2", dark: "#e6e6e6" } as const;
+
+/**
+ * What a photo of a thing lies on, on a card as on its page: a breath under
+ * the page's own colour, so that a studio's ground, white or nearly, goes
+ * into it (`photo-table`, theme-foundation.css: whatever is lighter takes its
+ * colour, the rest of the photo stays as it was taken). A strong or a dark
+ * page has a plain light table: a silver thing is silver in a yellow shop, a
+ * black one is seen on a black page.
+ */
+export function storefrontPhotoGround(colors: Pick<StorefrontThemeColors, "background" | "foreground">): string {
+  if (storefrontThemeColorsAreDark(colors)) return PHOTO_GROUND.dark;
+  const own = storefrontThemeMix(colors.background, "#000000", 0.05);
+  return storefrontThemeLab(own)[0] >= 90 && storefrontThemeChroma(own) <= 6 ? own : PHOTO_GROUND.light;
 }
 
 /** A status colour that reads (4.5:1) as text on every surface of a colour set, and on its own 10% tint there. */
@@ -591,7 +608,6 @@ export function buildStorefrontTokenCss(tokens: StorefrontThemeTokens): Record<s
     "theme-section-gap-desktop": rem(grid.section[1]),
     "theme-card-edge": grid.edge === "box" ? "1px solid var(--border)" : "0 solid transparent",
     "theme-card-inside": `${rem(grid.inside[1])} ${rem(grid.inside[0])} ${rem(grid.inside[2])}`,
-    "theme-card-ground": grid.ground === "panel" ? "var(--muted)" : "var(--background)",
     "theme-image-ratio": STOREFRONT_PHOTO_FRAME_CSS[storefrontThemePhotoFrame(tokens)],
     "theme-rating": STOREFRONT_RATING_COLOR,
   };

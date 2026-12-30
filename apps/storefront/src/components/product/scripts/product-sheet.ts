@@ -59,7 +59,10 @@ function preview(link: HTMLAnchorElement): HTMLElement {
     const image = new Image();
     image.src = photo.currentSrc || photo.src;
     image.alt = "";
-    box.append(image);
+    const table = document.createElement("div");
+    table.className = "photo-table";
+    table.append(image);
+    box.append(table);
   }
   const name = document.createElement("p");
   name.className = "type-product";
