@@ -46,7 +46,8 @@ const zoom = (on) => ({ touch: false, html: page(`<h1>Panjabi</h1><div data-desk
 const grows = (rule) => page(`<style>#more{transition:margin-top .3s}${rule}</style><h1>Sizes</h1><button type="button" id="b" data-buy-part="x" data-sx-buy="option" aria-pressed="false" onclick="this.setAttribute('aria-pressed','true');more.style.marginTop='1px'">M</button><p id="more">Chest 38 in</p>`);
 
 /** Colours on a phone: `count` of them, in rows of `wide` px, the label with or without their number. */
-const colours = (count, { wide = 40, row_ = "flex-wrap:wrap", label = "Colour" } = {}) => page(`<h1>Tee</h1><fieldset data-sx-buy="option-group" data-option-definition-id="color"><legend>${label}</legend><div data-sx-buy="option-values" style="display:flex;gap:8px;${row_}">${Array.from({ length: count }, (_, at) => `<button type="button" data-sx-buy="option" data-option-value="C${at}" aria-pressed="${at === 0}" aria-label="Colour ${at + 1}" onclick="for(const each of this.parentElement.children)each.setAttribute('aria-pressed',String(each===this))" style="flex:none;min-width:0;width:${wide}px;padding:0">${at + 1}</button>`).join("")}</div></fieldset>`);
+/** Swatches, or (`words`) colours that are only named. */
+const colours = (count, { wide = 40, row_ = "flex-wrap:wrap", label = "Colour", words = false } = {}) => page(`<h1>Tee</h1><fieldset data-sx-buy="option-group" data-option-definition-id="color"><legend>${label}</legend><div data-sx-buy="option-values" style="display:flex;gap:8px;${row_}">${Array.from({ length: count }, (_, at) => `<button type="button" data-sx-buy="option" data-option-value="C${at}" aria-pressed="${at === 0}" aria-label="Colour ${at + 1}" onclick="for(const each of this.parentElement.children)each.setAttribute('aria-pressed',String(each===this))" style="flex:none;min-width:0;width:${wide}px;padding:0">${words ? "" : '<i data-option-swatch style="display:inline-block;width:8px;height:8px;background:#a33"></i>'}${at + 1}</button>`).join("")}</div></fieldset>`);
 const two = (second) => page(`<h1>Tee</h1><div data-buy-part="actions"><button type="button" data-sx-buy="add" style="background:#eee;border:0" onclick="this.textContent+='.'">Add to cart</button> <button type="button" data-sx-buy="buy" style="${second}" onclick="this.textContent+='.'">Buy now</button></div>`);
 const HELD = "<script>if(!localStorage.getItem('cart:v3'))localStorage.setItem('cart:v3',JSON.stringify({items:Object.fromEntries(Array.from({length:LINES},(_,at)=>['l'+at,{quantity:1}]))}))</script>";
 /** A cart page: `held` lines in the browser, `drawn` on the page, its form or not. */
@@ -165,7 +166,7 @@ export const PRESS_CASES = {
     bad: [page(`<h1>Shop</h1><p id="top" hidden>Free delivery this week.</p>${filler(4)}<script>setTimeout(()=>{document.getElementById("top").hidden=false},1500)</script>`), page(`<h1>Shop</h1>${filler(4)}<dialog id="d"><h2>Join our list</h2><button type="button" onclick="d.close()">Close</button></dialog><script>setTimeout(()=>d.showModal(),1500)</script>`)],
     good: [page(`<h1>Shop</h1><p id="left">09:59</p>${filler(4)}<script>setInterval(()=>{left.textContent=String(Date.now()).slice(-6,-1)},100)</script>`)],
   },
-  "slow-answer": { bad: [button("setTimeout(()=>{out.textContent='38 in'+n},240)")], good: [button("out.textContent='38 in'+n")] },
+  "slow-answer": { bad: [button("setTimeout(()=>{out.textContent='38 in'+n},240)")], good: [button("out.textContent='38 in'+n"), button("b.setAttribute('aria-busy','true');setTimeout(()=>{b.removeAttribute('aria-busy');out.textContent='38 in'+n},240)", `Show the size chart<style>#b[aria-busy]::after{content:"";display:inline-block;width:16px;height:16px;border:2px solid;border-radius:8px}</style>`)] },
   "slow-done": { bad: [button("b.textContent='Loading';setTimeout(()=>{out.textContent='38 in'+n},560)")], good: [button("b.textContent='Loading';setTimeout(()=>{out.textContent='38 in'+n},120)")] },
   "swipe-ignored": {
     bad: [page(`<h1>Photos</h1><div style="overflow-x:auto;white-space:nowrap;touch-action:pan-y" class="strip">${"<span style='display:inline-block;width:200px;height:120px'>Loom</span>".repeat(6)}</div>`)],
@@ -226,8 +227,8 @@ export const PRESS_CASES = {
     good: [{ row: { page: "journal" }, html: page(`<h1>Tee</h1><fieldset data-sx-buy="option-group" style="height:20px">.</fieldset><p>1/8</p>`) }],
   },
   "colours-hidden": {
-    bad: [colours(12, { row_: "overflow-x:auto" }), colours(12, { wide: 100 }), colours(20), colours(20, { row_: "overflow-x:auto" })],
-    good: [colours(12, { wide: 44 }), colours(20, { wide: 56, row_: "overflow-x:auto", label: "Colour: 1 · 20 colours" })],
+    bad: [colours(12, { row_: "overflow-x:auto" }), colours(12, { wide: 100 }), colours(20), colours(20, { row_: "overflow-x:auto" }), colours(20, { wide: 80, words: true })],
+    good: [colours(12, { wide: 44 }), colours(11, { wide: 80, words: true }), colours(20, { wide: 56, row_: "overflow-x:auto", label: "Colour: 1 · 20 colours" })],
   },
   "two-bars": {
     bad: [{ row: { page: "page" }, html: product({ below: `${ADD()}${filler(3)}`, after: `<nav style="position:fixed;inset:auto 0 0;height:48px;background:#fff"><a href="/a">Home</a></nav><div style="position:fixed;inset:auto 0 48px;height:56px;background:#eee"><button type="button" onclick="this.textContent+='.'">Ask us</button></div>` }) }],
