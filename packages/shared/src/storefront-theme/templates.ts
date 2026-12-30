@@ -116,7 +116,7 @@ const story = (id: string, imageSide: "start" | "end" = "end") => home("editoria
 const BAZAAR: Look = {
   palette: "bazaar",
   tokens: {
-    typography: "plain", titles: "medium", titleSide: "start", capitals: false, radius: "soft", room: "close",
+    typography: "plain", titles: "medium", titleSide: "start", capitals: false, radius: "round", room: "close",
     buttonShape: "soft", buttonEffect: "shade", secondButton: "line",
     across: 5, acrossPhone: 2, gap: "close", imageRatio: "square", photoFit: "whole", photoGround: "none", headerTone: "brand",
   },
@@ -310,7 +310,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
   }),
   glow: over(NEST, {
     palette: "glow",
-    tokens: { typography: "modern", titles: "medium", titleSide: "middle", radius: "soft", buttonShape: "soft", buttonEffect: "swap", across: 4, gap: "close", photoFit: "fill" },
+    tokens: { typography: "modern", titles: "medium", titleSide: "middle", radius: "round", buttonShape: "soft", buttonEffect: "swap", across: 4, gap: "close", photoFit: "fill" },
     blocks: {
       header: ["two-rows", { menu: "panel", phoneMenu: "pictures" }],
       card: { shape: "plain", words: "middle", line: "words", button: "full" },
@@ -345,7 +345,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
   }),
   arcade: over(VOLT, {
     palette: "arcade",
-    tokens: { typography: "poster", titles: "medium", radius: "soft", buttonShape: "soft", buttonEffect: "shade", across: 5, acrossPhone: 2, imageRatio: "tall", photoFit: "fill" },
+    tokens: { typography: "poster", titles: "medium", radius: "round", buttonShape: "soft", buttonEffect: "shade", across: 5, acrossPhone: 2, imageRatio: "tall", photoFit: "fill" },
     blocks: {
       card: { shape: "box", line: "none", price: "loud", button: "none" },
       listing: { filters: "left", head: "words" },
