@@ -8,7 +8,7 @@ import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { DESIGN_RULES, measureDesign, measureFocus, measureScrollJump, pageFingerprint } from "./design-rules.mjs";
 import { contrastFindings } from "./pixel-rules.mjs";
-import { HEIGHTS, seedStorage, startServer, storages, workerContext } from "./gallery.mjs";
+import { HEIGHTS, browserOptions, seedStorage, startServer, storages, workerContext } from "./gallery.mjs";
 import { STATES } from "./states.mjs";
 import { groupFindings, writeContactSheets, writePairsReport } from "./pairs-report.mjs";
 
@@ -111,7 +111,7 @@ export async function runPairs(args) {
   // The first server warms the shared module cache alone: two that write it at once break it.
   const first = await startServer();
   const servers = [first];
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(browserOptions());
   const stop = async () => { await browser.close().catch(() => {}); for (const server of servers) server.stop(); };
   process.once("SIGINT", () => void stop().then(() => process.exit(130)));
   try {

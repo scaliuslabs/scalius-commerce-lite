@@ -4,6 +4,7 @@
 // a button that opens them (SiteMenu.astro); from nine categories on "All
 // categories" stands first and opens them all.
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { NAMES_ROW_SCRIPT } from "@/lib/inline-boot-scripts";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import type { HeaderMenu } from "./header-model";
 import { ariaCurrent, navigationChildren, navigationCurrent, navigationLinkAttributes } from "./navigation-state";
@@ -39,5 +40,6 @@ const copy = storefrontCopy(language).chrome.nav;
       );
     })}
   </ul>
+  <script is:inline set:html={NAMES_ROW_SCRIPT} />
 </nav>
 <noscript><style is:inline>.hdr-names,.hdr-names>ul{block-size:auto!important;overflow:visible!important}</style></noscript>

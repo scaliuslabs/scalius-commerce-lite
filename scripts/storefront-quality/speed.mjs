@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { brotliCompressSync, constants } from "node:zlib";
 import { builtWorker } from "../check-worker-boot.mjs";
-import { startServer } from "./gallery.mjs";
+import { browserOptions, startServer } from "./gallery.mjs";
 import { LIMITS } from "./limits.mjs";
 
 const execute = promisify(execFile);
@@ -117,7 +117,7 @@ export async function runSpeed(args) {
         const shop = await openShop(built, gallery.url, photo, job);
         const port = 20_000 + Math.floor(Math.random() * 20_000);
         const folder = mkdtempSync(join(scratch, "profile-"));
-        const browser = await chromium.launchPersistentContext(folder, { args: [`--remote-debugging-port=${port}`] });
+        const browser = await chromium.launchPersistentContext(folder, { ...browserOptions(), args: [`--remote-debugging-port=${port}`] });
         try {
           const page = await browser.newPage();
           await page.goto(`${shop.origin}/health`);

@@ -124,6 +124,26 @@ export const ACCOUNT_NAV_SCRIPT = `(() => {
 })();`;
 
 /**
+ * The names that fit whole stand in a computer's header, for the eye and for the keyboard; the others keep their place
+ * in the one line, unseen. (Without this script they fall into a second line, which is not drawn.) Measured again before
+ * the same frame is drawn whenever a name takes another width, as it does when its letters arrive. A name that fell into
+ * the second line then would count as a jump across the whole screen, for everything that moves with it by a pixel.
+ * Stands right after its row.
+ */
+export const NAMES_ROW_SCRIPT = `((row) => {
+  const names = [...row.children];
+  row.style.flexWrap = "nowrap";
+  const sizes = new ResizeObserver(() => {
+    const box = row.getBoundingClientRect();
+    for (const name of names) {
+      const { left, right } = name.getBoundingClientRect();
+      name.style.visibility = left < box.left - 1 || right > box.right + 1 ? "hidden" : "";
+    }
+  });
+  for (const each of [row, ...names]) sizes.observe(each);
+})(document.currentScript.previousElementSibling)`;
+
+/**
  * A row of chips that runs past the screen shows that it does: where it would end with a whole one, the gaps give or
  * take the little it needs to cut one. Stands right after its row.
  */
