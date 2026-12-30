@@ -829,6 +829,24 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
       cursor: pointer;
     }
 
+    /* Under a coloured bar the names lie on a white strip, "All categories" a block of ink at its start. */
+    .hdr[data-kind="search-first"][data-tone="tone"] + .hdr-row,
+    [data-theme-section-id]:has(> .hdr[data-kind="search-first"][data-tone="tone"]) > .hdr-row {
+      max-inline-size: none;
+      padding-inline: max(var(--theme-gutter), calc((100vw - var(--theme-container-width)) / 2 + var(--theme-gutter)));
+      background: var(--card);
+      box-shadow: inset 0 -1px 0 0 var(--border);
+    }
+
+    .hdr[data-kind="search-first"][data-tone="tone"] + .hdr-row .hdr-all {
+      align-self: stretch;
+      block-size: auto;
+      padding-inline: 1.125rem;
+      border-radius: 0;
+      background: var(--theme-ink);
+      color: var(--theme-ink-foreground);
+    }
+
     .hdr-all:is(:hover, [aria-expanded="true"]) {
       box-shadow: inset 0 0 0 1px var(--foreground);
     }

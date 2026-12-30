@@ -764,6 +764,18 @@
     align-items: start;
   }
 
+  /* Goods that stand in boxes have their filters in one too. */
+  .site-root[data-theme-card="box"] .lst[data-place="left"] .lst-filters {
+    padding: 0.25rem 1rem;
+    border: 1px solid var(--card-line);
+    border-radius: var(--theme-card-radius);
+    background: var(--card);
+  }
+
+  .site-root[data-theme-card="box"] .flt[data-place="left"]:not([open]) .flt-group:is(:first-of-type, :last-of-type) {
+    border-block: 0;
+  }
+
   .flt[data-place="left"]:not([open]) .flt-group:first-of-type {
     border-block-start: 1px solid var(--border);
   }

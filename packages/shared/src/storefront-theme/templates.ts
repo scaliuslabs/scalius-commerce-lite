@@ -118,7 +118,7 @@ const BAZAAR: Look = {
   tokens: {
     typography: "plain", titles: "medium", titleSide: "start", capitals: false, radius: "soft", room: "close",
     buttonShape: "soft", buttonEffect: "shade", secondButton: "line",
-    across: 5, acrossPhone: 2, gap: "close", imageRatio: "square", photoFit: "whole", photoGround: "none", headerTone: "dark",
+    across: 5, acrossPhone: 2, gap: "close", imageRatio: "square", photoFit: "whole", photoGround: "none", headerTone: "brand",
   },
   blocks: {
     header: ["search-first", { menu: "side", phoneMenu: "words" }],
