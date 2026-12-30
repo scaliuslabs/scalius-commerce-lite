@@ -56,7 +56,6 @@ import { pickReviewCopy } from "@/components/product/reviews/review-format";
 import { pickReviewFormCopy } from "@/lib/account-reviews";
 import { resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
 import { resourceBindingContext } from "@/lib/setting-bindings";
-import { productLayoutFacts } from "@/components/product/lib/product-layout-facts";
 import { storeContactLinks } from "@/lib/store-contact";
 import { shopCopy } from "@/lib/storefront-shop-copy";
 import { catalogCopy } from "@/lib/catalog-copy";
@@ -142,7 +141,6 @@ const { product, category, media, variants, recommendations } = productData;
 const requestTheme = await resolveRequestTheme(Astro, layoutData, resourceBindingContext(product, `/products/${product.slug}`, media), {
   kind: "product",
   named: [product.layout, ...product.categoryLayouts ?? []],
-  facts: productLayoutFacts(product, variants),
 });
 settlePhotoFrame(requestTheme, recommendations);
 // The theme editor's preview marks the page's parts so a click selects them.

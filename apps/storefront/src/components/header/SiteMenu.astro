@@ -107,20 +107,26 @@ const { offers, categories, links, pictures } = menu;
     cursor: pointer;
   }
 
-  .menu-row:has(> img) {
+  .menu-row:has(> .menu-picture) {
     min-block-size: 3.5rem;
   }
 
-  .menu-row > img {
+  .menu-picture {
     flex: none;
+    overflow: hidden;
     inline-size: 2.5rem;
     block-size: 2.5rem;
-    border-radius: var(--radius);
-    background: var(--muted);
+    border-radius: var(--theme-small-radius);
+  }
+
+  .menu :is(.menu-picture, .menu-photo) > img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
     object-fit: cover;
   }
 
-  .menu-row > span:first-of-type {
+  .menu-row > span:not(.menu-picture) {
     flex: 1;
     min-inline-size: 0;
     overflow-wrap: anywhere;
@@ -258,8 +264,8 @@ const { offers, categories, links, pictures } = menu;
       text-transform: var(--theme-caps, none);
     }
 
-    .menu[data-phone="large"] .menu-categories > .menu-list > li img,
-    .menu[data-phone="words"] .menu-categories > .menu-list > li img {
+    .menu[data-phone="large"] .menu-categories > .menu-list > li .menu-picture,
+    .menu[data-phone="words"] .menu-categories > .menu-list > li .menu-picture {
       display: none;
     }
 
@@ -280,13 +286,11 @@ const { offers, categories, links, pictures } = menu;
       font-weight: 600;
     }
 
-    .menu[data-phone="pictures"] .menu-categories > .menu-list > li img {
+    .menu[data-phone="pictures"] .menu-categories > .menu-list > li .menu-picture {
       inline-size: 100%;
       block-size: auto;
       aspect-ratio: 4 / 3;
       border-radius: var(--theme-card-radius);
-      background: var(--muted);
-      mix-blend-mode: normal;
     }
 
     .menu[data-phone="pictures"] .menu-categories > .menu-list > li .menu-arrow {
@@ -296,6 +300,11 @@ const { offers, categories, links, pictures } = menu;
 
   .menu-photo {
     display: none;
+  }
+
+  /* As on the cards: a theme that shows photos whole cuts none here either. */
+  .site-root[data-theme-photo^="whole"] .menu :is(.menu-picture, .menu-photo) > img {
+    object-fit: contain;
   }
 
   /* A computer: a panel under the names, as large as what stands in it. It covers and pushes nothing. */
@@ -347,7 +356,7 @@ const { offers, categories, links, pictures } = menu;
       font-size: var(--theme-text-small);
     }
 
-    .menu .menu-row > img {
+    .menu .menu-picture {
       display: none;
     }
 
@@ -482,14 +491,6 @@ const { offers, categories, links, pictures } = menu;
       grid-row: 1 / span 2;
       aspect-ratio: 4 / 3;
       border-radius: var(--theme-card-radius);
-      background: var(--muted);
-      color: #fff;
-    }
-
-    .menu[data-way="panel"][data-only] .menu-photo > img {
-      inline-size: 100%;
-      block-size: 100%;
-      object-fit: cover;
     }
 
     .menu[data-way="panel"][data-only] .menu-row {

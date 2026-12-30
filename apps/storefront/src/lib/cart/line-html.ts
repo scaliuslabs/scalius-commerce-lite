@@ -135,7 +135,7 @@ export function hostLineParts(view: CartLineView, slots: CartLineHtmlSlots): Rec
   const { words, cartKey, describedBy } = slots;
   const key = escapeHtml(view.key);
   return {
-    image: `<a href="${escapeHtml(view.productHref)}" tabindex="-1" aria-hidden="true" class="block size-16 max-w-full shrink-0 overflow-hidden rounded-control bg-muted" data-part="line-image"><img src="${escapeHtml(lineImageUrl(view.image))}" alt="" width="64" height="64" loading="lazy" decoding="async" class="h-full w-full object-contain object-center" /></a>`,
+    image: `<a href="${escapeHtml(view.productHref)}" tabindex="-1" aria-hidden="true" class="photo-table block size-16 max-w-full shrink-0 overflow-hidden rounded-control" data-part="line-image"><img src="${escapeHtml(lineImageUrl(view.image))}" alt="" width="64" height="64" loading="lazy" decoding="async" class="photo" /></a>`,
     title: `<h3 class="press-lines min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="-mt-tie line-clamp-2 break-words pt-tie" data-cart-line-name>${escapeHtml(view.name)}</a></h3>`,
     details: detailsPart(lineValues(view, slots)),
     inputs: `<div class="mt-pair grid max-w-form gap-pair" data-cart-line-inputs data-line-key="${key}" data-part="line-inputs" hidden></div>`,

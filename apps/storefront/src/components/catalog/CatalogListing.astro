@@ -180,12 +180,11 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
   import { setupCatalogSorts } from "@/lib/catalog-sort";
   import { returnListingFocus } from "@/lib/listing-focus";
   import { watchListingLinks } from "@/lib/listing-wait";
-  import { setupCatalogPaging, setupCatalogSwitch, setupCatalogTools } from "@/lib/catalog-paging";
+  import { setupCatalogPaging, setupCatalogTools } from "@/lib/catalog-paging";
 
   const setup = () => {
     setupCatalogFilters();
     setupCatalogSorts();
-    setupCatalogSwitch();
     setupCatalogTools();
     setupCatalogPaging();
     returnListingFocus();

@@ -130,6 +130,11 @@ const own = section.settings.title.trim() || section.settings.text || section.se
     transition: opacity var(--theme-duration-base) var(--theme-ease);
   }
 
+  /* As on the cards: a theme that shows photos whole cuts none here either; a circle always fills. */
+  .site-root[data-theme-photo^="whole"] .cats:not([data-style="round"]) .cats-photo > img {
+    object-fit: contain;
+  }
+
   .cats-list a > span:last-child {
     display: -webkit-box;
     overflow: hidden;

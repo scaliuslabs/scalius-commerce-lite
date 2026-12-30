@@ -27,7 +27,7 @@ const all = hero.desktop.map((slide, at) => ({ slide, phone: hero.mobile[at] ?? 
 const slides = layout === "trio" ? all.slice(0, 3) : all;
 const slide_ = layout !== "trio" && slides.length > 1;
 const picture = (image: HeroSlide, viewport: "desktop" | "mobile", at: number) => {
-  const { src, srcset, sizes } = heroImageCandidate(image, viewport, layout === "trio" && at > 0 ? "strip" : layout);
+  const { src, srcset, sizes } = heroImageCandidate(image, viewport, layout === "trio" && at > 0 ? "beside" : layout);
   return { srcset: srcset ?? src, sizes: srcset ? sizes : undefined };
 };
 const external = (href: string) => href.startsWith("https://");

@@ -32,7 +32,6 @@ import {
   type StorefrontThemeBrand,
   type StorefrontThemeDocument,
   type SettingBindingContext,
-  type StorefrontLayoutFacts,
   type StorefrontLayoutKind,
   type StorefrontPageTemplate,
 } from "@scalius/shared/storefront-theme";
@@ -89,11 +88,10 @@ export interface RequestTheme {
   componentObjects?: ReadonlyMap<string, ComponentObjects>;
 }
 
-/** A page that can have a layout of its own: its kind, every choice made for it (the most specific first) and what is known of it. */
+/** A page that can have a layout of its own: its kind and every choice made for it (the most specific first). */
 export interface PageLayoutChoice {
   kind: StorefrontLayoutKind;
   named: ReadonlyArray<string | null | undefined> | ((theme: StorefrontThemeDocument) => ReadonlyArray<string | null | undefined>);
-  facts?: StorefrontLayoutFacts;
 }
 
 /**
@@ -106,7 +104,7 @@ function themeOfPage(theme: StorefrontThemeDocument, page: PageLayoutChoice | un
   const rest = layouts || removedLayouts ? others : theme;
   if (!page) return { theme: rest, layoutId: null };
   const named = typeof page.named === "function" ? page.named(theme) : page.named;
-  const { id, layout } = resolveStorefrontLayout(theme, page.kind, { named: asked ? [asked, ...named] : named, ...(page.facts && !asked ? { facts: page.facts } : {}) });
+  const { id, layout } = resolveStorefrontLayout(theme, page.kind, { named: asked ? [asked, ...named] : named });
   return { theme: id === null ? rest : storefrontThemeDrawing(rest, layout), layoutId: id };
 }
 

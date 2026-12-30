@@ -128,7 +128,7 @@ const cardWords = adds && cardWordsOnce(Astro.locals);
       </p>
     )}
     {(words || condition) && <p class="product-card-line" data-card-fact={card.line}>{[words, condition].filter(Boolean).join(" · ")}</p>}
-    <Price amount={model.price.current} compareAt={model.price.regular} from={model.price.from} percent={card.price === "quiet" ? model.percentOff : null} />
+    <Price amount={model.price.current} compareAt={model.price.regular} from={model.price.from} percent={card.price === "quiet" && !model.soldOut ? model.percentOff : null} />
     {facts.rating && (
       <p class="product-card-stars">
         <span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2L7 14.2 2 9.3l6.9-1z" /></svg><b>{pageDigits(facts.rating.average.toFixed(1))}</b> ({formatCount(facts.rating.count)})</span>

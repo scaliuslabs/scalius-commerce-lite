@@ -145,6 +145,13 @@
   --theme-line-section: 1.4;
 }
 
+/* What opens over a page has a bar, not a page's head, and little room: titles and margins keep to it in an airy theme too. */
+.sheet:not(.menu),
+[data-private="cart-drawer"] {
+  --theme-text-section: 1.25rem;
+  --theme-gutter: 1.25rem;
+}
+
 /* Roles made of the theme's own: worked out where the theme writes, and once at the root for what lies outside it. */
 :root,
 .site-root {
@@ -320,6 +327,10 @@
   letter-spacing: var(--theme-title-tracking);
   text-transform: var(--theme-caps, none);
   text-wrap: balance;
+}
+
+@utility type-logo {
+  font: var(--theme-title-weight) var(--theme-text-logo) / var(--theme-line-logo) var(--theme-font-heading);
 }
 
 /* The shop's name where it stands for the logo: one hand in the header, the footer and the checkout. */

@@ -269,31 +269,6 @@
   outline-offset: 2px;
 }
 
-.lst-switch {
-  display: flex;
-  flex: none;
-  margin-inline-end: calc(var(--theme-gutter) - 0.625rem);
-}
-
-.lst-switch > button {
-  display: grid;
-  place-items: center;
-  inline-size: 2.5rem;
-  block-size: var(--theme-control);
-  border: 0;
-  background: none;
-  color: var(--muted-foreground);
-  cursor: pointer;
-}
-
-.lst-switch > button[aria-pressed="true"] {
-  color: var(--foreground);
-}
-
-.lst-switch > button[aria-pressed="true"] svg {
-  stroke-width: 2.25;
-}
-
 .lst-chosen {
   display: flex;
   flex-wrap: wrap;
@@ -665,10 +640,6 @@
   .lst-chips > a.chip,
   .lst[data-place]:not([data-place="drawer"]) .lst-chips > [data-catalog-filter-open] {
     display: none;
-  }
-
-  .lst-switch {
-    margin-inline-end: -0.625rem;
   }
 
   /* In the page the filters are no sheet. */

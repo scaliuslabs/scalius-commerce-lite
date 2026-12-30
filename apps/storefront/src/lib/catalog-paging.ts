@@ -12,7 +12,6 @@ export function catalogCountText(total: number, capped = false): string {
 }
 
 const GRID = "[data-catalog-results] .product-grid";
-const VIEW_KEY = "scalius:listing-view";
 
 /** The goods of another page of this listing, and where the page after it is. */
 async function readPage(href: string): Promise<{ cards: Element[]; next: string | null } | null> {
@@ -131,33 +130,6 @@ export function setupCatalogPaging(): void {
     });
   }, { rootMargin: "1200px 0px" });
   ahead.observe(more);
-}
-
-/**
- * Puts the buyer's own choice of pictures or rows before the goods paint: the
- * frame just before the script names the pictures' grid. Constant code, so the
- * page policy names it by its hash.
- */
-export const CATALOG_VIEW_RESTORE_SCRIPT = '(function(s){try{var f=s.previousElementSibling,v=localStorage.getItem("scalius:listing-view");if(v)f.firstElementChild.setAttribute("data-grid",v==="rows"?v:f.getAttribute("data-pictures"))}catch(e){}})(document.currentScript)';
-
-export function setupCatalogSwitch(): void {
-  const box = document.querySelector<HTMLElement>("[data-catalog-switch]");
-  const grid = document.querySelector<HTMLElement>(GRID);
-  const pictures = grid?.parentElement?.dataset.pictures;
-  if (!box || !grid || !pictures) return;
-  const mark = () => box.querySelectorAll<HTMLButtonElement>("button").forEach((button) => button.setAttribute("aria-pressed", String((button.dataset.view === "rows") === (grid.dataset.grid === "rows"))));
-  mark();
-  box.addEventListener("click", (event) => {
-    const view = (event.target as Element).closest<HTMLElement>("button")?.dataset.view;
-    if (!view) return;
-    grid.dataset.grid = view === "rows" ? "rows" : pictures;
-    try {
-      localStorage.setItem(VIEW_KEY, view);
-    } catch {
-      // Private mode: the choice lasts for this page only.
-    }
-    mark();
-  });
 }
 
 /** On a phone the row of filters leaves while one reads on and is back with the first move up. */

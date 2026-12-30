@@ -69,17 +69,19 @@ export default function DrawerRecommendations({ productIds }: { productIds: read
                 href={pagePath(`/products/${encodeURIComponent(product.slug)}`)}
                 className="flex h-full flex-col rounded-card border border-border bg-background p-tie transition-colors hover:border-foreground/30"
               >
-                <img
-                  src={src}
-                  srcSet={srcset}
-                  sizes={sizes}
-                  alt={product.imageAlt || product.name}
-                  width={100}
-                  height={100}
-                  loading="lazy"
-                  decoding="async"
-                  className="aspect-square w-full rounded-control bg-muted object-cover"
-                />
+                <span className="photo-table block aspect-square w-full overflow-hidden rounded-control">
+                  <img
+                    src={src}
+                    srcSet={srcset}
+                    sizes={sizes}
+                    alt={product.imageAlt || product.name}
+                    width={100}
+                    height={100}
+                    loading="lazy"
+                    decoding="async"
+                    className="photo"
+                  />
+                </span>
                 <span className="line-clamp-2 pt-tie text-sm font-normal text-foreground">
                   {product.name}
                 </span>
