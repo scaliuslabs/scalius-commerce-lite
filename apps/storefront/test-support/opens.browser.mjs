@@ -1,0 +1,235 @@
+// What a control promises to open, it opens: headless Chromium with a real
+// finger, mouse and keyboard on the built shop (`pnpm build` first: the built
+// styles stand in another order than the dev server's), over the gallery's
+// sample shops. Each case presses and asks for the outcome: the words can be
+// read, and a panel is as large as what stands in it.
+//
+//   pnpm test:opens [--case "menu"] [--shots <folder>]
+//   Exit 0: everything opened; 1: something did not; 2: the check could not run.
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium } from "playwright";
+import { builtWorker } from "../../../scripts/check-worker-boot.mjs";
+import { startServer } from "../../../scripts/storefront-quality/gallery.mjs";
+import { openShop } from "../../../scripts/storefront-quality/speed.mjs";
+
+const at = process.argv.indexOf("--case");
+const ONLY = at >= 0 ? process.argv[at + 1] : "";
+/** Where a picture of each case goes, as it stands at its end and with its menu open. */
+const SHOTS = process.argv.includes("--shots") ? process.argv[process.argv.indexOf("--shots") + 1] : "";
+/** Pages at once, each in a shop and a browser context of its own. */
+const JOBS = 4;
+const SIZES = {
+  phone: { viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true },
+  computer: { viewport: { width: 1440, height: 900 } },
+  laptop: { viewport: { width: 1024, height: 640 } },
+};
+/** The widest strip of a panel with nothing in it, px: the room a panel leaves round its rows, not a missing column. */
+const EMPTY_MOST = 40;
+/** The menu waits this long under a resting pointer before it opens (site-menu.ts), and then some. */
+const REST_MS = 700;
+
+const shoot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name.replace(/[^\w-]+/g, "-")}.png`) }); };
+const near = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+
+/** The letters of the words that hide behind "Read more" a buyer can read: drawn, with a height, and not cut off by a box around them. */
+const readable = (page, selector) => page.evaluate((selector) => {
+  let letters = 0;
+  let all = 0;
+  for (const root of document.querySelectorAll(selector)) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent.trim();
+      if (!text) continue;
+      all += text.length;
+      if (!node.parentElement.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const boxes = [...range.getClientRects()];
+      let shown = boxes.filter((box) => box.height > 0 && box.width > 0);
+      for (let box = node.parentElement; box && box !== document.body; box = box.parentElement) {
+        if (getComputedStyle(box).overflowY === "visible") continue;
+        const { top, bottom } = box.getBoundingClientRect();
+        shown = shown.filter((line) => line.top >= top - 2 && line.bottom <= bottom + 6);
+      }
+      letters += boxes.length ? text.length * (shown.length / boxes.length) : 0;
+    }
+  }
+  return { letters: Math.round(letters), all };
+}, selector);
+
+/** Presses "Read more" and asks: is every word there, does the control still say something, and does it fold again? */
+async function readMore(page, { words, control, press }) {
+  const button = page.locator(control).first();
+  if (await button.count() === 0) return [`no ${control} on the page: the case tests nothing`];
+  await button.scrollIntoViewIfNeeded();
+  const before = await readable(page, words);
+  const says = async () => (await button.innerText()).trim();
+  const first = await says();
+  await press(button);
+  await near(page);
+  const open = await readable(page, words);
+  const second = await says();
+  const wrong = [];
+  if (before.letters >= before.all) wrong.push("nothing was folded: the case tests nothing");
+  if (open.letters < open.all) wrong.push(`after the press ${open.letters} of ${open.all} letters can be read (${before.letters} before it)`);
+  if (!second) wrong.push("after the press the control says nothing");
+  else if (second === first) wrong.push(`the control still says "${second}"`);
+  if (!second) return wrong;
+  await press(button);
+  await near(page);
+  const shut = await readable(page, words);
+  if (shut.letters !== before.letters || await says() !== first) wrong.push(`the second press does not fold it again (${shut.letters} letters, "${await says()}")`);
+  return wrong;
+}
+
+/**
+ * The panel under the names: its widest and highest strip with nothing in it, what leaves it, and what the keyboard's
+ * ring lies on. A row counts whole, from edge to edge: it is what a buyer can press.
+ */
+const panelOf = (page) => page.evaluate(() => {
+  const panel = document.querySelector("#mobile-menu-panel:popover-open");
+  if (!panel) return null;
+  const frame = panel.getBoundingClientRect();
+  const rows = [...panel.querySelectorAll("a, summary, p")].filter((row) => row.checkVisibility({ visibilityProperty: true }) && row.getBoundingClientRect().height > 0)
+    .map((row) => ({ name: row.textContent.trim(), box: row.getBoundingClientRect() }));
+  // (A row scrolled out of a long list fills nothing.)
+  const widest = (from, to, spans) => {
+    let reached = from;
+    let gap = 0;
+    for (const [start, end] of spans.filter(([start, end]) => start < to && end > from).toSorted((a, b) => a[0] - b[0])) { gap = Math.max(gap, start - reached); reached = Math.max(reached, end); }
+    return Math.round(Math.max(gap, to - reached));
+  };
+  const held = document.activeElement;
+  return {
+    rows: rows.length,
+    emptyWide: widest(frame.left, frame.right, rows.map(({ box }) => [box.left, box.right])),
+    emptyHigh: widest(frame.top, frame.bottom, rows.map(({ box }) => [box.top, box.bottom])),
+    outside: rows.filter(({ box }) => box.left < frame.left - 1 || box.right > frame.right + 1).map(({ name }) => name),
+    size: `${Math.round(frame.width)} x ${Math.round(frame.height)}`,
+    ringed: panel.contains(held) && held.matches(":focus-visible") ? held.textContent.trim() || held.localName : null,
+    // What a ring outside its row would lose to the edge of the box that scrolls.
+    cut: panel.contains(held) && held.matches(":focus-visible") && Number.parseFloat(getComputedStyle(held).outlineOffset) >= 0 && held.getBoundingClientRect().left - Number.parseFloat(getComputedStyle(held).outlineWidth) < frame.left,
+    inside: panel.contains(held),
+  };
+});
+
+function judge(panel, wrong, where) {
+  if (!panel) return void wrong.push(`${where}: no panel opened`);
+  if (panel.rows === 0) wrong.push(`${where}: the panel is empty`);
+  if (panel.emptyWide > EMPTY_MOST) wrong.push(`${where}: a strip ${panel.emptyWide} px wide of the panel (${panel.size}) holds nothing`);
+  if (panel.emptyHigh > EMPTY_MOST) wrong.push(`${where}: a strip ${panel.emptyHigh} px high of the panel (${panel.size}) holds nothing`);
+  if (panel.outside.length > 0) wrong.push(`${where}: outside the panel (${panel.size}) stand ${panel.outside.slice(0, 3).join(", ")}`);
+}
+
+/** Every category of the menu, opened by a resting pointer, a press and the keyboard. */
+async function menu(page, shots) {
+  const wrong = [];
+  const openers = page.locator(".hdr-names [data-menu-open]:visible");
+  if (await openers.count() === 0) return ["no name opens a menu: the case tests nothing"];
+  const panel = page.locator("#mobile-menu-panel");
+  for (let index = 0; index < Math.min(3, await openers.count()); index += 1) {
+    const opener = openers.nth(index);
+    const name = (await opener.innerText()).trim();
+    await page.mouse.move(700, 630);
+    await opener.hover();
+    await page.waitForTimeout(REST_MS);
+    const rested = await panelOf(page);
+    judge(rested, wrong, `"${name}" under a resting pointer`);
+    if (index === 0) await shoot(page, `${shots}-open`);
+    if (rested?.inside) wrong.push(`"${name}": a pointer that only rests there takes the keyboard's place${rested.ringed ? ` and draws its ring round "${rested.ringed}"` : ""}`);
+    // Each category with more in it, as the pointer goes down the list.
+    const groups = panel.locator('[data-depth="0"] > li > details > summary:visible');
+    for (let group = 0; group < Math.min(4, await groups.count()); group += 1) {
+      await groups.nth(group).hover();
+      await page.mouse.move(...await groups.nth(group).boundingBox().then((box) => [box.x + 30, box.y + box.height / 2 + 3]));
+      await page.waitForTimeout(300);
+      judge(await panelOf(page), wrong, `"${name}", its category ${group + 1}`);
+    }
+    await page.keyboard.press("Escape");
+    await page.mouse.move(700, 630);
+    // A press of the mouse, then Tab: on into the panel, not past it.
+    await opener.click();
+    await page.keyboard.press("Tab");
+    const tabbed = await panelOf(page);
+    judge(tabbed, wrong, `"${name}" pressed`);
+    if (tabbed && !tabbed.inside) wrong.push(`"${name}": after a press Tab goes past what it opened`);
+    await page.keyboard.press("Escape");
+    await page.mouse.move(700, 630);
+    await opener.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(150);
+    const keyed = await panelOf(page);
+    judge(keyed, wrong, `"${name}" by the keyboard`);
+    if (keyed && !keyed.ringed) wrong.push(`"${name}": the keyboard opens it and stands nowhere in it`);
+    if (keyed?.cut) wrong.push(`"${name}": the keyboard's ring is cut off at the panel's edge`);
+    await page.keyboard.press("Escape");
+  }
+  return wrong;
+}
+
+const tap = (button) => button.tap();
+const click = (button) => button.click();
+const key = async (button) => { await button.locator("input").focus(); await button.press("Space"); };
+const description = { words: ".product-words", control: ".product-more" };
+const about = { words: ".lst-about .lst-words", control: ".lst-about summary" };
+/** Shops whose names open a menu: some categories with more in them, none, all of them, and from right to left. */
+const MENUS = [["shop-electronics-home"], ["shop-electronics-home-bn"], ["shop-grocery-home"], ["theme-market-general-home"], ["layout-facts-plain-ar", "/ar-ae"]];
+
+let gallery;
+let browser;
+let built;
+let entries;
+let ownMenus;
+const scratch = realpathSync(mkdtempSync(join(tmpdir(), "scalius-opens-")));
+const clean = () => { gallery?.stop(); rmSync(scratch, { recursive: true, force: true }); };
+try {
+  [gallery, browser, built] = await Promise.all([startServer(), chromium.launch(), builtWorker("storefront", {}, scratch)]);
+  ({ entries } = await (await fetch(`${gallery.url}/__gallery/themes.json`)).json());
+  // The merchant's own menu, small (each name opens its own) and large (groups in columns), on whatever page holds one.
+  const { rows } = await (await fetch(`${gallery.url}/__gallery/pairs.json?set=pair&seed=1`)).json();
+  ownMenus = ["compact", "large"].map((menu) => [`pair-1-${rows.findIndex((row) => row["navigation.source"] === "menu" && row.menu === menu && row.look === "store" && row.locale !== "ar" && Number(row.width) >= 1024)}`]);
+} catch (error) {
+  console.error("the check could not run:", error);
+  clean();
+  process.exit(2);
+}
+
+/** One look of each theme: its product page may stand in a layout of its own. */
+const looks = (wanted) => entries.filter(({ page, look, theme }, _, all) => page === wanted && look === all.find((each) => each.theme === theme).look);
+const cases = [
+  ...looks("product-options").flatMap(({ id, look, path }) => [
+    { name: `description, ${look}, phone`, id, path, size: "phone", run: (page) => readMore(page, { ...description, press: tap }) },
+    { name: `description, ${look}, computer`, id, path, size: "computer", run: async (page) => [...await readMore(page, { ...description, press: click }), ...await readMore(page, { ...description, press: key })] },
+  ]),
+  ...looks("listing").slice(0, 1).flatMap(({ id, look, path }) => [["phone", tap], ["computer", click]].map(([size, press]) => ({ name: `about a category, ${look}, ${size}`, id, path, size, run: (page) => readMore(page, { ...about, press }) }))),
+  ...[...MENUS, ...ownMenus].flatMap(([id, path = "/"]) => ["computer", "laptop"].map((size) => ({ name: `menu, ${id}, ${size}`, id, path, size, run: menu }))),
+].filter(({ name }) => name.includes(ONLY));
+
+let failed = 0;
+const waiting = [...cases];
+await Promise.all(Array.from({ length: Math.min(JOBS, cases.length) }, async () => {
+  for (let job = waiting.shift(); job; job = waiting.shift()) {
+    const shop = await openShop(built, gallery.url, async () => Buffer.alloc(0), { id: job.id });
+    const context = await browser.newContext({ ...SIZES[job.size], reducedMotion: "reduce" });
+    let wrong;
+    try {
+      const page = await context.newPage();
+      const answer = await page.goto(`${shop.origin}${job.path}`, { waitUntil: "load" });
+      wrong = answer.status() >= 400 ? [`the page answered ${answer.status()}`] : await job.run(page, job.name);
+      await shoot(page, job.name);
+    } catch (error) {
+      wrong = [String(error.message ?? error).split("\n")[0]];
+    } finally {
+      await context.close();
+      await shop.close();
+    }
+    if (wrong.length > 0) failed += 1;
+    console.log(`${wrong.length === 0 ? "✓" : "✗"} ${job.name}${[...new Set(wrong)].map((each) => `\n    ${each}`).join("")}`);
+  }
+}));
+await browser.close();
+clean();
+console.log(failed === 0 && cases.length > 0 ? `\nAll ${cases.length} opened what they promise.` : `\n${failed} of ${cases.length} did not open what they promise.`);
+process.exit(failed === 0 && cases.length > 0 ? 0 : 1);

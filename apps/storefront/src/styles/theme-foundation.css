@@ -546,11 +546,11 @@ body {
   --focus-ring-ink: #111;
 }
 
-/* A row that scrolls, or a box that hides what leaves it, would cut the ring:
+/* A row or a sheet that scrolls, or a box that hides what leaves it, would cut the ring:
    there it lies on the control's own edge. The buyer's own pages leave room
    for theirs (a theme colours them, and its rings are checked outside). */
 .site-root
-  :where([data-h-rail], [class*="overflow-"], .truncate)
+  :where([data-h-rail], [class*="overflow-"], .truncate, .sheet-middle)
   :where(a, button, summary, [role="tab"]):where(:not(.bg-primary, .button-main, .bg-foreground, [class*="-outline-offset"], [data-private] *)):focus-visible {
   outline-offset: calc(var(--focus-ring-width) * -1);
 }

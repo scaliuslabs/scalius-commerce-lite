@@ -57,6 +57,7 @@
     "test:first-press": "node apps/storefront/test-support/first-press.browser.mjs",
     "test:editor": "node apps/admin-v2/test-support/theme-editor.browser.mjs",
     "test:floats": "node apps/storefront/test-support/float-slots.browser.mjs",
+    "test:opens": "node apps/storefront/test-support/opens.browser.mjs",
     "test:private-pages": "node apps/storefront/test-support/private-pages.properties.browser.mjs",
     "check:dist-secrets": "node scripts/check-dist-secrets.mjs",
     "check:build-canaries": "node scripts/check-build-canaries.mjs",

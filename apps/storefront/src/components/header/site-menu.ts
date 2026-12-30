@@ -11,6 +11,8 @@ const OPEN_AFTER = 300;
 const CLOSE_AFTER = 500;
 /** Along the list of categories the next one opens sooner, but never while the pointer is on its way to what is open. */
 const NEXT_AFTER = 120;
+/** Links without groups stand under each other up to this many, then in columns. */
+const COLUMN = 10;
 
 type MenuWindow = Window & { __siteMenu?: AbortController };
 
@@ -23,6 +25,7 @@ export function installSiteMenu(): void {
   const wide = window.matchMedia("(min-width: 64rem)");
   const openers = [...document.querySelectorAll<HTMLElement>("[data-menu-open]")];
   const branches = [...menu.querySelectorAll<HTMLDetailsElement>('[data-depth="0"] > li > .menu-branch')];
+  const list = menu.querySelector<HTMLElement>('.menu-categories [data-depth="0"]');
   let timer = 0;
   let opener: HTMLElement | null = null;
   menu.dataset.live = "";
@@ -42,7 +45,21 @@ export function installSiteMenu(): void {
       each.parentElement?.toggleAttribute("data-on", each === branch);
     });
     branch.querySelectorAll("details").forEach((group) => (group.open = true));
-    menu.style.setProperty("--menu-groups", String(Math.min(4, branch.querySelectorAll('[data-depth="1"] > li > details').length || 1)));
+    const inside = branch.querySelectorAll('[data-depth="1"] > li').length;
+    menu.style.setProperty("--menu-groups", String(Math.min(4, branch.querySelectorAll('[data-depth="1"] > li > details').length || Math.ceil(inside / COLUMN))));
+    if (isOpen()) fit();
+  };
+
+  /** The panel is as high as the longer of the two, the list or what stands beside it, and never past the end of the page. */
+  const fit = () => {
+    if (!opener) return;
+    const beside = menu.querySelector<HTMLElement>("[data-on] > .menu-branch > .menu-level");
+    menu.style.setProperty("--menu-high", "0px");
+    menu.style.setProperty("--menu-high", `${Math.max(list?.scrollHeight ?? 0, beside?.scrollHeight ?? 0) + 2}px`);
+    const box = opener.getBoundingClientRect();
+    const page = document.documentElement.clientWidth;
+    const start = document.dir === "rtl" ? page - box.right : box.left;
+    menu.style.setProperty("--menu-start", `${Math.round(Math.max(0, Math.min(start, page - 16 - menu.offsetWidth)))}px`);
   };
 
   const openPanel = (from: HTMLElement) => {
@@ -56,13 +73,14 @@ export function installSiteMenu(): void {
       ? branches.find((each) => each.querySelector("[aria-current], [data-current]")) ?? branches[0]
       : branches.find((each) => each.querySelector("summary > span")?.textContent === only);
     show(branch);
-    const box = from.getBoundingClientRect();
     menu.style.setProperty("--menu-top", `${Math.round((from.closest(".hdr-row, .hdr") ?? from).getBoundingClientRect().bottom)}px`);
-    menu.style.setProperty("--menu-left", `${Math.round(box.left)}px`);
-    menu.showPopover();
-    // Never past the end of the page.
-    const over = menu.getBoundingClientRect().right - (document.documentElement.clientWidth - 16);
-    if (over > 0) menu.style.setProperty("--menu-left", `${Math.round(box.left - over)}px`);
+    // A dialog takes the focus as it opens: a pointer's stays where it was, the keyboard's is led in by its press. With its
+    // button named, Tab goes from there into the panel.
+    const held = document.activeElement;
+    menu.showPopover({ source: from });
+    if (held instanceof HTMLElement && held !== document.body) held.focus({ preventScroll: true });
+    else (document.activeElement as HTMLElement | null)?.blur();
+    fit();
     expanded(true);
   };
 
@@ -82,7 +100,7 @@ export function installSiteMenu(): void {
       // A press where a resting pointer opened it a moment ago keeps it.
       if (isOpen() && opener === each && !hovered) return menu.hidePopover();
       openPanel(each);
-      if (event.detail === 0) menu.querySelector<HTMLElement>("[data-on] > details > .menu-level a, .menu-list a")?.focus();
+      if (event.detail === 0) (menu.querySelector<HTMLElement>("[data-on] > details > .menu-level a") ?? list?.querySelector("a"))?.focus();
     }, { signal });
     each.addEventListener("pointerenter", (event) => {
       if (event.pointerType !== "mouse" || !wide.matches) return;

@@ -1,15 +1,12 @@
 /* A product over its list (product-sheet.ts): 48 of the list stay in sight on a phone; 520 wide in the middle of a computer. */
 .product-sheet {
   --sheet-width: 32.5rem;
-}
-
-.sheet.product-sheet[data-side="foot"] {
   block-size: calc(100dvh - 3rem);
   max-block-size: none;
 }
 
 @media (min-width: 40rem) {
-  .sheet.product-sheet[data-side="foot"] {
+  .product-sheet {
     block-size: min(100dvh - 3rem, 45rem);
   }
 }

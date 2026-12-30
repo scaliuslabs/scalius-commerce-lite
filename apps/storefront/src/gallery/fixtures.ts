@@ -327,7 +327,7 @@ export function categoryDetail(slug: string) {
     name: slug === "sarees" ? "Sarees" : "Women",
     slug,
     description: "<p>Handwoven <strong>jamdani</strong>, muslin and tant sarees from weavers in Narayanganj, Tangail and Rajshahi. Free delivery in Dhaka over ৳3,000.</p>",
-    content: null,
+    content: "<h2>How to choose a saree</h2><p>Jamdani is light and fits a wedding day in the heat. Tant is crisp cotton for the office. Muslin is the finest of the three and wants a dry clean.</p><p>A saree is 5.5 metres long, with 80 cm more for the blouse. We sew the fall and the edges for ৳150.</p>",
     imageUrl: imageUrl("banner-category"),
     metaTitle: null,
     metaDescription: null,
