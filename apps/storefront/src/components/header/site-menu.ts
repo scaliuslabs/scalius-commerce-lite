@@ -74,9 +74,10 @@ export function installSiteMenu(): void {
       : branches.find((each) => each.querySelector("summary > span")?.textContent === only);
     show(branch);
     menu.style.setProperty("--menu-top", `${Math.round((from.closest(".hdr-row, .hdr") ?? from).getBoundingClientRect().bottom)}px`);
-    // A dialog takes the focus as it opens: a pointer's stays where it was, the keyboard's is led in by its press.
+    // A dialog takes the focus as it opens: a pointer's stays where it was, the keyboard's is led in by its press. With its
+    // button named, Tab goes from there into the panel.
     const held = document.activeElement;
-    menu.showPopover();
+    menu.showPopover({ source: from });
     if (held instanceof HTMLElement && held !== document.body) held.focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
     fit();

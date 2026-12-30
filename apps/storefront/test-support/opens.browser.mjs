@@ -149,6 +149,14 @@ async function menu(page, shots) {
     }
     await page.keyboard.press("Escape");
     await page.mouse.move(700, 630);
+    // A press of the mouse, then Tab: on into the panel, not past it.
+    await opener.click();
+    await page.keyboard.press("Tab");
+    const tabbed = await panelOf(page);
+    judge(tabbed, wrong, `"${name}" pressed`);
+    if (tabbed && !tabbed.inside) wrong.push(`"${name}": after a press Tab goes past what it opened`);
+    await page.keyboard.press("Escape");
+    await page.mouse.move(700, 630);
     await opener.focus();
     await page.keyboard.press("Enter");
     await page.waitForTimeout(150);
