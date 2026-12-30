@@ -33487,6 +33487,7 @@ export type PostApiV1AdminResourcesOrdersByIdReturnsData = {
     body: {
         reason: string;
         notes?: string | null;
+        itemsHere?: boolean;
         lines: Array<{
             orderItemId: string;
             quantity: number;
@@ -33561,7 +33562,7 @@ export type PostApiV1AdminResourcesOrdersByIdReturnsError = PostApiV1AdminResour
 
 export type PostApiV1AdminResourcesOrdersByIdReturnsResponses = {
     /**
-     * The return, requested
+     * The return, requested (approved with `itemsHere`)
      */
     201: {
         success: true;
@@ -51134,6 +51135,7 @@ export type GetApiV1AdminCustomersByIdHistoryResponses = {
                 totalAmount: number;
                 currencyCode: string;
                 status: string;
+                paymentStatus: string;
                 createdAt: string | number;
             }>;
             pagination: {
@@ -65224,6 +65226,7 @@ export type GetApiV1AdminDashboardHomeSummaryResponses = {
                 totalAmount: number;
                 currencyCode: string;
                 status: string;
+                paymentStatus: string;
                 createdAt: string | number;
             }>;
         };
@@ -65282,6 +65285,7 @@ export type GetApiV1AdminDashboardHomeOrdersResponses = {
                 totalAmount: number;
                 currencyCode: string;
                 status: string;
+                paymentStatus: string;
                 createdAt: string | number;
             }>;
             toFulfil: {
@@ -65469,9 +65473,9 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
              */
             waitingScripts: number;
             /**
-             * Somebody is to get new orders by email and email cannot be sent yet (Settings → Notifications). Those of orders placed meanwhile wait.
+             * Email cannot be sent yet (Settings → Notifications) and somebody waits for it: a customer's order messages (`customers`), else only the staff who are to get new orders by email (`staff`). They go out once email works.
              */
-            orderEmailsNeedSetup: boolean;
+            emailWaitedForBy: 'customers' | 'staff' | null;
             /**
              * Active apps keeping checkout from taking orders: a function approved as blocking that is failing, or a cart rule refusing every recent checkout (a delivery-slot app with no open slot); empty otherwise. One per app, a failing function first.
              */
@@ -77364,6 +77368,10 @@ export type GetApiV1AdminSettingsProvidersResponses = {
                     configured: boolean;
                     enabled: boolean;
                     usable: boolean;
+                    /**
+                     * Its connection test may run: once its keys are saved, also while another setting is missing, which the answer can name.
+                     */
+                    testable: boolean;
                     missingFields: Array<string>;
                     credentialErrors: Array<string>;
                     blockedReason?: string;
@@ -79611,6 +79619,7 @@ export type PutApiV1AdminOrdersByIdSupportRequestsByRequestIdStatusData = {
             expectedOrderVersion: number;
             reason: string;
             notes?: string | null;
+            itemsHere?: boolean;
             lines: Array<{
                 orderItemId: string;
                 quantity: number;
@@ -79847,6 +79856,7 @@ export type PostApiV1AdminOrdersByIdReturnsData = {
         expectedOrderVersion: number;
         reason: string;
         notes?: string | null;
+        itemsHere?: boolean;
         lines: Array<{
             orderItemId: string;
             quantity: number;

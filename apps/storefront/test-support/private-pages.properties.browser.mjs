@@ -2701,6 +2701,14 @@ async function drawDrawer({ context, id, width, height = 900, problems, server5x
   const drawer = await page.waitForSelector('[data-private="cart-drawer"]', { state: "visible", timeout: 10_000 }).catch(() => null);
   if (!drawer) at("drawer", ["the drawer did not open"]);
   else {
+    // It stands on the screen where the buyer is, before anything here scrolls to it: open at the foot of the page it is
+    // "visible" to a browser and to nobody else.
+    at("drawer", await drawer.evaluate(async (dialog) => {
+      await Promise.all(dialog.getAnimations().map((animation) => animation.finished.catch(() => {})));
+      const box = dialog.getBoundingClientRect();
+      return box.top > -1 && box.left > -1 && box.bottom < innerHeight + 1 && box.right < innerWidth + 1 && box.height > 100
+        ? [] : [`the drawer does not stand on the screen (${[box.left, box.top, box.right, box.bottom].map(Math.round).join(", ")} of ${innerWidth}x${innerHeight})`];
+    }));
     // The drawer reads its suggestions once open: their rail lands before anything is measured, so no line moves under a reading.
     await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
     await settle(page);

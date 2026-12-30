@@ -1080,7 +1080,7 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/resources/orders/{id}/returns */
   "returns.create": {
-    input: { path: { id: string }; body: { reason: string; notes?: string | null; lines: Array<{ orderItemId: string; quantity: number; reason?: string | null; notes?: string | null }>; expectedRevision: number }; idempotencyKey: string };
+    input: { path: { id: string }; body: { reason: string; notes?: string | null; itemsHere?: boolean; lines: Array<{ orderItemId: string; quantity: number; reason?: string | null; notes?: string | null }>; expectedRevision: number }; idempotencyKey: string };
     data: { return: StableSchemas["ReturnResource"] };
   };
   /** GET /api/v1/admin/resources/returns/{id} */
