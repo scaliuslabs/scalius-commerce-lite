@@ -33,8 +33,9 @@ export function dropQuickPress(): void {
     event.preventDefault();
     event.stopImmediatePropagation();
   };
+  const page = window;
   for (const type of ["mousedown", "click"]) {
-    window.addEventListener(type, drop, true);
-    setTimeout(() => window.removeEventListener(type, drop, true), QUICK_PRESS_MS);
+    page.addEventListener(type, drop, true);
+    setTimeout(() => page.removeEventListener(type, drop, true), QUICK_PRESS_MS);
   }
 }
