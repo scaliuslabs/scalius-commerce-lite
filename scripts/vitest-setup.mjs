@@ -45,6 +45,13 @@ for (const name of ["waitFor", "waitUntil"]) {
 // which `pnpm test:affected` selects by. Registered first, so it runs after every other
 // afterAll of the file. A reused worker (`isolate: false`) records the reads of all its
 // files so far: a module evaluated once reads once.
+// Code a component asked for by `import()` and nobody awaited may still be on its way when the file's last test is
+// done: on a busy machine the environment was gone first, and a run in which every test passed failed. The file waits.
+afterAll(async () => {
+  vi.useRealTimers();
+  await Promise.race([vi.dynamicImportSettled(), new Promise((resolve) => setTimeout(resolve, 10_000).unref())]);
+});
+
 const recorder = recorderState();
 recorder.run ??= inject("scaliusRecordRun") ?? runState(recorder);
 installRecorder({ log: recorder.log ?? newChildLog(recorder) });
