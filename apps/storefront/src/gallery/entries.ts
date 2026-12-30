@@ -866,9 +866,8 @@ function noorEntries(): GalleryEntry[] {
     product("noor-product-rtl", "Showroom + RTL presence", { locale: "ar" }),
   ];
   const home = clone(base);
-  // The template's hero (Noor's hero skin of the store's hero) with the fixture's photos.
-  const templateHero = home.pages.home[0]!;
-  home.pages.home[0] = { ...contentSection("hero", templateHero.id), ...("skin" in templateHero ? { skin: templateHero.skin } : {}) } as StorefrontSection;
+  // The template's banner with the fixture's photos.
+  home.pages.home[0] = contentSection("hero", home.pages.home[0]!.id) as StorefrontSection;
   const homeEntry: GalleryEntry = { id: "noor-home", family: "integration:noor", title: "Showroom's home with photos", page: "home", theme: home, focus: WHOLE_PAGE, scenario: { noor: "active", menu: "compact" } };
   entries.push(homeEntry);
   const noImage = { ...homeEntry, id: "noor-home-no-image", title: "Showroom's home without a photo", theme: clone(home) };
@@ -877,11 +876,8 @@ function noorEntries(): GalleryEntry[] {
   entries.push(noImage);
   // Noor's skins of the store's own sections, over the fixture content of each.
   const skinned = clone(base);
-  skinned.pages.home = ([
-    ["hero", "noor_hero"], ["product_tabs", "noor_products_tabs"], ["product_grid", "noor_products_grid"], ["product_rail", "noor_products_rail"],
-    ["category_tiles", "noor_tiles_categories"], ["shop_by", "noor_tiles_cards"], ["banner_mosaic", "noor_promo_tiles"], ["lookbook", "noor_look"],
-    ["deal_block", "noor_sale"], ["usp_strip", "noor_promises"], ["editorial", "noor_story"], ["seo_text", "noor_text"], ["faq", "noor_faq"], ["newsletter", "noor_signup"], ["specifications", "noor_specifications"],
-  ] as const).map(([type, skin]) => ({ ...contentSection(type, `skin-${type}`), skin: { app: `${NOOR_ID}/${skin}`, values: {} } }) as StorefrontSection);
+  skinned.pages.home = ([["lookbook", "noor_look"], ["editorial", "noor_story"]] as const)
+    .map(([type, skin]) => ({ ...contentSection(type, `skin-${type}`), skin: { app: `${NOOR_ID}/${skin}`, values: {} } }) as StorefrontSection);
   entries.push({ id: "noor-section-skins", family: "integration:noor", title: "Noor skins of the store's own sections", page: "home", theme: skinned, focus: WHOLE_PAGE, scenario: { noor: "active", menu: "compact" } });
   // Noor's lookbook with points at every edge of its photo and long words: each card must show whole, with its link.
   const edgeSpot = (x: number, y: number) => ({ x, y, title: `Handwoven jamdani saree with a long name (${x}, ${y})`, text: "Soft cotton, woven by hand in Narayanganj over three weeks.", link: "/products/jamdani-saree" });
@@ -893,7 +889,7 @@ function noorEntries(): GalleryEntry[] {
     entries.push({ id: locale ? "noor-look-edges-rtl" : "noor-look-edges", family: "integration:noor", title: `Noor lookbook points at the photo's edges, ${locale ? "RTL" : "LTR"}`, page: "home", theme: edges, focus: { include: [".noor-look-media"] }, scenario: { noor: "active", menu: "compact", ...(locale ? { locale } : {}) } });
   }
   const slideshow = { ...homeEntry, id: "noor-home-slideshow", title: "Showroom's hero with slides", theme: clone(home) };
-  slideshow.theme.pages.home[0] = { id: "noor-slideshow", type: "hero", version: 1, skin: { app: `${NOOR_ID}/noor_hero`, values: { autoplay: false, layout: "overlay" } }, settings: {
+  slideshow.theme.pages.home[0] = { id: "noor-slideshow", type: "hero", version: 1, settings: {
     layout: "cover",
     slides: [
       { image: "banner-eid", focalPoint: { x: 50, y: 50 }, alt: "The Eid edit", heading: "The Eid edit", text: "Handwoven colour for the celebrations ahead.", buttonLabel: "Shop the collection", link: "/collections/col-eid" },
@@ -901,31 +897,11 @@ function noorEntries(): GalleryEntry[] {
     ],
   } };
   entries.push(slideshow);
-  entries.push({ id: "noor-listing", family: "integration:noor", title: "Noor product cards + core listing filters", page: "category", theme: clone(base), focus: WHOLE_PAGE, scenario: { noor: "active", menu: "compact" } });
-  entries.push({ id: "noor-cart", family: "integration:noor", title: "Noor chrome + populated core cart and checkout", page: "cart", theme: clone(base), focus: WHOLE_PAGE, scenario: { noor: "active", menu: "compact", cart: "three" } });
+  entries.push({ id: "noor-listing", family: "integration:noor", title: "Showroom's listing", page: "category", theme: clone(base), focus: WHOLE_PAGE, scenario: { noor: "active", menu: "compact" } });
+  entries.push({ id: "noor-cart", family: "integration:noor", title: "Showroom's cart and checkout", page: "cart", theme: clone(base), focus: WHOLE_PAGE, scenario: { noor: "active", menu: "compact", cart: "three" } });
   const landing = clone(base);
   landing.pages.landing = { "eid-sale": { title: "Noor product campaign", description: "A packed app campaign with the store's actual checkout form.", sections: noorLandingSections() } };
   entries.push({ id: "noor-landing", family: "integration:noor", title: "Noor campaign + actual core order form", page: "landing", theme: landing, focus: WHOLE_PAGE, scenario: { noor: "active", menu: "compact", product: "fashion" }, widths: [320] });
-  // The campaign chrome with the store's light or dark switch and its country
-  // and language forms: below 380 px the switch once wrapped onto a row of its
-  // own under the bar, and the forms rendered unstyled below the footer.
-  const campaignChrome = clone(landing);
-  campaignChrome.tokens = { ...campaignChrome.tokens, colorSchemeToggle: true, darkColors: storefrontDarkPalette(campaignChrome.tokens.colors) };
-  entries.push({
-    id: "noor-landing-chrome",
-    family: "integration:noor",
-    title: "Noor campaign header and footer with the colour switch and the country and language forms",
-    page: "landing",
-    theme: campaignChrome,
-    focus: { include: ["body"], exclude: ["#main-content"] },
-    scenario: { noor: "active", menu: "compact", product: "fashion", localization: true },
-    widths: [320, 360],
-    interact: [
-      { expectInside: ".noor-header-shell.is-campaign [data-color-scheme-toggle]", container: ".noor-header-shell.is-campaign .noor-header-bar" },
-      { expectSameRow: [".noor-header-shell.is-campaign [data-noor-order-link]", ".noor-header-shell.is-campaign [data-color-scheme-toggle]"] },
-      { expectInside: "[data-footer-localization]", container: ".noor-footer.is-campaign" },
-    ],
-  });
   const unavailableOrder = clone(landing);
   unavailableOrder.pages.landing!["eid-sale"]!.sections = noorLandingSections().filter((section) => section.type === "app" && section.settings.app === `${NOOR_ID}/landing_order`).map((section) => section.type === "app" ? { ...section, settings: { ...section.settings, values: { ...section.settings.values, assurances: [] } } } : section);
   entries.push({ id: "noor-landing-no-cod", family: "integration:noor", title: "Noor order section when inline checkout is unavailable", page: "landing", theme: unavailableOrder, focus: { include: [".scalius-order-form-unavailable"] }, scenario: { noor: "active", menu: "compact", product: "fashion", checkout: "no-cod" } });

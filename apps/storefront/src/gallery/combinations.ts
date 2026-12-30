@@ -109,27 +109,13 @@ const STATES: Record<string, (place: Place) => boolean> = {
 const PRODUCTS = ["fashion", "electronics", "sold-out", "no-image", "simple", "one-image", "long-words", "huge-price", "odd-photos"] as const satisfies readonly ProductScenario[];
 const CARTS = ["empty", "one", "three", "ten", "sold-out"] as const;
 
-/** The closed settings of one app skin of Noor, as factors on its pages. */
-function noorSkinFactors(): PlacedFactor[] {
-  const places: Record<string, readonly GalleryPage[]> = { noor_header: PUBLIC, noor_footer: PUBLIC, noor_card: CARDS };
-  return NOOR_EXTENSION.skins.flatMap(({ id, settings }) => (places[id] ? settings.flatMap((setting) => {
-    const levels = setting.type === "boolean" ? ["true", "false"]
-      : setting.type === "select" ? (setting as { options: ReadonlyArray<{ value: string }> }).options.map((option) => option.value) : [];
-    if (levels.length < 2) return [];
-    return [{ name: `${id}.${setting.key}`, levels, shows: ({ page, look }: Place) => look === "noor" && places[id]!.includes(page) }];
-  }) : []));
-}
-
 function blockFactors(): PlacedFactor[] {
   const at: Partial<Record<StorefrontBlockSlot, readonly GalleryPage[]>> = {
     topBar: PUBLIC, header: PUBLIC, mobileNav: PUBLIC, footer: PUBLIC, card: CARDS, listing: LISTINGS,
   };
-  // Noor draws its own header, footer and card; its menu, gallery and buy form are the store's.
-  const own = new Set<StorefrontBlockSlot>(["topBar", "header", "mobileNav", "footer", "card"]);
   return (Object.keys(STOREFRONT_BLOCK_REGISTRY) as StorefrontBlockSlot[]).flatMap((slot) => {
     const pages = at[slot] ?? [];
-    const shows = ({ page, look, width }: Place) => pages.includes(page) && !(own.has(slot) && look === "noor")
-      && !(slot === "mobileNav" && width >= 1024);
+    const shows = ({ page, width }: Place) => pages.includes(page) && !(slot === "mobileNav" && width >= 1024);
     const variants = Object.keys(STOREFRONT_BLOCK_REGISTRY[slot]);
     // A block of one variant (the card, the buy box) is its settings; of several, its variants each with one setting changed.
     if (variants.length === 1) {
@@ -171,7 +157,6 @@ export function combinationFactors(): PlacedFactor[] {
     { name: "languages", levels: ["one", "choice"], shows: ({ page }) => PUBLIC.includes(page) },
     { name: "navigation.source", levels: (settingChoices(storefrontNavigationSchema)[0]?.values ?? []).map(String), shows: ({ page }) => PUBLIC.includes(page) },
     ...blockFactors(),
-    ...noorSkinFactors(),
     ...settingChoices(schemaOf("listing")).filter(({ path }) => !path.startsWith("layout.")).map(({ path, values }): PlacedFactor => ({ name: `listing.${path}`, levels: values.map(String), shows: ({ page }) => LISTINGS.includes(page) })),
     { name: "results", levels: ["large", "extremes", "few", "one", "none"], shows: ({ page }) => LISTINGS.includes(page) },
     { name: "goods", levels: ["ordinary", "extremes"], shows: ({ page }) => page === "home" },
@@ -246,7 +231,7 @@ const GOODS_PLACES: GoodsPlace[] = (["store", "noor"] as const).flatMap((look) =
   { page: "category" as const, look, width },
 ]));
 /** The settings that decide how a good is shown and sold; every other one meets the ordinary shop alone. */
-const SELLING = /^(?:locale|product\..+|noor_(?:product|card)\..+|details|card\..+|token\.(?:density|typeScale|image.+)|listing\.(?:paging|phoneLayout|maxColumns|filters\.style)|toolbar)$/;
+const SELLING = /^(?:locale|product\..+|details|card\..+|token\.(?:density|typeScale|image.+)|listing\.(?:paging|phoneLayout|maxColumns|filters\.style)|toolbar)$/;
 
 function goodsFactors(): Array<Factor<GoodsPlace>> {
   const always = (name: string, levels: readonly string[]) => ({ name, levels: [...levels], shows: () => true });
@@ -346,11 +331,6 @@ function rowTheme(row: CombinationRow, index: number): StorefrontThemeDocument {
     else if (name.startsWith("card.")) theme.blocks.card = settingWith(theme.blocks.card, `settings.${name.slice(5)}`, typed(level));
     else if (name.startsWith("product.")) theme.blocks.product = settingWith(theme.blocks.product, name.slice(8), typed(level));
     else if (name.startsWith("listing.")) theme.blocks.listing = settingWith(theme.blocks.listing, name.slice(8), typed(level));
-    else if (name.startsWith("noor_")) {
-      const [skin = "", key = ""] = name.split(".");
-      const unit = Object.entries(theme.apps?.skins ?? {}).find(([, value]) => value?.app === `${NOOR_ID}/${skin}`)?.[1];
-      if (unit) unit.values = { ...unit.values, [key]: typed(level) as string | boolean };
-    }
   }
   const colors = colours(row.colours!, theme);
   theme.tokens = { ...theme.tokens, colors, darkColors: storefrontDarkPalette(colors), colorScheme: row.scheme as "light" | "dark" };
@@ -408,14 +388,7 @@ function rowScenario(row: CombinationRow, index: number): GalleryScenario {
  * that says nothing. The base itself is the row without `setting`.
  */
 export interface SingleChange { id: string; row: CombinationRow; setting: string | null; ground: string }
-const SETTINGS = /^(?:token\.|topBar|header$|mobileNav|footer|card\.|listing|product\.|noor_|navigation\.|cart\.|checkout\.|receipt\.|account\.)/;
-function noorDefault(setting: string): boolean {
-  const [name = "", level] = setting.split("=");
-  const [skin, key] = name.split(".");
-  const field = NOOR_EXTENSION.skins.find(({ id }) => id === skin)?.settings.find((each) => each.key === key) as { default?: unknown } | undefined;
-  return field?.default !== undefined && String(field.default) === level;
-}
-
+const SETTINGS = /^(?:token\.|topBar|header$|mobileNav|footer|card\.|listing|product\.|navigation\.|cart\.|checkout\.|receipt\.|account\.)/;
 let singles: SingleChange[] | null = null;
 export function singleChanges(): SingleChange[] {
   if (singles) return singles;
@@ -437,7 +410,7 @@ export function singleChanges(): SingleChange[] {
         const own = (rowTheme(ground, 0).blocks as Record<string, { variant?: string }>)[slot]?.variant;
         const shipped = own ? { ...ground, [slot]: own } : ground;
         const changed = JSON.stringify(rowTheme(row, 0));
-        return !noorDefault(setting) && changed !== JSON.stringify(rowTheme(ground, 0)) && changed !== JSON.stringify(rowTheme(shipped, 0));
+        return changed !== JSON.stringify(rowTheme(ground, 0)) && changed !== JSON.stringify(rowTheme(shipped, 0));
       });
     const grounds = new Map([base, ...changes.map(({ ground }) => ground)].map((ground) => [JSON.stringify(ground), ground]));
     return [...[...grounds.values()].map((row) => ({ setting: null, row, ground: row })), ...changes].map(({ setting, row, ground }) => ({ id: "", setting, row, ground: JSON.stringify(ground) }));
