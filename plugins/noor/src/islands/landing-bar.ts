@@ -9,17 +9,17 @@ export default defineIsland<{ target?: string }>((element, props) => {
   const target = props?.target ? document.getElementById(props.target) : null;
   const form = target?.querySelector<HTMLFormElement>("form[data-order-form]");
   const price = element.querySelector<HTMLElement>("[data-price-current]");
-  const opened = price?.innerHTML ?? "";
+  const opened = [...(price?.childNodes ?? [])];
   const follow = () => {
     if (!form || !price) return;
     const words = (selector: string) => form.querySelector(selector)?.textContent?.trim() ?? "";
     const total = words('[data-order-summary] [data-summary-row="total"] dd');
     const chosen = words("[data-order-option-price]") || words("[data-order-options] label:has(input:checked) .scalius-order-form-option-price");
     const count = Number(form.querySelector<HTMLSelectElement>('[name="lineQuantity"]')?.value ?? 1);
-    const many = count > 1 && !total ? ` × ${new Intl.NumberFormat(document.documentElement.lang || "en").format(count)}` : "";
+    // The form says how many in the page's own digits.
+    const many = count > 1 && !total ? ` × ${words('[name="lineQuantity"] option:checked') || count}` : "";
     const said = total || chosen;
-    if (said) price.textContent = said + many;
-    else price.innerHTML = opened + many;
+    price.replaceChildren(...(said ? [said] : opened), many);
     // Beside a total or another choice's price, the first old price is no longer its own.
     element.querySelectorAll<HTMLElement>("[data-price-regular]").forEach((old) => { old.hidden = Boolean(said || many); });
   };

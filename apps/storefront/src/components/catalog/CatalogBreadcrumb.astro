@@ -21,7 +21,8 @@ const { crumbs, current, hidden = false, showCurrent = true, class: className } 
 const label = catalogCopy((await currentRequestTheme(Astro.locals)).language).breadcrumb.label;
 ---
 
-{crumbs.length > 0 && (
+{/* Home alone is no path: the logo leads there. */}
+{crumbs.length > (showCurrent ? 0 : 1) && (
   <nav aria-label={label} class:list={["catalog-band-crumbs", hidden && "sr-only", className]}>
     <ol>
       {crumbs.map((crumb) => <li><a href={crumb.href}>{crumb.label}</a></li>)}

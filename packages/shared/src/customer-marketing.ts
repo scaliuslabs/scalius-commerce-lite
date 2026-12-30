@@ -36,8 +36,8 @@ export const ACCOUNT_MARKETING_COPY = {
 
 /** A signup form's sentence beside its button: filling in a contact and pressing it is the consent. */
 const NEWSLETTER_MARKETING_COPY = {
-  en: { before: "Subscribing means we may send news and offers to the contacts you fill in, by ", join: " and ", after: ". Unsubscribe anytime." },
-  bn: { before: "সাবস্ক্রাইব করলে আপনার দেওয়া নম্বর বা ঠিকানায় খবর ও অফার পাঠাব: ", join: " ও ", after: "। যেকোনো সময় আনসাবস্ক্রাইব করতে পারবেন।" },
+  en: { before: "We send you news and offers by ", join: " and ", after: ". Stop any time." },
+  bn: { before: "খবর ও অফার পাঠাব: ", join: " ও ", after: "। যেকোনো সময় বন্ধ করতে পারবেন।" },
 } as const;
 
 /** The sentence for `channels`: what a form offers as it is read, and what a buyer chose as it is kept. */

@@ -320,7 +320,7 @@ function shopEntries(): GalleryEntry[] {
   ];
   return GALLERY_SHOPS.flatMap((shop) => pages.flatMap(([name, page, scenario]) => (["en", "bn"] as const).map((language) => {
     const look = SHOP_LOOKS[shop];
-    const theme = look === NOOR_ID ? noorTheme(storefrontTemplateTheme("boutique")) : storefrontTemplateTheme(...look);
+    const theme = look === NOOR_ID ? noorTheme(storefrontTemplateTheme("boutique"), language) : storefrontTemplateTheme(...look);
     theme.blocks.footer = { ...theme.blocks.footer, settings: { ...theme.blocks.footer.settings, about: shopTagline(shop) } } as typeof theme.blocks.footer;
     for (const section of theme.pages.home) if (section.type === "hero") section.settings.slides = shopSlides(shop, language === "bn");
     // Each follows the buyer's device; a small shop without a menu offers the switch as well, as the one with few dear things does.

@@ -41,6 +41,11 @@
   margin: 0;
 }
 
+/* No row of filters between them: the title keeps its distance all the same. */
+.lst-head + .lst-body {
+  margin-block-start: 0.75rem;
+}
+
 .lst-count {
   color: var(--muted-foreground);
   font-size: var(--theme-text-small);
@@ -143,28 +148,19 @@
 
 .lst-sort {
   position: relative;
-  padding-inline-end: 0;
 }
 
+/* The device's own list lies over the chip, unseen: its letters stay 16, since a phone zooms the page into a smaller
+   field, and the word one reads is a chip's. */
 .site-root .lst-sort > select:not([multiple], [size]) {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
   min-block-size: 0;
-  margin-inline-start: -0.25rem;
-  padding: 0 1.75rem 0 0;
-  border: 0;
-  outline: none;
-  background-color: transparent;
-  background-position: right 0.5rem center;
-  background-size: 0.875rem;
-  color: inherit;
-  /* A phone zooms the page into a field whose letters are under 16. */
-  font: 400 1rem / 1.25 var(--theme-font-body);
+  opacity: 0;
+  font-size: 1rem;
   cursor: pointer;
-  field-sizing: content;
-}
-
-[dir="rtl"] .site-root .lst-sort > select {
-  padding: 0 0 0 1.75rem;
-  background-position-x: left 0.5rem;
 }
 
 .lst-sort:focus-within {

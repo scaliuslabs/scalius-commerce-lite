@@ -3,7 +3,7 @@
 // the keyboard, and with a mouse by an arrow at each end, at half the photo's
 // height, that is gone where nothing more follows. On a phone the last card is
 // always cut, so one sees that there is more. One or two stand beside each other
-// at a phone's full width, and at a card's own width on a computer.
+// at a phone's full width; on a computer up to three share the row, each its photo beside its words.
 import type { Product } from "@/lib/api";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
@@ -29,7 +29,7 @@ const grid = layout.grid === "menu" || layout.grid === "rows" ? "shelf" : layout
 ---
 
 <div class="product-row" data-product-row>
-  <div class="product-row-track" data-h-rail data-grid={grid} data-pair={products.length < 3 ? "" : undefined} data-over={[4, 5, 6].filter((fit) => products.length > fit).join(" ") || undefined}>
+  <div class="product-row-track" data-h-rail data-grid={grid} data-pair={products.length < 3 ? "" : undefined} data-few={products.length < 4 ? "" : undefined} style={`--n:${products.length}`} data-over={[4, 5, 6].filter((fit) => products.length > fit).join(" ") || undefined}>
     {products.map((product, index) => <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold={aboveFold} context="row" count={products.length} grid={grid} facts={facts} />)}
   </div>
   <button type="button" class="product-row-arrow" data-way="previous" aria-label={copy.previousProducts(title)} hidden><svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="m15 5-7 7 7 7" /></svg></button>

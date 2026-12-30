@@ -198,13 +198,15 @@ const own = section.settings.title.trim() || section.settings.text || section.se
     aspect-ratio: 3 / 4;
   }
 
-  /* Three of them: the first has the width, so that none is left alone. */
-  .cats[data-style="tall"]:is([data-count="3"], [data-count="5"]) .cats-list[data-pictured] > li:first-child {
-    grid-column: 1 / -1;
-  }
+  /* An odd number of them on a phone: the first has the width, so that none is left alone. */
+  @media (max-width: 63.99rem) {
+    .cats[data-style="tall"]:is([data-count="3"], [data-count="5"], [data-count="7"]) .cats-list[data-pictured] > li:first-child {
+      grid-column: 1 / -1;
+    }
 
-  .cats[data-style="tall"]:is([data-count="3"], [data-count="5"]) .cats-list[data-pictured] > li:first-child .cats-photo {
-    aspect-ratio: 3 / 2;
+    .cats[data-style="tall"]:is([data-count="3"], [data-count="5"], [data-count="7"]) .cats-list[data-pictured] > li:first-child .cats-photo {
+      aspect-ratio: 3 / 2;
+    }
   }
 
   .cats[data-style="wide"] .cats-list[data-pictured] {
@@ -263,14 +265,9 @@ const own = section.settings.title.trim() || section.settings.text || section.se
       row-gap: 1.5rem;
     }
 
-    .cats .cats-list[data-pictured] > li:is(li) {
-      grid-column: auto;
+    .cats:is([data-style="tall"], [data-style="wide"]) .cats-list[data-pictured] > li {
       inline-size: auto;
       max-inline-size: none;
-    }
-
-    .cats[data-style="tall"] .cats-list[data-pictured] > li:first-child .cats-photo {
-      aspect-ratio: 3 / 4;
     }
   }
 </style>
