@@ -109,4 +109,3 @@ export async function dropPageFiles(db: Database, env: Env, files: Readonly<Reco
 export function pageFileRefusal(error: unknown): { status: number; code: string; message: string } | null {
   return error instanceof AppError ? { status: error.status, code: error.code, message: error.message } : null;
 }
-
