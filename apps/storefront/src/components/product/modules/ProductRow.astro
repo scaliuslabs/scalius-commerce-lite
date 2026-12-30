@@ -8,6 +8,7 @@
 // (the anchor stands inside, which is what makes a browser open it).
 import Icon from "@/components/icons/Icon.astro";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { wordsLang } from "@/lib/words-lang";
 
 interface Props {
   /** The part's anchor (`#description`). */
@@ -27,13 +28,13 @@ const standsOpen = details === "open" || (details === "more" && module === "desc
 
 {standsOpen ? (
   <section class="product-part" data-product-part={module} data-product-module={module}>
-    <h2 class="product-part-title">{title}{note && <span class="text-muted-foreground tabular-nums"> {note}</span>}</h2>
+    <h2 class="product-part-title" lang={wordsLang(title)}>{title}{note && <span class="text-muted-foreground tabular-nums"> {note}</span>}</h2>
     <div id={id} class="product-row-body"><slot /></div>
   </section>
 ) : (
   <details class="product-row" name={details === "tabs" ? "product-parts" : undefined} data-product-part={module} data-product-module={module} open={open}>
     <summary>
-      <h2 class="type-group">{title}</h2>
+      <h2 class="type-group" lang={wordsLang(title)}>{title}</h2>
       {note && <span class="text-muted-foreground tabular-nums">{note}</span>}
       <Icon name="plus" class="product-row-sign" aria-hidden="true" />
     </summary>

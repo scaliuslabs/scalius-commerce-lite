@@ -29,6 +29,7 @@ import { storefrontCopy } from "@/lib/storefront-copy";
 import { formatCount } from "@/lib/store-time-zone";
 import { mediaImageUrl } from "@/lib/media-url";
 import { THEME_EDITOR_MARKS } from "@scalius/shared/theme-editor-bridge";
+import { wordsLang } from "@/lib/words-lang";
 
 export interface CatalogBand {
   title: string;
@@ -113,7 +114,7 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
   <header class="lst-head" data-head={head}>
     {head !== "words" && <div class:list={["lst-head-photo", head === "half" && "photo-table"]}><img src={band.image!.src} srcset={band.image!.srcset} sizes={head === "half" ? "(min-width: 1024px) 50vw, 100vw" : "100vw"} alt="" width="1440" height="600" fetchpriority="high" decoding="async" /></div>}
     <div class="lst-head-words">
-      <h1 class="type-page">{band.title}</h1>
+      <h1 class="type-page" lang={wordsLang(band.title)}>{band.title}</h1>
       {band.count && <p class="lst-count" data-catalog-count={pagination.total}><span aria-hidden="true">{band.count}</span><span class="sr-only">{band.countLabel}</span></p>}
       {head !== "words" && band.text && <p class="lst-head-text">{band.text}</p>}
     </div>

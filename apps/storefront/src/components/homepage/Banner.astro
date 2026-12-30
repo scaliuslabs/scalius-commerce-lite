@@ -11,6 +11,7 @@ import { getHeroSlideObjectPosition, type HeroSlide } from "@scalius/shared/hero
 import { heroImageCandidate, type ResolvedHomepageHero } from "@/lib/homepage-hero";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
+import { wordsLang } from "@/lib/words-lang";
 
 interface Props {
   hero: ResolvedHomepageHero;
@@ -48,8 +49,8 @@ const external = (href: string) => href.startsWith("https://");
             <div class="bnr-words">
               <div>
                 {slide.eyebrow && <p class="bnr-small">{slide.eyebrow}</p>}
-                {slide.heading && <p class="bnr-title">{slide.heading}</p>}
-                {slide.supportingText && <p class="bnr-text">{slide.supportingText}</p>}
+                {slide.heading && <p class="bnr-title" lang={wordsLang(slide.heading)}>{slide.heading}</p>}
+                {slide.supportingText && <p class="bnr-text" lang={wordsLang(slide.supportingText)}>{slide.supportingText}</p>}
                 {slide.price && <p class="bnr-text"><strong>{slide.price.current}</strong>{slide.price.regular && <Fragment> <s>{slide.price.regular}</s></Fragment>}{slide.price.soldOut && ` · ${slide.price.soldOut}`}</p>}
                 {slide.link && slide.buttonLabel && <span class="bnr-go">{slide.buttonLabel}</span>}
               </div>
@@ -75,6 +76,7 @@ const external = (href: string) => href.startsWith("https://");
     --focus-ring-offset: -2px;
     display: flex;
     overflow-x: auto;
+    overflow-y: hidden;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
@@ -154,11 +156,17 @@ const external = (href: string) => href.startsWith("https://");
     font: 600 var(--theme-button-text, 0.9375rem) / 1.25 var(--theme-font-body);
     letter-spacing: var(--theme-caps-tracking, 0);
     text-transform: var(--theme-caps, none);
-    transition: background-color var(--theme-duration-fast) var(--theme-ease), color var(--theme-duration-fast) var(--theme-ease);
+    /* The words turn at once, halfway: fading with the fill they would pass its own tone and vanish. */
+    transition: background-color var(--theme-duration-base) var(--theme-ease), color 0s calc(var(--theme-duration-base) / 3);
   }
 
+  /* Under the pointer it does what the look's own buttons do. */
   @media (hover: hover) and (pointer: fine) {
     .bnr-slide:hover .bnr-go {
+      background: color-mix(in srgb, var(--go) 86%, var(--go-words));
+    }
+
+    .site-root[data-theme-button^="swap"] .bnr-slide:hover .bnr-go {
       background: transparent;
       color: var(--go);
     }

@@ -118,3 +118,22 @@ html:has(.sheet[open]:not([data-leaving], .srch)) {
     animation: none;
   }
 }
+
+/* What arrives later in an open sheet makes its own room, softly: the sheet never grows in one jump under the reader. */
+:where(.comes-softly) {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--theme-duration-slow) var(--theme-ease), opacity var(--theme-duration-slow) var(--theme-ease);
+}
+
+:where(.comes-softly) > * {
+  min-block-size: 0;
+  overflow-y: clip;
+}
+
+@starting-style {
+  :where(.comes-softly) {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}

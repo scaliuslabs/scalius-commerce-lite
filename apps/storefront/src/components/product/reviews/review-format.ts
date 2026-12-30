@@ -9,6 +9,10 @@ import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { formatCount, formatStoreDateTime, storeTimeZone } from "@/lib/store-time-zone";
 import { escapeHtml } from "@scalius/shared/html-escape";
 import type { ProductReviews, ProductReviewSummary, PublicProductReview } from "@/lib/api/types";
+import { wordsLang } from "@/lib/words-lang";
+
+/** ` lang="bn"` on a review in Bangla, whatever language the page is in. */
+const langOf = (words: string) => (wordsLang(words) ? ` lang="${wordsLang(words)}"` : "");
 
 export {
   DEFAULT_REVIEW_VIEW,
@@ -228,14 +232,14 @@ export function publicReviewMarkup(review: PublicProductReview, options: ReviewR
     ? checkoutText(copy.reviewsReplyText, { store: storeName })
     : copy.reviewsReplyFallbackText;
   const reply = review.reply
-    ? `<div class="review-reply"><p><span class="review-reply-title">${escapeHtml(replyTitle)}</span> · ${time(review.reply.repliedAt)}</p><div class="review-body">${paragraphs(review.reply.body)}</div></div>`
+    ? `<div class="review-reply"><p><span class="review-reply-title">${escapeHtml(replyTitle)}</span> · ${time(review.reply.repliedAt)}</p><div class="review-body"${langOf(review.reply.body)}>${paragraphs(review.reply.body)}</div></div>`
     : "";
   return `<li class="review" data-review-id="${escapeHtml(review.id)}">`
     + `<p class="review-headline">${starsMarkup(review.rating)}<span class="sr-only">${escapeHtml(checkoutText(copy.reviewsRatedText, { average: review.rating }))}</span>`
-    + (review.title ? `<span class="review-title">${escapeHtml(review.title)}</span>` : "")
+    + (review.title ? `<span class="review-title"${langOf(review.title)}>${escapeHtml(review.title)}</span>` : "")
     + `</p>`
     + `<p class="review-meta">${facts}</p>`
-    + (review.body ? `<div class="review-body">${paragraphs(review.body)}</div>` : "")
+    + (review.body ? `<div class="review-body"${langOf(review.body)}>${paragraphs(review.body)}</div>` : "")
     + reply
     + `</li>`;
 }

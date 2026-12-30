@@ -2,7 +2,7 @@
 // finger, mouse and keyboard on the built shop (`pnpm build` first: the built
 // styles stand in another order than the dev server's), over the gallery's
 // sample shops. Each case presses and asks for the outcome: the words can be
-// read, and a panel is as large as what stands in it.
+// read, a panel is as large as what stands in it, a small photo shows its own large one.
 //
 //   pnpm test:opens [--case "menu"] [--shots <folder>]
 //   Exit 0: everything opened; 1: something did not; 2: the check could not run.
@@ -24,11 +24,16 @@ const SIZES = {
   phone: { viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true },
   computer: { viewport: { width: 1440, height: 900 } },
   laptop: { viewport: { width: 1024, height: 640 } },
+  tablet: { viewport: { width: 1180, height: 820 }, hasTouch: true },
 };
 /** The widest strip of a panel with nothing in it, px: the room a panel leaves round its rows, not a missing column. */
 const EMPTY_MOST = 40;
 /** The menu waits this long under a resting pointer before it opens (site-menu.ts), and then some. */
 const REST_MS = 700;
+/** A photo that does not come is waited for this long at most (gallery.ts), and then some. */
+const PHOTO_MS = 800;
+/** The bar comes in one short move, and then some. */
+const BAR_MS = 400;
 
 const shoot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name.replace(/[^\w-]+/g, "-")}.png`) }); };
 const near = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -172,6 +177,58 @@ async function menu(page, shots) {
 const tap = (button) => button.tap();
 const click = (button) => button.click();
 const key = async (button) => { await button.locator("input").focus(); await button.press("Space"); };
+/** The photo that stands in the large frame, and the small one that is marked, counted from 1 among those the choice shows. */
+const photoSeen = (page) => page.evaluate(() => {
+  const track = document.querySelector("[data-gallery-track]");
+  const shown = (all) => [...all].filter((each) => !each.hidden);
+  const photos = shown(track.children);
+  const start = (each) => Math.abs(each.getBoundingClientRect().left - track.getBoundingClientRect().left);
+  return {
+    large: photos.indexOf(photos.reduce((best, each) => (start(each) < start(best) ? each : best))) + 1,
+    small: shown(document.querySelectorAll("[data-gallery-thumbnail]")).findIndex((each) => each.getAttribute("aria-current") === "true") + 1,
+  };
+});
+
+/** Each small photo shows its own large one, from wherever the last one stands: near, far, back to the first. */
+async function photos(page, press) {
+  const small = page.locator("[data-gallery-thumbnail]:not([hidden])");
+  const all = await small.count();
+  if (all < 4) return [`${all} small photos: the case tests nothing`];
+  const wrong = [];
+  for (const n of [3, all, 1, all - 1]) {
+    await press(small.nth(n - 1));
+    await page.waitForTimeout(PHOTO_MS);
+    const { large, small: marked } = await photoSeen(page);
+    if (large !== n || marked !== n) wrong.push(`small photo ${n} of ${all} shows large photo ${large} and marks ${marked}`);
+  }
+  return wrong;
+}
+
+/** The bar the theme promises to keep in sight: a buy button at every height below the buy row, and its press leads to what is missing or into the cart. */
+async function buyBar(page) {
+  const wrong = [];
+  const row = page.locator("[data-buy-row]");
+  if (await page.locator("[data-buy-bar]").count() === 0) return ["no bar on the page: the case tests nothing"];
+  const inSight = () => page.evaluate(() => [...document.querySelectorAll("[data-buy-row] .button-main, [data-buy-bar-button]")].some((button) => {
+    const box = button.getBoundingClientRect();
+    return box.width > 0 && box.top >= 0 && box.bottom <= innerHeight && button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+  }));
+  const end = await page.evaluate(() => document.querySelector("[data-buy-bar]").getBoundingClientRect().bottom + scrollY - innerHeight);
+  const from = await row.evaluate((each) => each.getBoundingClientRect().bottom + scrollY);
+  for (let y = from + 40; y < end; y += Math.max(200, (end - from) / 6)) {
+    await page.evaluate((to) => scrollTo(0, to), y);
+    await page.waitForTimeout(BAR_MS);
+    if (!await inSight()) wrong.push(`${Math.round(y)} px down no buy button is in sight`);
+  }
+  const asks = await page.locator('[data-sx-buy="option-group"]').count();
+  await page.locator("[data-buy-bar-button]").click();
+  await page.waitForTimeout(PHOTO_MS);
+  const missing = await page.evaluate(() => [...document.querySelectorAll(".option-missing-message:not([hidden])")].map((each) => { const box = each.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight; }));
+  if (asks > 1 && missing.length === 0) wrong.push("a press with nothing chosen marks nothing as missing");
+  if (missing.length > 0 && !missing[0]) wrong.push("a press with nothing chosen does not bring what is missing into view");
+  return wrong;
+}
+
 const description = { words: ".product-words", control: ".product-more" };
 const about = { words: ".lst-about .lst-words", control: ".lst-about summary" };
 /** Shops whose names open a menu: some categories with more in them, none, all of them, and from right to left. */
@@ -203,6 +260,8 @@ const cases = [
     { name: `description, ${look}, phone`, id, path, size: "phone", run: (page) => readMore(page, { ...description, press: tap }) },
     { name: `description, ${look}, computer`, id, path, size: "computer", run: async (page) => [...await readMore(page, { ...description, press: click }), ...await readMore(page, { ...description, press: key })] },
   ]),
+  ...PHOTOS.flatMap(([id, path]) => [["tablet", tap, "a finger"], ["computer", key, "the keyboard"], ["computer", click, "the mouse"]].map(([size, press, by]) => ({ name: `photos, ${id}, by ${by}`, id, path, size, run: (page) => photos(page, press) }))),
+  ...looks("product-options").map(({ id, look, path }) => ({ name: `buy bar, ${look}, phone`, id, path, size: "phone", run: buyBar })),
   ...looks("listing").slice(0, 1).flatMap(({ id, look, path }) => [["phone", tap], ["computer", click]].map(([size, press]) => ({ name: `about a category, ${look}, ${size}`, id, path, size, run: (page) => readMore(page, { ...about, press }) }))),
   ...[...MENUS, ...ownMenus].flatMap(([id, path = "/"]) => ["computer", "laptop"].map((size) => ({ name: `menu, ${id}, ${size}`, id, path, size, run: menu }))),
 ].filter(({ name }) => name.includes(ONLY));

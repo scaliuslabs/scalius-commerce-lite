@@ -67,7 +67,7 @@
 }
 
 .site-root .product-card[data-shape="tile"] .product-card-name {
-  font: var(--theme-title-weight) calc(var(--theme-text-name) * 1.3) / 1.2 var(--theme-font-heading);
+  font: var(--theme-title-weight) calc(var(--theme-text-name) * 1.3) / var(--theme-line-tile) var(--theme-font-heading);
   letter-spacing: var(--theme-title-tracking);
 }
 
@@ -659,6 +659,7 @@
   grid-auto-flow: column;
   column-gap: var(--row-gap);
   overflow-x: auto;
+  overflow-y: hidden;
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
   scrollbar-width: none;

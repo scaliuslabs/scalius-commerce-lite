@@ -52,6 +52,7 @@ import { getLayoutData } from "@/lib/api/storefront";
 import { getRuntime } from "@/lib/api/runtime";
 import { STOREFRONT_LONG_NAME, STOREFRONT_PRODUCT_CHOICES, type StorefrontProductChoices } from "@scalius/shared/storefront-theme";
 import type { StorefrontBuyFormOptionLayout, StorefrontBuyFormPart, StorefrontProductPage } from "@scalius/shared/plugins/storefront-protocol";
+import { wordsLang } from "@/lib/words-lang";
 
 interface Props {
   product: Product;
@@ -398,7 +399,7 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
     <div class="buy-main">
       <div class="buy-head">
         <slot name="before-title" />
-        {title && <h1 class={name.length > STOREFRONT_LONG_NAME ? "type-product-long" : "type-product"}>{name}</h1>}
+        {title && <h1 lang={wordsLang(name)} class={name.length > STOREFRONT_LONG_NAME ? "type-product-long" : "type-product"}>{name}</h1>}
         <slot name="after-title" />
         <div class="buy-price">
           {showPart("price") && <BuyFormPrice {...priceProps} />}

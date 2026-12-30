@@ -12,6 +12,7 @@ import { coverSizes } from "@scalius/shared/responsive-sizes";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import Container from "@/components/ui/Container.astro";
+import { wordsLang } from "@/lib/words-lang";
 
 interface Props {
   layout: "full" | "two-up" | "four-up";
@@ -59,8 +60,8 @@ const FRAME = { full: 2.5, "two-up": 16 / 9, "three-up": 4 / 5, "four-up": 4 / 5
                 <div class="bnr-words">
                   <div>
                     {eyebrow && <p class="bnr-small">{eyebrow}</p>}
-                    {title && <h2 class="bnr-title" data-theme-field={previewMarks ? "heading" : undefined}>{title}</h2>}
-                    {body && <p class="bnr-text" data-theme-field={previewMarks ? "text" : undefined}>{body}</p>}
+                    {title && <h2 class="bnr-title" lang={wordsLang(title)} data-theme-field={previewMarks ? "heading" : undefined}>{title}</h2>}
+                    {body && <p class="bnr-text" lang={wordsLang(body)} data-theme-field={previewMarks ? "text" : undefined}>{body}</p>}
                     {cta && <span class="bnr-go"><span data-theme-field={previewMarks ? "cta.label" : undefined}>{cta.label}</span></span>}
                   </div>
                 </div>

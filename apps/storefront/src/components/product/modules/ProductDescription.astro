@@ -8,6 +8,7 @@ import Icon from "@/components/icons/Icon.astro";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { shopCopy } from "@/lib/storefront-shop-copy";
 import { FOLD_LINES, foldDescription } from "../lib/description-fold";
+import { wordsLang } from "@/lib/words-lang";
 
 interface Props {
   features: readonly string[];
@@ -27,7 +28,7 @@ const fold = html && resolved.blocks.product.details === "more" ? foldDescriptio
   </ul>
 )}
 {html && (
-  <div class:list={["product-words type-reading max-w-text", fold?.cut && "is-cut"]} style={fold?.cut ? `--lines:${FOLD_LINES}` : undefined}>
+  <div class:list={["product-words type-reading max-w-text", fold?.cut && "is-cut"]} lang={wordsLang(html.replace(/<[^>]*>/g, " "))} style={fold?.cut ? `--lines:${FOLD_LINES}` : undefined}>
     <RichContent content={fold?.shown ?? html} />
     {fold?.rest && <div class="product-rest"><RichContent content={fold.rest} /></div>}
   </div>

@@ -144,6 +144,7 @@
   margin: 0.75rem calc(var(--theme-gutter) * -1) 0;
   padding-inline: var(--theme-gutter);
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 
@@ -230,6 +231,7 @@
   margin-block: -0.5rem;
   padding: 0.5rem var(--theme-gutter);
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 

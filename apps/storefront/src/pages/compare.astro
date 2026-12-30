@@ -70,7 +70,7 @@ const photo = (product: CompareProduct) =>
           <a href="/search" class="mt-6 inline-flex min-h-12 items-center rounded-button bg-primary px-6 text-base font-semibold text-primary-foreground hover:bg-primary-hover">{copy.continueShopping}</a>
         </div>
       ) : (
-        <div class="compare-scroll mt-4 overflow-x-auto" role="region" aria-label={copy.region} tabindex="0">
+        <div class="compare-scroll mt-4 overflow-x-auto overflow-y-hidden" role="region" aria-label={copy.region} tabindex="0">
           {/* Rows are grids, so every part of a product stands level with its neighbour's; the roles keep it a table to a screen reader. */}
           <table class="compare-table" role="table" style={`--compare-count: ${products.length}`}>
             <caption class="sr-only">{copy.caption(formatList(products.map((product) => product.name), language))}</caption>

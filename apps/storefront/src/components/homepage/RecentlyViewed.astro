@@ -26,7 +26,7 @@ const title = section.settings.title.trim() || catalogCopy((await currentRequest
 <section id={rootId} class="home-section" aria-labelledby={headingId} hidden data-recently-viewed>
   <Container>
     <SectionHeader id={headingId} title={title} />
-    <ul data-h-rail class="flex gap-pair overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-recently-viewed-list></ul>
+    <ul data-h-rail class="flex gap-pair overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-recently-viewed-list></ul>
   </Container>
 </section>
 <script is:inline set:html={RECENTLY_VIEWED_RENDER_SCRIPT} {...recentlyViewedRenderAttributes(rootId)} />

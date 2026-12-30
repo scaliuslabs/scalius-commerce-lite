@@ -27,7 +27,6 @@ const HAND_MOVES = 4;
 function ready(image: HTMLImageElement | null): Promise<unknown> {
   if (!image) return Promise.resolve();
   image.loading = "eager";
-  if (image.complete && image.naturalWidth > 0) return Promise.resolve();
   return Promise.race([image.decode().catch(() => undefined), new Promise((done) => setTimeout(done, WAIT_FOR_PHOTO))]);
 }
 
@@ -85,6 +84,12 @@ export function initGallery(root: HTMLElement): void {
     });
   }, { passive: true });
 
+  /**
+   * To a photo. Always to a place, never by an amount: a list that stops at every photo (`scroll-snap-stop`, for a
+   * finger) stops a move by an amount at the next one, and the sixth small photo would show the second large one.
+   */
+  const to = (photo: Element, behavior: ScrollBehavior) => track.scrollTo({ left: track.scrollLeft + away(photo), behavior });
+
   /** Shows a photo, once it can be drawn: it takes the last one's place, nothing slides by. */
   const go = async (photo: HTMLElement | undefined) => {
     if (!photo) return;
@@ -92,7 +97,7 @@ export function initGallery(root: HTMLElement): void {
     named = photo;
     mark(photo);
     await ready(image(photo));
-    if (mine === turn) track.scrollBy({ left: away(photo), behavior: root.dataset.photos === "slider" ? smooth() : "instant" });
+    if (mine === turn) to(photo, root.dataset.photos === "slider" ? smooth() : "instant");
   };
   // A photo that is half in sight counts as seen for a browser, and the keyboard would stand on one that is cut off.
   track.addEventListener("focusin", (event) => {
@@ -136,7 +141,7 @@ export function initGallery(root: HTMLElement): void {
     root.dataset.total = String(next.length);
     root.toggleAttribute("data-odd", Math.min(next.length, LISTED_PHOTOS) % 2 === 1);
     mark(target);
-    track.scrollBy({ left: away(target), behavior: "instant" });
+    to(target, "instant");
     strip?.scrollTo({ left: 0, top: 0, behavior: "instant" });
     ends();
   };

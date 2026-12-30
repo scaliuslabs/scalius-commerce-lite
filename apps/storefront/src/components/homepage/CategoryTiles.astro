@@ -11,6 +11,7 @@ import { categoryInitial } from "@/components/header/header-model";
 import Container from "@/components/ui/Container.astro";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
+import { wordsLang } from "@/lib/words-lang";
 
 interface Props {
   section: StorefrontSectionOf<"category_tiles">;
@@ -50,7 +51,7 @@ const own = section.settings.title.trim() || section.settings.text || section.se
                 {category.imageUrl ? <img src={mediaImageUrl(category.imageUrl, 480)} srcset={mediaImageSrcSet(category.imageUrl)} sizes={SIZES[style]} alt="" width="320" height="320" loading={aboveFold && at < 6 ? "eager" : "lazy"} decoding="async" /> : <b aria-hidden="true">{categoryInitial(category.name)}</b>}
               </span>
             )}
-            <span>{category.name}</span>
+            <span lang={wordsLang(category.name)}>{category.name}</span>
           </a>
         </li>
       ))}
@@ -67,6 +68,7 @@ const own = section.settings.title.trim() || section.settings.text || section.se
     margin: 0 calc(var(--theme-gutter) * -1);
     padding: 0 var(--theme-gutter);
     overflow-x: auto;
+    overflow-y: hidden;
     list-style: none;
     scrollbar-width: none;
   }

@@ -29,7 +29,7 @@ const headingId = `${rootId}-heading`;
   hidden
 >
   <h2 id={headingId} class="type-section">{title}</h2>
-  <ul data-h-rail class="-mx-tie flex snap-x snap-mandatory gap-field overflow-x-auto px-tie py-tie [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-recently-viewed-list></ul>
+  <ul data-h-rail class="-mx-tie flex snap-x snap-mandatory gap-field overflow-x-auto overflow-y-hidden px-tie py-tie [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-recently-viewed-list></ul>
 </section>
 <script is:inline set:html={RECENTLY_VIEWED_RENDER_SCRIPT} {...recentlyViewedRenderAttributes(rootId, slug)} />
 

@@ -40,6 +40,7 @@ import ProductGallery from "@/components/product/ProductGallery.astro";
 import Container from "@/components/ui/Container.astro";
 import ProductPage from "@/components/product/ProductPage.astro";
 import ProductKeyFacts from "@/components/product/ProductKeyFacts.astro";
+import BuyBar from "@/components/product/BuyBar.astro";
 import ProductBuyBox from "@/components/product/ProductBuyBox.astro";
 import RelatedProducts from "@/components/product/RelatedProducts.astro";
 import RecentlyViewedRecord from "@/components/homepage/RecentlyViewedRecord.astro";
@@ -910,6 +911,10 @@ const productCategoryAnalytics = productCategory
     <ThemeEditorMark id={editorMarks && appsBelow ? THEME_EDITOR_MARKS.productApps : null}>
       <AppSlot name="product.below" data={productPageProjection} />
     </ThemeEditorMark>
+
+    {!productMainMarkup && choices.bar !== "none" && buyerStockSummary.canPurchaseAny && (
+      <BuyBar bar={choices.bar} name={product.name} image={openingPhotoUrl ? getProductImageUrl(openingPhotoUrl, 160) : null} />
+    )}
   </div>
 
   {cut < 0 && <TemplateSections region="after" {...ownSections} />}

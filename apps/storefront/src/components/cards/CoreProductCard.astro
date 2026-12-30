@@ -29,6 +29,7 @@ import { CARD_IMAGE_DIMENSIONS, cardCondition, cardWordsOnce, productCardModel, 
 import CardMedia from "./parts/CardMedia.astro";
 import Badge from "@/components/ui/Badge.astro";
 import Price from "@/components/ui/Price.astro";
+import { wordsLang } from "@/lib/words-lang";
 
 interface Props {
   product: ProductCardProduct;
@@ -121,7 +122,7 @@ const cardWords = adds && cardWordsOnce(Astro.locals);
   </CardMedia>
 
   <div class="product-card-body">
-    <TitleTag class="product-card-name"><a href={model.href} class="product-card-link">{model.name}</a></TitleTag>
+    <TitleTag class="product-card-name" lang={wordsLang(model.name)}><a href={model.href} class="product-card-link">{model.name}</a></TitleTag>
     {lines.length > 0 && (
       <p class="product-card-line product-card-facts" data-card-facts>
         {lines.map(({ key, label, value }) => <span data-fact={key} data-missing={value === "–" ? "" : undefined}><span>{label} </span>{value}</span>)}

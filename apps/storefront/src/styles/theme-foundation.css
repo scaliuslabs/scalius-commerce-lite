@@ -92,6 +92,7 @@
   --theme-line-reading: 1.55;
   --theme-line-small: 1.45;
   --theme-line-name: 1.35;
+  --theme-line-tile: 1.2;
   --theme-line-badge: 1.35;
   /* Space by what stands on its two sides. */
   --theme-space-tie: 0.25rem;
@@ -121,7 +122,8 @@
 /* Bangla letters carry marks above and below the line and hang from one line
    drawn through the word: they need more room between lines, no space between
    letters, and nothing under 14px. */
-:where(:root:lang(bn)) {
+/* On a page in another language, words marked as Bangla (lib/words-lang.ts) have it too. */
+:where(:root:lang(bn), .site-root [lang="bn"]) {
   --theme-text-badge: 0.875rem;
   --theme-line-banner: 1.35;
   --theme-line-page: 1.4;
@@ -134,6 +136,7 @@
   --theme-line-reading: 1.7;
   --theme-line-small: 1.55;
   --theme-line-name: 1.45;
+  --theme-line-tile: 1.45;
 }
 
 /* Arabic letters reach as far above and below the line: a title of two lines needs the room, running text has it. */
@@ -177,7 +180,8 @@
   --theme-title-tracking: var(--theme-heading-tracking, 0em);
 }
 
-.site-root:lang(bn) {
+.site-root:lang(bn),
+.site-root [lang="bn"] {
   --theme-title-weight: var(--theme-heading-weight-bangla, 600);
   --theme-title-tracking: 0em;
   --theme-caps: none;
@@ -1194,8 +1198,27 @@ html {
   visibility: hidden;
 }
 
+/* A fold opens and shuts softly, where the browser can run to a height of its own; elsewhere at once. Tabs (a named
+   group) change at once: one shuts as the other opens, and nothing should run under the finger. */
+@supports (interpolate-size: allow-keywords) and selector(::details-content) {
+  .site-root :is(.product-row:not([name]), .faq details, .footer-menu, [data-reading-fold]) {
+    interpolate-size: allow-keywords;
+
+    &::details-content {
+      block-size: 0;
+      overflow: clip;
+      overflow-clip-margin: 0.5rem;
+      transition: block-size var(--theme-duration-base) var(--theme-ease), content-visibility var(--theme-duration-base) allow-discrete;
+    }
+
+    &[open]::details-content {
+      block-size: auto;
+    }
+  }
+}
+
 /* No photo: on a dark page such a frame is one quiet step above its card, whatever the card's shape. */
-:root[data-color-scheme="dark"] .site-root .photo-table:is([data-letter], :has(> .product-card-initial)) {
+:root[data-color-scheme="dark"] .site-root .photo-table:is([data-letter], [data-empty]) {
   --photo-ground: color-mix(in srgb, var(--foreground) 7%, var(--card));
 }
 

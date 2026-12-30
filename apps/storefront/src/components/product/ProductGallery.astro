@@ -169,6 +169,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     display: flex;
     gap: 2px;
     overflow-x: auto;
+    overflow-y: hidden;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
@@ -251,7 +252,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
   .gallery-strip {
     display: flex;
     gap: var(--theme-space-pair);
-    overflow: auto;
+    overflow: auto hidden;
     overscroll-behavior: contain;
     scrollbar-width: none;
   }
@@ -390,6 +391,8 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
 
     :is([data-photos="left"], [data-photos="right"]) > .gallery-strip-box > .gallery-strip {
       flex-direction: column;
+      /* Its arrows and the keyboard move it; a wheel over it moves the page, as everywhere. */
+      overflow: hidden;
       block-size: 100%;
     }
 
@@ -560,6 +563,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     flex: none;
     gap: var(--theme-space-pair);
     overflow-x: auto;
+    overflow-y: hidden;
     padding: var(--theme-space-field) var(--theme-gutter) max(var(--theme-space-field), var(--safe-area-inset-bottom, 0px));
     scrollbar-width: none;
   }
