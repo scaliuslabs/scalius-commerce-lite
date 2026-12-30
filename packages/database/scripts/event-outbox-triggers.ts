@@ -1175,8 +1175,8 @@ const INSTALLED_IN_0298: ReadonlySet<string> = new Set(RULE_START_EVENT_TRIGGER_
 export const LINE_ANSWER_MIGRATION = "0308_order_line_answers";
 const INSTALLED_IN_0308: ReadonlySet<string> = new Set(LINE_ANSWER_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
 
-/** 0311 installed the event of a product's text in another language (no earlier form exists). */
-const TRANSLATION_EVENT_MIGRATION = "0311_search_app_answers";
+/** 0313 installed the event of a product's text in another language (no earlier form exists). */
+const TRANSLATION_EVENT_MIGRATION = "0313_search_app_answers";
 const INSTALLED_IN_0311: ReadonlySet<string> = new Set(TRANSLATION_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
 
 const current = (spec: EventTriggerSpec): RenderedSpec => ({ ...spec, resourceType: EVENT_TOPIC_RESOURCE[spec.topic] });

@@ -1,4 +1,4 @@
--- See ../0311_search_app_answers.sql.
+-- See ../0313_search_app_answers.sql.
 CREATE TABLE "search_rankings" (
 	"words" text COLLATE "C" NOT NULL,
 	"presence" text COLLATE "C" NOT NULL,
@@ -85,4 +85,4 @@ FOR EACH ROW
 WHEN (OLD."resource_type" = 'product')
 EXECUTE FUNCTION scalius_compat."evt_translations_removed_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (311, '0311_search_app_answers', 'e84a2188ce2f99b728f2276e438578ac935dc65897633833aaab551797c9ac96');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (313, '0313_search_app_answers', 'e84a2188ce2f99b728f2276e438578ac935dc65897633833aaab551797c9ac96');

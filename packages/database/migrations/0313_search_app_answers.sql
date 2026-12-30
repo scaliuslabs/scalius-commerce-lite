@@ -53,4 +53,4 @@ BEGIN
   INSERT INTO `event_outbox` (`id`, `topic`, `resource_type`, `resource_id`, `data`) VALUES ('evt_' || CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) || lower(hex(randomblob(6))), 'product.translation_changed', 'product', OLD.`resource_id`, json_object('productId', OLD.`resource_id`, 'locale', OLD.`locale`, 'marketId', OLD.`market_id`));
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (311, '0311_search_app_answers', 'e84a2188ce2f99b728f2276e438578ac935dc65897633833aaab551797c9ac96');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (313, '0313_search_app_answers', 'e84a2188ce2f99b728f2276e438578ac935dc65897633833aaab551797c9ac96');

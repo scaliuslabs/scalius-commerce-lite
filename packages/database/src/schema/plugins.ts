@@ -191,7 +191,7 @@ export const pluginRegistrations = sqliteTable("plugin_registrations", {
     lastRefusalAt: integer("last_refusal_at"),
     lastRefusal: text("last_refusal"),
     /**
-     * How often the store asked this app's search on one day (migration 0311,
+     * How often the store asked this app's search on one day (migration 0313,
      * core/modules/catalog/search-app.ts): `asks` on `asks_day`, days since
      * the epoch in UTC. Counted before each question, within what the
      * merchant's daily limit has released by then.
@@ -207,7 +207,7 @@ export const pluginRegistrations = sqliteTable("plugin_registrations", {
 ]);
 
 /**
- * What a search app answered for some words (migration 0311,
+ * What a search app answered for some words (migration 0313,
  * core/modules/catalog/search-app.ts): every page, sort and filter of one
  * search reads one ranking, on every data center. New searches take the
  * newest while it is fresh; one that began on an older ranking names it
