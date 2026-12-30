@@ -88,7 +88,7 @@ export function lineDetails(view: CartLineView, slots: CartLineHtmlSlots, fact =
  * What the buyer chose as the store's own line says it: the values alone on one line ("43 · Slate"), wrapped and never
  * cut, since they are what tells two lines of one product apart; then what is more than an option.
  */
-export function lineValues(view: CartLineView, slots: CartLineHtmlSlots, separator = " · "): string {
+function lineValues(view: CartLineView, slots: CartLineHtmlSlots, separator = " · "): string {
   const [, purchaseOptions, properties, fulfilment] = lineDetails(view, slots);
   const values = view.options.map((each) => escapeHtml(each.label)).join(separator);
   return (values && `<span class="block break-words" data-cart-line-options>${values}</span>`) + purchaseOptions + properties + fulfilment;
