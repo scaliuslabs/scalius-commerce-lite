@@ -44,12 +44,14 @@ import { resolveAppProvider, type BoundProvider } from "@scalius/core/integratio
 import { getPluginInstallation, writePluginLogs } from "@scalius/core/modules/plugins";
 import { deps } from "@scalius/core/cache-deps";
 import type { Database } from "@scalius/database/client";
+import { hmacSha256Hex } from "@scalius/shared/hash";
 import { providerErrorOf, type SearchQueryOutput } from "@scalius/shared/plugins/providers";
 import { qualifiedProviderId } from "@scalius/shared/plugins/providers/ids";
+import { deriveRuntimeSecret, readMasterSecret } from "@scalius/shared/runtime-secrets";
 import { executionContextOf } from "../../background/after-response";
 import { preloadedSearchApps } from "../../runtime/public-render-context";
 import { getTrustedClientAddress, getTrustedClientIp } from "../../utils/client-ip";
-import { isWithinRateLimit, rateLimitKey } from "../../utils/rate-limit";
+import { isWithinRateLimit } from "../../utils/rate-limit";
 import { requestAppProviders } from "./app-providers";
 
 /**
@@ -209,10 +211,16 @@ async function addressMayAsk(c: SearchContext): Promise<boolean> {
   return isWithinRateLimit(c.env, "RL_STANDARD", "search-app", address, ASKS_PER_ADDRESS_PER_MINUTE).catch(() => true);
 }
 
-/** Who asked, as a failed answer keeps it: too short to name an address, long enough to tell a few callers apart. */
+/**
+ * Who asked, as a failed answer keeps it: a mark only this store's secret can
+ * make, long enough to tell a few callers apart. A home line may hold a whole
+ * IPv6 /48, so that is one caller. Without an address, or a secret, the
+ * caller is unknown.
+ */
 async function callerOf(c: SearchContext): Promise<string> {
-  const address = addressOf(c);
-  return address ? (await rateLimitKey(c.env, "search-app:failed", address)).slice(0, 4) : "";
+  const caller = addressOf(c)?.replace(/:[0-9a-f]+::\/64$/, "::/48");
+  const master = readMasterSecret(c.env);
+  return caller && master ? (await hmacSha256Hex(await deriveRuntimeSecret(master, "search-app-caller"), caller)).slice(0, 4) : "";
 }
 
 /** One line in the app's log, after the answer, the same line at most once an hour. */

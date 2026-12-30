@@ -194,7 +194,7 @@ export const pluginRegistrations = sqliteTable("plugin_registrations", {
      * How often the store asked this app's search on one day (migration 0313,
      * core/modules/catalog/search-app.ts): `asks` on `asks_day`, days since
      * the epoch in UTC. Counted before each question, within what the
-     * merchant's daily limit has released by then.
+     * merchant's daily limit has released by then. A re-registration keeps them.
      */
     asksDay: integer("asks_day"),
     asks: integer("asks").notNull().default(0),
@@ -232,8 +232,9 @@ export const searchRankings = sqliteTable("search_rankings", {
     expiresAt: integer("expires_at").notNull(),
     /**
      * Only when the app failed to answer: who had asked, as four hex digits of
-     * the client address's hash (thousands of addresses share them), empty for
-     * a page's own read, which carries no address. Null: it answered.
+     * a hash of the client's network under the store's secret, empty for a
+     * page's own read, which carries no address. The row ends with the two
+     * minutes it counts in. Null: it answered.
      */
     failedBy: text("failed_by"),
     /** The app knows more matches than it named. */
