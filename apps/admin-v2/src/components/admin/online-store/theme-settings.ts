@@ -78,8 +78,10 @@ export function colorFieldId(role: ColorRole, set: StorefrontThemeColorSet): str
   return set === "colors" ? COLOR_FIELD_IDS[role] : COLOR_FIELD_IDS[role].replace("theme-color-", "theme-dark-color-");
 }
 
-/** The colour sets buyers can see: the colours, and the dark colours while the theme shows them. */
+/** The colour sets buyers can see, the one the shop opens in first: a shop that is only dark has only its dark ones. */
 export function themeColorSets(theme: StorefrontThemeDocument): StorefrontThemeColorSet[] {
+  const { colorScheme, colorSchemeToggle } = theme.tokens;
+  if (colorScheme === "dark") return colorSchemeToggle ? ["darkColors", "colors"] : ["darkColors"];
   return storefrontThemeShowsDarkColors(theme.tokens) ? ["colors", "darkColors"] : ["colors"];
 }
 

@@ -77,7 +77,7 @@ export function DesignPanel({ theme, media, apps, setDraft, reveal = null, onLoo
   showSet.current = colorSet?.setSet;
   useEffect(() => {
     if (!reveal) return;
-    setView(reveal.group === "productCards" ? "cards" : reveal.group === "logo" ? "logo" : reveal.colorSet === "darkColors" ? "dark" : "colors");
+    setView(reveal.group === "productCards" ? "cards" : reveal.group === "logo" ? "logo" : reveal.colorSet === "darkColors" && themeColorSets(theme).includes("colors") ? "dark" : "colors");
     if (reveal.group === "colors") showSet.current?.(reveal.colorSet ?? "colors");
   }, [reveal]);
 

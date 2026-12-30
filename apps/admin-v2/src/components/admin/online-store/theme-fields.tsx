@@ -237,7 +237,31 @@ function BrandColorField({ theme, setDraft, logoUrl }: { theme: Theme; setDraft:
   );
 }
 
-/** "Setting to fix" requests that already opened their tab. */
+/** The dark colours one by one, and the way back to the ones made from the shop's colours. */
+function DarkColorSet({ theme, setDraft }: { theme: Theme; setDraft: SetTheme }) {
+  const t = useMessages(onlineStoreMessages);
+  const [confirmRegenerate, setConfirmRegenerate] = useState(false);
+  const edited = darkColorsEdited(theme);
+  return (
+    <div className="space-y-3 border-t border-border pt-4">
+      <h3 className="text-body font-medium">{t("colorSet_darkColors")}</h3>
+      <p className="text-body text-muted-foreground">{t(edited ? "darkColorsHelp" : "darkColorsFollowing")}</p>
+      <ColorSetFields theme={theme} set="darkColors" setDraft={setDraft} />
+      {edited ? <Button type="button" variant="outline" onClick={() => setConfirmRegenerate(true)}>{t("darkColorsRegenerate")}</Button> : null}
+      <ConfirmDialog
+        open={confirmRegenerate}
+        onOpenChange={setConfirmRegenerate}
+        title={t("darkColorsRegenerateTitle")}
+        description={t("darkColorsRegenerateDescription")}
+        confirmLabel={t("darkColorsRegenerate")}
+        onConfirm={() => {
+          setConfirmRegenerate(false);
+          setDraft((current) => regenerateDarkColors(current));
+        }}
+      />
+    </div>
+  );
+}
 
 /** Colours of the shop's own: one brand colour and the set is made from it, or each colour by hand. The ready sets stand in the Design tab. */
 export function ColorFields({ theme, setDraft, logoUrl }: { theme: Theme; setDraft: SetTheme; logoUrl?: string | null }) {
@@ -245,10 +269,12 @@ export function ColorFields({ theme, setDraft, logoUrl }: { theme: Theme; setDra
   return (
     <div className="space-y-6">
       <BrandColorField theme={theme} setDraft={setDraft} logoUrl={logoUrl} />
-      <div className="space-y-3 border-t border-border pt-4">
-        <h3 className="text-body font-medium">{t("singleColors")}</h3>
-        <ColorSetFields theme={theme} set="colors" setDraft={setDraft} />
-      </div>
+      {themeColorSets(theme).includes("colors") ? (
+        <div className="space-y-3 border-t border-border pt-4">
+          <h3 className="text-body font-medium">{t("singleColors")}</h3>
+          <ColorSetFields theme={theme} set="colors" setDraft={setDraft} />
+        </div>
+      ) : <DarkColorSet theme={theme} setDraft={setDraft} />}
     </div>
   );
 }
@@ -260,8 +286,6 @@ export function ColorFields({ theme, setDraft, logoUrl }: { theme: Theme; setDra
  */
 export function DarkFields({ theme, setDraft, children }: { theme: Theme; setDraft: SetTheme; children: ReactNode }) {
   const t = useMessages(onlineStoreMessages);
-  const [confirmRegenerate, setConfirmRegenerate] = useState(false);
-  const edited = darkColorsEdited(theme);
   return (
     <div className="space-y-6">
       {children}
@@ -279,25 +303,7 @@ export function DarkFields({ theme, setDraft, children }: { theme: Theme; setDra
         )}
       />
       {sameDarkPages(theme) ? <p className="text-body text-muted-foreground">{t("darkColorsSameAsColors")}</p> : null}
-      {themeColorSets(theme).includes("darkColors") ? (
-        <div className="space-y-3 border-t border-border pt-4">
-          <h3 className="text-body font-medium">{t("colorSet_darkColors")}</h3>
-          <p className="text-body text-muted-foreground">{t(edited ? "darkColorsHelp" : "darkColorsFollowing")}</p>
-          <ColorSetFields theme={theme} set="darkColors" setDraft={setDraft} />
-          {edited ? <Button type="button" variant="outline" onClick={() => setConfirmRegenerate(true)}>{t("darkColorsRegenerate")}</Button> : null}
-          <ConfirmDialog
-            open={confirmRegenerate}
-            onOpenChange={setConfirmRegenerate}
-            title={t("darkColorsRegenerateTitle")}
-            description={t("darkColorsRegenerateDescription")}
-            confirmLabel={t("darkColorsRegenerate")}
-            onConfirm={() => {
-              setConfirmRegenerate(false);
-              setDraft((current) => regenerateDarkColors(current));
-            }}
-          />
-        </div>
-      ) : null}
+      {themeColorSets(theme).length > 1 ? <DarkColorSet theme={theme} setDraft={setDraft} /> : null}
     </div>
   );
 }

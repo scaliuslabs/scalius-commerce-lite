@@ -33,7 +33,6 @@ import {
   storefrontSettingAt,
   storefrontThemeInLook,
   storefrontThemeSectionLists,
-  storefrontThemeShowsDarkColors,
   withStorefrontPartTranslations,
   type StorefrontPlatformSection,
   type StorefrontSection,
@@ -77,7 +76,7 @@ import { LandingPageLinks } from "../landing-page-links";
 import { StarterLanguage } from "./starter-language";
 import { settingErrors } from "../schema-form/errors";
 import { useFitReason } from "../use-fit-reason";
-import { appBlocksByKey, appSkinsByKey, resolveThemeForStore, toggleProductModule, withSectionSkin } from "../theme-settings";
+import { appBlocksByKey, appSkinsByKey, resolveThemeForStore, themeColorSets, toggleProductModule, withSectionSkin } from "../theme-settings";
 import { actionErrorText } from "../action-error";
 import { useTemplateName } from "../use-template-name";
 import { useLogo } from "../logo-color";
@@ -420,8 +419,10 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   // ── Preview ──────────────────────────────────────────────────────────────
   const [revealErrors, setRevealErrors] = useState(false);
   const [themeReveal, setThemeReveal] = useState<ThemeRevealRequest | null>(null);
-  // The colours the canvas shows: the set the Colours group edits (a dark theme opens on its dark colours).
-  const [previewColorSet, setPreviewColorSet] = useState<StorefrontThemeColorSet>(() => (theme.tokens.colorScheme === "dark" ? "darkColors" : "colors"));
+  // The colours the canvas shows are always ones buyers see: the set asked for (the one a group edits), else the one the shop opens in.
+  const [askedColorSet, setPreviewColorSet] = useState<StorefrontThemeColorSet | null>(null);
+  const previewColorSet: StorefrontThemeColorSet = askedColorSet && themeColorSets(theme).includes(askedColorSet) ? askedColorSet
+    : themeColorSets(theme)[0]!;
   const previewColors = useMemo(() => ({ set: previewColorSet, setSet: setPreviewColorSet }), [previewColorSet]);
   const select = useCallback((id: string | null, from: "tree" | "preview" | "other" = "other") => {
     setSelected(id);
@@ -528,6 +529,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     const fromKey = whole.apps?.template;
     const fromTheme = fromKey ? appTemplates(workspace.apps).find((each) => each.key === fromKey)?.theme ?? null : undefined;
     setDocument((current) => storefrontThemeInLook(current, choice, { fromTheme, logo: logo.drawing }));
+    setPreviewColorSet(null);
   });
 
   const canStartText = canEdit && previewRevision === null && !draft.busy && !draft.conflict
@@ -1187,7 +1189,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         onRetry={() => void draft.save()}
         live={!draft.differsFromLive}
         canEdit={canEdit}
-        darkPreview={storefrontThemeShowsDarkColors(theme.tokens) ? previewColorSet === "darkColors" : null}
+        darkPreview={themeColorSets(theme).length > 1 ? previewColorSet === "darkColors" : null}
         onDarkPreview={(dark) => setPreviewColorSet(dark ? "darkColors" : "colors")}
         sidebarOpen={sidebarShown}
         onToggleSidebar={toggleSidebar}
