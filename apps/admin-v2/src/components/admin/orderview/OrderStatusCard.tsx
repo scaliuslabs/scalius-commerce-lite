@@ -17,9 +17,10 @@ import { clearOrderNotice } from "~/lib/order-notice";
 import { lazy } from "~/lib/lazy";
 import { useCancelRequestGuard } from "./CancelRequestGuard";
 import { restockedUnits, shippedCancelReason, unitsHandedOverForGood } from "./cancel-order";
-import { bookingsCanBeCancelled } from "./CancelBooking";
+import { bookingsCanBeCancelled, openParcels } from "./CancelBooking";
 import { listedActions, statusLock } from "./order-actions";
-import type { OrderActionRequest } from "./primary-action";
+import { parcelsToTakeBack } from "./parcel-asks";
+import type { OrderActionRequest, ParcelStep } from "./primary-action";
 import type { Order } from "./types";
 
 /** Why a status can't be chosen, from the reason the server listed it with. */
@@ -41,18 +42,20 @@ export function statusBlockText(
   }
 }
 
-/**
- * The action that settles the parcel still with the courier, so the order
- * can be cancelled: its card and button name (R3-ORD-04).
- */
 // The cancel confirmation (its reason picker) loads when first asked for.
 const CancelOrderDialog = lazy(() => import("~/components/admin/order-list/CancelOrderDialog").then((module) => ({ default: module.CancelOrderDialog })));
 
-function courierNextStep(order: Pick<Order, "status" | "shipments" | "deliveryProviders">): { href: string; label: OrderDetailMessageKey } {
-  if (bookingsCanBeCancelled(order)) return { href: "#order-shipments", label: "cancelBooking" };
-  const status = order.status.toLowerCase();
-  if (status !== "shipped") return { href: "#order-fulfilment", label: "shipments.cameBack" };
-  return { href: "#order-shipments", label: "parcelBack" };
+/**
+ * The action that settles the parcel still with the courier, so the order can
+ * be cancelled: its card, its button's name, and whether one parcel alone can
+ * take it (of several staff choose on their cards). Null when none can now.
+ */
+function parcelStep(order: Order): { step: ParcelStep; href: string; label: OrderDetailMessageKey; one: boolean } | null {
+  if (bookingsCanBeCancelled(order)) return { step: "cancelBooking", href: "#order-shipments", label: "cancelBooking", one: openParcels(order).length === 1 };
+  const unsendable = (order.fulfillments ?? []).filter((fulfillment) => fulfillment.kind === "ship" && fulfillment.canVoid).length;
+  if (unsendable > 0) return { step: "cameBack", href: "#order-fulfilment", label: "shipments.cameBack", one: unsendable === 1 };
+  const out = parcelsToTakeBack(order).length;
+  return out > 0 ? { step: "parcelBack", href: "#order-shipments", label: "parcelBack", one: out === 1 } : null;
 }
 
 /**
@@ -66,11 +69,12 @@ export function orderCancelChoice(order: Order, canChangeStatus: boolean): { blo
   return cancel ? { block: cancel.reason } : null;
 }
 
-export function OrderStatusCard({ order, request }: { order: Order; request?: OrderActionRequest | null }) {
+export function OrderStatusCard({ order, request, onAsk }: { order: Order; request?: OrderActionRequest | null; /** The parcel's own question, opened from here. */ onAsk?: (step: ParcelStep) => void }) {
   const t = useMessages(orderDetailMessages);
   const o = useMessages(orderMessages);
   const r = useMessages(resourceMessages);
-  const canChangeStatus = useOrderActionPermissions().canChangeOrderStatus;
+  const permissions = useOrderActionPermissions();
+  const canChangeStatus = permissions.canChangeOrderStatus;
   const statusMutation = useUpdateOrderStatus();
   const putStockBack = usePutOrderStockBack();
   const cancelRequest = useCancelRequestGuard(order);
@@ -84,7 +88,8 @@ export function OrderStatusCard({ order, request }: { order: Order; request?: Or
   const cancelBlock = options.find((option) => option.status === "cancelled")?.reason ?? null;
   const changeable = canChangeStatus && !lock && options.length > 0;
   // Only a parcel can come back; nothing undoes a key or a service already handed over.
-  const nextStep = changeable && cancelBlock === "handed_over" && unitsHandedOverForGood(order) === 0 ? courierNextStep(order) : null;
+  const parcelInTheWay = changeable && cancelBlock === "handed_over" && unitsHandedOverForGood(order) === 0;
+  const nextStep = parcelInTheWay && permissions.canManageOrderShipments ? parcelStep(order) : null;
 
   const change = (value: string) => {
     const next = options.find((option) => option.status === value && option.available)?.status;
@@ -166,24 +171,17 @@ export function OrderStatusCard({ order, request }: { order: Order; request?: Or
             ) : null}
           </div>
         ) : null}
-        {nextStep && cancelBlock ? (
-          <p className="text-muted-foreground">
-            {statusBlockText(cancelBlock, order, t)}{" "}
-            <a
-              href={nextStep.href}
-              className="text-link hover:underline"
-              onClick={(event) => {
-                // The parcel's own "Parcel came back": the one there is opens at once, several are chosen on their cards.
-                const parcels = nextStep.label === "shipments.cameBack" ? document.querySelectorAll<HTMLButtonElement>("[data-came-back]") : [];
-                if (parcels.length === 0) return;
-                event.preventDefault();
-                if (parcels.length === 1) parcels[0]!.click();
-                else parcels[0]!.focus();
-              }}
-            >
-              {t(nextStep.label)}
-            </a>
-          </p>
+        {parcelInTheWay && cancelBlock ? (
+          <>
+            <p className="text-muted-foreground">
+              {statusBlockText(cancelBlock, order, t)}
+              {/* Of several parcels staff choose one where they stand. */}
+              {nextStep && !nextStep.one ? <>{" "}<a href={nextStep.href} className="text-link hover:underline">{t("status.chooseParcel")}</a></> : null}
+            </p>
+            {nextStep?.one ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => onAsk?.(nextStep.step)}>{t(nextStep.label)}</Button>
+            ) : null}
+          </>
         ) : null}
       </CardContent>
       {cancelLoaded ? (

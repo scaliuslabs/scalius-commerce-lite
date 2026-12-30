@@ -144,9 +144,10 @@ export async function providerSetup(
   installation: PluginInstallation,
   declaration: Declaration,
   encryptionKey: string | undefined,
-): Promise<{ ready: boolean; reason: string }> {
+): Promise<{ ready: boolean; testable: boolean; reason: string }> {
   const settings = await readAppProviderSettings(runtime, installation, declaration, encryptionKey);
   return {
+    testable: settings.testable,
     ready: settings.enabled && settings.missingFields.length === 0 && settings.credentialErrors.length === 0,
     reason: settings.blockedReason ?? `${declaration.name} is not ready.`,
   };

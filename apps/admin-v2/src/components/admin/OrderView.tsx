@@ -238,7 +238,7 @@ export function OrderView({ order }: { order: Order }) {
               <div className="order-11 lg:order-none"><LazyOrderTimelineCard order={order} /></div>
             </div>
             <div className="contents lg:block lg:space-y-4">
-              <div className="order-1 lg:order-none"><OrderStatusCard order={order} request={request} /></div>
+              <div className="order-1 lg:order-none"><OrderStatusCard order={order} request={request} onAsk={(step) => setRequest({ action: step, id: Date.now() })} /></div>
               <div className="order-6 lg:order-none"><OrderCustomerCard order={order} /></div>
               {/* What the buyer asked for ("Leave with the guard") stands with the address it is about. */}
               {order.notes ? <div className="order-6 lg:order-none"><OrderNotesCard notes={order.notes} /></div> : null}

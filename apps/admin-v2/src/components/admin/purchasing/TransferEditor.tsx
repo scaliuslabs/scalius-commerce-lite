@@ -174,7 +174,7 @@ export function TransferEditor({ transfer }: { transfer: Transfer | null }) {
       editor={editor}
       title={t("newTransfer")}
       displayNumber={transfer?.displayNumber}
-      status={transfer ? <TransferStatusBadge status={transfer.status} /> : null}
+      status={transfer ? <TransferStatusBadge transfer={transfer} /> : null}
       actLabel={t("ship")}
       onAct={() => { if (editor.checkAct()) setConfirmShip(true); }}
       blocked={notEnoughLocations}

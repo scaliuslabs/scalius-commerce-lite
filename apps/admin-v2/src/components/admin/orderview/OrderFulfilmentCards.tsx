@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cashCollectionPoint } from "@scalius/shared/order-payment-methods";
-import { Link } from "@tanstack/react-router";
+import { RecordLink } from "~/components/admin/shared/RecordLink";
 import { useQuery } from "@tanstack/react-query";
 import { MoreHorizontal, Package } from "lucide-react";
 import { toast } from "~/lib/toast";
@@ -154,6 +154,7 @@ export function OrderFulfilmentCards({ order, request, onRecordPayment }: {
       ) : null}
       {done.map((group, index) => (
         <FulfilledCard
+          request={request}
           key={group.fulfillment?.id ?? `done-${group.type}`}
           order={order}
           group={group}
@@ -202,9 +203,9 @@ function LineRow({ line, money, order, returned }: {
         )}
       </div>
       <div className="min-w-0 flex-1 break-words">
-        <Link to="/admin/products/$productId/edit" params={{ productId: item.productId }} className={`${standaloneLinkTarget} font-medium wrap-anywhere hover:underline`}>
+        <RecordLink record="product" id={item.productId} className={`${standaloneLinkTarget} font-medium wrap-anywhere hover:underline`} plainClassName="font-medium wrap-anywhere">
           {item.productName || t("items.unnamed")}
-        </Link>
+        </RecordLink>
         {item.variantLabel ? <p className="text-muted-foreground">{item.variantLabel}</p> : null}
         {item.buyerName ? <p className="text-muted-foreground">{t("items.buyerName", { name: item.buyerName })}</p> : null}
         <LineProperties item={item} money={money.major} />
@@ -380,8 +381,9 @@ function PickupDetails({ order }: { order: Order }) {
 }
 
 /** One recorded hand-over: what went, when, how, and its actions menu. */
-function FulfilledCard({ order, group, number, money, returned }: {
+function FulfilledCard({ order, group, number, money, returned, request }: {
   order: Order;
+  request?: OrderActionRequest | null;
   group: FulfilledGroup;
   number: number;
   money: Money;
@@ -408,6 +410,9 @@ function FulfilledCard({ order, group, number, money, returned }: {
   ].filter(Boolean).join(" · ");
   const voidLabel = t(group.type === "ship" ? "shipments.cameBack" : "void.menu");
   const cameBack = canVoid && group.type === "ship";
+  // The status card asks only where one parcel can answer.
+  const askedFor = cameBack && request?.action === "cameBack" ? request.id : undefined;
+  useEffect(() => { if (askedFor !== undefined) setVoiding(true); }, [askedFor]);
   const delivered = useMarkDelivered(order);
   const actions = (canVoid && !cameBack) || blockedReason || canDeliver ? (
     <LazyMenu
@@ -445,7 +450,7 @@ function FulfilledCard({ order, group, number, money, returned }: {
         </ul>
         {fulfillment?.tracking ? <TrackingLine tracking={fulfillment.tracking} /> : null}
         {cameBack ? (
-          <Button type="button" variant="outline" size="sm" data-came-back="" onClick={() => setVoiding(true)}>{voidLabel}</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => setVoiding(true)}>{voidLabel}</Button>
         ) : null}
       </CardContent>
       {delivered.dialog}
@@ -504,7 +509,7 @@ function VoidFulfillmentDialog({ order, fulfillment, units, open, onOpenChange }
         <AlertDialogFooter>
           <AlertDialogCancel disabled={mutation.isPending}>{r("cancel")}</AlertDialogCancel>
           <AlertDialogAction
-            variant="destructive"
+            variant={ship ? "default" : "destructive"}
             disabled={mutation.isPending}
             onClick={(event) => {
               event.preventDefault();

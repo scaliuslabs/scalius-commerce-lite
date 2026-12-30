@@ -50,6 +50,7 @@ import {
   unusedHealth,
   type ServiceHealth,
   type ServiceItem,
+  providerKeysSaved,
 } from "./app-services";
 import { useAppMutationResult } from "./use-app-mutation-result";
 import { AppIcon } from "./AppIcon";
@@ -265,7 +266,8 @@ export function RunningDetail({ app, item, form, canManage, health, inRow = true
   // Set up but not used: why, and (for a hidden payment or another SMS service) where to change it.
   const unusedStatus = health && health.status !== "setup" ? providers.map(unusedHealth).find(Boolean)?.status : undefined;
   const unused = unusedStatus === "hidden" || unusedStatus === "currency" || unusedStatus === "notChosen" ? unusedStatus : null;
-  const tested = health && health.status !== "setup" ? providers.filter((provider) => provider.connection && provider.connection.status !== "none") : [];
+  const tested = health ? providers.filter((provider) => provider.connection && provider.connection.status !== "none"
+    && (health.status !== "setup" || (active && providerKeysSaved(app, provider)))) : [];
   const settingsLink = (kind: "payment" | "sms", text: string) => (
     <Link key={`use:${kind}`} to={PROVIDER_CAPABILITY[kind].to} search={PROVIDER_CAPABILITY[kind].search} className="text-link hover:underline">{text}</Link>
   );
@@ -288,7 +290,7 @@ export function RunningDetail({ app, item, form, canManage, health, inRow = true
         ) : links.length === 0 ? <p className="text-body text-muted-foreground">{t("noSettings")}</p> : null}
         {unused ? <p className="text-body text-muted-foreground">{t(`unusedHelp_${unused}`)}</p> : null}
         {links.length > 0 ? <div className="flex flex-col items-start gap-1 text-body">{links}</div> : null}
-        {tested.map((provider) => <ConnectionCheck key={provider.id} app={app} provider={provider} named={tested.length > 1} />)}
+        {tested.map((provider) => <ConnectionCheck key={provider.id} app={app} provider={provider} named={tested.length > 1} incomplete={health?.status === "setup"} />)}
         {health?.status === "error" ? (
           <p className="text-body text-destructive wrap-anywhere">
             {t("failedRun")} <ListDate value={health.at} className="text-destructive" />{health.error ? `: ${health.error}` : null}
@@ -308,7 +310,7 @@ type AppProvider = AppDetail["providers"][number];
  * and Test connection. It runs only when asked, never on page load; the
  * outcome is kept (a saved key resets it), so the status reads it.
  */
-function ConnectionCheck({ app, provider, named }: { app: AppDetail; provider: AppProvider; named: boolean }) {
+function ConnectionCheck({ app, provider, named, incomplete }: { app: AppDetail; provider: AppProvider; named: boolean; /** Not all its keys are saved: the answer is shown, never kept. */ incomplete: boolean }) {
   const t = useMessages(appFeaturesMessages);
   const queryClient = useQueryClient();
   // Tested with whatever tests the port's built-in providers.
@@ -333,7 +335,9 @@ function ConnectionCheck({ app, provider, named }: { app: AppDetail; provider: A
   const prefix = named ? `${provider.name}: ` : "";
   return (
     <div className="flex flex-col items-start gap-2">
-      {connection.status === "passed" ? (
+      {incomplete ? (
+        test.data ? <p className={test.data.ok ? "text-body text-success wrap-anywhere" : "text-body text-destructive wrap-anywhere"}>{prefix}{test.data.message}</p> : null
+      ) : connection.status === "passed" ? (
         <p className="text-body text-muted-foreground">{prefix}{t("connectionPassed")} <ListDate value={connection.testedAt} /></p>
       ) : connection.status === "failed" ? (
         <p className="text-body text-destructive wrap-anywhere">
@@ -344,11 +348,11 @@ function ConnectionCheck({ app, provider, named }: { app: AppDetail; provider: A
       )}
       {canManage ? (
         <div className="flex flex-wrap gap-2">
-          {provider.use === "hidden" || provider.use === "not_chosen" ? (
+          {!incomplete && (provider.use === "hidden" || provider.use === "not_chosen") ? (
             <Button type="button" size="sm" loading={turnOn.isPending} onClick={() => turnOn.mutate()}>{t("turnOnForBuyers")}</Button>
           ) : null}
           <Button type="button" variant="outline" size="sm" loading={test.isPending} onClick={() => test.mutate()}>
-            {t(connection.status === "untested" ? "testConnection" : "testAgain")}
+            {t(incomplete || connection.status === "untested" ? "testConnection" : "testAgain")}
           </Button>
         </div>
       ) : null}

@@ -12,6 +12,7 @@ import {
     deliveryZoneLocations,
     deliveryZoneRegions,
     deliveryZones,
+    notificationOutbox,
     orders,
     products,
     productVariants,
@@ -22,6 +23,7 @@ import type { Database } from "@scalius/database/client";
 import { PLACE_ADDRESS_COUNTRY } from "@scalius/shared/places";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { oldAppRatesSql, readOldAppRates, type OldAppRate } from "../markets";
+import { heldFor } from "../notifications";
 import { sampleProductCountSql, sampleProductSql } from "./sample-catalog.service";
 
 export interface SetupGuideFacts {
@@ -60,6 +62,8 @@ export interface SetupGuideFacts {
     onlinePaidProducts: number;
     /** The merchant's own running code that waits for marketing consent, because nobody said what it is for (`scriptNeedsConsentType`). */
     waitingScripts: number;
+    /** A customer's message waits for email to work. */
+    customerEmailsWait: boolean;
     /** Markets whose app has given no new exchange rate for half a day or more. */
     oldAppRates: OldAppRate[];
 }
@@ -147,6 +151,8 @@ export async function getSetupGuideFacts(db: Database): Promise<SetupGuideFacts>
             ))`,
             waitingScripts: sql<number>`(SELECT COUNT(*) FROM ${analytics} WHERE ${analytics.type} = 'custom'
                 AND ${analytics.consentType} IS NULL AND ${analytics.isActive} = 1 AND ${analytics.deletedAt} IS NULL)`,
+            // One range of the outbox's due index, empty while nothing waits.
+            customerEmailsWait: sql<number>`EXISTS (SELECT 1 FROM ${notificationOutbox} WHERE ${heldFor("email")} AND ${notificationOutbox.audience} = 'customer')`,
             oldAppRates: oldAppRatesSql(),
         })
         .from(sql`(SELECT 1 AS one) AS setup_guide_state`)
@@ -163,6 +169,7 @@ export async function getSetupGuideFacts(db: Database): Promise<SetupGuideFacts>
         hasOrders: Boolean(Number(row?.hasOrders ?? 0)),
         onlinePaidProducts: Number(row?.onlinePaidProducts ?? 0),
         waitingScripts: Number(row?.waitingScripts ?? 0),
+        customerEmailsWait: Boolean(Number(row?.customerEmailsWait ?? 0)),
         oldAppRates: readOldAppRates(row?.oldAppRates),
     };
 }

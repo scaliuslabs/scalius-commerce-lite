@@ -4,7 +4,8 @@
 // goes to the chosen section (never a tab strip that overflows). Each row
 // says how its feature is: off, needs setup or not working; a feature that
 // is on and ready says nothing.
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
+import { ShellLink } from "~/components/admin/layout/ShellLink";
 import { Badge } from "~/components/ui/badge";
 import { Card } from "~/components/ui/card";
 import { Field } from "~/components/ui/field";
@@ -71,19 +72,15 @@ export function AppSectionNav({ app, current }: { app: AppDetail; current: strin
                 const words = state(section);
                 const health = section.kind === "feature" && section.feature.enabled && section.health?.status !== "ready" ? section.health : null;
                 return (
-                  <Link
-                    key={section.key}
-                    to={appSectionPath(app.id, section.key)}
-                    aria-current={section.key === current ? "page" : undefined}
-                    className={ROW}
-                  >
+                  // The router would mark Overview too: its address begins every other section's.
+                  <ShellLink key={section.key} to={appSectionPath(app.id, section.key)} current={section.key === current} className={ROW}>
                     <span className="min-w-0 flex-1 truncate" title={label(section)}>{label(section)}</span>
                     {health ? (
                       <Badge variant={SERVICE_HEALTH[health.status].variant}>{words}</Badge>
                     ) : words ? (
                       <span className="shrink-0 text-body font-normal text-muted-foreground">{words}</span>
                     ) : null}
-                  </Link>
+                  </ShellLink>
                 );
               })}
             </div>

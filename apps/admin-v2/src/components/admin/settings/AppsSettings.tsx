@@ -516,11 +516,17 @@ function FraudCardBody() {
       rows={appRows.length > 0 ? appRows.map(({ appProvider, provider }) => {
         const name = appProvider?.name ?? provider?.name ?? "";
         const providerType = appProvider?.id ?? provider!.providerType;
-        const value = !provider
+        const usable = appProvider?.readiness.usable === true;
+        // Set up but not chosen is off, not "Not set up".
+        const value = !provider && !usable
           ? t("notSetUp")
-          : !provider.isActive
+          : !provider?.isActive
             ? common("off")
-            : appProvider?.readiness.usable ? t("connected") : appT("notReady");
+            : !usable
+              ? appT("notReady")
+              : appProvider?.connection.status === "failed"
+                ? appT("connectionFailed")
+                : appProvider?.connection.status === "untested" ? appT("untested") : t("connected");
         return (
           <SettingsDialog
             key={providerType}

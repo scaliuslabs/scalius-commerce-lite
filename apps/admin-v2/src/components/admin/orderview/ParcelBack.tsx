@@ -33,9 +33,10 @@ type ParcelBackProps = {
   shipment: OrderShipment;
   /** Its items can be sent to this customer again. */
   again: boolean;
-  courier: string;
+  /** null: your own rider, for whom staff speak. */
+  courier: string | null;
   lines: ReadonlyArray<{ id: string; name: string; quantity: number }>;
-  /** "Say what came back" was pressed in the header: each press its own number. */
+  /** "Say what came back" was pressed in the header, or "It is here" on the status card: each press its own number. */
   askedFor?: number | undefined;
 };
 
@@ -48,15 +49,10 @@ export function ParcelBack(props: ParcelBackProps) {
 function ParcelForm({ order, shipment, again, courier, lines, askedFor, countedFor }: ParcelBackProps & { countedFor: CountedFor }) {
   const t = useMessages(parcelMessages);
   const o = useMessages(orderDetailMessages);
-  const { pending, press, effect, before, ask, question } = useParcelPress({ order, shipmentId: shipment.id, courier });
-  // To the first number it asks for, also when the press was there before this form.
+  const comingBack = Boolean(shipment.returningAt);
+  // A courier that brings it back has said so: the question leaves out what it did not say.
+  const { pending, press, effect, before, ask, question } = useParcelPress({ order, shipmentId: shipment.id, courier: comingBack ? null : courier });
   const form = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (askedFor === undefined) return;
-    const asked = form.current?.querySelector("input");
-    asked?.scrollIntoView({ behavior: "smooth", block: "center" });
-    asked?.focus({ preventScroll: true });
-  }, [askedFor]);
   const partial = countedFor === "kept_in_part";
   const [counting, setCounting] = useState(partial);
   // A whole parcel is back as it left; of one the buyer kept in part nobody knows yet.
@@ -66,11 +62,21 @@ function ParcelForm({ order, shipment, again, courier, lines, askedFor, countedF
   // No number is no answer: the press waits for one on every line.
   const said = (value: number | null) => value !== null && Number.isInteger(value) && value >= 0;
   const answered = lines.every((line) => said(of(line).quantity) && said(of(line).good) && tooMany(line) === null);
-  const comingBack = Boolean(shipment.returningAt);
   // Nobody said anything of it: that is why it is asked. The menu's question then says what each button does.
+  const name = courier ?? "";
   const silent = shipment.returningAt || shipment.status === "failed" || counting ? null : silentDays(shipment);
   const back: BackLine[] = lines.map((line) => ({ orderItemId: line.id, quantity: of(line).quantity ?? 0, good: of(line).good ?? 0 }));
   const count = counting ? { lines: back, countedFor } : undefined;
+  // To the first number it asks for, else to its question, also when the press was there before this form.
+  useEffect(() => {
+    if (askedFor === undefined) return;
+    const number = form.current?.querySelector("input");
+    form.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (number) number.focus({ preventScroll: true });
+    else ask("back", back);
+    // Only a new press should ask.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askedFor]);
   const say = (way: "back" | "again") => comingBack || partial ? press(way, count) : ask(way, back, count);
   // Nobody said that it was picked up before it turned back: booked by mistake is as likely as refused.
   const neverLeft = !shipment.pickedUpAt || (shipment.returningAt != null && shipment.pickedUpAt >= shipment.returningAt);
@@ -78,8 +84,8 @@ function ParcelForm({ order, shipment, again, courier, lines, askedFor, countedF
   return (
     <div ref={form} className="space-y-2" data-testid="parcel-back">
       <p className="text-muted-foreground">
-        {silent !== null ? t("parcelBack.silent", { courier, count: silent })
-          : partial ? t("parcelBack.part") : courierSaysBack(shipment.metadata) ? t("parcelBack.says", { courier }) : t(counting ? "parcelBack.wrongHelp" : "parcelBack.help")}
+        {silent !== null ? t("parcelBack.silent", { courier: name, count: silent })
+          : partial ? t("parcelBack.part") : courierSaysBack(shipment.metadata) ? t("parcelBack.says", { courier: name }) : t(counting ? "parcelBack.wrongHelp" : "parcelBack.help")}
         {silent === null && answered ? ` ${effect(back)}` : null}
         {again && !counting && silent === null ? ` ${t("parcelBack.againHelp")}` : null}
       </p>

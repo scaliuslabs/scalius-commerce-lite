@@ -55,6 +55,7 @@ const appProviderSchema = z.object({
     configured: z.boolean(),
     enabled: z.boolean(),
     usable: z.boolean(),
+    testable: z.boolean().openapi({ description: "Its connection test may run: once its keys are saved, also while another setting is missing, which the answer can name." }),
     missingFields: z.array(z.string()),
     credentialErrors: z.array(z.string()),
     blockedReason: z.string().optional(),
@@ -159,6 +160,7 @@ app.openapi(listRoute, async (c) => {
           configured,
           enabled: settings.enabled,
           usable: configured && settings.enabled,
+          testable: settings.testable,
           missingFields: settings.missingFields,
           credentialErrors: settings.credentialErrors,
           ...(settings.blockedReason ? { blockedReason: settings.blockedReason } : {}),
@@ -205,11 +207,12 @@ app.openapi(testRoute, async (c) => {
     throw new ValidationError(`${declaration.name} does not offer a connection test.`);
   }
   const runtime = requestProviderRuntime(c);
-  // Never call an app that could not run its real operations either.
+  // Never call an app that is off, or whose keys can't be read. One that waits for a setting besides its keys may say what to save there.
   const setup = await providerSetup(runtime, installation, declaration, getCredentialEncryptionKey(c.env as Record<string, unknown>));
-  if (!setup.ready) return ok(c, { ok: false, message: setup.reason });
+  if (!setup.testable) return ok(c, { ok: false, message: setup.reason });
   const outcome = await testProviderConnection(runtime, installation, declaration);
-  await recordProviderConnectionTest(c.get("db"), installation, declaration, outcome);
+  // Kept only of what it would run with: an answer about half its settings vouches for nothing.
+  if (setup.ready) await recordProviderConnectionTest(c.get("db"), installation, declaration, outcome);
   return ok(c, { ...outcome, message: appTextIn(outcome.message, runtime.language) });
 });
 

@@ -117,6 +117,12 @@ export const SERVICE_HEALTH: Readonly<Record<ServiceHealthStatus, { variant: "su
   ready: { variant: "success", rank: 3 },
 };
 
+/** Its keys are saved and only other settings are missing: its test may already say what to enter there (the server's `testable`). */
+export function providerKeysSaved(app: Pick<AppDetail, "settings">, provider: Pick<Provider, "required">): boolean {
+  const keys = provider.required.filter((key) => app.settings.fields.some((field) => field.key === key && field.type === "secret"));
+  return keys.length > 0 && providerConfigured(app, { required: keys });
+}
+
 /** Whether the store uses a set-up provider, in `ServiceHealth` terms (null: it does). */
 export function unusedHealth(provider: Pick<Provider, "use">): ServiceHealth {
   switch (provider.use) {
