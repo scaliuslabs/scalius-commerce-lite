@@ -13620,7 +13620,7 @@ export type FitCondition = { readonly fact: StoreShapeCountFact; readonly min?: 
 export type StoreShapeCountFact = "productCount" | "skuCount" | "topCategoryCount" | "categoryGroups" | "menuTopItems" | "menuGroups" | "brandCount" | "categoryDepth" | "menuDepth";
 export type StoreShapeFlagFact = "hasCollections" | "hasDeliveryMethods" | "hasKeySpecs" | "hasEmiPlans" | "hasDigitalLines" | "hasReviews" | "hasContentBlocks";
 
-// packages/shared/src/storefront-theme/layouts.d.ts
+// packages/shared/src/storefront-theme/layout-shape.d.ts
 export type StorefrontLayoutDeclaration = { readonly name: AppWords; readonly for?: AppWords; readonly sections?: readonly StorefrontSection[]; readonly main?: number; } & ({ readonly kind: "product"; readonly product?: Partial<StorefrontThemeBlocks["product"]>; readonly skin?: StorefrontSkinRef | null; } | { readonly kind: "collection"; readonly listing?: Partial<StorefrontThemeBlocks["listing"]>; readonly skin?: StorefrontSkinRef | null; } | { readonly kind: "page"; readonly page?: Partial<StorefrontThemeBlocks["page"]>; } | { readonly kind: "post"; readonly post?: Partial<StorefrontThemeBlocks["post"]>; });
 
 // packages/shared/src/storefront-theme/private-anatomy.d.ts

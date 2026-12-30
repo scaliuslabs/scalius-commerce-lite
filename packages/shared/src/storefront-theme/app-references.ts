@@ -11,7 +11,7 @@ import { wordsIn, type AppWords } from "../plugins/reader-text";
 import { parsePluginSurfaceKey } from "../plugins/storefront";
 import { storefrontComponentProductSlot, type StorefrontSkinTarget } from "../plugins/storefront-protocol";
 import type { StorefrontThemeDocument } from "./document";
-import { STOREFRONT_LAYOUT_SKIN_UNIT } from "./layouts";
+import { STOREFRONT_LAYOUT_SKIN_UNIT } from "./layout-shape";
 import type { StorefrontPageTemplate } from "./pages";
 import { storefrontThemeSectionLists } from "./section-lists";
 import type { StorefrontSection } from "./sections";

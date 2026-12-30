@@ -18,13 +18,7 @@ import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { SectionCard } from "./shared";
 import { VisualChoice } from "./ThemeChoices";
-import {
-  resetTypeTokens,
-  setTypeTokens,
-  templateTypeTokens,
-  typePairingPreview,
-  typeTokensAreTemplateDefault,
-} from "./theme-settings";
+import { resetTypeTokens, setTypeTokens, templateTypeTokens, typePairingPreview, typeTokensAreTemplateDefault } from "./theme-typography";
 
 type Theme = StorefrontThemeDocument;
 type MessageKey = keyof (typeof onlineStoreMessages)["en"];

@@ -51,7 +51,7 @@ import { useActorText } from "~/components/admin/shared/ActorName";
 import { formatDateTime, getLocale, useMessages } from "~/i18n";
 import { formatList } from "@scalius/shared/locale-words";
 import { onlineStoreMessages } from "~/i18n/online-store";
-import { themeEditorFull } from "~/i18n/theme-editor-panes";
+import { themePageMessages } from "~/i18n/theme-page";
 import { isAdminApiConflictError } from "~/lib/admin-api-error";
 import { themePublisher } from "~/lib/actor";
 import { apiData } from "~/lib/api";
@@ -63,7 +63,8 @@ import { OnlineStorePage, SectionCard, actionErrorText } from "./shared";
 import { ShopPicture } from "./ShopPicture";
 import { HeaderRows, ProductTile, Sketch, VisualChoice } from "./ThemeChoices";
 import { useOpenThemePreview } from "./theme-preview";
-import { appTemplates, applyAppTemplate, editedDarkColorsReplaced, resolveThemeForStore, selectedStart } from "./theme-settings";
+import { appTemplates, applyAppTemplate, editedDarkColorsReplaced, selectedStart } from "./theme-library";
+import { resolveThemeForStore } from "./theme-settings";
 import { appSectionsByKey } from "./theme-editor/section-names";
 import { useSectionName } from "./theme-editor/section-names";
 import { useTemplateName } from "./use-template-name";
@@ -105,12 +106,20 @@ function TemplatePreview({ theme, layout, className = "h-28" }: { theme: Theme; 
   );
 }
 
+/** A theme as the merchant chooses it: what it is for, and the theme's own name where that is another. */
+interface ThemeName { name: string; theme: string | null }
+
+/** The theme's own name, small beside what it is for. */
+function OwnName({ theme }: { theme: string | null }) {
+  return theme ? <span className="text-body font-normal text-muted-foreground">{theme}</span> : null;
+}
+
 function ThemeOverview({ workspace, refetch }: {
   workspace: ThemeWorkspaceDocument;
   refetch: () => Promise<unknown>;
 }) {
   const t = useMessages(onlineStoreMessages);
-  const editor = useMessages(themeEditorFull);
+  const editor = useMessages(themePageMessages);
   const actorText = useActorText(workspace.lastPublished ? themePublisher(workspace.lastPublished) : null);
   const queryClient = useQueryClient();
   const openPreview = useOpenThemePreview();
@@ -159,16 +168,25 @@ function ThemeOverview({ workspace, refetch }: {
     const id = storefrontStartTemplate(start);
     return [start, start === current ? draft : switchStorefrontTemplate(draft, { kind: "core", key: id, start }, { logo: drawing }).theme] as const;
   })), [draft, current, drawing]);
-  /** The theme by name. An app's keeps the app's name while the app is off: it is still that theme, and comes back with it. */
-  const currentName = () => {
-    // What he sells, as the pictures below name it, with the theme's own name.
-    if (current) return `${words(STOREFRONT_STARTS[current].name)} · ${templateName(storefrontStartTemplate(current))}`;
-    if (selected) return templateName(selected);
-    const appKey = draft.apps?.template;
-    if (!appKey) return t("templateCustomBasedOn", { name: templateName(draft.template) });
-    const off = workspace.stoppedApps.find((app) => app.id === appKey.slice(0, appKey.indexOf("/")));
-    return off ? t("templateAppOff", { name: off.name }) : t("templateAppGone");
+  /** The one name of a choice, on its picture, in the dialog and after it. A built-in theme without a start is the draft's own, else its first. */
+  const named = (key: string, start?: StorefrontStartId): ThemeName => {
+    const app = offered.find((each) => each.key === key);
+    if (app) return app.sells.length > 0 ? { name: app.sells.join("; "), theme: app.name } : { name: app.name, theme: null };
+    if (!(STOREFRONT_TEMPLATE_IDS as readonly string[]).includes(key)) return { name: templateName(key), theme: null };
+    const starts = storefrontTemplateStarts(key as StorefrontTemplateId);
+    return { name: words(STOREFRONT_STARTS[start ?? starts.find((id) => id === draft.start) ?? starts[0]!].name), theme: templateName(key) };
   };
+  /** The theme in use. An app's keeps the app's name while the app is off: it is still that theme, and comes back with it. */
+  const inUse = ((): ThemeName => {
+    if (selected) return named(selected, current ?? undefined);
+    const appKey = draft.apps?.template;
+    if (!appKey) {
+      const base = named(draft.template);
+      return { ...base, name: t("templateCustomBasedOn", { name: base.name }) };
+    }
+    const off = workspace.stoppedApps.find((app) => app.id === appKey.slice(0, appKey.indexOf("/")));
+    return { name: off ? t("templateAppOff", { name: off.name }) : t("templateAppGone"), theme: null };
+  })();
   const sectionName = useSectionName(useMemo(() => appSectionsByKey(workspace.apps), [workspace.apps]));
   const changed = workspace.draftDiffersFromLive;
   const pendingApp = fromApps.find((each) => each.template.key === pendingTemplate)?.template;
@@ -176,7 +194,8 @@ function ThemeOverview({ workspace, refetch }: {
   // What the pending choice does, as the server will do it: the remembered design back, or the template with the merchant's content carried in.
   const pendingSwitch = useMemo(() => {
     if (pendingTemplate === null) return null;
-    const design = pendingTemplate !== currentKey ? workspace.templateDesigns.find((each) => each.template === pendingTemplate) : undefined;
+    const design = pendingTemplate !== currentKey
+      ? workspace.templateDesigns.find((each) => each.template === pendingTemplate && (!pendingStart || each.start === pendingStart)) : undefined;
     if (design) return { theme: null, plan: storefrontRestoredTemplatePlan(draft, pendingTemplate), savedAt: design.updatedAt };
     const app = fromApps.find((each) => each.template.key === pendingTemplate)?.template;
     const choice: StorefrontTemplateChoice = app
@@ -186,6 +205,7 @@ function ThemeOverview({ workspace, refetch }: {
     const fromTheme = currentKey.includes("/") ? fromApps.find((each) => each.template.key === currentKey)?.template.theme ?? null : undefined;
     return { ...switchStorefrontTemplate(draft, choice, { fromTheme }), savedAt: null };
   }, [pendingTemplate, pendingStart, currentKey, workspace.templateDesigns, draft, fromApps]);
+  const choice = pendingTemplate === null ? null : named(pendingTemplate, pendingStart);
   const refresh = async () => {
     await refetch();
     void queryClient.invalidateQueries({ queryKey: ["theme-versions"] });
@@ -208,7 +228,7 @@ function ThemeOverview({ workspace, refetch }: {
           ...(logo ? { logo } : {}),
         },
       }));
-      toast.success(switched.plan.restored ? editor("templateRestored", { name: templateName(id) }) : editor("templateApplied"));
+      toast.success(switched.plan.restored ? editor("templateRestored", { name: named(id, start).name }) : editor("templateApplied"));
       await refresh();
     } catch (error) {
       await fail(error);
@@ -247,12 +267,13 @@ function ThemeOverview({ workspace, refetch }: {
       <SectionCard title={editor("currentTheme")}>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start" data-current-theme>
           <div className="w-36 shrink-0">
-            <ShopPicture name={currentName()} theme={draft} draftRevision={workspace.draft.revision} sketch={sketch(draft)} />
+            <ShopPicture name={inUse.name} theme={draft} draftRevision={workspace.draft.revision} sketch={sketch(draft)} />
           </div>
           <div className="min-w-0 flex-1 space-y-3">
             <div className="space-y-1">
               <p className="flex flex-wrap items-center gap-2 text-heading-md">
-                {currentName()}
+                {inUse.name}
+                <OwnName theme={inUse.theme} />
                 <StatusBadge status={changed ? "draft" : "active"}>{changed ? editor("notPublished") : editor("live")}</StatusBadge>
               </p>
               <p className="text-body text-muted-foreground">
@@ -313,16 +334,16 @@ function ThemeOverview({ workspace, refetch }: {
             ...starts.map((start) => ({
               value: start as string,
               label: words(STOREFRONT_STARTS[start].name),
-              badge: start === suggested ? <Badge variant="secondary">{editor("startFits")}</Badge> : undefined,
+              badge: <><OwnName theme={templateName(storefrontStartTemplate(start))} />{start === suggested ? <Badge variant="secondary">{editor("startFits")}</Badge> : null}</>,
               help: words(STOREFRONT_STARTS[start].help),
               sketch: <ShopPicture name={words(STOREFRONT_STARTS[start].name)} theme={shops.get(start)!} draftRevision={workspace.draft.revision} className="aspect-390/480" sketch={sketch(shops.get(start)!)} />,
             })),
             ...fromApps.map(({ template, theme }) => ({
               value: template.key,
               // What it is for answers the question; its own name follows.
-              label: template.sells.length > 0 ? template.sells.join("; ") : template.name,
-              badge: <Badge variant="secondary">{editor("appBadge")}</Badge>,
-              help: [template.sells.length > 0 ? `${template.name}.` : null, template.description, editor("appFrom", { app: template.app.name })].filter(Boolean).join(" "),
+              label: named(template.key).name,
+              badge: <><OwnName theme={named(template.key).theme} /><Badge variant="secondary">{editor("appBadge")}</Badge></>,
+              help: [template.description, editor("appFrom", { app: template.app.name })].filter(Boolean).join(" "),
               sketch: <ShopPicture name={template.name} theme={theme} draftRevision={workspace.draft.revision} className="aspect-390/480" sketch={sketch(theme)} />,
             })),
           ]}
@@ -340,11 +361,11 @@ function ThemeOverview({ workspace, refetch }: {
       <ConfirmDialog
         open={pendingTemplate !== null}
         onOpenChange={(open) => { if (!open) setPending(null); }}
-        title={t("templateSwitchTitle", { name: pendingStart ? words(STOREFRONT_STARTS[pendingStart].name) : pendingTemplate ? templateName(pendingTemplate) : "" })}
+        title={<>{t("templateSwitchTitle", { name: choice?.name ?? "" })} <OwnName theme={choice?.theme ?? null} /></>}
         description={[
           pendingSwitch?.savedAt
             ? editor("templateSwitchRestored", {
-              name: templateName(pendingTemplate ?? ""),
+              name: choice?.name ?? "",
               time: formatDateTime(new Date(pendingSwitch.savedAt), { dateStyle: "medium", timeStyle: "short" }),
             })
             : editor("templateSwitchFresh"),
@@ -366,7 +387,8 @@ function ThemeOverview({ workspace, refetch }: {
             plan={pendingSwitch.plan}
             current={draft.pages.home}
             next={pendingSwitch.theme?.pages.home ?? []}
-            templateName={templateName}
+            from={named(pendingSwitch.plan.from).name}
+            to={choice?.name ?? ""}
             sectionName={sectionName}
           />
         ) : null}
@@ -391,14 +413,16 @@ function ThemeOverview({ workspace, refetch }: {
  * sections whose content moves, the ones kept hidden, the ones leaving the
  * homepage (or that none do), what stays and how to undo it.
  */
-function TemplateSwitchDetails({ plan, current, next, templateName, sectionName }: {
+function TemplateSwitchDetails({ plan, current, next, from, to, sectionName }: {
   plan: StorefrontTemplateSwitchPlan;
   current: readonly StorefrontSection[];
   next: readonly StorefrontSection[];
-  templateName: (key: string) => string;
+  /** The theme it leaves and the one it goes to, as their pictures name them. */
+  from: string;
+  to: string;
   sectionName: (section: StorefrontSection) => string;
 }) {
-  const editor = useMessages(themeEditorFull);
+  const editor = useMessages(themePageMessages);
   const locale = getLocale();
   const names = (sections: readonly StorefrontSection[]) => formatList([...new Set(sections.map(sectionName))], locale);
   const byId = (list: readonly StorefrontSection[], ids: readonly string[]) =>
@@ -409,12 +433,12 @@ function TemplateSwitchDetails({ plan, current, next, templateName, sectionName 
   const leaving = byId(current, plan.left).filter((section) => section.hidden !== true);
   const items: ReactNode[] = [
     moved.length > 0 ? editor("templateSwitchMoved", { sections: names(moved) }) : null,
-    hidden.length > 0 ? editor("templateSwitchHidden", { count: hidden.length, name: templateName(plan.to), sections: names(hidden) }) : null,
+    hidden.length > 0 ? editor("templateSwitchHidden", { count: hidden.length, name: to, sections: names(hidden) }) : null,
     leaving.length > 0
-      ? editor("templateSwitchLeaving", { count: leaving.length, from: templateName(plan.from), sections: names(leaving) })
+      ? editor("templateSwitchLeaving", { count: leaving.length, from, sections: names(leaving) })
       : hidden.length === 0 ? editor("templateSwitchNoneLeaving") : null,
     editor("templateSwitchKept"),
-    editor("templateSwitchUndo", { from: templateName(plan.from) }),
+    editor("templateSwitchUndo", { from }),
   ];
   return (
     <ul data-template-switch-plan className="list-disc space-y-1 ps-5 text-body text-muted-foreground">

@@ -3,9 +3,10 @@ import { useState } from "react";
 import {
   STOREFRONT_DEFAULT_LAYOUT,
   STOREFRONT_LAYOUT_NAME_MAX,
+  addStorefrontLayout,
+  removeStorefrontLayout,
   storefrontLayoutList,
   storefrontLayoutName,
-  type StorefrontLayoutOption,
   type StorefrontPageTemplate,
 } from "@scalius/shared/storefront-theme";
 import { Button } from "~/components/ui/button";
@@ -26,7 +27,7 @@ export function NewLayoutDialog({ theme, kind, from, onCreate, onClose }: {
   kind: StorefrontPageTemplate;
   /** The layout on the canvas: a new one starts as its copy. */
   from: string;
-  onCreate: (name: string, from: string) => void;
+  onCreate: (added: { theme: Theme; id: string }) => void;
   onClose: () => void;
 }) {
   const t = useMessages(themeEditorFull);
@@ -47,9 +48,14 @@ export function NewLayoutDialog({ theme, kind, from, onCreate, onClose }: {
           className="space-y-3"
           onSubmit={(event) => {
             event.preventDefault();
-            if (name.trim()) return onCreate(name.trim(), source);
-            setTried(true);
-            document.getElementById("new-layout-name")?.focus();
+            if (!name.trim()) {
+              setTried(true);
+              document.getElementById("new-layout-name")?.focus();
+              return;
+            }
+            const added = addStorefrontLayout(theme, { kind, name, from: source });
+            if ("refused" in added) onClose();
+            else onCreate(added);
           }}
         >
           <Field id="new-layout-name" label={t("layoutName")} help={t("layoutNameHelp")} error={tried && !name.trim() ? required("required") : undefined}>
@@ -70,21 +76,21 @@ export function NewLayoutDialog({ theme, kind, from, onCreate, onClose }: {
 /** As if none had been chosen: what the thing's category says, then the theme. */
 const FOLLOW = "follow";
 
-export function RemoveLayoutDialog({ theme, layout, onRemove, onClose }: {
+export function RemoveLayoutDialog({ theme, kind, id, onRemove, onClose }: {
   theme: Theme;
-  layout: StorefrontLayoutOption;
-  /** `use`: what its things use instead; null: as if they had chosen none. */
-  onRemove: (inUse: boolean, use: string | null) => void;
+  kind: StorefrontPageTemplate;
+  id: string;
+  onRemove: (update: (theme: Theme) => Theme) => void;
   onClose: () => void;
 }) {
   const t = useMessages(themeEditorFull);
   const words = useMessages(resourceMessages);
-  const { known, count, text } = useLayoutUses(layout.kind, layout.id);
+  const layout = storefrontLayoutList(theme, kind).find((each) => each.id === id)!;
+  const { known, count, text } = useLayoutUses(kind, id);
   const [use, setUse] = useState(FOLLOW);
   const name = storefrontLayoutName(layout, getLocale());
   // Back to the original keeps the id, so nothing needs another layout.
   const asks = !layout.changed && (count > 0 || !known);
-  const others = storefrontLayoutList(theme, layout.kind).filter((each) => each.id !== layout.id);
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
@@ -102,15 +108,15 @@ export function RemoveLayoutDialog({ theme, layout, onRemove, onClose }: {
               onValueChange={setUse}
               triggerClassName="w-full"
               options={[
-                { value: FOLLOW, label: t(layout.kind === "product" ? "layoutFollowCategory" : "layoutFollow") },
-                ...layoutOptions(theme, layout.kind, t).filter((option) => others.some((each) => each.id === option.value && each.id !== STOREFRONT_DEFAULT_LAYOUT)),
+                { value: FOLLOW, label: t(kind === "product" ? "layoutFollowCategory" : "layoutFollow") },
+                ...layoutOptions(theme, kind, t).filter((option) => option.value !== id && option.value !== STOREFRONT_DEFAULT_LAYOUT),
               ]}
             />
           </Field>
         ) : null}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>{words("cancel")}</Button>
-          <Button type="button" variant={layout.changed ? "default" : "destructive"} onClick={() => onRemove(asks, use === FOLLOW ? null : use)}>{t(layout.changed ? "layoutReset" : "layoutRemove")}</Button>
+          <Button type="button" variant={layout.changed ? "default" : "destructive"} onClick={() => onRemove((current) => removeStorefrontLayout(current, id, { inUse: asks, use: use === FOLLOW ? null : use }))}>{t(layout.changed ? "layoutReset" : "layoutRemove")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

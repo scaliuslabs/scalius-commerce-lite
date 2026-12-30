@@ -1,12 +1,26 @@
 import { defineMessages } from "./index";
 
-/** The choice of a layout (what a product page, a listing, a page or a post looks like) in every form. */
+/** A layout's place in every form (LayoutField). */
 export const layoutMessages = defineMessages({
   en: {
     layout: "Layout",
     ownPage: "This page",
     productsLayout: "Layout of its products",
     productsLayoutHelp: "For every product in here and in its subcategories, unless a product has its own.",
+    loadFailed: "Your layouts did not load.",
+  },
+  bn: {
+    layout: "লেআউট",
+    ownPage: "এই পেজ",
+    productsLayout: "এর পণ্যগুলোর লেআউট",
+    productsLayoutHelp: "এই ক্যাটাগরি ও এর সাবক্যাটাগরির সব পণ্যের জন্য, যদি না কোনো পণ্যের নিজের লেআউট থাকে।",
+    loadFailed: "লেআউটগুলো লোড হয়নি।",
+  },
+});
+
+/** The choice of a layout itself, and what shoppers see with it (LayoutChoice). */
+export const layoutChoiceMessages = defineMessages({
+  en: {
     sameAsCategory: "Same as its category",
     sameAsParent: "Same as the category above",
     themeDefault: "Theme default",
@@ -20,13 +34,8 @@ export const layoutMessages = defineMessages({
     goneOption: "{name} (removed)",
     seeInShop: "See it in the shop",
     previewFailed: "The preview did not open. Allow pop-ups for this site and try again.",
-    loadFailed: "Your layouts did not load.",
   },
   bn: {
-    layout: "লেআউট",
-    ownPage: "এই পেজ",
-    productsLayout: "এর পণ্যগুলোর লেআউট",
-    productsLayoutHelp: "এই ক্যাটাগরি ও এর সাবক্যাটাগরির সব পণ্যের জন্য, যদি না কোনো পণ্যের নিজের লেআউট থাকে।",
     sameAsCategory: "ক্যাটাগরির মতোই",
     sameAsParent: "উপরের ক্যাটাগরির মতোই",
     themeDefault: "থিমের ডিফল্ট",
@@ -40,6 +49,5 @@ export const layoutMessages = defineMessages({
     goneOption: "{name} (সরানো হয়েছে)",
     seeInShop: "দোকানে দেখুন",
     previewFailed: "প্রিভিউ খোলেনি। এই সাইটের পপ-আপ চালু করে আবার চেষ্টা করুন।",
-    loadFailed: "লেআউটগুলো লোড হয়নি।",
   },
 });

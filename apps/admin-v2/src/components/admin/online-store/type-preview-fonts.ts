@@ -19,7 +19,7 @@ import {
   STOREFRONT_FONTS,
   type StorefrontFontKey,
 } from "@scalius/shared/storefront-theme";
-import { previewFamily } from "./theme-settings";
+import { previewFamily } from "./theme-typography";
 
 interface PreviewFile {
   url: string;

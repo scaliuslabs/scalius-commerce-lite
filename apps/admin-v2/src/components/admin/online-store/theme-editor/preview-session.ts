@@ -9,7 +9,7 @@
  * while it lives, and renewed behind the canvas before it ends.
  */
 import type { QueryClient } from "@tanstack/react-query";
-import { getApiV1Platform, postApiV1AdminSettingsThemePreviewSession } from "@scalius/api-client/sdk";
+import { postApiV1AdminSettingsThemePreviewSession } from "@scalius/api-client/sdk";
 import {
   THEME_EDITOR_SOURCE,
   THEME_PREVIEW_CODE,
@@ -20,9 +20,8 @@ import {
 import { normalizeStorefrontOrigin } from "@scalius/shared/storefront-url";
 import { isAdminApiConflictError } from "~/lib/admin-api-error";
 import { apiData } from "~/lib/api";
-import { themeWorkspaceQueryOptions } from "~/lib/api-query-options/online-store";
+import { storeAddressQueryOptions, themeWorkspaceQueryOptions } from "~/lib/api-query-options/online-store";
 import { getDashboardBasePath } from "~/lib/dashboard-base-path";
-import { queryKeys } from "~/lib/query-keys";
 
 /** What a session shows: the draft, or a published version by its revision. */
 export type PreviewSource = number | null;
@@ -61,11 +60,7 @@ function remember(session: PreviewSession): PreviewSession {
 
 /** The storefront's origin as the canvas frames it. */
 export async function storefrontOrigin(queryClient: QueryClient): Promise<string> {
-  const { storefrontUrl } = await queryClient.fetchQuery({
-    queryKey: [...queryKeys.settings.platform(), "public"],
-    queryFn: () => apiData(getApiV1Platform()),
-    staleTime: 300_000,
-  });
+  const { storefrontUrl } = await queryClient.fetchQuery(storeAddressQueryOptions());
   const origin = normalizeStorefrontOrigin(storefrontUrl);
   if (!origin) throw new PreviewSessionError("no-url");
   return origin;

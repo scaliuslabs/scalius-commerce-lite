@@ -43,7 +43,7 @@ export type EditorPage =
 
 /** Pages previewed with one of the store's own resources (a product, a collection...): the ones that have layouts. */
 export type ResourcePageKind = "product" | "collection" | "category" | "page" | "post";
-export const RESOURCE_PAGE_KINDS: readonly ResourcePageKind[] = ["product", "collection", "category", "page", "post"];
+const RESOURCE_PAGE_KINDS: readonly ResourcePageKind[] = ["product", "collection", "category", "page", "post"];
 
 /** The store's pages in the page switcher: where shoppers look, then where they buy, each in the order they meet them. */
 export const STORE_PAGE_GROUPS = [

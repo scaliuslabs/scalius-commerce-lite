@@ -3,7 +3,7 @@
 // `completeStorefrontLayout`), so it keeps the theme's look wherever it is
 // used. To add one, add an entry: its id never changes, since products,
 // listings, pages and posts name it.
-import type { StorefrontReadyLayout } from "./layouts";
+import type { StorefrontReadyLayout } from "./layout-shape";
 import { storefrontProductLayoutStart } from "./product-layouts";
 
 export const STOREFRONT_READY_LAYOUTS: readonly StorefrontReadyLayout[] = [

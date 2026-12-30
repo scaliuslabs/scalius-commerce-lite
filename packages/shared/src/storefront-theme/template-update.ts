@@ -42,7 +42,8 @@
 import type { StorefrontThemeDocument } from "./document";
 import { storefrontCanonicalJson, storefrontFingerprint } from "./fingerprint";
 import type { StorefrontSection } from "./sections";
-import { storefrontTemplateLayouts, withStorefrontPartTranslations, type StorefrontAppTemplateTheme, type StorefrontLanguages } from "./app-templates";
+import { storefrontTemplateLayouts, type StorefrontAppTemplateTheme, type StorefrontLanguages } from "./app-templates";
+import { withStorefrontPartTranslations } from "./text";
 import { textByLanguage, wordsIn } from "../plugins/reader-text";
 import type { StorefrontSettingField, StorefrontSettingsSchema } from "../plugins/settings-schema";
 import { storefrontDarkColorsAreMade, storefrontDarkPalette, storefrontThemeShowsDarkColors } from "./tokens";

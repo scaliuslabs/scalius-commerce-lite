@@ -7,18 +7,15 @@
  * either.
  */
 import { Suspense, useRef, useState, type ComponentProps } from "react";
-import { useQueries } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   Check, ChevronDown, CreditCard, FileText, FolderTree, House, LayoutGrid, LayoutTemplate, Megaphone, Newspaper, Plus, ReceiptText, Search, ShoppingBag, ShoppingCart, UserRound,
   type LucideIcon,
 } from "lucide-react";
 import {
-  STOREFRONT_DEFAULT_LAYOUT,
   STOREFRONT_MAX_LANDING_PAGES,
-  STOREFRONT_OWN_LAYOUTS_MAX,
   storefrontLayoutName,
   storefrontLayoutOf,
-  storefrontOwnLayoutCount,
 } from "@scalius/shared/storefront-theme";
 import { cn } from "@scalius/shared/utils";
 import { Button } from "~/components/ui/button";
@@ -26,15 +23,13 @@ import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "~/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
-import { SearchableSelect } from "~/components/ui/searchable-select";
+import { Skeleton } from "~/components/ui/skeleton";
 import { getLocale, useMessages } from "~/i18n";
 import { themeEditorMessages } from "~/i18n/theme-editor";
 import { firstNavigationResourceQueryOptions, type NavigationContentType, type NavigationResourceOption, type NavigationResourceType } from "~/lib/api-query-options/navigation";
 import { lazy } from "~/lib/lazy";
-import { NavigationResourcePicker } from "../NavigationResourcePicker";
 import type { Theme } from "../theme-fields";
-import { RESOURCE_PAGE_KINDS, STORE_PAGE_GROUPS, isResourcePage, pageLayout, pageTemplate, samePage, type EditorPage, type ResourcePageKind } from "./editor-pages";
-import { layoutOptions } from "./layout-options";
+import { STORE_PAGE_GROUPS, isResourcePage, pageTemplate, samePage, type EditorPage, type ResourcePageKind } from "./editor-pages";
 
 const loadCreateLandingDialog = () => import("./CreateLandingDialog");
 const CreateLandingDialogContent = lazy(() => loadCreateLandingDialog().then((module) => ({ default: module.CreateLandingDialogContent })));
@@ -192,12 +187,19 @@ export function PagePicker({ theme, page, onPage, onReach, onCreate, className }
 }
 
 /** How the store lists what a page kind previews: a blog post is a page of another content type. */
-function resourceList(kind: ResourcePageKind): { type: NavigationResourceType; contentType?: NavigationContentType } {
+export function resourceList(kind: ResourcePageKind): { type: NavigationResourceType; contentType?: NavigationContentType } {
   return kind === "post" ? { type: "page", contentType: "article" } : kind === "page" ? { type: "page", contentType: "page" } : { type: kind };
 }
 
 /** One of the store's own to preview a page with, or why there is none yet. */
 export interface DefaultResource { resource: NavigationResourceOption | null; loading: boolean; failed: boolean }
+
+function useFirstResource(kind: ResourcePageKind, enabled: boolean): DefaultResource {
+  const first = useRef<NavigationResourceOption | null>(null);
+  const { data, isPending, isError } = useQuery({ ...firstNavigationResourceQueryOptions(resourceList(kind)), enabled });
+  first.current ??= data ?? null;
+  return { resource: first.current, loading: isPending, failed: isError };
+}
 
 /**
  * The store's first product (collection, category, page) for each page that
@@ -206,68 +208,26 @@ export interface DefaultResource { resource: NavigationResourceOption | null; lo
  * stays (a page never changes under the merchant because a list did).
  */
 export function useDefaultResources(current: ResourcePageKind | null, ahead: boolean): Record<ResourcePageKind, DefaultResource> {
-  const first = useRef<Partial<Record<ResourcePageKind, NavigationResourceOption>>>({});
-  const queries = useQueries({
-    queries: RESOURCE_PAGE_KINDS.map((kind) => ({ ...firstNavigationResourceQueryOptions(resourceList(kind)), enabled: ahead || kind === current })),
-  });
-  return Object.fromEntries(RESOURCE_PAGE_KINDS.map((kind, index) => {
-    const query = queries[index]!;
-    if (query.data) first.current[kind] ??= query.data;
-    return [kind, { resource: first.current[kind] ?? null, loading: query.isPending, failed: query.isError }];
-  })) as Record<ResourcePageKind, DefaultResource>;
+  return {
+    product: useFirstResource("product", ahead || current === "product"),
+    collection: useFirstResource("collection", ahead || current === "collection"),
+    category: useFirstResource("category", ahead || current === "category"),
+    page: useFirstResource("page", ahead || current === "page"),
+    post: useFirstResource("post", ahead || current === "post"),
+  };
 }
 
-/**
- * Above the tree of a page kind that has layouts: which one is edited (and
- * making another), and which of the store's own the canvas shows it with.
- * Search results are a listing with nothing of the store's to choose: their
- * layout is chosen for them here.
- */
-export function PageHead({ theme, page, shown, onLayout, onNewLayout, onResource }: {
-  theme: Theme;
-  page: EditorPage;
-  /** What the canvas shows it with; null for search results. */
-  shown: DefaultResource | null;
-  /** Null: the theme's default. */
-  onLayout: (id: string | null) => void;
-  /** Absent for staff who may only view the theme. */
-  onNewLayout?: () => void;
-  onResource: (resource: NavigationResourceOption) => void;
-}) {
+/** The two lines above the tree of a page kind that has layouts (PageHead). */
+export const pageHeadClassName = "grid shrink-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3 text-body";
+
+/** They stand there while their controls load, so the tree never moves. */
+export function PageHeadPlace({ page }: { page: EditorPage }) {
   const t = useMessages(themeEditorMessages);
-  const layout = pageLayout(theme, page);
-  if (!layout) return null;
-  const full = storefrontOwnLayoutCount(theme) >= STOREFRONT_OWN_LAYOUTS_MAX;
+  const control = <Skeleton className="h-11 sm:pointer-fine:h-9" />;
   return (
-    <div className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3 text-body" data-page-head={page.kind}>
-      <label htmlFor="theme-page-layout" className="text-muted-foreground">{t("layout")}</label>
-      <div className="flex min-w-0 items-center gap-1">
-        <SearchableSelect
-          id="theme-page-layout"
-          value={layout.id ?? STOREFRONT_DEFAULT_LAYOUT}
-          onValueChange={(id) => onLayout(id === STOREFRONT_DEFAULT_LAYOUT ? null : id)}
-          options={layoutOptions(theme, layout.kind, t)}
-          disabled={page.kind === "search" && !onNewLayout}
-          triggerClassName="min-w-0 flex-1"
-        />
-        {onNewLayout && page.kind !== "search" ? (
-          <Button type="button" variant="ghost" size="icon" aria-label={t("layoutNew")} title={full ? t("layoutLimit", { count: STOREFRONT_OWN_LAYOUTS_MAX }) : t("layoutNew")} disabled={full} onClick={onNewLayout}>
-            <Plus aria-hidden="true" />
-          </Button>
-        ) : null}
-      </div>
-      {shown && isResourcePage(page) ? (
-        <>
-          <label htmlFor={`theme-preview-${page.kind}`} className="text-muted-foreground">{t("previewedWith")}</label>
-          <NavigationResourcePicker
-            id={`theme-preview-${page.kind}`}
-            {...resourceList(page.kind)}
-            value={shown.resource?.id ?? ""}
-            fallbackLabel={shown.resource?.name ?? (shown.loading ? "…" : t(shown.failed ? "resourceFailed" : "previewedNone"))}
-            onValueChange={onResource}
-          />
-        </>
-      ) : null}
+    <div className={pageHeadClassName} aria-busy="true">
+      <span className="text-muted-foreground">{t("layout")}</span>{control}
+      {isResourcePage(page) ? <><span className="text-muted-foreground">{t("previewedWith")}</span>{control}</> : null}
     </div>
   );
 }

@@ -7,7 +7,7 @@
 import { isStorefrontAppSection, type StorefrontSection, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
-import { themeEditorMessages } from "~/i18n/theme-editor";
+import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import { themeSettingMessages } from "~/i18n/theme-settings";
 import type { ThemeApp, ThemeAppSettingField } from "~/lib/api-query-options/online-store";
 import { blockLabelScope, sectionLabelScope, type LabelScope } from "./schema-form/label-keys";
@@ -32,7 +32,7 @@ interface Item {
   theirs?: unknown;
 }
 
-type EditorKey = keyof (typeof themeEditorMessages)["en"];
+type EditorKey = keyof (typeof themeEditorFull)["en"];
 type StoreKey = keyof (typeof onlineStoreMessages)["en"];
 
 const BLOCK_AREAS: Record<string, EditorKey> = {
@@ -58,7 +58,7 @@ export const isUnset = (value: unknown) => value === undefined || value === null
 
 export function useUpdatePlace(theme: StorefrontThemeDocument, apps: readonly ThemeApp[], sectionName: (section: StorefrontSection) => string): (item: Item) => UpdatePlace {
   const t = useMessages(onlineStoreMessages);
-  const editor = useMessages(themeEditorMessages);
+  const editor = useMessages(themeEditorFull);
   const settings = useMessages(themeSettingMessages);
 
   const plain = (value: unknown): string | null => {

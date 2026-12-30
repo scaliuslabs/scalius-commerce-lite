@@ -22,7 +22,7 @@ interface ConfirmDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Names the object, as a question: "Delete “Cotton panjabi”?" */
-  title: string;
+  title: ReactNode;
   /** Leads with the consequence. */
   description: string;
   /** What else the decision changes, under the description (a short list). */

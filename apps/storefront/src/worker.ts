@@ -33,6 +33,7 @@ import {
 } from "./lib/market-presence";
 import { withAppFormTokens } from "./lib/app-form-tokens";
 import { themePreviewCookieKey, verifyThemePreviewCookie } from "./lib/theme-preview-cookie";
+import { withoutOwnFocus } from "./lib/theme-preview-focus";
 import { listingFilterRedirect } from "./lib/listing-filter-redirect";
 import { malformedPathResponse } from "./lib/canonical-redirect";
 
@@ -134,7 +135,7 @@ export default class StorefrontGateway extends WorkerEntrypoint<Env> {
     // A signed-in buyer's page: the platform's token in every app POST form,
     // added after the page cache to the copy this buyer gets (the stored page
     // is the anonymous one, rendered without the session).
-    return answerUnchangedPage(request, withAppFormTokens(request, response, this.env));
+    return answerUnchangedPage(request, withoutOwnFocus(request, withAppFormTokens(request, response, this.env)));
   }
 
   /**

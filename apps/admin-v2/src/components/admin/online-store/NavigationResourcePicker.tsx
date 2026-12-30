@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { useContext, useMemo, useState, type ReactNode } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { AlertCircle, Check, ChevronsUpDown, Loader2 } from "lucide-react";
 import { cn } from "@scalius/shared/utils";
@@ -26,15 +26,10 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { useMessages } from "~/i18n";
 import { onlineStoreCommonMessages } from "~/i18n/online-store-common";
+import { LANDING_PAGE_OPTION, LandingPageLinks } from "./landing-page-links";
 
 const RESOURCE_PAGE_SIZE = 20;
 const RESOURCE_SEARCH_DEBOUNCE_MS = 250;
-
-/** How an option that is a landing page of the theme starts its id. */
-export const LANDING_PAGE_OPTION = "landing:";
-
-/** The theme's landing pages (they live in its document, not among the store's pages): the theme editor's links and the menus offer them with the pages. */
-export const LandingPageLinks = createContext<ReadonlyArray<{ slug: string; title: string }>>([]);
 
 interface NavigationResourcePickerProps {
   id: string;
