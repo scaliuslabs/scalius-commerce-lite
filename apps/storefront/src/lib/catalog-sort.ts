@@ -36,8 +36,7 @@ function chosenBeforeScript(select: HTMLSelectElement): boolean {
 }
 
 /**
- * Listing view selects (the sort, and the page size when the select's name
- * is `limit`): a change reloads the listing with that choice on page one,
+ * The order of the list: a change opens the listing in it on page one,
  * keeping the buyer's filters. A choice made while the script was still on its
  * way counts too.
  */
@@ -62,7 +61,7 @@ export function setupCatalogSorts(): void {
           pathname: sortSelect.dataset.listPathname || window.location.pathname,
           currentFilters,
           overrides: {
-            [sortSelect.name === "limit" ? "limit" : "sortBy"]: sortSelect.value,
+            sortBy: sortSelect.value,
             page: 1,
           },
         });

@@ -17,6 +17,7 @@ import {
   STOREFRONT_TEMPLATE_IDS,
   storefrontLandingSlugSchema,
   storefrontLayoutIdSchema,
+  storefrontLogoDrawingSchema,
   type StorefrontTemplateChoice,
   type StorefrontTemplateId,
 } from "@scalius/shared/storefront-theme";
@@ -83,7 +84,7 @@ app.openapi(createRoute({
   // Builder: switching templates, restore points (the draft before a restore, discard or switch) and drafted sections.
   agent: { revision: "required", limits: { response: 4096 } },
   when: "Use when changing the store's theme to another template (built-in or an app's); the draft it replaces stays recoverable.",
-  request: { body: jsonBody(z.object({ ...draftRevisionFields, template: templateKeySchema, start: z.enum(STOREFRONT_START_IDS).optional().openapi({ description: "What the shop sells (a built-in template's start): the few values those goods need beyond the template's own. Left out: the template as it is." }) }).strict()) },
+  request: { body: jsonBody(z.object({ ...draftRevisionFields, template: templateKeySchema, start: z.enum(STOREFRONT_START_IDS).optional().openapi({ description: "What the shop sells (a built-in template's start): the few values those goods need beyond the template's own. Left out: the template as it is." }), logo: storefrontLogoDrawingSchema.optional().openapi({ description: "How the store's logo is drawn, read from its pixels: the mean colour and share (0 to 1) of its dark and its light part, and whether the picture brings its own background. The header then takes a tone the logo is seen on. Left out: the template's own tone." }) }).strict()) },
   responses: {
     200: jsonResponse("The draft's new revision, what the switch did and the template's handles the store lacks", successEnvelope(themeDraftReceiptSchema.extend({ plan: templateSwitchPlanSchema, unresolved: z.array(themeUnresolvedHandleApiSchema).max(200) }))),
   },
@@ -108,6 +109,7 @@ app.openapi(createRoute({
   const switched = await switchThemeTemplate(db, choice, body.expectedDraftRevision, body.basePublishedRevision, requestActorId(c), {
     fromTheme: (template) => offeredAppTemplateTheme(db, template, installations),
     declaration,
+    logo: body.logo,
   });
   return ok(c, {
     ...themeDraftReceipt({ revision: switched.revision, basePublishedRevision: switched.basePublishedRevision, updatedAt: switched.updatedAt }),

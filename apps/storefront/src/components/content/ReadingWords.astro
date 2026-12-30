@@ -40,7 +40,7 @@ for (const piece of pieces) {
       <div class="sticky top-[calc(var(--header-height,4rem)+1rem)] hidden max-h-[calc(100vh-var(--header-height,4rem)-2rem)] overflow-y-auto lg:block">
         <p class="text-sm font-semibold text-foreground">{title}</p>
         <ol class="mt-pair">
-          {contents.map((heading) => <li class:list={[heading.level > 2 && "ps-field"]}><a class="block py-1.5 text-sm text-muted-foreground hover:text-foreground" href={`#${heading.id}`}>{heading.text}</a></li>)}
+          {contents.map((heading) => <li class:list={[heading.level > 2 && "ps-field"]}><a class="block py-pair text-sm text-muted-foreground hover:text-foreground" href={`#${heading.id}`}>{heading.text}</a></li>)}
         </ol>
       </div>
     </nav>

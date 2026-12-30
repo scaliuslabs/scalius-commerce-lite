@@ -917,6 +917,8 @@ const abandonedCheckouts: ReportImplementation = {
  * A sold unit costs the store unless it is back on the shelf, or never left
  * (`costedLinesCtes`): goods refunded and not sent back, or back damaged, are lost.
  * Money given back beside the returned goods lowers profit by its whole amount.
+ * A product none of whose sales has a cost has no cost of goods and no profit
+ * to show, rather than nothing of either.
  */
 const profitByProduct: SqlReport = {
   kind: "sql",
@@ -931,10 +933,8 @@ const profitByProduct: SqlReport = {
             coalesce(sum(lv.kept), 0) as items_kept,
             coalesce(sum(case when lv.unit_cost is not null then lv.kept else 0 end), 0) as costed_items,
             coalesce(sum(lv.gross - lv.disc - lv.returns), 0) as net_sales,
-            coalesce(sum(case when lv.unit_cost is not null
-              then lv.unit_cost * lv.kept else 0 end), 0) as cost_of_goods,
-            coalesce(sum(case when lv.unit_cost is not null
-              then lv.gross - lv.disc - lv.returns - lv.unit_cost * lv.kept else 0 end), 0) as gross_profit,
+            sum(case when lv.unit_cost is not null then lv.unit_cost * lv.kept end) as cost_of_goods,
+            sum(case when lv.unit_cost is not null then lv.gross - lv.disc - lv.returns - lv.unit_cost * lv.kept end) as gross_profit,
             coalesce(sum(case when lv.unit_cost is not null then lv.gross - lv.disc - lv.returns else 0 end), 0) as costed_net_sales,
             lv.product_id as link_product_id
           from lv left join products p on p.id = lv.product_id

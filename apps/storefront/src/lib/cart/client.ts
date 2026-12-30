@@ -188,7 +188,9 @@ let checkedLines: string | null = null;
 let cartQuoteAbort: AbortController | null = null;
 /** How often the buyer changed the lines since a total was shown (what a check adopts is not a change of theirs). */
 let changesSinceTotal = 0;
-/** A cart being changed is quoted once it rests this long: taps on plus are one quote, not one each. */
+/** The last change was a number on its way (more taps may follow); a line taken out or put back is priced at once. */
+let numberTapped = false;
+/** A cart being changed is checked and quoted once it rests this long: taps on plus are one quote, not one each. */
 const QUOTE_REST_MS = 220;
 let cartTotalsInFlight: Promise<void> = Promise.resolve();
 /**
@@ -1211,7 +1213,7 @@ function renderCartRuleBanner(): boolean {
   const banner = document.getElementById("cartRuleErrors");
   if (!banner) return false;
   if (!hasCartRuleErrors()) {
-    banner.replaceChildren();
+    redraw(banner, []);
     banner.classList.add("hidden");
     delete banner.dataset.ruleKey;
     return false;
@@ -1584,7 +1586,7 @@ function scheduleCartValidation() {
   cartValidationTimer = setTimeout(() => {
     cartValidationTimer = null;
     void validateCartSnapshot({ renderUnchanged: false });
-  }, 350);
+  }, QUOTE_REST_MS);
 }
 
 /** The cart is checked once the buyer comes back to this tab. */
@@ -1792,7 +1794,7 @@ async function refreshTotals() {
   totalEl.setAttribute("aria-busy", "true");
   if (changesSinceTotal > 1 || !/\p{Nd}/u.test(totalEl.textContent ?? "")) totalEl.textContent = activeCheckoutCopy().calculatingText;
   try {
-    if (changesSinceTotal > 0) await new Promise((resolve) => setTimeout(resolve, QUOTE_REST_MS));
+    if (changesSinceTotal > 0 && numberTapped) await new Promise((resolve) => setTimeout(resolve, QUOTE_REST_MS));
     if (signal.aborted) return;
     const { fetchAuthoritativeTaxQuote, drawQuoted, quotedLineShares, quoteMovesPrices } = await loadTaxQuoteClient();
     const quote = await fetchAuthoritativeTaxQuote(quoteInput, fetch, QUOTE_RETRY_DELAYS_MS, signal);
@@ -2463,6 +2465,7 @@ export async function initCartFunctionality() {
 
   let cartSubscriptionIsLive = false;
   let lastItemsJson = JSON.stringify(cartStore.get().items);
+  let lines = Object.keys(cartStore.get().items).length;
   cartStoreUnsubscribe = cartStore.subscribe((state) => {
     // Nanostores invokes subscribers once immediately. Initialization already
     // renders and validates the hydrated cart below, so treating that first
@@ -2475,6 +2478,9 @@ export async function initCartFunctionality() {
     const itemsChanged = itemsJson !== lastItemsJson;
     // A check's own prices are what is known too: another tab putting its own back is then a change.
     lastItemsJson = itemsJson;
+    const linesNow = Object.keys(state.items).length;
+    if (itemsChanged) numberTapped = linesNow === lines;
+    lines = linesNow;
     if (isApplyingCartSnapshot) return;
     if (itemsChanged) changesSinceTotal += 1;
     // Two tabs may stand in two countries: only the one the buyer is in prices the cart they share, or each

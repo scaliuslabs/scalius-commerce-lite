@@ -46,8 +46,8 @@ import { formatSavedMajorAmount } from "~/lib/order-money-format";
 import { queryKeys } from "~/lib/query-keys";
 import { cn } from "@scalius/shared/utils";
 import { getOrderItemName } from "./order-returns/shared";
-import { CancelBooking, cancellableCourier } from "./CancelBooking";
-import { asksForStaff, canBeBack, canSendAgain, silentDays } from "./parcel-asks";
+import { CancelBooking, cancellableCourier, openParcels } from "./CancelBooking";
+import { asksForStaff, canSendAgain, parcelsToTakeBack, silentDays } from "./parcel-asks";
 import { ParcelMenuButton } from "./ParcelMenuButton";
 import { useMarkDelivered } from "./MarkDelivered";
 import { OperationalReadNotice } from "./OperationalReadNotice";
@@ -224,7 +224,7 @@ function ShipmentRow({
   cancel,
   back,
   press,
-  askedFor,
+  asked,
   money,
   onUpdated,
 }: {
@@ -242,8 +242,8 @@ function ShipmentRow({
   back: { again: boolean } | null;
   /** The button over the parcels that ends this one's wait, by its words ("" for a question's own); null without one. */
   press: string | null;
-  /** The press that asked for this parcel's numbers. */
-  askedFor: number | undefined;
+  /** The press elsewhere on the page that asks for this parcel's answer. */
+  asked: OrderActionRequest | null;
   money: (amount: number) => string;
   onUpdated: () => void;
 }) {
@@ -262,6 +262,8 @@ function ShipmentRow({
   const provider = shipment.providerType === "manual"
     ? shipment.courierName || t("fulfill.defaultCourier")
     : shipment.providerName ?? shipment.courierName ?? shipment.providerType;
+  // Your own rider says nothing here: staff do.
+  const speaker = shipment.providerType === "manual" ? null : provider ?? t("fulfill.defaultCourier");
 
   return (
     <li className="space-y-1 py-3">
@@ -276,7 +278,7 @@ function ShipmentRow({
         />
         <span className="flex flex-wrap items-center justify-end gap-1 text-muted-foreground">
           {formatOrderDate(shipment.createdAt)}
-          {back && !asksForStaff(shipment) ? <ParcelMenuButton order={order} shipmentId={shipment.id} lines={lines} again={back.again} courier={provider ?? t("fulfill.defaultCourier")} /> : null}
+          {back && !asksForStaff(shipment) ? <ParcelMenuButton order={order} shipmentId={shipment.id} lines={lines} again={back.again} courier={speaker} askedFor={asked?.action === "parcelBack" ? asked.id : undefined} /> : null}
         </span>
       </div>
       {waiting ? (
@@ -330,10 +332,10 @@ function ShipmentRow({
           {expanded ? <Suspense fallback={null}><ShipmentMetadataDisplay metadata={shipment.metadata} /></Suspense> : null}
         </>
       ) : null}
-      {cancel ? <CancelBooking orderId={shipment.orderId} shipmentId={shipment.id} {...cancel} /> : null}
+      {cancel ? <CancelBooking orderId={shipment.orderId} shipmentId={shipment.id} {...cancel} askedFor={asked?.action === "cancelBooking" ? asked.id : undefined} /> : null}
       {back && asksForStaff(shipment) ? (
         <Suspense fallback={<AskRoom />}>
-          <ParcelBack order={order} shipment={shipment} again={back.again} courier={provider ?? t("fulfill.defaultCourier")} lines={lines} askedFor={askedFor} />
+          <ParcelBack order={order} shipment={shipment} again={back.again} courier={speaker} lines={lines} askedFor={asked && asked.action !== "cancelBooking" ? asked.id : undefined} />
         </Suspense>
       ) : null}
     </li>
@@ -518,8 +520,11 @@ export function ShipmentCard({ order, request }: { order: Order; request?: Order
   const delivered = useMarkDelivered(order);
   const read = order.operationalReads?.shipments ?? { status: "ready" as const, refreshing: false };
   const shipments = order.shipments ?? [];
-  // "Say what came back" in the header: to the first parcel that asks for numbers.
-  const counted = request?.action === "countReturned" ? shipments.find((shipment) => shipment.status === "partial_delivered" && asksForStaff(shipment))?.id : undefined;
+  const toTakeBack = parcelsToTakeBack(order);
+  // "Say what came back" in the header: to the first parcel that asks for numbers. The status card asks only where one parcel can answer.
+  const askedId = request?.action === "countReturned" ? shipments.find((shipment) => shipment.status === "partial_delivered" && asksForStaff(shipment))?.id
+    : request?.action === "parcelBack" ? toTakeBack[0]?.id
+      : request?.action === "cancelBooking" ? openParcels(order)[0]?.id : undefined;
   const presses = recoveryPresses(order, canManage);
   const pressOver = presses.canRepair ? t("shipments.repair") : presses.lookUpAt ? t("courier.checkWith", { courier: presses.lookUpAt }) : presses.needsCourierCheck ? t("courier.checkTitle") : presses.asksReport ? "" : null;
   const status = order.status.toLowerCase();
@@ -582,9 +587,9 @@ export function ShipmentCard({ order, request }: { order: Order; request?: Order
                   statusLabel={shipment.id === openShipmentId ? openLabel : undefined}
                   failureNote={shipment.id === openShipmentId ? failure?.failureNote : null}
                   cancel={courier ? { courier, cash: order.paymentMethod === "cod" && Number(order.balanceDue ?? 0) > 0 ? money(Number(order.balanceDue)) : null } : null}
-                  back={canManage && !refreshBlockedReason && canBeBack(order, shipment, shipmentLines(shipment.id, order.fulfillments ?? [], order.items).length > 0) ? { again: canSendAgain(order, shipment) } : null}
+                  back={canManage && !refreshBlockedReason && toTakeBack.includes(shipment) ? { again: canSendAgain(order, shipment) } : null}
                   press={shipment.id === presses.shipmentId ? pressOver : null}
-                  askedFor={shipment.id === counted ? request?.id : undefined}
+                  asked={shipment.id === askedId ? request ?? null : null}
                   money={money}
                   onUpdated={refresh}
                 />

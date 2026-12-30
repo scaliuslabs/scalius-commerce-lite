@@ -159,6 +159,7 @@ export const purchasingMessages = defineMessages({
     // Purchase order detail
     receive: "Receive",
     receivedProgress: "{received} of {total} received",
+    lostUnits: "{count} lost",
     exportCsv: "Export CSV",
     exportFailed: "Couldn't export. Try again.",
     popupBlocked: "Allow pop-ups for this site to print.",
@@ -244,7 +245,7 @@ export const purchasingMessages = defineMessages({
     keepTransfer: "Keep transfer",
     writeOff: "Mark as lost",
     writeOffTitle: "Did the rest of {number} get lost?",
-    writeOffBody: "{units} never arrived. They are written off as a loss at their cost and go back on sale nowhere. This can't be undone.",
+    writeOffBody: "{count, plural, one {# unit never arrived. It counts} other {# units never arrived. They count}} as a loss at cost and won't go back on sale anywhere. This can't be undone.",
     writtenOff: "Loss recorded",
     colLost: "Lost",
     activity_lose: "Lost on the way to {location}",
@@ -420,6 +421,7 @@ export const purchasingMessages = defineMessages({
 
     receive: "রিসিভ করুন",
     receivedProgress: "{total}টির মধ্যে {received}টি রিসিভ হয়েছে",
+    lostUnits: "{count}টি হারিয়েছে",
     exportCsv: "CSV এক্সপোর্ট",
     exportFailed: "এক্সপোর্ট হয়নি। আবার চেষ্টা করুন।",
     popupBlocked: "প্রিন্ট করতে এই সাইটের পপ-আপ চালু করুন।",
@@ -503,7 +505,7 @@ export const purchasingMessages = defineMessages({
     keepTransfer: "ট্রান্সফার রাখুন",
     writeOff: "হারিয়ে গেছে",
     writeOffTitle: "{number}-এর বাকি মাল কি হারিয়ে গেছে?",
-    writeOffBody: "{units} পৌঁছায়নি। কেনা দামে লোকসান হিসেবে লেখা হবে, কোথাও আর বিক্রির স্টকে ফিরবে না। এটি আর ফেরানো যাবে না।",
+    writeOffBody: "{count}টি ইউনিট পৌঁছায়নি। কেনা দামে লোকসান হিসেবে লেখা হবে, কোথাও আর বিক্রির স্টকে ফিরবে না। এটি আর ফেরানো যাবে না।",
     writtenOff: "লোকসান লেখা হয়েছে",
     colLost: "হারিয়েছে",
     activity_lose: "{location}-এ যাওয়ার পথে হারিয়েছে",

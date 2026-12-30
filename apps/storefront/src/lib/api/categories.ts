@@ -2,13 +2,10 @@ import { sitemapPageBounds, type SitemapPageOptions } from "@scalius/shared/site
 // src/lib/api/categories.ts
 
 import { getConfiguredSdkClient } from "./transport";
-import type { Category, PaginatedResponse } from "./types";
+import type { PaginatedResponse } from "./types";
 import { coalesceRead } from "@/lib/api/transport";
 import { unwrapData } from "./unwrap";
-import {
-  getApiV1Categories,
-  getApiV1CategoriesSitemap,
-} from "@scalius/api-client/sdk";
+import { getApiV1CategoriesSitemap } from "@scalius/api-client/sdk";
 
 export interface SitemapCategory {
   slug: string;
@@ -40,26 +37,3 @@ export async function getSitemapCategories(options: SitemapPageOptions = {}): Pr
     },
   );
 }
-
-/**
- * Fetches a list of all categories.
- * Coalesced per request; the API caches it, validated by its dependencies.
- * @returns A promise resolving to an array of Category objects or null on failure.
- */
-export async function getAllCategories(): Promise<Category[] | null> {
-  return coalesceRead(
-    "global_all_categories",
-    async () => {
-      try {
-        const { data } = await getApiV1Categories({
-          client: getConfiguredSdkClient(),
-        });
-        return unwrapData<{ categories: Category[] }>(data)?.categories ?? null;
-      } catch (error: unknown) {
-        console.error("Error fetching all categories:", error);
-        return null;
-      }
-    },
-  );
-}
-

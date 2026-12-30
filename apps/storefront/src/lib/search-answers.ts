@@ -182,7 +182,13 @@ export function startSearchAnswers(dialog: HTMLDialogElement): void {
   function refresh(): void {
     const query = normalizeSearchQuery(input.value);
     window.clearTimeout(timer);
-    if (query === shown && query !== "") return;
+    if (query === shown && query !== "") {
+      // Back at the words whose answers stand: what was asked since is no longer wanted.
+      asked?.abort();
+      delete answers.dataset.old;
+      delete form.dataset.busy;
+      return;
+    }
     if (!isSearchableQuery(query)) {
       asked?.abort();
       return draw("", null);
@@ -213,6 +219,8 @@ export function startSearchAnswers(dialog: HTMLDialogElement): void {
   answers.addEventListener("click", (event) => { if ((event.target as Element).closest("a")) rememberSearch(input.value); }, { capture: true });
   // The arrows walk from the field through what stands under it and back; a letter goes to the field again.
   dialog.addEventListener("keydown", (event) => {
+    // An input method walks its own list of words with them.
+    if (event.isComposing) return;
     const steps = [input, ...dialog.querySelectorAll<HTMLElement>(".srch-body a[href]")].filter((each) => each === input || each.getClientRects().length > 0);
     const at = steps.indexOf(document.activeElement as HTMLElement);
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {

@@ -84,7 +84,7 @@ const lines = (card.line === "facts" ? listFacts ?? facts.keySpecRows : []).map(
   return { key, label: spec?.label ?? label, value: spec ? specificationText(spec) : "–" };
 });
 const condition = cardCondition(product.productCondition) ? copy.condition[product.productCondition!] : null;
-const words = card.line === "words" ? model.words : card.line === "pack" ? facts.packSize : card.line === "brand" ? product.cardFacts?.brand?.name ?? null : null;
+const words = card.line === "words" ? model.words : card.line === "pack" ? facts.packSize : card.line === "brand" ? product.cardFacts?.brand?.name.trim() || null : null;
 const colours = card.line === "colours" ? facts.swatches : { items: [], more: 0 };
 const moreColours = formatCount(colours.more);
 const colourNames = [...colours.items.map((colour) => colour.label), ...(colours.more > 0 ? [copy.moreColours(moreColours, colours.more)] : [])].join(", ");

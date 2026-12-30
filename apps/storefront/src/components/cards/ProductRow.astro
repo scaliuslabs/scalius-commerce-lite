@@ -30,7 +30,7 @@ const grid = layout.grid === "menu" || layout.grid === "rows" ? "shelf" : layout
 
 <div class="product-row" data-product-row>
   <div class="product-row-track" data-h-rail data-grid={grid} data-pair={products.length < 3 ? "" : undefined}>
-    {products.map((product, index) => <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold={aboveFold} context="shelf" grid={grid} facts={facts} />)}
+    {products.map((product, index) => <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold={aboveFold} context="row" count={products.length} grid={grid} facts={facts} />)}
   </div>
   <button type="button" class="product-row-arrow" data-way="previous" aria-label={copy.previousProducts(title)} hidden><svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="m15 5-7 7 7 7" /></svg></button>
   <button type="button" class="product-row-arrow" data-way="next" aria-label={copy.nextProducts(title)} hidden><svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="m9 5 7 7-7 7" /></svg></button>

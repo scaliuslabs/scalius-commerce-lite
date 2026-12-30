@@ -9,6 +9,8 @@ export const createOrderReturnSchema = z.object({
   expectedOrderVersion: z.number().int().min(1),
   reason: z.string().trim().min(1).max(500),
   notes: noteSchema,
+  /** The items are in the shop already: the return is approved as it is made, ready to be received, and its buyer is not asked to send anything. */
+  itemsHere: z.boolean().optional(),
   lines: z.array(z.object({
     orderItemId: z.string().trim().min(1),
     quantity: z.number().int().min(1).max(99_999),

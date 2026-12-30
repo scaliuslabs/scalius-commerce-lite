@@ -19,6 +19,9 @@ import {
   STOREFRONT_HEADER_TONES,
   STOREFRONT_NAVIGATION_SOURCES,
   storefrontBlockVariants,
+  storefrontLogoOnHeader,
+  storefrontThemeWithLogoDrawn,
+  storefrontThemeWithLogoSeen,
   type ResolvedStorefrontTheme,
   type ResolvedStorefrontThemeLayout,
   type StorefrontHeaderTone,
@@ -39,6 +42,7 @@ import { CardStyleSketch, FooterSketch, HeaderSketch, MobileNavigationSketch, Vi
 import { SwitchField } from "./ListingPanels";
 import { darkLogoHelp, darkLogoMissing, darkLogoOffered, lightLogoOffered, setBlockVariant, THEME_FIELD_IDS, type ThemeBlockSlot } from "../theme-settings";
 import { headerTone, setHeaderTone } from "../theme-color-edits";
+import { useLogo, useReadLogo } from "../logo-color";
 import { TypographyCard } from "../TypographyCard";
 import { ShowPreviewDeviceContext, ThemeRevealContext, useThemeReveal, type ThemeRevealRequest, type ThemeSettingsGroup } from "../theme-reveal";
 import { Field } from "~/components/ui/field";
@@ -139,6 +143,9 @@ function useBlockChoice(theme: Theme, setDraft: SetTheme, media: MediaPreviews) 
   };
 }
 
+/** Where the header logo's file is, once Files has said so. */
+const logoUrlOf = (theme: Theme, media: MediaPreviews) => (theme.brand.logo ? media.previews.get(theme.brand.logo)?.url : null);
+
 /**
  * The brand: header logo (and its width), the logo for dark pages, footer logo and browser tab icon,
  * picked from Files and kept as media ids in the theme draft, so they
@@ -147,6 +154,8 @@ function useBlockChoice(theme: Theme, setDraft: SetTheme, media: MediaPreviews) 
 function BrandFields({ theme, media, setDraft }: { theme: Theme; media: MediaPreviews; setDraft: SetTheme }) {
   const t = useMessages(onlineStoreMessages);
   const { brand } = theme;
+  const { drawing } = useLogo(logoUrlOf(theme, media));
+  const readLogo = useReadLogo();
   const setBrand = (next: Partial<Theme["brand"]>) =>
     setDraft((current) => ({ ...current, brand: { ...current.brand, ...next } }));
   const image = (key: "logo" | "darkLogo" | "footerLogo" | "favicon") => ({
@@ -156,6 +165,8 @@ function BrandFields({ theme, media, setDraft }: { theme: Theme; media: MediaPre
     onPick: (picked: SectionMediaPreview) => {
       media.remember(picked);
       setBrand({ [key]: picked.id } as Partial<Theme["brand"]>);
+      // A new logo brings a header it is seen on.
+      if (key === "logo") void readLogo(picked.url).then((read) => setDraft((current) => (current.brand.logo === picked.id ? storefrontThemeWithLogoSeen(current, read.drawing) : current)));
     },
     onRemove: () => setBrand({ [key]: null } as Partial<Theme["brand"]>),
   });
@@ -189,7 +200,7 @@ function BrandFields({ theme, media, setDraft }: { theme: Theme; media: MediaPre
           onCheckedChange={(lightLogo) => setBrand({ lightLogo })}
         />
       ) : null}
-      {darkLogoMissing(theme) ? (
+      {darkLogoMissing(theme, drawing) ? (
         <Alert variant="warning">
           <TriangleAlert aria-hidden="true" />
           <AlertDescription>{t("darkLogoMissing")}</AlertDescription>
@@ -222,7 +233,7 @@ export function ThemeSettingsPanel({ theme, resolved, media, apps, setDraft, rev
     <ThemeRevealContext.Provider value={reveal}>
     <OpenGroup.Provider value={{ open, toggle: (id) => setOpen(id || null) }}>
       <SettingsGroup title={t("colors")} name="colors">
-        <ColorFields theme={theme} setDraft={setDraft} logoUrl={theme.brand.logo ? media.previews.get(theme.brand.logo)?.url : null} />
+        <ColorFields theme={theme} setDraft={setDraft} logoUrl={logoUrlOf(theme, media)} />
       </SettingsGroup>
       <TypographyCard theme={theme} setDraft={setDraft} frame={SettingsGroup} />
       <SettingsGroup title={editor("styleGroup")}>
@@ -260,17 +271,26 @@ type PartProps = { theme: Theme; media: MediaPreviews; apps: readonly ThemeApp[]
 /** The header's layout and the menus it shows on computers and phones (or the app that draws the header), and its colour, which either wears. */
 export function HeaderSettings({ theme, media, apps, setDraft }: PartProps) {
   const words = useMessages(themeSettingMessages);
+  const t = useMessages(onlineStoreMessages);
+  const { drawing } = useLogo(logoUrlOf(theme, media));
+  const stands = drawing && theme.brand.logo ? storefrontLogoOnHeader(theme, drawing) : "own";
   return (
     <div className="space-y-4">
-      <Field id="theme-header-tone" label={words("t.headerTone")}>
+      <Field id="theme-header-tone" label={words("t.headerTone")} help={stands === "white" ? t("logoInWhite") : undefined}>
         <SearchableSelect
           id="theme-header-tone"
           value={headerTone(theme)}
           options={STOREFRONT_HEADER_TONES.map((tone) => ({ value: tone, label: words(`t.headerTone.${tone}`) }))}
-          onValueChange={(tone) => setDraft((current) => setHeaderTone(current, tone as StorefrontHeaderTone))}
+          onValueChange={(tone) => setDraft((current) => storefrontThemeWithLogoDrawn(setHeaderTone(current, tone as StorefrontHeaderTone), drawing))}
           triggerClassName="w-full"
         />
       </Field>
+      {stands === "lost" ? (
+        <Alert variant="warning">
+          <TriangleAlert aria-hidden="true" />
+          <AlertDescription>{t("logoLost")}</AlertDescription>
+        </Alert>
+      ) : null}
       <AppSkinSettings unit="header" theme={theme} apps={apps} media={media} setDraft={setDraft}>
         {(place) => <BuiltInHeaderSettings theme={theme} media={media} setDraft={setDraft} place={place} />}
       </AppSkinSettings>

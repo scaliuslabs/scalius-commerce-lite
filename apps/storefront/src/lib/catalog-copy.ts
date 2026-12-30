@@ -15,16 +15,12 @@ export interface CatalogCopy {
     title: string;
     description: (names: string, more: boolean) => string;
     emptyDescription: string;
-    counts: (categories: Count) => string;
-    departments: string;
     empty: string;
     browseAll: string;
     truncated: string;
   };
   search: {
-    resultsTitle: string;
     allProducts: string;
-    searchProducts: string;
     /** "Search results for “linen”" (the query arrives without quotes). */
     resultsFor: (query: string) => string;
     /** "12 results for “linen”". */
@@ -33,17 +29,6 @@ export interface CatalogCopy {
     page: (page: Count) => string;
     describeAll: string;
     noExact: (query: string) => string;
-    showingFor: string;
-    noResultsFor: (query: string) => string;
-    noMatching: string;
-    tryFewerFilters: string;
-    trySpelling: string;
-    emptyStore: string;
-    showAllFor: (query: string) => string;
-    removeFilters: string;
-    browseCategories: string;
-    browseAll: string;
-    chip: (query: string) => string;
   };
   /** Where a page has nothing to show (components/catalog/NothingHere.astro). */
   nothing: {
@@ -66,25 +51,12 @@ export interface CatalogCopy {
   listing: {
     /** "12 products". */
     products: (count: string, one: boolean) => string;
-    searchCategory: string;
-    searchCollection: string;
-    /** "Search Aarong": a brand's own listing. */
-    searchIn: (name: string) => string;
-    filters: string;
     filter: string;
     closeFilters: string;
-    /** Read after a filter count: "2 applied". */
-    applied: string;
-    productFilters: string;
-    popularFilters: string;
-    quickFilters: string;
     categories: string;
     subCategories: string;
-    all: string;
     moreFrom: (name: string) => string;
     thisListing: string;
-    showPrevious: string;
-    choices: (name: string) => string;
     about: (name: string) => string;
     guide: (name: string) => string;
     browseIn: (name: string) => string;
@@ -92,17 +64,9 @@ export interface CatalogCopy {
     metaShop: (name: string, list: string | null) => string;
     /** Some of the listing's products, then more: "A, B and more". */
     metaAndMore: (shown: string) => string;
-    emptyTitle: string;
-    emptyFiltered: string;
-    emptyDescription: string;
-    clearFilters: string;
-    browseProducts: string;
   };
   sort: {
     sortProducts: string;
-    perPage: string;
-    sortBy: string;
-    show: string;
     bestMatch: string;
     latest: string;
     featured: string;
@@ -143,15 +107,10 @@ export interface CatalogCopy {
     starsAndUp: (stars: Count) => string;
     anyRating: string;
     price: string;
-    minimumPrice: string;
-    maximumPrice: string;
     minPrice: string;
     maxPrice: string;
     from: string;
     to: string;
-    go: string;
-    apply: (name: string) => string;
-    applyPrice: string;
     under: (amount: string) => string;
     over: (amount: string) => string;
     upTo: (amount: string) => string;
@@ -170,7 +129,6 @@ export interface CatalogCopy {
     showProducts: (count: string, one: boolean) => string;
     showProductsPlain: string;
     noMatchingProducts: string;
-    filterBy: string;
     appliedFilters: string;
     remove: (label: string) => string;
   };
@@ -299,33 +257,18 @@ const EN: CatalogCopy = {
     title: "All categories",
     description: (names, more) => `Shop ${names}${more ? " and more" : ""}.`,
     emptyDescription: "Browse every category in the store.",
-    counts: (categories) => `${categories} categories`,
-    departments: "Categories",
     empty: "No categories yet.",
     browseAll: "Browse all products",
     truncated: "Deeper categories are listed on each category's page.",
   },
   search: {
-    resultsTitle: "Search results",
     allProducts: "All products",
-    searchProducts: "Search products",
     resultsFor: (query) => `Search results for “${query}”`,
     countFor: (count, query) => `${count} for “${query}”`,
     results: (count, one) => `${count} ${one ? "result" : "results"}`,
     page: (page) => ` – Page ${page}`,
     describeAll: "Explore our full collection of products.",
     noExact: (query) => `No exact results for “${query}”.`,
-    showingFor: "Showing results for",
-    noResultsFor: (query) => `No results for “${query}”`,
-    noMatching: "No matching products",
-    tryFewerFilters: "Try removing a filter or widening the price range.",
-    trySpelling: "Check the spelling, use fewer words, or try a more general word.",
-    emptyStore: "This store does not have any products available yet.",
-    showAllFor: (query) => `Show all results for “${query}”`,
-    removeFilters: "Remove filters",
-    browseCategories: "Browse categories",
-    browseAll: "Browse all products",
-    chip: (query) => `Search: “${query}”`,
   },
   nothing: {
     search: (query) => `Nothing found for “${query}”`,
@@ -344,39 +287,20 @@ const EN: CatalogCopy = {
   },
   listing: {
     products: (count, one) => `${count} ${one ? "product" : "products"}`,
-    searchCategory: "Search this category",
-    searchCollection: "Search this collection",
-    searchIn: (name) => `Search ${name}`,
-    filters: "Filters",
     filter: "Filter",
     closeFilters: "Close filters",
-    applied: "applied",
-    productFilters: "Product filters",
-    popularFilters: "Popular filters",
-    quickFilters: "Quick filters",
     categories: "Categories",
     subCategories: "Sub-categories",
-    all: "All",
     moreFrom: (name) => `More from ${name}`,
     thisListing: "this listing",
-    showPrevious: "Show previous products",
-    choices: (name) => `${name} choices`,
     about: (name) => `About ${name}`,
     guide: (name) => `${name} guide`,
     browseIn: (name) => `Browse products in ${name}`,
     metaShop: (name, list) => (list ? `Shop ${name}: ${list}.` : `Shop ${name}.`),
     metaAndMore: (shown) => `${shown} and more`,
-    emptyTitle: "No products yet",
-    emptyFiltered: "Try fewer filters or a broader price range.",
-    emptyDescription: "Explore the rest of the catalogue.",
-    clearFilters: "Clear filters",
-    browseProducts: "Browse products",
   },
   sort: {
     sortProducts: "Sort products",
-    perPage: "Products per page",
-    sortBy: "Sort by:",
-    show: "Show:",
     bestMatch: "Best match",
     latest: "Newest",
     featured: "Featured",
@@ -413,15 +337,10 @@ const EN: CatalogCopy = {
     starsAndUp: (stars) => `${stars} stars and up`,
     anyRating: "Any rating",
     price: "Price",
-    minimumPrice: "Minimum price",
-    maximumPrice: "Maximum price",
     minPrice: "Min price",
     maxPrice: "Max price",
     from: "From",
     to: "To",
-    go: "Go",
-    apply: (name) => `(apply ${name})`,
-    applyPrice: "(apply price)",
     under: (amount) => `Under ${amount}`,
     over: (amount) => `Over ${amount}`,
     upTo: (amount) => `Up to ${amount}`,
@@ -438,7 +357,6 @@ const EN: CatalogCopy = {
     showProducts: (count, one) => `Show ${count} ${one ? "product" : "products"}`,
     showProductsPlain: "Show products",
     noMatchingProducts: "No matching products",
-    filterBy: "Filter by",
     appliedFilters: "Applied filters",
     remove: (label) => `Remove ${label} filter`,
   },
@@ -541,33 +459,18 @@ const BN: CatalogCopy = {
     title: "সব ক্যাটাগরি",
     description: (names, more) => `${names}${more ? " এবং আরও" : ""} কিনুন।`,
     emptyDescription: "স্টোরের সব ক্যাটাগরি দেখুন।",
-    counts: (categories) => `${categories}টি ক্যাটাগরি`,
-    departments: "ক্যাটাগরি",
     empty: "এখনো কোনো ক্যাটাগরি নেই।",
     browseAll: "সব পণ্য দেখুন",
     truncated: "আরও ভেতরের ক্যাটাগরি প্রতিটি ক্যাটাগরির পেজে আছে।",
   },
   search: {
-    resultsTitle: "খোঁজের ফলাফল",
     allProducts: "সব পণ্য",
-    searchProducts: "পণ্য খুঁজুন",
     resultsFor: (query) => `“${query}”-এর খোঁজের ফলাফল`,
     countFor: (count, query) => `“${query}”-এর জন্য ${count}`,
     results: (count) => `${count}টি ফলাফল`,
     page: (page) => ` – পেজ ${page}`,
     describeAll: "আমাদের সব পণ্য দেখুন।",
     noExact: (query) => `“${query}”-এর হুবহু কোনো ফলাফল নেই।`,
-    showingFor: "যার ফলাফল দেখানো হচ্ছে:",
-    noResultsFor: (query) => `“${query}”-এর কোনো ফলাফল নেই`,
-    noMatching: "কোনো পণ্য মেলেনি",
-    tryFewerFilters: "একটি ফিল্টার সরিয়ে বা দামের সীমা বাড়িয়ে দেখুন।",
-    trySpelling: "বানান দেখুন, কম শব্দ লিখুন, বা আরও সাধারণ একটি শব্দ দিয়ে খুঁজুন।",
-    emptyStore: "এই স্টোরে এখনো কোনো পণ্য নেই।",
-    showAllFor: (query) => `“${query}”-এর সব ফলাফল দেখুন`,
-    removeFilters: "ফিল্টার সরান",
-    browseCategories: "ক্যাটাগরি দেখুন",
-    browseAll: "সব পণ্য দেখুন",
-    chip: (query) => `খোঁজ: “${query}”`,
   },
   nothing: {
     search: (query) => `“${query}”-এর কিছু পাওয়া যায়নি`,
@@ -586,39 +489,20 @@ const BN: CatalogCopy = {
   },
   listing: {
     products: (count) => `${count}টি পণ্য`,
-    searchCategory: "এই ক্যাটাগরিতে খুঁজুন",
-    searchCollection: "এই কালেকশনে খুঁজুন",
-    searchIn: (name) => `${name}-এ খুঁজুন`,
-    filters: "ফিল্টার",
     filter: "ফিল্টার",
     closeFilters: "ফিল্টার বন্ধ করুন",
-    applied: "টি চালু",
-    productFilters: "পণ্যের ফিল্টার",
-    popularFilters: "জনপ্রিয় ফিল্টার",
-    quickFilters: "দ্রুত ফিল্টার",
     categories: "ক্যাটাগরি",
     subCategories: "সাব-ক্যাটাগরি",
-    all: "সব",
     moreFrom: (name) => `${name} থেকে আরও`,
     thisListing: "এই তালিকা",
-    showPrevious: "আগের পণ্যগুলো দেখুন",
-    choices: (name) => `${name}-এর বিকল্প`,
     about: (name) => `${name} সম্পর্কে`,
     guide: (name) => `${name} গাইড`,
     browseIn: (name) => `${name}-এর পণ্য দেখুন`,
     metaShop: (name, list) => (list ? `${name} কিনুন: ${list}।` : `${name} কিনুন।`),
     metaAndMore: (shown) => `${shown} ও আরও অনেক কিছু`,
-    emptyTitle: "এখনো কোনো পণ্য নেই",
-    emptyFiltered: "কম ফিল্টার বা আরও বড় দামের সীমা দিয়ে দেখুন।",
-    emptyDescription: "স্টোরের বাকি পণ্যগুলো দেখুন।",
-    clearFilters: "ফিল্টার মুছুন",
-    browseProducts: "পণ্য দেখুন",
   },
   sort: {
     sortProducts: "পণ্য সাজান",
-    perPage: "প্রতি পেজে পণ্য",
-    sortBy: "সাজান:",
-    show: "দেখান:",
     bestMatch: "সবচেয়ে মানানসই",
     latest: "নতুন",
     featured: "বাছাই করা",
@@ -655,15 +539,10 @@ const BN: CatalogCopy = {
     starsAndUp: (stars) => `${stars} স্টার ও তার বেশি`,
     anyRating: "যেকোনো রেটিং",
     price: "দাম",
-    minimumPrice: "সর্বনিম্ন দাম",
-    maximumPrice: "সর্বোচ্চ দাম",
     minPrice: "সর্বনিম্ন দাম",
     maxPrice: "সর্বোচ্চ দাম",
     from: "সর্বনিম্ন",
     to: "সর্বোচ্চ",
-    go: "যান",
-    apply: (name) => `(${name} প্রয়োগ করুন)`,
-    applyPrice: "(দাম প্রয়োগ করুন)",
     under: (amount) => `${amount} এর নিচে`,
     over: (amount) => `${amount} এর বেশি`,
     upTo: (amount) => `${amount} পর্যন্ত`,
@@ -680,7 +559,6 @@ const BN: CatalogCopy = {
     showProducts: (count) => `${count}টি পণ্য দেখুন`,
     showProductsPlain: "পণ্য দেখুন",
     noMatchingProducts: "কোনো পণ্য মেলেনি",
-    filterBy: "ফিল্টার করুন",
     appliedFilters: "চালু ফিল্টার",
     remove: (label) => `${label} ফিল্টার সরান`,
   },

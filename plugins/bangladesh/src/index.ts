@@ -34,6 +34,7 @@ import {
   adminLocale,
   definePlugin,
   PLUGIN_API_VERSION,
+  t as say,
   ui,
   type PluginJob,
   type PluginFeatureInput,
@@ -107,11 +108,11 @@ const SETTINGS = [
   url("pathao", "pathao_base_url", "API address", "https://courier-api-sandbox.pathao.com", "Starts on Pathao's test system. For real deliveries, enter https://courier-api.pathao.com with a key from your live account."),
   secret("pathao", "pathao_api_token", "API token", "In Pathao's merchant panel open Developer's API, API V2.0, API Keys and make a key. Tick: Create orders, Check delivery prices, View stores, View orders, Find locations. Copy its API token here."),
   secret("pathao", "pathao_refresh_token", "Refresh token", "Shown with the API token when you make the key (the sandbox gives none). Always save both from the same key. This store renews the key itself, so use it nowhere else: a second store or website needs its own key."),
-  text("pathao", "pathao_store_id", "Store ID", 100, "The pickup store in your Pathao merchant account."),
+  text("pathao", "pathao_store_id", "Store ID", 100, "The store in your Pathao account that parcels leave from. Don't know its ID? Save the API token, then Test connection lists your stores."),
   choice("pathao", "pathao_delivery_type", "Delivery type", [["48", "Regular"], ["12", "Express"]], "48"),
   choice("pathao", "pathao_item_type", "Item type", [["2", "Parcel"], ["1", "Document"]], "2"),
   { key: "pathao_item_weight", label: "Default weight (kg)", type: "number" as const, default: 0.5, min: 0.1, max: 50, group: "pathao" as const, help: "Used when a parcel has no weight. Pathao quotes and books at least 0.5 kg and carries up to 10 kg." },
-  secret("pathao", "pathao_webhook_secret", "Webhook secret", "A text of 16 or more characters with upper and lower case letters, a number and a symbol. Enter the same in Pathao's webhook settings, with the URL from Settings → Shipping → Couriers."),
+  secret("pathao", "pathao_webhook_secret", "Webhook secret", "A text of 16 or more characters with upper and lower case letters, a number and a symbol. Enter the same in Pathao's webhook settings, with the URL from Settings → Shipping and delivery → Couriers."),
   url("steadfast", "steadfast_base_url", "API address", "https://portal.packzy.com/api/v1"),
   secret("steadfast", "steadfast_api_key", "API key"),
   secret("steadfast", "steadfast_secret_key", "Secret key"),
@@ -140,9 +141,9 @@ const BN_HELP: Record<string, string> = {
   "Starts on Pathao's test system. For real deliveries, enter https://courier-api.pathao.com with a key from your live account.": "শুরুতে Pathao-র টেস্ট সিস্টেম। আসল ডেলিভারির জন্য https://courier-api.pathao.com দিন, সাথে লাইভ অ্যাকাউন্টের কী।",
   "In Pathao's merchant panel open Developer's API, API V2.0, API Keys and make a key. Tick: Create orders, Check delivery prices, View stores, View orders, Find locations. Copy its API token here.": "Pathao-র মার্চেন্ট প্যানেলে Developer's API, API V2.0, API Keys খুলে একটি কী বানান। টিক দিন: Create orders, Check delivery prices, View stores, View orders, Find locations। তার এপিআই টোকেন এখানে দিন।",
   "Shown with the API token when you make the key (the sandbox gives none). Always save both from the same key. This store renews the key itself, so use it nowhere else: a second store or website needs its own key.": "কী বানানোর সময় এপিআই টোকেনের সাথে দেখায় (স্যান্ডবক্স দেয় না)। দুটোই সব সময় একই কী থেকে সেভ করুন। এই স্টোর নিজেই কী নবায়ন করে, তাই এটি আর কোথাও ব্যবহার করবেন না: আরেকটি স্টোর বা ওয়েবসাইটের জন্য আলাদা কী লাগবে।",
-  "The pickup store in your Pathao merchant account.": "আপনার Pathao মার্চেন্ট অ্যাকাউন্টের পিকআপ স্টোর।",
+  "The store in your Pathao account that parcels leave from. Don't know its ID? Save the API token, then Test connection lists your stores.": "আপনার Pathao অ্যাকাউন্টের যে স্টোর থেকে পার্সেল যায়। আইডি জানা নেই? এপিআই টোকেন সেভ করে “কানেকশন পরীক্ষা করুন” চাপলে আপনার স্টোরগুলো দেখাবে।",
   "Used when a parcel has no weight. Pathao quotes and books at least 0.5 kg and carries up to 10 kg.": "পার্সেলের ওজন না থাকলে এটি ব্যবহার হয়। Pathao কমপক্ষে ০.৫ কেজি ধরে দাম ও বুকিং করে, আর ১০ কেজি পর্যন্ত বহন করে।",
-  "A text of 16 or more characters with upper and lower case letters, a number and a symbol. Enter the same in Pathao's webhook settings, with the URL from Settings → Shipping → Couriers.": "১৬ বা তার বেশি অক্ষরের একটি টেক্সট, যাতে বড় ও ছোট হাতের ইংরেজি অক্ষর, একটি সংখ্যা ও একটি চিহ্ন আছে। Pathao-র ওয়েবহুক সেটিংসে একই টেক্সট দিন, সেটিংস → শিপিং → কুরিয়ার থেকে পাওয়া ইউআরএলসহ।",
+  "A text of 16 or more characters with upper and lower case letters, a number and a symbol. Enter the same in Pathao's webhook settings, with the URL from Settings → Shipping and delivery → Couriers.": "১৬ বা তার বেশি অক্ষরের একটি টেক্সট, যাতে বড় ও ছোট হাতের ইংরেজি অক্ষর, একটি সংখ্যা ও একটি চিহ্ন আছে। Pathao-র ওয়েবহুক সেটিংসে একই টেক্সট দিন, সেটিংস → শিপিং ও ডেলিভারি → কুরিয়ার থেকে পাওয়া ইউআরএলসহ।",
   "The Bearer token Steadfast sends with its updates. Left empty, the secret key is used.": "Steadfast তার আপডেটের সাথে যে বেয়ারার টোকেন পাঠায়। খালি রাখলে সিক্রেট কী ব্যবহার হয়।",
   "Sandbox uses SSLCommerz's test system. Switch to Live together with your live store ID and password.": "স্যান্ডবক্স SSLCommerz-এর টেস্ট সিস্টেম ব্যবহার করে। লাইভ স্টোর আইডি ও পাসওয়ার্ডের সাথে একসাথে লাইভে বদলান।",
   "Sandbox uses bKash's test system and test wallets. Switch to Live together with your live credentials.": "স্যান্ডবক্স বিকাশের টেস্ট সিস্টেম ও টেস্ট ওয়ালেট ব্যবহার করে। লাইভ ক্রেডেনশিয়ালের সাথে একসাথে লাইভে বদলান।",
@@ -454,9 +455,8 @@ const COPY = {
     startedToast: "Loading the Bangladesh places. It takes a minute or two; this page shows how far it is.",
     retryLater: "Places load again within the hour.",
     keep: "Removing the app keeps every place: zones, tax regions and addresses use them.",
-    next: "Turn on each service you use under Features on this app's page. Then enter its keys where it is set up: payments in Settings → Payments, couriers in Settings → Shipping → Couriers, SMS in Settings → Notifications, fraud checkers in Settings → Apps and integrations.",
     pathaoTitle: "Pathao's live places",
-    pathaoDescription: "Reads Pathao's current cities, thanas and areas into your places, a few dozen at a time, and links them for Pathao bookings. It needs Pathao's keys (Settings → Shipping → Couriers).",
+    pathaoDescription: "Reads Pathao's current cities, thanas and areas into your places, a few dozen at a time, and links them for Pathao bookings. It uses the keys saved for Pathao in Settings → Shipping and delivery → Couriers.",
     pathaoIdle: "Not refreshed",
     pathaoRunning: "Refreshing",
     pathaoDone: "Refreshed",
@@ -487,9 +487,8 @@ const COPY = {
     startedToast: "বাংলাদেশের এলাকা লোড হচ্ছে। এক-দুই মিনিট লাগবে; কতটা হলো এই পেজে দেখা যাবে।",
     retryLater: "এক ঘণ্টার মধ্যে এলাকা আবার লোড হবে।",
     keep: "অ্যাপ সরালেও সব এলাকা থাকে: জোন, ট্যাক্স অঞ্চল আর ঠিকানা এগুলো ব্যবহার করে।",
-    next: "এই অ্যাপের পেজে Features-এ আপনি যে সেবাগুলো ব্যবহার করেন সেগুলো চালু করুন। তারপর যেখানে সেটি সেট আপ হয় সেখানে তার কী দিন: পেমেন্ট Settings → Payments-এ, কুরিয়ার Settings → Shipping → Couriers-এ, এসএমএস Settings → Notifications-এ, ফ্রড চেকার Settings → Apps and integrations-এ।",
     pathaoTitle: "Pathao-র হালনাগাদ এলাকা",
-    pathaoDescription: "Pathao-র বর্তমান শহর, থানা ও এলাকা অল্প অল্প করে আপনার এলাকায় আনে, আর Pathao বুকিংয়ের জন্য যুক্ত করে। এর জন্য Pathao-র কী লাগবে (Settings → Shipping → Couriers)।",
+    pathaoDescription: "Pathao-র বর্তমান শহর, থানা ও এলাকা অল্প অল্প করে আপনার এলাকায় আনে, আর Pathao বুকিংয়ের জন্য যুক্ত করে। সেটিংস → শিপিং ও ডেলিভারি → কুরিয়ার-এ সেভ করা Pathao-র কী ব্যবহার করে।",
     pathaoIdle: "হালনাগাদ হয়নি",
     pathaoRunning: "হালনাগাদ হচ্ছে",
     pathaoDone: "হালনাগাদ হয়েছে",
@@ -509,7 +508,7 @@ function pathaoCard(request: PluginRouteRequest, refresh: PathaoRefreshState | n
   const running = pathaoRefreshRunning(refresh);
   const status = running ? ui.badge(t.pathaoRunning, "warning") : refresh ? ui.badge(t.pathaoDone, "success") : ui.badge(t.pathaoIdle, "neutral");
   return ui.card(t.pathaoTitle, [
-    ...(refresh?.error ? [ui.banner("warning", refresh.error)] : []),
+    ...(refresh?.error ? [ui.banner("warning", say(adminLocale(request), refresh.error))] : []),
     ui.text(t.pathaoDescription, { tone: "neutral", size: "sm" }),
     status,
     ...(refresh ? [ui.keyValue([
@@ -529,7 +528,7 @@ function placesPage(request: PluginRouteRequest, state: PlacesState | null, load
   const sent = state && state.version === PLACES_VERSION ? state.next : 0;
   const status = current ? ui.badge(t.loaded, "success") : load || sent > 0 ? ui.badge(t.loading, "warning") : ui.badge(t.notLoaded, "warning");
   return ui.page([
-    ...(state?.error ? [ui.banner("critical", state.error)] : []),
+    ...(state?.error ? [ui.banner("critical", say(adminLocale(request), state.error))] : []),
     ui.card(t.title, [
       status,
       // The load's progress, refreshed while it runs.
@@ -546,7 +545,6 @@ function placesPage(request: PluginRouteRequest, state: PlacesState | null, load
     ]),
     // Refresh from Pathao is the Pathao feature's: shown only while it is on.
     ...(pathao ? [pathaoCard(request, refresh)] : []),
-    ui.text(t.next),
   ], {
     title: t.title,
     description: t.description,
@@ -573,7 +571,7 @@ export default definePlugin({
         const t = COPY[adminLocale(request)];
         await startPathaoRefresh(ctx);
         const state = await continuePathaoRefresh(ctx);
-        if (state?.error) return { body: ui.result({ toast: { message: state.error, tone: "critical" }, refresh: true }) };
+        if (state?.error) return { body: ui.result({ toast: { message: say(adminLocale(request), state.error), tone: "critical" }, refresh: true }) };
         return { body: ui.result({ toast: pathaoRefreshRunning(state) ? t.pathaoToastRunning : t.pathaoToastDone, refresh: true }) };
       },
     },

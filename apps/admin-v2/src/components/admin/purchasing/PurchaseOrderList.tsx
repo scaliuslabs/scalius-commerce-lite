@@ -24,7 +24,7 @@ import { FilterControl } from "~/components/admin/data-table/FilterControl";
 import { DocumentList } from "./DocumentList";
 import { formatDay } from "./purchasing-format";
 import { PURCHASE_ORDER_TABS, purchaseOrderListQuery, type PurchaseOrderTab } from "./purchasing-list-state";
-import { PurchaseOrderStatusBadge } from "./purchasing-status";
+import { purchaseOrderArrival, PurchaseOrderStatusBadge } from "./purchasing-status";
 import { loadActiveSuppliers } from "./SupplierPicker";
 
 const TAB_LABEL = {
@@ -87,7 +87,7 @@ export function PurchaseOrderList({ tab, supplierId, onTabChange, onSupplierChan
       id: "received",
       header: t("colReceived"),
       meta: { numeric: true, priority: 70, minWidth: 110 },
-      cell: ({ row }) => t("receivedOf", { received: row.original.quantity - row.original.openQuantity, total: row.original.quantity }),
+      cell: ({ row }) => t("receivedOf", purchaseOrderArrival(row.original)),
     },
     {
       id: "expected",

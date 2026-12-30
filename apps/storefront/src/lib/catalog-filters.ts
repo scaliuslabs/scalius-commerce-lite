@@ -157,6 +157,8 @@ export function catalogFacetGroups(
     const shownLabels = new Map<string, number>();
     for (const facet of group.facets) {
       for (const value of facet.values) {
+        // A category is a way on, not a choice: one with nothing left under the filters leads nowhere.
+        if (group.kind === "category" && value.count === 0) continue;
         const row = { ...value, slug: facet.slug };
         const at = shownLabels.get(labelKey(value.label));
         if (at === undefined) {
@@ -370,10 +372,10 @@ function readListingFacets(endpoint: string): Promise<ProductFacet[] | null> {
   return request.facets;
 }
 
-/** The query a category link carries: the buyer's filters and search, not their page, sort, size or `showAll`. */
+/** The query a category link carries: the buyer's filters and search, not their page, sort or `showAll`. */
 function carriedListingQuery(): string {
   const params = new URLSearchParams(window.location.search);
-  for (const key of ["page", "sortBy", "limit", "showAll"]) params.delete(key);
+  for (const key of ["page", "sortBy", "showAll"]) params.delete(key);
   const query = params.toString();
   return query ? `?${query}` : "";
 }
@@ -396,7 +398,7 @@ function appendFacetRows(group: HTMLElement, facets: readonly ProductFacet[]): H
   }));
   const seenLabels = new Set(rows.map((row) => facetValueText(row).trim().toLocaleLowerCase()));
   const added: HTMLElement[] = [];
-  let after: Element = category ? anchor.closest("li") ?? anchor : anchor;
+  let after: Element = anchor;
   for (const slug of slugs) {
     const facet = facets.find((candidate) => candidate.slug === slug);
     for (const value of facet?.values ?? []) {
@@ -412,10 +414,6 @@ function appendFacetRows(group: HTMLElement, facets: readonly ProductFacet[]): H
       if (count) count.textContent = formatCount(value.count);
       if (category) {
         (row as HTMLAnchorElement).href = pagePath(`/categories/${encodeURIComponent(value.value)}${carriedListingQuery()}`);
-        const item = document.createElement("li");
-        item.append(row);
-        after.after(item);
-        after = item;
       } else {
         const input = row.querySelector<HTMLInputElement>("input[data-catalog-facet]")!;
         input.name = slug;
@@ -428,9 +426,9 @@ function appendFacetRows(group: HTMLElement, facets: readonly ProductFacet[]): H
           const paint = catalogSwatchPaint(value);
           swatch.style.background = paint ?? "";
         }
-        after.after(row);
-        after = row;
       }
+      after.after(row);
+      after = row;
       added.push(row);
     }
   }
@@ -463,7 +461,7 @@ function setupFacetMore(form: HTMLFormElement): Map<HTMLElement, () => Promise<v
       return loading;
     };
     const show = (open: boolean) => {
-      for (const row of added ?? []) (row.closest("li") ?? row).hidden = !open;
+      for (const row of added ?? []) row.hidden = !open;
       link.setAttribute("aria-expanded", String(open));
       link.textContent = open ? link.dataset.lessLabel ?? "See less" : link.dataset.moreLabel ?? "See more";
     };

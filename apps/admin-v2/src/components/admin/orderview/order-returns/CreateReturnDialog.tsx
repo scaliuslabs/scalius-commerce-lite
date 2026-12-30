@@ -22,20 +22,27 @@ import {
 } from "~/lib/order-return-workflow";
 import type { Order } from "../types";
 import { getOrderItemName, clampQuantity } from "./shared";
-import { Field } from "~/components/ui/field";
+import { Field, FieldSet } from "~/components/ui/field";
+import { Segmented } from "~/components/ui/segmented";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
 
-/** Request a return. This never refunds money or changes stock. */
+/**
+ * Record a return. This never refunds money or changes stock. The customer is
+ * asked to send only what they still have: what is here is counted next.
+ */
 export function CreateReturnDialog({
   order,
   returns,
   open,
   onOpenChange,
+  onReceive,
 }: {
   order: Order;
   returns: readonly OrderReturnDto[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The items of this new return are here: it is ready to be received. */
+  onReceive: (returnId: string) => void;
 }) {
   const t = useMessages(orderReturnMessages);
   const r = useMessages(resourceMessages);
@@ -44,6 +51,11 @@ export function CreateReturnDialog({
   const [reason, setReason] = useState("");
   const [notes, setNotes] = useState("");
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  // Before anything of the order is delivered only its rider can have brought some of it back.
+  const fromTheDoor = order.status.toLowerCase() === "shipped" && order.shipments !== undefined
+    && !order.shipments.some((shipment) => shipment.status === "delivered" || shipment.status === "partial_delivered");
+  const [where, setWhere] = useState<"customer" | "here">("customer");
+  const itemsHere = fromTheDoor || where === "here";
   const [errors, setErrors] = useState<{ reason?: string; quantity?: string }>({});
   const mutation = useCreateOrderReturn();
   // With one returnable line, the whole returnable amount is the likely answer (R3-ORD-14).
@@ -62,16 +74,18 @@ export function CreateReturnDialog({
       document.getElementById(next.reason ? "return-reason" : `return-qty-${eligibleItems[0]?.id}`)?.focus();
       return;
     }
-    const intent = { expectedOrderVersion: order.version, reason: reason.trim(), notes: notes.trim() || null, lines };
+    const intent = { expectedOrderVersion: order.version, reason: reason.trim(), notes: notes.trim() || null, ...(itemsHere ? { itemsHere } : {}), lines };
     mutation.mutate(
       { orderId: order.id, ...intent },
       {
-        onSuccess: () => {
+        onSuccess: ({ returnId }) => {
           setReason("");
           setNotes("");
           setQuantities({});
+          setWhere("customer");
           setErrors({});
           onOpenChange(false);
+          if (itemsHere) onReceive(returnId);
         },
       },
     );
@@ -82,7 +96,7 @@ export function CreateReturnDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("returns.new")}</DialogTitle>
-          <DialogDescription>{t("returns.newHelp")}</DialogDescription>
+          <DialogDescription>{t(fromTheDoor ? "returns.newHelpDoor" : "returns.newHelp")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <CommandKeyNotice notice={mutation.notice({ orderId: order.id })} target="order" />
@@ -129,6 +143,16 @@ export function CreateReturnDialog({
             </ul>
             {errors.quantity ? <p id="return-qty-error" className="text-destructive">{errors.quantity}</p> : null}
           </div>
+          {fromTheDoor ? null : (
+            <FieldSet label={t("returns.where")} help={t(itemsHere ? "returns.whereHereHelp" : "returns.whereCustomerHelp")}>
+              <Segmented
+                aria-label={t("returns.where")}
+                value={where}
+                onValueChange={setWhere}
+                options={[{ value: "customer", label: t("returns.whereCustomer") }, { value: "here", label: t("returns.whereHere") }]}
+              />
+            </FieldSet>
+          )}
           <Field id="return-notes" label={t("returns.notes")}>
             <Textarea id="return-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} />
           </Field>
@@ -136,7 +160,7 @@ export function CreateReturnDialog({
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>{r("cancel")}</Button>
           <Button type="button" onClick={submit} loading={mutation.isPending}>
-            {t("returns.request")}
+            {t(itemsHere ? "returns.next" : "returns.request")}
           </Button>
         </DialogFooter>
       </DialogContent>

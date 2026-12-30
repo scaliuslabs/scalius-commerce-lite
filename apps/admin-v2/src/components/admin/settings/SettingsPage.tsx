@@ -285,6 +285,7 @@ export function SettingsDialog({
   description,
   trigger,
   savedMessage,
+  saveLabel,
   savingLabel,
   layout,
   children,
@@ -298,6 +299,8 @@ export function SettingsDialog({
   title: ReactNode;
   description?: ReactNode;
   trigger: ReactElement;
+  /** The Save button's words where saving does more than save, e.g. "Send invite". */
+  saveLabel?: string;
   /** The Save button's words while it works, e.g. "Sending invite…", for saves that take a few seconds. */
   savingLabel?: string;
   /** The success toast instead of "Changes saved", e.g. "Invite sent". */
@@ -345,7 +348,7 @@ export function SettingsDialog({
           if (await state.saveAll({ all: !state.dirty })) setOpen(false);
         })()}
       >
-        {state.busy && savingLabel ? savingLabel : t("save")}
+        {state.busy && savingLabel ? savingLabel : saveLabel ?? t("save")}
       </Button>
     </>
   );

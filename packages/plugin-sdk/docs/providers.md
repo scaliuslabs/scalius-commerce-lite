@@ -94,7 +94,7 @@ The merchant picks a provider in Settings > Payments, Shipping and delivery, Not
 - **Ready.** A provider runs only when the app is active and approved for the port, and its settings are complete, readable and not an obvious placeholder ("test", "your api key"; a save refuses one too).
 - **Several providers in one app** each name their own settings: `{ id, name, settings: ["gateway_token", "gateway_sender"] }`. Those keys need not be `required` for the whole app, and one provider's missing or unreadable key never stops another ([`bangladesh`](https://github.com/scaliuslabs/scalius-commerce-lite/tree/mono-repo/plugins/bangladesh)).
 - **Test or live.** A setting named `environment` with the values `sandbox` and `live` marks the provider as test or live. Where providers of one app differ, each names its own select setting in `environmentSetting`.
-- **`testConnection`** is called before buyers meet your payment, SMS, e-mail or WhatsApp service and before new keys replace the ones in use. An answer of `ok: false` refuses the change with your message. Make one real call that sends and charges nothing, and throw a `retryable` error when your service is down, which says nothing about the keys. Without it nothing is tried, and Settings > Payments tells the merchant to place a test order.
+- **`testConnection`** is called before buyers meet your payment, SMS, e-mail or WhatsApp service and before new keys replace the ones in use. An answer of `ok: false` refuses the change with your message. The merchant may also press Test connection once the provider's secret `settings` are saved and another one is not: name it, or say what the service offers for it (Pathao's answer lists the account's stores and their IDs). Such an answer is shown and not kept. Make one real call that sends and charges nothing, and throw a `retryable` error when your service is down, which says nothing about the keys. Without it nothing is tried, and Settings > Payments tells the merchant to place a test order.
 - **Outside calls** go through `ctx.http` to approved hosts. They do not count against the app's request limit. `ctx.messaging` is refused inside a provider operation.
 - **Checkout waits at most 2 seconds** for one provider decision (delivery rates, tax).
 
@@ -157,7 +157,7 @@ If your provider takes the money only when you ask (an execute or capture call),
 
 | `kind` | Carries | Effect |
 | --- | --- | --- |
-| `confirmed` | The provider-authenticated `amountMinor` and `currency` | The money is paid. |
+| `confirmed` | The provider-authenticated `amountMinor` and `currency`, and the attempt it came from: `correlationId`, or the `providerRef` that `createSession` answered | The money is paid, and that attempt is over. An event that names no attempt pays the order too, but staff go on seeing the attempt as open. |
 | `authorized` | The same; `heldUntil` when you know when the hold ends | The money is held and counts as nothing paid until a capture. |
 | `processing` | No amount | The provider is still completing it (a bank debit that settles in days). The order is held for it, for at most 14 days, until `confirmed` or `failed`. |
 | `failed`, `cancelled` | `correlationId`, or an authorization's `providerRef` | Releases that attempt or that hold. |
