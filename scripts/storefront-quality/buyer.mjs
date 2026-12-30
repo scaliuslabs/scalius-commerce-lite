@@ -92,7 +92,7 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
       if (outcome.dialog) { await page.keyboard.press("Escape"); await page.waitForTimeout(500); }
       outcome.second = (await act({ ...last, i: undefined }))?.answer ?? null;
     }
-    if (outcome && /^(?:focus-astray|escape-ignored|page-scrolled)$/.test(rule) && outcome.dialog && !outcome.leaving) await checkDialog({ ...last, inner: true }, outcome);
+    if (outcome && /^(?:focus-astray|escape-ignored|page-scrolled)$/.test(rule) && outcome.dialog && !outcome.leaving) await checkDialog({ ...last, inner: rule !== "page-scrolled" }, outcome);
     if (rule === "forgotten" && outcome && stood) await checkBack(last, outcome, stood);
     await watch.stop(outcome);
     return outcome;
@@ -172,6 +172,22 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     const dialog = await page.evaluate(() => window.__press.dialog());
     if (!dialog) return;
     const say = (rule, message, box = dialog.box) => add([{ rule, at: dialog.at, what: dialog.what || step.key.name, message, t: null, box }], opened.trail, opened);
+    // Where the page stood when it was opened last: brought into sight again, its control may stand elsewhere on the screen.
+    let stood = opened.y;
+    const place = () => page.evaluate(() => ({ y: scrollY, high: document.documentElement.scrollHeight }));
+    const { high } = await place();
+    const elsewhere = (now, by) => {
+      if (step.how === "press" && stood !== undefined && Math.abs(now - stood) > LIMITS.press.page) add([{ rule: "page-scrolled", at: dialog.at, what: dialog.what || step.key.name, message: `Closed ${by}, the page stands ${Math.round(Math.abs(now - stood))} px elsewhere.`, why: "closing", t: null, box: dialog.box }], opened.trail, opened);
+    };
+    /** Its own control has closed it: the page behind it, if it is the same, stands where it stood. */
+    const reopen = async () => {
+      const now = await place();
+      if (Math.abs(now.high - high) < 40) elsewhere(now.y, "by its own control");
+      const again = await act({ ...step, inner: true });
+      if (!again || again.leaving || !again.dialog) return false;
+      stood = again.y;
+      return true;
+    };
     // The second press of a pair may land inside it: then the buyer has moved the keyboard himself.
     if (dialog.modal && !dialog.inside && step.how !== "twice") say("focus-astray", "It opens, but the keyboard stays behind it.");
     // Its own controls, a few of each kind.
@@ -183,11 +199,11 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
         const [use] = usesOf(group, { deep: false });
         if (!use || !take(`in|${dialog.at}|${group[0].group}`, false)) continue;
         left -= 1;
-        if (!(await page.evaluate(() => window.__press.dialog()))) { const again = await act({ ...step, inner: true }); if (!again || again.leaving || !again.dialog) return; }
+        if (!(await page.evaluate(() => window.__press.dialog())) && !await reopen()) return;
         const outcome = await act(stepOf(use, 0.5, true), [{ ...step, inner: true }]);
         if (outcome?.leaving || outcome?.away) return comeHome();
       }
-      if (!(await page.evaluate(() => window.__press.dialog()))) { const again = await act({ ...step, inner: true }); if (!again || again.leaving || !again.dialog) return; }
+      if (!(await page.evaluate(() => window.__press.dialog())) && !await reopen()) return;
     }
     let outside = false;
     if (dialog.modal) for (let press = 0; press < 5 && !outside; press += 1) {
@@ -197,7 +213,7 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
       if (outside) say("focus-astray", `Tab leaves it for "${focus.what}" behind it.`);
     }
     // Out of it by the keyboard, it may have closed itself: Escape is asked of a fresh one.
-    if (outside) { await comeHome(true); const again = await act({ ...step, inner: true }); if (!again || again.leaving || !again.dialog) return; }
+    if (outside) { await comeHome(true); stood = undefined; if (!await reopen()) return; }
     await page.keyboard.press("Escape");
     const closed = await page.waitForFunction(() => !window.__press.dialog(), null, { timeout: 900, polling: 50 }).then(() => true, () => false);
     if (!closed) { say("escape-ignored", "Escape leaves it open."); await comeHome(true); return; }
@@ -205,16 +221,18 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     const opener = await page.evaluate((key) => window.__press.find(key), step.key);
     await page.waitForFunction((i) => window.__press.focus(i)?.same, opener, { timeout: 700, polling: 50 }).catch(() => {});
     const focus = await page.evaluate((i) => window.__press.focus(i), opener);
-    const stands = await page.evaluate(() => scrollY);
-    if (step.how === "press" && opened.y !== undefined && Math.abs(stands - opened.y) > LIMITS.press.page) add([{ rule: "page-scrolled", at: dialog.at, what: dialog.what || step.key.name, message: `Closed with Escape, the page stands ${Math.round(Math.abs(stands - opened.y))} px elsewhere.`, why: "closing", t: null, box: dialog.box }], opened.trail, opened);
-    if (dialog.modal && !focus?.same && step.how !== "twice") say("focus-astray", `Closed, the keyboard stands ${focus ? `on "${focus.what}"` : "nowhere"}, not on what opened it.`);
+    elsewhere((await place()).y, "with Escape");
+    // Among photos that slide, the one seen last stands where the pressed one stood: that is its place now.
+    const seenLast = Boolean(focus?.photo && focus.inView && focus.at === step.key.at);
+    if (dialog.modal && !focus?.same && !seenLast && step.how !== "twice") say("focus-astray", `Closed, the keyboard stands ${focus ? `on "${focus.what}"` : "nowhere"}, not on what opened it.`);
     // A press beside it closes it too, where there is a beside.
     const { width, height } = page.viewportSize();
-    const { x, y, w, h } = dialog.box;
+    if (!dialog.modal || step.how !== "press" || step.inner || !take(`outside|${dialog.at}`, false) || !await reopen()) return;
+    // Its size now: what it suggests may have come in the meantime, and the drawer that had room above it is higher.
+    await calm(page, 30);
+    const { x, y, w, h } = (await page.evaluate(() => window.__press.dialog()))?.box ?? dialog.box;
     const beside = [[x / 2, height / 2, x], [(x + w + width) / 2, height / 2, width - x - w], [width / 2, y / 2, y], [width / 2, (y + h + height) / 2, height - y - h]].filter(([, , room]) => room >= 32)[0];
-    if (!dialog.modal || step.how !== "press" || step.inner || !beside || !take(`outside|${dialog.at}`, false)) return;
-    const again = await act({ ...step, inner: true });
-    if (!again?.dialog || again.leaving) return;
+    if (!beside) return comeHome(true);
     await (touch ? page.touchscreen.tap(beside[0], beside[1]) : page.mouse.click(beside[0], beside[1]));
     // A sheet that closes late has closed: how late is another rule's matter.
     if (!await page.waitForFunction(() => !window.__press.dialog(), null, { timeout: 3000, polling: 50 }).then(() => true, () => false)) {

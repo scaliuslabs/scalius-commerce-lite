@@ -138,16 +138,16 @@ export function installLazyGlobalUi(loaders: LazyGlobalUiLoaders = LOADERS, opti
     loadCart();
     if (cartLoading) working(cartLoading);
   };
-  // Start loading the drawer when a buyer reaches for an add button, so it is
-  // ready the moment the line is in and opens without a visible gap.
-  const warmCart = (event: Event) => {
-    if (cartReady || cartLoading) return;
+  // Start loading the drawer when a buyer reaches for an add button, and the
+  // sign-in when he reaches for its button, so each is ready the moment it is
+  // asked for and opens without a visible gap.
+  const warm = (event: Event) => {
     const target = event.target;
-    if (target instanceof Element && target.closest('[data-action="add-to-cart"], a[data-card-quick-add]')) loadCart();
+    if (!(target instanceof Element)) return;
+    if (!cartReady && !cartLoading && target.closest('[data-action="add-to-cart"], a[data-card-quick-add]')) loadCart();
+    if (!authLoading && target.closest("[data-open-auth]")) void loadAuth(false);
   };
-  document.addEventListener("pointerover", warmCart, { passive: true });
-  document.addEventListener("pointerdown", warmCart, { passive: true });
-  document.addEventListener("focusin", warmCart, { passive: true });
+  for (const near of ["pointerover", "pointerdown", "focusin"]) document.addEventListener(near, warm, { passive: true });
   document.addEventListener("open-cart", (event) => {
     queueCartEvent(event, {
       type: "open",

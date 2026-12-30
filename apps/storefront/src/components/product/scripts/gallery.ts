@@ -89,6 +89,11 @@ export function initGallery(root: HTMLElement): void {
     await ready(image(photo));
     if (mine === turn) track.scrollBy({ left: away(photo), behavior: "instant" });
   };
+  // A photo that is half in sight counts as seen for a browser, and the keyboard would stand on one that is cut off.
+  track.addEventListener("focusin", (event) => {
+    const link = event.target as Element;
+    if (link.matches(":focus-visible")) void go(link.closest<HTMLElement>("[data-gallery-photo]") ?? undefined);
+  });
   for (const step of steps) step.addEventListener("click", () => {
     const list = shown();
     const next = list[list.indexOf(current()) + Number(step.dataset.galleryStep)];
@@ -240,6 +245,8 @@ export function initGallery(root: HTMLElement): void {
   }
 
   // ── The large view ──
+  // Its script comes as the pointer or the keyboard comes near, so that a press opens it at once.
+  for (const near of ["pointerover", "focusin"]) track.addEventListener(near, () => void import("./gallery-large").catch(() => undefined), { once: true, passive: true });
   root.addEventListener("click", (event) => {
     const link = (event.target as Element).closest<HTMLElement>("[data-photo-open],[data-gallery-all]");
     if (!link || event.defaultPrevented || (event as MouseEvent).metaKey || (event as MouseEvent).ctrlKey || (event as MouseEvent).shiftKey) return;
@@ -248,7 +255,11 @@ export function initGallery(root: HTMLElement): void {
     const from = link.hasAttribute("data-gallery-all") ? pictures[0]! : link.closest<HTMLElement>("[data-gallery-photo]")!;
     link.setAttribute("aria-busy", "true");
     void import("./gallery-large")
-      .then(({ openLargePhotos }) => openLargePhotos(root.querySelector<HTMLDialogElement>("[data-gallery-large]")!, pictures, pictures.indexOf(from), (photo) => void go(photo)))
+      .then(({ openLargePhotos }) => openLargePhotos(root.querySelector<HTMLDialogElement>("[data-gallery-large]")!, pictures, pictures.indexOf(from), (photo) => {
+        void go(photo);
+        // One at a time: the photo seen last stands there now, so the keyboard stands on it, not on the one that slid away.
+        if (link.hasAttribute("data-photo-open") && track.scrollWidth > track.clientWidth) photo.querySelector("a")!.focus({ preventScroll: true });
+      }))
       // Its script did not come: the photo opens by itself, as without any.
       .catch(() => { location.href = (from.querySelector("a") as HTMLAnchorElement).href; })
       .finally(() => link.removeAttribute("aria-busy"));

@@ -40,17 +40,22 @@ export function openSheet(dialog: HTMLDialogElement, { onClose, href, focus }: S
   const gone = () => {
     if (!open.delete(dialog)) return;
     abort.abort();
+    const stood = window.scrollY;
     const done = () => {
       delete dialog.dataset.leaving;
       dialog.style.removeProperty("translate");
       dialog.close();
       onClose?.();
     };
-    // It leaves as it came; without motion, at once.
     dialog.dataset.leaving = "";
-    const leaving = dialog.getAnimations().filter((animation) => animation instanceof CSSAnimation);
-    if (leaving.length === 0) done();
-    else void Promise.allSettled(leaving.map((animation) => animation.finished)).then(done);
+    requestAnimationFrame(() => {
+      // Back leads a browser to the place it keeps with the entry. After a reload that is where the page stood before it:
+      // the page behind the sheet has not moved, so it stays, before anything of it is drawn.
+      if (Math.abs(window.scrollY - stood) > 1) window.scrollTo({ top: stood, behavior: "instant" });
+      // It leaves as it came; without motion, at once.
+      const leaving = dialog.getAnimations().filter((animation) => animation instanceof CSSAnimation);
+      void Promise.allSettled(leaving.map((animation) => animation.finished)).then(done);
+    });
   };
   /** Closed by hand: the entry goes with it. */
   const leave = () => (state()[ENTRY] === key ? history.back() : gone());

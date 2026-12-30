@@ -56,6 +56,8 @@ export async function workerContext(browser, url, phone = false, reducedMotion =
   // A phone is a finger, not a mouse: the page's touch sizes and hover rules follow it.
   const context = await browser.newContext({ reducedMotion, deviceScaleFactor: 1, viewport: { width: 390, height: 740 }, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
   await context.addInitScript(CLS_INIT);
+  // This browser draws no scroll bars, so the room a page keeps for one while a sheet holds it would make it narrower.
+  if (!phone) await context.addInitScript(() => addEventListener("DOMContentLoaded", () => document.head.append(Object.assign(document.createElement("style"), { textContent: "html{scrollbar-gutter:auto!important}" }))));
   await context.route((target) => !target.href.startsWith(url), (route) => route.abort());
   return context;
 }

@@ -85,6 +85,8 @@ export const PRESS_CASES = {
       page(`<style>html{scroll-padding-top:72px}main{padding:0}header{position:sticky;top:0;padding:10px;background:#fff}</style><header data-sticky-header><a href="/" class="btn">Shop</a><button type="button" id="cart" onclick="this.textContent='Cart, open'">Cart</button></header>${filler(60)}`),
       product({ choose: `${swap}thumbs.children[buttons.indexOf(button)].scrollIntoView({behavior:'smooth',block:'nearest'});`, below: `${filler(9)}<div id="thumbs" style="display:flex;gap:8px;overflow-x:auto"><img alt="" src="/media/black.svg" width="88" height="88"><img alt="" src="/media/maroon.svg" width="88" height="88"></div>` }),
       product({ choose: `${swap}scrollTo({top:0,behavior:'instant'});`, above: filler(9) }),
+      // 30 December 2026: Back out of a sheet led to where the page had stood before a reload; only its own cross showed it.
+      dialog({ body: `<h2>Size chart</h2><button type="button" onclick="d.close();window.scrollTo({top:900,behavior:'instant'})">Close</button>` }).replace("<dialog", `${filler(40)}<dialog`),
     ],
     good: [
       page(`<style>html{scroll-padding-top:72px}main{padding:0}header{position:sticky;top:0;padding:10px;background:#fff}header *{scroll-margin-top:-72px}</style><header data-sticky-header><a href="/" class="btn">Shop</a><button type="button" id="cart" onclick="this.textContent='Cart, open'">Cart</button></header>${filler(60)}`),
@@ -195,10 +197,14 @@ export const PRESS_CASES = {
     good: [strip("wait=setTimeout(()=>{show(button)},40)"), strip("")],
   },
   "zoom-uninvited": { bad: [zoom("layer.style.opacity=1")], good: [zoom("wait=setTimeout(()=>{layer.style.opacity=1},120)")] },
-  "motion-despite": { bad: [grows("")], good: [grows("@media (prefers-reduced-motion: reduce){#more{transition:none}}")] },
+  "motion-despite": { bad: [grows("")], good: [grows("@media (prefers-reduced-motion: reduce){#more{transition:none}}"),
+    // It takes no press for a moment: nobody sees that.
+    grows("@keyframes held{from,to{pointer-events:none}}#more{transition:none}[aria-pressed=true]+#more{animation:held .4s}")] },
   "outside-ignored": {
     bad: [dialog({ close: "" })],
-    good: [dialog()],
+    good: [dialog(),
+      // What it suggests comes in once it is open, and there is less room beside it.
+      dialog({ tag: `style="inset:auto 0 0;margin:0;max-width:none;width:100%;box-sizing:border-box"`, open: "d.showModal();setTimeout(()=>{more.hidden=false},700)", body: `<h2>Cart</h2><button type="button" onclick="d.close()">Close</button><div id="more" hidden style="height:340px">You may also like</div>` })],
   },
   "rest-moves-badly": {
     bad: [resting("strip.scrollLeft+=70", 60), resting("strip.scrollLeft+=4", 16, "/* never stops */"), resting("strip.scrollLeft+=4", 16, "clearInterval(run)", "")],

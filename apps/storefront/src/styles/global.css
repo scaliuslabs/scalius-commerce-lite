@@ -330,9 +330,10 @@
 :where([data-private]:not([data-private="tab-bar"])) { overflow-wrap: break-word; }
 
 /* The page behind the cart's drawer and the sign-in stands still by its root, as behind the store's sheets (sheet.css).
-   Their library locks the body, which would make it a scroller of its own: a sticky header lost its place on a page that
-   was scrolled and came back when the drawer closed. */
+   The drawer's library locks the body, which would make it a scroller of its own: a sticky header lost its place on a
+   page that was scrolled and came back when the drawer closed. */
 html:has(> body[data-scroll-locked]) { overflow: hidden; }
+html:has([data-part="sign-in"]) { overflow: hidden; scrollbar-gutter: stable; }
 html > body[data-scroll-locked] { overflow: clip visible !important; }
 
 /* An app's words never leave their row: everything in an app's buyer UI block, and an add-on row's title and detail

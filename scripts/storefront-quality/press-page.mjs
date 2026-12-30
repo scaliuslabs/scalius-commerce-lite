@@ -917,7 +917,7 @@ export function installPress(limits) {
     const target = targetOf(el), box = boxOf(target);
     const inView = box.y < H() - 2 && box.y + box.h > 2;
     const cover = inView && box.w > 1 ? over(target, box) : null;
-    return { at: origin(el), what: words(el), box, inView, tiny: box.w <= 1 || box.h <= 1, cover: cover ? words(cover) || origin(cover) : null, same: i >= 0 && (P.controls[i] === el || P.controls[i]?.contains(el)), y: box.y + scrollY, inFront: front()?.contains(el) ?? false };
+    return { at: origin(el), what: words(el), box, inView, tiny: box.w <= 1 || box.h <= 1, cover: cover ? words(cover) || origin(cover) : null, same: i >= 0 && (P.controls[i] === el || P.controls[i]?.contains(el)), y: box.y + scrollY, inFront: front()?.contains(el) ?? false, photo: Boolean(el.closest("[data-gallery-photo][data-current]")) };
   };
 
   // ── Swipes ──
@@ -975,13 +975,13 @@ export function installPress(limits) {
     const second = twice.size > 1 ? [{ rule: "two-bars", at: origin([...twice][1]), what: words([...twice][1]), message: `"${[...twice].map((bar) => words(bar).slice(0, 24)).join('" and "')}" lie over the foot together.`, t: null, box: boxOf([...twice][1]) }] : [];
     return second.concat(without.length ? [{ rule: "buy-out-of-reach", at: origin(row), what: words(add), message: `Scrolled to ${[...new Set(without)].slice(0, 4).join(", ")} px, no buy button is on the screen.`, t: null, box: boxOf(row) }] : []);
   };
-  /** What still moves with less motion asked for. */
+  /** What still moves with less motion asked for: what the eye sees, not whether a press is taken. */
   P.motion = () => {
     const found = new Map();
     for (const each of document.getAnimations()) {
       const time = each.effect?.getComputedTiming(), target = each.effect?.target;
       if (each.playState !== "running" || !target || !shown(target) || (time.duration ?? 0) <= limits.calm) continue;
-      const names = [...new Set((each.effect.getKeyframes?.() ?? []).flatMap((frame) => Object.keys(frame)).filter((name) => !["offset", "easing", "composite", "computedOffset"].includes(name)))];
+      const names = [...new Set((each.effect.getKeyframes?.() ?? []).flatMap((frame) => Object.keys(frame)).filter((name) => !["offset", "easing", "composite", "computedOffset", "pointerEvents"].includes(name)))];
       if (names.length > 0) found.set(origin(target), { rule: "motion-despite", at: origin(target), what: words(target), message: `${names.join(", ")} still take${names.length > 1 ? "" : "s"} ${Math.round(time.duration)} ms.`, t: null, box: boxOf(target) });
     }
     return [...found.values()];

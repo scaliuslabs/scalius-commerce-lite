@@ -104,6 +104,8 @@ export function setupReviewCta(): void {
       ? copy.reviewsSignInToReviewText
       : reviewed ? copy.reviewEditExistingText : copy.reviewsWriteCtaText;
     link.setAttribute("aria-expanded", String(formOpen));
+    // The store's own way to sign in (storefront-actions.ts), its window brought as the pointer comes near.
+    link.toggleAttribute("data-open-auth", state.state === "signed_out");
     if (canWrite) link.setAttribute("role", "button");
     else link.removeAttribute("role");
     note.hidden = state.state !== "ineligible";
@@ -125,12 +127,9 @@ export function setupReviewCta(): void {
   };
 
   link.addEventListener("click", (event) => {
-    if (state.state === "unavailable") return; // the account's Reviews page
+    // The account's Reviews page, or the sign-in here.
+    if (state.state === "unavailable" || state.state === "signed_out") return;
     event.preventDefault();
-    if (state.state === "signed_out") {
-      window.dispatchEvent(new CustomEvent("open-auth-modal"));
-      return;
-    }
     formOpen = !formOpen;
     render();
     if (formOpen) panel.querySelector<HTMLInputElement>("input[name=rating]:checked, input[name=rating]")?.focus();

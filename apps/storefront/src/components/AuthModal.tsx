@@ -250,15 +250,12 @@ export default function AuthModal() {
 
   const close = useCallback(() => setIsOpen(false), []);
 
-  // While open the page doesn't scroll. On close focus returns to the opener,
-  // or, after signing in (the page now shows the account or the order), to
+  // While open the page stands still (global.css). On close focus returns to
+  // the opener, where it stands, or, after signing in (the page now shows the account or the order), to
   // the page's main heading. Once per close, never on a step change.
   useEffect(() => {
     if (!isOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     return () => {
-      document.body.style.overflow = previousOverflow;
       const target = returnFocusRef.current;
       returnFocusRef.current = null;
       const signedInHere = signedInRef.current;
@@ -266,7 +263,7 @@ export default function AuthModal() {
       setJustSignedIn(false);
       window.requestAnimationFrame(() => {
         if (signedInHere && focusMainHeading()) return;
-        if (target?.isConnected) target.focus();
+        if (target?.isConnected) target.focus({ preventScroll: true });
       });
     };
   }, [isOpen]);
