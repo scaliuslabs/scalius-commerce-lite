@@ -191,7 +191,7 @@ function isPublicHtmlPagePath(pathname: string): boolean {
     /^\/products\/[^/]+\/reviews\/?$/.test(pathname) ||
     /^\/pages\/[a-z0-9]+(?:-[a-z0-9]+)*\/?$/.test(pathname) ||
     // The category and collection indexes and the header's whole menu panels (a partial).
-    /^\/(?:categories|collections|navigation\/panels)\/?$/.test(pathname) ||
+    /^\/(?:categories|collections)\/?$/.test(pathname) ||
     /^\/(?:search|compare)\/?$/.test(pathname) ||
     (pathname !== "/blog/feed.xml" && /^\/blog(?:\/[^/]+)?\/?$/.test(pathname)) ||
     // CMS shortcode reads contribute their product dependencies to the page proof.

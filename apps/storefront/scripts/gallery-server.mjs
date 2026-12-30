@@ -108,7 +108,7 @@ export function storefrontRoute(file) {
   return { pattern: new RegExp(`^${source || "/"}/?$`), module: `/src/pages${file}`, names, dynamic: names.length };
 }
 
-/** The storefront page or endpoint for a path (`/navigation/panels`, `/api/reviews/<id>/mine`), or null. */
+/** The storefront page or endpoint for a path (`/categories/women`, `/api/reviews/<id>/mine`), or null. */
 function routeModule(routes, pathname) {
   for (const route of routes) {
     const match = route.pattern.exec(pathname);
