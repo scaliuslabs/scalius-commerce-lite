@@ -329,11 +329,17 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
       if (rested.went > strip.step + 1) say("strip-misleads", strip, `The strip runs ${rested.went} px under a resting pointer, a step is ${Math.round(strip.step)}.`);
       await page.mouse.move(width - 4, 4);
       await calm(page, 10);
-      const passing = page.evaluate(([i, ms]) => window.__press.watchStrip(i, ms), [strip.i, 500]);
-      for (const box of strip.boxes) { await page.mouse.move(...middle(box)); await page.waitForTimeout(12); }
-      await page.mouse.move(width - 4, 4);
-      const passed = await passing;
-      if (passed.photos.length > 1) say("strip-misleads", strip, `The pointer passes over the strip, the photo changes ${passed.photos.length} times.`);
+      // On a busy machine a step may take so long that the pointer did rest: that was no passing, once more.
+      let passed = null;
+      for (let turn = 0; turn < 4 && !passed; turn += 1) {
+        const passing = page.evaluate(([i, ms]) => window.__press.watchStrip(i, ms), [strip.i, 500]);
+        let longest = 0;
+        for (const box of [...strip.boxes.map(middle), [width - 4, 4]]) { const at = Date.now(); await page.mouse.move(...box); await page.waitForTimeout(12); longest = Math.max(longest, Date.now() - at); }
+        const seen = await passing;
+        if (longest < 100) passed = seen;
+        else await calm(page, 10);
+      }
+      if (passed?.photos.length > 1) say("strip-misleads", strip, `The pointer passes over the strip, the photo changes ${passed.photos.length} times.`);
     }
     const photo = await page.evaluate(() => window.__press.rests().find((each) => each.way === "photo") ?? null);
     const box = photo && await page.evaluate((i) => window.__press.place(i, 0.5).then((spot) => spot?.box ?? null), photo.i);

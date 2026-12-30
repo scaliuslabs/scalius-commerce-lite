@@ -74,7 +74,7 @@ const missing = (id: string) => `product-option-${id}-missing`;
               data-sx-buy="option-values"
               data-buy-field-part="control"
               data-values={option.kind}
-              data-slides={option.slides ? "" : undefined}
+              data-slides={option.slides ? (option.even ? "even" : "") : undefined}
               data-folded={option.values.some((value) => value.more) ? "" : undefined}
               style={option.least ? `--least:${option.least}px` : undefined}
             >
@@ -304,9 +304,17 @@ const missing = (id: string) => `product-option-${id}-missing`;
 
   /* Words are as wide as they are, a very long one lets the next show beside it. */
   .variant-option-values[data-values="grid"][data-slides] > * {
+    padding-inline: var(--theme-space-field);
+  }
+
+  .variant-option-values[data-values="grid"][data-slides=""] > * {
     inline-size: auto;
     max-inline-size: 62cqi;
-    padding-inline: var(--theme-space-field);
+  }
+
+  /* All very long: one and a half on a phone, two and a half beside the photos. */
+  .variant-option-values[data-slides="even"] {
+    --whole: 1;
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -319,6 +327,10 @@ const missing = (id: string) => `product-option-${id}-missing`;
   @container product (min-width: 63rem) {
     .variant-option-values[data-values="looks"][data-slides] {
       --whole: 7;
+    }
+
+    .variant-option-values[data-slides="even"] {
+      --whole: 2;
     }
   }
 

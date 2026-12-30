@@ -283,6 +283,17 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     }
   }
 
+  /* On a narrow phone the sixth is the cut one: seven would each be less than a thumb. */
+  @container product (max-width: 23.99rem) {
+    .gallery[data-phone-strip] .gallery-stage {
+      --strip-room: 4rem;
+    }
+
+    .gallery-strip > .gallery-thumb {
+      inline-size: max(var(--theme-press-area), (100cqi - 5 * var(--theme-space-pair)) / 5.5);
+    }
+  }
+
   /* ── On a computer ── */
   @container product (min-width: 63rem) {
     .gallery {

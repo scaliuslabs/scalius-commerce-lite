@@ -88,6 +88,8 @@ export const PRESS_CASES = {
     ],
     good: [
       page(`<style>html{scroll-padding-top:72px}main{padding:0}header{position:sticky;top:0;padding:10px;background:#fff}header *{scroll-margin-top:-72px}</style><header data-sticky-header><a href="/" class="btn">Shop</a><button type="button" id="cart" onclick="this.textContent='Cart, open'">Cart</button></header>${filler(60)}`),
+      // A bar that goes with the page: the keyboard on it leads back to it.
+      page(`<style>main{padding:0}header{padding:10px}</style><header data-sticky-header><a href="/" class="btn">Shop</a><button type="button" id="cart" onclick="this.textContent='Cart, open'">Cart</button></header>${filler(60)}`),
       // Only the strip moves; a link inside the page is asked to go there; a refused form shows its first field.
       product({ choose: `${swap}thumbs.scrollLeft=buttons.indexOf(button)*96;`, below: `${filler(9)}<div id="thumbs" style="display:flex;gap:8px;overflow-x:auto;width:120px"><img alt="" src="/media/black.svg" width="88" height="88"><img alt="" src="/media/maroon.svg" width="88" height="88"></div>` }),
       page(`<h1>Cotton Panjabi</h1><a class="btn" href="#details">View details</a>${filler(12)}<h2 id="details">Details</h2>${filler(12)}`),
@@ -263,7 +265,9 @@ export const PRESS_CASES = {
       // Five goods are all there are, and a voice hears the number in a sentence; nothing found, and what others buy.
       shelf(5, `<p data-catalog-count="5"><span aria-hidden="true">5</span></p>`), shelf(8, `<div data-catalog-empty-state><p>Nothing found.</p></div>`)],
   },
-  "missing-not-marked": { bad: [twoFields("a.setAttribute('aria-invalid','true');e.hidden=false;a.focus()")], good: [twoFields("for(const each of [a,b])if(!each.value)each.setAttribute('aria-invalid','true');e.hidden=false;a.focus()")] },
+  "missing-not-marked": { bad: [twoFields("a.setAttribute('aria-invalid','true');e.hidden=false;a.focus()")], good: [twoFields("for(const each of [a,b])if(!each.value)each.setAttribute('aria-invalid','true');e.hidden=false;a.focus()"),
+    // A question that has its answer misses nothing, though its other answers are not chosen.
+    twoFields("for(const each of [a,b])if(!each.value)each.setAttribute('aria-invalid','true');e.hidden=false;a.focus()").replace("<p><button", `<label><input type="radio" name="c" value="g" required checked>Green</label><label><input type="radio" name="c" value="m" required>Maroon</label><p><button`)] },
   "reading-size": { bad: [reading("width:680px;font-size:16px")], good: [reading("width:560px;font-size:18px")] },
   "parts-differ": {
     bad: [{ row: { page: "product" }, html: page(`<h1>Tee</h1>${part("Details")}<section data-product-module><h2>Reviews</h2></section>`) }, { row: { page: "product" }, html: page(`<h1>Tee</h1>${part("Details")}${part("Size", "height:64px")}`) }],

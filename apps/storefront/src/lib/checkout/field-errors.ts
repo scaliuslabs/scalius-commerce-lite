@@ -19,6 +19,9 @@ export interface CheckoutField {
 }
 
 export function setFieldError(field: Pick<CheckoutField, "control" | "error">, message: string): void {
+  if (!message) field.control.removeAttribute("aria-invalid");
+  // A line that two fields share (city and thana) stays while the other still needs it.
+  if (!message && document.querySelector(`[aria-invalid="true"][aria-describedby~="${CSS.escape(field.error.id)}"]`)) return;
   field.error.textContent = message;
   field.error.classList.toggle("hidden", !message);
   if (message) {
@@ -28,8 +31,6 @@ export function setFieldError(field: Pick<CheckoutField, "control" | "error">, m
     const described = new Set((field.control.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean));
     described.add(field.error.id);
     field.control.setAttribute("aria-describedby", [...described].join(" "));
-  } else {
-    field.control.removeAttribute("aria-invalid");
   }
 }
 

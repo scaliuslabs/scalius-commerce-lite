@@ -13,10 +13,10 @@ export function enhanceOrderFields(form: HTMLFormElement): void {
     const error = errorOf(missingAt);
     if (!error) return [];
     if (element.hasAttribute("data-order-place")) {
-      // The city and thana share one line; the thana is asked for once there is a city.
+      // The city and thana share one line; the thana is asked for once there is a city, and never of the city.
       return (["city", "zone"] as const).flatMap((level) => {
         const control = element.querySelector<HTMLElement>(`[id$="-${level}"]`);
-        return control ? [{ control, error, check: () => (!posted("city") ? missing : posted("zone") ? "" : zoneMissing) }] : [];
+        return control ? [{ control, error, check: () => (!posted("city") ? missing : level === "city" || posted("zone") ? "" : zoneMissing) }] : [];
       });
     }
     if (element instanceof HTMLFieldSetElement) {

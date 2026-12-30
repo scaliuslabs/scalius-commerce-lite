@@ -21,6 +21,8 @@ export interface BuyFormOptionGroup {
   least?: number;
   /** Colours, more than two rows hold: they stand in one row that slides, and the label says how many. */
   slides: boolean;
+  /** They slide and every one is a very long word: all of one width, so that the edge cuts one. */
+  even: boolean;
   values: Array<{
     id: string;
     value: string;
@@ -88,6 +90,7 @@ export function optionGroups({ options, variants, selection, layout, price, labe
       kind,
       ...(kind === "grid" && !slides ? { least } : {}),
       slides,
+      even: slides && !looks && option.values.every(({ value }) => letters(value) > 17),
       values: drawn.map(({ value, swatch }, index) => {
         const status = availability.get(value.id) ?? "sold_out";
         return {

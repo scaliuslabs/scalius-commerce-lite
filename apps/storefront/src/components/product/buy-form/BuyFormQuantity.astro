@@ -24,9 +24,9 @@ const { formId, hidden, label, decrease, increase, beside = false } = Astro.prop
 <div hidden={hidden} class:list={["buy-quantity", !beside && "is-row"]} data-buy-part="quantity" data-buy-field="quantity">
   <label for="quantity" data-buy-field-part="label" class:list={[beside ? "sr-only" : "type-group"]}>{label}</label>
   <div class="buy-stepper">
-    <button type="button" id="quantity-minus" data-sx-buy="quantity-minus" data-buy-field-part="decrease" class="press" aria-label={decrease} disabled><Icon name="minus" class="size-4" aria-hidden="true" /></button>
+    <button type="button" id="quantity-minus" data-sx-buy="quantity-minus" data-buy-field-part="decrease" class="press press-area" aria-label={decrease} disabled><Icon name="minus" class="size-4" aria-hidden="true" /></button>
     <input type="text" inputmode="numeric" pattern="[0-9০-৯]*" id="quantity" name="quantity" value={pageDigits("1")} form={formId} data-sx-buy="quantity" data-buy-field-part="control" aria-describedby="quantity-message" autocomplete="off" />
-    <button type="button" id="quantity-plus" data-sx-buy="quantity-plus" data-buy-field-part="increase" class="press" aria-label={increase}><Icon name="plus" class="size-4" aria-hidden="true" /></button>
+    <button type="button" id="quantity-plus" data-sx-buy="quantity-plus" data-buy-field-part="increase" class="press press-area" aria-label={increase}><Icon name="plus" class="size-4" aria-hidden="true" /></button>
   </div>
   <p id="quantity-message" data-sx-buy="quantity-message" data-buy-field-part="help" class="buy-quantity-message text-sm text-muted-foreground" role="status" hidden></p>
 </div>
@@ -41,9 +41,10 @@ const { formId, hidden, label, decrease, increase, beside = false } = Astro.prop
     gap: 0 var(--theme-space-group);
   }
 
+  /* 40, 48, 40: a button takes its press on 48, into the number and the room around it. */
   .buy-stepper {
     display: grid;
-    grid-template-columns: 2.5rem 2.5rem 2.5rem;
+    grid-template-columns: 2.5rem 3rem 2.5rem;
     block-size: var(--theme-control-main);
     border: 1px solid var(--input);
     border-radius: var(--theme-button-radius);

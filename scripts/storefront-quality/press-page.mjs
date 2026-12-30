@@ -259,8 +259,10 @@ export function installPress(limits) {
     const was = scrollY, held = document.activeElement;
     window.scrollTo({ top: H() * 0.9, behavior: "instant" });
     const y = scrollY;
+    // A product's page on a phone lets its header go: there it is led back to, as any control out of sight.
+    const stays = boxOf(control).y < H() && boxOf(control).y + boxOf(control).h > 0;
     control.focus();
-    const moved = Math.round(Math.abs(scrollY - y));
+    const moved = stays ? Math.round(Math.abs(scrollY - y)) : 0;
     control.blur();
     held?.focus?.({ preventScroll: true });
     window.scrollTo({ top: was, behavior: "instant" });
@@ -811,7 +813,7 @@ export function installPress(limits) {
 
     const asks = el.form ?? el.closest("form");
     if (missing.some((each) => each.matches("[aria-invalid=true]")) && kind === "submit" && asks) {
-      const empty = [...document.querySelectorAll("input,select,textarea")].filter((field) => (field.form === asks) && (field.required || field.getAttribute("aria-required") === "true") && shown(targetOf(field)) && (field.matches("[type=checkbox],[type=radio]") ? !field.checked : !field.value) && field.getAttribute("aria-invalid") !== "true");
+      const empty = [...document.querySelectorAll("input,select,textarea")].filter((field) => (field.form === asks) && (field.required || field.getAttribute("aria-required") === "true") && shown(targetOf(field)) && (field.matches("[type=radio]") ? ![...asks.elements].some((each) => each.name === field.name && each.checked) : field.matches("[type=checkbox]") ? !field.checked : !field.value) && field.getAttribute("aria-invalid") !== "true");
       if (empty.length > 0) say("missing-not-marked", `"${words(empty[0])}" is missing too and not marked${empty.length > 1 ? `, with ${empty.length - 1} more` : ""}.`, undefined, empty[0]);
     }
     // Add on a card: the card says how many lie in the cart.

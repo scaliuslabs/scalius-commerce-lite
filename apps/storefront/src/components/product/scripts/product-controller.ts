@@ -34,7 +34,7 @@ import {
   clampQuantity,
   QUANTITY_CONSTRAINTS,
 } from "../lib/product-validation";
-import { holdBusy } from "@/lib/busy";
+import { dropQuickPress, holdBusy } from "@/lib/busy";
 import { getBuyerStockSummary } from "@/lib/product-sellable-variants";
 import type { ProductOptionDefinition } from "@/lib/api";
 import { resolveVariantCartMedia } from "../lib/cart-media";
@@ -1132,9 +1132,11 @@ function showMissing(options: readonly ProductOptionDefinition[], focus: boolean
   const group = placed[0] && optionGroup(placed[0].id);
   if (!group) return showError(words(options[0]!), "option_required", focus);
   const box = group.getBoundingClientRect();
-  const foot = cache.actionsPart?.closest("[data-buy-row]")?.getBoundingClientRect().top ?? window.innerHeight;
-  if (box.top < 80 || box.bottom > Math.min(window.innerHeight, foot)) group.scrollIntoView({ block: "center" });
+  const foot = Math.min(window.innerHeight, cache.actionsPart?.closest("[data-buy-row]")?.getBoundingClientRect().top ?? Infinity);
+  // One higher than the screen begins at its top: centred, its first value lies under the header.
+  if (box.top < 80 || box.bottom > foot) group.scrollIntoView({ block: box.height > foot - 160 ? "start" : "center" });
   group.querySelector<HTMLElement>('[data-sx-buy="option"], [data-sx-buy="option-select"]')?.focus({ preventScroll: true });
+  dropQuickPress();
   setError("option_required");
 }
 
