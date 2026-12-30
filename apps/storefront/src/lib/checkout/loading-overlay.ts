@@ -1,5 +1,5 @@
 let previousFocus: HTMLElement | null = null;
-let previousBodyOverflow = "";
+let previousOverflow = "";
 let previousMainInert = false;
 let slowTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -34,7 +34,7 @@ export function showCheckoutLoadingOverlay(options: {
     previousFocus = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
-    previousBodyOverflow = document.body.style.overflow;
+    previousOverflow = document.documentElement.style.overflow;
     previousMainInert = document.querySelector<HTMLElement>("main")?.inert ?? false;
   }
 
@@ -58,7 +58,7 @@ export function showCheckoutLoadingOverlay(options: {
   const main = document.querySelector<HTMLElement>("main");
   main?.setAttribute("aria-busy", "true");
   if (main) main.inert = true;
-  document.body.style.overflow = "hidden";
+  document.documentElement.style.overflow = "hidden";
   overlay.focus({ preventScroll: true });
 }
 
@@ -75,12 +75,12 @@ export function hideCheckoutLoadingOverlay(options: {
   const main = document.querySelector<HTMLElement>("main");
   main?.removeAttribute("aria-busy");
   if (main) main.inert = previousMainInert;
-  document.body.style.overflow = previousBodyOverflow;
+  document.documentElement.style.overflow = previousOverflow;
 
   if (options.restoreFocus !== false && previousFocus?.isConnected) {
     previousFocus.focus({ preventScroll: true });
   }
   previousFocus = null;
-  previousBodyOverflow = "";
+  previousOverflow = "";
   previousMainInert = false;
 }

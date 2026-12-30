@@ -120,7 +120,7 @@ function bind(root: HTMLElement): () => void {
     open = false;
     try { dialog.hidePopover(); } catch { /* Already closed by light dismiss. */ }
     for (const [element, value] of inert) element.inert = value;
-    inert.clear(); document.body.style.overflow = priorOverflow;
+    inert.clear(); document.documentElement.style.overflow = priorOverflow;
     dialog.removeAttribute("aria-modal");
     if (focusReturn.isConnected) focusReturn.focus();
   };
@@ -196,7 +196,7 @@ function bind(root: HTMLElement): () => void {
     preview = previewCart(Object.values(hydrateCartFromStorage().items));
     pending = null; setRetry(null); open = true;
     dialog.showPopover(); dialog.setAttribute("aria-modal", "true");
-    priorOverflow = document.body.style.overflow; document.body.style.overflow = "hidden";
+    priorOverflow = document.documentElement.style.overflow; document.documentElement.style.overflow = "hidden";
     let branch: HTMLElement = dialog;
     while (branch.parentElement) {
       for (const sibling of branch.parentElement.children) if (sibling instanceof HTMLElement && sibling !== branch) { inert.set(sibling, sibling.inert); sibling.inert = true; }
