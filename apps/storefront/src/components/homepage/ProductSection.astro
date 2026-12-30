@@ -10,6 +10,7 @@ import ProductRow from "@/components/cards/ProductRow.astro";
 import { cardFactNames } from "@/components/cards/card-model";
 import Container from "@/components/ui/Container.astro";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
 
 interface Props {
   title: string;
@@ -30,13 +31,16 @@ interface Props {
 
 const { title, words, subtitle, products, show, alone = false, href, hrefLabel, headingId, aboveFold, currencySymbol, currencyCode } = Astro.props;
 const facts = cardFactNames(products);
+const { layout } = await currentRequestTheme(Astro.locals);
+// Two or three goods are no grid: they share the row, unless the theme's goods stand one a row anyway.
+const row = show === "row" || (products.length < 4 && !alone && layout.grid !== "menu" && layout.grid !== "rows");
 ---
 
 {products.length > 0 && (
   <section class="home-section goods" aria-labelledby={headingId}>
     <Container>
       <SectionHeader id={headingId} title={title} words={words} subtitle={subtitle} href={href} linkLabel={hrefLabel}><slot name="line" slot="line" /></SectionHeader>
-      {show === "row"
+      {row
         ? <ProductRow title={title} products={products} currencySymbol={currencySymbol} currencyCode={currencyCode} aboveFold={aboveFold} />
         : (
           <ProductGrid count={alone ? products.length : undefined} wholeRows>

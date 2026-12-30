@@ -1291,8 +1291,9 @@ function renderCondition(dialect: Dialect, condition: EventCondition): string {
     case "json_distinct": {
       const [left, right] = [renderExpr(dialect, condition.left), renderExpr(dialect, condition.right)];
       if (dialect === "postgres") return `${left}::jsonb IS DISTINCT FROM ${right}::jsonb`;
-      const only = (from: string, other: string) => `EXISTS (SELECT key, value FROM json_each(${from}) EXCEPT SELECT key, value FROM json_each(${other}))`;
-      return `(${only(left, right)} OR ${only(right, left)})`;
+      // Both as one list in the order of their keys. Turso takes no compound SELECT (EXCEPT) in a trigger's condition.
+      const inKeyOrder = (object: string) => `(SELECT json_group_array(json_array(key, value)) FROM (SELECT key, value FROM json_each(${object}) ORDER BY key))`;
+      return `${inKeyOrder(left)} IS NOT ${inKeyOrder(right)}`;
     }
     case "null":
       return `${renderExpr(dialect, condition.expr)} IS NULL`;

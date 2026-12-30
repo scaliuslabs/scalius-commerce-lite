@@ -193,6 +193,18 @@ const facts = cardFactNames(products);
     box-shadow: inset 0 0 0 1px var(--foreground);
   }
 
+  /* Without groups beside it the search is a field, not a sign alone in an empty row. */
+  .shop:not([data-named]) .shop-find {
+    flex: 1;
+    max-inline-size: 26rem;
+    margin-inline: var(--theme-gutter);
+  }
+
+  .shop:not([data-named]) .shop-find > label {
+    inline-size: 100%;
+    border: 1px solid var(--input);
+  }
+
   .shop-none {
     margin: 0;
     padding-block: 1.5rem;
