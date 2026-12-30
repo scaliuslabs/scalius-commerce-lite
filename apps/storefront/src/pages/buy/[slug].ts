@@ -1,6 +1,6 @@
-import { storeClock } from "@/lib/store-time-zone";
+import { formatCount, storeClock } from "@/lib/store-time-zone";
 import { MAX_LINE_QUANTITY } from "@scalius/shared/order-limits";
-import { layoutCurrency } from "@/lib/currency";
+import { formatMoney, layoutCurrency } from "@/lib/currency";
 import type { APIRoute } from "astro";
 import { getProductBySlug } from "@/lib/api";
 import { getLayoutData } from "@/lib/api/storefront";
@@ -404,6 +404,14 @@ async function checkQuickBuy({
       words.continue,
       // Under the page's presence: the order keeps the buyer's language.
       serverPagePath(QUICK_CHECKOUT_PATH),
+      {
+        chosen: [
+          ...(options.length > 0 ? [options.map(({ label }) => label).join(" / ")] : []),
+          ...properties.map((property) => `${property.label}: ${property.displayValue}`),
+        ],
+        each: quantity > 1 ? `${formatCount(quantity)} × ${formatMoney(finalPrice, { code: currencyCode })}` : null,
+        total: formatMoney(finalPrice * quantity, { code: currencyCode }),
+      },
     );
 
     // The store's colours and scheme, painted before first paint as on every page (the theme's alone: no buyer variance).

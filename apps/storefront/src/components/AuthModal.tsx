@@ -156,8 +156,10 @@ export default function AuthModal() {
   const inFlight = useRef(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
-  /** Set by a sign-in in this opening; focus then goes to the page's heading on close. */
+  /** Set by a sign-in in this opening on a page that shows it; focus then goes to the page's heading on close. */
   const signedInRef = useRef(false);
+  /** Signed in just now, on a page that shows nothing of it: the dialog stays and says so until it is pressed away. */
+  const [justSignedIn, setJustSignedIn] = useState(false);
   const prefillRef = useRef<AuthModalPrefill>({});
 
   const ui = useMemo(() => resolveCustomerAuthUi(settings.identity, channel), [settings.identity, channel]);
@@ -261,6 +263,7 @@ export default function AuthModal() {
       returnFocusRef.current = null;
       const signedInHere = signedInRef.current;
       signedInRef.current = false;
+      setJustSignedIn(false);
       window.requestAnimationFrame(() => {
         if (signedInHere && focusMainHeading()) return;
         if (target?.isConnected) target.focus();
@@ -350,11 +353,14 @@ export default function AuthModal() {
   });
 
   const signedIn = (next: CustomerInfo) => {
-    signedInRef.current = true;
+    // The cart fills in what it knows and the account opens: there the page itself says that it worked.
+    const pageShowsIt = document.querySelector("#cartPageRoot, [data-account-shell]") !== null;
+    signedInRef.current = pageShowsIt;
     setCustomer(next);
     setStep("signed_in");
     window.dispatchEvent(new CustomEvent("customer-login", { detail: next }));
-    window.setTimeout(() => setIsOpen(false), 1500);
+    if (pageShowsIt) window.setTimeout(() => setIsOpen(false), 1500);
+    else setJustSignedIn(true);
   };
 
   const verifyCode = (account?: NewCustomerAccountDetails) => run(async () => {
@@ -710,7 +716,16 @@ export default function AuthModal() {
           <div className="shrink-0 space-y-field border-t border-border px-inside py-inside">
             {alertText && <p role="alert" className="text-sm font-normal text-destructive">{alertText}</p>}
             <div className="flex gap-field">
-              {step === "signed_in" ? (
+              {step === "signed_in" && justSignedIn ? (
+                <>
+                  <button type="button" onClick={close} data-autofocus data-part="dialog-confirm" className="flex-1 button-main">
+                    {copy.continueShopping}
+                  </button>
+                  <a href={pagePath("/account")} data-part="dialog-back" className="button-line">
+                    {copy.viewAccount}
+                  </a>
+                </>
+              ) : step === "signed_in" ? (
                 <>
                   <a
                     href={pagePath("/account")}

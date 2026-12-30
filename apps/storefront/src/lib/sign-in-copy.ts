@@ -46,6 +46,7 @@ export interface SignInCopy {
   saveAddressFromOrder: (orderNumber: string) => string;
   saveAddressFromLastOrder: string;
   viewAccount: string;
+  continueShopping: string;
   signOut: string;
   submit: { send: string; sending: string; verify: string; verifying: string; create: string; creating: string };
   guest: { question: string; trackOrder: string };
@@ -82,6 +83,7 @@ export const SIGN_IN_EN: SignInCopy = {
   saveAddressFromOrder: (orderNumber) => `Save the delivery address from order ${orderNumber}`,
   saveAddressFromLastOrder: "Save the delivery address from your last order",
   viewAccount: "View account",
+  continueShopping: "Continue shopping",
   signOut: "Sign out",
   submit: {
     send: "Send code",
@@ -133,6 +135,7 @@ export const SIGN_IN_BN: SignInCopy = {
   saveAddressFromOrder: (orderNumber) => `${orderNumber} নম্বর অর্ডারের ডেলিভারি ঠিকানা সেভ করুন`,
   saveAddressFromLastOrder: "আপনার শেষ অর্ডারের ডেলিভারি ঠিকানা সেভ করুন",
   viewAccount: "অ্যাকাউন্ট দেখুন",
+  continueShopping: "কেনাকাটা চালিয়ে যান",
   signOut: "সাইন আউট",
   submit: {
     send: "কোড পাঠান",
