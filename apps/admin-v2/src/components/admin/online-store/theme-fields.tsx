@@ -5,7 +5,7 @@
  */
 import type { SettingBindings } from "@scalius/shared/storefront-theme/bindings";
 import { SettingBindingScope } from "./schema-form/binding-context";
-import { useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import {
   STOREFRONT_COLOR_SCHEMES,
@@ -34,6 +34,7 @@ import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeSettingMessages } from "~/i18n/theme-settings";
 import { settingErrors } from "./schema-form/errors";
 import { blockLabelScope } from "./schema-form/label-keys";
+import type { ObjectSpec } from "./schema-form/introspect";
 import { blockSettingSpec, hasSettings } from "./schema-form/registry-forms";
 import type { MediaPreviews } from "./schema-form/resource-fields";
 import { SchemaSettingsForm } from "./schema-form/SchemaSettingsForm";
@@ -70,12 +71,6 @@ import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 export type Theme = StorefrontThemeDocument;
 export type SetTheme = (next: Theme | ((theme: Theme) => Theme)) => void;
 type MessageKey = keyof (typeof onlineStoreMessages)["en"];
-
-/** What a block variant renders today, for its picker sketch. */
-export function variantRenders<Render>(slot: ThemeBlockSlot, variant: string): Render {
-  const spec = storefrontVariantSpec(slot, variant);
-  return (spec.renders as (settings: unknown) => Render)(spec.defaults);
-}
 
 /** Ratios round down, so "4.4:1" never reads as the 4.5:1 it misses. */
 const formatRatio = (ratio: number) =>
@@ -230,41 +225,6 @@ function ColorSetFields({ theme, set, setDraft }: { theme: Theme; set: Storefron
 }
 
 /** Ready-made colour sets, each readable everywhere; the swatches are the page, its panel, the text and the buttons. */
-function PaletteChoice({ theme, setDraft }: { theme: Theme; setDraft: SetTheme }) {
-  const t = useMessages(onlineStoreMessages);
-  const labelId = useId();
-  return (
-    <div className="space-y-1.5">
-      <p id={labelId} className="text-body font-medium">{t("palettes")}</p>
-      <RadioGroupPrimitive.Root
-        value={themePalette(theme) ?? ""}
-        onValueChange={(key) => setDraft((current) => setThemePalette(current, key as StorefrontThemePaletteKey))}
-        aria-labelledby={labelId}
-        className="grid grid-cols-2 gap-2"
-      >
-        {STOREFRONT_THEME_PALETTE_KEYS.map((key) => {
-          const colors = STOREFRONT_THEME_PALETTES[key];
-          return (
-            <RadioGroupPrimitive.Item
-              key={key}
-              value={key}
-              className="flex min-h-11 flex-col gap-1.5 rounded-lg border p-2 text-start text-body outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring data-[state=checked]:border-primary data-[state=checked]:bg-muted"
-            >
-              <span aria-hidden="true" className="flex w-full overflow-hidden rounded-md border">
-                {([colors.background, colors.muted, colors.foreground, colors.primary]).map((color, index) => (
-                  <span key={index} className="h-6 flex-1 bg-(--swatch)" style={{ "--swatch": color } as CSSProperties} />
-                ))}
-              </span>
-              <span>{t(`palette_${key}`)}</span>
-            </RadioGroupPrimitive.Item>
-          );
-        })}
-      </RadioGroupPrimitive.Root>
-      <p className="text-body text-muted-foreground">{t("palettesHelp")}</p>
-    </div>
-  );
-}
-
 /** One colour, the logo's, and the whole set is made from it: the shortest way to a store that looks like the brand. */
 function BrandColorField({ theme, setDraft, logoUrl }: { theme: Theme; setDraft: SetTheme; logoUrl?: string | null }) {
   const t = useMessages(onlineStoreMessages);
@@ -296,65 +256,32 @@ function BrandColorField({ theme, setDraft, logoUrl }: { theme: Theme; setDraft:
 /** "Setting to fix" requests that already opened their tab. */
 const SHOWN_REVEALS = new WeakSet<object>();
 
-/**
- * The colour scheme (light, dark or the shopper's device), the shoppers'
- * switch, and the colours: one set, or the colours and the dark colours on
- * two tabs once the store shows dark pages. Turning dark on stores dark
- * colours made from the colours, so a newcomer gets a finished look.
- */
+/** Colours of the shop's own: one brand colour and the set is made from it, or each colour by hand. The ready sets stand in the Design tab. */
 export function ColorFields({ theme, setDraft, logoUrl }: { theme: Theme; setDraft: SetTheme; logoUrl?: string | null }) {
   const t = useMessages(onlineStoreMessages);
-  const preview = useContext(PreviewColorSetContext);
-  const [ownSet, setOwnSet] = useState<StorefrontThemeColorSet>("colors");
-  const sets = themeColorSets(theme);
-  const shown = sets.includes(preview?.set ?? ownSet) ? preview?.set ?? ownSet : "colors";
-  const show = (set: StorefrontThemeColorSet) => (preview ? preview.setSet(set) : setOwnSet(set));
-  // "Setting to fix" opens the tab of the colour set its field is in.
-  const reveal = useThemeReveal();
-  const showRef = useRef(show);
-  showRef.current = show;
-  useEffect(() => {
-    // Once per request: the group mounting again later keeps the merchant's own tab.
-    if (reveal?.group !== "colors" || !reveal.colorSet || SHOWN_REVEALS.has(reveal)) return;
-    SHOWN_REVEALS.add(reveal);
-    showRef.current(reveal.colorSet);
-  }, [reveal]);
-  // One brand colour or a ready-made set is enough for most: each colour on its own waits behind a press, or a problem to fix.
-  const [opened, setSingle] = useState(false);
-  const troubled = themeColorProblem(theme) !== null;
-  const single = opened || troubled;
-  // It stays open once a problem is fixed: nothing closes under the merchant's hand.
-  useEffect(() => {
-    if (troubled || reveal?.group === "colors") setSingle(true);
-  }, [troubled, reveal]);
-  const [confirmRegenerate, setConfirmRegenerate] = useState(false);
-  const regenerate = () => {
-    setConfirmRegenerate(false);
-    setDraft((current) => regenerateDarkColors(current));
-  };
-  const darkProblem = themeColorSetProblem(theme, "darkColors") !== null;
-  const scheme = (value: StorefrontColorScheme) => {
-    setDraft((current) => setColorScheme(current, value));
-    // The canvas follows the choice: dark shows the dark colours, light the colours.
-    if (value !== "system") show(value === "dark" ? "darkColors" : "colors");
-  };
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <BrandColorField theme={theme} setDraft={setDraft} logoUrl={logoUrl} />
-      <PaletteChoice theme={theme} setDraft={setDraft} />
-      <Field id="theme-color-scheme" label={t("colorScheme")}>
-        <SearchableSelect
-          id="theme-color-scheme"
-          value={theme.tokens.colorScheme}
-          options={STOREFRONT_COLOR_SCHEMES.map((value) => ({
-            value,
-            label: t(`colorScheme_${value}` as MessageKey),
-            description: t(`colorScheme_${value}Help` as MessageKey),
-          }))}
-          onValueChange={(value) => scheme(value as StorefrontColorScheme)}
-          triggerClassName="w-full"
-        />
-      </Field>
+      <div className="space-y-3 border-t border-border pt-4">
+        <h3 className="text-body font-medium">{t("singleColors")}</h3>
+        <ColorSetFields theme={theme} set="colors" setDraft={setDraft} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The dark pages: whom they are for (`children`, the choice as pictures), the
+ * buyers' own switch, and their colours once a buyer can see them. Turning
+ * dark on stores dark colours that go with the shop's, so it looks finished.
+ */
+export function DarkFields({ theme, setDraft, children }: { theme: Theme; setDraft: SetTheme; children: ReactNode }) {
+  const t = useMessages(onlineStoreMessages);
+  const [confirmRegenerate, setConfirmRegenerate] = useState(false);
+  const edited = darkColorsEdited(theme);
+  return (
+    <div className="space-y-6">
+      {children}
       <ChoiceField
         id="theme-color-scheme-toggle"
         label={t("colorSchemeToggle")}
@@ -369,66 +296,25 @@ export function ColorFields({ theme, setDraft, logoUrl }: { theme: Theme; setDra
         )}
       />
       {sameDarkPages(theme) ? <p className="text-body text-muted-foreground">{t("darkColorsSameAsColors")}</p> : null}
-      <button
-        type="button"
-        aria-expanded={single}
-        aria-controls="theme-single-colors"
-        onClick={() => setSingle(!single)}
-        className="flex h-11 w-full items-center justify-between gap-2 rounded-md text-start text-body font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {t("singleColors")}
-        <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground", single && "rotate-180")} />
-      </button>
-      <div id="theme-single-colors" hidden={!single}>
-      {!single ? null : sets.length > 1 ? (
-        <Tabs value={shown} onValueChange={(value) => show(value as StorefrontThemeColorSet)}>
-          <TabsList aria-label={t("colorSets")}>
-            <TabsTrigger value="colors">{t("colorSet_colors")}</TabsTrigger>
-            <TabsTrigger value="darkColors">
-              {t("colorSet_darkColors")}
-              {darkProblem ? (
-                <>
-                  <span aria-hidden="true" className="size-2 rounded-full bg-destructive" />
-                  <span className="sr-only">{t("colorSetNeedsFix")}</span>
-                </>
-              ) : null}
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="colors">
-            <ColorSetFields theme={theme} set="colors" setDraft={setDraft} />
-          </TabsContent>
-          <TabsContent value="darkColors" className="space-y-4">
-            <p className="text-body text-muted-foreground">{t("darkColorsHelp")}</p>
-            <ColorSetFields theme={theme} set="darkColors" setDraft={setDraft} />
-            <div className="space-y-1">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!darkColorsEdited(theme)}
-                aria-describedby={darkColorsEdited(theme) ? undefined : "theme-dark-colors-regenerate-help"}
-                onClick={() => setConfirmRegenerate(true)}
-              >
-                {t("darkColorsRegenerate")}
-              </Button>
-              {/* A disabled button says why (DESIGN C5). */}
-              {darkColorsEdited(theme) ? null : (
-                <p id="theme-dark-colors-regenerate-help" className="text-body text-muted-foreground">{t("darkColorsFollowing")}</p>
-              )}
-            </div>
-            <ConfirmDialog
-              open={confirmRegenerate}
-              onOpenChange={setConfirmRegenerate}
-              title={t("darkColorsRegenerateTitle")}
-              description={t("darkColorsRegenerateDescription")}
-              confirmLabel={t("darkColorsRegenerate")}
-              onConfirm={regenerate}
-            />
-          </TabsContent>
-        </Tabs>
-      ) : (
-        <ColorSetFields theme={theme} set="colors" setDraft={setDraft} />
-      )}
-      </div>
+      {themeColorSets(theme).includes("darkColors") ? (
+        <div className="space-y-3 border-t border-border pt-4">
+          <h3 className="text-body font-medium">{t("colorSet_darkColors")}</h3>
+          <p className="text-body text-muted-foreground">{t(edited ? "darkColorsHelp" : "darkColorsFollowing")}</p>
+          <ColorSetFields theme={theme} set="darkColors" setDraft={setDraft} />
+          {edited ? <Button type="button" variant="outline" onClick={() => setConfirmRegenerate(true)}>{t("darkColorsRegenerate")}</Button> : null}
+          <ConfirmDialog
+            open={confirmRegenerate}
+            onOpenChange={setConfirmRegenerate}
+            title={t("darkColorsRegenerateTitle")}
+            description={t("darkColorsRegenerateDescription")}
+            confirmLabel={t("darkColorsRegenerate")}
+            onConfirm={() => {
+              setConfirmRegenerate(false);
+              setDraft((current) => regenerateDarkColors(current));
+            }}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -440,6 +326,10 @@ function withBlockSettings(theme: Theme, slot: StorefrontBlockSlot, settings: Re
   return { ...theme, blocks: { ...theme.blocks, [slot]: block } };
 }
 
+/** A form without the settings that stand elsewhere. */
+const specWithout = (spec: ObjectSpec, leaveOut: readonly string[] = []): ObjectSpec =>
+  leaveOut.length === 0 ? spec : { ...spec, fields: spec.fields.filter((field) => !leaveOut.includes(field.key)) };
+
 /** The document path of a block's settings, for its field ids. */
 const blockPath = (slot: StorefrontBlockSlot) =>
   slot === "listing" ? "blocks.listing.layout.settings" : `blocks.${slot}.settings`;
@@ -448,7 +338,9 @@ const blockPath = (slot: StorefrontBlockSlot) =>
 const blockFieldPrefix = (slot: StorefrontBlockSlot) => `theme-${blockPath(slot).replace(/\./g, "-")}`;
 
 /** The chosen variant's own settings, generated from its registry schema; nothing when it has none. */
-export function BlockSettingsFields({ slot, theme, setDraft, media }: {
+export function BlockSettingsFields({ slot, theme, setDraft, media, leaveOut }: {
+  /** Settings that stand elsewhere as pictures. */
+  leaveOut?: readonly string[];
   slot: StorefrontBlockSlot;
   theme: Theme;
   setDraft: SetTheme;
@@ -456,7 +348,7 @@ export function BlockSettingsFields({ slot, theme, setDraft, media }: {
 }) {
   const t = useMessages(themeSettingMessages);
   const block = storefrontBlockValue(theme.blocks, slot);
-  const spec = blockSettingSpec(slot, block.variant);
+  const spec = specWithout(blockSettingSpec(slot, block.variant), leaveOut);
   if (!hasSettings(spec)) return null;
   const errors = new Map([...settingErrors(storefrontVariantSpec(slot, block.variant).settings, block.settings)]
     .map(([path, error]) => [path, t(error.key, error.values)]));

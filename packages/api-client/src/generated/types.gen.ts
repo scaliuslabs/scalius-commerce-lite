@@ -509,19 +509,29 @@ export type MarketPresence = {
 };
 
 export type StorefrontThemeDocument = {
-    version: 18;
-    template: 'market' | 'daily' | 'simple' | 'boutique' | 'one-product';
-    start: 'general' | 'electronics' | 'parts' | 'books' | 'wholesale' | 'grocery' | 'pharmacy' | 'household' | 'small' | 'food' | 'services' | 'codes' | 'tickets' | 'clothes' | 'shoes' | 'beauty' | 'baby' | 'single';
+    version: 19;
+    template: 'bazaar' | 'studio' | 'nest' | 'volt';
+    start: 'bazaar' | 'studio' | 'nest' | 'volt' | 'fresh' | 'street' | 'glow' | 'day' | 'shelf' | 'atelier' | 'pantry' | 'arcade';
     tokens: {
         colors: StorefrontThemeColors;
         colorScheme: 'light' | 'dark' | 'system';
         darkColors: StorefrontThemeColors | null;
         colorSchemeToggle: boolean;
-        typography: 'plain' | 'modern' | 'book' | 'poster';
-        radius: 'sharp' | 'soft' | 'round';
-        grid: 'shelf' | 'basket' | 'rows' | 'menu' | 'wall' | 'gallery';
-        cardSize: 'small' | 'normal' | 'large';
-        imageRatio: 'auto' | 'square' | 'portrait' | 'phone' | 'landscape';
+        typography: 'plain' | 'round' | 'modern' | 'line' | 'wide' | 'poster' | 'soft' | 'book' | 'grand';
+        titles: 'small' | 'medium' | 'large';
+        titleSide: 'start' | 'middle';
+        capitals: boolean;
+        radius: 'sharp' | 'round' | 'arch';
+        room: 'close' | 'medium' | 'airy';
+        buttonShape: 'square' | 'soft' | 'pill';
+        buttonEffect: 'shade' | 'swap' | 'slide';
+        secondButton: 'line' | 'soft';
+        across: 3 | 4 | 5 | 6;
+        acrossPhone: 1 | 2;
+        gap: 'touching' | 'close' | 'wide';
+        imageRatio: 'auto' | 'square' | 'tall' | 'wide';
+        photoFit: 'whole' | 'fill';
+        photoGround: 'none' | 'soft' | 'tints';
         headerTone: 'light' | 'dark' | 'brand';
     };
     brand: {
@@ -545,18 +555,36 @@ export type StorefrontThemeDocument = {
             variant: 'inline-nav';
             settings: {
                 talk: 'none' | 'ask' | 'call';
+                over: boolean;
+                menu: 'list' | 'panel' | 'side';
+                phoneMenu: 'words' | 'large' | 'pictures';
             };
             bindings?: StorefrontSettingBindings;
         } | {
             variant: 'search-first';
             settings: {
                 talk: 'none' | 'ask' | 'call';
+                over: boolean;
+                menu: 'list' | 'panel' | 'side';
+                phoneMenu: 'words' | 'large' | 'pictures';
             };
             bindings?: StorefrontSettingBindings;
         } | {
             variant: 'centered-logo';
             settings: {
                 talk: 'none' | 'ask' | 'call';
+                over: boolean;
+                menu: 'list' | 'panel' | 'side';
+                phoneMenu: 'words' | 'large' | 'pictures';
+            };
+            bindings?: StorefrontSettingBindings;
+        } | {
+            variant: 'two-rows';
+            settings: {
+                talk: 'none' | 'ask' | 'call';
+                over: boolean;
+                menu: 'list' | 'panel' | 'side';
+                phoneMenu: 'words' | 'large' | 'pictures';
             };
             bindings?: StorefrontSettingBindings;
         };
@@ -605,8 +633,11 @@ export type StorefrontThemeDocument = {
         card: {
             variant: 'standard';
             settings: {
+                shape: 'plain' | 'box' | 'tile' | 'beside';
+                words: 'start' | 'middle';
                 line: 'none' | 'facts' | 'pack' | 'brand' | 'colours' | 'words';
-                action: 'none' | 'add';
+                price: 'quiet' | 'loud';
+                button: 'none' | 'plus' | 'strip' | 'full';
             };
             bindings?: StorefrontSettingBindings;
             fields?: Array<string>;
@@ -616,17 +647,27 @@ export type StorefrontThemeDocument = {
         footer: {
             variant: 'columns';
             settings: {
-                tone: 'light' | 'dark';
+                tone: 'page' | 'light' | 'dark' | 'brand';
                 about: string;
             };
             bindings?: StorefrontSettingBindings;
         } | {
             variant: 'compact';
             settings: {
-                tone: 'light' | 'dark';
+                tone: 'page' | 'light' | 'dark' | 'brand';
                 about: string;
             };
             bindings?: StorefrontSettingBindings;
+        } | {
+            variant: 'large';
+            settings: {
+                tone: 'page' | 'light' | 'dark' | 'brand';
+                about: string;
+            };
+            bindings?: StorefrontSettingBindings;
+        };
+        cart: {
+            after: 'drawer' | 'note' | 'bar' | 'page';
         };
         page?: {
             width: 'text' | 'wide';
@@ -803,12 +844,6 @@ export type StorefrontSettingBindings = {
 
 export type StorefrontListingBlock = {
     layout: {
-        variant: 'auto';
-        settings: {
-            [key: string]: never;
-        };
-        bindings?: StorefrontSettingBindings;
-    } | {
         variant: 'pictures';
         settings: {
             [key: string]: never;
@@ -827,13 +862,26 @@ export type StorefrontListingBlock = {
         };
         bindings?: StorefrontSettingBindings;
     };
-    filters: 'left' | 'above';
+    filters: 'left' | 'drawer' | 'above';
+    head: 'words' | 'photo' | 'half';
+    groups: 'pills' | 'pictures' | 'words';
+    more: 'button' | 'numbers' | 'scroll';
 };
 
 export type StorefrontProductBlock = {
-    layout: 'facts' | 'quick' | 'looks' | 'stage' | 'order';
-    quantity: boolean;
-    secondButton: boolean;
+    photos: 'left' | 'right' | 'below' | 'grid' | 'stack' | 'slider';
+    width: 'half' | 'large' | 'edge';
+    phonePhotos: 'small' | 'dots' | 'number' | 'peek';
+    optionWords: 'soft' | 'joined' | 'pills' | 'list';
+    optionColours: 'dots' | 'photos' | 'named' | 'words' | 'list';
+    facts: 'none' | 'line' | 'table' | 'signs';
+    details: 'open' | 'folds' | 'tabs' | 'more';
+    detailsAt: 'beside' | 'below';
+    buttons: 'one' | 'stacked' | 'side';
+    buyNow: boolean;
+    amount: 'beside' | 'above' | 'cart';
+    sum: boolean;
+    bar: 'none' | 'phone' | 'both';
     emi: boolean;
     whatsapp: boolean;
     below: Array<'description' | 'spec_table' | 'content_blocks' | 'policies' | 'reviews' | 'sections' | 'compare_similar' | 'related' | 'recently_viewed'>;
@@ -843,10 +891,6 @@ export type StorefrontProductBlock = {
         values: StorefrontAppSettingValues;
         bindings?: StorefrontSettingBindings;
     }>;
-    fewFacts?: {
-        below: number;
-        use: string;
-    };
 };
 
 export type StorefrontAppSettingValues = {
@@ -870,7 +914,10 @@ export type StorefrontSectionList = Array<{
     keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
-        layout: 'strip' | 'cover' | 'beside';
+        layout: 'cover' | 'inset' | 'half' | 'trio' | 'strip';
+        tall: boolean;
+        words: 'start' | 'middle';
+        ground: 'soft' | 'accent' | 'brand' | 'dark';
         slides: Array<{
             image: string;
             phoneImage?: string;
@@ -9087,14 +9134,16 @@ export type ThemeLayout = {
         kind: 'product';
         before: Array<string>;
         after: Array<string>;
-        layout: 'facts' | 'quick' | 'looks' | 'stage' | 'order';
+        photos: 'left' | 'right' | 'below' | 'grid' | 'stack' | 'slider';
+        details: 'open' | 'folds' | 'tabs' | 'more';
+        detailsAt: 'beside' | 'below';
         below: Array<string>;
     } | {
         kind: 'collection';
         before: Array<string>;
         after: Array<string>;
         view: 'pictures' | 'rows' | 'overview';
-        filters: 'left' | 'above';
+        filters: 'left' | 'drawer' | 'above';
     } | {
         kind: 'page';
         before: Array<string>;
@@ -69970,7 +70019,7 @@ export type PostApiV1AdminSettingsThemeTemplateData = {
         /**
          * What the shop sells (a built-in template's start): the few values those goods need beyond the template's own. Left out: the template as it is.
          */
-        start?: 'general' | 'electronics' | 'parts' | 'books' | 'wholesale' | 'grocery' | 'pharmacy' | 'household' | 'small' | 'food' | 'services' | 'codes' | 'tickets' | 'clothes' | 'shoes' | 'beauty' | 'baby' | 'single';
+        start?: 'bazaar' | 'studio' | 'nest' | 'volt' | 'fresh' | 'street' | 'glow' | 'day' | 'shelf' | 'atelier' | 'pantry' | 'arcade';
         /**
          * How the store's logo is drawn, read from its pixels: the mean colour and share (0 to 1) of its dark and its light part, and whether the picture brings its own background. The header then takes a tone the logo is seen on. Left out: the template's own tone.
          */

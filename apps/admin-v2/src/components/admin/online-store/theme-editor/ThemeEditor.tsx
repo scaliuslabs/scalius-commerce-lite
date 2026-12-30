@@ -31,6 +31,7 @@ import {
   isStorefrontAppSection,
   storefrontSectionBlockLists,
   storefrontSettingAt,
+  storefrontThemeInLook,
   storefrontThemeSectionLists,
   storefrontThemeShowsDarkColors,
   withStorefrontPartTranslations,
@@ -38,6 +39,7 @@ import {
   type StorefrontSection,
   type StorefrontThemeColorSet,
   type StorefrontThemeDocument,
+  type StorefrontTemplateChoice,
 } from "@scalius/shared/storefront-theme";
 import { presencePath as presencePathOf } from "@scalius/shared/markets";
 import { PLUGIN_HOME_SECTIONS_MAX } from "@scalius/shared/plugins/storefront";
@@ -78,6 +80,9 @@ import { useFitReason } from "../use-fit-reason";
 import { appBlocksByKey, appSkinsByKey, resolveThemeForStore, toggleProductModule, withSectionSkin } from "../theme-settings";
 import { actionErrorText } from "../action-error";
 import { useTemplateName } from "../use-template-name";
+import { useLogo } from "../logo-color";
+import { appTemplates } from "../theme-library";
+import type { DesignView } from "./DesignPanel";
 import { PreviewColorSetContext, ShowPreviewDeviceContext, themeProblemTarget, type ThemeRevealRequest } from "../theme-reveal";
 import type { SetTheme } from "../theme-fields";
 import { useOpenThemePreview } from "../theme-preview";
@@ -170,7 +175,7 @@ const RemoveLayoutDialog = lazy(() => import("./LayoutDialogs").then((module) =>
 const ThemeTranslations = lazy(() => loadPanes().then((module) => ({ default: module.ThemeTranslations })));
 const WordsContrastNotice = lazy(() => loadPanes().then((module) => ({ default: module.WordsContrastNotice })));
 const SectionStyleSettings = lazy(() => loadPanes().then((module) => ({ default: module.SectionStyleSettings })));
-const ThemeSettingsPanel = lazy(() => loadPanes().then((module) => ({ default: module.ThemeSettingsPanel })));
+const DesignPanel = lazy(() => loadPanes().then((module) => ({ default: module.DesignPanel })));
 const SectionLibrary = lazy(() => import("./SampledSectionLibrary").then((module) => ({ default: module.SampledSectionLibrary })));
 const PublishDialog = lazy(() => import("./PublishDialog").then((module) => ({ default: module.PublishDialog })));
 const ThemeHistory = lazy(() => import("./ThemeHistory").then((module) => ({ default: module.ThemeHistory })));
@@ -233,7 +238,8 @@ const savesData = () => (navigator as Navigator & { connection?: { saveData?: bo
 
 /** Per-browser view choices (research P3: the zoom is remembered). */
 const VIEW_KEY = "scalius.themeEditor.view";
-interface ViewChoices { zoom: PreviewZoom; desktopWidth: DesktopWidth; sidebar: boolean }
+type EditorTab = "design" | "sections";
+interface ViewChoices { zoom: PreviewZoom; desktopWidth: DesktopWidth; sidebar: boolean; tab: EditorTab }
 function readView(): ViewChoices {
   try {
     const value = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "null") as Partial<ViewChoices> | null;
@@ -241,9 +247,11 @@ function readView(): ViewChoices {
       zoom: value?.zoom === "actual" ? "actual" : "fit",
       desktopWidth: DESKTOP_WIDTHS.includes(value?.desktopWidth as DesktopWidth) ? value!.desktopWidth! : "fill",
       sidebar: value?.sidebar !== false,
+      // A shop is given its look first; from then on the tab the merchant worked in opens.
+      tab: value?.tab === "sections" ? "sections" : "design",
     };
   } catch {
-    return { zoom: "fit", desktopWidth: "fill", sidebar: true };
+    return { zoom: "fit", desktopWidth: "fill", sidebar: true, tab: "design" };
   }
 }
 function writeView(view: ViewChoices) {
@@ -293,6 +301,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const storeShape = workspace.storeShape;
   const resolved = useMemo(() => resolveThemeForStore(theme, storeShape as Parameters<typeof resolveThemeForStore>[1]), [theme, storeShape]);
   const sectionName = useSectionName(appSections);
+  const logo = useLogo(whole.brand.logo ? media.previews.get(whole.brand.logo)?.url : null);
   const blockName = useBlockName();
   const pageNameOf = usePageName();
   const partTitle = usePartTitle();
@@ -374,7 +383,13 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const path = versionLacksPage ? presencePathOf(presence || null, "/") : addressOf(page);
 
   // ── Selection ────────────────────────────────────────────────────────────
-  const [tab, setTab] = useState<"sections" | "theme">("sections");
+  const tab = view.tab;
+  const setTab = (next: EditorTab) => setViewState((current) => {
+    if (current.tab === next) return current;
+    const value = { ...current, tab: next };
+    writeView(value);
+    return value;
+  });
   const [selectedField, setSelectedField] = useState<ThemeTextField | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -387,7 +402,6 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const setPage = (next: EditorPage) => afterText(() => {
     setPageState(next);
     setSelected(null);
-    setTab("sections");
     setSelectedField(null);
   });
   // A landing page undone or restored away: back to the homepage; a layout: back to the theme's default.
@@ -503,6 +517,19 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     const cards = productCardsMark(theme, preview.marks);
     if (cards) preview.send({ type: "reveal", id: cards });
   };
+
+  /** The preview goes to where a group of the design is seen. */
+  const showDesign = (group: DesignView) => {
+    if (group === "product" && page.kind !== "product") setPage({ kind: "product" });
+    else if (group === "category" && !["collection", "category", "search"].includes(page.kind)) setPage({ kind: "category" });
+    else if (group === "cards") showCards();
+  };
+  /** The whole shop in another look, as one step to undo; the homepage's sections stay (`storefrontThemeInLook`). */
+  const chooseLook = (choice: StorefrontTemplateChoice) => afterText(() => {
+    const fromKey = whole.apps?.template;
+    const fromTheme = fromKey ? appTemplates(workspace.apps).find((each) => each.key === fromKey)?.theme ?? null : undefined;
+    setDocument((current) => storefrontThemeInLook(current, choice, { fromTheme, logo: logo.drawing }));
+  });
 
   const canStartText = canEdit && previewRevision === null && !draft.busy && !draft.conflict
     && inspector && preview.fieldsEnabled && onCanvas !== null && onCanvas.at === path;
@@ -759,7 +786,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         setRevealErrors(true);
       } else {
         setSelected(null);
-        setTab("theme");
+        setTab("design");
         if (!desktop) setDrawerOpen(true);
         if (target.kind === "group") setThemeReveal({ group: target.group, colorSet: target.colorSet, nonce: Date.now() });
       }
@@ -1060,19 +1087,19 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   );
 
   const sidebar = (
-    <Tabs value={tab} onValueChange={(value) => setTab(value as "sections" | "theme")} className="flex h-full min-h-0 flex-col">
+    <Tabs value={tab} onValueChange={(value) => setTab(value as EditorTab)} className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 border-b border-border px-2 py-1.5">
         <TabsList className="w-full">
+          <TabsTrigger value="design" className="flex-1">{t("tabDesign")}</TabsTrigger>
           <TabsTrigger value="sections" className="flex-1">{t("tabSections")}</TabsTrigger>
-          <TabsTrigger value="theme" className="flex-1">{t("tabTheme")}</TabsTrigger>
         </TabsList>
       </div>
       <TabsContent value="sections" className="mt-0 min-h-0 flex-1">{tree}</TabsContent>
-      <TabsContent value="theme" className="mt-0 min-h-0 flex-1 overflow-y-auto">
+      <TabsContent value="design" className="mt-0 min-h-0 flex-1 overflow-y-auto">
         <fieldset disabled={!editable} className="min-w-0">
           <Suspense fallback={null}>
             <PreviewColorSetContext.Provider value={previewColors}>
-              <ThemeSettingsPanel theme={theme} resolved={resolved} media={media} apps={workspace.apps} setDraft={setDraft} reveal={themeReveal} onShowCards={showCards} />
+              <DesignPanel theme={theme} media={media} apps={workspace.apps} setDraft={setDraft} reveal={themeReveal} onLook={chooseLook} onView={showDesign} />
             </PreviewColorSetContext.Provider>
           </Suspense>
         </fieldset>
@@ -1332,7 +1359,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         <PhoneBottomBar label={t("editorBar")}>
           {([
             ["layers", Rows3, () => { setTab("sections"); setSelected(null); setDrawerOpen((open) => !(open && tab === "sections" && !selected)); }],
-            ["theme", SlidersHorizontal, () => { setTab("theme"); setSelected(null); setDrawerOpen((open) => !(open && tab === "theme")); }],
+            ["design", SlidersHorizontal, () => { setTab("design"); setSelected(null); setDrawerOpen((open) => !(open && tab === "design")); }],
             ["add", Plus, () => setLibraryAt(items.length)],
           ] as const).map(([key, Icon, onClick]) => (
             <TopBarButton key={key} label={t(`bar_${key}`)} tip={false} onClick={onClick} disabled={key === "add" && (!sections || !editable)} className="flex h-auto w-auto flex-1 flex-col gap-0.5 text-foreground hover:bg-accent">
@@ -1441,6 +1468,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
           // Saved at once, so the new page's preview shows it without waiting for the next pause.
           draft.saveSoon();
           setCreatingLanding(false);
+          setTab("sections");
           setPage({ kind: "landing", slug });
         }}
       />

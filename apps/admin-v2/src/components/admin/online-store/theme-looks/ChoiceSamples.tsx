@@ -1,23 +1,35 @@
 /**
- * The pictures of the choices that are not a layout: a look by its photo,
- * colours as a strip, letters in their own face, a button and a corner in the
- * shop's own colours. Only what the choice changes differs from one to the next.
+ * The pictures of the choices that are not a layout: colours as a strip,
+ * letters in their own face, a button and a corner in the shop's own colours.
+ * Only what the choice changes differs from one to the next. Runtime values
+ * reach CSS as custom properties (DESIGN.md).
  */
-export const LookSample = ({ src }: { src: string }) => <img src={src} alt="" width="160" height="120" loading="lazy" className="aspect-[4/3] w-full object-cover object-top" />;
+import type { CSSProperties } from "react";
+import type { StorefrontTypePairing } from "@scalius/shared/storefront-theme";
+import { typePairingPreview } from "../theme-typography";
+
+const vars = (values: Record<string, string | number>) => values as CSSProperties;
 
 /** Page, soft ground, ink, button. */
-export const ColourSample = ({ colours }: { colours: readonly string[] }) => (
-  <span className="grid h-9 grid-flow-col">{colours.map((colour, at) => <span key={at} style={{ background: colour }} />)}</span>
+export const ColorSample = ({ colors }: { colors: readonly string[] }) => (
+  <span className="grid h-9 grid-flow-col">{colors.map((color, at) => <span key={at} className="bg-(--sample)" style={vars({ "--sample": color })} />)}</span>
 );
 
-export const LetterSample = ({ family, weight, capitals = false }: { family: string; weight: number; capitals?: boolean }) => (
-  <span className="grid h-9 place-items-center bg-card text-foreground" style={{ fontFamily: family, fontWeight: weight }}><span className="text-heading-lg">{capitals ? "AG" : "Ag"} অ</span></span>
+export function LetterSample({ pairing }: { pairing: StorefrontTypePairing }) {
+  const { heading } = typePairingPreview(pairing);
+  return (
+    <span className="grid h-9 place-items-center bg-card font-(family-name:--sample) text-foreground" style={vars({ "--sample": heading.stack, "--sample-weight": heading.weight })}>
+      <span className="text-heading-lg"><span className="font-(--sample-weight)">{pairing === "line" ? "AG" : "Ag"} অ</span></span>
+    </span>
+  );
+}
+
+export const ButtonSample = ({ radius, words, color, ink }: { radius: number; words: string; color: string; ink: string }) => (
+  <span className="grid h-12 place-items-center bg-card px-2">
+    <span className="grid h-8 w-full place-items-center overflow-hidden rounded-(--sample-radius) bg-(--sample) text-body font-medium text-(--sample-ink)" style={vars({ "--sample-radius": `${radius}px`, "--sample": color, "--sample-ink": ink })}>{words}</span>
+  </span>
 );
 
-export const ButtonSample = ({ radius, words, colour, ink }: { radius: string; words: string; colour: string; ink: string }) => (
-  <span className="grid h-12 place-items-center bg-card px-2"><span className="grid h-8 w-full place-items-center text-body font-medium" style={{ background: colour, color: ink, borderRadius: radius }}>{words}</span></span>
-);
-
-export const CornerSample = ({ radius, colour }: { radius: string; colour: string }) => (
-  <span className="grid h-16 place-items-center bg-card"><span className="h-11 w-10 border" style={{ borderRadius: radius, background: colour }} /></span>
+export const CornerSample = ({ radius, color }: { radius: string; color: string }) => (
+  <span className="grid h-16 place-items-center bg-card"><span className="h-11 w-10 rounded-(--sample-radius) border bg-(--sample)" style={vars({ "--sample-radius": radius, "--sample": color })} /></span>
 );

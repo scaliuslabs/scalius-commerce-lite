@@ -115,7 +115,7 @@ export const CHOICE_DRAWINGS: Drawings = {
     beside: <>{each(2, (at) => <><Edge at={[8, 7 + at * 27, 68, 23]} r={3} /><Photo at={[11, 10 + at * 27, 18, 17]} /><Lines x={34} y={12 + at * 27} widths={[30, 20]} gap={5} /><Title at={[34, 23 + at * 27, 14]} h={2.5} /></>)}</>,
   },
   photoShape: {
-    auto: <><Photo at={[8, 10, 19, 19]} /><Photo at={[32, 10, 19, 28]} /><Photo at={[56, 10, 20, 14]} /></>,
+    auto: <>{([[26, 16, 32, 32], [30, 6, 24, 52], [14, 21, 56, 22]] as const).map((at) => <rect key={at[0]} x={at[0]} y={at[1]} width={at[2]} height={at[3]} rx="2" strokeDasharray="3 2" className="fill-none stroke-info" />)}</>,
     square: two((x) => <Thing x={x} y={10} w={29} h={29} />),
     tall: two((x) => <Thing x={x} y={5} w={29} h={41} />),
     wide: two((x) => <Thing x={x} y={14} w={29} h={20} />),
@@ -259,6 +259,7 @@ export const CHOICE_DRAWINGS: Drawings = {
   cartAfter: {
     drawer: <><Photo at={[5, 8, 30, 36]} /><Lines x={5} y={49} widths={[24, 16]} /><rect x="46" y="0.5" width="37.5" height="63" className="fill-card stroke-input" />{each(2, (at) => <><Photo at={[50, 8 + at * 16, 10, 12]} /><Line at={[63, 11 + at * 16, 15]} h={2} /></>)}<Press at={[50, 50, 29, 7]} /></>,
     note: <><Photo at={[5, 8, 34, 42]} /><Lines x={46} y={34} widths={[26, 18]} /><rect x="42" y="4" width="38" height="20" rx="3" className="fill-card stroke-foreground" /><Path d="m47 14 2.500 2.500 4.500-5" /><Line at={[58, 12.5, 17]} /></>,
+    bar: phone(<><Photo at={[29, 8, 12, 15]} /><Photo at={[43, 8, 12, 15]} /><Photo at={[29, 27, 12, 15]} /><Photo at={[43, 27, 12, 15]} /><Fill at={[27, 46, 30, 11]} r={3} tone="fill-foreground" /><Line at={[31, 50.250, 9]} tone="fill-card" /><Line at={[46, 50.250, 7]} tone="fill-card" /></>),
     page: <>{each(3, (at) => <><Photo at={[6, 8 + at * 16, 12, 12]} /><Line at={[22, 12 + at * 16, 22]} /></>)}<Edge at={[52, 8, 27, 34]} /><Lines x={56} y={14} widths={[18, 13]} /><Press at={[56, 30, 19, 7]} /></>,
   },
   footer: {

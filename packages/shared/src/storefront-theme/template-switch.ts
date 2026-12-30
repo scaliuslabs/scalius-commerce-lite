@@ -78,3 +78,23 @@ export function switchStorefrontTemplate(
     plan: { from, to: choice.key, restored: false, moved: carry.moved, kept: carry.kept, left: carry.left },
   };
 }
+
+/**
+ * The draft in another look with its homepage as it stands, for a merchant who
+ * tries looks on his own shop: colours, letters, cards and pages are the
+ * look's (`switchStorefrontTemplate`), every section of the homepage stays in
+ * its place with its content, and its first banner stands as the look's does.
+ */
+export function storefrontThemeInLook(
+  current: StorefrontThemeDocument,
+  choice: StorefrontTemplateChoice,
+  options: Pick<NonNullable<Parameters<typeof switchStorefrontTemplate>[2]>, "fromTheme" | "logo"> = {},
+): StorefrontThemeDocument {
+  const { theme } = switchStorefrontTemplate(current, choice, options);
+  const own = choice.kind === "core" ? storefrontTemplateTheme(choice.key, choice.start).pages.home : choice.theme.sections ?? [];
+  const shape = own.find((section) => section.type === "hero")?.settings;
+  const first = current.pages.home.findIndex((section) => section.type === "hero");
+  const home = current.pages.home.map((section, at) => (at === first && section.type === "hero" && shape
+    ? { ...section, settings: { ...shape, slides: section.settings.slides } } : section));
+  return { ...theme, ...(current.translations ? { translations: current.translations } : {}), pages: { ...theme.pages, home, homeMode: current.pages.homeMode } };
+}

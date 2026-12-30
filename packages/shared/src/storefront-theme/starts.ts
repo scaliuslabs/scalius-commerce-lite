@@ -55,18 +55,18 @@ const start = (template: StorefrontTemplateId, en: string, bn: string, helpEn: s
 
 /** The ready looks, in the order they are shown; the first of a theme is the theme itself. */
 export const STOREFRONT_STARTS = {
-  bazaar: start("bazaar", "Bazaar", "বাজার", "White boxes, marigold buttons, everything on the card", "সাদা বাক্স, গাঁদা রঙের বোতাম, কার্ডেই সব তথ্য", "Phones, gadgets, a bit of everything", "ফোন, গ্যাজেট, সব রকমের জিনিস"),
-  studio: start("studio", "Studio", "স্টুডিও", "Photo to photo, black and white, capitals", "ছবির পাশে ছবি, সাদা-কালো", "Clothes, bags, shoes", "পোশাক, ব্যাগ, জুতা"),
-  nest: start("nest", "Nest", "নীড়", "Cream, a soft serif, round corners", "ক্রিম রং, নরম অক্ষর, গোল কোণ", "Home, furniture, lamps, baby", "ঘর, আসবাব, বাতি, শিশু"),
-  volt: start("volt", "Volt", "ভোল্ট", "Nearly black with one bright lime", "প্রায় কালো, সঙ্গে উজ্জ্বল লেবু রং", "Tech, tools, sport, cars", "প্রযুক্তি, যন্ত্র, খেলা, গাড়ি"),
-  fresh: start("bazaar", "Fresh", "তাজা", "Many small goods, round letters, leaf green", "অনেক ছোট পণ্য, গোল অক্ষর, পাতা-সবুজ", "Groceries, medicine, household", "মুদি, ওষুধ, ঘরের জিনিস"),
-  street: start("studio", "Street", "স্ট্রিট", "Heavy capitals, a black header, one hot orange", "ভারী বড় অক্ষর, কালো হেডার, একটি গরম কমলা", "Sneakers, streetwear", "স্নিকার্স, স্ট্রিটওয়্যার"),
-  glow: start("nest", "Glow", "আভা", "Blush and plum, words in the middle", "হালকা গোলাপি ও বেগুনি-লাল, মাঝখানে লেখা", "Beauty, skin, perfume", "প্রসাধনী, ত্বক, সুগন্ধি"),
-  day: start("volt", "Volt day", "ভোল্ট দিন", "White, wide letters, black pills", "সাদা, চওড়া অক্ষর, কালো গোল বোতাম", "One strong product, or a few", "একটি বা অল্প কয়েকটি বিশেষ পণ্য"),
-  shelf: start("bazaar", "Shelf", "তাক", "Rows with facts, tall covers, old red", "তথ্যসহ সারি, লম্বা প্রচ্ছদ, পুরোনো লাল", "Books, parts, wholesale", "বই, যন্ত্রাংশ, পাইকারি"),
-  atelier: start("studio", "Atelier", "আতেলিয়ে", "Ivory, a quiet serif, thin lines", "হাতির দাঁতের সাদা, শান্ত অক্ষর, সরু রেখা", "Jewellery, watches, sarees", "গয়না, ঘড়ি, শাড়ি"),
-  pantry: start("nest", "Pantry", "ভাঁড়ার", "Butter yellow, bottle green, round letters", "মাখন-হলুদ, গাঢ় সবুজ, গোল অক্ষর", "Food, cakes, spices, tea", "খাবার, কেক, মসলা, চা"),
-  arcade: start("volt", "Arcade", "আর্কেড", "Violet in the dark, heavy letters", "অন্ধকারে বেগুনি, ভারী অক্ষর", "Games, credit, codes", "গেম, ক্রেডিট, কোড"),
+  bazaar: start("bazaar", "Bazaar", "বাজার", "For big shops: search, offers and full details on every card", "বড় দোকানের জন্য: সার্চ, অফার আর কার্ডেই সব তথ্য", "Phones, gadgets, a bit of everything", "ফোন, গ্যাজেট, সব রকমের জিনিস"),
+  studio: start("studio", "Studio", "স্টুডিও", "Large photos, black and white, capital letters", "বড় ছবি, সাদা-কালো, পরিষ্কার নকশা", "Clothes, bags, shoes", "পোশাক, ব্যাগ, জুতা"),
+  nest: start("nest", "Nest", "নীড়", "Warm cream, soft letters, rounded corners", "উষ্ণ ক্রিম রং, নরম অক্ষর, গোল কোণ", "Home, furniture, lamps, baby", "ঘর, আসবাব, বাতি, শিশু"),
+  volt: start("volt", "Volt", "ভোল্ট", "Dark, with one bright lime color", "গাঢ় রং, সঙ্গে একটি উজ্জ্বল লেবু রং", "Tech, tools, sport, cars", "প্রযুক্তি, যন্ত্র, খেলা, গাড়ি"),
+  fresh: start("bazaar", "Fresh", "তাজা", "Many small products, leaf green, quick to add", "অনেক ছোট পণ্য, পাতা সবুজ, এক চাপে কার্টে", "Groceries, medicine, household", "মুদি, ওষুধ, ঘরের জিনিস"),
+  street: start("studio", "Street", "স্ট্রিট", "Heavy capital letters, black and orange", "মোটা অক্ষর, কালো আর কমলা", "Sneakers, streetwear", "স্নিকার্স, স্ট্রিটওয়্যার"),
+  glow: start("nest", "Glow", "আভা", "Soft pink and plum, everything centered", "হালকা গোলাপি আর গাঢ় বরই রং, সব মাঝখানে", "Beauty, skin, perfume", "প্রসাধনী, ত্বক, সুগন্ধি"),
+  day: start("volt", "Volt day", "ভোল্ট ডে", "White, wide letters, black buttons", "সাদা, চওড়া অক্ষর, কালো বাটন", "One strong product, or a few", "একটি বা অল্প কয়েকটি বিশেষ পণ্য"),
+  shelf: start("bazaar", "Shelf", "তাক", "Products in a list with their details, deep red", "তথ্যসহ তালিকায় পণ্য, গাঢ় লাল", "Books, parts, wholesale", "বই, যন্ত্রাংশ, পাইকারি"),
+  atelier: start("studio", "Atelier", "আতেলিয়ে", "Ivory, an elegant serif, thin lines", "হালকা আইভরি, মার্জিত অক্ষর, সরু রেখা", "Jewellery, watches, sarees", "গয়না, ঘড়ি, শাড়ি"),
+  pantry: start("nest", "Pantry", "ভাঁড়ার", "Butter yellow and bottle green, round letters", "মাখন হলুদ আর গাঢ় সবুজ, গোল অক্ষর", "Food, cakes, spices, tea", "খাবার, কেক, মসলা, চা"),
+  arcade: start("volt", "Arcade", "আর্কেড", "Purple on dark, heavy letters", "গাঢ় পটভূমিতে বেগুনি, মোটা অক্ষর", "Games, credit, codes", "গেম, ক্রেডিট, কোড"),
 } as const satisfies Record<string, Start>;
 export type StorefrontStartId = keyof typeof STOREFRONT_STARTS;
 export const STOREFRONT_START_IDS = Object.keys(STOREFRONT_STARTS) as [StorefrontStartId, ...StorefrontStartId[]];

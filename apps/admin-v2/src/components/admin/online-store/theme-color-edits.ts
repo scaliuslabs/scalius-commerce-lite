@@ -246,12 +246,12 @@ const madeFrom = new WeakMap<object, Record<StorefrontThemeColorKey, string>>();
  */
 /** The named palette a theme's colours are, or null once one was changed. */
 export function themePalette(theme: StorefrontThemeDocument): StorefrontThemePaletteKey | null {
-  return STOREFRONT_THEME_PALETTE_KEYS.find((key) => sameFormValue(STOREFRONT_THEME_PALETTES[key], theme.tokens.colors)) ?? null;
+  return STOREFRONT_THEME_PALETTE_KEYS.find((key) => sameFormValue(STOREFRONT_THEME_PALETTES[key].light, theme.tokens.colors)) ?? null;
 }
 
 /** The theme in a named palette; its light or dark choice stays, and dark colours made from the old ones follow. */
 export function setThemePalette(theme: StorefrontThemeDocument, key: StorefrontThemePaletteKey): StorefrontThemeDocument {
-  return withPalette(theme, { ...STOREFRONT_THEME_PALETTES[key] });
+  return withPalette(theme, { ...STOREFRONT_THEME_PALETTES[key].light });
 }
 
 /** The theme in the colours made from one brand colour; its light or dark choice stays. */

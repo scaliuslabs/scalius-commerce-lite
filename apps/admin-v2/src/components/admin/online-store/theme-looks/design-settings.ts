@@ -17,6 +17,7 @@ import {
   storefrontBlockSwitch,
   type StorefrontThemeDocument,
 } from "@scalius/shared/storefront-theme";
+import { setColorScheme } from "../theme-settings";
 
 type Theme = StorefrontThemeDocument;
 export type DesignValue = string | number | boolean;
@@ -33,6 +34,8 @@ export interface DesignSetting {
   more?: true;
   /** Seen on one device only: choosing it shows that one. */
   device?: "phone" | "desktop";
+  /** It has a line of help (`<id>.help`). */
+  help?: true;
 }
 
 const YES_NO = [false, true] as const;
@@ -64,9 +67,9 @@ export const DESIGN_SETTINGS = {
   talk: { group: "header", path: header("talk"), values: STOREFRONT_HEADER_TALKS, across: 3, more: true },
 
   cardShape: { group: "cards", path: card("shape"), values: STOREFRONT_CARD_SHAPES, across: 4 },
-  photoShape: { group: "cards", path: token("imageRatio"), values: STOREFRONT_IMAGE_RATIOS, across: 4 },
+  photoShape: { group: "cards", path: token("imageRatio"), values: STOREFRONT_IMAGE_RATIOS, across: 4, help: true },
   photoGround: { group: "cards", path: token("photoGround"), values: STOREFRONT_PHOTO_GROUNDS, across: 3 },
-  photoFit: { group: "cards", path: token("photoFit"), values: STOREFRONT_PHOTO_FITS, across: 2 },
+  photoFit: { group: "cards", path: token("photoFit"), values: STOREFRONT_PHOTO_FITS, across: 2, help: true },
   cardButton: { group: "cards", path: card("button"), values: STOREFRONT_CARD_BUTTONS, across: 4 },
   across: { group: "cards", path: token("across"), values: STOREFRONT_ACROSS, across: 4, device: "desktop" },
   gap: { group: "cards", path: token("gap"), values: STOREFRONT_GAP_IDS, across: 3 },
@@ -76,16 +79,16 @@ export const DESIGN_SETTINGS = {
   acrossPhone: { group: "cards", path: token("acrossPhone"), values: STOREFRONT_ACROSS_PHONE, across: 2, more: true, device: "phone" },
 
   listing: { group: "category", path: ["blocks", "listing", "layout", "variant"], values: ids(STOREFRONT_LISTING_VARIANTS), across: 3 },
-  filters: { group: "category", path: listing("filters"), values: STOREFRONT_LISTING_FILTERS, across: 3, device: "desktop" },
-  listingHead: { group: "category", path: listing("head"), values: STOREFRONT_LISTING_HEADS, across: 3 },
+  filters: { group: "category", path: listing("filters"), values: STOREFRONT_LISTING_FILTERS, across: 3, device: "desktop", help: true },
+  listingHead: { group: "category", path: listing("head"), values: STOREFRONT_LISTING_HEADS, across: 3, help: true },
   listingGroups: { group: "category", path: listing("groups"), values: STOREFRONT_LISTING_GROUPS, across: 3 },
   listingMore: { group: "category", path: listing("more"), values: STOREFRONT_LISTING_MORE, across: 3 },
 
   photos: { group: "product", path: product("photos"), values: STOREFRONT_PRODUCT_PHOTOS, across: 3, device: "desktop" },
   photoSize: { group: "product", path: product("width"), values: STOREFRONT_PRODUCT_WIDTHS, across: 3, device: "desktop" },
   optionWords: { group: "product", path: product("optionWords"), values: STOREFRONT_OPTION_WORDS, across: 4 },
-  optionColors: { group: "product", path: product("optionColours"), values: STOREFRONT_OPTION_COLOURS, across: 3 },
-  details: { group: "product", path: product("details"), values: STOREFRONT_PRODUCT_DETAILS, across: 4 },
+  optionColors: { group: "product", path: product("optionColours"), values: STOREFRONT_OPTION_COLOURS, across: 3, help: true },
+  details: { group: "product", path: product("details"), values: STOREFRONT_PRODUCT_DETAILS, across: 4, help: true },
   detailsAt: { group: "product", path: product("detailsAt"), values: STOREFRONT_PRODUCT_DETAILS_AT, across: 2, device: "desktop" },
   buyButtons: { group: "product", path: product("buttons"), values: STOREFRONT_PRODUCT_BUTTONS, across: 3 },
   facts: { group: "product", path: product("facts"), values: STOREFRONT_PRODUCT_FACTS, across: 4, more: true },
@@ -95,7 +98,7 @@ export const DESIGN_SETTINGS = {
   phonePhotos: { group: "product", path: product("phonePhotos"), values: STOREFRONT_PRODUCT_PHONE_PHOTOS, across: 4, more: true, device: "phone" },
   bar: { group: "product", path: product("bar"), values: STOREFRONT_PRODUCT_BARS, across: 3, more: true },
 
-  cartAfter: { group: "ends", path: ["blocks", "cart", "after"], values: STOREFRONT_CART_AFTER, across: 3 },
+  cartAfter: { group: "ends", path: ["blocks", "cart", "after"], values: STOREFRONT_CART_AFTER, across: 2 },
   footer: { group: "ends", path: ["blocks", "footer", "variant"], values: ids(STOREFRONT_FOOTER_VARIANTS), across: 3 },
   footerTone: { group: "ends", path: ["blocks", "footer", "settings", "tone"], values: STOREFRONT_FOOTER_TONES, across: 4 },
 
@@ -112,12 +115,20 @@ export const DESIGN_GROUPS = ["text", "header", "cards", "category", "product", 
 export const designSettingsOf = (group: DesignGroupId): DesignSettingId[] =>
   (Object.keys(DESIGN_SETTINGS) as DesignSettingId[]).filter((id) => DESIGN_SETTINGS[id].group === group);
 
+/** The setting whose value stands at a path of the document, if it is one of these. */
+export function designSettingAt(path: readonly string[]): { id: DesignSettingId; values: readonly DesignValue[] } | null {
+  const id = (Object.keys(DESIGN_SETTINGS) as DesignSettingId[]).find((each) => DESIGN_SETTINGS[each].path.join("/") === path.join("/"));
+  return id ? { id, values: DESIGN_SETTINGS[id].values } : null;
+}
+
 export function designValue(theme: Theme, id: DesignSettingId): DesignValue {
   return DESIGN_SETTINGS[id].path.reduce<unknown>((part, key) => (part as Record<string, unknown>)[key], theme) as DesignValue;
 }
 
 /** The theme with one choice made; a block's other variant keeps the settings both have. */
 export function withDesignValue(theme: Theme, id: DesignSettingId, value: DesignValue): Theme {
+  // Dark pages bring dark colours with them.
+  if (id === "scheme") return setColorScheme(theme, value as "light" | "dark" | "system");
   const { path } = DESIGN_SETTINGS[id];
   const put = (part: unknown, at: number): unknown => {
     const key = path[at]!;
