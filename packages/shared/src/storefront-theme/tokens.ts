@@ -216,12 +216,12 @@ export const STOREFRONT_FONTS = {
   figtree: { family: "Figtree", bangla: false, fallback: '"Figtree Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
   "tiro-bangla": { family: "Tiro Bangla", bangla: true, fallback: '"Tiro Bangla Fallback", Georgia, "Times New Roman", serif' },
   "anek-bangla": { family: "Anek Bangla", bangla: true, fallback: '"Anek Bangla Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
-  "baloo-da-2": { family: "Baloo Da 2", bangla: true, fallback: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
-  jost: { family: "Jost", bangla: false, fallback: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
-  archivo: { family: "Archivo", bangla: false, fallback: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
-  "archivo-wide": { family: "Archivo Wide", bangla: false, fallback: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
-  fraunces: { family: "Fraunces", bangla: false, fallback: 'Georgia, "Times New Roman", serif' },
-  gloock: { family: "Gloock", bangla: false, fallback: 'Georgia, "Times New Roman", serif' },
+  "baloo-da-2": { family: "Baloo Da 2", bangla: true, fallback: '"Baloo Da 2 Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
+  jost: { family: "Jost", bangla: false, fallback: '"Jost Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
+  archivo: { family: "Archivo", bangla: false, fallback: '"Archivo Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
+  "archivo-wide": { family: "Archivo Wide", bangla: false, fallback: '"Archivo Wide Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
+  fraunces: { family: "Fraunces", bangla: false, fallback: '"Fraunces Fallback", Georgia, "Times New Roman", serif' },
+  gloock: { family: "Gloock", bangla: false, fallback: '"Gloock Fallback", Georgia, "Times New Roman", serif' },
 } as const satisfies Record<string, { family: string; bangla: boolean; fallback: string }>;
 export type StorefrontFontKey = keyof typeof STOREFRONT_FONTS;
 /** The family Bangla is set in where a pair's own holds none. */

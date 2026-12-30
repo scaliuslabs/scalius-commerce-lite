@@ -1,13 +1,20 @@
-// The storefront's self-hosted type pairing files, for the Theme page's
-// Typography picker. Imported only when the picker opens (dynamic import), so
-// the Theme page's first render never carries the font URLs or downloads a
-// face. The files are the storefront's own (apps/storefront/src/lib/
+// The storefront's self-hosted type pairing files, for the
+// font samples of the Design tab. Imported once the tab shows (dynamic
+// import), so the editor's first render never carries the font URLs or
+// downloads a face. The files are the storefront's own (apps/storefront/src/lib/
 // theme-fonts.ts); faces register under
 // `Preview <Family>` names so they never shadow the dashboard's Inter or
 // Noto Sans Bengali, and the browser fetches each file only when a preview
 // line uses it.
 import anekBanglaBengali from "@scalius/shared/fonts/anek-bangla-bengali-800.woff2?url";
 import anekBanglaLatin from "@scalius/shared/fonts/anek-bangla-latin-800.woff2?url";
+import archivoLatin from "@scalius/shared/fonts/archivo-latin-400-600.woff2?url";
+import archivoWideLatin from "@scalius/shared/fonts/archivo-wide-latin-600.woff2?url";
+import balooDa2Bengali from "@scalius/shared/fonts/baloo-da-2-bengali-700.woff2?url";
+import balooDa2Latin from "@scalius/shared/fonts/baloo-da-2-latin-700.woff2?url";
+import frauncesLatin from "@scalius/shared/fonts/fraunces-latin-400.woff2?url";
+import gloockLatin from "@scalius/shared/fonts/gloock-latin-400.woff2?url";
+import jostLatin from "@scalius/shared/fonts/jost-latin-400-600.woff2?url";
 import figtreeLatin from "@scalius/shared/fonts/figtree-latin-400-600.woff2?url";
 import tiroBanglaLatin from "@scalius/shared/fonts/tiro-bangla-latin-400.woff2?url";
 import tiroBanglaBengali from "@scalius/shared/fonts/tiro-bangla-bengali-400.woff2?url";
@@ -50,6 +57,25 @@ const FILES: Record<StorefrontFontKey, PreviewFile[]> = {
   "anek-bangla": [
     { url: anekBanglaLatin, weights: "800", unicodeRange: LATIN_RANGE },
     { url: anekBanglaBengali, weights: "800", unicodeRange: BENGALI_RANGE },
+  ],
+  "baloo-da-2": [
+    { url: balooDa2Latin, weights: "700", unicodeRange: LATIN_RANGE },
+    { url: balooDa2Bengali, weights: "700", unicodeRange: BENGALI_RANGE },
+  ],
+  jost: [
+    { url: jostLatin, weights: "400 600", unicodeRange: LATIN_RANGE },
+  ],
+  archivo: [
+    { url: archivoLatin, weights: "400 600", unicodeRange: LATIN_RANGE },
+  ],
+  "archivo-wide": [
+    { url: archivoWideLatin, weights: "600", unicodeRange: LATIN_RANGE },
+  ],
+  fraunces: [
+    { url: frauncesLatin, weights: "400", unicodeRange: LATIN_RANGE },
+  ],
+  gloock: [
+    { url: gloockLatin, weights: "400", unicodeRange: LATIN_RANGE },
   ],
 };
 
