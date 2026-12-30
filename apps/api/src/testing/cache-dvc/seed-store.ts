@@ -70,6 +70,9 @@ export function everySectionTheme() {
   };
   set("hero", {
     layout: "strip",
+    tall: false,
+    words: "start",
+    ground: "soft",
     slides: [
       { image: "media_hero", phoneImage: "media_side", focalPoint: { x: 40, y: 60 }, alt: "Eid", heading: "Eid", buttonLabel: "Shop", link: "/collections/col_manual" },
       { image: "media_banner", focalPoint: { x: 50, y: 50 }, alt: "Banner", link: null },
