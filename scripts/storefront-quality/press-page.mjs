@@ -544,7 +544,9 @@ export function installPress(limits) {
     if (rec.signed === null && rec.t0 !== null) {
       const busy = rec.el?.closest('[aria-busy="true"]');
       const ring = busy && getComputedStyle(busy, "::after");
-      if (ring && ring.content !== "none" && Number(ring.opacity) > 0.5) rec.signed = t;
+      // At once a tint of its own ink over it, the ring only when it takes longer.
+      const tinted = busy && getComputedStyle(busy).backgroundImage !== "none" && Number.parseFloat(getComputedStyle(busy).getPropertyValue("--press-tint")) >= 5;
+      if (tinted || ring && ring.content !== "none" && Number(ring.opacity) > 0.5) rec.signed = t;
     }
     if (rec.stands === null && rec.t0 !== null) { const layer = front(); if (layer && layer !== rec.front && !rec.layers.has(layer)) rec.stands = t; }
     if (document.activeElement !== rec.focus) { rec.focus = document.activeElement; if (rec.focus !== document.body) rec.focused = t; }
