@@ -8,7 +8,7 @@
 // language catalogue carries these keys), the dashboard in the staff
 // member's. Browser-safe and free of the checkout presets.
 import { formatNumber, numberLocale } from "./locale-format";
-import { dateAnswerText, readDateAnswer } from "./line-date-input";
+import { dateAnswerText, readDateAnswer } from "./line-date-answer";
 import { parseBuyerUploadValue } from "./buyer-upload-value";
 import { LINE_ADJUSTMENT_KEY, LINE_BUNDLE_KEY, LINE_PURCHASE_OPTION_PROPERTY_KEY } from "./line-identity";
 
