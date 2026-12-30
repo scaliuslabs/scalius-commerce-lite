@@ -2094,8 +2094,8 @@ async function hovers(page, controls) {
     // The words as they are drawn under the pointer: their colours, and their boxes inside the control.
     const { words, underlined } = await page.evaluate(({ id, clip }) => {
       // A colour transition (the hover's, or the words coming back from hidden) drawn to its end.
-      // One without an end (a busy ring) has no last frame to go to.
-      for (const animation of document.getAnimations()) if (Number.isFinite(animation.effect?.getComputedTiming().endTime ?? Infinity)) animation.finish();
+      // An endless one (a waiting ring, a skeleton) has no end to go to.
+      for (const animation of document.getAnimations()) if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
       const element = document.querySelector(`[data-pt-control="${id}"]`);
       const out = [];
       // Where its box has no hover surface its words keep, the hovered control is underlined instead (`--pt-hd`).
