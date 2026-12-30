@@ -38,9 +38,10 @@ import { and, desc, eq, inArray, isNotNull, isNull, notInArray, sql, type SQL } 
 import type { Database } from "@scalius/database/client";
 import { fromMinor } from "@scalius/shared/money";
 import { orderDueMinor } from "@scalius/shared/order-due";
+import { qualifiedColumn } from "../../utils/qualified-column";
 import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
 import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
-import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, orderSplitPlan, pricedForMethodSql, type ParcelItem, parcelItemsSql, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, unitsLeftSql } from "../order-kernel";
+import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, orderPaymentPlanStatusSql, orderSplitPlan, pricedForMethodSql, type ParcelItem, parcelItemsSql, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, unitsLeftSql } from "../order-kernel";
 import { presentBuyerPaymentTerms } from "./payment-terms-columns";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { storedObjectKeyUrl } from "../../integrations/storage";
@@ -422,6 +423,7 @@ export function buyerOrderViewSelection() {
             WHERE ${paymentDisputes.orderId} = ${outerOrderId} AND ${paymentDisputes.status} IN ('needs_response', 'under_review')
         )`.mapWith(Number),
         refundedMinor: refundedMinorSql(),
+        paymentPlanStatus: orderPaymentPlanStatusSql(qualifiedColumn(orders.id)),
         // 1 when every parcel the courier still has is on its way back: nothing is coming to the buyer.
         comingBack: sql<number>`COALESCE((
             SELECT MIN(CASE WHEN ${deliveryShipments.status} = ${ShipmentStatus.RETURNING} THEN 1 ELSE 0 END) FROM ${deliveryShipments}
@@ -439,6 +441,9 @@ export interface BuyerOrderFactsRow {
     shippingMethodKind: string | null;
     requiresShipping: boolean | null;
     paidAmountMinor: number;
+    balanceDueMinor: number;
+    /** The order's plan in force (`buyerOrderViewSelection`). */
+    paymentPlanStatus: string | null;
     disputedMinor: number;
     disputeOpen: number | boolean;
     refundedMinor: number;
@@ -460,6 +465,8 @@ export function buyerOrderFacts(order: BuyerOrderFactsRow): BuyerOrderFacts {
         shippingMethodKind: order.shippingMethodKind,
         requiresShipping: order.requiresShipping,
         paidAmount: order.paidAmountMinor,
+        due: orderDueMinor(order),
+        paymentPlanStatus: order.paymentPlanStatus,
         refundedAmount: Number(order.refundedMinor) || 0,
         disputedAmount: Number(order.disputedMinor) || 0,
         disputeOpen: Boolean(Number(order.disputeOpen)),
@@ -587,6 +594,7 @@ export async function getCustomerOrders(
             disputeOpen: number;
             refundedMinor: number;
             comingBack: number;
+            paymentPlanStatus: string | null;
             holdExpired: number;
             pickupReadyAt: Date | null;
             createdAt: number | null;
@@ -704,8 +712,8 @@ export async function getCustomerOrders(
     }
 
     // Format response
-    const formattedOrders = customerOrders.map(({ disputedMinor, disputeOpen, refundedMinor, comingBack, paymentTermsDays, holdExpired, pickupReadyAt, ...order }) => {
-        const buyerView = buyerOrderView(buyerOrderFacts({ ...order, paymentTermsDays, disputedMinor, disputeOpen, refundedMinor, comingBack, holdExpired, pickupReadyAt }), "account");
+    const formattedOrders = customerOrders.map(({ disputedMinor, disputeOpen, refundedMinor, comingBack, paymentPlanStatus, paymentTermsDays, holdExpired, pickupReadyAt, ...order }) => {
+        const buyerView = buyerOrderView(buyerOrderFacts({ ...order, paymentTermsDays, disputedMinor, disputeOpen, refundedMinor, comingBack, paymentPlanStatus, holdExpired, pickupReadyAt }), "account");
         return {
         ...order,
         ...orderMoneyAmounts(order),

@@ -49,6 +49,48 @@ export async function encodePhotos(data: FormData, photos: File[]): Promise<void
   for (const photo of photos) data.append("images", (await preparePhoto(photo)) ?? photo);
 }
 
+/**
+ * Posts one message (its form's fields) and waits for the shop's answer; a failure comes back as the words to show, one
+ * while its photos were prepared too: a message never leaves without them.
+ */
+export async function sendConversationMessage(action: string, data: FormData, prepare?: () => Promise<void>): Promise<{ ok: true; answer: PostAnswer } | { ok: false; message: string }> {
+  let answer: PostAnswer | null = null;
+  let status = 0;
+  let headers: Headers | null = null;
+  const pending = conversationRequest(90_000);
+  try {
+    if (prepare) await prepare();
+    const response = await fetch(action, {
+      method: "POST",
+      body: data,
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: pending.signal,
+    });
+    status = response.status;
+    headers = response.headers;
+    answer = await response.json().catch(() => null) as PostAnswer | null;
+    if (response.ok && answer?.success === true) return { ok: true, answer };
+    if (response.ok) status = 502;
+  } catch {
+    answer = null;
+  } finally { pending.done(); }
+  const code = answer?.error?.code;
+  const flag = isConversationStatusFlag(code) && conversationStatusMessage(code).tone === "error"
+    ? code : statusFlagForApiStatus(status, "post", code);
+  return { ok: false, message: conversationStatusMessage(flag, flag === "rate_limited" ? refusalWaitSeconds(answer, headers) : undefined).text };
+}
+
+/** The sent message in the thread the page shows. */
+export function showSentMessage(list: HTMLElement, answer: PostAnswer): void {
+  if (!Array.isArray(answer.data?.items)) return;
+  const update = { conversationId: answer.data.conversationId ?? null, items: answer.data.items, hasOlder: answer.data.hasOlder };
+  if (notifyConversationSent(list, update)) return;
+  const cursor = Math.max(0, ...Array.from(list.querySelectorAll<HTMLElement>("[data-seq]")).map((node) => Number(node.dataset.seq) || 0));
+  appendConversationItems(list, update.items, cursor);
+}
+
 function bindForm(form: HTMLFormElement): void {
   if (form.dataset.conversationBound === "true") return;
   form.dataset.conversationBound = "true";
@@ -148,31 +190,9 @@ function bindForm(form: HTMLFormElement): void {
     }
     setStatus(status, button?.dataset.busyLabel ?? "", "success");
 
-    let answer: PostAnswer | null = null;
-    let ok = false;
-    let responseStatus = 0;
-    let responseHeaders: Headers | null = null;
-    const pending = conversationRequest(90_000);
-    try {
-      const data = new FormData(form);
-      const photos = chosenPhotos(data);
-      if (photos.length > 0) await encodePhotos(data, photos);
-      const response = await fetch(form.action, {
-        method: "POST",
-        body: data,
-        headers: { Accept: "application/json" },
-        credentials: "same-origin",
-        cache: "no-store",
-        signal: pending.signal,
-      });
-      responseStatus = response.status;
-      responseHeaders = response.headers;
-      answer = await response.json().catch(() => null) as PostAnswer | null;
-      ok = response.ok && answer?.success === true;
-      if (response.ok && !ok) responseStatus = 502;
-    } catch {
-      answer = null;
-    } finally { pending.done(); }
+    const data = new FormData(form);
+    const photos = chosenPhotos(data);
+    const sent = await sendConversationMessage(form.action, data, photos.length > 0 ? () => encodePhotos(data, photos) : undefined);
 
     form.dataset.sending = "false";
     // Navigation and account changes invalidate DOM work, not a committed POST.
@@ -182,30 +202,21 @@ function bindForm(form: HTMLFormElement): void {
       button.textContent = button.dataset.idleLabel ?? button.textContent;
     }
 
-    if (!ok) {
+    if (!sent.ok) {
       // Keep the text and the same idempotency key so a retry posts once.
-      const code = answer?.error?.code;
-      const flag = isConversationStatusFlag(code) && conversationStatusMessage(code).tone === "error"
-        ? code : statusFlagForApiStatus(responseStatus, "post", code);
-      const message = conversationStatusMessage(flag, flag === "rate_limited" ? refusalWaitSeconds(answer, responseHeaders) : undefined).text;
-      setStatus(status, message, "error");
+      setStatus(status, sent.message, "error");
       unknownDraft = { body: sentBody, files: sentFiles };
       body?.focus();
       return;
     }
 
-    if (typeof answer?.data?.redirect === "string" && answer.data.redirect.startsWith("/")) {
+    const { answer } = sent;
+    if (typeof answer.data?.redirect === "string" && answer.data.redirect.startsWith("/")) {
       window.location.assign(pagePath(answer.data.redirect));
       return;
     }
     unknownDraft = null;
-    if (Array.isArray(answer?.data?.items)) {
-      const update = { conversationId: answer?.data?.conversationId ?? null, items: answer.data.items, hasOlder: answer.data.hasOlder };
-      if (!notifyConversationSent(list, update)) {
-        const cursor = Math.max(0, ...Array.from(list.querySelectorAll<HTMLElement>("[data-seq]")).map((node) => Number(node.dataset.seq) || 0));
-        appendConversationItems(list, update.items, cursor);
-      }
-    }
+    showSentMessage(list, answer);
     if (body?.value === sentBody) body.value = "";
     fitBody();
     if (filesGeneration === sentFiles) {

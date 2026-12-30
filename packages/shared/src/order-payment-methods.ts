@@ -134,6 +134,37 @@ export function cashCollectionPoint(order: {
 }
 
 /**
+ * What the order still owes may be paid in cash at the door: a cash order, or
+ * a plan's balance once its deposit is paid. Any other order's cash could
+ * never be recorded, so no courier is told to collect it.
+ */
+export function takesCashAtDoor(order: { paymentMethod?: string | null; paymentPlanStatus: string | null }): boolean {
+  return order.paymentPlanStatus !== null ? order.paymentPlanStatus === "deposit_paid" : order.paymentMethod === "cod";
+}
+
+/** In cash, where the order is handed over. */
+export const CASH_DUE_PLACES = ["on_delivery", "at_pickup", "at_service"] as const;
+export type CashDuePlace = (typeof CASH_DUE_PLACES)[number];
+const CASH_DUE_PLACE: Record<CashCollectionPoint, CashDuePlace> = { delivery: "on_delivery", pickup: "at_pickup", service: "at_service" };
+
+/**
+ * Where the buyer pays what the order still owes in cash: a cash order, or the
+ * rest of a store's advance once it is paid. Null when nothing is owed, and
+ * when it is asked for online or by invoice (an app's deposit leaves such a rest).
+ */
+export function cashDuePlace(order: {
+  /** What the buyer owes (`orderDueMinor`), in any unit. */
+  due?: number | null;
+  paymentMethod?: string | null;
+  paymentPlanStatus?: string | null;
+  paymentTermsDays?: number | null;
+  shippingMethodKind?: string | null;
+  requiresShipping?: boolean | null;
+}): CashDuePlace | null {
+  return Number(order.due ?? 0) > 0 && typeof order.paymentTermsDays !== "number" && takesCashAtDoor({ ...order, paymentPlanStatus: order.paymentPlanStatus ?? null }) ? CASH_DUE_PLACE[cashCollectionPoint(order)] : null;
+}
+
+/**
  * The same for a saved document that froze no delivery kind (an invoice
  * snapshot), read the way its ship-to heading is: an address is delivered
  * to, a named method without one is a pickup point, neither is a service.

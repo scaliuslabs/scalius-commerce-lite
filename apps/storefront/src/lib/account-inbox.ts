@@ -8,6 +8,7 @@
 // URLs carry only opaque ids (order, `cnv_`, `att_`), a message sequence
 // number, a list cursor and one short status flag from STATUS_FLAGS.
 
+import { checkedReturnPath } from "@/lib/return-path";
 import { formatCount, formatStoreDateTime, pageLanguage, storeTimeZone } from "./store-time-zone";
 import { storefrontLanguage } from "./storefront-language";
 import { pageWait, readRetryAt, RETRY_AT_PARAM, setRetryAt } from "./rate-limit-wait";
@@ -353,17 +354,19 @@ export function safeConversationReturnPath(value: unknown): string | null {
     const code = raw.charCodeAt(i);
     if (code < 0x20 || code === 0x7f) return null;
   }
-  let url: URL;
-  try {
-    url = new URL(raw, "https://storefront.invalid");
-  } catch {
-    return null;
-  }
-  if (url.origin !== "https://storefront.invalid") return null;
-  if (!RETURN_PATH_PATTERN.test(url.pathname)) return null;
-  url.searchParams.delete(CONVERSATION_STATUS_PARAM);
-  url.searchParams.delete(RETRY_AT_PARAM);
-  return `${url.pathname}${url.search}`;
+  return checkedReturnPath(raw, (path) => {
+    let url: URL;
+    try {
+      url = new URL(path, "https://storefront.invalid");
+    } catch {
+      return null;
+    }
+    if (url.origin !== "https://storefront.invalid") return null;
+    if (!RETURN_PATH_PATTERN.test(url.pathname)) return null;
+    url.searchParams.delete(CONVERSATION_STATUS_PARAM);
+    url.searchParams.delete(RETRY_AT_PARAM);
+    return `${url.pathname}${url.search}`;
+  });
 }
 
 /** `returnTo` with the outcome flag, the end of a rate limit's wait and the thread anchor. */

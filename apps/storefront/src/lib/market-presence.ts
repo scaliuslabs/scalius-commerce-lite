@@ -7,9 +7,9 @@
  *   header only the gateway sets (`PRESENCE_HEADER`); the page cache key
  *   keeps the presence, so each presence has its own entries.
  * - The rendered response is localized once, before it is stored: every
- *   same-origin page link and form action (merchant menus, rich text, theme
- *   sections and app output included) and every redirect `Location` stay
- *   inside the presence. Root responses are never touched, so a store with
+ *   same-origin page link, form action and way back (`returnTo`; merchant
+ *   menus, rich text, theme sections and app output included) and every
+ *   redirect `Location` stay inside the presence. Root responses are never touched, so a store with
  *   one presence serves exactly today's bytes. Links that name another
  *   presence on purpose (`hreflang`) are left alone.
  * - Client code that builds URLs uses the same rule (`pagePath`,
@@ -125,18 +125,20 @@ function workersRewriter(): PresenceRewriter {
  * costs workerd about 5 µs, more than its JS; each value-prefix test costs an
  * attribute scan on every element, so only these common prefixes are tested.
  */
-const PRESENCE_LINK_SELECTORS: ReadonlyArray<readonly [attribute: string, selector: string]> = (
-  [
+const PRESENCE_LINK_SELECTORS: ReadonlyArray<readonly [attribute: string, selector: string]> = [
+  ...([
     ["href", ["a", "area"]],
     ["action", ["form"]],
     ["formaction", ["button", "input"]],
-  ] as const
-).map(([attribute, tags]) => [
-  attribute,
-  tags
-    .map((tag) => `${tag}[${attribute}]:not([hreflang]):not([${attribute}^="#"]):not([${attribute}^="mailto:" i]):not([${attribute}^="tel:" i])`)
-    .join(", "),
-]);
+  ] as const).map(([attribute, tags]) => [
+    attribute,
+    tags
+      .map((tag) => `${tag}[${attribute}]:not([hreflang]):not([${attribute}^="#"]):not([${attribute}^="mailto:" i]):not([${attribute}^="tel:" i])`)
+      .join(", "),
+  ] as const),
+  // The page a form comes back to after a post to the API, which knows no presence: its answer leads where this says.
+  ["value", 'input[name="returnTo"][value^="/"]'],
+];
 
 /**
  * The response with every same-origin page link, form action and redirect

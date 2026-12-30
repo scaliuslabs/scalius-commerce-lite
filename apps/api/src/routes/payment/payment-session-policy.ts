@@ -10,6 +10,7 @@ import {
 } from "@scalius/core/modules/payments/browser";
 import { allowsCashOnDelivery, type FulfillmentType } from "@scalius/shared/fulfilment";
 import { fromMinor, toMinor } from "@scalius/shared/money";
+import { CASH_DUE_PLACES } from "@scalius/shared/order-payment-methods";
 import { ValidationError } from "../../utils/api-error";
 import type { CheckoutFlowSettings } from "./payment-method-allowlist";
 
@@ -44,7 +45,7 @@ export interface RequestedPaymentSession {
  * How what a deposit leaves is paid: the store's own advance in cash where the
  * order is handed over, a deposit an app asked for `later`, never at the door.
  */
-export const DEPOSIT_RESTS = ["on_delivery", "at_pickup", "at_service", "later"] as const;
+export const DEPOSIT_RESTS = [...CASH_DUE_PLACES, "later"] as const;
 export type DepositRest = (typeof DEPOSIT_RESTS)[number];
 
 /** Where an order's cash is handed over, by its lines. */

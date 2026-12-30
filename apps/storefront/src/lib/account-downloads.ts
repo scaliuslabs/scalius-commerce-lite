@@ -15,6 +15,8 @@ import { escapeHtml } from "@scalius/shared/html-escape";
 import { formatAccountDate } from "@/lib/account-format";
 import { rateLimitedText } from "@/lib/buyer-api-errors";
 import { readRetryAt, setRetryAt } from "@/lib/rate-limit-wait";
+import { pagePath } from "@/lib/presence-url";
+import { checkedReturnPath } from "@/lib/return-path";
 import { storefrontLanguage } from "@/lib/storefront-language";
 import { formatCount, pageLanguage } from "@/lib/store-time-zone";
 
@@ -249,20 +251,22 @@ export function safeDownloadReturnPath(value: unknown): string | null {
     const code = raw.charCodeAt(index);
     if (code < 0x20 || code === 0x7f) return null;
   }
-  let url: URL;
-  try {
-    url = new URL(raw, "https://storefront.invalid");
-  } catch {
-    return null;
-  }
-  if (url.origin !== "https://storefront.invalid" || !RETURN_PATH_PATTERN.test(url.pathname)) return null;
-  const kept = new URLSearchParams();
-  for (const key of RETURN_QUERY_KEYS) {
-    const keptValue = url.searchParams.get(key);
-    if (keptValue && RETURN_QUERY_VALUE.test(keptValue)) kept.set(key, keptValue);
-  }
-  const search = kept.toString();
-  return search ? `${url.pathname}?${search}` : url.pathname;
+  return checkedReturnPath(raw, (path) => {
+    let url: URL;
+    try {
+      url = new URL(path, "https://storefront.invalid");
+    } catch {
+      return null;
+    }
+    if (url.origin !== "https://storefront.invalid" || !RETURN_PATH_PATTERN.test(url.pathname)) return null;
+    const kept = new URLSearchParams();
+    for (const key of RETURN_QUERY_KEYS) {
+      const keptValue = url.searchParams.get(key);
+      if (keptValue && RETURN_QUERY_VALUE.test(keptValue)) kept.set(key, keptValue);
+    }
+    const search = kept.toString();
+    return search ? `${url.pathname}?${search}` : url.pathname;
+  });
 }
 
 /** Where a form goes back to when it sent no usable `returnTo`. */
@@ -544,7 +548,7 @@ export function licenceKeyMarkup(key: LicenceKeyView, context: DeliveryMarkupCon
   const label = fillCopy(downloadCopy().keyEndingIn, { last4: key.last4 });
   return `<li class="flex flex-wrap items-center justify-between gap-field py-inside">
     <p class="min-w-0"><span class="sr-only">${escapeHtml(label)}</span><span aria-hidden="true" class="font-mono text-sm text-foreground">•••• ${escapeHtml(key.last4)}</span></p>
-    <form method="post" action="/account/licence-key" class="shrink-0">${hiddenFields(context, { keyId: key.keyId })}<button type="submit" class="${SECONDARY_BUTTON}">${escapeHtml(downloadCopy().showKey)}<span class="sr-only"> (${escapeHtml(label)})</span></button></form>
+    <form method="post" action="${pagePath("/account/licence-key")}" class="shrink-0">${hiddenFields(context, { keyId: key.keyId })}<button type="submit" class="${SECONDARY_BUTTON}">${escapeHtml(downloadCopy().showKey)}<span class="sr-only"> (${escapeHtml(label)})</span></button></form>
   </li>`;
 }
 

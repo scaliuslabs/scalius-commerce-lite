@@ -9,15 +9,21 @@ import {
   buyerOrderDetailView,
   type BuyerOrderDetailView,
 } from "@scalius/shared/buyer-order-view";
+import { CASH_DUE_PLACES } from "@scalius/shared/order-payment-methods";
 import { ORDER_PAYMENT_WORDS } from "@scalius/shared/order-payment-words";
 import { buyerOrderFacts, type BuyerOrderFactsRow } from "@scalius/core/modules/orders";
 import { keepsPaymentMethodSchema } from "../../schemas/order-lines";
 import { PAYMENT_RECOVERY_REFUSALS, type CustomerPaymentSessionRecovery } from "../payment/payment-session-create";
 import { DEPOSIT_RESTS } from "../payment/payment-session-policy";
 
+export const cashDueSchema = z.enum(CASH_DUE_PLACES).nullable().openapi({
+  description: "How what the order still owes (`balanceDue`) is paid when it is paid in cash: where the order is handed over (`on_delivery`, `at_pickup`, `at_service`). A cash order, or the rest of the store's advance once that is paid: paying it online is a choice. Null when nothing is owed, and when it is asked for now, later or by invoice.",
+});
+
 export const buyerOrderViewSchema = z.object({
   kind: z.enum(BUYER_ORDER_KINDS),
   status: z.enum(BUYER_ORDER_STATUS_WORDS).openapi({ description: "The order's one status word key, by where it is and how it reaches the buyer." }),
+  cashDue: cashDueSchema,
   payment: z.enum(ORDER_PAYMENT_WORDS).nullable().openapi({ description: "The shared payment word key (`orderPaymentWord`); null for a payment status the platform does not write. A lookup never sees a dispute." }),
 }).openapi("BuyerOrderView");
 
