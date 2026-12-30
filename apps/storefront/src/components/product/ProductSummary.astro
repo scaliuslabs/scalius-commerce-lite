@@ -469,14 +469,8 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
 
   /* Photos and buying part follow the room they have, a page's or a sheet's; a computer's scrollbar takes no layout away (1024 less 16). */
   .product-container {
-    /* What a photo stands on: a grey without the theme's colour, or a silver thing looks golden in a yellow shop. */
-    --photo-ground: color-mix(in oklab, rgb(0 0 0) 4%, var(--background));
     padding-block-end: var(--theme-section-gap);
     container: product / inline-size;
-  }
-
-  :root[data-color-scheme="dark"] .product-container {
-    --photo-ground: color-mix(in oklab, rgb(255 255 255) 9%, var(--background));
   }
 
   /* What a press here starts is said at once: a slow phone's buyer never wonders whether it took. */
