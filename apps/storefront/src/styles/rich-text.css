@@ -85,6 +85,11 @@
 /* Rich content table fixes — ensure side-by-side layouts work in prose */
 .prose table {
   table-layout: fixed;
+  font-size: var(--theme-text-small);
+}
+
+.prose[data-article] table {
+  font-size: var(--theme-text-body);
 }
 
 .prose td,

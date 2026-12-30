@@ -307,6 +307,11 @@ const year = formatPageYear(new Date().getFullYear());
     gap: var(--theme-space-pair);
   }
 
+  /* As high as the list of languages beside it, whose own box is all a thumb has. */
+  .ft-own > .hdr-scheme {
+    block-size: var(--theme-press-area);
+  }
+
   .ft-own:not(:has(form, .hdr-scheme)) {
     display: none;
   }
