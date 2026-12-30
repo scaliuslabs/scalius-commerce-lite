@@ -665,9 +665,11 @@ function appEntries(): GalleryEntry[] {
         { type: "#shippingAddress", text: "10 Down", expectVisible: '[id^="shippingAddress-suggestions-"] [role="option"]' },
       ],
     },
-    // What apps let float, over a product page with the phone's buy bar and, but for the last, its tab bar.
-    ...([["one", { buttons: 1 }], ["two", { buttons: 2 }], ["three", { buttons: 3 }], ["bar", { buttons: 3, more: true }], ["bangla", { buttons: 3, more: true }], ["no tabs", { buttons: 1, more: true }]] as const).map(([name, floats]) => {
+    // What apps let float, over a product page with its buy row and, but for one, the phone's tab bar.
+    ...([["one", { buttons: 1 }], ["two", { buttons: 2 }], ["three", { buttons: 3 }], ["bar", { buttons: 3, more: true }], ["bangla", { buttons: 3, more: true }], ["no tabs", { buttons: 1, more: true }], ["quick", { buttons: 2 }]] as const).map(([name, floats]) => {
       const theme = clone(base);
+      // Its buy row stands at a computer's foot too; the others have it in a card there.
+      if (name === "quick") theme.blocks.product = { ...theme.blocks.product, ...storefrontProductLayoutStart("quick") };
       if (name !== "no tabs") theme.blocks.mobileNav = { variant: "bottom-tabs", settings: { tabs: [{ kind: "home" }, { kind: "categories" }, { kind: "account" }] } };
       return { id: entryId("app", "floats", name), family: "app:floats", title: `Apps float over the page: ${name}`, page: "product" as const, theme, focus: WHOLE_PAGE, scenario: { product: "fashion" as const, floats, ...(name === "bangla" ? { locale: "bn" as const } : {}) } };
     }),
