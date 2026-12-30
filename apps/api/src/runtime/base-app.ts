@@ -11,6 +11,9 @@ import { MethodNotAllowedError, NotFoundError, RateLimitError } from "../utils/a
 import { requestValidationErrorMiddleware } from "../utils/request-validation-error";
 import { withTrackedPlatformEnv } from "./runtime-env";
 import { API_NOT_FOUND_MESSAGE } from "./not-found";
+import { classifyRouteGroup, ROUTE_GROUP_FAMILIES } from "./route-table";
+import { getBearerToken, parseAgentCredential } from "../agent-access/pat";
+import { getOperationDispatchPrincipal } from "../agent-access/dispatch-context";
 import { withStoreTimeZone } from "@scalius/core/utils/store-time-zone";
 import { eventDispatchMiddleware, READ_METHODS } from "../middleware/event-dispatch";
 import { recommendationQueueMiddleware } from "../middleware/recommendation-queue";
@@ -36,6 +39,19 @@ function getR2PublicUrl(env: Env, requestUrl: string): string {
   }
 
   return configured;
+}
+
+/**
+ * Whether the store's own pages draw this answer: a public read or a buyer's
+ * own request, unless an agent or an app asks. Only there does a photo's
+ * address say its ground (`withPublicMediaUrl`); the dashboard's API, agents
+ * and apps get addresses without the mark.
+ */
+function isForStorePages(request: Request, env: Env): boolean {
+  const group = classifyRouteGroup(new URL(request.url).pathname);
+  return group !== null && ROUTE_GROUP_FAMILIES[group] === "public"
+    && getOperationDispatchPrincipal(env) === null
+    && !parseAgentCredential(getBearerToken(request.headers.get("Authorization")) ?? "");
 }
 
 const ROUTED_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
@@ -93,6 +109,7 @@ function configureApiApp(app: Hono<{ Bindings: Env }>): void {
   app.use("*", async (c, next) => {
     const db = getDb(c.env);
     c.set("db", db);
+    const ground = isForStorePages(c.req.raw, c.env);
     // A public render inside a dependency scope reads the platform origins
     // (media URL, store URL, CORS) from the tracked settings row, never the
     // per-colo mirror composed at Worker entry. Outside a scope nothing changes.
@@ -101,7 +118,7 @@ function configureApiApp(app: Hono<{ Bindings: Env }>): void {
     // reads such as a segment's date filter inside checkout pricing.
     await withStoreTimeZone(
       c.env.PLATFORM_CONFIG?.timeZone,
-      () => withPublicMediaUrl(getR2PublicUrl(c.env, c.req.url), () => next()),
+      () => withPublicMediaUrl(getR2PublicUrl(c.env, c.req.url), () => next(), { ground }),
     );
   });
 

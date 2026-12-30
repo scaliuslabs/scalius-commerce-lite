@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "bd7db237-8a5e-4fb5-8b56-0525c9a1b76b",
-  "prevId": "00000000-0000-0000-0000-000000000000",
+  "id": "35443b73-08a0-4040-ac3c-b06b6c184d3b",
+  "prevId": "bd7db237-8a5e-4fb5-8b56-0525c9a1b76b",
   "tables": {
     "account": {
       "name": "account",
@@ -5921,6 +5921,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "ground": {
+          "name": "ground",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "duration_ms": {
           "name": "duration_ms",
           "type": "integer",
@@ -6037,6 +6044,17 @@
           "isUnique": false,
           "where": "\"media\".\"variant_width\" IS NULL"
         },
+        "media_pending_ground_idx": {
+          "name": "media_pending_ground_idx",
+          "columns": [
+            "kind",
+            "status",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"media\".\"variant_width\" IS NOT NULL AND \"media\".\"ground\" IS NULL"
+        },
         "media_poster_id_idx": {
           "name": "media_poster_id_idx",
           "columns": [
@@ -6103,6 +6121,10 @@
         "media_variant_width_valid": {
           "name": "media_variant_width_valid",
           "value": "\"media\".\"variant_width\" IS NULL OR (\"media\".\"kind\" = 'image' AND \"media\".\"variant_width\" BETWEEN 1 AND 2400)"
+        },
+        "media_ground_valid": {
+          "name": "media_ground_valid",
+          "value": "\"media\".\"ground\" IS NULL OR (\"media\".\"kind\" = 'image' AND \"media\".\"ground\" IN ('white', 'clear', 'scene'))"
         },
         "media_duration_positive": {
           "name": "media_duration_positive",

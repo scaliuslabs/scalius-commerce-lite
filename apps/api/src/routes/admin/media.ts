@@ -30,7 +30,9 @@ import {
     moveMediaSchema,
     permanentlyDeleteMediaFile,
     readMediaOriginal,
+    readMediaRendition,
     restoreMediaFile,
+    saveMediaGround,
     saveMediaVariants,
     trashMediaFile,
     updateFolderSchema,
@@ -43,6 +45,7 @@ import {
     MEDIA_MULTIPART_PART_SIZE_BYTES,
     MEDIA_SIGNATURE_READ_BYTES,
 } from "@scalius/shared/media-policy";
+import { MEDIA_GROUNDS, MEDIA_VARIANT_MAX_WIDTH } from "@scalius/shared/media-variants";
 import { AppError, ValidationError } from "@scalius/core/errors";
 
 import { readExactMediaPart, readMediaVariantsForm } from "./media-upload-body";
@@ -54,6 +57,9 @@ import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 const idParam = z.object({ id: z.string().min(8).max(160) });
+const groundField = z.enum(MEDIA_GROUNDS).openapi({
+    description: "What lies behind the thing on the photo, along its edge: `white` (the page's white), `clear` (transparent) or `scene` (anything else, a grey studio wall too).",
+});
 
 // A file exposes `revision` and every file write takes `expectedRevision`
 // (the core media service keeps its `version` column and parameter names).
@@ -78,6 +84,16 @@ const moveMediaBody = z.object({
 function fileWire<T extends { version: number }>(file: T): Omit<T, "version"> & { revision: number } {
     const { version, ...rest } = file;
     return { ...rest, revision: version };
+}
+/** A stored file's bytes for the dashboard's own scripts. */
+function mediaBytes(file: { body: ReadableStream; mimeType: string }): Response {
+    return new Response(file.body, {
+        headers: {
+            "Content-Type": file.mimeType,
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    });
 }
 const cursorPaginationSchema = z.object({
     limit: z.number().int().positive(),
@@ -150,8 +166,8 @@ const pendingRenditionsRoute = createRoute({
     method: "get",
     path: "/pending-renditions",
     tags: ["Admin - Media"],
-    summary: "List images still waiting for pre-generated renditions",
-    description: "Oldest first, for the dashboard's background renderer. Files carry no usage counts; the Files list (`variants=missing`) has them.",
+    summary: "List images still waiting for pre-generated renditions, then those whose ground nobody measured",
+    description: "Oldest first, for the dashboard's background renderer: images without renditions (`variantWidth` null), then images with them whose ground is unknown; `only=renditions` leaves the second out. Files carry no usage counts; the Files list (`variants=missing`) has them.",
     operationId: "dashboard.media.pending_renditions",
     permission: PERMISSIONS.MEDIA_VIEW,
     agent: {
@@ -161,6 +177,7 @@ const pendingRenditionsRoute = createRoute({
     request: { query: z.object({
         cursor: z.string().max(2_000).optional(),
         limit: z.coerce.number().int().min(1).max(100).default(20),
+        only: z.enum(["renditions"]).optional(),
     }) },
     responses: {
         200: jsonResponse("Pending images", successEnvelope(z.object({
@@ -433,7 +450,7 @@ const saveVariantsRoute = createRoute({
     path: "/{id}/variants",
     tags: ["Admin - Media"],
     summary: "Store pre-generated WebP renditions",
-    description: "Multipart form with the original's intrinsic `width` and `height` plus one `image/webp` file per rendition width, named `w<width>` (for example w144, w172 … and the master). The widths must be exactly those the dashboard pipeline derives from `width` (@scalius/shared mediaVariantWidths). Replaces earlier renditions and switches the published media URL to the largest one.",
+    description: "Multipart form with the original's intrinsic `width` and `height`, the photo's `ground` when it was measured, plus one `image/webp` file per rendition width, named `w<width>` (for example w144, w172 … and the master). The widths must be exactly those the dashboard pipeline derives from `width` (@scalius/shared mediaVariantWidths). Replaces earlier renditions and switches the published media URL to the largest one.",
     operationId: "dashboard.media.variants_save",
     permission: PERMISSIONS.MEDIA_UPLOAD,
     // The CLI encodes the ladder locally (sharp) and sends it here after the
@@ -444,6 +461,7 @@ const saveVariantsRoute = createRoute({
     request: { params: idParam, body: { required: true, content: { "multipart/form-data": { schema: z.object({
         width: z.string(),
         height: z.string(),
+        ground: groundField.optional(),
     }).catchall(z.any().openapi({ type: "string", format: "binary" })) } } } },
     responses: { 200: jsonResponse("Renditions stored", successEnvelope(z.object({ file: mediaSchema }))) },
     errors: [409, 503],
@@ -454,6 +472,46 @@ app.openapi(saveVariantsRoute, async (c) => {
     const file = await saveMediaVariants(db, id, await readMediaVariantsForm(c.req), c.env.BUCKET);
 
     return ok(c, { file: fileWire(file) });
+});
+
+const NOT_FOR_AGENTS = "The dashboard's background renderer measures photos that had their renditions before their ground; agents send `ground` with dashboard.media.variants_save or leave it to the dashboard.";
+
+const renditionRoute = createRoute({
+    method: "get",
+    path: "/{id}/variants/{width}",
+    tags: ["Admin - Media"],
+    summary: "Read one stored rendition's bytes",
+    description: "Same-origin read of one WebP rendition, so the dashboard can measure a photo's ground without downloading its original.",
+    operationId: "dashboard.media.rendition",
+    permission: PERMISSIONS.MEDIA_VIEW,
+    agent: { exposure: "excluded", reason: NOT_FOR_AGENTS },
+    request: { params: idParam.extend({ width: z.coerce.number().int().min(1).max(MEDIA_VARIANT_MAX_WIDTH) }) },
+    responses: {
+        200: { description: "Rendition bytes", content: { "application/octet-stream": { schema: z.string().openapi({ format: "binary" }) } } },
+    },
+    errors: [409],
+});
+app.openapi(renditionRoute, async (c) => {
+    const { id, width } = c.req.valid("param");
+    return mediaBytes(await readMediaRendition(c.get("db"), id, width, c.env.BUCKET));
+});
+
+const saveGroundRoute = createRoute({
+    method: "put",
+    path: "/{id}/ground",
+    tags: ["Admin - Media"],
+    summary: "Save what lies behind the thing on a photo",
+    description: "For an image that has its renditions already. The store's own pages read it from the photo's address.",
+    operationId: "dashboard.media.ground_save",
+    permission: PERMISSIONS.MEDIA_UPLOAD,
+    agent: { exposure: "excluded", reason: NOT_FOR_AGENTS },
+    request: { params: idParam, body: jsonBody(z.object({ ground: groundField })) },
+    responses: { 204: noContentResponse },
+    errors: [409],
+});
+app.openapi(saveGroundRoute, async (c) => {
+    await saveMediaGround(c.get("db"), c.req.valid("param").id, c.req.valid("json").ground);
+    return noContent(c);
 });
 
 const originalRoute = createRoute({
@@ -471,16 +529,7 @@ const originalRoute = createRoute({
     },
     errors: [409],
 });
-app.openapi(originalRoute, async (c) => {
-    const file = await readMediaOriginal(c.get("db"), c.req.valid("param").id, c.env.BUCKET);
-    return new Response(file.body, {
-        headers: {
-            "Content-Type": file.mimeType,
-            "Cache-Control": "private, no-store",
-            "X-Content-Type-Options": "nosniff",
-        },
-    });
-});
+app.openapi(originalRoute, async (c) => mediaBytes(await readMediaOriginal(c.get("db"), c.req.valid("param").id, c.env.BUCKET)));
 
 const usageRoute = createRoute({
     method: "get",

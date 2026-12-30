@@ -10,6 +10,11 @@
  * feeds, rich content) which smaller renditions exist, so no transform service
  * and no extra metadata round-trip are needed. Any other URL is served as-is.
  *
+ * On the store's own pages that URL also says what lies behind the thing on
+ * the photo, as a fragment: `media/<id>.<ext>/1600.webp#white` (MEDIA_GROUNDS).
+ * Every function here accepts the mark, and none passes it on: a rendition's
+ * URL, a `srcset` and the original's URL never carry it.
+ *
  * No Worker encodes images (there is no Cloudflare Images binding). The dashboard
  * browser and the CLI (a generated copy of this file in
  * packages/cli/src/generated, written by `pnpm generate:agent-contract`) encode
@@ -47,15 +52,29 @@ export function mediaVariantObjectKey(objectKey: string, width: number): string 
   return `${objectKey}/${width}.webp`;
 }
 
+/**
+ * What lies behind the thing on a photo, along its edge: the page's own white,
+ * nothing (the edge is transparent), or anything else (a scene, a grey or
+ * coloured studio wall).
+ */
+export const MEDIA_GROUNDS = ["white", "clear", "scene"] as const;
+export type MediaGround = (typeof MEDIA_GROUNDS)[number];
+
+const GROUND_MARK = /#(white|clear|scene)$/;
+
 const VARIANT_PATH = /^(.*\.[A-Za-z0-9]{1,10})\/([1-9]\d{0,3})\.webp$/;
 
 interface ParsedVariantUrl {
   base: string;
+  /** The query and fragment, without the ground's mark. */
   suffix: string;
   widths: number[];
+  ground: MediaGround | null;
 }
 
-function parseVariantUrl(url: string): ParsedVariantUrl | null {
+function parseVariantUrl(marked: string): ParsedVariantUrl | null {
+  const mark = GROUND_MARK.exec(marked);
+  const url = mark ? marked.slice(0, mark.index) : marked;
   const suffixIndex = url.search(/[?#]/);
   const path = suffixIndex < 0 ? url : url.slice(0, suffixIndex);
   const match = VARIANT_PATH.exec(path);
@@ -66,6 +85,7 @@ function parseVariantUrl(url: string): ParsedVariantUrl | null {
     base: match[1]!,
     suffix: suffixIndex < 0 ? "" : url.slice(suffixIndex),
     widths: mediaVariantWidths(master),
+    ground: (mark?.[1] as MediaGround | undefined) ?? null,
   };
 }
 
@@ -99,6 +119,22 @@ export function mediaImageSrcSet(url: string | null | undefined): string {
 export function mediaOriginalUrl(url: string | null | undefined): string {
   const parsed = url ? parseVariantUrl(url) : null;
   return parsed ? `${parsed.base}${parsed.suffix}` : url ?? "";
+}
+
+/** What lies behind the thing on this photo, as its URL says; null while nobody measured it, and for any other URL. */
+export function mediaGroundOf(url: string | null | undefined): MediaGround | null {
+  return url ? parseVariantUrl(url)?.ground ?? null : null;
+}
+
+/** The same address without the ground's mark, for whoever is not the store's own page. Any other URL is unchanged. */
+export function withoutMediaGround<T extends string | null | undefined>(url: T): T {
+  return (mediaGroundOf(url) ? url!.replace(GROUND_MARK, "") : url) as T;
+}
+
+/** A photo's published address with what was measured on it; an address without renditions takes no mark. */
+export function withMediaGround(url: string, ground: MediaGround | null | undefined): string {
+  const bare = withoutMediaGround(url);
+  return ground && parseVariantUrl(bare) ? `${bare}#${ground}` : bare;
 }
 
 /** A raster file anywhere under a `media/` path segment (`media/<id>.<ext>`, older nested keys too). */

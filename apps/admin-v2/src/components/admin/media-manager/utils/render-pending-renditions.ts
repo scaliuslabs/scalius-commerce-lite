@@ -1,5 +1,6 @@
 import { MediaApiClient } from "../api";
-import { encodeMediaVariants } from "./media-variants";
+import { mediaVariantWidths } from "@scalius/shared/media-variants";
+import { encodeMediaVariants, groundWidth, measureGround } from "./media-variants";
 
 /** Candidate rows read per page. */
 const PAGE_SIZE = 20;
@@ -7,8 +8,10 @@ const PAGE_SIZE = 20;
 const MAX_PAGES = 25;
 
 export interface RenditionPassOptions {
-  /** Most images this pass renders or attempts. */
+  /** Most images this pass renders, measures or attempts. */
   limit: number;
+  /** "renditions" leaves images that only need measuring to the background: a merchant sees no difference on them. */
+  only?: "renditions";
   /**
    * Images uploaded less than this long ago are left to their own upload,
    * whose browser saves the renditions seconds after the file arrives.
@@ -31,22 +34,38 @@ export interface RenditionPassResult {
   more: boolean;
 }
 
+/** Encodes an image's renditions from its original and saves them with its ground. */
+async function render(id: string): Promise<void> {
+  const variants = await encodeMediaVariants(await MediaApiClient.fetchOriginal(id));
+  if (!variants) throw new Error("WebP encoding unavailable");
+  await MediaApiClient.saveVariants(id, variants);
+}
+
+/** Measures the ground of an image that has its renditions, on a small one of them: its original is never read. */
+async function measure(id: string, variantWidth: number): Promise<void> {
+  const ground = await measureGround(await MediaApiClient.fetchRendition(id, groundWidth(mediaVariantWidths(variantWidth))));
+  if (!ground) throw new Error("Image decoding unavailable");
+  await MediaApiClient.saveGround(id, ground);
+}
+
 /**
  * Renders the WebP ladder, in this browser, for still images that publish only
  * their original (agent and URL-import uploads, anything uploaded before
  * renditions existed): it downloads each original, encodes it with the same
- * pipeline as a dashboard upload and saves the result. The pending state is the
- * server's own (`variant_width` is NULL), so a pass is idempotent and any tab
+ * pipeline as a dashboard upload and saves the result. After them come images
+ * whose ground nobody measured (uploaded by the CLI, or before grounds
+ * existed): those are only measured. The pending state is the server's own
+ * (`variant_width` or `ground` is NULL), so a pass is idempotent and any tab
  * can pick up where another stopped; a failure never throws.
  */
 export async function renderPendingRenditions(options: RenditionPassOptions): Promise<RenditionPassResult> {
-  const { limit, minAgeMs = 0, skip, shouldStop, pause, onImage, now = Date.now } = options;
+  const { limit, only, minAgeMs = 0, skip, shouldStop, pause, onImage, now = Date.now } = options;
   let rendered = 0;
   let failed = 0;
   let more = false;
   let cursor: string | undefined;
   for (let pages = 0; pages < MAX_PAGES; pages += 1) {
-    const page = await MediaApiClient.fetchFilesMissingVariants(cursor, PAGE_SIZE);
+    const page = await MediaApiClient.fetchFilesMissingVariants(cursor, PAGE_SIZE, only);
     for (const file of page.files) {
       if (skip.has(file.id)) continue;
       if (minAgeMs > 0 && file.createdAt && now() - file.createdAt.getTime() < minAgeMs) {
@@ -55,9 +74,7 @@ export async function renderPendingRenditions(options: RenditionPassOptions): Pr
       }
       if (rendered + failed >= limit || shouldStop?.()) return { rendered, failed, more: true };
       try {
-        const variants = await encodeMediaVariants(await MediaApiClient.fetchOriginal(file.id));
-        if (!variants) throw new Error("WebP encoding unavailable");
-        await MediaApiClient.saveVariants(file.id, variants);
+        await (file.variantWidth ? measure(file.id, file.variantWidth) : render(file.id));
         rendered += 1;
         onImage?.("rendered");
       } catch {

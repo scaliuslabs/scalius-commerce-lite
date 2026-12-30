@@ -53833,6 +53833,7 @@ export type GetApiV1AdminMediaPendingRenditionsData = {
     query?: {
         cursor?: string;
         limit?: number;
+        only?: 'renditions';
     };
     url: '/api/v1/admin/media/pending-renditions';
 };
@@ -54906,7 +54907,11 @@ export type PostApiV1AdminMediaByIdVariantsData = {
     body: {
         width: string;
         height: string;
-        [key: string]: Blob | File | string;
+        /**
+         * What lies behind the thing on the photo, along its edge: `white` (the page's white), `clear` (transparent) or `scene` (anything else, a grey studio wall too).
+         */
+        ground?: 'white' | 'clear' | 'scene';
+        [key: string]: Blob | File | string | 'white' | 'clear' | 'scene' | undefined;
     };
     path: {
         id: string;
@@ -55002,6 +55007,125 @@ export type PostApiV1AdminMediaByIdVariantsResponses = {
 };
 
 export type PostApiV1AdminMediaByIdVariantsResponse = PostApiV1AdminMediaByIdVariantsResponses[keyof PostApiV1AdminMediaByIdVariantsResponses];
+
+export type GetApiV1AdminMediaByIdVariantsByWidthData = {
+    body?: never;
+    path: {
+        id: string;
+        width: number;
+    };
+    query?: never;
+    url: '/api/v1/admin/media/{id}/variants/{width}';
+};
+
+export type GetApiV1AdminMediaByIdVariantsByWidthErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminMediaByIdVariantsByWidthError = GetApiV1AdminMediaByIdVariantsByWidthErrors[keyof GetApiV1AdminMediaByIdVariantsByWidthErrors];
+
+export type GetApiV1AdminMediaByIdVariantsByWidthResponses = {
+    /**
+     * Rendition bytes
+     */
+    200: Blob | File;
+};
+
+export type GetApiV1AdminMediaByIdVariantsByWidthResponse = GetApiV1AdminMediaByIdVariantsByWidthResponses[keyof GetApiV1AdminMediaByIdVariantsByWidthResponses];
+
+export type PutApiV1AdminMediaByIdGroundData = {
+    body: {
+        /**
+         * What lies behind the thing on the photo, along its edge: `white` (the page's white), `clear` (transparent) or `scene` (anything else, a grey studio wall too).
+         */
+        ground: 'white' | 'clear' | 'scene';
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/media/{id}/ground';
+};
+
+export type PutApiV1AdminMediaByIdGroundErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PutApiV1AdminMediaByIdGroundError = PutApiV1AdminMediaByIdGroundErrors[keyof PutApiV1AdminMediaByIdGroundErrors];
+
+export type PutApiV1AdminMediaByIdGroundResponses = {
+    /**
+     * No content
+     */
+    204: void;
+};
+
+export type PutApiV1AdminMediaByIdGroundResponse = PutApiV1AdminMediaByIdGroundResponses[keyof PutApiV1AdminMediaByIdGroundResponses];
 
 export type GetApiV1AdminMediaByIdOriginalData = {
     body?: never;

@@ -7,6 +7,7 @@ import { sql, eq, and } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { publicCategoryConditions } from "./categories.publication";
 import { deps } from "../../cache-deps";
+import { shownAddress } from "../media-references";
 import { selectSettingsDocuments, type SettingsDocumentRow } from "../../settings-store";
 import {
   presentStorefrontCustomFields,
@@ -100,7 +101,7 @@ export async function getPublicCategories(db: Database, translation: Translation
             name: categories.name,
             slug: categories.slug,
             description: categories.description,
-            imageUrl: categories.imageUrl,
+            imageUrl: shownAddress(categories.imageUrl),
             metaTitle: categories.metaTitle,
             metaDescription: categories.metaDescription,
             canonicalPath: categories.canonicalPath,
@@ -145,7 +146,7 @@ export async function getPublicCategorySummaries(
             id: categories.id,
             name: categories.name,
             slug: categories.slug,
-            imageUrl: categories.imageUrl,
+            imageUrl: shownAddress(categories.imageUrl),
             descriptionCharacters: sql<number>`length(coalesce(${categories.description}, ''))`,
             contentCharacters: sql<number>`length(coalesce(${categories.content}, ''))`,
             ...translationColumns(options.translation ?? null, "category", categories.id),
@@ -198,7 +199,7 @@ export async function getPublicCategoryBySlug(
                 slug: categories.slug,
                 description: categories.description,
                 content: categories.content,
-                imageUrl: categories.imageUrl,
+                imageUrl: shownAddress(categories.imageUrl),
                 metaTitle: categories.metaTitle,
                 metaDescription: categories.metaDescription,
                 canonicalPath: categories.canonicalPath,
@@ -265,7 +266,7 @@ export async function getPublicCategorySection(
                 id: categories.id,
                 name: categories.name,
                 slug: categories.slug,
-                imageUrl: categories.imageUrl,
+                imageUrl: shownAddress(categories.imageUrl),
                 metaTitle: categories.metaTitle,
                 metaDescription: categories.metaDescription,
                 canonicalPath: categories.canonicalPath,
@@ -317,7 +318,7 @@ export async function getPublicCategoryById(db: Database, id: string) {
             slug: categories.slug,
             description: categories.description,
             content: categories.content,
-            imageUrl: categories.imageUrl,
+            imageUrl: shownAddress(categories.imageUrl),
             metaTitle: categories.metaTitle,
             metaDescription: categories.metaDescription,
             canonicalPath: categories.canonicalPath,

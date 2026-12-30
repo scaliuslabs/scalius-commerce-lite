@@ -4,6 +4,7 @@ import { storedMediaUrl } from "../../integrations/storage";
 import { and, asc, eq, inArray, notInArray, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { deps } from "../../cache-deps";
+import type { MediaGround } from "@scalius/shared/media-variants";
 
 export const MAX_PRODUCT_MEDIA_ASSOCIATIONS = 250;
 export const PRODUCT_MEDIA_REORDER_OFFSET = 1_000;
@@ -53,6 +54,7 @@ export interface ProductMediaProjectionRow {
     kind: "image" | "video";
     objectKey: string;
     variantWidth: number | null;
+    ground: MediaGround | null;
     mediaAltText: string | null;
     contextualAltText: string | null;
     /** Dashboard reads only; the storefront and checkout reads leave it out. */
@@ -64,6 +66,7 @@ export interface ProductMediaProjectionRow {
     posterMediaId: string | null;
     posterObjectKey: string | null;
     posterVariantWidth: number | null;
+    posterGround: MediaGround | null;
     posterKind: "image" | "video" | null;
     posterStatus: "uploading" | "processing" | "ready" | "failed" | "deleting" | "trashed" | null;
     isPrimary: boolean;
@@ -282,6 +285,7 @@ export function selectProductMediaProjectionRows(
             kind: media.kind,
             objectKey: media.objectKey,
             variantWidth: media.variantWidth,
+            ground: media.ground,
             mediaAltText: media.altText,
             contextualAltText: sql<string | null>`${productMedia.altText}`
                 .as("product_media_contextual_alt_text"),
@@ -296,6 +300,8 @@ export function selectProductMediaProjectionRows(
                 .as("product_media_poster_object_key"),
             posterVariantWidth: sql<number | null>`${poster.variantWidth}`
                 .as("product_media_poster_variant_width"),
+            posterGround: sql<MediaGround | null>`${poster.ground}`
+                .as("product_media_poster_ground"),
             posterKind: sql<"image" | "video" | null>`${poster.kind}`
                 .as("product_media_poster_kind"),
             posterStatus: sql<ProductMediaProjectionRow["posterStatus"]>`${poster.status}`
@@ -357,6 +363,7 @@ export function selectSkuMediaProjectionRows(
             kind: media.kind,
             objectKey: media.objectKey,
             variantWidth: media.variantWidth,
+            ground: media.ground,
             mediaAltText: media.altText,
             contextualAltText: sql<string | null>`${productMedia.altText}`
                 .as("product_media_contextual_alt_text"),
@@ -370,6 +377,8 @@ export function selectSkuMediaProjectionRows(
                 .as("product_media_poster_object_key"),
             posterVariantWidth: sql<number | null>`${poster.variantWidth}`
                 .as("product_media_poster_variant_width"),
+            posterGround: sql<MediaGround | null>`${poster.ground}`
+                .as("product_media_poster_ground"),
             posterKind: sql<"image" | "video" | null>`${poster.kind}`
                 .as("product_media_poster_kind"),
             posterStatus: sql<ProductMediaProjectionRow["posterStatus"]>`${poster.status}`
@@ -440,12 +449,12 @@ export function resolveProductMediaProjectionRows(
         // A row whose key cannot be published stays out of the projection
         // (declared by storedMediaUrl): a read of a hidden product's gallery,
         // or of items past a card's photos, never fails or changes for it.
-        const url = storedMediaUrl(row.mediaId, row.objectKey, row.variantWidth);
+        const url = storedMediaUrl(row.mediaId, row.objectKey, row.variantWidth, row.ground);
         if (url === null) continue;
         const posterUrl = row.posterMediaId
             && row.posterKind === "image"
             && (row.posterStatus === "ready" || row.posterStatus === "trashed")
-            ? storedMediaUrl(row.posterMediaId, row.posterObjectKey, row.posterVariantWidth)
+            ? storedMediaUrl(row.posterMediaId, row.posterObjectKey, row.posterVariantWidth, row.posterGround)
             : null;
         const posterIsUsable = posterUrl !== null;
         // A poster that is not usable yet (still processing) stays out of

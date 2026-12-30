@@ -1,5 +1,6 @@
 import { ValidationError } from "@scalius/core/errors";
 import { MEDIA_MULTIPART_PART_SIZE_BYTES } from "@scalius/shared/media-policy";
+import { MEDIA_GROUNDS } from "@scalius/shared/media-variants";
 
 const LENGTH_ERROR = "Media part length does not match Content-Length.";
 
@@ -58,8 +59,9 @@ export async function readExactMediaPart(
 }
 
 /**
- * Reads the dashboard's rendition form: intrinsic `width`/`height` plus one
- * WebP file per rendition width named `w<width>`. The route's form validator
+ * Reads the dashboard's rendition form: intrinsic `width`/`height`, the
+ * photo's `ground` when it was measured, and one WebP file per rendition
+ * width named `w<width>`. The route's form validator
  * has already parsed the body; `formData()` returns that cached parse.
  */
 export async function readMediaVariantsForm(request: { formData(): Promise<FormData> }) {
@@ -72,6 +74,7 @@ export async function readMediaVariantsForm(request: { formData(): Promise<FormD
     return {
         width: Number(form.get("width")),
         height: Number(form.get("height")),
+        ground: MEDIA_GROUNDS.find((ground) => ground === form.get("ground")),
         files,
     };
 }
