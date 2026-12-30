@@ -46,6 +46,10 @@
   margin-block-start: 0.75rem;
 }
 
+.lst-near + .lst-body {
+  margin-block-start: 0.75rem;
+}
+
 .lst-count {
   color: var(--muted-foreground);
   font-size: var(--theme-text-small);
@@ -62,6 +66,7 @@
 
 /* ── The categories in this one ── */
 .lst-near {
+  --focus-ring-offset: -2px;
   display: flex;
   gap: var(--theme-space-pair);
   margin: 0.75rem calc(var(--theme-gutter) * -1) 0;
@@ -448,7 +453,7 @@
   align-items: center;
   gap: 0.25rem;
   min-inline-size: 0;
-  block-size: var(--theme-control);
+  block-size: var(--theme-press-area);
   padding-inline: 0.75rem;
   border: 1px solid var(--input);
   border-radius: var(--radius);
@@ -481,6 +486,10 @@
 
 .flt-search {
   margin-block-end: var(--theme-space-pair);
+}
+
+.flt-search > .field {
+  min-block-size: var(--theme-press-area);
 }
 
 .flt-search > p {
@@ -521,6 +530,12 @@
 
 /* ── A computer ── */
 @media (min-width: 64rem) {
+  .flt-money,
+  .flt-search > .field {
+    block-size: var(--theme-control);
+    min-block-size: 0;
+  }
+
   .lst > .catalog-band-crumbs {
     order: 0;
     margin-block-start: 0.5rem;

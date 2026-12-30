@@ -470,8 +470,7 @@ export function installPress(limits) {
     return {
       what: `${clean(text)}|${image ? el.currentSrc : ""}|${el.value ?? ""}|${chosenOf(el) ?? ""}|${el.getAttribute("aria-expanded") ?? ""}|${el.disabled ? "off" : ""}|${el.getAttribute("aria-invalid") ?? ""}|${/^(?:BUTTON|A|SUMMARY)$/.test(el.tagName) ? `${el.getAttribute("aria-label") ?? ""}|${[...el.querySelectorAll("svg")].map((icon) => (icon.checkVisibility() ? `${icon.innerHTML.length}${getComputedStyle(icon).transform}${getComputedStyle(icon).rotate}` : 0)).join()}${el.tagName === "SUMMARY" ? el.parentElement?.open : ""}` : ""}`,
       letters: clean(text).length,
-      // The tint a working control wears at once (`press`, theme-foundation.css); a mouse alone brings no more than 4%.
-      paint: `${Number.parseFloat(style.getPropertyValue("--press-tint")) > 5 ? "tinted" : ""}|${style.color}|${style.backgroundColor}|${style.borderTopColor}|${style.boxShadow}|${style.textDecorationLine}|${Math.round(Number(style.opacity) * 10)}|${style.visibility}`,
+      paint: `${style.color}|${style.backgroundColor}|${style.borderTopColor}|${style.boxShadow}|${style.textDecorationLine}|${Math.round(Number(style.opacity) * 10)}|${style.visibility}`,
       x: r.left, y: r.top, w: r.width, h: r.height, image, loaded: image ? el.complete && el.naturalWidth > 0 && Number(style.opacity) > 0.3 : true,
     };
   };
@@ -562,6 +561,8 @@ export function installPress(limits) {
       const busy = rec.el?.closest('[aria-busy="true"]');
       const ring = busy && getComputedStyle(busy, "::after");
       if (ring && ring.content !== "none" && Number(ring.opacity) > 0.5) rec.signed = t;
+      // Before its ring a working control wears a tint (`press`, theme-foundation.css); a mouse alone brings no more than 4%.
+      if (ring && Number.parseFloat(getComputedStyle(busy).getPropertyValue("--press-tint")) > 5) rec.signed = t;
     }
     if (rec.stands === null && rec.t0 !== null) { const layer = front(); if (layer && layer !== rec.front && !rec.layers.has(layer)) rec.stands = t; }
     if (document.activeElement !== rec.focus) { rec.focus = document.activeElement; if (rec.focus !== document.body) rec.focused = t; }
