@@ -329,7 +329,7 @@ export function storefrontThemeFieldBorder(colors: Pick<StorefrontThemeColors, "
 export const STOREFRONT_THEME_PALETTES = {
   // Marigold on navy over a pale blue-grey page: white boxes stand on it.
   bazaar: {
-    light: palette({ background: "#eef1f6", foreground: "#111c33", muted: "#e1e7f1", "muted-foreground": "#525c75", border: "#d3dbe8", input: "#b7c1d2", primary: "#ffc021", "primary-foreground": "#111c33", accent: "#14264d", "accent-foreground": "#ffffff", destructive: "#c8101d" }),
+    light: palette({ background: "#eef1f6", foreground: "#111c33", muted: "#e1e7f1", "muted-foreground": "#525c75", border: "#d3dbe8", input: "#b7c1d2", primary: "#ffc021", "primary-foreground": "#111c33", accent: "#14264d", "accent-foreground": "#ffffff", destructive: "#b80e1a" }),
     dark: palette({ background: "#0d1220", foreground: "#eef1f8", muted: "#182036", "muted-foreground": "#a3adc2", border: "#2a344d", input: "#3a4661", primary: "#ffc021", "primary-foreground": "#111c33", accent: "#223056", "accent-foreground": "#e3e9ff", destructive: "#ff8b7e" }),
   },
   // Leaf green and butter on white.
@@ -364,7 +364,7 @@ export const STOREFRONT_THEME_PALETTES = {
   },
   // Blush and plum.
   glow: {
-    light: palette({ background: "#fdf4f2", foreground: "#3a1a24", muted: "#f8e4e1", "muted-foreground": "#785a62", border: "#eed3d0", input: "#d9b5b3", primary: "#7d2342", "primary-foreground": "#ffffff", accent: "#f4b9b0", "accent-foreground": "#3a1a24", destructive: "#a61b1b" }),
+    light: palette({ background: "#fdf4f2", foreground: "#3a1a24", muted: "#f7e3e0", "muted-foreground": "#785a62", border: "#eed3d0", input: "#d9b5b3", primary: "#7d2342", "primary-foreground": "#ffffff", accent: "#f4b9b0", "accent-foreground": "#3a1a24", destructive: "#a61b1b" }),
     dark: palette({ background: "#1b0f13", foreground: "#f9ebec", muted: "#2a181e", "muted-foreground": "#b7abae", border: "#40282f", input: "#573842", primary: "#ee9fb6", "primary-foreground": "#2a0d18", accent: "#5a2a35", "accent-foreground": "#ffdfe0", destructive: "#ff8674" }),
   },
   // Butter and bottle green.
@@ -379,13 +379,13 @@ export const STOREFRONT_THEME_PALETTES = {
   },
   // Violet, by night above all.
   arcade: {
-    light: palette({ background: "#ffffff", foreground: "#171126", muted: "#f1eefb", "muted-foreground": "#5f5876", border: "#dfd9f0", input: "#c6bde0", primary: "#6d28d9", "primary-foreground": "#ffffff", accent: "#22d3ee", "accent-foreground": "#0b1020", destructive: "#c21d3a" }),
+    light: palette({ background: "#ffffff", foreground: "#171126", muted: "#edeaf7", "muted-foreground": "#5f5876", border: "#dfd9f0", input: "#c6bde0", primary: "#6d28d9", "primary-foreground": "#ffffff", accent: "#22d3ee", "accent-foreground": "#0b1020", destructive: "#c21d3a" }),
     dark: palette({ background: "#110d1d", foreground: "#f4f1ff", muted: "#1e1732", "muted-foreground": "#aca3c8", border: "#32294e", input: "#473c69", primary: "#7c3aed", "primary-foreground": "#ffffff", accent: "#12444f", "accent-foreground": "#b9f6ff", destructive: "#ff8596" }),
   },
   // Blush, aubergine and saffron.
   noor: {
     light: palette({ background: "#fbf0ee", foreground: "#35122c", muted: "#f5e0dd", "muted-foreground": "#765069", border: "#ebcdcd", input: "#d6abb3", primary: "#5b1645", "primary-foreground": "#fff4ec", accent: "#f2b544", "accent-foreground": "#35122c", destructive: "#b3223a" }),
-    dark: palette({ background: "#1b0d17", foreground: "#fbeee9", muted: "#2a1525", "muted-foreground": "#c3a5b8", border: "#42283a", input: "#5a3a50", primary: "#f2b544", "primary-foreground": "#2a0f22", accent: "#5b1645", "accent-foreground": "#ffe9dc", destructive: "#ff9aa0" }),
+    dark: palette({ background: "#1b0d17", foreground: "#fbeee9", muted: "#2a1525", "muted-foreground": "#b9adb6", border: "#42283a", input: "#5a3a50", primary: "#f2b544", "primary-foreground": "#2a0f22", accent: "#5b1645", "accent-foreground": "#ffe9dc", destructive: "#ff8a90" }),
   },
   // Deep green and gold.
   dusk: {
@@ -593,7 +593,7 @@ export function buildStorefrontColorCss(colors: StorefrontThemeColors, headerTon
     // The default look's hovers, made so their words keep 4.5:1: a filled button's under its own words, an
     // outlined one's tint under the action colour, on the page.
     "primary-hover": buttonShade(colors, 0.13),
-    "primary-soft-hover": storefrontThemeHoverSurface([colors.background], [colors.primary]),
+    "primary-soft-hover": storefrontThemeHoverSurface([colors.background], [storefrontThemeReadableOn(colors.primary, [colors.background, storefrontCardSurface(colors), colors.muted], colors.foreground)]),
     // A link's hover: the action colour toward the page, so it shows, then back toward the ink until it reads 4.5:1.
     "primary-link-hover": storefrontThemeReadableOn(storefrontThemeMix(colors.primary, colors.background, 0.25), [colors.background], colors.foreground),
   };

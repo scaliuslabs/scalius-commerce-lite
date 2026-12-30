@@ -10,7 +10,6 @@ import { Link } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 import { HEADER_LOGO_WIDTH_MAX, HEADER_LOGO_WIDTH_MIN, HEADER_LOGO_WIDTH_STEP } from "@scalius/shared/brand-presentation";
 import {
-  STOREFRONT_FILTER_MIN_RESULTS,
   STOREFRONT_NAVIGATION_SOURCES,
   storefrontLogoOnHeader,
   storefrontThemeWithLogoDrawn,
@@ -170,14 +169,9 @@ export function CardsGroup({ theme, media, apps, setDraft }: PartProps) {
 
 /** Category, collection, brand and search pages: one choice for all of them, or for the layout being edited. */
 export function CategoryGroup({ theme, media, apps, setDraft }: PartProps) {
-  const t = useMessages(onlineStoreMessages);
   return (
     <AppSkinSettings unit="listing_main" theme={theme} apps={apps} media={media} setDraft={setDraft}>
-      {() => (
-        <DesignRows group="category" theme={theme} setDraft={setDraft}>
-          <p className="text-body text-muted-foreground">{t("listingFiltersHelp", { count: STOREFRONT_FILTER_MIN_RESULTS })}</p>
-        </DesignRows>
-      )}
+      {() => <DesignRows group="category" theme={theme} setDraft={setDraft} />}
     </AppSkinSettings>
   );
 }

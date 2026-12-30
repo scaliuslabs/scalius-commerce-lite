@@ -1,7 +1,7 @@
 /** The settings of one group as rows of pictures, the ones used least behind "More settings". */
 import { useContext, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { STOREFRONT_BUTTON_CORNERS, type StorefrontTypePairing } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_BUTTON_CORNERS, STOREFRONT_FILTER_MIN_RESULTS, type StorefrontTypePairing } from "@scalius/shared/storefront-theme";
 import { cn } from "@scalius/shared/utils";
 import { useMessages } from "~/i18n";
 import { themeDesignMessages } from "~/i18n/theme-design";
@@ -9,16 +9,17 @@ import type { SetTheme, Theme } from "../theme-fields";
 import { ShowPreviewDeviceContext } from "../theme-reveal";
 import { CHOICE_DRAWINGS, ChoiceDrawing } from "./choice-drawings";
 import { ChoiceRow } from "./ChoiceRow";
+import { shownColors } from "./LookPicture";
 import { ButtonSample, CornerSample, LetterSample } from "./ChoiceSamples";
 import { DESIGN_SETTINGS, designSettingsOf, designValue, withDesignValue, type DesignGroupId, type DesignSetting, type DesignSettingId, type DesignValue } from "./design-settings";
 
 type Words = keyof (typeof themeDesignMessages)["en"];
 const CORNERS = { sharp: "0px", round: "12px", arch: "999px 999px 2px 2px" } as const;
 
-function pictureOf(id: DesignSettingId, value: DesignValue, theme: Theme, label: string): ReactNode {
-  const { colors } = theme.tokens;
+function pictureOf(id: DesignSettingId, value: DesignValue, theme: Theme, sample: string): ReactNode {
+  const colors = shownColors(theme.tokens);
   if (id === "letters") return <LetterSample pairing={value as StorefrontTypePairing} />;
-  if (id === "buttonShape") return <ButtonSample radius={STOREFRONT_BUTTON_CORNERS[value as keyof typeof STOREFRONT_BUTTON_CORNERS]} words={label} color={colors.primary} ink={colors["primary-foreground"]} />;
+  if (id === "buttonShape") return <ButtonSample radius={STOREFRONT_BUTTON_CORNERS[value as keyof typeof STOREFRONT_BUTTON_CORNERS]} words={sample} color={colors.primary} ink={colors["primary-foreground"]} />;
   if (id === "corners") return <CornerSample radius={CORNERS[value as keyof typeof CORNERS]} color={colors.muted} />;
   return <ChoiceDrawing>{(CHOICE_DRAWINGS[id] as Record<string, ReactNode>)[String(value)]}</ChoiceDrawing>;
 }
@@ -38,13 +39,13 @@ export function DesignRow({ id, theme, setDraft, apply = (current, value) => wit
     <ChoiceRow
       id={id}
       title={t(id as Words)}
-      help={setting.help ? t(`${id}.help` as Words) : undefined}
+      help={setting.help ? t(`${id}.help` as Words, { count: STOREFRONT_FILTER_MIN_RESULTS }) : undefined}
       across={setting.across}
       quiet={id === "letters"}
       value={String(designValue(theme, id))}
       choices={setting.values.map((value) => {
         const label = t(`${id}.${value}` as Words);
-        return { value: String(value), label, picture: pictureOf(id, value, theme, label) };
+        return { value: String(value), label, picture: pictureOf(id, value, theme, t("buttonSample")) };
       })}
       onChoose={(chosen) => {
         const value = setting.values.find((each) => String(each) === chosen);

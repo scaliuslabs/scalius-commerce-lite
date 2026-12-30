@@ -41,6 +41,9 @@ export function ThemeInUse({ look, name, badge, actions, children }: { look: Pic
   );
 }
 
+/** What stands last fills the row: by columns, then by how many stand in the last row before it. */
+const REST = { 2: ["col-span-2", "col-span-1"], 3: ["lg:col-span-3", "lg:col-span-2", "lg:col-span-1"] } as const;
+
 /** Looks beside each other: the themes large (three in a row), the other looks four in a row. `after` stands in the last place. */
 export function LookGrid({ id, title, help, looks, large = false, current, suggested, labels, onOpen, after }: {
   id: string;
@@ -79,7 +82,7 @@ export function LookGrid({ id, title, help, looks, large = false, current, sugge
             </button>
           </li>
         ))}
-        {after ? <li>{after}</li> : null}
+        {after ? <li className={cn(REST[2][looks.length % 2], large && REST[3][looks.length % 3])}>{after}</li> : null}
       </ul>
     </section>
   );
@@ -104,10 +107,10 @@ export function LookDialog({ look, open, onOpenChange, labels, device, onDevice,
           <DialogDescription>{look.line}{look.sells ? <><br />{look.sells}</> : null}</DialogDescription>
         </DialogHeader>
         <Segmented aria-label={labels.shownAs} value={device} onValueChange={onDevice} options={[{ value: "computer", label: labels.computer }, { value: "phone", label: labels.phone }]} />
-        <div className="flex aspect-[4/3] w-full justify-center overflow-hidden rounded-xl bg-muted">
+        <div className="flex aspect-[16/10] w-full shrink-0 justify-center overflow-hidden rounded-xl bg-muted">
           {device === "computer"
-            ? <LookPicture id={look.id} name={look.name} tokens={look.tokens} eager className="aspect-[4/3]" />
-            : <span className="mt-6 block w-2/5 overflow-hidden rounded-t-2xl shadow-card"><LookPicture id={look.id} name={look.name} tokens={look.tokens} device="phone" eager className="aspect-[39/78]" /></span>}
+            ? <LookPicture id={look.id} name={look.name} tokens={look.tokens} eager className="h-full" />
+            : <span className="mt-6 block w-2/5 shrink-0 overflow-hidden rounded-t-2xl shadow-card"><LookPicture id={look.id} name={look.name} tokens={look.tokens} device="phone" eager className="aspect-[39/78]" /></span>}
         </div>
         {children}
         <DialogFooter>{actions}</DialogFooter>

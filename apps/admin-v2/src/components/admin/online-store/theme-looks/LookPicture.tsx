@@ -5,14 +5,18 @@
  * corners and letters. Nothing here loads a shop.
  */
 import type { CSSProperties } from "react";
-import { STOREFRONT_BUTTON_CORNERS, STOREFRONT_CORNERS, type StorefrontThemeTokens } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_BUTTON_CORNERS, STOREFRONT_CORNERS, storefrontDarkPalette, type StorefrontThemeTokens } from "@scalius/shared/storefront-theme";
 import { cn } from "@scalius/shared/utils";
 import { typePairingPreview } from "../theme-typography";
 
 const FILES = import.meta.glob<string>("../../../../assets/theme-looks/*.webp", { eager: true, query: "?url", import: "default" });
 const fileOf = (id: string, device: "computer" | "phone") => FILES[`../../../../assets/theme-looks/${id}-${device}.webp`];
 
-export type LookTokens = Pick<StorefrontThemeTokens, "colors" | "radius" | "buttonShape" | "typography">;
+export type LookTokens = Pick<StorefrontThemeTokens, "colors" | "darkColors" | "colorScheme" | "radius" | "buttonShape" | "typography">;
+
+/** The colours a shop in this look opens with. */
+export const shownColors = ({ colors, darkColors, colorScheme }: Pick<LookTokens, "colors" | "darkColors" | "colorScheme">) =>
+  (colorScheme === "dark" ? darkColors ?? storefrontDarkPalette(colors) : colors);
 
 export function LookPicture({ id, name, tokens, device = "computer", className, eager = false }: { id: string; name: string; tokens: LookTokens; device?: "computer" | "phone"; className?: string; eager?: boolean }) {
   const file = fileOf(id, device);
@@ -20,7 +24,7 @@ export function LookPicture({ id, name, tokens, device = "computer", className, 
     const [width, height] = device === "computer" ? [1200, 900] : [390, 780];
     return <img src={file} alt="" width={width} height={height} loading={eager ? "eager" : "lazy"} decoding="async" className={cn("block w-full object-cover object-top", className)} />;
   }
-  const { colors } = tokens;
+  const colors = shownColors(tokens);
   const { heading } = typePairingPreview(tokens.typography);
   return (
     <span

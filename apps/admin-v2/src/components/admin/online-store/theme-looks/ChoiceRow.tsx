@@ -6,11 +6,13 @@ import { cn } from "@scalius/shared/utils";
 export interface Choice { value: string; label: string; picture: ReactNode }
 const COLUMNS = { 2: "grid-cols-2", 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5" } as const;
 
-export function ChoiceRow({ id, title, help, choices, value, onChoose, across = 3, quiet = false }: {
+export function ChoiceRow({ id, title, help, action, choices, value, onChoose, across = 3, quiet = false }: {
   /** The setting's name, for a click in the preview and for tests. */
   id: string;
   title: string;
   help?: string | undefined;
+  /** Beside the title: more choices, or the shop's own. */
+  action?: ReactNode;
   choices: readonly Choice[];
   /** Null when no choice is the theme's (colours of its own). */
   value: string | null;
@@ -22,7 +24,7 @@ export function ChoiceRow({ id, title, help, choices, value, onChoose, across = 
   const label = useId();
   return (
     <div data-design-setting={id} className="flex flex-col gap-2">
-      <p id={label} className="text-body font-medium">{title}</p>
+      <div className="flex min-h-6 items-center justify-between gap-2"><p id={label} className="text-body font-medium">{title}</p>{action}</div>
       <RadioGroupPrimitive.Root aria-labelledby={label} aria-describedby={help ? `${label}-help` : undefined} value={value ?? ""} onValueChange={onChoose} className={cn("grid", quiet ? "gap-1.5" : "gap-2", COLUMNS[across])}>
         {choices.map((choice) => (
           <RadioGroupPrimitive.Item
@@ -38,7 +40,7 @@ export function ChoiceRow({ id, title, help, choices, value, onChoose, across = 
             <span className="block w-full overflow-hidden rounded-md border border-border group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-1 group-focus-visible:ring-offset-card group-data-[state=checked]:border-foreground group-data-[state=checked]:ring-1 group-data-[state=checked]:ring-foreground">
               {choice.picture}
             </span>
-            {quiet ? null : <span className="line-clamp-2">{choice.label}</span>}
+            {quiet ? null : <span className="wrap-break-word">{choice.label}</span>}
           </RadioGroupPrimitive.Item>
         ))}
       </RadioGroupPrimitive.Root>

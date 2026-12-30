@@ -353,7 +353,7 @@ function ThemeSettings() {
 export function ThemePage() {
   const t = useMessages(onlineStoreMessages);
   return (
-    <OnlineStorePage title={t("themeTitle")}>
+    <OnlineStorePage title={t("themeTitle")} width="detail">
       <ThemeSettings />
     </OnlineStorePage>
   );

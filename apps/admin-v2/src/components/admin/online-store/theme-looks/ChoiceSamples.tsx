@@ -19,7 +19,7 @@ export function LetterSample({ pairing }: { pairing: StorefrontTypePairing }) {
   const { heading } = typePairingPreview(pairing);
   return (
     <span className="grid h-9 place-items-center bg-card font-(family-name:--sample) text-foreground" style={vars({ "--sample": heading.stack, "--sample-weight": heading.weight })}>
-      <span className="text-heading-lg"><span className="font-(--sample-weight)">{pairing === "line" ? "AG" : "Ag"} অ</span></span>
+      <span className="whitespace-nowrap text-heading-md"><span className="font-(--sample-weight)">{pairing === "line" ? "AG" : "Ag"} অ</span></span>
     </span>
   );
 }

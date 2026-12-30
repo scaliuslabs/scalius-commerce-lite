@@ -1,0 +1,1145 @@
+[
+ {
+  "version": 19,
+  "template": "bazaar",
+  "start": "bazaar",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#1d1c1a",
+    "primary": "#1d1c1a",
+    "primary-foreground": "#fbfaf7",
+    "muted": "#f1eee8",
+    "muted-foreground": "#5d5850",
+    "accent": "#e9e3d8",
+    "accent-foreground": "#1d1c1a",
+    "destructive": "#b42318",
+    "border": "#e5e0d6",
+    "input": "#d3ccbf"
+   },
+   "colorScheme": "light",
+   "darkColors": null,
+   "colorSchemeToggle": false,
+   "typography": "plain",
+   "titles": "medium",
+   "titleSide": "start",
+   "capitals": false,
+   "radius": "round",
+   "room": "close",
+   "buttonShape": "soft",
+   "buttonEffect": "shade",
+   "secondButton": "line",
+   "across": 5,
+   "acrossPhone": 2,
+   "gap": "close",
+   "imageRatio": "square",
+   "photoFit": "whole",
+   "photoGround": "none",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "",
+     "link": null
+    }
+   },
+   "header": {
+    "variant": "inline-nav",
+    "settings": {
+     "talk": "none",
+     "over": false,
+     "menu": "panel",
+     "phoneMenu": "words"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "shape": "box",
+     "words": "start",
+     "line": "none",
+     "price": "quiet",
+     "button": "none"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "left",
+    "head": "words",
+    "groups": "pills",
+    "more": "button"
+   },
+   "product": {
+    "photos": "below",
+    "width": "half",
+    "phonePhotos": "small",
+    "optionWords": "soft",
+    "optionColours": "dots",
+    "facts": "table",
+    "details": "folds",
+    "detailsAt": "below",
+    "buttons": "side",
+    "buyNow": true,
+    "amount": "beside",
+    "sum": false,
+    "bar": "phone",
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "reviews",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": ""
+    }
+   },
+   "cart": {
+    "after": "drawer"
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 0,
+    "css": {}
+   }
+  }
+ },
+ {
+  "version": 19,
+  "template": "bazaar",
+  "start": "bazaar",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#1d1c1a",
+    "primary": "#1d1c1a",
+    "primary-foreground": "#fbfaf7",
+    "muted": "#f1eee8",
+    "muted-foreground": "#5d5850",
+    "accent": "#e9e3d8",
+    "accent-foreground": "#1d1c1a",
+    "destructive": "#b42318",
+    "border": "#e5e0d6",
+    "input": "#d3ccbf"
+   },
+   "colorScheme": "light",
+   "darkColors": null,
+   "colorSchemeToggle": false,
+   "typography": "plain",
+   "titles": "medium",
+   "titleSide": "start",
+   "capitals": false,
+   "radius": "round",
+   "room": "close",
+   "buttonShape": "soft",
+   "buttonEffect": "shade",
+   "secondButton": "line",
+   "across": 5,
+   "acrossPhone": 2,
+   "gap": "close",
+   "imageRatio": "square",
+   "photoFit": "whole",
+   "photoGround": "none",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "",
+     "link": null
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none",
+     "over": false,
+     "menu": "panel",
+     "phoneMenu": "words"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "shape": "box",
+     "words": "start",
+     "line": "none",
+     "price": "quiet",
+     "button": "plus"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "rows",
+     "settings": {}
+    },
+    "filters": "left",
+    "head": "words",
+    "groups": "pills",
+    "more": "button"
+   },
+   "product": {
+    "photos": "below",
+    "width": "half",
+    "phonePhotos": "dots",
+    "optionWords": "soft",
+    "optionColours": "dots",
+    "facts": "line",
+    "details": "folds",
+    "detailsAt": "beside",
+    "buttons": "side",
+    "buyNow": false,
+    "amount": "beside",
+    "sum": false,
+    "bar": "phone",
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "reviews",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "compact",
+    "settings": {
+     "tone": "light",
+     "about": ""
+    }
+   },
+   "cart": {
+    "after": "drawer"
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 0,
+    "css": {}
+   }
+  }
+ },
+ {
+  "version": 19,
+  "template": "bazaar",
+  "start": "bazaar",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#1d1c1a",
+    "primary": "#1d1c1a",
+    "primary-foreground": "#fbfaf7",
+    "muted": "#f1eee8",
+    "muted-foreground": "#5d5850",
+    "accent": "#e9e3d8",
+    "accent-foreground": "#1d1c1a",
+    "destructive": "#b42318",
+    "border": "#e5e0d6",
+    "input": "#d3ccbf"
+   },
+   "colorScheme": "light",
+   "darkColors": null,
+   "colorSchemeToggle": false,
+   "typography": "plain",
+   "titles": "medium",
+   "titleSide": "start",
+   "capitals": false,
+   "radius": "round",
+   "room": "close",
+   "buttonShape": "soft",
+   "buttonEffect": "shade",
+   "secondButton": "line",
+   "across": 5,
+   "acrossPhone": 2,
+   "gap": "close",
+   "imageRatio": "square",
+   "photoFit": "whole",
+   "photoGround": "none",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "",
+     "link": null
+    }
+   },
+   "header": {
+    "variant": "centered-logo",
+    "settings": {
+     "talk": "none",
+     "over": false,
+     "menu": "panel",
+     "phoneMenu": "words"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "bottom-tabs",
+    "settings": {
+     "tabs": [
+      {
+       "kind": "home"
+      },
+      {
+       "kind": "categories"
+      },
+      {
+       "kind": "offers"
+      },
+      {
+       "kind": "account"
+      }
+     ]
+    }
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "shape": "box",
+     "words": "start",
+     "line": "none",
+     "price": "quiet",
+     "button": "plus"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "overview",
+     "settings": {}
+    },
+    "filters": "left",
+    "head": "words",
+    "groups": "pills",
+    "more": "button"
+   },
+   "product": {
+    "photos": "below",
+    "width": "half",
+    "phonePhotos": "small",
+    "optionWords": "soft",
+    "optionColours": "dots",
+    "facts": "table",
+    "details": "folds",
+    "detailsAt": "below",
+    "buttons": "side",
+    "buyNow": true,
+    "amount": "beside",
+    "sum": false,
+    "bar": "phone",
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "reviews",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": ""
+    }
+   },
+   "cart": {
+    "after": "drawer"
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 0,
+    "css": {}
+   }
+  }
+ },
+ {
+  "version": 19,
+  "template": "bazaar",
+  "start": "bazaar",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#1d1c1a",
+    "primary": "#1d1c1a",
+    "primary-foreground": "#fbfaf7",
+    "muted": "#f1eee8",
+    "muted-foreground": "#5d5850",
+    "accent": "#e9e3d8",
+    "accent-foreground": "#1d1c1a",
+    "destructive": "#b42318",
+    "border": "#e5e0d6",
+    "input": "#d3ccbf"
+   },
+   "colorScheme": "light",
+   "darkColors": null,
+   "colorSchemeToggle": false,
+   "typography": "plain",
+   "titles": "medium",
+   "titleSide": "start",
+   "capitals": false,
+   "radius": "round",
+   "room": "close",
+   "buttonShape": "soft",
+   "buttonEffect": "shade",
+   "secondButton": "line",
+   "across": 5,
+   "acrossPhone": 2,
+   "gap": "close",
+   "imageRatio": "square",
+   "photoFit": "whole",
+   "photoGround": "none",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery inside Dhaka on orders over ৳3,000",
+     "link": "/delivery"
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none",
+     "over": false,
+     "menu": "panel",
+     "phoneMenu": "words"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "shape": "box",
+     "words": "start",
+     "line": "none",
+     "price": "quiet",
+     "button": "plus"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "left",
+    "head": "words",
+    "groups": "pills",
+    "more": "button"
+   },
+   "product": {
+    "photos": "stack",
+    "width": "large",
+    "phonePhotos": "small",
+    "optionWords": "soft",
+    "optionColours": "dots",
+    "facts": "line",
+    "details": "folds",
+    "detailsAt": "beside",
+    "buttons": "side",
+    "buyNow": false,
+    "amount": "beside",
+    "sum": false,
+    "bar": "phone",
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "reviews",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "Nakshi Bazar started as one stall in New Market in 2009.\n\nToday we ship to all 64 districts from our warehouse in Tejgaon, with cash on delivery and official warranty."
+    }
+   },
+   "cart": {
+    "after": "drawer"
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 0,
+    "css": {}
+   }
+  }
+ },
+ {
+  "version": 19,
+  "template": "bazaar",
+  "start": "bazaar",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#1d1c1a",
+    "primary": "#1d1c1a",
+    "primary-foreground": "#fbfaf7",
+    "muted": "#f1eee8",
+    "muted-foreground": "#5d5850",
+    "accent": "#e9e3d8",
+    "accent-foreground": "#1d1c1a",
+    "destructive": "#b42318",
+    "border": "#e5e0d6",
+    "input": "#d3ccbf"
+   },
+   "colorScheme": "light",
+   "darkColors": null,
+   "colorSchemeToggle": false,
+   "typography": "plain",
+   "titles": "medium",
+   "titleSide": "start",
+   "capitals": false,
+   "radius": "round",
+   "room": "close",
+   "buttonShape": "soft",
+   "buttonEffect": "shade",
+   "secondButton": "line",
+   "across": 5,
+   "acrossPhone": 2,
+   "gap": "close",
+   "imageRatio": "square",
+   "photoFit": "whole",
+   "photoGround": "none",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery inside Dhaka on orders over ৳3,000",
+     "link": "/delivery"
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none",
+     "over": false,
+     "menu": "panel",
+     "phoneMenu": "words"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "shape": "box",
+     "words": "start",
+     "line": "none",
+     "price": "quiet",
+     "button": "plus"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "left",
+    "head": "words",
+    "groups": "pills",
+    "more": "button"
+   },
+   "product": {
+    "photos": "grid",
+    "width": "large",
+    "phonePhotos": "dots",
+    "optionWords": "soft",
+    "optionColours": "dots",
+    "facts": "line",
+    "details": "folds",
+    "detailsAt": "beside",
+    "buttons": "side",
+    "buyNow": false,
+    "amount": "beside",
+    "sum": false,
+    "bar": "phone",
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "reviews",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "Nakshi Bazar started as one stall in New Market in 2009.\n\nToday we ship to all 64 districts from our warehouse in Tejgaon, with cash on delivery and official warranty."
+    }
+   },
+   "cart": {
+    "after": "drawer"
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 0,
+    "css": {}
+   }
+  }
+ },
+ {
+  "version": 19,
+  "template": "bazaar",
+  "start": "bazaar",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#1d1c1a",
+    "primary": "#1d1c1a",
+    "primary-foreground": "#fbfaf7",
+    "muted": "#f1eee8",
+    "muted-foreground": "#5d5850",
+    "accent": "#e9e3d8",
+    "accent-foreground": "#1d1c1a",
+    "destructive": "#b42318",
+    "border": "#e5e0d6",
+    "input": "#d3ccbf"
+   },
+   "colorScheme": "light",
+   "darkColors": null,
+   "colorSchemeToggle": false,
+   "typography": "plain",
+   "titles": "medium",
+   "titleSide": "start",
+   "capitals": false,
+   "radius": "round",
+   "room": "close",
+   "buttonShape": "soft",
+   "buttonEffect": "shade",
+   "secondButton": "line",
+   "across": 5,
+   "acrossPhone": 2,
+   "gap": "close",
+   "imageRatio": "square",
+   "photoFit": "whole",
+   "photoGround": "none",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "Free delivery inside Dhaka on orders over ৳3,000",
+     "link": "/delivery"
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none",
+     "over": false,
+     "menu": "panel",
+     "phoneMenu": "words"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "shape": "box",
+     "words": "start",
+     "line": "none",
+     "price": "quiet",
+     "button": "plus"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "left",
+    "head": "words",
+    "groups": "pills",
+    "more": "button"
+   },
+   "product": {
+    "photos": "grid",
+    "width": "large",
+    "phonePhotos": "dots",
+    "optionWords": "soft",
+    "optionColours": "dots",
+    "facts": "line",
+    "details": "folds",
+    "detailsAt": "beside",
+    "buttons": "side",
+    "buyNow": false,
+    "amount": "beside",
+    "sum": false,
+    "bar": "phone",
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "reviews",
+     "related"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": "Nakshi Bazar started as one stall in New Market in 2009.\n\nToday we ship to all 64 districts from our warehouse in Tejgaon, with cash on delivery and official warranty."
+    }
+   },
+   "cart": {
+    "after": "drawer"
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 0,
+    "css": {}
+   }
+  }
+ }
+]

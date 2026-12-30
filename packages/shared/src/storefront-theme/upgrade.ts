@@ -514,35 +514,41 @@ const V18_PRODUCTS: Readonly<Record<string, Json>> = {
   order: { photos: "below", width: "half", phonePhotos: "dots", facts: "line", detailsAt: "beside", buyNow: true, sum: true },
 };
 
-function freeProductChoices(value: unknown): unknown {
+/** `whole`: a stored document's block, which states everything; an app template states only what it changes and keeps the default's rest. */
+function freeProductChoices(value: unknown, whole: boolean): unknown {
   if (!isRecord(value)) return value;
   const { layout, quantity, secondButton, fewFacts: _fewFacts, ...product } = value;
   return {
-    ...(V18_PRODUCTS[String(layout)] ?? V18_PRODUCTS.quick), optionWords: "soft", optionColours: "dots", details: "folds",
-    buttons: secondButton === true ? "side" : "one", amount: quantity === false ? "cart" : "beside", bar: "phone",
+    ...(whole || layout !== undefined ? V18_PRODUCTS[String(layout)] ?? V18_PRODUCTS.quick : {}),
+    ...(whole ? { optionWords: "soft", optionColours: "dots", details: "folds", bar: "phone" } : {}),
+    ...(whole || secondButton !== undefined ? { buttons: secondButton === true ? "side" : "one" } : {}),
+    ...(whole || quantity !== undefined ? { amount: quantity === false ? "cart" : "beside" } : {}),
     ...product,
   };
 }
 
-const freeListingChoices = (value: unknown): unknown => isRecord(value) ? {
-  ...value, head: "words", groups: "pills", more: "button",
+const freeListingChoices = (value: unknown, whole: boolean): unknown => isRecord(value) ? {
+  ...value, ...(whole ? { head: "words", groups: "pills", more: "button" } : {}),
   ...(isRecord(value.layout) && value.layout.variant === "auto" ? { layout: { ...value.layout, variant: "pictures" } } : {}),
 } : value;
 
 /** Every choice by itself: what a theme, a grid or a product layout fixed becomes the choices it stood for. */
 function freeChoices(document: Json): Json {
   const next: Json = { ...document };
+  const whole = "pages" in document;
   if ("template" in next || "start" in next) {
     const [template, start] = V18_STARTS[String(next.start)] ?? V18_TEMPLATES[String(next.template)] ?? [next.template, next.start];
     Object.assign(next, { template, ...(start === undefined ? {} : { start }) });
   }
-  const grid = V18_GRIDS[isRecord(next.tokens) ? String(next.tokens.grid) : ""] ?? V18_GRIDS.shelf!;
+  const stated = V18_GRIDS[isRecord(next.tokens) ? String(next.tokens.grid) : ""];
+  const grid = stated ?? V18_GRIDS.shelf!;
   if (isRecord(next.tokens)) {
     const { grid: _grid, cardSize, ...tokens } = next.tokens;
     const across = cardSize === "small" ? grid.across + 1 : cardSize === "large" ? grid.across - 1 : grid.across;
     next.tokens = {
-      titles: "medium", titleSide: "start", capitals: false, buttonShape: V18_BUTTONS[String(tokens.radius)] ?? "soft", buttonEffect: "shade", secondButton: "line",
-      room: grid.room, gap: grid.gap, across: Math.min(6, Math.max(3, across)), acrossPhone: grid.shape === "beside" ? 1 : 2, photoGround: "none", photoFit: "whole",
+      ...(whole ? { titles: "medium", titleSide: "start", capitals: false, buttonEffect: "shade", secondButton: "line", photoGround: "none", photoFit: "whole" } : {}),
+      ...(whole || "radius" in tokens ? { buttonShape: V18_BUTTONS[String(tokens.radius)] ?? "soft" } : {}),
+      ...(whole || stated ? { room: grid.room, gap: grid.gap, across: Math.min(6, Math.max(3, across)), acrossPhone: grid.shape === "beside" ? 1 : 2 } : {}),
       ...tokens,
       ...("radius" in tokens ? { radius: tokens.radius === "soft" ? "round" : tokens.radius } : {}),
       ...("imageRatio" in tokens ? { imageRatio: V18_FRAMES[String(tokens.imageRatio)] ?? tokens.imageRatio } : {}),
@@ -553,16 +559,20 @@ function freeChoices(document: Json): Json {
     const settingsOf = (block: Json): Json => isRecord(block.settings) ? block.settings : {};
     next.blocks = {
       ...next.blocks,
-      ...(isRecord(header) ? { header: { ...header, settings: { over: false, menu: "panel", phoneMenu: "words", ...settingsOf(header) } } } : {}),
-      ...(isRecord(card) ? { card: { ...card, settings: { shape: grid.shape, words: "start", line: settingsOf(card).line ?? "none", price: "quiet", button: settingsOf(card).action === "add" ? "plus" : "none" } } } : {}),
-      ...("listing" in next.blocks ? { listing: freeListingChoices(listing) } : {}),
-      ...("product" in next.blocks ? { product: freeProductChoices(product), cart: { after: "drawer" } } : {}),
+      ...(isRecord(header) ? { header: { ...header, settings: { ...(whole ? { over: false, menu: "panel", phoneMenu: "words" } : {}), ...settingsOf(header) } } } : {}),
+      ...(isRecord(card) ? { card: { ...card, settings: {
+        ...(whole ? { words: "start", price: "quiet" } : {}), ...(whole || stated ? { shape: grid.shape } : {}),
+        ...(whole || "line" in settingsOf(card) ? { line: settingsOf(card).line ?? "none" } : {}),
+        ...(whole || "action" in settingsOf(card) ? { button: settingsOf(card).action === "add" ? "plus" : "none" } : {}),
+      } } } : {}),
+      ...("listing" in next.blocks ? { listing: freeListingChoices(listing, whole) } : {}),
+      ...("product" in next.blocks ? { product: freeProductChoices(product, whole), ...(whole ? { cart: { after: "drawer" } } : {}) } : {}),
     };
   }
   if (isRecord(next.layouts)) next.layouts = Object.fromEntries(Object.entries(next.layouts).map(([id, layout]) => [id, isRecord(layout) ? {
     ...layout,
-    ...("product" in layout ? { product: freeProductChoices(layout.product) } : {}),
-    ...("listing" in layout ? { listing: freeListingChoices(layout.listing) } : {}),
+    ...("product" in layout ? { product: freeProductChoices(layout.product, whole) } : {}),
+    ...("listing" in layout ? { listing: freeListingChoices(layout.listing, whole) } : {}),
   } : layout]));
   return mapSectionLists(next, (list) => Array.isArray(list)
     ? list.map((section) => !isRecord(section) ? section : {

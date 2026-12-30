@@ -125,13 +125,10 @@ export function DesignPanel({ theme, media, apps, setDraft, reveal = null, onLoo
   return (
     <div ref={root} className="flex flex-col gap-5 p-4">
       <LookRow theme={theme} apps={apps} onLook={onLook} />
-      <section className="flex flex-col gap-5 border-t border-border pt-4">
-        <p className="text-body text-muted-foreground">{t("lookChange")}</p>
-        <ColorRow theme={theme} setDraft={setDraft} onOwn={() => open("colors")} />
-        <DesignRow id="letters" theme={theme} setDraft={setDraft} />
-        <DesignRow id="buttonShape" theme={theme} setDraft={setDraft} />
-        <DesignRow id="corners" theme={theme} setDraft={setDraft} />
-      </section>
+      <ColorRow theme={theme} setDraft={setDraft} onOwn={() => open("colors")} />
+      <DesignRow id="letters" theme={theme} setDraft={setDraft} />
+      <DesignRow id="buttonShape" theme={theme} setDraft={setDraft} />
+      <DesignRow id="corners" theme={theme} setDraft={setDraft} />
       <nav aria-label={t("tabDesign")} className="-mx-2 flex flex-col border-t border-border pt-2">
         {opener("logo", t("logo"))}
         {DESIGN_GROUPS.map((group) => opener(group, t(`group.${group}`)))}
@@ -151,11 +148,13 @@ function LookRow({ theme, apps, onLook }: Pick<PartProps, "theme" | "apps"> & { 
   const near = inOrder.slice(0, LOOKS_IN_SIGHT);
   const shown = all || !near.some(({ id }) => id === current) ? inOrder : near;
   return (
-    <div className="flex flex-col gap-2">
       <ChoiceRow
         id="look"
         title={t("look")}
         help={t("lookHelp")}
+        action={looks.length > LOOKS_IN_SIGHT ? (
+          <Button type="button" variant="link" size="sm" aria-expanded={shown === inOrder} onClick={() => setAll(!all)}>{t(shown === inOrder ? "lookFewer" : "lookAll")}</Button>
+        ) : undefined}
         value={current}
         choices={shown.map(({ id, name, tokens }): Choice => ({ value: id, label: name, picture: <LookPicture id={id} name={name} tokens={tokens} className="aspect-[4/3]" /> }))}
         onChoose={(id) => {
@@ -163,10 +162,6 @@ function LookRow({ theme, apps, onLook }: Pick<PartProps, "theme" | "apps"> & { 
           if (look) onLook(look.choice);
         }}
       />
-      {looks.length > LOOKS_IN_SIGHT ? (
-        <Button type="button" variant="outline" size="sm" aria-expanded={shown === inOrder} onClick={() => setAll(!all)}>{t(shown === inOrder ? "lookFewer" : "lookAll")}</Button>
-      ) : null}
-    </div>
   );
 }
 
@@ -175,20 +170,18 @@ function ColorRow({ theme, setDraft, onOwn }: { theme: Theme; setDraft: SetTheme
   const t = useMessages(themeDesignMessages);
   const names = useMessages(onlineStoreMessages);
   return (
-    <div className="flex flex-col gap-2">
       <ChoiceRow
         id="colors"
         title={t("colors")}
+        action={<Button type="button" variant="link" size="sm" data-design-open="colors" onClick={onOwn}>{t("colorsOwn")}</Button>}
         quiet
         across={5}
         value={themePalette(theme)}
         choices={STOREFRONT_THEME_PALETTE_KEYS.map((key): Choice => {
-          const { background, muted, foreground, primary } = STOREFRONT_THEME_PALETTES[key].light;
+          const { background, muted, foreground, primary } = STOREFRONT_THEME_PALETTES[key][theme.tokens.colorScheme === "dark" ? "dark" : "light"];
           return { value: key, label: names(`palette_${key}`), picture: <ColorSample colors={[background, muted, foreground, primary]} /> };
         })}
         onChoose={(key) => setDraft((current) => setThemePalette(current, key as StorefrontThemePaletteKey))}
       />
-      <Button type="button" variant="outline" size="sm" data-design-open="colors" onClick={onOwn}>{t("colorsOwn")}</Button>
-    </div>
   );
 }
