@@ -237,14 +237,13 @@ export function dedupeNavigation(items: readonly NavigationItem[]): NavigationIt
 }
 
 /**
- * `first`'s items then `second`'s other ones. A target in both keeps
- * `first`'s position and the label, link attributes and leading children of
- * the side `labels` names (the merchant's menu); its children merge the same way.
+ * `first`'s items (the merchant's menu), then `second`'s other ones. A target
+ * in both keeps the place, the label, the link attributes and the leading
+ * children `first` gives it; its children merge the same way.
  */
 export function mergeNavigation(
   first: readonly NavigationItem[],
   second: readonly NavigationItem[],
-  labels: "first" | "second",
 ): NavigationItem[] {
   const out: NavigationItem[] = first.map((item) => ({ ...item }));
   const byKey = new Map<string, number>();
@@ -261,11 +260,9 @@ export function mergeNavigation(
       continue;
     }
     const base = out[index]!;
-    const [labelled, other] = labels === "second" ? [item, base] : [base, item];
-    // The labelled side (the merchant's menu) lists its children first.
-    const children = mergeNavigation(labelled.subMenu ?? [], other.subMenu ?? [], "first");
-    const merged: NavigationItem = { ...other, ...labelled };
-    const imageUrl = labelled.imageUrl ?? other.imageUrl;
+    const children = mergeNavigation(base.subMenu ?? [], item.subMenu ?? []);
+    const merged: NavigationItem = { ...item, ...base };
+    const imageUrl = base.imageUrl ?? item.imageUrl;
     if (imageUrl) merged.imageUrl = imageUrl;
     if (children.length > 0) merged.subMenu = children;
     else delete merged.subMenu;
@@ -282,5 +279,5 @@ export function sourceNavigation(
 ): NavigationItem[] {
   if (source === "none") return [];
   const menuTree = navigationTree(menu);
-  return dedupeNavigation(source === "menu" ? menuTree : mergeNavigation(menuTree, navigationFromCategoryTree(categories ?? []), "first"));
+  return dedupeNavigation(source === "menu" ? menuTree : mergeNavigation(menuTree, navigationFromCategoryTree(categories ?? [])));
 }
