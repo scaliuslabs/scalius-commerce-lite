@@ -781,23 +781,71 @@ html {
     background-color: var(--primary-held);
     transform: scale(0.985);
   }
+
+  /* Waiting: as wide as before, its words fainter, a ring turning at its start once it takes longer. */
+  &[aria-busy="true"] {
+    color: color-mix(in srgb, var(--primary-foreground) 62%, var(--primary));
+    animation: none;
+  }
+
+  &[aria-busy="true"]::after {
+    inset: 0 auto 0 1.125rem;
+    margin: auto 0;
+    border-color: var(--primary-foreground);
+    border-inline-end-color: transparent;
+  }
+
+  /* Done: a tick and its word lie over it for a moment (`data-done` holds the word). */
+  &[data-done]::before {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    border-radius: inherit;
+    background-color: var(--theme-success);
+    color: var(--background);
+    content: "\2713\00a0\00a0" attr(data-done);
+    animation: button-done var(--theme-duration-slow) var(--theme-ease);
+  }
+
+  /* Off: it says why, on a soft ground, and answers nothing. */
+  &:disabled {
+    background-color: var(--muted);
+    background-image: none;
+    box-shadow: none;
+    color: var(--muted-foreground);
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+}
+
+@keyframes button-done {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .site-root[data-theme-button^="swap"] .button-main:not(:disabled):hover {
+  .site-root[data-theme-button^="swap"] .button-main:not(:disabled, [aria-busy="true"]):hover {
     background-color: var(--background);
     box-shadow: inset 0 0 0 1.5px var(--primary-text);
     color: var(--primary-text);
   }
 
-  .site-root[data-theme-button^="slide"] .button-main:not(:disabled):hover {
+  .site-root[data-theme-button^="slide"] .button-main:not(:disabled, [aria-busy="true"]):hover {
     background-color: var(--primary);
     background-size: 100% 100%;
     color: var(--primary-layer-foreground);
   }
 }
 
-.site-root[data-theme-button^="swap"] .button-main:not(:disabled):active {
+/* The layer that lies over it darkens too. */
+.site-root[data-theme-button^="slide"] .button-main:not(:disabled, [aria-busy="true"]):active {
+  filter: brightness(0.86);
+}
+
+.site-root[data-theme-button^="swap"] .button-main:not(:disabled, [aria-busy="true"]):active {
   background-color: var(--muted);
   box-shadow: inset 0 0 0 1.5px var(--primary-text);
   color: var(--primary-text);

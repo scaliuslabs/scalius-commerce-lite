@@ -1329,7 +1329,13 @@ async function addSelected(redirect: boolean, focusProblem: boolean, selection: 
   }
   if (redirect) window.location.href = pagePath("/cart");
   else {
-    // The drawer confirms this line ("Added to your cart") and lists it first.
+    // The button says it first, then the drawer or the note confirms this line and lists it.
+    const button = cache.addButton;
+    const word = document.querySelector<HTMLElement>("[data-added-text]")?.dataset.addedText;
+    if (button && word) {
+      button.dataset.done = word;
+      setTimeout(() => delete button.dataset.done, 1600);
+    }
     const addedLineKey = await cartLineKeyFor(line).catch(() => undefined);
     document.dispatchEvent(new CustomEvent("open-cart", { detail: { addedLineKey } }));
   }

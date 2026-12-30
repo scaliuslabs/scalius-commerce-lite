@@ -46,6 +46,7 @@ import { BUY_FORM_ID, BUY_FORM_VARIANT_FIELDS } from "./lib/buy-form";
 import { catalogCopy } from "@/lib/catalog-copy";
 import { priceLineClaim } from "@scalius/shared/money";
 import { shopCopy } from "@/lib/storefront-shop-copy";
+import { storefrontCopy } from "@/lib/storefront-copy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { getLayoutData } from "@/lib/api/storefront";
 import { getRuntime } from "@/lib/api/runtime";
@@ -376,6 +377,7 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
     data-sx-buy="actions"
     data-add-to-cart-text={actionCopy.addToCartText}
     data-buy-now-text={actionCopy.buyNowText}
+    data-added-text={storefrontCopy(language).chrome.header.added}
     data-unavailable-text={actionCopy.unavailableText}
     data-combination-unavailable-text={catalogWords.combinationUnavailable}
     data-purchase-options-limit-text={catalogWords.purchaseOptionsLimit(formatCount(LINE_PURCHASE_OPTIONS_MAX))}
