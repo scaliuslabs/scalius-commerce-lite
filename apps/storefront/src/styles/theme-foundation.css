@@ -1211,6 +1211,15 @@ html {
   visibility: hidden;
 }
 
+/* No photo, no lamp: on a dark page such a frame is a quiet card. */
+:root[data-color-scheme="dark"] .site-root .photo-table:is([data-letter], :has(> .product-card-initial)) {
+  background: var(--card);
+}
+
+:root[data-color-scheme="dark"] .site-root .photo-table:is([data-letter], :has(> .product-card-initial))::before {
+  content: none;
+}
+
 .photo-table[data-letter]::after {
   position: absolute;
   inset: 0;
