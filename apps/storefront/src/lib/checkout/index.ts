@@ -1089,7 +1089,11 @@ async function renderGateways(repricedAway = false): Promise<void> {
     return;
   }
 
-  drawPaymentChoices(container, eligibleGateways, (gw) => void selectMethod(gw.id, gw));
+  // Only a press makes a method the buyer's own: one the page fell back to gives way again when theirs can be had.
+  drawPaymentChoices(container, eligibleGateways, (gw) => {
+    writeCheckoutPaymentSelection(gw.id);
+    void selectMethod(gw.id, gw);
+  });
   restoreFocus();
 
   container.setAttribute("aria-busy", "false");
@@ -1217,7 +1221,6 @@ async function selectMethod(
 
   if (selectionId !== selectionVersion) return;
   selectedMethod = methodId;
-  writeCheckoutPaymentSelection(methodId);
   applySelectedPaymentChoice(methodId);
 
   setPayButton(

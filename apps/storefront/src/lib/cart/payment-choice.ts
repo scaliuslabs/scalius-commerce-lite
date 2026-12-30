@@ -1,7 +1,8 @@
 /**
  * How the buyer means to pay, chosen on the cart page (components/cart/CartPaymentMethods.astro). The rows are the
  * store's; the buyer's quote says which can pay this order. One that can't keeps its place, is off and says so, so the
- * page never moves under a finger; the choice then goes to the first that can.
+ * page never moves under a finger; the choice then goes to the first that can, and back to the buyer's own the moment
+ * it can be had again. Only a press changes what is the buyer's own.
  */
 import { readCheckoutPaymentSelection, writeCheckoutPaymentSelection } from "@/lib/checkout/session-state";
 
@@ -24,9 +25,13 @@ export function cartPaymentChoice(root: ParentNode, onChoice: (method: string) =
   // The buyer's own choice, on this visit, before the merchant's first.
   const kept = rows.find(({ id, row }) => id === readCheckoutPaymentSelection() && row.dataset.asksFirst === undefined);
   if (kept) kept.input.checked = true;
+  // The buyer's own: what was pressed, on an earlier visit too; until then the way the page opened with.
+  const stored = readCheckoutPaymentSelection();
+  let own = rows.some(({ id }) => id === stored) ? stored : chosenRow()?.id ?? null;
   list?.addEventListener("change", (event) => {
     const method = (event.target as HTMLInputElement | null)?.value;
     if (!method) return;
+    own = method;
     writeCheckoutPaymentSelection(method);
     onChoice(method);
   }, { signal });
@@ -57,11 +62,9 @@ export function cartPaymentChoice(root: ParentNode, onChoice: (method: string) =
       if (methods && sorted.filter(({ id }) => order.includes(id)).some((entry, index) => rows.filter(({ id }) => order.includes(id))[index] !== entry)) {
         list?.append(...sorted.map(({ row }) => row));
       }
-      if (!chosenRow()) {
-        const wanted = readCheckoutPaymentSelection();
-        const next = sorted.find(({ id, input }) => id === wanted && !input.disabled) ?? sorted.find(({ input }) => !input.disabled);
-        if (next) next.input.checked = true;
-      }
+      const next = sorted.find(({ id, input }) => id === own && !input.disabled) ?? chosenRow() ?? sorted.find(({ input }) => !input.disabled);
+      if (next) next.input.checked = true;
+      own ??= next?.id ?? null;
       return (chosenRow()?.id ?? null) !== before;
     },
   };
