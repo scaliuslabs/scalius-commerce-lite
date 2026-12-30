@@ -629,6 +629,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/settings/sales-channels": { GET: RULE_18 },
   "/api/v1/admin/settings/sales-channels/*": { GET: RULE_18, PATCH: "settings.general.edit" },
   "/api/v1/admin/settings/sales-channels/*/products": { GET: "products.view" },
+  "/api/v1/admin/settings/search": { GET: "settings.general.view", POST: "settings.general.edit" },
   "/api/v1/admin/settings/security": { GET: "settings.general.view", POST: "settings.general.edit" },
   "/api/v1/admin/settings/security/image-hosts": { GET: "settings.general.view" },
   "/api/v1/admin/settings/security/runtime-sources": { GET: "settings.general.view" },

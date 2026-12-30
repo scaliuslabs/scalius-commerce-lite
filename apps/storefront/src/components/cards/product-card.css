@@ -50,31 +50,6 @@
   opacity: 0.6;
 }
 
-/* No photo: the product's name on the panel, in the same frame. */
-.site-root .product-card-plate {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  padding: 2.25rem 0.75rem 2.75rem;
-  place-items: center;
-  background: var(--muted);
-  font: var(--theme-title-weight) var(--theme-text-group) / var(--theme-line-group) var(--theme-font-heading);
-  text-align: center;
-}
-
-.site-root .product-card-plate > span {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow-wrap: anywhere;
-}
-
-/* The mark stands over it and the button under it: two lines have the room between them on the smallest photo. */
-.site-root [data-grid="basket"] .product-card-plate > span {
-  -webkit-line-clamp: 2;
-}
-
 /* The second photo: fetched on intent, appended once decoded, faded in while the pointer is on the card. */
 .site-root .product-card-photo {
   transition: opacity var(--theme-duration-base) var(--theme-ease);
@@ -289,6 +264,11 @@
   animation: card-stepper var(--theme-duration-fast) var(--theme-ease);
 }
 
+/* A number is centred by its figures, not by the room its font keeps for marks under a letter. */
+.site-root .product-card-add > [data-part="line-quantity"] > span {
+  text-box: trim-both cap alphabetic;
+}
+
 @keyframes card-stepper {
   from {
     clip-path: inset(0 0 0 calc(100% - 2.25rem) round 9999px);
@@ -406,6 +386,32 @@
 
   .site-root [data-grid="rows"] .product-card-add > a > span {
     display: inline;
+  }
+}
+
+/* ─── Goods without any photo ──────────────────────────────────────────── */
+/* One among others keeps its quiet panel, so that the row stays a row. Where none has a photo there is no panel to
+   keep: names and prices alone, each in its own frame. */
+.site-root [data-grid]:not([data-grid="menu"], [data-grid="rows"]):not(:has(.product-card:not([data-plain]))) {
+  & .product-card {
+    grid-template: "words" 1fr / minmax(0, 1fr);
+    border: 1px solid var(--border);
+  }
+
+  & .product-card-media {
+    display: none;
+  }
+
+  & .product-card-body {
+    padding: 0.75rem;
+  }
+
+  & .product-card:has(> .product-card-add) .product-card-body {
+    padding-inline-end: 3.25rem;
+  }
+
+  & .product-card-add {
+    grid-area: words;
   }
 }
 

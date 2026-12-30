@@ -45,5 +45,6 @@ export function renderCartIssueAction(
   if (issue.action === "select_variant" && productSlug) {
     return `<a class="${LINK} sm:min-h-0" href="${escapeHtml(pagePath(`/products/${encodeURIComponent(productSlug)}`))}"${label(copy.chooseOptionFor(lineName))}>${escapeHtml(copy.chooseOption)}</a>`;
   }
-  return `<button type="button" class="inline-flex min-h-11 items-center text-sm font-semibold text-destructive underline underline-offset-2 sm:min-h-6"${label(copy.removeFor(lineName))} ${cartCallAttributes("removeCartIssueItem", cartKey)}>${escapeHtml(copy.remove)}</button>`;
+  // Taking the line out is on every line already (its bin, or "Remove" from two pieces on).
+  return "";
 }

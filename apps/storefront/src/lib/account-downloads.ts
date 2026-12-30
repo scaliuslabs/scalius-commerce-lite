@@ -8,6 +8,7 @@
 // path; the proof (session or receipt cookie) never enters markup or a URL,
 // and a revealed licence key is only rendered by `pages/account/licence-key`.
 
+import { accountUi } from "./account-ui";
 import { pageOrderNumber } from "@/lib/checkout-text";
 import { escapeHtml } from "@scalius/shared/html-escape";
 
@@ -493,9 +494,8 @@ export interface DeliveryMarkupContext {
   nowMs?: number;
 }
 
-const BUTTON = "inline-flex min-h-control items-center justify-center rounded-card px-inside text-sm font-normal transition-colors";
-const PRIMARY_BUTTON = `${BUTTON} bg-primary text-primary-foreground hover:bg-primary-hover`;
-const SECONDARY_BUTTON = `${BUTTON} border border-border bg-background text-foreground hover:bg-muted`;
+const PRIMARY_BUTTON = accountUi.primaryButton;
+const SECONDARY_BUTTON = accountUi.secondaryButton;
 
 function hiddenFields(context: DeliveryMarkupContext, fields: Record<string, string>): string {
   const all = { ...fields, ...(context.access.kind === "receipt" ? { orderId: context.access.orderId } : {}), returnTo: context.returnTo };

@@ -182,7 +182,7 @@ function layout(entry: GalleryEntry) {
     platform: { apiUrl: fixtureOrigin(), storefrontUrl: fixtureOrigin() },
     policies: FIXTURE_POLICIES,
     ...(entry.scenario.good === undefined ? {} : goodApps(entry.scenario.good, entry.scenario.locale === "bn")),
-    ...(entry.scenario.addressApp ? { appServices: { search: null, address: { id: ADDRESS_APP_ID, countries: ["GB"] }, signIn: [] } } : {}),
+    ...(entry.scenario.addressApp ? { appServices: { address: { id: ADDRESS_APP_ID, countries: ["GB"] }, signIn: [] } } : {}),
   };
 }
 
@@ -281,7 +281,7 @@ function positiveInteger(value: string | null, fallback: number): number {
 
 function listing(entry: GalleryEntry, search: URLSearchParams) {
   const size = entry.scenario.listing ?? "large";
-  const total = search.get("q") === "zzz-nothing" || size === "empty" ? 0 : entry.scenario.shop ? shopTotal(entry.scenario.shop) : entry.scenario.catalogSize ?? (size === "small" ? 5 : 1240);
+  const total = [search.get("q"), search.get("search")].includes("zzz-nothing") || size === "empty" ? 0 : entry.scenario.shop ? shopTotal(entry.scenario.shop) : entry.scenario.catalogSize ?? (size === "small" ? 5 : 1240);
   if (search.has("ids")) {
     const products = [...new Set((search.get("ids") ?? "").split(","))].flatMap((id) => {
       const match = /^prod_(\d+)$/.exec(id);
@@ -619,6 +619,9 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
       shelfProducts: catalogProducts(entry, 16, entry.scenario.catalogSize === undefined ? 3 : 0).map((product, index) => ({ ...product, subcategoryId: `cat-0-${Math.floor(index / 4)}` })),
     };
   }
+  if (path === "/api/v1/collections/directory") {
+    return { collections: categoryTree(entry).nodes.slice(0, 8).map((node, index) => ({ id: `col-${index}`, name: node.name, canonicalPath: `/collections/col-${index}`, productCount: 4 + index, imageUrl: node.imageUrl ?? null, imageAlt: null })) };
+  }
   const collection = /^\/api\/v1\/collections\/([^/]+)$/.exec(path);
   if (collection) {
     const value = catalogCollection(entry, decodeURIComponent(collection[1]!));
@@ -676,7 +679,7 @@ async function cartValidation(entry: GalleryEntry, request: Request) {
   const body = (await request.clone().json().catch(() => null)) as { discountCodes?: string[]; items?: Array<{ cartKey?: string | null; productId: string; variantId: string; quantity: number; price: number; productName?: string | null; variantLabel?: string | null }> } | null;
   const items = body?.items ?? [];
   const issues = items.flatMap((item, index) => fixtureProductSoldOut(item.productId)
-    ? [{ index, cartKey: item.cartKey ?? null, productId: item.productId, variantId: item.variantId, code: "OUT_OF_STOCK", message: `${item.productName ?? "This item"} is sold out.`, requestedQuantity: item.quantity, availableQuantity: 0 }]
+    ? [{ index, cartKey: item.cartKey ?? null, productId: item.productId, variantId: item.variantId, code: "quantity_unavailable", action: "remove", message: "Out of stock", productName: item.productName ?? null, variantLabel: item.variantLabel ?? null, requestedQuantity: item.quantity, availableQuantity: 0 }]
     : []);
   const lineStates = entry.scenario.lineStates === true;
   const customer = entry.scenario.customer;

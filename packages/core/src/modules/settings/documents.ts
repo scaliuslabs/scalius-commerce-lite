@@ -569,14 +569,30 @@ export interface CatalogSettings {
    * order, and a search with words opens best match first).
    */
   defaultListingSort: StorefrontDefaultListingSort;
+  /**
+   * Who answers the store's search: `builtin`, or a search app
+   * (`<plugin id>:<provider id>`). Empty means not chosen: the search app
+   * that is on answers (the one installed first, of several), else built-in
+   * search. A chosen app that is off or gone leaves search to the built-in
+   * one, never to another app.
+   */
+  searchProvider: string;
+  /** The most times a day (UTC) the store asks a search app: what a flood of made-up searches can cost at its service. */
+  searchAppDailyAsks: number;
 }
+
+/** The merchant's choice of the store's own search. */
+export const BUILTIN_SEARCH_PROVIDER = "builtin";
+export const SEARCH_APP_DAILY_ASKS = { min: 100, max: 100_000, default: 10_000 } as const;
 
 export const catalogDocument = defineSettingsDocument<CatalogSettings>({
   key: "catalog",
   schema: z.object({
     defaultListingSort: z.enum(STOREFRONT_DEFAULT_LISTING_SORTS).catch(DEFAULT_LISTING_SORT),
+    searchProvider: z.union([z.enum(["", BUILTIN_SEARCH_PROVIDER]), z.string().max(160).refine(isQualifiedProviderId)]),
+    searchAppDailyAsks: z.number().int().min(SEARCH_APP_DAILY_ASKS.min).max(SEARCH_APP_DAILY_ASKS.max),
   }),
-  defaults: { defaultListingSort: DEFAULT_LISTING_SORT },
+  defaults: { defaultListingSort: DEFAULT_LISTING_SORT, searchProvider: "", searchAppDailyAsks: SEARCH_APP_DAILY_ASKS.default },
 });
 
 // ─────────────────────────────────────────

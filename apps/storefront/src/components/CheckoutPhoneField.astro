@@ -152,18 +152,18 @@ const singleCountry = policy.mode === "include" && policy.countries.length === 1
       }
     </label>
     {/* The number's country before it, as text: pressed, it is chosen from a list (a store with one country has nothing to choose). */}
-    <div class="flex items-stretch">
-      <span class="relative flex shrink-0 items-end [--foot-room:7px] pb-(--foot-room) ps-field text-base text-muted-foreground">
+    <div class="flex items-baseline">
+      <span class="relative shrink-0 ps-field text-base text-muted-foreground">
         {
           singleCountry ? (
             <bdi dir="ltr">{callingCode}</bdi>
           ) : (
-            <button type="button" data-phone-country class="press-area flex min-h-0 items-center gap-tie rounded-control text-foreground aria-busy:opacity-50 focus-visible:outline-2 focus-visible:outline-ring">
+            <button type="button" data-phone-country class="press-area inline-flex min-h-0 items-baseline gap-tie rounded-control text-foreground aria-busy:opacity-50 focus-visible:outline-2 focus-visible:outline-ring">
               {/* A calling code reads left to right on every page ("+971", never "971+"); the script changes only its text. */}
               <bdi dir="ltr" data-phone-code>{callingCode}</bdi>
               {/* The visible code is part of the name (WCAG 2.5.3): "+880, Phone number country". */}
               <span class="sr-only">{countrySelectLabel}</span>
-              <svg aria-hidden="true" class="size-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m3 4.5 3 3 3-3" /></svg>
+              <svg aria-hidden="true" class="size-3 self-center" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m3 4.5 3 3 3-3" /></svg>
             </button>
           )
         }

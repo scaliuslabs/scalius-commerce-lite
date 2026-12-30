@@ -1,9 +1,8 @@
 ---
 // The card's photo box. Its size is fixed before any photo loads (CLS 0):
 // the theme's photo frame. A photo lies whole in it (`fills`: its shape is the
-// frame's own). A product without one shows its name in the heading face on
-// the panel, in the same frame, up to four lines. The badge comes in the
-// default slot.
+// frame's own). A product without one has the quiet panel of the same frame:
+// its name stands under it already. The badge comes in the default slot.
 //
 // The hover photo is not in the HTML: the box names its CDN URL
 // (`data-hover-src`, with the card's srcset cap in `data-hover-max`), and a
@@ -31,7 +30,7 @@ const hover = model.image ? model.hoverImage : null;
 
 <div class="product-card-media product-photo-frame photo-table" data-hover-src={hover?.url} data-hover-max={hover?.maxWidth}>
   {
-    model.image ? (
+    model.image && (
       <img
         src={model.image.src}
         srcset={model.image.srcset}
@@ -45,8 +44,6 @@ const hover = model.image ? model.hoverImage : null;
         class="photo product-card-photo"
         data-fills={fills ? "" : undefined}
       />
-    ) : (
-      <span class="product-card-plate" aria-hidden="true" data-card-placeholder><span>{model.name}</span></span>
     )
   }
   <slot />

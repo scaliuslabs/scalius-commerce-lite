@@ -14,7 +14,8 @@ import {
 import { brandSlugSchema } from "@scalius/core/modules/brands/browser";
 import { getStorefrontBrandProducts, resolvePublicAttributeFilters, storefrontListingSort } from "@scalius/core/modules/catalog";
 import { marketPresenceQueryField } from "../schemas/markets";
-import { publicMarketPricing, publicTranslation } from "../utils/public-market";
+import { publicMarketPresence, publicMarketPricing, publicTranslation } from "../utils/public-market";
+import { storeSearchRanking } from "../plugins/providers/search-ranking";
 import { localizedHandleFields } from "../schemas/translations";
 import { appliedFacetFilterSchema, appliedFacetFilters, productFacetSchema } from "../schemas/catalog-facets";
 import { NotFoundError } from "../utils/api-error";
@@ -129,7 +130,10 @@ const brandProductSchema = z.object({
   secondaryImageUrl: z.string().nullable(),
   imageAspect: z.number().nullable(),
   chosenVariantId: z.string().optional().openapi({
-    description: "Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.",
+    description: "Only where a colour is asked for, by a filter or in the search's words: a SKU in that colour, whose photo the card shows.",
+  }),
+  chosenValue: z.string().optional().openapi({
+    description: "That colour, as the product's option keeps it: what the card's link opens the product on.",
   }),
   cardFacts: optionalProductCardFacts,
   fields: storefrontCardFieldsSchema.optional(),
@@ -275,10 +279,12 @@ app.openapi(getBrandProductsRoute, async (c) => {
   if (!brand) throw new NotFoundError("Brand not found");
 
   const { presence: _presence, ...filters } = params;
+  const search = normalizePublicListingSearchParam(params.search);
   const result = await getStorefrontBrandProducts(db, brand, {
     ...filters,
     sort,
-    search: normalizePublicListingSearchParam(params.search),
+    search,
+    ...await storeSearchRanking(c, search, publicMarketPresence(c)),
     attributeFilters,
   }, publicMarketPricing(c));
   const appliedFilters: z.infer<typeof appliedFiltersSchema> = { attributes: appliedFacetFilters(attributeFilters) };

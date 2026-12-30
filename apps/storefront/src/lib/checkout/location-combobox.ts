@@ -343,8 +343,10 @@ export function enhanceLocationCombobox(
     input.disabled = select.disabled && !busy;
     input.readOnly = isPhone();
     input.inputMode = isPhone() ? "none" : "text";
-    input.placeholder = select.options[0] && !select.options[0].value ? select.options[0].text : "";
-    search.placeholder = input.placeholder;
+    const asks = select.options[0] && !select.options[0].value ? select.options[0].text : "";
+    // In a box with its label inside, the label asks; the words stand there only while the list is on its way.
+    input.placeholder = box === select || busy ? asks : "";
+    search.placeholder = asks;
     if (busy) input.setAttribute("aria-busy", "true");
     else input.removeAttribute("aria-busy");
     if (input.disabled) closeList(false);

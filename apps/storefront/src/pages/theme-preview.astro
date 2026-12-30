@@ -5,6 +5,7 @@
 // to home, never swapped silently. Without a live preview it says why: ended
 // (the cookie goes) or no answer from the API (the cookie stays; Try again).
 // Its words follow the store's language.
+import { STOREFRONT_LAYOUT_PREVIEW_QUERY } from "@scalius/shared/storefront-cache-path";
 import { getLayoutData, resolveThemePreview } from "@/lib/api";
 import { getRuntimeDashboardUrl } from "@/lib/api/runtime";
 import { storefrontLanguage } from "@/lib/storefront-language";
@@ -40,6 +41,10 @@ if (method !== "GET") {
 
 const target = themePreviewTarget(requestedPath);
 const routePath = target.kind === "page" ? target.path : null;
+// The page's own address, as the merchant knows it: the layout being tried is ours to know.
+const shown = routePath ? new URL(routePath, Astro.url) : null;
+shown?.searchParams.delete(STOREFRONT_LAYOUT_PREVIEW_QUERY);
+const shownPath = shown ? `${shown.pathname}${shown.search}` : "";
 const initialDevice = normalizeThemePreviewDevice(requestedDevice);
 const [layoutData, resolution] = await Promise.all([
   getLayoutData(),
@@ -123,7 +128,7 @@ if (method === "GET" && !preview && !ended) {
         <header class="preview-bar">
           <div class="preview-title">
             <strong>{copy.title}</strong>
-            {routePath && <span>{routePath}</span>}
+            {shownPath && <span>{shownPath}</span>}
           </div>
           <span class="preview-badge">{copy.revisions(formatCount(preview.draftRevision), formatCount(preview.basePublishedRevision))}</span>
           <div class="device-switch" role="group" aria-label={copy.width}>
@@ -142,7 +147,7 @@ if (method === "GET" && !preview && !ended) {
             <div class="preview-frame-wrap" data-preview-frame data-device={initialDevice}>
               <iframe
                 src={routePath}
-                title={copy.frameTitle(routePath)}
+                title={copy.frameTitle(shownPath)}
                 referrerpolicy="no-referrer"
                 sandbox="allow-same-origin allow-scripts"
               ></iframe>

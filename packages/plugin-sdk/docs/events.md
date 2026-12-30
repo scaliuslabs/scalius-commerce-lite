@@ -2,7 +2,7 @@
 
 # Event reference
 
-Every topic an app may subscribe to (`events` in the manifest), 47 in all. A handler gets `{ id, topic, apiVersion, occurredAt, resource: { type, id }, facts }`. Facts are ids, states and quantities, never contact data or money: read the resource with `ctx.api` for the rest. Delivery is at least once, so key your work by `event.id`. A fact a later release adds is additive: never refuse an event for a key you do not know.
+Every topic an app may subscribe to (`events` in the manifest), 48 in all. A handler gets `{ id, topic, apiVersion, occurredAt, resource: { type, id }, facts }`. Facts are ids, states and quantities, never contact data or money: read the resource with `ctx.api` for the rest. Delivery is at least once, so key your work by `event.id`. A fact a later release adds is additive: never refuse an event for a key you do not know.
 
 An event is written in the same transaction as the change, and only while an app or a webhook subscribes to its topic. One change may send several topics: a cancelled order sends `order.updated` and `order.cancelled`. While a checkout waits for its online payment (`status: "incomplete"`), its order sends no `order.created`, `order.updated`, `order.paid` or `order.cancelled`; `payment.updated` and `discount.redeemed` may already name it.
 
@@ -55,6 +55,7 @@ An event is written in the same transaction as the change, and only while an app
 | [`order.tags_changed`](#ordertags_changed) | `order` | `orders.get` |
 | [`customer.tags_changed`](#customertags_changed) | `customer` | `customers.get` |
 | [`variant.sellable_changed`](#variantsellable_changed) | `variant` | `variants.get` |
+| [`product.translation_changed`](#producttranslation_changed) | `product` | `products.get` |
 
 ## order.created
 
@@ -644,6 +645,18 @@ Resource: `variant`.
 | `variantId` | string | yes | 1 to 128 characters |
 | `productId` | string | yes | 1 to 128 characters |
 | `sellable` | integer \| null | yes |  |
+
+## product.translation_changed
+
+Sent when a product's name, description or search fields in another language are saved, changed or deleted, once a language and market. Its source text sends `product.updated`; the words of its options and SKUs in another language send nothing.
+
+Resource: `product`.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `productId` | string | yes | 1 to 128 characters |
+| `locale` | string | yes | pattern `^[a-z]{2}$` |
+| `marketId` | string \| null | yes |  |
 
 ## Gone
 

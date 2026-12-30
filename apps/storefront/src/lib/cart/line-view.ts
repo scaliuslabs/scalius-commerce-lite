@@ -57,6 +57,8 @@ export interface CartLineViewContext {
 type CartLineStock =
   | { state: "at-limit"; available: number }
   | { state: "over-limit"; available: number; heldInCart?: true }
+  /** Fewer are left than the line holds; the store does not say how many. */
+  | { state: "not-enough" }
   /** `heldInCart`: the cart's other lines have the last ones. */
   | { state: "sold-out"; heldInCart?: true }
   | { state: "unavailable" };
@@ -135,6 +137,7 @@ function cartLineStock(
     const held = short.heldInCart ? { heldInCart: true as const } : {};
     return available === 0 ? { state: "sold-out", ...held } : { state: "over-limit", available, ...held };
   }
+  if (issues.some((issue) => issue.code === "quantity_unavailable")) return { state: "not-enough" };
   return typeof limit === "number" && limit > 0 && quantity === limit ? { state: "at-limit", available: limit } : null;
 }
 

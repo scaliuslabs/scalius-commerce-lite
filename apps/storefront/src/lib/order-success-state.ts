@@ -333,6 +333,9 @@ export function orderIsOnItsWay(order: OrderDeliveryFacts & { buyerView: Pick<Bu
     && (order.buyerView.kind === "order_placed" || order.buyerView.kind === "order_updated");
 }
 
+/** Nothing more happens to the order: it was handed over, or ended another way. */
+export const orderIsClosed = (status: BuyerOrderStatusWord): boolean => HANDED_OVER_WORDS.has(status);
+
 /** What is still to be paid in cash as the goods are handed over; 0 where nothing is. */
 export function cashAtTheDoor(order: { paymentMethod?: string | null; balanceDue?: number }): number {
   return normalize(order.paymentMethod) === "cod" ? Math.max(0, order.balanceDue ?? 0) : 0;

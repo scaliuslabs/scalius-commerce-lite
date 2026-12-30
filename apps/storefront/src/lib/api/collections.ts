@@ -9,7 +9,7 @@ import type {
   Product,
   BuyerPriceRange,
 } from "./types";
-import { normalizeProductFacets, normalizeRatingFacet, readListingSort, type ProductListOptions } from "./products";
+import { normalizeProductFacets, normalizeRatingFacet, readListingSort, readRankingId, type ProductListOptions } from "./products";
 import { coalesceRead } from "@/lib/api/transport";
 import { unwrapData } from "./unwrap";
 import { isIdentifierNotFound } from "./identifier-read";
@@ -98,6 +98,7 @@ function normalizeCollectionDetail(payload: unknown): CollectionWithProducts | n
     facets: normalizeProductFacets(candidate.facets),
     ratingFacet: normalizeRatingFacet(candidate.ratingFacet),
     sort: readListingSort(candidate.sort),
+    rankingId: readRankingId(candidate),
   } as CollectionWithProducts;
 }
 

@@ -27,6 +27,7 @@ const data = () => projection ??= (async () => {
   const model = productCardModel(props.product, {
     ...page,
     ratings: resolved.facts.hasReviews,
+    choose: props.choose,
     language,
   });
   return {

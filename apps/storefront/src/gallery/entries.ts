@@ -323,6 +323,8 @@ function shopEntries(): GalleryEntry[] {
     const theme = look === NOOR_ID ? noorTheme(storefrontTemplateTheme("boutique")) : storefrontTemplateTheme(...look);
     theme.blocks.footer = { ...theme.blocks.footer, settings: { ...theme.blocks.footer.settings, about: shopTagline(shop) } } as typeof theme.blocks.footer;
     for (const section of theme.pages.home) if (section.type === "hero") section.settings.slides = shopSlides(shop, language === "bn");
+    // Each follows the buyer's device; a small shop without a menu offers the switch as well, as the one with few dear things does.
+    theme.tokens = { ...theme.tokens, colorScheme: "system", colorSchemeToggle: shop === "kitchen" || shop === "home", darkColors: storefrontDarkPalette(theme.tokens.colors) };
     return {
       id: entryId("shop", shop, name, ...(language === "bn" ? ["bn"] : [])), family: `shop:${shop}`, title: `The ${shop} shop, ${name}, ${language}`, page, theme, focus: WHOLE_PAGE,
       scenario: { shop, ...scenario, ...(language === "bn" ? { locale: "bn" as const } : {}), ...(look === NOOR_ID ? { noor: "active" as const } : {}) },
@@ -798,7 +800,7 @@ function privatePageEntries(): GalleryEntry[] {
 function payingEntries(): GalleryEntry[] {
   const pages = {
     cart: ["deposit", "advance"], "paying-checkout": ["cash", "deposit", "advance", "keeps", "keeps-deposit"],
-    "paying-pay": ["deposit", "advance", "keeps", "keeps-deposit"], "paying-receipt": ["cash", "deposit"], "paying-account-order": ["cash", "deposit"],
+    "paying-pay": ["deposit", "advance", "keeps", "keeps-deposit"], "paying-receipt": ["cash", "awaited", "deposit"], "paying-account-order": ["cash", "awaited", "deposit"],
   } as const satisfies Partial<Record<GalleryPage, readonly GalleryPaying[]>>;
   const themes = { store: baseTheme(), noor: noorTheme(baseTheme()) };
   return (Object.entries(pages) as Array<[keyof typeof pages, readonly GalleryPaying[]]>).flatMap(([page, cases]) => cases.flatMap((paying) => ([["en", "store"], ["bn", "noor"]] as const).map(([language, look]) => {

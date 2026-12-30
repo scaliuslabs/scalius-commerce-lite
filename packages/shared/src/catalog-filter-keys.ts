@@ -23,3 +23,6 @@ export const FACET_FILTER_KEY_PATTERN = new RegExp(`^(?:${FACET_SLUG}|${FACET_OP
 export const FACET_RANGE_KEY_PATTERN = new RegExp(`^(${FACET_SLUG})\\.(min|max)$`);
 /** Any filter key a listing reads: a slug, its range bound, or `option.<axis>` (`brand` is a slug). */
 export const LISTING_FILTER_KEY_PATTERN = new RegExp(`^(?:${FACET_SLUG}(?:\\.(?:min|max))?|${FACET_OPTION})$`);
+
+/** What names the order a search began with (`pageInfo.rankingId`). */
+export const RANKING_ID_PATTERN = /^[0-9a-z]{1,16}$/;

@@ -357,15 +357,37 @@ body {
   }
 }
 
-/* The country and language choices inside the footer, above its bottom row
-   (core footer) or where a footer skin places its columns slot; their words
-   take the footer's own colour. */
+/* The country and language choices in the footer's last line, or where a
+   footer skin places its columns slot: each a short button that says the
+   choice itself, in the footer's own colours. Its letters are 16: a phone
+   zooms the page into a smaller field. */
 .site-root .footer-locale-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem 2rem;
-  margin-block-start: 1.5rem;
+  gap: 0.5rem;
+}
+.footer-locale-row :is(select, button) {
+  max-inline-size: min(100%, 16rem);
+  min-block-size: 2.75rem;
+  padding-block: 0;
+  padding-inline-start: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background-color: transparent;
+  color: inherit;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+}
+.footer-locale-row option {
+  background: var(--background);
+  color: var(--foreground);
+}
+@media (min-width: 64rem) {
+  .footer-locale-row :is(select, button) {
+    min-block-size: 2.25rem;
+    font-size: var(--theme-text-small);
+  }
 }
 /* After a footer skin that places no slot, the choices stand on their own:
    inside the page's gutters, clear of the footer above. */

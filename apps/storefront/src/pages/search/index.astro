@@ -73,7 +73,7 @@ if (!layoutData || !productsResponse) {
 
 const facets = productsResponse.facets ?? [];
 // The order shown is the one the read reports (the store's default when the URL named none).
-const queryState = resolveProductListQueryState({ url: Astro.url, facets, rankByRelevance: true, readSort: productsResponse.sort });
+const queryState = resolveProductListQueryState({ url: Astro.url, facets, rankByRelevance: true, readSort: productsResponse.sort, readRanking: productsResponse.rankingId });
 if (queryState.redirectPath) {
   const redirect = canonicalRedirect(Astro.url, queryState.redirectPath);
   if (redirect) return redirect;
@@ -109,7 +109,7 @@ const pageDescription = wording.description;
 const canonicalUrl = isIndexableProductListView(currentFilters)
   ? productListCanonicalUrl(buildAbsoluteStorefrontSeoUrl("/search"), pagination.page)
   : null;
-const searchOnlyHref = buildProductListHref({ pathname: "/search", currentFilters: query ? { q: query } : {} });
+const searchOnlyHref = buildProductListHref({ pathname: "/search", currentFilters: query ? { q: query, ...(typeof currentFilters.rankingId === "string" ? { rankingId: currentFilters.rankingId } : {}) } : {} });
 
 const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData);
 
@@ -153,7 +153,7 @@ const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData
     <NothingHere
       slot="empty"
       title={refinements > 0 ? copy.nothing.filters : query ? undefined : copy.nothing.listing}
-      text={refinements > 0 ? copy.nothing.filtersText : query ? copy.nothing.searchText : copy.nothing.listingText}
+      text={refinements > 0 ? (pagination.coversEveryMatch === false ? copy.nothing.filtersPart : copy.nothing.filtersText) : query ? copy.nothing.searchText : copy.nothing.listingText}
       undo={refinements > 0 ? { href: searchOnlyHref, label: copy.nothing.clear } : null}
       wanted={refinements > 0 ? "" : query}
       goods={suggestions}

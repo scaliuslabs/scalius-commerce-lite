@@ -69,8 +69,8 @@ const tab = "relative inline-flex min-h-12 shrink-0 items-center gap-pair whites
   <ConditionalWrap when={sidebar} class={workspace ? "flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-x-section" : "lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:gap-x-section"}>
   {state !== "signed_out" && (
     <nav aria-label={words.nav} data-part="navigation" class={sidebar
-      ? (workspace ? "mb-field shrink-0 border-b border-border lg:mb-0 lg:border-b-0" : "mb-group border-b border-border sm:mb-section lg:mb-0 lg:border-b-0")
-      : (workspace ? "mb-field shrink-0 border-b border-border" : "mb-group border-b border-border sm:mb-section")}>
+      ? (workspace ? "mb-field shrink-0 border-b border-border lg:mb-0 lg:border-b-0" : "mb-group border-b border-border lg:mb-0 lg:border-b-0")
+      : (workspace ? "mb-field shrink-0 border-b border-border" : "mb-group border-b border-border")}>
       {/* One row on every width, before anything of the buyer's own: it slides where it does not fit (ACCOUNT_NAV_SCRIPT), Sign out its last. */}
       <div class:list={["flex items-center overflow-x-auto [--focus-ring-offset:-2px] [scrollbar-width:none]", sidebar && "lg:flex-col lg:items-stretch"]} data-account-nav>
         {tabs.map((item) => (
@@ -130,10 +130,10 @@ const tab = "relative inline-flex min-h-12 shrink-0 items-center gap-pair whites
   {state === "ok" && (
     <>
       {(title || back) && (
-        <header data-part="heading" class={workspace ? "mb-field flex shrink-0 flex-wrap items-center gap-x-field" : "mb-group flex flex-wrap items-end justify-between gap-x-group gap-y-field"}>
+        <header data-part="heading" class:list={workspace ? "mb-field flex shrink-0 flex-wrap items-center gap-x-field" : [title ? "mb-group" : "mb-pair", "flex flex-wrap items-end justify-between gap-x-group gap-y-field"]}>
           <div class={workspace ? "flex min-w-0 items-center gap-pair" : "min-w-0"}>
             {back && (
-              <a href={back.href} data-part="heading-back" aria-label={workspace ? back.label : undefined} class={workspace ? "-ms-pair inline-flex size-11 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground" : "-ms-tie mb-tie inline-flex min-h-control items-center gap-tie px-tie text-sm font-normal text-muted-foreground hover:text-foreground"}>
+              <a href={back.href} data-part="heading-back" aria-label={workspace ? back.label : undefined} class={workspace ? "-ms-pair inline-flex size-11 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground" : "-ms-tie inline-flex min-h-control-small items-center gap-tie px-tie text-sm press-area font-normal text-muted-foreground hover:text-foreground"}>
                 <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
                 {!workspace && back.label}
               </a>

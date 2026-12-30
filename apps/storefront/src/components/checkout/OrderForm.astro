@@ -151,11 +151,11 @@ const missing = !data
       <input id={`${id}-phone`} {...missingAt("phone", copy.phoneRequiredText)} name="customerPhone" type="tel" data-phone-country-choice inputmode="tel" autocomplete="tel" required maxlength="20" placeholder={copy.customerPhonePlaceholder} />
     </FormField>
     <FormField for={`${id}-name`} label={copy.customerNameLabel} required errorId={`${id}-name-error`} boxClass="scalius-order-form-field">
-      <input id={`${id}-name`} {...missingAt("name", copy.nameRequiredText)} name="customerName" type="text" autocomplete="name" required maxlength="100" placeholder={copy.customerNamePlaceholder} />
+      <input id={`${id}-name`} {...missingAt("name", copy.nameRequiredText)} name="customerName" type="text" autocomplete="name" required maxlength="100" />
     </FormField>
     {contact.email !== "hidden" && (
       <FormField for={`${id}-email`} label={contact.email === "required" ? copy.customerEmailRequiredLabel : copy.customerEmailLabel} required={contact.email === "required"} errorId={`${id}-email-error`} boxClass="scalius-order-form-field">
-        <input id={`${id}-email`} {...missingAt("email", copy.emailRequiredText)} data-wrong={copy.emailInvalidText} name="customerEmail" type="email" autocomplete="email" maxlength="254" required={contact.email === "required"} placeholder={copy.customerEmailPlaceholder} />
+        <input id={`${id}-email`} {...missingAt("email", copy.emailRequiredText)} data-wrong={copy.emailInvalidText} name="customerEmail" type="email" autocomplete="email" maxlength="254" required={contact.email === "required"} />
       </FormField>
     )}
     {cities.length > 0 && (

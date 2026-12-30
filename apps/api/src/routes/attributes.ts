@@ -19,6 +19,7 @@ import { jsonResponse, successEnvelope } from "../schemas/responses";
 import { normalizePublicFtsSearchQuery } from "../utils/public-search-query";
 import { getPublicCategoryById } from "@scalius/core/modules/categories";
 import { deps } from "@scalius/core/cache-deps";
+import { storeSearchRanking } from "../plugins/providers/search-ranking";
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
 const filterResponseSchema = successEnvelope(z.object({ facets: z.array(productFacetSchema).max(20) }));
@@ -102,7 +103,7 @@ app.openapi(searchFiltersRoute, async (c) => {
     return ok(c, { facets: [] });
   }
 
-  return ok(c, await getPublicSearchFacets(db, query, categoryId));
+  return ok(c, await getPublicSearchFacets(db, query, categoryId, (await storeSearchRanking(c, query, "")).ranking));
 });
 
 export { app as attributeRoutes };

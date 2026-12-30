@@ -8,7 +8,7 @@ import { formatCount } from "@/lib/store-time-zone";
 
 interface Props {
   cards: AccountOrderCard[];
-  words: { title: string; order(number: string): string; buyAgain: string };
+  words: { title: string; order(number: string): string; buyAgain: string; seeOrder: string };
 }
 
 const { cards, words } = Astro.props;
@@ -39,17 +39,17 @@ const { cards, words } = Astro.props;
             <a href={card.href} class="after:absolute after:inset-0 after:rounded-card focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring">{words.order(card.number)}</a>
           </h2>
           <p class="text-sm text-muted-foreground">{card.date} · {card.items}</p>
+          {card.expected && <p class="mt-tie text-sm font-semibold text-foreground">{card.expected}</p>}
           <p class:list={["mt-tie text-sm [overflow-wrap:anywhere]", card.detail.warn ? "font-normal text-destructive" : "text-muted-foreground"]}>{card.detail.text}</p>
         </div>
 
         <div class="flex shrink-0 flex-col items-end justify-between gap-pair max-sm:w-full max-sm:flex-row max-sm:items-center sm:order-3 sm:mt-auto sm:flex-row sm:items-center sm:border-t sm:border-border sm:pt-inside">
           <p class="text-sm font-semibold tabular-nums text-foreground sm:text-base">{card.total}</p>
-          <a
-            href={`${card.href}#buy-again`}
-            data-buy-again={card.buyAgain}
-            data-control="action"
-            class="button-line"
-          >{words.buyAgain}</a>
+          {card.buyAgain ? (
+            <a href={`${card.href}#buy-again`} data-buy-again={card.buyAgain} data-control="action" class="button-line relative z-10">{words.buyAgain}</a>
+          ) : (
+            <a href={card.href} data-control="action" class="button-line relative z-10">{words.seeOrder}</a>
+          )}
         </div>
         <p class="relative z-10 hidden w-full text-sm text-muted-foreground empty:hidden sm:order-4" role="status" data-buy-again-status></p>
       </article>

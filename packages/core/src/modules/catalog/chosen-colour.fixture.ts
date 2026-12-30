@@ -58,6 +58,7 @@ export async function expectChosenColourCards(db: Database, sqlite: DatabaseSync
             const navy = skus.filter((sku) => sku.product === card.id && sku.colour === "navy" && (!("option.size" in query) || sku.size === "m"));
             const chosen = navy.find((sku) => sku.id === card.chosenVariantId);
             expect(chosen, `${card.id}: a SKU with every chosen option`).toBeDefined();
+            expect(card.chosenValue, card.id).toBe("navy");
             // One with units left, where there is one.
             expect(chosen!.left, card.id).toBe(Math.max(...navy.map((sku) => sku.left)));
             // Any navy SKU's photo is navy, a size the buyer did not choose included.
