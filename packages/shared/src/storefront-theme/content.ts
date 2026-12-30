@@ -7,7 +7,9 @@
 // (`storefrontThemeWithContent`, `carryStorefrontHome`), and "does this still
 // match a template" compares looks only (`storefrontThemeLook`).
 import { mapStorefrontThemeSections, storefrontThemeSectionLists } from "./section-lists";
-import { storefrontLayoutsAfterTheme } from "./layouts";
+import { parsePluginSurfaceKey } from "../plugins/storefront";
+import { STOREFRONT_LAYOUTS_MAX } from "./layout-ids";
+import { storefrontLayoutSkin, type StorefrontLayout } from "./layout-shape";
 import { DEFAULT_STOREFRONT_THEME_BRAND, STOREFRONT_BRAND_IMAGE_KEYS } from "./brand";
 import { storefrontVariantSpec } from "./blocks";
 import { STOREFRONT_LIGHT_COLOR_SCHEME, storefrontThemeFieldBorder, storefrontTokensKeepingColorScheme } from "./tokens";
@@ -343,6 +345,31 @@ export function storefrontHomeModeAfterSwitch(source: StorefrontThemeDocument, t
   const { homeMode } = source.pages;
   const own = storefrontThemeTemplateKey(source) === to || (homeMode.kind === "product" && homeMode.productId !== null);
   return structuredClone(own ? homeMode : start);
+}
+
+/**
+ * The layouts after the store goes to another theme. The merchant's own stay,
+ * less an app design of the theme it leaves (they are then drawn as the new
+ * theme draws that page); those the old theme brought go, those the new one
+ * brings come in, except under an id the merchant's own layout has.
+ */
+export function storefrontLayoutsAfterTheme(
+  source: Pick<StorefrontThemeDocument, "layouts">,
+  theme: { from: string; to: string; brings: Readonly<Record<string, StorefrontLayout>> },
+): Record<string, StorefrontLayout> | undefined {
+  const app = (key: string) => parsePluginSurfaceKey(key)?.pluginId ?? null;
+  const left = app(theme.from) === app(theme.to) ? null : app(theme.from);
+  const own = Object.entries(source.layouts ?? {}).filter(([, layout]) => layout.from === undefined).map(([id, layout]) => {
+    const skin = storefrontLayoutSkin(layout as StorefrontLayout);
+    if (!left || !skin || app(skin.app) !== left) return [id, layout as StorefrontLayout] as const;
+    const { skin: _skin, ...rest } = layout as StorefrontLayout & { skin?: unknown };
+    return [id, rest as StorefrontLayout] as const;
+  });
+  const ids = new Set(own.map(([id]) => id));
+  const brought = Object.entries(theme.brings).filter(([id]) => !ids.has(id)).slice(0, Math.max(0, STOREFRONT_LAYOUTS_MAX - own.length))
+    .map(([id, layout]) => [id, { ...layout, from: theme.to }] as const);
+  const all = Object.fromEntries([...own, ...brought]);
+  return Object.keys(all).length > 0 ? all : undefined;
 }
 
 /**

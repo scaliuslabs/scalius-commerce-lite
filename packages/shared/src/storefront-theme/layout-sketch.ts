@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { STOREFRONT_LISTING_FILTERS } from "./blocks";
 import { STOREFRONT_READING_HEADINGS, STOREFRONT_READING_IMAGES, STOREFRONT_READING_WIDTHS } from "./content-blocks";
-import type { StorefrontLayout } from "./layouts";
+import type { StorefrontLayout } from "./layout-shape";
 import { STOREFRONT_PRODUCT_LAYOUT_IDS } from "./product-layouts";
 
 const around = {

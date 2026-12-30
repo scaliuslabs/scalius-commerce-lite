@@ -80,3 +80,18 @@ export type StorefrontThemeTranslation = z.infer<typeof storefrontThemeTranslati
 export const storefrontThemeTranslationsSchema = z.array(storefrontThemeTranslationSchema)
   .max(STOREFRONT_THEME_TRANSLATION_LIMITS.rows)
   .refine((rows) => new Set(rows.map((row) => `${row.locale}:${row.marketId ?? ""}`)).size === rows.length, "One row per language and market.");
+
+/** The document's translations with those a template or page preset brings; the merchant's own stay where both have one. */
+export function withStorefrontPartTranslations(
+  current: StorefrontThemeTranslation[] | undefined,
+  added: StorefrontThemeTranslation[] | undefined,
+): StorefrontThemeTranslation[] | undefined {
+  if (!added?.length) return current;
+  const rows = [...(current ?? [])];
+  for (const row of added) {
+    const index = rows.findIndex((each) => each.locale === row.locale && each.marketId === row.marketId);
+    if (index < 0) rows.push(row);
+    else rows[index] = { ...rows[index]!, fields: { ...row.fields, ...rows[index]!.fields } };
+  }
+  return rows;
+}

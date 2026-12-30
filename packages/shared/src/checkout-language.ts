@@ -218,10 +218,17 @@ export function resolveCheckoutLanguageData(
 /**
  * The words of a language form whose code the merchant changes: a word still
  * the old language's preset becomes the new language's, one they wrote stays.
+ * The form's words were read through `resolveCheckoutLanguageData` already, so
+ * the dashboard never carries the words that changed since.
  */
 export function moveCheckoutLanguageData(from: unknown, to: unknown, words: Record<string, string>): CheckoutLanguageData {
-  const old: Record<string, string> = getCheckoutLanguagePreset(checkoutLanguageBaseCode(from));
-  return resolveCheckoutLanguageData(to, Object.fromEntries(Object.entries(words).filter(([key, value]) => value !== old[key])));
+  const old = getCheckoutLanguagePreset(from);
+  const moved = getCheckoutLanguagePreset(to);
+  for (const key of CHECKOUT_LANGUAGE_KEYS) {
+    const word = words[key];
+    if (word?.trim() && word !== old[key]) moved[key] = word;
+  }
+  return moved;
 }
 
 // Separate module so browser bundles can format copy without the presets.

@@ -15,7 +15,7 @@ The code is `packages/shared/src/storefront-theme/*.ts`, re-exported as `@scaliu
 | `fit.ts`, `resolve.ts` | `StoreShape` and `resolveStorefrontTheme(document, storeShape)` |
 | `templates.ts`, `template-switch.ts`, `template-update.ts` | The built-in looks, a switch, an app template's update |
 | `private-*.ts` | The buyer's private pages: parts, arrangement, tokens, the document field and its compile |
-| `layouts.ts`, `layouts-ready.ts`, `layout-choice.ts`, `layout-sketch.ts` | Layouts: the schema and every edit, the ready-made ones, the one rule of which a thing uses, a layout in a few words for its picture |
+| `layout-shape.ts`, `layouts.ts`, `layout-edits.ts`, `layouts-ready.ts`, `layout-choice.ts`, `layout-sketch.ts` | Layouts: what one is and its schema, reading them, the choice and every edit, the ready-made ones, the one rule of which a thing uses, a layout in a few words for its picture |
 | `section-lists.ts` | The one walk over every section list of a document |
 | `content.ts`, `home-data.ts`, `pages.ts`, `preview.ts`, `compare.ts` | What a template keeps, what a page reads, the preview bodies, the changes stored with a version |
 

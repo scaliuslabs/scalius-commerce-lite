@@ -51,7 +51,6 @@ export {
   type LinePurchaseOptionsResult,
 } from "./line-identity";
 
-export const CUSTOMIZATION_SCHEMA_VERSION = 1 as const;
 export const CUSTOMIZATION_FIELD_TYPES = ["text", "textarea", "select", "checkbox", "date"] as const;
 export type CustomizationFieldType = (typeof CUSTOMIZATION_FIELD_TYPES)[number];
 /** What an app's line input may be: `file` takes buyer uploads (`@scalius/shared/buyer-uploads`). A date is the merchant's own input. */
@@ -64,22 +63,9 @@ export type LineAnswerType = (typeof LINE_ANSWER_TYPES)[number];
 export { LINE_INPUT_SURFACES, lineInputDrawnOn, isAppDrawnChoice, printedLineAnswers, type LineInputSurface } from "./line-input-surfaces";
 import { isAppDrawnChoice, type LineInputSurface } from "./line-input-surfaces";
 import { isRecord } from "./record";
+import { CUSTOMIZATION_LIMITS, CUSTOMIZATION_SCHEMA_VERSION, RESERVED_PROPERTY_KEY_PREFIX } from "./line-input-limits";
 
-export const CUSTOMIZATION_LIMITS = {
-  fields: 10,
-  keyPattern: /^[a-z0-9_]{1,40}$/,
-  labelLength: 60,
-  helpLength: 200,
-  textMaxLength: 200,
-  textareaMaxLength: 1_000,
-  selectOptions: 20,
-  optionValueLength: 60,
-  optionLabelLength: 60,
-  /** Largest surcharge per field or option, in minor units. */
-  priceMinor: 10_000_000_000,
-  /** Serialized schema bound; the `products` CHECK enforces the same number. */
-  serializedLength: 4_096,
-} as const;
+export { CUSTOMIZATION_LIMITS, CUSTOMIZATION_SCHEMA_VERSION, RESERVED_PROPERTY_KEY_PREFIX };
 
 /** What a choice's confirmation (`options[].confirm`) and an input's bulk actions hold. */
 export const LINE_INPUT_CONFIRM_LIMITS = {
@@ -119,9 +105,6 @@ export const ORDER_LINE_PROPERTIES_MAX_LENGTH = 65_536;
  * past it (`add_on_unavailable`), so freezing a line never overflows.
  */
 export const LINE_ADD_ONS_SERIALIZED_MAX = 12_288;
-
-/** Keys with this prefix carry gift-card recipient details (Wave B) and are reserved. */
-export const RESERVED_PROPERTY_KEY_PREFIX = "_gc_";
 
 interface CustomizationFieldBase {
   key: string;

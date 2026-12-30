@@ -26,10 +26,9 @@ import {
   STOREFRONT_LAYOUT_PURPOSE_MAX,
   STOREFRONT_THEME_LAYOUTS_PER_KIND,
   completeStorefrontLayout,
-  storefrontLayoutsAfterTheme,
   type StorefrontLayout,
   type StorefrontLayoutDeclaration,
-} from "./layouts";
+} from "./layout-shape";
 import { storefrontPrivatePagesDefault, storefrontPrivatePagesTemplateSchema, type StorefrontPrivatePages } from "./private-schema";
 import { checkStorefrontThemeSave, storefrontThemeSaveReason, type StorefrontThemeSaveIssue } from "./save";
 import { STOREFRONT_MAX_SECTIONS, storefrontSectionListSchema, type StorefrontProductSource, type StorefrontSection } from "./sections";
@@ -38,7 +37,7 @@ import { storefrontThemeWithReadableDarkColors, type StorefrontThemeDocument } f
 import { StorefrontThemeUpgradeError, upgradeStorefrontThemeDocument } from "./upgrade";
 import { DEFAULT_STOREFRONT_THEME } from "./templates";
 import { storefrontFingerprint } from "./fingerprint";
-import { carryStorefrontHome, storefrontBlocksWithTemplate, storefrontHomeModeAfterSwitch, storefrontTemplateHome, storefrontThemeTemplateKey, type StorefrontHomeCarry } from "./content";
+import { carryStorefrontHome, storefrontBlocksWithTemplate, storefrontHomeModeAfterSwitch, storefrontLayoutsAfterTheme, storefrontTemplateHome, storefrontThemeTemplateKey, type StorefrontHomeCarry } from "./content";
 import type { StorefrontThemeSkins } from "./apps";
 import {
   resolveStorefrontHandles,
@@ -46,7 +45,7 @@ import {
   type StorefrontHandleLookup,
   type StorefrontHandleRef,
 } from "./handles";
-import { STOREFRONT_WORD_KEYS, storefrontThemeTranslationsSchema, type STOREFRONT_BLOCK_TEXT, type STOREFRONT_SECTION_TEXT } from "./text";
+import { STOREFRONT_WORD_KEYS, storefrontThemeTranslationsSchema, withStorefrontPartTranslations, type STOREFRONT_BLOCK_TEXT, type STOREFRONT_SECTION_TEXT } from "./text";
 import { textByLanguage, wordsIn, type AppSentence, type AppWords } from "../plugins/reader-text";
 import { LANGUAGE_TAG, appWordsSchema } from "../plugins/reader-text-schema";
 import { isRecord } from "../record";
@@ -215,21 +214,6 @@ function inStoreLanguages(declaration: unknown, languages: StorefrontLanguages |
     return locale === defaultLocale || Object.keys(fields).length === 0 ? [] : [{ locale, marketId: null, fields }];
   });
   return { value, translations };
-}
-
-/** The document's translations with those a template or page preset brings; the merchant's own stay where both have one. */
-export function withStorefrontPartTranslations(
-  current: StorefrontThemeDocument["translations"],
-  added: StorefrontThemeDocument["translations"],
-): StorefrontThemeDocument["translations"] {
-  if (!added?.length) return current;
-  const rows = [...(current ?? [])];
-  for (const row of added) {
-    const index = rows.findIndex((each) => each.locale === row.locale && each.marketId === row.marketId);
-    if (index < 0) rows.push(row);
-    else rows[index] = { ...rows[index]!, fields: { ...row.fields, ...rows[index]!.fields } };
-  }
-  return rows;
 }
 
 /** Parts of a document at `version`, upgraded to the current version (`pages.home` carries sections). */

@@ -49,7 +49,7 @@ import { storefrontPrivatePagesSchema } from "./private-schema";
 import { STOREFRONT_START_IDS, STOREFRONT_TEMPLATE_IDS } from "./starts";
 import { STOREFRONT_THEME_DOCUMENT_VERSION } from "./version";
 import { storefrontLayoutIdSchema } from "./layout-ids";
-import { storefrontLayoutsSchemasOf } from "./layouts";
+import { storefrontLayoutsSchemasOf } from "./layout-shape";
 
 export { STOREFRONT_THEME_DOCUMENT_VERSION };
 

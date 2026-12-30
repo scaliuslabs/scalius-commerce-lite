@@ -5,11 +5,11 @@
 // the store's own, on its clock. Pure, browser-safe.
 import { commerceCalendarDateKey, commerceWallTimeToEpoch, shiftCommerceCalendarDateKey } from "./commerce-time";
 import { isDateInputTime, readDateAnswer } from "./line-date-answer";
+import { DATE_INPUT_LIMITS } from "./line-input-limits";
 import { isRecord } from "./record";
 
 export { dateAnswerText, dateInputDayText, dateInputTimeText, isDateInputTime, readDateAnswer, type DateAnswer } from "./line-date-answer";
-
-export const DATE_INPUT_LIMITS = { noticeDays: 365, noticeHours: 720, maxDays: 730, times: 48 } as const;
+export { DATE_INPUT_LIMITS };
 
 export interface DateInputRules {
   /**
