@@ -45,7 +45,7 @@ const ROWS = 3;
 /** Letters of the longest value → its least width, and how many stand in a row of a phone. */
 const COLUMNS: ReadonlyArray<readonly [letters: number, least: number, inRow: number]> = [[3, 48, 6], [6, 74, 4], [10, 100, 3], [17, 150, 2], [Infinity, 240, 1]];
 /** In a row of a phone. */
-const LOOKS_IN_ROW = { looks: 7, named: 4 } as const;
+const LOOKS_IN_ROW = { dots: 7, photos: 4, named: 4 } as const;
 
 const segmenter = new Intl.Segmenter();
 /** Letters as they are drawn: "ড়া" is one. */
@@ -81,7 +81,7 @@ export function optionGroups({ options, variants, selection, words, colours, pri
     const longest = Math.max(0, ...option.values.map(({ value }) => letters(value)));
     const [, least, inRow] = COLUMNS.find(([most]) => longest <= most)!;
     const columns = kind === "words" && (words === "joined" || option.values.length >= COLUMNS_FROM);
-    const shown = kind === "words" ? ROWS * inRow : looks ? ROWS * LOOKS_IN_ROW[kind] : Infinity;
+    const shown = kind === "words" ? ROWS * inRow : looks ? ROWS * LOOKS_IN_ROW[kind === "named" ? "named" : drawn.some(({ swatch }) => swatch?.imageUrl) ? "photos" : "dots"] : Infinity;
     // One more is not worth a press.
     const fold = option.values.length > shown + 1;
     return {
