@@ -335,7 +335,7 @@ settlePhotoFrame(receiptTheme, orderRecommendations);
       orderNumber={orderNumber}
       copy={copy}
     >
-      <OrderWishes slot="wishes" orderId={order.id} orderNumber={orderNumber} access="receipt" contact={storeContactLinks(layoutData?.business)} onItsWay={orderIsOnItsWay(order)} class="mt-field" />
+      <OrderWishes slot="wishes" orderId={order.id} orderNumber={orderNumber} access="receipt" contact={storeContactLinks(layoutData?.business)} onItsWay={orderIsOnItsWay(order)} promise={order.expectedDelivery} class="mt-field" />
       {payLink && (
         <a
           href={payLink.href}

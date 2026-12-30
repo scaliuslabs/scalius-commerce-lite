@@ -77,9 +77,17 @@ export interface ShopCopy {
     haveReadyPickup: (amount: string) => string;
     /** One press each, sent to the shop in the order's conversation as the buyer's own words. */
     anotherDay: string;
-    anotherDayMessage: string;
+    /** Over the days to pick from. */
+    whichDay: string;
+    /** The buyer's message for the day picked, what the page says then, and the message that takes it back. */
+    bringItOn: (day: string) => string;
+    askedFor: (day: string) => string;
+    dayIsFine: string;
     callMe: string;
     callMeMessage: string;
+    willCall: string;
+    noCallNeeded: string;
+    undo: string;
     whatsapp: string;
     /** What opens in WhatsApp: the shop reads at once which order it is. */
     whatsappMessage: (orderNumber: string) => string;
@@ -152,9 +160,15 @@ const EN: ShopCopy = {
     haveReady: (amount) => `Please have ${amount} ready for the courier.`,
     haveReadyPickup: (amount) => `Please bring ${amount} when you collect it.`,
     anotherDay: "Another day",
-    anotherDayMessage: "The delivery day doesn't suit me. Please bring it on another day.",
+    whichDay: "Which day suits you?",
+    bringItOn: (day) => `Please bring it on ${day}.`,
+    askedFor: (day) => `You asked for ${day}`,
+    dayIsFine: "The day you planned is fine after all.",
     callMe: "Call me first",
     callMeMessage: "Please call me before you bring it.",
+    willCall: "We'll call you first",
+    noCallNeeded: "No need to call me first after all.",
+    undo: "Undo",
     whatsapp: "WhatsApp",
     whatsappMessage: (orderNumber) => `Hello, this is about my order ${orderNumber}.`,
   },
@@ -221,9 +235,15 @@ const BN: ShopCopy = {
     haveReady: (amount) => `কুরিয়ারের জন্য ${amount} প্রস্তুত রাখুন।`,
     haveReadyPickup: (amount) => `নিতে আসার সময় ${amount} সঙ্গে আনুন।`,
     anotherDay: "অন্য দিন",
-    anotherDayMessage: "এই দিনে ডেলিভারি নিতে পারব না। অনুগ্রহ করে অন্য দিন পাঠান।",
+    whichDay: "কোন দিন সুবিধা হবে?",
+    bringItOn: (day) => `অনুগ্রহ করে ${day} ডেলিভারি দিন।`,
+    askedFor: (day) => `আপনি ${day} চেয়েছেন`,
+    dayIsFine: "আগের দিনটিই ঠিক আছে।",
     callMe: "আগে ফোন করুন",
     callMeMessage: "পাঠানোর আগে অনুগ্রহ করে আমাকে ফোন করুন।",
+    willCall: "আমরা আগে ফোন করব",
+    noCallNeeded: "আগে ফোন করার দরকার নেই।",
+    undo: "ফিরিয়ে নিন",
     whatsapp: "WhatsApp",
     whatsappMessage: (orderNumber) => `আসসালামু আলাইকুম, আমার অর্ডার ${orderNumber} সম্পর্কে জানতে চাই।`,
   },
