@@ -255,7 +255,7 @@ export function adminPageTitle(messages, key) {
   const text = messages[key];
   if (typeof text !== "string") throw new Error(`No page title for ${key}.`);
   const placeholder = text.indexOf("{");
-  // A title with a runtime value ("Edit order {number}") is checked up to it.
+  // A title with a runtime value ("Edit items of order {number}") is checked up to it.
   return placeholder >= 0 ? text.slice(0, placeholder) : `${text}${ADMIN_TITLE_SUFFIX}`;
 }
 
