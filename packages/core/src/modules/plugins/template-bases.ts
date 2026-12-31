@@ -1,16 +1,16 @@
 // An app update replaces its manifest, and with it the only copy of the
-// templates the store's theme may have been applied from. Before it does,
-// each of the app's templates the store's theme uses (the live theme, the
-// draft or a remembered design) and keeps no base for is recorded as that
-// template's base (`theme_template_bases`, source `update`): the release the
-// store was on, assumed to be the one it applied, since the store kept no
-// record of the apply. A template update then merges against it
-// (`planStorefrontTemplateUpdate`); a store that recorded its apply keeps
-// that record. Written in the update's own batch, so it records exactly the
-// release the update replaces.
+// templates a store's theme may stand on. Before it does, each of the app's
+// templates the store's theme uses (the live theme, the draft or a remembered
+// design) and stands on in that very release is kept as a base
+// (`theme_template_bases`, source `update`): a theme names its release
+// (`apps.templateRelease`); one that names none is taken to stand on the
+// release replaced, where the store kept no record at all. A template update
+// then merges against it (`planStorefrontTemplateUpdate`). Written in the
+// update's own batch, so it records exactly the release the update replaces.
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { themeSettings, themeSettingsDrafts, themeTemplateBases, themeTemplateDesigns } from "@scalius/database/schema";
+import { storefrontTemplateReleaseOf } from "@scalius/shared/storefront-theme";
 import type { PluginManifest } from "@scalius/shared/plugins";
 
 /** The installation an update replaces: its manifest (null when it no longer reads) and release. */
@@ -20,44 +20,50 @@ export interface TemplateBaseRelease {
 }
 
 /**
- * The statements that record, before an app update, the base of each of its
- * templates the store's theme uses and has no base for. Empty when the app
- * ships no template, the store uses none of them, or the replaced manifest
- * no longer reads.
+ * The statements that keep, before an app update, the replaced release of
+ * each of its templates the store's theme stands on. Empty when the app ships
+ * no template, the store uses none of them, the store has them already, or
+ * the replaced manifest no longer reads.
  */
 export async function themeTemplateBasesBeforeUpdate(db: Database, pluginId: string, previous: TemplateBaseRelease) {
   const templates = previous.manifest?.storefront.templates ?? [];
   if (templates.length === 0 || !previous.version) return [];
   const keys = templates.map((template) => `${pluginId}/${template.id}`);
   const [used, recorded] = await Promise.all([
-    usedTemplateKeys(db),
-    db.select({ key: themeTemplateBases.template }).from(themeTemplateBases).where(inArray(themeTemplateBases.template, keys)),
+    usedTemplates(db),
+    db.select({ key: themeTemplateBases.template, release: themeTemplateBases.release }).from(themeTemplateBases).where(inArray(themeTemplateBases.template, keys)),
   ]);
-  const known = new Set(recorded.map((row) => row.key));
   return templates.flatMap((template) => {
     const key = `${pluginId}/${template.id}`;
-    if (!used.has(key) || known.has(key)) return [];
+    const release = storefrontTemplateReleaseOf(template);
+    const kept = recorded.filter((row) => row.key === key);
+    const stands = used.some((each) => each.key === key && (each.release === null ? kept.length === 0 : each.release === release));
+    if (!stands || kept.some((row) => row.release === release)) return [];
     return [db.insert(themeTemplateBases).values({
       template: key,
+      release,
       pluginId,
       appVersion: previous.version!,
       themeVersion: template.themeVersion,
       theme: JSON.stringify(template.theme ?? {}),
       source: "update",
       recordedAt: sql`unixepoch()`,
-    }).onConflictDoNothing({ target: themeTemplateBases.template })];
+    }).onConflictDoNothing()];
   });
 }
 
-/** The template keys the store's theme uses: the live theme's, the draft's and each remembered design's. */
-async function usedTemplateKeys(db: Database): Promise<Set<string>> {
-  const usedKey = (column: typeof themeSettings.colors | typeof themeSettingsDrafts.theme) => sql<string | null>`json_extract(${column}, '$.apps.template')`;
+/** The app templates the store's theme uses, each with the release it names: the live theme's, the draft's and each remembered design's. */
+async function usedTemplates(db: Database): Promise<Array<{ key: string; release: string | null }>> {
+  const of = (column: typeof themeSettings.colors | typeof themeSettingsDrafts.theme | typeof themeTemplateDesigns.theme) => ({
+    key: sql<string | null>`json_extract(${column}, '$.apps.template')`,
+    release: sql<string | null>`json_extract(${column}, '$.apps.templateRelease')`,
+  });
   const [live, draft, designs] = await Promise.all([
-    db.select({ key: usedKey(themeSettings.colors) }).from(themeSettings),
-    db.select({ key: usedKey(themeSettingsDrafts.theme) }).from(themeSettingsDrafts),
-    db.select({ key: themeTemplateDesigns.template }).from(themeTemplateDesigns),
+    db.select(of(themeSettings.colors)).from(themeSettings),
+    db.select(of(themeSettingsDrafts.theme)).from(themeSettingsDrafts),
+    db.select(of(themeTemplateDesigns.theme)).from(themeTemplateDesigns),
   ]);
-  return new Set([...live, ...draft, ...designs].map((row) => row.key).filter((key): key is string => typeof key === "string"));
+  return [...live, ...draft, ...designs].flatMap(({ key, release }) => (typeof key === "string" ? [{ key, release }] : []));
 }
 
 /**
@@ -66,7 +72,7 @@ async function usedTemplateKeys(db: Database): Promise<Set<string>> {
  * merges against it).
  */
 export async function themeTemplateBasesAfterUninstall(db: Database, pluginId: string) {
-  const used = [...await usedTemplateKeys(db)];
+  const used = [...new Set((await usedTemplates(db)).map(({ key }) => key))];
   return [db.delete(themeTemplateBases).where(and(
     eq(themeTemplateBases.pluginId, pluginId),
     ...(used.length > 0 ? [notInArray(themeTemplateBases.template, used)] : []),

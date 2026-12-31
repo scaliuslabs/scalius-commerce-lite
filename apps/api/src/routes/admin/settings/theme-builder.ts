@@ -14,6 +14,7 @@ import {
   STOREFRONT_SECTION_REGISTRY,
   STOREFRONT_SECTION_RENDERERS,
   STOREFRONT_START_IDS,
+  STOREFRONT_SWITCH_HOMES,
   STOREFRONT_TEMPLATE_IDS,
   storefrontLandingSlugSchema,
   storefrontLayoutIdSchema,
@@ -67,7 +68,7 @@ const templateKeySchema = z.string().max(200).refine(
 const templateSwitchPlanSchema = z.object({
   from: z.string().max(200),
   to: z.string().max(200),
-  restored: z.boolean(),
+  home: z.enum(STOREFRONT_SWITCH_HOMES).openapi({ description: "Which homepage the draft has now." }),
   moved: z.array(z.object({ from: z.string().max(40), to: z.string().max(40) })).max(24),
   kept: z.array(z.string().max(40)).max(24),
   left: z.array(z.string().max(40)).max(24),
@@ -78,13 +79,13 @@ app.openapi(createRoute({
   path: "/theme/template",
   tags: ["Admin - Settings"],
   summary: "Switch the theme draft to another template or start (it goes live only when the draft is published)",
-  description: "The design the store last had on that template comes back if there is one; otherwise the template's look and homepage take the merchant's content by section type, and a section it has no place for stays on the homepage, hidden. The draft it replaces is kept as a restore point (reason `template`) and as the design of the template it leaves. `plan` says which sections moved, stayed hidden or left the homepage. An app template's catalogue handles resolve against the store; a homepage section naming one the store lacks is left out and listed in `unresolved`.",
+  description: "The draft takes the template's look, with the homepage `home` names: `keep`, the merchant's sections as they stand; `new`, the template's own with the merchant's content by section type (a section it has no place for stays, hidden); `remembered`, the whole design the store last had on that template. The draft it replaces is kept as a restore point (reason `template`) and as the design of the template it leaves. `plan` says which sections moved, stayed hidden or left the homepage. An app template's catalogue handles resolve against the store; a homepage section naming one the store lacks is left out and listed in `unresolved`.",
   operationId: "dashboard.theme.template_switch",
   permission: PERMISSIONS.SETTINGS_THEME_EDIT,
   // Builder: switching templates, restore points (the draft before a restore, discard or switch) and drafted sections.
   agent: { revision: "required", limits: { response: 4096 } },
   when: "Use when changing the store's theme to another template (built-in or an app's); the draft it replaces stays recoverable.",
-  request: { body: jsonBody(z.object({ ...draftRevisionFields, template: templateKeySchema, start: z.enum(STOREFRONT_START_IDS).optional().openapi({ description: "What the shop sells (a built-in template's start): the few values those goods need beyond the template's own. Left out: the template as it is." }), logo: storefrontLogoDrawingSchema.optional().openapi({ description: "How the store's logo is drawn, read from its pixels: the mean colour and share (0 to 1) of its dark and its light part, and whether the picture brings its own background. The header then takes a tone the logo is seen on. Left out: the template's own tone." }) }).strict()) },
+  request: { body: jsonBody(z.object({ ...draftRevisionFields, template: templateKeySchema, home: z.enum(STOREFRONT_SWITCH_HOMES).optional().openapi({ description: "The homepage after the switch. Left out: the design the store last had there, else the merchant's own homepage once they wrote on it or added to it, else the template's." }), start: z.enum(STOREFRONT_START_IDS).optional().openapi({ description: "What the shop sells (a built-in template's start): the few values those goods need beyond the template's own. Left out: the template as it is." }), logo: storefrontLogoDrawingSchema.optional().openapi({ description: "How the store's logo is drawn, read from its pixels: the mean colour and share (0 to 1) of its dark and its light part, and whether the picture brings its own background. The header then takes a tone the logo is seen on. Left out: the template's own tone." }) }).strict()) },
   responses: {
     200: jsonResponse("The draft's new revision, what the switch did and the template's handles the store lacks", successEnvelope(themeDraftReceiptSchema.extend({ plan: templateSwitchPlanSchema, unresolved: z.array(themeUnresolvedHandleApiSchema).max(200) }))),
   },
@@ -107,6 +108,7 @@ app.openapi(createRoute({
     unresolved = read.unresolved.slice(0, 200);
   }
   const switched = await switchThemeTemplate(db, choice, body.expectedDraftRevision, body.basePublishedRevision, requestActorId(c), {
+    home: body.home,
     fromTheme: (template) => offeredAppTemplateTheme(db, template, installations),
     declaration,
     logo: body.logo,
@@ -149,20 +151,18 @@ const templateUpdateItemSchema = z.object({
   replaces: z.string().max(40).optional().openapi({ description: "An added section that takes the place of one the update removes (a renamed id): that section's id." }),
 }).openapi("ThemeTemplateUpdateItem");
 
-const templateUpdateIssueSchema = z.object({
-  path: z.string(),
-  message: z.string(),
-  reason: z.string().nullable(),
-  /** The items the refused value comes from. */
+/** Items the draft would not save with: they stay as the store has them. */
+const templateUpdateLeftOutSchema = z.object({
   itemIds: z.array(z.string().max(400)).max(TEMPLATE_UPDATE_TAKE_MAX),
-}).openapi("ThemeTemplateUpdateIssue");
+  reason: z.enum(["contrast", "full", "other"]).openapi({ description: "`contrast`: its colours can't be read beside the store's own; `full`: the homepage has no room for its section; `other`: it does not fit another way." }),
+}).openapi("ThemeTemplateUpdateLeftOut");
 
 const templateUpdateSchema = z.object({
   template: z.string().max(200),
-  /** The release the store's base came from (null: compared with no base); the installed release. */
+  /** The release the draft stands on (null: compared with no base); the installed release. */
   from: z.string().max(80).nullable(),
   to: z.string().max(80),
-  /** `recorded`: applied or reviewed here; `assumed`: the release installed before an update, the store kept no record of the apply; `none`: compared with no base. */
+  /** `recorded`: applied or updated here; `assumed`: the release installed before an update, the store kept no record of the apply; `none`: compared with no base. */
   base: z.enum(["recorded", "assumed", "none"]),
   improvements: z.number().int().nonnegative(),
   conflicts: z.number().int().nonnegative(),
@@ -172,8 +172,8 @@ const templateUpdateSchema = z.object({
   offset: z.number().int().nonnegative(),
   /** Items after this page: read them from `offset + items.length`. */
   moreItems: z.number().int().nonnegative(),
-  /** What the save check refuses in the draft with every improvement taken, each with its items (what the draft already had never counts). */
-  issues: z.array(templateUpdateIssueSchema).max(20),
+  /** Improvements the draft would not save with: taking the update leaves them out. */
+  leftOut: z.array(templateUpdateLeftOutSchema).max(20),
   draft: z.object({ revision: revisionSchema, basePublishedRevision: revisionSchema }),
 }).openapi("ThemeTemplateUpdate");
 
@@ -187,7 +187,7 @@ async function templateUpdateFor(db: Parameters<typeof readTemplateUpdateSources
   const workspace = await getThemeWorkspace(db);
   const key = workspace.draft.theme.apps?.template;
   if (!key) return null;
-  const read = await readTemplateUpdateSources(db, key, { compare });
+  const read = await readTemplateUpdateSources(db, key, workspace.draft.theme.apps?.templateRelease ?? null, { compare });
   return read.ok ? read : null;
 }
 
@@ -196,7 +196,7 @@ app.openapi(createRoute({
   path: "/theme/template-update",
   tags: ["Admin - Settings"],
   summary: "What the installed release of the draft's app template brings to the draft",
-  description: "A three-way merge of the draft with the release the store applied (or last reviewed) and the installed release: `improvement` items change what the merchant never touched since; `conflict` items are where the merchant changed it too, and stay theirs unless taken. Null when the draft is on no app template, no active app offers it, or the store is on the installed release. `compare=true` sets the installed release against the draft with no base: every difference is the merchant's choice. One page of items at a time (`offset`). Nothing is written.",
+  description: "A three-way merge of the draft with the release it stands on and the installed release: `improvement` items change what the merchant never touched since; `conflict` items are where the merchant changed it too, and stay theirs unless taken. Null when the draft is on no app template, no active app offers it, or the draft stands on the installed release. `compare=true` sets the installed release against the draft with no base: every difference is the merchant's choice. One page of items at a time (`offset`). Nothing is written.",
   operationId: "dashboard.theme.template_update_get",
   permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
   // Template updates: an app's new release of the draft's template, merged with the merchant's work into the draft.
@@ -225,7 +225,7 @@ app.openapi(createRoute({
         const items = pageOf(proposal.items.map((item) => (item.area === "words" ? { ...item, theirs: Object.keys(item.theirs as object).length } : item)), offset);
         return { items, offset, moreItems: proposal.items.length - offset - items.length };
       })(),
-      issues: proposal.issues.slice(0, 20),
+      leftOut: proposal.leftOut.slice(0, 20),
       draft: proposal.draft,
     },
   });
@@ -236,7 +236,7 @@ app.openapi(createRoute({
   path: "/theme/template-update",
   tags: ["Admin - Settings"],
   summary: "Take a template update's chosen changes into the draft (it goes live only when the draft is published)",
-  description: "Takes exactly the items in `take` into the draft (every other item stays the store's), keeps the draft it replaces as a restore point (reason `app`, naming the template) and records the installed release as the template's base, so the same update is not proposed again. `take: []` records the base alone (the merchant keeps everything as it is). `digest` is the proposal's the merchant reviewed: one that changed since is a conflict. The merged draft passes the save check like any save; `dryRun: true` writes nothing and answers that check's issues for the choice, each with its items.",
+  description: "Takes the items in `take` into the draft (every other item stays the store's), keeps the draft it replaces as a restore point (reason `app`, naming the template) and lets the draft stand on the installed release, so the same update is not proposed again unless the draft is discarded or restored. An item the draft would not save with is left out and listed in `leftOut` with the reason; the rest is taken. `digest` is the proposal's the merchant reviewed: one that changed since is a conflict. `dryRun: true` writes nothing and answers what would be left out.",
   operationId: "dashboard.theme.template_update_apply",
   permission: PERMISSIONS.SETTINGS_THEME_EDIT,
   agent: { revision: "required", limits: { request: 65_536, response: 4096 } },
@@ -245,13 +245,13 @@ app.openapi(createRoute({
     body: jsonBody(z.object({
       ...draftRevisionFields,
       digest: z.string().min(1).max(40),
-      take: z.array(z.string().max(400)).max(TEMPLATE_UPDATE_TAKE_MAX).openapi({ description: "The items to take, improvements and conflicts alike; every other item stays the store's." }),
+      take: z.array(z.string().max(400)).min(1).max(TEMPLATE_UPDATE_TAKE_MAX).openapi({ description: "The items to take, improvements and conflicts alike; every other item stays the store's." }),
       dryRun: z.boolean().optional(),
       compare: z.boolean().optional(),
     }).strict()),
   },
   responses: {
-    200: jsonResponse("The draft's revision (new unless a dry run or nothing taken), how many changes it took, and a dry run's issues", successEnvelope(themeDraftReceiptSchema.extend({ taken: z.number().int().nonnegative(), issues: z.array(templateUpdateIssueSchema).max(20) }))),
+    200: jsonResponse("The draft's revision (new unless a dry run), how many changes it took and which it left out", successEnvelope(themeDraftReceiptSchema.extend({ taken: z.number().int().nonnegative(), leftOut: z.array(templateUpdateLeftOutSchema).max(20) }))),
   },
   errors: [409],
 }), async (c) => {
@@ -260,7 +260,7 @@ app.openapi(createRoute({
   const read = await templateUpdateFor(db, body.compare === true);
   if (!read) throw new AppError(409, "theme_template_update_gone", "There is no theme update to take any more. Reload the page.");
   const saved = await applyThemeTemplateUpdate(db, read.sources, { digest: body.digest, take: body.take, dryRun: body.dryRun === true }, body.expectedDraftRevision, body.basePublishedRevision, requestActorId(c));
-  return ok(c, { ...themeDraftReceipt({ revision: saved.revision, basePublishedRevision: saved.basePublishedRevision, updatedAt: saved.updatedAt }), taken: saved.taken, issues: saved.issues.slice(0, 20) });
+  return ok(c, { ...themeDraftReceipt({ revision: saved.revision, basePublishedRevision: saved.basePublishedRevision, updatedAt: saved.updatedAt }), taken: saved.taken, leftOut: saved.leftOut.slice(0, 20) });
 });
 
 // ─── Restore points ──────────────────────────────────────────────────────────

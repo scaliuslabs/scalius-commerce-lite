@@ -8,6 +8,8 @@
 import {
   resolveStorefrontAppTemplateTheme,
   storefrontAppTemplateCardFields,
+  storefrontSkinGone,
+  storefrontTemplateReleaseOf,
   withStorefrontCardFields,
   type StorefrontAppTemplateTheme,
   type StorefrontAppThemeResolvedRead,
@@ -30,6 +32,7 @@ export type OfferedAppTemplate =
     declaration: ThemeTemplateDeclaration;
     /** What the app declares for its own sections and skins, and the store's languages: what a value a template leaves out shows. */
     settings: NonNullable<ThemeTemplateUpdateSources["settings"]>;
+    gone: ThemeTemplateUpdateSources["gone"];
     languages: StorefrontLanguages;
   }
   /** `missing`: no active app offers it; `unfit`: it does not fit this store's theme (`problem` says why). */
@@ -80,6 +83,7 @@ export async function readOfferedAppTemplate(db: Database, key: string, installa
       if (pluginId !== parts.pluginId) return null;
       return (kind === "section" ? sections.find((section) => section.type === id) : skins.find((skin) => skin.id === id))?.settings ?? null;
     },
+    gone: storefrontSkinGone([{ pluginId: parts.pluginId, skins }]),
     languages: read.languages,
   };
 }
@@ -97,21 +101,21 @@ export type TemplateUpdateSources =
   | { ok: false; reason: "missing" | "unfit" | "current"; problem?: string };
 
 /**
- * What a template update for `key` is computed from. The base is the release
- * the store recorded (at the apply, at an update it reviewed, or assumed at
- * the app update that found no record); a store with no record is on the
- * installed release as far as anyone knows, so it has no update, and
- * `compare` instead sets the installed release against the draft with no
- * base (every difference the merchant's choice). A base that no longer reads
- * against this store compares the same way.
+ * What a template update for `key` is computed from, for a document that
+ * names the release it stands on (`release`, its `apps.templateRelease`). A
+ * document that names none stands on the newest release the store keeps; with
+ * none kept it is on the installed one as far as anyone knows, so it has no
+ * update. `compare` sets the installed release against the draft with no base
+ * (every difference the merchant's choice), and so does a base that is no
+ * longer kept or no longer reads against this store.
  */
-export async function readTemplateUpdateSources(db: Database, key: string, options: { compare?: boolean; installations?: Installations } = {}): Promise<TemplateUpdateSources> {
+export async function readTemplateUpdateSources(db: Database, key: string, release: string | null, options: { compare?: boolean; installations?: Installations } = {}): Promise<TemplateUpdateSources> {
   const theirs = await readOfferedAppTemplate(db, key, options.installations);
   if (!theirs.ok) return theirs;
-  const recorded = options.compare ? null : await readThemeTemplateBase(db, key);
-  const same = recorded !== null && recorded.themeVersion === theirs.declaration.themeVersion
-    && JSON.stringify(recorded.theme) === JSON.stringify(theirs.declaration.theme);
-  if (!options.compare && (recorded === null || same)) return { ok: false, reason: "current" };
+  const installed = storefrontTemplateReleaseOf(theirs.declaration);
+  const recorded = options.compare || release === installed ? null : await readThemeTemplateBase(db, key, release);
+  const same = release === installed || (recorded ? storefrontTemplateReleaseOf(recorded) === installed : release === null);
+  if (!options.compare && same) return { ok: false, reason: "current" };
   const base = recorded ? await resolveDeclaration(db, key, recorded) : null;
   return {
     ok: true,
@@ -121,11 +125,12 @@ export async function readTemplateUpdateSources(db: Database, key: string, optio
       theirs: theirs.theme,
       unresolved: theirs.unresolved.flatMap((each) => (each.sectionId ? [each.sectionId] : [])),
       settings: theirs.settings,
+      gone: theirs.gone,
       languages: theirs.languages,
       declaration: theirs.declaration,
     },
     from: recorded?.appVersion ?? null,
     to: theirs.declaration.appVersion,
-    assumed: recorded?.source === "update",
+    assumed: release === null && recorded?.source === "update",
   };
 }

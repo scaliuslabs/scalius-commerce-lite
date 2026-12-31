@@ -11,6 +11,7 @@ import { adminRouter } from "../admin-router";
 
 import {
   resolveStorefrontAppTemplateTheme,
+  storefrontTemplateReleaseOf,
   resolveStorefrontPagePresetSections,
   storefrontAppTemplateCardFields,
   storefrontThemeSections,
@@ -38,6 +39,7 @@ import {
   isCurrencyCodeLocked,
   saveCurrencySettings,
   getThemeWorkspace,
+  readThemeUndo,
   themeStatus,
   saveThemeDraft,
   publishThemeDraft,
@@ -277,6 +279,8 @@ const themeAppSurfacesSchema = z.object({
     /** Its home page as a computer and as a phone shows it (dashboard paths); null: the app brings none. */
     pictures: z.object({ computer: z.string(), phone: z.string().nullable() }).nullable(),
     theme: z.record(z.string(), z.unknown()),
+    /** Which release of it this is (`apps.templateRelease` of a theme that stands on it). */
+    release: z.string().max(32),
     /** Card fields (`<namespace>.<key>`) the template names that are not storefront-visible product fields here: left out of `theme`. */
     omittedCardFields: z.array(z.string()).max(3),
   })),
@@ -395,6 +399,7 @@ function themeAppSurfaces(
             sells: (template.sells ?? []).map(said),
             pictures: template.pictures ? { computer: picture(template.pictures.computer), phone: template.pictures.phone ? picture(template.pictures.phone) : null } : null,
             theme: theme as Record<string, unknown>,
+            release: storefrontTemplateReleaseOf(template),
             omittedCardFields: omitted,
           }];
         }),
@@ -494,7 +499,8 @@ const getThemeEditorRoute = createRoute({
       })),
       /** Templates whose last design the store keeps, and the start it was made from: switching to that one brings the design back. */
       templateDesigns: z.array(z.object({ template: z.string().max(200), start: z.string().max(40).nullable(), updatedAt: dateTimeSchema })).max(THEME_TEMPLATE_DESIGN_LIMIT),
-      /** Active apps' AI providers (Draft with AI); empty when no app provides one. */
+      /** The restore point that takes back the draft's last change; null when it was an edit, which the editor undoes. */
+      undo: z.object({ id: z.string().max(40) }).nullable(),
     }))),
   },
 });
@@ -502,9 +508,12 @@ const getThemeEditorRoute = createRoute({
 app.openapi(getThemeEditorRoute, async (c) => {
   const db = c.get("db");
   const installations = listPluginInstallations(db);
-  const [[workspace, media], storeShape, apps, templateDesigns, stoppedApps] = await Promise.all([
+  const [[workspace, media, undo], storeShape, apps, templateDesigns, stoppedApps] = await Promise.all([
     Promise.all([getThemeWorkspace(db), installations]).then(async ([workspace, installed]) =>
-      [workspace, await readThemeMedia(db, workspace.draft.theme, themeAppMediaIds(workspace.draft.theme, installed))] as const),
+      [workspace, ...await Promise.all([
+        readThemeMedia(db, workspace.draft.theme, themeAppMediaIds(workspace.draft.theme, installed)),
+        readThemeUndo(db, workspace.draft.revision),
+      ])] as const),
     readStoreShape(db),
     installations.then(async (installed) => {
       const [lookup, cardFields, languages] = await Promise.all([
@@ -537,6 +546,7 @@ app.openapi(getThemeEditorRoute, async (c) => {
     lastPublished,
     storeShape,
     media,
+    undo,
     apps,
     stoppedApps,
     templateDesigns: templateDesigns.map((design) => ({ template: design.template, start: design.start, updatedAt: iso(design.updatedAt) })),

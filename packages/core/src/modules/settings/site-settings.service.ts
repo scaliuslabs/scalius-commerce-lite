@@ -70,17 +70,24 @@ import {
   storefrontNextSectionId,
   storefrontSectionSchema,
   switchStorefrontTemplate,
-  applyStorefrontTemplateUpdate,
   planStorefrontTemplateUpdate,
+  storefrontPartWords,
+  storefrontSkinGone,
+  storefrontTemplateReleaseOf,
   storefrontTemplateUpdateCounts,
   storefrontTemplateUpdateDefaults,
   storefrontTemplateUpdateDigest,
-  storefrontTemplateUpdateIssueItems,
+  storefrontTexts,
+  storefrontThemeAsShipped,
+  storefrontThemeWithoutGoneSkins,
+  takeStorefrontTemplateUpdate,
   themeDocumentChangeSchema,
   type StorefrontAppTemplateTheme,
-  type StorefrontTemplateUpdateIssue,
+  type StorefrontSkinGone,
+  type StorefrontSwitchHome,
   type StorefrontTemplateUpdateInput,
   type StorefrontTemplateUpdateItem,
+  type StorefrontTemplateUpdateLeftOut,
   type PrivatePageKey,
   type PrivatePageRefusal,
   type StorefrontLandingPage,
@@ -530,6 +537,46 @@ export async function refuseUnfinishedPrivatePages(db: Database): Promise<Privat
  * theme with why (`unreadable`), which is what shoppers see; the merchant
  * fixes it by saving (a template, or the editor) and publishing.
  */
+/**
+ * What the running apps of these documents' designs no longer have, or null
+ * when none of them names an app's design. An app that is off keeps its
+ * designs: they come back with it.
+ */
+async function goneSkins(db: Database, themes: readonly StorefrontThemeDocument[]): Promise<StorefrontSkinGone | null> {
+  const named = [...new Set(themes.flatMap((theme) => storefrontThemeAppReferences(theme).flatMap((part) => (part.target ? [part.pluginId] : []))))];
+  if (named.length === 0) return null;
+  const rows = await db.select({
+    pluginId: pluginInstallations.pluginId,
+    skins: sql<string | null>`json_extract(${pluginInstallations.manifestJson}, '$.storefront.skins')`,
+  }).from(pluginInstallations).where(and(
+    eq(pluginInstallations.status, "active"),
+    sql`${pluginInstallations.pluginId} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(named)}))`,
+  ));
+  return storefrontSkinGone(rows.map(({ pluginId, skins }) => ({ pluginId, skins: JSON.parse(skins ?? "[]") as Array<{ id: string; target: string }> })));
+}
+
+/**
+ * These documents without the designs their running apps no longer have: the
+ * store draws those parts anyway (`storefrontThemeWithoutGoneSkins`). Every
+ * read of a draft, a version, a restore point or a remembered design comes
+ * through here, so a dead design is gone from the draft with its next save.
+ * One that holds words the merchant wrote stays; the theme's own are those of
+ * the releases the store keeps.
+ */
+async function withoutGoneSkins(db: Database, themes: readonly StorefrontThemeDocument[]): Promise<StorefrontThemeDocument[]> {
+  const gone = await goneSkins(db, themes);
+  if (!gone) return [...themes];
+  const left = themes.map((theme) => storefrontThemeWithoutGoneSkins(theme, gone));
+  // What still stands holds words: whose they are, the releases the store keeps say.
+  const wordy = left.filter((theme) => theme.apps?.template && storefrontThemeAppReferences(theme).some((part) => part.target && gone(`${part.pluginId}/${part.type}`, part.target)));
+  if (wordy.length === 0) return left;
+  const keys = [...new Set(wordy.map((theme) => theme.apps!.template!))];
+  const bases = await db.select({ theme: themeTemplateBases.theme }).from(themeTemplateBases)
+    .where(sql`${themeTemplateBases.template} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(keys)}))`);
+  const words = storefrontTexts(bases.map((base) => JSON.parse(base.theme) as unknown));
+  return left.map((theme) => storefrontThemeWithoutGoneSkins(theme, gone, words));
+}
+
 function readPublishedTheme(row: { colors: string; revision: number }): ThemeSettingsDocument {
   const read = readStoredStorefrontThemeDocument(row.colors);
   if (!read.ok) return { theme: structuredClone(DEFAULT_STOREFRONT_THEME), revision: row.revision, unreadable: read.reason.slice(0, 500) };
@@ -543,10 +590,12 @@ export async function getThemeWorkspace(db: Database): Promise<ThemeWorkspaceDoc
     selectThemeVersionSummaries(db).orderBy(desc(themeSettingsVersions.publishedRevision)).limit(1),
   ]);
   const publishedRow = (publishedRows as Array<{ colors: string; revision: number }>)[0];
-  const published = publishedRow ? readPublishedTheme(publishedRow) : unpublishedThemeSettings();
+  const live = publishedRow ? readPublishedTheme(publishedRow) : unpublishedThemeSettings();
   const draftRow = (draftRows as ThemeDraftRow[])[0];
   // A draft this build cannot read opens as the live theme: the merchant's next save replaces it.
-  const draftTheme = draftRow ? parseStoredStorefrontThemeDocument(draftRow.theme) : null;
+  const storedDraft = draftRow ? parseStoredStorefrontThemeDocument(draftRow.theme) : null;
+  const [liveTheme, draftTheme = null] = await withoutGoneSkins(db, [live.theme, ...(storedDraft ? [storedDraft] : [])]);
+  const published = { ...live, theme: liveTheme! };
   const draft: ThemeDraftDocument = draftRow
     ? {
       theme: draftTheme ?? published.theme,
@@ -743,7 +792,7 @@ async function writeThemeDraft(
   /** Keep the draft being replaced as a restore point (a restore, a discard or a template switch). */
   restorePoint?: { previous: StorefrontThemeDocument; reason: ThemeRestorePointReason; template?: string },
   /** More writes that commit with the draft or not at all (a template switch remembers the design it leaves). */
-  also: Array<ReturnType<typeof rememberTemplateDesignStatements>[number] | ReturnType<typeof templateBaseStatement>> = [],
+  also: Array<ReturnType<typeof rememberTemplateDesignStatements>[number] | ReturnType<typeof templateBaseStatements>[number]> = [],
   /** What the store already holds here: issues it already had are not this write's to fix (`checkStorefrontThemeSave`). */
   baseline?: StorefrontThemeDocument,
 ): Promise<{ theme: StorefrontThemeDocument; revision: number; updatedAt: Date }> {
@@ -1039,7 +1088,8 @@ export async function getThemeVersion(db: Database, revision: number): Promise<T
   const summary = (summaryRows as ThemeVersionSummaryRow[])[0];
   const document = (documentRows as Array<{ theme: string }>)[0];
   if (!summary || !document) throw new NotFoundError("That storefront style version is no longer kept.");
-  return { ...themeVersionSummary(summary), theme: parseVersionRow(document.theme).theme };
+  const [theme] = await withoutGoneSkins(db, [parseVersionRow(document.theme).theme]);
+  return { ...themeVersionSummary(summary), theme: theme! };
 }
 
 // ─── Restore points ──────────────────────────────────────────────────────────
@@ -1112,6 +1162,17 @@ export async function listThemeRestorePoints(db: Database): Promise<ThemeRestore
   return (rows as ThemeRestorePointSummary[]).map((row) => ({ ...row, createdByName: row.createdByName ?? null }));
 }
 
+/**
+ * What takes back the draft's last change in one press: the restore point of
+ * the draft just before it; null when the last change kept none (an edit, a publish).
+ */
+export async function readThemeUndo(db: Database, draftRevision: number): Promise<{ id: string } | null> {
+  const [point] = await db.select({ id: themeRestorePoints.id }).from(themeRestorePoints)
+    .where(eq(themeRestorePoints.draftRevision, draftRevision - 1))
+    .orderBy(desc(themeRestorePoints.createdAt), desc(themeRestorePoints.id)).limit(1);
+  return point ?? null;
+}
+
 /** One restore point with its document. */
 export async function getThemeRestorePoint(db: Database, id: string): Promise<ThemeRestorePointDocument> {
   if (!/^themerp_[A-Za-z0-9_-]{4,32}$/.test(id)) throw new ValidationError("Choose a restore point.");
@@ -1122,7 +1183,8 @@ export async function getThemeRestorePoint(db: Database, id: string): Promise<Th
   const summary = (summaryRows as ThemeRestorePointSummary[])[0];
   const document = (documentRows as Array<{ theme: string }>)[0];
   if (!summary || !document) throw new NotFoundError("That restore point is no longer kept.");
-  return { ...summary, createdByName: summary.createdByName ?? null, theme: parseAuthoritativeThemeSettings(document.theme) };
+  const [theme] = await withoutGoneSkins(db, [parseAuthoritativeThemeSettings(document.theme)]);
+  return { ...summary, createdByName: summary.createdByName ?? null, theme: theme! };
 }
 
 /** Puts a restore point in the draft (never live); the draft it replaces becomes a restore point too. */
@@ -1210,18 +1272,20 @@ export async function listThemeTemplateDesigns(db: Database): Promise<ThemeTempl
 export async function readThemeTemplateDesign(db: Database, template: string): Promise<StorefrontThemeDocument | null> {
   const [row] = await db.select({ theme: themeTemplateDesigns.theme }).from(themeTemplateDesigns)
     .where(eq(themeTemplateDesigns.template, template)).limit(1);
-  return row ? parseStoredStorefrontThemeDocument(row.theme) : null;
+  const design = row ? parseStoredStorefrontThemeDocument(row.theme) : null;
+  return design && (await withoutGoneSkins(db, [design]))[0]!;
 }
 
 /**
  * Switches the shared draft to another template (`switchStorefrontTemplate`):
- * the chosen template's remembered design, or its look and homepage with the
- * merchant's content carried in. One guarded batch writes the draft, keeps
- * the draft it replaces as a restore point (`reason`, naming the template it
- * went to) and remembers that draft as the design of the template it leaves.
- * A remembered design's images deleted from Files since are left out.
- * `fromTheme` gives an app template's theme (null when the app no longer
- * offers it). Never touches the live theme.
+ * the homepage as `home` names it (left out: `storefrontSwitchHomes`
+ * decides), be it the template's remembered design, the merchant's own
+ * homepage in the new look, or the template's with his content carried in.
+ * One guarded batch writes the draft, keeps the draft it replaces as a restore
+ * point (`reason`, naming the template it went to) and remembers that draft as
+ * the design of the template it leaves, unless he made nothing of it. A
+ * remembered design's images deleted from Files since are left out. `fromTheme` gives an app template's theme
+ * (null when the app no longer offers it). Never touches the live theme.
  */
 export async function switchThemeTemplate(
   db: Database,
@@ -1231,8 +1295,9 @@ export async function switchThemeTemplate(
   actorId: string | null = null,
   options: {
     reason?: Extract<ThemeRestorePointReason, "template" | "app">;
+    home?: StorefrontSwitchHome;
     fromTheme?: (template: string) => Promise<StorefrontAppTemplateTheme | null>;
-    /** An app template's declaration as its release ships it: recorded as the template's base when the switch applies it (not when it brings a remembered design back). */
+    /** An app template's declaration as its release ships it: kept as the base the draft stands on when the switch applies it (a remembered design stands on its own). */
     declaration?: ThemeTemplateDeclaration;
     /** How the store's logo is drawn, as the dashboard read it from the file: the header takes a tone it is seen on. */
     logo?: StorefrontLogoDrawing;
@@ -1250,30 +1315,38 @@ export async function switchThemeTemplate(
     leaving ? readThemeTemplateDesign(db, choice.key) : null,
     options.fromTheme && from.includes("/") ? options.fromTheme(from) : undefined,
   ]);
-  const switched = switchStorefrontTemplate(current, choice, { remembered, fromTheme, logo: options.logo });
+  if (options.home === "remembered" && !remembered) throw new ValidationError("The design you had on that theme is no longer kept. Choose another homepage.", { field: "home" });
+  const declared = choice.kind === "app" && options.declaration ? { ...choice, release: storefrontTemplateReleaseOf(options.declaration) } : choice;
+  // An app that applies its template brings its homepage, unless the merchant had a design of his own on it.
+  const home = options.home ?? (options.reason === "app" ? remembered ? "remembered" : "new" : undefined);
+  const switched = switchStorefrontTemplate(current, declared, { home, remembered, fromTheme, logo: options.logo });
   const theme = storefrontThemeWithoutMedia(switched.theme, await readMissingThemeImages(db, switched.theme));
   const saved = await writeThemeDraft(db, theme, expectedDraftRevision, basePublishedRevision, basePublishedRevision, actorId, {
     previous: current,
     reason: options.reason ?? "template",
     template: choice.key,
   }, [
-    ...(leaving ? rememberTemplateDesignStatements(db, from, current, actorId) : []),
+    // A theme he only tried has nothing to come back to, and never takes the place of a design he made there.
+    ...(leaving && !storefrontThemeAsShipped(current, fromTheme) ? rememberTemplateDesignStatements(db, from, current, actorId) : []),
     // Applied (not a remembered design back): its next release merges against this one.
-    ...(choice.kind === "app" && options.declaration && !switched.plan.restored ? [templateBaseStatement(db, choice.key, options.declaration, "apply")] : []),
-  ]);
+    ...(options.declaration && switched.plan.home !== "remembered" ? templateBaseStatements(db, choice.key, options.declaration, "apply") : []),
+  ], current);
   return { ...saved, basePublishedRevision, plan: switched.plan };
 }
 
 // ─── Template updates ────────────────────────────────────────────────────────
 //
 // An app's new release reaches a store already on one of its templates as a
-// proposal (`planStorefrontTemplateUpdate`): the template the store applied
+// proposal (`planStorefrontTemplateUpdate`): the release the draft stands on
 // (its base, `theme_template_bases`), the same template in the installed
 // release and the store's draft. Nothing reaches the live theme: the merchant
-// takes the improvements and chooses the conflicts into the draft (the draft
-// it replaces kept as a restore point), previews and publishes. Taking it
-// records the installed release as the base, so the same update is never
-// proposed twice.
+// takes the update into the draft (the draft it replaces kept as a restore
+// point), previews and publishes. The document he gets names the installed
+// release (`apps.templateRelease`), so the update is not proposed again, and
+// is again the moment he undoes or discards it.
+
+/** Releases of one template kept, newest first: every document of a store stands on one of them, but the oldest versions of its history. */
+const THEME_TEMPLATE_BASES_KEPT = 8;
 
 /** An app template as one release declares it (handles unresolved, at the document version it was written for). */
 export interface ThemeTemplateDeclaration {
@@ -1283,14 +1356,16 @@ export interface ThemeTemplateDeclaration {
   theme: unknown;
 }
 
-/** A template's base: the release the store applied it from, last reviewed an update to, or assumed (`update`). */
+/** A template's base: the release a document stands on, applied or updated to, or assumed (`update`). */
 export interface ThemeTemplateBase extends ThemeTemplateDeclaration {
   template: string;
+  release: string;
   source: "apply" | "review" | "update";
   recordedAt: Date;
 }
 
-function templateBaseStatement(db: Database, template: string, declaration: ThemeTemplateDeclaration, source: "apply" | "review") {
+function templateBaseStatements(db: Database, template: string, declaration: ThemeTemplateDeclaration, source: "apply" | "review") {
+  const release = storefrontTemplateReleaseOf(declaration);
   const values = {
     pluginId: declaration.pluginId,
     appVersion: declaration.appVersion,
@@ -1299,12 +1374,22 @@ function templateBaseStatement(db: Database, template: string, declaration: Them
     source,
     recordedAt: sql`unixepoch()`,
   };
-  return db.insert(themeTemplateBases).values({ template, ...values }).onConflictDoUpdate({ target: themeTemplateBases.template, set: values });
+  return [
+    db.insert(themeTemplateBases).values({ template, release, ...values }).onConflictDoUpdate({ target: [themeTemplateBases.template, themeTemplateBases.release], set: values }),
+    db.delete(themeTemplateBases).where(sql`${themeTemplateBases.template} = ${template} AND ${themeTemplateBases.release} <> ${release} AND ${themeTemplateBases.release} NOT IN (
+      SELECT ${themeTemplateBases.release} FROM ${themeTemplateBases}
+      WHERE ${themeTemplateBases.template} = ${template}
+      ORDER BY ${themeTemplateBases.recordedAt} DESC, ${themeTemplateBases.release} DESC
+      LIMIT ${sql.raw(String(THEME_TEMPLATE_BASES_KEPT - 1))}
+    )`),
+  ];
 }
 
-/** A template's base in this store; null when it keeps none (applied before bases were kept, and not updated since). */
-export async function readThemeTemplateBase(db: Database, template: string): Promise<ThemeTemplateBase | null> {
-  const [row] = await db.select().from(themeTemplateBases).where(eq(themeTemplateBases.template, template)).limit(1);
+/** The release a document stands on (`release`: the one it names; null: it names none, and stands on the newest kept); null when the store does not keep it. */
+export async function readThemeTemplateBase(db: Database, template: string, release: string | null): Promise<ThemeTemplateBase | null> {
+  const [row] = await db.select().from(themeTemplateBases)
+    .where(and(eq(themeTemplateBases.template, template), release === null ? undefined : eq(themeTemplateBases.release, release)))
+    .orderBy(desc(themeTemplateBases.recordedAt), desc(themeTemplateBases.release)).limit(1);
   if (!row) return null;
   let theme: unknown;
   try {
@@ -1312,7 +1397,7 @@ export async function readThemeTemplateBase(db: Database, template: string): Pro
   } catch {
     return null;
   }
-  return { template: row.template, pluginId: row.pluginId, appVersion: row.appVersion, themeVersion: row.themeVersion, theme, source: row.source, recordedAt: row.recordedAt };
+  return { ...row, theme };
 }
 
 /** What a template update is computed from, each template read against this store (handles resolved, card fields it lacks left out). */
@@ -1326,7 +1411,9 @@ export interface ThemeTemplateUpdateSources {
   /** The settings the installed release declares for its parts, and the store's languages: what a value left out shows. */
   settings: StorefrontTemplateUpdateInput["settings"];
   languages: StorefrontTemplateUpdateInput["languages"];
-  /** The installed release's declaration: the template's base once the merchant reviews the update. */
+  /** Which designs the installed release no longer has. */
+  gone: StorefrontSkinGone;
+  /** The installed release's declaration: what the draft stands on once the update is taken. */
   declaration: ThemeTemplateDeclaration;
 }
 
@@ -1336,49 +1423,40 @@ export interface ThemeTemplateUpdateProposal {
   conflicts: number;
   /** What the merchant reviewed: an apply sends it back, and a proposal that changed since is refused. */
   digest: string;
-  /** The save check on the draft with every improvement taken, each issue with the items it comes from (what the draft already had never counts). */
-  issues: StorefrontTemplateUpdateIssue[];
+  /** Improvements the update does without here, since the draft would not save with them. */
+  leftOut: StorefrontTemplateUpdateLeftOut[];
   draft: { revision: number; basePublishedRevision: number };
 }
 
-function updateInput(theme: StorefrontThemeDocument, sources: ThemeTemplateUpdateSources) {
-  const { key, base, theirs, unresolved, settings, languages } = sources;
-  return { mine: theme, key, base, theirs, unresolved, settings, languages };
-}
-
-/** The save check on the draft with `take` taken, each issue tied to its items. */
-function updateIssues(mine: StorefrontThemeDocument, sources: ThemeTemplateUpdateSources, items: readonly StorefrontTemplateUpdateItem[], take: ReadonlySet<string>): StorefrontTemplateUpdateIssue[] {
-  if (take.size === 0) return [];
-  const merged = applyStorefrontTemplateUpdate(updateInput(mine, sources), take);
-  const checked = checkStorefrontThemeSave(merged, { baseline: mine });
-  return checked.ok ? [] : storefrontTemplateUpdateIssueItems(items, merged, checked.refusal.issues);
+function updateInput(theme: StorefrontThemeDocument, sources: ThemeTemplateUpdateSources): StorefrontTemplateUpdateInput {
+  const { key, base, theirs, unresolved, settings, languages, gone, declaration } = sources;
+  return { mine: theme, key, base, theirs, unresolved, settings, languages, gone, release: storefrontTemplateReleaseOf(declaration) };
 }
 
 /** The update the installed release brings to the draft (none while the draft is on another template). */
 export async function proposeThemeTemplateUpdate(db: Database, sources: ThemeTemplateUpdateSources): Promise<ThemeTemplateUpdateProposal> {
   const workspace = await getThemeWorkspace(db);
-  const mine = workspace.draft.theme;
-  const items = storefrontThemeTemplateKey(mine) === sources.key ? planStorefrontTemplateUpdate(updateInput(mine, sources)) : [];
+  const input = updateInput(workspace.draft.theme, sources);
+  const items = storefrontThemeTemplateKey(input.mine) === sources.key ? planStorefrontTemplateUpdate(input) : [];
   return {
     items,
     ...storefrontTemplateUpdateCounts(items),
     digest: storefrontTemplateUpdateDigest(items),
-    issues: updateIssues(mine, sources, items, storefrontTemplateUpdateDefaults(items)),
+    leftOut: items.length === 0 ? [] : takeStorefrontTemplateUpdate(input, storefrontTemplateUpdateDefaults(items)).leftOut,
     draft: { revision: workspace.draft.revision, basePublishedRevision: workspace.draft.basePublishedRevision },
   };
 }
 
 /**
- * Takes exactly the items in `take` into the draft (never live): nothing the
- * merchant was not shown is taken, and every item not taken stays theirs.
- * One guarded batch keeps the draft it replaces as a restore point (reason
- * `app`, naming the template) and records the installed release as the
- * template's base, so the update is not proposed again. Taking nothing
- * records the base alone. The merged draft is saved through the save check
- * like any save (what the draft already had is not refused). `digest` must
- * be the proposal's the merchant reviewed: one that changed since (a new
- * release, an edited draft) is a conflict. `dryRun` writes nothing and
- * answers the save check's issues for that choice, each tied to its items.
+ * Takes the items in `take` into the draft (never live): nothing the merchant
+ * was not shown is taken, and every item not taken stays theirs. An item the
+ * draft would not save with is left out and named (`leftOut`), never the whole
+ * choice refused (`takeStorefrontTemplateUpdate`). One guarded batch keeps the
+ * draft it replaces as a restore point (reason `app`, naming the template) and
+ * keeps the installed release, which the new draft stands on, as a base.
+ * `digest` must be the proposal's the merchant reviewed: one that changed since
+ * (a new release, an edited draft) is a conflict. `dryRun` writes nothing and
+ * answers what would be left out.
  */
 export async function applyThemeTemplateUpdate(
   db: Database,
@@ -1387,7 +1465,7 @@ export async function applyThemeTemplateUpdate(
   expectedDraftRevision: number,
   basePublishedRevision: number,
   actorId: string | null = null,
-): Promise<ThemeDraftDocument & { taken: number; issues: StorefrontTemplateUpdateIssue[] }> {
+): Promise<ThemeDraftDocument & { taken: number; leftOut: StorefrontTemplateUpdateLeftOut[] }> {
   const workspace = await getThemeWorkspace(db);
   if (workspace.published.revision !== basePublishedRevision || workspace.draft.revision !== expectedDraftRevision
     || workspace.draft.basePublishedRevision !== basePublishedRevision) {
@@ -1395,25 +1473,21 @@ export async function applyThemeTemplateUpdate(
   }
   const mine = workspace.draft.theme;
   if (storefrontThemeTemplateKey(mine) !== sources.key) throw themeConflict("The theme draft is no longer on this template. Reload and review the update again.");
-  const items = planStorefrontTemplateUpdate(updateInput(mine, sources));
+  const input = updateInput(mine, sources);
+  const items = planStorefrontTemplateUpdate(input);
   if (storefrontTemplateUpdateDigest(items) !== choice.digest) throw themeConflict("The theme update changed since it was shown. Review it again.");
   const known = new Set(items.map((item) => item.id));
   if (choice.take.some((id) => !known.has(id))) throw new ValidationError("Choose changes the theme update lists.", { field: "take" });
-  const take = new Set(choice.take);
-  if (choice.dryRun) return { ...workspace.draft, taken: take.size, issues: updateIssues(mine, sources, items, take) };
-  const base = templateBaseStatement(db, sources.key, sources.declaration, "review");
-  if (take.size === 0) {
-    await base;
-    return { ...workspace.draft, taken: 0, issues: [] };
-  }
-  const merged = applyStorefrontTemplateUpdate(updateInput(mine, sources), take);
+  const { theme: merged, taken, leftOut } = takeStorefrontTemplateUpdate(input, new Set(choice.take));
+  // With nothing left of the choice the draft still stands on the installed release: it is not offered what does not fit again.
+  if (choice.dryRun) return { ...workspace.draft, taken: taken.size, leftOut };
   const theme = storefrontThemeWithoutMedia(merged, await readMissingThemeImages(db, merged));
   const saved = await writeThemeDraft(db, theme, expectedDraftRevision, basePublishedRevision, basePublishedRevision, actorId, {
     previous: mine,
     reason: "app",
     template: sources.key,
-  }, [base], mine);
-  return { ...saved, basePublishedRevision, taken: take.size, issues: [] };
+  }, templateBaseStatements(db, sources.key, sources.declaration, "review"), mine);
+  return { ...saved, basePublishedRevision, taken: taken.size, leftOut };
 }
 
 // ─── Drafted sections (agents and AI providers) ────────────────────────────

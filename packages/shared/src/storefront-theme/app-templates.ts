@@ -36,7 +36,7 @@ import { storefrontDarkColorsMissing, storefrontThemeShowsDarkColors, storefront
 import { storefrontThemeWithReadableDarkColors, type StorefrontThemeDocument } from "./document";
 import { StorefrontThemeUpgradeError, upgradeStorefrontThemeDocument } from "./upgrade";
 import { DEFAULT_STOREFRONT_THEME } from "./templates";
-import { storefrontFingerprint } from "./fingerprint";
+import { storefrontCanonicalJson, storefrontFingerprint } from "./fingerprint";
 import { carryStorefrontHome, storefrontBlocksWithTemplate, storefrontHomeModeAfterSwitch, storefrontLayoutsAfterTheme, storefrontTemplateHome, storefrontThemeTemplateKey, type StorefrontHomeCarry } from "./content";
 import type { StorefrontThemeSkins } from "./apps";
 import {
@@ -79,7 +79,7 @@ export const storefrontAppTemplateThemeSchema = z.object({
   tokens: storefrontThemeTokensSchema.optional(),
   // A block left out stays the store's: the two with a default of their own are named without it.
   blocks: storefrontThemeBlocksSchema.extend({ page: storefrontPageBlockSchema, post: storefrontPostBlockSchema }).partial().optional(),
-  apps: storefrontThemeAppsSchema.omit({ template: true, templateSkins: true }).optional(),
+  apps: storefrontThemeAppsSchema.omit({ template: true, templateRelease: true, templateSkins: true }).optional(),
   /** The homepage sections. */
   sections: storefrontSectionListSchema.optional(),
   /**
@@ -226,6 +226,10 @@ function upgradeParts(parts: Record<string, unknown>, version: number): Storefro
     return unfit(error instanceof StorefrontThemeUpgradeError ? error.message : "It did not upgrade.");
   }
 }
+
+/** A template's declaration as one release ships it, in short: two releases that declare the same theme are one release to a store. */
+export const storefrontTemplateReleaseOf = (declaration: { themeVersion: number; theme: unknown }): string =>
+  storefrontFingerprint(storefrontCanonicalJson({ themeVersion: declaration.themeVersion, theme: declaration.theme ?? {} }));
 
 /** A handle a declaration names that this store does not have, and the section left out for it (null: outside sections). */
 export interface StorefrontUnresolvedHandle extends StorefrontHandleRef {
