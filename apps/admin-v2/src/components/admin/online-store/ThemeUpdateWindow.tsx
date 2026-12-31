@@ -29,7 +29,7 @@ import { sameFormValue } from "~/lib/form-values";
 import { languageName } from "~/lib/language-name";
 import { UPDATE_PLACES, themeUpdateQueryOptions, updatePlaceOf, type ThemeUpdate, type ThemeUpdateItem, type UpdatePlaceId } from "./theme-update";
 import { isUnset, useUpdatePlace, type UpdatePlace } from "./theme-update-text";
-import { staysText } from "./use-theme-actions";
+import { staysText } from "./theme-actions";
 
 const useCopy = () => useMessages(themeUpdateMessages);
 type Copy = ReturnType<typeof useCopy>;

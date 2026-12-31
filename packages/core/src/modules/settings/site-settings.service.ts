@@ -1380,7 +1380,7 @@ function templateBaseStatements(db: Database, template: string, declaration: The
       SELECT ${themeTemplateBases.release} FROM ${themeTemplateBases}
       WHERE ${themeTemplateBases.template} = ${template}
       ORDER BY ${themeTemplateBases.recordedAt} DESC, ${themeTemplateBases.release} DESC
-      LIMIT ${sql.raw(String(THEME_TEMPLATE_BASES_KEPT - 1))}
+      LIMIT ${sql.raw(String(THEME_TEMPLATE_BASES_KEPT))}
     )`),
   ];
 }

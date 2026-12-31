@@ -3,7 +3,7 @@
  * for each thing there is to say about it and what to do about it; under it
  * every theme and ready look in one grid. All pictures are still ones made
  * with the build. Nothing here asks a decision he need not make, and whatever
- * he does goes into the draft with one press back (use-theme-actions.ts). A
+ * he does goes into the draft with one press back (theme-actions.ts). A
  * theme opened (LookWindow) and what an update changes (ThemeUpdateWindow)
  * come in their own files once the page stands.
  *
@@ -34,7 +34,6 @@ import {
   type StorefrontThemeDocument,
 } from "@scalius/shared/storefront-theme";
 import { Button } from "~/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "~/components/ui/dropdown-menu";
 import { StatusBadge } from "~/components/admin/resource/StatusBadge";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
@@ -66,6 +65,8 @@ type Theme = StorefrontThemeDocument;
 /** A theme opened: it comes once the page stands, so that the first press finds it there. */
 const loadLookWindow = ahead(() => import("./theme-looks/LookWindow"));
 const LookWindow = lazy(() => loadLookWindow().then((module) => ({ default: module.LookWindow })));
+/** What is behind the "…", when it is first pressed. */
+const ThemeMenu = lazy(() => import("./theme-looks/ThemeMenu"));
 /** With the setting labels it names changes by, which this page does not need without an update. */
 const ThemeUpdateWindow = lazy(async () => ({ default: (await import("./ThemeUpdateWindow")).ThemeUpdateWindow }));
 
@@ -89,11 +90,12 @@ function ThemeOverview({ workspace, refetch }: {
   const published = workspace.published.theme as Theme;
   const logoUrl = draft.brand.logo ? workspace.media.find((image) => image.id === draft.brand.logo)?.url : null;
   const readLogo = useReadLogo();
-  const actions = useThemeActions(workspace, refetch);
-  const { busy } = actions;
+  const { busy, act, preview } = useThemeActions(workspace, refetch);
   const [opened, setOpened] = useState<string | null>(null);
   const [changes, setChanges] = useState<{ open: boolean; compare: boolean } | null>(null);
   const [confirmPublish, setConfirmPublish] = useState(false);
+  /** Null until it is first asked for. */
+  const [menu, setMenu] = useState<boolean | null>(null);
   const sectionName = useSectionName(useMemo(() => appSectionsByKey(workspace.apps), [workspace.apps]));
   const names = useNamesInLine();
   const offered = useMemo(() => appTemplates(workspace.apps), [workspace.apps]);
@@ -139,14 +141,14 @@ function ThemeOverview({ workspace, refetch }: {
     if (opened === null) return;
     const start = STOREFRONT_START_IDS.find((id) => id === opened);
     const logo = (await readLogo(logoUrl)).drawing;
-    if (await actions.take({ template: start ? storefrontStartTemplate(start) : opened, home, ...(start ? { start } : {}), ...(logo ? { logo } : {}) })) setOpened(null);
+    if (await act(({ take: change }) => change({ template: start ? storefrontStartTemplate(start) : opened, home, ...(start ? { start } : {}), ...(logo ? { logo } : {}) }))) setOpened(null);
   };
   const improvements = update?.items.filter((item) => item.kind === "improvement").map((item) => item.id) ?? [];
-  const showHidden = () => void actions.sections({ ...draft, pages: { ...draft.pages, home: draft.pages.home.map((section) => {
+  const showHidden = () => void act(({ sections }) => sections({ ...draft, pages: { ...draft.pages, home: draft.pages.home.map((section) => {
     if (!storefrontSectionKeptHidden(section)) return section;
     const { hidden: _hidden, keptFrom: _from, ...rest } = section;
     return rest as StorefrontSection;
-  }) } }, words("shown", { count: hidden.length }));
+  }) } }, words("shown", { count: hidden.length })));
 
   useEffect(() => {
     const idle = window.requestIdleCallback ?? ((task: () => void) => window.setTimeout(task, 200));
@@ -159,6 +161,7 @@ function ThemeOverview({ workspace, refetch }: {
   const [last, setLast] = useState<LookCard | null>(null);
   if (shown && shown !== last) setLast(shown);
   const dialogLook = shown ?? last;
+  const menuButton = <Button type="button" variant="ghost" size="icon" data-more="" title={words("more")} aria-label={words("more")} onClick={menu === null ? () => setMenu(true) : undefined}><EllipsisVertical aria-hidden="true" /></Button>;
   const small = { type: "button", variant: "outline", size: "sm", disabled: busy !== null } as const;
 
   return (
@@ -175,20 +178,22 @@ function ThemeOverview({ workspace, refetch }: {
           }) : null}
         actions={(
           <>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button type="button" variant="ghost" size="icon" data-more="" title={words("more")} aria-label={words("more")}><EllipsisVertical aria-hidden="true" /></Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {canEdit && workspace.undo ? <DropdownMenuItem onSelect={() => void actions.undo()}>{words("undoLast")}</DropdownMenuItem> : null}
-                {canEdit && changed ? <DropdownMenuItem onSelect={() => void actions.discard()}>{words("discard")}</DropdownMenuItem> : null}
-                {update ? <DropdownMenuItem onSelect={() => setChanges({ open: true, compare: false })}>{words("seeUpdate")}</DropdownMenuItem>
-                  : inUse?.app ? <DropdownMenuItem onSelect={() => setChanges({ open: true, compare: true })}>{words("compare")}</DropdownMenuItem> : null}
-                <DropdownMenuItem asChild><Link to="/admin/online-store/theme/editor" search={{ history: true }}>{words("history")}</Link></DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {menu === null ? menuButton : (
+              <Suspense fallback={menuButton}>
+                <ThemeMenu
+                  open={menu}
+                  onOpenChange={setMenu}
+                  trigger={menuButton}
+                  actions={[
+                    canEdit && workspace.undo ? ["undoLast", () => void act(({ undo }) => undo())] : null,
+                    canEdit && changed ? ["discard", () => void act(({ discard }) => discard())] : null,
+                    update ? ["seeUpdate", () => setChanges({ open: true, compare: false })] : inUse?.app ? ["compare", () => setChanges({ open: true, compare: true })] : null,
+                  ]}
+                />
+              </Suspense>
+            )}
             {/* Nothing to preview until a draft exists: no disabled button without a reason (C5). */}
-            {workspace.draft.revision >= 1 ? <Button type="button" variant="outline" disabled={busy !== null && busy !== "preview"} loading={busy === "preview"} onClick={() => void actions.preview()}>{words("preview")}</Button> : null}
+            {workspace.draft.revision >= 1 ? <Button type="button" variant="outline" disabled={busy !== null && busy !== "preview"} loading={busy === "preview"} onClick={() => void preview()}>{words("preview")}</Button> : null}
             {/* A draft that waits is what is left to do: publishing it is then the one strong button. */}
             <Button asChild variant={changed && canEdit ? "outline" : "default"}><Link to="/admin/online-store/theme/editor">{words("customize")}</Link></Button>
             {changed && canEdit ? <Button type="button" disabled={busy !== null && busy !== "publish"} loading={busy === "publish"} onClick={() => setConfirmPublish(true)}>{words("publish")}</Button> : null}
@@ -211,7 +216,7 @@ function ThemeOverview({ workspace, refetch }: {
             actions={(
               <>
                 <Button {...small} onClick={() => setChanges({ open: true, compare: false })}>{words("updateSee")}</Button>
-                {canEdit && improvements.length > 0 ? <Button {...small} loading={busy === "update" && !changes?.open} onClick={() => void actions.update(update, improvements)}>{words("updateTake")}</Button> : null}
+                {canEdit && improvements.length > 0 ? <Button {...small} loading={busy === "update" && !changes?.open} onClick={() => void act((actions) => actions.update(update, improvements))}>{words("updateTake")}</Button> : null}
               </>
             )}
           >
@@ -226,7 +231,7 @@ function ThemeOverview({ workspace, refetch }: {
             tone="warning"
             actions={app
               ? <Button asChild variant="outline" size="sm"><Link to="/admin/apps/$pluginId" params={{ pluginId: app }}>{words("turnOn")}</Link></Button>
-              : canEdit ? <Button {...small} onClick={() => void actions.sections(storefrontThemeWithoutParts(draft, missed.gone), words("removed", { count: missed.gone.length }))}>{words("partsRemove", { count: missed.gone.length })}</Button> : undefined}
+              : canEdit ? <Button {...small} onClick={() => void act(({ sections }) => sections(storefrontThemeWithoutParts(draft, missed.gone), words("removed", { count: missed.gone.length })))}>{words("partsRemove", { count: missed.gone.length })}</Button> : undefined}
           >
             {text}
           </ThemeStrip>
@@ -293,7 +298,7 @@ function ThemeOverview({ workspace, refetch }: {
             busy={busy !== null}
             taking={busy === "update"}
             onOpenChange={(open) => setChanges({ ...changes, open })}
-            onTake={(chosen, ids) => void actions.update(chosen, ids, changes.compare).then((taken) => { if (taken) setChanges({ ...changes, open: false }); })}
+            onTake={(chosen, ids) => void act((actions) => actions.update(chosen, ids, changes.compare)).then((taken) => { if (taken) setChanges({ ...changes, open: false }); })}
           />
         </Suspense>
       ) : null}
@@ -304,7 +309,7 @@ function ThemeOverview({ workspace, refetch }: {
         description={t("themePublishConfirmBody")}
         confirmLabel={t("themePublish")}
         variant="default"
-        onConfirm={() => { setConfirmPublish(false); void actions.publish(); }}
+        onConfirm={() => { setConfirmPublish(false); void act(({ publish }) => publish()); }}
       >
         <ThemePartsNotShownNote parts={missed} />
       </ConfirmDialog>

@@ -18,7 +18,7 @@ export function appSectionsByKey(apps: readonly ThemeApp[]): ReadonlyMap<string,
 }
 
 /** The merchant's own heading in a part's settings: its title or heading, else its first item's (a slide's). */
-export function ownHeading(settings: unknown): string | null {
+function ownHeading(settings: unknown): string | null {
   if (typeof settings !== "object" || settings === null) return null;
   const { title, heading } = settings as { title?: unknown; heading?: unknown };
   const own = [title, heading].find((value): value is string => typeof value === "string" && value.trim() !== "");

@@ -433,8 +433,8 @@ export interface StorefrontTemplateUpdateTaken {
  * rest stay the merchant's). Recomputed from the input, so it applies exactly
  * the proposal `planStorefrontTemplateUpdate` gives for it. An item the save
  * check would refuse is left out, never the whole update: the items its issue
- * comes from, or, where the issue names none, the smallest number of places
- * that have to stay (`savingPlaces`). Dark colours the store made from its
+ * comes from, or, where the issue names none, the places that do not save
+ * beside those before them (`withoutSaving`). Dark colours the store made from its
  * colours (never edited) follow the colours taken; the skins the template
  * brought are recorded again (`apps.templateSkins`).
  */
