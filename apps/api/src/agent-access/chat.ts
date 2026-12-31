@@ -6,7 +6,9 @@
 // as for any other agent. This route is the one thing the extension cannot do
 // alone: it adds the store's OpenRouter key, which never leaves the Worker.
 // It is a child of the dashboard MCP resource, so the same OAuth token (same
-// audience) reaches it, and only for an active grant.
+// audience) reaches it, and only for an active grant the extension itself
+// signed in for: the merchant pays for each answer, so no other agent or
+// access key may ask for one.
 //
 // The key is a secret setting of the app that turned the chat on
 // (`admin.storeChat`, plugins/store-chat.ts): no such app, no chat.
@@ -100,6 +102,8 @@ export function parseAgentChatRequest(body: unknown): AgentChatParse {
 export type AgentChatDeps = {
   /** The grant is still active (revoked, expired and paused grants are not). */
   isGrantActive: () => Promise<boolean>;
+  /** The extension's own sign-in made the grant (principal.ts, `isChatExtensionGrant`). */
+  isExtensionGrant: () => Promise<boolean>;
   /** The key of the app that turned the chat on, or null. Read once the grant is known to be active. */
   openrouterKey: () => Promise<string | null>;
   /** Tests inject the provider; production uses the global fetch. */
@@ -117,6 +121,9 @@ export async function handleAgentChat(
   deps: AgentChatDeps,
 ): Promise<Response> {
   if (!(await deps.isGrantActive())) return agentNoStoreResponse("Unauthorized", { status: 401 });
+  if (!(await deps.isExtensionGrant())) {
+    return agentNoStoreResponse("Only the Scalius chat extension may use the store's chat", { status: 403 });
+  }
   const key = await deps.openrouterKey();
   if (!key) return agentNoStoreResponse("Chat is not configured for this store", { status: 503 });
 

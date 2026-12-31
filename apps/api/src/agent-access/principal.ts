@@ -3,6 +3,7 @@ import type { Database } from "@scalius/database/client";
 import { agentCredentials, agentGrants, user } from "@scalius/database/schema";
 import { getFreshUserPermissionsFromD1 } from "@scalius/core/auth/rbac/helpers";
 import { getAllPermissionNames } from "@scalius/core/auth/rbac/permissions";
+import { CHAT_EXTENSION_REDIRECT_URI } from "@scalius/shared/chat-extension";
 import { getBearerToken, parseAgentCredential, verifyAgentCredentialHash } from "./pat";
 import type {
   AgentGrantKind,
@@ -135,6 +136,20 @@ export async function resolveAgentPrincipalFromGrant(
     authorityRevision: row.authorityRevision,
     expiresAt,
   };
+}
+
+/**
+ * Whether a connection was made by the Scalius chat extension: its sign-in
+ * ended at the address Chrome gives that one extension, so no other agent
+ * holds such a grant, whatever it calls itself. Access keys have no sign-in.
+ */
+export async function isChatExtensionGrant(db: Database, grantId: string): Promise<boolean> {
+  const row = await db
+    .select({ redirectUris: agentGrants.oauthRedirectUrisJson })
+    .from(agentGrants)
+    .where(eq(agentGrants.id, grantId))
+    .get();
+  return row?.redirectUris === JSON.stringify([CHAT_EXTENSION_REDIRECT_URI]);
 }
 
 export async function resolveAgentPrincipalFromBearer(

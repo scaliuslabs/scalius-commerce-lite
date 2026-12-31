@@ -63,6 +63,8 @@ export abstract class AgentMcpHandler extends WorkerEntrypoint<Env, AgentOAuthPr
             this.env,
           )) !== null;
         },
+        isExtensionGrant: async () =>
+          (await import("../principal")).isChatExtensionGrant((await import("@scalius/database/client")).getDb(this.env), props.grantId),
       });
     }
     const uploadPart = this.surface === "dashboard" ? getMcpUploadPartPath(new URL(request.url).pathname) : null;

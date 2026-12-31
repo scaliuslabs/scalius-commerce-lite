@@ -66,16 +66,18 @@ export async function providerFetch(input: string | URL, init: ProviderRequestIn
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > ceiling) {
     throw new RangeError(`An outbound call needs a deadline between 1 and ${ceiling} ms`);
   }
+  if (options.deadlineUntilHeaders && (!options.withinRequest || !options.signal)) {
+    throw new RangeError("A deadline that ends at the headers needs withinRequest and the request's signal");
+  }
+  const headers = new Headers(init.headers).has("User-Agent") ? init.headers : { "User-Agent": USER_AGENT, ...init.headers };
+  countOutsideRequest();
   if (options.deadlineUntilHeaders) {
-    if (!options.withinRequest || !options.signal) {
-      throw new RangeError("A deadline that ends at the headers needs withinRequest and the request's signal");
-    }
-    const headers = new AbortController();
-    const timer = setTimeout(() => headers.abort(new ProviderTimeoutError(timeoutMs)), timeoutMs);
+    const untilHeaders = new AbortController();
+    const timer = setTimeout(() => untilHeaders.abort(new ProviderTimeoutError(timeoutMs)), timeoutMs);
     try {
-      return await (options.fetcher ?? fetch)(input, { ...init, signal: AbortSignal.any([options.signal, headers.signal]) });
+      return await (options.fetcher ?? fetch)(input, { ...init, headers, signal: AbortSignal.any([options.signal!, untilHeaders.signal]) });
     } catch (error) {
-      if (headers.signal.aborted && !options.signal.aborted) throw new ProviderTimeoutError(timeoutMs);
+      if (untilHeaders.signal.aborted && !options.signal!.aborted) throw new ProviderTimeoutError(timeoutMs);
       throw error;
     } finally {
       clearTimeout(timer);
@@ -83,8 +85,6 @@ export async function providerFetch(input: string | URL, init: ProviderRequestIn
   }
   const deadline = AbortSignal.timeout(timeoutMs);
   const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
-  const headers = new Headers(init.headers).has("User-Agent") ? init.headers : { "User-Agent": USER_AGENT, ...init.headers };
-  countOutsideRequest();
   try {
     return await (options.fetcher ?? fetch)(input, { ...init, headers, signal });
   } catch (error) {

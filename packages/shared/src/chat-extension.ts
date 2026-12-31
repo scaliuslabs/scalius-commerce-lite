@@ -6,6 +6,8 @@
 
 export const CHAT_EXTENSION_ID = "eggmcghcboinoebananbbekjagijgooc";
 export const CHAT_EXTENSION_ORIGIN = `chrome-extension://${CHAT_EXTENSION_ID}`;
+/** Where its sign-in ends (`chrome.identity.getRedirectURL()`): Chrome hands this address to this extension only. */
+export const CHAT_EXTENSION_REDIRECT_URI = `https://${CHAT_EXTENSION_ID}.chromiumapp.org/`;
 
 /** Where every dashboard serves the packed extension (scripts/admin-chat-extension.mjs), signed in or not. */
 export const CHAT_EXTENSION_DOWNLOAD_PATH = "/scalius-chat.zip";
