@@ -31,6 +31,7 @@ import {
   THEME_TEXT_FIELDS,
   THEME_PREVIEW_BODY_MAX,
   THEME_PREVIEW_FORWARDED_KEYS,
+  THEME_PREVIEW_PARTS,
   THEME_PREVIEW_MARKS_MAX,
   THEME_PREVIEW_PAINT_PATH,
   THEME_PREVIEW_PICTURE_KEY,
@@ -59,6 +60,7 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   const PAINT = ${json(THEME_PREVIEW_PAINT_PATH)};
   const KEYS = ${json(THEME_PREVIEW_FORWARDED_KEYS)};
   const MAX_MARKS = ${THEME_PREVIEW_MARKS_MAX};
+  const SHOWN = ${json(THEME_PREVIEW_PARTS)};
   const MAX_BODY = ${THEME_PREVIEW_BODY_MAX};
   const MARK = "data-theme-section-id";
   const FIELD = "data-theme-field";
@@ -73,8 +75,10 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   const post = (message) => parent.postMessage(Object.assign({ source: SELF }, message), DASHBOARD);
   const valid = (id) => typeof id === "string" && ID.test(id) ? id : null;
   const find = (id) => document.querySelector("[" + MARK + '="' + id + '"]');
+  // A part of a page may be several elements, each with its mark: the first is found, all are asked and measured.
+  const parts = (id) => Array.from(document.querySelectorAll("[" + MARK + '="' + id + '"]'));
   const owner = (target) => target instanceof Element ? target.closest("[" + MARK + "]") : null;
-  const marks = () => Array.from(document.querySelectorAll("[" + MARK + "]"), (element) => valid(element.getAttribute(MARK))).filter(Boolean).slice(0, MAX_MARKS);
+  const marks = () => [...new Set(Array.from(document.querySelectorAll("[" + MARK + "]"), (element) => valid(element.getAttribute(MARK))).filter(Boolean))].slice(0, MAX_MARKS);
   let connected = false;
   let inspector = true;
   let hovered = null;
@@ -85,7 +89,7 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   const fieldElement = (id, field) => {
     const section = valid(id) && find(id);
     if (!section || !allowed(section, field)) return null;
-    const found = Array.from(section.querySelectorAll("[" + FIELD + '="' + field + '"]')).filter((element) => owner(element) === section);
+    const found = parts(id).flatMap((part) => Array.from(part.querySelectorAll("[" + FIELD + '="' + field + '"]')).filter((element) => owner(element) === part));
     return found.length === 1 ? found[0] : null;
   };
   const fieldAt = (target, section) => {
@@ -117,15 +121,22 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   };
   const measure = () => {
     if (!connected) return;
-    const rects = {};
+    const boxes = {};
     let count = 0;
     for (const element of document.querySelectorAll("[" + MARK + "]")) {
       const id = valid(element.getAttribute(MARK));
-      if (!id || rects[id] || element.closest("[hidden]") || ++count > MAX_MARKS) continue;
+      if (!id || element.closest("[hidden]") || (!boxes[id] && count >= MAX_MARKS)) continue;
+      const known = boxes[id];
+      // Beside its part's other elements a fixed one is the viewport's, not the part's.
+      if (known && getComputedStyle(element).position === "fixed") continue;
       const rect = box(element);
       if (!rect.width && !rect.height) continue;
-      rects[id] = [Math.round(rect.left), Math.round(rect.top), Math.round(rect.width), Math.round(rect.height)];
+      if (!known) count += 1;
+      boxes[id] = known
+        ? { left: Math.min(known.left, rect.left), top: Math.min(known.top, rect.top), right: Math.max(known.right, rect.right), bottom: Math.max(known.bottom, rect.bottom) }
+        : { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
     }
+    const rects = Object.fromEntries(Object.entries(boxes).map(([id, { left, top, right, bottom }]) => [id, [left, top, right - left, bottom - top].map(Math.round)]));
     let field = null;
     const element = selectedField && fieldElement(selectedField.id, selectedField.field);
     if (element && !element.closest("[hidden]")) {
@@ -248,7 +259,64 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   };
   const reveal = (id) => {
     const element = find(id);
-    if (!element) return;
+    if (element) bring(element);
+  };
+  // What a setting of the design is seen on (THEME_PREVIEW_PARTS). Pressing a choice must show it, wherever the page stood.
+  const PARTS = { cards: 'main [data-theme-component="product-card"]', photos: "main .gallery", options: 'main [data-buy-part="options"]', buttons: 'main [data-buy-part="actions"]', details: 'main [data-product-module="description"]' };
+  const inSight = (selector) => Array.from(document.querySelectorAll(selector)).find((element) => { const { width, height } = box(element); return width > 0 && height > 0; });
+  const scrollPage = (top) => window.scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  /** What stands open for the setting being chosen: drawn again, it is opened again. */
+  let opened = null;
+  /** The menu, if it stands open: a panel on a computer, a sheet on a phone. */
+  const openMenu = () => { const menu = document.getElementById("mobile-menu-panel"); return menu && (menu.open || menu.matches(":popover-open")) ? menu : null; };
+  const putAway = () => {
+    if (!opened) return;
+    if (opened === "menu") {
+      const menu = openMenu();
+      const close = menu && menu.open && menu.querySelector("[data-sheet-close]");
+      showing = true;
+      if (close) close.click();
+      else if (menu) menu.hidePopover();
+      showing = false;
+    } else document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    opened = null;
+  };
+  const openPart = (part) => {
+    opened = part;
+    if (part === "menu") {
+      if (openMenu()) return;
+      const opener = inSight("[data-menu-open]");
+      showing = true;
+      if (opener) opener.click();
+      showing = false;
+      return;
+    }
+    // As after a buyer's own press on "Add to cart": the drawer, the note or the bar, whichever the shop has.
+    const bar = document.querySelector("[data-cart-bar]");
+    const was = bar && bar.hidden;
+    if (bar) bar.hidden = false;
+    if (bar && getComputedStyle(bar).display !== "none") {
+      const price = inSight("main .price");
+      for (const [slot, words] of [["count", "1"], ["sum", price ? price.textContent.trim() : ""]]) { const place = bar.querySelector("[data-cart-bar-" + slot + "]"); if (place && was) place.textContent = words; }
+      return;
+    }
+    if (bar) bar.hidden = was;
+    if (document.body.getAttribute("data-cart-after") !== "page") document.dispatchEvent(new CustomEvent("open-cart", { detail: { addedLineKey: "preview" } }));
+  };
+  const showPart = (part) => {
+    if (part !== opened) putAway();
+    const over = document.querySelector(".hdr[data-over]");
+    if (part === "footer") { const footer = find("footer"); if (footer) bring(footer); }
+    else if (part === "header" && over) scrollPage(Math.round(window.innerHeight * 0.9));
+    else if (PARTS[part]) {
+      // Of the cards, the first with a thing on white: a photo that fills its frame hides the ground the shop gives it.
+      const element = part === "cards" && inSight('main .product-photo-frame[data-ground="white"], main .product-photo-frame[data-ground="clear"]')?.closest(PARTS.cards) || inSight(PARTS[part]);
+      if (element) bring(element);
+    }
+    else if (part !== null && part !== "added") scrollPage(0);
+    if (part === "menu" || part === "added") openPart(part);
+  };
+  const bring = (element) => {
     const rect = box(element);
     const margin = 24;
     // The page's own scroll padding: what its sticky header covers.
@@ -258,7 +326,7 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
     const top = rect.top < covered || rect.height > view - covered - margin
       ? window.scrollY + rect.top - covered
       : window.scrollY + rect.bottom - view + margin;
-    window.scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    scrollPage(top);
   };
   const attribute = (name, value) => {
     if (/^data-(theme|card)-[a-z0-9-]+$/.test(name) && typeof value === "string") document.body.setAttribute(name, value);
@@ -516,6 +584,7 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
       const extra = result === "stale" ? { status: "stale" }
         : result !== true ? { status: "failed" }
         : message.type === "render" ? { marks: marks() } : undefined;
+      if (result === true && opened) openPart(opened);
       if (result !== true && result !== "stale") post({ type: "render-failed" });
       if (seq !== null) {
         inflight.delete(seq);
@@ -559,8 +628,12 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
       case "reveal":
         if (!valid(message.id)) break;
         slide = Number.isInteger(message.slide) ? { id: message.id, index: message.slide } : null;
+        putAway();
         reveal(message.id);
         showSlide();
+        break;
+      case "show":
+        if (message.part === null || SHOWN.includes(message.part)) showPart(message.part);
         break;
       case "field":
         // Checked against its section when measured (the section may draw later).
@@ -591,6 +664,8 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
     }
     ack(message.seq);
   });
+  // A press of the merchant's own in the page: what stands open is his now.
+  document.addEventListener("pointerdown", () => { opened = null; }, true);
   document.addEventListener("pointerover", (event) => {
     if (!connected || !inspector) return;
     const element = owner(event.target);

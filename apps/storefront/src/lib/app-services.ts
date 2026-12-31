@@ -5,7 +5,7 @@
  * browser code reads them here, so a store without apps ships and loads none
  * of it.
  */
-import { readSignInApps, type SignInApp } from "./sign-in-apps";
+import { readSignInApps } from "./sign-in-apps";
 
 export interface AddressAutocompleteService {
   id: string;
@@ -32,11 +32,6 @@ export function appServiceGlobals(services: AppServices | null | undefined): Rec
   const signIn = readSignInApps(services?.signIn);
   if (signIn.length > 0) globals.__SIGN_IN_APPS__ = signIn;
   return globals;
-}
-
-/** The sign-in apps the page's layout names (the sign-in dialog offers them). */
-export function signInApps(): SignInApp[] {
-  return typeof window === "undefined" ? [] : readSignInApps(window.__SIGN_IN_APPS__);
 }
 
 /** The address autocomplete service the page's layout names, or null. */

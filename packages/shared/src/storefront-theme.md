@@ -37,7 +37,7 @@ The code is `packages/shared/src/storefront-theme/*.ts`, re-exported as `@scaliu
 - **Tokens are global; blocks choose structure.** A variant never carries its own colour, type size, corner or shadow ([The design system](#the-design-system)).
 - **Colour scheme.** `colorScheme` is `light`, `dark` or `system` (the buyer's device), on every page, private ones included. `colorSchemeToggle` adds a switch to the header, kept on the buyer's device. While dark can show, the document must carry `darkColors`, held to the same checks as `colors`; the dashboard makes them once (`storefrontDarkPalette`) and nothing derives them at render. An inline head script settles `<html data-color-scheme>` before the first paint, so the HTML and its caches never vary. Dark colours paint on screens only: a printed page keeps the light ones.
 - **Readable text.** Every pair in `STOREFRONT_THEME_TEXT_PAIRS`, plus the `contrastPairs` a chosen variant adds, must reach WCAG AA (4.5:1), or the write is rejected. The header roles follow `headerTone`: `dark` takes the darker of ink and page, `brand` the action colour. `muted-foreground` must also be near-neutral (Lab chroma 25 or less) and at least 40 CIE76 units from `destructive`, so helper text never looks like an error.
-- **Cards.** One card per store. Its photo frame, corners, edge and ground are the tokens (`imageRatio`, `radius`, `grid`), its type the system's.
+- **Cards.** One card per store (`blocks.card`: its shape, words, line, price and button). Its photo frame, corners and ground and how many stand in a row are tokens (`imageRatio`, `photoFit`, `photoGround`, `radius`, `across`, `gap`), its type the system's.
   - `line`, the one line under the name: `none`, `facts` (up to three key facts, the same three on every card of a list), `pack`, `brand`, `colours` or `words` (the first of the description). A product without it has none.
   - `action`: `none` (the card is one link) or `add`, a round button on the photo that puts one into the cart and then holds the number that lies there. Goods that need a choice first open their page.
   - `blocks.card.fields` names up to three storefront-visible product custom fields (`custom.care`, `vendor.app.points`), read with the cards in one statement only when used.
@@ -66,7 +66,7 @@ The API reads the shape in one bounded statement in the storefront layout batch 
 
 ### Navigation
 
-`blocks.header` is one of three arrangements (`inline-nav`, `search-first`, `centered-logo`) and `talk`, how a buyer reaches the shop from it: `none`, `ask` (one button: WhatsApp, else a call) or `call` (the number). `blocks.mobileNav` is the menu sheet alone (`menu`) or the sheet and a bar of three to five tabs (`bottom-tabs`).
+`blocks.header` is one of four arrangements (`inline-nav`, `search-first`, `centered-logo`, `two-rows`) with four choices: `talk`, how a buyer reaches the shop from it (`none`, `ask`: one button, WhatsApp, else a call; `call`: the number), `over` (clear over the first photo of a page that begins with one, solid from the first scroll on), `menu` (how categories open on a computer: `list`, `panel`, `side`) and `phoneMenu` (`words`, `large`, `pictures`). `blocks.mobileNav` is the menu sheet alone (`menu`) or the sheet and a bar of three to five tabs (`bottom-tabs`).
 
 `blocks.navigation.source` says what the menus list: `auto` (the merchant's own links, then the categories that hold goods, each once), `menu` (his header menu alone; while it holds nothing, `auto`) or `none` (the whole shop is one page). How the categories are browsed is no choice: it follows their number and depth (`apps/storefront/src/components/header/header-model.ts`).
 
@@ -74,7 +74,7 @@ The API reads the shape in one bounded statement in the storefront layout batch 
 
 One listing block serves category, collection, brand and search pages.
 
-- **Layout.** `auto` (rows where most of the goods here have three key facts, else pictures), `pictures` (the theme's grid), `rows` (the photo beside the words) or `overview` (a category of categories: its children as pictures, then a row of goods of each). With `auto` and enough goods the buyer may switch between pictures and rows; the choice is kept in the browser.
+- **Layout.** `pictures` (the theme's grid), `rows` (the photo beside the words) or `overview` (a category of categories: its children as pictures, then a row of goods of each). Beside it: `filters` (`left`, `drawer`, `above`), `head` (`words`, `photo`, `half`), `groups`, how subcategories stand (`pills`, `pictures`, `words`) and `more`, how the next products come (`button`, `numbers`, `scroll`). The goods never change any of them.
 - **Filters** stand at the `left` of the goods on a computer or in one row `above` them; a phone has one sheet either way. Which filters show, and in which order, follows the goods. A facet has at most `STOREFRONT_FILTER_VALUES_IN_HTML` values in the HTML; "See more" fetches the rest.
 - **Small catalogues.** A store, or a listing, with fewer than `STOREFRONT_FILTER_MIN_RESULTS` goods shows no filters. Past that a listing shows them when a facet or the price has two values, or the buyer already refined.
 - **What is only read** (the description, the merchant's guide) stands under the goods, and every page of a long listing is a link (`?page=n`) first.
@@ -83,8 +83,8 @@ One listing block serves category, collection, brand and search pages.
 
 `blocks.product` is the page template for every product.
 
-- **Layout.** `layout` is one of five: `facts`, `quick`, `looks`, `stage`, `order`. One page draws all of them from the same parts. What a layout fixes stands in one table, `STOREFRONT_PRODUCT_LAYOUTS` (`product-layouts.ts`; [printed for app authors](../../plugin-sdk/docs/theme-template.md#product-page)), and nowhere else.
-- **Choices.** `quantity`, `secondButton`, `emi` (only with EMI plans) and `whatsapp` (only with a number). `storefrontProductLayoutStart(layout)` is how each layout starts.
+- **Choices.** Each is one row of pictures in the Design tab and free to combine with every other (`product-layouts.ts`): `photos`, `width`, `phonePhotos`, `optionWords`, `optionColours`, `facts`, `details`, `detailsAt`, `buttons`, `buyNow`, `amount`, `sum` and `bar`. One page draws all of them from the same parts ([printed for app authors](../../plugin-sdk/docs/theme-template.md#product-page)). **Nothing depends on the goods:** two options or a hundred look the same (from the fourth row on, "Show all" opens the rest), and a product with too little for a choice simply has a shorter page.
+- **Lines under the buttons.** `emi` (only with EMI plans) and `whatsapp` (only with a number).
 - **Modules.** `below` lists what stands under the buying part, in order (`STOREFRONT_PRODUCT_MODULES`). Each renders only when this product has its data, from reads the page already makes. All but the shelves are rows of one pattern that open and close. `sections` is the place of the merchant's sections after the product; without it they stand at the page's end. `spec_table` never shows a brand as a row. `reviews` shows nothing before the first review. `recently_viewed` is this browser's own list and shows nothing without JavaScript. The key facts and the warranty belong to the buying part.
 - **App blocks.** `blocks.product.apps` lists up to 10 blocks that installed apps draw (`{ id, app, values }`), in the buy box or after the modules, as the app declares.
 
@@ -99,9 +99,9 @@ A layout is what one kind of page looks like: its fixed part and the sections be
 | `layouts.<id>` | The merchant's own, whole; a ready-made one he changed, under its id; those an app's theme brought, marked `from` until he changes one |
 | `removedLayouts.<id>` | Removed while things still named it, and what those use instead. No row is rewritten, so a publish, an undo and a restored version change both together |
 
-- **Which one a thing uses** is decided by one rule (`chooseStorefrontLayout`), asked by the shop, the API and the previews with the document (`resolveStorefrontLayout`) and by the dashboard's forms with the list they read: the thing's own choice; for a product then the nearest category that names one; then a ready-made one that suits the kind of thing (`suits`); then the default. `"default"` as a choice is the theme's own, whatever a category says. An id nobody holds is passed over. A product layout may name another for a product with few facts (`fewFacts`).
+- **Which one a thing uses** is decided by one rule (`chooseStorefrontLayout`), asked by the shop, the API and the previews with the document (`resolveStorefrontLayout`) and by the dashboard's forms with the list they read: the thing's own choice; for a product then the nearest category that names one; then the default. Nothing picks one by itself. `"default"` as a choice is the theme's own, whatever a category says. An id nobody holds is passed over.
 - **A page draws the document as its layout sees it** (`storefrontThemeWithLayout`: the layout in the default's place), so no renderer, skin, preview or editor panel knows of layouts. `storefrontThemeFromLayoutView` takes an edited view back.
-- **The app design** of a layout: `skin` absent is the theme's own, `null` the store's, a value that design with its own settings. A ready-made layout is always the store's, in the theme's colours: an app's design has one arrangement, and the merchant chose another. There no ready-made one draws a thing by itself. A layout keeps no design of a theme the store left.
+- **The app design** of a layout: `skin` absent is the theme's own, `null` the store's, a value that design with its own settings. A ready-made layout is always the store's, in the theme's colours: an app's design has one arrangement, and the merchant chose another. A layout keeps no design of a theme the store left.
 - **Cost.** A named layout is in the theme the page already has; its sections cost one read when it has some. A product's categories are read with the product (`cl:<category id>`).
 - **Preview.** Under a live preview, `?_layout=<id>` on any page draws that layout whatever the thing uses; on a buyer's page it says nothing.
 
@@ -169,7 +169,7 @@ Online store > Theme shows the current theme with Customize, Preview and Publish
 - **The canvas never moves.** The frame's box depends only on the canvas size, the device, the width and the zoom, never on selecting, hovering, saving or opening a panel. A click selects and never scrolls.
 - **Saving.** Edits autosave 800 ms after the last one, against the draft revision. An invalid field holds back only its own part (`saveable-draft.ts`), and the status says what is held. Undo and redo survive autosave. A conflict keeps the edits and names who saved; reload or overwrite.
 - **Generated forms.** Settings forms come from the registry's zod schemas (`schema-form/`). A block list is edited as rows of the tree, never inside its section's form. A new setting needs a label in `apps/admin-v2/src/i18n/theme-settings.ts` (English and Bangla) and no form code.
-- **Theme settings.** Six colours each write every token of their role and show the readable-text problems they cause.
+- **Design tab.** One list holds every choice made by pressing a picture: where it stands in the document, its values and its group (`apps/admin-v2/src/components/admin/online-store/theme-looks/design-settings.ts`). The tab, a part pressed in the preview and the check that no two choices look alike read it. A look pressed there (`storefrontThemeInLook`) leaves the homepage's sections in place; on the Themes page it is a template switch. The shop's own six colours each write every token of their role and show the readable-text problems they cause.
 - **Languages.** The editor edits the theme's words in the default language. Their translations are written through the API (`draft_save`), and a preview shows the source words.
 
 ### Live preview
@@ -218,15 +218,14 @@ An app's new release reaches a store already on one of its templates as a propos
 
 ## Templates
 
-`templates.ts` holds each theme's data: a combination of tokens and block choices, never a behaviour of its own. Five themes are five ways of buying; a start (`starts.ts`) answers "What do you sell?" and adds only what those goods need. Their names and words stand there in English and Bangla. Add a start before a theme, and a theme only where the buyer's way differs.
+`templates.ts` holds each theme's data: a combination of tokens and block choices, never a behaviour of its own. Four themes are four shops one tells apart at a glance; a start (`starts.ts`) is a ready look over one of them, and `sells` says for which shop. Their names and words stand there in English and Bangla. Two looks that stand the same are refused (`looks.test.ts`). Each ready palette has light and dark colours, both drawn by hand.
 
-| Theme | The buyer | Starts |
+| Theme | The shop | Looks |
 |---|---|---|
-| `market` (`DEFAULT_STOREFRONT_THEME`) | searches, filters, compares: many kinds of goods | `general`, `electronics`, `parts`, `books`, `wholesale` |
-| `daily` | adds the same things every week | `grocery`, `pharmacy`, `household` |
-| `simple` | reads one page: up to about sixty things | `small`, `food`, `services`, `codes`, `tickets` |
-| `boutique` | chooses by looks | `clothes`, `shoes`, `beauty`, `baby` |
-| `one-product` | follows an advertisement to one thing | `single` |
+| `bazaar` (`DEFAULT_STOREFRONT_THEME`) | many products and offers, found by search, facts and price | `bazaar`, `fresh`, `shelf` |
+| `studio` | large photos from edge to edge, few words | `studio`, `street`, `atelier` |
+| `nest` | warm and calm: home, care, food, gifts | `nest`, `glow`, `pantry` |
+| `volt` | dark and clear: tech, sport, games, one strong product | `volt`, `day`, `arcade` |
 
 Two cards must fit a 360 px phone. Templates ship the story, highlights, quotes and FAQ sections empty, so they stay hidden until the merchant fills them in.
 
@@ -260,7 +259,7 @@ A stored theme is never reset: an older document is upgraded when it is read, an
 
 ## The design system
 
-A theme may change its colours, its pair of lettering, its corners, how its products stand (`grid`), the size of a card, the shape of its photos and the header's colour. Everything below is the same in every shop. The numbers and the classes stand in `apps/storefront/src/styles/theme-foundation.css`; what a theme chooses among (roles, corners, grids, lettering) in `tokens.ts` (`tokens.test.ts` holds the two together). Tailwind's own sizes, line heights, corners, shadows and colours are off there, and a component never writes its own: `design-system.test.ts`.
+A theme may change its colours, its pair of lettering, the size and place of its titles, capitals, its corners, its buttons, the room between things, how its products stand and the shape, fit and ground of its photos. Everything below is the same in every shop. The numbers and the classes stand in `apps/storefront/src/styles/theme-foundation.css`; what a theme chooses among (roles, corners, grids, lettering) in `tokens.ts` (`tokens.test.ts` holds the two together). Tailwind's own sizes, line heights, corners, shadows and colours are off there, and a component never writes its own: `design-system.test.ts`.
 
 | Role | Phone / from 1024 | Line, Latin / Bangla | Class | Host variable |
 | --- | --- | --- | --- | --- |
@@ -281,6 +280,6 @@ A theme may change its colours, its pair of lettering, its corners, how its prod
 - **Corners.** One choice (`radius`) gives three: a control (`rounded-control`), a card (`rounded-card`), a sheet, menu or dialog (`rounded-sheet`): `sharp` 0/0/0, `soft` 6/8/12, `round` 10/14/20 with pill buttons (`rounded-button`). A box in a box has the outer corner less the space between them (`rounded-inside`). A photo flush with its card has the card's corner at the top only.
 - **Lines and shadows.** Lines are 1 px. A box has a line or a fill, never both (`box-line`, `box-fill`); never a box in a box, never two lines within 16 px. Only what floats over the page has a shadow (`shadow-float`).
 - **Colours**, eleven: page `background`, ink `foreground`, soft ink `muted-foreground`, panel `muted`, line `border`, field line `input`, action `primary` with its words, tint `accent` with its words, and `destructive` for errors and a lowered price. Two no merchant sets: `success` (in stock, paid, verified) and `warning`; both read at 4.5:1 on every surface and on their own 10% tint. The action colour fills the main button and nothing else: a chosen option is ink, a link is ink with a line, a normal price is ink.
-- **The grid** (`STOREFRONT_GRIDS`): `shelf`, `basket`, `rows`, `menu`, `wall`, `gallery`. Each states the page's margin, the gaps, a card's edge, what a photo lies on, and how many stand across by the width the grid has itself (`product-grid.ts`), so a grid beside filters has fewer. The page is never wider than 1,440 px, so a wider screen never makes a card smaller. `cardSize` moves a computer by one; a phone stays.
-- **Photos.** A page has one frame (`imageRatio`; `auto` is the shape most of its photos have, of those the grid allows). A product is never cut: a photo fills its frame only when its shape is within 8% of it, and lies whole on the theme's ground otherwise. A product without a photo shows its name there.
+- **The grid.** `across` (3 to 6 on a computer), `acrossPhone` (1 or 2), `gap` (`touching`, `close`, `wide`) and `room` (the page's margin and what parts two sections). How many really stand across follows the width the grid has itself (`storefrontGridAcross`), so a grid beside filters has fewer, no card is under 130 px, and none shrinks to a third at one step. The page is never wider than 1,440 px, so a wider screen never makes a card smaller. A row that slides takes the same gaps.
+- **Photos.** A page has one frame (`imageRatio`; `auto` is the shape most of its photos have). With `photoFit: "whole"` a product is never cut: a photo fills its frame only when its shape is within 8% of it, and lies whole on its ground otherwise; with `"fill"` its edges may be cut, and the setting says so. The ground is the page's own, a soft one or a tint for each product. On dark pages a light photo is dimmed towards its edges, so it is not the brightest thing there. A product without a photo keeps the frame, with the first letter of its name.
 - **Motion.** 120 ms for a press, 200 ms for colours, photos and a sheet leaving, 280 ms for a sheet coming, one curve (`--theme-ease`), and none under `prefers-reduced-motion`. Nothing moves by itself; a card neither grows nor lifts under the pointer.

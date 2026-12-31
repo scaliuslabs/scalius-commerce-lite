@@ -1,8 +1,9 @@
 /**
- * What the header shows, from the shop itself: how its categories are browsed
- * follows their number and depth, never a setting. With none or one there is
- * nothing to browse; up to eight are names in the row, a name with categories
- * in it opening them; from nine on "All categories" stands first.
+ * What the header shows: the names of what the shop sells, a name with
+ * categories in it opening them the theme's way (`list`, `panel`), or "All
+ * categories" first and every one behind it (`side`). A row of names holds
+ * so many: from the thirteenth category on "All categories" stands first in
+ * every theme, or some could not be reached.
  */
 import type { StorefrontNavigationSource, StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 import type { NavigationItem } from "@/lib/api";
@@ -10,8 +11,8 @@ import { surfaceIsDark } from "../footer/footer-model";
 import { HEADER_LINK_BUDGET, pruneNavigation, sourceNavigation, type CategoryTreeNode } from "./nav-tree";
 import { PHONE_OFFERS_HREF } from "./phone-navigation";
 
-/** More categories than this stand behind one "All categories". */
-const NAMES_MAX = 8;
+/** More categories than this stand behind one "All categories" too. */
+const NAMES_MAX = 12;
 
 export interface HeaderMenu {
   /** Everything the menu lists, in its order: offers, the categories, then the merchant's own links. */
@@ -28,13 +29,13 @@ export interface HeaderMenu {
 const isOffers = (item: NavigationItem) => item.href?.toLowerCase() === PHONE_OFFERS_HREF.toLowerCase();
 const isCategory = (item: NavigationItem) => Boolean(item.href?.startsWith("/categories/")) || (!item.href && Boolean(item.subMenu?.length));
 
-export function headerMenu(source: StorefrontNavigationSource, menu: readonly NavigationItem[], categoryNodes: readonly CategoryTreeNode[]): HeaderMenu {
+export function headerMenu(source: StorefrontNavigationSource, menu: readonly NavigationItem[], categoryNodes: readonly CategoryTreeNode[], side = false): HeaderMenu {
   // One link stands for a parent and one for "All of it" in its own level.
   const tree = pruneNavigation(sourceNavigation(source, menu, categoryNodes), HEADER_LINK_BUDGET, { allLinks: true });
   const offers = tree.find(isOffers) ?? null;
   const categories = tree.filter(isCategory);
   const links = tree.filter((item) => item !== offers && !isCategory(item));
-  const all = categories.length > NAMES_MAX;
+  const all = categories.length > NAMES_MAX || (side && categories.length > 1);
   // Behind "All categories" a name is a link alone: what is in it stands in the one panel.
   const names = all ? [...(offers ? [offers] : []), ...links, ...categories].map(({ subMenu: _in, ...item }) => item) : tree;
   return { offers, categories, links, names, all, pictures: categories.length > 1 && categories.every((item) => item.imageUrl) };

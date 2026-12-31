@@ -1,24 +1,27 @@
 ---
-// The product's photos and videos: one list, once in the page, for every
-// layout (product-layouts.ts `photos`). A phone and a tablet swipe it, the
-// browser's own way (CSS scroll snap: the photo follows the finger, no
-// script); a computer shows one at a time with the small ones beside it, or
-// the whole list in pairs or in a column. Every photo is a link to its large
+// The product's photos and videos: one list, once in the page, for every way
+// a theme shows them (product-layouts.ts `photos`). A phone and a tablet swipe
+// it, the browser's own way (CSS scroll snap: the photo follows the finger, no
+// script); a computer shows one at a time with the small ones at its side or
+// below it, the whole list in a grid of two or one under another, or a row
+// that slides with the next one in sight. Every photo is a link to its large
 // file, which opens in the large view. scripts/gallery.ts adds what needs a
 // script: the photos of a choice, the strip, the zoom under the pointer.
 import Icon from "@/components/icons/Icon.astro";
 import VideoFacade from "./VideoFacade.astro";
 import type { Product, ProductMedia, ProductVariant } from "@/lib/api";
 import { STOREFRONT_PHOTO_FRAMES, STOREFRONT_PHOTO_FILL_WITHIN, type StorefrontPhotoFrame } from "@scalius/shared/storefront-theme/photo-frame";
-import type { StorefrontProductLayoutSpec } from "@scalius/shared/storefront-theme";
+import type { StorefrontProductChoices } from "@scalius/shared/storefront-theme";
 import { mediaImageUrl } from "@/lib/media-url";
 import { responsiveImageSources } from "@/lib/responsive-image";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { catalogCopy } from "@/lib/catalog-copy";
 import { shopCopy } from "@/lib/storefront-shop-copy";
 import { formatCount } from "@/lib/store-time-zone";
-import { LARGE_PHOTO_WIDTH, LISTED_PHOTOS, STRIP_PHOTO_SLOT, ownPhotoRatio, photoStrip, productPhotoSlot } from "./lib/gallery-images";
+import { LARGE_PHOTO_WIDTH, LISTED_PHOTOS, STRIP_PHOTO_SLOT, isOneAtATime, ownPhotoRatio, photoStrip, productPhotoSlot } from "./lib/gallery-images";
 import { openingGallery } from "./lib/gallery-media";
+import { mediaGroundOf } from "@scalius/shared/media-variants";
+import { photoAt } from "@/lib/photo-ground";
 
 interface Props {
   product: Product;
@@ -27,7 +30,7 @@ interface Props {
   variants?: readonly ProductVariant[];
   /** The photos of the SKUs the page's opening choice still allows ("" for a SKU without one). */
   openingPhotos?: readonly string[];
-  layout: Pick<StorefrontProductLayoutSpec, "photos" | "phonePhoto" | "phoneStrip">;
+  layout: Pick<StorefrontProductChoices, "photos" | "width" | "phonePhotos">;
   /** The one frame of all photos (lib/gallery-images.ts `productPhotoFrame`). */
   frame: StorefrontPhotoFrame;
 }
@@ -39,13 +42,13 @@ const photoWords = shopCopy(language).product;
 
 const { order, owned, listed, total } = openingGallery(product, media, variants, openingPhotos);
 const ratio = STOREFRONT_PHOTO_FRAMES[frame];
-const slot = productPhotoSlot(layout.photos);
+const slot = productPhotoSlot(layout);
 const strip = photoStrip(layout, total);
 const place = (at: number) => `${formatCount(at + 1)}/${formatCount(total)}`;
 // It fills its frame where nothing of the product is lost by it.
 const fills = (own: number | null, shape: number) => own !== null && Math.max(own / shape, shape / own) - 1 < STOREFRONT_PHOTO_FILL_WITHIN;
 /** How many small ones stand whole beside a photo of that frame, half of the next after them. */
-const STRIP_ROWS: Record<StorefrontPhotoFrame, number> = { landscape: 4, square: 5, portrait: 7, phone: 7 };
+const STRIP_ROWS: Record<StorefrontPhotoFrame, number> = { wide: 4, square: 5, tall: 7 };
 const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
 ---
 
@@ -54,27 +57,31 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     id="product-gallery"
     class="gallery"
     data-product-gallery
+    data-sticky-column
     data-photos={layout.photos}
+    data-one={isOneAtATime(layout.photos) ? "" : undefined}
+    data-phone={layout.phonePhotos}
     data-order={order.join(" ")}
     data-owned={owned.join(" ")}
     data-total={total}
     data-odd={Math.min(total, LISTED_PHOTOS) % 2 === 1 ? "" : undefined}
     data-phone-strip={strip.phone ? "" : undefined}
-    style={`--frame:${ratio};--phone-photo:${layout.phonePhoto}svh;--rows:${STRIP_ROWS[frame]}`}
+    style={`--frame:${ratio}; --rows:${STRIP_ROWS[frame]}`}
   >
     <div class="gallery-stage">
       <ul class="gallery-track" data-gallery-track aria-label={words.media}>
         {listed.map((item) => {
-          // In a column a photo keeps its own shape; elsewhere all share the product's.
-          const own = layout.photos === "column" && item.aspectRatio ? ownPhotoRatio(item.aspectRatio) : null;
+          // One under another a photo keeps its own shape; elsewhere all share the product's.
+          const own = layout.photos === "stack" && item.aspectRatio ? ownPhotoRatio(item.aspectRatio) : null;
           const sources = item.kind === "image" ? responsiveImageSources(item.url, slot) : null;
           const poster = item.posterUrl ? responsiveImageSources(item.posterUrl, slot) : null;
           return (
-            <li class="gallery-photo photo-table" data-gallery-photo={item.id} data-media-kind={item.kind} data-at={place(item.at)} data-current={item.at === 0 ? "" : undefined} data-more={item.at >= LISTED_PHOTOS ? "" : undefined} style={own ? `--own:${own}` : undefined} hidden={item.hidden}>
+            <li class="gallery-photo photo-table" data-ground={mediaGroundOf(item.kind === "image" ? item.url : item.posterUrl) ?? undefined} data-gallery-photo={item.id} data-media-kind={item.kind} data-at={place(item.at)} data-current={item.at === 0 ? "" : undefined} data-more={item.at >= LISTED_PHOTOS ? "" : undefined} style={own ? `--own:${own}` : undefined} hidden={item.hidden}>
               {sources ? (
                 <a class="gallery-open" href={large(item.url)} data-photo-open aria-label={photoWords.zoomPhotoOf(formatCount(item.at + 1), formatCount(total))}>
                   <img
                     class="photo"
+                    style={photoAt(item.url)}
                     src={sources.src}
                     srcset={sources.srcset}
                     sizes={sources.sizes}
@@ -94,15 +101,19 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
           );
         })}
       </ul>
-      {strip.computer && ([-1, 1] as const).map((step) => (
+      {(strip.computer || (layout.photos === "slider" && total > 1)) && ([-1, 1] as const).map((step) => (
         <button type="button" class="gallery-step button-icon" data-gallery-step={step} aria-label={step < 0 ? photoWords.previousPhoto : photoWords.nextPhoto} hidden={step < 0}>
           <Icon name={step < 0 ? "chevron-left" : "chevron-right"} class="size-5 rtl:rotate-180" aria-hidden="true" />
         </button>
       ))}
-      {layout.photos !== "one" && total > LISTED_PHOTOS && (
+      {!isOneAtATime(layout.photos) && layout.photos !== "slider" && total > LISTED_PHOTOS && (
         <button type="button" class="gallery-all button-line" data-gallery-all>{photoWords.showAllPhotos(total)}</button>
       )}
     </div>
+
+    {layout.phonePhotos === "dots" && total > 1 && (
+      <div class="gallery-dots" aria-hidden="true">{listed.map((item) => <span data-dot={item.id} data-on={item.at === 0 ? "" : undefined} hidden={item.hidden}></span>)}</div>
+    )}
 
     {(strip.phone || strip.computer) && (
       <div class="gallery-strip-box" data-phone={strip.phone ? "" : undefined} data-computer={strip.computer ? "" : undefined}>
@@ -111,8 +122,8 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
             const source = item.kind === "image" ? item.url : item.posterUrl;
             const sources = source ? responsiveImageSources(source, STRIP_PHOTO_SLOT) : null;
             return (
-              <button type="button" class="gallery-thumb photo-table" data-gallery-thumbnail={item.id} aria-current={item.at === 0 ? "true" : undefined} aria-label={(item.kind === "video" ? words.playVideo : words.viewImage)(formatCount(item.at + 1), item.altText)} hidden={item.hidden}>
-                {sources && <img class="photo" src={sources.src} srcset={sources.srcset} sizes={sources.sizes} alt="" width="80" height="80" loading={item.at < 7 ? "eager" : "lazy"} decoding="async" fetchpriority="low" />}
+              <button type="button" class="gallery-thumb photo-table" data-ground={mediaGroundOf(source) ?? undefined} data-gallery-thumbnail={item.id} aria-current={item.at === 0 ? "true" : undefined} aria-label={(item.kind === "video" ? words.playVideo : words.viewImage)(formatCount(item.at + 1), item.altText)} hidden={item.hidden}>
+                {sources && <img class="photo" style={photoAt(source)} src={sources.src} srcset={sources.srcset} sizes={sources.sizes} alt="" width="80" height="80" loading={item.at < 7 ? "eager" : "lazy"} decoding="async" fetchpriority="low" />}
                 {item.kind === "video" && <Icon name="play" class="gallery-play size-5 fill-current" aria-hidden="true" />}
               </button>
             );
@@ -120,7 +131,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
         </div>
         {strip.computer && ([-1, 1] as const).map((step) => (
           <button type="button" class="gallery-strip-step button-icon" data-strip-step={step} tabindex="-1" aria-hidden="true" hidden>
-            <Icon name={step < 0 ? "chevron-up" : "chevron-down"} class="size-5" aria-hidden="true" />
+            <Icon name={layout.photos === "below" ? (step < 0 ? "chevron-left" : "chevron-right") : step < 0 ? "chevron-up" : "chevron-down"} class="size-5" aria-hidden="true" />
           </button>
         ))}
       </div>
@@ -147,6 +158,30 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
   @import "../../styles/sheet.css";
 
   /* ── The list: swiped below 1024 ── */
+  .gallery {
+    --phone-photo: 60svh;
+    min-inline-size: 0;
+  }
+
+  /* Two rows of buttons at the foot, or a name of many lines, take their room from the photo: the price stands on the first screen too. */
+  .product-page:has([data-both="stacked"]) .gallery {
+    --phone-photo: 50svh;
+  }
+
+  .product-page:has(.type-product-long) .gallery {
+    --phone-photo: 46svh;
+  }
+
+  .product-page:has(.type-product-long):has([data-both]) .gallery {
+    --phone-photo: 36svh;
+  }
+
+  @media (max-width: 22rem) {
+    .product-page.product-page:has(.type-product-long) .gallery {
+      --phone-photo: 32svh;
+    }
+  }
+
   .gallery-stage {
     position: relative;
     container-type: inline-size;
@@ -157,6 +192,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     display: flex;
     gap: 2px;
     overflow-x: auto;
+    overflow-y: hidden;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
@@ -167,7 +203,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     position: relative;
     flex: none;
     overflow: hidden;
-    block-size: min(100cqi / var(--shape), var(--phone-photo) - var(--strip-room, 0px));
+    block-size: min(100cqi / var(--shape), var(--phone-photo));
     aspect-ratio: var(--shape);
     scroll-snap-align: start;
     scroll-snap-stop: always;
@@ -176,13 +212,14 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
   .gallery-photo[hidden],
   .gallery-thumb[hidden],
   .gallery [data-gallery-step][hidden],
-  .gallery [data-strip-step][hidden] {
+  .gallery [data-strip-step][hidden],
+  .gallery-dots > [hidden] {
     display: none;
   }
 
   .gallery[data-total="1"] .gallery-track {
     justify-content: center;
-    background: var(--theme-card-ground);
+    background: var(--photo-ground, var(--theme-card-ground));
   }
 
   .gallery-open {
@@ -193,12 +230,12 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
   }
 
   /* Which of how many, on the photo itself: it slides with it and needs no script. */
-  .gallery:not([data-total="1"]) .gallery-photo::after {
+  .gallery[data-phone="number"]:not([data-total="1"]) .gallery-photo::after {
     position: absolute;
     inset-block-end: 0.75rem;
     inset-inline-end: 0.75rem;
     padding: 0.25rem 0.625rem;
-    border-radius: 9999px;
+    border-radius: var(--theme-button-radius);
     background: rgb(0 0 0 / 0.7);
     color: #fff;
     font: 600 var(--theme-text-small) / 1.25rem var(--theme-font-body);
@@ -208,9 +245,25 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     pointer-events: none;
   }
 
-  /* The small ones and the gap over them. */
-  .gallery[data-phone-strip] {
-    --strip-room: 3.375rem;
+  /* The dots under the photo: the one in sight is a short line. */
+  .gallery-dots {
+    display: flex;
+    justify-content: center;
+    gap: 0.375rem;
+    padding-block-start: 0.75rem;
+  }
+
+  .gallery-dots > span {
+    inline-size: 0.375rem;
+    block-size: 0.375rem;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--foreground) 24%, transparent);
+    transition: inline-size var(--theme-duration-base) var(--theme-ease), background-color var(--theme-duration-base) var(--theme-ease);
+  }
+
+  .gallery-dots > [data-on] {
+    inline-size: 1.25rem;
+    background: var(--foreground);
   }
 
   /* ── The small photos ── */
@@ -222,19 +275,21 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
   .gallery-strip {
     display: flex;
     gap: var(--theme-space-pair);
-    overflow: auto;
+    overflow: auto hidden;
     overscroll-behavior: contain;
+    /* Clear of the arrows at its ends. */
+    scroll-padding: 2.75rem;
     scrollbar-width: none;
   }
 
-  /* The seventh is cut in half, so that one sees it goes on. */
+  /* The last in sight is cut in half, so that one sees it goes on. */
   .gallery-thumb {
     position: relative;
     flex: none;
-    inline-size: calc((100cqi - 6 * var(--theme-space-pair)) / 6.5);
+    inline-size: calc((100cqi - 5 * var(--theme-space-pair)) / 5.5);
     aspect-ratio: 1;
     overflow: hidden;
-    border-radius: var(--radius);
+    border-radius: var(--theme-small-radius);
     cursor: pointer;
     outline-offset: -2px;
   }
@@ -244,7 +299,6 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     inset: 0;
     border: 2px solid var(--foreground);
     border-radius: inherit;
-    box-shadow: inset 0 0 0 2px var(--background);
     content: "";
   }
 
@@ -266,9 +320,29 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
   }
 
   @container product (max-width: 62.99rem) {
-    /* More than one: never so narrow that two fill the screen and the third is out of sight. */
-    .gallery:not([data-total="1"]) .gallery-photo {
-      min-inline-size: 62cqi;
+    /* A look whose photos fill their frames fills the phone's width too, as long as four fifths of the photo stay. */
+    .site-root[data-theme-photo^="fill"] .gallery:not([data-phone="peek"]) .gallery-photo {
+      inline-size: min(100cqi, calc(var(--phone-photo) * var(--shape) * 1.25));
+      aspect-ratio: auto;
+    }
+
+    /* The next one in sight at the edge. */
+    .gallery[data-phone="peek"]:not([data-total="1"]) .gallery-track {
+      gap: 0.5rem;
+      padding-inline: var(--theme-gutter);
+      scroll-padding-inline: var(--theme-gutter);
+    }
+
+    .gallery[data-phone="peek"]:not([data-total="1"]) .gallery-photo {
+      block-size: auto;
+      /* Of the next one always a thumb's width, in a narrow column too. */
+      /* Always over half of the width: two of them would fill a phone and hide that more follow. */
+      inline-size: max(52cqi, min(84cqi, 100cqi - var(--theme-gutter) - 2.75rem, var(--phone-photo) * var(--shape)));
+      border-radius: var(--theme-card-radius);
+    }
+
+    .gallery:not([data-phone="peek"], [data-total="1"]) .gallery-photo {
+      min-inline-size: 100cqi;
     }
 
     .gallery-strip-box[data-phone] {
@@ -283,21 +357,19 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     }
   }
 
-  /* On a narrow phone the sixth is the cut one: seven would each be less than a thumb. */
-  @container product (max-width: 23.99rem) {
-    .gallery[data-phone-strip] .gallery-stage {
-      --strip-room: 4rem;
-    }
-
-    .gallery-strip > .gallery-thumb {
-      inline-size: max(var(--theme-press-area), (100cqi - 5 * var(--theme-space-pair)) / 5.5);
-    }
-  }
-
   /* ── On a computer ── */
   @container product (min-width: 63rem) {
     .gallery {
       --photo-room: calc(100svh - var(--header-height, 4.5rem) - 3rem);
+      --photo-gap: 0.75rem;
+    }
+
+    .site-root[data-theme-gap="touching"] .gallery {
+      --photo-gap: 2px;
+    }
+
+    .gallery-dots {
+      display: none;
     }
 
     .gallery-photo {
@@ -313,43 +385,68 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
       margin-inline: auto;
     }
 
-    .gallery:not([data-total="1"]) .gallery-photo::after {
+    /* One alone lies on the whole frame, so the frame has the corners. */
+    .gallery[data-total="1"] .gallery-track {
+      overflow: hidden;
+      border-radius: var(--theme-card-radius);
+    }
+
+    .product-page[data-width="edge"] .gallery .gallery-track {
+      border-radius: 0;
+    }
+
+    .gallery.gallery.gallery:not([data-total="1"]) .gallery-photo::after {
       content: none;
     }
 
-    /* One at a time: the small ones upright at its side, exactly as high as the photo. */
-    .gallery[data-photos="one"] {
-      /* Never larger than a photo of a shop's bears, whatever the screen. */
-      --photo-room: min(100svh - var(--header-height, 4.5rem) - 3rem, 44rem);
+    /* One at a time, the small ones upright at its side, exactly as high as the photo, or in one row below it. */
+    .gallery[data-one] {
+      --photo-room: min(100svh - var(--header-height, 4.5rem) - 3rem, 46rem);
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-    }
-
-    .gallery[data-photos="one"]:has(> [data-computer]) {
-      grid-template-columns: var(--strip, 5rem) minmax(0, 1fr);
       gap: 0.75rem;
     }
 
-    .gallery[data-photos="one"]:has(> [data-computer]) > .gallery-stage {
+    .gallery[data-one][data-photos="below"] {
+      --photo-room: min(100svh - var(--header-height, 4.5rem) - 9rem, 42rem);
+    }
+
+    .gallery[data-photos="left"]:has(> [data-computer]) {
+      grid-template-columns: var(--strip, 4.75rem) minmax(0, 1fr);
+    }
+
+    .gallery[data-photos="right"]:has(> [data-computer]) {
+      grid-template-columns: minmax(0, 1fr) var(--strip, 4.75rem);
+    }
+
+    .gallery[data-photos="left"] > .gallery-stage {
       order: 2;
     }
 
     .gallery-strip-box[data-computer] {
       position: relative;
       display: block;
+    }
+
+    :is([data-photos="left"], [data-photos="right"]) > .gallery-strip-box[data-computer] {
       container-type: size;
     }
 
-    .gallery-strip-box[data-computer] > .gallery-strip {
+    :is([data-photos="left"], [data-photos="right"]) > .gallery-strip-box > .gallery-strip {
       flex-direction: column;
+      /* Its arrows and the keyboard move it; a wheel over it moves the page, as everywhere. */
+      overflow: hidden;
       block-size: 100%;
     }
 
-    /* Each in the photo's own shape, or less high: as many whole ones as fit, and half of the next. */
-    .gallery-strip-box[data-computer] .gallery-thumb {
+    :is([data-photos="left"], [data-photos="right"]) > .gallery-strip-box .gallery-thumb {
       inline-size: 100%;
-      block-size: min((100cqb - var(--rows) * var(--theme-space-pair)) / (var(--rows) + 0.5), var(--strip, 5rem) / var(--frame));
+      block-size: min((100cqb - var(--rows) * var(--theme-space-pair)) / (var(--rows) + 0.5), var(--strip, 4.75rem) / var(--frame));
       aspect-ratio: auto;
+    }
+
+    [data-photos="below"] > .gallery-strip-box .gallery-thumb {
+      inline-size: 5rem;
     }
 
     .gallery-step:not([hidden]),
@@ -357,9 +454,9 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
       position: absolute;
       z-index: 1;
       display: inline-grid;
-      border-radius: 9999px;
-      background-color: var(--background);
-      box-shadow: inset 0 0 0 1px var(--border);
+      border-radius: var(--theme-button-radius);
+      background-color: var(--card);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent);
     }
 
     .gallery-step {
@@ -375,49 +472,95 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     }
 
     .gallery-strip-step {
-      inset-inline-start: calc(50% - var(--theme-control-small) / 2);
       inline-size: var(--theme-control-small);
       block-size: var(--theme-control-small);
     }
 
-    .gallery-strip-step[data-strip-step="-1"] {
+    :is([data-photos="left"], [data-photos="right"]) .gallery-strip-step {
+      inset-inline-start: calc(50% - var(--theme-control-small) / 2);
+    }
+
+    :is([data-photos="left"], [data-photos="right"]) .gallery-strip-step[data-strip-step="-1"] {
       inset-block-start: 0.25rem;
     }
 
-    .gallery-strip-step[data-strip-step="1"] {
+    :is([data-photos="left"], [data-photos="right"]) .gallery-strip-step[data-strip-step="1"] {
       inset-block-end: 0.25rem;
     }
 
-    /* All of them: in pairs, an odd one leading alone, or in a column, each in its own shape. */
-    .gallery:not([data-photos="one"]) .gallery-track {
+    [data-photos="below"] .gallery-strip-step {
+      inset-block-start: calc(50% - var(--theme-control-small) / 2);
+    }
+
+    [data-photos="below"] .gallery-strip-step[data-strip-step="-1"] {
+      inset-inline-start: 0.25rem;
+    }
+
+    [data-photos="below"] .gallery-strip-step[data-strip-step="1"] {
+      inset-inline-end: 0.25rem;
+    }
+
+    /* All of them: two across, or one under another, each in its own shape. */
+    .gallery:is([data-photos="grid"], [data-photos="stack"]) .gallery-track {
       display: grid;
-      gap: 0.75rem;
+      gap: var(--photo-gap);
       overflow: visible;
       background: none;
     }
 
-    .gallery[data-photos="pairs"] .gallery-track {
+    .gallery[data-photos="grid"] .gallery-track {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .gallery[data-photos="pairs"] .gallery-photo {
-      block-size: min((100cqi - 0.75rem) / 2 / var(--shape), var(--photo-room));
+    .gallery[data-photos="grid"] .gallery-photo {
+      block-size: calc((100cqi - var(--photo-gap)) / 2 / var(--shape));
     }
 
-    .gallery[data-photos="pairs"][data-odd] .gallery-photo:first-child {
+    .gallery[data-photos="grid"] .gallery-open {
+      inline-size: 100%;
+    }
+
+    /* One alone has the room of a pair, whole and in its middle, never half a page with nothing beside it. */
+    .gallery[data-photos="grid"][data-total="1"] .gallery-photo {
       grid-column: 1 / -1;
-      block-size: min(100cqi / var(--shape), var(--photo-room));
+      block-size: min(100cqi / var(--shape), var(--photo-room, 100svh));
     }
 
-    .gallery[data-photos="column"] .gallery-photo {
+    .site-root .gallery[data-photos="grid"][data-total="1"] .photo {
+      object-fit: contain;
+    }
+
+    /* An odd one ends them, as wide as two: the page always begins with a pair. */
+    .gallery[data-photos="grid"][data-odd]:not([data-total="1"]) .gallery-photo:nth-last-child(1 of :not([hidden], [data-more])) {
+      grid-column: 1 / -1;
+      block-size: min(100cqi / var(--shape), 100svh);
+    }
+
+    .gallery[data-photos="stack"] .gallery-photo {
       --shape: var(--own, var(--frame));
+      block-size: calc(100cqi / var(--shape));
     }
 
-    .gallery:not([data-photos="one"]) .gallery-photo[data-more] {
+    .gallery[data-photos="stack"] .gallery-open {
+      inline-size: 100%;
+    }
+
+    .gallery:not([data-one], [data-photos="slider"]) .gallery-photo[data-more] {
       display: none;
     }
 
+    /* A row that slides, the next one in sight. */
+    .gallery[data-photos="slider"] .gallery-track {
+      gap: var(--photo-gap);
+    }
+
+    .gallery[data-photos="slider"]:not([data-total="1"]) .gallery-photo {
+      inline-size: 86cqi;
+      block-size: min(86cqi / var(--shape), var(--photo-room));
+    }
+
     .gallery-all {
+      --lies-on: var(--card);
       position: absolute;
       inset-block-end: 1rem;
       inset-inline-end: 1rem;
@@ -446,13 +589,24 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     min-block-size: 0;
     overflow: hidden;
     touch-action: none;
+    cursor: zoom-in;
+  }
+
+  .gallery-large-stage[data-closer] {
+    cursor: zoom-out;
+  }
+
+  /* A pressed photo opens whole, also where the theme lets its frames cut it: closer is the buyer's own doing. */
+  .site-root .gallery-large-stage > .photo.photo {
+    object-fit: contain;
+    object-position: 50% 50%;
   }
 
   .gallery-large-step {
     position: absolute;
     inset-block-start: calc(50% - var(--theme-control) / 2);
-    border-radius: 9999px;
-    background-color: var(--background);
+    border-radius: var(--theme-button-radius);
+    background-color: var(--card);
     box-shadow: inset 0 0 0 1px var(--border);
   }
 
@@ -473,6 +627,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     flex: none;
     gap: var(--theme-space-pair);
     overflow-x: auto;
+    overflow-y: hidden;
     padding: var(--theme-space-field) var(--theme-gutter) max(var(--theme-space-field), var(--safe-area-inset-bottom, 0px));
     scrollbar-width: none;
   }

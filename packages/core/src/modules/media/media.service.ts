@@ -23,7 +23,7 @@ import {
     putMediaVariant,
     uploadMediaMultipartPart,
 } from "../../integrations/storage";
-import { mediaVariantWidths } from "@scalius/shared/media-variants";
+import { mediaVariantObjectKey, mediaVariantWidths, type MediaFocus, type MediaGround } from "@scalius/shared/media-variants";
 import { base64UrlToText, textToBase64Url } from "@scalius/shared/base64url";
 import {
     MEDIA_MULTIPART_PART_SIZE_BYTES,
@@ -31,7 +31,7 @@ import {
     validateMediaFileMetadata,
     validateMediaSignature,
 } from "@scalius/shared/media-policy";
-import { and, asc, desc, eq, getTableColumns, gt, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { containsText, startsWithText } from "../../utils/text-match";
 import { alias, type SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 import { nanoid } from "nanoid";
@@ -44,7 +44,7 @@ import {
     ValidationError,
 } from "@scalius/core/errors";
 import type { InitiateMediaUploadInput, UpdateMediaInput } from "./media.validation";
-import { holdMediaReferences, presentMediaProjection } from "../media-references";
+import { holdMediaReferences, presentMediaProjection, refreshKeptAddresses } from "../media-references";
 import { countMediaUsage, loadMediaUsage, noMediaUsage, type MediaUsage } from "./media.usage";
 import {
     MEDIA_MACHINE,
@@ -214,8 +214,8 @@ type MediaListInput = {
     mimeType?: string;
     kind?: "image" | "video";
     view?: "ready" | "trash";
-    /** "missing": images that can still get pre-generated renditions. */
-    variants?: "missing";
+    /** "missing": images that can still get pre-generated renditions; "unmeasured": images with them whose ground or focus point nobody measured. */
+    variants?: "missing" | "unmeasured";
 };
 
 const MAX_STALLED_DELETES_LISTED = 50;
@@ -254,6 +254,8 @@ async function pageMediaFiles(db: Database, input: MediaListInput) {
             isNull(media.variantWidth),
             inArray(media.mimeType, [...VARIANT_SOURCE_MIME_TYPES]),
         );
+    } else if (input.variants === "unmeasured") {
+        conditions.push(eq(media.kind, "image"), isNotNull(media.variantWidth), or(isNull(media.ground), isNull(media.focusX))!);
     }
 
     const sortColumn = sortBy === "size" ? media.size : sortBy === "filename" ? media.filename : media.createdAt;
@@ -326,16 +328,33 @@ export async function listMediaFiles(db: Database, input: MediaListInput) {
     };
 }
 
+/** What the pending list's cursor starts with once it is past the images without renditions. */
+const UNMEASURED_CURSOR = "measure.";
+
 /**
- * Images still waiting for pre-generated renditions, oldest first, for the
- * dashboard's background renderer. It never reads usage (the renderer has no
- * use for it, and the usage index reads content blocks, text surfaces and
- * order lines for every page); the partial `media_pending_variants_idx`
- * answers the idle "anything pending?" check without walking rendered images.
+ * Images the dashboard's background renderer still has work with, oldest
+ * first: those without pre-generated renditions, then (unless `only` says
+ * renditions) those with them whose ground or focus point nobody measured. A buyer waits for
+ * the first, so a long list of the second never holds one up. It never reads
+ * usage (the renderer has no use for it, and the usage index reads content
+ * blocks, text surfaces and order lines for every page); the partial
+ * `media_pending_variants_idx` and `media_pending_measure_idx` answer the idle
+ * "anything pending?" check without walking finished images.
  */
-export async function listMediaPendingRenditions(db: Database, input: { cursor?: string; limit?: number } = {}) {
-    const page = await pageMediaFiles(db, { cursor: input.cursor, limit: input.limit, variants: "missing", sortOrder: "asc" });
-    return { files: page.rows.map((row) => presentMediaProjection(row)), nextCursor: page.nextCursor };
+export async function listMediaPendingRenditions(db: Database, input: { cursor?: string; limit?: number; only?: "renditions" } = {}) {
+    const { cursor, limit } = input;
+    const present = (rows: Awaited<ReturnType<typeof pageMediaFiles>>["rows"], nextCursor: string | null) =>
+        ({ files: rows.map((row) => presentMediaProjection(row)), nextCursor });
+    if (!cursor?.startsWith(UNMEASURED_CURSOR)) {
+        const page = await pageMediaFiles(db, { cursor, limit, variants: "missing", sortOrder: "asc" });
+        if (page.nextCursor || input.only) return present(page.rows, page.nextCursor);
+        if (page.rows.length) return present(page.rows, UNMEASURED_CURSOR);
+    }
+    const page = await pageMediaFiles(db, {
+        cursor: cursor?.startsWith(UNMEASURED_CURSOR) ? cursor.slice(UNMEASURED_CURSOR.length) || undefined : undefined,
+        limit, variants: "unmeasured", sortOrder: "asc",
+    });
+    return present(page.rows, page.nextCursor && `${UNMEASURED_CURSOR}${page.nextCursor}`);
 }
 
 /** Ids a caller may choose for new media (store import names them after their source URL). */
@@ -724,6 +743,7 @@ export async function updateMediaFile(db: Database, id: string, data: UpdateMedi
     if (current.kind === "image" && (data.posterMediaId !== undefined || data.durationMs !== undefined)) {
         throw new ValidationError("Image media cannot have a video poster or duration.");
     }
+    if (current.kind !== "image" && data.focus !== undefined) throw new ValidationError("Only images have a focus point.");
     if (data.posterMediaId !== undefined && data.posterMediaId !== null) {
         if (current.kind !== "video") throw new ValidationError("Only videos can have poster images.");
         if (data.posterMediaId === id) throw new ValidationError("A video cannot use itself as a poster.");
@@ -742,12 +762,16 @@ export async function updateMediaFile(db: Database, id: string, data: UpdateMedi
     for (const key of ["filename", "altText", "caption", "width", "height", "durationMs", "posterMediaId", "folderId"] as const) {
         if (data[key] !== undefined) updates[key] = data[key] || null;
     }
+    if (data.focus !== undefined) {
+        Object.assign(updates, { focusX: data.focus?.x ?? null, focusY: data.focus?.y ?? null, focusSet: data.focus !== null && !data.focus.automatic });
+    }
     const updated = await db.update(media).set(updates).where(and(
         eq(media.id, id),
         eq(media.version, data.expectedVersion),
         eq(media.status, "ready"),
     )).returning().get();
     if (!updated) throw new ConflictError("Media changed while you were editing it. Reload and try again.");
+    if (data.focus !== undefined && updated.variantWidth) await refreshKeptAddresses(db, updated.objectKey, updated.variantWidth);
     const presented = await readPresentedMedia(db, updated.id);
     if (!presented) throw new ConflictError("Media changed while it was being read. Reload and try again.");
     return presented;
@@ -892,12 +916,16 @@ export interface MediaVariantsInput {
     height: number;
     /** WebP bytes keyed by rendition width; must match mediaVariantWidths(width). */
     files: ReadonlyMap<number, ArrayBuffer>;
+    /** What lies behind the thing on the photo, and the point to keep in view, where the sender measured them; left out, stored ones stay. */
+    ground?: MediaGround;
+    focus?: MediaFocus;
 }
 
 /**
  * Stores pre-generated WebP renditions beside the original object and records
- * the largest one on the media row, which switches every published URL of
- * this media to the renditions. Re-running replaces the same keys. Renditions
+ * the largest one on the media row (and the photo's ground and focus point, when measured),
+ * which switches every published URL of this media to the renditions, a
+ * category's included. Re-running replaces the same keys. Renditions
  * are derived storage, not a merchant edit, so `version` stays put and an
  * editor open on this media keeps saving without a conflict.
  */
@@ -939,6 +967,8 @@ export async function saveMediaVariants(
         width: input.width,
         height: input.height,
         variantWidth: widths.at(-1)!,
+        ground: input.ground,
+        ...(input.focus ? measuredFocus(input.focus) : {}),
         updatedAt: sql`(unixepoch())`,
     }).where(and(
         eq(media.id, id),
@@ -951,9 +981,45 @@ export async function saveMediaVariants(
         await deleteMediaVariants(current.objectKey, widths.at(-1)!, bucket).catch(() => undefined);
         throw new ConflictError("Media changed while its renditions were saved. Reload and try again.");
     }
+    await refreshKeptAddresses(db, current.objectKey, widths.at(-1)!);
     const presented = await readPresentedMedia(db, id);
     if (!presented) throw new ConflictError("Media changed while it was being read. Reload and try again.");
     return presented;
+}
+
+/** A measured focus point as a write sets it: one the merchant put there stays. */
+function measuredFocus({ x, y }: MediaFocus) {
+    return {
+        focusX: sql<number>`CASE WHEN ${media.focusSet} = 1 THEN ${media.focusX} ELSE ${x} END`,
+        focusY: sql<number>`CASE WHEN ${media.focusSet} = 1 THEN ${media.focusY} ELSE ${y} END`,
+    };
+}
+
+/**
+ * Records what was measured on a photo that has its renditions already: what
+ * lies behind the thing on it, and the point to keep in view. Derived like
+ * them, so `version` stays put. The answer is empty: the pass that measures a
+ * store's photos has no use for each file.
+ */
+export async function saveMediaMeasured(db: Database, id: string, measured: { ground: MediaGround; focus: MediaFocus }): Promise<void> {
+    const saved = await db.update(media).set({ ground: measured.ground, ...measuredFocus(measured.focus), updatedAt: sql`(unixepoch())` })
+        .where(and(eq(media.id, id), isNotNull(media.variantWidth), inArray(media.status, ["ready", "trashed"])))
+        .returning({ objectKey: media.objectKey, variantWidth: media.variantWidth }).get();
+    if (!saved) throw new NotFoundError("No such image with renditions: a photo is measured on one.");
+    await refreshKeptAddresses(db, saved.objectKey, saved.variantWidth!);
+}
+
+/** Streams one stored rendition, so a dashboard tab can measure a photo without its original. */
+export async function readMediaRendition(db: Database, id: string, width: number, bucket: R2Bucket) {
+    const row = await db.select({ objectKey: media.objectKey, variantWidth: media.variantWidth })
+        .from(media)
+        .where(and(eq(media.id, id), inArray(media.status, ["ready", "trashed"])))
+        .get();
+    if (!row) throw new NotFoundError("Media file not found");
+    if (!row.variantWidth || !mediaVariantWidths(row.variantWidth).includes(width)) throw new NotFoundError("This image has no rendition of that width.");
+    const object = await bucket.get(mediaVariantObjectKey(row.objectKey, width));
+    if (!object || !("body" in object)) throw new NotFoundError("Media object not found");
+    return { body: object.body, mimeType: "image/webp" };
 }
 
 /** Streams a stored original so a dashboard tab can render the pending renditions. */

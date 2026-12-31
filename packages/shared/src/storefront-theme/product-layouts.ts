@@ -1,66 +1,53 @@
-// The five ways the product page stands. One page, one set of parts: a layout
-// fixes only what stands in this table, and nothing else in the storefront
-// asks for a layout by its name. What a merchant decides are the choices of
-// `blocks.product` (blocks.ts); a layout only says where they start.
+// The ways the product page can stand. One page, one set of parts: each choice
+// is one row of pictures in the customiser and free to combine with every
+// other. Nothing here depends on the goods: what a merchant chose is drawn,
+// and where a product has too little for it (one photo, no facts) that part is
+// simply shorter.
 
-/** What one layout fixes. */
-export interface StorefrontProductLayoutSpec {
-  /**
-   * The photos on a computer: `one` large with small ones to choose from, all
-   * of them in `pairs`, or all in a `column`. A phone always swipes them.
-   */
-  photos: "one" | "pairs" | "column";
-  /** Columns on a wide computer: photos and buying, or the buying in a card of its own beside the facts. */
-  columns: 2 | 3;
-  /** The most the photos take of a phone's height, in percent, the small ones under them included. */
-  phonePhoto: number;
-  /** Small photos under the large one on a phone too, from five photos on. */
-  phoneStrip: boolean;
-  /** The product's key facts: a table beside the photo, or one line. */
-  facts: "table" | "line";
-  /** Where the rows (description, details, reviews and the rest) stand on a computer: beside the photos under the buttons, or below them. */
-  rows: "beside" | "below";
-  /** The one button of the page, and the filled one of two. */
-  button: "add" | "buy";
-  /** The filled button says what the buyer pays. */
+/**
+ * The photos on a computer: one large with small ones at its `left`, `right`
+ * or `below` it; all of them in a `grid` of two or one under another
+ * (`stack`); or in a row that slides, the next one in sight (`slider`).
+ */
+export const STOREFRONT_PRODUCT_PHOTOS = ["left", "right", "below", "grid", "stack", "slider"] as const;
+/** How much of the page the photos take: half, more than half, or to the edge of the window. */
+export const STOREFRONT_PRODUCT_WIDTHS = ["half", "large", "edge"] as const;
+/** How a phone says that there are more photos. */
+export const STOREFRONT_PRODUCT_PHONE_PHOTOS = ["small", "dots", "number", "peek"] as const;
+/** Options that are words. */
+export const STOREFRONT_OPTION_WORDS = ["soft", "joined", "pills", "list"] as const;
+/** Options that are colours or have photos. */
+export const STOREFRONT_OPTION_COLOURS = ["dots", "photos", "named", "words", "list"] as const;
+/** The key facts beside the buying part. */
+export const STOREFRONT_PRODUCT_FACTS = ["none", "line", "table", "signs"] as const;
+/** How the description and what follows it is read. */
+export const STOREFRONT_PRODUCT_DETAILS = ["open", "folds", "tabs", "more"] as const;
+export const STOREFRONT_PRODUCT_DETAILS_AT = ["beside", "below"] as const;
+export const STOREFRONT_PRODUCT_BUTTONS = ["one", "stacked", "side"] as const;
+export const STOREFRONT_PRODUCT_AMOUNTS = ["beside", "above", "cart"] as const;
+/** The bar with price and button that stays while the page moves. */
+export const STOREFRONT_PRODUCT_BARS = ["none", "phone", "both"] as const;
+
+export interface StorefrontProductChoices {
+  photos: (typeof STOREFRONT_PRODUCT_PHOTOS)[number];
+  width: (typeof STOREFRONT_PRODUCT_WIDTHS)[number];
+  phonePhotos: (typeof STOREFRONT_PRODUCT_PHONE_PHOTOS)[number];
+  optionWords: (typeof STOREFRONT_OPTION_WORDS)[number];
+  optionColours: (typeof STOREFRONT_OPTION_COLOURS)[number];
+  facts: (typeof STOREFRONT_PRODUCT_FACTS)[number];
+  details: (typeof STOREFRONT_PRODUCT_DETAILS)[number];
+  detailsAt: (typeof STOREFRONT_PRODUCT_DETAILS_AT)[number];
+  /** `one` is Add to cart, or Buy now with `buyNow`; two are both. */
+  buttons: (typeof STOREFRONT_PRODUCT_BUTTONS)[number];
+  buyNow: boolean;
+  amount: (typeof STOREFRONT_PRODUCT_AMOUNTS)[number];
+  /** The main button says what is paid. */
   sum: boolean;
-  /** Where the merchant's choices start. `fewFacts`: the layout that draws a product with too few facts for this one. */
-  starts: { quantity: boolean; secondButton: boolean; emi: boolean; whatsapp: boolean; fewFacts?: { below: number; use: string } };
+  bar: (typeof STOREFRONT_PRODUCT_BARS)[number];
 }
 
-export const STOREFRONT_PRODUCT_LAYOUTS = {
-  /** Goods people compare. */
-  facts: {
-    photos: "one", columns: 3, phonePhoto: 46, phoneStrip: true, facts: "table", rows: "below", button: "buy", sum: false,
-    starts: { quantity: true, secondButton: true, emi: true, whatsapp: false, fewFacts: { below: 3, use: "quick" } },
-  },
-  /** Small things bought without reading. */
-  quick: {
-    photos: "one", columns: 2, phonePhoto: 37, phoneStrip: false, facts: "line", rows: "beside", button: "add", sum: false,
-    starts: { quantity: true, secondButton: false, emi: false, whatsapp: false },
-  },
-  /** Things chosen by eye. */
-  looks: {
-    photos: "pairs", columns: 2, phonePhoto: 46, phoneStrip: false, facts: "line", rows: "beside", button: "add", sum: false,
-    starts: { quantity: false, secondButton: false, emi: false, whatsapp: false },
-  },
-  /** One dear thing with a story. */
-  stage: {
-    photos: "column", columns: 2, phonePhoto: 46, phoneStrip: true, facts: "line", rows: "beside", button: "add", sum: false,
-    starts: { quantity: false, secondButton: false, emi: false, whatsapp: true },
-  },
-  /** One product that is advertised. */
-  order: {
-    photos: "one", columns: 2, phonePhoto: 46, phoneStrip: false, facts: "line", rows: "beside", button: "buy", sum: true,
-    starts: { quantity: true, secondButton: false, emi: false, whatsapp: true },
-  },
-} as const satisfies Record<string, StorefrontProductLayoutSpec>;
-
-export type StorefrontProductLayoutId = keyof typeof STOREFRONT_PRODUCT_LAYOUTS;
-export const STOREFRONT_PRODUCT_LAYOUT_IDS = Object.keys(STOREFRONT_PRODUCT_LAYOUTS) as [StorefrontProductLayoutId, ...StorefrontProductLayoutId[]];
-
-/** A layout and its choices as they start; a choice it does not start with is taken out of what it is laid over. */
-export function storefrontProductLayoutStart(layout: StorefrontProductLayoutId): { layout: StorefrontProductLayoutId } & StorefrontProductLayoutSpec["starts"] {
-  const { starts }: StorefrontProductLayoutSpec = STOREFRONT_PRODUCT_LAYOUTS[layout];
-  return { layout, ...starts, fewFacts: starts.fewFacts };
-}
+/** What a page starts from where a theme says nothing else. */
+export const STOREFRONT_PRODUCT_CHOICES: StorefrontProductChoices = {
+  photos: "left", width: "half", phonePhotos: "small", optionWords: "soft", optionColours: "dots", facts: "line",
+  details: "folds", detailsAt: "beside", buttons: "one", buyNow: false, amount: "beside", sum: false, bar: "phone",
+};

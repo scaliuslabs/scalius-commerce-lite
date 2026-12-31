@@ -114,6 +114,8 @@ export type ThemeEditorCommand =
   | { source: typeof THEME_EDITOR_SOURCE; type: "inspector"; on: boolean }
   /** Bring a mark into view only when it is outside the view, to the nearest edge; `slide`: its carousel shows that slide while the part is edited. */
   | { source: typeof THEME_EDITOR_SOURCE; type: "reveal"; id: string; slide?: number }
+  /** Go to the part of the page a setting of the design is seen on, and open it where it has to be opened (a menu, the cart); null puts that away. */
+  | { source: typeof THEME_EDITOR_SOURCE; type: "show"; part: ThemePreviewPart | null }
   /** Theme tokens as custom properties (`--name: value`), the body's theme attributes and the product grid's rules, applied at once. */
   | { source: typeof THEME_EDITOR_SOURCE; type: "tokens"; vars: Record<string, string>; attributes: Record<string, string>; grid: string }
   /** A section's own style on the frame around it, applied at once (its picture comes with the render that follows). */
@@ -209,6 +211,15 @@ export function readThemePreviewMessage(data: unknown): ThemePreviewMessage | nu
       return null;
   }
 }
+
+/**
+ * What a setting of the design is seen on. The page knows where each stands
+ * (theme-preview-bridge.ts), and has none that this page does not show:
+ * `header` is the header with its own ground (after a scroll, where it lies on
+ * a photo), `added` what happens after "Add to cart".
+ */
+export const THEME_PREVIEW_PARTS = ["top", "header", "menu", "cards", "photos", "options", "buttons", "details", "added", "footer"] as const;
+export type ThemePreviewPart = (typeof THEME_PREVIEW_PARTS)[number];
 
 /**
  * Preview marks for page parts that are not sections, so the editor selects

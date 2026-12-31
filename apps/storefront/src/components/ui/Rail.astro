@@ -1,0 +1,30 @@
+---
+// A row that holds more than it shows, and every way to move it: a finger, a
+// trackpad, the keyboard (scripts/rail-focus.ts), and with a mouse an arrow at
+// each end (scripts/rail.ts). What it holds is its one child, the scroller
+// itself (`data-h-rail`).
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { RAIL_WORDS } from "@/lib/recommendations";
+
+interface Props {
+  /** What the row holds, for the names of its arrows. */
+  title: string;
+}
+
+const { title } = Astro.props;
+const { language } = await currentRequestTheme(Astro.locals);
+const words = RAIL_WORDS[language.startsWith("bn") ? "bn" : "en"];
+---
+
+<div class="rail" data-rail>
+  <slot />
+  <button type="button" class="rail-arrow" data-way="previous" aria-label={words.previous(title)} hidden><svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="m15 5-7 7 7 7" /></svg></button>
+  <button type="button" class="rail-arrow" data-way="next" aria-label={words.next(title)} hidden><svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="m9 5 7 7-7 7" /></svg></button>
+</div>
+
+<script>
+  import { startRails } from "@/scripts/rail";
+
+  document.addEventListener("DOMContentLoaded", () => startRails());
+  document.addEventListener("astro:page-load", () => startRails());
+</script>

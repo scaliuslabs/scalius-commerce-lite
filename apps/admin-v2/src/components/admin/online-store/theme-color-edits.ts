@@ -10,7 +10,6 @@ import {
   STOREFRONT_THEME_MIN_MUTED_ERROR_DISTANCE,
   isStorefrontThemeHexColor,
   storefrontBrandPalette,
-  storefrontColorIsAction,
   storefrontThemeChroma,
   storefrontThemeColorDistance,
   storefrontThemeContrast,
@@ -18,6 +17,7 @@ import {
   storefrontThemeLab,
   storefrontThemeLuminance,
   storefrontThemeMix,
+  storefrontThemeShowsDarkColors,
   storefrontThemeColorsAreDark,
   storefrontDarkPalette,
   storefrontTemplateTheme,
@@ -32,6 +32,29 @@ import {
 } from "@scalius/shared/storefront-theme";
 import { sameFormValue } from "~/lib/form-values";
 import { allThemeColorsValid, COLOR_ROLE_TOKEN, COLOR_ROLES, darkColorsFollowColors, themeContrastProblems, type ColorRole } from "./theme-settings";
+
+/** What a page of the set looks like at a glance: the page, its soft ground, the words and the button. */
+export const PALETTE_SAMPLE = ["background", "muted", "foreground", "primary"] as const satisfies readonly StorefrontThemeColorKey[];
+/** Nearer than this in every one of them two sets are the same to the eye (CIE76). */
+const TWIN_SETS = 8;
+
+/**
+ * The ready colour sets a merchant can tell apart on the pages his shop shows:
+ * Studio's, Street's and Volt's are one black on white by day, and three by
+ * night. Of sets that look the same the one in use stands there, else the first.
+ */
+export function tellableThemePalettes(tokens: Pick<StorefrontThemeTokens, "colorScheme" | "colorSchemeToggle">, current: StorefrontThemePaletteKey | null): StorefrontThemePaletteKey[] {
+  const schemes = storefrontThemeShowsDarkColors(tokens) ? tokens.colorScheme === "dark" && !tokens.colorSchemeToggle ? ["dark"] as const : ["light", "dark"] as const : ["light"] as const;
+  const twins = (one: StorefrontThemePaletteKey, other: StorefrontThemePaletteKey) => schemes.every((scheme) => PALETTE_SAMPLE.every((role) =>
+    storefrontThemeColorDistance(STOREFRONT_THEME_PALETTES[one][scheme][role], STOREFRONT_THEME_PALETTES[other][scheme][role]) < TWIN_SETS));
+  const kept: StorefrontThemePaletteKey[] = [];
+  for (const key of STOREFRONT_THEME_PALETTE_KEYS) {
+    const twin = kept.findIndex((each) => twins(each, key));
+    if (twin < 0) kept.push(key);
+    else if (key === current) kept[twin] = key;
+  }
+  return kept;
+}
 
 function hexChannels(hex: string): [number, number, number] {
   const value = Number.parseInt(hex.slice(1), 16);
@@ -196,7 +219,7 @@ function fitThemeColors(
   // Only text that reads on the page is held on the surfaces: an unreadable text colour is its field's problem.
   const onPage = (texts: readonly string[]) => texts.filter((each) => reads(each, page));
   next.muted = untilRead(next.muted, onPage([text, ink]), page);
-  if (page !== previous.background || text !== previous.foreground) next.input = storefrontThemeFieldBorder(next);
+  if (page !== previous.background || text !== previous.foreground || next.muted !== previous.muted) next.input = storefrontThemeFieldBorder(next);
   // Where a mid-tone page and its panels leave an error no colour of its own, the panels take the page's.
   for (const panel of new Set([next.muted, page])) {
     const surfaces = [page, panel];
@@ -246,12 +269,12 @@ const madeFrom = new WeakMap<object, Record<StorefrontThemeColorKey, string>>();
  */
 /** The named palette a theme's colours are, or null once one was changed. */
 export function themePalette(theme: StorefrontThemeDocument): StorefrontThemePaletteKey | null {
-  return STOREFRONT_THEME_PALETTE_KEYS.find((key) => sameFormValue(STOREFRONT_THEME_PALETTES[key], theme.tokens.colors)) ?? null;
+  return STOREFRONT_THEME_PALETTE_KEYS.find((key) => sameFormValue(STOREFRONT_THEME_PALETTES[key].light, theme.tokens.colors)) ?? null;
 }
 
 /** The theme in a named palette; its light or dark choice stays, and dark colours made from the old ones follow. */
 export function setThemePalette(theme: StorefrontThemeDocument, key: StorefrontThemePaletteKey): StorefrontThemeDocument {
-  return withPalette(theme, { ...STOREFRONT_THEME_PALETTES[key] });
+  return withPalette(theme, { ...STOREFRONT_THEME_PALETTES[key].light });
 }
 
 /** The theme in the colours made from one brand colour; its light or dark choice stays. */
@@ -272,15 +295,6 @@ function withPalette(theme: StorefrontThemeDocument, colors: StorefrontThemeToke
   return { ...theme, tokens: tokens };
 }
 
-/** The header's colour as buyers see it. */
-export function headerTone(theme: StorefrontThemeDocument): StorefrontThemeTokens["headerTone"] {
-  return theme.tokens.headerTone;
-}
-
-export function setHeaderTone(theme: StorefrontThemeDocument, tone: StorefrontThemeTokens["headerTone"]): StorefrontThemeDocument {
-  return { ...theme, tokens: { ...theme.tokens, headerTone: tone } };
-}
-
 /** The words that stand on a surface a field colours. */
 const WORDS_ON: Partial<Record<ColorRole, ColorRole>> = { background: "text", buttons: "buttonText", highlight: "highlightText" };
 
@@ -296,25 +310,19 @@ function wordsOn(surface: string, words: string, first: string): string {
 
 /**
  * What one press does about a colour that cannot be read: the nearest shade
- * of it that can; or, for buttons in a colour too pale to be one, that colour
- * as the highlight and buttons in the text colour. Null when the field has no
- * problem, or no shade solves it.
+ * of it that can. Null when the field has no problem, or no shade solves it.
  */
-export function themeColorFix(theme: StorefrontThemeDocument, role: ColorRole, set: StorefrontThemeColorSet = "colors"): { kind: "shade" | "highlight"; color: string; theme: StorefrontThemeDocument } | null {
+export function themeColorFix(theme: StorefrontThemeDocument, role: ColorRole, set: StorefrontThemeColorSet = "colors"): { color: string; theme: StorefrontThemeDocument } | null {
   const colors = theme.tokens[set];
   const troubled = (each: StorefrontThemeDocument) => themeContrastProblems(each, set).some((problem) => problem.role === role);
   if (!colors || !troubled(theme)) return null;
   const color = colors[COLOR_ROLE_TOKEN[role]];
   const light = !storefrontThemeColorsAreDark(colors);
-  if (role === "buttons" && light && !storefrontColorIsAction(color, [colors.background], colors.foreground)) {
-    const fixed = setThemeColor(setThemeColor(theme, "highlight", color, set), "buttons", colors.foreground, set);
-    if (themeContrastProblems(fixed, set).length === 0) return { kind: "highlight", color, theme: fixed };
-  }
   for (let step = 1; step <= 20; step += 1) {
     for (const end of light ? ["#000000", "#ffffff"] : ["#ffffff", "#000000"]) {
       const shade = storefrontThemeMix(color, end, step / 20);
       const fixed = setThemeColor(theme, role, shade, set);
-      if (!troubled(fixed)) return { kind: "shade", color: shade, theme: fixed };
+      if (!troubled(fixed)) return { color: shade, theme: fixed };
     }
   }
   return null;

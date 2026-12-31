@@ -4,7 +4,6 @@
 // used. To add one, add an entry: its id never changes, since products,
 // listings, pages and posts name it.
 import type { StorefrontReadyLayout } from "./layout-shape";
-import { storefrontProductLayoutStart } from "./product-layouts";
 
 export const STOREFRONT_READY_LAYOUTS: readonly StorefrontReadyLayout[] = [
   // ── Products ──
@@ -12,32 +11,19 @@ export const STOREFRONT_READY_LAYOUTS: readonly StorefrontReadyLayout[] = [
     id: "facts", kind: "product",
     name: { en: "Facts", bn: "তথ্য" },
     for: { en: "Goods people compare: electronics, tools, parts", bn: "যেসব পণ্য মানুষ তুলনা করে কেনে: ইলেকট্রনিকস, যন্ত্রপাতি" },
-    product: storefrontProductLayoutStart("facts"),
-  },
-  {
-    id: "quick", kind: "product",
-    name: { en: "Quick", bn: "ঝটপট" },
-    for: { en: "Small things bought without reading: refills, cables, gift cards", bn: "পড়া ছাড়াই কেনা হয় এমন ছোট জিনিস: রিফিল, ক্যাবল, গিফট কার্ড" },
-    suits: ["gift_card"],
-    product: storefrontProductLayoutStart("quick"),
+    product: { photos: "below", width: "half", facts: "table", details: "tabs", detailsAt: "below", buttons: "side", amount: "above" },
   },
   {
     id: "looks", kind: "product",
-    name: { en: "Looks", bn: "ছবি আগে" },
+    name: { en: "Photos", bn: "ছবি আগে" },
     for: { en: "Things chosen by eye: clothes, shoes, jewellery", bn: "চোখে দেখে বাছাই করা জিনিস: পোশাক, জুতা, গয়না" },
-    product: storefrontProductLayoutStart("looks"),
-  },
-  {
-    id: "stage", kind: "product",
-    name: { en: "Stage", bn: "মঞ্চ" },
-    for: { en: "One dear thing with a story: furniture, a new phone", bn: "গল্পসহ একটি দামি জিনিস: আসবাব, নতুন ফোন" },
-    product: storefrontProductLayoutStart("stage"),
+    product: { photos: "grid", width: "large", facts: "none", details: "open", detailsAt: "beside", buttons: "one", amount: "cart" },
   },
   {
     id: "order", kind: "product",
     name: { en: "Order", bn: "অর্ডার" },
     for: { en: "One product you advertise", bn: "যে একটি পণ্যের বিজ্ঞাপন দেন" },
-    product: storefrontProductLayoutStart("order"),
+    product: { photos: "slider", width: "half", facts: "signs", details: "open", detailsAt: "below", buttons: "one", buyNow: true, amount: "beside", sum: true, bar: "both" },
   },
   // ── Listings ──
   {

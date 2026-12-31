@@ -21,6 +21,7 @@ export const manifest = defineManifest({
   description: "For a shop of few, dear things that a buyer asks about before he buys: large photos on white, a serif, and room for how it is made. Adds a product in the spotlight, points on a photo, numbers beside your story, reviews, a video, a photo wall and a one-product campaign page with the store's own order form, in English and Bangla.",
   author: { name: "Scalius" },
   icon: "assets/icon.svg",
+  screenshots: ["assets/theme-computer.webp", "assets/theme-phone.webp"],
   categories: ["store-design"],
   changelogUrl: `${SOURCE}/commits/mono-repo/plugins/noor`,
   support: { url: `${SOURCE}/issues` },

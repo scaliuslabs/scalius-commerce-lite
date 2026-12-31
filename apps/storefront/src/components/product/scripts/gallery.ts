@@ -8,6 +8,7 @@
  * Nothing here ever moves the page: only the list and the strip scroll.
  */
 import { photosForChoice } from "../lib/choice-photos";
+import { LISTED_PHOTOS } from "../lib/gallery-listed";
 import { formatCount } from "@/lib/store-time-zone";
 import { stopVideoFacade } from "./video-facade";
 
@@ -26,7 +27,6 @@ const HAND_MOVES = 4;
 function ready(image: HTMLImageElement | null): Promise<unknown> {
   if (!image) return Promise.resolve();
   image.loading = "eager";
-  if (image.complete && image.naturalWidth > 0) return Promise.resolve();
   return Promise.race([image.decode().catch(() => undefined), new Promise((done) => setTimeout(done, WAIT_FOR_PHOTO))]);
 }
 
@@ -38,9 +38,12 @@ export function initGallery(root: HTMLElement): void {
   const [order, owned] = [idsOf("order"), new Set(idsOf("owned").filter(Boolean))];
   const photos = new Map([...track.querySelectorAll<HTMLElement>("[data-gallery-photo]")].map((photo) => [photo.dataset.galleryPhoto!, photo]));
   const thumbs = new Map([...(strip?.children ?? [])].map((thumb) => [(thumb as HTMLElement).dataset.galleryThumbnail!, thumb as HTMLButtonElement]));
+  const dots = root.querySelectorAll<HTMLElement>("[data-dot]");
   const steps = root.querySelectorAll<HTMLButtonElement>("[data-gallery-step]");
   /** The computer's layout (ProductGallery.astro): by the room of the product, which a sheet over a list has less of. */
   const wide = () => (root.closest<HTMLElement>(".product-container") ?? document.documentElement).clientWidth >= 1008;
+  /** The small ones stand upright at the photo's side. */
+  const upright = () => wide() && (root.dataset.photos === "left" || root.dataset.photos === "right");
   const rtl = () => getComputedStyle(root).direction === "rtl";
   const smooth = (): ScrollBehavior => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
   const shown = () => [...track.children].filter((photo) => !(photo as HTMLElement).hidden) as HTMLElement[];
@@ -57,6 +60,7 @@ export function initGallery(root: HTMLElement): void {
       if (id === photo.dataset.galleryPhoto) thumb.setAttribute("aria-current", "true");
       else thumb.removeAttribute("aria-current");
     }
+    for (const dot of dots) dot.toggleAttribute("data-on", dot.dataset.dot === photo.dataset.galleryPhoto);
     const list = shown();
     for (const step of steps) step.hidden = !list[list.indexOf(photo) + Number(step.dataset.galleryStep)];
   };
@@ -80,6 +84,12 @@ export function initGallery(root: HTMLElement): void {
     });
   }, { passive: true });
 
+  /**
+   * To a photo. Always to a place, never by an amount: a list that stops at every photo (`scroll-snap-stop`, for a
+   * finger) stops a move by an amount at the next one, and the sixth small photo would show the second large one.
+   */
+  const to = (photo: Element, behavior: ScrollBehavior) => track.scrollTo({ left: track.scrollLeft + away(photo), behavior });
+
   /** Shows a photo, once it can be drawn: it takes the last one's place, nothing slides by. */
   const go = async (photo: HTMLElement | undefined) => {
     if (!photo) return;
@@ -87,7 +97,7 @@ export function initGallery(root: HTMLElement): void {
     named = photo;
     mark(photo);
     await ready(image(photo));
-    if (mine === turn) track.scrollBy({ left: away(photo), behavior: "instant" });
+    if (mine === turn) to(photo, root.dataset.photos === "slider" ? smooth() : "instant");
   };
   // A photo that is half in sight counts as seen for a browser, and the keyboard would stand on one that is cut off.
   track.addEventListener("focusin", (event) => {
@@ -120,17 +130,18 @@ export function initGallery(root: HTMLElement): void {
     await ready(image(target));
     if (mine !== turn) return;
     for (const list of [photos, thumbs]) for (const [id, each] of list) each.hidden = !next.includes(id);
+    for (const dot of dots) dot.hidden = !next.includes(dot.dataset.dot!);
     track.prepend(...next.map((id) => photos.get(id)!));
     if (thumbs.size > 0) strip!.prepend(...next.map((id) => thumbs.get(id)!));
     next.forEach((id, at) => {
       const photo = photos.get(id)!;
       photo.dataset.at = `${formatCount(at + 1)}/${formatCount(next.length)}`;
-      photo.toggleAttribute("data-more", at >= 6);
+      photo.toggleAttribute("data-more", at >= LISTED_PHOTOS);
     });
     root.dataset.total = String(next.length);
-    root.toggleAttribute("data-odd", Math.min(next.length, 6) % 2 === 1);
+    root.toggleAttribute("data-odd", Math.min(next.length, LISTED_PHOTOS) % 2 === 1);
     mark(target);
-    track.scrollBy({ left: away(target), behavior: "instant" });
+    to(target, "instant");
     strip?.scrollTo({ left: 0, top: 0, behavior: "instant" });
     ends();
   };
@@ -139,13 +150,13 @@ export function initGallery(root: HTMLElement): void {
   // ── The small ones ──
   const span = (item: Element) => {
     const [a, b] = [item.getBoundingClientRect(), strip!.getBoundingClientRect()];
-    return wide() ? [a.top - b.top, a.bottom - b.bottom] as const : rtl() ? [b.right - a.right, b.left - a.left] as const : [a.left - b.left, a.right - b.right] as const;
+    return upright() ? [a.top - b.top, a.bottom - b.bottom] as const : rtl() ? [b.right - a.right, b.left - a.left] as const : [a.left - b.left, a.right - b.right] as const;
   };
   const stripStep = () => {
     const [a, b] = [...thumbs.values()].filter((thumb) => !thumb.hidden).map((thumb) => span(thumb)[0]);
     return Math.abs((b ?? 0) - (a ?? 0));
   };
-  const slide = (by: number) => strip!.scrollBy({ [wide() ? "top" : "left"]: wide() || !rtl() ? by : -by, behavior: smooth() });
+  const slide = (by: number) => strip!.scrollBy({ [upright() ? "top" : "left"]: upright() || !rtl() ? by : -by, behavior: smooth() });
   /** The strip gives way by one step where the small photo's neighbour is cut or hidden; true when it moved. */
   const giveWay = (thumb: Element): boolean => {
     const beside = (way: "nextElementSibling" | "previousElementSibling") => {
@@ -160,7 +171,7 @@ export function initGallery(root: HTMLElement): void {
   };
   const ends = () => {
     if (!strip) return;
-    const [at, room] = wide() ? [strip.scrollTop, strip.scrollHeight - strip.clientHeight] : [Math.abs(strip.scrollLeft), strip.scrollWidth - strip.clientWidth];
+    const [at, room] = upright() ? [strip.scrollTop, strip.scrollHeight - strip.clientHeight] : [Math.abs(strip.scrollLeft), strip.scrollWidth - strip.clientWidth];
     for (const step of root.querySelectorAll<HTMLElement>("[data-strip-step]")) step.hidden = Number(step.dataset.stripStep) < 0 ? at < 2 : room - at < 2;
   };
   if (strip) {
@@ -208,7 +219,7 @@ export function initGallery(root: HTMLElement): void {
       if (start < 0 || end > 0) slide(start < 0 ? start : end);
     });
     for (const step of root.querySelectorAll<HTMLElement>("[data-strip-step]")) step.addEventListener("click", () => {
-      const whole = Math.max(1, Math.floor(strip.clientHeight / stripStep()) - 1);
+      const whole = Math.max(1, Math.floor((upright() ? strip.clientHeight : strip.clientWidth) / stripStep()) - 1);
       slide(Number(step.dataset.stripStep) * whole * stripStep());
     });
     strip.addEventListener("scroll", ends, { passive: true });

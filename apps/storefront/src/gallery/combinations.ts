@@ -132,7 +132,7 @@ function blockFactors(): PlacedFactor[] {
 }
 
 /** What a merchant decides on the product page (blocks.ts); its modules are the factor `below`. */
-const PRODUCT_CHOICES = new Set(["layout", "quantity", "secondButton", "emi", "whatsapp"]);
+const PRODUCT_CHOICES = new Set(["photos", "width", "phonePhotos", "optionWords", "optionColours", "facts", "details", "detailsAt", "buttons", "buyNow", "amount", "sum", "bar", "emi", "whatsapp"]);
 
 const schemaOf = (key: string) => (storefrontThemeBlocksSchema as unknown as { shape: Record<string, SettingsSchema> }).shape[key]!;
 
@@ -150,7 +150,7 @@ export function combinationFactors(): PlacedFactor[] {
       .filter(({ path }) => !/^(?:colors|darkColors|colorScheme$)/.test(path))
       .map(({ path, values }): PlacedFactor => ({
         name: `token.${path}`, levels: values.map(String),
-        shows: ({ page }) => (path.startsWith("image") ? CARDS.includes(page) : path === "headerTone" || path === "colorSchemeToggle" ? PUBLIC.includes(page) : true),
+        shows: ({ page }) => (/^(?:image|photo|across|gap)/.test(path) ? CARDS.includes(page) : path === "headerTone" || path === "colorSchemeToggle" ? PUBLIC.includes(page) : true),
       })),
     { name: "logo", levels: ["words", "picture"], shows: ({ page }) => PUBLIC.includes(page) },
     { name: "menu", levels: ["compact", "large"], shows: ({ page }) => PUBLIC.includes(page) },
@@ -248,8 +248,8 @@ function goodsFactors(): Array<Factor<GoodsPlace>> {
 /** Goods that have hurt: every run starts with them. */
 const HARD_GOODS: CombinationRow[] = [
   // 30 December 2026: the thumbnails stood below the fold under a tall photo, and a choice scrolled the page to them.
-  { page: "product", look: "store", width: "390", choices: "1", values: "11", photos: "each", "product.layout": "looks", swatch: "none", stock: "in", kind: "plain" },
-  { page: "product", look: "store", width: "1280", choices: "2", values: "11", photos: "each", "product.layout": "facts", swatch: "photo", stock: "some-out", kind: "plain" },
+  { page: "product", look: "store", width: "390", choices: "1", values: "11", photos: "each", "product.photos": "grid", swatch: "none", stock: "in", kind: "plain" },
+  { page: "product", look: "store", width: "1280", choices: "2", values: "11", photos: "each", "product.photos": "below", swatch: "photo", stock: "some-out", kind: "plain" },
   { page: "product", look: "store", width: "390", choices: "0", fields: "text", photos: "two", kind: "plain", stock: "in" },
   { page: "product", look: "noor", width: "390", choices: "1", values: "11", photos: "each", swatch: "colour", stock: "in", kind: "plain" },
   { page: "product", look: "noor", width: "1280", choices: "3", values: "40", photos: "tall", stock: "some-out", kind: "plain" },
@@ -273,7 +273,7 @@ export function combinations(seed: number, set: CombinationSetName = "pair"): Co
 
 // ─── A row as a page ──────────────────────────────────────────────────────
 
-const typed = (level: string): unknown => (level === "true" ? true : level === "false" ? false : level);
+const typed = (level: string): unknown => (level === "true" ? true : level === "false" ? false : /^\d+$/.test(level) ? Number(level) : level);
 
 /** `variant+path=value`: a block variant with one of its settings changed. */
 function blockLevel(slot: StorefrontBlockSlot, level: string) {
@@ -297,6 +297,8 @@ function homeSections(row: CombinationRow, index: number, noor: boolean): Storef
     const settings = structuredClone(variants[(index * 7 + position) % variants.length]!.settings);
     // The merchant's words in the store's language, at their longest.
     if (words && "title" in settings) settings.title = words;
+    // Every other banner opens with a thing on white, as a merchant's own product photo is, with the words and the button of the first.
+    if (type === "hero" && index % 2 === 1 && Array.isArray(settings.slides)) settings.slides = (settings.slides as Array<Record<string, unknown>>).map((slide, at) => (at === 0 ? { ...slide, image: "white-banner", phoneImage: undefined } : slide));
     if (words && Array.isArray(settings.slides)) settings.slides = (settings.slides as Array<Record<string, unknown>>).map((slide) => (slide.heading ? { ...slide, heading: words } : slide));
     return { ...contentSection(type, `${type}-${position}`), settings } as StorefrontSection;
   };
@@ -315,7 +317,7 @@ function homeSections(row: CombinationRow, index: number, noor: boolean): Storef
 function colours(level: string, theme: StorefrontThemeDocument) {
   if (level === "own") return theme.tokens.colors;
   if (level.startsWith("brand-")) return storefrontBrandPalette(COMBINATION_BRANDS[level.slice(6) as keyof typeof COMBINATION_BRANDS]);
-  return { ...STOREFRONT_THEME_PALETTES[level as StorefrontThemePaletteKey] };
+  return { ...STOREFRONT_THEME_PALETTES[level as StorefrontThemePaletteKey].light };
 }
 
 function rowTheme(row: CombinationRow, index: number): StorefrontThemeDocument {
@@ -396,7 +398,7 @@ export function singleChanges(): SingleChange[] {
     const place: Place = { page, look, width };
     const base: CombinationRow = {
       page, look, width: String(width), state: "top", locale: "en", scheme: "light", colours: "own", menu: "large",
-      ...(page === "home" ? { home: "shelf" } : page === "product" ? { product: "electronics", below: "all" } : page === "cart" ? { cart: "three" } : {}),
+      ...(page === "home" ? { home: "shelf" } : page === "product" ? { product: "huge-price", below: "all" } : page === "cart" ? { cart: "three" } : {}),
     };
     const changes = combinationFactors().filter((factor) => SETTINGS.test(factor.name)).flatMap((factor) =>
       factor.levels.filter((level) => factor.shows(place, level)).map((level) => {

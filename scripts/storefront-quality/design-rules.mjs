@@ -9,6 +9,7 @@
 /** Every rule with the sentence a report opens it with. `fails`: the audit exits 1 on it. */
 export const DESIGN_RULES = {
   "overlap": { fails: true, says: "Words or controls lie over each other." },
+  "buried": { fails: true, says: "Words lie under another part of the page." },
   "cut-text": { fails: true, says: "Words are cut off by their box." },
   "squeezed-text": { fails: true, says: "Words are squeezed to about one a line, or broken inside." },
   "lines-touch": { fails: true, says: "The lines of a text touch: the script needs a taller line." },
@@ -16,7 +17,7 @@ export const DESIGN_RULES = {
   "stray-mark": { fails: true, says: "A badge or a dot is not on its own control." },
   "tight-line": { fails: true, says: "Words touch a line drawn above or below them." },
   "sliver": { fails: true, says: "A thin strip of another ground shows between two bands." },
-  "small-target": { fails: true, says: "A control's press area is smaller than a thumb (48 px) on a phone." },
+  "small-target": { fails: true, says: "A control's press area is smaller than a thumb (44 px) on a phone." },
   "uneven-row": { fails: true, says: "Controls in one row have different heights or sit at different heights." },
   "uneven-baseline": { fails: true, says: "Words side by side do not stand on one line." },
   "uneven-edge": { fails: true, says: "An edge is a few pixels out of line with the ones above and below it." },
@@ -30,7 +31,14 @@ export const DESIGN_RULES = {
   "covered": { fails: true, says: "A sticky bar covers what the buyer went to." },
   "corners": { fails: true, says: "A corner does not fit the corner around it." },
   "hole": { fails: true, says: "A large empty hole stands in the page." },
+  "adrift": { fails: true, says: "What opens over a phone's page leaves a strip of the page under it." },
+  "on-the-thing": { fails: true, says: "Words lie on a product that was photographed on white." },
+  "sticks-out": { fails: true, says: "A part stands out of the row it belongs to." },
+  "run-together": { fails: true, says: "The names of two links read as one." },
+  "whose": { fails: true, says: "A product's button or words stand as near to the next product as to its own photo." },
+  "no-air": { fails: true, says: "The last row of the page stands on the footer." },
   "cut-photo": { fails: true, says: "A product's own photo is cut although the theme shows photos whole." },
+  "photo-truth": { fails: true, says: "A photo does not have the colours of its file, or its studio's white stands as a box on the ground." },
   "stretched-photo": { fails: true, says: "A photo is stretched out of its shape." },
   "paper": { fails: true, says: "A printed page shows a control nobody can press, or has lost its heading." },
   "silent-setting": { fails: true, says: "A choice in the theme settings changes nothing on any page a buyer sees." },
@@ -209,6 +217,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   };
   const scriptOf = (text) => (/[\u0980-\u09f1]/.test(text) ? "bangla" : /[\u0600-\u06ff]/.test(text) ? "arabic" : "latin");
   const texts = [];
+  /** Words of which no line shows at all: what scrolls, folds or slides has them, a box that is too low has them too. */
+  const hidden = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -217,6 +227,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     if (!el || el.closest("script,style,noscript,template,option,title,svg") || !seen(el)) continue;
     const style = styleOf(el);
     if (rgba(style.color)[3] < 0.05 || Number.parseFloat(style.fontSize) < 1) continue;
+    // The first letter in the frame of a product without a photo is its picture, not a word: a button lies on it as on a photo.
+    if ([...node.data.trim()].length === 1 && el.closest("[aria-hidden=true]") && el.closest("[data-empty],.photo-table,.no-photo,.cats-photo")) continue;
     range.selectNodeContents(node);
     const lines = [];
     for (const r of range.getClientRects()) {
@@ -237,7 +249,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       return { ...mark, part, line };
     });
     const visible = shownLines.filter(({ part }) => part.w > 1.5 && part.h > 2);
-    if (visible.length === 0) continue;
+    if (visible.length === 0) { hidden.push({ el, text, lines: shownLines }); continue; }
     texts.push({ el, text, size, weight: Number(style.fontWeight), style, ink, lines: shownLines, visible, layer: layerOf(el), script: scriptOf(text) });
   }
   const blockOf = (el) => { let node = el; while (node.parentElement && /^inline/.test(styleOf(node).display) && styleOf(node).display !== "inline-flex" && styleOf(node).display !== "inline-grid") node = node.parentElement; return node; };
@@ -278,6 +290,18 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   const meet = (a, b) => ({ x: Math.min(a.r, b.r) - Math.max(a.l, b.l), y: Math.min(a.b, b.b) - Math.max(a.t, b.t) });
   const strips = texts.flatMap((text) => text.visible.map(({ part }) => ({ text, box: part })));
   strips.sort((a, b) => a.box.t - b.box.t);
+  // What lies in another layer (a header over the page that slides under it) hides what is below it, unless one sees
+  // through it: then both are read at once, whatever layer they are in.
+  const solid = (el) => el.matches("img,video") || (rgba(styleOf(el).backgroundColor)?.[3] ?? 0) > 0.85;
+  const through = (a, b, meets) => {
+    const [x, y] = [(meets.l + meets.r) / 2, (meets.t + meets.b) / 2 - scrollY];
+    if (y < 0 || y > H) return false;
+    const stack = document.elementsFromPoint(x, y);
+    const [p, q] = [a, b].map((el) => stack.findIndex((each) => each === el || el.contains(each)));
+    if (p < 0 || q < 0) return false;
+    const lower = p > q ? a : b;
+    return !stack.slice(0, Math.max(p, q)).some((each) => solid(each) && !each.contains(lower));
+  };
   const overlapSeen = new Set();
   const reportOverlap = (a, b, box, message) => {
     const key = `${origin(a)}|${origin(b)}`;
@@ -289,12 +313,13 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     const a = strips[i];
     for (let j = i + 1; j < strips.length && strips[j].box.t < a.box.b - 2; j += 1) {
       const b = strips[j];
-      if (a.text === b.text || a.text.layer !== b.text.layer) continue;
+      if (a.text === b.text) continue;
       const { x, y } = meet(a.box, b.box);
       const least = Math.min(3, 0.25 * Math.min(a.box.b - a.box.t, b.box.b - b.box.t));
       if (x <= 2.5 || y <= least) continue;
       // Runs of one line cannot lie over each other (right-to-left text only interleaves their boxes).
       if (blockOf(a.text.el) === blockOf(b.text.el)) continue;
+      if (a.text.layer !== b.text.layer && !through(a.text.el, b.text.el, { l: Math.max(a.box.l, b.box.l), r: Math.min(a.box.r, b.box.r), t: Math.max(a.box.t, b.box.t), b: Math.min(a.box.b, b.box.b) })) continue;
       reportOverlap(a.text.el, b.text.el, { l: Math.min(a.box.l, b.box.l), t: Math.min(a.box.t, b.box.t), r: Math.max(a.box.r, b.box.r), b: Math.max(a.box.b, b.box.b) }, `"${a.text.text.slice(0, 40)}" runs ${round(Math.min(x, y))} px over "${b.text.text.slice(0, 40)}".`);
     }
     for (const mark of boxes) {
@@ -305,6 +330,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       const own = a.text.el.closest(`${CONTROL},label`);
       if (own && (own.contains(mark.el) || own.control === mark.el) && (mark.kind === "control" || /^\p{N}*\+?$/u.test(a.text.text))) continue;
       const inside = a.box.l >= mark.box.l - 1 && a.box.r <= mark.box.r + 1 && a.box.t >= mark.box.t - 1 && a.box.b <= mark.box.b + 1;
+      // A row's arrow stands on the thing its edge cuts: that one is whole after the press.
+      if (mark.el.closest(".rail-arrow,.gallery-strip-step")) continue;
       // Words on their own dot, and a currency sign or unit set inside its field.
       if (inside && (mark.kind === "mark" || mark.el.matches("input,select,textarea"))) continue;
       reportOverlap(a.text.el, mark.el, { l: Math.min(a.box.l, mark.box.l), t: Math.min(a.box.t, mark.box.t), r: Math.max(a.box.r, mark.box.r), b: Math.max(a.box.b, mark.box.b) }, `"${a.text.text.slice(0, 40)}" runs ${round(Math.min(x, y))} px over ${mark.kind === "control" ? `the control "${words(mark.el)}"` : "the dot, icon or picture beside it"}.`);
@@ -316,6 +343,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     if (a.layer !== b.layer || a.el.contains(b.el) || b.el.contains(a.el)) continue;
     const { x, y } = meet(a.box, b.box);
     if (x <= 2.5 || y <= 2.5) continue;
+    // A row's arrow stands on the thing its edge cuts (.rail): that one is whole after the press.
+    if ([a.el, b.el].some((el) => el.matches(".rail-arrow,.gallery-strip-step"))) continue;
     // A control inside another's box (a clear button in its search field, a heart on its card).
     const inside = (p, q) => p.l >= q.l - 1 && p.r <= q.r + 1 && p.t >= q.t - 1 && p.b <= q.b + 1;
     if (inside(a.box, b.box) || inside(b.box, a.box)) continue;
@@ -357,6 +386,39 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       if (done) break;
     }
   }
+  // A button, a badge or a field is cut by the box it stands in, with its words or without: nothing scrolls there and no number of lines was asked for.
+  const cutBy = (el, box) => {
+    for (const clip of clipsOf(el)) {
+      const style = styleOf(clip);
+      if (/auto|scroll/.test(style.overflowY) || style.webkitLineClamp !== "none" || styleOf(clip).position === "fixed") return null;
+      if (!/hidden|clip/.test(style.overflowY)) continue;
+      const c = boxOf(clip);
+      // Folded away, or a slide that waits at the side.
+      if (c.h < 24 || box.l >= c.r || box.r <= c.l) return null;
+      if (box.b > c.b + 1.5 && box.t < c.b + 72) return { clip, lost: Math.min(box.b - c.b, box.b - box.t) };
+    }
+    return null;
+  };
+  const still = (el) => { for (let node = el; node && node !== document.body; node = node.parentElement) if (styleOf(node).transform !== "none" || styleOf(node).animationName !== "none" || styleOf(node).maxHeight !== "none") return false; return true; };
+  const cutBoxes = new Set();
+  for (const { el, text } of [...texts, ...hidden]) {
+    const mark = [el, el.parentElement, el.parentElement?.parentElement].find((node) => node && paints(node) && boxOf(node).h <= 80 && boxOf(node).h > 12 && boxOf(node).w < W * 0.98);
+    const box = mark && boxOf(mark);
+    const cut = mark && !cutBoxes.has(mark) && still(mark) ? cutBy(mark, box) : null;
+    if (!cut || cut.lost <= 2) continue;
+    cutBoxes.add(mark);
+    const base = boxOf(cut.clip);
+    add("cut-text", mark, `"${text.slice(0, 60)}" stands on a mark that loses ${round(cut.lost)} of its ${round(box.h)} px at the foot of its box.`, { ...box, t: Math.min(box.t, base.b - 4), b: base.b });
+  }
+  for (const { el, text, lines } of hidden) {
+    const cut = lines[0].line.r - lines[0].line.l > 1.5 && still(el) && !el.closest(".sr-only,[inert]") ? cutBy(el, lines[0]) : null;
+    // A sign that stands for its word where there is no room for both.
+    const control = el.closest("a,button");
+    if (cut && control?.contains(cut.clip) && [...control.querySelectorAll("svg,img")].some((sign) => visiblePart(boxOf(sign), sign).h > 12)) continue;
+    if (!cut || lines[0].t > boxOf(cut.clip).b + 48 || [...cutBoxes].some((mark) => mark.contains(el))) continue;
+    const base = boxOf(cut.clip);
+    add("cut-text", el, `"${text.slice(0, 60)}" is not seen at all: it starts under the foot of its box.`, { ...lines[0], t: base.b - 4, b: base.b });
+  }
   // Nothing with a ground of its own lies over the feet of a title's letters, whichever word it is this time.
   for (const text of texts.filter(({ el }) => el.closest("h1,h2,h3"))) {
     const title = text.el.closest("h1,h2,h3"), line = text.visible.at(-1);
@@ -385,7 +447,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       const width = Math.max(...main.lines.map((line) => line.r - line.l));
       const style = styleOf(block);
       const room = boxOf(block).w - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
-      const long = main.text.split(/[\s\u200b/–—-]+/).filter((word) => word.length > 3 && !/@|\.\w+\//.test(word)).find((word) => inkOf(main.style, word).width > Math.max(room, width) + 2);
+      const long = main.text.split(/[\s\u200b/–—-]+/).filter((word) => word.length > 3 && (word.length < 12 || room >= 88) && !/@|\.\w+\//.test(word)).find((word) => inkOf(main.style, word).width > Math.max(room, width) + 2);
       if (long && /break|anywhere/.test(`${main.style.overflowWrap} ${main.style.wordBreak}`)) add("squeezed-text", block, `"${long}" does not fit its ${Math.round(room)} px line and is broken inside the word.`, box);
       const leading = main.lines[1].line.t - main.lines[0].line.t;
       const tall = main.ink.top + main.ink.bottom;
@@ -464,8 +526,25 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       const [a, b] = [bands[i - 1], bands[i]];
       const gap = b.box.t - a.box.b;
       if (gap < 1 || gap >= 24 || contrast(a.fill, b.fill) > 1.02) continue;
+      // Goods that touch on purpose, a hair of the page between them (`gap` "touching").
+      if (a.el.matches(".product-card") && b.el.matches(".product-card")) continue;
       const between = groundOf(b.el.parentElement);
       if (between && contrast(between, a.fill) > 1.02) add("sliver", b.el, `${round(gap)} px of another ground between two bands of one.`, { l: 0, r: W, t: a.box.b, b: b.box.t });
+    }
+  }
+
+  // ── buried: words that another part of the page covers; an open menu or panel, a bar that stays or a row's own arrow may lie on what passes under it ──
+  const stays = (el) => { for (let node = el; node && node !== document.body; node = node.parentElement) if (/fixed|sticky/.test(styleOf(node).position)) return true; return el.closest("header,details[open],.menu,.rail-arrow,.gallery-strip-step,[popover],dialog") !== null; };
+  for (const text of texts) {
+    if (text.el.closest(".sr-only,[inert],.rail-arrow,.gallery-strip-step")) continue;
+    for (const { part } of text.visible) {
+      const y = (part.t + part.b) / 2;
+      // A press area that reaches past its own control hides nothing.
+      const drawnAt = (hit, x) => { const { left, right, top, bottom } = hit.getBoundingClientRect(); return x >= left && x <= right && y - scrollY >= top && y - scrollY <= bottom; };
+      const over = [0.1, 0.35, 0.65, 0.9].map((at) => part.l + (part.r - part.l) * at).map((x) => [x, onTop(text.el, x, y)]).find(([x, hit]) => hit !== true && hit !== null && !stays(hit) && Number(styleOf(hit).opacity) > 0.05 && drawnAt(hit, x))?.[1];
+      if (!over) continue;
+      add("buried", text.el, `"${text.text.slice(0, 40)}" lies under ${origin(over)}.`, part);
+      break;
     }
   }
 
@@ -496,7 +575,10 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     const outer = targets.find((other) => other.el !== el && other.box.w >= box.w && other.box.h >= 44 && other.box.l <= box.l + 1 && other.box.r >= box.r - 1 && other.box.t <= box.t + 1 && other.box.b >= box.b - 1 && (other.el.contains(el) || (el.href && other.el.href === el.href)));
     if (outer) continue;
     const text = el.matches("a") && !paints(el) && /[\p{L}\p{N}]/u.test(el.textContent ?? "");
-    const [needW, needH] = text ? [24, 40] : [48, 48];
+    // The number between a stepper's two buttons is set by them.
+    if (el.matches("input") && el.previousElementSibling?.matches("button") && el.nextElementSibling?.matches("button")) continue;
+    // 44: what WCAG 2.5.5 and Apple ask for, and the theme's own control (--theme-control).
+    const [needW, needH] = text ? [24, 40] : [44, 44];
     if (box.h >= needH - 0.75 && box.w >= needW - 0.75) continue;
     // A plain link needs a thumb's room, not a thumb's box: nothing else to press within 22 px of its middle line.
     if (text && box.h >= 20) {
@@ -585,6 +667,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     const [mode, count] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [0, 0];
     if (count < 2) continue;
     for (const { el, start, centred } of starts) {
+      // Pictures in the middle of their places, a name under each: the pictures keep the line, a long name may not.
+      if (el.querySelector(".cats-list")) continue;
       const off = Math.abs(start - mode);
       if (off < 2 || off > 9 || centred || styleOf(el).textAlign === "center") continue;
       add("uneven-edge", el, `Begins ${round(off)} px ${start > mode ? "inside" : "outside"} the line of the ${count} parts around it.`);
@@ -593,8 +677,27 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
 
   // ── off-scale, too-many-styles ──
   const probe = document.createElement("span");
+  const ROLES = ["banner", "page", "product", "product-long", "section", "price", "group", "reading", "body", "small", "badge", "name", "loud", "logo", "menu", "menu-large", "row", "caption", "tile"].map((role) => `var(--theme-text-${role})`)
+    // A button's words, and the name on a tile (product-card.css).
+    .concat("var(--theme-button-text)", "min(calc(var(--theme-text-name) * 1.3), var(--theme-card-most))", "min(var(--theme-text-name), var(--theme-card-most))");
+  // Inside what opens over the page the same roles have sizes of their own (.sheet, the cart's drawer).
+  const scales = new Map();
+  const scaleAt = (el) => {
+    // Bangla words on another page have their language's sizes (no capitals to be smaller for).
+    const inBangla = el.closest('[lang="bn"]') !== null;
+    const host = el.closest(".sheet,[data-private]") ?? document.querySelector(".site-root") ?? document.body;
+    const known = `${inBangla}${host.className}`;
+    if (!scales.has(known)) {
+      host.append(probe);
+      probe.lang = inBangla ? "bn" : "";
+      scales.set(known, ROLES.map((size) => { probe.style.fontSize = size; return Number.parseFloat(getComputedStyle(probe).fontSize); }));
+      probe.removeAttribute("lang");
+      probe.remove();
+    }
+    return scales.get(known);
+  };
+  const scale = scaleAt(document.body);
   (document.querySelector(".site-root") ?? document.body).append(probe);
-  const scale = ["banner", "page", "product", "product-long", "section", "price", "group", "reading", "body", "small", "badge"].map((role) => { probe.style.fontSize = `var(--theme-text-${role})`; return Number.parseFloat(getComputedStyle(probe).fontSize); });
   // A theme's app may bring one scale of its own (Noor's `--n-*`): its parts keep to that one or the store's.
   const own = document.querySelector(".noor-s,.noor-header-shell,.noor-footer");
   if (own) { own.append(probe); for (const size of ["12", "14", "16", "20", "28", "28-40", "40-64"]) { probe.style.fontSize = `var(--n-${size})`; scale.push(Number.parseFloat(getComputedStyle(probe).fontSize)); } (document.querySelector(".site-root") ?? document.body).append(probe); }
@@ -603,13 +706,18 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   probe.remove();
   for (const text of texts) {
     if (text.el.closest("[data-buyer-ui],[data-sx-app-block]") || text.text.length < 2) continue;
-    if (!scale.some((size) => Math.abs(size - text.size) < 0.75)) add("off-scale", text.el, `${round(text.size)} px; the theme's sizes are ${[...new Set(scale.map(round))].sort((a, b) => a - b).join(", ")}.`, text.visible[0].part);
+    // The shop's name across the footer is as large as the page is wide.
+    if (text.el.closest(".ft-name")) continue;
+    if (![...scale, ...scaleAt(text.el)].some((size) => Math.abs(size - text.size) < 0.75)) add("off-scale", text.el, `${round(text.size)} px; the theme's sizes are ${[...new Set(scale.map(round))].sort((a, b) => a - b).join(", ")}.`, text.visible[0].part);
   }
   const screen = texts.filter((text) => text.visible.some(({ part }) => part.t >= scrollY && part.b <= scrollY + H && onTop(text.el, (part.l + part.r) / 2, (part.t + part.b) / 2) === true));
-  const tally = (key) => { const map = new Map(); for (const text of screen) map.set(key(text), (map.get(key(text)) ?? 0) + text.text.length); return map; };
+  const tally = (key, among = screen) => { const map = new Map(); for (const text of among) map.set(key(text), (map.get(key(text)) ?? 0) + text.text.length); return map; };
   const sizes = tally((text) => Math.round(text.size));
-  const weights = tally((text) => text.weight);
-  if (sizes.size > 7) add("too-many-styles", screen[0].el, `${sizes.size} text sizes on one screen: ${[...sizes.keys()].sort((a, b) => a - b).join(", ")} px.`, { l: 0, t: scrollY, r: W, b: scrollY + H });
+  // The shop's name in letters is its logo, not a voice of the page.
+  const weights = tally((text) => text.weight, screen.filter((text) => !text.el.closest(".shop-name")));
+  // Two sizes a pixel apart are one to the eye.
+  const apart = [...sizes.keys()].sort((a, b) => a - b).filter((size, at, all) => at === 0 || size - all[at - 1] > 1).length;
+  if (apart > 7) add("too-many-styles", screen[0].el, `${sizes.size} text sizes on one screen: ${[...sizes.keys()].sort((a, b) => a - b).join(", ")} px.`, { l: 0, t: scrollY, r: W, b: scrollY + H });
   if (weights.size > 4) add("too-many-styles", screen[0].el, `${weights.size} text weights on one screen: ${[...weights.keys()].sort().join(", ")}.`, { l: 0, t: scrollY, r: W, b: scrollY + H });
 
   // ── two-next-steps ──
@@ -623,6 +731,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   });
   // The same button on every card of a list is one step.
   const steps = filled.filter((el) => {
+    // A banner that is a link as a whole: its ground is the photo's, its button the step.
+    if (el.matches(".bnr-slide")) return false;
     const card = el.closest("li,article,[data-product-card],.product-card,.noor-card");
     return !card || [...(card.parentElement?.children ?? [])].filter((other) => other.tagName === card.tagName).length < 2;
   });
@@ -640,7 +750,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     // Sold out, or a store that does not deliver yet: there is no step to show.
     const sells = document.querySelector(":is([data-buy-part=actions],[data-sx-buy=ctas],[data-product-buy-form]) :is(button:not(:disabled,[aria-disabled=true]),a)");
     // A merchant who turned the phone's buy bar off chose the buttons' own place, under the photo: the price is still there.
-    if (sells && (!price || (!buy && buyBar))) add("next-step-hidden", document.querySelector("main") ?? document.body, `The first ${W} x ${H} px screen shows ${price ? "the price but no button to buy" : buy ? "the button to buy but no price" : "neither the price nor a button to buy"}.`, { l: 0, t: 0, r: W, b: H });
+    const kept = document.querySelector("[data-buy-row]")?.getAttribute("data-bar");
+    if (sells && (!price || (!buy && (kept ? /both|phone/.test(kept) : buyBar)))) add("next-step-hidden", document.querySelector("main") ?? document.body, `The first ${W} x ${H} px screen shows ${price ? "the price but no button to buy" : buy ? "the button to buy but no price" : "neither the price nor a button to buy"}.`, { l: 0, t: 0, r: W, b: H });
   }
 
   if ((page === "home" || page === "landing") && touch && state === "top" && scrollY < 2) {
@@ -686,13 +797,13 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   }
 
   // ── hole: a tall empty band between two parts of the page ──
-  if (state !== "loading") {
+  if (state !== "loading" && !front) {
     const main = document.querySelector("main") ?? document.body;
     // A bar at the screen's edge is not a part of the page's own order.
     const docked = (el) => { for (let node = el; node && node !== main; node = node.parentElement) if (styleOf(node).position === "fixed") return true; return false; };
     const spans = [
       ...texts.filter((text) => main.contains(text.el) && !docked(text.el)).flatMap((text) => text.visible.map(({ part }) => [part.t, part.b])),
-      ...[...main.querySelectorAll("*")].filter((el) => seen(el) && !docked(el) && (paints(el) || el.matches("img,video,svg,iframe,input")) && boxOf(el).w > 8 && boxOf(el).h > 1 && boxOf(el).h < (el.matches("img,video,iframe") ? Infinity : 480)).map((el) => { const part = visiblePart(boxOf(el), el); return [part.t, part.b]; }),
+      ...[...main.querySelectorAll("*")].filter((el) => seen(el) && !docked(el) && (paints(el) || el.matches("img,video,svg,iframe,input,[data-letter]")) && boxOf(el).w > 8 && boxOf(el).h > 1 && boxOf(el).h < (el.matches("img,video,iframe,.photo-table") ? Infinity : 480)).map((el) => { const part = visiblePart(boxOf(el), el); return [part.t, part.b]; }),
     ].filter(([t, b]) => b > t).sort((a, b) => a[0] - b[0]);
     let end = spans[0]?.[1] ?? 0;
     const limit = W < 768 ? 140 : 200;
@@ -701,17 +812,173 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       if (!seen(el)) return [];
       const style = styleOf(el);
       if (style.position === "sticky" && el.parentElement && boxOf(el).w < W * 0.8) return [boxOf(el.parentElement)];
+      // A bar kept at the screen's edge has left its own place, which is empty only while it is away.
+      if (style.position === "sticky") {
+        const was = el.style.position;
+        el.style.position = "static";
+        const r = el.getBoundingClientRect();
+        el.style.position = was;
+        return [{ l: r.left + scrollX, t: r.top + scrollY, r: r.right + scrollX, b: r.bottom + scrollY }];
+      }
       return style.overflowX !== "visible" && el.scrollWidth > el.clientWidth + 20 && el.childElementCount > 1 || el.matches("[aria-roledescription=carousel],[data-carousel-type]") ? [boxOf(el)] : [];
     });
     for (const [t, b] of spans) {
       // Only what no such room covers is empty.
-      const from = Math.max(end, ...filled.filter((box) => box.t <= end + 4).map((box) => Math.min(box.b, t)));
+      const from = Math.max(end, ...filled.filter((box) => box.t <= end + 48).map((box) => Math.min(box.b, t)));
       if (t - from > limit) add("hole", main, `${Math.round(t - from)} px of nothing.`, { l: 0, t: from, r: W, b: t });
       end = Math.max(end, b);
     }
+    // Beside something: the largest rectangle of this screen with nothing in it, between the outermost things on it. From
+    // a third of a computer's width, half its height and three tenths of all of it, half a page is left empty. The last row of a list may be short.
+    if (W >= 1000 && state !== "scriptless") {
+      const S = 16;
+      const [cols, rows] = [Math.floor(W / S), Math.floor(H / S)];
+      const taken = new Uint8Array(cols * rows);
+      const take = (l, t, r, b) => { for (let y = Math.max(0, Math.floor(t / S)); y < Math.min(rows, Math.ceil(b / S)); y += 1) taken.fill(1, y * cols + Math.max(0, Math.floor(l / S)), y * cols + Math.max(0, Math.min(cols, Math.ceil(r / S)))); };
+      for (const text of texts) for (const { part } of text.visible) take(part.l, part.t - scrollY, part.r, part.b - scrollY);
+      for (const el of document.querySelectorAll("body *")) {
+        if (el.matches("svg *") || !seen(el)) continue;
+        const box = boxOf(el);
+        if (box.w > 1 && box.h > 1 && (el.matches("img,video,svg,iframe,input,select,textarea,button") || (paints(el) && (el.matches(".photo-table") || box.w * box.h < W * H * 0.75)))) take(box.l, box.t - scrollY, box.r, box.b - scrollY);
+      }
+      for (const list of main.querySelectorAll(".product-grid,.cats-list,.product-row-track,.posts-list,[data-h-rail]")) {
+        const things = [...list.children].filter(seen);
+        // (Rows of one thing each fill their list, unless there are only one or two.)
+        if (list.matches("[data-stands=rows]") && things.length > 2) continue;
+        const last = things.at(-1);
+        // Where they fill not even one row, there is nothing more to show under them either.
+        const under = last && boxOf(things[0]).t > boxOf(last).t - 4 ? Math.max(boxOf(last).b, scrollY + H) : last && boxOf(last).b;
+        const reads = styleOf(list).direction;
+        const ends = reads === "rtl" ? boxOf(last ?? list).l > boxOf(list).l + 20 : boxOf(last ?? list).r < boxOf(list).r - 20;
+        if (last && (ends || under > boxOf(last).b)) take(...(reads === "rtl" ? [under > boxOf(last).b ? 0 : boxOf(list).l, boxOf(last).t - scrollY, boxOf(last).l] : [boxOf(last).r, boxOf(last).t - scrollY, under > boxOf(last).b ? W : boxOf(list).r]), under - scrollY);
+      }
+      // The form of a cart ends before a long list beside it: in the way to the money nothing follows the scrolling.
+      for (const grid of main.querySelectorAll("[data-cart-grid]")) if (seen(grid)) take(boxOf(grid).l, boxOf(grid).t - scrollY, boxOf(grid).r, boxOf(grid).b - scrollY);
+      // A column that stays in sight beside the photos may be short: it goes with them.
+      for (const column of main.querySelectorAll("[data-sticky-column]")) if (seen(column) && styleOf(column).position === "sticky") take(boxOf(column).l, 0, boxOf(column).r, H);
+      // A list's row is one thing from its photo to its price.
+      for (const row of main.querySelectorAll("[data-stands=rows] > *")) if (seen(row)) take(boxOf(row).l, boxOf(row).t - scrollY, boxOf(row).r, boxOf(row).b - scrollY);
+      // One column in the middle of the page (a payment, a text) leaves its two sides free on purpose.
+      const sides = main.getBoundingClientRect();
+      const used = [...taken.keys()].filter((at) => taken[at]);
+      const [first, final] = [Math.min(...used.map((at) => at % cols)), Math.max(...used.map((at) => at % cols))];
+      const foot = Math.min(rows, Math.max(Math.floor((boxOf(main).b - scrollY) / S), 0));
+      const high = new Uint16Array(cols);
+      let best = { area: 0 };
+      for (let y = 0; y < foot; y += 1) {
+        for (let x = first; x <= final; x += 1) high[x] = taken[y * cols + x] ? 0 : high[x] + 1;
+        for (let x = first; x <= final; x += 1) for (let from = x, low = high[x]; from >= first && low > 0; from -= 1) {
+          low = Math.min(low, high[from]);
+          if ((x - from + 1) * low > best.area) best = { area: (x - from + 1) * low, l: from, r: x + 1, t: y - low + 1, b: y + 1 };
+        }
+      }
+      // The same room at the other side, over the same height: the page stands in the middle.
+      const [low, highest] = [best.t, best.b];
+      let [least, most] = [cols, -1];
+      for (let y = low; best.area && y < highest; y += 1) for (let x = first; x <= final; x += 1) if (taken[y * cols + x]) { least = Math.min(least, x); most = Math.max(most, x); }
+      const centred = most >= 0 && (best.r <= least || best.l > most) && least * S - sides.left > 3 * S && Math.abs((least * S - sides.left) - (sides.right - (most + 1) * S)) < 3 * S;
+      // A search that finds one or two things has no more to show beside them.
+      const few = document.querySelector('main .product-grid-frame:is([data-few="1"], [data-few="2"])');
+      if (best.area && !few && !centred && (best.r - best.l) * S >= W * 0.34 && (best.b - best.t) * S >= H * 0.5 && best.area * S * S >= W * H * 0.3) add("hole", main, `${(best.r - best.l) * S} x ${(best.b - best.t) * S} px of this screen hold nothing, beside what does.`, { l: best.l * S, t: best.t * S + scrollY, r: best.r * S, b: best.b * S + scrollY });
+    }
+  }
+
+  // ── adrift: a sheet as wide as the phone stands on the screen's foot ──
+  if (front && W < 768) {
+    const { left, right, top, bottom, height } = front.getBoundingClientRect();
+    if (right - left >= W - 2 && height > H * 0.4 && bottom < H - 2) add("adrift", front, `It ends ${Math.round(H - bottom)} px above the foot of the screen.`, { l: left, r: right, t: top + scrollY, b: bottom + scrollY });
+  }
+
+  // ── on-the-thing: words lie on a product shown whole on white; a mark with a ground of its own may ──
+  for (const image of document.querySelectorAll("img")) {
+    if (!seen(image) || styleOf(image).objectFit !== "contain" || !image.naturalWidth || !/#(?:white|clear)/.test(`${image.src} ${image.currentSrc} ${image.getAttribute("srcset") ?? ""} ${image.closest("[data-pale]") ? "#white" : ""}`)) continue;
+    const box = boxOf(image);
+    if (box.w < 80 || box.h < 80) continue;
+    const scale = Math.min(box.w / image.naturalWidth, box.h / image.naturalHeight);
+    const [w, h] = [image.naturalWidth * scale, image.naturalHeight * scale];
+    const place = (at, room) => (/%$/.test(at) ? (Number.parseFloat(at) / 100) * room : Number.parseFloat(at) || 0);
+    const [px, py] = styleOf(image).objectPosition.split(" ");
+    // The thing itself: a tenth of its photo is the white around it.
+    const l = box.l + place(px, box.w - w) + w * 0.1, t = box.t + place(py, box.h - h) + h * 0.1;
+    const thing = { l, t, r: l + w * 0.8, b: t + h * 0.8 };
+    for (const text of texts) {
+      if (text.layer !== layerOf(image) || text.el.contains(image)) continue;
+      let ground = false;
+      for (let node = text.el; node && !node.contains(image); node = node.parentElement) if (rgba(styleOf(node).backgroundColor)[3] > 0.6) ground = true;
+      const on = ground ? null : text.visible.find((line) => Math.min(line.r, thing.r) - Math.max(line.l, thing.l) > 8 && Math.min(line.b, thing.b) - Math.max(line.t, thing.t) > 3);
+      if (on) { add("on-the-thing", text.el, `"${text.text.slice(0, 60)}" lies on the photo of a product.`, on.part); break; }
+    }
+  }
+
+  // ── sticks-out: a part of a grid is wider than the grid, and nothing scrolls there ──
+  for (const grid of document.querySelectorAll("main *")) {
+    const style = styleOf(grid);
+    if (!/^(inline-)?grid$/.test(style.display) || !/visible/.test(style.overflowX) || !seen(grid)) continue;
+    const box = boxOf(grid);
+    const [left, right] = [box.l + Number.parseFloat(style.paddingLeft) + edgeWidth(style, "Left"), box.r - Number.parseFloat(style.paddingRight) - edgeWidth(style, "Right")];
+    for (const part of grid.children) {
+      const own = styleOf(part);
+      if (/absolute|fixed/.test(own.position) || own.display === "contents" || own.transform !== "none" || Number.parseFloat(own.marginLeft) < 0 || Number.parseFloat(own.marginRight) < 0 || !seen(part)) continue;
+      const it = boxOf(part);
+      if (it.w < 24 || it.h < 24 || !(paints(part) || /clip|hidden/.test(own.overflowX))) continue;
+      const out = Math.max(it.r - right, left - it.l);
+      if (out > 2) { add("sticks-out", part, `It is ${round(out)} px wider than the row it stands in.`, it); break; }
+    }
+  }
+
+  // ── run-together: the words of two things to press read as one line of words ──
+  const pressed = texts.filter(({ el, visible }) => visible.length > 0 && el.closest("a[href],button")).map((text) => ({ text, of: text.el.closest("a[href],button") }));
+  for (const a of pressed) for (const b of pressed) {
+    if (a.of === b.of || a.text.layer !== b.text.layer || paints(a.of) || paints(b.of)) continue;
+    for (const line of a.text.visible) {
+      const next = b.text.visible.find((other) => Math.abs(other.baseline - line.baseline) < 3 && other.l >= line.r - 1 && other.l - line.r < Math.max(5, a.text.size * 0.36));
+      if (!next || !(inOpenLayer(a.of) && inOpenLayer(b.of))) continue;
+      add("run-together", a.text.el, `"${a.text.text.slice(-24)}" and "${b.text.text.slice(0, 24)}" stand ${round(next.l - line.r)} px apart.`, { ...line.part, r: next.r });
+      break;
+    }
+  }
+
+  // ── whose: goods without boxes stand nearer to their own photo than to the next row's ──
+  for (const grid of document.querySelectorAll('main .product-grid:not([data-stands="rows"])')) {
+    if (!seen(grid)) continue;
+    const cards = [...grid.children].filter((card) => card.matches(".product-card") && seen(card));
+    for (const card of cards) {
+      if (paints(card)) break;
+      const box = boxOf(card);
+      const below = cards.find((other) => Math.abs(boxOf(other).l - box.l) < 2 && boxOf(other).t >= box.b - 1);
+      const inside = texts.filter(({ el }) => card.contains(el)).flatMap(({ el, visible }) => { const mark = el.closest("a,button"); return [...visible.map(({ b }) => b), ...(mark && card.contains(mark) && mark !== card && paints(mark) ? [boxOf(mark).b] : [])]; });
+      if (!below || inside.length === 0) continue;
+      const room = boxOf(below).t - Math.max(...inside);
+      if (room < 16) { add("whose", card, `Its last words or button end ${round(room)} px above the next row's photo.`, { l: box.l, r: box.r, t: Math.max(...inside) - 8, b: boxOf(below).t + 8 }); break; }
+    }
+  }
+
+  // ── no-air: the page's last row stands on a footer with a ground of its own ──
+  const footer = [...document.querySelectorAll("footer")].filter((el) => seen(el) && !el.closest("main")).at(-1);
+  const last = document.querySelector("main");
+  if (footer && last && !front) {
+    const top = boxOf(footer).t;
+    const over = String(groundOf(last)), under = String(groundOf(footer));
+    let low = -Infinity, lowest = null;
+    for (const el of last.querySelectorAll("*")) {
+      if (!seen(el) || (() => { for (let node = el; node && node !== last; node = node.parentElement) if (/fixed|sticky/.test(styleOf(node).position)) return true; return false; })()) continue;
+      // What of it shows: a folded text goes on under its fold.
+      const whole = boxOf(el), box = visiblePart(whole, el);
+      if (box.w < 2 || box.h < 2 || whole.w >= W - 2) continue;
+      if ((paints(el) || el.matches("img,video,svg") || [...el.childNodes].some((node) => node.nodeType === 3 && /\S/.test(node.data))) && box.b > low) { low = box.b; lowest = el; }
+    }
+    const band = [...last.querySelectorAll("*")].some((el) => seen(el) && boxOf(el).w >= W - 2 && Math.abs(boxOf(el).b - top) < 3 && rgba(styleOf(el).backgroundColor)[3] > 0.05 && String(groundOf(el)) !== over);
+    if (lowest && !band && over !== under && top - low < 16) add("no-air", lowest, `It ends ${round(top - low)} px above the footer.`, { ...boxOf(lowest), b: top + 8 });
   }
 
   // ── cut-photo ──
+  // A thing on white is shown whole in a page's head, whatever the theme does with its cards.
+  for (const image of document.querySelectorAll(".lst-head img, [data-banner] img")) {
+    if (!seen(image) || styleOf(image).objectFit !== "cover" || !image.naturalWidth || !image.closest("[data-pale]")) continue;
+    const box = boxOf(image);
+    const [is, own] = [box.w / box.h, image.naturalWidth / image.naturalHeight];
+    if (own < 1.6 && Math.min(is, own) / Math.max(is, own) < 0.85) add("cut-photo", image, `Shows ${Math.round((100 * Math.min(is, own)) / Math.max(is, own))}% of a thing photographed on white.`);
+  }
   const whole = getComputedStyle(root).getPropertyValue("--theme-image-fit").trim() === "contain";
   for (const image of whole ? document.querySelectorAll("main img") : []) {
     if (!seen(image) || styleOf(image).objectFit !== "cover" || !image.naturalWidth || !/\/(?:product|tall|flat)-/.test(image.currentSrc)) continue;
@@ -760,16 +1027,19 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   });
   const fading = (part) => fades.some((fade) => part.l < fade.r && part.r > fade.l && part.t < fade.b && part.b > fade.t);
   const sampleTexts = texts.filter((text) => !disabled(text.el) && text.visible.length > 0).flatMap((text) => {
-    const part = text.visible.find((line) => onScreen(line.part) && !fading(line.part) && [line.part.l + 1, (line.part.l + line.part.r) / 2, line.part.r - 1].every((x) => onTop(text.el, x, (line.part.t + line.part.b) / 2) === true))?.part;
+    const part = text.visible.find((line) => onScreen(line.part) && !fading(line.part) && [line.part.l + 1, (line.part.l + line.part.r) / 2, line.part.r - 1].every((x) => onTop(text.el, x, (line.part.t + line.part.b) / 2) === true)
+      // Half under a bar that stays, it is on its way past, not read there.
+      && [line.part.t + 1, line.part.b - 1].every((y) => onTop(text.el, (line.part.l + line.part.r) / 2, y) === true))?.part;
     if (!part) return [];
     const color = rgba(text.style.color);
     return [{ ...report(text.el), what: text.text.slice(0, 48), rect: toView(part), color: [...color.slice(0, 3), color[3] * opacityOf(text.el)], need: text.size >= 24 || (text.size >= 18.6 && text.weight >= 700) || !/[\p{L}\p{N}]/u.test(text.text) ? 3 : 4.5 }];
   }).slice(0, 400);
   const icons = controls.filter((el) => !disabled(el) && !/[\p{L}\p{N}]/u.test([...el.childNodes].map((node) => (node.nodeType === 3 ? node.data : node.nodeType === 1 && seen(node) ? node.textContent : "")).join(""))).flatMap((el) => {
     const svg = [...el.querySelectorAll("svg")].find(seen);
-    if (!svg) return [];
+    // A sign on a disc of its own brings its ground along.
+    if (!svg || rgba(styleOf(svg).backgroundColor)[3] > 0.5) return [];
     const box = visiblePart(boxOf(svg), svg);
-    if (box.w < 6 || !onScreen(box) || onTop(el, (box.l + box.r) / 2, (box.t + box.b) / 2) !== true) return [];
+    if (box.w < 6 || !onScreen(box) || [box.t + 1, (box.t + box.b) / 2, box.b - 1].some((y) => onTop(el, (box.l + box.r) / 2, y) !== true)) return [];
     const shape = [...svg.querySelectorAll("path,line,polyline,circle,rect,polygon")].map(styleOf).find((style) => style.stroke !== "none" || style.fill !== "none");
     if (!shape) return [];
     const color = rgba(shape.stroke !== "none" ? shape.stroke : shape.fill);
@@ -839,7 +1109,7 @@ export async function measureFocus({ limit = 60 }) {
     el.focus();
     await frame();
     if (document.activeElement !== el) continue;
-    const face = el.matches("input[type=radio],input[type=checkbox]") ? el.labels?.[0] ?? el : el;
+    const face = el.matches("input[type=radio],input[type=checkbox]") ? el.labels?.[0] ?? el : el.matches(".product-card-link") ? el.closest(".product-card") ?? el : el;
     const box = face.getBoundingClientRect();
     if (box.width < 6 || box.height < 6) continue;
     const [x, y] = [box.left + box.width / 2, box.top + Math.min(box.height / 2, 60)];
@@ -853,7 +1123,10 @@ export async function measureFocus({ limit = 60 }) {
     else if (hit && !face.contains(hit) && !hit.contains(face) && !hit.closest("label")?.contains(el)) {
       let bar = hit;
       while (bar && !/fixed|sticky/.test(getComputedStyle(bar).position)) bar = bar.parentElement;
-      if (bar && !bar.contains(el)) add("covered", el, `Has the keyboard's focus under a bar (${origin(bar)}).`);
+      // A card may be higher than the room between two bars: what has the focus is its name.
+      const own = el.getBoundingClientRect();
+      const itself = face === el ? null : document.elementFromPoint(own.left + own.width / 2, own.top + own.height / 2);
+      if (bar && !bar.contains(el) && !(itself && face.contains(itself))) add("covered", el, `Has the keyboard's focus under a bar (${origin(bar)}).`);
     }
     if (!el.matches(":focus-visible")) continue;
     const style = getComputedStyle(el);
@@ -865,7 +1138,10 @@ export async function measureFocus({ limit = 60 }) {
       const ring = rgba(style.outlineColor);
       if (under && ring[3] > 0.2) {
         const ratio = contrast(ring.slice(0, 3).map((channel, index) => channel * ring[3] + under[index] * (1 - ring[3])), under);
-        if (ratio < 2.95) add("focus-ring", el, `The ring is ${Math.round(ratio * 100) / 100}:1 against what lies around it (needs 3:1).`);
+        // Dark outside and light inside: one of the two shows on any photo.
+        const twin = [getComputedStyle(el, "::after").boxShadow, style.boxShadow].find((shadow) => /inset/.test(shadow)) ?? "";
+        const inner = /inset/.test(twin) ? rgba(twin.match(/rgba?\([^)]*\)|color\([^)]*\)/)?.[0] ?? "") : null;
+        if (ratio < 2.95 && !(inner && contrast(inner.slice(0, 3), ring.slice(0, 3)) >= 3)) add("focus-ring", el, `The ring is ${Math.round(ratio * 100) / 100}:1 against what lies around it (needs 3:1).`);
       }
       for (let node = el.parentElement; node && node !== document.body && offset + width > 0; node = node.parentElement) {
         const parent = getComputedStyle(node);

@@ -31,7 +31,8 @@ import {
 import { pageWait } from "@/lib/rate-limit-wait";
 import { pagePath } from "@/lib/presence-url";
 import { whenPressEnds } from "@/lib/press-end";
-import { pageLocale, signInApps } from "@/lib/app-services";
+import { pageLocale } from "@/lib/app-services";
+import { signInApps } from "@/lib/page-sign-in-apps";
 import { continueWithLabel, signInAppHref, signInLanguage } from "@/lib/sign-in-apps";
 import { signInCopy } from "@/lib/sign-in-copy";
 import { pagePhoneCountry, phoneCountryChoices, phoneCountryOption, phoneCountryWords, visitorCountry } from "@/lib/phone-countries";

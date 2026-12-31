@@ -19,6 +19,8 @@ import type { ProductCondition } from "@scalius/shared/product-condition";
 import { storefrontCopy, storefrontLanguage } from "@/lib/storefront-copy";
 import { pageLanguage } from "@/lib/store-time-zone";
 import type { StorefrontPhotoFrame } from "@scalius/shared/storefront-theme";
+import { mediaGroundOf, type MediaGround } from "@scalius/shared/media-variants";
+import { photoAt } from "@/lib/photo-ground";
 
 export type ProductCardProduct = Product & { secondaryImageUrl?: string | null; imageAspect?: number | null; chosenVariantId?: string; chosenValue?: string };
 
@@ -28,9 +30,8 @@ const SWATCHES_MAX = 4;
 /** Intrinsic `width`/`height` per photo frame (the box's CSS ratio). */
 export const CARD_IMAGE_DIMENSIONS = {
   square: { width: 400, height: 400 },
-  portrait: { width: 400, height: 500 },
-  phone: { width: 400, height: 533 },
-  landscape: { width: 400, height: 300 },
+  tall: { width: 400, height: 533 },
+  wide: { width: 400, height: 300 },
 } as const satisfies Record<StorefrontPhotoFrame, { width: number; height: number }>;
 
 interface ProductCardFactValues {
@@ -53,7 +54,7 @@ export interface ProductCardModel {
   href: string;
   soldOut: boolean;
   /** Null when the product has no photo. `original`: it has no smaller copies yet. */
-  image: { src: string; srcset: string | undefined; alt: string; original: boolean } | null;
+  image: { src: string; srcset: string | undefined; alt: string; original: boolean; /** What lies behind the thing on it, once measured. */ ground: MediaGround | undefined; /** Its focus point, for a frame that cuts it (photoAt). */ at: string | undefined } | null;
   /**
    * The hover photo's CDN URL and the card's `srcset` cap: the card names it
    * once and its intent script derives the same `src` (480px) and capped
@@ -160,6 +161,13 @@ export function cardCondition(condition: ProductCondition | null | undefined): c
   return condition === "used" || condition === "refurbished";
 }
 
+/** The description's first words; cut in the middle of a sentence they say so, without a comma or a dash hanging at their end. */
+function firstWords(words: string | null | undefined): string | null {
+  const text = nonEmpty(words);
+  if (!text) return null;
+  return /[.!?।…:]$/u.test(text) ? text : `${text.replace(/[\s,;–—-]+$/u, "")}…`;
+}
+
 export function productCardModel(
   product: ProductCardProduct,
   options: {
@@ -189,7 +197,7 @@ export function productCardModel(
     (product.customization?.fields.length ?? 0) === 0;
   return {
     name: product.name,
-    words: nonEmpty(product.cardFacts?.words) ?? null,
+    words: firstWords(product.cardFacts?.words),
     condition: cardCondition(product.productCondition) ? storefrontCopy(storefrontLanguage(pageLanguage())).card.condition[product.productCondition!] : null,
     href: productHref(product, getRuntimePresence(), options.choose),
     soldOut,
@@ -202,6 +210,8 @@ export function productCardModel(
           alt: product.imageAlt || product.name,
           // Until its smaller copies are made a photo shows as it was uploaded, and waits for its turn.
           original: isUnrenderedMediaOriginal(photo),
+          ground: mediaGroundOf(photo) ?? undefined,
+          at: photoAt(photo),
         }
       : null,
     hoverImage: hoverPhoto

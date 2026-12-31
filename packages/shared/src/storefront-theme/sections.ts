@@ -34,6 +34,7 @@ const aiDraft = z.literal(true).optional();
 export const storefrontSectionKeptFromSchema = z.union([z.string().regex(/^[a-z][a-z0-9-]{0,39}$/), storefrontAppKeySchema]);
 
 /** How `category_tiles` draws the categories (see the section's comment). */
+export const STOREFRONT_HERO_LAYOUTS = ["cover", "inset", "half", "trio", "strip"] as const;
 export const STOREFRONT_CATEGORY_TILE_STYLES = ["round", "tiles", "tall", "wide"] as const;
 export type StorefrontCategoryTileStyle = (typeof STOREFRONT_CATEGORY_TILE_STYLES)[number];
 /** Fewer categories than this are no choice. */
@@ -227,13 +228,20 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
     hero: section({
       type: "hero",
       settings: z.object({
-        // How the photo lies: a low strip inside the page's margins, the whole of it a link; from edge to edge, its
-        // words at its foot; or beside its words (on a phone above them).
-        layout: z.enum(["strip", "cover", "beside"]),
+        // How the photo lies: from edge to edge with its words on it (`cover`); the same inside the page's margins with
+        // the theme's corners (`inset`); beside its words on a colour (`half`); one large and two small ones, a slide each
+        // (`trio`); or a low strip.
+        layout: z.enum(STOREFRONT_HERO_LAYOUTS),
+        /** Most of the window's height, or two thirds of it. */
+        tall: z.boolean(),
+        /** Where the words stand. */
+        words: z.enum(["start", "middle"]),
+        /** The colour beside the photo of a `half`. */
+        ground: z.enum(["soft", "accent", "brand", "dark"]),
         /** The slides, in order; without a photo there is no banner. One is best: the others are moved by a finger or an arrow, never by themselves. */
         slides: z.array(storefrontHeroSlideSchema).max(STOREFRONT_HERO_SLIDE_LIMIT),
       }).strict(),
-      defaults: { layout: "strip", slides: [] },
+      defaults: { layout: "inset", tall: false, words: "start", ground: "soft", slides: [] },
     }),
     /** Delivery facts or the merchant's points. The section's presence is its switch. */
     "usp_strip": section({

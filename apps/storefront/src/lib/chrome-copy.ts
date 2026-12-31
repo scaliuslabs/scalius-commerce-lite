@@ -11,6 +11,9 @@ export interface ChromeCopy {
   home: string;
   header: {
     openMenu: string;
+    /** The note after "Add to cart", and its way to the cart. */
+    added: string;
+    goToCart: string;
     closeMenu: string;
     search: string;
     searchProducts: string;
@@ -69,7 +72,7 @@ export const CHROME_EN: ChromeCopy = {
   close: "Close",
   home: "Home",
   header: {
-    openMenu: "Open menu",
+    openMenu: "Open menu", added: "Added to your cart", goToCart: "Go to cart",
     closeMenu: "Close menu",
     search: "Search",
     searchProducts: "Search products",
@@ -79,7 +82,7 @@ export const CHROME_EN: ChromeCopy = {
     ask: "Ask us",
     track: "Track",
     clearSearch: "Clear the search",
-    darkColors: "Dark colours",
+    darkColors: "Dark mode",
   },
   nav: {
     main: "Main navigation",
@@ -124,7 +127,7 @@ export const CHROME_BN: ChromeCopy = {
   close: "বন্ধ করুন",
   home: "হোম",
   header: {
-    openMenu: "মেনু খুলুন",
+    openMenu: "মেনু খুলুন", added: "কার্টে যোগ হয়েছে", goToCart: "কার্টে যান",
     closeMenu: "মেনু বন্ধ করুন",
     search: "খুঁজুন",
     searchProducts: "পণ্য খুঁজুন",
@@ -134,7 +137,7 @@ export const CHROME_BN: ChromeCopy = {
     ask: "জিজ্ঞেস করুন",
     track: "ট্র্যাক",
     clearSearch: "খোঁজা মুছুন",
-    darkColors: "গাঢ় রং",
+    darkColors: "ডার্ক মোড",
   },
   nav: {
     main: "প্রধান মেনু",

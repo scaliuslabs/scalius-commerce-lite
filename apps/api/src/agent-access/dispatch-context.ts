@@ -147,3 +147,7 @@ export function getPluginDispatchPrincipal(env: Env): PluginPrincipal | null {
   const principal = (env as InternalDispatchEnv)[OPERATION_DISPATCH_PRINCIPAL];
   return isPluginPrincipal(principal) ? principal : null;
 }
+
+/** The agent or the app an in-process operation dispatch acts as; null for a request of the storefront or the dashboard. */
+export const getOperationDispatchPrincipal = (env: Env): OperationPrincipal | null =>
+  getAgentDispatchPrincipal(env) ?? getPluginDispatchPrincipal(env);

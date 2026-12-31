@@ -143,6 +143,14 @@
   "kind": "max",
   "value": 1000
  },
+ "$.blocks.footer|large.bindings{key} max_length": {
+  "kind": "max",
+  "value": 160
+ },
+ "$.blocks.footer|large.settings.about max_length": {
+  "kind": "max",
+  "value": 1000
+ },
  "$.blocks.header|centered-logo.bindings{key} max_length": {
   "kind": "max",
   "value": 160
@@ -155,7 +163,7 @@
   "kind": "max",
   "value": 160
  },
- "$.blocks.listing.layout|auto.bindings{key} max_length": {
+ "$.blocks.header|two-rows.bindings{key} max_length": {
   "kind": "max",
   "value": 160
  },
@@ -226,14 +234,6 @@
  "$.blocks.product.below max_length": {
   "kind": "max",
   "value": 9
- },
- "$.blocks.product.fewFacts.below greater_than": {
-  "kind": "min",
-  "value": 1
- },
- "$.blocks.product.fewFacts.below less_than": {
-  "kind": "max",
-  "value": 20
  },
  "$.blocks.receipt.sections length_equals": {
   "kind": "max",
@@ -318,10 +318,6 @@
  "$.layouts{}|collection.from max_length": {
   "kind": "max",
   "value": 120
- },
- "$.layouts{}|collection.listing.layout|auto.bindings{key} max_length": {
-  "kind": "max",
-  "value": 160
  },
  "$.layouts{}|collection.listing.layout|overview.bindings{key} max_length": {
   "kind": "max",
@@ -6818,14 +6814,6 @@
  "$.layouts{}|product.product.below max_length": {
   "kind": "max",
   "value": 9
- },
- "$.layouts{}|product.product.fewFacts.below greater_than": {
-  "kind": "min",
-  "value": 1
- },
- "$.layouts{}|product.product.fewFacts.below less_than": {
-  "kind": "max",
-  "value": 20
  },
  "$.layouts{}|product.sections max_length": {
   "kind": "max",

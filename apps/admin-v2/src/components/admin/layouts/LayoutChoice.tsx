@@ -22,7 +22,7 @@ import { LayoutPicture } from "./LayoutPicture";
 
 const DEFAULT = "default";
 
-export function LayoutChoice({ data, kind, value, onChange, follows, suits = [], path = null, label: name, help, readOnly = false }: LayoutFieldProps & { data: ThemeLayouts; label: string }) {
+export function LayoutChoice({ data, kind, value, onChange, follows, path = null, label: name, help, readOnly = false }: LayoutFieldProps & { data: ThemeLayouts; label: string }) {
   const t = useMessages(layoutChoiceMessages);
   const layouts = data.layouts.filter((layout) => layout.kind === kind);
   const byId = new Map(layouts.map((layout) => [layout.id, layout]));
@@ -34,15 +34,13 @@ export function LayoutChoice({ data, kind, value, onChange, follows, suits = [],
     if (layout?.state !== "gone" || layout.use === null) return layout?.state === "gone" ? "follow" : null;
     return layout.use === id ? null : means(layout.use);
   };
-  const suited = layouts.find((layout) => layout.state === "live" && layout.suits.some((suit) => suits.includes(suit)))?.id ?? null;
-  const decision = chooseStorefrontLayout({ named: [value, ...(follows?.categories ?? []).map((category) => category.layout)], means, suited });
+  const decision = chooseStorefrontLayout({ named: [value, ...(follows?.categories ?? []).map((category) => category.layout)], means });
   const shown = byId.get(decision.id ?? DEFAULT);
   const chosen = value === null ? null : byId.get(value) ?? null;
   const draftOnly = chosen?.state === "draft";
   const lost = value !== null && value !== DEFAULT && !draftOnly && means(value) !== "default" && decision.id !== value;
   const why = decision.from === "category" ? t("fromCategory", { name: follows!.categories![decision.at! - 1]!.name })
-    : decision.from === "automatic" ? t("fromKind")
-      : decision.id === null ? t("fromTheme") : shown?.for ?? null;
+    : decision.id === null ? t("fromTheme") : shown?.for ?? null;
   const note = lost ? t("gone", { name: chosen?.name ?? value, other: shown?.name ?? t("themeDefault") }) : draftOnly ? t("draftOnly") : null;
 
   const option = (layout: ThemeLayout, group: string): SearchableSelectOption => ({

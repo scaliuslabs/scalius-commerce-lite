@@ -13,6 +13,13 @@
  * feeds, rich content) which smaller renditions exist, so no transform service
  * and no extra metadata round-trip are needed. Any other URL is served as-is.
  *
+ * On the store's own pages that URL also says what is known of the photo, as a
+ * fragment (its mark, MediaMark): what lies behind the thing on it, and the
+ * point to keep in view when a frame cuts it, unless that is the middle:
+ * `media/<id>.<ext>/1600.webp#white`, `…/1600.webp#scene,50,18`.
+ * Every function here accepts the mark, and none passes it on: a rendition's
+ * URL, a `srcset` and the original's URL never carry it.
+ *
  * No Worker encodes images (there is no Cloudflare Images binding). The dashboard
  * browser and the CLI (a generated copy of this file in
  * packages/cli/src/generated, written by `pnpm generate:agent-contract`) encode
@@ -41,24 +48,76 @@ export function mediaVariantWidths(sourceWidth: number): number[] {
   return [...MEDIA_VARIANT_WIDTHS.filter((width) => width < master), master];
 }
 
-/** WebP quality per rendition: smaller steps are usually shown at DPR 2–3. */
-export function mediaVariantQuality(width: number): number {
-  return width <= 960 ? 0.75 : 0.82;
+export interface MediaVariantEncoding {
+  /** WebP quality, 1 to 100. */
+  quality: number;
+  /** Keep small coloured detail true (red print on white) where WebP halves the colour of a picture made smaller. */
+  sharpColour: boolean;
+  /** How hard libwebp tries, 0 to 6. */
+  effort: number;
+}
+
+/** The rendition encoded first, as MEDIA_PROBE_ENCODING says: its weight tells how busy the photo is. */
+export function mediaProbeWidth(widths: readonly number[]): number {
+  return widths.includes(426) ? 426 : widths.at(-1)!;
+}
+export const MEDIA_PROBE_ENCODING: MediaVariantEncoding = { quality: 50, sharpColour: true, effort: 4 };
+
+/**
+ * How one rendition is encoded, from how many bits a pixel of the probe took.
+ * Loss shows on calm photos (a soft shadow on white turns to blocks) and costs
+ * them few bytes to avoid; busy ones (cloth, leaves) hide it and are heavy. So
+ * calm photos get 80, busy ones 47, and the larger steps up to 960 more, since
+ * a buyer looks at those closely: on 24 product photos each step weighs what
+ * the same quality 75 for every photo did, and is nearer to the original. A
+ * master above 1600 is half of the ladder's pixels, so it takes the quick way:
+ * under half the time for 4 % more bytes.
+ */
+export function mediaVariantEncoding(width: number, probeBitsPerPixel: number): MediaVariantEncoding {
+  if (width > 960) return { quality: 82, sharpColour: false, effort: width > 1600 ? 2 : 4 };
+  const busy = Math.min(1, Math.max(0, (probeBitsPerPixel - 0.05) / 0.35));
+  const least = 47 + Math.max(0, (width - 600) / 18);
+  return { quality: Math.round(80 - (80 - least) * busy), sharpColour: true, effort: 4 };
 }
 
 export function mediaVariantObjectKey(objectKey: string, width: number): string {
   return `${objectKey}/${width}.webp`;
 }
 
+/**
+ * What lies behind the thing on a photo, along its edge: the page's own white,
+ * nothing (the edge is transparent), or anything else (a scene, a grey or
+ * coloured studio wall).
+ */
+export const MEDIA_GROUNDS = ["white", "clear", "scene"] as const;
+export type MediaGround = (typeof MEDIA_GROUNDS)[number];
+
+/** The point of a photo to keep in view when a frame cuts it: whole percents from the left and the top, as CSS `object-position` takes them. */
+export interface MediaFocus { x: number; y: number }
+
+/** A focus point this near the middle, both ways, is the middle: the mark leaves it out. */
+export const MEDIA_FOCUS_NEAR_MIDDLE = 3;
+
+/** What a photo's address says of it: its ground, then its focus point when that is not the middle. */
+export type MediaMark = MediaGround | `${MediaGround},${number},${number}`;
+
+const MARK = /#((white|clear|scene)(?:,(100|[1-9]?\d),(100|[1-9]?\d))?)$/;
+
 const VARIANT_PATH = /^(.*\.[A-Za-z0-9]{1,10})\/([1-9]\d{0,3})\.webp$/;
 
 interface ParsedVariantUrl {
   base: string;
+  /** The query and fragment, without the mark. */
   suffix: string;
   widths: number[];
+  mark: MediaMark | null;
+  ground: MediaGround | null;
+  focus: MediaFocus | null;
 }
 
-function parseVariantUrl(url: string): ParsedVariantUrl | null {
+function parseVariantUrl(marked: string): ParsedVariantUrl | null {
+  const mark = MARK.exec(marked);
+  const url = mark ? marked.slice(0, mark.index) : marked;
   const suffixIndex = url.search(/[?#]/);
   const path = suffixIndex < 0 ? url : url.slice(0, suffixIndex);
   const match = VARIANT_PATH.exec(path);
@@ -69,6 +128,9 @@ function parseVariantUrl(url: string): ParsedVariantUrl | null {
     base: match[1]!,
     suffix: suffixIndex < 0 ? "" : url.slice(suffixIndex),
     widths: mediaVariantWidths(master),
+    mark: (mark?.[1] as MediaMark | undefined) ?? null,
+    ground: (mark?.[2] as MediaGround | undefined) ?? null,
+    focus: mark?.[3] ? { x: Number(mark[3]), y: Number(mark[4]) } : null,
   };
 }
 
@@ -102,6 +164,32 @@ export function mediaImageSrcSet(url: string | null | undefined): string {
 export function mediaOriginalUrl(url: string | null | undefined): string {
   const parsed = url ? parseVariantUrl(url) : null;
   return parsed ? `${parsed.base}${parsed.suffix}` : url ?? "";
+}
+
+/** What lies behind the thing on this photo, as its URL says; null while nobody measured it, and for any other URL. */
+export function mediaGroundOf(url: string | null | undefined): MediaGround | null {
+  return url ? parseVariantUrl(url)?.ground ?? null : null;
+}
+
+/** The point of this photo to keep in view when a frame cuts it, as its URL says; null for the middle, for a photo nobody measured, and for any other URL. */
+export function mediaFocusOf(url: string | null | undefined): MediaFocus | null {
+  return url ? parseVariantUrl(url)?.focus ?? null : null;
+}
+
+/** The whole mark of this photo's URL; null when it has none, and for any other URL. */
+export function mediaMarkOf(url: string | null | undefined): MediaMark | null {
+  return url ? parseVariantUrl(url)?.mark ?? null : null;
+}
+
+/** The same address without its mark, for whoever is not the store's own page. Any other URL is unchanged. */
+export function withoutMediaMark<T extends string | null | undefined>(url: T): T {
+  return (mediaMarkOf(url) ? url!.replace(MARK, "") : url) as T;
+}
+
+/** A photo's published address with what was measured on it; an address without renditions takes no mark. */
+export function withMediaMark(url: string, mark: MediaMark | null | undefined): string {
+  const bare = withoutMediaMark(url);
+  return mark && parseVariantUrl(bare) ? `${bare}#${mark}` : bare;
 }
 
 /** A raster file anywhere under a `media/` path segment (`media/<id>.<ext>`, older nested keys too). */

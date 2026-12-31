@@ -1,5 +1,5 @@
 {
- "checker": 16,
+ "checker": 18,
  "policy": 2,
  "reasons": [
   "binding_object_types",

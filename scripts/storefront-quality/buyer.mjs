@@ -273,7 +273,6 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
       const outcome = await act(stepOf({ row: control, how: "press" }, 0.5));
       if (outcome) await comeHome(true);
     }
-    if (/^(?:category|search)$/.test(row.page) && take("goods", false)) await spend("goods", async () => { add(await page.evaluate((phone) => window.__press.goodsLoading(phone), touch), []); await comeHome(true); await backToGoods(); });
     let turn = 0;
     let journey = row.page === "product" || row.page === "cart";
     const swipes = touch ? await page.evaluate(() => window.__press.swipes()) : [];

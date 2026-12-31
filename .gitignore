@@ -59,3 +59,6 @@ audit/doc-drift/
 # agent eval trend (internal/agent-eval default --trend file)
 internal/agent-eval/trend.jsonl
 /.lab-shots/
+
+# What a test run writes for its reader.
+.vitest/

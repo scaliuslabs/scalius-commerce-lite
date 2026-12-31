@@ -6,21 +6,24 @@
 //
 // It follows the width of the grid's own container (`.product-grid-frame`),
 // so a grid beside the filters has fewer.
-import { storefrontGridAcross, type StorefrontCardSize, type StorefrontGridId } from "./tokens";
+import { STOREFRONT_BESIDE_ACROSS, type StorefrontCardShape } from "./blocks";
+import { storefrontGridAcross, type StorefrontGridChoices, type StorefrontThemeTokens } from "./tokens";
 
-/** A theme's grid and the merchant's size for its cards. */
-export interface ProductGridLayout {
-  grid: StorefrontGridId;
-  cardSize: StorefrontCardSize;
-}
+/** What a theme chose for how goods stand. */
+export type ProductGridLayout = StorefrontGridChoices;
 
 /** A list with fewer goods than fit across stands that many across; from this many on it never does. */
 export const FEW_PRODUCTS_MAX = 7;
 
 /** Columns in a grid container `width` px wide; `count` is how many goods the list holds. */
 export function productGridAcross(layout: ProductGridLayout, width: number, count = Infinity): number {
-  const across = [...storefrontGridAcross(layout.grid, layout.cardSize)].reverse().find(([from]) => width >= from)![1];
+  const across = [...storefrontGridAcross(layout)].reverse().find(([from]) => width >= from)![1];
   return Math.min(across, Math.max(count, Math.min(2, across)));
+}
+
+/** The theme's grid as its card needs it: a photo beside its words wants width, so one stands across a phone and at most three a computer. */
+export function storefrontThemeGrid({ across, acrossPhone, gap, room }: Pick<StorefrontThemeTokens, "across" | "acrossPhone" | "gap" | "room">, shape: StorefrontCardShape): ProductGridLayout {
+  return shape === "beside" ? { across: Math.min(across, STOREFRONT_BESIDE_ACROSS) as 3, acrossPhone: 1, gap, room } : { across, acrossPhone, gap, room };
 }
 
 /**
@@ -30,10 +33,10 @@ export function productGridAcross(layout: ProductGridLayout, width: number, coun
  * on a phone. Built only from constants.
  */
 export function productGridCss(layout: ProductGridLayout): string {
-  const steps = storefrontGridAcross(layout.grid, layout.cardSize);
+  const steps = storefrontGridAcross(layout);
   const rem = (px: number) => `${px / 16}rem`;
   // A list drawn otherwise than the theme's grid (a buyer's switch, a category of facts) says so on itself.
-  const css: string[] = ['.product-grid[data-grid="rows"]{--across:1;gap:0}'];
+  const css: string[] = ['.product-grid[data-stands="rows"]{--across:1;gap:0}'];
   const few = new Set<number>();
   steps.forEach(([from, across], at) => {
     const rules = [`.product-grid{--across:${across}}`];

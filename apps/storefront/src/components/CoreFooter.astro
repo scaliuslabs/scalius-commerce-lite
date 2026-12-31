@@ -15,7 +15,8 @@ import { TRACK_ORDER_PATH } from "@/lib/footer-links";
 import { mediaImageUrl } from "@/lib/media-url";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
-import { FOOTER_MENU_FOLD_SCRIPT } from "@/lib/inline-boot-scripts";
+import { FOOTER_MENU_FOLD_SCRIPT, FOOTER_NAME_SCRIPT } from "@/lib/inline-boot-scripts";
+import { wordsLang } from "@/lib/words-lang";
 import { storeContactLinks } from "@/lib/store-contact";
 import { formatPageYear } from "@/lib/store-time-zone";
 import { footerDarkPagesLogo, footerModel } from "./footer/footer-model";
@@ -45,6 +46,7 @@ const { theme, resolved, brand, language } = await currentRequestTheme(Astro.loc
 const copy = storefrontCopy(language).chrome;
 const { variant, settings } = resolved.blocks.footer;
 const dark = settings.tone === "dark";
+const tone = ({ page: "page", light: "muted", dark: "ink", brand: "brand" } as const)[settings.tone as "page" | "light" | "dark" | "brand"];
 const model = footerModel({
   about: typeof settings.about === "string" ? settings.about : "", logo: brand.footerLogo, darkPagesLogo: footerDarkPagesLogo(theme.tokens, dark ? "ink" : "muted", brand),
   menus, storeName, social, policies, business, trackOrderLabel: copy.nav.trackOrder,
@@ -68,11 +70,13 @@ const law = [...(compact && few ? model.flatLinks : model.policyLinks), ...(mode
 // Beside other groups, more than one line of it is a group too.
 const lawGroup = !compact && model.menus.length > 0 && law.length > 2;
 const year = formatPageYear(new Date().getFullYear());
+/** Ems of the widest capitals a theme may have: until the script has measured, the name is never wider than the page. */
+const WIDEST_LETTER = 0.86;
 ---
 
 {/* The footer's styles, unless the head linked them (lib/surface-sheets.ts). */}
 <SurfaceSheet surface="footer" />
-<footer class="ft" data-footer-variant={compact ? "compact" : "columns"} data-footer-tone={dark ? "ink" : "muted"}>
+<footer class="ft" data-footer-variant={variant} data-footer-tone={tone}>
   <Container>
     <div class="ft-main">
       <div class="ft-shop">
@@ -146,6 +150,10 @@ const year = formatPageYear(new Date().getFullYear());
       <p>{model.copyrightName ? copy.footer.rights(year, model.copyrightName) : copy.footer.rightsNoName(year)}</p>
     </div>
     {!compact && model.menus.length > 0 && <script is:inline set:html={FOOTER_MENU_FOLD_SCRIPT} />}
+    {variant === "large" && model.brandName && <Fragment>
+      <p class="ft-name shop-name" aria-hidden="true" lang={wordsLang(model.brandName)} style={`--ems:${Math.max(4, [...model.brandName].length) * WIDEST_LETTER}`}>{model.brandName}</p>
+      <script is:inline set:html={FOOTER_NAME_SCRIPT} />
+    </Fragment>}
   </Container>
 </footer>
 
@@ -167,6 +175,49 @@ const year = formatPageYear(new Date().getFullYear());
     --border: color-mix(in srgb, var(--theme-ink-foreground) 20%, transparent);
     --input: color-mix(in srgb, var(--theme-ink-foreground) 45%, transparent);
     --focus-ring-color: currentColor;
+  }
+
+  .ft[data-footer-tone="page"] {
+    background: var(--background);
+    box-shadow: inset 0 1px 0 0 var(--border);
+  }
+
+  .ft[data-footer-tone="brand"] {
+    --muted: var(--primary);
+    --background: var(--primary);
+    --foreground: var(--primary-foreground);
+    /* The brand colour may just carry its words: none of them is paler. */
+    --muted-foreground: var(--primary-foreground);
+    --border: color-mix(in srgb, var(--primary-foreground) 24%, transparent);
+    --input: color-mix(in srgb, var(--primary-foreground) 50%, transparent);
+    --focus-ring-color: currentColor;
+  }
+
+  /* The shop's name from edge to edge, cut by the page's end. */
+  .ft-name {
+    margin: 1.5rem 0 -0.5rem;
+    overflow-x: clip;
+    --theme-text-mark: min(calc(100cqi / var(--ems)), 22rem);
+    font-size: var(--theme-text-mark);
+    line-height: 1;
+    text-align: center;
+    text-transform: var(--theme-caps, none);
+    white-space: nowrap;
+    /* Its letters reach over the row above; the links there keep their press. */
+    pointer-events: none;
+  }
+
+  /* Bangla letters stand higher over their line. */
+  .ft-name[lang="bn"] {
+    padding-block-start: 0.2em;
+  }
+
+  .ft[data-footer-variant="large"] {
+    overflow-y: clip;
+  }
+
+  .ft[data-footer-variant="large"] > * {
+    container-type: inline-size;
   }
 
   .ft a {
@@ -247,6 +298,9 @@ const year = formatPageYear(new Date().getFullYear());
   }
 
   .ft-reach > .button-line {
+    min-inline-size: 0;
+    font-size: var(--theme-text-name);
+    letter-spacing: 0;
     padding-inline: 0.25rem;
     text-align: center;
   }
@@ -322,6 +376,8 @@ const year = formatPageYear(new Date().getFullYear());
   }
 
   .ft .ft-social a {
+    /* The last one stands at the screen's edge: its ring lies inside it. */
+    --focus-ring-offset: -2px;
     justify-content: center;
     inline-size: var(--theme-control);
   }

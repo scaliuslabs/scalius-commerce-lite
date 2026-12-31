@@ -39,7 +39,6 @@ import {
   type HomepageSectionEmptyReason,
 } from "@/lib/homepage-sections";
 import Banner from "./Banner.astro";
-import OnePageShop from "./OnePageShop.astro";
 import ProductSection from "./ProductSection.astro";
 import UspStrip from "./UspStrip.astro";
 import CategoryTiles from "./CategoryTiles.astro";
@@ -92,7 +91,7 @@ interface Props {
 const { sections: storedSections, content: stored, leadSectionId, headerLeadSectionId = null, currencySymbol, currencyCode, previewMarks = false, region = "page", only, languageCode } = Astro.props;
 const language = newsletterLanguage(languageCode);
 // The storefront's own words (default titles, "View more") follow the request's language.
-const { language: storeLanguage, bindingContext, theme, layout } = await currentRequestTheme(Astro.locals);
+const { language: storeLanguage, bindingContext, theme } = await currentRequestTheme(Astro.locals);
 const sourceContext = { ...bindingContext, objects: stored.bindingObjects ?? bindingContext.objects, mediaIds: new Set(stored.media.keys()) };
 const sections = storedSections.map((section) => {
   const bound = storefrontSectionSchema.safeParse(resolveDocumentBindings(section, sourceContext, storefrontSectionSchema));
@@ -192,7 +191,7 @@ const root = only
         <SectionFrame style={section.style} picture={homepageMedia(content, section.style?.image)} phonePicture={homepageMedia(content, section.style?.phoneImage)}>
         <SectionSkin section={unit.section} content={content} aboveFold={lead} {...money}>
         {section.type === "hero" && (
-          <section class:list={["home-banner", !lead && "home-section"]} data-layout={section.settings.layout}><Banner hero={homepageHero(section, content, money)} layout={section.settings.layout} priority={lead} /></section>
+          <section class:list={["home-banner", !lead && "home-section"]} data-layout={section.settings.layout}><Banner hero={homepageHero(section, content, money)} settings={section.settings} priority={lead} /></section>
         )}
 
         {section.type === "usp_strip" && <UspStrip section={section} deliveryFacts={content.deliveryFacts} />}
@@ -288,9 +287,8 @@ const root = only
 
         {section.type === "utility_cards" && <UtilityCards section={section} />}
 
-        {section.type === "endless_grid" && list && (layout.grid === "menu"
-          ? <Container class="home-shop"><OnePageShop products={list.products} aboveFold={lead} {...money} /></Container>
-          : <ProductSection title={section.settings.title.trim() || copy.moreToExplore} href={list.products.length < section.settings.pageSize ? null : "/search"} products={list.products} show="grid" alone={alone} aboveFold={lead} headingId={headingId} {...money} />
+        {section.type === "endless_grid" && list && (
+          <ProductSection title={section.settings.title.trim() || copy.moreToExplore} href={list.products.length < section.settings.pageSize ? null : "/search"} products={list.products} show="grid" alone={alone} aboveFold={lead} headingId={headingId} {...money} />
         )}
 
         {section.type === "video" && <VideoSection section={section} photo={homepageMedia(content, section.settings.mediaId)} />}
@@ -319,7 +317,12 @@ const root = only
     padding-block-start: var(--section-above, 0.75rem);
   }
 
-  .home-banner:not([data-layout="cover"]) {
+  /* Nor does the last one stand on the footer. */
+  .home-render-unit:last-child .home-section {
+    padding-block-end: var(--section-below, max(1.75rem, var(--theme-section-gap) / 2));
+  }
+
+  .home-banner:not([data-layout="cover"], [data-layout="half"]) {
     padding-block: calc(var(--theme-section-gap) / 2);
   }
 
@@ -327,13 +330,13 @@ const root = only
     padding-block-start: 0;
   }
 
-  .home-banner[data-layout="cover"] {
+  .home-banner:is([data-layout="cover"], [data-layout="half"]) {
     padding-block-end: calc(var(--theme-section-gap) / 2);
   }
 
   @media (min-width: 64rem) {
-    .home-render-unit:first-child :is(.home-section, .home-banner:not([data-layout="cover"])) {
-      padding-block-start: var(--section-above, 1.5rem);
+    .home-render-unit:first-child :is(.home-section, .home-banner:not([data-layout="cover"], [data-layout="half"])) {
+      padding-block-start: var(--section-above, 1.25rem);
     }
   }
 </style>

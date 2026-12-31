@@ -21,6 +21,7 @@ import { buyerOrderStatusText } from "@/lib/buyer-order-words";
 import { boughtItemCount, orderEntries } from "@/lib/order-bundles";
 import { expectedDeliveryLine } from "@/lib/expected-delivery";
 import { orderIsClosed, orderIsOnItsWay } from "@/lib/order-success-state";
+import { mediaGroundOf } from "@scalius/shared/media-variants";
 
 export function accountOrderCards(
   orders: readonly CustomerOrder[],
@@ -59,7 +60,7 @@ export function accountOrderCards(
           : { text: closed && order.buyerView.cashDue ? payment.method : `${payment.method} · ${payment.state}`, warn: false },
       // Why a buyer opens this page: where is it?
       expected: !needsPayment && orderIsOnItsWay(order) ? expectedDeliveryLine(order) : "",
-      thumbs: shown.slice(0, 4).map((item) => ({ src: getProductImageUrl(item.productImage, 160), alt: item.productName ?? "" })),
+      thumbs: shown.slice(0, 4).map((item) => ({ src: getProductImageUrl(item.productImage, 160), ground: mediaGroundOf(item.productImage) ?? undefined, alt: item.productName ?? "" })),
       more: Math.max(0, shown.length - 4),
       // Once it is over, Buy again reads the order's lines whole (inputs and their surcharges) before they go back; until
       // then the order itself is what the buyer wants.

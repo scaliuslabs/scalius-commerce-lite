@@ -1,4 +1,4 @@
-import { mediaVariantQuality, mediaVariantWidths } from "./generated/media-variants.gen.js";
+import { MEDIA_PROBE_ENCODING, mediaProbeWidth, mediaVariantEncoding, mediaVariantWidths, type MediaVariantEncoding } from "./generated/media-variants.gen.js";
 
 /** Images that get renditions; a GIF keeps its animation. Same set as the API. */
 const RENDITION_SOURCE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
@@ -15,7 +15,7 @@ export interface LocalRenditions {
 interface SharpPipeline {
   rotate(): SharpPipeline;
   resize(options: { width: number; withoutEnlargement: boolean }): SharpPipeline;
-  webp(options: { quality: number }): SharpPipeline;
+  webp(options: { quality: number; smartSubsample: boolean; effort: number }): SharpPipeline;
   metadata(): Promise<{ width?: number; height?: number; orientation?: number }>;
   toBuffer(): Promise<Buffer>;
 }
@@ -51,8 +51,8 @@ export function canHaveRenditions(mimeType: string): boolean {
 
 /**
  * Encodes the fixed WebP ladder for one local image: the same widths and
- * qualities as the dashboard browser pipeline (`mediaVariantWidths` and
- * `mediaVariantQuality`, copied from @scalius/shared at generation time).
+ * settings as the dashboard browser pipeline (`mediaVariantWidths` and
+ * `mediaVariantEncoding`, copied from @scalius/shared at generation time).
  * Returns null when the image cannot get renditions, sharp is unavailable, the
  * file cannot be decoded, or a rendition would exceed the API's size limit.
  */
@@ -66,11 +66,18 @@ export async function encodeLocalRenditions(path: string, mimeType: string): Pro
     const width = rotated ? metadata.height : metadata.width;
     const height = rotated ? metadata.width : metadata.height;
     if (!width || !height) return null;
-    const files: LocalRenditions["files"] = [];
-    for (const target of mediaVariantWidths(width)) {
+    const encode = (target: number, { quality, sharpColour, effort }: MediaVariantEncoding) => {
       let pipeline = sharp(path, { failOn: "error" }).rotate();
       if (target < width) pipeline = pipeline.resize({ width: target, withoutEnlargement: true });
-      const bytes = await pipeline.webp({ quality: Math.round(mediaVariantQuality(target) * 100) }).toBuffer();
+      return pipeline.webp({ quality, smartSubsample: sharpColour, effort }).toBuffer();
+    };
+    const widths = mediaVariantWidths(width);
+    const probe = mediaProbeWidth(widths);
+    const probeBits = (await encode(probe, MEDIA_PROBE_ENCODING)).byteLength * 8;
+    const bitsPerPixel = probeBits / (probe * Math.max(1, Math.round((height * probe) / width)));
+    const files: LocalRenditions["files"] = [];
+    for (const target of widths) {
+      const bytes = await encode(target, mediaVariantEncoding(target, bitsPerPixel));
       if (bytes.byteLength < 1 || bytes.byteLength > MAX_RENDITION_BYTES) return null;
       files.push({ width: target, bytes });
     }

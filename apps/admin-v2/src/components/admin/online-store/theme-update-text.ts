@@ -7,13 +7,15 @@
 import { isStorefrontAppSection, type StorefrontSection, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
+import { themeDesignMessages } from "~/i18n/theme-design";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import { themeSettingMessages } from "~/i18n/theme-settings";
 import type { ThemeApp, ThemeAppSettingField } from "~/lib/api-query-options/online-store";
 import { blockLabelScope, sectionLabelScope, type LabelScope } from "./schema-form/label-keys";
 import { settingLabelKey } from "./schema-form/labels";
 import { COLOR_ROLE_TOKEN } from "./theme-settings";
-import { SECTION_STYLE_LABEL_SCOPE, STYLE_LABEL_SCOPE } from "./schema-form/registry-forms";
+import { SECTION_STYLE_LABEL_SCOPE } from "./schema-form/registry-forms";
+import { designSettingAt } from "./theme-looks/design-settings";
 
 export interface UpdatePlace {
   /** The section, or the part of the theme. */
@@ -33,6 +35,7 @@ interface Item {
 }
 
 type EditorKey = keyof (typeof themeEditorFull)["en"];
+type DesignKey = keyof (typeof themeDesignMessages)["en"];
 type StoreKey = keyof (typeof onlineStoreMessages)["en"];
 
 const BLOCK_AREAS: Record<string, EditorKey> = {
@@ -60,6 +63,7 @@ export function useUpdatePlace(theme: StorefrontThemeDocument, apps: readonly Th
   const t = useMessages(onlineStoreMessages);
   const editor = useMessages(themeEditorFull);
   const settings = useMessages(themeSettingMessages);
+  const design = useMessages(themeDesignMessages);
 
   const plain = (value: unknown): string | null => {
     if (typeof value === "boolean") return t(value ? "themeUpdateOn" : "themeUpdateOff");
@@ -77,6 +81,15 @@ export function useUpdatePlace(theme: StorefrontThemeDocument, apps: readonly Th
     /** A choice's name without what the form explains after it ("Open: large cards ..."); a list member's by the kind it is. */
     const choice = (value: string) => named(settingLabelKey(scope, at, value) ?? settingLabelKey(scope, `${at}.kind`, value))?.split(": ")[0] ?? null;
     return { setting: at === "" ? null : named(settingLabelKey(scope, at)), value: (value) => (typeof value === "string" || typeof value === "number" ? choice(String(value)) : null) ?? plain(value) };
+  };
+  /** A setting of the Design tab, by its path in the document. */
+  const pictured = (path: readonly string[]): Pick<UpdatePlace, "setting" | "value"> | null => {
+    const found = designSettingAt(path);
+    if (!found) return null;
+    return {
+      setting: design(found.id as DesignKey),
+      value: (value) => (found.values.some((each) => each === value) ? design(`${found.id}.${String(value)}` as DesignKey) : plain(value)),
+    };
   };
   const unnamed: Pick<UpdatePlace, "setting" | "value"> = { setting: null, value: plain };
 
@@ -101,10 +114,7 @@ export function useUpdatePlace(theme: StorefrontThemeDocument, apps: readonly Th
     if (area === "tokens") {
       const [, token = "", color = ""] = path;
       if (token === "colors" || token === "darkColors") return { place: editor("area_colors"), ...unnamed, setting: COLOR_LABELS[color] ? t(COLOR_LABELS[color]) : null };
-      if (token === "typography") {
-        return { place: editor("area_typography"), setting: t(token), value: (value) => t(`${token}_${String(value)}` as StoreKey) };
-      }
-      return { place: editor(token.startsWith("color") ? "area_colors" : "area_style"), ...own(STYLE_LABEL_SCOPE, path.slice(1)) };
+      return { place: editor(token === "typography" ? "area_typography" : token.startsWith("color") ? "area_colors" : "area_style"), ...(pictured(path) ?? unnamed) };
     }
     if (area === "skins") {
       const [, unit = "", part, key] = path;
@@ -116,7 +126,7 @@ export function useUpdatePlace(theme: StorefrontThemeDocument, apps: readonly Th
       const [, slot = "", part, ...rest] = path;
       const variant = (theme.blocks as unknown as Record<string, { variant?: string } | undefined>)[slot]?.variant ?? "";
       const place = editor(BLOCK_AREAS[slot] ?? "area_template");
-      return { place, ...(part === "settings" ? own(blockLabelScope(slot, variant), rest) : unnamed) };
+      return { place, ...(pictured(path) ?? (part === "settings" ? own(blockLabelScope(slot, variant), rest) : unnamed)) };
     }
     return { place: editor("area_buyerPages"), ...unnamed };
   };

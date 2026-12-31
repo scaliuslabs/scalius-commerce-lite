@@ -31,13 +31,14 @@ import {
   isStorefrontAppSection,
   storefrontSectionBlockLists,
   storefrontSettingAt,
+  storefrontThemeInLook,
   storefrontThemeSectionLists,
-  storefrontThemeShowsDarkColors,
   withStorefrontPartTranslations,
   type StorefrontPlatformSection,
   type StorefrontSection,
   type StorefrontThemeColorSet,
   type StorefrontThemeDocument,
+  type StorefrontTemplateChoice,
 } from "@scalius/shared/storefront-theme";
 import { presencePath as presencePathOf } from "@scalius/shared/markets";
 import { PLUGIN_HOME_SECTIONS_MAX } from "@scalius/shared/plugins/storefront";
@@ -55,7 +56,7 @@ import { useHasPermission } from "~/contexts/PermissionContext";
 import { useMediaQuery } from "~/hooks/use-media-query";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { formatDateTime, getLocale, useMessages } from "~/i18n";
-import type { ThemeTextField, ThemePreviewRect } from "@scalius/shared/theme-editor-bridge";
+import type { ThemePreviewPart, ThemePreviewRect, ThemeTextField } from "@scalius/shared/theme-editor-bridge";
 import { CanvasTextEditor, type CanvasTextHandle, type CanvasTextSession } from "./CanvasTextEditor";
 import { canvasTextControlId, canvasTextField, commitCanvasText, type CanvasTextResult } from "./canvas-text";
 import { themeEditorMessages } from "~/i18n/theme-editor";
@@ -75,10 +76,13 @@ import { LandingPageLinks } from "../landing-page-links";
 import { StarterLanguage } from "./starter-language";
 import { settingErrors } from "../schema-form/errors";
 import { useFitReason } from "../use-fit-reason";
-import { appBlocksByKey, appSkinsByKey, resolveThemeForStore, toggleProductModule, withSectionSkin } from "../theme-settings";
+import { appBlocksByKey, appSkinsByKey, resolveThemeForStore, themeColorSets, toggleProductModule, withSectionSkin } from "../theme-settings";
 import { actionErrorText } from "../action-error";
 import { useTemplateName } from "../use-template-name";
-import { PreviewColorSetContext, ShowPreviewDeviceContext, themeProblemTarget, type ThemeRevealRequest } from "../theme-reveal";
+import { useLogo } from "../logo-color";
+import { appTemplates } from "../theme-library";
+import type { DesignView } from "./DesignPanel";
+import { PreviewColorSetContext, ShowPreviewDeviceContext, ShowPreviewPartContext, themeProblemTarget, type ThemeRevealRequest } from "../theme-reveal";
 import type { SetTheme } from "../theme-fields";
 import { useOpenThemePreview } from "../theme-preview";
 import type { AiPage } from "./AiDraftDialog";
@@ -100,7 +104,6 @@ import {
   pageTemplate,
   pageView,
   previewPath,
-  productCardsMark,
   samePage,
   selectedModule,
   withPageSections,
@@ -130,7 +133,6 @@ import {
 } from "./editor-state";
 import { EditorTopBar, MarketSwitcher, TopBarButton } from "./EditorTopBar";
 import { ShortcutsDialog, matchesEditorShortcut } from "./EditorShortcuts";
-import { LayerTree } from "./LayerTree";
 import { landingPresetSections, landingPresets } from "./landing-presets";
 import { CreateLandingDialog, PageHeadPlace, PagePicker, layoutName, useDefaultResources, usePageName } from "./PagePicker";
 import type { LibraryChoice, LibraryOption } from "./SectionLibrary";
@@ -143,7 +145,6 @@ import { usePreviewSync } from "./use-preview-sync";
 import { THEME_PRESENCE_KEY, useThemeDraft } from "./use-theme-draft";
 import { heldSettingCount } from "./saveable-draft";
 
-type Theme = StorefrontThemeDocument;
 type Section = StorefrontSection;
 
 /**
@@ -156,6 +157,9 @@ type Section = StorefrontSection;
  */
 let panes: typeof import("./SelectionPanes") | null = null;
 const loadPanes = ahead(async () => (panes = await import("./SelectionPanes")));
+// The editor opens on the Design tab: the tree of sections, with drag and drop, is behind the other one.
+const loadTree = ahead(() => import("./LayerTree"));
+const LayerTree = lazy(() => loadTree().then((module) => ({ default: module.LayerTree })));
 // The editor opens on the home page, which has no layouts.
 const loadPageHead = ahead(() => import("./PageHead"));
 const PageHead = lazy(() => loadPageHead().then((module) => ({ default: module.PageHead })));
@@ -170,7 +174,7 @@ const RemoveLayoutDialog = lazy(() => import("./LayoutDialogs").then((module) =>
 const ThemeTranslations = lazy(() => loadPanes().then((module) => ({ default: module.ThemeTranslations })));
 const WordsContrastNotice = lazy(() => loadPanes().then((module) => ({ default: module.WordsContrastNotice })));
 const SectionStyleSettings = lazy(() => loadPanes().then((module) => ({ default: module.SectionStyleSettings })));
-const ThemeSettingsPanel = lazy(() => loadPanes().then((module) => ({ default: module.ThemeSettingsPanel })));
+const DesignPanel = lazy(() => loadPanes().then((module) => ({ default: module.DesignPanel })));
 const SectionLibrary = lazy(() => import("./SampledSectionLibrary").then((module) => ({ default: module.SampledSectionLibrary })));
 const PublishDialog = lazy(() => import("./PublishDialog").then((module) => ({ default: module.PublishDialog })));
 const ThemeHistory = lazy(() => import("./ThemeHistory").then((module) => ({ default: module.ThemeHistory })));
@@ -233,7 +237,8 @@ const savesData = () => (navigator as Navigator & { connection?: { saveData?: bo
 
 /** Per-browser view choices (research P3: the zoom is remembered). */
 const VIEW_KEY = "scalius.themeEditor.view";
-interface ViewChoices { zoom: PreviewZoom; desktopWidth: DesktopWidth; sidebar: boolean }
+type EditorTab = "design" | "sections";
+interface ViewChoices { zoom: PreviewZoom; desktopWidth: DesktopWidth; sidebar: boolean; tab: EditorTab }
 function readView(): ViewChoices {
   try {
     const value = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "null") as Partial<ViewChoices> | null;
@@ -241,9 +246,11 @@ function readView(): ViewChoices {
       zoom: value?.zoom === "actual" ? "actual" : "fit",
       desktopWidth: DESKTOP_WIDTHS.includes(value?.desktopWidth as DesktopWidth) ? value!.desktopWidth! : "fill",
       sidebar: value?.sidebar !== false,
+      // A shop is given its look first; from then on the tab the merchant worked in opens.
+      tab: value?.tab === "sections" ? "sections" : "design",
     };
   } catch {
-    return { zoom: "fit", desktopWidth: "fill", sidebar: true };
+    return { zoom: "fit", desktopWidth: "fill", sidebar: true, tab: "design" };
   }
 }
 function writeView(view: ViewChoices) {
@@ -293,6 +300,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const storeShape = workspace.storeShape;
   const resolved = useMemo(() => resolveThemeForStore(theme, storeShape as Parameters<typeof resolveThemeForStore>[1]), [theme, storeShape]);
   const sectionName = useSectionName(appSections);
+  const logo = useLogo(whole.brand.logo ? media.previews.get(whole.brand.logo)?.url : null);
   const blockName = useBlockName();
   const pageNameOf = usePageName();
   const partTitle = usePartTitle();
@@ -318,7 +326,9 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [sheet, setSheet] = useState<"half" | "full">("half");
   const [deviceChoice, setDevice] = useState<PreviewDevice>("desktop");
-  const device: PreviewDevice = phone ? "phone" : deviceChoice;
+  /** A setting only one device shows is seen on that one; the next setting comes back to the merchant's own. */
+  const [settingDevice, setSettingDevice] = useState<PreviewDevice | null>(null);
+  const device: PreviewDevice = phone ? "phone" : settingDevice ?? deviceChoice;
   const [inspector, setInspector] = useState(true);
   const [scale, setScale] = useState(1);
   const sidebarShown = desktop ? view.sidebar : drawerOpen;
@@ -374,7 +384,13 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const path = versionLacksPage ? presencePathOf(presence || null, "/") : addressOf(page);
 
   // ── Selection ────────────────────────────────────────────────────────────
-  const [tab, setTab] = useState<"sections" | "theme">("sections");
+  const tab = view.tab;
+  const setTab = (next: EditorTab) => setViewState((current) => {
+    if (current.tab === next) return current;
+    const value = { ...current, tab: next };
+    writeView(value);
+    return value;
+  });
   const [selectedField, setSelectedField] = useState<ThemeTextField | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -387,7 +403,6 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const setPage = (next: EditorPage) => afterText(() => {
     setPageState(next);
     setSelected(null);
-    setTab("sections");
     setSelectedField(null);
   });
   // A landing page undone or restored away: back to the homepage; a layout: back to the theme's default.
@@ -407,8 +422,10 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   // ── Preview ──────────────────────────────────────────────────────────────
   const [revealErrors, setRevealErrors] = useState(false);
   const [themeReveal, setThemeReveal] = useState<ThemeRevealRequest | null>(null);
-  // The colours the canvas shows: the set the Colours group edits (a dark theme opens on its dark colours).
-  const [previewColorSet, setPreviewColorSet] = useState<StorefrontThemeColorSet>(() => (theme.tokens.colorScheme === "dark" ? "darkColors" : "colors"));
+  // The colours the canvas shows are always ones buyers see: the set asked for (the one a group edits), else the one the shop opens in.
+  const [askedColorSet, setPreviewColorSet] = useState<StorefrontThemeColorSet | null>(null);
+  const previewColorSet: StorefrontThemeColorSet = askedColorSet && themeColorSets(theme).includes(askedColorSet) ? askedColorSet
+    : themeColorSets(theme)[0]!;
   const previewColors = useMemo(() => ({ set: previewColorSet, setSet: setPreviewColorSet }), [previewColorSet]);
   const select = useCallback((id: string | null, from: "tree" | "preview" | "other" = "other") => {
     setSelected(id);
@@ -499,10 +516,33 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     preview.send({ type: "reveal", id: mark!, ...(slide === undefined ? {} : { slide }) });
   }, [markShown]); // eslint-disable-line react-hooks/exhaustive-deps -- once the new section is drawn
 
-  const showCards = () => {
-    const cards = productCardsMark(theme, preview.marks);
-    if (cards) preview.send({ type: "reveal", id: cards });
+  /** Where a setting is seen: the canvas goes there, up or down, and opens what has to be open. A page drawn anew shows it again. */
+  const seenOn = useRef<ThemePreviewPart | null>(null);
+  const showPart = (part: ThemePreviewPart | null, chosen?: string | number | boolean) => {
+    // "Go to the cart" is seen by going there, and the other ways on the page one adds from.
+    if (part === "added" && (chosen === "page") !== (page.kind === "cart")) setPage({ kind: chosen === "page" ? "cart" : "home" });
+    seenOn.current = part === "menu" || part === "added" ? part : null;
+    preview.send({ type: "show", part });
   };
+  const drawnPage = preview.shown;
+  useEffect(() => {
+    if (seenOn.current) preview.send({ type: "show", part: seenOn.current });
+  }, [drawnPage]); // eslint-disable-line react-hooks/exhaustive-deps -- once per page that comes up
+
+  /** The preview goes to where a group of the design is seen. */
+  const showDesign = (group: DesignView) => {
+    setSettingDevice(null);
+    if (group === "product" && page.kind !== "product") setPage({ kind: "product" });
+    else if (group === "category" && !["collection", "category", "search"].includes(page.kind)) setPage({ kind: "category" });
+    else showPart(group === "cards" ? "cards" : group === "product" ? "photos" : group === "category" || group === "header" ? "top" : null);
+  };
+  /** The whole shop in another look, as one step to undo; the homepage's sections stay (`storefrontThemeInLook`). */
+  const chooseLook = (choice: StorefrontTemplateChoice) => afterText(() => {
+    const fromKey = whole.apps?.template;
+    const fromTheme = fromKey ? appTemplates(workspace.apps).find((each) => each.key === fromKey)?.theme ?? null : undefined;
+    setDocument((current) => storefrontThemeInLook(current, choice, { fromTheme, logo: logo.drawing }));
+    setPreviewColorSet(null);
+  });
 
   const canStartText = canEdit && previewRevision === null && !draft.busy && !draft.conflict
     && inspector && preview.fieldsEnabled && onCanvas !== null && onCanvas.at === path;
@@ -721,7 +761,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   // The settings panes load right after the first render (nothing is selected yet).
   useEffect(() => {
     const idle = window.requestIdleCallback ?? ((task: () => void) => window.setTimeout(task, 200));
-    idle(() => void Promise.allSettled([loadPanes(), loadPageHead()]));
+    idle(() => void Promise.allSettled([loadPanes(), loadPageHead(), loadTree()]));
   }, []);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [creatingLanding, setCreatingLanding] = useState(false);
@@ -759,7 +799,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         setRevealErrors(true);
       } else {
         setSelected(null);
-        setTab("theme");
+        setTab("design");
         if (!desktop) setDrawerOpen(true);
         if (target.kind === "group") setThemeReveal({ group: target.group, colorSet: target.colorSet, nonce: Date.now() });
       }
@@ -1054,25 +1094,27 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         </Suspense>
       ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6">
-        <LayerTree groups={groups} selected={selected} onSelect={(id) => select(id, "tree")} onHover={(id) => setHovered(id)} onMove={onTreeMove} expandTo={expandTo} />
+        <Suspense fallback={null}>
+          <LayerTree groups={groups} selected={selected} onSelect={(id) => select(id, "tree")} onHover={(id) => setHovered(id)} onMove={onTreeMove} expandTo={expandTo} />
+        </Suspense>
       </div>
     </div>
   );
 
   const sidebar = (
-    <Tabs value={tab} onValueChange={(value) => setTab(value as "sections" | "theme")} className="flex h-full min-h-0 flex-col">
+    <Tabs value={tab} onValueChange={(value) => setTab(value as EditorTab)} className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 border-b border-border px-2 py-1.5">
         <TabsList className="w-full">
+          <TabsTrigger value="design" className="flex-1">{t("tabDesign")}</TabsTrigger>
           <TabsTrigger value="sections" className="flex-1">{t("tabSections")}</TabsTrigger>
-          <TabsTrigger value="theme" className="flex-1">{t("tabTheme")}</TabsTrigger>
         </TabsList>
       </div>
       <TabsContent value="sections" className="mt-0 min-h-0 flex-1">{tree}</TabsContent>
-      <TabsContent value="theme" className="mt-0 min-h-0 flex-1 overflow-y-auto">
+      <TabsContent value="design" className="mt-0 min-h-0 flex-1 overflow-y-auto">
         <fieldset disabled={!editable} className="min-w-0">
           <Suspense fallback={null}>
             <PreviewColorSetContext.Provider value={previewColors}>
-              <ThemeSettingsPanel theme={theme} resolved={resolved} media={media} apps={workspace.apps} setDraft={setDraft} reveal={themeReveal} onShowCards={showCards} />
+              <DesignPanel theme={theme} media={media} apps={workspace.apps} setDraft={setDraft} reveal={themeReveal} onLook={chooseLook} onView={showDesign} />
             </PreviewColorSetContext.Provider>
           </Suspense>
         </fieldset>
@@ -1151,7 +1193,8 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const heldCount = useMemo(() => Math.max(1, heldSettingCount(whole, draft.held, draftApps)), [whole, draft.held, draftApps]);
 
   return (
-    <ShowPreviewDeviceContext.Provider value={setDevice}>
+    <ShowPreviewDeviceContext.Provider value={setSettingDevice}>
+    <ShowPreviewPartContext.Provider value={showPart}>
     <div className="grid h-svh grid-rows-[auto_minmax(0,1fr)_auto] bg-background text-foreground" data-theme-editor>
       <h1 className="sr-only">{t("title")}</h1>
       <EditorTopBar
@@ -1161,7 +1204,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         onRetry={() => void draft.save()}
         live={!draft.differsFromLive}
         canEdit={canEdit}
-        darkPreview={storefrontThemeShowsDarkColors(theme.tokens) ? previewColorSet === "darkColors" : null}
+        darkPreview={themeColorSets(theme).length > 1 ? previewColorSet === "darkColors" : null}
         onDarkPreview={(dark) => setPreviewColorSet(dark ? "darkColors" : "colors")}
         sidebarOpen={sidebarShown}
         onToggleSidebar={toggleSidebar}
@@ -1196,7 +1239,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
           </>
         )}
         device={device}
-        onDevice={(next) => afterText(() => setDevice(next))}
+        onDevice={(next) => afterText(() => { setSettingDevice(null); setDevice(next); })}
         desktopWidth={view.desktopWidth}
         onDesktopWidth={(desktopWidth) => setView({ desktopWidth })}
         zoom={view.zoom}
@@ -1332,7 +1375,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         <PhoneBottomBar label={t("editorBar")}>
           {([
             ["layers", Rows3, () => { setTab("sections"); setSelected(null); setDrawerOpen((open) => !(open && tab === "sections" && !selected)); }],
-            ["theme", SlidersHorizontal, () => { setTab("theme"); setSelected(null); setDrawerOpen((open) => !(open && tab === "theme")); }],
+            ["design", SlidersHorizontal, () => { setTab("design"); setSelected(null); setDrawerOpen((open) => !(open && tab === "design")); }],
             ["add", Plus, () => setLibraryAt(items.length)],
           ] as const).map(([key, Icon, onClick]) => (
             <TopBarButton key={key} label={t(`bar_${key}`)} tip={false} onClick={onClick} disabled={key === "add" && (!sections || !editable)} className="flex h-auto w-auto flex-1 flex-col gap-0.5 text-foreground hover:bg-accent">
@@ -1441,6 +1484,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
           // Saved at once, so the new page's preview shows it without waiting for the next pause.
           draft.saveSoon();
           setCreatingLanding(false);
+          setTab("sections");
           setPage({ kind: "landing", slug });
         }}
       />
@@ -1533,6 +1577,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         }}
       />
     </div>
+    </ShowPreviewPartContext.Provider>
     </ShowPreviewDeviceContext.Provider>
   );
 }

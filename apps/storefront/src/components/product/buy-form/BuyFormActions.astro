@@ -14,21 +14,23 @@ interface Props {
   actions: { addToCart: ProductActionPresentation; buyNow: ProductActionPresentation };
   main: "add" | "buy";
   both: boolean;
+  /** Two stand under each other, the filled one first. */
+  stacked?: boolean;
   /** The filled button says what the buyer pays, kept current by the script: over a list (product-sheet.css), and on the page where the layout asks for it. */
   sum?: string | null;
   sumOnPage?: boolean;
   off?: boolean;
 }
 
-const { formId, actions, main, both, sum = null, sumOnPage = false, off = false } = Astro.props;
+const { formId, actions, main, both, stacked = false, sum = null, sumOnPage = false, off = false } = Astro.props;
 const shown = (button: "add" | "buy") => both || main === button;
 ---
 
-<div class="buy-box-ctas" data-buy-part="actions" data-sx-buy="ctas" data-main={main} data-both={both ? "" : undefined} data-state={actions.addToCart.disabled ? "unavailable" : "ready"} hidden={off} data-sx-buy-off={off ? "" : undefined}>
-  <button type="submit" form={formId} data-action="add-to-cart" data-sx-buy="add" disabled={actions.addToCart.disabled} hidden={!shown("add")} class:list={["button-main", main !== "add" && "buy-quiet"]} aria-label={actions.addToCart.ariaLabel}>
+<div class="buy-box-ctas" data-buy-part="actions" data-sx-buy="ctas" data-main={main} data-both={both ? (stacked ? "stacked" : "side") : undefined} data-state={actions.addToCart.disabled ? "unavailable" : "ready"} hidden={off} data-sx-buy-off={off ? "" : undefined}>
+  <button type="submit" form={formId} data-action="add-to-cart" data-sx-buy="add" disabled={actions.addToCart.disabled} hidden={!shown("add")} class={main === "add" ? "button-main" : "button-line buy-quiet"} aria-label={actions.addToCart.ariaLabel}>
     <span data-action-label="add-to-cart" data-sx-buy="add-label">{actions.addToCart.label}</span>{sum && main === "add" && <span class="buy-sum" data-sx-buy="sum" data-on-page={String(sumOnPage)}>{sum}</span>}
   </button>
-  <button type="submit" form={formId} data-action="buy-now" data-sx-buy="buy" disabled={actions.buyNow.disabled} hidden={!shown("buy")} class:list={["button-main", main !== "buy" && "buy-quiet"]} aria-label={actions.buyNow.ariaLabel}>
+  <button type="submit" form={formId} data-action="buy-now" data-sx-buy="buy" disabled={actions.buyNow.disabled} hidden={!shown("buy")} class={main === "buy" ? "button-main" : "button-line buy-quiet"} aria-label={actions.buyNow.ariaLabel}>
     <span data-action-label="buy-now" data-sx-buy="buy-label">{actions.buyNow.label}</span>{sum && main === "buy" && <span class="buy-sum" data-sx-buy="sum" data-on-page={String(sumOnPage)}>{sum}</span>}
   </button>
 </div>
@@ -50,6 +52,7 @@ const shown = (button: "add" | "buy") => both || main === button;
 
   .buy-box-ctas > button:disabled {
     background-color: var(--muted);
+    box-shadow: none;
     color: var(--muted-foreground);
     cursor: not-allowed;
     pointer-events: none;
@@ -58,8 +61,35 @@ const shown = (button: "add" | "buy") => both || main === button;
   .buy-box-ctas > .buy-quiet {
     --press-ink: var(--foreground);
     order: -1;
-    background-color: var(--muted);
-    color: var(--foreground);
+    min-block-size: var(--theme-control-main);
+    font-size: var(--theme-button-text, 0.9375rem);
+  }
+
+  /* Beside each other both are as wide as the longer word needs, which never breaks in two: where the amount leaves too
+     little room for that, they stand under it (.buy-row wraps). */
+  .buy-box-ctas[data-both="side"]:not([hidden]) {
+    display: grid;
+    flex: 1 1 auto;
+    grid-auto-columns: minmax(max-content, 1fr);
+    grid-auto-flow: column;
+    min-inline-size: min-content;
+  }
+
+  .buy-box-ctas[data-both="side"] > button {
+    white-space: nowrap;
+  }
+
+  .buy-box-ctas[data-both="stacked"] {
+    flex-direction: column;
+  }
+
+  .buy-box-ctas[data-both="stacked"] > button:not([hidden]) {
+    flex: none;
+    order: 0;
+  }
+
+  .buy-box-ctas[data-both="stacked"] > .button-main {
+    order: -1;
   }
 
   /* The amount grows with the number: where it finds no room beside the word it goes, and the button stays as it is. */
@@ -75,6 +105,12 @@ const shown = (button: "add" | "buy") => both || main === button;
     display: flex;
     align-items: center;
     block-size: var(--theme-control-main);
+  }
+
+  .buy-sum::before {
+    margin-inline-end: 0.5rem;
+    content: "·";
+    content: "·" / "";
   }
 
   .buy-sum {

@@ -56,6 +56,7 @@ import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { buyerLanguage, buyerLocaleSql } from "@scalius/core/modules/notifications";
 import { loadProductMediaProjections, parsePublishedChannelIds, productVariantBarcodeIdentityIn, publishedChannelIdsSql, resolveProductImageRepresentation, sellableNowSql } from "@scalius/core/modules/products";
 import { getBarcodeIdentityKey } from "@scalius/shared/barcode-identity";
+import { withoutMediaMark } from "@scalius/shared/media-variants";
 import type { OutboxEvent, WebhookRepresentationResolver } from "@scalius/core/modules/events";
 import {
   buildEventRepresentation,
@@ -605,7 +606,8 @@ export async function readProductRepresentations(db: Database, ids: readonly str
       categoryId: product.categoryId ?? null,
       revision: product.aggregateRevision,
       isGiftCard: Boolean(product.isGiftCard),
-      imageUrl: resolveProductImageRepresentation(gallery)?.url ?? null,
+      // Built after the request that wrote it, which may be the storefront's: no address here is the store's own page's.
+      imageUrl: withoutMediaMark(resolveProductImageRepresentation(gallery)?.url ?? null),
       currency: currency.code,
       priceMinor: product.priceMinor,
       variants: (variants.get(product.id) ?? []).map(({ productId: _productId, weight, imageId, customsCode, originCountry, customsDescription, ...variant }) => ({

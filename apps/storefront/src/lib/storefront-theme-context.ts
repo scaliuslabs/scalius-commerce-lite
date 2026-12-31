@@ -13,7 +13,6 @@ import {
   STOREFRONT_SKIN_IMAGES_MAX,
   storefrontThemeSkinMediaCandidates,
   resolveStorefrontTheme,
-  STOREFRONT_GRIDS,
   storefrontPhotoFrameOf,
   resolveDocumentBindings,
   hasSettingBindings,
@@ -33,7 +32,6 @@ import {
   type StorefrontThemeBrand,
   type StorefrontThemeDocument,
   type SettingBindingContext,
-  type StorefrontLayoutFacts,
   type StorefrontLayoutKind,
   type StorefrontPageTemplate,
 } from "@scalius/shared/storefront-theme";
@@ -90,11 +88,10 @@ export interface RequestTheme {
   componentObjects?: ReadonlyMap<string, ComponentObjects>;
 }
 
-/** A page that can have a layout of its own: its kind, every choice made for it (the most specific first) and what is known of it. */
+/** A page that can have a layout of its own: its kind and every choice made for it (the most specific first). */
 export interface PageLayoutChoice {
   kind: StorefrontLayoutKind;
   named: ReadonlyArray<string | null | undefined> | ((theme: StorefrontThemeDocument) => ReadonlyArray<string | null | undefined>);
-  facts?: StorefrontLayoutFacts;
 }
 
 /**
@@ -107,7 +104,7 @@ function themeOfPage(theme: StorefrontThemeDocument, page: PageLayoutChoice | un
   const rest = layouts || removedLayouts ? others : theme;
   if (!page) return { theme: rest, layoutId: null };
   const named = typeof page.named === "function" ? page.named(theme) : page.named;
-  const { id, layout } = resolveStorefrontLayout(theme, page.kind, { named: asked ? [asked, ...named] : named, ...(page.facts && !asked ? { facts: page.facts } : {}) });
+  const { id, layout } = resolveStorefrontLayout(theme, page.kind, { named: asked ? [asked, ...named] : named });
   return { theme: id === null ? rest : storefrontThemeDrawing(rest, layout), layoutId: id };
 }
 
@@ -473,7 +470,7 @@ function photoAspects(read: unknown, found: number[] = []): number[] {
  */
 export function settlePhotoFrame(requestTheme: RequestTheme, ...reads: unknown[]): void {
   if (requestTheme.theme.tokens.imageRatio !== "auto") return;
-  const imageRatio = storefrontPhotoFrameOf(reads.flatMap((read) => photoAspects(read)), STOREFRONT_GRIDS[requestTheme.theme.tokens.grid].frames);
+  const imageRatio = storefrontPhotoFrameOf(reads.flatMap((read) => photoAspects(read)), ["square", "tall", "wide"]);
   requestTheme.theme = { ...requestTheme.theme, tokens: { ...requestTheme.theme.tokens, imageRatio } };
   requestTheme.layout = { ...requestTheme.layout, productCard: { ...requestTheme.layout.productCard, imageRatio } };
   requestTheme.resolved = { ...requestTheme.resolved, layout: requestTheme.layout };

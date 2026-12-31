@@ -11,6 +11,9 @@ import { categoryInitial } from "@/components/header/header-model";
 import Container from "@/components/ui/Container.astro";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
+import { wordsLang } from "@/lib/words-lang";
+import { mediaGroundOf } from "@scalius/shared/media-variants";
+import { photoAt } from "@/lib/photo-ground";
 
 interface Props {
   section: StorefrontSectionOf<"category_tiles">;
@@ -38,7 +41,7 @@ const [middle, across] = many < 6 ? [many, many] : many < 8 ? [many === 6 ? 3 : 
 const own = section.settings.title.trim() || section.settings.text || section.settings.cta;
 ---
 
-<section class="home-section cats" data-style={style} data-many={many} data-odd={many % 2 === 1 ? "" : undefined} style={large ? `--middle:${middle};--across:${across}` : undefined} aria-labelledby={headingId}>
+<section class="home-section cats" data-style={style} data-many={many} data-odd={many % 2 === 1 ? "" : undefined} style={large ? `--middle:${middle};--across:${across}` : `--many:${many}`} aria-labelledby={headingId}>
   <Container>
     {quiet && !own ? <h2 id={headingId} class="sr-only">{title}</h2> : <SectionHeader id={headingId} title={title} words={section.settings} href={section.settings.cta === undefined ? "/categories" : undefined} />}
     <ul class="cats-list" data-pictured={pictured ? "" : undefined}>
@@ -46,11 +49,11 @@ const own = section.settings.title.trim() || section.settings.text || section.se
         <li>
           <a href={hrefOf(category)}>
             {pictured && (
-              <span class:list={["cats-photo", category.imageUrl && "photo-table"]}>
-                {category.imageUrl ? <img src={mediaImageUrl(category.imageUrl, 480)} srcset={mediaImageSrcSet(category.imageUrl)} sizes={SIZES[style]} alt="" width="320" height="320" loading={aboveFold && at < 6 ? "eager" : "lazy"} decoding="async" /> : <b aria-hidden="true">{categoryInitial(category.name)}</b>}
+              <span class:list={["cats-photo", category.imageUrl && "photo-table"]} data-ground={mediaGroundOf(category.imageUrl) ?? undefined}>
+                {category.imageUrl ? <img style={photoAt(category.imageUrl)} src={mediaImageUrl(category.imageUrl, 480)} srcset={mediaImageSrcSet(category.imageUrl)} sizes={SIZES[style]} alt="" width="320" height="320" loading={aboveFold && at < 6 ? "eager" : "lazy"} decoding="async" /> : <b aria-hidden="true">{categoryInitial(category.name)}</b>}
               </span>
             )}
-            <span>{category.name}</span>
+            <span lang={wordsLang(category.name)}>{category.name}</span>
           </a>
         </li>
       ))}
@@ -67,6 +70,7 @@ const own = section.settings.title.trim() || section.settings.text || section.se
     margin: 0 calc(var(--theme-gutter) * -1);
     padding: 0 var(--theme-gutter);
     overflow-x: auto;
+    overflow-y: hidden;
     list-style: none;
     scrollbar-width: none;
   }
@@ -89,7 +93,7 @@ const own = section.settings.title.trim() || section.settings.text || section.se
   .cats-list a {
     display: grid;
     color: inherit;
-    font-size: var(--theme-text-small);
+    font-size: var(--theme-text-tile);
     line-height: var(--theme-line-name);
     text-decoration: none;
   }
@@ -106,7 +110,12 @@ const own = section.settings.title.trim() || section.settings.text || section.se
   .cats-photo {
     display: block;
     overflow: hidden;
-    background: var(--muted);
+    border-radius: var(--theme-card-radius);
+    background: var(--photo-ground, var(--theme-card-ground));
+  }
+
+  .site-root[data-theme-gap="touching"] .cats-photo {
+    border-radius: 0;
   }
 
   .cats-photo > b {
@@ -125,11 +134,18 @@ const own = section.settings.title.trim() || section.settings.text || section.se
     transition: opacity var(--theme-duration-base) var(--theme-ease);
   }
 
+  /* As on the cards: a theme that shows photos whole cuts no thing here either. A scene fills its tile, a circle always. */
+  .site-root[data-theme-photo^="whole"] .cats:not([data-style="round"]) .cats-photo:not([data-ground="scene"]) > img {
+    object-fit: contain;
+  }
+
   .cats-list a > span:last-child {
     display: -webkit-box;
     overflow: hidden;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
+    /* A long word in a narrow tile is divided where it may be. */
+    hyphens: auto;
     overflow-wrap: anywhere;
   }
 
@@ -149,11 +165,6 @@ const own = section.settings.title.trim() || section.settings.text || section.se
 
   .cats[data-style="round"] .cats-list[data-pictured] > li {
     inline-size: var(--one);
-  }
-
-  /* A long name takes the room between two of them too, before it breaks. */
-  .cats:is([data-style="round"], [data-style="tiles"]) .cats-list[data-pictured] a > span:last-child {
-    margin-inline: -0.1875rem;
   }
 
   @media (max-width: 23.99rem) {
@@ -183,11 +194,13 @@ const own = section.settings.title.trim() || section.settings.text || section.se
   .cats[data-style="tiles"] .cats-list[data-pictured] {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: 0.75rem;
     margin: 0;
     padding: 0;
   }
 
-  @media (max-width: 21.99rem) {
+  /* Three across where four would break "Smartphones". */
+  @media (max-width: 23.99rem) {
     .cats[data-style="tiles"] .cats-list[data-pictured] {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
@@ -196,6 +209,11 @@ const own = section.settings.title.trim() || section.settings.text || section.se
   .cats[data-style="tiles"] .cats-list[data-pictured] a {
     gap: 0.375rem;
     text-align: center;
+  }
+
+  /* A long name takes a little of the room between two of them before it breaks, and leaves the rest. */
+  .cats[data-style="tiles"] .cats-list[data-pictured] a > span:last-child {
+    margin-inline: -0.1875rem;
   }
 
   .cats[data-style="tiles"] .cats-photo {
@@ -296,7 +314,7 @@ const own = section.settings.title.trim() || section.settings.text || section.se
     }
 
     .cats[data-style="tiles"] .cats-list[data-pictured] {
-      grid-template-columns: repeat(8, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
       gap: 0.75rem;
     }
 

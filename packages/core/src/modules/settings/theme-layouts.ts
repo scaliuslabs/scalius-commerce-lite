@@ -19,12 +19,10 @@ import {
   storefrontLayoutList,
   storefrontLayoutOf,
   storefrontLayoutSketch,
-  storefrontLayoutSuits,
   storefrontThemeFromLayoutView,
   storefrontThemeWithLayout,
   type StorefrontLayoutKind,
   type StorefrontLayoutSketch,
-  type StorefrontLayoutSuit,
   type StorefrontSection,
   type StorefrontSkinRef,
   type StorefrontThemeDocument,
@@ -88,8 +86,6 @@ export interface LayoutListItem {
   /** A gone one's successor: a layout, `default`, or null as if nothing had been named. */
   use: string | null;
   sketch: StorefrontLayoutSketch | null;
-  /** The kinds of thing it suits by itself, until somebody chooses. */
-  suits: readonly StorefrontLayoutSuit[];
   uses: LayoutUses;
 }
 
@@ -107,8 +103,7 @@ export async function listThemeLayouts(db: Database): Promise<{ layouts: LayoutL
       ...shown.map((option) => ({ option, state: "live" as const })),
       ...storefrontLayoutList(draft, kind).filter((option) => !shown.some((each) => each.id === option.id)).map((option) => ({ option, state: "draft" as const })),
     ].map(({ option: { layout, ...option }, state }): LayoutListItem => ({
-      ...option, state, use: null, sketch: storefrontLayoutSketch(layout),
-      suits: storefrontLayoutSuits(state === "live" ? live : draft, kind, option.id), uses: uses.get(`${kind}/${option.id}`) ?? {},
+      ...option, state, use: null, sketch: storefrontLayoutSketch(layout), uses: uses.get(`${kind}/${option.id}`) ?? {},
     }));
     const known = new Set(listed.map((each) => each.id));
     const gone = [...uses.keys()].filter((key) => key.startsWith(`${kind}/`)).map((key) => key.slice(kind.length + 1)).filter((id) => !known.has(id))
@@ -116,7 +111,7 @@ export async function listThemeLayouts(db: Database): Promise<{ layouts: LayoutL
         const removed = live.removedLayouts?.[id];
         return {
           id, kind, name: removed?.kind === kind ? removed.name : id, for: null, source: "own", changed: false, theme: null, state: "gone",
-          use: removed?.kind === kind ? removed.use : null, sketch: null, suits: [], uses: uses.get(`${kind}/${id}`)!,
+          use: removed?.kind === kind ? removed.use : null, sketch: null, uses: uses.get(`${kind}/${id}`)!,
         };
       });
     return [...listed, ...gone];

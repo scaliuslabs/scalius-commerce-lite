@@ -32,8 +32,8 @@ interface Props {
 const { title, words, subtitle, products, show, alone = false, href, hrefLabel, headingId, aboveFold, currencySymbol, currencyCode } = Astro.props;
 const facts = cardFactNames(products);
 const { layout } = await currentRequestTheme(Astro.locals);
-// Two or three goods are no grid: they share the row, unless the theme's goods stand one a row anyway.
-const row = show === "row" || (products.length < 4 && !alone && layout.grid !== "menu" && layout.grid !== "rows");
+// Fewer goods than stand side by side are no grid: they share the row.
+const row = show === "row" || (products.length < layout.grid.across && !alone);
 ---
 
 {products.length > 0 && (

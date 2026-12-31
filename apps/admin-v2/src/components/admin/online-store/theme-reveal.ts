@@ -6,11 +6,12 @@
  * the units app skins draw and the one-product homepage).
  */
 import { createContext, useContext } from "react";
+import type { ThemePreviewPart } from "@scalius/shared/theme-editor-bridge";
 import type { StorefrontThemeColorSet, StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 import { THEME_FIELD_IDS, colorFieldId, themeColorProblem } from "./theme-settings";
 
 /** The groups of the Theme settings tab that hold fields which can be invalid. */
-export type ThemeSettingsGroup = "colors" | "logo" | "productCards";
+type ThemeSettingsGroup = "colors" | "logo" | "productCards";
 
 export interface ThemeRevealRequest {
   group: ThemeSettingsGroup;
@@ -54,7 +55,11 @@ export const PreviewColorSetContext = createContext<{
 } | null>(null);
 
 /**
- * Shows the preview on a phone or a computer: a group of settings that only
- * one of them shows opens on it, so a choice there is never without effect.
+ * Shows the preview on a phone or a computer: a setting that only one of them
+ * shows is chosen on it, so a choice there is never without effect. Null: back
+ * to the one the merchant looks at, so the next setting is not judged on it.
  */
-export const ShowPreviewDeviceContext = createContext<((device: "phone" | "desktop") => void) | null>(null);
+export const ShowPreviewDeviceContext = createContext<((device: "phone" | "desktop" | null) => void) | null>(null);
+
+/** Brings the part a setting is seen on into the preview's view, and opens it (a menu, the cart): a choice whose effect lies out of sight looks like one without any. Null: whatever was opened for the last one goes. */
+export const ShowPreviewPartContext = createContext<((part: ThemePreviewPart | null, chosen: string | number | boolean) => void) | null>(null);

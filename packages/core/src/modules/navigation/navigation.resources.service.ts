@@ -1,12 +1,12 @@
-import { categories, collections, pages, products } from "@scalius/database/schema";
+import { categories, collections, pages, productMedia, productOptionDefinitions, products } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import type { NavigationResourceType } from "@scalius/shared/navigation-target";
 import { contentEntryPath, normalizeResourceCanonicalPath } from "@scalius/shared/seo-canonical";
-import { and, asc, eq, gt, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { ValidationError } from "@scalius/core/errors";
 import { searchMatch } from "../../search";
-import { publicCategoryConditions } from "../categories";
+import { categoryAssignedProductCountProjection, publicCategoryConditions } from "../categories";
 import { publicProductBaseConditions, publicProductSql } from "../products";
 
 const DEFAULT_RESOURCE_PAGE_SIZE = 20;
@@ -41,6 +41,11 @@ export interface ListNavigationResourcesInput {
   cursor?: NavigationResourceCursor;
   limit?: number;
   selectedId?: string;
+  /**
+   * The one a page is best shown with, first and alone: the category with subcategories, then the one with most products; of the newest
+   * products the one with photos and options. Pages and collections keep their order by name.
+   */
+  best?: boolean;
 }
 
 function normalizeResourceLimit(value: number | undefined): number {
@@ -77,6 +82,22 @@ function pageFromRows(
   };
 }
 
+/** A category with products and, from three subcategories on, the row or the pictures of them. */
+const categoryShows = sql<number>`(
+  CASE WHEN ${categoryAssignedProductCountProjection()} > 0
+    AND (SELECT count(*) FROM ${categories} AS children WHERE children.parent_id = ${sql.raw('"categories"."id"')} AND children.status = 'published' AND children.deleted_at IS NULL) >= 3 THEN 1 ELSE 0 END
+)`;
+
+/** Products looked at for the best one: a shop may have a hundred thousand. */
+const BEST_PRODUCT_CANDIDATES = 100;
+
+/** What a product shows of its page: more than one photo, and an option to choose. */
+const productShows = sql<number>`(
+  CASE WHEN (SELECT count(*) FROM ${productMedia} WHERE ${productMedia.productId} = ${products.id}) > 1 THEN 1 ELSE 0 END
+  + CASE WHEN EXISTS (SELECT 1 FROM ${productOptionDefinitions} WHERE ${productOptionDefinitions.productId} = ${products.id} AND ${productOptionDefinitions.deletedAt} IS NULL) THEN 1 ELSE 0 END
+  + CASE WHEN EXISTS (SELECT 1 FROM ${productOptionDefinitions} WHERE ${productOptionDefinitions.productId} = ${products.id} AND ${productOptionDefinitions.deletedAt} IS NULL AND ${productOptionDefinitions.standardMapping} = 'color') THEN 1 ELSE 0 END
+)`;
+
 function pageRoute(row: {
   contentType: "page" | "article";
   slug: string;
@@ -108,7 +129,7 @@ async function listReadyResources(
         afterResourceCursor(categories.name, categories.id, input.cursor),
         query ? searchMatch(db, "categories", query) : undefined,
       ))
-      .orderBy(asc(categories.name), asc(categories.id))
+      .orderBy(...(input.best ? [desc(categoryShows), desc(categoryAssignedProductCountProjection())] : []), asc(categories.name), asc(categories.id))
       .limit(rowLimit);
     return pageFromRows(rows.map((row) => ({
       id: row.id,
@@ -160,10 +181,11 @@ async function listReadyResources(
       .from(products)
       .where(and(
         ...publicProductBaseConditions(),
+        input.best ? inArray(products.id, db.select({ id: products.id }).from(products).where(and(...publicProductBaseConditions())).orderBy(desc(products.createdAt)).limit(BEST_PRODUCT_CANDIDATES)) : undefined,
         afterResourceCursor(products.name, products.id, input.cursor),
         query ? searchMatch(db, "products", query) : undefined,
       ))
-      .orderBy(asc(products.name), asc(products.id))
+      .orderBy(...(input.best ? [desc(productShows)] : []), asc(products.name), asc(products.id))
       .limit(rowLimit);
     return pageFromRows(rows.map((row) => ({
       id: row.id,
@@ -285,7 +307,7 @@ export async function listNavigationResources(
   db: Database,
   input: ListNavigationResourcesInput,
 ): Promise<NavigationResourcePage> {
-  const limit = normalizeResourceLimit(input.limit);
+  const limit = input.best ? 1 : normalizeResourceLimit(input.limit);
   const page = await listReadyResources(db, input, limit);
   const selectedFromPage = input.selectedId
     ? page.items.find((item) => item.id === input.selectedId) ?? null

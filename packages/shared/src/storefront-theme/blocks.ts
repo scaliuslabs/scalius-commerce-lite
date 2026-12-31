@@ -22,8 +22,10 @@ import { storefrontLinkSchema, storefrontStorePathSchema } from "./links";
 import { PLUGIN_ID_PATTERN } from "../plugins/ids";
 import { storefrontSettingBindingsSchema, type StorefrontSettingBindings } from "./bindings";
 import { STOREFRONT_PAGE_BLOCK_DEFAULT, STOREFRONT_POST_BLOCK_DEFAULT, storefrontPageBlockSchema, storefrontPostBlockSchema } from "./content-blocks";
-import { STOREFRONT_PRODUCT_LAYOUT_IDS } from "./product-layouts";
-import { STOREFRONT_FEW_FACTS_MAX, storefrontLayoutChoiceSchema } from "./layout-ids";
+import {
+  STOREFRONT_OPTION_COLOURS, STOREFRONT_OPTION_WORDS, STOREFRONT_PRODUCT_AMOUNTS, STOREFRONT_PRODUCT_BARS, STOREFRONT_PRODUCT_BUTTONS,
+  STOREFRONT_PRODUCT_DETAILS, STOREFRONT_PRODUCT_DETAILS_AT, STOREFRONT_PRODUCT_FACTS, STOREFRONT_PRODUCT_PHONE_PHOTOS, STOREFRONT_PRODUCT_PHOTOS, STOREFRONT_PRODUCT_WIDTHS,
+} from "./product-layouts";
 import { isCustomFieldKey, isCustomFieldNamespace } from "../custom-field-keys";
 import {
   storefrontAccountBlockSchema,
@@ -65,7 +67,7 @@ function variant<Shape extends z.ZodRawShape = Record<never, never>, const Rende
 }
 
 // What a chosen variant draws, for the pages that ask before the header or footer does.
-export const STOREFRONT_HEADER_RENDERERS = ["classic", "centered", "marketplace"] as const;
+export const STOREFRONT_HEADER_RENDERERS = ["classic", "centered", "marketplace", "stacked"] as const;
 export const STOREFRONT_MOBILE_NAVIGATION_RENDERERS = ["drawer", "tabs"] as const;
 export type StorefrontHeaderRenderer = (typeof STOREFRONT_HEADER_RENDERERS)[number];
 export type StorefrontMobileNavigationRenderer = (typeof STOREFRONT_MOBILE_NAVIGATION_RENDERERS)[number];
@@ -78,12 +80,25 @@ export type StorefrontMobileNavigationRenderer = (typeof STOREFRONT_MOBILE_NAVIG
 export const STOREFRONT_CARD_LINES = ["none", "facts", "pack", "brand", "colours", "words"] as const;
 export type StorefrontCardLine = (typeof STOREFRONT_CARD_LINES)[number];
 /**
- * The round button on a card's photo: none (the card is one link), or `add`:
- * a press puts one into the cart and the button then holds the number that
- * lies there; pressed again it opens in its place into - 1 +.
+ * What a card is: `plain`, the photo and its words under it; `box`, all of it
+ * in one box that lies on the page; `tile`, photo and words on one ground, the
+ * name large; `beside`, the photo at the left, facts and button at the right.
+ * What the photo lies on is a choice of its own (tokens.ts `photoGround`).
  */
-export const STOREFRONT_CARD_ACTIONS = ["none", "add"] as const;
-export type StorefrontCardAction = (typeof STOREFRONT_CARD_ACTIONS)[number];
+export const STOREFRONT_CARD_SHAPES = ["plain", "box", "tile", "beside"] as const;
+/** A card beside its photo needs this much room: at most so many across, and one on a phone. */
+export const STOREFRONT_BESIDE_ACROSS = 3;
+export type StorefrontCardShape = (typeof STOREFRONT_CARD_SHAPES)[number];
+export const STOREFRONT_CARD_WORDS = ["start", "middle"] as const;
+/** `quiet`: as large as the name, an offer in words; `loud`: large, an offer in the sale colour with its badge on the photo. */
+export const STOREFRONT_CARD_PRICES = ["quiet", "loud"] as const;
+/**
+ * The button on a card: none (the card is one link); `plus`, round on the
+ * photo; `strip`, over the foot of the photo under the pointer (a phone has
+ * the plus); `full`, under the words, as wide as the card.
+ */
+export const STOREFRONT_CARD_BUTTONS = ["none", "plus", "strip", "full"] as const;
+export type StorefrontCardButton = (typeof STOREFRONT_CARD_BUTTONS)[number];
 
 /** A buy-box type size in CSS px at 1440 wide (desktop) and 390 wide (phone). */
 export interface StorefrontCardTypeSize {
@@ -94,8 +109,11 @@ export type StorefrontCardWeight = 400 | 500 | 600 | 700;
 
 /** The one product card (ProductCard.astro): everything else about it is the theme's grid (tokens.ts) and the one scale of type. */
 export interface StorefrontCardRenderer {
+  shape: StorefrontCardShape;
+  words: (typeof STOREFRONT_CARD_WORDS)[number];
   line: StorefrontCardLine;
-  action: StorefrontCardAction;
+  price: (typeof STOREFRONT_CARD_PRICES)[number];
+  button: StorefrontCardButton;
 }
 
 // ─── Registries ───────────────────────────────────────────────────────────
@@ -121,13 +139,22 @@ export const STOREFRONT_TOP_BAR_VARIANTS = {
  */
 export const STOREFRONT_HEADER_TALKS = ["none", "ask", "call"] as const;
 export type StorefrontHeaderTalk = (typeof STOREFRONT_HEADER_TALKS)[number];
-const talk = { settings: { talk: z.enum(STOREFRONT_HEADER_TALKS) }, defaults: { talk: "none" as const } };
+/** How the categories open on a computer: a list under their name, a panel across the page with columns and photos, or "All categories" at the side. */
+export const STOREFRONT_HEADER_MENUS = ["list", "panel", "side"] as const;
+/** The phone's menu: rows of words, large words without lines, or pictures. */
+export const STOREFRONT_PHONE_MENUS = ["words", "large", "pictures"] as const;
+const talk = {
+  settings: {
+    talk: z.enum(STOREFRONT_HEADER_TALKS),
+    /** Clear over the first photo of a page that begins with one, solid from the first scroll on. */
+    over: z.boolean(),
+    menu: z.enum(STOREFRONT_HEADER_MENUS),
+    phoneMenu: z.enum(STOREFRONT_PHONE_MENUS),
+  },
+  defaults: { talk: "none" as const, over: false, menu: "panel" as const, phoneMenu: "words" as const },
+};
 
-/**
- * Three headers. How the categories are browsed is no choice: it follows
- * their number and depth (components/header/header-model.ts). The colours are
- * the theme's one header tone.
- */
+/** Four headers. The colours are the theme's one header tone. */
 export const STOREFRONT_HEADER_VARIANTS = {
   // The logo first, the names beside it, then what one does.
   "inline-nav": variant({ ...talk, renders: "classic" }),
@@ -135,6 +162,8 @@ export const STOREFRONT_HEADER_VARIANTS = {
   "search-first": variant({ ...talk, renders: "marketplace" }),
   // The logo in the middle, the names to its left.
   "centered-logo": variant({ ...talk, renders: "centered" }),
+  // The logo in the middle of the first row, the names in the middle of a second.
+  "two-rows": variant({ ...talk, renders: "stacked" }),
 };
 
 /**
@@ -249,9 +278,12 @@ export const STOREFRONT_MOBILE_NAV_VARIANTS = {
 /** One card per store: listing, rows of goods, related and search share it (mix rule 2). */
 export const STOREFRONT_CARD_VARIANTS = {
   standard: variant({
-    settings: { line: z.enum(STOREFRONT_CARD_LINES), action: z.enum(STOREFRONT_CARD_ACTIONS) },
-    defaults: { line: "none", action: "none" },
-    renders: (settings): StorefrontCardRenderer => ({ line: settings.line, action: settings.action }),
+    settings: {
+      shape: z.enum(STOREFRONT_CARD_SHAPES), words: z.enum(STOREFRONT_CARD_WORDS), line: z.enum(STOREFRONT_CARD_LINES),
+      price: z.enum(STOREFRONT_CARD_PRICES), button: z.enum(STOREFRONT_CARD_BUTTONS),
+    },
+    defaults: { shape: "plain", words: "start", line: "none", price: "quiet", button: "none" },
+    renders: (settings): StorefrontCardRenderer => ({ ...settings }),
   }),
 };
 
@@ -260,8 +292,6 @@ export const STOREFRONT_CARD_VARIANTS = {
  * share it; mix rule 7).
  */
 export const STOREFRONT_LISTING_VARIANTS = {
-  // Rows where most of the goods here have three key facts, else pictures; the buyer may switch.
-  auto: variant({ renders: "auto" }),
   // Goods told apart by sight: the theme's grid.
   pictures: variant({ renders: "pictures" }),
   // Goods told apart by facts: the photo beside the words, one a row.
@@ -273,11 +303,18 @@ export const STOREFRONT_LISTING_VARIANTS = {
 // ─── Listing filters ──────────────────────────────────────────────────────
 
 /**
- * Where the filters stand on a computer: a column at the left of the goods, or
- * one row of buttons above them. A phone has the same sheet either way. Which
- * filters show, and in which order, follows the goods (lib/catalog-filters.ts).
+ * Where the filters stand on a computer: a column at the left of the goods,
+ * behind one button in a drawer, or one row of buttons above them. A phone
+ * has the same sheet either way. Which filters show, and in which order,
+ * follows the goods (lib/catalog-filters.ts).
  */
-export const STOREFRONT_LISTING_FILTERS = ["left", "above"] as const;
+export const STOREFRONT_LISTING_FILTERS = ["left", "drawer", "above"] as const;
+/** The head of a listing: words, its photo behind them, or half photo and half words on a colour. */
+export const STOREFRONT_LISTING_HEADS = ["words", "photo", "half"] as const;
+/** The categories in this one: pills, small pictures, or words with a line. */
+export const STOREFRONT_LISTING_GROUPS = ["pills", "pictures", "words"] as const;
+/** The rest of a long list: a button, numbers, or by itself. */
+export const STOREFRONT_LISTING_MORE = ["button", "numbers", "scroll"] as const;
 export type StorefrontListingFilters = (typeof STOREFRONT_LISTING_FILTERS)[number];
 
 /** Facet values sent in the HTML per facet; "See more" fetches the rest. */
@@ -353,11 +390,13 @@ export const STOREFRONT_PRODUCT_MODULES = {
  */
 export const STOREFRONT_RENDERED_CONTENT_BLOCK_TYPES = ["rich-text", "feature-list", "faq", "video", "statement"] as const;
 
+export const STOREFRONT_CART_AFTER = ["drawer", "note", "bar", "page"] as const;
+
 /** The longest line about the shop in its footer. */
 export const STOREFRONT_FOOTER_ABOUT_MAX_LENGTH = 1_000;
 
-/** What the footer lies on: the panel, or the page's ink with light words. Each is an AA pair. */
-export const STOREFRONT_FOOTER_TONES = ["light", "dark"] as const;
+/** What the footer lies on: the page, the soft ground, the page's ink with light words, or the button's colour. Each is an AA pair. */
+export const STOREFRONT_FOOTER_TONES = ["page", "light", "dark", "brand"] as const;
 export type StorefrontFooterTone = (typeof STOREFRONT_FOOTER_TONES)[number];
 
 /**
@@ -376,6 +415,12 @@ export const STOREFRONT_FOOTER_VARIANTS = {
     settings: { tone: z.enum(STOREFRONT_FOOTER_TONES), about: z.string().trim().max(STOREFRONT_FOOTER_ABOUT_MAX_LENGTH) },
     defaults: { tone: "light", about: "" },
     renders: "compact",
+  }),
+  // The sign-up first, then the links, and the shop's name across the page.
+  large: variant({
+    settings: { tone: z.enum(STOREFRONT_FOOTER_TONES), about: z.string().trim().max(STOREFRONT_FOOTER_ABOUT_MAX_LENGTH) },
+    defaults: { tone: "dark", about: "" },
+    renders: "large",
   }),
 };
 
@@ -448,14 +493,25 @@ export const storefrontThemeBlocksSchemaOf = (
   listing: z.object({
     layout: blockSchema(STOREFRONT_LISTING_VARIANTS, bindings),
     filters: z.enum(STOREFRONT_LISTING_FILTERS),
+    head: z.enum(STOREFRONT_LISTING_HEADS),
+    groups: z.enum(STOREFRONT_LISTING_GROUPS),
+    more: z.enum(STOREFRONT_LISTING_MORE),
   }).strict(),
   product: z.object({
-    /** How the page stands: product-layouts.ts says in one table what each layout fixes. */
-    layout: z.enum(STOREFRONT_PRODUCT_LAYOUT_IDS),
-    /** "How many" stands on the page (always in the cart). */
-    quantity: z.boolean(),
-    /** Both buttons, Add to cart and Buy now; else the layout's one. */
-    secondButton: z.boolean(),
+    photos: z.enum(STOREFRONT_PRODUCT_PHOTOS),
+    width: z.enum(STOREFRONT_PRODUCT_WIDTHS),
+    phonePhotos: z.enum(STOREFRONT_PRODUCT_PHONE_PHOTOS),
+    optionWords: z.enum(STOREFRONT_OPTION_WORDS),
+    optionColours: z.enum(STOREFRONT_OPTION_COLOURS),
+    facts: z.enum(STOREFRONT_PRODUCT_FACTS),
+    details: z.enum(STOREFRONT_PRODUCT_DETAILS),
+    detailsAt: z.enum(STOREFRONT_PRODUCT_DETAILS_AT),
+    buttons: z.enum(STOREFRONT_PRODUCT_BUTTONS),
+    /** The one button is Buy now. */
+    buyNow: z.boolean(),
+    amount: z.enum(STOREFRONT_PRODUCT_AMOUNTS),
+    sum: z.boolean(),
+    bar: z.enum(STOREFRONT_PRODUCT_BARS),
     /** The "EMI from X a month" line under the buttons, for a product with a quote. */
     emi: z.boolean(),
     /** The store's WhatsApp and phone number under the buttons. */
@@ -467,16 +523,10 @@ export const storefrontThemeBlocksSchemaOf = (
      * Absent means none.
      */
     apps: storefrontProductAppBlocksSchemaOf(values, bindings).optional(),
-    /**
-     * A product with fewer than `below` facts to show draws in another layout
-     * (`use`, layouts.ts), so a page made for facts never stands half empty.
-     */
-    fewFacts: z.object({
-      below: z.number().int().min(1).max(STOREFRONT_FEW_FACTS_MAX),
-      use: storefrontLayoutChoiceSchema,
-    }).strict().optional(),
   }).strict(),
   footer: blockSchema(STOREFRONT_FOOTER_VARIANTS, bindings),
+  /** What happens after "Add to cart": the drawer opens, a small note says it, the note and on phones a bar with the total that stays, or the cart page comes. */
+  cart: z.object({ after: z.enum(STOREFRONT_CART_AFTER) }).strict(),
   /** How a content page and a blog post set the merchant's words (content-blocks.ts). */
   page: storefrontPageBlockSchema.default(() => ({ ...STOREFRONT_PAGE_BLOCK_DEFAULT })),
   post: storefrontPostBlockSchema.default(() => ({ ...STOREFRONT_POST_BLOCK_DEFAULT })),

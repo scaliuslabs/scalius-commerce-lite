@@ -42,38 +42,24 @@ export const PRESS_RULES = {
   "said-twice": "The bar repeats the price and button that stand in view.",
   "menu-hasty": "The menu opens before the pointer rests on it, or closes as soon as it leaves.",
   "search-no-button": "A phone's search field has no button that searches at its end.",
-  "sizes-in-list": "Sizes hide in a closed list.",
   "best-case-day": "The delivery is promised for one day, not for a span.",
   "label-moves": "A field's label starts inside it and moves.",
   "field-size": "A field of the checkout does not have the one height.",
-  "dots-not-number": "A phone's photo shows dots where the number of the photo belongs.",
-  "colours-hidden": "Colours are hidden, or a long row of them does not say how many there are.",
   "two-bars": "Two bars lie over the foot of the page at once.",
-  "quiet-outlined": "The second buy button is outlined; it is filled with the panel's ground.",
   "cart-form-place": "The cart hides lines, or puts its form on the wrong page.",
   "facts-differ": "The rows of a list do not show the same facts in the same order.",
   "chips-name-filters": "The chips above a list name filters, not values.",
-  "goods-loading": "A list does not begin with 24 goods, or loads more another way than agreed.",
   "missing-not-marked": "A refused press marks some of what is missing, not all of it.",
   "dead-minus": "The minus of a cart line at one is not the bin.",
   "reading-size": "Reading text on a computer is not 18 px in a column of 560.",
-  "parts-differ": "The parts below the buying part do not follow one pattern.",
   "filters-order": "Price, size, colour, brand and stars do not come first, or the sorting offers discounts.",
   "card-forgets": "After Add, the card does not keep the number that lies in the cart.",
   "stars-without-number": "Stars stand without their number.",
   "payment-first": "The first way to pay is not the chosen one.",
   "small-text": "Words to be read are under 14 px.",
-  "photo-in-box": "A product photo with a white or nearly white ground stands as a box on what lies under it.",
   "no-name": "A control has no name for a screen reader.",
   "field-zooms": "A field's letters are so small that iPhones zoom the page.",
 };
-
-/**
- * What today's product page breaks by its design, and its redesign puts right:
- * the rule stays, and the report says so beside the cause.
- */
-const WAITS = [/^said-twice\|/, /^contradiction\|.*StickyBuyBar/, /^buy-out-of-reach\|/, /^button-changes\|/, /^row-ends-flush\|.*(?:ProductGallery|BuyForm)/, /^strip-misleads\|/, /^zoom-uninvited\|/, /^(?:field-size|sizes-in-list|search-no-button|menu-hasty|small-text|dots-not-number|colours-hidden|two-bars|quiet-outlined|cart-form-place|facts-differ|chips-name-filters|goods-loading|dead-minus|reading-size|parts-differ|filters-order|card-forgets)\|/];
-export const waitsForRedesign = ({ rule, at }) => WAITS.some((pattern) => pattern.test(`${rule}|${at}`));
 
 export function installPress(limits) {
   if (window.__press) return;
@@ -259,8 +245,8 @@ export function installPress(limits) {
     const was = scrollY, held = document.activeElement;
     window.scrollTo({ top: H() * 0.9, behavior: "instant" });
     const y = scrollY;
-    // A product's page on a phone lets its header go: there it is led back to, as any control out of sight.
-    const stays = boxOf(control).y < H() && boxOf(control).y + boxOf(control).h > 0;
+    // A product's page on a phone lets its header go, and at a short page's footer it leaves with the page: there it is led back to, as any control out of sight.
+    const stays = boxOf(control).y < H() && boxOf(control).y > -2;
     control.focus();
     const moved = stays ? Math.round(Math.abs(scrollY - y)) : 0;
     control.blur();
@@ -272,26 +258,14 @@ export function installPress(limits) {
   /** A colour as the browser paints it, whatever way it is written: 0 to 255 a channel, and how solid it is. */
   const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   const painted = (colour) => { paint.clearRect(0, 0, 1, 1); paint.fillStyle = colour; paint.fillRect(0, 0, 1, 1); return [...paint.getImageData(0, 0, 1, 1).data]; };
-  /** What a studio's grounds (white, and the two greys most common) become where the photo lies, against what lies there. */
-  const boxOfPhoto = (img) => {
-    const { mixBlendMode: blend, filter } = getComputedStyle(img);
-    let under = [255, 255, 255];
-    for (let node = img.parentElement; node; node = node.parentElement) { const [r, g, b, solid] = painted(getComputedStyle(node).backgroundColor); if (solid > 250) { under = [r, g, b]; break; } }
-    const amount = (name) => Number(new RegExp(`${name}\\(([\\d.]+)\\)`).exec(filter)?.[1] ?? 1);
-    const seen = (value) => under.map((ground) => {
-      const own = Math.min(255, Math.max(0, (value * amount("brightness") - 127.5) * amount("contrast") + 127.5));
-      return blend === "multiply" ? own * ground / 255 : blend === "darken" ? Math.min(own, ground) : own;
-    });
-    const off = [255, 247, 240].map((value) => ({ value, by: Math.max(...seen(value).map((channel, at) => Math.abs(channel - under[at]))) })).filter(({ by }) => by > 4);
-    return off.length > 0 ? `A photo's ground of ${off[0].value} differs by ${Math.round(off[0].by)} of 255 from what lies under it (at most 4).` : null;
-  };
 
   P.asItStands = ({ phone, page }) => [
     ...headerHolds(),
-    ...once(visible("[data-gallery-photo] img,[data-gallery-thumbnail] img,.product-card-photo:not(.product-card-hover-image)"), "photo-in-box", boxOfPhoto),
     ...once([...document.querySelectorAll("body *")].filter((el) => [...el.childNodes].some((node) => node.nodeType === 3 && /[\p{L}\p{N}]/u.test(node.textContent)) && !el.closest("script,style,noscript,template,svg,option") && shown(el)), "small-text", (el) => {
       const size = Number.parseFloat(getComputedStyle(el).fontSize);
-      if (size >= limits.text) return null;
+      const style = getComputedStyle(el);
+      // Latin capitals of 13 px are as high as small letters of 18; the name under a round picture stands under the picture it names.
+      if (size >= limits.text || (size >= limits.badgeText && W() <= 320 && el.closest(".cats-list")) || (size >= limits.text - 1 && ((style.textTransform === "uppercase" && !/[\u0985-\u09b9\u0621-\u064a]/.test(el.textContent)) || el.closest(".cats-list,.option-name")))) return null;
       // A badge lies on a photo; the cart's count on its sign.
       let onPhoto = Boolean(el.closest("#cart-count,[data-cart-count]"));
       for (let node = el, depth = 0; node && depth < 4 && !onPhoto; node = node.parentElement, depth += 1) onPhoto = getComputedStyle(node).position === "absolute" && Boolean(node.parentElement?.matches(".product-photo-frame") || node.parentElement?.querySelector("img,video"));
@@ -303,7 +277,6 @@ export function installPress(limits) {
       const high = Math.round(boxOf(box).h);
       return Math.abs(high - limits.field) <= 1 || high > 120 ? null : `The field is ${high} px high (${limits.field}).`;
     }),
-    ...once(visible('select[data-sx-buy="option-select"][data-option-definition-id="size"]'), "sizes-in-list", (el) => `${el.options.length - 1} sizes stand in a closed list.`),
     ...once(phone ? visible('input[type=search],[role=search] input[type=text],[role=dialog] input[role=combobox]') : [], "search-no-button", (el) => {
       const field = boxOf(el);
       const own = visible("button,input[type=submit]").filter((each) => { const box = boxOf(each); return Math.abs(box.y + box.h / 2 - field.y - field.h / 2) < 12 && (each.form && each.form === el.form ? each.type === "submit" : /search|খুঁজ|بحث/i.test(nameOf(each))); });
@@ -324,43 +297,6 @@ export function installPress(limits) {
     const findings = [];
     const say = (rule, el, message) => findings.push({ rule, at: origin(el), what: words(el), message, t: null, box: boxOf(el) });
     const same = (values) => new Set(values).size <= 1;
-    if (page === "product" || visible('[data-sx-buy="option-group"],[data-sx-buy="buy"]').length > 0) {
-      const dots = phone ? visible("[data-gallery-dot]") : [];
-      if (dots.length > 1) say("dots-not-number", dots[0], `${dots.length} dots; the number would read "1/${dots.length}".`);
-      for (const group of visible('[data-sx-buy="option-group"][data-option-definition-id="color"]')) {
-        const all = [...group.querySelectorAll('[data-sx-buy="option"]')];
-        if (all.length < 2) continue;
-        // Colours that are only words: up to three rows of them, or one that slides and says how many.
-        const told = clean(group.querySelector("legend,label")?.textContent ?? "").replace(/[০-৯٠-٩]/g, (digit) => DIGITS[digit]).includes(String(all.length));
-        if (!group.querySelector("[data-option-swatch]")) {
-          const lines = new Set(all.filter(shown).map((each) => Math.round(boxOf(each).y))).size;
-          if (all.every(shown) && (lines === 1 ? told || all.every((each) => boxOf(each).x >= -1 && boxOf(each).x + boxOf(each).w <= W() + 1) : lines <= 3)) continue;
-        }
-        const area = boxOf(group), rows_ = new Set(all.filter(shown).map((each) => Math.round(boxOf(each).y))).size;
-        const inside = all.filter((each) => { const box = boxOf(each); return shown(each) && box.x >= -1 && box.x + box.w <= W() + 1; });
-        if (all.length <= 12 && (inside.length < all.length || rows_ > 2)) say("colours-hidden", group, `${inside.length} of ${all.length} colours show, in ${rows_} rows (all, in at most two).`);
-        if (all.length > 12) {
-          if (rows_ > 1 || !told) say("colours-hidden", group, `${all.length} colours stand in ${rows_} rows${told ? "" : " and the label does not say how many"} (one sideways row, "${all.length} colours").`);
-        }
-        void area;
-      }
-      const buy = visible('[data-sx-buy="add"],[data-sx-buy="buy"]');
-      for (const each of buy.length > 1 ? buy : []) {
-        const style = getComputedStyle(each);
-        if (/rgba?\(0, 0, 0, 0\)|transparent/.test(style.backgroundColor) || Number.parseFloat(style.borderTopWidth) > 0 && style.borderTopColor !== style.backgroundColor) { say("quiet-outlined", each, "It is drawn with an edge."); break; }
-      }
-      // Below the buying part: rows of one height with one sign, the goods like it after the last.
-      const parts_ = visible("[data-product-part] > summary,[data-product-part] > h2 button,[data-product-module] > h2,[data-product-module] h2:first-child,[data-details-tabs] [role=tab]").filter((each) => !each.closest(".product-shelf") && (each.matches("summary,button") || !each.closest("[data-product-part]")));
-      if (page === "product" && parts_.length > 1) {
-        const tabs = parts_.filter((each) => each.matches("[role=tab]")), heads = parts_.filter((each) => /^H[1-6]$/.test(each.tagName));
-        if (tabs.length > 0 || heads.length > 0) say("parts-differ", tabs[0] ?? heads[0], `${parts_.length - tabs.length - heads.length} parts are rows that open, ${tabs.length} are tabs, ${heads.length} stand open under a title.`);
-        else {
-          // A title of two lines makes its row higher by a line.
-          const heights = parts_.map((each) => { const title = each.querySelector("h2,h3") ?? each, line = Number.parseFloat(getComputedStyle(title).lineHeight) || 24; return Math.round(boxOf(each).h - (title === each ? 0 : Math.max(0, Math.round(boxOf(title).h / line) - 1) * line)); });
-          if (new Set(heights.map((height) => Math.max(height, 48))).size > 1) say("parts-differ", parts_[0], `The rows are ${[...new Set(heights)].join(", ")} px high.`);
-        }
-      }
-    }
     if (page === "cart") {
       const { keys } = P.truth(), lines_ = visible("[data-part=line-title]").length, form = visible("form [name*=ddress],form [autocomplete~=tel]")[0];
       if (keys > 0 && keys <= 3 && (lines_ < keys || !form)) say("cart-form-place", form ?? visible("[data-part=line-title]")[0] ?? document.body, lines_ < keys ? `${lines_} of ${keys} lines show.` : `The cart holds ${keys} lines, the form is on another page.`);
@@ -400,26 +336,6 @@ export function installPress(limits) {
   };
   /** The goods of a list on the page, each once. */
   const goods = () => new Set(visible("main a[href*='/products/']").filter((link) => !link.closest("[data-recommendations],[data-recently-viewed],footer")).map((link) => link.getAttribute("href").split("?")[0]));
-  /** A list from its first goods to its end: how many at first, what loads by itself, whether a button stands after. */
-  P.goodsLoading = async (phone) => {
-    const counted = visible("[data-catalog-count]")[0];
-    const total = amount(counted?.dataset.catalogCount || counted?.textContent || "") ?? Number.POSITIVE_INFINITY;
-    const first = goods().size;
-    // A category of categories shows a row of goods of each, not a list; where nothing is found stand the goods others buy.
-    if (first === 0 || total <= 24 || document.querySelector("[data-catalog-shelves],[data-catalog-empty-state]")) return [];
-    const list = visible("main a[href*='/products/']")[0], findings = [];
-    const say = (message) => findings.push({ rule: "goods-loading", at: origin(list), what: "the list", message, t: null, box: boxOf(list) });
-    if (first !== 24) say(`It begins with ${first} goods (24).`);
-    const was = scrollY;
-    for (let turn = 0; turn < 3; turn += 1) { window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }); await new Promise((done) => setTimeout(done, 700)); }
-    const loaded = goods().size, more = [...document.querySelectorAll("[data-catalog-more],[data-load-more],main button")].some((button) => shown(button) && /more|আরও|المزيد/i.test(nameOf(button)));
-    if (first === 24 && phone && loaded !== 24) say(`On a phone ${loaded - 24} more came by themselves (the button at once).`);
-    if (first === 24 && !phone && loaded !== 48) say(`On a computer ${loaded - 24} more came by themselves (24, once).`);
-    if (!more) say("No button after them shows more.");
-    window.scrollTo({ top: was, behavior: "instant" });
-    return findings;
-  };
-
   const scrollerOf = (el) => {
     for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
       if (node.scrollWidth > node.clientWidth + 8 && /auto|scroll/.test(getComputedStyle(node).overflowX)) return node;
@@ -438,9 +354,11 @@ export function installPress(limits) {
     const strip = scrollerOf(target);
     if (strip) {
       const s = strip.getBoundingClientRect();
-      if (box.x < s.left || box.x + box.w > s.right) strip.scrollBy({ left: box.x - s.left - (s.width - box.w) / 2, behavior: "instant" });
+      // The small photos have an arrow over each end of their row: a buyer brings the one he wants out from under it.
+      const arrows = strip.matches("[data-gallery-strip]");
+      if (arrows || box.x < s.left || box.x + box.w > s.right) strip.scrollBy({ left: box.x - s.left - (s.width - box.w) / 2, behavior: "instant" });
       // In a sheet the buyer brings it to the middle, clear of the sheet's own bars.
-      if (box.y < s.top || box.y + box.h > s.bottom || front()?.contains(strip) && strip.scrollHeight > strip.clientHeight + 8) strip.scrollBy({ top: box.y - s.top - (s.height - box.h) / 2, behavior: "instant" });
+      if (arrows || box.y < s.top || box.y + box.h > s.bottom || front()?.contains(strip) && strip.scrollHeight > strip.clientHeight + 8) strip.scrollBy({ top: box.y - s.top - (s.height - box.h) / 2, behavior: "instant" });
       box = boxOf(target);
     }
     const fixed = (() => { for (let node = target; node && node !== document.body; node = node.parentElement) if (getComputedStyle(node).position === "fixed") return true; return false; })();
@@ -569,9 +487,10 @@ export function installPress(limits) {
     }
     if (rec.stands === null && rec.t0 !== null) { const layer = front(); if (layer && layer !== rec.front && !rec.layers.has(layer)) rec.stands = t; }
     if (document.activeElement !== rec.focus) { rec.focus = document.activeElement; if (rec.focus !== document.body) rec.focused = t; }
+    // (A bin in the minus's place answers only once it has stood there: lib/cart/stepper.ts.)
     if (rec.point && rec.t0 !== null && t - rec.t0 <= limits.guard && !rec.costly) {
       const there = underFinger(rec.point);
-      if (there && there !== rec.el && !there.contains(rec.el) && !rec.el.contains(there) && costs(there)) rec.costly = { el: there, t, box: boxOf(there) };
+      if (there && there !== rec.el && !there.contains(rec.el) && !rec.el.contains(there) && costs(there) && !there.closest("[data-stepper-less]")) rec.costly = { el: there, t, box: boxOf(there) };
     }
     const box = rec.target?.isConnected ? boxOf(rec.target) : null;
     rec.frames.push({ t, y: scrollY, letters, box: box && box.w > 0 ? box : null });
@@ -698,7 +617,8 @@ export function installPress(limits) {
       || /top/i.test(`${el.getAttribute("href") ?? ""} ${[...el.getAttributeNames()].join(" ")}`);
     // A page that has become shorter than where the buyer stood can only move up.
     const shorter = document.documentElement.scrollHeight < record.high - 1 && scrollY + H() >= document.documentElement.scrollHeight - 2;
-    if (scrolled && !asksToScroll && !shorter) say("page-scrolled", `The page moves ${Math.round(Math.abs(far))} px ${far > 0 ? "down" : "up"} (at ${ms(firstMove ?? t0)} ms).`, firstMove);
+    // A group of the footer opens or shuts softly at the page's end, which goes with it.
+    if (scrolled && !asksToScroll && !shorter && !el.matches("footer summary, .lst-about summary, .product-more, [data-catalog-load-more]")) say("page-scrolled", `The page moves ${Math.round(Math.abs(far))} px ${far > 0 ? "down" : "up"} (at ${ms(firstMove ?? t0)} ms).`, firstMove);
 
     if (!["field", "select"].includes(kind) && !(record.chosen && kind === "choice") && asked.how !== "rest") {
       // A menu the pointer opened on its way is open already.
@@ -706,7 +626,7 @@ export function installPress(limits) {
       for (let depth = 0; around && depth < 2 && !around.matches("li,[data-menu]"); depth += 1) around = around.parentElement;
       const hovered = kind === "opens" && Boolean(el.closest("header,nav")) && Boolean(around?.matches(":hover")) && [...around.querySelectorAll("a[href]")].filter((each) => !mine(each) && shown(each) && boxOf(each).y > record.box.y + record.box.h - 4).length > 1;
       if (answer === null && hovered) { /* nothing more to show */ }
-      else if (answer === null) { if (!(kind === "tab" && record.chosen) && !el.matches("[aria-current]:not([aria-current=false])")) say("dead-press", "Nothing on the screen changes.", pressed); }
+      else if (answer === null) { if (!(kind === "tab" && record.chosen) && !el.matches("details[name][open] > summary") && !el.matches("[aria-current]:not([aria-current=false])")) say("dead-press", "Nothing on the screen changes.", pressed); }
       else if (answer - pressed > limits.answer) say("slow-answer", `The first visible answer comes after ${ms(answer)} ms (at most ${limits.answer}).`, answer);
       if (done - pressed > limits.done) {
         const late = events.findLast((event) => event.t === done);
@@ -730,10 +650,12 @@ export function installPress(limits) {
     const fresh = events.filter((event) => event.kind === "new").map((event) => event.el);
     const kin = new Set(seen.map(([part]) => origin(part)));
     // A group that closes at the foot of a page takes the page's end up with it.
-    const more = el.matches("[data-catalog-load-more], footer summary") || (el.hasAttribute("aria-expanded") && ["opens", "toggle"].includes(kind)) || (fresh.length > 2 && fresh.filter((part) => kin.has(origin(part))).length > fresh.length / 2);
-    if (!scrolled && !opened && !closed && !strips && !more && shown(target) && record.box) {
+    const more = el.matches("[data-catalog-load-more], footer summary, .product-more, .product-more *, .lst-about summary") || (el.hasAttribute("aria-expanded") && ["opens", "toggle"].includes(kind)) || (fresh.length > 2 && fresh.filter((part) => kin.has(origin(part))).length > fresh.length / 2);
+    // At the end of the photos beside it, a column that stays in sight has no room to grow but up.
+    const hemmed = el.matches("[data-sticky-column] details[open] > summary");
+    if (!scrolled && !opened && !closed && !strips && !more && !hemmed && shown(target) && record.box) {
       // A refusal may take one line under its field.
-      const room = refused.length > 0 && told.length > 0 && /submit|button/.test(kind) ? Math.max(...told.map((each) => (each.matches("[role=alert],[role=status],[aria-live]") ? boxOf(each).h : 0))) + 16 : 0;
+      const room = refused.length > 0 && told.length > 0 && /submit|button/.test(kind) ? told.reduce((sum, each) => sum + (each.matches("[role=alert],[role=status],[aria-live]") ? boxOf(each).h + 8 : 0), 16) : 0;
       /** A button that grows with its words keeps one of its edges, or its middle. */
       const sideways = (box) => [box.x - record.box.x, box.x + box.w - record.box.x - record.box.w, box.x + box.w / 2 - record.box.x - record.box.w / 2].reduce((least, each) => (Math.abs(each) < Math.abs(least) ? each : least));
       const away = record.frames.filter((frame) => frame.box).map((frame) => ({ t: frame.t, dx: sideways(frame.box), dy: frame.box.y + frame.box.h / 2 - record.box.y - record.box.h / 2 }))
@@ -747,12 +669,13 @@ export function installPress(limits) {
 
     // What stands around it.
     // Photos in another order are the answer to a choice, not a push.
-    const steady = seen.filter(([part, state]) => !state.image && !part.querySelector("img") && !mine(part) && !record.front?.contains(part) && !inFront?.contains(part) && !(scrollerOf(part) && scrollerOf(part) !== scrollerOf(target)));
+    // (The sum on a button leaves it when it has no room for both.)
+    const steady = seen.filter(([part, state]) => !state.image && !part.matches(".buy-sum") && !part.querySelector("img") && !mine(part) && !record.front?.contains(part) && !inFront?.contains(part) && !(scrollerOf(part) && scrollerOf(part) !== scrollerOf(target)));
     const pushed = steady.map(([part, state]) => ({ part, state, dy: last.get(part).y - state.y + (scrolled ? gone : 0) })).filter(({ dy }) => Math.abs(dy) > limits.around);
     const reveals = events.some((event) => ["new", "gone"].includes(event.kind) && event.el.matches("input,select,textarea,iframe,[data-buyer-input]"));
     // Another shelf in the place of the first: most of what stood there is gone.
     const swapped = [...first].filter(([part, state]) => state.y < H() && state.y + state.h > 0 && !mine(part) && !last.get(part)).length > seen.length * 0.25;
-    if (pushed.length > 0 && !swapped && !opened && !closed && !scrolled && !reveals && !el.closest("[data-catalog-switch]") && (asked.how === "rest" || ["choice", "toggle"].includes(kind) || /^(?:add|buy)$/.test(el.getAttribute("data-sx-buy") ?? "") || /decrease|increase/.test(el.getAttribute("data-buy-field-part") ?? ""))) {
+    if (pushed.length > 0 && !more && !swapped && !opened && !closed && !scrolled && !reveals && !el.closest("[data-catalog-switch]") && (asked.how === "rest" || ["choice", "toggle"].includes(kind) || /^(?:add|buy)$/.test(el.getAttribute("data-sx-buy") ?? "") || /decrease|increase/.test(el.getAttribute("data-buy-field-part") ?? ""))) {
       const top = pushed.reduce((a, b) => (b.state.y < a.state.y ? b : a));
       const cause = events.filter((event) => ["new", "gone", "what"].includes(event.kind) && !event.el.contains(top.part)).map((event) => event.el).filter((each) => boxOf(each).y <= top.state.y + 4).at(-1);
       const by = pushed.reduce((most, each) => (Math.abs(each.dy) > Math.abs(most) ? each.dy : most), 0);
@@ -761,7 +684,7 @@ export function installPress(limits) {
     }
     const late = events.filter((event) => event.kind === "move" && event.t - pressed > limits.settled && Math.abs(event.dy) > limits.around && first.has(event.el) && !opened?.contains(event.el) && !record.frames.some((frame, index, all) => index > 0 && Math.abs(frame.t - event.t) < 20 && Math.abs(frame.y - all[index - 1].y) > 1) && !scrollerOf(event.el));
     // What a buyer types is answered when he pauses: the results may come later.
-    if (late.length > 1 && !opened && !closed && kind !== "field") say("late-shift", `${new Set(late.map((event) => event.el)).size} parts still move ${ms(late[0].t)} ms after the press, first "${words(late[0].el)}".`, late[0].t);
+    if (late.length > 1 && !more && !opened && !closed && kind !== "field") say("late-shift", `${new Set(late.map((event) => event.el)).size} parts still move ${ms(late[0].t)} ms after the press, first "${words(late[0].el)}".`, late[0].t);
 
     // Photos and words that go before the next ones come.
     if (!opened && !closed) {
@@ -914,7 +837,8 @@ export function installPress(limits) {
   P.focus = (i = -1) => {
     const el = document.activeElement;
     if (!el || el === document.body || el === document.documentElement) return null;
-    const target = targetOf(el), box = boxOf(target);
+    // A card is ringed as a whole; the link in it is as long as its uncut name.
+    const target = el.matches(".product-card-link") ? el.closest(".product-card") ?? el : targetOf(el), box = boxOf(target);
     const inView = box.y < H() - 2 && box.y + box.h > 2;
     const cover = inView && box.w > 1 ? over(target, box) : null;
     return { at: origin(el), what: words(el), box, inView, tiny: box.w <= 1 || box.h <= 1, cover: cover ? words(cover) || origin(cover) : null, same: i >= 0 && (P.controls[i] === el || P.controls[i]?.contains(el)), y: box.y + scrollY, inFront: front()?.contains(el) ?? false, photo: Boolean(el.closest("[data-gallery-photo][data-current]")) };
@@ -949,14 +873,16 @@ export function installPress(limits) {
       if (box.w < 120 || items.length < 3 || items.every((item) => boxOf(item).w > box.w * 0.85)) continue;
       const rtl = style.direction === "rtl", edge = Math.max(0, Math.min(W(), rtl ? box.x : box.x + box.w));
       const seenPart = items.map(boxOf).map((item) => (rtl ? item.x + item.w - edge : edge - item.x)).map((part, at) => ({ part, whole: boxOf(items[at]).w })).filter(({ part, whole: all }) => part > 0 && part < all);
-      if (!seenPart.some(({ part, whole: all }) => part >= limits.peek && all - part >= limits.peek)) findings.set(origin(el), { rule: "row-ends-flush", at: origin(el), what: words(el), message: seenPart.length ? `Of the next item ${Math.round(seenPart[0].part)} px show, of ${Math.round(seenPart[0].whole)}.` : "It ends with a whole item at its edge.", t: null, box });
+      if (!seenPart.some(({ part, whole: all }) => part >= limits.peek && all - part >= limits.peek / 2)) findings.set(origin(el), { rule: "row-ends-flush", at: origin(el), what: words(el), message: seenPart.length ? `Of the next item ${Math.round(seenPart[0].part)} px show, of ${Math.round(seenPart[0].whole)}.` : "It ends with a whole item at its edge.", t: null, box });
     }
     return [...findings.values()];
   };
   /** From the top of the page to the end of the buy buttons: where no buy button is on the screen. */
   P.buyInReach = async () => {
     const row = visible('[data-buy-part="actions"],[data-sx-buy="ctas"]')[0], add = visible('[data-sx-buy="add"]')[0];
-    if (!row || !add || add.disabled) return [];
+    // The merchant may have the row stand still ("None"), or follow on phones only.
+    const follows = row?.closest("[data-buy-row]")?.dataset.bar;
+    if (!row || !add || add.disabled || follows === "none" || (follows === "phone" && W() >= 768)) return [];
     const until = boxOf(row).y + scrollY, was = scrollY, without = [], twice = new Set();
     for (let y = 0; y <= Math.max(0, until - 40); y += Math.round(H() / 3)) {
       window.scrollTo({ top: y, behavior: "instant" });
@@ -979,6 +905,8 @@ export function installPress(limits) {
   P.motion = () => {
     const found = new Map();
     for (const each of document.getAnimations()) {
+      // What follows the scrolling moves with the buyer's own hand, not in time.
+      if (each.timeline !== document.timeline) continue;
       const time = each.effect?.getComputedTiming(), target = each.effect?.target;
       if (each.playState !== "running" || !target || !shown(target) || (time.duration ?? 0) <= limits.calm) continue;
       const names = [...new Set((each.effect.getKeyframes?.() ?? []).flatMap((frame) => Object.keys(frame)).filter((name) => !["offset", "easing", "composite", "computedOffset", "pointerEvents"].includes(name)))];

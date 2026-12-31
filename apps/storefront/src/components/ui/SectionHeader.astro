@@ -9,6 +9,7 @@ import type { StorefrontSectionWords } from "@scalius/shared/plugins/storefront-
 import SectionWords from "@/components/homepage/SectionWords.astro";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
+import { wordsLang } from "@/lib/words-lang";
 
 interface Props {
   title: string;
@@ -39,7 +40,7 @@ const Heading = level === 3 ? "h3" : "h2";
 
 <div class:list={["sf-section-header", className]}>
   <div class="sf-section-header-row">
-    <SectionWords settings={{ eyebrow }}><Heading id={id} class="type-section sf-section-title">{title}</Heading></SectionWords>
+    <SectionWords settings={{ eyebrow }}><Heading id={id} class="type-section sf-section-title" lang={wordsLang(title)}>{title}</Heading></SectionWords>
     <slot name="line" />
     {href && (
       <a href={href} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined} class="sf-section-link" aria-label={namedActionLabel(linkLabel || copy.viewAll, title)}>
@@ -60,6 +61,24 @@ const Heading = level === 3 ? "h3" : "h2";
     flex-wrap: wrap;
     align-items: center;
     column-gap: 0.75rem;
+  }
+
+  /* The theme's titles stand in the middle: the way to all of them under them. */
+  .site-root[data-theme-titles="middle"] .sf-section-header {
+    text-align: center;
+  }
+
+  .site-root[data-theme-titles="middle"] .sf-section-header-row {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .site-root[data-theme-titles="middle"] .sf-section-link {
+    margin-inline: auto;
+  }
+
+  .site-root[data-theme-titles="middle"] .sf-section-subtitle {
+    margin-inline: auto;
   }
 
   .site-root .sf-section-header-row > .sf-eyebrow {

@@ -99,6 +99,11 @@ const Title = whole ? "h1" : "h2";
     padding-block: 0 var(--theme-section-gap);
   }
 
+  /* The page has room of its own under the last. */
+  .none .home-section:last-child {
+    padding-block-end: 0;
+  }
+
   .none .goods.goods {
     overflow: visible;
   }

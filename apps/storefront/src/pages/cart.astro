@@ -1176,6 +1176,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       #cartPageRoot[data-app-blocks~="checkout.delivery.after"][data-cart-state="loading"] [data-buyer-ui-target="checkout.delivery.after"] ~ * { visibility: hidden; }
       #cartPageRoot:has(#checkoutFormCard.hidden) :is([data-dock-order], [data-cart-terms]) { display: none; }
       #cartPageRoot[data-nothing-sells] #submitButtonTotal { display: none; }
+      /* "Place order" takes the place "Check out" stood at a moment ago: a quick second press was not meant for it. */
+      #cartPageRoot[data-step="details"] #submitButton { animation: press-dropped 600ms; }
       /* On the column's ground a photo stands on the page's. */
       @media (min-width: 64rem) { html:not([data-private-tokens]) #cartAside [data-part="line-image"] { background-color: var(--background); } }
       /* An empty cart's own words are its heading. */
@@ -1187,7 +1189,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       /* One line under the phone: what is wrong with it, or why it is asked. */
       #customerPhone-field:has(#customerPhone-error:not(.hidden, :empty)) > #customerPhone-help { display: none; }
       /* Focus moved by keyboard is never left under the docked Place order. */
-      html:has([data-part="dock"]) { scroll-padding-block-end: 6rem; }
+      html:has([data-part="dock"]) { scroll-padding-block-end: 9rem; }
       /* A low screen (a phone on its side, a page or its text at 200%): the dock is in the page like the rest, since
          docked it covers a quarter of what there is to read. */
       @media (max-height: 30rem) {

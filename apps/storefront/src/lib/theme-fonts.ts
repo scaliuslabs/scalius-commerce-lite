@@ -9,6 +9,19 @@
 import anekBanglaBengali from "@scalius/shared/fonts/anek-bangla-bengali-800.woff2?url";
 import anekBanglaLatin from "@scalius/shared/fonts/anek-bangla-latin-800.woff2?url";
 import anekBanglaLatinExt from "@scalius/shared/fonts/anek-bangla-latin-ext-800.woff2?url";
+import archivoLatin from "@scalius/shared/fonts/archivo-latin-400-600.woff2?url";
+import archivoLatinExt from "@scalius/shared/fonts/archivo-latin-ext-400-600.woff2?url";
+import archivoWideLatin from "@scalius/shared/fonts/archivo-wide-latin-600.woff2?url";
+import archivoWideLatinExt from "@scalius/shared/fonts/archivo-wide-latin-ext-600.woff2?url";
+import balooDa2Bengali from "@scalius/shared/fonts/baloo-da-2-bengali-700.woff2?url";
+import balooDa2Latin from "@scalius/shared/fonts/baloo-da-2-latin-700.woff2?url";
+import balooDa2LatinExt from "@scalius/shared/fonts/baloo-da-2-latin-ext-700.woff2?url";
+import frauncesLatin from "@scalius/shared/fonts/fraunces-latin-400.woff2?url";
+import frauncesLatinExt from "@scalius/shared/fonts/fraunces-latin-ext-400.woff2?url";
+import gloockLatin from "@scalius/shared/fonts/gloock-latin-400.woff2?url";
+import gloockLatinExt from "@scalius/shared/fonts/gloock-latin-ext-400.woff2?url";
+import jostLatin from "@scalius/shared/fonts/jost-latin-400-600.woff2?url";
+import jostLatinExt from "@scalius/shared/fonts/jost-latin-ext-400-600.woff2?url";
 import figtreeLatin from "@scalius/shared/fonts/figtree-latin-400-600.woff2?url";
 import figtreeLatinExt from "@scalius/shared/fonts/figtree-latin-ext-400-600.woff2?url";
 import hindSiliguriBengali400 from "@scalius/shared/fonts/hind-siliguri-bengali-400.woff2?url";
@@ -84,6 +97,31 @@ const FONT_FILES: Record<StorefrontFontKey, readonly FontFile[]> = {
     { url: anekBanglaLatinExt, unicodeRange: LATIN_EXT_RANGE, weights: "800" },
     { url: anekBanglaBengali, unicodeRange: BENGALI_RANGE, weights: "800" },
   ],
+  "baloo-da-2": [
+    { url: balooDa2Latin, unicodeRange: LATIN_RANGE, weights: "700", primary: true },
+    { url: balooDa2LatinExt, unicodeRange: LATIN_EXT_RANGE, weights: "700" },
+    { url: balooDa2Bengali, unicodeRange: BENGALI_RANGE, weights: "700" },
+  ],
+  jost: [
+    { url: jostLatin, unicodeRange: LATIN_RANGE, weights: "400 600", primary: true },
+    { url: jostLatinExt, unicodeRange: LATIN_EXT_RANGE, weights: "400 600" },
+  ],
+  archivo: [
+    { url: archivoLatin, unicodeRange: LATIN_RANGE, weights: "400 600", primary: true },
+    { url: archivoLatinExt, unicodeRange: LATIN_EXT_RANGE, weights: "400 600" },
+  ],
+  "archivo-wide": [
+    { url: archivoWideLatin, unicodeRange: LATIN_RANGE, weights: "600", primary: true },
+    { url: archivoWideLatinExt, unicodeRange: LATIN_EXT_RANGE, weights: "600" },
+  ],
+  fraunces: [
+    { url: frauncesLatin, unicodeRange: LATIN_RANGE, weights: "400", primary: true },
+    { url: frauncesLatinExt, unicodeRange: LATIN_EXT_RANGE, weights: "400" },
+  ],
+  gloock: [
+    { url: gloockLatin, unicodeRange: LATIN_RANGE, weights: "400", primary: true },
+    { url: gloockLatinExt, unicodeRange: LATIN_EXT_RANGE, weights: "400" },
+  ],
 };
 
 /** The Taka sign for every pair (STOREFRONT_TAKA_FONT): the sign of a price is never the device's. */
@@ -92,7 +130,7 @@ const TAKA_FILES: readonly FontFile[] = [
   { url: taka600, unicodeRange: "U+09F3", weights: HEAVY },
 ];
 /** The sign at the height of the digits beside it: each text face's digits over the sign's own (0.67em). */
-const TAKA_SIZE_ADJUST: Record<StorefrontFontKey, string> = { "hind-siliguri": "100%", figtree: "104%", "tiro-bangla": "100%", "anek-bangla": "100%" };
+const TAKA_SIZE_ADJUST: Partial<Record<StorefrontFontKey, string>> = { figtree: "104%", jost: "104%", archivo: "102%" };
 
 /** Names a device may know a font by, stretched to a family: `size` of its widths, then the family's own ascent, descent and line gap over it. */
 interface Fallback {
@@ -120,6 +158,18 @@ const FALLBACKS: Record<StorefrontFontKey, readonly Fallback[]> = {
   ],
   "tiro-bangla": [{ local: ["Georgia", "Noto Serif"], size: 100.46, ascent: 75.15, descent: 24.39, gap: 32.85 }],
   "anek-bangla": [{ local: SANS_BOLD, size: 93.78, ascent: 133.29, descent: 65.69 }],
+  "baloo-da-2": [{ local: SANS_BOLD, size: 92.92, ascent: 117.84, descent: 63.39 }],
+  jost: [
+    { local: SANS, weights: REGULAR, size: 96.35, ascent: 111.05, descent: 38.92 },
+    { local: SANS_BOLD, weights: HEAVY, size: 96, ascent: 111.45, descent: 39.06 },
+  ],
+  archivo: [
+    { local: SANS, weights: REGULAR, size: 97.62, ascent: 89.94, descent: 21.51 },
+    { local: SANS_BOLD, weights: HEAVY, size: 94.32, ascent: 93.08, descent: 22.26 },
+  ],
+  "archivo-wide": [{ local: SANS_BOLD, size: 113.67, ascent: 77.24, descent: 18.48 }],
+  fraunces: [{ local: ["Georgia", "Noto Serif"], size: 102, ascent: 95.89, descent: 25 }],
+  gloock: [{ local: ["Georgia", "Noto Serif"], size: 101.94, ascent: 95.65, descent: 22.07 }],
 };
 
 /** Android's and most Linux systems' Bengali font, and Apple's, in this order (STOREFRONT_BENGALI_FALLBACKS). */
@@ -140,6 +190,10 @@ const BENGALI_FALLBACKS: Partial<Record<StorefrontFontKey, BengaliFallbacks>> = 
   "anek-bangla": [
     [{ local: NOTO_BOLD, size: 100.87, ascent: 123.92, descent: 61.07 }],
     [{ local: SANGAM_BOLD, size: 110, ascent: 113.64, descent: 56 }],
+  ],
+  "baloo-da-2": [
+    [{ local: NOTO_BOLD, size: 96.93, ascent: 112.97, descent: 60.77 }],
+    [{ local: SANGAM_BOLD, size: 105.7, ascent: 103.6, descent: 55.72 }],
   ],
 };
 
@@ -183,11 +237,13 @@ export function themeFontAssets(pairing: StorefrontTypePairing): ThemeFontAssets
   const rules: string[] = [];
   for (const key of storefrontPairingFonts(pairing)) {
     const { family } = STOREFRONT_FONTS[key];
-    for (const file of FONT_FILES[key]) rules.push(fontFace(family, file));
-    rules.push(...fallbackFaces(`${family} Fallback`, FALLBACKS[key]));
+    // A family that is there for its Bangla alone is never asked for a Latin letter.
+    const latin = key === heading || key === text;
+    for (const file of FONT_FILES[key]) if (latin || file.unicodeRange === BENGALI_RANGE) rules.push(fontFace(family, file));
+    if (latin) rules.push(...fallbackFaces(`${family} Fallback`, FALLBACKS[key]));
     BENGALI_FALLBACKS[key]?.forEach((faces, at) => rules.push(...fallbackFaces(`${family} ${STOREFRONT_BENGALI_FALLBACKS[at]}`, faces, `unicode-range:${BENGALI_SYSTEM_RANGE};`)));
   }
-  for (const file of TAKA_FILES) rules.push(fontFace(STOREFRONT_TAKA_FONT, file, `size-adjust:${TAKA_SIZE_ADJUST[text]};`));
+  for (const file of TAKA_FILES) rules.push(fontFace(STOREFRONT_TAKA_FONT, file, `size-adjust:${TAKA_SIZE_ADJUST[text] ?? "100%"};`));
   for (const { weights, names } of BENGALI_SYSTEM_FACES) rules.push(`@font-face{font-family:"${STOREFRONT_BENGALI_SYSTEM_FONT}";font-weight:${weights};src:${local(names)};unicode-range:${BENGALI_SYSTEM_RANGE};}`);
   const assets = { css: rules.join(""), preload: FONT_FILES[heading].filter((file) => file.primary).map((file) => file.url) };
   cache.set(pairing, assets);

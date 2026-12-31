@@ -20,6 +20,8 @@ import { normalizePublicMediaUrl } from "@scalius/shared/media-url";
 import { normalizeResourceCanonicalPath } from "@scalius/shared/seo-canonical";
 import { ONLINE_STORE_CHANNEL_ID } from "@scalius/shared/sales-channels";
 import { storeCurrencyCodeSql, storeCurrencyFromCode, storeDecimalPlacesFromCode } from "../settings";
+import { mediaMarkSql } from "../media-references";
+import type { MediaMark } from "@scalius/shared/media-variants";
 
 /** Owner types whose values a buyer can see. */
 export type StorefrontCustomFieldOwnerType = "product" | "variant" | "category" | "collection" | "brand" | "page";
@@ -78,7 +80,7 @@ function referenceColumn() {
             WHERE ${collections.id} = ${customFieldValues.value} AND ${collections.isActive} = 1 AND ${collections.deletedAt} IS NULL
         )
         WHEN 'media_reference' THEN (
-            SELECT json_object('objectKey', ${media.objectKey}, 'variantWidth', ${media.variantWidth},
+            SELECT json_object('objectKey', ${media.objectKey}, 'variantWidth', ${media.variantWidth}, 'mark', ${mediaMarkSql()},
                 'alt', ${media.altText}, 'width', ${media.width}, 'height', ${media.height}) FROM ${media}
             WHERE ${media.id} = ${customFieldValues.value} AND ${media.kind} = 'image' AND ${media.status} = 'ready'
         )
@@ -144,12 +146,12 @@ function presentReference(row: StorefrontCustomFieldRow, value: unknown): Storef
     else return undefined;
     if (!row.cfReference) return undefined;
     const reference = JSON.parse(row.cfReference) as {
-        slug?: string; canonicalPath?: string | null; objectKey?: string; variantWidth?: number | null;
+        slug?: string; canonicalPath?: string | null; objectKey?: string; variantWidth?: number | null; mark?: MediaMark | null;
         alt?: string | null; width?: number | null; height?: number | null;
     };
     if (row.cfType === "media_reference") {
         if (!reference.objectKey) return undefined;
-        const stored = storedMediaUrl(value, reference.objectKey, reference.variantWidth);
+        const stored = storedMediaUrl(value, reference.objectKey, reference.variantWidth, reference.mark);
         const url = stored === null ? null : normalizePublicMediaUrl(stored);
         if (!url) return undefined;
         return { id: value, url, alt: reference.alt ?? "", ...(reference.width ? { width: reference.width } : {}), ...(reference.height ? { height: reference.height } : {}) };

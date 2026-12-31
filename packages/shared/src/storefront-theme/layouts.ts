@@ -27,7 +27,7 @@ import { chooseStorefrontLayout, type StorefrontLayoutDecision } from "./layout-
 import { STOREFRONT_DEFAULT_LAYOUT } from "./layout-ids";
 import {
   STOREFRONT_LAYOUT_BLOCK, STOREFRONT_LAYOUT_SKIN_UNIT, completeStorefrontLayout, storefrontLayoutSkin,
-  type StorefrontLayout, type StorefrontLayoutKind, type StorefrontLayoutSuit, type StorefrontReadyLayout,
+  type StorefrontLayout, type StorefrontLayoutKind, type StorefrontReadyLayout,
 } from "./layout-shape";
 import { STOREFRONT_READY_LAYOUTS } from "./layouts-ready";
 
@@ -54,19 +54,14 @@ function drawnByApp(theme: Theme, kind: StorefrontLayoutKind, layout?: Storefron
 /**
  * A ready-made layout in this theme. It keeps the merchant's own sections
  * around the fixed part, as his default page has them, unless it states others:
- * it may draw a thing by itself (`suits`, `fewFacts`), and what he placed on
- * every product page must not be missing from just those. The store draws it,
+ * what he placed on every product page must not be missing from the pages of
+ * the things that use this one. The store draws it,
  * in the theme's colours, also where an app draws the theme's own page: an
  * app's design has one arrangement, and the merchant chose this one.
  */
 export function storefrontReadyLayoutIn(theme: Theme, made: StorefrontReadyLayout): StorefrontLayout {
   const whole = completeStorefrontLayout(theme, made.sections ? made : { ...made, ...theme.pages.templates[made.kind] });
   return drawnByApp(theme, made.kind, whole) ? { ...whole, skin: null } as StorefrontLayout : whole;
-}
-
-/** The kinds of thing a ready-made layout draws by itself in this theme: none where an app draws the page, whose design is for every thing. */
-export function storefrontLayoutSuits(theme: Theme, kind: StorefrontLayoutKind, id: string): readonly StorefrontLayoutSuit[] {
-  return drawnByApp(theme, kind) ? [] : storefrontReadyLayout(kind, id)?.suits ?? [];
 }
 
 /**
@@ -98,37 +93,19 @@ export function storefrontLayoutOf(theme: Theme, kind: StorefrontLayoutKind, id:
   return found === "default" ? storefrontDefaultLayout(theme, kind) : found === "follow" || found === null ? null : found.layout;
 }
 
-/** What is known of the thing whose layout is asked for. */
-export interface StorefrontLayoutFacts {
-  /** What kind of thing it is: a ready-made layout may suit it by itself. */
-  suits?: readonly StorefrontLayoutSuit[];
-  /** How many facts a product has to show (`fewFacts` of a product layout). */
-  count?: number;
-}
-
 export interface ResolvedStorefrontLayout extends Pick<StorefrontLayoutDecision, "id" | "from" | "unknown"> {
   /** The whole layout; the default's when `id` is null. */
   layout: StorefrontLayout;
 }
 
-/**
- * Which layout a thing uses (`chooseStorefrontLayout`), whole. A product
- * layout the store draws may name another for a product with few facts to show.
- */
+/** Which layout a thing uses (`chooseStorefrontLayout`), whole. */
 export function resolveStorefrontLayout(
   theme: Theme,
   kind: StorefrontLayoutKind,
-  { named, facts = {} }: { named: ReadonlyArray<string | null | undefined>; facts?: StorefrontLayoutFacts },
+  { named }: { named: ReadonlyArray<string | null | undefined> },
 ): ResolvedStorefrontLayout {
-  const suited = STOREFRONT_READY_LAYOUTS.find((each) => each.kind === kind && storefrontLayoutSuits(theme, kind, each.id).some((suit) => facts.suits?.includes(suit)))?.id ?? null;
-  const { id, from, unknown } = chooseStorefrontLayout({ named, means: (named) => lookUp(theme, kind, named), suited });
+  const { id, from, unknown } = chooseStorefrontLayout({ named, means: (named) => lookUp(theme, kind, named) });
   const layout = id === null ? storefrontDefaultLayout(theme, kind) : storefrontLayoutOf(theme, kind, id)!;
-  const few = layout.kind === "product" && !drawnByApp(theme, kind, layout) ? layout.product.fewFacts : undefined;
-  if (few && facts.count !== undefined && facts.count < few.below) {
-    const other = lookUp(theme, kind, few.use);
-    if (other === "default") return { id: null, layout: storefrontDefaultLayout(theme, kind), from, unknown };
-    if (other !== null && other !== "follow") return { ...other, from, unknown };
-  }
   return { id, layout, from, unknown };
 }
 

@@ -73,8 +73,8 @@ export interface StorefrontCopy {
     emptySection: { title: string; text: string };
     /** Theme editor only: a section that reads store data the store has none of yet, and what it needs. */
     emptyData: { title: string; text: Record<"products" | "categories" | "brands" | "delivery" | "data", string> };
-    /** The whole shop on one page, and a shop that has nothing yet. */
-    shop: { groups: string; more: string; find: string; none: string; soon: string; soonAsk: string };
+    /** A shop that has nothing yet. */
+    shop: { soon: string; soonAsk: string };
     featured: string;
     goToSlide: (position: number) => string;
     banner: (position: number) => string;
@@ -90,8 +90,6 @@ export interface StorefrontCopy {
     moreToExplore: string;
     endsIn: string;
     endsOn: (date: string) => string;
-    previousProducts: (title: string) => string;
-    nextProducts: (title: string) => string;
     shopByBrand: string;
     playVideo: (title: string) => string;
     questions: string;
@@ -165,7 +163,7 @@ const EN: StorefrontCopy = {
         data: "This section shows your store's own data. Buyers see it once there is some for it to show.",
       },
     },
-    shop: { groups: "What we sell", more: "More", find: "Search this shop", none: "Nothing here for “{words}”. Try another word.", soon: "Opening soon.", soonAsk: "Opening soon. Ask us anything meanwhile." },
+    shop: { soon: "Opening soon.", soonAsk: "Opening soon. Ask us anything meanwhile." },
     featured: "Featured",
     goToSlide: (position) => `Go to slide ${position}`,
     banner: (position) => `Banner ${position}`,
@@ -181,8 +179,6 @@ const EN: StorefrontCopy = {
     moreToExplore: "More to explore",
     endsIn: "Ends in",
     endsOn: (date) => `Ends ${date}`,
-    previousProducts: (title) => `Previous products in ${title}`,
-    nextProducts: (title) => `Next products in ${title}`,
     shopByBrand: "Shop by brand",
     playVideo: (title) => title ? `Play video: ${title}` : "Play video",
     questions: "Questions and answers",
@@ -256,7 +252,7 @@ const BN: StorefrontCopy = {
         data: "এই সেকশনে আপনার স্টোরের নিজস্ব তথ্য দেখায়। দেখানোর মতো তথ্য থাকলে তবেই কাস্টমাররা এটি দেখবেন।",
       },
     },
-    shop: { groups: "আমরা যা বিক্রি করি", more: "আরও", find: "এই দোকানে খুঁজুন", none: "“{words}” এর কিছু এখানে নেই। অন্য শব্দে খুঁজুন।", soon: "শিগগিরই আসছি।", soonAsk: "শিগগিরই আসছি। এর মধ্যে যা জানার, জিজ্ঞেস করুন।" },
+    shop: { soon: "শিগগিরই আসছি।", soonAsk: "শিগগিরই আসছি। এর মধ্যে যা জানার, জিজ্ঞেস করুন।" },
     featured: "বিশেষ আয়োজন",
     goToSlide: (position) => `${position} নম্বর স্লাইডে যান`,
     banner: (position) => `ব্যানার ${position}`,
@@ -272,8 +268,6 @@ const BN: StorefrontCopy = {
     moreToExplore: "আরও দেখুন",
     endsIn: "শেষ হতে বাকি",
     endsOn: (date) => `শেষ ${date}`,
-    previousProducts: (title) => `${title}: আগের পণ্য`,
-    nextProducts: (title) => `${title}: পরের পণ্য`,
     shopByBrand: "ব্র্যান্ড অনুযায়ী কিনুন",
     playVideo: (title) => title ? `ভিডিও চালান: ${title}` : "ভিডিও চালান",
     questions: "প্রশ্ন ও উত্তর",

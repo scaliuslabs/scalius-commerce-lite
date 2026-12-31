@@ -40,6 +40,7 @@ import ProductGallery from "@/components/product/ProductGallery.astro";
 import Container from "@/components/ui/Container.astro";
 import ProductPage from "@/components/product/ProductPage.astro";
 import ProductKeyFacts from "@/components/product/ProductKeyFacts.astro";
+import BuyBar from "@/components/product/BuyBar.astro";
 import ProductBuyBox from "@/components/product/ProductBuyBox.astro";
 import RelatedProducts from "@/components/product/RelatedProducts.astro";
 import RecentlyViewedRecord from "@/components/homepage/RecentlyViewedRecord.astro";
@@ -56,11 +57,9 @@ import { pickReviewCopy } from "@/components/product/reviews/review-format";
 import { pickReviewFormCopy } from "@/lib/account-reviews";
 import { resolveRequestTheme, settlePhotoFrame } from "@/lib/storefront-theme-context";
 import { resourceBindingContext } from "@/lib/setting-bindings";
-import { productLayoutFacts } from "@/components/product/lib/product-layout-facts";
 import { storeContactLinks } from "@/lib/store-contact";
 import { shopCopy } from "@/lib/storefront-shop-copy";
 import { catalogCopy } from "@/lib/catalog-copy";
-import { STOREFRONT_PRODUCT_LAYOUTS } from "@scalius/shared/storefront-theme/product-layouts";
 import { productPhotoFrame, productPhotoSlot } from "@/components/product/lib/gallery-images";
 import { openingGallery } from "@/components/product/lib/gallery-media";
 import { getProductImageUrl, hasProductImage } from "@/lib/product-media";
@@ -143,7 +142,6 @@ const { product, category, media, variants, recommendations } = productData;
 const requestTheme = await resolveRequestTheme(Astro, layoutData, resourceBindingContext(product, `/products/${product.slug}`, media), {
   kind: "product",
   named: [product.layout, ...product.categoryLayouts ?? []],
-  facts: productLayoutFacts(product, variants),
 });
 settlePhotoFrame(requestTheme, recommendations);
 // The theme editor's preview marks the page's parts so a click selects them.
@@ -153,10 +151,9 @@ const productWords = catalogCopy(requestTheme.language).product;
 const templateData = await templateSectionData(Astro, "product", requestTheme);
 const productTemplate = requestTheme.resolved.pages.templates.product;
 
-// The product's layout, chosen with the request's theme, and the merchant's choices in it.
+// How the page stands: the theme's choices (product-layouts.ts), or those of the layout this product has.
 const resolvedTheme = requestTheme.resolved;
 const choices = resolvedTheme.blocks.product;
-const layout = STOREFRONT_PRODUCT_LAYOUTS[choices.layout];
 const contactLinks = choices.whatsapp
   ? storeContactLinks(layoutData.business).filter((link) => link.kind !== "email")
   : [];
@@ -274,10 +271,10 @@ const productImageCandidates = [
 const primaryImageUrl = productImageCandidates[0] ?? null;
 // The gallery's own order: the preload names exactly the file the first paint
 // shows, with the srcset and sizes of its slot. A video first paints its poster.
-const { listed: galleryPhotos, total: photoCount } = openingGallery(product, media, buyerVariants, openingPhotos);
+const { listed: galleryPhotos } = openingGallery(product, media, buyerVariants, openingPhotos);
 const openingPhoto = galleryPhotos[0] ?? null;
 const openingPhotoUrl = openingPhoto?.kind === "video" ? openingPhoto.posterUrl : openingPhoto?.url;
-const openingPhotoPreload = openingPhotoUrl ? responsiveImageSources(openingPhotoUrl, productPhotoSlot(layout.photos)) : null;
+const openingPhotoPreload = openingPhotoUrl ? responsiveImageSources(openingPhotoUrl, productPhotoSlot(choices)) : null;
 const serializedProductImageUrl = getProductImageUrl(primaryImageUrl, 640);
 const schemaImageUrls = storefrontUrl
   ? Array.from(
@@ -533,7 +530,7 @@ const { rows: pageRows, shelves } = productPageModules(resolvedTheme.blocks.prod
   hasRelated: recommendations.products.length > 0,
   similar: similarProducts.length,
   policies: storePolicies.length + deliveryFacts.length,
-  factsTable: layout.facts === "table" && !productMainMarkup,
+  factsTable: choices.facts === "table" && !productMainMarkup,
 });
 const placedModules = productMainMarkup ? placedProductModules(productMainMarkup.parts) : new Set<RenderedProductModule>();
 const descriptionRow = !productMainMarkup || placedModules.has("description");
@@ -547,11 +544,8 @@ const shownRows = pageRows.filter(isHere);
 const cut = shownRows.indexOf("sections");
 const firstRows = cut < 0 ? shownRows : shownRows.slice(0, cut);
 const laterRows = cut < 0 ? [] : shownRows.slice(cut + 1);
-// Beside the photos stand the short rows; what others say is long and takes the width under both columns, unless the
-// photos go on for screens: then it stands beside them too.
-const manyPhotos = photoCount >= { one: Infinity, pairs: 5, column: 3 }[layout.photos];
-const besideEnd = layout.rows !== "beside" || productMainMarkup ? 0 : firstRows.includes("reviews") && !manyPhotos ? firstRows.indexOf("reviews") : firstRows.length;
-const [besideRows, underRows] = [firstRows.slice(0, besideEnd), firstRows.slice(besideEnd)];
+const besideRows = choices.detailsAt === "beside" && !productMainMarkup ? firstRows : [];
+const underRows = besideRows.length > 0 ? [] : firstRows;
 const detailsHref = shownRows.includes("spec_table") ? "#specifications" : null;
 const deliveryHref = shownRows.includes("policies") ? "#delivery" : null;
 const appsBelow = (await appSlotComponents(Astro.locals, Astro.url, "product.below")).length > 0;
@@ -573,10 +567,8 @@ const buyBox = {
     deliveryUnavailableText,
     deliveryPreviewHint: editorMarks && deliveryUnavailable,
     actionCopy: productPageCopy,
-    layout: choices.layout,
-    secondButton: choices.secondButton,
+    choices,
     boughtAtOnce: pageFulfilment === "digital",
-    nativeQuantity: choices.quantity,
     stockWords: shop.product.stock,
     soldOutLink: shop.product.seeSimilar,
   },
@@ -625,7 +617,7 @@ const productGalleryProps = {
   media,
   variants: buyerVariants,
   openingPhotos,
-  layout,
+  layout: choices,
   frame: productPhotoFrame(openingPhoto?.aspectRatio ?? null, requestTheme.layout.productCard.imageRatio),
 };
 // The skin's one buy form, and the parts it places apart from it
@@ -887,23 +879,23 @@ const productCategoryAnalytics = productCategory
         <AppComponent markup={productMainMarkup} embeds={productEmbeds} />
       </div>
     ) : (
-      <ProductPage layout={choices.layout} photos={openingPhoto !== null} path={productPageProjection().product.breadcrumbs.slice(0, -1)} pathLabel={catalogCopy(requestTheme.language).breadcrumb.label} mark={editorMarks ? THEME_EDITOR_MARKS.productMain : undefined}>
+      <ProductPage {choices} name={product.name} photos={openingPhoto !== null} path={productPageProjection().product.breadcrumbs.slice(0, -1)} pathLabel={catalogCopy(requestTheme.language).breadcrumb.label} mark={editorMarks ? THEME_EDITOR_MARKS.productMain : undefined}>
         {openingPhoto && <ProductGallery slot="photos" {...productGalleryProps} />}
         <ProductBuyBox slot="buy" {...buyBox}>
-          <ProductKeyFacts slot="facts" rows={keySpecificationRows} table={layout.facts === "table"} detailsHref={detailsHref} words={productWords} />
+          {choices.facts !== "none" && <ProductKeyFacts slot={choices.facts === "table" ? "facts" : "facts-first"} rows={keySpecificationRows} as={choices.facts} detailsHref={detailsHref} words={productWords} />}
           {besideRows.length > 0 && (
-            <div slot="rows" class="product-rows">{besideRows.map((module) => <ProductPageModule {...moduleProps(module)} />)}</div>
+            <div slot="rows" class="product-rows" data-details={choices.details}>{besideRows.map((module) => <ProductPageModule {...moduleProps(module)} />)}</div>
           )}
         </ProductBuyBox>
         {underRows.length > 0 && (
-          <div slot="rows" class="product-rows">{underRows.map((module) => <ProductPageModule {...moduleProps(module)} />)}</div>
+          <div slot="rows" class="product-rows" data-details={choices.details}>{underRows.map((module) => <ProductPageModule {...moduleProps(module)} />)}</div>
         )}
       </ProductPage>
     )}
 
-    {productMainMarkup && firstRows.length > 0 && <Container><div class="product-rows">{firstRows.map((module) => <ProductPageModule {...moduleProps(module)} />)}</div></Container>}
+    {productMainMarkup && firstRows.length > 0 && <Container><div class="product-rows" data-details={choices.details}>{firstRows.map((module) => <ProductPageModule {...moduleProps(module)} />)}</div></Container>}
     {cut >= 0 && <TemplateSections region="after" {...ownSections} />}
-    {laterRows.length > 0 && <Container class="mt-section"><div class="product-rows">{laterRows.map((module) => <ProductPageModule {...moduleProps(module)} />)}</div></Container>}
+    {laterRows.length > 0 && <Container class="mt-section"><div class="product-rows" data-details={choices.details}>{laterRows.map((module) => <ProductPageModule {...moduleProps(module)} />)}</div></Container>}
 
     {/* The goods like it after the last row. */}
     <Container>{shelves.filter(isHere).map((module) => <ProductPageModule {...moduleProps(module)} />)}</Container>
@@ -919,6 +911,10 @@ const productCategoryAnalytics = productCategory
     <ThemeEditorMark id={editorMarks && appsBelow ? THEME_EDITOR_MARKS.productApps : null}>
       <AppSlot name="product.below" data={productPageProjection} />
     </ThemeEditorMark>
+
+    {!productMainMarkup && choices.bar !== "none" && buyerStockSummary.canPurchaseAny && (
+      <BuyBar bar={choices.bar} name={product.name} image={openingPhotoUrl ? getProductImageUrl(openingPhotoUrl, 160) : null} />
+    )}
   </div>
 
   {cut < 0 && <TemplateSections region="after" {...ownSections} />}

@@ -60,7 +60,7 @@ export const DVC_IDS = {
 
 /** The seeded published theme: every section type and every kind of theme content. */
 export function everySectionTheme() {
-  const theme = storefrontTemplateTheme("market");
+  const theme = storefrontTemplateTheme("bazaar");
   const sections: StorefrontSection[] = STOREFRONT_SECTION_TYPES.map((type, index) => storefrontSectionDefault(type, `s${index}`));
   const set = (type: string, settings: Record<string, unknown>, id = type) => {
     const section = { id, type, version: 1, settings } as StorefrontSection;
@@ -70,6 +70,9 @@ export function everySectionTheme() {
   };
   set("hero", {
     layout: "strip",
+    tall: false,
+    words: "start",
+    ground: "soft",
     slides: [
       { image: "media_hero", phoneImage: "media_side", focalPoint: { x: 40, y: 60 }, alt: "Eid", heading: "Eid", buttonLabel: "Shop", link: "/collections/col_manual" },
       { image: "media_banner", focalPoint: { x: 50, y: 50 }, alt: "Banner", link: null },

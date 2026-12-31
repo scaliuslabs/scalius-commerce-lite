@@ -41,7 +41,7 @@ export interface HeroImageCandidate {
 export function heroImageCandidate(
   image: Pick<HeroSlide, "url" | "width" | "height">,
   viewport: HeroSlideViewport,
-  layout: StorefrontHeroLayout = "strip",
+  layout: HeroFrame = "strip",
 ): HeroImageCandidate {
   return {
     src: mediaImageUrl(image.url, HERO_SLIDE_PRESENTATION[viewport].width),
@@ -54,17 +54,24 @@ export function heroImageCandidate(
 
 export type StorefrontHeroLayout = StorefrontSectionOf<"hero">["settings"]["layout"];
 
-/** Each layout's frame, width / height, at its tallest (Banner.astro). */
-const HERO_FRAME_RATIO: Record<StorefrontHeroLayout, Record<HeroSlideViewport, number>> = {
-  strip: { desktop: 3.4, mobile: 2.5 },
-  cover: { desktop: 2.5, mobile: 0.8 },
-  beside: { desktop: 1.5, mobile: 4 / 3 },
+/** A layout's photo, or one of the two small ones `beside` a trio's first. */
+type HeroFrame = StorefrontHeroLayout | "beside";
+
+/** Each frame, width / height, at its tallest (Banner.astro). */
+const HERO_FRAME_RATIO: Record<HeroFrame, Record<HeroSlideViewport, number>> = {
+  strip: { desktop: 4.6, mobile: 2.5 },
+  cover: { desktop: 1.8, mobile: 0.6 },
+  inset: { desktop: 2, mobile: 0.7 },
+  half: { desktop: 1.2, mobile: 5 / 4 },
+  trio: { desktop: 2, mobile: 1.6 },
+  beside: { desktop: 2.1, mobile: 1.3 },
 };
 
-/** The banner's rendered width: inside the page's margins, from edge to edge, or three fifths of the page beside its words. */
-function heroImageSizes(layout: StorefrontHeroLayout, viewport: HeroSlideViewport): string {
-  if (layout === "cover" || (layout === "beside" && viewport === "mobile")) return "100vw";
-  return layout === "beside" ? "min(60vw, 52rem)" : HERO_IMAGE_SIZES[viewport];
+/** The banner's rendered width: inside the page's margins, from edge to edge, half of the window beside its words, or two thirds of the page beside two small ones. */
+function heroImageSizes(layout: HeroFrame, viewport: HeroSlideViewport): string {
+  if (layout === "cover" || (layout === "half" && viewport === "mobile")) return "100vw";
+  if (layout === "beside") return viewport === "mobile" ? "calc(50vw - 1.25rem)" : "min(33vw, 29rem)";
+  return layout === "half" ? "50vw" : layout === "trio" && viewport === "desktop" ? "min(66vw, 58rem)" : HERO_IMAGE_SIZES[viewport];
 }
 
 /**

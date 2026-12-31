@@ -29,7 +29,11 @@ export function chunkGraphPath(adminDir, outDir) {
 
 const bytesOf = (item) => Buffer.from(item.type === "chunk" ? item.code : item.source);
 
-/** The graph of one finished bundle (Rolldown `bundle` object): its chunks and stylesheets. */
+const assetsOf = (items, name) => items
+  .filter((item) => item.type === "asset" && name.test(item.fileName))
+  .map((item) => ({ fileName: item.fileName, sha256: sha256(bytesOf(item)) }));
+
+/** The graph of one finished bundle (Rolldown `bundle` object): its chunks, stylesheets and worker scripts. */
 export function chunkGraphOf(bundle) {
   const items = Object.values(bundle);
   return {
@@ -47,9 +51,9 @@ export function chunkGraphOf(bundle) {
           sha256: sha256(bytesOf(chunk)),
         };
       }),
-    cssFiles: items
-      .filter((item) => item.type === "asset" && item.fileName.endsWith(".css"))
-      .map((item) => ({ fileName: item.fileName, sha256: sha256(bytesOf(item)) })),
+    cssFiles: assetsOf(items, /\.css$/),
+    // A worker is bundled on its own, so its script comes as an asset and stands in no chunk.
+    workerFiles: assetsOf(items, /\.[cm]?js$/),
   };
 }
 
@@ -91,7 +95,7 @@ export function pruneChunkGraphs(adminDir, keep) {
 export function writeChunkGraph(adminDir, outDir, { indexHtml, locales }) {
   const file = chunkGraphPath(adminDir, outDir);
   mkdirSync(join(adminDir, ADMIN_BUILD_CACHE_DIR), { recursive: true });
-  writeFileSync(file, `${JSON.stringify({ version: 3, outDir: resolve(outDir), indexHtml: indexHtml === null ? null : sha256(indexHtml), locales })}\n`);
+  writeFileSync(file, `${JSON.stringify({ version: 4, outDir: resolve(outDir), indexHtml: indexHtml === null ? null : sha256(indexHtml), locales })}\n`);
   pruneChunkGraphs(adminDir, file);
 }
 
@@ -120,9 +124,9 @@ export function readBuiltChunkGraph(adminDir, outDir) {
   try {
     const graph = JSON.parse(readFileSync(file, "utf8"));
     const builds = Object.values(graph.locales ?? {});
-    if (graph.version !== 3 || graph.outDir !== resolve(outDir) || builds.length === 0 || builds.some((build) => !Array.isArray(build.chunks) || build.chunks.length === 0)) return undefined;
+    if (graph.version !== 4 || graph.outDir !== resolve(outDir) || builds.length === 0 || builds.some((build) => !Array.isArray(build.chunks) || build.chunks.length === 0)) return undefined;
     // Files every language shares are recorded once per language, with the same bytes.
-    const recorded = [...new Map(builds.flatMap((build) => [...build.chunks, ...build.cssFiles]).map((entry) => [entry.fileName, entry])).values()];
+    const recorded = [...new Map(builds.flatMap((build) => [...build.chunks, ...build.cssFiles, ...build.workerFiles]).map((entry) => [entry.fileName, entry])).values()];
     const present = builtAssetFiles(outDir);
     const expected = recorded.map((entry) => entry.fileName).filter((name) => name.startsWith("assets/")).sort();
     if (present.length !== expected.length || present.some((name, position) => name !== expected[position])) return undefined;

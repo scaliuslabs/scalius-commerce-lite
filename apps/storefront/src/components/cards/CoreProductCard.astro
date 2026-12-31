@@ -1,10 +1,9 @@
 ---
 // The one product card (mix rule 2): listings, rows of goods, related products
-// and search draw it. How it stands (a picture, a row, a line of a menu) is
-// said once, by the grid it lies in (`data-grid` on ProductGrid or a rail,
-// product-card.css), so a buyer's switch from pictures to rows changes one
-// attribute. Its frame, corners, edge and ground are the theme's; the theme
-// chooses the one line under the name and whether goods are added from here.
+// and search draw it, in the shape the theme chose (`data-shape`: plain, box,
+// tile, beside) with its one line under the name, its price and its button. A
+// list of facts stands one a row whatever the shape (`data-stands="rows"` on
+// the grid, product-card.css).
 //
 // One link per card: the name's link covers the card, so the card is one tab
 // stop and a screen reader hears the name once. Only the add button stands
@@ -25,11 +24,12 @@ import {
   type ProductGridContext,
 } from "@/lib/product-card-layout";
 import { capPhoneSizesDensity } from "@/lib/responsive-image";
-import { storefrontPhotoFills, type StorefrontGridId } from "@scalius/shared/storefront-theme";
+import { storefrontPhotoFills } from "@scalius/shared/storefront-theme";
 import { CARD_IMAGE_DIMENSIONS, cardCondition, cardWordsOnce, productCardModel, type CardFactName, type ProductCardProduct } from "./card-model";
 import CardMedia from "./parts/CardMedia.astro";
 import Badge from "@/components/ui/Badge.astro";
 import Price from "@/components/ui/Price.astro";
+import { wordsLang } from "@/lib/words-lang";
 
 interface Props {
   product: ProductCardProduct;
@@ -41,8 +41,8 @@ interface Props {
   aboveFold?: boolean;
   /** Where the card sits, for image `sizes`: a page-wide grid, the grid beside the filter column, or a row that slides. */
   context?: ProductGridContext;
-  /** The grid it stands in, when it is not the theme's (ProductGrid `grid`). */
-  grid?: StorefrontGridId;
+  /** It stands one a row, its photo beside its words (ProductGrid `rows`). */
+  rows?: boolean;
   /** The photo's `sizes` in a layout the grid model does not describe. */
   sizes?: string;
   /** h3 under a section or "Products" h2 (the default); h2 only where nothing heads the grid. */
@@ -59,22 +59,23 @@ interface Props {
   appBadges?: boolean;
 }
 
-const { product, currencySymbol, currencyCode, index, aboveFold = false, context = "grid", grid, sizes: sizesOverride, headingLevel: TitleTag = "h3", count, filterColumnPx = FILTER_COLUMN_PX, facts: listFacts, choose, appBadges = false } = Astro.props;
+const { product, currencySymbol, currencyCode, index, aboveFold = false, context = "grid", rows = false, sizes: sizesOverride, headingLevel: TitleTag = "h3", count, filterColumnPx = FILTER_COLUMN_PX, facts: listFacts, choose, appBadges = false } = Astro.props;
 const { resolved, layout: themeLayout, language } = await currentRequestTheme(Astro.locals);
-const layout = grid ? { ...themeLayout, grid } : themeLayout;
-const card = layout.productCard;
+const grid = rows ? { ...themeLayout.grid, rows } : themeLayout.grid;
+// A row is read by its facts, whatever stands under a name elsewhere.
+const card = rows ? { ...themeLayout.productCard, line: "facts" as const } : themeLayout.productCard;
 const copy = storefrontCopy(language).card;
-const loading = productCardImageLoading(productGridFirstRow(layout, count), { index, aboveFold });
+const loading = productCardImageLoading(productGridFirstRow(grid, count), { index, aboveFold });
 // A photo fills its frame only where nothing of the product is cut; any other lies whole on the card's ground.
 const box = CARD_IMAGE_DIMENSIONS[card.imageRatio];
 const fills = storefrontPhotoFills(product.imageAspect, card.imageRatio);
 const slot = { context, count, filterColumnPx: context === "beside-filters" ? filterColumnPx : 0 };
 // DPR-3 phones fetch about 2x pixels.
-const sizes = capPhoneSizesDensity(sizesOverride ?? productCardImageSizes(layout, slot));
+const sizes = capPhoneSizesDensity(sizesOverride ?? productCardImageSizes(grid, slot, card.shape));
 const model = productCardModel(product, {
   currencySymbol,
   currencyCode,
-  imageMaxWidth: sizesOverride ? undefined : Math.ceil(productCardImageMaxCssWidth(layout, slot) * 2),
+  imageMaxWidth: sizesOverride ? undefined : Math.ceil(productCardImageMaxCssWidth(grid, slot, card.shape) * 2),
   // Stars show only while the store takes reviews and has a published one.
   ratings: resolved.facts.hasReviews,
   choose,
@@ -87,11 +88,14 @@ const lines = (card.line === "facts" ? listFacts ?? facts.keySpecRows : []).map(
   return { key, label: spec?.label ?? label, value: spec ? specificationText(spec) : "–" };
 });
 const condition = cardCondition(product.productCondition) ? copy.condition[product.productCondition!] : null;
-const words = card.line === "words" ? model.words : card.line === "pack" ? facts.packSize : card.line === "brand" ? product.cardFacts?.brand?.name.trim() || null : null;
+// A row without facts says what the thing is in its first words: its middle is never empty.
+const inWords = card.line === "words" || (rows && lines.length === 0);
+const words = inWords ? model.words : card.line === "pack" ? facts.packSize : card.line === "brand" ? product.cardFacts?.brand?.name.trim() || null : null;
 const colours = card.line === "colours" ? facts.swatches : { items: [], more: 0 };
 const moreColours = formatCount(colours.more);
 const colourNames = [...colours.items.map((colour) => colour.label), ...(colours.more > 0 ? [copy.moreColours(moreColours, colours.more)] : [])].join(", ");
-const adds = card.action === "add" && !model.soldOut && (model.quickAddEligible || model.needsOptions);
+// A row has room for its button whatever a card does.
+const adds = (rows || card.button !== "none") && !model.soldOut && (model.quickAddEligible || model.needsOptions);
 // Goods read in a moment open over the list (product/scripts/product-sheet.ts); with three facts or more they need their
 // page. The value is the word on the sheet's cross.
 const sheet = facts.keySpecRows.length < 3 ? storefrontCopy(language).chrome.close : undefined;
@@ -102,6 +106,9 @@ const cardWords = adds && cardWordsOnce(Astro.locals);
   data-theme-component="product-card"
   class="product-card"
   data-product={product.id}
+  data-shape={card.shape}
+  data-words={card.words}
+  data-price={card.price}
   data-sold-out={model.soldOut ? "" : undefined}
   data-plain={model.image ? undefined : ""}
 >
@@ -109,23 +116,23 @@ const cardWords = adds && cardWordsOnce(Astro.locals);
   <SurfaceSheet surface="card" />
   {cardWords && <template data-card-words data-less={copy.less} data-more={copy.more} data-remove={copy.remove} data-inside={copy.inside("{count}")}></template>}
   <CardMedia model={model} fills={fills} dimensions={box} sizes={sizes} loading={loading}>
-    {(model.soldOut || model.percentOff || appBadges) && (
+    {(model.soldOut || (model.percentOff && card.price === "loud") || appBadges) && (
       <div class="product-card-badges">
-        {model.soldOut ? <Badge kind="sold-out" /> : model.percentOff ? <Badge kind="sale" label={model.percentOff} /> : null}
+        {model.soldOut ? <Badge kind="sold-out" /> : model.percentOff && card.price === "loud" ? <Badge kind="sale" label={model.percentOff} /> : null}
         <slot name="badges" />
       </div>
     )}
   </CardMedia>
 
   <div class="product-card-body">
-    <TitleTag class="product-card-name"><a href={model.href} class="product-card-link" data-product-sheet={layout.grid === "menu" ? sheet : undefined}>{model.name}</a></TitleTag>
+    <TitleTag class="product-card-name" lang={wordsLang(model.name)}><a href={model.href} class="product-card-link">{model.name}</a></TitleTag>
     {lines.length > 0 && (
       <p class="product-card-line product-card-facts" data-card-facts>
         {lines.map(({ key, label, value }) => <span data-fact={key} data-missing={value === "–" ? "" : undefined}><span>{label} </span>{value}</span>)}
       </p>
     )}
-    {(words || condition) && <p class="product-card-line" data-card-fact={card.line}>{[words, condition].filter(Boolean).join(" · ")}</p>}
-    <Price amount={model.price.current} compareAt={model.price.regular} from={model.price.from} />
+    {(words || condition) && <p class="product-card-line" data-card-fact={inWords ? "words" : card.line} lang={wordsLang(words)}>{[words, condition].filter(Boolean).join(" · ")}</p>}
+    <Price amount={model.price.current} compareAt={model.price.regular} from={model.price.from} percent={card.price === "quiet" && !model.soldOut ? model.percentOff : null} />
     {facts.rating && (
       <p class="product-card-stars">
         <span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2L7 14.2 2 9.3l6.9-1z" /></svg><b>{pageDigits(facts.rating.average.toFixed(1))}</b> ({formatCount(facts.rating.count)})</span>
@@ -143,9 +150,9 @@ const cardWords = adds && cardWordsOnce(Astro.locals);
   </div>
 
   {adds && (
-    <div class="product-card-add" data-card-add={model.quickAddEligible ? "" : undefined}>
+    <div class="product-card-add" data-button={rows ? "full" : card.button} data-card-add={model.quickAddEligible ? "" : undefined}>
       <a href={model.href} rel="nofollow" aria-label={`${model.quickAddEligible ? copy.addToCart : copy.chooseOptions}: ${model.name}`} data-card-quick-add={model.quickAddEligible ? "" : undefined} data-product-sheet={model.quickAddEligible ? undefined : sheet}>
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg><span aria-hidden="true">{copy.add}</span>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg><span aria-hidden="true">{model.quickAddEligible ? copy.addToCart : copy.chooseOptions}</span>
       </a>
     </div>
   )}

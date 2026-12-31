@@ -24,6 +24,8 @@ import {
   selectStorefrontCustomFieldRows,
   type StorefrontCustomFieldRow,
 } from "../custom-fields";
+import { mediaMarkSql } from "../media-references";
+import type { MediaMark } from "@scalius/shared/media-variants";
 
 export const PUBLIC_BRAND_PAGE_LIMIT = 100;
 /** Brand URLs one sitemap document lists at most (the sitemap protocol allows 50k). */
@@ -56,6 +58,7 @@ export const brandLogoColumns = {
     logoMediaId: sql<string | null>`${media.id}`.as("brand_logo_media_id"),
     logoObjectKey: sql<string | null>`${media.objectKey}`.as("brand_logo_object_key"),
     logoVariantWidth: sql<number | null>`${media.variantWidth}`.as("brand_logo_variant_width"),
+    logoMark: mediaMarkSql().as("brand_logo_mark"),
     logoAltText: sql<string | null>`${media.altText}`.as("brand_logo_alt_text"),
     logoWidth: sql<number | null>`${media.width}`.as("brand_logo_width"),
     logoHeight: sql<number | null>`${media.height}`.as("brand_logo_height"),
@@ -71,6 +74,7 @@ export type BrandLogoRow = {
     logoMediaId: string | null;
     logoObjectKey: string | null;
     logoVariantWidth: number | null;
+    logoMark: MediaMark | null;
     logoAltText: string | null;
     logoWidth: number | null;
     logoHeight: number | null;
@@ -86,7 +90,7 @@ export type BrandLogo = {
 
 export function presentBrandLogo(row: BrandLogoRow, brandName: string): BrandLogo | null {
     if (!row.logoMediaId || !row.logoObjectKey) return null;
-    const url = storedMediaUrl(row.logoMediaId, row.logoObjectKey, row.logoVariantWidth);
+    const url = storedMediaUrl(row.logoMediaId, row.logoObjectKey, row.logoVariantWidth, row.logoMark);
     if (url === null) return null;
     return {
         mediaId: row.logoMediaId,
@@ -157,7 +161,7 @@ export async function getPublicBrandBySlug(db: Database, slug: string, translati
     }
     const row = translateRow(translation, "brand", read, BRAND_FIELDS)!;
     const {
-        logoMediaId, logoObjectKey, logoVariantWidth, logoAltText, logoWidth, logoHeight,
+        logoMediaId, logoObjectKey, logoVariantWidth, logoMark, logoAltText, logoWidth, logoHeight,
         logoSourceMediaId, createdAt, updatedAt, localizedSlugs: localizedSlugsText, ...brand
     } = row;
     deps.brand(brand.id);
@@ -170,7 +174,7 @@ export async function getPublicBrandBySlug(db: Database, slug: string, translati
         ...brand,
         /** The brand's handle by language (`localized_slugs`) and its source handle; absent without a localized handle. */
         ...(Object.keys(alternateSlugs).length > 0 ? { localizedSlugs: alternateSlugs, sourceSlug: read.slug } : {}),
-        logo: presentBrandLogo({ logoMediaId, logoObjectKey, logoVariantWidth, logoAltText, logoWidth, logoHeight }, brand.name),
+        logo: presentBrandLogo({ logoMediaId, logoObjectKey, logoVariantWidth, logoMark, logoAltText, logoWidth, logoHeight }, brand.name),
         /** Storefront-visible custom fields, in the merchant's order. */
         customFields: presentStorefrontCustomFields(customFieldRows as StorefrontCustomFieldRow[]),
         createdAt: toIso(createdAt),
@@ -213,9 +217,9 @@ export async function listPublicBrands(
     deps.anyBrand();
     deps.mediaItems(rows.map((row) => row.logoSourceMediaId));
     return {
-        brands: translateRows(translation, "brand", rows, NAME_FIELDS).map(({ logoMediaId, logoObjectKey, logoVariantWidth, logoAltText, logoWidth, logoHeight, logoSourceMediaId: _logoSource, ...brand }) => ({
+        brands: translateRows(translation, "brand", rows, NAME_FIELDS).map(({ logoMediaId, logoObjectKey, logoVariantWidth, logoMark, logoAltText, logoWidth, logoHeight, logoSourceMediaId: _logoSource, ...brand }) => ({
             ...brand,
-            logo: presentBrandLogo({ logoMediaId, logoObjectKey, logoVariantWidth, logoAltText, logoWidth, logoHeight }, brand.name),
+            logo: presentBrandLogo({ logoMediaId, logoObjectKey, logoVariantWidth, logoMark, logoAltText, logoWidth, logoHeight }, brand.name),
         })),
         pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
     };

@@ -7,6 +7,7 @@
  * about parts both changed, merge-drafts.ts), and publishing, restoring
  * and discarding with restore points kept by the server.
  */
+import { renewStorefront } from "~/lib/renew-storefront";
 import { announceSave, presenceKey } from "~/lib/realtime/store";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -399,6 +400,7 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
       setLastPublished(result.lastPublished);
       void queryClient.invalidateQueries({ queryKey: themeVersionsKey });
       void queryClient.invalidateQueries({ queryKey: themeWorkspaceQueryOptions().queryKey });
+      await renewStorefront(queryClient);
       toast.success(t("published"));
       return true;
     } catch (error) {

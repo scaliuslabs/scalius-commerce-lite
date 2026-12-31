@@ -8,6 +8,7 @@
 // public read of product ids drops products that are no longer public
 // (lib/recently-viewed-check.ts).
 import { RECENTLY_VIEWED_RENDER_SCRIPT, recentlyViewedRenderAttributes } from "@/lib/recently-viewed";
+import Rail from "@/components/ui/Rail.astro";
 
 interface Props {
   title: string;
@@ -29,7 +30,9 @@ const headingId = `${rootId}-heading`;
   hidden
 >
   <h2 id={headingId} class="type-section">{title}</h2>
-  <ul data-h-rail class="-mx-tie flex snap-x snap-mandatory gap-field overflow-x-auto px-tie py-tie [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-recently-viewed-list></ul>
+  <Rail title={title}>
+    <ul data-h-rail class="-mx-tie flex snap-x snap-mandatory gap-field overflow-x-auto overflow-y-hidden px-tie py-tie [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-recently-viewed-list></ul>
+  </Rail>
 </section>
 <script is:inline set:html={RECENTLY_VIEWED_RENDER_SCRIPT} {...recentlyViewedRenderAttributes(rootId, slug)} />
 

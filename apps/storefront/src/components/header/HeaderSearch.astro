@@ -55,6 +55,7 @@ const words = Astro.url.pathname.endsWith("/search") ? Astro.url.searchParams.ge
 
   /* On a coloured bar its own ground parts it; in dark pages, where both grounds are one, this line does. */
   [data-tone="tone"] .hdr-field {
+    background: var(--card);
     border-color: color-mix(in srgb, var(--theme-header-foreground) 45%, transparent);
   }
 
@@ -98,6 +99,12 @@ const words = Astro.url.pathname.endsWith("/search") ? Astro.url.searchParams.ge
     cursor: pointer;
   }
 
+  /* Inside, in its own sign's colour: round it lies the field's edge, and a coloured bar cuts what leaves the field. */
+  .site-root .hdr-field :is(button, a):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -5px;
+  }
+
   /* What it takes a press on is 48 high; the field looks 44. */
   .hdr-field :is(button, a)::before {
     position: absolute;
@@ -108,5 +115,19 @@ const words = Astro.url.pathname.endsWith("/search") ? Astro.url.searchParams.ge
   .hdr-field .hdr-clear {
     inline-size: 2.5rem;
     color: var(--muted-foreground);
+  }
+
+  /* On a coloured bar the lens is a block of ink at the field's end. */
+  .hdr[data-kind="search-first"][data-tone="tone"] .hdr-field {
+    overflow: hidden;
+  }
+
+  .hdr[data-kind="search-first"][data-tone="tone"] .hdr-field button {
+    align-self: stretch;
+    block-size: auto;
+    inline-size: 3.5rem;
+    border-radius: 0;
+    background: var(--theme-ink);
+    color: var(--theme-ink-foreground);
   }
 </style>

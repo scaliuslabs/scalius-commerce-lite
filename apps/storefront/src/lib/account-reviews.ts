@@ -20,6 +20,7 @@ import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 
 import { escapeHtml } from "@scalius/shared/html-escape";
 import { REVIEW_LIMITS } from "@scalius/shared/reviews";
+import { groundAttribute } from "@/lib/photo-ground";
 
 // ---------------------------------------------------------------------------
 // Copy
@@ -641,7 +642,7 @@ function productHeader(
     : `<span class="font-semibold text-foreground">${name}</span>`;
   const image = product.image === undefined
     ? ""
-    : `<img src="${escapeHtml(product.image || PRODUCT_IMAGE_FALLBACK)}" alt="" width="64" height="64" loading="lazy" decoding="async" class="h-16 w-16 shrink-0 rounded-control border border-border bg-muted object-contain">`;
+    : `<span class="photo-table block size-16 shrink-0 overflow-hidden rounded-control"${groundAttribute(product.image)}><img src="${escapeHtml(product.image || PRODUCT_IMAGE_FALLBACK)}" alt="" width="64" height="64" loading="lazy" decoding="async" class="photo"></span>`;
   return `<div class="flex items-start gap-field">${image}<div class="min-w-0 [overflow-wrap:anywhere]"><p>${title}</p>`
     + (product.variantLabel ? `<p class="text-sm text-muted-foreground">${escapeHtml(product.variantLabel)}</p>` : "")
     + `<p class="text-sm text-muted-foreground">${escapeHtml(meta)}</p></div></div>`;
