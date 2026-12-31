@@ -140,8 +140,9 @@ const { choices, path, pathLabel, mark, photos, name } = Astro.props;
     scroll-padding-block-end: calc(5rem + var(--safe-area-inset-bottom, 0px));
   }
 
-  /* Two buttons over each other are a higher bar. */
-  :root:has([data-buy-row] [data-both="stacked"]) {
+  /* Two buttons over each other are a higher bar, and so is how many over two of them on a phone. */
+  :root:has([data-buy-row] [data-both="stacked"]),
+  :root:has([data-buy-row] > .buy-quantity + [data-both]) {
     --page-bottom-room: calc(7.5rem + var(--safe-area-inset-bottom, 0px));
     scroll-padding-block-end: calc(8.5rem + var(--safe-area-inset-bottom, 0px));
   }

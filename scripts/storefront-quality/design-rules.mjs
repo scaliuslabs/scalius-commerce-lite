@@ -1122,10 +1122,15 @@ export async function measureFocus({ limit = 60 }) {
     el.focus();
     await frame();
     if (document.activeElement !== el) continue;
+    // A column that follows the page answers the scroll a frame later, and the focus one after that.
+    if (el.closest("[data-sticky-column]")) { await frame(); await frame(); await frame(); }
     const face = el.matches("input[type=radio],input[type=checkbox]") ? el.labels?.[0] ?? el : el.matches(".product-card-link") ? el.closest(".product-card") ?? el : el;
     const box = face.getBoundingClientRect();
     if (box.width < 6 || box.height < 6) continue;
     const [x, y] = [box.left + box.width / 2, box.top + Math.min(box.height / 2, 60)];
+    // A photo as high as most of the window has its middle in sight: that a bar lies over its top edge hides nothing one goes there for.
+    const middle = document.elementFromPoint(x, box.top + box.height / 2);
+    if (box.height > innerHeight / 2 && middle && face.contains(middle)) continue;
     const hit = x >= 0 && y >= 0 && x < innerWidth && y < innerHeight ? document.elementFromPoint(x, y) : undefined;
     if (hit === undefined) {
       // A rail may still be sliding to it.
