@@ -94,7 +94,8 @@ function AvailableBreakdown({ variant, storeLevel, canSetLevel, summary, childre
           type="button"
           variant="ghost"
           size="sm"
-          className="-my-3"
+          // On a small phone the Bangla words take two lines beside the badge.
+          className="-my-3 min-w-0 link-words"
           aria-label={t("availableBreakdown", { summary })}
         >
           {children}
@@ -388,7 +389,7 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
           <VariantCell variant={variant} />
           {/* Without a menu to hold it, the card keeps the copy button. */}
           <IdText value={variant.sku} copy={!canAdjustStock} className="text-muted-foreground" />
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+          <div className="flex min-w-0 items-center gap-2">
             <StockBadge variant={variant} storeLevel={storeLevel} />
             <AvailableBreakdown variant={variant} storeLevel={storeLevel} canSetLevel={permissions.canSetAlertLevels} summary={t("availableCount", { count: variant.available })}>
               {t("availableCount", { count: variant.available })}
