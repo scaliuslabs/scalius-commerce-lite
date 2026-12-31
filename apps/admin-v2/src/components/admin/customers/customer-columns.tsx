@@ -1,7 +1,7 @@
+import { localeWidth } from "~/hooks/use-element-width";
 import type { CustomersListPayload } from "~/lib/api-query-options/customers";
 import type { ColumnDef } from "~/components/admin/data-table/table-config";
 import { createDateColumn } from "~/components/admin/data-table/columns/column-factories";
-import { localeWidth } from "~/components/admin/data-table/column-layout";
 import { sortHeader } from "~/components/admin/resource/columns";
 import { CustomerCell } from "~/components/admin/CustomerCell";
 import type { customersMessages } from "~/i18n/customers";

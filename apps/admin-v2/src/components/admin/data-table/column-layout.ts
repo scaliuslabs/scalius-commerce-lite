@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { getLocale } from "~/i18n";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PINNED_SELECT_WIDTH } from "~/components/ui/table-pins";
 import type { Column, Table, TableRowData } from "./table-config";
 
@@ -12,12 +11,6 @@ import type { Column, Table, TableRowData } from "./table-config";
  * (`meta.combines`) shows two columns as the two lines of one cell where that
  * keeps a column that would otherwise step aside.
  */
-
-/** A width that differs by dashboard language (Bangla sets the type a size up). */
-export type LocaleWidth = number | { readonly en: number; readonly bn: number };
-
-/** `width` in the dashboard's language now: build columns again when it changes. */
-export const localeWidth = (width: LocaleWidth): number => (typeof width === "number" ? width : width[getLocale()]);
 
 /** Column ids the kit adds around a list's own columns. */
 export const SELECT_COLUMN = "select";
@@ -203,20 +196,6 @@ export function standInOf<TData extends TableRowData>(column: Column<TData, unkn
 /** Whether the merchant may move or hide this column in the column menu. */
 function isConfigurable<TData extends TableRowData>(column: Column<TData, unknown>): boolean {
   return column.id !== SELECT_COLUMN && column.id !== ACTIONS_COLUMN && !isStandIn(column);
-}
-
-/** The width of an element, measured before the first paint and kept current with a ResizeObserver (0 until measured). */
-export function useElementWidth(ref: RefObject<HTMLElement | null>): number {
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry?.contentRect.width ?? element.clientWidth)));
-    observer.observe(element);
-    setWidth(element.clientWidth);
-    return () => observer.disconnect();
-  }, [ref]);
-  return width;
 }
 
 export interface ColumnLayout<TData extends TableRowData> {

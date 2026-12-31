@@ -1,7 +1,7 @@
 // A short table inside a page (a purchase order's products, a price list's, the store's languages):
 // a table while its columns fit the card it stands in, a list of stacked rows where they don't.
+import { type LocaleWidth, localeWidth, useElementWidth } from "~/hooks/use-element-width";
 import { useRef, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject } from "react";
-import { localeWidth, useElementWidth, type LocaleWidth } from "~/components/admin/data-table/column-layout";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { useIsMobile } from "~/hooks/use-mobile";
 

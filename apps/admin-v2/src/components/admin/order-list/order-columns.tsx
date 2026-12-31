@@ -1,3 +1,4 @@
+import { localeWidth } from "~/hooks/use-element-width";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Archive, ChevronRight, CircleAlert, PackageX, Undo } from "lucide-react";
 import type { OrderListItem } from "@scalius/core/modules/orders/browser";
@@ -11,7 +12,6 @@ import { Button } from "~/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 import type { ColumnDef } from "~/components/admin/data-table/table-config";
 import { createSelectColumn } from "~/components/admin/data-table/columns/column-factories";
-import { localeWidth } from "~/components/admin/data-table/column-layout";
 import { DataTableRowActions } from "~/components/admin/data-table/DataTableRowActions";
 import { fulfilmentBadge, paymentBadgeBesideStatus, type OrderBadge } from "~/components/admin/orderview/status-badges";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/ids";

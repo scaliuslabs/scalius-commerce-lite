@@ -1,3 +1,4 @@
+import { localeWidth } from "~/hooks/use-element-width";
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Archive, Banknote, Blocks, CircleCheck, Download, MoreHorizontal, Package, Printer, Send, ShoppingBag, Truck } from "lucide-react";
@@ -13,7 +14,6 @@ import { IndexBulkBar } from "~/components/admin/data-table/DataTableToolbar";
 import { BulkMenuItem } from "~/components/admin/data-table/BulkMenuItem";
 import { BulkSelectionStatus, useMatchingRun } from "~/components/admin/data-table/BulkSelection";
 import { EmptyState, FilteredEmptyState } from "~/components/admin/states";
-import { localeWidth } from "~/components/admin/data-table/column-layout";
 import { useServerTable } from "~/components/admin/data-table/useServerTable";
 import type { Row } from "~/components/admin/data-table/table-config";
 import { APP_BULK_ACTION_MAX_IDS, appActionKey, useAppActionRunner } from "~/components/admin/apps/ui/AppActions";

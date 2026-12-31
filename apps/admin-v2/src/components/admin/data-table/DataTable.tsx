@@ -1,3 +1,4 @@
+import { useElementWidth } from "~/hooks/use-element-width";
 import {
   Suspense,
   useLayoutEffect,
@@ -14,7 +15,7 @@ import {
   type Table,
   type TableRowData,
 } from "./table-config";
-import { ACTIONS_COLUMN, SELECT_COLUMN, isPrimaryColumn, useColumnLayout, useElementWidth } from "./column-layout";
+import { ACTIONS_COLUMN, SELECT_COLUMN, isPrimaryColumn, useColumnLayout } from "./column-layout";
 import { ColumnLayoutContext, ColumnMenuContext, DataTableColumnMenu, columnLabel } from "./DataTableColumnMenu";
 import { TableSortMenu } from "./DataTableSortMenu";
 import {
