@@ -67,8 +67,3 @@ const ERROR_COPY: Record<SignInLanguage, Record<"identity" | "needs_details", st
 export function signInErrorMessage(value: string | null | undefined, language: SignInLanguage): string | null {
   return value === "identity" || value === "needs_details" ? ERROR_COPY[language][value] : null;
 }
-
-/** The sign-in apps the page's layout names (the sign-in dialog offers them). */
-export function signInApps(): SignInApp[] {
-  return typeof window === "undefined" ? [] : readSignInApps(window.__SIGN_IN_APPS__);
-}
