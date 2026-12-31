@@ -11,7 +11,7 @@ import type { DesignChoice, DesignSettingId } from "./design-settings";
 type Box = [x: number, y: number, width: number, height: number];
 const PHOTO = "fill-info-surface stroke-info";
 const EDGE = "fill-none stroke-input";
-const [PAPER, INK] = ["fill-white", "fill-neutral-900"];
+const [PAPER, INK] = ["fill-white", "fill-black"];
 const Photo = ({ at, r = 2 }: { at: Box; r?: number }) => <rect x={at[0]} y={at[1]} width={at[2]} height={at[3]} rx={r} className={PHOTO} />;
 const Fill = ({ at, r = 0, tone = "fill-secondary" }: { at: Box; r?: number; tone?: string }) => <rect x={at[0]} y={at[1]} width={at[2]} height={at[3]} rx={r} className={tone} />;
 const Edge = ({ at, r = 2 }: { at: Box; r?: number }) => <rect x={at[0]} y={at[1]} width={at[2]} height={at[3]} rx={r} className={EDGE} />;
