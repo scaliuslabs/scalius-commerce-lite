@@ -950,6 +950,18 @@ body.editor-fullscreen-active [data-slot="dialog-content"] {
   }
 }
 
+/* A link button in a column of text: as tall as a button, and long words wrap instead of pushing a narrow
+   card wide (N3). Here, not in the button's classes, which every page downloads first. */
+@utility link-words {
+  height: auto !important;
+  min-height: 2.75rem !important;
+  white-space: normal !important;
+  text-align: start;
+  @media (min-width: 40rem) and (pointer: fine) {
+    min-height: 2.25rem !important;
+  }
+}
+
 /* The shade a pinned table column throws on what passes under it: `after` a column pinned to the start,
    `before` one pinned to the end. Drawn only while columns are hidden there (ui/table.tsx, N6). */
 @utility pinned-shade-after {
