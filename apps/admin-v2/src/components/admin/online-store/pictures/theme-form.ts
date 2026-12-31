@@ -1,19 +1,9 @@
-/** The theme being edited, for the fields that stand deep in a form: a picture's frame follows the theme, and an icon the whole shop shows is set beside it. */
-import { createContext, useContext } from "react";
-import { storefrontBannerRowOf, storefrontPicturePlace, type StorefrontPictureFacts, type StorefrontPicturePlace, type StorefrontSection } from "@scalius/shared/storefront-theme";
+/** Where a picture of the form stands in the theme being edited. */
+import { useContext } from "react";
+import { storefrontBannerRowOf, storefrontPicturePlace, type StorefrontPictureFacts, type StorefrontPicturePlace } from "@scalius/shared/storefront-theme";
 import { mediaGroundOf } from "@scalius/shared/media-variants";
-import type { SetTheme, Theme } from "../theme-fields";
 import type { MediaPreviews, SectionMediaPreview } from "../schema-form/media-previews";
-
-export interface ThemeForm {
-  theme: Theme;
-  setDraft: SetTheme;
-  /** The sections of the page on show: banners in a row share its shape. */
-  sections: readonly StorefrontSection[];
-}
-export const ThemeFormContext = createContext<ThemeForm | null>(null);
-/** The section whose settings are on show. */
-export const FormSectionContext = createContext<StorefrontSection | null>(null);
+import { FormSectionContext, ThemeFormContext } from "./form-context";
 
 /** What is known of a picture chosen here. */
 export const pictureFacts = (picture: SectionMediaPreview | undefined): StorefrontPictureFacts | null =>

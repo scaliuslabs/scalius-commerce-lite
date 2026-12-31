@@ -56,7 +56,8 @@ import {
 import { Field, ChoiceField } from "~/components/ui/field";
 import { IconField, type IconChoice } from "../pictures/IconField";
 import { PictureField, type PictureLaid } from "../pictures/PictureField";
-import { FormSectionContext, usePicturePlace } from "../pictures/theme-form";
+import { FormSectionContext } from "../pictures/form-context";
+import { usePicturePlace } from "../pictures/theme-form";
 
 type Values = Record<string, unknown>;
 

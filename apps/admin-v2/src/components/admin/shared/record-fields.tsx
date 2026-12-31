@@ -13,10 +13,8 @@ import { RichContent } from "~/components/ui/rich-content";
 import { DeferredTiptapEditor } from "~/components/ui/tiptap/DeferredTiptapEditor";
 import { useStorefrontUrl } from "~/hooks/use-storefront-url";
 import { richTextOrNull } from "~/lib/rich-text-value";
-import { useMessages } from "~/i18n";
-import { pictureMessages } from "~/i18n/pictures";
 import type { StorefrontPictureSize } from "@scalius/shared/storefront-theme/record-pictures";
-import { PictureSize } from "../online-store/pictures/PictureSize";
+import { PictureSize, PictureSmall } from "../online-store/pictures/PictureSize";
 import { FormImageUploadField } from "./FormImageUploadField";
 
 interface RecordFieldProps<TValues extends FieldValues, TName extends FieldPath<TValues>, TTransformed extends FieldValues> {
@@ -94,7 +92,6 @@ export function RecordImageCard<TValues extends FieldValues, TTransformed extend
     /** The size a picture for this thing is best made in. */
     size?: StorefrontPictureSize;
   }) {
-  const pictures = useMessages(pictureMessages);
   const [picked, setPicked] = useState<MediaFile | null>(null);
   return (
     <Card>
@@ -122,7 +119,7 @@ export function RecordImageCard<TValues extends FieldValues, TTransformed extend
                 changeTriggerLabel={changeTriggerLabel}
                 placeholder={placeholder}
               />
-              {size && shown?.width && shown.width < size.width / 2 ? <p role="status" className="text-body text-warning">{pictures("problem_small")}</p> : null}
+              <PictureSmall size={size} width={shown?.width} />
             </Field>
             );
           }}

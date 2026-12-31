@@ -3,7 +3,6 @@ import { defineMessages } from "./index";
 /** The picture field and the icon field: a size, a choice, and a sentence only when something is wrong. */
 export const pictureMessages = defineMessages({
   en: {
-    bestSize: "Best size, in pixels",
     computer: "On a computer",
     phone: "On a phone",
     adjust: "Adjust",
@@ -44,7 +43,6 @@ export const pictureMessages = defineMessages({
     fact_returns: "Returns",
   },
   bn: {
-    bestSize: "সবচেয়ে ভালো মাপ, পিক্সেলে",
     computer: "কম্পিউটারে",
     phone: "ফোনে",
     adjust: "ঠিক করুন",

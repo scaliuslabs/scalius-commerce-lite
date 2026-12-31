@@ -82,7 +82,7 @@ import { useTemplateName } from "../use-template-name";
 import { useLogo } from "../logo-color";
 import { appTemplates } from "../theme-library";
 import type { DesignView } from "./DesignPanel";
-import { ThemeFormContext } from "../pictures/theme-form";
+import { ThemeFormContext } from "../pictures/form-context";
 import { PreviewColorSetContext, ShowPreviewDeviceContext, ShowPreviewPartContext, themeProblemTarget, type ThemeRevealRequest } from "../theme-reveal";
 import type { SetTheme } from "../theme-fields";
 import { useOpenThemePreview } from "../theme-preview";
