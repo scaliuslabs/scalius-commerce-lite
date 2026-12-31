@@ -1,10 +1,10 @@
+import { localeWidth } from "~/hooks/use-fit";
 import { Copy, CopyPlus, Image as ImageIcon } from "lucide-react";
 import { toast } from "~/lib/toast";
 import { mediaImageUrl } from "@scalius/shared/media-variants";
 import { cn } from "@scalius/shared/utils";
 import { ProductStatusBadge } from "./ProductStatusBadge";
 import type { ColumnDef } from "~/components/admin/data-table/table-config";
-import { localeWidth } from "~/components/admin/data-table/column-layout";
 import type { ExtraAction } from "~/components/admin/data-table/DataTableRowActions";
 import { ResourceRowLink } from "~/components/admin/resource/ResourceListPage";
 import { sortHeader } from "~/components/admin/resource/columns";

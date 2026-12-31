@@ -57,6 +57,11 @@ const designRules = [
   ...classRule(`(^|\\s)${variant}uppercase(\\s|$)`, "Sentence case: never uppercase text."),
   ...classRule(`(^|\\s)${variant}transition(-colors|-all)?(\\s|$)`, "Hover colour changes are instant: animate only transform, opacity or size (transition-transform, transition-opacity, transition-[height])."),
   ...classRule(`(^|\\s)dark:`, "No dark: overrides; colour tokens already switch with the theme."),
+  // Anywhere in the file, not only in a className: a shade drawn from a shared constant is still a shade.
+  ...["Literal[value=/PATTERN/]", "TemplateElement[value.raw=/PATTERN/]"].map((selector) => ({
+    selector: selector.replace("PATTERN", "(^|[\\s:])(from|via|to|shadow|inset-shadow|drop-shadow)-([a-z]+-)*foreground\\b"),
+    message: "A text colour is light in dark mode, so as a shade it glows: use the shade token, or a shadow token (DESIGN.md K6).",
+  })),
   ...classRule(`^(?=.*(^|\\s)border(\\s|$))(?=.*(^|\\s)shadow-(?!none)).*$`, "Never a border and a drop shadow together: use a shadow token (it carries its own ring edge) or a ring."),
   ...classRule(`^(?=.*(^|\\s)${variant}sticky(\\s|$))(?!.*(^|\\s)${variant}border(-[trblxy])?(\\s|$)).*$`, "Sticky bars need a border separating them from the content."),
   // C6: a 44px target turns compact only with a mouse or trackpad, never by width alone (a touch tablet is wide).
@@ -135,23 +140,15 @@ const restrictedImports = (extraPaths = [], extraPatterns = []) => ({
 });
 
 // Polish bar T1: every list of records is the index-table kit. The raw table
-// is the kit's, plus line editors and read-only summaries inside one record
-// (order lines, a report, a delivery log) on this allowlist.
+// is the kit's and the line table's (DESIGN.md T16), plus the grids on this allowlist.
 const TABLE_OWNERS = [
   "src/components/ui/**",
   "src/components/admin/data-table/**",
   "src/components/admin/analytics/ReportTable.tsx",
-  "src/components/admin/apps/AppActivity.tsx",
   "src/components/admin/apps/ui/PluginUiRenderer.tsx",
   "src/components/admin/attributes-manager/components/AttributeValueEditor.tsx",
-  "src/components/admin/price-lists/PriceListPrices.tsx",
   "src/components/admin/product-list/ProductBulkEditor.tsx",
-  "src/components/admin/purchasing/ReceiveLines.tsx",
-  "src/components/admin/purchasing/stock-document.tsx",
-  "src/components/admin/settings/languages/LanguagesSettings.tsx",
-  "src/components/admin/settings/markets/MarketsList.tsx",
-  "src/components/admin/settings/webhooks/WebhookDeliveriesSheet.tsx",
-  "src/components/admin/taxes/TaxesSettings.tsx",
+  "src/components/admin/shared/LineTable.tsx",
 ];
 const rawTable = {
   group: ["**/components/ui/table", "~/components/ui/table", "@/components/ui/table", "**/ui/table"],

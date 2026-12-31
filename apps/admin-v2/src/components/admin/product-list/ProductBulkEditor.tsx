@@ -14,6 +14,7 @@ import { useShownAfter } from "~/components/admin/states/loading-sign";
 import { NumberInput } from "~/components/ui/number-input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
+import { LINE_NAME_LINK, LINE_NAME_WIDTH, useFitsGrid } from "~/components/admin/shared/LineTable";
 import { MoneyInput } from "~/components/admin/shared/MoneyInput";
 import { WeightInput, useWeightUnit } from "~/components/admin/product-form/variants/WeightInput";
 import { formatWeight } from "~/components/admin/product-form/variants/weight-format";
@@ -27,7 +28,6 @@ import { SaveBarProvider, SaveNotCompleted, useSaveBar, problemsAt } from "~/com
 import { pairFromStored, storedFromPair, type PricePair } from "~/components/admin/product-form/compare-at";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { useCurrency } from "~/hooks/use-currency";
-import { useMediaQuery } from "~/hooks/use-media-query";
 import { apiData, type ApiResult } from "~/lib/api";
 import { getServerFnError } from "~/lib/api-helpers";
 import { queryKeys } from "~/lib/query-keys";
@@ -55,19 +55,29 @@ interface ProductDraft {
 const DEFAULT_PROFILE = "shp_default";
 /** The API's limit: a tonne. */
 const MAX_WEIGHT_GRAMS = 1_000_000;
-/** Below a 640px window the grid's seven columns can't show: each product becomes a card. */
-const PHONE_QUERY = "(max-width: 639px)";
+/** Each column's width in the grid, padding included: the fields' own widths below, and room for the name. */
+const GRID = { name: LINE_NAME_WIDTH, status: 124, price: 140, compareAt: 140, stock: 108, profile: 156, weight: 124 };
 
-/** A field of a product's phone card: its name, then its control (nothing when the product has none). */
-function PhoneField({ label, children }: { label: string; children: ReactNode }) {
+/**
+ * A field of a product's card (nothing when the product has none): its name
+ * beside its control on a phone, above it where the card has room for three.
+ */
+function CardField({ label, words = false, children }: {
+  label: string;
+  /** A sentence in place of a control: it takes the room of two. */
+  words?: boolean;
+  children: ReactNode;
+}) {
   if (children === null || children === undefined) return null;
   return (
-    <div className="flex items-center justify-between gap-3">
+    <div className={words ? "@lg:col-span-2 @lg:space-y-1" : "flex items-center justify-between gap-3 @lg:block @lg:space-y-1"}>
       <dt className="text-body text-muted-foreground">{label}</dt>
-      <dd>{children}</dd>
+      <dd className={words ? "text-body @lg:py-2" : "@lg:*:w-full"}>{children}</dd>
     </div>
   );
 }
+
+const CARD_FIELDS = "grid gap-2 @lg:grid-cols-3 @lg:gap-x-4 @lg:gap-y-3";
 
 const draftOf = (product: BulkProduct, salePrice: (price: number, discount: object) => number | null): ProductDraft => {
   const discounted = product.discountType === "flat" ? product.discountAmount > 0 : product.discountPercentage > 0;
@@ -148,16 +158,16 @@ export function ProductBulkEditor({ ids }: { ids: string[] }) {
 }
 
 /** The grid's shape while the selection loads (L2/L3): its real headings, a row per product. */
-function BulkEditorSkeleton({ rows }: { rows: number }) {
+function BulkEditorSkeleton({ rows, profiles }: { rows: number; profiles: boolean }) {
   return Array.from({ length: Math.min(rows, 50) }, (_, index) => (
     <TableRow key={index} still aria-hidden="true" data-slot="skeleton">
-      <TableCell className="min-w-56"><Skeleton className="h-3.5 w-48 max-w-full" /></TableCell>
-      <TableCell className="w-36"><Skeleton className="h-9 w-32" /></TableCell>
-      <TableCell className="w-40"><Skeleton className="ms-auto h-9 w-36" /></TableCell>
-      <TableCell className="w-40"><Skeleton className="ms-auto h-9 w-36" /></TableCell>
-      <TableCell className="w-32"><Skeleton className="ms-auto h-9 w-28" /></TableCell>
-      <TableCell className="w-44"><Skeleton className="h-9 w-40" /></TableCell>
-      <TableCell className="w-32"><Skeleton className="ms-auto h-9 w-28" /></TableCell>
+      <TableCell data-name=""><Skeleton className="h-3.5 w-48 max-w-full" /></TableCell>
+      <TableCell><Skeleton className="h-9 w-28" /></TableCell>
+      <TableCell><Skeleton className="h-9 w-32" /></TableCell>
+      <TableCell><Skeleton className="h-9 w-32" /></TableCell>
+      <TableCell><Skeleton className="h-9 w-24" /></TableCell>
+      {profiles ? <TableCell><Skeleton className="h-9 w-36" /></TableCell> : null}
+      <TableCell><Skeleton className="h-9 w-24" /></TableCell>
     </TableRow>
   ));
 }
@@ -175,8 +185,8 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
   const canEdit = hasPermission(PERMISSIONS.PRODUCTS_EDIT);
   const canStock = hasPermission(PERMISSIONS.PRODUCTS_ADJUST_STOCK);
   // The choices need the profiles list; without it the column shows nothing to pick.
-  const profiles = useQuery({ ...shippingProfilesQuery, enabled: hasPermission(ADMIN_PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW) }).data ?? [];
-  const profileOptions = profiles.map((profile) => ({
+  const profiles = useQuery({ ...shippingProfilesQuery, enabled: hasPermission(ADMIN_PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW) });
+  const profileOptions = (profiles.data ?? []).map((profile) => ({
     value: profile.id,
     label: profile.isDefault
       ? product("shippingProfileDefault", { name: seededName(profile) })
@@ -420,7 +430,7 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
     const weightCell = (sku: BulkProduct["skus"][number] | undefined, label: string) => !sku || !sku.ships ? null : (
       <WeightInput
         id={`bulk-weight-${sku.id}`}
-        className="ms-auto w-28 text-end"
+        className="w-24"
         aria-label={t("bulkEditWeightFor", { name: label })}
         disabled={!canEdit}
         grams={next.weight[sku.id] ?? null}
@@ -435,7 +445,7 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
           <NumberInput
             id={`bulk-stock-${sku.id}`}
             integer
-            className="ms-auto w-28 text-end"
+            className="w-24"
             aria-label={t("bulkEditOnHandFor", { name: label })}
             disabled={!canStock}
             value={next.stock[sku.id] ?? null}
@@ -446,7 +456,7 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
     return {
       heading: (
         <>
-          <Link to="/admin/products/$productId/edit" params={{ productId: product.id }} className="text-body font-medium text-link hover:underline">
+          <Link to="/admin/products/$productId/edit" params={{ productId: product.id }} className={cn(LINE_NAME_LINK, "text-body font-medium text-link")}>
             {product.name}
           </Link>
           {single ? <p className="font-mono text-body text-muted-foreground">{single.sku}</p> : null}
@@ -469,7 +479,7 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
       ),
       status: (
         <SearchableSelect
-          triggerClassName="w-32"
+          triggerClassName="w-28"
           ariaLabel={t("bulkEditStatusFor", { name: product.name })}
           disabled={!canEdit}
           value={next.isActive ? "active" : "draft"}
@@ -482,20 +492,20 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
           <MoneyInput
             id={`bulk-price-${product.id}`}
             currencyCode={code}
-            className="ms-auto w-36"
+            className="w-32"
             aria-label={t("bulkEditPriceFor", { name: product.name })}
             aria-invalid={problem ? true : undefined}
             disabled={!canEdit}
             value={next.pair.price}
             onValueChange={(price) => touch(product, { pair: { ...next.pair, price } })}
           />
-          {problem ? <p className="text-end text-body text-destructive">{problem}</p> : null}
+          {problem ? <p className="text-body text-destructive">{problem}</p> : null}
         </>
       ),
       compareAt: product.hasOptions ? null : (
         <MoneyInput
           currencyCode={code}
-          className="ms-auto w-36"
+          className="w-32"
           aria-label={t("bulkEditCompareAtFor", { name: product.name })}
           disabled={!canEdit}
           value={next.pair.compareAt}
@@ -505,7 +515,7 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
       stock: product.hasOptions ? null : stockCell(single, product.name),
       profile: ships && profileOptions.length > 1 ? (
         <SearchableSelect
-          triggerClassName="w-40"
+          triggerClassName="w-36"
           ariaLabel={t("bulkEditShippingProfileFor", { name: product.name })}
           disabled={!canEdit}
           value={next.profileId ?? DEFAULT_PROFILE}
@@ -522,8 +532,13 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
     };
   };
 
-  const pending = query.isPending;
-  const phone = useMediaQuery(PHONE_QUERY);
+  // The profiles say whether they get a column: waiting for them keeps the others from moving once drawn.
+  const pending = query.isPending || (profiles.isLoading && profiles.failureCount === 0);
+  const frame = useRef<HTMLDivElement>(null);
+  // Every product ships by the one profile there is: a column of nothing to choose is no column.
+  const showProfiles = profileOptions.length > 1;
+  const { profile, ...always } = GRID;
+  const grid = useFitsGrid(frame, Object.values(always).reduce((sum, width) => sum + width, showProfiles ? profile : 0));
   const skeletonShown = useShownAfter(pending);
   // Products deleted (or put in trash) since they were chosen are not in the read.
   const missing = pending ? 0 : Math.max(0, ids.length - loaded.length);
@@ -548,90 +563,100 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
           {missing > 0 ? (
             <Alert className="m-4"><AlertDescription>{t("bulkEditSomeGone", { count: missing })}</AlertDescription></Alert>
           ) : null}
-          {phone && !pending ? (
-            // Phones (DESIGN T14): one card per product, each field under its name, nothing off screen.
-            <ul className="divide-y">
-              {loaded.map((product) => {
-                const part = partsOf(product);
-                return (
-                  <li key={product.id} className="space-y-3 p-4" data-slot="bulk-edit-card">
-                    <div>{part.heading}</div>
-                    <dl className="space-y-2">
-                      <PhoneField label={t("bulkEditStatus")}>{part.status}</PhoneField>
-                      {product.hasOptions ? <p className="text-body text-muted-foreground">{t("bulkEditPricesPerVariant")}</p> : null}
-                      <PhoneField label={t("bulkEditPrice")}>{part.price}</PhoneField>
-                      <PhoneField label={t("bulkEditCompareAt")}>{part.compareAt}</PhoneField>
-                      <PhoneField label={t("bulkEditOnHand")}>{part.stock}</PhoneField>
-                      <PhoneField label={t("bulkEditShippingProfile")}>{part.profile}</PhoneField>
-                      <PhoneField label={t("bulkEditWeight")}>{part.weight}</PhoneField>
-                    </dl>
-                    {part.variants.map((variant) => (
-                      <div key={variant.sku.id} className="space-y-2 border-s ps-3">
-                        <p className="text-body">{variant.sku.label} <span className="font-mono text-muted-foreground">{variant.sku.sku}</span></p>
-                        <dl className="space-y-2">
-                          <PhoneField label={t("bulkEditOnHand")}>{variant.stock}</PhoneField>
-                          <PhoneField label={t("bulkEditWeight")}>{variant.weight}</PhoneField>
-                        </dl>
-                      </div>
-                    ))}
+          <div ref={frame} className="@container">
+            {grid ? (
+              <Table compact>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead data-name="">{t("bulkEditProduct")}</TableHead>
+                    <TableHead>{t("bulkEditStatus")}</TableHead>
+                    <TableHead>{t("bulkEditPrice")}</TableHead>
+                    <TableHead>{t("bulkEditCompareAt")}</TableHead>
+                    <TableHead>{t("bulkEditOnHand")}</TableHead>
+                    {showProfiles ? <TableHead>{t("bulkEditShippingProfile")}</TableHead> : null}
+                    <TableHead>{t("bulkEditWeight")}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className={cn(pending && !skeletonShown && "invisible")}>
+                  {pending ? <BulkEditorSkeleton rows={ids.length} profiles={showProfiles} /> : null}
+                  {loaded.map((product) => {
+                    const part = partsOf(product);
+                    return (
+                      <Fragment key={product.id}>
+                        <TableRow>
+                          <TableCell data-name="">{part.heading}</TableCell>
+                          <TableCell>{part.status}</TableCell>
+                          {product.hasOptions ? (
+                            <TableCell colSpan={2}><span className="text-muted-foreground">{t("bulkEditPricesPerVariant")}</span></TableCell>
+                          ) : (
+                            <>
+                              <TableCell>{part.price}</TableCell>
+                              <TableCell>{part.compareAt}</TableCell>
+                            </>
+                          )}
+                          <TableCell>{part.stock}</TableCell>
+                          {showProfiles ? <TableCell>{part.profile}</TableCell> : null}
+                          <TableCell>{part.weight}</TableCell>
+                        </TableRow>
+                        {part.variants.map((variant) => (
+                          <TableRow key={variant.sku.id}>
+                            <TableCell data-name="" colSpan={4}>
+                              <div className="ps-5">
+                                <p>{variant.sku.label}</p>
+                                <p className="font-mono wrap-anywhere text-muted-foreground">{variant.sku.sku}</p>
+                              </div>
+                            </TableCell>
+                            <TableCell>{variant.stock}</TableCell>
+                            {showProfiles ? <TableCell /> : null}
+                            <TableCell>{variant.weight}</TableCell>
+                          </TableRow>
+                        ))}
+                      </Fragment>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            ) : (
+              // Too narrow for the grid (a phone, a tablet, a small laptop): one card per product, nothing off screen.
+              <ul className="divide-y">
+                {pending && skeletonShown ? ids.slice(0, 50).map((id) => (
+                  <li key={id} aria-hidden="true" data-slot="skeleton" className="space-y-3 p-4">
+                    <Skeleton className="h-3.5 w-48 max-w-full" />
+                    <Skeleton className="h-24 w-full" />
                   </li>
-                );
-              })}
-            </ul>
-          ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("bulkEditProduct")}</TableHead>
-                <TableHead>{t("bulkEditStatus")}</TableHead>
-                <TableHead data-numeric>{t("bulkEditPrice")}</TableHead>
-                <TableHead data-numeric>{t("bulkEditCompareAt")}</TableHead>
-                <TableHead data-numeric>{t("bulkEditOnHand")}</TableHead>
-                <TableHead>{t("bulkEditShippingProfile")}</TableHead>
-                <TableHead data-numeric>{t("bulkEditWeight")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody className={cn(pending && !skeletonShown && "invisible")}>
-              {pending ? <BulkEditorSkeleton rows={ids.length} /> : null}
-              {loaded.map((product) => {
-                const part = partsOf(product);
-                return (
-                  <Fragment key={product.id}>
-                    <TableRow>
-                      <TableCell className="min-w-56">{part.heading}</TableCell>
-                      <TableCell className="w-36">{part.status}</TableCell>
-                      {product.hasOptions ? (
-                        <TableCell colSpan={2} className="text-end"><span className="text-muted-foreground">{t("bulkEditPricesPerVariant")}</span></TableCell>
-                      ) : (
-                        <>
-                          <TableCell className="w-40">{part.price}</TableCell>
-                          <TableCell className="w-40">{part.compareAt}</TableCell>
-                        </>
-                      )}
-                      <TableCell className="w-32">{part.stock}</TableCell>
-                      <TableCell className="w-44">{part.profile}</TableCell>
-                      <TableCell className="w-32">{part.weight}</TableCell>
-                    </TableRow>
-                    {part.variants.map((variant) => (
-                      <TableRow key={variant.sku.id}>
-                        <TableCell className="ps-8">
-                          <p className="text-body">{variant.sku.label}</p>
-                          <p className="font-mono text-body text-muted-foreground">{variant.sku.sku}</p>
-                        </TableCell>
-                        <TableCell />
-                        <TableCell />
-                        <TableCell />
-                        <TableCell className="w-32">{variant.stock}</TableCell>
-                        <TableCell />
-                        <TableCell className="w-32">{variant.weight}</TableCell>
-                      </TableRow>
-                    ))}
-                  </Fragment>
-                );
-              })}
-            </TableBody>
-          </Table>
-          )}
+                )) : null}
+                {loaded.map((product) => {
+                  const part = partsOf(product);
+                  return (
+                    <li key={product.id} className="space-y-3 p-4" data-slot="bulk-edit-card">
+                      <div>{part.heading}</div>
+                      <dl className={CARD_FIELDS}>
+                        <CardField label={t("bulkEditStatus")}>{part.status}</CardField>
+                        {product.hasOptions ? <CardField words label={t("bulkEditPrice")}>{t("bulkEditPricesPerVariant")}</CardField> : null}
+                        <CardField label={t("bulkEditPrice")}>{part.price}</CardField>
+                        <CardField label={t("bulkEditCompareAt")}>{part.compareAt}</CardField>
+                        <CardField label={t("bulkEditOnHand")}>{part.stock}</CardField>
+                        <CardField label={t("bulkEditShippingProfile")}>{part.profile}</CardField>
+                        <CardField label={t("bulkEditWeight")}>{part.weight}</CardField>
+                      </dl>
+                      {part.variants.map((variant) => (
+                        <div key={variant.sku.id} className="space-y-2 border-s ps-3 @lg:grid @lg:grid-cols-3 @lg:items-end @lg:gap-x-4 @lg:space-y-0 @lg:border-s-0 @lg:ps-0">
+                          <div className="min-w-0 text-body">
+                            <p>{variant.sku.label}</p>
+                            <p className="font-mono wrap-anywhere text-muted-foreground">{variant.sku.sku}</p>
+                          </div>
+                          <dl className="space-y-2 @lg:contents @lg:space-y-0">
+                            <CardField label={t("bulkEditOnHand")}>{variant.stock}</CardField>
+                            <CardField label={t("bulkEditWeight")}>{variant.weight}</CardField>
+                          </dl>
+                        </div>
+                      ))}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
           {!canStock ? (
             <Alert className="m-4"><AlertDescription>{t("bulkEditNoStockPermission")}</AlertDescription></Alert>
           ) : null}

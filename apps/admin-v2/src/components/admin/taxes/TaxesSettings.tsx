@@ -17,11 +17,11 @@ import {
   patchApiV1AdminResourcesTaxSettings,
 } from "@scalius/api-client/sdk";
 import { SYSTEM_TAX_PROVIDER_ID } from "@scalius/shared/plugins/providers/kinds";
+import { LINE_NAME_LINK, LINE_NAME_WIDTH, LineTable } from "~/components/admin/shared/LineTable";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogTrigger } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { useRecordDraft } from "~/hooks/use-record-draft";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { AdminApiResponseError, isAdminApiConflictError } from "~/lib/admin-api-error";
@@ -41,7 +41,8 @@ import {
 import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
 import { queryKeys } from "~/lib/query-keys";
-import { useMessages } from "~/i18n";
+import { cn } from "@scalius/shared/utils";
+import { formatNumber, useMessages } from "~/i18n";
 import { fieldErrorMessages, saveBarMessages } from "~/i18n/save-bar";
 import { settingsMessages } from "~/i18n/settings";
 import { taxesMessages } from "~/i18n/settings-taxes";
@@ -481,6 +482,19 @@ export function TaxRegionsCard() {
     const ids = new Set(config.regions.filter((region) => region.countryCode === countryCode).map((region) => region.id));
     return config.rates.filter((rate) => ids.has(rate.taxRegionId)).length;
   };
+  type Country = (typeof countries)[number];
+  const countryOf = (region: Country) => (
+    <Link
+      to="/admin/settings/taxes"
+      search={{ region: region.id }}
+      className={cn(LINE_NAME_LINK, "break-words font-medium text-foreground")}
+    >
+      {countryName(region.countryCode)}
+    </Link>
+  );
+  const regionsOf = (region: Country) => config.regions.filter((other) => other.countryCode === region.countryCode && other.kind !== "country").length;
+  const serviceOf = (region: Country) => services.name(region.providerId ?? config.settings.providerId);
+
   return (
     <SettingsCard
       id="taxRegions"
@@ -497,36 +511,24 @@ export function TaxRegionsCard() {
       rows={
         <>
           {countries.length ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead data-pin="primary">{t("country")}</TableHead>
-                  <TableHead>{t("rates")}</TableHead>
-                  <TableHead>{t("regionsColumn")}</TableHead>
-                  <TableHead>{t("service")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {countries.map((region) => (
-                  <TableRow key={region.id}>
-                    <TableCell data-pin="primary">
-                      <Link
-                        to="/admin/settings/taxes"
-                        search={{ region: region.id }}
-                        className="break-words font-medium text-foreground hover:underline"
-                      >
-                        {countryName(region.countryCode)}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{ratesIn(region.countryCode)}</TableCell>
-                    <TableCell>
-                      {config.regions.filter((other) => other.countryCode === region.countryCode && other.kind !== "country").length}
-                    </TableCell>
-                    <TableCell>{services.name(region.providerId ?? config.settings.providerId)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <LineTable
+              lines={countries}
+              rowKey={(region) => region.id}
+              columns={[
+                { key: "country", head: t("country"), width: LINE_NAME_WIDTH, cell: countryOf },
+                { key: "rates", head: t("rates"), width: 96, numeric: true, cell: (region) => formatNumber(ratesIn(region.countryCode)) },
+                { key: "regions", head: t("regionsColumn"), width: 96, numeric: true, cell: (region) => formatNumber(regionsOf(region)) },
+                { key: "service", head: t("service"), width: 160, cell: serviceOf },
+              ]}
+              stacked={(region) => (
+                <div className="space-y-1">
+                  {countryOf(region)}
+                  <p className="text-body text-muted-foreground">
+                    {t("rates")}: {formatNumber(ratesIn(region.countryCode))} · {t("regionsColumn")}: {formatNumber(regionsOf(region))} · {serviceOf(region)}
+                  </p>
+                </div>
+              )}
+            />
           ) : null}
           <TryItRow config={config} />
         </>

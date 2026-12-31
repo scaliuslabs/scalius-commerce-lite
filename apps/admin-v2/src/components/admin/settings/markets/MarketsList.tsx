@@ -11,11 +11,10 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { formatList } from "@scalius/shared/locale-words";
 import { StatusBadge } from "~/components/admin/resource/StatusBadge";
+import { LINE_NAME_WIDTH, LineTable } from "~/components/admin/shared/LineTable";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { usePermissions } from "~/contexts/PermissionContext";
-import { useIsMobile } from "~/hooks/use-mobile";
 import { getLocale, useMessages } from "~/i18n";
 import { settingsMarketsMessages } from "~/i18n/settings-markets";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
@@ -73,25 +72,19 @@ function SoleMarket({ market }: { market: Market }) {
   );
 }
 
-/** The markets on a phone: a row each, with the table's facts under the name. */
-function MarketRows({ markets }: { markets: Market[] }) {
+/** A market where the columns don't fit: one link, with the table's facts under the name. */
+function StackedMarket({ market }: { market: Market }) {
   const t = useMessages(settingsMarketsMessages);
   return (
-    <ul className="divide-y border-t">
-      {markets.map((market) => (
-        <li key={market.id}>
-          <MarketRow market={market} badge={<StatusBadge status={market.status}>{t(market.status)}</StatusBadge>}>
-            <span className="block break-words text-body text-muted-foreground">
-              {[
-                market.countries.length > 0 ? market.countries.map(countryName).join(", ") : t("noCountries"),
-                market.currencyCode,
-                ...(market.isBackup ? [] : marketPresencePaths(market)),
-              ].join(" · ")}
-            </span>
-          </MarketRow>
-        </li>
-      ))}
-    </ul>
+    <MarketRow market={market} badge={<StatusBadge status={market.status}>{t(market.status)}</StatusBadge>}>
+      <span className="block break-words text-body text-muted-foreground">
+        {[
+          market.countries.length > 0 ? market.countries.map(countryName).join(", ") : t("noCountries"),
+          market.currencyCode,
+          ...(market.isBackup ? [] : marketPresencePaths(market)),
+        ].join(" · ")}
+      </span>
+    </MarketRow>
   );
 }
 
@@ -102,7 +95,6 @@ export function MarketsList() {
   const canEdit = hasPermission(ADMIN_PERMISSIONS.SETTINGS_MARKETS_EDIT) || hasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT);
   const { data, isError, refetch } = useQuery(marketsQueryOptions());
   const [creating, setCreating] = useState(false);
-  const phone = useIsMobile();
 
   if (isError) return <SettingsLoadFailure title={t("loadFailed")} onRetry={refetch} />;
   if (!data) return <SettingsCardLoading />;
@@ -119,61 +111,49 @@ export function MarketsList() {
         rows={
           sole ? (
             <SoleMarket market={sole} />
-          ) : phone ? (
-            <MarketRows markets={data} />
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead data-pin="primary">{t("market")}</TableHead>
-                  <TableHead>{t("status")}</TableHead>
-                  <TableHead>{t("countries")}</TableHead>
-                  <TableHead>{t("currency")}</TableHead>
-                  {showAddress ? <TableHead>{t("webAddress")}</TableHead> : null}
-                  <TableHead data-pin="actions"><span className="sr-only">{t("open")}</span></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.map((market) => {
-                  const paths = marketPresencePaths(market);
-                  return (
-                    <TableRow key={market.id} density="default" className="relative">
-                      <TableCell data-pin="primary">
-                        <span className="flex items-center gap-2">
-                          <Link
-                            to="/admin/settings/markets/$marketId"
-                            params={{ marketId: market.id }}
-                            className="break-words font-medium text-foreground after:absolute after:inset-0 hover:underline"
-                          >
-                            {seededName(market)}
-                          </Link>
-                          {market.isBackup ? <PrimaryBadge /> : null}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge status={market.status}>{t(market.status)}</StatusBadge>
-                      </TableCell>
-                      <TableCell>
-                        <span title={market.countries.length > 0 ? market.countries.map(countryName).join(", ") : t("noCountries")} className="line-clamp-2 min-w-40 break-words">
-                          {market.countries.length > 0 ? market.countries.map(countryName).join(", ") : t("noCountries")}
-                        </span>
-                      </TableCell>
-                      <TableCell>{market.currencyCode}</TableCell>
-                      {showAddress ? (
-                        <TableCell>
-                          {market.isBackup || paths.length === 0
-                            ? <span className="text-muted-foreground">—</span>
-                            : <span className="flex flex-wrap gap-1">{paths.map((path) => <code key={path}>{path}</code>)}</span>}
-                        </TableCell>
-                      ) : null}
-                      <TableCell data-pin="actions">
-                        <ChevronRight className="size-4 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            <LineTable
+              lines={data}
+              rowKey={(market) => market.id}
+              fullBleed
+              columns={[
+                {
+                  key: "market", head: t("market"), width: LINE_NAME_WIDTH,
+                  cell: (market) => (
+                    <span className="flex flex-wrap items-center gap-2">
+                      <Link
+                        to="/admin/settings/markets/$marketId"
+                        params={{ marketId: market.id }}
+                        className="break-words font-medium text-foreground after:absolute after:inset-0 hover:underline"
+                      >
+                        {seededName(market)}
+                      </Link>
+                      {market.isBackup ? <PrimaryBadge /> : null}
+                    </span>
+                  ),
+                },
+                { key: "status", head: t("status"), width: { en: 96, bn: 112 }, cell: (market) => <StatusBadge status={market.status}>{t(market.status)}</StatusBadge> },
+                {
+                  key: "countries", head: t("countries"), width: 184,
+                  cell: (market) => {
+                    const names = market.countries.length > 0 ? market.countries.map(countryName).join(", ") : t("noCountries");
+                    return <span title={names} className="line-clamp-2 min-w-40 break-words">{names}</span>;
+                  },
+                },
+                { key: "currency", head: t("currency"), width: 88, cell: (market) => market.currencyCode },
+                showAddress ? {
+                  key: "address", head: t("webAddress"), width: 112,
+                  cell: (market) => {
+                    const paths = marketPresencePaths(market);
+                    return market.isBackup || paths.length === 0
+                      ? <span className="text-muted-foreground">—</span>
+                      : <span className="flex flex-wrap gap-1">{paths.map((path) => <code key={path}>{path}</code>)}</span>;
+                  },
+                } : null,
+                { key: "open", head: t("open"), width: 40, actions: true, cell: () => <ChevronRight className="size-4 text-muted-foreground rtl:rotate-180" aria-hidden="true" /> },
+              ]}
+              stacked={(market) => <StackedMarket market={market} />}
+            />
           )
         }
       />

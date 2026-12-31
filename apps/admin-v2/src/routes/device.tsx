@@ -1,7 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { DeviceSignInPage } from "~/components/admin/app-devices/DeviceSignInPage";
-import { ThemeProvider } from "~/components/admin/layout/ThemeProvider";
 import { DeferredToaster } from "~/components/ui/deferred-toaster";
 import { holdsAppPermission } from "@scalius/core/auth/rbac/app-rights";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
@@ -27,9 +26,9 @@ export const Route = createFileRoute("/device")({
 
 function DeviceRoute() {
   return (
-    <ThemeProvider>
+    <>
       <DeviceSignInPage />
       <DeferredToaster />
-    </ThemeProvider>
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import { localeWidth } from "~/hooks/use-fit";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -13,7 +14,6 @@ import {
 } from "~/components/ui/dropdown-menu";
 import { DataTable } from "~/components/admin/data-table/DataTable";
 import { DataTableToolbar } from "~/components/admin/data-table/DataTableToolbar";
-import { localeWidth } from "~/components/admin/data-table/column-layout";
 import { useTable, type ColumnDef, type PaginationState } from "~/components/admin/data-table/table-config";
 import { EmptyState, FilteredEmptyState } from "~/components/admin/states";
 import { PageHeader } from "~/components/admin/resource/PageHeader";

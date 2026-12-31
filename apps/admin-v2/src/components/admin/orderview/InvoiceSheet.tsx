@@ -325,8 +325,8 @@ export function InvoiceSheet({ document, packingSlip = false, buyerCopy = false 
 
 /* Print document styles: white A4 sheets on screen and on paper. */
 export const INVOICE_CSS = `
-.invoice-page { min-height: 100vh; background: #f4f4f5; color: #18181b; }
-.invoice { max-width: 210mm; margin: 24px auto; padding: 40px; background: #fff; font-size: 14px; line-height: 1.5; }
+.invoice-page { min-height: 100vh; background: var(--background); }
+.invoice { max-width: 210mm; margin: 24px auto; padding: 40px; background: #fff; color: #18181b; font-size: 14px; line-height: 1.5; }
 .invoice h1 { font-size: 22px; font-weight: 600; }
 .invoice h2 { font-size: 13px; font-weight: 600; color: #71717a; margin-bottom: 4px; }
 .invoice p, .invoice small { color: #52525b; }

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { MoreHorizontal } from "lucide-react";
+import { LINE_NAME_WIDTH, LineTable } from "~/components/admin/shared/LineTable";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -28,15 +29,12 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import { Label } from "~/components/ui/label";
-import { standaloneLinkClassName } from "~/components/ui/link";
 import { SearchableSelect } from "~/components/ui/searchable-select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { useLocale, useMessages } from "~/i18n";
 import { translationsMessages } from "~/i18n/translations";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
-import { cn } from "@scalius/shared/utils";
 import { getServerFnError } from "~/lib/api-helpers";
 import { toast } from "~/lib/toast";
 import { storeLanguagesQueryOptions, type StoreLanguage } from "~/lib/api-query-options/store-languages";
@@ -73,6 +71,68 @@ export function LanguagesSettings() {
     onError: (error) => toast.error(getServerFnError(error, t("updateFailed"))),
   });
 
+  const nameOf = (language: StoreLanguage) => (
+    <>
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">{name(language.locale)}</span>
+        {language.isDefault ? <Badge variant="info">{t("default")}</Badge> : null}
+      </span>
+      {nativeLanguageName(language.locale) !== name(language.locale) ? (
+        <span className="block text-body text-muted-foreground">{nativeLanguageName(language.locale)}</span>
+      ) : null}
+    </>
+  );
+  const statusOf = (language: StoreLanguage) => (
+    <Badge variant={language.published ? "success" : "secondary"}>
+      {language.published ? t("published") : t("unpublished")}
+    </Badge>
+  );
+  const addressesOf = (language: StoreLanguage) => language.livePaths.length > 0 ? (
+    <span className="flex flex-wrap gap-1">
+      {language.livePaths.map((presence) => (
+        presence === ""
+          ? <span key="root" className="text-body">{t("rootAddress")}</span>
+          : <code key={presence}>/{presence}</code>
+      ))}
+    </span>
+  ) : <span className="text-muted-foreground">{t("noWebAddress")}</span>;
+  const actionsOf = (language: StoreLanguage) => (
+    <span className="flex shrink-0 items-center justify-end gap-1">
+      {language.isDefault ? null : (
+        <Button variant="ghost" size="sm" asChild>
+          <Link to="/admin/translations" search={{ locale: language.locale }}>{t("translate")}</Link>
+        </Button>
+      )}
+      {canEdit ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label={t("actionsFor", { language: name(language.locale) })}>
+              <MoreHorizontal className="size-4" aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {language.isDefault ? null : (
+              <DropdownMenuItem onSelect={() => setPublished(language, !language.published)}>
+                {language.published ? t("unpublish") : t("publish")}
+              </DropdownMenuItem>
+            )}
+            {language.isDefault ? null : (
+              <DropdownMenuItem onSelect={() => setDefaulting(language)}>{t("makeDefault")}</DropdownMenuItem>
+            )}
+            {language.isDefault ? null : <DropdownMenuSeparator />}
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={language.isDefault || language.presences.length > 0}
+              onSelect={() => setRemoving(language)}
+            >
+              {t("remove")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
+    </span>
+  );
+
   return (
     <>
       <SettingsCard
@@ -89,91 +149,27 @@ export function LanguagesSettings() {
             <p className="text-body text-muted-foreground">{t("soleSummary", { language: name(sole.locale) })}</p>
           </div>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead data-pin="primary">{t("language")}</TableHead>
-                <TableHead>{t("status")}</TableHead>
-                <TableHead>{t("webAddresses")}</TableHead>
-                <TableHead data-numeric="">{t("translated")}</TableHead>
-                <TableHead><span className="sr-only">{t("translate")}</span></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.map((language) => (
-                <TableRow key={language.locale}>
-                  <TableCell data-pin="primary">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium">{name(language.locale)}</span>
-                      {language.isDefault ? <Badge variant="info">{t("default")}</Badge> : null}
-                    </span>
-                    {nativeLanguageName(language.locale) !== name(language.locale) ? (
-                      <span className="block text-body text-muted-foreground">{nativeLanguageName(language.locale)}</span>
-                    ) : null}
-                    {/* On a phone the row's actions are scrolled out of sight. */}
-                    {language.isDefault ? null : (
-                      <Link to="/admin/translations" search={{ locale: language.locale }} className={cn(standaloneLinkClassName, "sm:hidden")}>{t("translate")}</Link>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={language.published ? "success" : "secondary"}>
-                      {language.published ? t("published") : t("unpublished")}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    {language.livePaths.length > 0 ? (
-                      <span className="flex flex-wrap gap-1">
-                        {language.livePaths.map((presence) => (
-                          presence === ""
-                            ? <span key="root" className="text-body">{t("rootAddress")}</span>
-                            : <code key={presence}>/{presence}</code>
-                        ))}
-                      </span>
-                    ) : <span className="text-muted-foreground">{t("noWebAddress")}</span>}
-                  </TableCell>
-                  <TableCell data-numeric="">
-                    {language.isDefault ? "—" : t("translatedCount", { count: language.translatedResources })}
-                  </TableCell>
-                  <TableCell className="text-end">
-                    <span className="flex items-center justify-end gap-1">
-                      {language.isDefault ? null : (
-                        <Button variant="ghost" size="sm" asChild>
-                          <Link to="/admin/translations" search={{ locale: language.locale }}>{t("translate")}</Link>
-                        </Button>
-                      )}
-                      {canEdit ? (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon-sm" aria-label={t("actionsFor", { language: name(language.locale) })}>
-                              <MoreHorizontal className="size-4" aria-hidden="true" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            {language.isDefault ? null : (
-                              <DropdownMenuItem onSelect={() => setPublished(language, !language.published)}>
-                                {language.published ? t("unpublish") : t("publish")}
-                              </DropdownMenuItem>
-                            )}
-                            {language.isDefault ? null : (
-                              <DropdownMenuItem onSelect={() => setDefaulting(language)}>{t("makeDefault")}</DropdownMenuItem>
-                            )}
-                            {language.isDefault ? null : <DropdownMenuSeparator />}
-                            <DropdownMenuItem
-                              variant="destructive"
-                              disabled={language.isDefault || language.presences.length > 0}
-                              onSelect={() => setRemoving(language)}
-                            >
-                              {t("remove")}
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      ) : null}
-                    </span>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <LineTable
+            lines={data}
+            rowKey={(language) => language.locale}
+            columns={[
+              { key: "language", head: t("language"), width: LINE_NAME_WIDTH, cell: nameOf },
+              { key: "status", head: t("status"), width: { en: 112, bn: 128 }, cell: statusOf },
+              { key: "addresses", head: t("webAddresses"), width: 140, cell: addressesOf },
+              { key: "translated", head: t("translated"), width: 100, numeric: true, cell: (language) => language.isDefault ? "—" : t("translatedCount", { count: language.translatedResources }) },
+              { key: "actions", head: t("translate"), width: { en: 140, bn: 152 }, actions: true, cell: actionsOf },
+            ]}
+            stacked={(language) => (
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 space-y-1">
+                  {nameOf(language)}
+                  <div className="flex flex-wrap items-center gap-2 text-body">{statusOf(language)}{addressesOf(language)}</div>
+                  {language.isDefault ? null : <p className="text-body text-muted-foreground">{t("translated")}: {t("translatedCount", { count: language.translatedResources })}</p>}
+                </div>
+                {actionsOf(language)}
+              </div>
+            )}
+          />
         )}
       />
       {sole ? null : (

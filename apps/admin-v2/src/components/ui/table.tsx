@@ -1,6 +1,7 @@
 import * as React from "react";
 
 import { cn } from "@scalius/shared/utils";
+import { useHiddenEdges } from "~/hooks/use-fit";
 
 
 /**
@@ -14,27 +15,27 @@ import { cn } from "@scalius/shared/utils";
  * breaks it. Ancestors between the table and the page must use
  * `overflow-clip`, never `overflow-hidden`, or sticky stops working.
  */
-const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableElement>>(({ className, ...props }, ref) => {
+const Table = React.forwardRef<
+  HTMLTableElement,
+  React.HTMLAttributes<HTMLTableElement> & {
+    /** Many columns side by side (a report, the bulk editor): 6px each side of a cell instead of 12px, as in the index table. */
+    compact?: boolean;
+  }
+>(({ className, compact, ...props }, ref) => {
   const wrapperRef = React.useRef<HTMLDivElement>(null);
-  const [scrolls, setScrolls] = React.useState(false);
-
-  React.useLayoutEffect(() => {
-    const wrapper = wrapperRef.current;
-    const table = wrapper?.firstElementChild;
-    if (!wrapper || !table || typeof ResizeObserver === "undefined") return;
-    const measure = () => setScrolls(table.scrollWidth > wrapper.clientWidth + 1);
-    const observer = new ResizeObserver(measure);
-    observer.observe(wrapper);
-    observer.observe(table);
-    measure();
-    return () => observer.disconnect();
-  }, []);
+  const { before, after, measure } = useHiddenEdges(wrapperRef);
+  // Wider than its card, wherever it stands scrolled to.
+  const scrolls = before || after;
 
   return (
     <div
       ref={wrapperRef}
       tabIndex={scrolls ? 0 : undefined}
       data-scrolls={scrolls || undefined}
+      data-hidden-before={before || undefined}
+      data-hidden-after={after || undefined}
+      data-compact={compact || undefined}
+      onScroll={measure}
       className="relative w-full data-[scrolls]:max-h-[calc(100svh-8rem)] data-[scrolls]:overflow-auto"
     >
       <table ref={ref} data-slot="table" className={cn("w-full caption-bottom text-body", className)} {...props} />
@@ -94,11 +95,17 @@ TableRow.displayName = "TableRow";
  * - `data-pin`: when the table scrolls sideways (the wrapper's `data-scrolls`),
  *   the checkbox and the title column after
  *   it (`columnAttributes` sets `--pin-min` on the checkbox and `--pin-start`
- *   on the title from `PINNED_SELECT_WIDTH`) stick left and the actions column right,
- *   each with a soft fade over the content passing under it. Body cells then
+ *   on the title from `PINNED_SELECT_WIDTH`) stick to the start and the actions
+ *   column to the end. A shade falls beside them (`pinned-shade-*` in
+ *   global.css) only while columns are hidden under that side. Body cells then
  *   take the row's background so nothing shows through.
  *   The row menu is 44px on touch: it reaches over its cell's padding, so the
  *   column is as wide as with a mouse and no other gives way for it.
+ * - `data-name`: a line table's product or name. It takes the width the other
+ *   columns leave and gives way first, so its long text wraps or truncates
+ *   instead of pushing the numbers out of the card.
+ * - `data-words` with `--words-min`: a column of words keeps that width
+ *   beside a `data-name` column, which would leave it one word a line.
  * - `data-capped` with `--column-max`: the cell's content is at most that
  *   wide, so a long name truncates instead of widening its column (an auto
  *   table never makes a column narrower than its widest unbreakable line).
@@ -109,7 +116,7 @@ TableRow.displayName = "TableRow";
  * while rows are selected, else 0).
  */
 const LAYOUT =
-  "data-[capped]:*:max-w-(--column-max) data-[numeric]:whitespace-nowrap data-[numeric]:text-end data-[numeric]:tabular-nums data-[pin=actions]:w-px data-[pin=actions]:*:-mx-2 sm:pointer-fine:data-[pin=actions]:*:mx-0 data-[pin=actions]:whitespace-nowrap data-[pin=actions]:text-end data-[pin=primary]:min-w-(--primary-min) data-[pin=select]:min-w-(--pin-min) in-data-[scrolls]:data-[pin]:sticky data-[pin=select]:inset-s-0 data-[pin=primary]:inset-s-(--pin-start) data-[pin=actions]:inset-e-0 in-data-[scrolls]:data-[pin=primary]:before:pointer-events-none in-data-[scrolls]:data-[pin=primary]:before:absolute in-data-[scrolls]:data-[pin=primary]:before:inset-y-0 in-data-[scrolls]:data-[pin=primary]:before:-inset-e-3 in-data-[scrolls]:data-[pin=primary]:before:w-3 in-data-[scrolls]:data-[pin=primary]:before:bg-linear-to-r in-data-[scrolls]:data-[pin=primary]:before:from-foreground/10 in-data-[scrolls]:data-[pin=primary]:before:to-transparent in-data-[scrolls]:data-[pin=actions]:before:pointer-events-none in-data-[scrolls]:data-[pin=actions]:before:absolute in-data-[scrolls]:data-[pin=actions]:before:inset-y-0 in-data-[scrolls]:data-[pin=actions]:before:-inset-s-3 in-data-[scrolls]:data-[pin=actions]:before:w-3 in-data-[scrolls]:data-[pin=actions]:before:bg-linear-to-l in-data-[scrolls]:data-[pin=actions]:before:from-foreground/10 in-data-[scrolls]:data-[pin=actions]:before:to-transparent";
+  "data-[capped]:*:max-w-(--column-max) data-[numeric]:whitespace-nowrap data-[numeric]:text-end data-[numeric]:tabular-nums data-[pin=actions]:w-px data-[pin=actions]:*:-mx-2 sm:pointer-fine:data-[pin=actions]:*:mx-0 data-[pin=actions]:whitespace-nowrap data-[pin=actions]:text-end data-[pin=primary]:min-w-(--primary-min,9rem) data-[pin=select]:min-w-(--pin-min) in-data-[scrolls]:data-[pin]:sticky data-[pin=select]:inset-s-0 data-[pin=primary]:inset-s-(--pin-start,0px) data-[pin=actions]:inset-e-0 in-data-[hidden-before]:data-[pin=primary]:pinned-shade-after in-data-[hidden-after]:data-[pin=actions]:pinned-shade-before data-[words]:min-w-(--words-min) data-[name]:w-full data-[name]:min-w-36 data-[name]:max-w-0 in-data-[compact]:px-1.5 in-data-[compact]:first:ps-3 in-data-[compact]:last:pe-3";
 
 /** A start-aligned column after a numeric one starts 20px in (32px from the numbers, T6). */
 const afterNumeric = (props: object) => ("data-after-numeric" in props ? "ps-5" : null);

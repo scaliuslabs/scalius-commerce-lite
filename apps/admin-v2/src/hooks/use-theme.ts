@@ -1,9 +1,10 @@
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useSyncExternalStore } from "react";
 
 /**
- * Light/dark theme. index.html applies the `dark` class before first paint:
- * the merchant's saved choice (localStorage "theme"), otherwise the system
- * preference. This module keeps that class and React in step.
+ * Light/dark theme. index.html owns the `dark` class: before first paint and
+ * whenever the device or another tab changes it, it applies the merchant's
+ * saved choice (localStorage "theme"), otherwise the device's theme. This
+ * module reads that class for React and saves a new choice.
  */
 export type Theme = "light" | "dark";
 /** What the merchant picked: a fixed theme, or follow the device. */
@@ -55,7 +56,13 @@ function currentPreference(): ThemePreference {
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  // A change that did not come from here: the device's, or another tab's.
+  const observer = new MutationObserver(listener);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  return () => {
+    listeners.delete(listener);
+    observer.disconnect();
+  };
 }
 
 export function useTheme(): {
@@ -74,23 +81,4 @@ export function useTheme(): {
     setPreference: setThemePreference,
     toggleTheme: () => setTheme(theme === "dark" ? "light" : "dark"),
   };
-}
-
-/** Follows the system theme until the merchant picks one, and syncs other tabs. */
-export function ThemeProvider({ children }: { children: ReactNode }) {
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const sync = () => applyTheme(savedTheme() ?? systemTheme());
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === STORAGE_KEY) sync();
-    };
-    media.addEventListener("change", sync);
-    window.addEventListener("storage", onStorage);
-    return () => {
-      media.removeEventListener("change", sync);
-      window.removeEventListener("storage", onStorage);
-    };
-  }, []);
-
-  return children;
 }

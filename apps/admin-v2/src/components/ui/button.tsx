@@ -38,7 +38,11 @@ const buttonVariants = cva(
       },
     },
     // A link has no edge of its own: its words line up with what is above and below it, at either side of a card.
-    compoundVariants: [{ variant: "link", class: "px-0 sm:px-0" }],
+    // Its words wrap in a narrow card (`link-words`); a small one, an action in a card's heading, is short.
+    compoundVariants: [
+      { variant: "link", class: "px-0 sm:px-0" },
+      { variant: "link", size: "default", class: "link-words" },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

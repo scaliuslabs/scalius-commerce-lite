@@ -19,7 +19,8 @@ import { useTransferCommand, type Transfer } from "~/lib/api-query-options/purch
 import { formatDay, formatMoment, lineName } from "./purchasing-format";
 import { isOpenTransfer, TransferStatusBadge, receivedText } from "./purchasing-status";
 import { Fact, LineProduct, usePurchaseMoney, useUnitsText } from "./purchasing-ui";
-import { DocumentColumns, DocumentLines, NotesCard, useDocumentProblem, type LineColumn } from "./stock-document";
+import { LINE_NAME_WIDTH, type LineColumn } from "~/components/admin/shared/LineTable";
+import { DocumentColumns, DocumentLines, NotesCard, useDocumentProblem } from "./stock-document";
 import { Page } from "~/components/admin/resource/Page";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
 
@@ -173,7 +174,7 @@ export function TransferDetail({ transfer, onReload }: { transfer: Transfer; onR
 function TransferLines({ transfer }: { transfer: Transfer }) {
   const t = useMessages(purchasingMessages);
   const quantity = (key: "colQuantity" | "colShipped" | "colReceived" | "colInTransit" | "colReturned" | "colLost", of: (line: TransferLine) => number): LineColumn<TransferLine> =>
-    ({ key, head: t(key), numeric: true, cell: (line) => formatNumber(of(line)) });
+    ({ key, head: t(key), width: { en: 76, bn: 104 }, numeric: true, cell: (line) => formatNumber(of(line)) });
   const quantities = [
     quantity("colQuantity", (line) => line.quantity),
     quantity("colShipped", (line) => line.shippedQuantity),
@@ -186,10 +187,10 @@ function TransferLines({ transfer }: { transfer: Transfer }) {
     <DocumentLines
       lines={transfer.lines}
       columns={[
-        { key: "product", head: t("colProduct"), cell: (line) => <LineProduct line={line} retired={line.retired} /> },
+        { key: "product", head: t("colProduct"), width: LINE_NAME_WIDTH, cell: (line) => <LineProduct line={line} retired={line.retired} /> },
         ...quantities,
       ]}
-      mobile={(line) => (
+      stacked={(line) => (
         <div className="space-y-1">
           <LineProduct line={line} retired={line.retired} />
           <dl className="flex flex-wrap gap-x-4 gap-y-1 text-body tabular-nums">

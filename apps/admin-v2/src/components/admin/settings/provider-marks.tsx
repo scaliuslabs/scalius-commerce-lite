@@ -1,5 +1,5 @@
 import { cn } from "@scalius/shared/utils";
-import { useTheme } from "~/components/admin/layout/ThemeProvider";
+import { useTheme } from "~/hooks/use-theme";
 
 export type ProviderMarkId =
   | "stripe"

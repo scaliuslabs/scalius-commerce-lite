@@ -55,7 +55,7 @@ import { SETTINGS_NAV } from "../settings/settings-nav";
 import { loadSettingsSearchWords, matches, searchSettings, words } from "../settings/settings-search";
 import type { VisibleNavItem } from "./AdminNav";
 import { goCaps } from "./shortcuts";
-import { useTheme } from "./ThemeProvider";
+import { useTheme } from "~/hooks/use-theme";
 
 export interface GlobalSearchProps {
   nav: VisibleNavItem[];

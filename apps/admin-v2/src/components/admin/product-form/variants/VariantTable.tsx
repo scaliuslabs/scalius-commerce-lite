@@ -73,28 +73,31 @@ const VariantCustomFieldsDialog = lazy(() =>
   import("~/components/admin/custom-fields/CustomFieldsCard").then((module) => ({ default: module.VariantCustomFieldsDialog })),
 );
 
-/** Phone: select, photo, name, menu (price and quantity below). Wider: one line with every column. */
-const ROW_GRID = "grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_2.25rem] items-center gap-x-2 md:grid-cols-[2rem_2.75rem_minmax(0,1fr)_7.5rem_6rem_2.25rem]";
+/**
+ * Narrow (a phone, or the card beside a side column on a small laptop): select, photo, name, menu, with price and
+ * quantity below. From a 38rem card: one line with every column. The card decides, never the window (T16).
+ */
+const ROW_GRID = "grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_2.25rem] items-center gap-x-2 @[38rem]:grid-cols-[2rem_2.75rem_minmax(0,1fr)_7.5rem_6rem_2.25rem]";
 /** The same rows with a Fulfilment column, shown only while variants differ (physical vs service). */
-const ROW_GRID_KIND = "grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_2.25rem] items-center gap-x-2 md:grid-cols-[2rem_2.75rem_minmax(0,1fr)_7.5rem_6rem_7.5rem_2.25rem]";
+const ROW_GRID_KIND = "grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_2.25rem] items-center gap-x-2 @[38rem]:grid-cols-[2rem_2.75rem_minmax(0,1fr)_7.5rem_6rem_7.5rem_2.25rem]";
 /** Without a Quantity column: kinds that never track quantity (gift cards). */
-const ROW_GRID_NO_QUANTITY = "grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_2.25rem] items-center gap-x-2 md:grid-cols-[2rem_2.75rem_minmax(0,1fr)_7.5rem_2.25rem]";
-const ROW_GRID_NO_QUANTITY_KIND = "grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_2.25rem] items-center gap-x-2 md:grid-cols-[2rem_2.75rem_minmax(0,1fr)_7.5rem_7.5rem_2.25rem]";
+const ROW_GRID_NO_QUANTITY = "grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_2.25rem] items-center gap-x-2 @[38rem]:grid-cols-[2rem_2.75rem_minmax(0,1fr)_7.5rem_2.25rem]";
+const ROW_GRID_NO_QUANTITY_KIND = "grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_2.25rem] items-center gap-x-2 @[38rem]:grid-cols-[2rem_2.75rem_minmax(0,1fr)_7.5rem_7.5rem_2.25rem]";
 
 /**
- * A phone's second line of a row: price and quantity side by side across the
+ * A narrow row's second line: price and quantity side by side across the
  * whole row, so a price like "৳ 60,000.00" reads in full at 360px (under the
  * name alone, half of it is too narrow). Wider, they are the row's own columns.
  */
-const PHONE_FIELDS = "col-span-full row-start-2 grid grid-cols-2 gap-2 pt-2 md:contents";
+const PHONE_FIELDS = "col-span-full row-start-2 grid grid-cols-2 gap-2 pt-2 @[38rem]:contents";
 
 /** The table's columns: the grid, where the row menu sits, and how wide the bulk bar is. */
 type RowLayout = { grid: string; actions: string; bulkSpan: string; kind: boolean; quantity: boolean };
 const ROW_LAYOUTS: Record<"base" | "kind" | "noQuantity" | "noQuantityKind", RowLayout> = {
-  base: { grid: ROW_GRID, actions: "col-start-4 md:col-start-6", bulkSpan: "md:col-span-5", kind: false, quantity: true },
-  kind: { grid: ROW_GRID_KIND, actions: "col-start-4 md:col-start-7", bulkSpan: "md:col-span-6", kind: true, quantity: true },
-  noQuantity: { grid: ROW_GRID_NO_QUANTITY, actions: "col-start-4 md:col-start-5", bulkSpan: "md:col-span-4", kind: false, quantity: false },
-  noQuantityKind: { grid: ROW_GRID_NO_QUANTITY_KIND, actions: "col-start-4 md:col-start-6", bulkSpan: "md:col-span-5", kind: true, quantity: false },
+  base: { grid: ROW_GRID, actions: "col-start-4 @[38rem]:col-start-6", bulkSpan: "@[38rem]:col-span-5", kind: false, quantity: true },
+  kind: { grid: ROW_GRID_KIND, actions: "col-start-4 @[38rem]:col-start-7", bulkSpan: "@[38rem]:col-span-6", kind: true, quantity: true },
+  noQuantity: { grid: ROW_GRID_NO_QUANTITY, actions: "col-start-4 @[38rem]:col-start-5", bulkSpan: "@[38rem]:col-span-4", kind: false, quantity: false },
+  noQuantityKind: { grid: ROW_GRID_NO_QUANTITY_KIND, actions: "col-start-4 @[38rem]:col-start-6", bulkSpan: "@[38rem]:col-span-5", kind: true, quantity: false },
 };
 function rowLayout(kind: boolean, quantity: boolean): RowLayout {
   if (quantity) return kind ? ROW_LAYOUTS.kind : ROW_LAYOUTS.base;
@@ -474,7 +477,7 @@ export function VariantTable(props: VariantTableProps) {
           onRestoreAll={props.onRestoreAll}
         />
       ) : (
-        <div ref={tableRef} onKeyDown={(event) => moveBetweenRows(event, onEdge)}>
+        <div ref={tableRef} className="@container" onKeyDown={(event) => moveBetweenRows(event, onEdge)}>
           {/* The header turns into the bulk bar while rows are selected, so the table never shifts; it stays in view as the rows scroll. */}
           <div className={cn(grid, "sticky top-0 z-10 min-h-11 border-y bg-muted text-body text-muted-foreground")}>
             <div className="flex justify-center">
@@ -506,9 +509,9 @@ export function VariantTable(props: VariantTableProps) {
                 {/* Every column keeps a cell (sr-only would drop out of the grid and shift the headings). */}
                 <span><span className="sr-only">{t("photo")}</span></span>
                 <span className="font-medium">{t("variant")}</span>
-                <span className="hidden font-medium md:block">{t("price")}</span>
-                {layout.quantity ? <span className="hidden font-medium md:block">{props.quantityLabel ?? t("quantity")}</span> : null}
-                {kindColumn ? <span className="hidden font-medium md:block">{t("fulfilment")}</span> : null}
+                <span className="hidden font-medium @[38rem]:block">{t("price")}</span>
+                {layout.quantity ? <span className="hidden font-medium @[38rem]:block">{props.quantityLabel ?? t("quantity")}</span> : null}
+                {kindColumn ? <span className="hidden font-medium @[38rem]:block">{t("fulfilment")}</span> : null}
                 <span className={layout.actions}><span className="sr-only">{r("actions")}</span></span>
               </>
             )}
@@ -688,7 +691,7 @@ const VariantRow = React.memo(function VariantRow({
             data-variant-more
             onClick={() => onToggleExpand(variant.id)}
             aria-expanded={expanded}
-            className="inline-flex min-h-11 shrink-0 items-center gap-0.5 rounded-sm sm:pointer-fine:min-h-0 font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex min-h-11 shrink-0 items-center gap-0.5 rounded-sm sm:pointer-fine:min-h-6 font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {/* The visible word starts the name (WCAG 2.5.3); aria-expanded alone says open or closed. */}
             {t("more")}
@@ -712,7 +715,7 @@ const VariantRow = React.memo(function VariantRow({
       </div>
       <div className={PHONE_FIELDS}>
         <div className="min-w-0">
-          <span className="block text-body text-muted-foreground md:hidden">{t("price")}</span>
+          <span className="block text-body text-muted-foreground @[38rem]:hidden">{t("price")}</span>
           {readOnly ? <p className="py-2 text-body tabular-nums"><span className="sr-only">{t("priceFor", { name })}: </span>{money.fmt(variant.price)}</p> : <MoneyInput
             currencyCode={money.code}
             value={variant.price}
@@ -732,7 +735,7 @@ const VariantRow = React.memo(function VariantRow({
         </div>
         {layout.quantity ? (
           <div className="min-w-0">
-            <span className="block text-body text-muted-foreground md:hidden">{quantityLabel ?? t("quantity")}</span>
+            <span className="block text-body text-muted-foreground @[38rem]:hidden">{quantityLabel ?? t("quantity")}</span>
             {bundle ? (
               <p className="py-2 text-body text-muted-foreground" data-bundle-stock>{t("bundleStock")}</p>
             ) : digital ? (
@@ -756,8 +759,8 @@ const VariantRow = React.memo(function VariantRow({
           </div>
         ) : null}
         {kindColumn ? (
-          <div className="col-span-2 min-w-0 md:col-span-1">
-            <span className="block text-body text-muted-foreground md:hidden">{t("fulfilment")}</span>
+          <div className="col-span-2 min-w-0 @[38rem]:col-span-1">
+            <span className="block text-body text-muted-foreground @[38rem]:hidden">{t("fulfilment")}</span>
             <KindSelect
               readOnly={readOnly}
               value={kindOf(variant)}
@@ -872,11 +875,11 @@ const GroupRow = React.memo(function GroupRow({ readOnly, group, open, repeated,
         className="inline-flex h-11 max-w-full items-center gap-1 justify-self-start rounded-sm text-start font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:pointer-fine:h-9"
       >
         {open ? <ChevronDown aria-hidden="true" className="size-4 shrink-0" /> : <ChevronRight aria-hidden="true" className="size-4 shrink-0" />}
-        <span className="truncate">{group.label}</span>
+        <span className="truncate" title={group.label}>{group.label}</span>
         <span className="shrink-0 font-normal text-muted-foreground">{t("variantCount", { count: group.variants.length })}</span>
       </button>
       <div className={PHONE_FIELDS}>
-        <div className="min-w-0"><span className="block text-body text-muted-foreground md:hidden">{t("priceEach")}</span>{readOnly ? <p className="py-2 text-body tabular-nums"><span className="sr-only">{t("priceForGroup", { name: group.label })}: </span>{commonPrice === undefined ? prices.length ? `${money.fmt(Math.min(...prices))}–${money.fmt(Math.max(...prices))}` : "—" : money.fmt(commonPrice)}</p> : <MoneyInput
+        <div className="min-w-0"><span className="block text-body text-muted-foreground @[38rem]:hidden">{t("priceEach")}</span>{readOnly ? <p className="py-2 text-body tabular-nums"><span className="sr-only">{t("priceForGroup", { name: group.label })}: </span>{commonPrice === undefined ? prices.length ? `${money.fmt(Math.min(...prices))}–${money.fmt(Math.max(...prices))}` : "—" : money.fmt(commonPrice)}</p> : <MoneyInput
           currencyCode={money.code}
           value={commonPrice ?? null}
           placeholder={commonPrice === undefined ? t("mixedValues") : undefined}
@@ -887,7 +890,7 @@ const GroupRow = React.memo(function GroupRow({ readOnly, group, open, repeated,
           onValueChange={(price) => onChangeMany(new Set(ids), { price: price ?? Number.NaN })}
         />}{priceError ? <p className="text-body text-destructive">{priceError}</p> : null}</div>
         {!layout.quantity ? null : tracked.length > 0 ? (
-          <div className="min-w-0"><span className="block text-body text-muted-foreground md:hidden">{t("quantityEach")}</span>{quantityReadOnly ? <p className="py-2 text-body tabular-nums"><span className="sr-only">{t("quantityForGroup", { name: group.label })}: </span>{commonStock === undefined ? t("mixedValues") : formatNumber(commonStock)}</p> : <NumberInput
+          <div className="min-w-0"><span className="block text-body text-muted-foreground @[38rem]:hidden">{t("quantityEach")}</span>{quantityReadOnly ? <p className="py-2 text-body tabular-nums"><span className="sr-only">{t("quantityForGroup", { name: group.label })}: </span>{commonStock === undefined ? t("mixedValues") : formatNumber(commonStock)}</p> : <NumberInput
             integer
             value={commonStock ?? null}
             placeholder={commonStock === undefined ? t("mixedValues") : undefined}
@@ -901,7 +904,7 @@ const GroupRow = React.memo(function GroupRow({ readOnly, group, open, repeated,
           <p className="py-2 text-body text-muted-foreground">{t("notTracked")}</p>
         )}
         {kindColumn ? (
-          <div className="col-span-2 min-w-0 md:col-span-1">
+          <div className="col-span-2 min-w-0 @[38rem]:col-span-1">
             <KindSelect
               readOnly={readOnly}
               value={same(group.variants.map(kindOf))}

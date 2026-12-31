@@ -15,8 +15,10 @@
     <link rel="manifest" href="/manifest.json" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="Scalius" />
-    <!-- Theme and language before first paint: the saved choice, else the system theme. -->
-    <script>(function(){var d=document.documentElement,t=null,l=null;try{t=localStorage.getItem("theme");l=localStorage.getItem("scalius.dashboard.locale")}catch(e){}d.classList.toggle("dark",t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches);if(l==="bn")d.lang="bn"})()</script>
+    <!-- Theme and language before first paint: the saved choice, else the device's
+         theme. It keeps listening, so an open page follows the device in the
+         evening and a choice made in another tab (src/hooks/use-theme.ts). -->
+    <script>(function(){var d=document.documentElement,m=matchMedia("(prefers-color-scheme: dark)"),l=null;function a(){var t=null;try{t=localStorage.getItem("theme")}catch(e){}d.classList.toggle("dark",t?t==="dark":m.matches)}a();m.addEventListener("change",a);addEventListener("storage",function(e){if(e.key==="theme")a()});try{l=localStorage.getItem("scalius.dashboard.locale")}catch(e){}if(l==="bn")d.lang="bn"})()</script>
     <!-- Every page's first guard reads the session: start that read now, while
          the app downloads, instead of after it (src/lib/auth-guards.ts). -->
     <script>(function(){var b=document.querySelector('meta[name="scalius-dashboard-base-path"]').content;if(location.pathname.indexOf(b+"/scanner")===0)return;window.__scaliusSession=fetch(b+"/api/auth/dashboard-session",{credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}});window.__scaliusSession.catch(function(){})})()</script>

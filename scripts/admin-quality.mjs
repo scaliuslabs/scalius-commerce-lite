@@ -5,14 +5,14 @@
  * Signs in to a running dashboard with the local test admin, walks every
  * route of apps/admin-v2 (from routeTree.gen.ts, with real ids for the
  * dynamic ones) and every named surface (dialogs and sheets) at 390, 768 and
- * 1440 px in English and Bangla, and checks: axe WCAG 2.2 AA, overflow,
+ * 1440 px in English and Bangla, in light and dark, and checks: axe WCAG 2.2 AA, overflow,
  * clipped text, control heights, field alignment, leaked values, wrong
  * language, console and network errors, layout shift, load timing,
  * interaction latency, keyboard focus and skeleton shape.
  *
  *   pnpm quality:admin [--base-url http://localhost:<admin port>/admin]   (default: this stack's dashboard)
  *     [--routes /admin/products*,orders] [--family products,settings]
- *     [--widths 390,768,1024,1440] [--locales en,bn] [--out .quality/admin]
+ *     [--widths 390,768,1024,1440] [--locales en,bn] [--themes light,dark] [--out .quality/admin]
  *     [--concurrency 3] [--no-shots] [--no-surfaces] [--list]
  *
  * Exit code 1 on any gating finding that is not in
@@ -42,7 +42,7 @@ const LOCALE_KEY = "scalius.dashboard.locale";
 const JOB_TIMEOUT_MS = 120_000;
 
 function parseArgs(argv) {
-  const args = { baseUrl: DEFAULT_BASE_URL, routes: [], families: [], widths: [390, 768, 1024, 1440], locales: ["en", "bn"], out: join(ROOT, ".quality/admin"), concurrency: 3, shots: true, surfaces: true, list: false };
+  const args = { baseUrl: DEFAULT_BASE_URL, routes: [], families: [], widths: [390, 768, 1024, 1440], locales: ["en", "bn"], themes: ["light", "dark"], out: join(ROOT, ".quality/admin"), concurrency: 3, shots: true, surfaces: true, list: false };
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
     const value = () => {
@@ -55,6 +55,7 @@ function parseArgs(argv) {
     else if (flag === "--family") args.families = parseList(value());
     else if (flag === "--widths") args.widths = parseList(value()).map(Number).filter((width) => width > 0);
     else if (flag === "--locales") args.locales = parseList(value());
+    else if (flag === "--themes") args.themes = parseList(value());
     else if (flag === "--out") args.out = resolve(value());
     else if (flag === "--concurrency") args.concurrency = Math.max(1, Number(value()) || 1);
     else if (flag === "--no-shots") args.shots = false;
@@ -64,6 +65,7 @@ function parseArgs(argv) {
     else throw new Error(`Unknown flag ${flag}`);
   }
   for (const locale of args.locales) if (!["en", "bn"].includes(locale)) throw new Error(`--locales takes en and bn, got ${locale}`);
+  if (!args.themes.length || args.themes.some((theme) => !["light", "dark"].includes(theme))) throw new Error("--themes takes light and dark");
   return args;
 }
 
@@ -83,9 +85,9 @@ function allowed(list, entryId, rule, width, locale) {
 }
 
 /** One context per worker, route-bound: signed in or signed out, one language, own-origin traffic only. */
-async function workerContext(browser, { storageState, locale, publicPage, baseOrigin }) {
+async function workerContext(browser, { storageState, locale, theme, publicPage, baseOrigin }) {
   const context = await browser.newContext({
-    viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, reducedMotion: "reduce",
+    viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, reducedMotion: "reduce", colorScheme: theme,
     ...(publicPage ? {} : { storageState }),
   });
   await context.addInitScript(([key, value]) => {
@@ -193,7 +195,7 @@ async function main() {
       const contexts = new Map();
       const contextFor = async (item) => {
         const key = `${item.locale}|${item.job.public}`;
-        if (!contexts.has(key)) contexts.set(key, await workerContext(browser, { storageState, locale: item.locale, publicPage: item.job.public, baseOrigin }));
+        if (!contexts.has(key)) contexts.set(key, await workerContext(browser, { storageState, locale: item.locale, theme: args.themes[0], publicPage: item.job.public, baseOrigin }));
         return contexts.get(key);
       };
       while (next < work.length) {
@@ -201,12 +203,13 @@ async function main() {
         const entryKey = item.job.id;
         const entry = results.get(entryKey) ?? { id: item.job.id, family: item.job.family, title: item.job.title, page: item.job.surface ? "surface" : item.job.family, locale: args.locales.join("/"), dir: "ltr", url: item.job.url, failing: false, allowlisted: false, allowReason: null, error: null, widths: {}, fallbacks: [], unanswered: [] };
         results.set(entryKey, entry);
-        for (const width of args.widths) {
+        // A surface a phone does not have (its button is in a menu there) names the widths it has.
+        for (const width of args.widths.filter((wide) => item.job.surface?.widths?.includes(wide) ?? true)) {
           const key = `${width} ${item.locale}`;
           try {
             const context = await contextFor(item);
             const audited = await Promise.race([
-              auditPage({ context, job: item.job, width, locale: item.locale, baseOrigin, axeSource, allowlist, languageAllow, errorTitles, out: args.out, shots: args.shots }),
+              auditPage({ context, job: item.job, width, locale: item.locale, baseOrigin, axeSource, allowlist, languageAllow, errorTitles, out: args.out, shots: args.shots, themes: args.themes }),
               new Promise((_, reject) => setTimeout(() => reject(new Error(`timed out after ${JOB_TIMEOUT_MS / 1000} s`)), JOB_TIMEOUT_MS)),
             ]);
             for (const found of audited.findings) {
@@ -218,7 +221,7 @@ async function main() {
                 entry.allowReason = allow.reason;
               }
             }
-            entry.widths[key] = { screenshot: audited.screenshot, diff: null, metrics: audited.metrics, findings: audited.findings };
+            entry.widths[key] = { screenshot: audited.screenshot, otherShots: audited.otherShots, diff: null, metrics: audited.metrics, findings: audited.findings };
           } catch (error) {
             entry.error = `${key}: ${String(error?.stack ?? error).slice(0, 1500)}`;
             // A failed context may be unusable: build a fresh one next time.

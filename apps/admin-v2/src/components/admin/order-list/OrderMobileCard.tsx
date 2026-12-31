@@ -91,11 +91,11 @@ export const OrderMobileCard = memo(function OrderMobileCard({
           </span>
           <span className="shrink-0 font-medium tabular-nums">{fmtIn(order.totalAmount, order.currencyCode)}</span>
         </span>
-        {/* The name keeps its room; the phone takes what is left and is cut first (T14). */}
-        <span className="flex items-center justify-between gap-3 text-body">
+        {/* The phone stands beside the name, or on a line of its own under a long one: staff call it, so it is never cut (T14). */}
+        <span className="flex flex-wrap items-center justify-between gap-x-3 text-body">
           <span title={customerName} className="max-w-full shrink-0 truncate">{customerName}</span>
           {order.customerPhone ? (
-            <span title={formatPhone(order.customerPhone)} className="min-w-0 truncate font-mono text-muted-foreground">
+            <span title={formatPhone(order.customerPhone)} className="whitespace-nowrap font-mono text-muted-foreground">
               {formatPhone(order.customerPhone)}
             </span>
           ) : null}

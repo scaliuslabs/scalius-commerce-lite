@@ -25,7 +25,7 @@ export function Fact({ label, children }: { label: string; children: ReactNode }
 
 function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 min-w-6 items-center text-link hover:underline sm:pointer-fine:min-h-6">
+    <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 min-w-6 items-center wrap-anywhere text-link hover:underline sm:pointer-fine:min-h-6">
       {children}
     </a>
   );
@@ -57,7 +57,7 @@ export function AppListingFacts({ app, columns = 2, children }: { app: ListingFi
   const t = useMessages(installedAppsMessages);
   const { support } = app;
   return (
-    <dl className={columns === 2 ? "grid gap-4 sm:grid-cols-2" : "grid gap-4"}>
+    <dl className={columns === 2 ? "grid grid-cols-1 gap-4 sm:grid-cols-2" : "grid grid-cols-1 gap-4"}>
       <Fact label={t("developer")}>
         {app.author.url ? <ExternalLink href={app.author.url}>{app.author.name}</ExternalLink> : app.author.name}
       </Fact>
@@ -72,7 +72,7 @@ export function AppListingFacts({ app, columns = 2, children }: { app: ListingFi
         <Fact label={t("support")}>
           <span className="flex flex-col gap-0.5">
             {support.url ? <ExternalLink href={support.url}>{support.url}</ExternalLink> : null}
-            {support.email ? <a href={`mailto:${support.email}`} className="inline-flex min-h-11 min-w-6 items-center text-link hover:underline sm:pointer-fine:min-h-6">{support.email}</a> : null}
+            {support.email ? <a href={`mailto:${support.email}`} className="inline-flex min-h-11 min-w-6 items-center wrap-anywhere text-link hover:underline sm:pointer-fine:min-h-6">{support.email}</a> : null}
           </span>
         </Fact>
       ) : null}
