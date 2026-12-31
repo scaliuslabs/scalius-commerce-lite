@@ -327,6 +327,21 @@ const appNameIn = ({ manifest }: PluginInstallations[number], reader: string | n
 const drawsInThemes = ({ status, grant }: PluginInstallations[number]) =>
   status === "active" && grant?.storefrontSurfaces === true && grant.storefrontCode === true;
 
+const screenshotUrl = ({ pluginId, manifest, bundleSha256 }: PluginInstallations[number], path: string) =>
+  pluginAssetUrl(pluginId, `screenshot-${manifest.screenshots.indexOf(path) + 1}`, bundleSha256);
+
+/** An app that draws nothing now: its name, and the themes it would bring. */
+const stoppedThemeApp = (installation: PluginInstallations[number], reader: string | null) => ({
+  id: installation.pluginId,
+  name: appNameIn(installation, reader),
+  themes: installation.manifest.storefront.templates.map((template) => ({
+    key: pluginSurfaceKey(installation.pluginId, template.id),
+    name: wordsIn(template.name, reader),
+    description: template.description ? wordsIn(template.description, reader) : null,
+    picture: template.pictures ? screenshotUrl(installation, template.pictures.computer) : null,
+  })),
+});
+
 /**
  * Active apps whose approved grant covers storefront code, with what they
  * offer the theme. A template keeps only the card fields in `cardFields`
@@ -349,7 +364,7 @@ function themeAppSurfaces(
     .map((installation) => {
       const { storefront } = installation.manifest;
       const name = appNameIn(installation, reader);
-      const picture = (path: string) => pluginAssetUrl(installation.pluginId, `screenshot-${installation.manifest.screenshots.indexOf(path)}`, installation.bundleSha256);
+      const picture = (path: string) => screenshotUrl(installation, path);
       return {
         id: installation.pluginId,
         name,
@@ -472,7 +487,11 @@ const getThemeEditorRoute = createRoute({
       /** Sections and product blocks the store's active apps offer (the editor adds them; the apps draw them). */
       apps: z.array(themeAppSurfacesSchema),
       /** Installed apps that draw nothing now (turned off, or waiting for approval): their parts in a theme show again once they do. */
-      stoppedApps: z.array(z.object({ id: z.string(), name: z.string() })),
+      stoppedApps: z.array(z.object({
+        id: z.string(),
+        name: z.string(),
+        themes: z.array(z.object({ key: z.string(), name: z.string(), description: z.string().nullable(), picture: z.string().nullable() })).openapi({ description: "The themes it brings once it is on." }),
+      })),
       /** Templates whose last design the store keeps, and the start it was made from: switching to that one brings the design back. */
       templateDesigns: z.array(z.object({ template: z.string().max(200), start: z.string().max(40).nullable(), updatedAt: dateTimeSchema })).max(THEME_TEMPLATE_DESIGN_LIMIT),
       /** Active apps' AI providers (Draft with AI); empty when no app provides one. */
@@ -498,7 +517,7 @@ app.openapi(getThemeEditorRoute, async (c) => {
     listThemeTemplateDesigns(db),
     installations.then((installed) => installed
       .filter((installation) => !drawsInThemes(installation))
-      .map((installation) => ({ id: installation.pluginId, name: appNameIn(installation, staffLanguage(c.req.raw)) }))),
+      .map((installation) => stoppedThemeApp(installation, staffLanguage(c.req.raw)))),
   ]);
   const { lastPublished } = boundedStatus(themeStatus(workspace));
   const { updatedBy, updatedByName, ...draft } = workspace.draft;

@@ -82,7 +82,7 @@ export const CHROME_EN: ChromeCopy = {
     ask: "Ask us",
     track: "Track",
     clearSearch: "Clear the search",
-    darkColors: "Dark colours",
+    darkColors: "Dark mode",
   },
   nav: {
     main: "Main navigation",
@@ -137,7 +137,7 @@ export const CHROME_BN: ChromeCopy = {
     ask: "জিজ্ঞেস করুন",
     track: "ট্র্যাক",
     clearSearch: "খোঁজা মুছুন",
-    darkColors: "গাঢ় রং",
+    darkColors: "ডার্ক মোড",
   },
   nav: {
     main: "প্রধান মেনু",

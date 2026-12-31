@@ -349,6 +349,11 @@ const external = (href: string) => href.startsWith("https://");
     --half-words: var(--foreground);
   }
 
+  /* On the look's soft ground a thing on white and the words beside it share the photos' own. */
+  :root:not([data-color-scheme="dark"]) .bnr[data-ground="soft"]:not(:has(.bnr-slide:not([data-pale]))) {
+    --half: var(--theme-card-ground);
+  }
+
   .bnr[data-ground="accent"] {
     --half: var(--accent);
     --half-words: var(--accent-foreground);

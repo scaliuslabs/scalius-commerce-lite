@@ -5,6 +5,7 @@
  */
 import type { ProductOptionDefinition, ProductVariant } from "@/lib/api";
 import type { STOREFRONT_OPTION_COLOURS, STOREFRONT_OPTION_WORDS } from "@scalius/shared/storefront-theme";
+import { mediaGroundOf, type MediaGround } from "@scalius/shared/media-variants";
 import { mediaImageUrl } from "@/lib/media-url";
 import { getVariantOptionAvailabilityMap, valuePhotos, type VariantOptionAvailability, type VariantSelection } from "./variant-state-machine";
 
@@ -32,7 +33,7 @@ export interface BuyFormOptionGroup {
     /** Its price, where the values of this option alone make the price. */
     price: string | null;
     /** The merchant's swatch or the value's own photo, else null: a word. */
-    swatch: { color: string | null; imageUrl: string | null } | null;
+    swatch: { color: string | null; imageUrl: string | null; ground: MediaGround | undefined } | null;
     /** Past the first rows: shown on a press on "Show all". Never a box that scrolls. */
     more: boolean;
   }>;
@@ -42,7 +43,7 @@ export interface BuyFormOptionGroup {
 const COLUMNS_FROM = 7;
 /** Rows in sight before "Show all". */
 const ROWS = 3;
-/** Letters of the longest value → its least width, and how many stand in a row of a phone. */
+/** Letters of the longest value or price → its least width, and how many stand in a row of a phone. */
 const COLUMNS: ReadonlyArray<readonly [letters: number, least: number, inRow: number]> = [[3, 48, 6], [6, 74, 4], [10, 100, 3], [17, 150, 2], [Infinity, 240, 1]];
 /** In a row of a phone. */
 const LOOKS_IN_ROW = { dots: 7, photos: 4, named: 4 } as const;
@@ -70,7 +71,7 @@ export function optionGroups({ options, variants, selection, words, colours, pri
       const color = value.swatch?.color ?? null;
       // Dots are colours, and a pattern's photo where a value has no colour; photos are photos, and a colour where one has none.
       const own = colours === "dots" ? (color ? null : value.swatch?.imageUrl ?? photo) : photo;
-      return { value, swatch: own || color ? { color: own ? null : color, imageUrl: own ? mediaImageUrl(own, 144) || own : null } : null };
+      return { value, swatch: own || color ? { color: own ? null : color, imageUrl: own ? mediaImageUrl(own, 144) || own : null, ground: mediaGroundOf(own) ?? undefined } : null };
     });
     // An option is a colour where at least half of its values can be seen as one.
     const seen = drawn.length > 1 && drawn.filter(({ swatch }) => swatch).length * 2 >= drawn.length;
@@ -78,7 +79,7 @@ export function optionGroups({ options, variants, selection, words, colours, pri
       : seen ? (colours === "words" ? "words" : colours === "list" ? "list" : colours === "named" ? "named" : "looks")
         : words === "list" ? "list" : "words";
     const looks = kind === "looks" || kind === "named";
-    const longest = Math.max(0, ...option.values.map(({ value }) => letters(value)));
+    const longest = Math.max(0, ...option.values.flatMap(({ id, value }) => [letters(value), letters(prices ? price.format(prices.get(id)!) : "")]));
     const [, least, inRow] = COLUMNS.find(([most]) => longest <= most)!;
     const columns = kind === "words" && (words === "joined" || option.values.length >= COLUMNS_FROM);
     const shown = kind === "words" ? ROWS * inRow : looks ? ROWS * LOOKS_IN_ROW[kind === "named" ? "named" : drawn.some(({ swatch }) => swatch?.imageUrl) ? "photos" : "dots"] : Infinity;

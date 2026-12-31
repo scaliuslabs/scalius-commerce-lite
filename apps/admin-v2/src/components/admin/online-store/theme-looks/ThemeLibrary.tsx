@@ -4,6 +4,7 @@
  * and one of them opened. Nothing here loads a shop (LookPicture.tsx).
  */
 import type { ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { Badge } from "~/components/ui/badge";
 import { Card } from "~/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
@@ -42,15 +43,16 @@ export function ThemeInUse({ look, name, badge, actions, children }: { look: Pic
   );
 }
 
-/** What stands last fills the row: by columns, then by how many stand in the last row before it. */
-const REST = { 2: ["col-span-2", "col-span-1"], 3: ["lg:col-span-3", "lg:col-span-2", "lg:col-span-1"] } as const;
+/** A theme that comes with an app which is off: it leads to the app, where it is turned on. */
+export interface ThemeOffer { key: string; appId: string; name: string; line: string | null; note: string; picture: string | null }
 
-/** Looks beside each other: the themes large (three in a row), the other looks four in a row. `after` stands in the last place. */
-export function LookGrid({ id, title, help, looks, large = false, current, suggested, labels, onOpen, after }: {
+/** Looks beside each other: the themes large (three in a row), the other looks four in a row; then the themes of apps that are off, and `after` in a place of its own. */
+export function LookGrid({ id, title, help, looks, offers = [], large = false, current, suggested, labels, onOpen, after }: {
   id: string;
   title: string;
   help: string;
   looks: readonly LookCard[];
+  offers?: readonly ThemeOffer[];
   large?: boolean;
   current: string;
   suggested: string | null;
@@ -78,12 +80,26 @@ export function LookGrid({ id, title, help, looks, large = false, current, sugge
                     : look.app ? <Badge variant="secondary">{labels.app}</Badge>
                       : look.id === suggested ? <Badge variant="info">{labels.suggested}</Badge> : null}
                 </span>
-                <span className="text-body text-muted-foreground">{look.line}</span>
+                <span className="line-clamp-2 text-body text-muted-foreground">{look.line}</span>
               </span>
             </button>
           </li>
         ))}
-        {after ? <li className={cn(REST[2][looks.length % 2], large && REST[3][looks.length % 3])}>{after}</li> : null}
+        {offers.map(({ key, appId, name, line, note, picture }) => (
+          <li key={key}>
+            <Link to="/admin/apps/$pluginId" params={{ pluginId: appId }} data-theme-offer={key} className="group flex w-full flex-col gap-2 rounded-xl text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+              <span className="block w-full overflow-hidden rounded-xl bg-muted shadow-card group-hover:shadow-popover">
+                {picture ? <img src={picture} alt="" width={1200} height={900} loading="lazy" decoding="async" className="block aspect-[4/3] w-full object-cover object-top transition-transform group-hover:scale-[1.02] motion-reduce:transition-none" /> : <span className="block aspect-[4/3]" />}
+              </span>
+              <span className="flex w-full flex-col px-0.5">
+                <span className="flex w-full flex-wrap items-center gap-x-1.5 gap-y-1 text-body font-medium">{name}<Badge variant="secondary">{labels.app}</Badge></span>
+                {line ? <span className="line-clamp-2 text-body text-muted-foreground">{line}</span> : null}
+                <span className="text-body text-muted-foreground">{note}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+        {after ? <li>{after}</li> : null}
       </ul>
     </section>
   );

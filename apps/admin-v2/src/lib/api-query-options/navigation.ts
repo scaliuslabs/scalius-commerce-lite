@@ -43,11 +43,11 @@ export type NavigationItemDraft = Omit<
   "expectedRevision" | "parentId"
 >;
 
-/** The store's first one of a kind (a product, a collection) that shoppers can open; null when it has none. */
+/** The store's own that shows most of a page of its kind (a full category, a product with photos and options) and that shoppers can open; null when it has none. */
 export const firstNavigationResourceQueryOptions = ({ type, contentType }: { type: NavigationResourceType; contentType?: NavigationContentType }) => queryOptions({
   queryKey: [...queryKeys.navigation.resources({ type, contentType, query: "", limit: 1, selectedId: undefined }), "first"] as const,
   queryFn: async () => {
-    const { items } = await apiData(getApiV1AdminNavigationResources({ query: { type, contentType, q: "", limit: 1 } }));
+    const { items } = await apiData(getApiV1AdminNavigationResources({ query: { type, contentType, q: "", best: "true" } }));
     return items.find((item) => item.available) ?? null;
   },
 });
