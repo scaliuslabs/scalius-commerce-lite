@@ -157,9 +157,13 @@
   font-weight: 600;
 }
 
-.site-root .product-card[data-price="quiet"] :is(.sf-price-current, .sf-price-compare, .sf-price-save) {
+.site-root .product-card:is([data-price="light"], [data-price="quiet"]) :is(.sf-price-current, .sf-price-compare, .sf-price-save) {
   font-size: var(--theme-text-name);
   font-weight: 400;
+}
+
+.site-root .product-card[data-price="quiet"] .sf-price-current {
+  font-weight: 600;
 }
 
 @media (hover: hover) and (pointer: fine) {

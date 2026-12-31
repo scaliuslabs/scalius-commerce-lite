@@ -3417,6 +3417,7 @@
            "price": {
             "type": "string",
             "enum": [
+             "light",
              "quiet",
              "loud"
             ]
