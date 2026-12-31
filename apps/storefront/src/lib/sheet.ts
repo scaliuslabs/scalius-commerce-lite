@@ -40,8 +40,9 @@ export function openSheet(dialog: HTMLDialogElement, { onClose, href, focus }: S
 
   const view = window.visualViewport;
   const aboveKeyboard = () => {
-    // A page the buyer enlarged with two fingers shows less of itself too: that is no keyboard.
-    const under = view && view.scale < 1.05 ? dialog.getBoundingClientRect().bottom - view.offsetTop - view.height : 0;
+    // What the keyboard takes: the window less what is seen of it. Never from the sheet's own box, which is still on its
+    // way in. A page the buyer enlarged with two fingers shows less of itself too: that is no keyboard.
+    const under = view && view.scale < 1.05 ? window.innerHeight - view.offsetTop - view.height : 0;
     dialog.style.setProperty("--keyboard", `${under > 80 ? Math.round(under) : 0}px`);
   };
   view?.addEventListener("resize", aboveKeyboard, { signal });

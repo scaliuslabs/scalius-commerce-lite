@@ -155,6 +155,8 @@ export function installPress(limits) {
     const type = el.getAttribute("type");
     const role = el.getAttribute("role");
     if (el.matches("select")) return "select";
+    // A field nobody writes in: a press on it opens what it is chosen from (the city on a phone).
+    if (el.matches("input[readonly][aria-haspopup=dialog]")) return "opens";
     if (el.matches("textarea") || (el.matches("input") && !/^(?:radio|checkbox|submit|button|file|range|reset|image)$/.test(type ?? "text"))) return "field";
     if (el.matches("input[type=file],input[type=range]")) return "other";
     if (el.matches("input[type=radio]") || role === "radio" || role === "option") return "choice";
