@@ -584,7 +584,7 @@ export function renderConversationMessages(
     return `${divider}<li class="${groupStart ? "mt-title" : "mt-tie"} ${mine ? "justify-end" : "justify-start"}" ${meta}>
   ${dayLine}
   <div class="flex ${mine ?"justify-end" : "justify-start"}"><div class="min-w-0 max-w-[min(36rem,90%)]">
-    <p data-message-author${showAuthor ? "" : " hidden"} class="mb-tie text-sm text-muted-foreground ${mine ?"text-end" : "text-start"}">${escapeHtml(author)}${timeTag ? ` · ${timeTag}` : ""}</p>
+    <p data-message-author${showAuthor ? "" : " hidden"} class="mb-pair text-sm text-muted-foreground ${mine ?"text-end" : "text-start"}">${escapeHtml(author)}${timeTag ? ` · ${timeTag}` : ""}</p>
     <div data-part="${mine ? "message-own" : "message"}" class="${bubble}"><span class="sr-only">${escapeHtml(author)}: </span>${body}${renderAttachments(message, options, mine)}${renderProducts(products)}</div>
   </div></div>
 </li>`;

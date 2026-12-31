@@ -411,7 +411,8 @@ export function singleChanges(): SingleChange[] {
     const changes = combinationFactors().filter((factor) => SETTINGS.test(factor.name)).flatMap((factor) =>
       factor.levels.filter((level) => factor.shows(place, level)).map((level) => {
         const setting = `${factor.name}=${level}`;
-        const ground = { ...base };
+        // The categories' own pictures: at the head of a page that shows one.
+        const ground = { ...base, ...(factor.name === "listing.photos" ? { "listing.head": "photo" } : {}) };
         return { setting, ground, row: { ...ground, [factor.name]: level } };
       }))
       // The theme's own value, written or left out, is no change; nor is its own block as it ships, without the words of the sample.

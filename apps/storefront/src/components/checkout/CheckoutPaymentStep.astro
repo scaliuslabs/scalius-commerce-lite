@@ -64,7 +64,7 @@ const tokensNarrow = arranged !== null && block.summary === "top" && narrow;
       <aside
         slot="summary"
         id="orderSummary"
-        class={top || arranged ? "order-1 overflow-hidden rounded-card border border-border bg-background" : "order-1 overflow-hidden rounded-card border border-border bg-background lg:order-2 lg:sticky lg:top-group lg:border-0 lg:bg-muted"}
+        class={top || arranged ? "order-1 rounded-card border border-border bg-background" : "order-1 rounded-card border border-border bg-background lg:order-2 lg:sticky lg:top-group lg:border-0 lg:bg-muted"}
         aria-label={copy.orderSummaryText}
         aria-busy="true"
         data-part="summary"
@@ -170,7 +170,7 @@ const tokensNarrow = arranged !== null && block.summary === "top" && narrow;
         <Fragment slot="payment">
         <div
           id="paymentMethods"
-          class={tiles ? "grid gap-pair sm:grid-cols-2" : "grid gap-pair"}
+          class={tiles ? "grid gap-pair grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))]" : "grid gap-pair"}
           data-payment-choices={tiles ? "tiles" : undefined}
           role="radiogroup"
           aria-label={copy.paymentMethodsText}

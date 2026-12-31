@@ -565,6 +565,7 @@
 
   .site-root [data-stands="rows"] .product-card-name.product-card-name {
     grid-area: name;
+    align-self: first baseline;
     font: 600 var(--theme-text-group) / var(--theme-line-group) var(--theme-font-body);
   }
 
@@ -615,7 +616,7 @@
 
   .site-root [data-stands="rows"] .sf-price {
     grid-area: price;
-    align-self: start;
+    align-self: first baseline;
   }
 
   .site-root [data-stands="rows"] .product-card .sf-price-current.sf-price-current {

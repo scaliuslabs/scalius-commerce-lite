@@ -68,6 +68,9 @@ const ADDED = (style) => page(`<div class="row" style="width:290px"><button clas
 export const SILENT_CASES = {
   same: [`<p>Jamdani</p>`, `<style>:root{--unused:red}</style><p>Jamdani</p>`],
   other: [`<p>Jamdani</p>`, `<p style="border-radius:8px;background:#eee">Jamdani</p>`],
+  // The cart's sign and the weight of the icons' lines, 1 January 2027: a drawing in a box of the same size.
+  sign: [`<svg width="24" height="24"><path d="M2 2h20v20H2z"/></svg>`, `<svg width="24" height="24"><path d="M2 2h20l-4 20H6z"/></svg>`],
+  lines: [`<svg width="24" height="24" stroke="red"><path d="M2 2h20"/></svg>`, `<style>svg{stroke-width:3px}</style><svg width="24" height="24" stroke="red"><path d="M2 2h20"/></svg>`],
   // Noor's card edge, 29 December 2026: a line drawn beside the markup.
   edge: [`<p>Jamdani</p>`, `<style>p{position:relative}p::after{content:"";position:absolute;inset:0;border:1px solid #ddd}</style><p>Jamdani</p>`],
 };

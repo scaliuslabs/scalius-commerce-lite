@@ -759,7 +759,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   // A bar at the bottom edge with the filled button is that step, wherever the page's own stands.
   const bar = filled.find((el) => { for (let node = el; node && node !== document.body; node = node.parentElement) if (/fixed|sticky/.test(styleOf(node).position)) return boxOf(node).b - scrollY > H * 0.8; return false; });
   if (page === "product" && touch && state === "top" && scrollY < 2) {
-    const price = texts.find((text) => text.size >= 14 && /[৳$€£]\s?[\d,০-৯٠-٩]|[\d,০-৯٠-٩]\s?[৳$€£]/.test(text.text) && text.visible.some(({ part }) => part.b <= H && onTop(text.el, (part.l + part.r) / 2, (part.t + part.b) / 2) === true));
+    // (On the button it may be as small as the button's own words.)
+    const price = texts.find((text) => (text.size >= 14 || (text.size >= 12 && text.el.closest(".button-main"))) && /[৳$€£]\s?[\d,০-৯٠-٩]|[\d,০-৯٠-٩]\s?[৳$€£]/.test(text.text) && text.visible.some(({ part }) => part.b <= H && onTop(text.el, (part.l + part.r) / 2, (part.t + part.b) / 2) === true));
     const buy = bar ?? controls.find((el) => el.closest("[data-buy-part=actions],[data-sx-buy=ctas],[data-sticky-buy],[data-product-buy-form]") && el.matches("button,a") && boxOf(el).w > 90 && /\p{L}/u.test(el.textContent ?? "") && boxOf(el).b <= H + 1 && onTop(el, middleOf(el), (boxOf(el).t + boxOf(el).b) / 2) === true && !el.closest("[data-buy-part=options],fieldset"));
     // Sold out, or a store that does not deliver yet: there is no step to show.
     const sells = document.querySelector(":is([data-buy-part=actions],[data-sx-buy=ctas],[data-product-buy-form]) :is(button:not(:disabled,[aria-disabled=true]),a)");
@@ -1225,7 +1226,12 @@ export function pageFingerprint() {
   const KEYS = ["color", "backgroundColor", "backgroundImage", "borderTopWidth", "borderTopColor", "borderTopLeftRadius", "boxShadow", "fontFamily", "fontSize", "fontWeight", "letterSpacing", "lineHeight", "textTransform", "objectFit", "opacity", "position", "display"];
   let count = 0;
   for (const el of document.querySelectorAll("body *")) {
-    if (el.matches("script,style,template,noscript,svg *")) continue;
+    if (el.matches("script,style,template,noscript")) continue;
+    // An icon's lines: which they are and how heavy, not where each stands.
+    if (el.matches("svg *")) {
+      if (el.closest("svg").checkVisibility({ visibilityProperty: true, opacityProperty: true })) take(`${el.tagName}${["d", "points", "x", "y", "r", "cx", "cy", "x1", "y1", "x2", "y2", "width", "height"].map((key) => el.getAttribute(key) ?? "").join(",")}|${getComputedStyle(el).strokeWidth}`);
+      continue;
+    }
     count += 1;
     if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
     const box = el.getBoundingClientRect();
