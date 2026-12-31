@@ -280,13 +280,15 @@ export function TransferEditor({ transfer }: { transfer: Transfer | null }) {
                         <div className="min-w-0 flex-1"><LineProduct line={line} retired={line.retired} /></div>
                         {field.remove}
                       </div>
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-body text-muted-foreground">
-                          {origin && available !== null ? t("onHandAt", { count: available, location: seededName(origin) }) : null}
-                        </span>
-                        {field.quantity}
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-body text-muted-foreground">
+                            {origin && available !== null ? t("onHandAt", { count: available, location: seededName(origin) }) : null}
+                          </span>
+                          {field.quantity}
+                        </div>
+                        {field.note}
                       </div>
-                      {field.note}
                     </div>
                   );
                 }}

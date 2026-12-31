@@ -14,7 +14,7 @@ import { useShownAfter } from "~/components/admin/states/loading-sign";
 import { NumberInput } from "~/components/ui/number-input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
-import { LINE_NAME_WIDTH, useFitsGrid } from "~/components/admin/shared/LineTable";
+import { LINE_NAME_LINK, LINE_NAME_WIDTH, useFitsGrid } from "~/components/admin/shared/LineTable";
 import { MoneyInput } from "~/components/admin/shared/MoneyInput";
 import { WeightInput, useWeightUnit } from "~/components/admin/product-form/variants/WeightInput";
 import { formatWeight } from "~/components/admin/product-form/variants/weight-format";
@@ -62,12 +62,17 @@ const GRID = { name: LINE_NAME_WIDTH, status: 124, price: 140, compareAt: 140, s
  * A field of a product's card (nothing when the product has none): its name
  * beside its control on a phone, above it where the card has room for three.
  */
-function CardField({ label, children }: { label: string; children: ReactNode }) {
+function CardField({ label, words = false, children }: {
+  label: string;
+  /** A sentence in place of a control: it takes the room of two. */
+  words?: boolean;
+  children: ReactNode;
+}) {
   if (children === null || children === undefined) return null;
   return (
-    <div className="flex items-center justify-between gap-3 @lg:block @lg:space-y-1">
+    <div className={words ? "@lg:col-span-2 @lg:space-y-1" : "flex items-center justify-between gap-3 @lg:block @lg:space-y-1"}>
       <dt className="text-body text-muted-foreground">{label}</dt>
-      <dd className="@lg:*:w-full">{children}</dd>
+      <dd className={words ? "text-body @lg:py-2" : "@lg:*:w-full"}>{children}</dd>
     </div>
   );
 }
@@ -451,7 +456,7 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
     return {
       heading: (
         <>
-          <Link to="/admin/products/$productId/edit" params={{ productId: product.id }} className="text-body font-medium text-link hover:underline">
+          <Link to="/admin/products/$productId/edit" params={{ productId: product.id }} className={cn(LINE_NAME_LINK, "text-body font-medium text-link")}>
             {product.name}
           </Link>
           {single ? <p className="font-mono text-body text-muted-foreground">{single.sku}</p> : null}
@@ -627,7 +632,7 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
                       <div>{part.heading}</div>
                       <dl className={CARD_FIELDS}>
                         <CardField label={t("bulkEditStatus")}>{part.status}</CardField>
-                        {product.hasOptions ? <p className="text-body text-muted-foreground @lg:col-span-2 @lg:self-end @lg:py-2">{t("bulkEditPricesPerVariant")}</p> : null}
+                        {product.hasOptions ? <CardField words label={t("bulkEditPrice")}>{t("bulkEditPricesPerVariant")}</CardField> : null}
                         <CardField label={t("bulkEditPrice")}>{part.price}</CardField>
                         <CardField label={t("bulkEditCompareAt")}>{part.compareAt}</CardField>
                         <CardField label={t("bulkEditOnHand")}>{part.stock}</CardField>

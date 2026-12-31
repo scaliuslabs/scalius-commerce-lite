@@ -325,22 +325,24 @@ function PurchaseOrderLinesCard({ editor, validation, decimals }: {
                   <div className="min-w-0 flex-1"><LineProduct line={line} retired={line.retired} /></div>
                   {field.remove}
                 </div>
-                <div className="flex flex-wrap items-end gap-3">
-                  <div className="space-y-1">
-                    <span className="block text-body text-muted-foreground">{t("colQuantity")}</span>
-                    {field.quantity}
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-end gap-3">
+                    <div className="space-y-1">
+                      <span className="block text-body text-muted-foreground">{t("colQuantity")}</span>
+                      {field.quantity}
+                    </div>
+                    <div className="space-y-1">
+                      <span className="block text-body text-muted-foreground">{t("colCost")}</span>
+                      {field.cost}
+                    </div>
+                    <div className="ms-auto space-y-1 text-end">
+                      <span className="block text-body text-muted-foreground">{t("colLineTotal")}</span>
+                      <span className="flex h-11 items-center justify-end sm:pointer-fine:h-9">{field.total}</span>
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <span className="block text-body text-muted-foreground">{t("colCost")}</span>
-                    {field.cost}
-                  </div>
-                  <div className="ms-auto space-y-1 text-end">
-                    <span className="block text-body text-muted-foreground">{t("colLineTotal")}</span>
-                    <span className="flex h-11 items-center justify-end sm:pointer-fine:h-9">{field.total}</span>
-                  </div>
+                  {field.costHint}
+                  {field.error}
                 </div>
-                {field.costHint}
-                {field.error}
               </div>
             );
           }}

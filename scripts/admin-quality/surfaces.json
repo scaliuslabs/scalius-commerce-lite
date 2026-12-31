@@ -218,7 +218,7 @@
     "route": "/admin/products",
     "steps": [
       {
-        "click": "main thead [role=checkbox]"
+        "click": "main [role=checkbox]"
       },
       {
         "wait": 400
