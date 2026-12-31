@@ -562,6 +562,12 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     touch-action: none;
   }
 
+  /* A pressed photo opens whole, also where the theme lets its frames cut it: closer is the buyer's own doing. */
+  .site-root .gallery-large-stage > .photo.photo {
+    object-fit: contain;
+    object-position: 50% 50%;
+  }
+
   .gallery-large-step {
     position: absolute;
     inset-block-start: calc(50% - var(--theme-control) / 2);

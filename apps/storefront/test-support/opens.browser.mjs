@@ -204,6 +204,28 @@ async function photos(page, press) {
   return wrong;
 }
 
+/** A pressed photo opens whole, whatever its shape and whether or not the theme's frames cut it; so does every other one in its strip. */
+async function largePhoto(page, press) {
+  const wrong = [];
+  const shown = () => page.evaluate(() => {
+    const image = document.querySelector("dialog[open] [data-large-photo]");
+    if (!image?.naturalWidth) return null;
+    const [stage, box] = [image.closest("[data-large-stage]").getBoundingClientRect(), image.getBoundingClientRect()];
+    const ways = [box.width / image.naturalWidth, box.height / image.naturalHeight];
+    const scale = getComputedStyle(image).objectFit === "cover" ? Math.max(...ways) : Math.min(...ways);
+    return Math.min(1, stage.width / (image.naturalWidth * scale)) * Math.min(1, stage.height / (image.naturalHeight * scale));
+  });
+  await press(page.locator("[data-gallery-photo]:visible a").first());
+  await page.waitForTimeout(PHOTO_MS);
+  const small = page.locator("dialog[open] [data-large-strip] button");
+  for (let at = -1; at < await small.count(); at += 1) {
+    if (at >= 0) { await press(small.nth(at)); await page.waitForTimeout(PHOTO_MS / 2); }
+    const share = await shown();
+    if (share === null || share < 0.99) wrong.push(`${at < 0 ? "the pressed photo" : `small photo ${at + 1}`} ${share === null ? "opens nothing" : `shows ${Math.round(share * 100)} % of itself`}`);
+  }
+  return wrong;
+}
+
 /** The bar the theme promises to keep in sight: a buy button at every height below the buy row, and its press leads to what is missing or into the cart. */
 async function buyBar(page) {
   const wrong = [];
@@ -264,6 +286,7 @@ const cases = [
     { name: `description, ${look}, computer`, id, path, size: "computer", run: async (page) => [...await readMore(page, { ...description, press: click }), ...await readMore(page, { ...description, press: key })] },
   ]),
   ...photoPages.flatMap(([id, path]) => [["tablet", tap, "a finger"], ["computer", key, "the keyboard"], ["computer", click, "the mouse"]].map(([size, press, by]) => ({ name: `photos, ${id}, by ${by}`, id, path, size, run: (page) => photos(page, press) }))),
+  ...looks("product-options").flatMap(({ id, look, path }) => [["phone", tap], ["computer", click]].map(([size, press]) => ({ name: `large photo, ${look}, ${size}`, id, path, size, run: (page) => largePhoto(page, press) }))),
   ...looks("product-options").map(({ id, look, path }) => ({ name: `buy bar, ${look}, phone`, id, path, size: "phone", run: buyBar })),
   ...looks("listing").slice(0, 1).flatMap(({ id, look, path }) => [["phone", tap], ["computer", click]].map(([size, press]) => ({ name: `about a category, ${look}, ${size}`, id, path, size, run: (page) => readMore(page, { ...about, press }) }))),
   ...[...MENUS, ...ownMenus].flatMap(([id, path = "/"]) => ["computer", "laptop"].map((size) => ({ name: `menu, ${id}, ${size}`, id, path, size, run: menu }))),
