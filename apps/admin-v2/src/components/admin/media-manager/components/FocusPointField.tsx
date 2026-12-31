@@ -26,18 +26,21 @@ export function FocusPointField({ file, focus, onChange }: {
   const [measuring, setMeasuring] = useState(false);
   const { x, y } = focus ?? { x: 50, y: 50 };
   const measure = async () => {
+    if (measuring) return;
     setMeasuring(true);
     // Without an answer the point is given back all the same: the next open dashboard measures the photo.
     const measured = await measureStored(file.id, file.variantWidth!).catch(() => null);
     onChange?.(measured && { ...measured.focus, automatic: true });
     setMeasuring(false);
+    // The action goes away with its answer; the keyboard stays with the dot.
+    document.getElementById("media-focus")?.focus();
   };
   return (
     <Field
       id="media-focus"
       label={f("title")}
       help={onChange && t("focusHelp")}
-      labelAction={onChange && focus && !focus.automatic ? <FieldAction disabled={measuring} onClick={() => void measure()}>{t("focusAutomatic")}</FieldAction> : undefined}
+      labelAction={onChange && focus && !focus.automatic ? <FieldAction onClick={() => void measure()}>{t(measuring ? "focusMeasuring" : "focusAutomatic")}</FieldAction> : undefined}
     >
       <div className="grid grid-cols-[minmax(0,1fr)_4rem] items-start gap-3">
         <div className="flex justify-center rounded-md bg-muted">

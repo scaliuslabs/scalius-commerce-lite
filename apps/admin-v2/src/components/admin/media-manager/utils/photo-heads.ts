@@ -65,6 +65,6 @@ export function photoHeads(photo: SmallPhoto): PhotoHead[] {
     top: Math.max(0, (y - wide * TALL * 0.35) / height),
     right: Math.min(1, (x + wide * 1.1) / width),
     bottom: Math.min(1, (y + wide * TALL * 1.05) / height),
-    sure: 1 / (1 + Math.exp(-4 * (score - enough))),
+    sure: 1 / (1 + Math.exp(-2 * (score - enough))),
   }));
 }

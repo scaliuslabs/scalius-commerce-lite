@@ -7,7 +7,7 @@ const FRAMES = [1, 3 / 4, 16 / 9];
 const MIDDLE = 50;
 /** One head this sure makes it a photo of a person; less sure ones alone only hold the focus point back. */
 const SURE = 0.5;
-const POSSIBLE = 0.03;
+const POSSIBLE = 0.05;
 /** One sure head weighs this many times all the rest of the photo. */
 const HEAD_WEIGHT = 4;
 /** The share of the photo a point at the very edge has to keep in view beyond the middle's. */

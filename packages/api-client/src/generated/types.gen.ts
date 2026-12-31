@@ -60485,6 +60485,10 @@ export type GetApiV1AdminNavigationResourcesData = {
         cursor?: string;
         limit?: number;
         selectedId?: string;
+        /**
+         * Only the one a page is best shown with: the category with most products, a product with photos and options.
+         */
+        best?: 'true';
     };
     url: '/api/v1/admin/navigation/resources';
 };
@@ -68448,6 +68452,15 @@ export type GetApiV1AdminSettingsThemeEditorResponses = {
             stoppedApps: Array<{
                 id: string;
                 name: string;
+                /**
+                 * The themes it brings once it is on.
+                 */
+                themes: Array<{
+                    key: string;
+                    name: string;
+                    description: string | null;
+                    picture: string | null;
+                }>;
             }>;
             templateDesigns: Array<{
                 template: string;
