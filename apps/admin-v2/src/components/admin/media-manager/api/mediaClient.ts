@@ -25,7 +25,8 @@ import type { MediaApiResponse, LibraryMediaFile, MediaFilterOptions, MediaFolde
 
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 import { mediaText } from "~/i18n/media";
-import type { EncodedMediaVariants, MeasuredPhoto } from "../utils/media-variants";
+import type { EncodedMediaVariants } from "../utils/media-variants";
+import type { MeasuredPhoto } from "../utils/photo-measure";
 import { MerchantError } from "~/lib/merchant-error";
 
 /** Same-origin proxy path, below the runtime dashboard base path. */
