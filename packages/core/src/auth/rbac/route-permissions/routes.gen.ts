@@ -284,7 +284,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/inventory/valuation": { GET: "products.view_costs" },
   "/api/v1/admin/media": { GET: "media.view" },
   "/api/v1/admin/media/*": { GET: "media.view", PATCH: "media.upload" },
-  "/api/v1/admin/media/*/ground": { PUT: "media.upload" },
+  "/api/v1/admin/media/*/measured": { PUT: "media.upload" },
   "/api/v1/admin/media/*/original": { GET: "media.view" },
   "/api/v1/admin/media/*/permanent": { DELETE: "media.delete" },
   "/api/v1/admin/media/*/restore": { POST: "media.upload" },

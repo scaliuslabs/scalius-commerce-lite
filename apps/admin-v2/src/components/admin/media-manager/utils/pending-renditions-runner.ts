@@ -34,7 +34,7 @@ async function exclusively<T>(work: () => Promise<T>): Promise<T | null> {
 }
 
 /**
- * Renders pending WebP renditions, and measures the grounds still unknown, in the background while a dashboard tab is
+ * Renders pending WebP renditions, and measures the photos nobody measured, in the background while a dashboard tab is
  * open and visible: one image at a time in idle time, a few per pass, never
  * more than one tab at once (Web Locks), at most SESSION_LIMIT per page load.
  * Buyers see the original until an image is done, which is correct, only

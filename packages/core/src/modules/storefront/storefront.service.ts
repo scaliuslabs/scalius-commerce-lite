@@ -124,8 +124,8 @@ import {
     type TranslationScope,
 } from "../translations";
 import { marketMatrixFromSql, marketMatrixSql, storeCurrencyOf } from "../markets";
-import { shownAddress } from "../media-references";
-import type { MediaGround } from "@scalius/shared/media-variants";
+import { mediaMarkSql, shownAddress } from "../media-references";
+import type { MediaMark } from "@scalius/shared/media-variants";
 
 // ── Local helpers & interfaces ────────────────────────────────────────────────
 
@@ -188,7 +188,7 @@ function planHomeCategories(db: Database, ids: readonly string[], top: number, t
         AND branch_category."id" = branch."descendant_id" AND branch_category."status" = 'published' AND branch_category."deleted_at" IS NULL
         AND branch_product."category_id" = branch."descendant_id" AND branch_product."is_public" = 1`;
   const photos = sql<string | null>`CASE WHEN coalesce(trim("categories"."image_url"), '') = '' THEN (
-      SELECT json_group_array(json_object('productId', candidate."product_id", 'mediaId', photo."id", 'objectKey', photo."object_key", 'variantWidth', photo."variant_width", 'ground', photo."ground"))
+      SELECT json_group_array(json_object('productId', candidate."product_id", 'mediaId', photo."id", 'objectKey', photo."object_key", 'variantWidth', photo."variant_width", 'mark', ${mediaMarkSql("photo")}))
       FROM (SELECT branch_product."product_id" ${branch} LIMIT ${sql.raw(String(CATEGORY_PHOTO_CANDIDATES))}) AS candidate
       LEFT JOIN "media" AS photo ON photo."id" = (
         SELECT gallery."media_id" FROM "product_media" AS gallery
@@ -235,7 +235,7 @@ function planHomeCategories(db: Database, ids: readonly string[], top: number, t
 
 /** The first photo among a category's candidate products (each a dependency, with or without one), or null. */
 function lentPhoto(stored: string | null): string | null {
-  const candidates = stored ? JSON.parse(stored) as Array<{ productId: string; mediaId: string | null; objectKey: string | null; variantWidth: number | null; ground: MediaGround | null }> : null;
+  const candidates = stored ? JSON.parse(stored) as Array<{ productId: string; mediaId: string | null; objectKey: string | null; variantWidth: number | null; mark: MediaMark | null }> : null;
   if (!candidates) return null;
   deps.listMembership("all");
   // A category below it published, hidden, trashed or moved lends other products, whichever it is.
@@ -244,7 +244,7 @@ function lentPhoto(stored: string | null): string | null {
   const photo = candidates.find((candidate) => candidate.mediaId !== null);
   if (!photo?.mediaId) return null;
   deps.media(photo.mediaId);
-  return storedMediaUrl(photo.mediaId, photo.objectKey, photo.variantWidth, photo.ground);
+  return storedMediaUrl(photo.mediaId, photo.objectKey, photo.variantWidth, photo.mark);
 }
 
 /**

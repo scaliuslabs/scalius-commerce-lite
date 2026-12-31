@@ -13,8 +13,10 @@
  * feeds, rich content) which smaller renditions exist, so no transform service
  * and no extra metadata round-trip are needed. Any other URL is served as-is.
  *
- * On the store's own pages that URL also says what lies behind the thing on
- * the photo, as a fragment: `media/<id>.<ext>/1600.webp#white` (MEDIA_GROUNDS).
+ * On the store's own pages that URL also says what is known of the photo, as a
+ * fragment (its mark, MediaMark): what lies behind the thing on it, and the
+ * point to keep in view when a frame cuts it, unless that is the middle:
+ * `media/<id>.<ext>/1600.webp#white`, `…/1600.webp#scene,50,18`.
  * Every function here accepts the mark, and none passes it on: a rendition's
  * URL, a `srcset` and the original's URL never carry it.
  *
@@ -63,20 +65,31 @@ export function mediaVariantObjectKey(objectKey: string, width: number): string 
 export const MEDIA_GROUNDS = ["white", "clear", "scene"] as const;
 export type MediaGround = (typeof MEDIA_GROUNDS)[number];
 
-const GROUND_MARK = /#(white|clear|scene)$/;
+/** The point of a photo to keep in view when a frame cuts it: whole percents from the left and the top, as CSS `object-position` takes them. */
+export interface MediaFocus { x: number; y: number }
+
+/** A focus point this near the middle, both ways, is the middle: the mark leaves it out. */
+export const MEDIA_FOCUS_NEAR_MIDDLE = 3;
+
+/** What a photo's address says of it: its ground, then its focus point when that is not the middle. */
+export type MediaMark = MediaGround | `${MediaGround},${number},${number}`;
+
+const MARK = /#((white|clear|scene)(?:,(100|[1-9]?\d),(100|[1-9]?\d))?)$/;
 
 const VARIANT_PATH = /^(.*\.[A-Za-z0-9]{1,10})\/([1-9]\d{0,3})\.webp$/;
 
 interface ParsedVariantUrl {
   base: string;
-  /** The query and fragment, without the ground's mark. */
+  /** The query and fragment, without the mark. */
   suffix: string;
   widths: number[];
+  mark: MediaMark | null;
   ground: MediaGround | null;
+  focus: MediaFocus | null;
 }
 
 function parseVariantUrl(marked: string): ParsedVariantUrl | null {
-  const mark = GROUND_MARK.exec(marked);
+  const mark = MARK.exec(marked);
   const url = mark ? marked.slice(0, mark.index) : marked;
   const suffixIndex = url.search(/[?#]/);
   const path = suffixIndex < 0 ? url : url.slice(0, suffixIndex);
@@ -88,7 +101,9 @@ function parseVariantUrl(marked: string): ParsedVariantUrl | null {
     base: match[1]!,
     suffix: suffixIndex < 0 ? "" : url.slice(suffixIndex),
     widths: mediaVariantWidths(master),
-    ground: (mark?.[1] as MediaGround | undefined) ?? null,
+    mark: (mark?.[1] as MediaMark | undefined) ?? null,
+    ground: (mark?.[2] as MediaGround | undefined) ?? null,
+    focus: mark?.[3] ? { x: Number(mark[3]), y: Number(mark[4]) } : null,
   };
 }
 
@@ -129,15 +144,25 @@ export function mediaGroundOf(url: string | null | undefined): MediaGround | nul
   return url ? parseVariantUrl(url)?.ground ?? null : null;
 }
 
-/** The same address without the ground's mark, for whoever is not the store's own page. Any other URL is unchanged. */
-export function withoutMediaGround<T extends string | null | undefined>(url: T): T {
-  return (mediaGroundOf(url) ? url!.replace(GROUND_MARK, "") : url) as T;
+/** The point of this photo to keep in view when a frame cuts it, as its URL says; null for the middle, for a photo nobody measured, and for any other URL. */
+export function mediaFocusOf(url: string | null | undefined): MediaFocus | null {
+  return url ? parseVariantUrl(url)?.focus ?? null : null;
+}
+
+/** The whole mark of this photo's URL; null when it has none, and for any other URL. */
+export function mediaMarkOf(url: string | null | undefined): MediaMark | null {
+  return url ? parseVariantUrl(url)?.mark ?? null : null;
+}
+
+/** The same address without its mark, for whoever is not the store's own page. Any other URL is unchanged. */
+export function withoutMediaMark<T extends string | null | undefined>(url: T): T {
+  return (mediaMarkOf(url) ? url!.replace(MARK, "") : url) as T;
 }
 
 /** A photo's published address with what was measured on it; an address without renditions takes no mark. */
-export function withMediaGround(url: string, ground: MediaGround | null | undefined): string {
-  const bare = withoutMediaGround(url);
-  return ground && parseVariantUrl(bare) ? `${bare}#${ground}` : bare;
+export function withMediaMark(url: string, mark: MediaMark | null | undefined): string {
+  const bare = withoutMediaMark(url);
+  return mark && parseVariantUrl(bare) ? `${bare}#${mark}` : bare;
 }
 
 /** A raster file anywhere under a `media/` path segment (`media/<id>.<ext>`, older nested keys too). */

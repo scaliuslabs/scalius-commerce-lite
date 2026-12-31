@@ -1,6 +1,6 @@
 import { MediaApiClient } from "../api";
 import { mediaVariantWidths } from "@scalius/shared/media-variants";
-import { encodeMediaVariants, groundWidth, measureGround } from "./media-variants";
+import { encodeMediaVariants, measuredWidth, measurePhoto, type MeasuredPhoto } from "./media-variants";
 
 /** Candidate rows read per page. */
 const PAGE_SIZE = 20;
@@ -34,18 +34,18 @@ export interface RenditionPassResult {
   more: boolean;
 }
 
-/** Encodes an image's renditions from its original and saves them with its ground. */
+/** Encodes an image's renditions from its original and saves them with what was measured on it. */
 async function render(id: string): Promise<void> {
   const variants = await encodeMediaVariants(await MediaApiClient.fetchOriginal(id));
   if (!variants) throw new Error("WebP encoding unavailable");
   await MediaApiClient.saveVariants(id, variants);
 }
 
-/** Measures the ground of an image that has its renditions, on a small one of them: its original is never read. */
-async function measure(id: string, variantWidth: number): Promise<void> {
-  const ground = await measureGround(await MediaApiClient.fetchRendition(id, groundWidth(mediaVariantWidths(variantWidth))));
-  if (!ground) throw new Error("Image decoding unavailable");
-  await MediaApiClient.saveGround(id, ground);
+/** Measures an image that has its renditions, on a small one of them: its original is never read. */
+export async function measureStored(id: string, variantWidth: number): Promise<MeasuredPhoto> {
+  const measured = await measurePhoto(await MediaApiClient.fetchRendition(id, measuredWidth(mediaVariantWidths(variantWidth))));
+  if (!measured) throw new Error("Image decoding unavailable");
+  return measured;
 }
 
 /**
@@ -53,9 +53,9 @@ async function measure(id: string, variantWidth: number): Promise<void> {
  * their original (agent and URL-import uploads, anything uploaded before
  * renditions existed): it downloads each original, encodes it with the same
  * pipeline as a dashboard upload and saves the result. After them come images
- * whose ground nobody measured (uploaded by the CLI, or before grounds
- * existed): those are only measured. The pending state is the server's own
- * (`variant_width` or `ground` is NULL), so a pass is idempotent and any tab
+ * whose ground or focus point nobody measured (uploaded by the CLI, or before
+ * these existed): those are only measured. The pending state is the server's
+ * own (`variant_width`, `ground` or `focus_x` is NULL), so a pass is idempotent and any tab
  * can pick up where another stopped; a failure never throws.
  */
 export async function renderPendingRenditions(options: RenditionPassOptions): Promise<RenditionPassResult> {
@@ -74,7 +74,8 @@ export async function renderPendingRenditions(options: RenditionPassOptions): Pr
       }
       if (rendered + failed >= limit || shouldStop?.()) return { rendered, failed, more: true };
       try {
-        await (file.variantWidth ? measure(file.id, file.variantWidth) : render(file.id));
+        if (file.variantWidth) await MediaApiClient.saveMeasured(file.id, await measureStored(file.id, file.variantWidth));
+        else await render(file.id);
         rendered += 1;
         onImage?.("rendered");
       } catch {

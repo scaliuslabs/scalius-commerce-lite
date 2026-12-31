@@ -771,7 +771,8 @@ const CACHE_DEP_TABLE_RULES = {
   attribute_groups: { kinds: ["attr"], noise: [...TIMESTAMPS, "revision"], rules: everyChange([{ dep: "attr:*" }]) },
   media: {
     kinds: ["m"],
-    noise: ["version", "updated_at", "folder_id"],
+    // `focus_set`: whether staff moved the focus point; the store's pages show only where it is.
+    noise: ["version", "updated_at", "folder_id", "focus_set"],
     rules: everyChange([{ prefix: "m:", columns: ["id"] }]),
   },
 

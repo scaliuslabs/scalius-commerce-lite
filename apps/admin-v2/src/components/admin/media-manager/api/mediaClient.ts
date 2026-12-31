@@ -16,7 +16,7 @@ import {
   postApiV1AdminMediaMove,
   postApiV1AdminMediaUploads,
   postApiV1AdminMediaUploadsByIdComplete,
-  putApiV1AdminMediaByIdGround,
+  putApiV1AdminMediaByIdMeasured,
   putApiV1AdminMediaFoldersById,
 } from "@scalius/api-client/sdk";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
@@ -25,8 +25,7 @@ import type { MediaApiResponse, LibraryMediaFile, MediaFilterOptions, MediaFolde
 
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 import { mediaText } from "~/i18n/media";
-import type { MediaGround } from "@scalius/shared/media-variants";
-import type { EncodedMediaVariants } from "../utils/media-variants";
+import type { EncodedMediaVariants, MeasuredPhoto } from "../utils/media-variants";
 import { MerchantError } from "~/lib/merchant-error";
 
 /** Same-origin proxy path, below the runtime dashboard base path. */
@@ -63,6 +62,7 @@ export function toMediaFile(file: MediaFileDto): LibraryMediaFile {
     width: file.width ?? null,
     height: file.height ?? null,
     variantWidth: file.variantWidth ?? null,
+    focus: file.focus ?? null,
     durationMs: file.durationMs ?? null,
     posterMediaId: file.posterMediaId ?? null,
     posterUrl: file.posterUrl,
@@ -249,6 +249,7 @@ export class MediaApiClient {
     form.set("width", String(variants.width));
     form.set("height", String(variants.height));
     form.set("ground", variants.ground);
+    form.set("focus", `${variants.focus.x},${variants.focus.y}`);
     for (const [width, blob] of variants.files) form.set(`w${width}`, blob, `${width}.webp`);
     const response = await fetch(`${MEDIA_API}/${encodeURIComponent(fileId)}/variants`, {
       method: "POST",
@@ -268,14 +269,14 @@ export class MediaApiClient {
     return fetchBytes(`${encodeURIComponent(fileId)}/variants/${width}`);
   }
 
-  static async saveGround(fileId: string, ground: MediaGround): Promise<void> {
-    await apiData(putApiV1AdminMediaByIdGround({ path: { id: fileId }, body: { ground } }));
+  static async saveMeasured(fileId: string, measured: MeasuredPhoto): Promise<void> {
+    await apiData(putApiV1AdminMediaByIdMeasured({ path: { id: fileId }, body: measured }));
   }
 
   /**
    * A page of images the browser still has work with, without usage counts:
-   * those that lack renditions, then those with them whose ground nobody
-   * measured (never with `only`). Oldest first.
+   * those that lack renditions, then those with them that nobody measured
+   * (never with `only`). Oldest first.
    */
   static async fetchFilesMissingVariants(cursor: string | undefined, limit: number, only?: "renditions"): Promise<MediaApiResponse> {
     const data = await apiData(getApiV1AdminMediaPendingRenditions({ query: { cursor, limit, only } }));

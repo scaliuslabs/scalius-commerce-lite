@@ -53,6 +53,7 @@ import {
     storedMediaUrl,
 } from "../../integrations/storage";
 import { publicCategoryConditions } from "../categories";
+import { mediaMarkSql } from "../media-references";
 import {
     MAX_RECOMMENDATION_LIMIT,
     getStorefrontProductRecommendations,
@@ -174,7 +175,7 @@ async function readMediaPage(
             kind: media.kind,
             objectKey: media.objectKey,
             variantWidth: media.variantWidth,
-            ground: media.ground,
+            mark: mediaMarkSql(),
             mediaAltText: media.altText,
             contextualAltText: productMedia.altText,
             caption: media.caption,
@@ -184,7 +185,7 @@ async function readMediaPage(
             posterMediaId: poster.id,
             posterObjectKey: poster.objectKey,
             posterVariantWidth: poster.variantWidth,
-            posterGround: poster.ground,
+            posterMark: mediaMarkSql(poster),
             posterKind: poster.kind,
             posterStatus: poster.status,
             isPrimary: productMedia.isPrimary,
@@ -210,10 +211,10 @@ async function readMediaPage(
     return {
         items: rows.flatMap((row) => {
             // A row whose key cannot be published stays out (declared by storedMediaUrl).
-            const url = storedMediaUrl(row.mediaId, row.objectKey, row.variantWidth, row.ground);
+            const url = storedMediaUrl(row.mediaId, row.objectKey, row.variantWidth, row.mark);
             if (url === null) return [];
             const posterUrl = row.posterMediaId && row.posterKind === "image" && (row.posterStatus === "ready" || row.posterStatus === "trashed")
-                ? storedMediaUrl(row.posterMediaId, row.posterObjectKey, row.posterVariantWidth, row.posterGround)
+                ? storedMediaUrl(row.posterMediaId, row.posterObjectKey, row.posterVariantWidth, row.posterMark)
                 : null;
             return [{
             id: row.id,
