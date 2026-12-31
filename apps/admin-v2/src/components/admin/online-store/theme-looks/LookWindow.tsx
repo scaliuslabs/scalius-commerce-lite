@@ -23,7 +23,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Segmented } from "~/components/ui/segmented";
 import { formatDateTime, getLocale, useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
-import { themePageMessages } from "~/i18n/theme-page";
+import { themeWindowMessages } from "~/i18n/theme-window";
 import { useNamesInLine } from "~/components/admin/apps/ThemeAppParts";
 import type { ThemeWorkspaceDocument } from "~/lib/api-query-options/online-store";
 import { editedDarkColorsReplaced, type appTemplates } from "../theme-library";
@@ -50,7 +50,7 @@ export interface LookWindowProps {
 
 export function LookWindow({ look, open, onOpenChange, current, draft, offered, designs, sectionName, canEdit, busy, taking, onTake }: LookWindowProps) {
   const t = useMessages(onlineStoreMessages);
-  const words = useMessages(themePageMessages);
+  const words = useMessages(themeWindowMessages);
   const names = useNamesInLine();
   const { app, homes, usual, savedAt, taken } = useMemo(() => {
     const found = offered.find((each) => each.key === look.id);

@@ -21,7 +21,7 @@ import { Checkbox } from "~/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { Skeleton } from "~/components/ui/skeleton";
 import { getLocale, useMessages } from "~/i18n";
-import { themePageMessages } from "~/i18n/theme-page";
+import { themeWindowMessages } from "~/i18n/theme-window";
 import { themeUpdateMessages } from "~/i18n/theme-update";
 import { apiData } from "~/lib/api";
 import type { ThemeWorkspaceDocument } from "~/lib/api-query-options/online-store";
@@ -205,7 +205,7 @@ function Changes({ update, compare, workspace, name, sectionName, canEdit, busy,
   onTake: (take: readonly string[]) => void;
 }) {
   const t = useCopy();
-  const words = useMessages(themePageMessages);
+  const words = useMessages(themeWindowMessages);
   const linesOf = useLines(workspace.draft.theme as StorefrontThemeDocument, workspace, name, sectionName);
   /** Ids whose first answer he turned round: an improvement left out, or a new one taken over his own. */
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set());
@@ -255,7 +255,7 @@ function Changes({ update, compare, workspace, name, sectionName, canEdit, busy,
           {UPDATE_PLACES.map((place) => {
             const here = lines.filter((line) => line.place === place);
             const stays = leftOut.map((left) => ({ ...left, itemIds: left.itemIds.filter((id) => here.some((line) => line.items.some((item) => item.id === id))) })).filter((left) => left.itemIds.length > 0);
-            return here.length === 0 ? null : <PlaceRow key={place} name={words(`place_${place}`)} lines={here} taking={taking} note={staysText(update, stays, words)} disabled={disabled} onSet={set} />;
+            return here.length === 0 ? null : <PlaceRow key={place} name={words(`place_${place}`)} lines={here} taking={taking} note={staysText(update, stays)} disabled={disabled} onSet={set} />;
           })}
         </ul>
         {canEdit && take.length === 0 ? <p className="text-body text-muted-foreground">{t("nothingChosen")}</p> : null}
@@ -283,7 +283,7 @@ export function ThemeUpdateWindow({ open, compare, workspace, name, sectionName,
   onTake: (update: ThemeUpdate, take: readonly string[]) => void;
 }) {
   const t = useCopy();
-  const words = useMessages(themePageMessages);
+  const words = useMessages(themeWindowMessages);
   const { data: update, isPending } = useQuery({ ...themeUpdateQueryOptions(workspace.draft, compare), enabled: open });
   const close = () => onOpenChange(false);
   return (

@@ -16,7 +16,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CircleArrowUp, EllipsisVertical, EyeOff, Plus, Power, TriangleAlert } from "lucide-react";
+import { Info, MoreHorizontal, Plus, TriangleAlert } from "lucide-react";
 import {
   STOREFRONT_STARTS,
   STOREFRONT_START_IDS,
@@ -46,11 +46,11 @@ import { themePageMessages } from "~/i18n/theme-page";
 import { themePublisher } from "~/lib/actor";
 import { navigationResourcesListOptions } from "~/lib/api-query-options/navigation";
 import { themeWorkspaceQueryOptions, type ThemeWorkspaceDocument } from "~/lib/api-query-options/online-store";
-import { ahead } from "~/lib/ahead";
 import { lazy } from "~/lib/lazy";
 import { useReadLogo } from "./logo-color";
 import { OnlineStorePage } from "./shared";
 import { appTemplates } from "./theme-library";
+import { loadThemeLater } from "./theme-later";
 import { themeUpdateQueryOptions } from "./theme-update";
 import { appSectionsByKey, useSectionName } from "./theme-editor/section-names";
 import { LookGrid, ThemeInUse, ThemeStrip, type LookCard } from "./theme-looks/ThemeLibrary";
@@ -63,10 +63,9 @@ import { themePartsNotShown } from "~/components/admin/apps/theme-parts-not-show
 type Theme = StorefrontThemeDocument;
 
 /** A theme opened: it comes once the page stands, so that the first press finds it there. */
-const loadLookWindow = ahead(() => import("./theme-looks/LookWindow"));
-const LookWindow = lazy(() => loadLookWindow().then((module) => ({ default: module.LookWindow })));
+const LookWindow = lazy(() => loadThemeLater().then((later) => ({ default: later.LookWindow })));
 /** What is behind the "…", when it is first pressed. */
-const ThemeMenu = lazy(() => import("./theme-looks/ThemeMenu"));
+const ThemeMenu = lazy(() => loadThemeLater().then((later) => ({ default: later.ThemeMenu })));
 /** With the setting labels it names changes by, which this page does not need without an update. */
 const ThemeUpdateWindow = lazy(async () => ({ default: (await import("./ThemeUpdateWindow")).ThemeUpdateWindow }));
 
@@ -148,11 +147,11 @@ function ThemeOverview({ workspace, refetch }: {
     if (!storefrontSectionKeptHidden(section)) return section;
     const { hidden: _hidden, keptFrom: _from, ...rest } = section;
     return rest as StorefrontSection;
-  }) } }, words("shown", { count: hidden.length })));
+  }) } }, "shown", hidden.length));
 
   useEffect(() => {
     const idle = window.requestIdleCallback ?? ((task: () => void) => window.setTimeout(task, 200));
-    idle(() => void loadLookWindow().catch(() => undefined));
+    idle(() => void loadThemeLater().catch(() => undefined));
   }, []);
 
   const changed = workspace.draftDiffersFromLive;
@@ -161,7 +160,7 @@ function ThemeOverview({ workspace, refetch }: {
   const [last, setLast] = useState<LookCard | null>(null);
   if (shown && shown !== last) setLast(shown);
   const dialogLook = shown ?? last;
-  const menuButton = <Button type="button" variant="ghost" size="icon" data-more="" title={words("more")} aria-label={words("more")} onClick={menu === null ? () => setMenu(true) : undefined}><EllipsisVertical aria-hidden="true" /></Button>;
+  const menuButton = <Button type="button" variant="ghost" size="icon" data-more="" title={words("more")} aria-label={words("more")} onClick={menu === null ? () => setMenu(true) : undefined}><MoreHorizontal aria-hidden="true" /></Button>;
   const small = { type: "button", variant: "outline", size: "sm", disabled: busy !== null } as const;
 
   return (
@@ -210,7 +209,7 @@ function ThemeOverview({ workspace, refetch }: {
         {update && !updateAway ? (
           <ThemeStrip
             id="update"
-            icon={CircleArrowUp}
+            icon={Info}
             onClose={putUpdateAway}
             closeLabel={words("notNow")}
             actions={(
@@ -227,11 +226,11 @@ function ThemeOverview({ workspace, refetch }: {
           <ThemeStrip
             key={app ?? "gone"}
             id={app ? "app-off" : "parts-gone"}
-            icon={app ? Power : TriangleAlert}
+            icon={TriangleAlert}
             tone="warning"
             actions={app
               ? <Button asChild variant="outline" size="sm"><Link to="/admin/apps/$pluginId" params={{ pluginId: app }}>{words("turnOn")}</Link></Button>
-              : canEdit ? <Button {...small} onClick={() => void act(({ sections }) => sections(storefrontThemeWithoutParts(draft, missed.gone), words("removed", { count: missed.gone.length })))}>{words("partsRemove", { count: missed.gone.length })}</Button> : undefined}
+              : canEdit ? <Button {...small} onClick={() => void act(({ sections }) => sections(storefrontThemeWithoutParts(draft, missed.gone), "removed", missed.gone.length))}>{words("partsRemove", { count: missed.gone.length })}</Button> : undefined}
           >
             {text}
           </ThemeStrip>
@@ -239,7 +238,7 @@ function ThemeOverview({ workspace, refetch }: {
         {hidden.length > 0 && !hiddenAway ? (
           <ThemeStrip
             id="kept-hidden"
-            icon={EyeOff}
+            icon={Info}
             onClose={putHiddenAway}
             closeLabel={words("notNow")}
             actions={canEdit ? <Button {...small} onClick={showHidden}>{words("keptShow", { count: hidden.length })}</Button> : undefined}

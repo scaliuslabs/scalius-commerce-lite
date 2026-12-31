@@ -18,8 +18,10 @@ import {
   postApiV1AdminSettingsThemeTemplateUpdate,
 } from "@scalius/api-client/sdk";
 import type { StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
-import type { onlineStoreMessages } from "~/i18n/online-store";
-import type { themePageMessages } from "~/i18n/theme-page";
+import { translate } from "~/i18n";
+import { onlineStoreMessages } from "~/i18n/online-store";
+import { themePageMessages } from "~/i18n/theme-page";
+import { themeWindowMessages } from "~/i18n/theme-window";
 import { isAdminApiConflictError, readAdminApiError } from "~/lib/admin-api-error";
 import { apiData } from "~/lib/api";
 import { themeWorkspaceQueryOptions, type ThemeWorkspaceDocument } from "~/lib/api-query-options/online-store";
@@ -34,8 +36,8 @@ type SwitchBody = Parameters<typeof postApiV1AdminSettingsThemeTemplate>[0]["bod
 /** How long a toast with a way back stands. */
 const UNDO_MS = 10_000;
 
-type Say<Words> = (key: keyof Words, vars?: Record<string, string | number>) => string;
-export type PageWords = Say<(typeof themePageMessages)["en"]>;
+/** In the language the dashboard has when it is said. */
+const words = (key: keyof (typeof themeWindowMessages)["en"], vars?: Record<string, string | number>) => translate(themeWindowMessages, key, vars);
 
 export interface ThemeActionsContext {
   workspace: ThemeWorkspaceDocument;
@@ -43,11 +45,9 @@ export interface ThemeActionsContext {
   queryClient: QueryClient;
   navigate: UseNavigateResult<string>;
   setBusy: (action: ThemeAction | null) => void;
-  t: Say<(typeof onlineStoreMessages)["en"]>;
-  words: PageWords;
 }
 
-export function themeActions({ workspace, refetch, queryClient, navigate, setBusy, t, words }: ThemeActionsContext) {
+export function themeActions({ workspace, refetch, queryClient, navigate, setBusy }: ThemeActionsContext) {
   // A toast outlives the page as it was drawn: its way back starts from the draft as it is then.
   const now = () => queryClient.getQueryData(themeWorkspaceQueryOptions().queryKey) ?? workspace;
   const revisions = () => {
@@ -68,9 +68,9 @@ export function themeActions({ workspace, refetch, queryClient, navigate, setBus
       return true;
     } catch (error) {
       const conflict = isAdminApiConflictError(error);
-      if (conflict) toast.error(t("themeActionConflict"));
+      if (conflict) toast.error(translate(onlineStoreMessages, "themeActionConflict"));
       else if ((readAdminApiError(error)?.details as { issues?: unknown } | undefined)?.issues) {
-        toast.error(words("needsFixing"), { duration: UNDO_MS, action: { label: words("customize"), onClick: () => void navigate({ to: "/admin/online-store/theme/editor" }) } });
+        toast.error(words("needsFixing"), { duration: UNDO_MS, action: { label: translate(themePageMessages, "customize"), onClick: () => void navigate({ to: "/admin/online-store/theme/editor" }) } });
       } else toast.error(actionErrorText(error));
       if (conflict) await refresh();
       return false;
@@ -104,15 +104,15 @@ export function themeActions({ workspace, refetch, queryClient, navigate, setBus
     /** Takes `take` of the update into the draft, and says which places stay as they are. */
     update: (update: ThemeUpdate, take: readonly string[], compare = false) => run("update", async () => {
       const { leftOut } = await apiData(postApiV1AdminSettingsThemeTemplateUpdate({ body: { ...revisions(), digest: update.digest, take: [...take], ...(compare ? { compare } : {}) } }));
-      return replaced(words("updated"), staysText(update, leftOut, words));
+      return replaced(words("updated"), staysText(update, leftOut));
     }),
     /** Saves the draft with some sections changed; the way back saves it as it was. */
-    sections: (theme: StorefrontThemeDocument, message: string) => {
+    sections: (theme: StorefrontThemeDocument, what: "removed" | "shown", count: number) => {
       const before = workspace.draft.theme as StorefrontThemeDocument;
       return run("sections", async () => {
         await save(theme);
         return () => {
-          done(message, () => run("undo", async () => {
+          done(words(what, { count }), () => run("undo", async () => {
             await save(before);
             return () => { toast.success(words("undone")); };
           }));
@@ -126,13 +126,13 @@ export function themeActions({ workspace, refetch, queryClient, navigate, setBus
     publish: () => run("publish", async () => {
       await apiData(postApiV1AdminSettingsThemePublish({ body: { expectedPublishedRevision: workspace.published.revision, expectedDraftRevision: workspace.draft.revision } }));
       await renewStorefront(queryClient);
-      return () => { toast.success(t("themePublished")); };
+      return () => { toast.success(translate(onlineStoreMessages, "themePublished")); };
     }),
   };
 }
 
 /** Which places an update leaves as they are, and why; a place once. */
-export function staysText(update: Pick<ThemeUpdate, "items">, leftOut: ThemeUpdateLeftOut, words: PageWords): string {
+export function staysText(update: Pick<ThemeUpdate, "items">, leftOut: ThemeUpdateLeftOut): string {
   const said = new Map(leftOut.flatMap(({ itemIds, reason }) => update.items.flatMap((item) => (itemIds.includes(item.id) ? [[updatePlaceOf(item), reason] as const] : []))));
   return [...said].map(([place, reason]) => words(`stays_${reason}`, { place: words(`place_${place}`) })).join(" ");
 }

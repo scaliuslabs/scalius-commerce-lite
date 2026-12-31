@@ -1,11 +1,11 @@
-/** What else there is to do with the theme in use, behind its "…". Loads when that is first pressed, off the page's first download. */
+/** What else there is to do with the theme in use, behind its "…". It comes once the page stands (theme-later.ts). */
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "~/components/ui/dropdown-menu";
 import { useMessages } from "~/i18n";
 import { themePageMessages } from "~/i18n/theme-page";
 
-export default function ThemeMenu({ open, onOpenChange, trigger, actions }: {
+export function ThemeMenu({ open, onOpenChange, trigger, actions }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   trigger: ReactNode;
