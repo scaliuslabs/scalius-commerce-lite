@@ -6,21 +6,21 @@
 // so nothing shifts while they load.
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
-import { coverSizes } from "@scalius/shared/responsive-sizes";
 import SectionWords from "./SectionWords.astro";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
 
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import Container from "@/components/ui/Container.astro";
-import { photoAt } from "@/lib/photo-ground";
+import type { StorefrontFocalPoint, StorefrontPictureFit } from "@scalius/shared/storefront-theme";
+import { frameOf, framedPicture, pictureMark } from "@/lib/picture-place";
 
 interface Props {
   sectionId: string;
   /** The section's settings, for the merchant's words around the heading. */
   words: object;
   title: string;
-  cards: Array<{ title: string; subtitle?: string; href: string; photo: HomepageMediaAsset }>;
+  cards: Array<{ title: string; subtitle?: string; href: string; photo: HomepageMediaAsset; fit?: StorefrontPictureFit; focalPoint?: StorefrontFocalPoint }>;
   aboveFold: boolean;
 }
 
@@ -36,7 +36,7 @@ const columns = cards.length >= 4 ? "lg:grid-cols-4" : cards.length === 3 ? "lg:
   <Container>
     {heading ? <SectionHeader id={headingId} title={heading} words={words} /> : <SectionWords settings={words} />}
     <ul class:list={["grid grid-cols-2 gap-pair sm:grid-cols-3", columns]}>
-      {cards.map((card) => {
+      {cards.map((card, at) => {
         const external = card.href.startsWith("https://");
         return (
           <li>
@@ -46,12 +46,11 @@ const columns = cards.length >= 4 ? "lg:grid-cols-4" : cards.length === 3 ? "lg:
               rel={external ? "noopener noreferrer" : undefined}
               class="group block rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
-              <span class="block aspect-square overflow-hidden rounded-card bg-muted">
+              <span class="block aspect-square overflow-hidden rounded-card bg-muted" {...frameOf(card.photo, card)} {...pictureMark(`cards.${at}.mediaId`)}>
                 <img
-                  style={photoAt(card.photo.url)}
+                  {...framedPicture(card.photo, card, "(max-width: 639px) 50vw, (max-width: 1023px) 33vw, 300px", 1)}
                   src={mediaImageUrl(card.photo.url, 640)}
                   srcset={mediaImageSrcSet(card.photo.url)}
-                  sizes={coverSizes("(max-width: 639px) 50vw, (max-width: 1023px) 33vw, 300px", 1, card.photo)}
                   alt=""
                   width={card.photo.width ?? 600}
                   height={card.photo.height ?? 600}

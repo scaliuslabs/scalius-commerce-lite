@@ -440,6 +440,14 @@ export function sealedStorefrontDigests(code: string): Record<string, string> {
 
 // ── Data a component gets ─────────────────────────────────────────────────
 
+/**
+ * How a picture lies in the place a merchant put it: it fills its frame and
+ * what does not fit is cut, or it is whole in it. The list may grow: treat an
+ * unknown value as `fill`.
+ */
+export const STOREFRONT_PICTURE_FITS = ["fill", "whole"] as const;
+export type StorefrontPictureFit = (typeof STOREFRONT_PICTURE_FITS)[number];
+
 /** An image, ready for `<img>`: a URL, an optional `srcset` of renditions, the intrinsic size and alt text. */
 export interface StorefrontImage {
   url: string;
@@ -447,6 +455,25 @@ export interface StorefrontImage {
   width: number | null;
   height: number | null;
   alt: string;
+  /**
+   * How the merchant laid it in this place, for a setting that says how large
+   * its picture is drawn (`frame`): filling the frame (what does not fit is
+   * cut) or whole in it, and the point to keep in view. The SDK's `Image`
+   * follows both. Absent: your component's own way.
+   */
+  fit?: StorefrontPictureFit;
+  focalPoint?: StorefrontFocalPoint;
+}
+
+/**
+ * An icon the merchant chose, ready to draw with the SDK's `Icon`: one of the
+ * store's outlines (`name`, and `nodes`: the SVG elements of a 24 x 24 drawing
+ * without a colour of its own) or a picture of his own (`image`: show it whole).
+ */
+export interface StorefrontIcon {
+  name: string | null;
+  nodes: Array<[tag: string, attributes: Record<string, string>]>;
+  image: StorefrontImage | null;
 }
 
 /**
@@ -609,7 +636,10 @@ export interface StorefrontHeaderData {
   menu: StorefrontMenuItem[];
   /** The top categories with their children, for a category menu (within the same bounds). */
   categories: StorefrontMenuItem[];
-  announcement: { text: string; url: string | null } | null;
+  /** `icon`: the one the merchant put before the words, null without one. Absent from older stores. */
+  announcement: { text: string; url: string | null; icon?: StorefrontIcon | null } | null;
+  /** The sign of the cart the merchant chose (a bag, a cart, a basket), the one the phone's bar has. Absent from older stores. */
+  cartIcon?: StorefrontIcon;
   /** The store's own pages: put them in links and forms, never hard-code a path. */
   routes: StorefrontRoutes;
   /** The search form's query parameter. */
@@ -1168,7 +1198,8 @@ export interface StorefrontFocalPoint {
 /** A delivery-facts strip's facts, as the store words them. */
 export interface StorefrontDeliveryFacts {
   kind: "delivery-facts";
-  items: Array<{ title: string; detail: string }>;
+  /** `icon`: the store's for this fact, or the merchant's choice; null where he wants none. Absent from older stores. */
+  items: Array<{ title: string; detail: string; icon?: StorefrontIcon | null }>;
 }
 
 /** One public field of an object a section shows, formatted once by the store. */
@@ -1218,6 +1249,9 @@ export interface StorefrontHeroSkinSettings {
     phoneImage?: StorefrontImage | null;
     focalPoint: StorefrontFocalPoint;
     phoneFocalPoint?: StorefrontFocalPoint;
+    /** The merchant's own choice (`whole`: nothing is cut). Absent: whole for a slide without words (its words are in the picture), else as your design needs. */
+    fit?: StorefrontPictureFit;
+    phoneFit?: StorefrontPictureFit;
     alt: string;
     eyebrow?: string;
     heading?: string;
@@ -1234,7 +1268,7 @@ export interface StorefrontUspStripSkinSettings {
   heading?: string;
   /** The list may grow: treat an unknown value as `icons`. */
   style: "icons" | "line";
-  source: StorefrontDeliveryFacts | { kind: "custom"; items: Array<{ title: string; detail: string }> };
+  source: StorefrontDeliveryFacts | { kind: "custom"; items: Array<{ title: string; detail: string; icon?: StorefrontIcon | null }> };
 }
 
 export interface StorefrontCategoryTilesSkinSettings {
@@ -1243,6 +1277,8 @@ export interface StorefrontCategoryTilesSkinSettings {
   style: "round" | "tiles" | "tall" | "wide";
   title: string;
   categories: StorefrontTile[];
+  /** Whether the categories' pictures fill their frames or show whole. Absent: your design's own way. */
+  photos?: StorefrontPictureFit;
 }
 
 export interface StorefrontCollectionsSkinSettings {
@@ -1285,16 +1321,19 @@ export interface StorefrontProductTabsSkinSettings {
 export interface StorefrontShopBySkinSettings {
   eyebrow?: string; text?: string; cta?: { label: string; href: string } | null;
   title: string;
-  cards: Array<{ image: StorefrontImage | null; title: string; subtitle?: string; href: string }>;
+  cards: Array<{ image: StorefrontImage | null; title: string; subtitle?: string; href: string; fit?: StorefrontPictureFit; focalPoint?: StorefrontFocalPoint }>;
 }
 
 export interface StorefrontBannerMosaicSkinSettings {
   eyebrow?: string; text?: string; cta?: { label: string; href: string } | null;
   heading?: string;
-  tiles: Array<{ image: StorefrontImage | null; alt: string; href: string | null }>;
+  tiles: Array<{ image: StorefrontImage | null; alt: string; href: string | null; fit?: StorefrontPictureFit; focalPoint?: StorefrontFocalPoint }>;
 }
 
 export interface StorefrontLookbookSkinSettings {
+  /** How the merchant laid the picture in its place: pass both to the SDK's `Image`. Absent: your design's own way. */
+  fit?: StorefrontPictureFit;
+  focalPoint?: StorefrontFocalPoint;
   eyebrow?: string; text?: string; cta?: { label: string; href: string } | null;
   title: string;
   image: StorefrontImage | null;
@@ -1304,6 +1343,9 @@ export interface StorefrontLookbookSkinSettings {
 }
 
 export interface StorefrontBannerSkinSettings {
+  /** How the merchant laid the picture in its place: pass both to the SDK's `Image`. Absent: your design's own way. */
+  fit?: StorefrontPictureFit;
+  focalPoint?: StorefrontFocalPoint;
   eyebrow?: string;
   /** The list may grow: treat an unknown value as `full`. */
   layout: "full" | "two-up" | "four-up";
@@ -1311,6 +1353,8 @@ export interface StorefrontBannerSkinSettings {
   text: string;
   image: StorefrontImage | null;
   cta: { label: string; href: string } | null;
+  /** Where the whole banner leads when it has no button (its words and button are drawn in the picture). */
+  link?: string | null;
 }
 
 export interface StorefrontBrandWallSkinSettings {
@@ -1327,8 +1371,8 @@ export interface StorefrontBrandWallSkinSettings {
  */
 export type StorefrontEditorialSkinSettings =
   | { layout: "rich-text"; heading: string; body: string; eyebrow?: string; cta?: { label: string; href: string } | null }
-  | { layout: "image-with-text"; heading: string; body: string; image: StorefrontImage | null; imageSide: "start" | "end"; eyebrow?: string; cta?: { label: string; href: string } | null }
-  | { layout: "multicolumn"; heading: string; columns: Array<{ title: string; text: string }>; eyebrow?: string; cta?: { label: string; href: string } | null }
+  | { layout: "image-with-text"; heading: string; body: string; image: StorefrontImage | null; imageSide: "start" | "end"; eyebrow?: string; cta?: { label: string; href: string } | null; fit?: StorefrontPictureFit; focalPoint?: StorefrontFocalPoint }
+  | { layout: "multicolumn"; heading: string; columns: Array<{ title: string; text: string; icon?: StorefrontIcon | null }>; eyebrow?: string; cta?: { label: string; href: string } | null }
   | { layout: "testimonial"; quotes: Array<{ quote: string; author: string }> };
 
 export interface StorefrontFaqSkinSettings {
@@ -1348,7 +1392,7 @@ export interface StorefrontSpecificationsSkinSettings {
 export interface StorefrontUtilityCardsSkinSettings {
   eyebrow?: string; text?: string;
   heading?: string;
-  cards: Array<{ title: string; text: string; href: string }>;
+  cards: Array<{ title: string; text: string; href: string; icon?: StorefrontIcon | null }>;
 }
 
 export interface StorefrontSeoTextSkinSettings {
@@ -1358,6 +1402,9 @@ export interface StorefrontSeoTextSkinSettings {
 }
 
 export interface StorefrontNewsletterSkinSettings {
+  /** How the merchant laid the picture in its place: pass both to the SDK's `Image`. Absent: your design's own way. */
+  fit?: StorefrontPictureFit;
+  focalPoint?: StorefrontFocalPoint;
   eyebrow?: string;
   heading: string;
   text: string;
@@ -1450,9 +1497,10 @@ export type StorefrontResolvedValue =
   | boolean
   | string[]
   | StorefrontImage
+  | StorefrontIcon
   | StorefrontProductCard
   | StorefrontProductCard[]
-  | Array<Record<string, string | number | boolean | StorefrontImage | null>>
+  | Array<Record<string, string | number | boolean | StorefrontImage | StorefrontIcon | null>>
   | null;
 
 /** The page around a render. */

@@ -451,6 +451,10 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
         if (url.searchParams.has("singles")) return sendJson(response, 200, { singles: singleChanges().map((single) => ({ ...single, storage: gallery.galleryStorage(single.id, origin) })) });
         return sendJson(response, 200, combinations(Number(url.searchParams.get("seed") ?? 1), url.searchParams.get("set") ?? "pair"));
       }
+      // What the store says of an entry's pictures in a window: each frame, and whether it is filled.
+      if (url.pathname === `${GALLERY_PREFIX}/frames.json`) {
+        return sendJson(response, 200, gallery.galleryFrames(url.searchParams.get("id") ?? "", Number(url.searchParams.get("width")), Number(url.searchParams.get("height"))));
+      }
       // Every built-in theme on the pages a buyer goes through, each with its starting storage and what the page is told before its scripts.
       if (url.pathname === `${GALLERY_PREFIX}/themes.json`) {
         const { lookDocuments, THEME_ENTRIES } = await vite.ssrLoadModule("/src/gallery/themes.ts");

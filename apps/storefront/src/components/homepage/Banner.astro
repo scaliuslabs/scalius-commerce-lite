@@ -6,11 +6,17 @@
 // `strip`: low, the whole of it a link. Words on a photo stand on a shade of
 // their own, so they read over any photo; a thing photographed on white, or cut
 // out, stands beside them on the look's quiet ground instead, and they are ink.
+// A slide without words is a ready-made banner, its words drawn in it: it shows
+// whole, and the row takes the first one's shape, on a phone and on a computer
+// each its own; what does not fill its frame lies on a blur of itself. The same
+// numbers for the editor: @scalius/shared/storefront-theme/pictures.ts.
 // In `cover`, `inset` and `half` more slides wait at the side: a finger or a dot
 // moves them, nothing moves by itself.
-import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_OWN_SHAPE_PHONE, storefrontOwnShapeMost, type StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import { getHeroSlideObjectPosition, type HeroSlide } from "@scalius/shared/hero-slider";
-import { heroImageCandidate, type ResolvedHomepageHero } from "@/lib/homepage-hero";
+import { heroImageCandidate, slideSays, type ResolvedHomepageHero } from "@/lib/homepage-hero";
+import { photoShape, pictureMark } from "@/lib/picture-place";
+import { mediaImageUrl } from "@/lib/media-url";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import { wordsLang } from "@/lib/words-lang";
@@ -38,23 +44,35 @@ const picture = (image: HeroSlide, viewport: "desktop" | "mobile", at: number) =
 const isPale = (...photos: HeroSlide[]) => photos.every(({ url }) => ["white", "clear"].includes(mediaGroundOf(url) ?? ""));
 /** The point the merchant set on the slide; left in the middle, the photo's own. */
 const pointOf = ({ url, focalPoint }: HeroSlide) => getHeroSlideObjectPosition(focalPoint.x === 50 && focalPoint.y === 50 ? mediaFocusOf(url) ?? focalPoint : focalPoint);
-/** Wider than this it was made with room for words in it, and they lie there; else it is one thing, and they stand beside it. */
-const ROOM_FOR_WORDS = 1.6;
-const isOneThing = (...photos: HeroSlide[]) => photos.every(({ width, height }) => !width || !height || width / height < ROOM_FOR_WORDS);
+const isWhole = (...photos: HeroSlide[]) => photos.every(({ fit }) => fit === "whole");
+/** The shape the row takes on a screen: the first slide's own, where that is a ready-made banner shown whole. */
+const ownShape = (slide: HeroSlide | undefined) => (slide && isWhole(slide) && !slideSays(slide) ? photoShape(slide) : null);
+const onPhone = (slide: HeroSlide | undefined) => { const shape = ownShape(slide); return shape && Math.max(shape, STOREFRONT_OWN_SHAPE_PHONE); };
+const own = { computer: ownShape(slides[0]?.slide), phone: onPhone(slides[0]?.phone), small: onPhone(slides[1]?.phone) };
+const owns = [own.computer && "computer", own.phone && "phone"].filter(Boolean).join(" ") || undefined;
+/** What is seen beside a whole picture that has another shape than its frame: itself, very small and out of focus. `narrow`: narrower than this it is as high as it may be on a computer. */
+const behind = (photo: HeroSlide, frame: number | null, narrow = 0) => {
+  const shape = photoShape(photo);
+  return !isWhole(photo) || !shape || (frame && Math.abs(shape / frame - 1) < 0.02 && shape >= narrow) ? null : `url(${mediaImageUrl(photo.url, 144)})`;
+};
+const laid = (name: string, value: string | null) => (value ? `;${name}:${value}` : "");
 const external = (href: string) => href.startsWith("https://");
 ---
 
-<div class:list={["bnr", layout !== "cover" && layout !== "half" && "sf-container"]} data-layout={layout} data-tall={tall ? "" : undefined} data-opens={priority ? "" : undefined} data-pale={slides[0] && isPale(slides[0].slide, slides[0].phone) ? "" : undefined} data-side={side} data-ground={layout === "half" ? ground : undefined} data-many={slides.length} data-banner={slide_ ? "" : undefined}>
+<div class:list={["bnr", layout !== "cover" && layout !== "half" && "sf-container"]} data-layout={layout} data-tall={tall ? "" : undefined} data-opens={priority ? "" : undefined} data-pale={slides[0] && isPale(slides[0].slide, slides[0].phone) ? "" : undefined} data-side={side} data-ground={layout === "half" ? ground : undefined} data-own={owns} style={owns ? `--own:${own.computer};--own-phone:${own.phone};--own-small:${own.small ?? own.phone};--most:${storefrontOwnShapeMost(own.computer ?? 1) * 100}svh` : undefined} data-many={slides.length} data-banner={slide_ ? "" : undefined}>
   <div class="bnr-track">
     {slides.map(({ slide, phone }, at) => {
       const Frame = slide.link ? "a" : "div";
-      const words = Boolean(slide.heading || slide.supportingText || slide.price);
+      const words = slideSays(slide);
       const pale = isPale(slide, phone);
+      const whole = isWhole(slide, phone);
+      const beside = pale && words && layout !== "half" && whole;
+      const back = pale ? "" : laid("--back", behind(slide, own.computer, 1.9)) + laid("--back-phone", behind(phone, at > 0 && layout === "trio" ? own.small : own.phone));
       return (
-        <Frame class="bnr-slide" data-pale={pale ? "" : undefined} data-beside={pale && words && layout !== "half" && isOneThing(slide, phone) ? "" : undefined} href={slide.link || undefined} {...(slide.link && external(slide.link) ? { target: "_blank", rel: "noopener noreferrer" } : {})} aria-label={slide.link && !words && !slide.title ? copy.banner(at + 1) : undefined} data-words={words ? "" : undefined}>
-          <picture>
+        <Frame class="bnr-slide" data-pale={pale ? "" : undefined} data-filled={pale && !whole ? "" : undefined} data-beside={beside ? "" : undefined} href={slide.link || undefined} {...(slide.link && external(slide.link) ? { target: "_blank", rel: "noopener noreferrer" } : {})} aria-label={slide.link && !words && !slide.title ? copy.banner(at + 1) : undefined} data-words={words ? "" : undefined}>
+          <picture {...(beside ? {} : pictureMark(`slides.${at}.image`))} data-back={back ? "" : undefined} style={back ? back.slice(1) : undefined}>
             <source media="(max-width: 767px)" {...picture(phone, "mobile", at)} />
-            <img {...picture(slide, "desktop", at)} alt={words ? "" : slide.title} width="1300" height="500" style={`--at:${pointOf(slide)};--at-phone:${pointOf(phone)}`} loading={at === 0 && priority ? "eager" : "lazy"} fetchpriority={at === 0 && priority ? "high" : undefined} decoding={at === 0 && priority ? "sync" : "async"} />
+            <img {...picture(slide, "desktop", at)} alt={words ? "" : slide.title} width="1300" height="500" style={`--at:${isWhole(slide) && !beside ? "50% 50%" : pointOf(slide)};--at-phone:${isWhole(phone) && !beside ? "50% 50%" : pointOf(phone)}${laid("--fit", isWhole(slide) ? "contain" : null)}${laid("--fit-phone", isWhole(phone) ? "contain" : null)}`} loading={at === 0 && priority ? "eager" : "lazy"} fetchpriority={at === 0 && priority ? "high" : undefined} decoding={at === 0 && priority ? "sync" : "async"} />
           </picture>
           {words && (
             <div class="bnr-words">
@@ -120,8 +138,24 @@ const external = (href: string) => href.startsWith("https://");
   .bnr img {
     inline-size: 100%;
     block-size: 100%;
-    object-fit: cover;
+    object-fit: var(--fit-phone, var(--laid, cover));
     object-position: var(--at-phone, var(--photo-at, 50% 50%));
+  }
+
+  .bnr picture[data-back] {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .bnr picture[data-back]::before {
+    position: absolute;
+    inset: -10rem;
+    z-index: -1;
+    background-image: var(--back-phone, none);
+    background-position: 50%;
+    background-size: cover;
+    content: "";
+    filter: blur(4rem);
   }
 
   .bnr-words p {
@@ -312,7 +346,7 @@ const external = (href: string) => href.startsWith("https://");
     background: var(--theme-card-ground);
   }
 
-  .bnr[data-layout="half"] .bnr-slide[data-pale] img {
+  .bnr[data-layout="half"] .bnr-slide[data-pale][data-words]:not([data-filled]) img {
     padding: 1.25rem;
     object-fit: contain;
   }
@@ -574,6 +608,52 @@ const external = (href: string) => href.startsWith("https://");
     opacity: 1;
   }
 
+  /* ── A ready-made banner gives the row its own shape ── */
+  /* The dots stand under it: the foot of the picture has words of its own. */
+  .bnr[data-own]:not([data-layout="trio"]) .bnr-steps {
+    position: static;
+    color: var(--foreground);
+  }
+
+  @media (max-width: 47.99rem) {
+    .site-root .bnr[data-layout][data-own~="phone"]:not([data-layout="trio"]) picture {
+      inline-size: 100%;
+      block-size: auto;
+      margin: 0;
+      border-radius: 0;
+      aspect-ratio: var(--own-phone);
+    }
+
+    .site-root .bnr[data-layout="trio"][data-own~="phone"] .bnr-slide:nth-child(n) {
+      aspect-ratio: var(--own-small);
+    }
+
+    .site-root .bnr[data-layout="trio"][data-own~="phone"] .bnr-slide:first-child {
+      aspect-ratio: var(--own-phone);
+    }
+  }
+
+  @media (min-width: 48rem) {
+    .site-root .bnr[data-layout][data-own~="computer"]:not([data-layout="trio"]) picture {
+      inline-size: 100%;
+      block-size: auto;
+      max-block-size: var(--most);
+      margin: 0;
+      border-radius: 0;
+      aspect-ratio: var(--own);
+    }
+
+
+    .site-root .bnr[data-layout="trio"][data-own~="computer"] .bnr-track {
+      min-block-size: 0;
+    }
+
+    .site-root .bnr[data-layout="trio"][data-own~="computer"] .bnr-slide:first-child {
+      max-block-size: var(--most);
+      aspect-ratio: var(--own);
+    }
+  }
+
   @media (max-width: 47.99rem) {
     .bnr[data-layout="strip"] :is(.bnr-text, .bnr-small, .bnr-go) {
       display: none;
@@ -594,7 +674,12 @@ const external = (href: string) => href.startsWith("https://");
 
   @media (min-width: 48rem) {
     .bnr img {
+      object-fit: var(--fit, var(--laid, cover));
       object-position: var(--at, var(--photo-at, 50% 50%));
+    }
+
+    .bnr picture[data-back]::before {
+      background-image: var(--back, none);
     }
 
     .bnr:is([data-layout="cover"], [data-layout="inset"]) .bnr-words {

@@ -71,7 +71,6 @@ const { offers, categories, links, pictures } = menu;
     block-size: 1.25rem;
     fill: none;
     stroke: currentColor;
-    stroke-width: 1.6;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
@@ -123,7 +122,7 @@ const { offers, categories, links, pictures } = menu;
     display: block;
     inline-size: 100%;
     block-size: 100%;
-    object-fit: cover;
+    object-fit: var(--category-fit, cover);
     object-position: var(--photo-at, 50% 50%);
   }
 
@@ -305,7 +304,7 @@ const { offers, categories, links, pictures } = menu;
 
   /* As on the cards: a theme that shows photos whole cuts no thing here either; a scene fills its frame. */
   .site-root[data-theme-photo^="whole"] .menu :is(.menu-picture, .menu-photo):not([data-ground="scene"]) > img {
-    object-fit: contain;
+    object-fit: var(--category-fit, contain);
   }
 
   /* A computer: a panel under the names, as large as what stands in it. It covers and pushes nothing. */

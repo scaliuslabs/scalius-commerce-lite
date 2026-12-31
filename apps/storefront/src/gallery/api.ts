@@ -11,6 +11,7 @@ import {
   storeShapeFromFacts,
   type StorefrontSection,
   type StorefrontThemeDocument,
+  storefrontBlockIconMedia,
 } from "@scalius/shared/storefront-theme";
 import { GALLERY_ACCOUNT_PAGES, type GalleryEntry } from "./entries";
 import { galleryAccountAnswer } from "./account";
@@ -168,6 +169,7 @@ function layout(entry: GalleryEntry) {
       ] }
       : {}),
     brand: { logo: theme.brand.logo ? mediaAsset(GALLERY_LOGO_ID, `${STORE_NAME} logo`) : null, darkLogo: null, footerLogo: null, favicon: null },
+    skinMedia: storefrontBlockIconMedia(theme.blocks).map(({ mediaId }) => mediaAsset(mediaId)),
     storeShape: galleryStoreShape(entry),
     // The slots the entry's apps draw blocks at, as the API names an active app's approved extensions.
     buyerUiSlots: [...new Set(checkoutApps(entry).map((block) => block.target))],

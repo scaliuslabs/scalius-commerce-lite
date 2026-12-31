@@ -3502,6 +3502,55 @@
         "type": {
          "type": "string",
          "const": "image"
+        },
+        "frame": {
+         "type": "object",
+         "properties": {
+          "computer": {
+           "type": "object",
+           "properties": {
+            "width": {
+             "type": "integer",
+             "minimum": 16,
+             "maximum": 2560
+            },
+            "height": {
+             "type": "integer",
+             "minimum": 16,
+             "maximum": 2560
+            }
+           },
+           "required": [
+            "width",
+            "height"
+           ],
+           "additionalProperties": false
+          },
+          "phone": {
+           "type": "object",
+           "properties": {
+            "width": {
+             "type": "integer",
+             "minimum": 16,
+             "maximum": 2560
+            },
+            "height": {
+             "type": "integer",
+             "minimum": 16,
+             "maximum": 2560
+            }
+           },
+           "required": [
+            "width",
+            "height"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "computer"
+         ],
+         "additionalProperties": false
         }
        },
        "required": [
@@ -4078,6 +4127,55 @@
              "type": {
               "type": "string",
               "const": "image"
+             },
+             "frame": {
+              "type": "object",
+              "properties": {
+               "computer": {
+                "type": "object",
+                "properties": {
+                 "width": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 2560
+                 },
+                 "height": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 2560
+                 }
+                },
+                "required": [
+                 "width",
+                 "height"
+                ],
+                "additionalProperties": false
+               },
+               "phone": {
+                "type": "object",
+                "properties": {
+                 "width": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 2560
+                 },
+                 "height": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 2560
+                 }
+                },
+                "required": [
+                 "width",
+                 "height"
+                ],
+                "additionalProperties": false
+               }
+              },
+              "required": [
+               "computer"
+              ],
+              "additionalProperties": false
              }
             },
             "required": [
@@ -4131,6 +4229,168 @@
              "type"
             ],
             "additionalProperties": false
+           },
+           {
+            "type": "object",
+            "properties": {
+             "key": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,47}$"
+             },
+             "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+             },
+             "help": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 280
+             },
+             "required": {
+              "default": false,
+              "type": "boolean"
+             },
+             "public": {
+              "type": "boolean"
+             },
+             "group": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+             },
+             "type": {
+              "type": "string",
+              "const": "icon"
+             },
+             "default": {
+              "type": "string",
+              "enum": [
+               "truck",
+               "motorbike",
+               "bike",
+               "parcel",
+               "parcel-open",
+               "parcel-check",
+               "plane",
+               "shop",
+               "map",
+               "route",
+               "clock",
+               "timer",
+               "calendar",
+               "cash",
+               "cash-in-hand",
+               "card",
+               "wallet",
+               "mobile",
+               "bank",
+               "receipt",
+               "savings",
+               "percent",
+               "offers",
+               "check-badge",
+               "shield",
+               "lock",
+               "medal",
+               "trophy",
+               "thumbs-up",
+               "star",
+               "heart",
+               "return",
+               "exchange",
+               "care",
+               "handshake",
+               "leaf",
+               "recycle",
+               "support",
+               "headset",
+               "chat",
+               "chats",
+               "repair",
+               "info",
+               "guide",
+               "shirt",
+               "shoes",
+               "handbag",
+               "watch",
+               "glasses",
+               "gem",
+               "beauty",
+               "scissors",
+               "baby",
+               "toy",
+               "book",
+               "pencil",
+               "school",
+               "luggage",
+               "laptop",
+               "headphones",
+               "camera",
+               "tv",
+               "plug",
+               "lamp",
+               "sofa",
+               "bed",
+               "kitchen",
+               "food",
+               "fruit",
+               "vegetable",
+               "milk",
+               "fish",
+               "meat",
+               "sweets",
+               "tea",
+               "flower",
+               "plant",
+               "medicine",
+               "sport",
+               "game",
+               "car",
+               "pet",
+               "paint",
+               "gift",
+               "cake",
+               "party",
+               "fire",
+               "bolt",
+               "rocket",
+               "crown",
+               "moon",
+               "sun",
+               "winter",
+               "rain",
+               "call",
+               "mail",
+               "send",
+               "web",
+               "place",
+               "team",
+               "smile",
+               "home",
+               "categories",
+               "search",
+               "compare",
+               "bag",
+               "cart",
+               "basket",
+               "account",
+               "link",
+               "page",
+               "news",
+               "eye",
+               "bell",
+               "check",
+               "play",
+               "download"
+              ]
+             }
+            },
+            "required": [
+             "key",
+             "label",
+             "type"
+            ],
+            "additionalProperties": false
            }
           ]
          }
@@ -4158,6 +4418,168 @@
         "label",
         "type",
         "fields"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "key": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_]{0,47}$"
+        },
+        "label": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 80
+        },
+        "help": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 280
+        },
+        "required": {
+         "default": false,
+         "type": "boolean"
+        },
+        "public": {
+         "type": "boolean"
+        },
+        "group": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+        },
+        "type": {
+         "type": "string",
+         "const": "icon"
+        },
+        "default": {
+         "type": "string",
+         "enum": [
+          "truck",
+          "motorbike",
+          "bike",
+          "parcel",
+          "parcel-open",
+          "parcel-check",
+          "plane",
+          "shop",
+          "map",
+          "route",
+          "clock",
+          "timer",
+          "calendar",
+          "cash",
+          "cash-in-hand",
+          "card",
+          "wallet",
+          "mobile",
+          "bank",
+          "receipt",
+          "savings",
+          "percent",
+          "offers",
+          "check-badge",
+          "shield",
+          "lock",
+          "medal",
+          "trophy",
+          "thumbs-up",
+          "star",
+          "heart",
+          "return",
+          "exchange",
+          "care",
+          "handshake",
+          "leaf",
+          "recycle",
+          "support",
+          "headset",
+          "chat",
+          "chats",
+          "repair",
+          "info",
+          "guide",
+          "shirt",
+          "shoes",
+          "handbag",
+          "watch",
+          "glasses",
+          "gem",
+          "beauty",
+          "scissors",
+          "baby",
+          "toy",
+          "book",
+          "pencil",
+          "school",
+          "luggage",
+          "laptop",
+          "headphones",
+          "camera",
+          "tv",
+          "plug",
+          "lamp",
+          "sofa",
+          "bed",
+          "kitchen",
+          "food",
+          "fruit",
+          "vegetable",
+          "milk",
+          "fish",
+          "meat",
+          "sweets",
+          "tea",
+          "flower",
+          "plant",
+          "medicine",
+          "sport",
+          "game",
+          "car",
+          "pet",
+          "paint",
+          "gift",
+          "cake",
+          "party",
+          "fire",
+          "bolt",
+          "rocket",
+          "crown",
+          "moon",
+          "sun",
+          "winter",
+          "rain",
+          "call",
+          "mail",
+          "send",
+          "web",
+          "place",
+          "team",
+          "smile",
+          "home",
+          "categories",
+          "search",
+          "compare",
+          "bag",
+          "cart",
+          "basket",
+          "account",
+          "link",
+          "page",
+          "news",
+          "eye",
+          "bell",
+          "check",
+          "play",
+          "download"
+         ]
+        }
+       },
+       "required": [
+        "key",
+        "label",
+        "type"
        ],
        "additionalProperties": false
       }
@@ -6142,6 +6564,55 @@
              "type": {
               "type": "string",
               "const": "image"
+             },
+             "frame": {
+              "type": "object",
+              "properties": {
+               "computer": {
+                "type": "object",
+                "properties": {
+                 "width": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 2560
+                 },
+                 "height": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 2560
+                 }
+                },
+                "required": [
+                 "width",
+                 "height"
+                ],
+                "additionalProperties": false
+               },
+               "phone": {
+                "type": "object",
+                "properties": {
+                 "width": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 2560
+                 },
+                 "height": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 2560
+                 }
+                },
+                "required": [
+                 "width",
+                 "height"
+                ],
+                "additionalProperties": false
+               }
+              },
+              "required": [
+               "computer"
+              ],
+              "additionalProperties": false
              }
             },
             "required": [
@@ -7312,6 +7783,55 @@
                   "type": {
                    "type": "string",
                    "const": "image"
+                  },
+                  "frame": {
+                   "type": "object",
+                   "properties": {
+                    "computer": {
+                     "type": "object",
+                     "properties": {
+                      "width": {
+                       "type": "integer",
+                       "minimum": 16,
+                       "maximum": 2560
+                      },
+                      "height": {
+                       "type": "integer",
+                       "minimum": 16,
+                       "maximum": 2560
+                      }
+                     },
+                     "required": [
+                      "width",
+                      "height"
+                     ],
+                     "additionalProperties": false
+                    },
+                    "phone": {
+                     "type": "object",
+                     "properties": {
+                      "width": {
+                       "type": "integer",
+                       "minimum": 16,
+                       "maximum": 2560
+                      },
+                      "height": {
+                       "type": "integer",
+                       "minimum": 16,
+                       "maximum": 2560
+                      }
+                     },
+                     "required": [
+                      "width",
+                      "height"
+                     ],
+                     "additionalProperties": false
+                    }
+                   },
+                   "required": [
+                    "computer"
+                   ],
+                   "additionalProperties": false
                   }
                  },
                  "required": [
@@ -7409,6 +7929,212 @@
                   "type"
                  ],
                  "additionalProperties": false
+                },
+                {
+                 "type": "object",
+                 "properties": {
+                  "key": {
+                   "type": "string",
+                   "pattern": "^[a-z][a-z0-9_]{0,47}$"
+                  },
+                  "label": {
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
+                  },
+                  "help": {
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
+                  },
+                  "required": {
+                   "default": false,
+                   "type": "boolean"
+                  },
+                  "public": {
+                   "type": "boolean"
+                  },
+                  "group": {
+                   "type": "string",
+                   "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+                  },
+                  "type": {
+                   "type": "string",
+                   "const": "icon"
+                  },
+                  "default": {
+                   "type": "string",
+                   "enum": [
+                    "truck",
+                    "motorbike",
+                    "bike",
+                    "parcel",
+                    "parcel-open",
+                    "parcel-check",
+                    "plane",
+                    "shop",
+                    "map",
+                    "route",
+                    "clock",
+                    "timer",
+                    "calendar",
+                    "cash",
+                    "cash-in-hand",
+                    "card",
+                    "wallet",
+                    "mobile",
+                    "bank",
+                    "receipt",
+                    "savings",
+                    "percent",
+                    "offers",
+                    "check-badge",
+                    "shield",
+                    "lock",
+                    "medal",
+                    "trophy",
+                    "thumbs-up",
+                    "star",
+                    "heart",
+                    "return",
+                    "exchange",
+                    "care",
+                    "handshake",
+                    "leaf",
+                    "recycle",
+                    "support",
+                    "headset",
+                    "chat",
+                    "chats",
+                    "repair",
+                    "info",
+                    "guide",
+                    "shirt",
+                    "shoes",
+                    "handbag",
+                    "watch",
+                    "glasses",
+                    "gem",
+                    "beauty",
+                    "scissors",
+                    "baby",
+                    "toy",
+                    "book",
+                    "pencil",
+                    "school",
+                    "luggage",
+                    "laptop",
+                    "headphones",
+                    "camera",
+                    "tv",
+                    "plug",
+                    "lamp",
+                    "sofa",
+                    "bed",
+                    "kitchen",
+                    "food",
+                    "fruit",
+                    "vegetable",
+                    "milk",
+                    "fish",
+                    "meat",
+                    "sweets",
+                    "tea",
+                    "flower",
+                    "plant",
+                    "medicine",
+                    "sport",
+                    "game",
+                    "car",
+                    "pet",
+                    "paint",
+                    "gift",
+                    "cake",
+                    "party",
+                    "fire",
+                    "bolt",
+                    "rocket",
+                    "crown",
+                    "moon",
+                    "sun",
+                    "winter",
+                    "rain",
+                    "call",
+                    "mail",
+                    "send",
+                    "web",
+                    "place",
+                    "team",
+                    "smile",
+                    "home",
+                    "categories",
+                    "search",
+                    "compare",
+                    "bag",
+                    "cart",
+                    "basket",
+                    "account",
+                    "link",
+                    "page",
+                    "news",
+                    "eye",
+                    "bell",
+                    "check",
+                    "play",
+                    "download"
+                   ]
+                  }
+                 },
+                 "required": [
+                  "key",
+                  "label",
+                  "type"
+                 ],
+                 "additionalProperties": false
                 }
                ]
               }
@@ -7458,6 +8184,212 @@
              "label",
              "type",
              "fields"
+            ],
+            "additionalProperties": false
+           },
+           {
+            "type": "object",
+            "properties": {
+             "key": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,47}$"
+             },
+             "label": {
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
+             },
+             "help": {
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
+             },
+             "required": {
+              "default": false,
+              "type": "boolean"
+             },
+             "public": {
+              "type": "boolean"
+             },
+             "group": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+             },
+             "type": {
+              "type": "string",
+              "const": "icon"
+             },
+             "default": {
+              "type": "string",
+              "enum": [
+               "truck",
+               "motorbike",
+               "bike",
+               "parcel",
+               "parcel-open",
+               "parcel-check",
+               "plane",
+               "shop",
+               "map",
+               "route",
+               "clock",
+               "timer",
+               "calendar",
+               "cash",
+               "cash-in-hand",
+               "card",
+               "wallet",
+               "mobile",
+               "bank",
+               "receipt",
+               "savings",
+               "percent",
+               "offers",
+               "check-badge",
+               "shield",
+               "lock",
+               "medal",
+               "trophy",
+               "thumbs-up",
+               "star",
+               "heart",
+               "return",
+               "exchange",
+               "care",
+               "handshake",
+               "leaf",
+               "recycle",
+               "support",
+               "headset",
+               "chat",
+               "chats",
+               "repair",
+               "info",
+               "guide",
+               "shirt",
+               "shoes",
+               "handbag",
+               "watch",
+               "glasses",
+               "gem",
+               "beauty",
+               "scissors",
+               "baby",
+               "toy",
+               "book",
+               "pencil",
+               "school",
+               "luggage",
+               "laptop",
+               "headphones",
+               "camera",
+               "tv",
+               "plug",
+               "lamp",
+               "sofa",
+               "bed",
+               "kitchen",
+               "food",
+               "fruit",
+               "vegetable",
+               "milk",
+               "fish",
+               "meat",
+               "sweets",
+               "tea",
+               "flower",
+               "plant",
+               "medicine",
+               "sport",
+               "game",
+               "car",
+               "pet",
+               "paint",
+               "gift",
+               "cake",
+               "party",
+               "fire",
+               "bolt",
+               "rocket",
+               "crown",
+               "moon",
+               "sun",
+               "winter",
+               "rain",
+               "call",
+               "mail",
+               "send",
+               "web",
+               "place",
+               "team",
+               "smile",
+               "home",
+               "categories",
+               "search",
+               "compare",
+               "bag",
+               "cart",
+               "basket",
+               "account",
+               "link",
+               "page",
+               "news",
+               "eye",
+               "bell",
+               "check",
+               "play",
+               "download"
+              ]
+             }
+            },
+            "required": [
+             "key",
+             "label",
+             "type"
             ],
             "additionalProperties": false
            }
@@ -9297,6 +10229,55 @@
              "type": {
               "type": "string",
               "const": "image"
+             },
+             "frame": {
+              "type": "object",
+              "properties": {
+               "computer": {
+                "type": "object",
+                "properties": {
+                 "width": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 2560
+                 },
+                 "height": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 2560
+                 }
+                },
+                "required": [
+                 "width",
+                 "height"
+                ],
+                "additionalProperties": false
+               },
+               "phone": {
+                "type": "object",
+                "properties": {
+                 "width": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 2560
+                 },
+                 "height": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 2560
+                 }
+                },
+                "required": [
+                 "width",
+                 "height"
+                ],
+                "additionalProperties": false
+               }
+              },
+              "required": [
+               "computer"
+              ],
+              "additionalProperties": false
              }
             },
             "required": [
@@ -10467,6 +11448,55 @@
                   "type": {
                    "type": "string",
                    "const": "image"
+                  },
+                  "frame": {
+                   "type": "object",
+                   "properties": {
+                    "computer": {
+                     "type": "object",
+                     "properties": {
+                      "width": {
+                       "type": "integer",
+                       "minimum": 16,
+                       "maximum": 2560
+                      },
+                      "height": {
+                       "type": "integer",
+                       "minimum": 16,
+                       "maximum": 2560
+                      }
+                     },
+                     "required": [
+                      "width",
+                      "height"
+                     ],
+                     "additionalProperties": false
+                    },
+                    "phone": {
+                     "type": "object",
+                     "properties": {
+                      "width": {
+                       "type": "integer",
+                       "minimum": 16,
+                       "maximum": 2560
+                      },
+                      "height": {
+                       "type": "integer",
+                       "minimum": 16,
+                       "maximum": 2560
+                      }
+                     },
+                     "required": [
+                      "width",
+                      "height"
+                     ],
+                     "additionalProperties": false
+                    }
+                   },
+                   "required": [
+                    "computer"
+                   ],
+                   "additionalProperties": false
                   }
                  },
                  "required": [
@@ -10564,6 +11594,212 @@
                   "type"
                  ],
                  "additionalProperties": false
+                },
+                {
+                 "type": "object",
+                 "properties": {
+                  "key": {
+                   "type": "string",
+                   "pattern": "^[a-z][a-z0-9_]{0,47}$"
+                  },
+                  "label": {
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
+                  },
+                  "help": {
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
+                  },
+                  "required": {
+                   "default": false,
+                   "type": "boolean"
+                  },
+                  "public": {
+                   "type": "boolean"
+                  },
+                  "group": {
+                   "type": "string",
+                   "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+                  },
+                  "type": {
+                   "type": "string",
+                   "const": "icon"
+                  },
+                  "default": {
+                   "type": "string",
+                   "enum": [
+                    "truck",
+                    "motorbike",
+                    "bike",
+                    "parcel",
+                    "parcel-open",
+                    "parcel-check",
+                    "plane",
+                    "shop",
+                    "map",
+                    "route",
+                    "clock",
+                    "timer",
+                    "calendar",
+                    "cash",
+                    "cash-in-hand",
+                    "card",
+                    "wallet",
+                    "mobile",
+                    "bank",
+                    "receipt",
+                    "savings",
+                    "percent",
+                    "offers",
+                    "check-badge",
+                    "shield",
+                    "lock",
+                    "medal",
+                    "trophy",
+                    "thumbs-up",
+                    "star",
+                    "heart",
+                    "return",
+                    "exchange",
+                    "care",
+                    "handshake",
+                    "leaf",
+                    "recycle",
+                    "support",
+                    "headset",
+                    "chat",
+                    "chats",
+                    "repair",
+                    "info",
+                    "guide",
+                    "shirt",
+                    "shoes",
+                    "handbag",
+                    "watch",
+                    "glasses",
+                    "gem",
+                    "beauty",
+                    "scissors",
+                    "baby",
+                    "toy",
+                    "book",
+                    "pencil",
+                    "school",
+                    "luggage",
+                    "laptop",
+                    "headphones",
+                    "camera",
+                    "tv",
+                    "plug",
+                    "lamp",
+                    "sofa",
+                    "bed",
+                    "kitchen",
+                    "food",
+                    "fruit",
+                    "vegetable",
+                    "milk",
+                    "fish",
+                    "meat",
+                    "sweets",
+                    "tea",
+                    "flower",
+                    "plant",
+                    "medicine",
+                    "sport",
+                    "game",
+                    "car",
+                    "pet",
+                    "paint",
+                    "gift",
+                    "cake",
+                    "party",
+                    "fire",
+                    "bolt",
+                    "rocket",
+                    "crown",
+                    "moon",
+                    "sun",
+                    "winter",
+                    "rain",
+                    "call",
+                    "mail",
+                    "send",
+                    "web",
+                    "place",
+                    "team",
+                    "smile",
+                    "home",
+                    "categories",
+                    "search",
+                    "compare",
+                    "bag",
+                    "cart",
+                    "basket",
+                    "account",
+                    "link",
+                    "page",
+                    "news",
+                    "eye",
+                    "bell",
+                    "check",
+                    "play",
+                    "download"
+                   ]
+                  }
+                 },
+                 "required": [
+                  "key",
+                  "label",
+                  "type"
+                 ],
+                 "additionalProperties": false
                 }
                ]
               }
@@ -10613,6 +11849,212 @@
              "label",
              "type",
              "fields"
+            ],
+            "additionalProperties": false
+           },
+           {
+            "type": "object",
+            "properties": {
+             "key": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,47}$"
+             },
+             "label": {
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
+             },
+             "help": {
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
+             },
+             "required": {
+              "default": false,
+              "type": "boolean"
+             },
+             "public": {
+              "type": "boolean"
+             },
+             "group": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+             },
+             "type": {
+              "type": "string",
+              "const": "icon"
+             },
+             "default": {
+              "type": "string",
+              "enum": [
+               "truck",
+               "motorbike",
+               "bike",
+               "parcel",
+               "parcel-open",
+               "parcel-check",
+               "plane",
+               "shop",
+               "map",
+               "route",
+               "clock",
+               "timer",
+               "calendar",
+               "cash",
+               "cash-in-hand",
+               "card",
+               "wallet",
+               "mobile",
+               "bank",
+               "receipt",
+               "savings",
+               "percent",
+               "offers",
+               "check-badge",
+               "shield",
+               "lock",
+               "medal",
+               "trophy",
+               "thumbs-up",
+               "star",
+               "heart",
+               "return",
+               "exchange",
+               "care",
+               "handshake",
+               "leaf",
+               "recycle",
+               "support",
+               "headset",
+               "chat",
+               "chats",
+               "repair",
+               "info",
+               "guide",
+               "shirt",
+               "shoes",
+               "handbag",
+               "watch",
+               "glasses",
+               "gem",
+               "beauty",
+               "scissors",
+               "baby",
+               "toy",
+               "book",
+               "pencil",
+               "school",
+               "luggage",
+               "laptop",
+               "headphones",
+               "camera",
+               "tv",
+               "plug",
+               "lamp",
+               "sofa",
+               "bed",
+               "kitchen",
+               "food",
+               "fruit",
+               "vegetable",
+               "milk",
+               "fish",
+               "meat",
+               "sweets",
+               "tea",
+               "flower",
+               "plant",
+               "medicine",
+               "sport",
+               "game",
+               "car",
+               "pet",
+               "paint",
+               "gift",
+               "cake",
+               "party",
+               "fire",
+               "bolt",
+               "rocket",
+               "crown",
+               "moon",
+               "sun",
+               "winter",
+               "rain",
+               "call",
+               "mail",
+               "send",
+               "web",
+               "place",
+               "team",
+               "smile",
+               "home",
+               "categories",
+               "search",
+               "compare",
+               "bag",
+               "cart",
+               "basket",
+               "account",
+               "link",
+               "page",
+               "news",
+               "eye",
+               "bell",
+               "check",
+               "play",
+               "download"
+              ]
+             }
+            },
+            "required": [
+             "key",
+             "label",
+             "type"
             ],
             "additionalProperties": false
            }
@@ -11910,6 +13352,55 @@
              "type": {
               "type": "string",
               "const": "image"
+             },
+             "frame": {
+              "type": "object",
+              "properties": {
+               "computer": {
+                "type": "object",
+                "properties": {
+                 "width": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 2560
+                 },
+                 "height": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 2560
+                 }
+                },
+                "required": [
+                 "width",
+                 "height"
+                ],
+                "additionalProperties": false
+               },
+               "phone": {
+                "type": "object",
+                "properties": {
+                 "width": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 2560
+                 },
+                 "height": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 2560
+                 }
+                },
+                "required": [
+                 "width",
+                 "height"
+                ],
+                "additionalProperties": false
+               }
+              },
+              "required": [
+               "computer"
+              ],
+              "additionalProperties": false
              }
             },
             "required": [
@@ -13080,6 +14571,55 @@
                   "type": {
                    "type": "string",
                    "const": "image"
+                  },
+                  "frame": {
+                   "type": "object",
+                   "properties": {
+                    "computer": {
+                     "type": "object",
+                     "properties": {
+                      "width": {
+                       "type": "integer",
+                       "minimum": 16,
+                       "maximum": 2560
+                      },
+                      "height": {
+                       "type": "integer",
+                       "minimum": 16,
+                       "maximum": 2560
+                      }
+                     },
+                     "required": [
+                      "width",
+                      "height"
+                     ],
+                     "additionalProperties": false
+                    },
+                    "phone": {
+                     "type": "object",
+                     "properties": {
+                      "width": {
+                       "type": "integer",
+                       "minimum": 16,
+                       "maximum": 2560
+                      },
+                      "height": {
+                       "type": "integer",
+                       "minimum": 16,
+                       "maximum": 2560
+                      }
+                     },
+                     "required": [
+                      "width",
+                      "height"
+                     ],
+                     "additionalProperties": false
+                    }
+                   },
+                   "required": [
+                    "computer"
+                   ],
+                   "additionalProperties": false
                   }
                  },
                  "required": [
@@ -13177,6 +14717,212 @@
                   "type"
                  ],
                  "additionalProperties": false
+                },
+                {
+                 "type": "object",
+                 "properties": {
+                  "key": {
+                   "type": "string",
+                   "pattern": "^[a-z][a-z0-9_]{0,47}$"
+                  },
+                  "label": {
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 80
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 80
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                     }
+                    }
+                   ]
+                  },
+                  "help": {
+                   "anyOf": [
+                    {
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 280
+                    },
+                    {
+                     "type": "object",
+                     "properties": {
+                      "en": {
+                       "type": "string",
+                       "minLength": 1,
+                       "maxLength": 280
+                      }
+                     },
+                     "required": [
+                      "en"
+                     ],
+                     "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 280
+                     }
+                    }
+                   ]
+                  },
+                  "required": {
+                   "default": false,
+                   "type": "boolean"
+                  },
+                  "public": {
+                   "type": "boolean"
+                  },
+                  "group": {
+                   "type": "string",
+                   "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+                  },
+                  "type": {
+                   "type": "string",
+                   "const": "icon"
+                  },
+                  "default": {
+                   "type": "string",
+                   "enum": [
+                    "truck",
+                    "motorbike",
+                    "bike",
+                    "parcel",
+                    "parcel-open",
+                    "parcel-check",
+                    "plane",
+                    "shop",
+                    "map",
+                    "route",
+                    "clock",
+                    "timer",
+                    "calendar",
+                    "cash",
+                    "cash-in-hand",
+                    "card",
+                    "wallet",
+                    "mobile",
+                    "bank",
+                    "receipt",
+                    "savings",
+                    "percent",
+                    "offers",
+                    "check-badge",
+                    "shield",
+                    "lock",
+                    "medal",
+                    "trophy",
+                    "thumbs-up",
+                    "star",
+                    "heart",
+                    "return",
+                    "exchange",
+                    "care",
+                    "handshake",
+                    "leaf",
+                    "recycle",
+                    "support",
+                    "headset",
+                    "chat",
+                    "chats",
+                    "repair",
+                    "info",
+                    "guide",
+                    "shirt",
+                    "shoes",
+                    "handbag",
+                    "watch",
+                    "glasses",
+                    "gem",
+                    "beauty",
+                    "scissors",
+                    "baby",
+                    "toy",
+                    "book",
+                    "pencil",
+                    "school",
+                    "luggage",
+                    "laptop",
+                    "headphones",
+                    "camera",
+                    "tv",
+                    "plug",
+                    "lamp",
+                    "sofa",
+                    "bed",
+                    "kitchen",
+                    "food",
+                    "fruit",
+                    "vegetable",
+                    "milk",
+                    "fish",
+                    "meat",
+                    "sweets",
+                    "tea",
+                    "flower",
+                    "plant",
+                    "medicine",
+                    "sport",
+                    "game",
+                    "car",
+                    "pet",
+                    "paint",
+                    "gift",
+                    "cake",
+                    "party",
+                    "fire",
+                    "bolt",
+                    "rocket",
+                    "crown",
+                    "moon",
+                    "sun",
+                    "winter",
+                    "rain",
+                    "call",
+                    "mail",
+                    "send",
+                    "web",
+                    "place",
+                    "team",
+                    "smile",
+                    "home",
+                    "categories",
+                    "search",
+                    "compare",
+                    "bag",
+                    "cart",
+                    "basket",
+                    "account",
+                    "link",
+                    "page",
+                    "news",
+                    "eye",
+                    "bell",
+                    "check",
+                    "play",
+                    "download"
+                   ]
+                  }
+                 },
+                 "required": [
+                  "key",
+                  "label",
+                  "type"
+                 ],
+                 "additionalProperties": false
                 }
                ]
               }
@@ -13226,6 +14972,212 @@
              "label",
              "type",
              "fields"
+            ],
+            "additionalProperties": false
+           },
+           {
+            "type": "object",
+            "properties": {
+             "key": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,47}$"
+             },
+             "label": {
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 80
+                }
+               }
+              ]
+             },
+             "help": {
+              "anyOf": [
+               {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 280
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 280
+                }
+               }
+              ]
+             },
+             "required": {
+              "default": false,
+              "type": "boolean"
+             },
+             "public": {
+              "type": "boolean"
+             },
+             "group": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+             },
+             "type": {
+              "type": "string",
+              "const": "icon"
+             },
+             "default": {
+              "type": "string",
+              "enum": [
+               "truck",
+               "motorbike",
+               "bike",
+               "parcel",
+               "parcel-open",
+               "parcel-check",
+               "plane",
+               "shop",
+               "map",
+               "route",
+               "clock",
+               "timer",
+               "calendar",
+               "cash",
+               "cash-in-hand",
+               "card",
+               "wallet",
+               "mobile",
+               "bank",
+               "receipt",
+               "savings",
+               "percent",
+               "offers",
+               "check-badge",
+               "shield",
+               "lock",
+               "medal",
+               "trophy",
+               "thumbs-up",
+               "star",
+               "heart",
+               "return",
+               "exchange",
+               "care",
+               "handshake",
+               "leaf",
+               "recycle",
+               "support",
+               "headset",
+               "chat",
+               "chats",
+               "repair",
+               "info",
+               "guide",
+               "shirt",
+               "shoes",
+               "handbag",
+               "watch",
+               "glasses",
+               "gem",
+               "beauty",
+               "scissors",
+               "baby",
+               "toy",
+               "book",
+               "pencil",
+               "school",
+               "luggage",
+               "laptop",
+               "headphones",
+               "camera",
+               "tv",
+               "plug",
+               "lamp",
+               "sofa",
+               "bed",
+               "kitchen",
+               "food",
+               "fruit",
+               "vegetable",
+               "milk",
+               "fish",
+               "meat",
+               "sweets",
+               "tea",
+               "flower",
+               "plant",
+               "medicine",
+               "sport",
+               "game",
+               "car",
+               "pet",
+               "paint",
+               "gift",
+               "cake",
+               "party",
+               "fire",
+               "bolt",
+               "rocket",
+               "crown",
+               "moon",
+               "sun",
+               "winter",
+               "rain",
+               "call",
+               "mail",
+               "send",
+               "web",
+               "place",
+               "team",
+               "smile",
+               "home",
+               "categories",
+               "search",
+               "compare",
+               "bag",
+               "cart",
+               "basket",
+               "account",
+               "link",
+               "page",
+               "news",
+               "eye",
+               "bell",
+               "check",
+               "play",
+               "download"
+              ]
+             }
+            },
+            "required": [
+             "key",
+             "label",
+             "type"
             ],
             "additionalProperties": false
            }

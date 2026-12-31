@@ -45,6 +45,8 @@ import {
   type StorefrontThemeTokens,
 } from "./tokens";
 import { storefrontThemeTranslationsSchema } from "./text";
+import { storefrontFactIconsSchemaOf, storefrontIconSchema } from "./icons";
+import { storefrontFocalPointSchema } from "./picture-settings";
 import { storefrontPrivatePagesSchema } from "./private-schema";
 import { STOREFRONT_START_IDS, STOREFRONT_TEMPLATE_IDS } from "./starts";
 import { STOREFRONT_THEME_DOCUMENT_VERSION } from "./version";
@@ -149,10 +151,12 @@ export function buildStorefrontThemeDocumentSchemas(name: StorefrontSchemaNamer 
   const text = name("StorefrontSectionText", storefrontSectionTextSchema);
   const cta = name("StorefrontSectionCta", storefrontSectionCtaSchema);
   const keptFrom = name("StorefrontSectionKeptFrom", storefrontSectionKeptFromSchema);
-  const sections = name("StorefrontSectionList", storefrontSectionListSchemaOf({ skin, bindings, productSource, appValues, keptFrom, eyebrow, text, cta, style }));
+  const icon = name("StorefrontIcon", storefrontIconSchema);
+  const focalPoint = name("StorefrontFocalPoint", storefrontFocalPointSchema);
+  const sections = name("StorefrontSectionList", storefrontSectionListSchemaOf({ skin, bindings, productSource, appValues, keptFrom, eyebrow, text, cta, style, icon, focalPoint }));
   const landingPage = name("StorefrontLandingPage", storefrontLandingPageSchemaOf(sections));
   const pageTemplate = name("StorefrontPageTemplate", storefrontPageTemplateSchemaOf(sections));
-  const plainBlocks = storefrontThemeBlocksSchemaOf(bindings, appValues);
+  const plainBlocks = storefrontThemeBlocksSchemaOf(bindings, appValues, storefrontFactIconsSchemaOf(icon));
   // Named once: the default layout's blocks and every named layout's are the same.
   const product = name("StorefrontProductBlock", plainBlocks.shape.product);
   const listing = name("StorefrontListingBlock", plainBlocks.shape.listing);

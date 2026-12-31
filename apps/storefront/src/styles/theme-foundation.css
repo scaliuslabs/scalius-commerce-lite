@@ -782,6 +782,19 @@ html {
   border-color: var(--foreground);
 }
 
+/* The lines of the icons are as heavy as the theme says (`iconLine`), whatever their size. */
+:where(svg[data-icon], .hdr svg, .hdr-row svg, .hdr-all svg, .menu svg, .srch svg, .ft svg, .mobile-tab svg) {
+  stroke-width: var(--theme-icon-line, 1.6px);
+}
+
+:where(svg[data-icon], .hdr svg, .hdr-row svg, .hdr-all svg, .menu svg, .srch svg, .ft svg, .mobile-tab svg) > * {
+  vector-effect: non-scaling-stroke;
+}
+
+:where(img[data-icon]) {
+  object-fit: contain;
+}
+
 .rail-arrow svg {
   inline-size: 1.25rem;
   block-size: 1.25rem;
@@ -1292,6 +1305,23 @@ html {
   --photo-ground: color-mix(in srgb, var(--foreground) 7%, var(--card));
 }
 
+/* A merchant's picture shown whole among others of one size: it lies in its frame on the ground the shop's photos lie on. */
+.site-root [data-whole] {
+  background: var(--photo-ground, var(--theme-card-ground));
+}
+
+.site-root [data-whole] img {
+  object-fit: contain;
+}
+
+:root[data-color-scheme="dark"] .site-root [data-whole][data-ground="scene"] {
+  --photo-ground: color-mix(in srgb, var(--foreground) 7%, var(--card));
+}
+
+.site-root [data-whole]:is([data-ground="white"], :not([data-ground])) img {
+  mix-blend-mode: darken;
+}
+
 /* In a niche: a half circle over the photo, the theme's corner under it. */
 .site-root[data-theme-radius="arch"] :is(.cats:is([data-style="tall"], [data-style="wide"]) .cats-photo, .story-frame, .menu-photo) {
   overflow: hidden;
@@ -1356,8 +1386,9 @@ html {
   block-size: 100%;
   object-fit: contain;
 
+  /* (Only categories' pictures are asked to: a merchant may show his whole, `blocks.listing.photos`.) */
   &[data-fills] {
-    object-fit: cover;
+    object-fit: var(--category-fit, cover);
     object-position: var(--photo-at, 50% 50%);
   }
 }

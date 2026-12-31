@@ -1,9 +1,10 @@
 import {
-  HERO_SLIDE_PRESENTATION,
   type HeroSlide,
   type HeroSlidePrice,
   type HeroSlideViewport,
 } from "@scalius/shared/hero-slider";
+import { mediaGroundOf } from "@scalius/shared/media-variants";
+import { storefrontSlideFit } from "@scalius/shared/storefront-theme";
 import type { StorefrontHeroSlide, StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import type { HomepageMediaAsset } from "./api/storefront";
 import { mediaImageSrcSet, mediaImageUrl } from "./media-url";
@@ -25,7 +26,7 @@ const HERO_VIEWPORT_MEDIA: Record<HeroSlideViewport, string> = {
 };
 
 export interface HeroImageCandidate {
-  /** Fallback single URL (the rendition at the authored slide width). */
+  /** For a browser that reads no `srcset`. */
   src: string;
   /** Every pre-generated rendition; undefined for images without renditions. */
   srcset?: string;
@@ -39,15 +40,18 @@ export interface HeroImageCandidate {
  * both and never downloads the banner twice.
  */
 export function heroImageCandidate(
-  image: Pick<HeroSlide, "url" | "width" | "height">,
+  image: Pick<HeroSlide, "url" | "width" | "height" | "fit"> & Partial<Pick<HeroSlide, "heading" | "supportingText" | "price" | "buttonLabel" | "link">>,
   viewport: HeroSlideViewport,
   layout: HeroFrame = "strip",
 ): HeroImageCandidate {
+  // Beside no words a `half` spans the page.
+  const slot = heroImageSizes(layout === "half" && viewport === "desktop" && !slideSays(image) ? "cover" : layout, viewport);
   return {
-    src: mediaImageUrl(image.url, HERO_SLIDE_PRESENTATION[viewport].width),
+    src: mediaImageUrl(image.url, viewport === "mobile" ? 640 : 1_300),
     srcset: mediaImageSrcSet(image.url),
     // The banner is the home LCP: DPR 3 phones fetch about 2x pixels, and a photo cropped to a tall frame at most half as much again.
-    sizes: capSizesDensity(coverSizes(heroImageSizes(layout, viewport), HERO_FRAME_RATIO[layout][viewport], image, viewport === "mobile" ? 1.5 : 2)),
+    // One shown whole is drawn as wide as its frame, never wider.
+    sizes: capSizesDensity(image.fit === "whole" ? slot : coverSizes(slot, HERO_FRAME_RATIO[layout][viewport], image, viewport === "mobile" ? 1.5 : 2)),
     media: HERO_VIEWPORT_MEDIA[viewport],
   };
 }
@@ -86,6 +90,10 @@ export function heroLeadCandidates(hero: ResolvedHomepageHero, layout: Storefron
   ].filter((candidate): candidate is HeroImageCandidate => Boolean(candidate?.src));
 }
 
+/** Whether a slide draws words or a button; without them it is a ready-made banner (`storefrontSlideIsReadyMade`). */
+export const slideSays = (slide: Partial<Pick<HeroSlide, "heading" | "supportingText" | "price" | "buttonLabel" | "link">>): boolean =>
+  Boolean(slide.heading || slide.supportingText || slide.price || (slide.buttonLabel && slide.link));
+
 export interface ResolvedHomepageHero {
   desktop: HeroSlide[];
   mobile: HeroSlide[];
@@ -110,7 +118,9 @@ export function resolveHomepageHero(
   media: (id: string) => HomepageMediaAsset | null,
   /** A named product, while it is public (else the slide draws without it). */
   product: (id: string) => HeroSlideProduct | null = () => null,
+  layout: StorefrontHeroLayout = "cover",
 ): ResolvedHomepageHero {
+  const facts = ({ url, width, height }: HomepageMediaAsset) => ({ width: width ?? 0, height: height ?? 0, ground: mediaGroundOf(url) });
   const desktop: HeroSlide[] = [];
   const mobile: HeroSlide[] = [];
   slides.forEach((slide, index) => {
@@ -130,7 +140,7 @@ export function resolveHomepageHero(
       link: slide.link || named?.href || "",
       ...(named ? { price: named.price } : {}),
     };
-    desktop.push({ id: `${index}-${image.id}`, url: image.url, width: image.width, height: image.height, ...shared, focalPoint: slide.focalPoint });
+    desktop.push({ id: `${index}-${image.id}`, url: image.url, width: image.width, height: image.height, ...shared, focalPoint: slide.focalPoint, fit: storefrontSlideFit(slide, "computer", layout, facts(image)) });
     mobile.push({
       id: `${index}-${(phoneImage ?? image).id}`,
       url: (phoneImage ?? image).url,
@@ -138,6 +148,7 @@ export function resolveHomepageHero(
       height: (phoneImage ?? image).height,
       ...shared,
       focalPoint: slide.phoneFocalPoint ?? slide.focalPoint,
+      fit: storefrontSlideFit(slide, "phone", layout, facts(phoneImage ?? image)),
     });
   });
   return { desktop, mobile };

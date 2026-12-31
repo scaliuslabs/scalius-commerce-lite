@@ -5969,5 +5969,47 @@
     "change": "sdk.packages/shared/src/storefront-theme/sections.d.ts#TypeAliasDeclaration:StorefrontPlatformSection: an existing signature changed or gained a required member.",
     "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): a banner stands as `cover`, `inset`, `half`, `trio` or `strip`, and says how tall it is, where its words stand and on which colour; `beside` is `half`.",
     "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "6af07b180f15a5ee",
+    "change": "sdk.packages/plugin-sdk/src/manifest-types.d.ts#TypeAliasDeclaration:SettingValueOf: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (icons and pictures are the merchant's, Jan 1, 2027): an `icon` setting, how a merchant laid a picture (`fit`, `focalPoint`) and the theme's own icons join these types; nothing they held is gone.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "6af07b180f15a5ee",
+    "change": "sdk.packages/plugin-sdk/src/manifest-types.d.ts#TypeAliasDeclaration:SettingItemValue: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (icons and pictures are the merchant's, Jan 1, 2027): an `icon` setting, how a merchant laid a picture (`fit`, `focalPoint`) and the theme's own icons join these types; nothing they held is gone.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "6af07b180f15a5ee",
+    "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#TypeAliasDeclaration:StorefrontResolvedValue: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (icons and pictures are the merchant's, Jan 1, 2027): an `icon` setting, how a merchant laid a picture (`fit`, `focalPoint`) and the theme's own icons join these types; nothing they held is gone.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "6af07b180f15a5ee",
+    "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#TypeAliasDeclaration:StorefrontAppTemplateDeclaration: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (icons and pictures are the merchant's, Jan 1, 2027): an `icon` setting, how a merchant laid a picture (`fit`, `focalPoint`) and the theme's own icons join these types; nothing they held is gone.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "6af07b180f15a5ee",
+    "change": "sdk.packages/shared/src/storefront-theme/app-templates.d.ts#variable:storefrontAppTemplateThemeSchema: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (icons and pictures are the merchant's, Jan 1, 2027): an `icon` setting, how a merchant laid a picture (`fit`, `focalPoint`) and the theme's own icons join these types; nothing they held is gone.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "6af07b180f15a5ee",
+    "change": "sdk.packages/shared/src/storefront-theme/blocks.d.ts#TypeAliasDeclaration:StorefrontThemeBlocks: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (icons and pictures are the merchant's, Jan 1, 2027): an `icon` setting, how a merchant laid a picture (`fit`, `focalPoint`) and the theme's own icons join these types; nothing they held is gone.",
+    "type": "break"
   }
 ]

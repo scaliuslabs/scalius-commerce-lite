@@ -1,13 +1,13 @@
 ---
 // What takes the fear of buying: delivery, cash on delivery, returns, from the
-// shop's own settings, or the merchant's points. `icons`: a line each with its
-// sign, side by side on a computer; `line`: all of it in one line. Each opens
+// shop's own settings, or the merchant's points. `icons`: a line each with the
+// icon the merchant chose, side by side on a computer; `line`: all of it in one line. Each opens
 // the page that says more, where there is one.
-import Icon from "@/components/icons/Icon.astro";
-import type { LucideIconName } from "@/components/icons/lucide-icons";
+import StoreIcon from "@/components/icons/StoreIcon.astro";
 import Container from "@/components/ui/Container.astro";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
-import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_FACT_ICONS, STOREFRONT_POINT_ICON, storefrontIconOf, type StorefrontIconValue, type StorefrontSectionOf } from "@scalius/shared/storefront-theme";
+import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import type { DeliveryFact } from "@/lib/delivery-facts";
 import { HOME_USP_MIN_FACTS } from "@/lib/homepage-sections";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
@@ -16,17 +16,19 @@ import { storefrontCopy } from "@/lib/storefront-copy";
 interface Props {
   section: StorefrontSectionOf<"usp_strip">;
   deliveryFacts: DeliveryFact[];
+  /** The page's pictures, for an icon that is one of the merchant's own. */
+  media: ReadonlyMap<string, HomepageMediaAsset>;
 }
 
-const { section, deliveryFacts } = Astro.props;
-const { language } = await currentRequestTheme(Astro.locals);
+const { section, deliveryFacts, media } = Astro.props;
+const { language, theme, skinMedia } = await currentRequestTheme(Astro.locals);
 const { style, source } = section.settings;
 const heading = section.settings.heading?.trim();
 const headingId = `home-${section.id}-title`;
-const ICONS: Record<DeliveryFact["kind"], LucideIconName> = { delivery: "truck", pickup: "store", cod: "banknote", returns: "rotate-ccw" };
-const items: Array<{ title: string; detail: string; icon: LucideIconName; href?: string }> = source.kind === "delivery-facts"
-  ? (deliveryFacts.length >= HOME_USP_MIN_FACTS ? deliveryFacts.map((fact) => ({ title: fact.title, detail: fact.detail, icon: ICONS[fact.kind], href: fact.href })) : [])
-  : source.items.map((item) => ({ title: item.title, detail: item.detail, icon: "badge-check" as const }));
+const facts = source.kind === "delivery-facts";
+const items: Array<{ title: string; detail: string; icon: StorefrontIconValue; href?: string }> = source.kind === "delivery-facts"
+  ? (deliveryFacts.length >= HOME_USP_MIN_FACTS ? deliveryFacts.map((fact) => ({ title: fact.title, detail: fact.detail, icon: storefrontIconOf(theme.blocks.facts?.[fact.kind], STOREFRONT_FACT_ICONS[fact.kind]), href: fact.href })) : [])
+  : source.items.map((item) => ({ title: item.title, detail: item.detail, icon: storefrontIconOf(item.icon, STOREFRONT_POINT_ICON) }));
 ---
 
 {items.length > 0 && (
@@ -38,7 +40,7 @@ const items: Array<{ title: string; detail: string; icon: LucideIconName; href?:
           const Item = item.href ? "a" : "span";
           return (
             <li>
-              <Item href={item.href}>{style === "icons" && <Icon name={item.icon} class="size-5" aria-hidden="true" />}<span><b>{item.title}</b>{item.detail && <span>{style === "line" ? " " : ""}{item.detail}</span>}</span></Item>
+              <Item href={item.href}>{style === "icons" && <StoreIcon icon={item.icon} media={facts ? skinMedia : media} />}<span><b>{item.title}</b>{item.detail && <span>{style === "line" ? " " : ""}{item.detail}</span>}</span></Item>
             </li>
           );
         })}
@@ -66,7 +68,7 @@ const items: Array<{ title: string; detail: string; icon: LucideIconName; href?:
     text-decoration: none;
   }
 
-  .usp svg {
+  .usp [data-icon] {
     flex: none;
   }
 

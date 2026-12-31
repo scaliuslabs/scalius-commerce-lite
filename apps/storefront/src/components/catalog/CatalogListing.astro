@@ -89,9 +89,9 @@ const filled = live ? new Set(live.values.filter(({ count }) => count > 0).map((
 const children = subListings.filter((link) => !filled || kind === "collection" || filled.has(decodeURIComponent(link.href.split("/").at(-1) ?? "")));
 const plain = pagination.page === 1 && refinementCount === 0 && !query;
 const near = plain && children.length >= 3 ? children : [];
-const { head: wantedHead, groups: groupsAs, more } = resolved.blocks.listing;
-// A listing without a photo has nothing to show in its head: its words stand alone.
-const head = band.image ? wantedHead : "words";
+const { head: wantedHead, groups: groupsAs, more, photos } = resolved.blocks.listing;
+// A listing without a photo has nothing to show in its head: its words stand alone. Shown whole a photo cannot lie behind them: it stands beside.
+const head = !band.image ? "words" : wantedHead === "photo" && photos === "whole" ? "half" : wantedHead;
 const pictured = groupsAs === "pictures" && near.length > 0 && near.every((link) => link.image);
 const shelves = presentation.layout === "overview" && plain && !currentFilters.sortBy
   ? catalogShelves({ groups: subListings, items: shelfProducts.length > 0 ? shelfProducts : products, maxShelves: 8, restTitle: copy.listing.moreFrom(listingName ?? copy.listing.thisListing) })
@@ -113,7 +113,7 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
 
 <div class="lst" data-place={showFilters ? presentation.filters : undefined} data-catalog-kind={kind}>
   {band.breadcrumb && <CatalogBreadcrumb crumbs={band.breadcrumb} current={band.title} showCurrent={false} />}
-  <header class="lst-head" data-head={head} data-pale={band.image?.ground === "white" || band.image?.ground === "clear" ? "" : undefined}>
+  <header class="lst-head" data-head={head} data-whole-photo={photos === "whole" ? "" : undefined} data-pale={band.image?.ground === "white" || band.image?.ground === "clear" ? "" : undefined}>
     {head !== "words" && <div class:list={["lst-head-photo", head === "half" && "photo-table"]} data-ground={band.image?.ground ?? undefined}><img style={band.image!.at} src={band.image!.src} srcset={band.image!.srcset} sizes={head === "half" ? "(min-width: 1024px) 50vw, 100vw" : "100vw"} alt="" width="1440" height="600" fetchpriority="high" decoding="async" /></div>}
     <div class="lst-head-words">
       <h1 class="type-page" lang={wordsLang(band.title)}>{band.title}</h1>

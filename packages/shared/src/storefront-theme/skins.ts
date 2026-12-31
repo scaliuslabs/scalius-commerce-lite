@@ -17,6 +17,7 @@ import {
   STOREFRONT_SECTION_SKIN_PROJECTIONS,
   STOREFRONT_SKIN_UNITS,
   type StorefrontDeliveryFacts,
+  type StorefrontIcon,
   type StorefrontImage,
   type StorefrontObjectFieldView,
   type StorefrontProductCard,
@@ -33,6 +34,7 @@ import {
   type StorefrontSectionOf,
   type StorefrontSectionRenderer,
 } from "./sections";
+import { storefrontIconSchema, type StorefrontIconValue } from "./icons";
 
 /**
  * Core section types a skin may draw (the protocol's projections): every
@@ -91,7 +93,8 @@ export type CoreSectionProjection<Value> =
               : Key extends "promotionId" ? StorefrontPromotionEnd | null
                 : Key extends "objectField" ? StorefrontObjectFieldView[]
                   : Key extends "product" ? StorefrontProductCard | null
-                    : CoreSectionProjection<Value[Key]>
+                    : Key extends "icon" ? StorefrontIcon | null
+                      : CoreSectionProjection<Value[Key]>
         }
           : Value;
 
@@ -104,6 +107,8 @@ export interface CoreSectionResolver {
   promotion(promotionId: string): StorefrontPromotionEnd | null;
   deliveryFacts(): StorefrontDeliveryFacts["items"];
   objectField?(qualifiedKey: string): StorefrontObjectFieldView[];
+  /** An icon beside a point, a card or a column, ready to draw; null for none. */
+  icon?(value: StorefrontIconValue): StorefrontIcon | null;
   /** A product a block names by id (a hero slide's), as its card; null when it is not public. */
   product?(productId: string): StorefrontProductCard | null;
 }
@@ -119,6 +124,10 @@ function projectEntry(key: string, value: unknown, resolver: CoreSectionResolver
   }
   if (key === "promotionId") return ["promotion", typeof value === "string" && value ? resolver.promotion(value) : null];
   if (key === "product") return ["product", typeof value === "string" && value ? resolver.product?.(value) ?? null : null];
+  if (key === "icon") {
+    const icon = storefrontIconSchema.safeParse(value);
+    return ["icon", icon.success ? resolver.icon?.(icon.data) ?? null : null];
+  }
   if (key === "objectField") return ["objectFields", typeof value === "string" && value ? resolver.objectField?.(value) ?? [] : []];
   if (key === "source" && storefrontProductSourceSchema.safeParse(value).success) return ["products", project(value, resolver)];
   return [key, project(value, resolver)];

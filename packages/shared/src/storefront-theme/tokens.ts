@@ -22,6 +22,7 @@ import {
   type StorefrontThemeColors,
   type StorefrontThemeHeaderTone,
 } from "./contrast";
+import { STOREFRONT_CART_SIGNS, STOREFRONT_ICON_LINES, STOREFRONT_ICON_LINE_IDS } from "./icons";
 import { STOREFRONT_IMAGE_RATIOS, STOREFRONT_PHOTO_FRAME_CSS, type StorefrontImageRatio, type StorefrontPhotoFrame } from "./photo-frame";
 
 /**
@@ -511,6 +512,10 @@ export const storefrontThemeTokensSchemaOf = (colorsSchema: typeof storefrontThe
   imageRatio: z.enum(STOREFRONT_IMAGE_RATIOS),
   photoFit: z.enum(STOREFRONT_PHOTO_FITS),
   photoGround: z.enum(STOREFRONT_PHOTO_GROUNDS),
+  /** The sign of the cart, wherever it stands; absent, a bag. */
+  cartSign: z.enum(STOREFRONT_CART_SIGNS).optional(),
+  /** How heavy the icons' lines are, all of them; absent, `normal`. */
+  iconLine: z.enum(STOREFRONT_ICON_LINE_IDS).optional(),
   headerTone: z.enum(STOREFRONT_HEADER_TONES),
 }).strict();
 
@@ -749,5 +754,6 @@ export function buildStorefrontTokenCss(tokens: StorefrontThemeTokens): Record<s
     "theme-title-gap-desktop": rem(room.title[1]),
     "theme-image-ratio": STOREFRONT_PHOTO_FRAME_CSS[storefrontThemePhotoFrame(tokens)],
     "theme-rating": STOREFRONT_RATING_COLOR,
+    "theme-icon-line": `${STOREFRONT_ICON_LINES[tokens.iconLine ?? "normal"]}px`,
   };
 }

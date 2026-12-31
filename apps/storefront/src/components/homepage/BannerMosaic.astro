@@ -6,19 +6,18 @@
 // two across. Each tile is the merchant's photo and its link.
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
-import { coverSizes } from "@scalius/shared/responsive-sizes";
 
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import Container from "@/components/ui/Container.astro";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
 import SectionWords from "./SectionWords.astro";
-import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
-import { photoAt } from "@/lib/photo-ground";
+import type { StorefrontFocalPoint, StorefrontPictureFit, StorefrontSectionOf } from "@scalius/shared/storefront-theme";
+import { frameOf, framedPicture, pictureMark } from "@/lib/picture-place";
 
 interface Props {
   section: StorefrontSectionOf<"banner_mosaic">;
-  tiles: Array<{ alt: string; href: string | null; photo: HomepageMediaAsset }>;
+  tiles: Array<{ alt: string; href: string | null; photo: HomepageMediaAsset; fit?: StorefrontPictureFit; focalPoint?: StorefrontFocalPoint }>;
   aboveFold: boolean;
 }
 
@@ -55,6 +54,8 @@ function phoneShape(index: number): string {
             target={external ? "_blank" : undefined}
             rel={external ? "noopener noreferrer" : undefined}
             aria-label={tile.href && !tile.alt.trim() ? copy.promotion(index + 1) : undefined}
+            {...frameOf(tile.photo, tile)}
+            {...pictureMark(`tiles.${index}.mediaId`)}
             class:list={[
               "group relative block overflow-hidden rounded-card bg-muted",
               large
@@ -63,12 +64,11 @@ function phoneShape(index: number): string {
             ]}
           >
             <img
-              style={photoAt(tile.photo.url)}
+              {...(large
+                ? framedPicture(tile.photo, tile, `(max-width: 1023px) calc(100vw - 2rem), ${tiles.length > 1 ? 600 : 1216}px`, [4 / 3, tiles.length > 1 ? 1 : 18 / 5])
+                : framedPicture(tile.photo, tile, "(max-width: 1023px) 50vw, 300px", 1))}
               src={mediaImageUrl(tile.photo.url, large ? 960 : 640)}
               srcset={mediaImageSrcSet(tile.photo.url)}
-              sizes={large
-                ? coverSizes(`(max-width: 1023px) calc(100vw - 2rem), ${tiles.length > 1 ? 600 : 1216}px`, [4 / 3, tiles.length > 1 ? 1 : 18 / 5], tile.photo)
-                : coverSizes("(max-width: 1023px) 50vw, 300px", 1, tile.photo)}
               alt={tile.alt}
               width={tile.photo.width ?? 800}
               height={tile.photo.height ?? 800}

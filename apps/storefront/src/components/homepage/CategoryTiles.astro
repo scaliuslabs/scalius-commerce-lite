@@ -41,7 +41,7 @@ const [middle, across] = many < 6 ? [many, many] : many < 8 ? [many === 6 ? 3 : 
 const own = section.settings.title.trim() || section.settings.text || section.settings.cta;
 ---
 
-<section class="home-section cats" data-style={style} data-many={many} data-odd={many % 2 === 1 ? "" : undefined} style={large ? `--middle:${middle};--across:${across}` : `--many:${many}`} aria-labelledby={headingId}>
+<section class="home-section cats" data-style={style} data-photos={section.settings.photos} data-many={many} data-odd={many % 2 === 1 ? "" : undefined} style={large ? `--middle:${middle};--across:${across}` : `--many:${many}`} aria-labelledby={headingId}>
   <Container>
     {quiet && !own ? <h2 id={headingId} class="sr-only">{title}</h2> : <SectionHeader id={headingId} title={title} words={section.settings} href={section.settings.cta === undefined ? "/categories" : undefined} />}
     <ul class="cats-list" data-pictured={pictured ? "" : undefined}>
@@ -130,13 +130,26 @@ const own = section.settings.title.trim() || section.settings.text || section.se
   .cats-photo > img {
     inline-size: 100%;
     block-size: 100%;
-    object-fit: cover;
+    object-fit: var(--category-fit, cover);
     transition: opacity var(--theme-duration-base) var(--theme-ease);
   }
 
   /* As on the cards: a theme that shows photos whole cuts no thing here either. A scene fills its tile, a circle always. */
   .site-root[data-theme-photo^="whole"] .cats:not([data-style="round"]) .cats-photo:not([data-ground="scene"]) > img {
-    object-fit: contain;
+    object-fit: var(--category-fit, contain);
+  }
+
+  /* As the merchant says of this section, else of all his categories (`--category-fit`); whole in a circle is whole inside it. */
+  .cats[data-photos="whole"] {
+    --category-fit: contain;
+  }
+
+  .cats[data-photos="fill"] {
+    --category-fit: cover;
+  }
+
+  .cats[data-style="round"][data-photos="whole"] .cats-photo > img {
+    padding: 14.6%;
   }
 
   .cats-list a > span:last-child {

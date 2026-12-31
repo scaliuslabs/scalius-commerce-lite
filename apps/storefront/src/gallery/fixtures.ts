@@ -37,6 +37,12 @@ const MEDIA_SHAPES: Record<string, GalleryMediaShape> = {
   clear: { width: 1200, height: 1200 },
   white: { width: 1600, height: 1600 },
   dark: { width: 1600, height: 1600 },
+  // What merchants draw for themselves (pictures.ts): a computer's banner, a feed's square, a phone's screen, one far too small; and a person whose head is at the top.
+  drawnwide: { width: 1600, height: 640 },
+  drawnsquare: { width: 1080, height: 1080 },
+  drawnphone: { width: 1080, height: 1920 },
+  drawntiny: { width: 240, height: 120 },
+  portrait: { width: 2000, height: 3000 },
 };
 
 /** The shapes of photos that are named by their address (shops.ts). */

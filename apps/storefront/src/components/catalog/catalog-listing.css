@@ -139,6 +139,11 @@
   object-fit: contain;
 }
 
+.lst-head[data-head="half"][data-whole-photo] > .lst-head-photo > img {
+  padding-block: 1rem;
+  object-fit: contain;
+}
+
 .lst-head[data-head="half"] > .lst-head-words {
   align-content: center;
   padding: 1.5rem var(--theme-gutter);

@@ -9,7 +9,7 @@
 import type { GONE_EVENTS, GoneEvent } from "@scalius/shared/gone";
 import type { PluginManifestInput, PluginSettingValue } from "@scalius/shared/plugins";
 import type { StorefrontAppSectionsDeclaration, StorefrontAppTemplateDeclaration } from "@scalius/shared/storefront-theme/app-templates";
-import type { StorefrontImage, StorefrontProductCard, StorefrontResolvedSettings } from "@scalius/shared/plugins/storefront-protocol";
+import type { StorefrontIcon, StorefrontImage, StorefrontProductCard, StorefrontResolvedSettings } from "@scalius/shared/plugins/storefront-protocol";
 import type { PluginContext, PluginMoney, PluginObjectCollection, PluginObjects, PluginTotalsRow } from "./context";
 
 type LooseStorefront = NonNullable<PluginManifestInput["storefront"]>;
@@ -83,7 +83,8 @@ export type SettingValueOf<F> =
       : F extends { type: "select" } ? OptionValue<F>
         : F extends { type: "multiselect" } ? Array<OptionValue<F>>
           : F extends { type: "image" } ? StorefrontImage | null
-            : F extends { type: "product" } ? StorefrontProductCard | null
+            : F extends { type: "icon" } ? StorefrontIcon | null
+              : F extends { type: "product" } ? StorefrontProductCard | null
               : F extends { type: "products" } ? StorefrontProductCard[]
                 : F extends { type: "list"; fields: infer Items } ? Array<{ [I in Values<Items> as I extends { key: infer K extends string } ? K : never]: SettingItemValue<I> }>
                   : string;
@@ -92,7 +93,8 @@ type SettingItemValue<I> =
   I extends { type: "number" } ? number | null
     : I extends { type: "boolean" } ? boolean | null
       : I extends { type: "image" } ? StorefrontImage | null
-        : string | null;
+        : I extends { type: "icon" } ? StorefrontIcon | null
+          : string | null;
 
 /** The groups a feature owns: their settings exist only while it is on. */
 type FeatureGroups<M> = M extends { features?: infer F } ? (Values<NonNullable<F>> extends { settingsGroups?: infer G } ? Values<NonNullable<G>> : never) : never;

@@ -56,7 +56,8 @@ export function themePaint(theme: StorefrontThemeDocument, canvas = false): Them
   const tokens = theme.tokens;
   // Colours that are dark themselves only ask for the browser's dark controls.
   const light = declarations(storefrontPaintVars(theme));
-  let css = `:root, .site-root { ${storefrontThemeColorsAreDark(tokens.colors) ? "color-scheme: dark; " : ""}${light}; }${canvas ? CANVAS_GRID[0] + storefrontPaintGridCss(theme) + CANVAS_GRID[1] : storefrontPaintGridCss(theme)}`;
+  const categories = theme.blocks.listing.photos;
+  let css = `:root, .site-root { ${storefrontThemeColorsAreDark(tokens.colors) ? "color-scheme: dark; " : ""}${light}; ${categories ? `--category-fit: ${categories === "whole" ? "contain" : "cover"}; ` : ""}}${canvas ? CANVAS_GRID[0] + storefrontPaintGridCss(theme) + CANVAS_GRID[1] : storefrontPaintGridCss(theme)}`;
   const darkColors = storefrontThemeShowsDarkColors(tokens) ? tokens.darkColors : null;
   if (darkColors) {
     const colors = buildStorefrontColorCss(darkColors, tokens.headerTone);

@@ -1,0 +1,27 @@
+---
+// An icon a merchant can choose, wherever one stands: one of the store's
+// outlines in the words' colour and the theme's line weight, or a picture of
+// his own, whole in the same place; nothing for none. Decoration beside words
+// that say it, so it is hidden from a screen reader. The page carries the lines
+// it draws, never the list.
+import { mediaImageUrl } from "@/lib/media-url";
+import { iconLines } from "@/lib/icon-markup";
+import { storefrontIconNodes } from "@scalius/shared/storefront-theme/icon-drawings";
+import type { StorefrontIconValue } from "@scalius/shared/storefront-theme";
+
+interface Props {
+  icon: StorefrontIconValue;
+  /** Where a picture of the merchant's own is found: the page's section media, or the theme's (`skinMedia`). */
+  media: ReadonlyMap<string, { url: string }>;
+  /** Its size in px. */
+  size?: number;
+  class?: string;
+  [data: `data-${string}`]: string | undefined;
+}
+
+const { icon, media, size = 24, class: className, ...rest } = Astro.props;
+const own = icon.source === "image" ? media.get(icon.image) : undefined;
+---
+
+{icon.source === "store" && <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-icon class={className} {...rest} set:html={iconLines(storefrontIconNodes(icon.name))} />}
+{own && <img src={mediaImageUrl(own.url, size * 3)} width={size} height={size} alt="" loading="lazy" decoding="async" data-icon class={className} {...rest} />}
