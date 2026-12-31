@@ -10,7 +10,6 @@ import {
   STOREFRONT_STARTS,
   STOREFRONT_START_IDS,
   STOREFRONT_THEME_PALETTES,
-  STOREFRONT_THEME_PALETTE_KEYS,
   storefrontStartTemplate,
   storefrontTemplateTheme,
   type StorefrontTemplateChoice,
@@ -21,7 +20,7 @@ import { getLocale, useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeDesignMessages } from "~/i18n/theme-design";
 import type { SetTheme, Theme } from "../theme-fields";
-import { setThemePalette, themePalette } from "../theme-color-edits";
+import { PALETTE_SAMPLE, setThemePalette, tellableThemePalettes, themePalette } from "../theme-color-edits";
 import { appTemplates } from "../theme-library";
 import { themeColorSets } from "../theme-settings";
 import { ChoiceRow, type Choice } from "../theme-looks/ChoiceRow";
@@ -189,9 +188,9 @@ function ColorRow({ theme, setDraft, onOwn }: { theme: Theme; setDraft: SetTheme
         quiet
         across={5}
         value={themePalette(theme)}
-        choices={STOREFRONT_THEME_PALETTE_KEYS.map((key): Choice => {
-          const { background, muted, foreground, primary } = STOREFRONT_THEME_PALETTES[key][theme.tokens.colorScheme === "dark" ? "dark" : "light"];
-          return { value: key, label: names(`palette_${key}`), picture: <ColorSample colors={[background, muted, foreground, primary]} /> };
+        choices={tellableThemePalettes(theme.tokens, themePalette(theme)).map((key): Choice => {
+          const set = STOREFRONT_THEME_PALETTES[key][theme.tokens.colorScheme === "dark" ? "dark" : "light"];
+          return { value: key, label: names(`palette_${key}`), picture: <ColorSample colors={PALETTE_SAMPLE.map((role) => set[role])} /> };
         })}
         onChoose={(key) => setDraft((current) => setThemePalette(current, key as StorefrontThemePaletteKey))}
       />

@@ -17,6 +17,7 @@ import {
   storefrontThemeLab,
   storefrontThemeLuminance,
   storefrontThemeMix,
+  storefrontThemeShowsDarkColors,
   storefrontThemeColorsAreDark,
   storefrontDarkPalette,
   storefrontTemplateTheme,
@@ -31,6 +32,29 @@ import {
 } from "@scalius/shared/storefront-theme";
 import { sameFormValue } from "~/lib/form-values";
 import { allThemeColorsValid, COLOR_ROLE_TOKEN, COLOR_ROLES, darkColorsFollowColors, themeContrastProblems, type ColorRole } from "./theme-settings";
+
+/** What a page of the set looks like at a glance: the page, its soft ground, the words and the button. */
+export const PALETTE_SAMPLE = ["background", "muted", "foreground", "primary"] as const satisfies readonly StorefrontThemeColorKey[];
+/** Nearer than this in every one of them two sets are the same to the eye (CIE76). */
+const TWIN_SETS = 8;
+
+/**
+ * The ready colour sets a merchant can tell apart on the pages his shop shows:
+ * Studio's, Street's and Volt's are one black on white by day, and three by
+ * night. Of sets that look the same the one in use stands there, else the first.
+ */
+export function tellableThemePalettes(tokens: Pick<StorefrontThemeTokens, "colorScheme" | "colorSchemeToggle">, current: StorefrontThemePaletteKey | null): StorefrontThemePaletteKey[] {
+  const schemes = storefrontThemeShowsDarkColors(tokens) ? tokens.colorScheme === "dark" && !tokens.colorSchemeToggle ? ["dark"] as const : ["light", "dark"] as const : ["light"] as const;
+  const twins = (one: StorefrontThemePaletteKey, other: StorefrontThemePaletteKey) => schemes.every((scheme) => PALETTE_SAMPLE.every((role) =>
+    storefrontThemeColorDistance(STOREFRONT_THEME_PALETTES[one][scheme][role], STOREFRONT_THEME_PALETTES[other][scheme][role]) < TWIN_SETS));
+  const kept: StorefrontThemePaletteKey[] = [];
+  for (const key of STOREFRONT_THEME_PALETTE_KEYS) {
+    const twin = kept.findIndex((each) => twins(each, key));
+    if (twin < 0) kept.push(key);
+    else if (key === current) kept[twin] = key;
+  }
+  return kept;
+}
 
 function hexChannels(hex: string): [number, number, number] {
   const value = Number.parseInt(hex.slice(1), 16);
