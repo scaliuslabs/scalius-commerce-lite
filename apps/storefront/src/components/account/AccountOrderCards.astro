@@ -27,7 +27,7 @@ const { cards, words } = Astro.props;
               )}
             </span>
           ))}
-          {card.more > 0 && <span class="hidden button-line">+{formatCount(card.more)}</span>}
+          {card.more > 0 && <span class="hidden h-14 place-items-center px-tie text-sm font-semibold tabular-nums text-muted-foreground sm:grid">+{formatCount(card.more)}</span>}
         </div>
 
         <div class="flex min-w-0 flex-1 flex-col sm:order-1 sm:flex-none">

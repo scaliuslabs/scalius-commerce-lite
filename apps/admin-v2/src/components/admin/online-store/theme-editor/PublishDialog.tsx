@@ -49,7 +49,11 @@ export function PublishDialog({ open, onOpenChange, live, draft, held, keptHere 
   useEffect(() => {
     if (!open) setNote("");
   }, [open]);
-  const changes = open ? compareThemeDocuments(live, draft) : [];
+  // While it publishes the live theme becomes the draft: what is on its way stays listed, never "No changes."
+  const compared = open ? compareThemeDocuments(live, draft) : [];
+  const asked = useRef(compared);
+  if (!publishing) asked.current = compared;
+  const changes = publishing ? asked.current : compared;
   const samples = open ? storefrontSectionsWithSamples(draft) : [];
   const text = useChangeText([draft, live], sectionName);
   const pages = changes.filter((change) => change.kind !== "settings-changed");

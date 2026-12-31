@@ -33,10 +33,13 @@ const discounted = Boolean(compareAt);
   <span class="sf-price-current" data-sale={discounted ? "" : undefined}>
     <span class="sr-only">{discounted ? copy.sale : copy.price} </span>{from ? copy.from(amount) : amount}
   </span>
+  {/* What it was and how much less it is stay together: where the row is too short, both go to the next one. */}
   {compareAt && (
-    <span class="sf-price-compare"><span class="sr-only">{copy.regular} </span><s>{compareAt}</s></span>
+    <span class="sf-price-was">
+      <span class="sf-price-compare"><span class="sr-only">{copy.regular} </span><s>{compareAt}</s></span>
+      {percent && <span class="sf-price-save" dir="ltr">{percent}</span>}
+    </span>
   )}
-  {discounted && percent && <span class="sf-price-save" dir="ltr">{percent}</span>}
   {discounted && saving && <span class="sf-price-save">{copy.save(saving)}</span>}
 </Tag>
 
@@ -54,6 +57,12 @@ const discounted = Boolean(compareAt);
   /* "From ৳11,11,110" breaks after its word where a card is narrower than both. */
   .site-root .sf-price > span:not(.sf-price-current) {
     white-space: nowrap;
+  }
+
+  .site-root .sf-price-was {
+    display: flex;
+    align-items: baseline;
+    column-gap: var(--theme-space-pair);
   }
 
   .site-root .sf-price-current {

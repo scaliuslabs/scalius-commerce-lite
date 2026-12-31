@@ -66,11 +66,14 @@ export function optionGroups({ options, variants, selection, words, colours, pri
     const availability = getVariantOptionAvailabilityMap(variants, option.id, option.values.map(({ id }) => id), selection);
     const photos = valuePhotos(option, variants);
     const prices = pricesOf(option, variants, price.of);
+    const photoOf = (value: (typeof option.values)[number]) => value.swatch?.imageUrl ?? photos.get(value.id)?.url ?? null;
+    // Dots are the merchant's colours (a pattern's photo among them), photos are photos: one kind in a row. Where the kind asked
+    // for lacks some and the other has them all, the row is the other; where neither is whole, each value shows what it has.
+    const whole = { dots: option.values.every(({ swatch }) => swatch?.color || swatch?.imageUrl), photos: option.values.every(photoOf) };
+    const dots = colours === "dots" ? whole.dots || !whole.photos : !whole.photos && whole.dots;
     const drawn = option.values.map((value) => {
-      const photo = value.swatch?.imageUrl ?? photos.get(value.id)?.url ?? null;
       const color = value.swatch?.color ?? null;
-      // Dots are colours, and a pattern's photo where a value has no colour; photos are photos, and a colour where one has none.
-      const own = colours === "dots" ? (color ? null : value.swatch?.imageUrl ?? photo) : photo;
+      const own = dots && color ? null : photoOf(value);
       return { value, swatch: own || color ? { color: own ? null : color, imageUrl: own ? mediaImageUrl(own, 144) || own : null, ground: mediaGroundOf(own) ?? undefined } : null };
     });
     // An option is a colour where at least half of its values can be seen as one.

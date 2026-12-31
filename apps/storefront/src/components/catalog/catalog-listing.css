@@ -134,6 +134,11 @@
   block-size: auto;
 }
 
+.lst-head[data-head="half"][data-pale] > .lst-head-photo > img {
+  padding-block: 1rem;
+  object-fit: contain;
+}
+
 .lst-head[data-head="half"] > .lst-head-words {
   align-content: center;
   padding: 1.5rem var(--theme-gutter);
@@ -725,9 +730,26 @@
     }
   }
 
-  /* Under a photo the tools have a line of their own. */
+  /* Under a photo the order stands at the end of the line that follows, the categories in this one or the filters: one row
+     less over the goods. */
   .lst-head:not([data-head="words"]) ~ .lst-tools {
-    margin-block: 1rem 0.5rem;
+    z-index: 1;
+    margin-block: 1rem calc(-1 * var(--theme-control-small));
+  }
+
+  .lst-head:not([data-head="words"]) ~ .lst-near {
+    margin-block-start: 0;
+    margin-inline: 0;
+    padding-inline: 0 14rem;
+  }
+
+  .lst[data-place="above"]:not(:has(> .lst-near)) > .lst-head:not([data-head="words"]) ~ .lst-body .flt:not([open]) {
+    padding-inline-end: 14rem;
+  }
+
+  /* Beside a column of filters, or with the filters behind a button, nothing else is on that line. */
+  .lst:not([data-place="above"], :has(> .lst-near)) > .lst-head:not([data-head="words"]) ~ .lst-tools {
+    margin-block-end: 0.5rem;
   }
 
   .lst-head[data-head="photo"] > .lst-head-photo {

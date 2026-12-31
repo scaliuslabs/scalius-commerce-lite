@@ -347,6 +347,7 @@
 @utility type-product-long {
   font: var(--theme-title-weight) var(--theme-text-product-long) / var(--theme-line-product-long) var(--theme-font-heading);
   letter-spacing: var(--theme-title-tracking);
+  text-transform: var(--theme-caps, none);
   text-wrap: pretty;
 }
 

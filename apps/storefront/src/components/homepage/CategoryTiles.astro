@@ -167,11 +167,6 @@ const own = section.settings.title.trim() || section.settings.text || section.se
     inline-size: var(--one);
   }
 
-  /* A long name takes the room between two of them too, before it breaks. */
-  .cats:is([data-style="round"], [data-style="tiles"]) .cats-list[data-pictured] a > span:last-child {
-    margin-inline: -0.1875rem;
-  }
-
   @media (max-width: 23.99rem) {
     .cats[data-style="round"] .cats-list[data-pictured] {
       --one: calc((100vw - var(--theme-gutter) - 3 * 0.5rem) / 3.5);

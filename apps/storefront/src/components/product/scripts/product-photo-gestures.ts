@@ -1,7 +1,8 @@
 import { createSwipe } from "@/lib/swipe";
 
 /**
- * Zoom and move in the large photo: two fingers or a double tap, and the keys
+ * Zoom and move in the large photo: two fingers or a double tap, a mouse's
+ * press (closer to the point pressed, which then follows it) and the keys
  * + and - with the arrows. A photo at its own size turns instead (`turn`: -1
  * to the one before, 1 to the next): a sideways swipe, or the left and right
  * keys. gallery-large.ts opens and closes the view and loads this
@@ -21,6 +22,7 @@ export function bindPhotoGestures(modal: HTMLElement, container: HTMLElement, im
   let lastTap = 0;
 
   const transform = () => {
+    container.toggleAttribute("data-closer", scale > 1);
     image.style.transform = `translate(${pointX}px, ${pointY}px) scale(${scale})`;
   };
   const reset = () => {
@@ -102,9 +104,25 @@ export function bindPhotoGestures(modal: HTMLElement, container: HTMLElement, im
     },
     { signal },
   );
+  /** The point of the photo under the mouse stays under it, or comes with it: from one edge of the view to the other. */
+  const follow = (event: MouseEvent) => {
+    const view = container.getBoundingClientRect();
+    const at = (point: number, start: number, size: number, photo: number) => Math.max(0, photo * scale - size) * (0.5 - (point - start) / size);
+    // The photo as it stands, not its box: whole in the view, white room beside it.
+    const fit = Math.min(view.width / (image.naturalWidth || 1), view.height / (image.naturalHeight || 1));
+    pointX = at(event.clientX, view.left, view.width, image.naturalWidth * fit);
+    pointY = at(event.clientY, view.top, view.height, image.naturalHeight * fit);
+    transform();
+  };
+  container.addEventListener("pointermove", (event) => { if (event.pointerType === "mouse" && scale > 1) follow(event); }, { signal });
   container.addEventListener(
     "click",
-    () => {
+    (event) => {
+      if ((event as PointerEvent).pointerType === "mouse") {
+        if (scale > 1) return reset();
+        scale = 2.5;
+        return follow(event);
+      }
       const now = Date.now();
       if (now - lastTap < 300) {
         if (scale > 1) reset();

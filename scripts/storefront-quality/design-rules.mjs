@@ -33,6 +33,9 @@ export const DESIGN_RULES = {
   "hole": { fails: true, says: "A large empty hole stands in the page." },
   "adrift": { fails: true, says: "What opens over a phone's page leaves a strip of the page under it." },
   "on-the-thing": { fails: true, says: "Words lie on a product that was photographed on white." },
+  "run-together": { fails: true, says: "The names of two links read as one." },
+  "whose": { fails: true, says: "A product's button or words stand as near to the next product as to its own photo." },
+  "no-air": { fails: true, says: "The last row of the page stands on the footer." },
   "cut-photo": { fails: true, says: "A product's own photo is cut although the theme shows photos whole." },
   "photo-truth": { fails: true, says: "A photo does not have the colours of its file, or its studio's white stands as a box on the ground." },
   "stretched-photo": { fails: true, says: "A photo is stretched out of its shape." },
@@ -899,7 +902,58 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     }
   }
 
+  // ── run-together: the words of two things to press read as one line of words ──
+  const pressed = texts.filter(({ el, visible }) => visible.length > 0 && el.closest("a[href],button")).map((text) => ({ text, of: text.el.closest("a[href],button") }));
+  for (const a of pressed) for (const b of pressed) {
+    if (a.of === b.of || a.text.layer !== b.text.layer || paints(a.of) || paints(b.of)) continue;
+    for (const line of a.text.visible) {
+      const next = b.text.visible.find((other) => Math.abs(other.baseline - line.baseline) < 3 && other.l >= line.r - 1 && other.l - line.r < Math.max(5, a.text.size * 0.36));
+      if (!next || !(inOpenLayer(a.of) && inOpenLayer(b.of))) continue;
+      add("run-together", a.text.el, `"${a.text.text.slice(-24)}" and "${b.text.text.slice(0, 24)}" stand ${round(next.l - line.r)} px apart.`, { ...line.part, r: next.r });
+      break;
+    }
+  }
+
+  // ── whose: goods without boxes stand nearer to their own photo than to the next row's ──
+  for (const grid of document.querySelectorAll('main .product-grid:not([data-stands="rows"])')) {
+    if (!seen(grid)) continue;
+    const cards = [...grid.children].filter((card) => card.matches(".product-card") && seen(card));
+    for (const card of cards) {
+      if (paints(card)) break;
+      const box = boxOf(card);
+      const below = cards.find((other) => Math.abs(boxOf(other).l - box.l) < 2 && boxOf(other).t >= box.b - 1);
+      const inside = texts.filter(({ el }) => card.contains(el)).flatMap(({ el, visible }) => { const mark = el.closest("a,button"); return [...visible.map(({ b }) => b), ...(mark && card.contains(mark) && mark !== card && paints(mark) ? [boxOf(mark).b] : [])]; });
+      if (!below || inside.length === 0) continue;
+      const room = boxOf(below).t - Math.max(...inside);
+      if (room < 16) { add("whose", card, `Its last words or button end ${round(room)} px above the next row's photo.`, { l: box.l, r: box.r, t: Math.max(...inside) - 8, b: boxOf(below).t + 8 }); break; }
+    }
+  }
+
+  // ── no-air: the page's last row stands on a footer with a ground of its own ──
+  const footer = [...document.querySelectorAll("footer")].filter((el) => seen(el) && !el.closest("main")).at(-1);
+  const last = document.querySelector("main");
+  if (footer && last && !front) {
+    const top = boxOf(footer).t;
+    const over = String(groundOf(last)), under = String(groundOf(footer));
+    let low = -Infinity, lowest = null;
+    for (const el of last.querySelectorAll("*")) {
+      if (!seen(el) || /fixed|sticky/.test(styleOf(el).position)) continue;
+      const box = boxOf(el);
+      if (box.w < 2 || box.h < 2 || box.b > top + 2 || box.w >= W - 2) continue;
+      if ((paints(el) || el.matches("img,video,svg") || [...el.childNodes].some((node) => node.nodeType === 3 && /\S/.test(node.data))) && box.b > low) { low = box.b; lowest = el; }
+    }
+    const band = [...last.querySelectorAll("*")].some((el) => seen(el) && boxOf(el).w >= W - 2 && Math.abs(boxOf(el).b - top) < 3 && rgba(styleOf(el).backgroundColor)[3] > 0.05 && String(groundOf(el)) !== over);
+    if (lowest && !band && over !== under && top - low < 20) add("no-air", lowest, `It ends ${round(top - low)} px above the footer.`, { ...boxOf(lowest), b: top + 8 });
+  }
+
   // ── cut-photo ──
+  // A thing on white is shown whole in a page's head, whatever the theme does with its cards.
+  for (const image of document.querySelectorAll(".lst-head img, [data-banner] img")) {
+    if (!seen(image) || styleOf(image).objectFit !== "cover" || !image.naturalWidth || !image.closest("[data-pale]")) continue;
+    const box = boxOf(image);
+    const [is, own] = [box.w / box.h, image.naturalWidth / image.naturalHeight];
+    if (own < 1.6 && Math.min(is, own) / Math.max(is, own) < 0.85) add("cut-photo", image, `Shows ${Math.round((100 * Math.min(is, own)) / Math.max(is, own))}% of a thing photographed on white.`);
+  }
   const whole = getComputedStyle(root).getPropertyValue("--theme-image-fit").trim() === "contain";
   for (const image of whole ? document.querySelectorAll("main img") : []) {
     if (!seen(image) || styleOf(image).objectFit !== "cover" || !image.naturalWidth || !/\/(?:product|tall|flat)-/.test(image.currentSrc)) continue;

@@ -63,8 +63,8 @@ const standsOpen = details === "open" || (details === "more" && module === "desc
     font-size: var(--theme-text-row);
   }
 
-  /* Under both columns of a computer an open part has its title at the side and its words beside it: the page is used
-     from edge to edge. Folds and tabs are one column to read, in the middle. */
+  /* Under both columns of a computer an open part has its title at the side and its words beside it, and tabs stand on a line
+     across the page: it is used from edge to edge. Folds are one column to read, in the middle. */
   @media (min-width: 64rem) {
     :is(.product-under, .sf-container) > .product-rows > .product-part {
       display: grid;
@@ -79,7 +79,7 @@ const standsOpen = details === "open" || (details === "more" && module === "desc
       align-self: start;
     }
 
-    :is(.product-under, .sf-container) > .product-rows:not([data-details="open"]) {
+    :is(.product-under, .sf-container) > .product-rows:not([data-details="open"], [data-details="tabs"]) {
       max-inline-size: 40rem;
       margin-inline: auto;
     }
@@ -164,7 +164,24 @@ const standsOpen = details === "open" || (details === "more" && module === "desc
     .product-rows[data-details="tabs"] .product-row > summary {
       order: 1;
       color: var(--muted-foreground);
-      box-shadow: inset 0 -1px 0 0 var(--border);
+    }
+
+    /* The line under them, from edge to edge however many they are. */
+    .product-rows[data-details="tabs"]::after {
+      order: 1;
+      inline-size: 100%;
+      margin-block-start: -1px;
+      border-block-end: 1px solid var(--border);
+      content: "";
+    }
+
+    .site-root[data-theme-titles="middle"] :is(.product-under, .sf-container) > .product-rows[data-details="tabs"] {
+      justify-content: center;
+    }
+
+    .site-root[data-theme-titles="middle"] :is(.product-under, .sf-container) > .product-rows[data-details="tabs"] .product-row-body {
+      max-inline-size: 40rem;
+      margin-inline: auto;
     }
 
     .product-rows[data-details="tabs"] .product-row > summary:hover {

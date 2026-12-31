@@ -182,6 +182,11 @@ const { bar, name, image } = Astro.props;
       display: none;
     }
 
+    /* The room it would rest in stays the page's own. */
+    .product-container:has(> .buy-bar[data-buy-bar="phone"]) {
+      padding-block-end: var(--theme-section-gap);
+    }
+
     .buy-bar-row > .button-main {
       min-inline-size: 16rem;
     }

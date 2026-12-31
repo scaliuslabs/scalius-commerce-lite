@@ -320,6 +320,12 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
   }
 
   @container product (max-width: 62.99rem) {
+    /* A look whose photos fill their frames fills the phone's width too, as long as four fifths of the photo stay. */
+    .site-root[data-theme-photo^="fill"] .gallery:not([data-phone="peek"]) .gallery-photo {
+      inline-size: min(100cqi, calc(var(--phone-photo) * var(--shape) * 1.25));
+      aspect-ratio: auto;
+    }
+
     /* The next one in sight at the edge. */
     .gallery[data-phone="peek"]:not([data-total="1"]) .gallery-track {
       gap: 0.5rem;
@@ -582,6 +588,11 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     min-block-size: 0;
     overflow: hidden;
     touch-action: none;
+    cursor: zoom-in;
+  }
+
+  .gallery-large-stage[data-closer] {
+    cursor: zoom-out;
   }
 
   /* A pressed photo opens whole, also where the theme lets its frames cut it: closer is the buyer's own doing. */

@@ -177,7 +177,7 @@ const { choices, path, pathLabel, mark, photos, name } = Astro.props;
       margin-block-start: var(--theme-section-gap);
     }
 
-    /* A product without a photo keeps the page's two halves: nothing is missing from it but the photo. */
+    /* A product without a photo: its letter on a tile, never half a page of nothing. */
     .no-photo {
       display: block;
       grid-area: photos;
@@ -218,8 +218,12 @@ const { choices, path, pathLabel, mark, photos, name } = Astro.props;
       margin-block-end: calc(-1 * var(--theme-space-field));
     }
 
-    .product-page[data-width="edge"] > .no-photo {
-      border-radius: 0;
+    .product-page[data-bare] {
+      justify-content: center;
+      max-inline-size: var(--theme-container-width);
+      padding-block-start: var(--theme-space-group);
+      padding-inline-start: var(--theme-gutter);
+      grid-template-columns: minmax(0, 18rem) minmax(0, 36rem);
     }
 
     /* Goods that stand in boxes: the photos and the buying part each lie on a white sheet of their own. */

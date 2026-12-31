@@ -42,7 +42,7 @@ export function ChoiceRow({ id, title, note, help, action, choices, value, onCho
             <span className="block w-full overflow-hidden rounded-md border border-border group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-1 group-focus-visible:ring-offset-card group-data-[state=checked]:border-foreground group-data-[state=checked]:ring-1 group-data-[state=checked]:ring-foreground">
               {choice.picture}
             </span>
-            {quiet ? null : <span className="wrap-break-word">{choice.label}</span>}
+            {quiet ? null : <span className="-mx-1">{choice.label}</span>}
           </RadioGroupPrimitive.Item>
         ))}
       </RadioGroupPrimitive.Root>

@@ -280,6 +280,23 @@ export const CHOICE_DRAWINGS: Drawings = {
   },
 };
 
+/** Of the settings of a section, those that are a layout: by the name of their label (schema-form/labels.ts), then by value. */
+export const SECTION_DRAWINGS: Readonly<Record<string, Readonly<Record<string, ReactNode>>>> = {
+  "s.hero.layout": {
+    cover: <><Photo at={[0, 8, 84, 40]} r={0} /><Title at={[8, 33, 30]} h={4} /><Press at={[8, 40, 14, 5]} /><Line at={[8, 55, 68]} /></>,
+    inset: <><Photo at={[8, 8, 68, 38]} r={6} /><Title at={[15, 30, 26]} h={4} /><Press at={[15, 37, 14, 5]} /><Line at={[8, 54, 68]} /></>,
+    half: <><Photo at={[0, 8, 42, 42]} r={0} /><Fill at={[42, 8, 42, 42]} /><Title at={[49, 20, 26]} h={4} /><Line at={[49, 28, 22]} /><Press at={[49, 35, 14, 5]} /></>,
+    trio: <><Photo at={[6, 8, 46, 42]} /><Title at={[11, 37, 24]} h={4} /><Photo at={[56, 8, 22, 19]} /><Photo at={[56, 31, 22, 19]} /></>,
+    strip: <><Photo at={[6, 8, 72, 16]} /><Title at={[12, 14, 26]} h={4} />{[0, 1, 2, 3].map((at) => <Thing key={at} x={6 + at * 18.500} y={32} w={16} h={16} />)}</>,
+  },
+  "s.category_tiles.style": {
+    round: <>{each(4, (at) => <><circle cx={13 + at * 19.500} cy={27} r={8} className={PHOTO} /><Line at={[7 + at * 19.500, 40, 12]} h={2} /></>)}</>,
+    tiles: <>{each(8, (at) => <><Photo at={[7 + (at % 4) * 18.500, 8 + Math.floor(at / 4) * 26, 14.500, 14.500]} /><Line at={[7 + (at % 4) * 18.500, 25 + Math.floor(at / 4) * 26, 11]} h={2} /></>)}</>,
+    tall: <>{each(3, (at) => <><Photo at={[8 + at * 24, 6, 20, 42]} /><Line at={[8 + at * 24, 52, 14]} /></>)}</>,
+    wide: <>{each(2, (at) => <><Photo at={[7 + at * 37, 12, 33, 28]} /><Line at={[7 + at * 37, 45, 20]} /></>)}</>,
+  },
+};
+
 function Pointer({ x, y }: { x: number; y: number }) {
   return <path d={`M${x} ${y}l0 13 3.500-3 2.300 5 2.200-1-2.300-5h4.500z`} className="fill-card stroke-foreground" />;
 }

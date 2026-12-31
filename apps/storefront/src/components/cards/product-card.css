@@ -23,6 +23,11 @@
   border-radius: var(--theme-card-radius);
 }
 
+/* Without a box the words and the button are nearer to their own photo than to the next row's. */
+.site-root:not([data-theme-gap="touching"]) .product-grid[data-stands="pictures"]:has(> .product-card[data-shape="plain"]) {
+  row-gap: max(1.75rem, var(--theme-grid-row-gap-phone, 0px));
+}
+
 /* Goods that touch run to the edges of the screen: their words keep a margin of their own. */
 .site-root[data-theme-gap="touching"] .product-grid[data-stands="pictures"] > .product-card[data-shape="plain"] > .product-card-body {
   padding: 0.75rem 0.75rem 1.5rem;

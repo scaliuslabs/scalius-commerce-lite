@@ -36,6 +36,8 @@ import {
 import { type LabelScope } from "./label-keys";
 import { settingHelpKey, settingLabelKey } from "./labels";
 import { useStarterLanguage } from "../theme-editor/starter-language";
+import { ChoiceRow } from "../theme-looks/ChoiceRow";
+import { ChoiceDrawing, SECTION_DRAWINGS } from "../theme-looks/choice-drawings";
 import { ObjectTypeWidget } from "./ObjectTypeWidget";
 import {
   CategoryPicks,
@@ -104,6 +106,8 @@ function useLabels() {
   const { scope } = useForm();
   return {
     t,
+    /** The name the setting goes by, whatever language it is shown in. */
+    key: (path: string) => settingLabelKey(scope, path),
     label: (path: string, fallback: string) => {
       const key = settingLabelKey(scope, path);
       return key ? t(key) : fallback;
@@ -392,6 +396,20 @@ function ChoiceSetting({ id, label, help, error, path, value, spec, onChange }: 
   ];
   // An optional choice without an unset option shows its first value (its default).
   const shown = value === undefined || value === null ? (unset ? "" : String(spec.values[0])) : String(value);
+  // A layout is chosen by its picture, as everything of the design is.
+  const drawings = SECTION_DRAWINGS[labels.key(path) ?? ""];
+  if (drawings) {
+    return (
+      <ChoiceRow
+        id={id}
+        title={label}
+        help={help}
+        value={shown}
+        choices={options.map(({ value: each, label: name }) => ({ value: each, label: name, picture: <ChoiceDrawing>{drawings[each]}</ChoiceDrawing> }))}
+        onChoose={(next) => onChange(spec.values.find((each) => String(each) === next))}
+      />
+    );
+  }
   return (
     <Field id={id} label={label} help={help} error={error} noteId={`${id}-note`}>
       <SearchableSelect
