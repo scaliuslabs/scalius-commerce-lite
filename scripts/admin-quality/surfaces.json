@@ -77,6 +77,11 @@
     "waitFor": "[role=dialog],[data-radix-popper-content-wrapper]",
     "locales": [
       "en"
+    ],
+    "widths": [
+      768,
+      1024,
+      1440
     ]
   },
   {
@@ -120,6 +125,11 @@
     "modal": true,
     "locales": [
       "en"
+    ],
+    "widths": [
+      768,
+      1024,
+      1440
     ]
   },
   {

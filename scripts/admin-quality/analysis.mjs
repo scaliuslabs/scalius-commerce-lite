@@ -157,7 +157,7 @@ export function stackGapFindings(pairs) {
 // ─── Leaked values ──────────────────────────────────────────────────────────
 
 const FILE_AND_DOMAIN_ENDINGS = new Set([
-  "com", "net", "org", "io", "co", "bd", "dev", "app", "test", "local", "shop", "store", "md", "js", "ts", "json", "png", "jpg",
+  "com", "net", "org", "io", "ai", "co", "bd", "dev", "app", "test", "local", "shop", "store", "md", "js", "ts", "json", "png", "jpg",
   "jpeg", "webp", "svg", "gif", "pdf", "csv", "txt", "xml", "html", "css", "mp4", "mjs", "tsx", "ico", "zip",
 ]);
 

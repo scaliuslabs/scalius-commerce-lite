@@ -203,7 +203,8 @@ async function main() {
         const entryKey = item.job.id;
         const entry = results.get(entryKey) ?? { id: item.job.id, family: item.job.family, title: item.job.title, page: item.job.surface ? "surface" : item.job.family, locale: args.locales.join("/"), dir: "ltr", url: item.job.url, failing: false, allowlisted: false, allowReason: null, error: null, widths: {}, fallbacks: [], unanswered: [] };
         results.set(entryKey, entry);
-        for (const width of args.widths) {
+        // A surface a phone does not have (its button is in a menu there) names the widths it has.
+        for (const width of args.widths.filter((wide) => item.job.surface?.widths?.includes(wide) ?? true)) {
           const key = `${width} ${item.locale}`;
           try {
             const context = await contextFor(item);

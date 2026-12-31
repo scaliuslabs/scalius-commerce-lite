@@ -38,7 +38,12 @@ const buttonVariants = cva(
       },
     },
     // A link has no edge of its own: its words line up with what is above and below it, at either side of a card.
-    compoundVariants: [{ variant: "link", class: "px-0 sm:px-0" }],
+    // They are words in a text column too, so long ones wrap there instead of pushing a narrow card wide (N3).
+    compoundVariants: [
+      { variant: "link", class: "px-0 whitespace-normal text-start sm:px-0" },
+      { variant: "link", size: "default", class: "h-auto min-h-11 sm:pointer-fine:h-auto sm:pointer-fine:min-h-9" },
+      { variant: "link", size: "sm", class: "h-auto min-h-11 sm:pointer-fine:h-auto sm:pointer-fine:min-h-8" },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

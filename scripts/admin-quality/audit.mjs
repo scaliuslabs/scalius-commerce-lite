@@ -142,7 +142,9 @@ export function judgeTruncation({ overClamped, widened, cutNumbers }) {
  */
 async function auditOtherTheme(page, { theme, first, axeSource, shot }) {
   await page.emulateMedia({ colorScheme: theme });
-  await page.waitForTimeout(200);
+  // The browser tells the page a moment later: judge what it settles on, not the change.
+  await page.waitForFunction((dark) => document.documentElement.classList.contains("dark") === dark, theme === "dark", { timeout: 2_000 }).catch(() => {});
+  await page.waitForTimeout(300);
   // Without this the run would judge the first theme twice and call it dark.
   const worn = await page.evaluate(() => (document.documentElement.classList.contains("dark") ? "dark" : "light"));
   if (worn !== theme) {
