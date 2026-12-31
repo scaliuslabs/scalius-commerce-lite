@@ -1089,6 +1089,11 @@ html {
   box-shadow: inset 0 0 0 2px var(--foreground);
 }
 
+/* The row that folds a summary: it keeps its words off its own edge, also where a theme takes the room out of what it folds (`--part-room`). */
+@utility fold-row {
+  padding-inline: max(var(--part-room, var(--theme-space-inside)), var(--theme-space-field));
+}
+
 /* A press area of 48 each way round something that looks smaller: it grows into the gaps, the look stays. */
 @utility press-area {
   position: relative;

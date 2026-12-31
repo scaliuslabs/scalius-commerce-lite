@@ -72,8 +72,11 @@ export function showPlaceStep(step: PlaceStep): void {
     dialog = part("dialog", "sheet places");
     dialog.dataset.side = "page";
     dialog.id = "places";
-    document.body.append(dialog);
   }
+  // Beside the form, never in it. A browser closes every popover a modal does not stand in: the account's address
+  // form is one, with what the buyer has typed.
+  const host = step.field.closest("[popover]") ?? document.body;
+  if (dialog.parentElement !== host) host.append(dialog);
 
   const head = part("div", "sheet-head");
   const { before } = step;

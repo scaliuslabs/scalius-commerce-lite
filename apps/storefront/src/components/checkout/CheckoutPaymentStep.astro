@@ -42,7 +42,7 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
 const tokensNarrow = arranged !== null && block.summary === "top" && narrow;
 ---
 
-  <div id="checkoutPageRoot" data-private="checkout" style={tokensNarrow ? "max-inline-size:42rem" : undefined} data-checkout-state={sample ? "loading" : "missing"} data-checkout-sample={sample ? "true" : undefined} class={narrow ? "group mx-auto w-full max-w-2xl px-page pb-end pt-group" : "group mx-auto w-full max-w-5xl px-page pb-end pt-group"}>
+  <div id="checkoutPageRoot" data-private="checkout" data-checkout-state={sample ? "loading" : "missing"} data-checkout-sample={sample ? "true" : undefined} style={tokensNarrow ? "max-inline-size:42rem" : undefined} class={narrow ? "group mx-auto w-full max-w-2xl px-page pb-end pt-group" : "group mx-auto w-full max-w-5xl px-page pb-end pt-group"}>
     <CheckoutPageLayout
       layout={arranged?.layout ?? null}
       gridClass={top
@@ -73,7 +73,7 @@ const tokensNarrow = arranged !== null && block.summary === "top" && narrow;
         <button
           id="orderSummaryToggle"
           type="button"
-          class={top ? "group/bar flex press min-h-control-form w-full flex-wrap items-center justify-between gap-field rounded-card px-[max(var(--part-room,var(--theme-space-inside)),var(--theme-space-field))] py-pair text-start focus-visible:-outline-offset-2" : "group/bar flex press min-h-control-form w-full flex-wrap items-center justify-between gap-field rounded-card px-[max(var(--part-room,var(--theme-space-inside)),var(--theme-space-field))] py-pair text-start focus-visible:-outline-offset-2 lg:hidden"}
+          class={top ? "group/bar flex press min-h-control-form w-full flex-wrap items-center justify-between gap-field rounded-card fold-row py-pair text-start focus-visible:-outline-offset-2" : "group/bar flex press min-h-control-form w-full flex-wrap items-center justify-between gap-field rounded-card fold-row py-pair text-start focus-visible:-outline-offset-2 lg:hidden"}
           aria-expanded="false"
           aria-controls="summaryPanel"
           data-part="fold-toggle"
