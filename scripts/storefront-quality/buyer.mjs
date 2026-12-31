@@ -224,7 +224,9 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     elsewhere((await place()).y, "with Escape");
     // Among photos that slide, the one seen last stands where the pressed one stood: that is its place now.
     const seenLast = Boolean(focus?.photo && focus.inView && focus.at === step.key.at);
-    if (dialog.modal && !focus?.same && !seenLast && step.how !== "twice") say("focus-astray", `Closed, the keyboard stands ${focus ? `on "${focus.what}"` : "nowhere"}, not on what opened it.`);
+    // Its words may have changed in the meantime ("Write a review", now "Sign in to review"): in its own place it is still what opened it.
+    const renamed = opener < 0 && Boolean(focus?.inView) && focus.at === step.key.at;
+    if (dialog.modal && !focus?.same && !seenLast && !renamed && step.how !== "twice") say("focus-astray", `Closed, the keyboard stands ${focus ? `on "${focus.what}"` : "nowhere"}, not on what opened it.`);
     // A press beside it closes it too, where there is a beside.
     const { width, height } = page.viewportSize();
     if (!dialog.modal || step.how !== "press" || step.inner || !take(`outside|${dialog.at}`, false) || !await reopen()) return;

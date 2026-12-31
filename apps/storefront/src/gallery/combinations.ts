@@ -399,6 +399,8 @@ function rowScenario(row: CombinationRow, index: number): GalleryScenario {
  */
 export interface SingleChange { id: string; row: CombinationRow; setting: string | null; ground: string }
 const SETTINGS = /^(?:token\.|topBar|header$|mobileNav|footer|card\.|listing|product\.|navigation\.|cart\.|checkout\.|receipt\.|account\.)/;
+/** What a theme does where it says nothing: written out, that is no change either. */
+const UNSAID: Record<string, string> = { "token.cartSign": "bag", "token.iconLine": "normal", "listing.photos": "fill" };
 let singles: SingleChange[] | null = null;
 export function singleChanges(): SingleChange[] {
   if (singles) return singles;
@@ -409,7 +411,7 @@ export function singleChanges(): SingleChange[] {
       ...(page === "home" ? { home: "shelf" } : page === "product" ? { product: "huge-price", below: "all" } : page === "cart" ? { cart: "three" } : {}),
     };
     const changes = combinationFactors().filter((factor) => SETTINGS.test(factor.name)).flatMap((factor) =>
-      factor.levels.filter((level) => factor.shows(place, level)).map((level) => {
+      factor.levels.filter((level) => factor.shows(place, level) && UNSAID[factor.name] !== level).map((level) => {
         const setting = `${factor.name}=${level}`;
         // The categories' own pictures: at the head of a page that shows one.
         const ground = { ...base, ...(factor.name === "listing.photos" ? { "listing.head": "photo" } : {}) };

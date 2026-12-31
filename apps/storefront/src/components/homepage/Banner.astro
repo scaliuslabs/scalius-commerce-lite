@@ -693,8 +693,9 @@ const external = (href: string) => href.startsWith("https://");
       letter-spacing: 0;
     }
 
-    /* Bangla reaches higher: without this the tops of a fourth line show under the third. */
+    /* Bangla reaches higher: its lines stand further apart, what hangs has its room in them, and any more would show the tops of a fourth. */
     .bnr[data-layout="strip"] .bnr-title:lang(bn) {
+      padding-block-end: 0;
       line-height: var(--theme-line-reading);
     }
   }
