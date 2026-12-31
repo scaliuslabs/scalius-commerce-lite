@@ -7466,6 +7466,17 @@
           "type": "integer",
           "nullable": true
          },
+         "ground": {
+          "type": "string",
+          "nullable": true,
+          "enum": [
+           "white",
+           "clear",
+           "scene",
+           null
+          ],
+          "description": "What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video."
+         },
          "focus": {
           "type": "object",
           "nullable": true,
@@ -7544,6 +7555,7 @@
          "objectKey",
          "size",
          "mimeType",
+         "ground",
          "focus",
          "posterUrl",
          "folderId",
@@ -7687,6 +7699,17 @@
           "type": "integer",
           "nullable": true
          },
+         "ground": {
+          "type": "string",
+          "nullable": true,
+          "enum": [
+           "white",
+           "clear",
+           "scene",
+           null
+          ],
+          "description": "What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video."
+         },
          "focus": {
           "type": "object",
           "nullable": true,
@@ -7765,6 +7788,7 @@
          "objectKey",
          "size",
          "mimeType",
+         "ground",
          "focus",
          "posterUrl",
          "folderId",
@@ -7907,6 +7931,17 @@
           "type": "integer",
           "nullable": true
          },
+         "ground": {
+          "type": "string",
+          "nullable": true,
+          "enum": [
+           "white",
+           "clear",
+           "scene",
+           null
+          ],
+          "description": "What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video."
+         },
          "focus": {
           "type": "object",
           "nullable": true,
@@ -7985,6 +8020,7 @@
          "objectKey",
          "size",
          "mimeType",
+         "ground",
          "focus",
          "posterUrl",
          "folderId",
@@ -8199,6 +8235,17 @@
            "type": "integer",
            "nullable": true
           },
+          "ground": {
+           "type": "string",
+           "nullable": true,
+           "enum": [
+            "white",
+            "clear",
+            "scene",
+            null
+           ],
+           "description": "What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video."
+          },
           "focus": {
            "type": "object",
            "nullable": true,
@@ -8286,6 +8333,7 @@
           "objectKey",
           "size",
           "mimeType",
+          "ground",
           "focus",
           "posterUrl",
           "folderId",
@@ -8436,6 +8484,17 @@
           "type": "integer",
           "nullable": true
          },
+         "ground": {
+          "type": "string",
+          "nullable": true,
+          "enum": [
+           "white",
+           "clear",
+           "scene",
+           null
+          ],
+          "description": "What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video."
+         },
          "focus": {
           "type": "object",
           "nullable": true,
@@ -8514,6 +8573,7 @@
          "objectKey",
          "size",
          "mimeType",
+         "ground",
          "focus",
          "posterUrl",
          "folderId",
@@ -8726,6 +8786,17 @@
           "type": "integer",
           "nullable": true
          },
+         "ground": {
+          "type": "string",
+          "nullable": true,
+          "enum": [
+           "white",
+           "clear",
+           "scene",
+           null
+          ],
+          "description": "What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video."
+         },
          "focus": {
           "type": "object",
           "nullable": true,
@@ -8804,6 +8875,7 @@
          "objectKey",
          "size",
          "mimeType",
+         "ground",
          "focus",
          "posterUrl",
          "folderId",
