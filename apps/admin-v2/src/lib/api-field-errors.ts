@@ -17,6 +17,8 @@ interface ZodIssueLike {
   format?: unknown;
   minimum?: unknown;
   maximum?: unknown;
+  expected?: unknown;
+  input?: unknown;
 }
 
 // zod's built-in messages ("Invalid input: expected number…", "Too small: …")
@@ -40,17 +42,27 @@ function friendly(issue: ZodIssueLike): string {
     case "too_big":
       if (issue.origin === "string") return max !== null ? t("maxLength", { count: max }) : t("tooLong");
       if (issue.origin === "array" || issue.origin === "set") return t("tooMany");
+      // A whole number's own limit, which no person set: "9007199254740991 or less" helps nobody.
+      if (max === Number.MAX_SAFE_INTEGER) return t("tooLarge");
       return max !== null ? t("atMost", { max }) : t("invalid");
     case "invalid_format":
       if (issue.format === "email") return t("email");
       if (issue.format === "url") return t("url");
       return t("invalid");
     case "invalid_type":
-      return issue.message === "Required" || /received undefined/.test(own) ? t("required") : t("invalid");
+      if (issue.message === "Required" || /received undefined/.test(own) || ("input" in issue && issue.input === undefined)) return t("required");
+      if (issue.expected === "int") return t("wholeNumber");
+      return issue.expected === "number" ? t("number") : t("invalid");
     default:
       return t("invalid");
   }
 }
+
+// A form's own rules say the same: where a schema names no words, zod's would be shown ("Invalid input:
+// expected number, received NaN"), in English in every language. The save bar and every request load this
+// file, so each form has it; set as in zod-no-eval.ts, without downloading zod for it.
+const page = globalThis as typeof globalThis & { __zod_globalConfig?: { customError?: (issue: ZodIssueLike) => string } };
+Object.assign((page.__zod_globalConfig ??= {}), { customError: friendly });
 
 function toPath(path: unknown): string | null {
   if (typeof path === "string") return path.trim() || null;
