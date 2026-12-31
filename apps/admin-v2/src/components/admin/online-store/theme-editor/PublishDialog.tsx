@@ -4,8 +4,8 @@
  * site-wide), a warning for AI-drafted sections no one has opened yet, and
  * the sections still holding sample words (left out for buyers), and a note
  * for the version history. This one dialog is also the review point
- * for AI drafts: it warns, it never forces a tick. Parts of apps that are off
- * or no longer have them are listed too: shoppers see nothing there.
+ * for AI drafts: it warns, it never forces a tick. Sections no app draws any
+ * more are named too: buyers see nothing there.
  */
 import { useEffect, useRef, useState } from "react";
 import { Sparkles, TriangleAlert } from "lucide-react";
@@ -18,10 +18,10 @@ import { useMessages } from "~/i18n";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import { useChangeText } from "./ThemeHistory";
 import { Field } from "~/components/ui/field";
-import { ThemePartsNotShownAlert } from "~/components/admin/apps/ThemeAppParts";
-import type { ThemePartsNotShown } from "~/components/admin/apps/theme-app-parts";
+import { ThemePartsNotShownNote } from "~/components/admin/apps/ThemeAppParts";
+import type { ThemePartsNotShown } from "~/components/admin/apps/theme-parts-not-shown";
 
-export function PublishDialog({ open, onOpenChange, live, draft, held, keptHere = false, unopenedAi, sectionName, publishing, notShown = [], settingsMissing = null, onOpenSection, onShowProblem, onPublish }: {
+export function PublishDialog({ open, onOpenChange, live, draft, held, keptHere = false, unopenedAi, sectionName, publishing, notShown, settingsMissing = null, onOpenSection, onShowProblem, onPublish }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   live: StorefrontThemeDocument;
@@ -34,8 +34,8 @@ export function PublishDialog({ open, onOpenChange, live, draft, held, keptHere 
   unopenedAi: readonly StorefrontSection[];
   sectionName: (section: StorefrontSection) => string;
   publishing: boolean;
-  /** The draft's app parts the store does not show. */
-  notShown?: readonly ThemePartsNotShown[];
+  /** What of the draft buyers miss while an app is off or gone. */
+  notShown?: ThemePartsNotShown;
   /** App parts a refused publish named as missing a required setting: a section links to its settings. */
   settingsMissing?: ReadonlyArray<{ path: string; section: StorefrontSection | null }> | null;
   onOpenSection: (id: string) => void;
@@ -75,7 +75,7 @@ export function PublishDialog({ open, onOpenChange, live, draft, held, keptHere 
           <DialogDescription>{t("publishHelp")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
-          <ThemePartsNotShownAlert groups={notShown} />
+          {notShown ? <ThemePartsNotShownNote parts={notShown} /> : null}
           {settingsMissing ? (
             <Alert variant="destructive" data-publish-settings-missing>
               <TriangleAlert aria-hidden="true" />

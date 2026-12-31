@@ -45,7 +45,7 @@ function useLooks(apps: PartProps["apps"]): Look[] {
       const template = storefrontStartTemplate(id);
       return { id, name: STOREFRONT_STARTS[id].name[locale], tokens: storefrontTemplateTheme(template, id).tokens, choice: { kind: "core", key: template, start: id } };
     }),
-    ...appTemplates(apps).map(({ key, name, theme, pictures }): Look => ({ id: key, name, pictures, tokens: { ...storefrontTemplateTheme("bazaar").tokens, ...theme.tokens }, choice: { kind: "app", key, theme } })),
+    ...appTemplates(apps).map(({ key, name, theme, release, pictures }): Look => ({ id: key, name, pictures, tokens: { ...storefrontTemplateTheme("bazaar").tokens, ...theme.tokens }, choice: { kind: "app", key, theme, release } })),
   ], [apps, locale]);
 }
 
