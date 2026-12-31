@@ -98,7 +98,7 @@ export interface StorefrontTypeRole {
 
 /** Every size on a page is one of these, so the page's own title is always the largest thing on it, the banner apart. */
 export const STOREFRONT_TYPE_ROLES = {
-  banner: { size: [32, 48], line: [1.1, 1.35], face: "heading", weight: "pair" },
+  banner: { size: [32, 48], line: [1.1, 1.4], face: "heading", weight: "pair" },
   page: { size: [24, 32], line: [1.2, 1.4], face: "heading", weight: "pair" },
   product: { size: [20, 28], line: [1.25, 1.45], face: "heading", weight: "pair" },
   /** A product name over STOREFRONT_LONG_NAME letters. */

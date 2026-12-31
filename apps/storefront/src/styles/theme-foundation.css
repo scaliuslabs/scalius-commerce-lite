@@ -167,7 +167,9 @@
   --theme-text-menu: calc(0.9375rem - 0.125rem * var(--theme-caps-on, 0));
   --theme-button-text: calc(0.9375rem - 0.125rem * var(--theme-caps-on, 0));
   --theme-text-menu-large: 1.625rem;
-  --theme-text-loud: 1.3125rem;
+  /* The most that stands whole in a card of two across a phone: 14 at 320 wide, 16 at 360, 20 at 390. */
+  --theme-card-most: max(0.875rem, 12.5vw - 1.8125rem);
+  --theme-text-loud: min(1.3125rem, var(--theme-card-most));
   /* A name under a small picture: an option's, and a category's, of which four stand across the narrowest phones ("Smartphones" on one line). */
   --theme-text-caption: max(var(--theme-text-badge), 0.8125rem);
   --theme-text-tile: min(var(--theme-text-small), 3.4vw + 0.05rem);

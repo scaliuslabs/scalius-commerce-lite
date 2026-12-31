@@ -638,7 +638,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   const probe = document.createElement("span");
   const ROLES = ["banner", "page", "product", "product-long", "section", "price", "group", "reading", "body", "small", "badge", "name", "loud", "logo", "menu", "menu-large", "row", "caption", "tile"].map((role) => `var(--theme-text-${role})`)
     // A button's words, and the name on a tile (product-card.css).
-    .concat("var(--theme-button-text)", "min(calc(var(--theme-text-name) * 1.3), 4.6vw)", "min(var(--theme-text-name), 4.6vw)", "min(var(--theme-text-loud), 4.4vw)");
+    .concat("var(--theme-button-text)", "min(calc(var(--theme-text-name) * 1.3), var(--theme-card-most))", "min(var(--theme-text-name), var(--theme-card-most))");
   // Inside what opens over the page the same roles have sizes of their own (.sheet, the cart's drawer).
   const scales = new Map();
   const scaleAt = (el) => {
