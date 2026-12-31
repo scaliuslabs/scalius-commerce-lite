@@ -6,6 +6,8 @@ import { z } from "zod";
 import { storefrontAppKeySchema, storefrontAppValuesSchema, storefrontSkinRefSchema } from "./apps";
 import { atLeast, type FitCondition } from "./fit";
 import { storefrontSectionStyleSchema } from "./section-style";
+import { storefrontIconSchema } from "./icons";
+import { storefrontFocalPointSchema, storefrontPictureFitSchema } from "./picture-settings";
 import { STOREFRONT_INVALID_LINK, isStorefrontThemeLinkPath, storefrontLinkSchema } from "./links";
 import { storefrontSettingBindingsSchema } from "./bindings";
 import { isCustomFieldKey, isCustomFieldNamespace } from "../custom-field-keys";
@@ -84,19 +86,10 @@ export type StorefrontNewsletterEmailField = (typeof STOREFRONT_NEWSLETTER_EMAIL
 export const STOREFRONT_NEWSLETTER_BUTTON_LABEL_MAX = 40;
 
 /**
- * Where a photo's subject is, as percentages of its width (`x`) and height
- * (`y`): a cropped banner keeps that point in frame.
- */
-export const storefrontFocalPointSchema = z.object({
-  x: z.number().min(0).max(100),
-  y: z.number().min(0).max(100),
-}).strict();
-export type StorefrontFocalPoint = z.infer<typeof storefrontFocalPointSchema>;
-export const STOREFRONT_DEFAULT_FOCAL_POINT: Readonly<StorefrontFocalPoint> = Object.freeze({ x: 50, y: 50 });
-
-/**
  * One hero slide: its computer image (also the phone image unless
- * `phoneImage` names one), each with its own focal point, the alt text
+ * `phoneImage` names one), each with its own focal point and its own way to
+ * lie there (`fit`; absent, pictures.ts decides: a slide without words is a
+ * ready-made banner and shows whole), the alt text
  * (what the image shows; never drawn over it; the editor asks for it, and a
  * slide without it still shows), optional words over the
  * image and a link (a navigation-safe href; null: the slide is not a link).
@@ -110,6 +103,8 @@ export const storefrontHeroSlideSchema = z.object({
   phoneImage: recordId.optional(),
   focalPoint: storefrontFocalPointSchema,
   phoneFocalPoint: storefrontFocalPointSchema.optional(),
+  fit: storefrontPictureFitSchema.optional(),
+  phoneFit: storefrontPictureFitSchema.optional(),
   alt: z.string().trim().max(STOREFRONT_HERO_SLIDE_TEXT_LIMITS.alt),
   eyebrow: storefrontSectionEyebrowSchema.optional(),
   heading: z.string().trim().max(STOREFRONT_HERO_SLIDE_TEXT_LIMITS.heading).optional(),
@@ -157,6 +152,10 @@ export interface StorefrontSectionParts {
   cta: typeof storefrontSectionCtaSchema;
   /** The style every section takes, a platform's and an app's alike (section-style.ts). */
   style: typeof storefrontSectionStyleSchema;
+  /** The icon beside a point, a card or a column (icons.ts). */
+  icon: typeof storefrontIconSchema;
+  /** The part of a picture that stays in view. */
+  focalPoint: typeof storefrontFocalPointSchema;
 }
 const SECTION_PARTS: StorefrontSectionParts = {
   skin: storefrontSkinRefSchema,
@@ -168,6 +167,8 @@ const SECTION_PARTS: StorefrontSectionParts = {
   text: storefrontSectionTextSchema,
   cta: storefrontSectionCtaSchema,
   style: storefrontSectionStyleSchema,
+  icon: storefrontIconSchema,
+  focalPoint: storefrontFocalPointSchema,
 };
 
 function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...parts }: StorefrontSectionParts) {
@@ -187,6 +188,9 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
   /** Where the section's own long text stands under the heading. */
   const wordsOverBody = { eyebrow, cta };
   const blockHidden = { hidden: z.boolean().optional(), bindings: bindings.optional() };
+  /** How the picture beside these lies in its place (picture-settings.ts). */
+  const pictured = { fit: storefrontPictureFitSchema.optional(), focalPoint: parts.focalPoint.optional() };
+  const icon = parts.icon.optional();
   /**
    * One section type. `version` is its settings' version (1 unless given);
    * `upgrades[n]` turns its settings at version `n` into version `n + 1`
@@ -256,7 +260,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
           z.object({ kind: z.literal("delivery-facts") }).strict(),
           z.object({
             kind: z.literal("custom"),
-            items: z.array(z.object({ title: z.string().trim().min(1).max(60), detail: z.string().trim().max(80), ...blockHidden }).strict()).min(1).max(4),
+            items: z.array(z.object({ title: z.string().trim().min(1).max(60), detail: z.string().trim().max(80), icon, ...blockHidden }).strict()).min(1).max(4),
           }).strict(),
         ]),
       }).strict(),
@@ -278,6 +282,8 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
         title,
         ...words,
         categoryIds: idList(STOREFRONT_CATEGORY_TILES_LIMIT, "category"),
+        /** The categories' own pictures here. Absent: as the shop shows them everywhere (`blocks.listing.photos`). */
+        photos: storefrontPictureFitSchema.optional(),
       }).strict(),
       defaults: { style: "round", title: "", categoryIds: [] },
       requires: [atLeast("topCategoryCount", 2)],
@@ -363,7 +369,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
       settings: z.object({
         title,
         ...words,
-        cards: z.array(z.object({ mediaId: recordId, title: z.string().trim().min(1).max(60), subtitle: z.string().trim().max(120).optional(), href, ...blockHidden }).strict()).max(8),
+        cards: z.array(z.object({ mediaId: recordId, title: z.string().trim().min(1).max(60), subtitle: z.string().trim().max(120).optional(), href, ...pictured, ...blockHidden }).strict()).max(8),
       }).strict(),
       defaults: { title: "", cards: [] },
     }),
@@ -381,6 +387,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
           /** What the image shows (its alt text). */
           alt: z.string().trim().max(160),
           href: href.nullable(),
+          ...pictured,
           ...blockHidden,
         }).strict()).max(5),
       }).strict(),
@@ -393,7 +400,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
      */
     lookbook: section({
       type: "lookbook",
-      settings: z.object({ title, ...words, mediaId, source: productSource, photo: z.enum(["tall", "square"]) }).strict(),
+      settings: z.object({ title, ...words, mediaId, ...pictured, source: productSource, photo: z.enum(["tall", "square"]) }).strict(),
       defaults: { title: "", mediaId: null, source: { kind: "newest" }, photo: "tall" },
     }),
     /**
@@ -409,7 +416,10 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
         heading,
         text: parts.text,
         mediaId,
+        ...pictured,
         cta: parts.cta,
+        /** Where the whole banner leads when it has no button: a ready-made one has its button drawn in it. */
+        link: href.nullable().optional(),
       }).strict(),
       defaults: { layout: "full", heading: "", text: "", mediaId: null, cta: null },
     }),
@@ -429,13 +439,14 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
           ...wordsOverBody,
           body: z.string().trim().max(2000),
           mediaId,
+          ...pictured,
           imageSide: z.enum(["start", "end"]),
         }).strict(),
         z.object({
           layout: z.literal("multicolumn"),
           heading,
           ...wordsOverBody,
-          columns: z.array(z.object({ title, text: z.string().trim().max(400), ...blockHidden }).strict()).max(4),
+          columns: z.array(z.object({ title, text: z.string().trim().max(400), icon, ...blockHidden }).strict()).max(4),
         }).strict(),
         z.object({
           layout: z.literal("testimonial"),
@@ -476,7 +487,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
       settings: z.object({
         heading: heading.optional(),
         ...wordsWithoutCta,
-        cards: z.array(z.object({ title: z.string().trim().min(1).max(60), text: z.string().trim().max(120), href, ...blockHidden }).strict()).max(4),
+        cards: z.array(z.object({ title: z.string().trim().min(1).max(60), text: z.string().trim().max(120), href, icon, ...blockHidden }).strict()).max(4),
       }).strict(),
       defaults: { cards: [] },
     }),
@@ -501,6 +512,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
           { message: "Use a YouTube or Vimeo link.", params: { reason: STOREFRONT_INVALID_LINK } },
         ),
         mediaId,
+        ...pictured,
       }).strict(),
       defaults: { title: "", video: "", mediaId: null },
     }),
@@ -551,6 +563,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...
         heading,
         text: parts.text,
         mediaId: mediaId.optional(),
+        ...pictured,
         email: z.enum(STOREFRONT_NEWSLETTER_EMAIL_FIELDS).optional(),
         whatsapp: z.boolean().optional(),
         buttonLabel: z.string().trim().max(STOREFRONT_NEWSLETTER_BUTTON_LABEL_MAX).optional(),

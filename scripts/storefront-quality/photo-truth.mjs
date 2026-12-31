@@ -138,7 +138,8 @@ export async function measurePhotos(page, { smallest = 40 } = {}) {
   const measured = [];
   for (const photo of photos) {
     const file = await fileOf(photo.src);
-    if (!file) continue;
+    // (Letters in a drawing are set by whoever draws it, here another program with other fonts.)
+    if (!file || file.subarray(0, 4096).includes("<text")) continue;
     const [width, height] = [Math.max(1, Math.round(photo.drawn.w)), Math.max(1, Math.round(photo.drawn.h))];
     const { data } = await sharp(file).ensureAlpha().resize(width, height, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
     const studio = studioOf(data, width, height);

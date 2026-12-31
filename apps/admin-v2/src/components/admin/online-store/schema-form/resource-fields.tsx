@@ -8,7 +8,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ImageIcon, Search, Trash2 } from "lucide-react";
 import { getApiV1AdminCollections } from "@scalius/api-client/sdk";
 import { mediaImageUrl } from "@scalius/shared/media-variants";
-import { canonicalStorefrontLink } from "@scalius/shared/storefront-theme";
+import { canonicalStorefrontLink, type StorefrontPictureSize } from "@scalius/shared/storefront-theme";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { SearchableSelect, type SearchableSelectLoader } from "~/components/ui/searchable-select";
@@ -24,6 +24,8 @@ import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import { formatDateTime, useMessages } from "~/i18n";
 import { fieldMessages } from "~/i18n/field";
 import { onlineStoreMessages } from "~/i18n/online-store";
+import { pictureMessages } from "~/i18n/pictures";
+import { PictureSize } from "../pictures/PictureSize";
 import { NavigationResourcePicker } from "../NavigationResourcePicker";
 import { mediaPreview, moveAt, removeAt, type SectionMediaPreview } from "./media-previews";
 import { Field } from "~/components/ui/field";
@@ -120,7 +122,7 @@ export function LinkField({ id, label, help, value, onChange, error, nullable = 
  * One image from Files, stored as its media id: a preview, Select or Change,
  * and Remove when `onRemove` is given. A rejected save marks it by `id`.
  */
-export function MediaField({ id, label, help, mediaId, previews, onPick, onRemove, error, fit = "cover", optional = false }: {
+export function MediaField({ id, label, help, mediaId, previews, onPick, onRemove, error, fit = "cover", size, optional = false }: {
   id: string;
   label: string;
   /** Says "(optional)" after the label. */
@@ -133,19 +135,25 @@ export function MediaField({ id, label, help, mediaId, previews, onPick, onRemov
   error?: string;
   /** `contain` for logos and icons, which must show whole. */
   fit?: "cover" | "contain";
+  /** The size a picture for this place is best made in. */
+  size?: StorefrontPictureSize;
 }) {
   const t = useMessages(onlineStoreMessages);
   const fields = useMessages(fieldMessages);
+  const pictures = useMessages(pictureMessages);
   const server = useFieldProblem(id);
   const shown = error ?? server.error;
   const preview = mediaId ? previews.get(mediaId) : undefined;
   return (
     // The label sits above, as every other field's does; the image and its buttons below it.
     <div id={id} role="group" aria-labelledby={`${id}-label`} className="space-y-1.5">
-      <p id={`${id}-label`} className="text-body font-medium">
-        {label}
-        {optional ? <span className="font-normal text-muted-foreground"> {fields("optional")}</span> : null}
-      </p>
+      <div className="flex items-baseline justify-between gap-2">
+        <p id={`${id}-label`} className="min-w-0 text-body font-medium">
+          {label}
+          {optional ? <span className="font-normal text-muted-foreground"> {fields("optional")}</span> : null}
+        </p>
+        {size ? <PictureSize size={size} /> : null}
+      </div>
       {help ? <p className="text-body text-muted-foreground">{help}</p> : null}
       <div className="flex items-center gap-3">
       <div className="grid h-16 w-24 shrink-0 place-items-center overflow-clip rounded-lg border bg-muted">
@@ -195,7 +203,8 @@ export function MediaField({ id, label, help, mediaId, previews, onPick, onRemov
             </Button>
           ) : null}
         </div>
-        {shown ? <p id={`${id}-note`} role="alert" className="text-body text-destructive">{shown}</p> : null}
+        {shown ? <p id={`${id}-note`} role="alert" className="text-body text-destructive">{shown}</p>
+          : size && preview?.width && preview.width < size.width / 2 ? <p role="status" className="text-body text-warning">{pictures("problem_small")}</p> : null}
       </div>
       </div>
     </div>

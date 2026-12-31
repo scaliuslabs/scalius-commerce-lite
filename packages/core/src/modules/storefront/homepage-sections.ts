@@ -21,7 +21,7 @@ import {
   type StorefrontThemeBrand,
   type StorefrontThemeDocument,
 } from "@scalius/shared/storefront-theme";
-import { storedMediaUrl } from "../../integrations/storage";
+import { currentPublicMediaBase, storedMediaUrl, withPublicMediaUrl } from "../../integrations/storage";
 import { deps } from "../../cache-deps";
 import { mediaMarkSql } from "../media-references";
 import type { MediaMark } from "@scalius/shared/media-variants";
@@ -148,8 +148,22 @@ export function planPublishedThemeBrandMedia(db: Database) {
         SELECT CAST(layout_value.value AS TEXT)
         FROM ${themeSettings}, json_each(${themeSettings.colors}, '$.layouts') AS named_layout, json_each(named_layout.value, '$.skin.values') AS layout_value
         WHERE ${themeSettings.id} = 'default' AND layout_value.type = 'text'`;
+    // The merchant's own pictures among the blocks' icons: the announcement's and the delivery facts', then the phone tabs' (a path has no
+    // array index: PostgreSQL's reader knows members only).
+    const iconIds = sql`
+        SELECT CAST(json_extract(icon.value, '$.image') AS TEXT)
+        FROM ${themeSettings}, json_each(json_array(
+            json_extract(${themeSettings.colors}, '$.blocks.topBar.settings.icon'),
+            json_extract(${themeSettings.colors}, '$.blocks.facts.delivery'), json_extract(${themeSettings.colors}, '$.blocks.facts.pickup'),
+            json_extract(${themeSettings.colors}, '$.blocks.facts.cod'), json_extract(${themeSettings.colors}, '$.blocks.facts.returns')
+        )) AS icon
+        WHERE ${themeSettings.id} = 'default' AND icon.type = 'object'`;
+    const tabIds = sql`
+        SELECT CAST(json_extract(tab.value, '$.icon.image') AS TEXT)
+        FROM ${themeSettings}, json_each(${themeSettings.colors}, '$.blocks.mobileNav.settings.tabs') AS tab
+        WHERE ${themeSettings.id} = 'default' AND tab.type = 'object'`;
     const statement = db.select(homeMediaColumns).from(media).where(and(
-        sql`${media.id} IN (${sql.join([brandIds, skinIds, layoutIds], sql` UNION ALL `)})`,
+        sql`${media.id} IN (${sql.join([brandIds, skinIds, layoutIds, iconIds, tabIds], sql` UNION ALL `)})`,
         notInArray(media.status, ["deleting", "deleted"]),
     ));
     return {
@@ -246,11 +260,13 @@ export function planHomePromotions(db: Database, ids: readonly string[], now = D
  * Every image a theme names (brand, hero slides, section photos), for the
  * dashboard's previews (the same rules the storefront reads, uncapped).
  * `appMediaIds` adds the images its apps' settings name (only each app's
- * own schema says which values are images).
+ * own schema says which values are images). The addresses carry their marks as
+ * on the store's own pages: the previews lay each photo as the shop does.
  */
 export async function readThemeMedia(db: Database, theme: StorefrontThemeDocument, appMediaIds: readonly string[] = []): Promise<HomeMediaAsset[]> {
     const plan = planHomeMedia(db, [...new Set([...storefrontThemeMediaIds(theme), ...appMediaIds])]);
     const [statement] = plan.statements;
     if (!statement) return [];
-    return plan.resolve([await runAlone(statement)], 0);
+    const rows = [await runAlone(statement)];
+    return withPublicMediaUrl(currentPublicMediaBase(), () => plan.resolve(rows, 0), { marks: true });
 }

@@ -23,8 +23,8 @@ const FRAME_CSS = "[data-section-scheme]{background:var(--background);color:var(
   + "[data-section-picture]{position:relative;isolation:isolate;background:none;--muted-foreground:var(--foreground);--destructive:var(--foreground);--theme-sale:var(--foreground);--primary:var(--foreground);--primary-foreground:var(--background);--primary-hover:var(--foreground);--primary-link-hover:var(--foreground)}"
   + "[data-section-picture]::before,.section-picture{content:\"\";position:absolute;inset:0;z-index:-1;inline-size:100%;block-size:100%}"
   + "[data-section-picture]::before{background:var(--background);opacity:var(--section-shade)}"
-  + ".section-picture{z-index:-2;object-fit:cover}"
-  + "@media (max-width:767px){[data-section-hide=phone]{display:none}}"
+  + ".section-picture{z-index:-2;object-fit:cover;object-position:var(--at,50% 50%)}"
+  + "@media (max-width:767px){[data-section-hide=phone]{display:none}.section-picture{object-position:var(--at-phone,var(--at,50% 50%))}}"
   + "@media (min-width:768px){[data-section-hide=computer]{display:none}}";
 
 const block = (tokens: StorefrontThemeTokens, colors: StorefrontThemeColors, schemes: readonly StorefrontSectionScheme[], root = "") =>

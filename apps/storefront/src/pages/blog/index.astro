@@ -13,6 +13,8 @@ import { withoutShortcodes } from "@/lib/shortcodes";
 import { formatCount, formatStoreDateTime, pageLanguage } from "@/lib/store-time-zone";
 import { pagesCopy } from "@/lib/pages-copy";
 import { menuLabelFor } from "@/lib/menu-label";
+import { photoAt } from "@/lib/photo-ground";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
 
 const pageParam = Number(Astro.url.searchParams.get("page") ?? "1");
 const page = Number.isInteger(pageParam) && pageParam > 0 ? pageParam : 1;
@@ -41,6 +43,7 @@ const canonicalUrl = buildAbsoluteStorefrontSeoUrl("/blog");
 const isFilteredView = page > 1 || Boolean(tag);
 const language = pageLanguage();
 const copy = pagesCopy(language).blog;
+const { covers } = (await currentRequestTheme(Astro.locals)).theme.blocks.post;
 // The store's own name for the page: its menu link's words ("News"), else the catalogue's.
 const blogName = menuLabelFor(layoutData, "/blog") ?? copy.title;
 const description = tag ? copy.taggedDescription(tag) : copy.description;
@@ -143,7 +146,7 @@ function pageHref(nextPage: number): string {
           const excerpt = excerptFor(article);
           return (
             <article data-photo={photo ? "" : undefined}>
-              {photo && <img src={mediaImageUrl(photo, 640)} srcset={mediaImageSrcSet(photo)} sizes={index === 0 ? "(max-width: 639px) calc(100vw - 2rem), (max-width: 1023px) 50vw, 440px" : "(max-width: 639px) 112px, (max-width: 1023px) 50vw, 440px"} alt="" width="640" height="427" loading={index === 0 ? "eager" : "lazy"} fetchpriority={index === 0 ? "high" : undefined} decoding="async" />}
+              {photo && <img style={photoAt(photo)} data-whole={covers === "whole" ? "" : undefined} src={mediaImageUrl(photo, 640)} srcset={mediaImageSrcSet(photo)} sizes={index === 0 ? "(max-width: 639px) calc(100vw - 2rem), (max-width: 1023px) 50vw, 440px" : "(max-width: 639px) 112px, (max-width: 1023px) 50vw, 440px"} alt="" width="640" height="427" loading={index === 0 ? "eager" : "lazy"} fetchpriority={index === 0 ? "high" : undefined} decoding="async" />}
               <div>
                 <h2 class="type-group"><a href={`/blog/${article.slug}`}>{article.title}</a></h2>
                 {excerpt && <p class="posts-text">{excerpt}</p>}
@@ -229,6 +232,11 @@ function pageHref(nextPage: number): string {
     border-radius: var(--theme-card-radius);
     background: var(--muted);
     object-fit: cover;
+    object-position: var(--photo-at, 50% 50%);
+  }
+
+  .posts-list img[data-whole] {
+    object-fit: contain;
   }
 
   .posts-list h2 > a {

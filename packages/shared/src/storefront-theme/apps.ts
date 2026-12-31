@@ -11,6 +11,7 @@ import { PLUGIN_SETTING_KEY, PLUGIN_SETTING_LIST_MAX } from "../plugins/settings
 import { PLUGIN_PRODUCT_BLOCKS_MAX, PLUGIN_SURFACE_KEY_PATTERN } from "../plugins/storefront";
 import { storefrontSettingBindingsSchema } from "./bindings";
 import { STOREFRONT_COMPONENT_LIMITS } from "../plugins/storefront-protocol";
+import { STOREFRONT_FACT_KINDS } from "./icons";
 import { STOREFRONT_LAYOUTS_MAX } from "./layout-ids";
 
 /** One `list` item's field value. */
@@ -139,11 +140,28 @@ export const STOREFRONT_THEME_SKIN_UNITS = ["header", "footer", "product_card", 
  */
 export const STOREFRONT_SKIN_IMAGES_MAX = (STOREFRONT_THEME_SKIN_UNITS.length + STOREFRONT_LAYOUTS_MAX) * STOREFRONT_COMPONENT_LIMITS.skinImages;
 
+/** The merchant's own pictures among the icons of the blocks: the announcement's, a tab's, a delivery fact's. Reads stored blocks leniently. */
+export function storefrontBlockIconMedia(blocks: unknown): Array<{ path: string; mediaId: string }> {
+  const at = (value: unknown, key: string): unknown => (value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined);
+  const tabs = at(at(at(blocks, "mobileNav"), "settings"), "tabs");
+  const icons: Array<[path: string, icon: unknown]> = [
+    ["topBar.settings.icon", at(at(at(blocks, "topBar"), "settings"), "icon")],
+    ...(Array.isArray(tabs) ? tabs.map((tab, index): [string, unknown] => [`mobileNav.settings.tabs.${index}.icon`, at(tab, "icon")]) : []),
+    ...STOREFRONT_FACT_KINDS.map((kind): [string, unknown] => [`facts.${kind}`, at(at(blocks, "facts"), kind)]),
+  ];
+  return icons.flatMap(([path, icon]) => {
+    const image = at(icon, "source") === "image" ? at(icon, "image") : undefined;
+    return typeof image === "string" && image ? [{ path: `blocks.${path}.image`, mediaId: image }] : [];
+  });
+}
+
 /** A media id's shape (`media_…`): other values (texts, choices) are never looked up. */
 const MEDIA_ID_SHAPE = /^[a-z]+_[A-Za-z0-9_-]{3,80}$/;
 
 /**
- * The values of a document's app designs that could name an image (their
+ * What the layout read looks up beside the brand's images: the merchant's own
+ * pictures among the blocks' icons, then the
+ * values of a document's app designs that could name an image (their
  * top-level settings' id-shaped strings: the units', then the named layouts',
  * in key order): what the layout read looks up, so it needs no app schema.
  * Each app's schema later says which of them are images. Reads a stored
@@ -152,7 +170,7 @@ const MEDIA_ID_SHAPE = /^[a-z]+_[A-Za-z0-9_-]{3,80}$/;
 export function storefrontThemeSkinMediaCandidates(theme: unknown): string[] {
   const of = (value: unknown): Record<string, unknown> => (value && typeof value === "object" ? value as Record<string, unknown> : {});
   const skins = of(of(of(theme).apps).skins);
-  const ids = new Set<string>();
+  const ids = new Set(storefrontBlockIconMedia(of(theme).blocks).map(({ mediaId }) => mediaId));
   for (const skin of [...STOREFRONT_THEME_SKIN_UNITS.map((unit) => skins[unit]), ...Object.values(of(of(theme).layouts)).map((layout) => of(layout).skin)]) {
     const { values } = of(skin);
     if (!values || typeof values !== "object" || Array.isArray(values)) continue;

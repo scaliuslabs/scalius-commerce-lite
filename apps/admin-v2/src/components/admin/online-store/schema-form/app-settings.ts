@@ -12,7 +12,9 @@
  */
 import { z } from "zod";
 import {
+  isPluginIconValue,
   isPluginLinkValue,
+  pluginPictureKey,
   PLUGIN_MEDIA_ID,
   PLUGIN_PRODUCT_ID,
   PLUGIN_PRODUCT_SOURCE,
@@ -63,6 +65,9 @@ const own = (values: Readonly<Record<string, unknown>>, key: string) => Object.p
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
 const isItem = (value: unknown): value is AppSettingItem => typeof value === "object" && value !== null && !Array.isArray(value)
   && Object.values(value).every((each) => each === null || ["string", "number", "boolean"].includes(typeof each));
+
+/** The keys a field's value stands under: a framed picture's has how it lies beside it. */
+const settingKeys = ({ key, type, frame }: Pick<ThemeAppSettingField, "key" | "type" | "frame">): string[] => (type === "image" && frame ? [key, pluginPictureKey(key)] : [key]);
 
 /** The fields a theme placement draws: every one but secrets (an app never offers those to the theme). */
 export function themeAppFields(fields: readonly ThemeAppSettingField[]): ThemeAppSettingField[] {
@@ -174,6 +179,8 @@ export function appSettingProblem(field: ThemeAppSettingField, value: unknown): 
       return typeof value === "string" && COLOR.test(value) ? null : { kind: "color" };
     case "image":
       return typeof value === "string" && PLUGIN_MEDIA_ID.test(value) ? null : { kind: "invalid" };
+    case "icon":
+      return typeof value === "string" && isPluginIconValue(value) ? null : { kind: "invalid" };
     case "product":
       return typeof value === "string" && PLUGIN_PRODUCT_ID.test(value) ? null : { kind: "invalid" };
     case "products": {
@@ -187,7 +194,7 @@ export function appSettingProblem(field: ThemeAppSettingField, value: unknown): 
     case "list": {
       if (!Array.isArray(value) || !value.every(isItem)) return { kind: "invalid" };
       // An item names only its declared fields (the app reads a list with others as unset).
-      const keys = new Set((field.fields ?? []).map((each) => each.key));
+      const keys = new Set((field.fields ?? []).flatMap(settingKeys));
       if (value.some((item) => Object.keys(item).some((key) => !keys.has(key)))) return { kind: "invalid" };
       if (field.min !== null && value.length < field.min) return { kind: "fewItems", min: field.min };
       if (field.max !== null && value.length > field.max) return { kind: "manyItems", max: field.max };
@@ -253,11 +260,11 @@ export function withAppSettingValue(
   value: AppSettingValue | undefined,
 ): AppSettingValues {
   const next: AppSettingValues = {};
-  for (const field of themeAppFields(fields)) {
-    if (field.key === key) {
+  for (const each of themeAppFields(fields).flatMap(settingKeys)) {
+    if (each === key) {
       if (value !== undefined) next[key] = value;
-    } else if (own(values, field.key) && values[field.key] !== undefined) {
-      next[field.key] = values[field.key]!;
+    } else if (own(values, each) && values[each] !== undefined) {
+      next[each] = values[each]!;
     }
   }
   return next;

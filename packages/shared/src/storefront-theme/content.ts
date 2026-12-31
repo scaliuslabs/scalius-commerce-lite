@@ -12,6 +12,8 @@ import { STOREFRONT_LAYOUTS_MAX } from "./layout-ids";
 import { storefrontLayoutSkin, type StorefrontLayout } from "./layout-shape";
 import { DEFAULT_STOREFRONT_THEME_BRAND, STOREFRONT_BRAND_IMAGE_KEYS } from "./brand";
 import { storefrontVariantSpec } from "./blocks";
+import { storefrontBlockIconMedia } from "./apps";
+import { STOREFRONT_FACT_KINDS } from "./icons";
 import { STOREFRONT_LIGHT_COLOR_SCHEME, storefrontThemeFieldBorder, storefrontTokensKeepingColorScheme } from "./tokens";
 import { emptyStorefrontPageTemplates } from "./pages";
 import { storefrontThemeWithReadableDarkColors, type StorefrontHomeMode, type StorefrontThemeDocument } from "./document";
@@ -22,7 +24,7 @@ import { storefrontTemplateTheme } from "./templates";
 
 /** Block settings that are the merchant's words, by slot. */
 export const STOREFRONT_BLOCK_CONTENT_KEYS = {
-  topBar: ["text", "link"],
+  topBar: ["text", "link", "icon"],
   footer: ["about"],
 } as const;
 
@@ -34,7 +36,7 @@ export const STOREFRONT_BLOCK_CONTENT_KEYS = {
 const OWN_CONTENT_KEYS: Record<StorefrontSectionType, readonly string[]> = {
   hero: ["slides"],
   "usp_strip": ["source"],
-  "category_tiles": ["categoryIds", "title"],
+  "category_tiles": ["categoryIds", "title", "photos"],
   collections: ["collectionIds", "title"],
   "product_rail": ["title", "source"],
   "product_grid": ["title", "source"],
@@ -42,19 +44,19 @@ const OWN_CONTENT_KEYS: Record<StorefrontSectionType, readonly string[]> = {
   "product_tabs": ["title", "tabs"],
   "shop_by": ["title", "cards"],
   "banner_mosaic": ["tiles"],
-  lookbook: ["title", "mediaId", "source"],
-  banner: ["heading", "text", "mediaId", "cta"],
+  lookbook: ["title", "mediaId", "fit", "focalPoint", "source"],
+  banner: ["heading", "text", "mediaId", "fit", "focalPoint", "cta", "link"],
   "brand_wall": ["title"],
-  editorial: ["heading", "body", "mediaId", "columns", "quotes"],
+  editorial: ["heading", "body", "mediaId", "fit", "focalPoint", "columns", "quotes"],
   specifications: ["heading", "objectField", "rows"],
   faq: ["heading", "items"],
   "utility_cards": ["cards"],
   "endless_grid": ["title"],
-  video: ["title", "video", "mediaId"],
+  video: ["title", "video", "mediaId", "fit", "focalPoint"],
   "seo_text": ["heading", "body"],
   "recently_viewed": ["title"],
   objects: ["heading", "typeId"],
-  newsletter: ["heading", "text", "mediaId", "email", "whatsapp", "buttonLabel"],
+  newsletter: ["heading", "text", "mediaId", "fit", "focalPoint", "email", "whatsapp", "buttonLabel"],
 };
 
 /** With the words around the heading, which every type names in one place (a hero's stand in its slides). */
@@ -67,6 +69,12 @@ const wantsNoLink = (type: StorefrontSectionType, key: string, value: unknown) =
 
 type ContentSlot = keyof typeof STOREFRONT_BLOCK_CONTENT_KEYS;
 
+/** Writes one setting; an optional one that is not there leaves no key behind. */
+function putSetting(settings: Record<string, unknown>, key: string, value: unknown): void {
+  if (value === undefined) delete settings[key];
+  else settings[key] = value;
+}
+
 function withBlockContent<Block extends { variant: string; settings: Record<string, unknown> }>(
   slot: ContentSlot,
   target: Block,
@@ -75,10 +83,9 @@ function withBlockContent<Block extends { variant: string; settings: Record<stri
   const spec = storefrontVariantSpec(slot, target.variant);
   let settings = { ...target.settings };
   for (const key of STOREFRONT_BLOCK_CONTENT_KEYS[slot]) {
-    // A bar switched off holds no words: the target keeps its own.
-    if (!(key in settings) || (source && !(key in source.settings))) continue;
     const value = source ? source.settings[key] : spec.defaults[key];
-    const candidate = { ...settings, [key]: structuredClone(value) };
+    const candidate = { ...settings };
+    putSetting(candidate, key, structuredClone(value));
     if (spec.settings.safeParse(candidate).success) settings = candidate;
   }
   return { ...target, settings };
@@ -108,7 +115,7 @@ const settingsOf = (blocks: Partial<Blocks> | undefined, slot: ContentSlot): Rec
 
 /** The words that go together: an announcement with its link, each of the footer's alone. */
 const WORD_GROUPS: ReadonlyArray<{ slot: ContentSlot; keys: readonly string[] }> = [
-  { slot: "topBar", keys: ["text", "link"] },
+  { slot: "topBar", keys: ["text", "link", "icon"] },
   ...STOREFRONT_BLOCK_CONTENT_KEYS.footer.map((key) => ({ slot: "footer" as const, keys: [key] })),
 ];
 
@@ -125,7 +132,7 @@ export function storefrontThemeWithoutTemplateWords(theme: StorefrontThemeDocume
   const blocks = structuredClone(theme.blocks);
   for (const { slot, keys } of templateWords(blocks, template)) {
     const { defaults } = storefrontVariantSpec(slot, blocks[slot].variant);
-    for (const key of keys) settingsOf(blocks, slot)[key] = structuredClone(defaults[key]);
+    for (const key of keys) putSetting(settingsOf(blocks, slot), key, structuredClone(defaults[key]));
   }
   return { ...theme, blocks };
 }
@@ -412,6 +419,8 @@ function lookWithContent(target: StorefrontThemeDocument, source: StorefrontThem
     brand: structuredClone(source.brand),
     blocks: {
       ...target.blocks,
+      // The icons of what the store says of itself are chosen by the merchant, for every look.
+      ...(source.blocks.facts ? { facts: structuredClone(source.blocks.facts) } : {}),
       topBar: withBlockContent("topBar", target.blocks.topBar, source.blocks.topBar),
       footer: withBlockContent("footer", target.blocks.footer, source.blocks.footer),
     } as StorefrontThemeDocument["blocks"],
@@ -439,7 +448,7 @@ export function storefrontThemeWithDesign(design: StorefrontThemeDocument, curre
   const blocks = structuredClone(theme.blocks);
   for (const { slot, keys } of templateWords(design.blocks, template)) {
     if (keys.some((key) => hasContent(settingsOf(current.blocks, slot)[key]))) continue;
-    for (const key of keys) settingsOf(blocks, slot)[key] = settingsOf(design.blocks, slot)[key];
+    for (const key of keys) putSetting(settingsOf(blocks, slot), key, settingsOf(design.blocks, slot)[key]);
   }
   // A layout drawn by this theme's app design lost it when the store left (`storefrontLayoutsAfterTheme`).
   const layouts = theme.layouts && Object.fromEntries(Object.entries(theme.layouts).map(([id, layout]) => {
@@ -476,12 +485,13 @@ export function storefrontThemeWithContent(
   if (source) return storefrontThemeWithContentCarry(target, source).theme;
   const { translations: _look, layouts: _layouts, removedLayouts: _removed, ...look } = target;
   const { searchLayout: _search, ...pages } = target.pages;
+  const { facts: _facts, ...blocks } = target.blocks;
   return storefrontThemeWithReadableDarkColors({
     ...look,
     tokens: { ...target.tokens, ...STOREFRONT_LIGHT_COLOR_SCHEME },
     brand: { ...DEFAULT_STOREFRONT_THEME_BRAND },
     blocks: {
-      ...target.blocks,
+      ...blocks,
       topBar: withBlockContent("topBar", target.blocks.topBar, null),
       footer: withBlockContent("footer", target.blocks.footer, null),
     } as StorefrontThemeDocument["blocks"],
@@ -518,6 +528,19 @@ export interface StorefrontThemeMediaReference {
 const sectionMediaReferences = (section: StorefrontSection, at: string): StorefrontThemeMediaReference[] =>
   storefrontSectionMedia(section).map(({ path, mediaId }) => ({ path: `${at}.${path}`, mediaId }));
 
+/** The blocks without the icons that are pictures in `missing`: a tab shows the store's link icon, the others the place's own. */
+function withoutBlockIcons(blocks: StorefrontThemeDocument["blocks"], missing: ReadonlySet<string>): StorefrontThemeDocument["blocks"] {
+  if (!storefrontBlockIconMedia(blocks).some(({ mediaId }) => missing.has(mediaId))) return blocks;
+  const gone = (icon: unknown) => { const image = (icon as { image?: unknown } | undefined)?.image; return typeof image === "string" && missing.has(image); };
+  const next = structuredClone(blocks);
+  if (gone(next.topBar.settings.icon)) delete next.topBar.settings.icon;
+  if (next.mobileNav.variant === "bottom-tabs") {
+    for (const tab of next.mobileNav.settings.tabs) if (tab.kind === "link" && gone(tab.icon)) tab.icon = { source: "store", name: "link" };
+  }
+  for (const kind of STOREFRONT_FACT_KINDS) if (next.facts && gone(next.facts[kind])) delete next.facts[kind];
+  return next;
+}
+
 /**
  * Every image the document names, with its path (`brand.logo`,
  * `pages.home.2.settings.slides.0.image`, ...): what a save checks exists
@@ -528,6 +551,7 @@ export function storefrontThemeMediaReferences(theme: StorefrontThemeDocument): 
     theme.brand[key] ? [{ path: `brand.${key}`, mediaId: theme.brand[key]! }] : []);
   return [
     ...brand,
+    ...storefrontBlockIconMedia(theme.blocks),
     ...storefrontThemeSectionLists(theme).flatMap(({ path, sections }) =>
       sections.flatMap((section, index) => sectionMediaReferences(section, `${path}.${index}`))),
   ];
@@ -546,7 +570,7 @@ export function storefrontThemeWithoutMedia(theme: StorefrontThemeDocument, miss
   for (const key of STOREFRONT_BRAND_IMAGE_KEYS) {
     if (brand[key] && missing.has(brand[key]!)) brand[key] = null;
   }
-  return { ...mapStorefrontThemeSections(theme, (sections) => sections.map((section) => storefrontSectionWithoutMedia(section, missing))), brand };
+  return { ...mapStorefrontThemeSections(theme, (sections) => sections.map((section) => storefrontSectionWithoutMedia(section, missing))), brand, blocks: withoutBlockIcons(theme.blocks, missing) };
 }
 
 /** Every media id the document names, each once, in document order. */

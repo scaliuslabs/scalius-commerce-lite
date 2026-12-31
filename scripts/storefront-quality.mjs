@@ -22,6 +22,8 @@
  *   --pairs quick|deep  every pair of settings that can share a screen, judged by the design
  *                     rules (storefront-quality/pairs.mjs): quick is most of them in minutes, deep is all.
  *     [--seed 1] [--rows <n>] [--only page=product,width=360 | --only 12,40] [--pages 16] [--servers 5]
+ *   --pictures        every place for a picture or an icon, with every kind of picture merchants have, in every
+ *                     look (gallery/pictures.ts): each drawn frame is the one the editor shows; same options as --pairs.
  *   --press quick|deep  the shop used like a buyer: every control pressed, watched frame by frame,
  *                     on the difficult goods and the pairs (storefront-quality/press.mjs); same options as --pairs.
  *   --numbers         how compact each built-in theme is and what rhythm its spaces have (numbers.mjs).
@@ -71,6 +73,7 @@ function parseArgs(argv) {
     else if (flag === "--update-baseline") args.updateBaseline = true;
     else if (flag === "--paths") args.paths = value().split(",").filter(Boolean);
     else if (flag === "--pairs") { args.pairs = value(); if (!["quick", "deep"].includes(args.pairs)) throw new Error("--pairs is quick or deep"); }
+    else if (flag === "--pictures") args.pictures = true;
     else if (flag === "--press") { args.press = value(); if (!["quick", "deep"].includes(args.press)) throw new Error("--press is quick or deep"); }
     else if (["--seed", "--rows", "--pages", "--servers"].includes(flag)) { args[flag.slice(2)] = Number(value()); if (!Number.isInteger(args[flag.slice(2)]) || args[flag.slice(2)] < 1) throw new Error(`${flag} needs a whole number`); }
     else if (flag === "--known-cases") args.knownCases = true;
@@ -390,10 +393,11 @@ async function loadEntries(args, baseUrl) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 30).join("\n"));
+    console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 32).join("\n"));
     return 0;
   }
   if (args.pairs) return (await import("./storefront-quality/pairs.mjs")).runPairs(args);
+  if (args.pictures) return (await import("./storefront-quality/pairs.mjs")).runPairs({ ...args, pairs: "deep" }, "pictures");
   if (args.press) return (await import("./storefront-quality/press.mjs")).runPress(args);
   if (args.numbers) return (await import("./storefront-quality/numbers.mjs")).runNumbers(args);
   if (args.speed) return (await import("./storefront-quality/speed.mjs")).runSpeed(args);

@@ -8,8 +8,7 @@
  * read, and nothing when the app drew nothing.
  */
 import { productCardModel, type ProductCardProduct } from "@/components/cards/card-model";
-import { STOREFRONT_CATEGORY_TILES_LIMIT, HOME_COLLECTIONS_FALLBACK_LIMIT, HOME_NOTHING_SOLD_KEY, HOME_PICKED_PRODUCTS_KEY, homeSectionProductLists, STOREFRONT_CATEGORY_TILES_MINIMUM, storefrontProductSourceKey, storefrontSectionHeaded, storefrontSectionNeedsContent, storefrontSectionRenderer, type StorefrontProductSource, type StorefrontSection, type StorefrontSectionOf } from "@scalius/shared/storefront-theme";
-import { storefrontCanonicalJson } from "@scalius/shared/storefront-theme/fingerprint";
+import { STOREFRONT_CATEGORY_TILES_LIMIT, HOME_COLLECTIONS_FALLBACK_LIMIT, HOME_NOTHING_SOLD_KEY, HOME_PICKED_PRODUCTS_KEY, homeSectionProductLists, STOREFRONT_CATEGORY_TILES_MINIMUM, storefrontBannerJoins, storefrontProductSourceKey, storefrontSectionHeaded, storefrontSectionNeedsContent, storefrontSectionRenderer, type StorefrontProductSource, type StorefrontSection, type StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import type { CollectionWithProducts, Product } from "@/lib/api";
 import type {
   HomepageBrand,
@@ -133,7 +132,7 @@ export function homepageHero(
       href: card.href,
       price: { current: card.price.current, regular: card.price.regular, soldOut: card.soldOut ? storefrontCopy(language).badge.soldOut : null },
     };
-  });
+  }, section.settings.layout);
 }
 
 /** The title category tiles show: the section's own, else "Shop by category". */
@@ -675,10 +674,7 @@ export function homepageRenderUnits(
     // A skinned banner is a unit of its own: its skin draws it whole.
     if (section.type === "banner" && section.settings.layout !== "full" && !section.skin) {
       const last = units.at(-1);
-      const size = section.settings.layout === "two-up" ? 2 : 4;
-      // One frame holds a row, so a banner with another style starts its own: each keeps its colours and its screens.
-      if (last?.kind === "banners" && last.layout === section.settings.layout && last.sections.length < size
-        && storefrontCanonicalJson(last.sections[0]!.style ?? {}) === storefrontCanonicalJson(section.style ?? {})) {
+      if (last?.kind === "banners" && storefrontBannerJoins(last.sections, section)) {
         last.sections.push(section);
       } else {
         units.push({ kind: "banners", layout: section.settings.layout, sections: [section] });

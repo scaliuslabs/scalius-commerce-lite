@@ -254,7 +254,7 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
     const element = slide && find(slide.id);
     if (!element) return;
     showing = true;
-    for (const dot of element.querySelectorAll('[data-carousel-type] [data-nav-index="' + slide.index + '"]')) dot.click();
+    for (const dot of element.querySelectorAll('[data-banner-to="' + slide.index + '"]')) dot.click();
     showing = false;
   };
   const reveal = (id) => {

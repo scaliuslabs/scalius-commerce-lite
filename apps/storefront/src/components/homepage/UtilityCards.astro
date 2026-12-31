@@ -4,6 +4,8 @@
 // store locations).
 import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import Icon from "@/components/icons/Icon.astro";
+import StoreIcon from "@/components/icons/StoreIcon.astro";
+import type { HomepageMediaAsset } from "@/lib/api/storefront";
 
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
@@ -13,9 +15,10 @@ import SectionWords from "./SectionWords.astro";
 
 interface Props {
   section: StorefrontSectionOf<"utility_cards">;
+  media: ReadonlyMap<string, HomepageMediaAsset>;
 }
 
-const { section } = Astro.props;
+const { section, media } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).home;
 const cards = section.settings.cards;
@@ -37,6 +40,7 @@ const headingId = `home-${section.id}-title`;
               rel={external ? "noopener noreferrer" : undefined}
               class="flex h-full min-h-20 items-center gap-3 rounded-card border border-border bg-background px-3 py-3 transition-colors hover:border-primary md:px-4"
             >
+              {card.icon && <StoreIcon icon={card.icon} media={media} class="shrink-0" />}
               <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 <span class="block text-sm font-semibold text-foreground md:text-base">{card.title}</span>
                 {card.text && <span class="mt-0.5 block text-sm text-muted-foreground">{card.text}</span>}

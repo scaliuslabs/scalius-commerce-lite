@@ -6,7 +6,6 @@ import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import { seoTextBlocks } from "@/lib/homepage-sections";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
-import { coverSizes } from "@scalius/shared/responsive-sizes";
 import RichTextSection from "./RichTextSection.astro";
 import TextBlocks from "./TextBlocks.astro";
 
@@ -14,16 +13,19 @@ import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import Container from "@/components/ui/Container.astro";
 import SectionWords from "./SectionWords.astro";
-import { photoAt } from "@/lib/photo-ground";
+import StoreIcon from "@/components/icons/StoreIcon.astro";
+import { alonePicture, pictureMark } from "@/lib/picture-place";
 
 interface Props {
   section: StorefrontSectionOf<"editorial">;
   photo: HomepageMediaAsset | null;
+  /** The page's pictures, for a column's icon that is one of the merchant's own. */
+  media: ReadonlyMap<string, HomepageMediaAsset>;
   aboveFold: boolean;
   previewMarks?: boolean;
 }
 
-const { section, photo, aboveFold, previewMarks = false } = Astro.props;
+const { section, photo, media, aboveFold, previewMarks = false } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).home;
 const settings = section.settings;
@@ -45,10 +47,10 @@ const columnClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-2
         {photo && (
           <div class="story-frame">
             <img
-              style={photoAt(photo.url)}
+              {...pictureMark("mediaId")}
+              {...alonePicture(photo, settings, "(max-width: 767px) 100vw, 60vw", 3 / 2)}
               src={mediaImageUrl(photo.url, 960)}
               srcset={mediaImageSrcSet(photo.url)}
-              sizes={coverSizes("(max-width: 767px) calc(100vw - 2rem), 50vw", 3 / 2, photo)}
               alt={photo.alt}
               width={photo.width ?? 1200}
               height={photo.height ?? 900}
@@ -74,6 +76,7 @@ const columnClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-2
       <ul class={`grid gap-group ${columnClass}`}>
         {columns.map((column) => (
           <li class="[overflow-wrap:anywhere]">
+            {column.icon && <StoreIcon icon={column.icon} media={media} size={28} class="mb-pair block" />}
             {column.title && <h3 class="text-base font-semibold text-foreground">{column.title}</h3>}
             {column.text && <p class="mt-tie whitespace-pre-line text-sm text-muted-foreground">{column.text}</p>}
           </li>
@@ -124,6 +127,7 @@ const columnClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-2
 
   @media (max-width: 47.99rem) {
     .story-frame > img {
+      --place: 100vw;
       inline-size: 100vw;
       max-inline-size: none;
       margin-inline: calc(var(--theme-gutter) * -1);

@@ -2,6 +2,7 @@
 // (`blocks.post`): how the merchant's words are set, never what they say. The
 // words, the photo, the author and the date are the page's own.
 import { z } from "zod";
+import { storefrontPictureFitSchema } from "./picture-settings";
 
 /** How wide the words run: the measure of a text, or the whole page (tables, size charts). */
 export const STOREFRONT_READING_WIDTHS = ["text", "wide"] as const;
@@ -25,6 +26,8 @@ export const storefrontPostBlockSchema = z.object({
   ...reading,
   /** Who wrote it, when, and how long it takes to read. */
   byline: z.boolean(),
+  /** The posts' photos in the list of posts. Absent: they fill their frames. */
+  covers: storefrontPictureFitSchema.optional(),
 }).strict();
 export type StorefrontPageBlock = z.infer<typeof storefrontPageBlockSchema>;
 export type StorefrontPostBlock = z.infer<typeof storefrontPostBlockSchema>;

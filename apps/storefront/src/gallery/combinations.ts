@@ -48,6 +48,7 @@ import {
 } from "./entries";
 import { NOOR_EXTENSION, NOOR_ID, noorLandingSections, noorTheme } from "./noor";
 import { COMPARED, GIFT_CARDS, JOURNALS, OFFERS, PAYMENTS } from "./pages";
+import { pictureCombinations, pictureEntry } from "./pictures";
 import { settingChoices, settingWith, type SettingsSchema } from "./variants";
 
 const COMBINATION_WIDTHS = [320, 360, 390, 768, 1024, 1280, 1440] as const;
@@ -266,6 +267,7 @@ const HARD_GOODS: CombinationRow[] = [
 const COMBINATION_SETS = {
   pair: (seed: number) => coveringArray({ factors: combinationFactors(), places: PLACES, first: RISKY, seed }),
   goods: (seed: number) => coveringArray({ factors: goodsFactors(), places: GOODS_PLACES, first: HARD_GOODS, seed }),
+  pictures: pictureCombinations,
 } as const;
 type CombinationSetName = keyof typeof COMBINATION_SETS;
 
@@ -426,13 +428,14 @@ export function singleChanges(): SingleChange[] {
   return singles;
 }
 
-const COMBINATION_ID = /^(pair|goods|one)-(\d+)-(\d+)$/;
+const COMBINATION_ID = /^(pair|goods|one|pictures)-(\d+)-(\d+)$/;
 const entries = new Map<string, GalleryEntry>();
 
 /** `pair-<seed>-<row>` or `goods-<seed>-<row>` as a gallery entry, made on request (every server process answers every id). */
 export function combinationEntry(id: string): GalleryEntry | null {
   const match = COMBINATION_ID.exec(id);
   if (!match) return null;
+  if (match[1] === "pictures") return pictureEntry(Number(match[2]), Number(match[3]));
   const known = entries.get(id);
   if (known) return known;
   const one = match[1] === "one";

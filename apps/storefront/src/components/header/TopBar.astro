@@ -2,20 +2,28 @@
 // The line above the header (theme block `topBar`): an offer or a warning for
 // everybody, in ink on the tint; without words there is none. One line of 32,
 // two where the words need them: nothing the merchant wrote is cut off.
+import type { StorefrontIconValue } from "@scalius/shared/storefront-theme";
+import StoreIcon from "@/components/icons/StoreIcon.astro";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
+
 interface Props {
   text: string;
   /** The announcement's link (a canonical navigation-safe href); null: plain words. */
   link: string | null;
+  /** The merchant's icon before the words. */
+  icon?: StorefrontIconValue;
 }
 
-const { text: rawText, link } = Astro.props;
+const { text: rawText, link, icon } = Astro.props;
+const { skinMedia } = await currentRequestTheme(Astro.locals);
+const shown = icon && icon.source !== "none" ? icon : null;
 const text = rawText.trim();
 const external = Boolean(link?.startsWith("https://"));
 ---
 
 {text && (
   <div class="top-line" data-top-bar="announcement">
-    {link ? <a href={link} data-top-bar-link {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{text}</a> : <p>{text}</p>}
+    {link ? <a href={link} data-top-bar-link {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{shown && <StoreIcon icon={shown} media={skinMedia} size={18} />}{text}</a> : <p>{shown && <StoreIcon icon={shown} media={skinMedia} size={18} />}{text}</p>}
   </div>
 )}
 
@@ -35,6 +43,13 @@ const external = Boolean(link?.startsWith("https://"));
     margin: 0;
     padding: 0.375rem var(--theme-gutter);
     text-wrap: balance;
+  }
+
+  /* In the line of the words, on their middle: with two lines it stays before the first. */
+  .top-line :global([data-icon]) {
+    display: inline-block;
+    margin-inline-end: 0.375rem;
+    vertical-align: -0.25em;
   }
 
   .top-line > a {

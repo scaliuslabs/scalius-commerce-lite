@@ -19,6 +19,8 @@ import {
 } from "./fit";
 import { storefrontAppValuesSchema, storefrontProductAppBlocksSchemaOf } from "./apps";
 import { storefrontLinkSchema, storefrontStorePathSchema } from "./links";
+import { STOREFRONT_ICON_SOURCES, storefrontFactIconsSchema, storefrontIconSchema } from "./icons";
+import { storefrontPictureFitSchema } from "./picture-settings";
 import { PLUGIN_ID_PATTERN } from "../plugins/ids";
 import { storefrontSettingBindingsSchema, type StorefrontSettingBindings } from "./bindings";
 import { STOREFRONT_PAGE_BLOCK_DEFAULT, STOREFRONT_POST_BLOCK_DEFAULT, storefrontPageBlockSchema, storefrontPostBlockSchema } from "./content-blocks";
@@ -122,12 +124,13 @@ export interface StorefrontCardRenderer {
 export const STOREFRONT_ANNOUNCEMENT_MAX_LENGTH = 160;
 
 /**
- * The line above the header: an offer or a warning for everybody, its words
- * and an optional link (a navigation-safe href). Without words there is none.
+ * The line above the header: an offer or a warning for everybody, its words,
+ * an optional link (a navigation-safe href) and an icon before them. Without
+ * words there is none.
  */
 export const STOREFRONT_TOP_BAR_VARIANTS = {
   announcement: variant({
-    settings: { text: z.string().trim().max(STOREFRONT_ANNOUNCEMENT_MAX_LENGTH), link: storefrontLinkSchema.nullable() },
+    settings: { text: z.string().trim().max(STOREFRONT_ANNOUNCEMENT_MAX_LENGTH), link: storefrontLinkSchema.nullable(), icon: storefrontIconSchema.optional() },
     defaults: { text: "", link: null },
     renders: true,
   }),
@@ -174,9 +177,6 @@ export const STOREFRONT_HEADER_VARIANTS = {
 export const STOREFRONT_MOBILE_TABS = ["home", "categories", "offers", "search", "compare", "cart", "account"] as const;
 export type StorefrontMobileTab = (typeof STOREFRONT_MOBILE_TABS)[number];
 
-/** The store's tab icons: one per destination, and a few for link tabs. */
-export const STOREFRONT_MOBILE_TAB_ICONS = [...STOREFRONT_MOBILE_TABS, "link", "page", "news", "support", "gift", "heart", "star", "chat", "bolt"] as const;
-
 export const STOREFRONT_MOBILE_TAB_LIMITS = { min: 3, max: 5, label: 24 } as const;
 /** A label's stored length bound, in UTF-16 units (the visible bound is `label` characters, counted as a reader sees them). */
 const MOBILE_TAB_LABEL_UNITS = STOREFRONT_MOBILE_TAB_LIMITS.label * 4;
@@ -188,14 +188,15 @@ export const STOREFRONT_MOBILE_TAB_REFUSALS = {
   label: "tab_label",
 } as const;
 
-/** A tab's icon: the store's, or a file the theme's app ships in `public/` (drawn only while that app is active). */
+/** A tab's icon: the store's, the merchant's own picture, or a file the theme's app ships in `public/` (drawn only while that app is active). */
 const mobileTabIconSchema = z.discriminatedUnion("source", [
-  z.object({ source: z.literal("store"), name: z.enum(STOREFRONT_MOBILE_TAB_ICONS) }).strict(),
+  STOREFRONT_ICON_SOURCES.store,
   z.object({
     source: z.literal("app"),
     app: z.string().regex(PLUGIN_ID_PATTERN),
     file: z.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9._/-]{0,200}$/).refine((file) => !file.split("/").includes(".."), "A file inside public/."),
   }).strict(),
+  STOREFRONT_ICON_SOURCES.image,
 ]);
 
 /** Zero-width, soft hyphen and bidi controls: they draw nothing, so they never make a label. */
@@ -479,6 +480,7 @@ export type StorefrontProductModule = keyof typeof STOREFRONT_PRODUCT_MODULES;
 export const storefrontThemeBlocksSchemaOf = (
   bindings: typeof storefrontSettingBindingsSchema = storefrontSettingBindingsSchema,
   values: typeof storefrontAppValuesSchema = storefrontAppValuesSchema,
+  icons: typeof storefrontFactIconsSchema = storefrontFactIconsSchema,
 ) => z.object({
   topBar: blockSchema(STOREFRONT_TOP_BAR_VARIANTS, bindings),
   header: blockSchema(STOREFRONT_HEADER_VARIANTS, bindings),
@@ -496,6 +498,8 @@ export const storefrontThemeBlocksSchemaOf = (
     head: z.enum(STOREFRONT_LISTING_HEADS),
     groups: z.enum(STOREFRONT_LISTING_GROUPS),
     more: z.enum(STOREFRONT_LISTING_MORE),
+    /** The categories' own pictures wherever the shop shows them: at the head of their page, as small pictures, in the menu. Absent: each place's own way. */
+    photos: storefrontPictureFitSchema.optional(),
   }).strict(),
   product: z.object({
     photos: z.enum(STOREFRONT_PRODUCT_PHOTOS),
@@ -527,6 +531,8 @@ export const storefrontThemeBlocksSchemaOf = (
   footer: blockSchema(STOREFRONT_FOOTER_VARIANTS, bindings),
   /** What happens after "Add to cart": the drawer opens, a small note says it, the note and on phones a bar with the total that stays, or the cart page comes. */
   cart: z.object({ after: z.enum(STOREFRONT_CART_AFTER) }).strict(),
+  /** The icons of what the store says of itself (delivery, pickup, cash on delivery, returns), in a strip of facts and under the buy buttons alike; one not named is the store's. */
+  facts: icons.optional(),
   /** How a content page and a blog post set the merchant's words (content-blocks.ts). */
   page: storefrontPageBlockSchema.default(() => ({ ...STOREFRONT_PAGE_BLOCK_DEFAULT })),
   post: storefrontPostBlockSchema.default(() => ({ ...STOREFRONT_POST_BLOCK_DEFAULT })),

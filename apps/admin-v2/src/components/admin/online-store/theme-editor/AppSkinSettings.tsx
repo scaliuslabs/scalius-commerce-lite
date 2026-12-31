@@ -138,6 +138,7 @@ function SkinPicker({ target, apps, chosen, update, media, idPrefix, choiceLabel
             </>
           ) : themeAppFields(entry.skin.settings).length > 0 ? (
             <AppSettingFields
+              ownPictures={!target.startsWith("section:")}
               idPrefix={idPrefix}
               fields={entry.skin.settings}
               values={chosen.values}

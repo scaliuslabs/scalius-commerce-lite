@@ -194,7 +194,7 @@ const root = only
           <section class:list={["home-banner", !lead && "home-section"]} data-layout={section.settings.layout}><Banner hero={homepageHero(section, content, money)} settings={section.settings} priority={lead} /></section>
         )}
 
-        {section.type === "usp_strip" && <UspStrip section={section} deliveryFacts={content.deliveryFacts} />}
+        {section.type === "usp_strip" && <UspStrip section={section} deliveryFacts={content.deliveryFacts} media={content.media} />}
 
         {section.type === "category_tiles" && (
           <CategoryTiles
@@ -270,6 +270,7 @@ const root = only
 
         {section.type === "editorial" && (
           <EditorialSection
+            media={content.media}
             previewMarks={marks}
             section={section}
             photo={section.settings.layout === "image-with-text" ? homepageMedia(content, section.settings.mediaId) : null}
@@ -285,7 +286,7 @@ const root = only
           <ObjectsSection section={section} object={object} media={content.media} {...money} {language} />
         )}
 
-        {section.type === "utility_cards" && <UtilityCards section={section} />}
+        {section.type === "utility_cards" && <UtilityCards section={section} media={content.media} />}
 
         {section.type === "endless_grid" && list && (
           <ProductSection title={section.settings.title.trim() || copy.moreToExplore} href={list.products.length < section.settings.pageSize ? null : "/search"} products={list.products} show="grid" alone={alone} aboveFold={lead} headingId={headingId} {...money} />

@@ -12,7 +12,7 @@ import { bindingSettingType } from "@scalius/shared/storefront-theme/bindings";
 import { DynamicSourcePicker } from "./DynamicSourcePicker";
 import { createContext, useContext, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Minus, Plus, Trash2 } from "lucide-react";
-import { STOREFRONT_CATEGORY_TILES_LIMIT, STOREFRONT_PICKED_PRODUCTS_LIMIT, storefrontButtonSample, STOREFRONT_CATEGORY_TILES_MINIMUM } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_CATEGORY_TILES_LIMIT, STOREFRONT_PICKED_PRODUCTS_LIMIT, storefrontButtonSample, STOREFRONT_CATEGORY_TILES_MINIMUM, type StorefrontIconName } from "@scalius/shared/storefront-theme";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -45,7 +45,6 @@ import {
   CollectionPicks,
   CollectionSelect,
   LinkField,
-  MediaField,
   ProductPick,
   ProductPicks,
   PromotionSelect,
@@ -55,6 +54,9 @@ import {
   type MediaPreviews,
 } from "./resource-fields";
 import { Field, ChoiceField } from "~/components/ui/field";
+import { IconField, type IconChoice } from "../pictures/IconField";
+import { PictureField, type PictureLaid } from "../pictures/PictureField";
+import { FormSectionContext, usePicturePlace } from "../pictures/theme-form";
 
 type Values = Record<string, unknown>;
 
@@ -71,6 +73,8 @@ export interface SettingWidgetProps {
   value: unknown;
   parent: Values;
   onChange: (value: unknown) => void;
+  /** Changes the setting and the ones that belong to it (how a picture lies in its place). */
+  onParent: (parent: Values) => void;
   /** The error at a data path under this one ("" for the setting itself). */
   error: (relative?: string) => string | undefined;
   media: MediaPreviews;
@@ -85,6 +89,9 @@ interface FormContext {
   widgets: Readonly<Record<string, SettingWidget>>;
   visible?: (path: string, parent: Values) => boolean;
   note?: (path: string) => string | undefined;
+  picturePath?: (dataPath: string) => string;
+  /** The icon a place shows until the merchant chooses one. */
+  ownIcon?: StorefrontIconName;
   media: MediaPreviews;
 }
 
@@ -142,9 +149,9 @@ const described = (id: string, help?: string, error?: string) => ({
 
 /** Settings by key: images, links and the records a setting names. */
 const KEY_WIDGETS: Readonly<Record<string, SettingWidget>> = {
-  mediaId: MediaWidget,
-  image: MediaWidget,
-  phoneImage: MediaWidget,
+  mediaId: PictureWidget,
+  image: PictureWidget,
+  phoneImage: PictureWidget,
   link: LinkWidget,
   href: LinkWidget,
   video: ({ id, label, help, value, spec, onChange, error }) => (
@@ -216,24 +223,44 @@ const KEY_WIDGETS: Readonly<Record<string, SettingWidget>> = {
   ),
 };
 
-function MediaWidget({ id, label, help, value, spec, onChange, error, media }: SettingWidgetProps) {
+/** A picture with how it lies in its place; a phone's own picture keeps its own. */
+function PictureWidget({ id, label, help, dataPath, value, spec, parent, onParent, error, media }: SettingWidgetProps) {
+  const { idPrefix, picturePath = (path) => path } = useForm();
   const mediaId = typeof value === "string" && value ? value : null;
+  const key = dataPath.split(".").at(-1)!;
+  const phone = key === "phoneImage";
+  const [fitKey, pointKey] = phone ? ["phoneFit", "phoneFocalPoint"] as const : ["fit", "focalPoint"] as const;
+  const place = usePicturePlace(picturePath(dataPath), media);
+  const put = (changes: Values) => onParent(Object.fromEntries(Object.entries({ ...parent, ...changes }).filter(([, each]) => each !== undefined)));
+  const section = useContext(FormSectionContext);
+  const button = section?.type === "banner" ? section.settings.cta : null;
+  const worded = section?.type === "banner" && dataPath === "mediaId" && Boolean(section.settings.heading || section.settings.text || button);
   return (
-    <MediaField
+    <PictureField
       id={id}
+      key={idPrefix}
       label={label}
       help={help}
       mediaId={mediaId}
       previews={media.previews}
+      place={place}
+      laid={{ fit: parent[fitKey] as PictureLaid["fit"], focalPoint: parent[pointKey] as PictureLaid["focalPoint"] }}
+      onLay={({ fit, focalPoint }) => put({ [fitKey]: fit, [pointKey]: focalPoint })}
       error={error()}
       onPick={(image) => {
         media.remember(image);
-        onChange(image.id);
+        // Another picture has its own middle.
+        put({ [key]: image.id, [pointKey]: undefined });
       }}
-      onRemove={spec.nullable || spec.optional ? () => onChange(spec.nullable ? null : undefined) : undefined}
+      // Its button's page stays the banner's page.
+      onAlone={worded ? () => put({ heading: "", text: "", cta: null, link: button?.href ?? parent.link, fit: undefined }) : undefined}
+      onRemove={spec.nullable || spec.optional ? () => put({ [key]: spec.nullable ? null : undefined, [fitKey]: undefined, [pointKey]: undefined }) : undefined}
     />
   );
 }
+
+/** The words beside an icon, for what fits them. */
+const wordsBeside = (parent: Values) => ["title", "label", "text", "detail"].map((key) => parent[key]).filter((words) => typeof words === "string").join(" ");
 
 function LinkWidget({ id, label, help, value, spec, onChange, error }: SettingWidgetProps) {
   return (
@@ -541,7 +568,7 @@ function ListSetting({ id, label, help, path, dataPath, value, spec, onChange }:
 }
 
 /** One setting with its label: a key widget, a path widget or the control its spec calls for. */
-function SettingControl({ fieldKey, spec, path, dataPath, value, parent, onChange }: {
+function SettingControl({ fieldKey, spec, path, dataPath, value, parent, onChange, onParent }: {
   fieldKey: string;
   spec: SettingSpec;
   path: string;
@@ -549,6 +576,7 @@ function SettingControl({ fieldKey, spec, path, dataPath, value, parent, onChang
   value: unknown;
   parent: Values;
   onChange: (value: unknown) => void;
+  onParent: (parent: Values) => void;
 }) {
   const form = useForm();
   const labels = useLabels();
@@ -571,6 +599,7 @@ function SettingControl({ fieldKey, spec, path, dataPath, value, parent, onChang
         value={value}
         parent={parent}
         onChange={onChange}
+        onParent={onParent}
         error={(relative = "") => form.errors.get(relative ? joinPath(dataPath, relative) : dataPath)}
         media={form.media}
       />
@@ -626,6 +655,8 @@ function SettingControl({ fieldKey, spec, path, dataPath, value, parent, onChang
           <ObjectFields spec={spec} path={path} dataPath={dataPath} value={(value ?? {}) as Values} onChange={onChange} />
         </fieldset>
       );
+    case "icon":
+      return <IconField id={id} label={label} value={value as IconChoice | undefined} own={form.ownIcon ?? null} hint={wordsBeside(parent)} none={spec.none} media={form.media} error={error} onChange={onChange} />;
     case "variants":
       return <VariantFields id={id} label={label} help={help} spec={spec} path={path} dataPath={dataPath} value={value} onChange={onChange} />;
   }
@@ -655,7 +686,7 @@ function SettingValue({ spec, path, dataPath, value, onChange }: {
     return <VariantFields id={settingFieldId(form.idPrefix, joinPath(dataPath, spec.key))} spec={spec} path={path} dataPath={dataPath} value={value} onChange={onChange} />;
   }
   const key = path.split(".").at(-1) ?? path;
-  return <Setting fieldKey={key} spec={spec} path={path} dataPath={dataPath} value={value} parent={{}} onChange={onChange} />;
+  return <Setting fieldKey={key} spec={spec} path={path} dataPath={dataPath} value={value} parent={{}} onChange={onChange} onParent={() => {}} />;
 }
 
 function ObjectFields({ spec, path, dataPath, value, onChange }: {
@@ -686,6 +717,7 @@ function ObjectFields({ spec, path, dataPath, value, onChange }: {
             value={value[field.key]}
             parent={value}
             onChange={(next) => set(field.key, next)}
+            onParent={onChange}
           />
         ))}
     </div>
@@ -744,6 +776,10 @@ export interface SchemaSettingsFormProps {
   visible?: (path: string, parent: Values) => boolean;
   /** What is to be said of a setting in place of its help. */
   note?: (path: string) => string | undefined;
+  /** A picture's path in its section, where the form holds only a part of it. */
+  picturePath?: (dataPath: string) => string;
+  /** The icon a place shows until the merchant chooses one. */
+  ownIcon?: StorefrontIconName;
   media: MediaPreviews;
   /** Where the value sits in its settings, when it is one item of a list (`slides`, with `slides.2`): labels and errors follow it. */
   rootPath?: string;
@@ -752,9 +788,9 @@ export interface SchemaSettingsFormProps {
 
 const NO_ERRORS: ReadonlyMap<string, string> = new Map();
 
-export function SchemaSettingsForm({ idPrefix, scope, spec, value, onChange, errors = NO_ERRORS, widgets = {}, visible, note, media, rootPath = "", rootDataPath = "" }: SchemaSettingsFormProps) {
+export function SchemaSettingsForm({ idPrefix, scope, spec, value, onChange, errors = NO_ERRORS, widgets = {}, visible, note, picturePath, ownIcon, media, rootPath = "", rootDataPath = "" }: SchemaSettingsFormProps) {
   return (
-    <Context.Provider value={{ idPrefix, scope, errors, widgets, visible, note, media }}>
+    <Context.Provider value={{ idPrefix, scope, errors, widgets, visible, note, picturePath, ownIcon, media }}>
       <SettingValue spec={spec} path={rootPath} dataPath={rootDataPath} value={value} onChange={(next) => onChange(next as Values)} />
     </Context.Provider>
   );

@@ -9,6 +9,10 @@ import { buyerText } from "@scalius/shared/buyer-text";
 const appSettingItemSchema = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]));
 export const appSettingValueSchema = z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.array(appSettingItemSchema), z.null()]);
 
+const frameSizeSchema = z.object({ width: z.number().int(), height: z.number().int() });
+/** `image`: how large the app draws it, on a computer and on a phone. */
+const pictureFrameSchema = z.object({ computer: frameSizeSchema, phone: frameSizeSchema.optional() }).openapi("AppPictureFrame", { description: "`image`: how large the picture is drawn, in px, on a window 1440 and 390 wide. With it the merchant also chooses how the picture lies there: the value `<key>__at` beside it, `whole`, or `fill` with the point to keep in view (`fill,30,20`)." });
+
 /** One field of a `list` setting's items (no lists in lists). */
 const appSettingItemFieldSchema = z.object({
   key: z.string(),
@@ -22,6 +26,7 @@ const appSettingItemFieldSchema = z.object({
   max: z.number().nullable(),
   integer: z.boolean(),
   maxLength: z.number().int().nullable(),
+  frame: pictureFrameSchema.optional(),
 }).openapi("AppSettingItemField");
 
 export const appSettingFieldSchema = z.object({
@@ -36,6 +41,7 @@ export const appSettingFieldSchema = z.object({
   max: z.number().nullable(),
   integer: z.boolean(),
   maxLength: z.number().int().nullable(),
+  frame: pictureFrameSchema.optional(),
   group: z.string().optional().openapi({ description: "The settings group or provider id the field shows with (absent: the app's general settings)." }),
   limit: z.number().int().optional().openapi({ description: "`products`: how many products the setting shows." }),
   fields: z.array(appSettingItemFieldSchema).optional().openapi({ description: "`list`: the fields of each item." }),
@@ -59,6 +65,7 @@ function appSettingItemField(field: PluginSettingItemField): z.infer<typeof appS
     max: field.type === "number" ? field.max ?? null : null,
     integer: field.type === "number" ? field.integer : false,
     maxLength: field.type === "text" || field.type === "textarea" ? field.maxLength : null,
+    ...(field.type === "image" && field.frame ? { frame: field.frame } : {}),
   };
 }
 
@@ -79,6 +86,7 @@ export function appSettingField(field: PluginSettingField): z.infer<typeof appSe
     max: field.type === "number" || field.type === "list" ? field.max ?? null : null,
     integer: field.type === "number" ? field.integer : false,
     maxLength: field.type === "text" || field.type === "textarea" ? field.maxLength : null,
+    ...(field.type === "image" && field.frame ? { frame: field.frame } : {}),
     ...(field.group ? { group: field.group } : {}),
     ...((field.type === "text" || field.type === "textarea") && field.translatable ? { translatable: true } : {}),
     ...(field.public ? { public: true } : {}),

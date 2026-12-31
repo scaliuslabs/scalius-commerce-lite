@@ -9,7 +9,8 @@
 import { mapStorefrontThemeSections, storefrontThemeSections } from "./section-lists";
 import type { StorefrontThemeDocument } from "./document";
 import { storefrontLibraryType, type StorefrontProductFill } from "./section-fills";
-import { STOREFRONT_COLLECTIONS_LIMIT, STOREFRONT_DEFAULT_FOCAL_POINT, storefrontSectionBlockLists, storefrontSectionDefault, storefrontSectionNeedsContent, storefrontSettingAt, storefrontSettingWith, storefrontVisibleSection, type StorefrontSection, type StorefrontSectionOf, type StorefrontSectionType } from "./sections";
+import { STOREFRONT_DEFAULT_FOCAL_POINT } from "./picture-settings";
+import { STOREFRONT_COLLECTIONS_LIMIT, storefrontSectionBlockLists, storefrontSectionDefault, storefrontSectionNeedsContent, storefrontSettingAt, storefrontSettingWith, storefrontVisibleSection, type StorefrontSection, type StorefrontSectionOf, type StorefrontSectionType } from "./sections";
 
 export interface StorefrontSampleRecords {
   /** The store's language (`bn`, `en`...); another language starts in English. */

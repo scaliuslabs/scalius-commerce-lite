@@ -1,5 +1,4 @@
 [
-  "components/DeliveryFacts.astro",
   "components/RichContentPieces.astro",
   "components/apps/AppSlot.astro",
   "components/catalog/CatalogPagination.astro",

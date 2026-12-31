@@ -5,7 +5,8 @@
 // line with more to say leads to the row that says it (ProductPageModule.astro
 // "policies") or opens its terms in place.
 import Icon from "@/components/icons/Icon.astro";
-import type { LucideIconName } from "@/components/icons/lucide-icons";
+import StoreIcon from "@/components/icons/StoreIcon.astro";
+import { STOREFRONT_FACT_ICONS, storefrontIconOf, type StorefrontIconName, type StorefrontIconValue } from "@scalius/shared/storefront-theme";
 import type { Product, ProductVariant } from "@/lib/api";
 import type { DeliveryFact, ProductFulfilment } from "@/lib/delivery-facts";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
@@ -35,11 +36,12 @@ interface Props {
 }
 
 const { product, variants, opening, fulfilment, facts, serviceText, emi, detailsHref, copy, formatPrice, warranty } = Astro.props;
-const words = catalogCopy((await currentRequestTheme(Astro.locals)).language).product;
+const { language, theme, skinMedia } = await currentRequestTheme(Astro.locals);
+const words = catalogCopy(language).product;
 const offerCopy = { ...ENGLISH_CHECKOUT_LANGUAGE_DATA, ...copy };
 const digital = downloadCopy();
 /** `apart`: the detail is a second thing of the same kind and begins its own line. */
-interface Line { icon: LucideIconName; title: string; detail?: string; apart?: boolean; href?: string | null; kind: "delivery" | "digital" | null; endsAt?: number | null }
+interface Line { icon: StorefrontIconValue; title: string; detail?: string; apart?: boolean; href?: string | null; kind: "delivery" | "digital" | null; endsAt?: number | null }
 /** Two ways to be delivered to are said whole, each on its line: "Inside Dhaka ৳60, 1 to 2 January"; more are their range. */
 const deliveryLine = (fact: DeliveryFact): Pick<Line, "title" | "detail" | "apart"> => {
   const options = fact.options ?? [];
@@ -47,16 +49,16 @@ const deliveryLine = (fact: DeliveryFact): Pick<Line, "title" | "detail" | "apar
   if (options.length === 2 && options.every(({ price }) => price !== null)) return { title: said[0]!, detail: said[1]!, apart: true };
   return options.length > 2 && fact.promise ? { title: fact.title, detail: deliveryDayText(fact.promise, false) } : fact;
 };
-const ICONS: Record<DeliveryFact["kind"], LucideIconName> = { delivery: "truck", pickup: "store", cod: "banknote", returns: "rotate-ccw" };
+const store = (name: StorefrontIconName): StorefrontIconValue => ({ source: "store", name });
 const ORDER: DeliveryFact["kind"][] = ["cod", "delivery", "pickup", "returns"];
 const lines: Line[] = [
   ...(fulfilment === "digital" && !product.isGiftCard ? [
-    { icon: "send", title: digital.promiseDeliveryTitle, detail: digital.promiseDeliveryDetail, kind: "digital" },
-    { icon: "download", title: digital.promiseAccessTitle, detail: digital.promiseAccessDetail, kind: "digital" },
+    { icon: store("send"), title: digital.promiseDeliveryTitle, detail: digital.promiseDeliveryDetail, kind: "digital" },
+    { icon: store("download"), title: digital.promiseAccessTitle, detail: digital.promiseAccessDetail, kind: "digital" },
   ] satisfies Line[] : []),
-  ...(fulfilment === "service" ? [{ icon: "check", title: serviceText, kind: "delivery" } satisfies Line] : []),
+  ...(fulfilment === "service" ? [{ icon: store("check"), title: serviceText, kind: "delivery" } satisfies Line] : []),
   ...[...facts].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)).map((fact): Line => ({
-    icon: ICONS[fact.kind], kind: "delivery", ...(fact.kind === "delivery" ? deliveryLine(fact) : { title: fact.title, detail: fact.detail }),
+    icon: storefrontIconOf(theme.blocks.facts?.[fact.kind], STOREFRONT_FACT_ICONS[fact.kind]), kind: "delivery", ...(fact.kind === "delivery" ? deliveryLine(fact) : { title: fact.title, detail: fact.detail }),
     href: fact.href ?? (fact.kind === "delivery" && (fact.options?.length ?? 0) > 1 ? detailsHref : null),
   })),
 ];
@@ -86,7 +88,7 @@ const offers = (product.offers ?? []).map((offer) => ({ ...offer, text: describe
           return (
             <li>
               <Line class="buy-line" href={href ?? undefined}>
-                <Icon name={icon} class="buy-line-icon" data-fact-part="icon" />
+                <StoreIcon icon={icon} media={skinMedia} size={20} class="buy-line-icon" data-fact-part="icon" />
                 <span>
                   <span data-fact-part="title">{apart ? pieces(title, ", ").map((piece) => <><span class="buy-piece">{piece}</span>{" "}</>) : title}</span>
                   {detail && <span class:list={["text-muted-foreground", apart && "block"]} data-fact-part="detail">{!apart && "· "}{apart || detail.includes(" · ") ? pieces(detail, apart ? ", " : " · ").map((piece) => <><span class="buy-piece">{piece}</span>{" "}</>) : detail}</span>}

@@ -11,10 +11,11 @@
 // changes its size on scrolling, so nothing under it can move. A product's
 // page keeps none of it: there the buy row stands at the foot.
 import SurfaceSheet from "@/components/SurfaceSheet.astro";
+import StoreIcon from "@/components/icons/StoreIcon.astro";
 import { wordsLang } from "@/lib/words-lang";
 import { getLayoutData, type CategoryNavigationTree, type NavigationItem } from "@/lib/api";
 import { getMobileHeaderLogoWidth, normalizeHeaderLogoWidth } from "@scalius/shared/brand-presentation";
-import type { StorefrontHeaderTalk, StorefrontMobileNavigationRenderer } from "@scalius/shared/storefront-theme";
+import { storefrontHeroUnderHeader, storefrontVisibleSection, type StorefrontHeaderTalk, type StorefrontMobileNavigationRenderer } from "@scalius/shared/storefront-theme";
 import { THEME_EDITOR_MARKS } from "@scalius/shared/theme-editor-bridge";
 import AppSlot from "@/components/apps/AppSlot.astro";
 import ThemeEditorMark from "@/components/ThemeEditorMark.astro";
@@ -43,18 +44,18 @@ interface Props {
 }
 
 const { navigation, categoryTree, storeName, mobileNavigation } = Astro.props;
-const { theme, resolved, brand, preview, language } = await currentRequestTheme(Astro.locals);
+const { theme, resolved, brand, preview, language, skinMedia } = await currentRequestTheme(Astro.locals);
 const { blocks } = resolved;
 const copy = storefrontCopy(language).chrome;
 const kind = blocks.header.variant;
 const searching = kind === "search-first";
 /** The names stand in a row of their own, under the logo in the middle. */
 const twoRows = kind === "two-rows";
-// Clear over the first photo: only on the home page, and only where that begins with a photo from edge to edge. A wide
-// search field is a bar of its own and never lies on a photo.
+// Clear over the first photo: only on the home page, and only where that begins with a photo from edge to edge (never a
+// ready-made banner, whose own words stand up there). A wide search field is a bar of its own and never lies on a photo.
 const opening = resolved.pages.home.find((section) => !section.hidden);
 const over = blocks.header.settings.over === true && !searching && Astro.url.pathname.replace(/^\/__gallery\/e\/.*/, "/") === "/" && resolved.pages.homeMode.kind === "sections"
-  && opening?.type === "hero" && opening.settings.layout === "cover" && opening.settings.slides.length > 0;
+  && storefrontHeroUnderHeader(opening && storefrontVisibleSection(opening));
 // Where the goods or a product's photos run to the window's edge, so does what stands over them.
 const wide = theme.tokens.gap === "touching" || blocks.product.width === "edge";
 const toned = theme.tokens.headerTone !== "light";
@@ -62,7 +63,7 @@ const talk = blocks.header.settings.talk as StorefrontHeaderTalk;
 const contact = storeContactLinks((await getLayoutData())?.business).filter((link) => link.kind !== "email");
 const [phone, chat] = (["phone", "whatsapp"] as const).map((each) => contact.find((link) => link.kind === each));
 const ask = chat ?? phone;
-const { text = "", link = null } = blocks.topBar.settings as { text?: string; link?: string | null };
+const { text = "", link = null, icon } = blocks.topBar.settings as Partial<typeof theme.blocks.topBar.settings>;
 
 const menu = headerMenu(blocks.navigation.source, navigation, categoryTree?.nodes ?? [], blocks.header.settings.menu === "side");
 // Two or three names stand on the home page itself; a menu sign leads to more, or to what only it holds.
@@ -85,7 +86,7 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
 {/* The header's styles, unless the head linked them (lib/surface-sheets.ts). */}
 <SurfaceSheet surface="header" />
 <header id="site-header" class="contents" data-header-variant={kind}>
-  <ThemeEditorMark id={preview ? THEME_EDITOR_MARKS.announcement : null}><TopBar text={text} link={link} /></ThemeEditorMark>
+  <ThemeEditorMark id={preview ? THEME_EDITOR_MARKS.announcement : null}><TopBar text={text} link={link} icon={icon} /></ThemeEditorMark>
 
   {/* The editor's preview marks the header's rows, not the menu and the tabs it also holds. */}
   <ThemeEditorMark id={preview ? THEME_EDITOR_MARKS.header : null}>
@@ -124,7 +125,7 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
         </div>
         <button id="cart-button" type="button" class="press press-area hdr-tool hdr-cart" data-header-cart aria-haspopup="dialog" aria-label={copy.header.cart}>
           <span class="hdr-bag">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l1 12.5H4zM8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5" /></svg>
+            <StoreIcon icon={{ source: "store", name: theme.tokens.cartSign ?? "bag" }} media={skinMedia} />
             <span id="cart-count" class="hdr-count" hidden></span>
           </span>
         </button>
@@ -302,7 +303,6 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
     block-size: 1.5rem;
     fill: none;
     stroke: currentColor;
-    stroke-width: 1.5;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
@@ -870,7 +870,6 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
       block-size: 1.125rem;
       fill: none;
       stroke: currentColor;
-      stroke-width: 1.75;
       stroke-linecap: round;
       stroke-linejoin: round;
     }

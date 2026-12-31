@@ -10,6 +10,7 @@ import { appDefaultWordsSchema, appWordsSchema } from "./reader-text-schema";
 import { isStorePagePath, STORE_PAGE_RULE, URL_SETTING_MAX } from "./store-page-path";
 import { PLUGIN_KEY_PATTERN, PLUGIN_KEY_RULE, PLUGIN_URL_NAME_PATTERN, PLUGIN_URL_NAME_RULE } from "./manifest-patterns";
 import { isStorefrontThemeLinkPath } from "../storefront-theme/links";
+import { STOREFRONT_ICON_NAMES, isStorefrontIconName } from "../storefront-theme/icons";
 
 export const PLUGIN_SETTING_TYPES = [
   "text",
@@ -29,6 +30,7 @@ export const PLUGIN_SETTING_TYPES = [
   "product",
   "link",
   "list",
+  "icon",
 ] as const;
 export type PluginSettingType = (typeof PLUGIN_SETTING_TYPES)[number];
 
@@ -37,9 +39,9 @@ export type PluginSettingType = (typeof PLUGIN_SETTING_TYPES)[number];
  * drawn by the storefront module, `storefront.components` and `storefront.skins`;
  * skins and components name no images or products). A component gets
  * them resolved: an image as its URLs and size, a product source as its
- * products' cards, a link as a safe href, a list as its items.
+ * products' cards, a link as a safe href, a list as its items, an icon ready to draw.
  */
-export const PLUGIN_STOREFRONT_SETTING_TYPES = ["image", "products", "product", "link", "list"] as const satisfies readonly PluginSettingType[];
+export const PLUGIN_STOREFRONT_SETTING_TYPES = ["image", "products", "product", "link", "list", "icon"] as const satisfies readonly PluginSettingType[];
 export type PluginStorefrontSettingType = (typeof PLUGIN_STOREFRONT_SETTING_TYPES)[number];
 
 /** The most items one `list` setting holds. */
@@ -81,6 +83,30 @@ export const PLUGIN_SETTING_KEY = PLUGIN_KEY_PATTERN;
  * `manifest.providers.*[].id`.
  */
 export const PLUGIN_SETTING_GROUP = PLUGIN_URL_NAME_PATTERN;
+
+const frameSize = z.object({ width: z.number().int().min(16).max(2560), height: z.number().int().min(16).max(2560) }).strict();
+const pictureFrame = z.object({ computer: frameSize, phone: frameSize.optional() }).strict();
+
+/** An `icon` setting's value: an icon of the store by name, or the id of a picture of the merchant's own. Null: no icon; never set: the field's default. */
+export const isPluginIconValue = (value: string): boolean => isStorefrontIconName(value) || (value.startsWith("media_") && PLUGIN_MEDIA_ID.test(value));
+
+/**
+ * How the merchant laid an `image` setting's picture in its frame: a value of
+ * its own beside the picture's id, so a store that does not know it still shows
+ * the picture. `whole`, or `fill` with the point to keep in view (`fill,30,20`).
+ */
+export const PLUGIN_PICTURE_SUFFIX = "__at";
+export const pluginPictureKey = (key: string): string => `${key}${PLUGIN_PICTURE_SUFFIX}`;
+const PICTURE_VALUE = /^(fill|whole)(?:,(100|[1-9]?\d),(100|[1-9]?\d))?$/;
+export interface PluginPicture { fit: "fill" | "whole"; focalPoint?: { x: number; y: number } }
+export function readPluginPicture(value: unknown): PluginPicture | null {
+  const [, fit, x, y] = (typeof value === "string" && PICTURE_VALUE.exec(value)) || [];
+  return fit ? { fit: fit as PluginPicture["fit"], ...(x ? { focalPoint: { x: Number(x), y: Number(y) } } : {}) } : null;
+}
+export const pluginPictureValue = ({ fit, focalPoint }: PluginPicture): string => (focalPoint ? `${fit},${Math.round(focalPoint.x)},${Math.round(focalPoint.y)}` : fit);
+/** The key of the setting whose picture a value lays, when the schema has it. */
+const picturedBy = (fields: ReadonlyArray<{ key: string; type: string; frame?: unknown }>, key: string) =>
+  (key.endsWith(PLUGIN_PICTURE_SUFFIX) ? fields.find((field) => field.type === "image" && field.frame && pluginPictureKey(field.key) === key) : undefined);
 
 const HTTPS_RULE = "Use an https:// address.";
 function urlValue(store: boolean): z.ZodType<string> {
@@ -151,8 +177,17 @@ function settingFields<Said extends z.ZodType, Words extends z.ZodType>(said: (m
       }
     });
   const colorField = z.object({ ...base, type: z.literal("color"), default: z.string().regex(/^#[0-9a-f]{6}$/).optional() }).strict();
-  /** A media library image; the component gets its URLs, size and alt text. */
-  const imageField = z.object({ ...base, type: z.literal("image") }).strict();
+  /**
+   * A media library image; the component gets its URLs, size and alt text.
+   * With `frame` (how large it is drawn, in px, on a computer 1440 wide and on
+   * a phone 390 wide) the editor shows the merchant his picture in that frame
+   * and the size that suits it, and lets him fill it or show it whole and move
+   * it to what matters: `fit` and `focalPoint` of the image, which the SDK's
+   * `Image` follows.
+   */
+  const imageField = z.object({ ...base, type: z.literal("image"), frame: pictureFrame.optional() }).strict();
+  /** An icon beside words: one of the store's, the merchant's own picture, or none. The component gets it ready for the SDK's `Icon`. */
+  const iconField = z.object({ ...base, type: z.literal("icon"), default: z.enum(STOREFRONT_ICON_NAMES).optional() }).strict();
   /** One product the merchant picks; the component gets its card (null once it is gone or not public). */
   const productField = z.object({ ...base, type: z.literal("product") }).strict();
   /** A same-store path or an https link. */
@@ -176,6 +211,7 @@ function settingFields<Said extends z.ZodType, Words extends z.ZodType>(said: (m
     colorField,
     imageField,
     linkField,
+    iconField,
   ]);
 
   /** Repeatable items (slides, quotes, questions), each with the same fields. */
@@ -213,6 +249,7 @@ function settingFields<Said extends z.ZodType, Words extends z.ZodType>(said: (m
     productField,
     linkField,
     listField,
+    iconField,
   ]);
   return { itemField, field };
 }
@@ -269,6 +306,8 @@ const settingsArray = <Field extends typeof pluginSettingFieldSchema | typeof st
     fields.forEach((field, index) => {
       if (seen.has(field.key)) context.addIssue({ code: "custom", path: [index, "key"], message: `Duplicate setting key ${field.key}.` });
       seen.add(field.key);
+      if (field.key.endsWith(PLUGIN_PICTURE_SUFFIX)) context.addIssue({ code: "custom", path: [index, "key"], message: `A key may not end in ${PLUGIN_PICTURE_SUFFIX}: the store keeps how a picture lies there.` });
+      if (field.type === "image" && field.frame && !PLUGIN_KEY_PATTERN.test(pluginPictureKey(field.key))) context.addIssue({ code: "custom", path: [index, "key"], message: "An image with a frame has a key of at most 44 characters." });
       if ((field.type === "select" || field.type === "multiselect") && field.default !== undefined) {
         const values = new Set(field.options.map((option) => option.value));
         const defaults = Array.isArray(field.default) ? field.default : [field.default];
@@ -319,6 +358,7 @@ function itemSchema(fields: readonly PluginSettingItemField[]): z.ZodType<Plugin
   for (const field of fields) {
     const value = valueSchema(field) as z.ZodType;
     shape[field.key] = field.required ? value : z.union([value, z.null(), z.literal("")]).optional();
+    if (field.type === "image" && field.frame) shape[pluginPictureKey(field.key)] = z.union([z.string().regex(PICTURE_VALUE), z.null()]).optional();
   }
   return z.object(shape).strict() as unknown as z.ZodType<PluginSettingItem>;
 }
@@ -352,6 +392,8 @@ function valueSchema(field: PluginSettingField | PluginSettingItemField): z.ZodT
       return z.string().regex(/^#[0-9a-f]{6}$/);
     case "image":
       return z.string().regex(PLUGIN_MEDIA_ID);
+    case "icon":
+      return z.string().refine(isPluginIconValue, "Use one of the store's icons or a picture from Files.");
     case "products":
       return z.union([z.string().regex(PLUGIN_PRODUCT_SOURCE), z.array(z.string().regex(PLUGIN_PRODUCT_ID)).max(PLUGIN_SETTING_PRODUCTS_MAX)]);
     case "product":
@@ -376,9 +418,10 @@ export function validatePluginSettingValues(
   const errors: Array<{ key: string; message: string }> = [];
   const byKey = new Map(schema.map((field) => [field.key, field]));
   for (const key of Object.keys(values)) {
-    if (!byKey.has(key)) errors.push({ key, message: "Unknown setting." });
+    if (!byKey.has(key) && !picturedBy(schema, key)) errors.push({ key, message: "Unknown setting." });
   }
   const result: PluginSettingValues = {};
+  for (const [key, value] of Object.entries(values)) if (picturedBy(schema, key) && readPluginPicture(value)) result[key] = value as string;
   for (const field of schema) {
     const raw = values[field.key];
     if (raw === undefined || raw === null || raw === "") {
@@ -454,6 +497,7 @@ export function resolvePluginSettingValues(schema: PluginSettingsSchema, stored:
     const parsed = valueSchema(field).safeParse(Array.isArray(raw) ? readableEntries(field, raw) : raw);
     if (parsed.success) result[field.key] = parsed.data;
     else if (fallback !== undefined) result[field.key] = fallback;
+    keepPicture(field, values, result);
   }
   return result;
 }
@@ -470,6 +514,12 @@ export function resolvePluginSettingValues(schema: PluginSettingsSchema, stored:
 function readableEntries(field: PluginSettingField, raw: readonly unknown[]): unknown {
   const entries = parsedEntries(field, raw);
   return entries.length === 0 && raw.length > 0 && field.type !== "list" ? undefined : entries;
+}
+
+/** How a framed picture lies stays beside it. */
+function keepPicture(field: { key: string; type: string; frame?: unknown }, from: Readonly<Record<string, unknown>>, to: Record<string, unknown>): void {
+  const key = pluginPictureKey(field.key);
+  if (field.type === "image" && field.frame && readPluginPicture(from[key])) to[key] = from[key];
 }
 
 function parsedEntries(field: PluginSettingField, raw: readonly unknown[]): unknown[] {
@@ -489,6 +539,7 @@ function parsedEntries(field: PluginSettingField, raw: readonly unknown[]): unkn
         else if (itemField.required) return [];
         continue;
       }
+      keepPicture(itemField, item as Record<string, unknown>, read);
       if (valueSchema(itemField).safeParse(value).success) read[itemField.key] = value;
       else if (itemField.required) return [];
       else read[itemField.key] = null;

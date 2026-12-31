@@ -39,6 +39,7 @@ export const DESIGN_RULES = {
   "no-air": { fails: true, says: "The last row of the page stands on the footer." },
   "cut-photo": { fails: true, says: "A product's own photo is cut although the theme shows photos whole." },
   "photo-truth": { fails: true, says: "A photo does not have the colours of its file, or its studio's white stands as a box on the ground." },
+  "picture-frame": { fails: true, says: "A merchant's picture is drawn in another frame, or cut where it should show whole, than the store tells him in the editor." },
   "stretched-photo": { fails: true, says: "A photo is stretched out of its shape." },
   "paper": { fails: true, says: "A printed page shows a control nobody can press, or has lost its heading." },
   "moment-breaks": { fails: true, says: "What a button says for a moment does not stand on its one line." },
@@ -987,7 +988,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   // ── cut-photo ──
   // A thing on white is shown whole in a page's head, whatever the theme does with its cards.
   for (const image of document.querySelectorAll(".lst-head img, [data-banner] img")) {
-    if (!seen(image) || styleOf(image).objectFit !== "cover" || !image.naturalWidth || !image.closest("[data-pale]")) continue;
+    // (Filled because the merchant said so, a thing on white is cut as he asked.)
+    if (!seen(image) || styleOf(image).objectFit !== "cover" || !image.naturalWidth || !image.closest("[data-pale]") || image.closest("[data-filled]")) continue;
     const box = boxOf(image);
     const [is, own] = [box.w / box.h, image.naturalWidth / image.naturalHeight];
     if (own < 1.6 && Math.min(is, own) / Math.max(is, own) < 0.85) add("cut-photo", image, `Shows ${Math.round((100 * Math.min(is, own)) / Math.max(is, own))}% of a thing photographed on white.`);

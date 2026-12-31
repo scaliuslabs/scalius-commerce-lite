@@ -286,17 +286,20 @@ Each skinnable section type has its own sealed projection (`StorefrontSectionSki
 
 ## Settings
 
-Sections, components and skins use the app settings types (`text`, `textarea`, `number`, `boolean`, `select`, `url`, `color`) and five more, up to 40 settings each:
+Sections, components and skins use the app settings types (`text`, `textarea`, `number`, `boolean`, `select`, `url`, `color`) and six more, up to 40 settings each:
 
 | Type | Stored | The component gets |
 | --- | --- | --- |
-| `image` | a media id | `StorefrontImage` (`url`, `width`, `height`, `alt`, `srcset`) or `null` |
+| `image` (`frame`) | a media id | `StorefrontImage` (`url`, `width`, `height`, `alt`, `srcset`; with `frame` also `fit` and `focalPoint`) or `null` |
+| `icon` (`default`: an icon's name) | the name of one of the store's icons, or a media id | `StorefrontIcon` (`name`, `nodes`, `image`) for the SDK's `Icon`, or `null` where the merchant wants none |
 | `products` (`limit` up to 36) | a source: `newest`, `on-sale`, `popular`, `collection:<id>` or `category:<id>` | up to `limit` `StorefrontProductCard`s, priced in the buyer's market |
 | `product` | a product id | one card or `null` |
 | `link` | a page of this store (`/collections/new`, `/apps/<id>/…`; never `/api`, a `/_` or `/~` path or a backslash) or an `https://` URL | the string; a value or default an older release took that this rule refuses reads as none (a list item keeps its other fields) |
 | `list` (`fields` up to 12, `max` up to 24, `itemLabel`) | items of the fields above (no products, no lists) | items with their images resolved |
 
 - Values resolve against the schema as it is now: a removed setting drops, a new one takes its default, a deleted image or product resolves to `null`.
+- **Say how large a picture is drawn**: `frame: { computer: { width: 640, height: 800 }, phone: { width: 390, height: 488 } }`, in px on a window 1440 and 390 wide. The editor then shows the merchant his picture in that frame, the size that suits it, and what is cut off, and lets him fill the frame or show the picture whole and move it to what matters. Draw it with the SDK's `Image` in a box of that shape: it takes `object-fit` and `object-position` from the image. Without `frame` the merchant only chooses the picture. An `image` with a `frame` has a key of at most 44 characters.
+- **An `icon`** is drawn in your own text colour, and in the line weight the merchant chose for the whole shop (`--theme-icon-line`). A picture of his own is offered where images resolve: a section's settings and a unit skin's top level.
 - A `popular` list continues on the search page in its own order: link its "View all" to `/search?sortBy=popular` (best selling first, then newest).
 - Skins and components cannot use `products` or `product`. A unit skin (header, footer, card, product page, listing) may declare up to 8 top-level `image` settings, which resolve with the layout read at no extra cost. Section skins, components and images inside a skin's `list` ship their images in your public files.
 - The page reads every image, product list and picked product its sections name in one batch, within the homepage limits (40 images, 8 product lists).
@@ -396,6 +399,7 @@ The keys of `sections`, `components` and `skins` match the manifest's section ty
 
 ### Primitives
 
+- `Icon`: the icon of an `icon` setting, of a section's point, card or column (`icon`), a delivery fact or `cartIcon`: `<Icon icon={item.icon} size={20} />`. Decorative unless you give it a `label`. Nothing for `null`.
 - `Image`: a responsive `<img>` with `srcset` and intrinsic size (no layout shift). Lazy unless `loading="eager"`, which also sets `fetchpriority="high"`; pass `fetchpriority="auto"` for the rest of an eager first row.
 - `Price`: the market's formatted price with an accessible compare-at (`from` for "From …", the word in `[data-price-from]`). Every product you are handed has a price. A card's `price`, `compareAt` and `percentOff` are one SKU's: with `priceVaries`, the cheapest buyable SKU's price beside its own old price and saving, or no old price when that SKU has none. It holds hidden words for screen readers, placed absolutely: a row of cards that scrolls sideways needs `position: relative`, or they widen the page.
 - `Island`: interactive markup (`hydrate`: `visible` (default), `idle`, `load`, `interaction`). `Deferred`: markup laid out only at its moment. `Slot`: a unit's component slot, in place.
@@ -724,6 +728,7 @@ Every list of values a skin or a component reads may gain members in any release
 | `STOREFRONT_CARD_FACT_KINDS` | A card's typed facts | skip a fact of a kind you do not know |
 | `STOREFRONT_WARRANTY_PROVIDERS` | Who honours a warranty | treat one you do not know as the store's |
 | `STOREFRONT_WARRANTY_DURATION_UNITS` | A warranty duration's unit | show `summary` for one you do not know |
+| `STOREFRONT_PICTURE_FITS` | How a merchant laid a picture in its place (`fit`, `phoneFit`, `photos`) | treat an unknown value as `fill` |
 | `STOREFRONT_PRODUCT_MEDIA_KINDS` | A gallery item's kind | treat one you do not know as a photo |
 | `STOREFRONT_KIT_DELIVERY_KINDS` | How a kit's item reaches the buyer | say nothing for a kind you do not know |
 | `STOREFRONT_PRODUCT_ERRORS` | Why the buy form refused an add | treat a code you do not know as `failed` |

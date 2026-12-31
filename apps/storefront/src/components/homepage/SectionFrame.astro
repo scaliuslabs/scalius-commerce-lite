@@ -5,6 +5,7 @@
 import { storefrontSectionFrameCss, storefrontSectionStyleScheme, type StorefrontSectionStyle } from "@scalius/shared/storefront-theme";
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
+import { photoPoint } from "@/lib/picture-place";
 
 interface Props {
   style: StorefrontSectionStyle | undefined;
@@ -13,6 +14,10 @@ interface Props {
 }
 
 const { style, picture, phonePicture } = Astro.props;
+// The point that stays in view, on a phone its own picture's.
+const point = picture && photoPoint(picture, style?.focalPoint);
+const phonePoint = phonePicture ? photoPoint(phonePicture, style?.phoneFocalPoint) ?? "50% 50%" : null;
+const at = [point && `--at:${point}`, phonePoint && `--at-phone:${phonePoint}`].filter(Boolean).join(";") || undefined;
 ---
 
 {style && Object.keys(style).length > 0 ? (
@@ -28,6 +33,7 @@ const { style, picture, phonePicture } = Astro.props;
       {phonePicture && <source media="(max-width: 767px)" srcset={mediaImageSrcSet(phonePicture.url) ?? mediaImageUrl(phonePicture.url, 960)} sizes="100vw" />}
       <img
         class="section-picture"
+        style={at}
         src={mediaImageUrl(picture.url, 1280)}
         srcset={mediaImageSrcSet(picture.url)}
         sizes="100vw"

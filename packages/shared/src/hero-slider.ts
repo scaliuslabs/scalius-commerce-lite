@@ -5,7 +5,8 @@
 import {
   STOREFRONT_DEFAULT_FOCAL_POINT,
   type StorefrontFocalPoint,
-} from "./storefront-theme/sections";
+  type StorefrontPictureFit,
+} from "./storefront-theme/picture-settings";
 
 /** The authored banner sizes per viewport: computers and phones. */
 export const HERO_SLIDE_PRESENTATION = {
@@ -44,6 +45,8 @@ export interface HeroSlide {
   /** The slide's link; empty: not a link. */
   link: string;
   focalPoint: HeroSlideFocalPoint;
+  /** Whether it fills the banner or shows whole in it (`storefrontSlideFit`); absent, it fills. */
+  fit?: StorefrontPictureFit;
   /** The price of the product the slide names (its words in the page's money), while that product is public. */
   price?: HeroSlidePrice;
 }

@@ -9,6 +9,7 @@
 // "Order now" stays at the bottom until the form is on screen.
 
 import {
+  Icon as ShopIcon,
   OrderForm,
   Image,
   Island,
@@ -16,16 +17,13 @@ import {
   editable,
   t,
   type SectionProps,
+  type StorefrontIcon,
   type StorefrontImage,
   type StorefrontProductCard,
 } from "@scalius/plugin-sdk/storefront";
-import { ICON_NAMES, Icon, type IconName } from "../icons";
+import { Icon } from "../icons";
 import { Empty, Section, SectionHead, Stars, choice, cx, digits, hand, nameStyle, ratingLabel, ratingValue, reviewCount, saleBadge, text, type Context } from "../ui";
 import { Countdown, countdownEnd } from "./commerce";
-
-function iconOf(value: unknown): IconName {
-  return typeof value === "string" && (ICON_NAMES as string[]).includes(value) ? value as IconName : "check";
-}
 
 function phoneHref(value: string | null): string | null {
   const digits = (value ?? "").replace(/[^\d+]/g, "");
@@ -138,7 +136,7 @@ export interface LandingFeaturesSettings {
   eyebrow: string | null;
   heading: string | null;
   text: string | null;
-  items: Array<{ icon: string | null; image: StorefrontImage | null; title: string | null; text: string | null }>;
+  items: Array<{ icon: StorefrontIcon | null; image: StorefrontImage | null; title: string | null; text: string | null }>;
   style: string;
   cta_label: string | null;
   tone: string;
@@ -167,12 +165,12 @@ export function LandingFeatures({ settings, context }: SectionProps<LandingFeatu
       ) : (
         <ol class={cx("noor-features", `is-${style}`, `count-${Math.min(items.length, 4)}`)}>
           {items.map((item, index) => (
-            <li class="noor-feature">
+            <li class={cx("noor-feature", style === "cards" && !item.image && !item.icon && "is-plain")}>
               {style === "steps"
                 ? <span class="noor-step" aria-hidden="true">{digits(context, index + 1)}</span>
                 : item.image
                   ? <span class="noor-feature-photo"><Image image={item.image} sizes="(min-width: 768px) 25vw, 50vw" class="noor-cover" alt="" /></span>
-                  : <Icon name={iconOf(item.icon)} size={24} />}
+                  : <ShopIcon icon={item.icon} class="noor-icon" />}
               <h3>{item.title}</h3>
               {text(item.text) ? <p>{item.text}</p> : null}
             </li>
@@ -197,7 +195,7 @@ export interface LandingOrderSettings {
   text: string | null;
   submit_label: string | null;
   max_quantity: number;
-  assurances: Array<{ icon: string | null; text: string | null }>;
+  assurances: Array<{ icon: StorefrontIcon | null; text: string | null }>;
   phone: string | null;
   sticky_bar: boolean;
   bar_label: string | null;
@@ -225,7 +223,7 @@ export function LandingOrder({ settings, context, instanceId }: SectionProps<Lan
             </div>
           </div>
           {assurances.length > 0 ? <ul class="noor-assure">
-            {assurances.map((item) => <li><Icon name={iconOf(item.icon)} size={20} /><span>{item.text}</span></li>)}
+            {assurances.map((item) => <li><ShopIcon icon={item.icon} size={20} class="noor-icon" /><span>{item.text}</span></li>)}
           </ul> : null}
           {call ? (
             <a class="noor-order-call" href={call}>

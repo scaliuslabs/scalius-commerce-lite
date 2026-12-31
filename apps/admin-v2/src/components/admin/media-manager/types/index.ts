@@ -1,5 +1,5 @@
 import type { MediaKind } from "@scalius/shared/media-policy";
-import type { MediaFocus } from "@scalius/shared/media-variants";
+import type { MediaFocus, MediaGround } from "@scalius/shared/media-variants";
 
 export type MediaCapability = "image" | "video" | "both";
 export type MediaLibraryView = "ready" | "trash";
@@ -33,6 +33,8 @@ export interface LibraryMediaFile extends MediaFile {
   height: number | null;
   /** Its largest rendition; null while only the original exists. */
   variantWidth?: number | null;
+  /** What lies behind the thing on the photo; null while nobody measured it. */
+  ground?: MediaGround | null;
   /** The point to keep in view when a frame cuts the photo; null while nobody measured it, and for a video. */
   focus?: MediaFilePoint | null;
   durationMs: number | null;

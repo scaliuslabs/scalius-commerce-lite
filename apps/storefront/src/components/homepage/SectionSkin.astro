@@ -5,10 +5,11 @@
 // core section in the default slot. A section without a skin renders its
 // core section directly and builds no projection.
 import type { StorefrontSection } from "@scalius/shared/storefront-theme";
-import { storefrontSkinTargetSection } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_FACT_ICONS, storefrontIconOf, storefrontSkinTargetSection } from "@scalius/shared/storefront-theme";
+import { storefrontIconView } from "@scalius/shared/storefront-theme/icon-view";
 import Skin from "@/components/apps/Skin.astro";
 import SurfaceSheet from "@/components/SurfaceSheet.astro";
-import { coreSectionSkinData } from "@/lib/extensions/data";
+import { coreSectionSkinData, storefrontImageOf } from "@/lib/extensions/data";
 import type { HomepageContent } from "@/lib/homepage-sections";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 
@@ -28,8 +29,8 @@ const skinnable = skin !== null && storefrontSkinTargetSection(target) !== null;
 // An app section is the app's own markup: no store section styles.
 const core = section.type !== "app";
 const data = async () => {
-  const { resolved } = await currentRequestTheme(Astro.locals);
-  return coreSectionSkinData(section as never, content, { currencySymbol, currencyCode, ratings: resolved.facts.hasReviews }, aboveFold);
+  const { resolved, theme, skinMedia } = await currentRequestTheme(Astro.locals);
+  return coreSectionSkinData(section as never, content, { currencySymbol, currencyCode, ratings: resolved.facts.hasReviews }, aboveFold, (kind) => storefrontIconView(storefrontIconOf(theme.blocks.facts?.[kind], STOREFRONT_FACT_ICONS[kind]), (id) => storefrontImageOf(skinMedia.get(id))));
 };
 ---
 

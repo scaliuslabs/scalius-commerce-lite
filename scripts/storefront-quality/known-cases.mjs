@@ -6,6 +6,7 @@
 import { CLS_INIT } from "../quality-shared/page-checks.mjs";
 import { DESIGN_RULES, measureDesign, measureFocus, measureMoments, measureScrollJump, pageFingerprint } from "./design-rules.mjs";
 import { photoFindings, studioPhoto } from "./photo-truth.mjs";
+import { framesInPage, pictureFrameFindings } from "./picture-frames.mjs";
 import { contrastFindings } from "./pixel-rules.mjs";
 import { browserOptions } from "./gallery.mjs";
 import { usePressCases } from "./press-cases.mjs";
@@ -36,6 +37,10 @@ const TWO = (style) => page(`<div style="display:grid;grid-template-columns:repe
 const NAMES = (gap) => page(`<nav style="display:flex;gap:${gap}px">${["All Footwear", "Bags &amp; Carry"].map((name) => `<a href="#" style="flex:none;color:inherit;text-decoration:none;text-align:center"><span style="display:block;width:64px;height:64px;margin:auto;border-radius:50%;background:#dde"></span>${name}</a>`).join("")}</nav>`);
 /** Goods without boxes, two rows of them. */
 const SHELF = (gap) => page(`<div class="product-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:${gap}px 12px">${["Saree", "Shawl", "Scarf", "Panjabi"].map((name) => `<article class="product-card"><div style="height:150px;background:#dde"></div><p style="margin-top:8px">${name}</p><button class="btn" style="width:100%;margin-top:12px">Choose options</button></article>`).join("")}</div>`);
+/** A picture (1:2) in its frame, as a section of the shop marks it. */
+const PICTURED = (frame, fit) => page(`<section data-section-id="s"><div data-picture="mediaId" style="width:320px;${frame};background:#dde"><img alt="" src="/media/product-1.svg" style="display:block;width:100%;height:100%;object-fit:${fit}"></div></section>`);
+/** A thing on white cut in a banner; `data-filled`: because the merchant asked for it. */
+const FILLED = (asked) => page(`<div data-banner><div data-pale${asked}><img alt="" src="/media/product-1.svg" style="display:block;width:320px;height:320px;object-fit:cover"></div></div>`);
 /** The end of a page over a dark footer. */
 const FOOT = (room) => `${page(`<div style="padding-bottom:${room}px;margin-bottom:-16px"><div style="height:120px;background:#dde"></div><p>Arc Desk Lamp</p></div>`).replace("</main></html>", "")}</main><footer style="padding:32px 16px;background:#101b35;color:#fff">Shop by category</footer></html>`;
 const PHOTO = (more = "") => `<div style="height:820px;background:#7a8c84;${more}"></div>`;
@@ -201,8 +206,8 @@ export const KNOWN_CASES = {
   "no-air": { bad: [FOOT(0)], good: [FOOT(40)] },
   "cut-photo": {
     // A photo's name says what it is: the gallery's product photos are `product-<n>`.
-    bad: [page(`<style>:root{--theme-image-fit:contain}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:cover">`)],
-    good: [page(`<style>:root{--theme-image-fit:contain}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:contain">`), page(`<style>:root{--theme-image-fit:cover}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:cover">`)],
+    bad: [page(`<style>:root{--theme-image-fit:contain}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:cover">`), FILLED("")],
+    good: [FILLED(" data-filled"), page(`<style>:root{--theme-image-fit:contain}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:contain">`), page(`<style>:root{--theme-image-fit:cover}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:cover">`)],
   },
   "paper": {
     bad: [{ state: "print", html: page(`<h1>Order 1042</h1><p>৳2,560 to pay</p><a href="#" class="btn main">Pay now</a>`) }, { state: "print", html: page(`<p>৳2,560 to pay</p>`) }],
@@ -211,6 +216,18 @@ export const KNOWN_CASES = {
   "photo-truth": {
     bad: [LAID("#2a201a", "multiply", "scene"), LAID("#f1e7d9", "normal", "white"), LAID("#ffd54a", "darken", "white")],
     good: [LAID("#f1e7d9", "darken", "white"), LAID("#2a201a", "normal", "scene")],
+  },
+  "picture-frame": {
+    bad: [
+      // The store says 320 x 128 and the page draws it higher; it should show whole and is cut.
+      { said: [{ section: "s", path: "mediaId", fit: "fill", grows: false, width: 320, height: 128 }], html: PICTURED("height:180px", "cover") },
+      { said: [{ section: "s", path: "mediaId", fit: "whole", grows: false, width: 320, height: 128 }], html: PICTURED("height:128px", "cover") },
+    ],
+    good: [
+      { said: [{ section: "s", path: "mediaId", fit: "whole", grows: false, width: 320, height: 128 }], html: PICTURED("height:128px", "contain") },
+      // Long words made the banner higher than its picture asks.
+      { said: [{ section: "s", path: "mediaId", fit: "fill", grows: true, width: 320, height: 128 }], html: PICTURED("height:180px", "cover") },
+    ],
   },
   "stretched-photo": {
     bad: [page(`<img alt="" width="200" height="100" style="width:200px;height:200px" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='100'%3E%3Crect width='200' height='100'/%3E%3C/svg%3E">`)],
@@ -234,7 +251,7 @@ export async function runKnownCases() {
     for (const rule of Object.keys(DESIGN_RULES)) if (!KNOWN_CASES[rule] && rule !== "silent-setting") wrong.push(`${rule}: no known-bad page`);
     for (const [rule, { width = 360, kind = "page", focus = false, shift = false, bad, good }] of Object.entries(KNOWN_CASES)) {
       for (const [expected, pages] of [[true, bad], [false, good]]) for (const [index, drawing] of pages.entries()) {
-        const { html, width: own = width, ...told } = typeof drawing === "string" ? { html: drawing } : drawing;
+        const { html, said = null, width: own = width, ...told } = typeof drawing === "string" ? { html: drawing } : drawing;
         const page = await browser.newPage({ viewport: { width: own, height: own < 1000 ? 660 : 900 } });
         await page.addInitScript(CLS_INIT);
         // A document of its own, so the init script and layout shifts work as on a real page.
@@ -244,7 +261,7 @@ export async function runKnownCases() {
         if (shift) await page.waitForTimeout(400);
         const measured = await page.evaluate(measureDesign, { touch: own < 768, page: kind, state: "top", ...told });
         measured.scrollY = 0;
-        const rules = new Set([...measured.findings, ...await contrastFindings(page, measured), ...await photoFindings(page)].map((finding) => finding.rule));
+        const rules = new Set([...measured.findings, ...await contrastFindings(page, measured), ...await photoFindings(page), ...(said ? pictureFrameFindings(said, await page.evaluate(framesInPage)) : [])].map((finding) => finding.rule));
         if (rule === "moment-breaks") for (const finding of await page.evaluate(measureMoments)) rules.add(finding.rule);
         if (focus) { await page.keyboard.press("Tab"); for (const finding of await page.evaluate(measureFocus, {})) rules.add(finding.rule); }
         if (shift && ((await page.evaluate(() => window.__galleryCls)) > 0.05 || (await page.evaluate(measureScrollJump)) !== null)) rules.add("layout-shift");
