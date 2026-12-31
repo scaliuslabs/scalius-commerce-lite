@@ -12,7 +12,8 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import sharp from "sharp";
 import { builtWorker } from "../../../scripts/check-worker-boot.mjs";
-import { startServer } from "../../../scripts/storefront-quality/gallery.mjs";
+import { chromeExecutable } from "../../../scripts/chrome-path.mjs";
+import { seedStorage, startServer, storages } from "../../../scripts/storefront-quality/gallery.mjs";
 import { openShop } from "../../../scripts/storefront-quality/speed.mjs";
 
 const at = process.argv.indexOf("--case");
@@ -266,6 +267,74 @@ async function buyBar(page) {
   return wrong;
 }
 
+/** What a phone's keyboard takes of the screen, px. */
+const KEYBOARD = 280;
+
+/**
+ * City and thana, as a buyer in a hurry gives them: letters the keyboard still holds when the place is pressed, a
+ * keyboard over the foot of the screen, a slow connection. The list is never see-through, asks for the thana by
+ * itself, does not come back once both are chosen, and what was chosen stands in its field.
+ */
+async function cityList(page, press, phone) {
+  const wrong = [];
+  await page.waitForLoadState("networkidle").catch(() => {});
+  const field = (at) => page.locator("[data-location-fields] .places-field").nth(at);
+  if (await field(0).count() === 0) return ["no city field on the page: the case tests nothing"];
+  await page.route("**/locations/**", async (route) => { await new Promise((done) => setTimeout(done, 400)); await route.continue().catch(() => {}); });
+  const keys = await page.context().newCDPSession(page);
+  const compose = async (text) => { for (let at = 1; at <= text.length; at += 1) await keys.send("Input.imeSetComposition", { text: text.slice(0, at), selectionStart: at, selectionEnd: at }); };
+  const list = () => page.locator("[role=listbox]:visible");
+  const standing = () => page.evaluate(() => {
+    const open = [...document.querySelectorAll("[role=listbox]")].find((each) => each.checkVisibility());
+    if (!open) return null;
+    // From the list up, the first ground that is whole: before anything outside the layer it opened in.
+    const layer = open.closest("dialog,[data-part=floating]") ?? open.parentElement;
+    const alpha = Number(/rgba\([^)]*[, /]+([\d.]+)\)/.exec(getComputedStyle(layer).backgroundColor)?.[1] ?? 1);
+    return { solid: alpha === 1, places: open.querySelectorAll("[role=option]").length };
+  });
+  await press(field(0));
+  await list().first().waitFor({ timeout: COMES_MS });
+  if (phone) {
+    await page.evaluate((taken) => {
+      const height = innerHeight - taken;
+      Object.defineProperty(visualViewport, "height", { configurable: true, get: () => height });
+      visualViewport.dispatchEvent(new Event("resize"));
+    }, KEYBOARD);
+    await press(page.locator("dialog[open] input[type=search]"));
+  }
+  for (const [at, name] of ["city", "thana"].entries()) {
+    await page.waitForFunction(() => [...document.querySelectorAll("[role=listbox]")].some((each) => each.checkVisibility() && each.querySelector("[role=option]")), null, { timeout: COMES_MS }).catch(() => {});
+    const open = await standing();
+    if (!open?.places) { wrong.push(`no ${name} to choose`); return wrong; }
+    if (!open.solid) wrong.push(`the page shows through the list of the ${name}`);
+    const last = await list().first().evaluate((each) => { const row = each.lastElementChild; row.scrollIntoView({ block: "nearest" }); const box = row.getBoundingClientRect(); return { below: Math.round(box.bottom - visualViewport.offsetTop - visualViewport.height), name: row.textContent }; });
+    if (phone && last.below > 1) wrong.push(`the last ${name} ends ${last.below} px under the keyboard`);
+    if (phone && await page.locator("dialog[open] input[type=search]").isVisible()) await page.locator("dialog[open] input[type=search]").focus();
+    await compose(last.name.slice(0, 3));
+    const row = list().locator("[role=option]", { hasText: last.name }).first();
+    await row.waitFor({ timeout: COMES_MS });
+    await press(row);
+    if (!phone && at === 0) { await page.waitForTimeout(500); if (await list().count()) wrong.push("the list comes back after the city was chosen"); await press(field(1)); }
+  }
+  await page.waitForTimeout(900);
+  if (await list().count()) wrong.push("a list still stands open after both were chosen");
+  const said = await page.evaluate(() => ["city", "zone"].map((name) => { const select = document.querySelector(`[data-location-fields] select[name=${name}]`); return [select.selectedOptions[0]?.value ? select.selectedOptions[0].text : "", select.parentElement.querySelector(".places-field").value]; }));
+  for (const [chosen, shown] of said) if (!chosen || !shown) wrong.push(`the field says "${shown}" where "${chosen}" was chosen`);
+  return wrong;
+}
+
+/** What Chrome takes the buyer's fields for (its own guess, shown by a switch of its own): a search for a place is no address, or its suggestions lie over the list. */
+async function chromesGuess(page, press) {
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await press(page.locator("[data-location-fields] .places-field").first());
+  await page.locator("dialog[open] input[type=search]").waitFor({ timeout: COMES_MS });
+  await page.waitForTimeout(1500);
+  const guess = (selector) => page.locator(selector).first().getAttribute("autofill-prediction");
+  if (!await guess('input[autocomplete="name"]')) return ["Chrome shows no guess: the case tests nothing"];
+  const search = await guess("dialog[open] input[type=search]");
+  return /ADDRESS|NAME|EMAIL|PHONE/.test(search ?? "") ? [`Chrome takes the search for a place for ${search}`] : [];
+}
+
 const description = { words: ".product-words", control: ".product-more" };
 const about = { words: ".lst-about .lst-words", control: ".lst-about summary" };
 /** Shops whose names open a menu: some categories with more in them, and none. */
@@ -281,6 +350,7 @@ let entries;
 let ownMenus;
 let photoPages;
 let morePages;
+let carts;
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "scalius-opens-")));
 const clean = () => { gallery?.stop(); rmSync(scratch, { recursive: true, force: true }); };
 try {
@@ -293,6 +363,10 @@ try {
   photoPages = ["left", "below"].map((photos) => [`pair-1-${rows.findIndex((row) => row.page === "product" && row.look === "store" && row["product.photos"] === photos && row.product === "fashion" && row.locale !== "ar")}`, "/products/jamdani-saree"]);
   // Descriptions that end in "Read more": one shop of a built-in theme, one of the app's.
   const more = rows.flatMap((row, at) => row.page === "product" && row["product.details"] === "more" && row.details === "dense-tabs" && LONG[row.product] && row.locale !== "ar" ? [[row.look, `pair-1-${at}`, LONG[row.product]]] : []);
+  // A cart with one line in a built-in theme and in one that gives the checkout colours of its own.
+  const cartRows = ["store", "noor"].map((look) => rows.findIndex((row) => row.page === "cart" && row.look === look && row.state === "opened" && row.cart === "one"));
+  const kept = await storages(gallery.url, "pair", 1, cartRows);
+  carts = cartRows.map((at) => ({ look: rows[at].look, id: `pair-1-${at}`, storage: kept.get(`pair-1-${at}`).storage }));
   morePages = [...more.filter(([look]) => look === "store").slice(0, 1), ...more.filter(([look]) => look === "noor").slice(0, 1)].map(([, id, path]) => [id, path]);
 } catch (error) {
   console.error("the check could not run:", error);
@@ -312,17 +386,29 @@ const cases = [
   ...looks("product-options").map(({ id, look, path }) => ({ name: `buy bar, ${look}, phone`, id, path, size: "phone", run: buyBar })),
   ...looks("listing").slice(0, 1).flatMap(({ id, look, path }) => [["phone", tap], ["computer", click]].map(([size, press]) => ({ name: `about a category, ${look}, ${size}`, id, path, size, run: (page) => readMore(page, { ...about, press }) }))),
   ...[...MENUS, ...ownMenus].flatMap(([id, path = "/"]) => ["computer", "laptop"].map((size) => ({ name: `menu, ${id}, ${size}`, id, path, size, run: menu }))),
+  ...carts.flatMap(({ look, id, storage }) => [["phone", tap], ["computer", click]].map(([size, press]) => ({ name: `city list, ${look}, ${size}`, id, path: "/cart", size, storage, run: (page) => cityList(page, press, size === "phone") }))),
+  { name: "city list, what Chrome takes it for", id: carts[0].id, path: "/cart", size: "phone", storage: carts[0].storage, chrome: true, run: (page) => chromesGuess(page, tap) },
 ].filter(({ name }) => name.includes(ONLY));
+
+/** A real Chrome that says what it takes each field for; null where none is installed. */
+async function chrome() {
+  let executablePath;
+  try { executablePath = chromeExecutable(); } catch { return null; }
+  return chromium.launch({ executablePath, args: ["--show-autofill-type-predictions"], ignoreDefaultArgs: ["--disable-component-update"] });
+}
 
 let failed = 0;
 const waiting = [...cases];
 await Promise.all(Array.from({ length: Math.min(JOBS, cases.length) }, async () => {
   for (let job = waiting.shift(); job; job = waiting.shift()) {
     const shop = await openShop(built, gallery.url, photoOf, { id: job.id });
-    const context = await browser.newContext({ ...SIZES[job.size], reducedMotion: "reduce" });
+    const own = job.chrome ? await chrome() : null;
+    if (job.chrome && !own) { await shop.close(); console.log(`- ${job.name}: not asked, there is no Chrome here`); continue; }
+    const context = await (own ?? browser).newContext({ ...SIZES[job.size], reducedMotion: "reduce" });
     let wrong;
     try {
       const page = await context.newPage();
+      if (job.storage) await seedStorage(page, job.id, job.storage);
       const answer = await page.goto(`${shop.origin}${job.path}`, { waitUntil: "load" });
       wrong = answer.status() >= 400 ? [`the page answered ${answer.status()}`] : await job.run(page, job.name);
       await shoot(page, job.name);
@@ -330,6 +416,7 @@ await Promise.all(Array.from({ length: Math.min(JOBS, cases.length) }, async () 
       wrong = [String(error.message ?? error).split("\n").slice(0, process.env.DEBUG_OPENS ? 24 : 1).join("\n")];
     } finally {
       await context.close();
+      await own?.close();
       await shop.close();
     }
     if (wrong.length > 0) failed += 1;

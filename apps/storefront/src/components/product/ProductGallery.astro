@@ -209,6 +209,11 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     scroll-snap-stop: always;
   }
 
+  /* The pressed card's photo grows into this one (lib/photo-move.ts). */
+  .gallery-photo:nth-child(1 of :not([hidden])) {
+    view-transition-name: product-photo;
+  }
+
   .gallery-photo[hidden],
   .gallery-thumb[hidden],
   .gallery [data-gallery-step][hidden],

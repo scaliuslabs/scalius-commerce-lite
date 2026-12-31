@@ -64,6 +64,7 @@ import { layoutCurrency } from "@/lib/currency";
 import { resolvePriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { AD_CLICK_ID_SCRIPT, REACT_REFRESH_PREAMBLE, SIGNED_IN_HINT_SCRIPT, STALE_ASSET_RECOVERY_SCRIPT } from "@/lib/inline-boot-scripts";
 import WindowGlobals from "../components/WindowGlobals.astro";
+import { PAGE_MOVE_CSS } from "@/lib/photo-move";
 import { isPayingStorefrontPathname } from "@/lib/cache-policy";
 import { isPaymentPage, rendersStoreScripts } from "@/lib/analytics-csp";
 import { gateScriptByConsent, optimizeAnalyticsScriptDelivery, scriptNeedsConsent, isGoogleTagScript } from "@/lib/analytics-script-delivery";
@@ -618,6 +619,7 @@ const pageStoreTimeZone = storeTimeZone();
     {appHeadScripts.map((script) => <AppScript script={script} />)}
 
     <ThemeHead paint={paint} preview={isThemePreview} />
+    {!isThemePreview && !isPayingStorefrontPathname(Astro.url.pathname) && <style is:inline set:html={PAGE_MOVE_CSS}></style>}
     {appStylesheets.map((href) => <link rel="stylesheet" href={href} data-app-stylesheet />)}
     {surfaceStylesheets.map((href) => <link rel="stylesheet" href={href} />)}
     {/* The theme's private-page look: host token rules compiled on save from typed values (private-tokens.ts), after the store's own. */}
@@ -727,6 +729,7 @@ const pageStoreTimeZone = storeTimeZone();
     }
 
     <script>
+      import { bindPhotoMove } from "@/lib/photo-move";
       import { installLazyGlobalUi } from "@/scripts/lazy-global-ui";
       import { installStorefrontActions } from "@/scripts/storefront-actions";
       import { installStorefrontChrome } from "@/scripts/storefront-chrome";
@@ -736,6 +739,7 @@ const pageStoreTimeZone = storeTimeZone();
         installLazyGlobalUi();
         installStorefrontActions();
         installStorefrontChrome();
+        bindPhotoMove();
         if (document.documentElement.dataset.phoneCountries) {
           void loadLazyScript(() => import("@/scripts/phone-country-choice")).then((choice) => choice.installPhoneCountryChoice()).catch(() => undefined);
         }

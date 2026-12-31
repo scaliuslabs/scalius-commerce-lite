@@ -1437,3 +1437,23 @@ html {
   }
 }
 
+
+/* A buyer whose device asks for more contrast: quiet words in the full colour, every line as strong as a field's. */
+@media (prefers-contrast: more) {
+  html:root {
+    --muted-foreground: var(--foreground);
+    --border: var(--input);
+  }
+}
+
+/* The system's own colours (a contrast theme) take fills and shadows away: what is chosen, and what buys, keep a line. */
+@media (forced-colors: active) {
+  .site-root :is(.chosen, [aria-checked="true"], [aria-pressed="true"], [aria-selected="true"], label:has(> :checked)) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .site-root .button-main {
+    border: 1px solid ButtonText;
+  }
+}
