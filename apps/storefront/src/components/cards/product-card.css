@@ -63,7 +63,7 @@
 
 .site-root .product-card[data-shape="tile"] > .product-card-body {
   gap: 0.375rem;
-  padding: 0.25rem var(--inside) var(--inside);
+  padding: 0.625rem var(--inside) var(--inside);
 }
 
 .site-root .product-card[data-shape="tile"] .product-card-name {
@@ -75,7 +75,8 @@
   padding-block-start: 1rem;
 }
 
-/* On a dark page the tile is a card; its photo reaches the edges. */
+/* On a dark page the tile is a card; its photo reaches the edges. Nothing stands higher or lower than on a light one:
+   the page keeps its place when a buyer changes it. */
 :root[data-color-scheme="dark"] .site-root .product-card[data-shape="tile"] {
   background: var(--card);
 }
@@ -83,10 +84,6 @@
 :root[data-color-scheme="dark"] .site-root .product-card[data-shape="tile"] > .product-card-media {
   border-radius: 0;
   background: var(--photo-ground, var(--theme-card-ground));
-}
-
-:root[data-color-scheme="dark"] .site-root .product-card[data-shape="tile"] > .product-card-body {
-  padding-block-start: 0.875rem;
 }
 
 @container product-grid (width >= 57rem) {
@@ -662,8 +659,7 @@
 }
 
 :root[data-color-scheme="dark"] .site-root[data-theme-radius="arch"] .product-card[data-shape="tile"] > .product-card-media {
-  margin: 0;
-  border-radius: var(--theme-niche-open-radius);
+  border-radius: var(--theme-niche-radius);
 }
 
 /* ─── A row that slides (components/ui/Rail.astro) ──────────────────────── */

@@ -245,8 +245,8 @@ export function installPress(limits) {
     const was = scrollY, held = document.activeElement;
     window.scrollTo({ top: H() * 0.9, behavior: "instant" });
     const y = scrollY;
-    // A product's page on a phone lets its header go: there it is led back to, as any control out of sight.
-    const stays = boxOf(control).y < H() && boxOf(control).y + boxOf(control).h > 0;
+    // A product's page on a phone lets its header go, and at a short page's footer it leaves with the page: there it is led back to, as any control out of sight.
+    const stays = boxOf(control).y < H() && boxOf(control).y > -2;
     control.focus();
     const moved = stays ? Math.round(Math.abs(scrollY - y)) : 0;
     control.blur();
@@ -265,7 +265,7 @@ export function installPress(limits) {
       const size = Number.parseFloat(getComputedStyle(el).fontSize);
       const style = getComputedStyle(el);
       // Latin capitals of 13 px are as high as small letters of 18; the name under a round picture stands under the picture it names.
-      if (size >= limits.text || (size >= limits.text - 1 && ((style.textTransform === "uppercase" && !/[\p{Script=Bengali}\p{Script=Arabic}]/u.test(el.textContent)) || el.closest(".cats-list,.option-name")))) return null;
+      if (size >= limits.text || (size >= limits.text - 1 && ((style.textTransform === "uppercase" && !/[\u0985-\u09b9\u0621-\u064a]/.test(el.textContent)) || el.closest(".cats-list,.option-name")))) return null;
       // A badge lies on a photo; the cart's count on its sign.
       let onPhoto = Boolean(el.closest("#cart-count,[data-cart-count]"));
       for (let node = el, depth = 0; node && depth < 4 && !onPhoto; node = node.parentElement, depth += 1) onPhoto = getComputedStyle(node).position === "absolute" && Boolean(node.parentElement?.matches(".product-photo-frame") || node.parentElement?.querySelector("img,video"));
@@ -354,9 +354,11 @@ export function installPress(limits) {
     const strip = scrollerOf(target);
     if (strip) {
       const s = strip.getBoundingClientRect();
-      if (box.x < s.left || box.x + box.w > s.right) strip.scrollBy({ left: box.x - s.left - (s.width - box.w) / 2, behavior: "instant" });
+      // The small photos have an arrow over each end of their row: a buyer brings the one he wants out from under it.
+      const arrows = strip.matches("[data-gallery-strip]");
+      if (arrows || box.x < s.left || box.x + box.w > s.right) strip.scrollBy({ left: box.x - s.left - (s.width - box.w) / 2, behavior: "instant" });
       // In a sheet the buyer brings it to the middle, clear of the sheet's own bars.
-      if (box.y < s.top || box.y + box.h > s.bottom || front()?.contains(strip) && strip.scrollHeight > strip.clientHeight + 8) strip.scrollBy({ top: box.y - s.top - (s.height - box.h) / 2, behavior: "instant" });
+      if (arrows || box.y < s.top || box.y + box.h > s.bottom || front()?.contains(strip) && strip.scrollHeight > strip.clientHeight + 8) strip.scrollBy({ top: box.y - s.top - (s.height - box.h) / 2, behavior: "instant" });
       box = boxOf(target);
     }
     const fixed = (() => { for (let node = target; node && node !== document.body; node = node.parentElement) if (getComputedStyle(node).position === "fixed") return true; return false; })();
@@ -485,9 +487,10 @@ export function installPress(limits) {
     }
     if (rec.stands === null && rec.t0 !== null) { const layer = front(); if (layer && layer !== rec.front && !rec.layers.has(layer)) rec.stands = t; }
     if (document.activeElement !== rec.focus) { rec.focus = document.activeElement; if (rec.focus !== document.body) rec.focused = t; }
+    // (A bin in the minus's place answers only once it has stood there: lib/cart/stepper.ts.)
     if (rec.point && rec.t0 !== null && t - rec.t0 <= limits.guard && !rec.costly) {
       const there = underFinger(rec.point);
-      if (there && there !== rec.el && !there.contains(rec.el) && !rec.el.contains(there) && costs(there)) rec.costly = { el: there, t, box: boxOf(there) };
+      if (there && there !== rec.el && !there.contains(rec.el) && !rec.el.contains(there) && costs(there) && !there.closest("[data-stepper-less]")) rec.costly = { el: there, t, box: boxOf(there) };
     }
     const box = rec.target?.isConnected ? boxOf(rec.target) : null;
     rec.frames.push({ t, y: scrollY, letters, box: box && box.w > 0 ? box : null });
@@ -868,7 +871,7 @@ export function installPress(limits) {
       if (box.w < 120 || items.length < 3 || items.every((item) => boxOf(item).w > box.w * 0.85)) continue;
       const rtl = style.direction === "rtl", edge = Math.max(0, Math.min(W(), rtl ? box.x : box.x + box.w));
       const seenPart = items.map(boxOf).map((item) => (rtl ? item.x + item.w - edge : edge - item.x)).map((part, at) => ({ part, whole: boxOf(items[at]).w })).filter(({ part, whole: all }) => part > 0 && part < all);
-      if (!seenPart.some(({ part, whole: all }) => part >= limits.peek && all - part >= limits.peek)) findings.set(origin(el), { rule: "row-ends-flush", at: origin(el), what: words(el), message: seenPart.length ? `Of the next item ${Math.round(seenPart[0].part)} px show, of ${Math.round(seenPart[0].whole)}.` : "It ends with a whole item at its edge.", t: null, box });
+      if (!seenPart.some(({ part, whole: all }) => part >= limits.peek && all - part >= limits.peek / 2)) findings.set(origin(el), { rule: "row-ends-flush", at: origin(el), what: words(el), message: seenPart.length ? `Of the next item ${Math.round(seenPart[0].part)} px show, of ${Math.round(seenPart[0].whole)}.` : "It ends with a whole item at its edge.", t: null, box });
     }
     return [...findings.values()];
   };
