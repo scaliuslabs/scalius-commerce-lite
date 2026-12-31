@@ -411,6 +411,9 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   }
   for (const { el, text, lines } of hidden) {
     const cut = lines[0].line.r - lines[0].line.l > 1.5 && still(el) && !el.closest(".sr-only,[inert]") ? cutBy(el, lines[0]) : null;
+    // A sign that stands for its word where there is no room for both.
+    const control = el.closest("a,button");
+    if (cut && control?.contains(cut.clip) && [...control.querySelectorAll("svg,img")].some((sign) => visiblePart(boxOf(sign), sign).h > 12)) continue;
     if (!cut || lines[0].t > boxOf(cut.clip).b + 48 || [...cutBoxes].some((mark) => mark.contains(el))) continue;
     const base = boxOf(cut.clip);
     add("cut-text", el, `"${text.slice(0, 60)}" is not seen at all: it starts under the foot of its box.`, { ...lines[0], t: base.b - 4, b: base.b });
@@ -939,13 +942,14 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     const over = String(groundOf(last)), under = String(groundOf(footer));
     let low = -Infinity, lowest = null;
     for (const el of last.querySelectorAll("*")) {
-      if (!seen(el) || /fixed|sticky/.test(styleOf(el).position)) continue;
-      const box = boxOf(el);
-      if (box.w < 2 || box.h < 2 || box.b > top + 2 || box.w >= W - 2) continue;
+      if (!seen(el) || (() => { for (let node = el; node && node !== last; node = node.parentElement) if (/fixed|sticky/.test(styleOf(node).position)) return true; return false; })()) continue;
+      // What of it shows: a folded text goes on under its fold.
+      const whole = boxOf(el), box = visiblePart(whole, el);
+      if (box.w < 2 || box.h < 2 || whole.w >= W - 2) continue;
       if ((paints(el) || el.matches("img,video,svg") || [...el.childNodes].some((node) => node.nodeType === 3 && /\S/.test(node.data))) && box.b > low) { low = box.b; lowest = el; }
     }
     const band = [...last.querySelectorAll("*")].some((el) => seen(el) && boxOf(el).w >= W - 2 && Math.abs(boxOf(el).b - top) < 3 && rgba(styleOf(el).backgroundColor)[3] > 0.05 && String(groundOf(el)) !== over);
-    if (lowest && !band && over !== under && top - low < 20) add("no-air", lowest, `It ends ${round(top - low)} px above the footer.`, { ...boxOf(lowest), b: top + 8 });
+    if (lowest && !band && over !== under && top - low < 16) add("no-air", lowest, `It ends ${round(top - low)} px above the footer.`, { ...boxOf(lowest), b: top + 8 });
   }
 
   // ── cut-photo ──

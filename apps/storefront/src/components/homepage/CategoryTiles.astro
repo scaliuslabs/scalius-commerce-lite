@@ -198,7 +198,8 @@ const own = section.settings.title.trim() || section.settings.text || section.se
     padding: 0;
   }
 
-  @media (max-width: 21.99rem) {
+  /* Three across where four would break "Smartphones". */
+  @media (max-width: 23.99rem) {
     .cats[data-style="tiles"] .cats-list[data-pictured] {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }

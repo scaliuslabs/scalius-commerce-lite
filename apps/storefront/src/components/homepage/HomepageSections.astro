@@ -317,6 +317,11 @@ const root = only
     padding-block-start: var(--section-above, 0.75rem);
   }
 
+  /* Nor does the last one stand on the footer. */
+  .home-render-unit:last-child .home-section {
+    padding-block-end: var(--section-below, max(1.75rem, var(--theme-section-gap) / 2));
+  }
+
   .home-banner:not([data-layout="cover"], [data-layout="half"]) {
     padding-block: calc(var(--theme-section-gap) / 2);
   }
