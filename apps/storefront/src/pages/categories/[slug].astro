@@ -132,6 +132,7 @@ const shouldNoindexCategoryView =
 // Include product name for richer analytics data
 import { layoutCurrency } from "@/lib/currency";
 import { mediaGroundOf } from "@scalius/shared/media-variants";
+import { photoAt } from "@/lib/photo-ground";
 const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData);
 
 // --- SEO: per SEO-03, SEO-04, OG-02 ---
@@ -258,7 +259,7 @@ settlePhotoFrame(await resolveRequestTheme(Astro, layoutData, resourceBindingCon
       count: pagination.total,
       countCapped: pagination.totalIsCapped,
       image: category.imageUrl
-        ? { src: mediaImageUrl(category.imageUrl, 1440), srcset: mediaImageSrcSet(category.imageUrl), alt: "", ground: mediaGroundOf(category.imageUrl) }
+        ? { src: mediaImageUrl(category.imageUrl, 1440), srcset: mediaImageSrcSet(category.imageUrl), alt: "", ground: mediaGroundOf(category.imageUrl), at: photoAt(category.imageUrl) }
         : null,
     }}
     listing={{

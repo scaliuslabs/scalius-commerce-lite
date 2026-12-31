@@ -1299,11 +1299,18 @@ html {
 
   &[data-fills] {
     object-fit: cover;
+    object-position: var(--photo-at, 50% 50%);
   }
+}
+
+/* What a frame cuts it cuts round the photo's own focus point (lib/photo-ground.ts). */
+.site-root :is(.object-cover, .cats-photo > img) {
+  object-position: var(--photo-at, 50% 50%);
 }
 
 .site-root[data-theme-photo^="fill"] .photo {
   object-fit: cover;
+  object-position: var(--photo-at, 50% 50%);
 }
 
 .product-photo-frame {

@@ -43,6 +43,7 @@ const hover = model.image ? model.hoverImage : null;
         fetchpriority={model.image.original || loading.fetchpriority === "auto" ? undefined : loading.fetchpriority}
         decoding={loading.decoding}
         class="photo product-card-photo"
+        style={model.image.at}
         data-fills={fills ? "" : undefined}
       />
     )

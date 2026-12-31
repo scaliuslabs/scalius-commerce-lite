@@ -21,6 +21,7 @@ import { formatCount } from "@/lib/store-time-zone";
 import { LARGE_PHOTO_WIDTH, LISTED_PHOTOS, STRIP_PHOTO_SLOT, isOneAtATime, ownPhotoRatio, photoStrip, productPhotoSlot } from "./lib/gallery-images";
 import { openingGallery } from "./lib/gallery-media";
 import { mediaGroundOf } from "@scalius/shared/media-variants";
+import { photoAt } from "@/lib/photo-ground";
 
 interface Props {
   product: Product;
@@ -80,6 +81,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
                 <a class="gallery-open" href={large(item.url)} data-photo-open aria-label={photoWords.zoomPhotoOf(formatCount(item.at + 1), formatCount(total))}>
                   <img
                     class="photo"
+                    style={photoAt(item.url)}
                     src={sources.src}
                     srcset={sources.srcset}
                     sizes={sources.sizes}
@@ -121,7 +123,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
             const sources = source ? responsiveImageSources(source, STRIP_PHOTO_SLOT) : null;
             return (
               <button type="button" class="gallery-thumb photo-table" data-ground={mediaGroundOf(source) ?? undefined} data-gallery-thumbnail={item.id} aria-current={item.at === 0 ? "true" : undefined} aria-label={(item.kind === "video" ? words.playVideo : words.viewImage)(formatCount(item.at + 1), item.altText)} hidden={item.hidden}>
-                {sources && <img class="photo" src={sources.src} srcset={sources.srcset} sizes={sources.sizes} alt="" width="80" height="80" loading={item.at < 7 ? "eager" : "lazy"} decoding="async" fetchpriority="low" />}
+                {sources && <img class="photo" style={photoAt(source)} src={sources.src} srcset={sources.srcset} sizes={sources.sizes} alt="" width="80" height="80" loading={item.at < 7 ? "eager" : "lazy"} decoding="async" fetchpriority="low" />}
                 {item.kind === "video" && <Icon name="play" class="gallery-play size-5 fill-current" aria-hidden="true" />}
               </button>
             );

@@ -14,6 +14,7 @@ import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import Container from "@/components/ui/Container.astro";
 import SectionWords from "./SectionWords.astro";
+import { photoAt } from "@/lib/photo-ground";
 
 interface Props {
   section: StorefrontSectionOf<"editorial">;
@@ -44,6 +45,7 @@ const columnClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-2
         {photo && (
           <div class="story-frame">
             <img
+              style={photoAt(photo.url)}
               src={mediaImageUrl(photo.url, 960)}
               srcset={mediaImageSrcSet(photo.url)}
               sizes={coverSizes("(max-width: 767px) calc(100vw - 2rem), 50vw", 3 / 2, photo)}
@@ -112,6 +114,7 @@ const columnClass = ["", "", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-2
     border-radius: var(--theme-card-radius);
     background: var(--muted);
     object-fit: cover;
+    object-position: var(--photo-at, 50% 50%);
   }
 
   .story-words {

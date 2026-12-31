@@ -42,7 +42,7 @@ export interface CatalogBand {
   /** The same in words ("58 products"), read aloud. */
   countLabel?: string | null;
   /** The listing's own photo, for a head that shows it (`blocks.listing.head`). */
-  image?: { src: string; srcset?: string; ground?: MediaGround | null } | null;
+  image?: { src: string; srcset?: string; ground?: MediaGround | null; at?: string } | null;
   /** Its first words, beside or on that photo. */
   text?: string | null;
 }
@@ -114,7 +114,7 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
 <div class="lst" data-place={showFilters ? presentation.filters : undefined} data-catalog-kind={kind}>
   {band.breadcrumb && <CatalogBreadcrumb crumbs={band.breadcrumb} current={band.title} showCurrent={false} />}
   <header class="lst-head" data-head={head} data-pale={band.image?.ground === "white" || band.image?.ground === "clear" ? "" : undefined}>
-    {head !== "words" && <div class:list={["lst-head-photo", head === "half" && "photo-table"]} data-ground={band.image?.ground ?? undefined}><img src={band.image!.src} srcset={band.image!.srcset} sizes={head === "half" ? "(min-width: 1024px) 50vw, 100vw" : "100vw"} alt="" width="1440" height="600" fetchpriority="high" decoding="async" /></div>}
+    {head !== "words" && <div class:list={["lst-head-photo", head === "half" && "photo-table"]} data-ground={band.image?.ground ?? undefined}><img style={band.image!.at} src={band.image!.src} srcset={band.image!.srcset} sizes={head === "half" ? "(min-width: 1024px) 50vw, 100vw" : "100vw"} alt="" width="1440" height="600" fetchpriority="high" decoding="async" /></div>}
     <div class="lst-head-words">
       <h1 class="type-page" lang={wordsLang(band.title)}>{band.title}</h1>
       {band.count && <p class="lst-count" data-catalog-count={pagination.total}><span aria-hidden="true">{band.count}</span><span class="sr-only">{band.countLabel}</span></p>}

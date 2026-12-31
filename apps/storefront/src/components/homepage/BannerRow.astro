@@ -13,6 +13,7 @@ import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import Container from "@/components/ui/Container.astro";
 import { wordsLang } from "@/lib/words-lang";
+import { photoAt } from "@/lib/photo-ground";
 
 interface Props {
   layout: "full" | "two-up" | "four-up";
@@ -53,7 +54,7 @@ const FRAME = { full: 2.5, "two-up": 16 / 9, "three-up": 4 / 5, "four-up": 4 / 5
             <Frame class="bnr-slide" href={cta?.href} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined}>
               {photo && (
                 <picture>
-                  <img src={mediaImageUrl(photo.url, 960)} srcset={mediaImageSrcSet(photo.url)} sizes={coverSizes(SIZES[layout], FRAME[layout], photo)} alt={title ? "" : photo.alt} width={photo.width ?? 1600} height={photo.height ?? 600} loading={aboveFold ? "eager" : "lazy"} decoding="async" />
+                  <img style={photoAt(photo.url)} src={mediaImageUrl(photo.url, 960)} srcset={mediaImageSrcSet(photo.url)} sizes={coverSizes(SIZES[layout], FRAME[layout], photo)} alt={title ? "" : photo.alt} width={photo.width ?? 1600} height={photo.height ?? 600} loading={aboveFold ? "eager" : "lazy"} decoding="async" />
                 </picture>
               )}
               {words && (

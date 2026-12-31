@@ -13,6 +13,7 @@ import SectionHeader from "@/components/ui/SectionHeader.astro";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import Container from "@/components/ui/Container.astro";
+import { photoAt } from "@/lib/photo-ground";
 
 interface Props {
   sectionId: string;
@@ -47,6 +48,7 @@ const columns = cards.length >= 4 ? "lg:grid-cols-4" : cards.length === 3 ? "lg:
             >
               <span class="block aspect-square overflow-hidden rounded-card bg-muted">
                 <img
+                  style={photoAt(card.photo.url)}
                   src={mediaImageUrl(card.photo.url, 640)}
                   srcset={mediaImageSrcSet(card.photo.url)}
                   sizes={coverSizes("(max-width: 639px) 50vw, (max-width: 1023px) 33vw, 300px", 1, card.photo)}

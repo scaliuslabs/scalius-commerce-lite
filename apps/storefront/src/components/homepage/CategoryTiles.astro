@@ -13,6 +13,7 @@ import SectionHeader from "@/components/ui/SectionHeader.astro";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
 import { wordsLang } from "@/lib/words-lang";
 import { mediaGroundOf } from "@scalius/shared/media-variants";
+import { photoAt } from "@/lib/photo-ground";
 
 interface Props {
   section: StorefrontSectionOf<"category_tiles">;
@@ -49,7 +50,7 @@ const own = section.settings.title.trim() || section.settings.text || section.se
           <a href={hrefOf(category)}>
             {pictured && (
               <span class:list={["cats-photo", category.imageUrl && "photo-table"]} data-ground={mediaGroundOf(category.imageUrl) ?? undefined}>
-                {category.imageUrl ? <img src={mediaImageUrl(category.imageUrl, 480)} srcset={mediaImageSrcSet(category.imageUrl)} sizes={SIZES[style]} alt="" width="320" height="320" loading={aboveFold && at < 6 ? "eager" : "lazy"} decoding="async" /> : <b aria-hidden="true">{categoryInitial(category.name)}</b>}
+                {category.imageUrl ? <img style={photoAt(category.imageUrl)} src={mediaImageUrl(category.imageUrl, 480)} srcset={mediaImageSrcSet(category.imageUrl)} sizes={SIZES[style]} alt="" width="320" height="320" loading={aboveFold && at < 6 ? "eager" : "lazy"} decoding="async" /> : <b aria-hidden="true">{categoryInitial(category.name)}</b>}
               </span>
             )}
             <span lang={wordsLang(category.name)}>{category.name}</span>

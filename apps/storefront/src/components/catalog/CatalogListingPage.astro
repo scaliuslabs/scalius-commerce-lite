@@ -53,7 +53,7 @@ interface Props {
     /** `count` is a lower bound (the API counts to a cap): "1,000+ products". */
     countCapped?: boolean;
     /** The category's own picture, for a listing skin. */
-    image?: { src: string; srcset?: string; alt: string; ground?: MediaGround | null } | null;
+    image?: { src: string; srcset?: string; alt: string; ground?: MediaGround | null; at?: string } | null;
   };
   /** The merchant's guide below the listing (unfiltered views only; the page decides). */
   content?: { html: string; label: string } | null;

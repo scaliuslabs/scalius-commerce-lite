@@ -14,7 +14,7 @@ import { heroImageCandidate, type ResolvedHomepageHero } from "@/lib/homepage-he
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import { wordsLang } from "@/lib/words-lang";
-import { mediaGroundOf } from "@scalius/shared/media-variants";
+import { mediaFocusOf, mediaGroundOf } from "@scalius/shared/media-variants";
 
 interface Props {
   hero: ResolvedHomepageHero;
@@ -36,6 +36,8 @@ const picture = (image: HeroSlide, viewport: "desktop" | "mobile", at: number) =
 };
 /** On white, or cut out: the photo goes into the banner's own ground, and what lies on it is ink. */
 const isPale = (...photos: HeroSlide[]) => photos.every(({ url }) => ["white", "clear"].includes(mediaGroundOf(url) ?? ""));
+/** The point the merchant set on the slide; left in the middle, the photo's own. */
+const pointOf = ({ url, focalPoint }: HeroSlide) => getHeroSlideObjectPosition(focalPoint.x === 50 && focalPoint.y === 50 ? mediaFocusOf(url) ?? focalPoint : focalPoint);
 /** Wider than this it was made with room for words in it, and they lie there; else it is one thing, and they stand beside it. */
 const ROOM_FOR_WORDS = 1.6;
 const isOneThing = (...photos: HeroSlide[]) => photos.every(({ width, height }) => !width || !height || width / height < ROOM_FOR_WORDS);
@@ -52,7 +54,7 @@ const external = (href: string) => href.startsWith("https://");
         <Frame class="bnr-slide" data-pale={pale ? "" : undefined} data-beside={pale && words && layout !== "half" && isOneThing(slide, phone) ? "" : undefined} href={slide.link || undefined} {...(slide.link && external(slide.link) ? { target: "_blank", rel: "noopener noreferrer" } : {})} aria-label={slide.link && !words && !slide.title ? copy.banner(at + 1) : undefined} data-words={words ? "" : undefined}>
           <picture>
             <source media="(max-width: 767px)" {...picture(phone, "mobile", at)} />
-            <img {...picture(slide, "desktop", at)} alt={words ? "" : slide.title} width="1300" height="500" style={`--at:${getHeroSlideObjectPosition(slide.focalPoint)};--at-phone:${getHeroSlideObjectPosition(phone.focalPoint)}`} loading={at === 0 && priority ? "eager" : "lazy"} fetchpriority={at === 0 && priority ? "high" : undefined} decoding={at === 0 && priority ? "sync" : "async"} />
+            <img {...picture(slide, "desktop", at)} alt={words ? "" : slide.title} width="1300" height="500" style={`--at:${pointOf(slide)};--at-phone:${pointOf(phone)}`} loading={at === 0 && priority ? "eager" : "lazy"} fetchpriority={at === 0 && priority ? "high" : undefined} decoding={at === 0 && priority ? "sync" : "async"} />
           </picture>
           {words && (
             <div class="bnr-words">
@@ -118,7 +120,7 @@ const external = (href: string) => href.startsWith("https://");
     inline-size: 100%;
     block-size: 100%;
     object-fit: cover;
-    object-position: var(--at-phone, 50% 50%);
+    object-position: var(--at-phone, var(--photo-at, 50% 50%));
   }
 
   .bnr-words p {
@@ -529,7 +531,7 @@ const external = (href: string) => href.startsWith("https://");
 
   @media (min-width: 48rem) {
     .bnr img {
-      object-position: var(--at, 50% 50%);
+      object-position: var(--at, var(--photo-at, 50% 50%));
     }
 
     .bnr:is([data-layout="cover"], [data-layout="inset"]) .bnr-words {
