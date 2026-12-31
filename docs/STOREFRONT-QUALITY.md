@@ -85,6 +85,8 @@ A state is reached as a buyer reaches it (`states.mjs`): scrolled past the first
 | `contrast`, `focus-ring` | Words under 4.5:1 (large ones, icons and the edge of an empty field under 3:1); a focus ring missing, under 3:1 or cut off |
 | `two-next-steps`, `next-step-hidden` | Two filled main buttons on one screen; a product's price and buy button, or the button of a page's opening, not on the first phone screen |
 | `layout-shift`, `covered` | The page moves by more than 0.05 while it loads, or by over 1 px in itself while the buyer scrolls; a bar covers what has the focus or what a link on the page leads to |
+| `buried` | Words lie under another part of the page (a press area that reaches past its control hides nothing) |
+| `adrift` | What opens over a phone's page ends above the foot of the screen, the page in sight under it |
 | `corners`, `hole`, `cut-photo`, `stretched-photo` | A corner that does not fit the one around it; 140 px (a computer: 200) of nothing; a product's own photo cut or stretched |
 | `paper` | A printed page shows a control, or lacks its heading (what a screen needs is not asked of paper) |
 | `silent-setting` | A choice in the settings leaves every page as it was, at 360 and 1280 px. `SEEN_IN_TIME` in `pairs.mjs` names what a still page cannot show |
