@@ -5,6 +5,7 @@
 // false alarm on a real page becomes a good page here.
 import { CLS_INIT } from "../quality-shared/page-checks.mjs";
 import { DESIGN_RULES, measureDesign, measureFocus, measureScrollJump, pageFingerprint } from "./design-rules.mjs";
+import { photoFindings, studioPhoto } from "./photo-truth.mjs";
 import { contrastFindings } from "./pixel-rules.mjs";
 import { browserOptions } from "./gallery.mjs";
 import { usePressCases } from "./press-cases.mjs";
@@ -26,6 +27,10 @@ const HEADER = (ground, slid) => ({ width: 1440, html: page(`<div style="positio
 /** A product's page: photos in a grid of two at the left, the buying part at the right. */
 const GRID = (photos) => `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">${BASE.replace("padding:16px", "padding:0")}<div style="display:grid;grid-template-columns:2fr 1fr;gap:32px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;align-content:start">${photos}</div><div><h1 style="font-size:28px;line-height:1.2">Merino scarf</h1>${`<p>${words}</p>`.repeat(6)}</div></div></main></html>`;
 const PHOTO = (more = "") => `<div style="height:820px;background:#7a8c84;${more}"></div>`;
+
+/** A studio's photo, a dark and a pale thing on white, laid on a ground (the owner's picture, 31 December 2026: a bag gone black on a dark page). */
+const STUDIO = await studioPhoto();
+const LAID = (ground, blend, mark) => page(`<div class="photo-table" data-ground="${mark}" style="width:240px;height:240px;background:${ground}"><img alt="" width="240" height="240" style="display:block;mix-blend-mode:${blend}" src="${STUDIO}"></div>`);
 
 const TALL_PHOTO = `<img alt="" style="width:100%;height:100%;object-fit:contain" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='600'%3E%3Crect width='300' height='600' fill='%23cbd'/%3E%3C/svg%3E">`;
 
@@ -161,6 +166,10 @@ export const KNOWN_CASES = {
     bad: [{ state: "print", html: page(`<h1>Order 1042</h1><p>৳2,560 to pay</p><a href="#" class="btn main">Pay now</a>`) }, { state: "print", html: page(`<p>৳2,560 to pay</p>`) }],
     good: [{ state: "print", html: page(`<h1 style="font-size:28px">Order 1042</h1><p>৳2,560 to pay, <a href="#">at the shop</a></p>`) }],
   },
+  "photo-truth": {
+    bad: [LAID("#2a201a", "multiply", "scene"), LAID("#f1e7d9", "normal", "white"), LAID("#ffd54a", "darken", "white")],
+    good: [LAID("#f1e7d9", "darken", "white"), LAID("#2a201a", "normal", "scene")],
+  },
   "stretched-photo": {
     bad: [page(`<img alt="" width="200" height="100" style="width:200px;height:200px" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='100'%3E%3Crect width='200' height='100'/%3E%3C/svg%3E">`)],
     good: [page(`<img alt="" width="200" height="100" style="width:200px;height:200px;object-fit:contain" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='100'%3E%3Crect width='200' height='100'/%3E%3C/svg%3E">`)],
@@ -193,7 +202,7 @@ export async function runKnownCases() {
         if (shift) await page.waitForTimeout(400);
         const measured = await page.evaluate(measureDesign, { touch: own < 768, page: kind, state: "top", ...told });
         measured.scrollY = 0;
-        const rules = new Set([...measured.findings, ...await contrastFindings(page, measured)].map((finding) => finding.rule));
+        const rules = new Set([...measured.findings, ...await contrastFindings(page, measured), ...await photoFindings(page)].map((finding) => finding.rule));
         if (focus) { await page.keyboard.press("Tab"); for (const finding of await page.evaluate(measureFocus, {})) rules.add(finding.rule); }
         if (shift && ((await page.evaluate(() => window.__galleryCls)) > 0.05 || (await page.evaluate(measureScrollJump)) !== null)) rules.add("layout-shift");
         drawn += 1;

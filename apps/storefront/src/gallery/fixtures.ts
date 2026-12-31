@@ -62,7 +62,9 @@ export function fixtureOrigin(): string {
 export function imageUrl(id: string): string {
   if (id.startsWith("http")) return id;
   const { width } = mediaShape(id);
-  return `${mediaOrigin}/__gallery/media/${id}.jpg/${Math.min(width, 1600)}.webp`;
+  // As the store measures it: what lies behind the thing (@scalius/shared/media-variants).
+  const ground = /^(white|clear)/.exec(id)?.[1] ?? "scene";
+  return `${mediaOrigin}/__gallery/media/${id}.jpg/${Math.min(width, 1600)}.webp#${ground}`;
 }
 
 export function mediaAsset(id: string, alt = "") {

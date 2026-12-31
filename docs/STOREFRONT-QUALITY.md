@@ -76,6 +76,7 @@ A state is reached as a buyer reaches it (`states.mjs`): scrolled past the first
 
 | Rule | Fails when |
 |---|---|
+| `photo-truth` | A photo does not have the colours of its own file (`photo-truth.mjs` draws the file to the same size and compares), or its studio's white stands as a box on the ground |
 | `overlap`, `stray-mark` | Words or controls lie over each other; a badge or dot is not on what it marks |
 | `cut-text`, `squeezed-text`, `lines-touch`, `tight-line`, `long-lines` | Letters are cut; about one word a line, or a word broken inside; lines touch each other or a border (under 4 px); over 95 letters a line |
 | `small-target` | A press area under 48 x 48 px on a phone; a plain link needs 44 px of height or no other link within a thumb |

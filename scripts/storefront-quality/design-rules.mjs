@@ -31,6 +31,7 @@ export const DESIGN_RULES = {
   "corners": { fails: true, says: "A corner does not fit the corner around it." },
   "hole": { fails: true, says: "A large empty hole stands in the page." },
   "cut-photo": { fails: true, says: "A product's own photo is cut although the theme shows photos whole." },
+  "photo-truth": { fails: true, says: "A photo does not have the colours of its file, or its studio's white stands as a box on the ground." },
   "stretched-photo": { fails: true, says: "A photo is stretched out of its shape." },
   "paper": { fails: true, says: "A printed page shows a control nobody can press, or has lost its heading." },
   "silent-setting": { fails: true, says: "A choice in the theme settings changes nothing on any page a buyer sees." },

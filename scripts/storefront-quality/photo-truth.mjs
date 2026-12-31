@@ -46,7 +46,7 @@ function photosInView({ least, smallest }) {
     const box = image.getBoundingClientRect();
     const style = getComputedStyle(image);
     if (!image.complete || image.naturalWidth === 0 || Math.min(box.width, box.height) < smallest || style.visibility === "hidden") return [];
-    if (/\.svg($|[?#])|^data:/.test(image.currentSrc)) return [];
+    if (/\.svg($|[?#])|^data:image\/svg/.test(image.currentSrc)) return [];
     // What is sold out is meant to be pale.
     if (image.closest('[data-option-availability="sold_out"], [data-sold-out]')) return [];
     const [w, h] = [box.width, box.height];
@@ -165,4 +165,11 @@ export async function photoFindings(page, options) {
     const message = photoFault(photo);
     return message ? [{ rule: "photo-truth", at: photo.at, what: photo.name.slice(0, 60), message, box: photo.box }] : [];
   });
+}
+
+/** A studio's photo for the known cases: a dark red thing and a pale one on white, as the data of an image. */
+export async function studioPhoto() {
+  const thing = (left, fill) => ({ input: { create: { width: 90, height: 150, channels: 3, background: fill } }, left, top: 45 });
+  const photo = await sharp({ create: { width: 240, height: 240, channels: 3, background: "#fff" } }).composite([thing(22, "#8a1f2b"), thing(128, "#e4e2de")]).png().toBuffer();
+  return `data:image/png;base64,${photo.toString("base64")}`;
 }

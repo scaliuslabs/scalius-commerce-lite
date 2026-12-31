@@ -7,6 +7,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { DESIGN_RULES, measureDesign, measureFocus, measureScrollJump, pageFingerprint } from "./design-rules.mjs";
+import { photoFindings } from "./photo-truth.mjs";
 import { contrastFindings } from "./pixel-rules.mjs";
 import { HEIGHTS, browserOptions, seedStorage, startServer, storages, workerContext } from "./gallery.mjs";
 import { STATES } from "./states.mjs";
@@ -56,7 +57,7 @@ async function judge({ contexts, server, row, id, known, out, cropLeft }) {
     const measured = await page.evaluate(measureDesign, { touch, page: row.page, state: row.state });
     if (row.state === "print") measured.findings = measured.findings.filter(({ rule }) => ON_PAPER.includes(rule));
     measured.scrollY = await page.evaluate(() => scrollY);
-    result.findings.push(...measured.findings, ...await contrastFindings(page, measured));
+    result.findings.push(...measured.findings, ...await contrastFindings(page, measured), ...(row.state === "loading" ? [] : await photoFindings(page)));
     if (loaded.value > MAX_SHIFT) result.findings.push({ rule: "layout-shift", at: loaded.from[0] ?? "page", what: loaded.from.join(", "), message: `The page moved by ${loaded.value.toFixed(3)} while it loaded (at most ${MAX_SHIFT}).`, box: { x: 0, y: 0, w: width, h: height } });
     result.shot = `shots/${id}.jpg`;
     await page.screenshot({ path: join(out, result.shot), type: "jpeg", quality: 62, animations: "disabled", caret: "hide" });

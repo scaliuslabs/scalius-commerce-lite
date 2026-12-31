@@ -239,6 +239,7 @@ let browser;
 let built;
 let entries;
 let ownMenus;
+let photoPages;
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "scalius-opens-")));
 const clean = () => { gallery?.stop(); rmSync(scratch, { recursive: true, force: true }); };
 try {
@@ -247,6 +248,8 @@ try {
   // The merchant's own menu, small (each name opens its own) and large (groups in columns), on whatever page holds one.
   const { rows } = await (await fetch(`${gallery.url}/__gallery/pairs.json?set=pair&seed=1`)).json();
   ownMenus = ["compact", "large"].map((menu) => [`pair-1-${rows.findIndex((row) => row["navigation.source"] === "menu" && row.menu === menu && row.look === "store" && row.locale !== "ar" && Number(row.width) >= 1024)}`]);
+  // Product pages whose small photos stand beside the large one and under it, five of them.
+  photoPages = ["left", "below"].map((photos) => [`pair-1-${rows.findIndex((row) => row.page === "product" && row.look === "store" && row["product.photos"] === photos && row.product === "fashion" && row.locale !== "ar")}`, "/products/any"]);
 } catch (error) {
   console.error("the check could not run:", error);
   clean();
@@ -260,7 +263,7 @@ const cases = [
     { name: `description, ${look}, phone`, id, path, size: "phone", run: (page) => readMore(page, { ...description, press: tap }) },
     { name: `description, ${look}, computer`, id, path, size: "computer", run: async (page) => [...await readMore(page, { ...description, press: click }), ...await readMore(page, { ...description, press: key })] },
   ]),
-  ...PHOTOS.flatMap(([id, path]) => [["tablet", tap, "a finger"], ["computer", key, "the keyboard"], ["computer", click, "the mouse"]].map(([size, press, by]) => ({ name: `photos, ${id}, by ${by}`, id, path, size, run: (page) => photos(page, press) }))),
+  ...photoPages.flatMap(([id, path]) => [["tablet", tap, "a finger"], ["computer", key, "the keyboard"], ["computer", click, "the mouse"]].map(([size, press, by]) => ({ name: `photos, ${id}, by ${by}`, id, path, size, run: (page) => photos(page, press) }))),
   ...looks("product-options").map(({ id, look, path }) => ({ name: `buy bar, ${look}, phone`, id, path, size: "phone", run: buyBar })),
   ...looks("listing").slice(0, 1).flatMap(({ id, look, path }) => [["phone", tap], ["computer", click]].map(([size, press]) => ({ name: `about a category, ${look}, ${size}`, id, path, size, run: (page) => readMore(page, { ...about, press }) }))),
   ...[...MENUS, ...ownMenus].flatMap(([id, path = "/"]) => ["computer", "laptop"].map((size) => ({ name: `menu, ${id}, ${size}`, id, path, size, run: menu }))),
