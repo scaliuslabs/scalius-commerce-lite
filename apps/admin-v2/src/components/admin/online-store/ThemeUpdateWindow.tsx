@@ -170,7 +170,7 @@ function PlaceRow({ name, lines, taking, note, disabled, onSet }: {
           <label htmlFor={id} className="block text-body font-medium">{name}</label>
           {note && taken > 0 ? <p className="text-body text-muted-foreground" data-update-stays>{note}</p> : null}
         </div>
-        <button type="button" aria-expanded={open} aria-controls={`${id}-changes`} onClick={() => setOpen(!open)} className="-my-2.5 flex min-h-11 items-center gap-1 rounded-lg px-2 text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:pointer-fine:-my-1.5 sm:pointer-fine:min-h-8">
+        <button type="button" aria-expanded={open} aria-controls={`${id}-changes`} onClick={() => setOpen(!open)} className="-my-3 flex min-h-11 items-center gap-1 rounded-lg px-2 text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:pointer-fine:-my-1.5 sm:pointer-fine:min-h-8">
           {t("changes", { count: items.length })}<span className="sr-only">, {name}</span>
           <ChevronDown aria-hidden="true" className={cn("size-4", open && "rotate-180")} />
         </button>
