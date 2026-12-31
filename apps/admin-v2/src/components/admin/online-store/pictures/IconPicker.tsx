@@ -3,7 +3,7 @@
  * ones that mean what the words beside the icon say first, then by group. One
  * stop for the Tab key: the arrows move between the icons, Enter takes one.
  */
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Ban, ImageIcon, Search } from "lucide-react";
 import { STOREFRONT_ICON_GROUPS, STOREFRONT_ICON_NAMES, type StorefrontIconGroup, type StorefrontIconName, type StorefrontIconValue } from "@scalius/shared/storefront-theme";
 import { storefrontIconLabel, storefrontIconsFor } from "@scalius/shared/storefront-theme/icon-words";
@@ -31,6 +31,11 @@ export default function IconPicker({ chosen, hint, none, onChoose, onOwn }: {
   const language = getLocale();
   const [query, setQuery] = useState("");
   const list = useRef<HTMLDivElement>(null);
+  // The window stands before its icons have come, and has nothing to give the focus to: they take it, so that he types
+  // at once. A finger is not met by a keyboard it did not ask for.
+  useEffect(() => {
+    if (window.matchMedia?.("(pointer: fine)").matches) document.getElementById("icon-search")?.focus({ preventScroll: true });
+  }, []);
   const groups = useMemo((): Array<{ key: string; name: string; icons: readonly StorefrontIconName[] }> => {
     if (query.trim()) return [{ key: "found", name: "", icons: storefrontIconsFor(query, STOREFRONT_ICON_NAMES) }];
     const proposed = storefrontIconsFor(hint, STOREFRONT_ICON_NAMES, true).slice(0, PROPOSED);
