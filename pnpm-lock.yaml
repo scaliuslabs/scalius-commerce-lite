@@ -110,7 +110,7 @@ overrides:
   semver@>=6.0.0 <6.3.2: 6.3.2
   postcss-selector-parser@>=7.0.0 <7.1.8: 7.1.8
   minimatch@>=11.0.0 <11.0.25: 11.0.25
-  ws@>=8.0.0 <8.23.2: 8.23.2
+  ws@>=8.0.0 <8.23.4: 8.23.4
   wrangler: 4.173.1
   '@cloudflare/vite-plugin>miniflare': 5.20261208.1
   seroval: 1.6.12
@@ -6925,8 +6925,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.23.2:
-    resolution: {integrity: sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -7508,7 +7508,7 @@ snapshots:
       unenv: 2.0.0-rc.24
       vite: 8.4.2(@types/node@24.13.3)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
       wrangler: 4.173.1(@types/node@24.13.3)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.13.3)(happy-dom@21.0.4)(vite@8.4.2(@types/node@24.13.3)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
-      ws: 8.23.2
+      ws: 8.23.4
     transitivePeerDependencies:
       - '@types/node'
       - bufferutil
@@ -10838,7 +10838,7 @@ snapshots:
       buffer-image-size: 0.6.4
       entities: 7.0.1
       whatwg-mimetype: 3.0.0
-      ws: 8.23.2
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -11224,7 +11224,7 @@ snapshots:
       sharp: 0.35.5(@types/node@24.13.3)
       undici: 8.13.1
       workerd: 1.20261208.1
-      ws: 8.23.2
+      ws: 8.23.4
       youch: 4.1.0-beta.10
       zod: 4.6.6
     transitivePeerDependencies:
@@ -11746,7 +11746,7 @@ snapshots:
       devtools-protocol: 0.0.1756183
       typed-query-selector: 2.12.4
       webdriver-bidi-protocol: 1.0.2
-      ws: 8.23.2
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - proxy-agent
@@ -12558,7 +12558,7 @@ snapshots:
   wrappy@1.0.2:
     optional: true
 
-  ws@8.23.2: {}
+  ws@8.23.4: {}
 
   wsl-utils@0.3.1:
     dependencies:
