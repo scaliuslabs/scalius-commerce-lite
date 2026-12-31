@@ -31,6 +31,7 @@ import {
   THEME_TEXT_FIELDS,
   THEME_PREVIEW_BODY_MAX,
   THEME_PREVIEW_FORWARDED_KEYS,
+  THEME_PREVIEW_PARTS,
   THEME_PREVIEW_MARKS_MAX,
   THEME_PREVIEW_PAINT_PATH,
   THEME_PREVIEW_PICTURE_KEY,
@@ -59,6 +60,7 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   const PAINT = ${json(THEME_PREVIEW_PAINT_PATH)};
   const KEYS = ${json(THEME_PREVIEW_FORWARDED_KEYS)};
   const MAX_MARKS = ${THEME_PREVIEW_MARKS_MAX};
+  const SHOWN = ${json(THEME_PREVIEW_PARTS)};
   const MAX_BODY = ${THEME_PREVIEW_BODY_MAX};
   const MARK = "data-theme-section-id";
   const FIELD = "data-theme-field";
@@ -257,7 +259,58 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   };
   const reveal = (id) => {
     const element = find(id);
-    if (!element) return;
+    if (element) bring(element);
+  };
+  // What a setting of the design is seen on (THEME_PREVIEW_PARTS). Pressing a choice must show it, wherever the page stood.
+  const PARTS = { cards: 'main [data-theme-component="product-card"]', photos: "main .gallery", options: 'main [data-buy-part="options"]', buttons: 'main [data-buy-part="actions"]', details: 'main [data-product-module="description"]' };
+  const inSight = (selector) => Array.from(document.querySelectorAll(selector)).find((element) => { const { width, height } = box(element); return width > 0 && height > 0; });
+  const scrollPage = (top) => window.scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  /** What stands open for the setting being chosen: drawn again, it is opened again. */
+  let opened = null;
+  const putAway = () => {
+    if (!opened) return;
+    const menu = document.getElementById("mobile-menu-panel");
+    if (opened === "menu") { if (menu && menu.matches(":popover-open")) menu.hidePopover(); }
+    else document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    opened = null;
+  };
+  const openPart = (part) => {
+    opened = part;
+    if (part === "menu") {
+      const menu = document.getElementById("mobile-menu-panel");
+      if (menu && menu.matches(":popover-open")) return;
+      const opener = inSight("[data-menu-open]");
+      showing = true;
+      if (opener) opener.click();
+      showing = false;
+      return;
+    }
+    // As after a buyer's own press on "Add to cart": the drawer, the note or the bar, whichever the shop has.
+    const bar = document.querySelector("[data-cart-bar]");
+    const was = bar && bar.hidden;
+    if (bar) bar.hidden = false;
+    if (bar && getComputedStyle(bar).display !== "none") {
+      const price = inSight("main .price");
+      for (const [slot, words] of [["count", "1"], ["sum", price ? price.textContent.trim() : ""]]) { const place = bar.querySelector("[data-cart-bar-" + slot + "]"); if (place && was) place.textContent = words; }
+      return;
+    }
+    if (bar) bar.hidden = was;
+    if (document.body.getAttribute("data-cart-after") !== "page") document.dispatchEvent(new CustomEvent("open-cart", { detail: { addedLineKey: "preview" } }));
+  };
+  const showPart = (part) => {
+    if (part !== opened) putAway();
+    const over = document.querySelector(".hdr[data-over]");
+    if (part === "footer") { const footer = find("footer"); if (footer) bring(footer); }
+    else if (part === "header" && over) scrollPage(Math.round(window.innerHeight * 0.9));
+    else if (PARTS[part]) {
+      // Of the cards, the first with a thing on white: a photo that fills its frame hides the ground the shop gives it.
+      const element = part === "cards" && inSight('main .product-photo-frame[data-ground="white"], main .product-photo-frame[data-ground="clear"]')?.closest(PARTS.cards) || inSight(PARTS[part]);
+      if (element) bring(element);
+    }
+    else if (part !== null && part !== "added") scrollPage(0);
+    if (part === "menu" || part === "added") openPart(part);
+  };
+  const bring = (element) => {
     const rect = box(element);
     const margin = 24;
     // The page's own scroll padding: what its sticky header covers.
@@ -267,7 +320,7 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
     const top = rect.top < covered || rect.height > view - covered - margin
       ? window.scrollY + rect.top - covered
       : window.scrollY + rect.bottom - view + margin;
-    window.scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    scrollPage(top);
   };
   const attribute = (name, value) => {
     if (/^data-(theme|card)-[a-z0-9-]+$/.test(name) && typeof value === "string") document.body.setAttribute(name, value);
@@ -525,6 +578,7 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
       const extra = result === "stale" ? { status: "stale" }
         : result !== true ? { status: "failed" }
         : message.type === "render" ? { marks: marks() } : undefined;
+      if (result === true && opened) openPart(opened);
       if (result !== true && result !== "stale") post({ type: "render-failed" });
       if (seq !== null) {
         inflight.delete(seq);
@@ -568,8 +622,12 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
       case "reveal":
         if (!valid(message.id)) break;
         slide = Number.isInteger(message.slide) ? { id: message.id, index: message.slide } : null;
+        putAway();
         reveal(message.id);
         showSlide();
+        break;
+      case "show":
+        if (message.part === null || SHOWN.includes(message.part)) showPart(message.part);
         break;
       case "field":
         // Checked against its section when measured (the section may draw later).
@@ -600,6 +658,8 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
     }
     ack(message.seq);
   });
+  // A press of the merchant's own in the page: what stands open is his now.
+  document.addEventListener("pointerdown", () => { opened = null; }, true);
   document.addEventListener("pointerover", (event) => {
     if (!connected || !inspector) return;
     const element = owner(event.target);

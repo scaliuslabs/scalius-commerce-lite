@@ -42,7 +42,7 @@ export interface ListNavigationResourcesInput {
   limit?: number;
   selectedId?: string;
   /**
-   * The one a page is best shown with, first and alone: the category with most products; of the newest
+   * The one a page is best shown with, first and alone: the category with subcategories, then the one with most products; of the newest
    * products the one with photos and options. Pages and collections keep their order by name.
    */
   best?: boolean;
@@ -81,6 +81,12 @@ function pageFromRows(
     nextCursor: last ? { name: last.name, id: last.id } : null,
   };
 }
+
+/** A category with products and, from three subcategories on, the row or the pictures of them. */
+const categoryShows = sql<number>`(
+  CASE WHEN ${categoryAssignedProductCountProjection()} > 0
+    AND (SELECT count(*) FROM ${categories} AS children WHERE children.parent_id = ${sql.raw('"categories"."id"')} AND children.status = 'published' AND children.deleted_at IS NULL) >= 3 THEN 1 ELSE 0 END
+)`;
 
 /** Products looked at for the best one: a shop may have a hundred thousand. */
 const BEST_PRODUCT_CANDIDATES = 100;
@@ -123,7 +129,7 @@ async function listReadyResources(
         afterResourceCursor(categories.name, categories.id, input.cursor),
         query ? searchMatch(db, "categories", query) : undefined,
       ))
-      .orderBy(...(input.best ? [desc(categoryAssignedProductCountProjection())] : []), asc(categories.name), asc(categories.id))
+      .orderBy(...(input.best ? [desc(categoryShows), desc(categoryAssignedProductCountProjection())] : []), asc(categories.name), asc(categories.id))
       .limit(rowLimit);
     return pageFromRows(rows.map((row) => ({
       id: row.id,

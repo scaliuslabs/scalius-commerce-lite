@@ -240,12 +240,3 @@ export function previewPath(page: EditorPage, resourceUrl: string | null): strin
       return resourceUrl === null ? null : storefrontLayoutPreviewPath(resourceUrl, page.layout ?? STOREFRONT_DEFAULT_LAYOUT);
   }
 }
-
-/** The section types that draw product cards. */
-const CARD_SECTIONS: ReadonlySet<string> = new Set(["product_rail", "product_grid", "product_tabs", "collections", "deal_block", "endless_grid"]);
-
-/** The first part of the previewed page with product cards on it (`marks`, in page order), or null: what a change to the cards brings into view. */
-export function productCardsMark(theme: StorefrontThemeDocument, marks: readonly string[]): string | null {
-  const cards = new Set(storefrontThemeSections(theme).filter((section) => CARD_SECTIONS.has(section.type)).map((section) => section.id));
-  return marks.find((mark) => cards.has(mark) || mark === THEME_EDITOR_MARKS.listing || mark === themeEditorModuleMark("related")) ?? null;
-}

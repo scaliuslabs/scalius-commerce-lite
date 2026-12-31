@@ -56,7 +56,7 @@ import { useHasPermission } from "~/contexts/PermissionContext";
 import { useMediaQuery } from "~/hooks/use-media-query";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { formatDateTime, getLocale, useMessages } from "~/i18n";
-import type { ThemeTextField, ThemePreviewRect } from "@scalius/shared/theme-editor-bridge";
+import type { ThemePreviewPart, ThemePreviewRect, ThemeTextField } from "@scalius/shared/theme-editor-bridge";
 import { CanvasTextEditor, type CanvasTextHandle, type CanvasTextSession } from "./CanvasTextEditor";
 import { canvasTextControlId, canvasTextField, commitCanvasText, type CanvasTextResult } from "./canvas-text";
 import { themeEditorMessages } from "~/i18n/theme-editor";
@@ -82,8 +82,7 @@ import { useTemplateName } from "../use-template-name";
 import { useLogo } from "../logo-color";
 import { appTemplates } from "../theme-library";
 import type { DesignView } from "./DesignPanel";
-import { THEME_EDITOR_MARKS, themeEditorModuleMark } from "@scalius/shared/theme-editor-bridge";
-import { PreviewColorSetContext, ShowPreviewDeviceContext, ShowPreviewPartContext, themeProblemTarget, type PreviewPart, type ThemeRevealRequest } from "../theme-reveal";
+import { PreviewColorSetContext, ShowPreviewDeviceContext, ShowPreviewPartContext, themeProblemTarget, type ThemeRevealRequest } from "../theme-reveal";
 import type { SetTheme } from "../theme-fields";
 import { useOpenThemePreview } from "../theme-preview";
 import type { AiPage } from "./AiDraftDialog";
@@ -105,7 +104,6 @@ import {
   pageTemplate,
   pageView,
   previewPath,
-  productCardsMark,
   samePage,
   selectedModule,
   withPageSections,
@@ -326,7 +324,9 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [sheet, setSheet] = useState<"half" | "full">("half");
   const [deviceChoice, setDevice] = useState<PreviewDevice>("desktop");
-  const device: PreviewDevice = phone ? "phone" : deviceChoice;
+  /** A setting only one device shows is seen on that one; the next setting comes back to the merchant's own. */
+  const [settingDevice, setSettingDevice] = useState<PreviewDevice | null>(null);
+  const device: PreviewDevice = phone ? "phone" : settingDevice ?? deviceChoice;
   const [inspector, setInspector] = useState(true);
   const [scale, setScale] = useState(1);
   const sidebarShown = desktop ? view.sidebar : drawerOpen;
@@ -514,19 +514,25 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     preview.send({ type: "reveal", id: mark!, ...(slide === undefined ? {} : { slide }) });
   }, [markShown]); // eslint-disable-line react-hooks/exhaustive-deps -- once the new section is drawn
 
-  /** Where on the page a setting is seen: the canvas goes there when it is not in view. */
-  const showPart = (part: PreviewPart) => {
-    const id = part === "cards" ? productCardsMark(theme, preview.marks)
-      : part === "details" ? preview.marks.find((mark) => mark === themeEditorModuleMark("description")) ?? null
-        : THEME_EDITOR_MARKS[part];
-    if (id) preview.send({ type: "reveal", id });
+  /** Where a setting is seen: the canvas goes there, up or down, and opens what has to be open. A page drawn anew shows it again. */
+  const seenOn = useRef<ThemePreviewPart | null>(null);
+  const showPart = (part: ThemePreviewPart | null, chosen?: string | number | boolean) => {
+    // "Go to the cart" is seen by going there, and the other ways on the page one adds from.
+    if (part === "added" && (chosen === "page") !== (page.kind === "cart")) setPage({ kind: chosen === "page" ? "cart" : "home" });
+    seenOn.current = part === "menu" || part === "added" ? part : null;
+    preview.send({ type: "show", part });
   };
+  const drawnPage = preview.shown;
+  useEffect(() => {
+    if (seenOn.current) preview.send({ type: "show", part: seenOn.current });
+  }, [drawnPage]); // eslint-disable-line react-hooks/exhaustive-deps -- once per page that comes up
 
   /** The preview goes to where a group of the design is seen. */
   const showDesign = (group: DesignView) => {
+    setSettingDevice(null);
     if (group === "product" && page.kind !== "product") setPage({ kind: "product" });
     else if (group === "category" && !["collection", "category", "search"].includes(page.kind)) setPage({ kind: "category" });
-    else if (group === "cards") showPart("cards");
+    else showPart(group === "cards" ? "cards" : group === "product" ? "photos" : group === "category" || group === "header" ? "top" : null);
   };
   /** The whole shop in another look, as one step to undo; the homepage's sections stay (`storefrontThemeInLook`). */
   const chooseLook = (choice: StorefrontTemplateChoice) => afterText(() => {
@@ -1183,7 +1189,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const heldCount = useMemo(() => Math.max(1, heldSettingCount(whole, draft.held, draftApps)), [whole, draft.held, draftApps]);
 
   return (
-    <ShowPreviewDeviceContext.Provider value={setDevice}>
+    <ShowPreviewDeviceContext.Provider value={setSettingDevice}>
     <ShowPreviewPartContext.Provider value={showPart}>
     <div className="grid h-svh grid-rows-[auto_minmax(0,1fr)_auto] bg-background text-foreground" data-theme-editor>
       <h1 className="sr-only">{t("title")}</h1>
@@ -1229,7 +1235,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
           </>
         )}
         device={device}
-        onDevice={(next) => afterText(() => setDevice(next))}
+        onDevice={(next) => afterText(() => { setSettingDevice(null); setDevice(next); })}
         desktopWidth={view.desktopWidth}
         onDesktopWidth={(desktopWidth) => setView({ desktopWidth })}
         zoom={view.zoom}

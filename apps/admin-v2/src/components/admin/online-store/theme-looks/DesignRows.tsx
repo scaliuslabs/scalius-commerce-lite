@@ -42,6 +42,7 @@ export function DesignRow({ id, theme, setDraft, apply = (current, value) => wit
       title={t(id as Words)}
       help={setting.help ? t(`${id}.help` as Words, { count: STOREFRONT_FILTER_MIN_RESULTS }) : undefined}
       across={setting.across}
+      note={setting.device ? t(`only.${setting.device}`) : undefined}
       quiet={id === "letters"}
       value={String(designValue(theme, id))}
       choices={setting.values.map((value) => {
@@ -52,8 +53,8 @@ export function DesignRow({ id, theme, setDraft, apply = (current, value) => wit
         const value = setting.values.find((each) => String(each) === chosen);
         if (value === undefined) return;
         // The preview shows the device and the part of the page the choice is seen on.
-        if (setting.device) showDevice?.(setting.device);
-        if (setting.at) showPart?.(setting.at);
+        showDevice?.(setting.device ?? null);
+        showPart?.(setting.at ?? null, value);
         setDraft((current) => apply(current, value));
         onChosen?.(value);
       }}

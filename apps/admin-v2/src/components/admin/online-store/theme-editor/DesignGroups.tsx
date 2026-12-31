@@ -5,7 +5,7 @@
  * app may draw the header, the footer, the product card, the product page or
  * the list instead (AppSkinSettings.tsx).
  */
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 import { HEADER_LOGO_WIDTH_MAX, HEADER_LOGO_WIDTH_MIN, HEADER_LOGO_WIDTH_STEP } from "@scalius/shared/brand-presentation";
@@ -30,6 +30,7 @@ import { DesignRow, DesignRows } from "../theme-looks/DesignRows";
 import type { DesignValue } from "../theme-looks/design-settings";
 import { withDesignValue } from "../theme-looks/design-settings";
 import { darkLogoHelp, darkLogoMissing, darkLogoOffered, lightLogoOffered } from "../theme-logos";
+import { ShowPreviewDeviceContext } from "../theme-reveal";
 import { THEME_FIELD_IDS } from "../theme-settings";
 import { AppSkinSettings } from "./AppSkinSettings";
 import { SwitchField } from "./SwitchField";
@@ -217,9 +218,11 @@ export function FooterSettings({ theme, media, apps, setDraft }: PartProps) {
 
 /** What happens after "Add to cart", and the footer. */
 export function EndsGroup(props: PartProps) {
+  const showDevice = useContext(ShowPreviewDeviceContext);
   return (
     <div className="space-y-6">
-      <DesignRow id="cartAfter" theme={props.theme} setDraft={props.setDraft} />
+      {/* The bar is a phone's. */}
+      <DesignRow id="cartAfter" theme={props.theme} setDraft={props.setDraft} onChosen={(after) => { if (after === "bar") showDevice?.("phone"); }} />
       <FooterSettings {...props} />
     </div>
   );
