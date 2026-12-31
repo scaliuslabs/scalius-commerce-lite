@@ -43,7 +43,7 @@ const grid = (across: number, gap: number, rows = 2, rest = 6) => {
 const below = <>{each(3, (at) => <Photo at={[7 + at * 24.5, 34, 21, 24]} />)}</>;
 const lastRow = <>{each(3, (at) => <Photo at={[7 + at * 24.5, 6, 21, 26]} />)}</>;
 
-type Drawings = { [Id in Exclude<DesignSettingId, "letters" | "buttonShape" | "corners">]: { [Value in `${DesignChoice<Id>}`]: ReactNode } };
+type Drawings = { [Id in Exclude<DesignSettingId, "letters" | "buttonShape" | "corners" | "cartSign" | "iconLine">]: { [Value in `${DesignChoice<Id>}`]: ReactNode } };
 
 export const CHOICE_DRAWINGS: Drawings = {
   titles: {
@@ -178,6 +178,12 @@ export const CHOICE_DRAWINGS: Drawings = {
     pills: <>{each(3, (at) => <><Press at={[8 + at * 23.5, 14, 21, 9]} quiet r={4.5} /><Line at={[13 + at * 23.5, 17.5, 11]} h={2} /></>)}{below}</>,
     pictures: <>{each(4, (at) => <><circle cx={15 + at * 18} cy="15" r="7" className={PHOTO} /><Line at={[10 + at * 18, 25, 10]} h={2} /></>)}{below}</>,
     words: <>{each(4, (at) => <><Line at={[8 + at * 18, 17, 13]} h={2.5} /><Path d={`M${8 + at * 18} 22h13`} tone="stroke-input" /></>)}{below}</>,
+  },
+  // A tall bottle in a round frame: as each place needs, cut by the frame, and whole in it.
+  categoryPhotos: {
+    auto: <><circle cx="24" cy="32" r="15" className={PHOTO} /><Bottle x={24} y={22} scale={0.62} /><Photo at={[46, 17, 30, 30]} /><Path d="M46 40l9-10 8 8 5-5 8 8" /></>,
+    fill: <><circle cx="42" cy="32" r="21" className={PHOTO} /><svg x="21" y="11" width="42" height="42" viewBox="0 0 42 42"><Bottle x={21} y={-9} scale={1.9} /></svg></>,
+    whole: <><circle cx="42" cy="32" r="21" className={PHOTO} /><Bottle x={42} y={19} scale={0.78} /></>,
   },
   listingMore: {
     button: <>{lastRow}<Press at={[24, 42, 36, 11]} quiet r={3} /><Line at={[32, 46.5, 20]} h={2} /></>,

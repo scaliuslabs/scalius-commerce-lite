@@ -7,11 +7,8 @@
 import { DynamicSourcePicker } from "./schema-form/DynamicSourcePicker";
 import { SettingBindingScope } from "./schema-form/binding-context";
 import type { SettingBindings } from "@scalius/shared/storefront-theme/bindings";
-import type { CSSProperties } from "react";
-import { ImageIcon, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { toast } from "~/lib/toast";
-import { HERO_SLIDE_PRESENTATION, getHeroSlideObjectPosition, type HeroSlideViewport } from "@scalius/shared/hero-slider";
-import { mediaImageUrl } from "@scalius/shared/media-variants";
 import {
   STOREFRONT_DEFAULT_FOCAL_POINT,
   STOREFRONT_HERO_SLIDE_LIMIT,
@@ -23,7 +20,8 @@ import {
   storefrontSectionBlockLists,
   storefrontSettingAt,
   storefrontSettingWith,
-  type StorefrontFocalPoint,
+  STOREFRONT_POINT_ICON,
+  type StorefrontPictureFit,
   type StorefrontHeroSlide,
   type StorefrontPlatformSection,
   type StorefrontSection,
@@ -32,11 +30,12 @@ import {
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { MediaManager, type MediaFile } from "~/components/admin/media-manager";
-import { useFieldProblem } from "~/components/admin/shared/SaveBar";
 import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeSettingMessages } from "~/i18n/theme-settings";
-import { HeroFocalPointEditor } from "./HeroFocalPointEditor";
+import { FactIcons } from "./pictures/FactIcons";
+import { PictureField } from "./pictures/PictureField";
+import { FormSectionContext, usePicturePlace } from "./pictures/theme-form";
 import { settingErrors } from "./schema-form/errors";
 import { sectionLabelScope } from "./schema-form/label-keys";
 import { sectionSettingSpec } from "./schema-form/registry-forms";
@@ -45,7 +44,6 @@ import {
   mediaPreview,
   replaceAt,
   type MediaPreviews,
-  type SectionMediaPreview,
 } from "./schema-form/resource-fields";
 import type { AppSkinEntry } from "./theme-settings";
 import { SchemaSettingsForm } from "./schema-form/SchemaSettingsForm";
@@ -57,78 +55,10 @@ type Section = StorefrontSection;
 /** The field ids of a section's settings start with this. */
 export const sectionFieldPrefix = (sectionId: string) => `theme-section-${sectionId}`;
 
-/** A slide image: the banner's crop on that screen (its focal point kept in frame), Select or Change, the focus point, and Remove when given. */
-function SlideImage({ id, name, label, help, viewport, mediaId, previews, focalPoint, error, onPick, onFocalPoint, onRemove }: {
-  id: string;
-  /** The slide, for the focus button's name ("Slide 2"). */
-  name: string;
-  label: string;
-  help?: string;
-  viewport: HeroSlideViewport;
-  mediaId: string | null;
-  previews: ReadonlyMap<string, SectionMediaPreview>;
-  focalPoint: StorefrontFocalPoint;
-  error?: string;
-  onPick: (image: SectionMediaPreview) => void;
-  onFocalPoint: (focalPoint: StorefrontFocalPoint) => void;
-  onRemove?: () => void;
-}) {
-  const t = useMessages(onlineStoreMessages);
-  const server = useFieldProblem(id);
-  const shown = error ?? server.error;
-  const preview = mediaId ? previews.get(mediaId) : undefined;
-  const { width, height } = HERO_SLIDE_PRESENTATION[viewport];
-  return (
-    <div id={id} role="group" aria-labelledby={`${id}-label`} className="relative min-w-0 space-y-1.5">
-      <p id={`${id}-label`} className="text-body font-medium">{label}</p>
-      <div
-        // The crop follows the merchant's focus point (runtime values as custom properties).
-        style={{ "--ratio": `${width} / ${height}`, "--focus": getHeroSlideObjectPosition(focalPoint) } as CSSProperties}
-        className="grid aspect-(--ratio) w-full place-items-center overflow-clip rounded-lg border bg-muted"
-      >
-        {preview ? (
-          <img src={mediaImageUrl(preview.url, 640)} alt="" className="size-full object-cover object-(--focus)" loading="lazy" decoding="async" />
-        ) : (
-          <ImageIcon className="size-5 text-muted-foreground" aria-hidden="true" />
-        )}
-      </div>
-      {help ? <p className="text-body text-muted-foreground">{help}</p> : null}
-      <div className="flex flex-wrap gap-2">
-        <MediaManager
-          capability="image"
-          onSelect={(file) => {
-            server.clear();
-            onPick(mediaPreview(file));
-          }}
-          trigger={
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-label={t(mediaId ? "changeImageFor" : "selectImageFor", { name: t("slideImageName", { slide: name, image: label }) })}
-              aria-invalid={shown ? true : undefined}
-              aria-describedby={shown ? `${id}-note` : undefined}
-            >
-              {mediaId ? t("changeImage") : t("selectImage")}
-            </Button>
-          }
-        />
-        {preview ? (
-          <HeroFocalPointEditor
-            imageUrl={preview.url}
-            label={t("slideImageName", { slide: name, image: label })}
-            focalPoint={focalPoint}
-            onChange={onFocalPoint}
-          />
-        ) : null}
-        {mediaId && onRemove ? (
-          <Button type="button" variant="ghost" size="sm" aria-label={t("removeItem", { name: t("slideImageName", { slide: name, image: label }) })} onClick={onRemove}>{t("remove")}</Button>
-        ) : null}
-      </div>
-      {shown ? <p id={`${id}-note`} role="alert" className="text-body text-destructive">{shown}</p> : null}
-      <DynamicSourcePicker id={id} path={viewport === "desktop" ? "image" : "phoneImage"} type="image" label={label} />
-    </div>
-  );
+/** The slide with its picture laid another way; a way never chosen leaves no key. */
+function withLaid(slide: StorefrontHeroSlide, key: "fit" | "phoneFit", fit: StorefrontPictureFit | undefined, point: Partial<StorefrontHeroSlide>): StorefrontHeroSlide {
+  const { [key]: _was, ...rest } = slide;
+  return { ...rest, ...point, ...(fit ? { [key]: fit } : {}) } as StorefrontHeroSlide;
 }
 
 /** An optional slide text: absent (not an empty string) when cleared. */
@@ -182,47 +112,50 @@ function HeroSlideFields({ id, index, slide, drawsEyebrow, media, error, onChang
   onChange: (slide: StorefrontHeroSlide) => void;
 }) {
   const labels = useMessages(themeSettingMessages);
+  const t = useMessages(onlineStoreMessages);
+  const place = usePicturePlace(`slides.${index}.image`, media);
+  const phonePlace = usePicturePlace(`slides.${index}.phoneImage`, media);
   const name = labels("s.hero.slides.item", { number: index + 1 });
   const field = (part: string) => `${id}-${index}-${part}`;
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 @md:grid-cols-2">
-        <SlideImage
-          id={field("image")}
-          name={name}
-          label={labels("s.hero.slides.image")}
-          viewport="desktop"
-          mediaId={slide.image || null}
-          previews={media.previews}
-          focalPoint={slide.focalPoint}
-          error={error("image")}
-          onPick={(image) => {
-            media.remember(image);
-            onChange({ ...slide, image: image.id, alt: slide.alt || image.alt.slice(0, STOREFRONT_HERO_SLIDE_TEXT_LIMITS.alt) });
-          }}
-          onFocalPoint={(focalPoint) => onChange({ ...slide, focalPoint })}
-        />
-        <SlideImage
-          id={field("phone-image")}
-          name={name}
-          label={labels("s.hero.slides.phoneImage")}
-          help={labels("s.hero.slides.phoneImage.help")}
-          viewport="mobile"
-          mediaId={slide.phoneImage ?? null}
-          previews={media.previews}
-          focalPoint={slide.phoneFocalPoint ?? STOREFRONT_DEFAULT_FOCAL_POINT}
-          error={error("phoneImage")}
-          onPick={(image) => {
-            media.remember(image);
-            onChange({ ...slide, phoneImage: image.id, phoneFocalPoint: slide.phoneFocalPoint ?? { ...STOREFRONT_DEFAULT_FOCAL_POINT } });
-          }}
-          onFocalPoint={(phoneFocalPoint) => onChange({ ...slide, phoneFocalPoint })}
-          onRemove={() => {
-            const { phoneImage: _image, phoneFocalPoint: _focus, ...rest } = slide;
-            onChange(rest);
-          }}
-        />
-      </div>
+      <PictureField
+        id={field("image")}
+        name={t("slideImageName", { slide: name, image: labels("s.hero.slides.image") })}
+        label={labels("s.hero.slides.image")}
+        mediaId={slide.image || null}
+        previews={media.previews}
+        place={place}
+        laid={{ fit: slide.fit, focalPoint: slide.focalPoint }}
+        onLay={({ fit, focalPoint }) => onChange(withLaid(slide, "fit", fit, { focalPoint: focalPoint ?? { ...STOREFRONT_DEFAULT_FOCAL_POINT } }))}
+        error={error("image")}
+        onPick={(image) => {
+          media.remember(image);
+          onChange({ ...slide, image: image.id, focalPoint: { ...STOREFRONT_DEFAULT_FOCAL_POINT }, alt: slide.alt || image.alt.slice(0, STOREFRONT_HERO_SLIDE_TEXT_LIMITS.alt) });
+        }}
+        source={<DynamicSourcePicker id={field("image")} path="image" type="image" label={labels("s.hero.slides.image")} />}
+      />
+      <PictureField
+        id={field("phone-image")}
+        name={t("slideImageName", { slide: name, image: labels("s.hero.slides.phoneImage") })}
+        label={labels("s.hero.slides.phoneImage")}
+        optional
+        mediaId={slide.phoneImage ?? null}
+        previews={media.previews}
+        place={slide.phoneImage ? phonePlace : null}
+        laid={{ fit: slide.phoneFit ?? slide.fit, focalPoint: slide.phoneFocalPoint }}
+        onLay={({ fit, focalPoint }) => onChange(withLaid(slide, "phoneFit", fit, { phoneFocalPoint: focalPoint ?? { ...STOREFRONT_DEFAULT_FOCAL_POINT } }))}
+        error={error("phoneImage")}
+        onPick={(image) => {
+          media.remember(image);
+          onChange({ ...slide, phoneImage: image.id, phoneFocalPoint: { ...STOREFRONT_DEFAULT_FOCAL_POINT } });
+        }}
+        onRemove={() => {
+          const { phoneImage: _image, phoneFocalPoint: _focus, phoneFit: _fit, ...rest } = slide;
+          onChange(rest);
+        }}
+        source={<DynamicSourcePicker id={field("phone-image")} path="phoneImage" type="image" label={labels("s.hero.slides.phoneImage")} />}
+      />
       <div className="relative space-y-1">
         <SlideText id={field("alt")} label={labels("s.hero.slides.alt")} help={labels("s.hero.slides.alt.help")} value={slide.alt} max={STOREFRONT_HERO_SLIDE_TEXT_LIMITS.alt} error={error("alt")} onChange={(alt) => onChange({ ...slide, alt })} />
         <DynamicSourcePicker id={field("alt")} path="alt" type="text" label={labels("s.hero.slides.alt")} />
@@ -336,6 +269,7 @@ export function SectionSettingsForm({ section, undrawn = DRAWS_ALL, media, onCha
   const t = useMessages(themeSettingMessages);
   const blocks = blockPaths(section.type);
   return (
+    <FormSectionContext.Provider value={section}>
     <SchemaSettingsForm
       idPrefix={sectionFieldPrefix(section.id)}
       scope={sectionLabelScope(section.type)}
@@ -343,10 +277,12 @@ export function SectionSettingsForm({ section, undrawn = DRAWS_ALL, media, onCha
       value={section.settings as Record<string, unknown>}
       onChange={(settings) => onChange(settings as StorefrontPlatformSection["settings"])}
       errors={errors}
-      visible={(path, settings) => !blocks.has(path) && (!undrawn.has(path) || Boolean(settings[path]))}
+      visible={(path, settings) => !blocks.has(path) && (!undrawn.has(path) || Boolean(settings[path])) && !(section.type === "banner" && path === "link" && settings.cta)}
       note={(path) => undrawn.has(path) ? t("form.undrawn") : undefined}
       media={media}
     />
+    {section.type === "usp_strip" && section.settings.style === "icons" && section.settings.source.kind === "delivery-facts" ? <FactIcons id={`${sectionFieldPrefix(section.id)}-facts`} media={media} /> : null}
+    </FormSectionContext.Provider>
   );
 }
 
@@ -371,6 +307,7 @@ export function BlockSettingsForm({ section, undrawn = DRAWS_ALL, path, index, m
   const bind = (next: SettingBindings | undefined) => set({ ...(item as Record<string, unknown>), bindings: next });
   if (section.type === "hero" && path === "slides") {
     return (
+      <FormSectionContext.Provider value={section}>
       <SettingBindingScope bindings={bindings} onChange={bind}>
       <HeroSlideFields
         id={`${prefix}-slides`}
@@ -382,9 +319,11 @@ export function BlockSettingsForm({ section, undrawn = DRAWS_ALL, path, index, m
         onChange={set}
       />
       </SettingBindingScope>
+      </FormSectionContext.Provider>
     );
   }
   return (
+    <FormSectionContext.Provider value={section}>
     <SettingBindingScope bindings={bindings} pathPrefix={`${path}.${index}.`} onChange={bind}>
     <SchemaSettingsForm
       idPrefix={prefix}
@@ -395,8 +334,12 @@ export function BlockSettingsForm({ section, undrawn = DRAWS_ALL, path, index, m
       rootDataPath={`${path}.${index}`}
       onChange={set}
       errors={errors}
+      // A line of points shows no icons.
+      visible={section.type === "usp_strip" && section.settings.style === "line" ? (field) => !field.endsWith(".icon") : undefined}
+      ownIcon={section.type === "usp_strip" ? STOREFRONT_POINT_ICON : undefined}
       media={media}
     />
     </SettingBindingScope>
+    </FormSectionContext.Provider>
   );
 }

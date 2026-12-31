@@ -13,6 +13,10 @@ import { RichContent } from "~/components/ui/rich-content";
 import { DeferredTiptapEditor } from "~/components/ui/tiptap/DeferredTiptapEditor";
 import { useStorefrontUrl } from "~/hooks/use-storefront-url";
 import { richTextOrNull } from "~/lib/rich-text-value";
+import { useMessages } from "~/i18n";
+import { pictureMessages } from "~/i18n/pictures";
+import type { StorefrontPictureSize } from "@scalius/shared/storefront-theme/record-pictures";
+import { PictureSize } from "../online-store/pictures/PictureSize";
 import { FormImageUploadField } from "./FormImageUploadField";
 
 interface RecordFieldProps<TValues extends FieldValues, TName extends FieldPath<TValues>, TTransformed extends FieldValues> {
@@ -80,29 +84,34 @@ const sameImage = (a: MediaFile | null | undefined, b: MediaFile | null | undefi
 
 /** A record's one image. Choosing the saved image again is no change, and shows the file as Files has it. */
 export function RecordImageCard<TValues extends FieldValues, TTransformed extends FieldValues = TValues>({
-  control, name, title, description, readOnly, saved, triggerLabel, changeTriggerLabel, placeholder, aspectRatio,
+  control, name, title, description, readOnly, saved, triggerLabel, changeTriggerLabel, placeholder, aspectRatio, size,
 }: Pick<RecordFieldProps<TValues, FieldPath<TValues>, TTransformed>, "control" | "name" | "readOnly"> &
   Pick<Parameters<typeof FormImageUploadField>[0], "triggerLabel" | "changeTriggerLabel" | "placeholder" | "aspectRatio"> & {
     title: string;
     /** Where buyers see it. */
     description?: string;
     saved: MediaFile | null | undefined;
+    /** The size a picture for this thing is best made in. */
+    size?: StorefrontPictureSize;
   }) {
+  const pictures = useMessages(pictureMessages);
   const [picked, setPicked] = useState<MediaFile | null>(null);
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
+        <div className="flex items-baseline justify-between gap-2"><CardTitle>{title}</CardTitle>{size ? <PictureSize size={size} /> : null}</div>
         {description ? <CardDescription>{description}</CardDescription> : null}
       </CardHeader>
       <CardContent>
         <FormField
           control={control}
           name={name}
-          render={({ field, fieldState }) => (
+          render={({ field, fieldState }) => {
+            const shown: MediaFile | null | undefined = readOnly ? saved : sameImage(picked, field.value) ? picked : field.value;
+            return (
             <Field error={fieldState.error?.message}>
               <FormImageUploadField
-                value={readOnly ? saved : sameImage(picked, field.value) ? picked : field.value}
+                value={shown}
                 readOnly={readOnly}
                 onChange={(file) => {
                   setPicked(file);
@@ -113,8 +122,10 @@ export function RecordImageCard<TValues extends FieldValues, TTransformed extend
                 changeTriggerLabel={changeTriggerLabel}
                 placeholder={placeholder}
               />
+              {size && shown?.width && shown.width < size.width / 2 ? <p role="status" className="text-body text-warning">{pictures("problem_small")}</p> : null}
             </Field>
-          )}
+            );
+          }}
         />
       </CardContent>
     </Card>

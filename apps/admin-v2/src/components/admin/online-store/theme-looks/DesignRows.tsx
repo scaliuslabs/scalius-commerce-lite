@@ -1,7 +1,7 @@
 /** The settings of one group as rows of pictures, the ones used least behind "More settings". */
 import { useContext, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { STOREFRONT_BUTTON_CORNERS, STOREFRONT_FILTER_MIN_RESULTS, type StorefrontTypePairing } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_BUTTON_CORNERS, STOREFRONT_FILTER_MIN_RESULTS, type StorefrontCartSign, type StorefrontIconLine, type StorefrontTypePairing } from "@scalius/shared/storefront-theme";
 import { cn } from "@scalius/shared/utils";
 import { useMessages } from "~/i18n";
 import { themeDesignMessages } from "~/i18n/theme-design";
@@ -10,7 +10,8 @@ import { ShowPreviewDeviceContext, ShowPreviewPartContext } from "../theme-revea
 import { CHOICE_DRAWINGS, ChoiceDrawing } from "./choice-drawings";
 import { ChoiceRow } from "./ChoiceRow";
 import { shownColors } from "./LookPicture";
-import { ButtonSample, CornerSample, LetterSample } from "./ChoiceSamples";
+import { ButtonSample, CornerSample, IconSample, LetterSample } from "./ChoiceSamples";
+import { LazyIcon } from "../pictures/LazyIcon";
 import { DESIGN_SETTINGS, designSettingsOf, designValue, withDesignValue, type DesignGroupId, type DesignSetting, type DesignSettingId, type DesignValue } from "./design-settings";
 
 type Words = keyof (typeof themeDesignMessages)["en"];
@@ -21,6 +22,8 @@ function pictureOf(id: DesignSettingId, value: DesignValue, theme: Theme, sample
   if (id === "letters") return <LetterSample pairing={value as StorefrontTypePairing} />;
   if (id === "buttonShape") return <ButtonSample radius={STOREFRONT_BUTTON_CORNERS[value as keyof typeof STOREFRONT_BUTTON_CORNERS]} words={sample} color={colors.primary} ink={colors["primary-foreground"]} />;
   if (id === "corners") return <CornerSample radius={CORNERS[value as keyof typeof CORNERS]} color={colors.muted} />;
+  if (id === "cartSign") return <IconSample><LazyIcon name={value as StorefrontCartSign} line={theme.tokens.iconLine} className="size-6" /></IconSample>;
+  if (id === "iconLine") return <IconSample>{(["truck", "heart"] as const).map((name) => <LazyIcon key={name} name={name} line={value as StorefrontIconLine} className="size-6" />)}</IconSample>;
   return <ChoiceDrawing>{(CHOICE_DRAWINGS[id] as Record<string, ReactNode>)[String(value)]}</ChoiceDrawing>;
 }
 

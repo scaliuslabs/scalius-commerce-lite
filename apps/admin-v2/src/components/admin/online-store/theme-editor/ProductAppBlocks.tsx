@@ -79,6 +79,7 @@ function AppBlockItem({ block, entry, goneFrom, index, count, media, setDraft }:
         </>
       ) : themeAppFields(entry.block.settings).length > 0 ? (
         <AppSettingFields
+          ownPictures={false}
           idPrefix={productAppBlockFieldPrefix(block.id)}
           fields={entry.block.settings}
           values={block.values}

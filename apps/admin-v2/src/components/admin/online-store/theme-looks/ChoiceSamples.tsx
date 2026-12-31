@@ -4,7 +4,7 @@
  * Only what the choice changes differs from one to the next. Runtime values
  * reach CSS as custom properties (DESIGN.md).
  */
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { StorefrontTypePairing } from "@scalius/shared/storefront-theme";
 import { typePairingPreview } from "../theme-typography";
 
@@ -31,3 +31,6 @@ export const ButtonSample = ({ radius, words, color, ink }: { radius: number; wo
 export const CornerSample = ({ radius, color }: { radius: string; color: string }) => (
   <span className="grid h-16 place-items-center bg-card"><span className="h-11 w-10 rounded-(--sample-radius) border bg-(--sample)" style={{ "--sample-radius": radius, "--sample": color } as CSSProperties} /></span>
 );
+
+/** Icons as the shop draws them. */
+export const IconSample = ({ children }: { children: ReactNode }) => <span className="flex h-12 items-center justify-center gap-2 bg-card text-foreground">{children}</span>;

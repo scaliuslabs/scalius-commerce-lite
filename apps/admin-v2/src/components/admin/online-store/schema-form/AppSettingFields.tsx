@@ -43,7 +43,11 @@ import {
   type AppSettingValue,
   type AppSettingValues,
 } from "./app-settings";
-import { CategorySelect, CollectionSelect, LinkField, MediaField, ProductPick, type MediaPreviews } from "./resource-fields";
+import { CategorySelect, CollectionSelect, LinkField, ProductPick, type MediaPreviews } from "./resource-fields";
+import { IconField } from "../pictures/IconField";
+import { PictureField } from "../pictures/PictureField";
+import { STOREFRONT_PHONE_PICTURE_BELOW, isStorefrontIconName, type StorefrontPicturePlace } from "@scalius/shared/storefront-theme";
+import { pluginPictureKey, pluginPictureValue, readPluginPicture, type PluginPicture } from "@scalius/shared/plugins/settings-schema";
 import { moveAt, removeAt, replaceAt } from "./media-previews";
 import { Field } from "~/components/ui/field";
 
@@ -306,6 +310,9 @@ function ListControl({ id, field, value, error, media, onChange }: {
                           // An item's fields take no defaults: it holds what it shows.
                           value={item[each.key]}
                           error={problem ? problemText(t, problem) : undefined}
+                          laid={readPluginPicture(item[pluginPictureKey(each.key)])}
+                          hint={name}
+                          onLay={each.frame ? (next) => onChange(replaceAt(items, index, { ...item, [pluginPictureKey(each.key)]: next })) : undefined}
                           media={media}
                           onChange={(next) => {
                             const changed: AppSettingItem = { ...item };
@@ -336,16 +343,31 @@ function ListControl({ id, field, value, error, media, onChange }: {
   );
 }
 
-function AppSettingInput({ id, field, value, error, media, onChange }: {
+/** Where an app draws a picture: the frame its setting says, on a computer and on a phone. */
+function appPicturePlace(frame: ThemeAppSettingField["frame"], laid: PluginPicture | null): StorefrontPicturePlace | null {
+  if (!frame) return null;
+  return { screens: frame.phone ? ["computer", "phone"] : ["computer"], kind: "picture", fit: () => laid?.fit ?? "fill", frame: ({ width }) => (width < STOREFRONT_PHONE_PICTURE_BELOW ? frame.phone ?? frame.computer : frame.computer) };
+}
+
+/** Whether a picture of the merchant's own is read where these settings stand (a section skin and a block read none). */
+const OwnPictures = createContext(true);
+
+function AppSettingInput({ id, field, value, laid = null, hint = "", error, media, onChange, onLay }: {
   id: string;
   field: ThemeAppSettingField;
   value: unknown;
+  /** How a framed picture lies in its place. */
+  laid?: PluginPicture | null;
+  /** The words beside an icon. */
+  hint?: string;
   error?: string;
   media: MediaPreviews;
   onChange: (value: AppSettingValue | undefined) => void;
+  onLay?: (value: string) => void;
 }) {
   const t = useMessages(themeEditorFull);
   const store = useMessages(onlineStoreMessages);
+  const ownPictures = useContext(OwnPictures);
   const server = useFieldProblem(id);
   const shown = error ?? server.error;
   const set = (next: AppSettingValue | undefined) => {
@@ -476,19 +498,37 @@ function AppSettingInput({ id, field, value, error, media, onChange }: {
       );
     case "image":
       return (
-        <MediaField
+        <PictureField
           id={id}
           label={field.label}
           optional={!field.required}
           help={field.help ?? undefined}
           mediaId={text || null}
           previews={media.previews}
+          place={appPicturePlace(field.frame, laid)}
+          laid={laid ?? undefined}
+          onLay={onLay && ((next) => onLay(pluginPictureValue({ fit: next.fit ?? "fill", ...(next.focalPoint ? { focalPoint: next.focalPoint } : {}) })))}
           error={shown}
           onPick={(image) => {
             media.remember(image);
             set(image.id);
           }}
           onRemove={field.required ? undefined : () => set(null)}
+        />
+      );
+    case "icon":
+      return (
+        <IconField
+          id={id}
+          label={field.label}
+          value={value === null ? { source: "none" } : text ? (isStorefrontIconName(text) ? { source: "store", name: text } : { source: "image", image: text }) : undefined}
+          own={isStorefrontIconName(field.default) ? field.default : null}
+          hint={hint}
+          none={!field.required}
+          pictures={ownPictures}
+          media={media}
+          error={shown}
+          onChange={(icon) => set(icon.source === "store" ? icon.name : icon.source === "image" ? icon.image : null)}
         />
       );
     case "link":
@@ -551,7 +591,9 @@ function AppSettingControl(props: Parameters<typeof AppSettingInput>[0]) {
  * Every setting of one app placement. `errors` (a rejected save's, by
  * setting key) take the place of each field's own problem.
  */
-export function AppSettingFields({ idPrefix, fields, values, errors, media, onChange, bindings, onBindingsChange }: {
+export function AppSettingFields({ idPrefix, fields, values, errors, media, onChange, bindings, onBindingsChange, ownPictures = true }: {
+  /** Whether these settings may name a picture of the merchant's own as an icon. */
+  ownPictures?: boolean;
   /** Starts every field id; unique on the page. */
   idPrefix: string;
   fields: readonly ThemeAppSettingField[];
@@ -565,6 +607,7 @@ export function AppSettingFields({ idPrefix, fields, values, errors, media, onCh
 }) {
   const own = useAppSettingErrors(fields, values);
   const content = (
+    <OwnPictures.Provider value={ownPictures}>
     <div className="space-y-4">
       {themeAppFields(fields).map((field) => (
         <AppSettingControl
@@ -572,12 +615,16 @@ export function AppSettingFields({ idPrefix, fields, values, errors, media, onCh
           id={appSettingFieldId(idPrefix, field.key)}
           field={field}
           value={appFieldValue(field, values)}
+          laid={readPluginPicture(values[pluginPictureKey(field.key)])}
+          hint={field.label}
+          onLay={field.frame ? (next) => onChange(withAppSettingValue(fields, values, pluginPictureKey(field.key), next)) : undefined}
           error={errors?.get(field.key) ?? own.get(field.key)}
           media={media}
           onChange={(value) => onChange(withAppSettingValue(fields, values, field.key, value))}
         />
       ))}
     </div>
+    </OwnPictures.Provider>
   );
   return onBindingsChange ? <SettingBindingScope bindings={bindings} onChange={onBindingsChange}>{content}</SettingBindingScope> : content;
 }

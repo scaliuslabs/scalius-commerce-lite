@@ -4,6 +4,7 @@
  * images without loading the settings forms.
  */
 import { useState } from "react";
+import type { MediaFocus } from "@scalius/shared/media-variants";
 import type { MediaFile } from "~/components/admin/media-manager";
 
 /** An image the theme forms can preview: the draft's images (the workspace's `media`) plus this session's picks. */
@@ -11,9 +12,15 @@ export interface SectionMediaPreview {
   id: string;
   url: string;
   alt: string;
+  width?: number | null;
+  height?: number | null;
+  /** The point Files keeps in view, where the address does not say it (a picture just chosen). */
+  focus?: MediaFocus | null;
 }
 
-export const mediaPreview = (file: MediaFile): SectionMediaPreview => ({ id: file.id, url: file.url, alt: file.altText?.trim() ?? "" });
+export const mediaPreview = (file: MediaFile): SectionMediaPreview => ({
+  id: file.id, url: file.url, alt: file.altText?.trim() ?? "", width: file.width ?? null, height: file.height ?? null, focus: (file as { focus?: MediaFocus | null }).focus ?? null,
+});
 
 /** Previews by media id: the given images, then any picked from Files in this session. */
 export function useMediaPreviews(media: readonly SectionMediaPreview[]) {

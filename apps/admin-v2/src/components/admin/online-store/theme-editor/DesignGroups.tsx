@@ -13,6 +13,8 @@ import {
   STOREFRONT_NAVIGATION_SOURCES,
   storefrontLogoOnHeader,
   storefrontThemeWithLogoDrawn,
+  STOREFRONT_RECORD_PICTURES,
+  storefrontLogoWanted,
   storefrontThemeWithLogoSeen,
   type StorefrontNavigationSource,
 } from "@scalius/shared/storefront-theme";
@@ -26,6 +28,7 @@ import { CardCustomFields } from "../schema-form/CardCustomFields";
 import { MediaField, type MediaPreviews, type SectionMediaPreview } from "../schema-form/resource-fields";
 import { useLogo, useReadLogo } from "../logo-color";
 import { BlockSettingsFields, ColorFields, DarkFields, type SetTheme, type Theme } from "../theme-fields";
+import { FactIcons } from "../pictures/FactIcons";
 import { DesignRow, DesignRows } from "../theme-looks/DesignRows";
 import type { DesignValue } from "../theme-looks/design-settings";
 import { withDesignValue } from "../theme-looks/design-settings";
@@ -69,6 +72,7 @@ export function LogoGroup({ theme, media, setDraft }: Omit<PartProps, "apps">) {
     mediaId: brand[key],
     previews: media.previews,
     fit: "contain" as const,
+    size: key === "favicon" ? STOREFRONT_RECORD_PICTURES.tabIcon : storefrontLogoWanted(brand.logoWidth),
     onPick: (picked: SectionMediaPreview) => {
       media.remember(picked);
       setBrand({ [key]: picked.id } as Partial<Theme["brand"]>);
@@ -196,6 +200,7 @@ export function ProductGroup({ theme, media, apps, setDraft }: PartProps) {
                 onCheckedChange={(checked) => setDraft((current) => ({ ...current, blocks: { ...current.blocks, product: { ...current.blocks.product, [key]: checked } } }))}
               />
             ))}
+            <FactIcons id="theme-fact-icons" media={media} />
           </div>
         </DesignRows>
       )}
