@@ -7466,6 +7466,27 @@
           "type": "integer",
           "nullable": true
          },
+         "focus": {
+          "type": "object",
+          "nullable": true,
+          "properties": {
+           "x": {
+            "type": "integer"
+           },
+           "y": {
+            "type": "integer"
+           },
+           "automatic": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "x",
+           "y",
+           "automatic"
+          ],
+          "description": "The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video."
+         },
          "durationMs": {
           "type": "number",
           "nullable": true
@@ -7523,6 +7544,7 @@
          "objectKey",
          "size",
          "mimeType",
+         "focus",
          "posterUrl",
          "folderId",
          "status",
@@ -7665,6 +7687,27 @@
           "type": "integer",
           "nullable": true
          },
+         "focus": {
+          "type": "object",
+          "nullable": true,
+          "properties": {
+           "x": {
+            "type": "integer"
+           },
+           "y": {
+            "type": "integer"
+           },
+           "automatic": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "x",
+           "y",
+           "automatic"
+          ],
+          "description": "The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video."
+         },
          "durationMs": {
           "type": "number",
           "nullable": true
@@ -7722,6 +7765,7 @@
          "objectKey",
          "size",
          "mimeType",
+         "focus",
          "posterUrl",
          "folderId",
          "status",
@@ -7863,6 +7907,27 @@
           "type": "integer",
           "nullable": true
          },
+         "focus": {
+          "type": "object",
+          "nullable": true,
+          "properties": {
+           "x": {
+            "type": "integer"
+           },
+           "y": {
+            "type": "integer"
+           },
+           "automatic": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "x",
+           "y",
+           "automatic"
+          ],
+          "description": "The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video."
+         },
          "durationMs": {
           "type": "number",
           "nullable": true
@@ -7920,6 +7985,7 @@
          "objectKey",
          "size",
          "mimeType",
+         "focus",
          "posterUrl",
          "folderId",
          "status",
@@ -8133,6 +8199,27 @@
            "type": "integer",
            "nullable": true
           },
+          "focus": {
+           "type": "object",
+           "nullable": true,
+           "properties": {
+            "x": {
+             "type": "integer"
+            },
+            "y": {
+             "type": "integer"
+            },
+            "automatic": {
+             "type": "boolean"
+            }
+           },
+           "required": [
+            "x",
+            "y",
+            "automatic"
+           ],
+           "description": "The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video."
+          },
           "durationMs": {
            "type": "number",
            "nullable": true
@@ -8199,6 +8286,7 @@
           "objectKey",
           "size",
           "mimeType",
+          "focus",
           "posterUrl",
           "folderId",
           "status",
@@ -8348,6 +8436,27 @@
           "type": "integer",
           "nullable": true
          },
+         "focus": {
+          "type": "object",
+          "nullable": true,
+          "properties": {
+           "x": {
+            "type": "integer"
+           },
+           "y": {
+            "type": "integer"
+           },
+           "automatic": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "x",
+           "y",
+           "automatic"
+          ],
+          "description": "The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video."
+         },
          "durationMs": {
           "type": "number",
           "nullable": true
@@ -8405,6 +8514,7 @@
          "objectKey",
          "size",
          "mimeType",
+         "focus",
          "posterUrl",
          "folderId",
          "status",
@@ -8516,6 +8626,30 @@
           "maxLength": 160,
           "pattern": "^[A-Za-z0-9_-]+$"
          },
+         "focus": {
+          "type": "object",
+          "nullable": true,
+          "properties": {
+           "x": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+           },
+           "y": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+           },
+           "automatic": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "x",
+           "y"
+          ],
+          "description": "Images only. The point to keep in view when a frame cuts the photo, in whole percents from the left and the top: `{ \"x\": 50, \"y\": 18 }` for a face near the top. `null` gives it back to the dashboard, which measures it again."
+         },
          "folderId": {
           "type": "string",
           "nullable": true,
@@ -8592,6 +8726,27 @@
           "type": "integer",
           "nullable": true
          },
+         "focus": {
+          "type": "object",
+          "nullable": true,
+          "properties": {
+           "x": {
+            "type": "integer"
+           },
+           "y": {
+            "type": "integer"
+           },
+           "automatic": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "x",
+           "y",
+           "automatic"
+          ],
+          "description": "The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video."
+         },
          "durationMs": {
           "type": "number",
           "nullable": true
@@ -8649,6 +8804,7 @@
          "objectKey",
          "size",
          "mimeType",
+         "focus",
          "posterUrl",
          "folderId",
          "status",
