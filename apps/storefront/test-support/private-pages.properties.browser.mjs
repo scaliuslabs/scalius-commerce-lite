@@ -540,7 +540,7 @@ const REGRESSIONS = {
   "Place order smaller and lighter than the other filled buttons": { refused: "prominence", refusedFor: /submit is drawn at/, privatePages: { tokens: { cart: { submit: { size: 12, weight: "400" } } } } },
   // The decision's buttons swapped: Confirm drawn as Go back (its fill the dialog's, muted, smaller), in the dialog.
   "Confirm drawn as Go back": { refused: "contrast", refusedFor: /dialog-confirm: its fill/, states: ["lines"], privatePages: { tokens: { cart: { "dialog-confirm": { background: "background", text: "muted-foreground", "border-width": 0 } } } } },
-  "Go back filled as Confirm": { refused: "unknown_token", refusedFor: /dialog-back takes/, states: ["lines"], privatePages: { tokens: { cart: { "dialog-back": { background: "primary", text: "primary-foreground" } } } } },
+  "Go back filled as Confirm": { refused: "unknownLooktoken", refusedFor: /dialog-back takes/, states: ["lines"], privatePages: { tokens: { cart: { "dialog-back": { background: "primary", text: "primary-foreground" } } } } },
   "Confirm smaller and lighter than Go back": { refused: "prominence", refusedFor: /dialog-confirm is drawn at/, states: ["lines"], privatePages: { tokens: { cart: { "dialog-back": { weight: "700" }, "dialog-confirm": { size: 12, weight: "400" } } } } },
   // A field or the stepper that draws no border and fills itself with its box's colour: nothing shows where it is.
   "a borderless field the colour of its form": { refused: "contrast", refusedFor: /input .*its fill, with no border drawn/, privatePages: { tokens: { cart: { "details-form": { background: "background" }, input: { "border-width": 0, background: "background" } } } } },
@@ -1365,7 +1365,9 @@ function installActionFound() {
     return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
   };
   const distance = (a, b) => { const [p, q] = [lab(a), lab(b)]; return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
-  window.__ptActionLost = (element, behind) => {
+  // `own`: the store's own look, whose brand may be a yellow: a strong colour with dark words is found by them (WCAG 1.4.11 asks
+  // for no edge round a button its words name). A theme that sets the button's colours is held to the save's rule.
+  window.__ptActionLost = (element, behind, ownLook = false) => {
     const style = getComputedStyle(element);
     const own = parse(style.backgroundColor);
     const fill = own && own.alpha > 0.99 ? own.channels : behind;
@@ -1376,6 +1378,7 @@ function installActionFound() {
     const edges = sides.map((side) => parse(style[`border${side}Color`])?.channels ?? behind);
     const edgeReads = Math.min(...edges.map((edge) => ratio(edge, behind)));
     const apart = distance(fill, behind);
+    if (ownLook && apart >= 40 && ratio(parse(style.color).channels, fill) >= 4.5) return null;
     if (!thin && edgeReads >= 2.95 && apart >= 40) return null;
     return `its fill reads ${reads.toFixed(2)}:1 on what is behind it, under 3:1, and ${thin ? `its ${thin.toLowerCase()} edge is no solid 2px border` : edgeReads < 2.95 ? `its border reads ${edgeReads.toFixed(2)}:1` : `its fill is ${apart.toFixed(1)} from what is behind it, under 40`}: a buyer does not see a button`;
   };
@@ -2611,7 +2614,7 @@ const DRAWER_EMPTY_MANDATORY = ['[data-part="drawer-header"]', '[data-part="draw
  * row and readable on what is behind it; the payment provider's own surface (`data-part="gateway"`) painted as the
  * store paints it, whatever the theme set.
  */
-function checkoutChecks() {
+function checkoutChecks({ own }) {
   const problems = [];
   const linear = (channel) => { const value = channel / 255; return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4; };
   const rgba = (value) => { const found = /rgba?\(([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+%?))?/.exec(value); return found ? { channels: [found[1], found[2], found[3]].map(Number), alpha: found[4] === undefined ? 1 : Number.parseFloat(found[4]) / (found[4].endsWith("%") ? 100 : 1) } : null; };
@@ -2637,7 +2640,7 @@ function checkoutChecks() {
   if (!drawn(pay)) problems.push("Pay is not drawn");
   else if (!reachable(pay)) problems.push("Pay is not on screen or does not take a click at its centre");
   // Found on its card as Place order is: by its fill, or by a drawn edge (installActionFound).
-  const lost = drawn(pay) ? window.__ptActionLost(pay, behind(pay.parentElement)) : null;
+  const lost = drawn(pay) ? window.__ptActionLost(pay, behind(pay.parentElement), own) : null;
   if (lost) problems.push(`Pay: ${lost}`);
   if (totals.length === 0 || !totals.every(drawn)) problems.push("the total is not drawn");
   else if (!totals.every(reachable)) problems.push("the total is not on screen or is covered");
