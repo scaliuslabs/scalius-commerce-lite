@@ -683,8 +683,8 @@ const VariantRow = React.memo(function VariantRow({
         onChange={(imageId) => change({ imageId: imageId ?? null })}
       />
       <div className={cn("min-w-0", depth === 1 && "ps-3")}>
-        <div className="flex h-11 items-center gap-2 sm:pointer-fine:h-9">
-          <p title={name} className="min-w-0 flex-1 truncate font-medium">{label}</p>
+        <div className="flex min-h-11 items-center gap-2 sm:pointer-fine:min-h-9">
+          <p title={name} className="line-clamp-2 min-w-0 flex-1 break-words font-medium">{label}</p>
           {/* The row's details: advanced fields, then apps' cards for this SKU. */}
           <button
             type="button"
@@ -726,7 +726,7 @@ const VariantRow = React.memo(function VariantRow({
           />}
           {priceError ? <p className="text-body text-destructive">{priceError}</p> : margin ? (
             <p
-              className={cn("text-end text-body tabular-nums", margin.margin !== null && margin.margin < 0 ? "text-destructive" : "text-muted-foreground")}
+              className={cn("text-body tabular-nums", margin.margin !== null && margin.margin < 0 ? "text-destructive" : "text-muted-foreground")}
               title={t("profitAndMargin", { profit: money.fmt(margin.profit), margin: formatMargin(margin.margin) })}
             >
               {t("marginShort", { margin: formatMargin(margin.margin) })}
@@ -899,7 +899,7 @@ const GroupRow = React.memo(function GroupRow({ readOnly, group, open, repeated,
             aria-label={t("quantityForGroup", { name: group.label })}
             onValueChange={(stock) => onChangeMany(new Set(tracked.map((variant) => variant.id)), { stock: stock ?? Number.NaN })}
           />}{stockError ? <p className="text-body text-destructive">{stockError}</p> : tracked.length > 1 && Number.isFinite(totalStock)
-            ? <p className="text-end text-body tabular-nums text-muted-foreground">{t("quantityInAll", { total: formatNumber(totalStock) })}</p> : null}</div>
+            ? <p className="text-body tabular-nums text-muted-foreground">{t("quantityInAll", { total: formatNumber(totalStock) })}</p> : null}</div>
         ) : allDigital ? <span /> : (
           <p className="py-2 text-body text-muted-foreground">{t("notTracked")}</p>
         )}
