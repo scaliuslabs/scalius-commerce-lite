@@ -15,7 +15,7 @@ import { dateAnswerValue, dateInputBounds, dateInputProblem, openDateInputTimes 
 import { dateProblemText } from "@/lib/date-input-copy";
 import { storeClock } from "@/lib/store-time-zone";
 import { onTextEdit } from "@/lib/text-edits";
-import { dropQuickPress } from "@/lib/busy";
+import { dropQuickPress } from "@/lib/quick-press";
 
 /**
  * The live side of the buyer-inputs form (`ProductBuyerInputs.astro`):

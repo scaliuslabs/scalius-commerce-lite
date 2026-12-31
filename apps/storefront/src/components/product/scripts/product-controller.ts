@@ -34,7 +34,8 @@ import {
   clampQuantity,
   QUANTITY_CONSTRAINTS,
 } from "../lib/product-validation";
-import { dropQuickPress, holdBusy } from "@/lib/busy";
+import { holdBusy } from "@/lib/busy";
+import { dropQuickPress } from "@/lib/quick-press";
 import { getBuyerStockSummary } from "@/lib/product-sellable-variants";
 import type { ProductOptionDefinition } from "@/lib/api";
 import { resolveVariantCartMedia } from "../lib/cart-media";
