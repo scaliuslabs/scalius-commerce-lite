@@ -790,7 +790,8 @@ body.editor-fullscreen-active [data-slot="dialog-content"] {
   ::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* None, not a short one: a short one sits on every element, and a new theme then ripples through nested text a level a frame. */
+    transition-property: none !important;
     scroll-behavior: auto !important;
   }
 }

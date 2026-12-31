@@ -1,6 +1,6 @@
 {
   "findings": [
-    { "entry": "/admin/analytics/reports/*", "rule": "table-scroll", "widths": [390, 768, 1024, 1280], "reason": "A report's columns are its data, up to eleven numbers side by side: its name column stays pinned while the rest scrolls (DESIGN.md T16)" }
+    { "entry": "/admin/analytics/reports/*", "rule": "table-scroll", "widths": [360, 390, 768, 1024, 1280], "reason": "A report's columns are its data, up to eleven numbers side by side: its name column stays pinned while the rest scrolls (DESIGN.md T16)" }
   ],
   "network": [],
   "console": [

@@ -151,7 +151,8 @@ export function collectFacts() {
     return sectionIds.get(section);
   };
   const controlSelector = "input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]), select, textarea, [role=combobox], button";
-  const excludedAncestors = "table, [role=grid], [role=menu], [role=listbox], [role=toolbar], [role=tablist], nav, aside, header, .ProseMirror, [data-slot=pagination]";
+  // The variants grid is a table drawn with a grid: its rows hold a small "More" beside a field.
+  const excludedAncestors = "table, [role=grid], [data-variant-row], [data-variant-group], [role=menu], [role=listbox], [role=toolbar], [role=tablist], nav, aside, header, .ProseMirror, [data-slot=pagination]";
   for (const element of document.querySelectorAll(controlSelector)) {
     if (!visible(element) || element.closest(excludedAncestors)) continue;
     if (element.matches("[role=tab],[role=menuitem],[role=switch],[role=checkbox],[role=radio],[role=option]")) continue;

@@ -89,7 +89,7 @@ DESIGN.md marks these rules `harness`, but the harness does not check them yet: 
 
 ### What the checks skip
 
-- **Control heights:** icon-only buttons, and controls in tables, menus, toolbars and navigation.
+- **Control heights:** icon-only buttons, and controls in tables (the variants grid included), menus, toolbars and navigation.
 - **Clipped text:** scroll containers and 2 px of rounding. An ellipsis or line clamp is fine when the full value is in `title`, `aria-label` or a tooltip.
 - **Wrong language:** a word in `scripts/admin-quality/language-allowlist.json` (brands and technical terms), with digits, or part of an email, address or path; and table cells, rich content and code, which are data. It is a heuristic: a product name in a heading can be reported. Add only a brand or a technical word to the allowlist.
 - `focus-visible` and `control-height` can report a control that is styled on purpose: look at the screenshot first.
