@@ -18,6 +18,7 @@ import { pageLanguage } from "@/lib/store-time-zone";
 import AddOnRow from "@/components/AddOnRow.astro";
 import { accountCopy } from "@/lib/account-copy";
 import type { StorefrontReceiptSection } from "@scalius/shared/storefront-theme";
+import TablePhoto from "@/components/ui/TablePhoto.astro";
 
 interface Props {
   section: StorefrontReceiptSection;
@@ -234,15 +235,7 @@ const lineBlocks = new Set(((order as { buyerUi?: Array<{ target?: unknown; line
             <div class="order-success-print-item border-b border-border pb-field last:border-0 last:pb-0" data-part="line">
             <div class="flex items-start justify-between gap-field">
               <div class="flex min-w-0 items-start gap-field">
-                <img
-                  src={getProductImageUrl(item.productImage, 128)}
-                  alt=""
-                  width="64"
-                  height="64"
-                  loading="lazy"
-                  data-part="line-image"
-                  class="size-16 shrink-0 rounded-control bg-muted object-contain"
-                />
+                <TablePhoto url={item.productImage} src={getProductImageUrl(item.productImage, 128)} width={64} data-part="line-image" class="size-16 shrink-0 rounded-control" />
                 <div class="min-w-0">
                 <p class="text-sm font-semibold text-foreground" data-part="line-title">
                   {item.productName || copy.orderReceiptProductUnavailableText}

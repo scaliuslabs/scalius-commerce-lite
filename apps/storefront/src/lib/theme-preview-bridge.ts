@@ -73,8 +73,10 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   const post = (message) => parent.postMessage(Object.assign({ source: SELF }, message), DASHBOARD);
   const valid = (id) => typeof id === "string" && ID.test(id) ? id : null;
   const find = (id) => document.querySelector("[" + MARK + '="' + id + '"]');
+  // A part of a page may be several elements, each with its mark: the first is found, all are asked and measured.
+  const parts = (id) => Array.from(document.querySelectorAll("[" + MARK + '="' + id + '"]'));
   const owner = (target) => target instanceof Element ? target.closest("[" + MARK + "]") : null;
-  const marks = () => Array.from(document.querySelectorAll("[" + MARK + "]"), (element) => valid(element.getAttribute(MARK))).filter(Boolean).slice(0, MAX_MARKS);
+  const marks = () => [...new Set(Array.from(document.querySelectorAll("[" + MARK + "]"), (element) => valid(element.getAttribute(MARK))).filter(Boolean))].slice(0, MAX_MARKS);
   let connected = false;
   let inspector = true;
   let hovered = null;
@@ -85,7 +87,7 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   const fieldElement = (id, field) => {
     const section = valid(id) && find(id);
     if (!section || !allowed(section, field)) return null;
-    const found = Array.from(section.querySelectorAll("[" + FIELD + '="' + field + '"]')).filter((element) => owner(element) === section);
+    const found = parts(id).flatMap((part) => Array.from(part.querySelectorAll("[" + FIELD + '="' + field + '"]')).filter((element) => owner(element) === part));
     return found.length === 1 ? found[0] : null;
   };
   const fieldAt = (target, section) => {
@@ -117,15 +119,22 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   };
   const measure = () => {
     if (!connected) return;
-    const rects = {};
+    const boxes = {};
     let count = 0;
     for (const element of document.querySelectorAll("[" + MARK + "]")) {
       const id = valid(element.getAttribute(MARK));
-      if (!id || rects[id] || element.closest("[hidden]") || ++count > MAX_MARKS) continue;
+      if (!id || element.closest("[hidden]") || (!boxes[id] && count >= MAX_MARKS)) continue;
+      const known = boxes[id];
+      // Beside its part's other elements a fixed one is the viewport's, not the part's.
+      if (known && getComputedStyle(element).position === "fixed") continue;
       const rect = box(element);
       if (!rect.width && !rect.height) continue;
-      rects[id] = [Math.round(rect.left), Math.round(rect.top), Math.round(rect.width), Math.round(rect.height)];
+      if (!known) count += 1;
+      boxes[id] = known
+        ? { left: Math.min(known.left, rect.left), top: Math.min(known.top, rect.top), right: Math.max(known.right, rect.right), bottom: Math.max(known.bottom, rect.bottom) }
+        : { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
     }
+    const rects = Object.fromEntries(Object.entries(boxes).map(([id, { left, top, right, bottom }]) => [id, [left, top, right - left, bottom - top].map(Math.round)]));
     let field = null;
     const element = selectedField && fieldElement(selectedField.id, selectedField.field);
     if (element && !element.closest("[hidden]")) {

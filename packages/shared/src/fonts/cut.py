@@ -11,9 +11,10 @@ Two things the sources lack are added:
     ones look letter-spaced;
   - a wider space in Anek Bangla 800, whose own (0.16 em) lets two words of a title run together.
 
-  npm pack @fontsource/hind-siliguri@5.3.0 @fontsource/tiro-bangla@5.3.1 @fontsource/anek-bangla@5.3.0 @fontsource-variable/figtree@5.3.0
+  npm pack @fontsource/hind-siliguri@5.3.0 @fontsource/tiro-bangla@5.3.1 @fontsource/anek-bangla@5.3.0 @fontsource-variable/figtree@5.3.0 \
+    @fontsource/baloo-da-2@6.0.2 @fontsource/gloock@6.0.1 @fontsource-variable/jost@6.0.1 @fontsource-variable/archivo@6.0.2 @fontsource-variable/fraunces@6.0.3
   # each unpacked as <sources>/<name>
-  pip install fonttools brotli uharfbuzz && python3 cut.py <sources> [--metrics <local fonts>]
+  pip install fonttools brotli uharfbuzz && python3 cut.py <sources> [--metrics <local fonts>] [--only jost,gloock]
 
 `--metrics` prints the measured fallbacks of apps/storefront/src/lib/theme-fonts.ts instead.
 """
@@ -34,13 +35,24 @@ LATIN = "0020-007E,00A0-00FF,0131,0152-0153,02BB-02BC,02C6,02DA,02DC,2010-2015,2
 LATIN_FEATURES = ["ccmp", "locl", "kern", "liga", "calt", "mark", "mkmk", "lnum", "tnum"]
 FILES = [
     ("hind-siliguri", 400), ("hind-siliguri", 600), ("tiro-bangla", 400), ("anek-bangla", 800), ("figtree", "400-600"),
+    ("baloo-da-2", 700), ("jost", "400-600"), ("archivo", "400-600"), ("archivo-wide", 600), ("fraunces", 400), ("gloock", 400),
 ]
 SCRIPTS = ("latin", "latin-ext", "bengali")
 
 
+# What is left of a family with axes: its package's folder, the file that holds them, and where each axis stands or runs.
+AXES = {
+    "figtree": ("figtree", "wght", {"wght": (400, 400, 600)}),
+    "jost": ("jost", "wght", {"wght": (400, 400, 600)}),
+    "archivo": ("archivo", "wght", {"wght": (400, 400, 600)}),
+    "archivo-wide": ("archivo", "wdth", {"wght": 600, "wdth": 118}),
+    "fraunces": ("fraunces", "full", {"wght": 400, "opsz": 48, "SOFT": 100, "WONK": 0}),
+}
+
+
 def source(folder, family, script, weight):
-    cut = "wght" if family == "figtree" else str(weight)
-    path = os.path.join(folder, family, "files", f"{family}-{script}-{cut}-normal.woff2")
+    package, cut = AXES[family][:2] if family in AXES else (family, str(weight))
+    path = os.path.join(folder, package, "files", f"{package}-{script}-{cut}-normal.woff2")
     return path if os.path.exists(path) else None
 
 
@@ -126,8 +138,8 @@ def cut(folder, family, weight, script):
     cutter = subset.Subsetter(options)
     cutter.populate(unicodes=subset.parse_unicodes(LATIN) if script == "latin" else list(font.getBestCmap()))
     cutter.subset(font)
-    if family == "figtree":
-        font = instancer.instantiateVariableFont(font, {"wght": (400, 400, 600)})
+    if family in AXES:
+        font = instancer.instantiateVariableFont(font, AXES[family][2])
     smooth(font)
     target = os.path.join(HERE, f"{family}-{script}-{weight}.woff2")
     subset.save_font(font, target, options)
@@ -189,9 +201,9 @@ def metrics(folder):
             head = TTFont(path)
             em = head["head"].unitsPerEm
             hhea = head["hhea"]
-            for value in ((400, 500, 600) if family == "figtree" else (weight,)):
-                own, gaps = width(path, text, 0, {"wght": value} if family == "figtree" else None)
-                kind = "serif" if family == "tiro-bangla" and script == "latin" else "600" if value >= 600 else "400"
+            for value in ((400, 500, 600) if weight == "400-600" else (weight,)):
+                own, gaps = width(path, text, 0, {"wght": value} if weight == "400-600" else None)
+                kind = "serif" if family in ("tiro-bangla", "fraunces", "gloock") and script == "latin" else "600" if value >= 600 else "400"
                 for name, other, index, variations in (latin if script == "latin" else bangla)[kind]:
                     theirs, others = width(other, text, index, variations)
                     size = own / theirs
@@ -199,6 +211,8 @@ def metrics(folder):
 
 
 if __name__ == "__main__":
+    if "--only" in sys.argv:
+        FILES = [each for each in FILES if each[0] in sys.argv[sys.argv.index("--only") + 1].split(",")]
     if "--metrics" in sys.argv:
         metrics(sys.argv[1])
     else:

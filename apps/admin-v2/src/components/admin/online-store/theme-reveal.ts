@@ -10,7 +10,7 @@ import type { StorefrontThemeColorSet, StorefrontThemeDocument } from "@scalius/
 import { THEME_FIELD_IDS, colorFieldId, themeColorProblem } from "./theme-settings";
 
 /** The groups of the Theme settings tab that hold fields which can be invalid. */
-export type ThemeSettingsGroup = "colors" | "logo" | "productCards";
+type ThemeSettingsGroup = "colors" | "logo" | "productCards";
 
 export interface ThemeRevealRequest {
   group: ThemeSettingsGroup;
@@ -58,3 +58,8 @@ export const PreviewColorSetContext = createContext<{
  * one of them shows opens on it, so a choice there is never without effect.
  */
 export const ShowPreviewDeviceContext = createContext<((device: "phone" | "desktop") => void) | null>(null);
+
+/** The part of the page on which a setting is seen. */
+export type PreviewPart = "header" | "cards" | "details" | "footer";
+/** Brings that part into the preview's view: a choice whose effect lies out of sight looks like one without any. */
+export const ShowPreviewPartContext = createContext<((part: PreviewPart) => void) | null>(null);

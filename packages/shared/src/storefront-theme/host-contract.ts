@@ -32,7 +32,7 @@ export const STOREFRONT_HOST_CSS_VARIABLES = [
   "--theme-image-ratio",
   // Surfaces and the colour roles beyond the palette.
   "--theme-header-background", "--theme-header-foreground", "--theme-sale", "--theme-success", "--theme-warning", "--theme-rating",
-  "--theme-card-edge", "--theme-card-inside", "--theme-card-ground", "--theme-float-shadow",
+  "--card", "--card-line", "--card-photo", "--primary-text", "--theme-card-ground", "--theme-float-shadow",
   // Motion: a press, a colour or a photo, a sheet, and the one curve.
   "--theme-duration-fast", "--theme-duration-base", "--theme-duration-slow", "--theme-ease",
 ] as const;

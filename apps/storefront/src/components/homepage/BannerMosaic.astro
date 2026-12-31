@@ -14,6 +14,7 @@ import Container from "@/components/ui/Container.astro";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
 import SectionWords from "./SectionWords.astro";
 import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
+import { photoAt } from "@/lib/photo-ground";
 
 interface Props {
   section: StorefrontSectionOf<"banner_mosaic">;
@@ -62,6 +63,7 @@ function phoneShape(index: number): string {
             ]}
           >
             <img
+              style={photoAt(tile.photo.url)}
               src={mediaImageUrl(tile.photo.url, large ? 960 : 640)}
               srcset={mediaImageSrcSet(tile.photo.url)}
               sizes={large

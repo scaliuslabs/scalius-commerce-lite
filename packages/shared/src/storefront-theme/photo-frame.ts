@@ -3,18 +3,18 @@
 
 /**
  * The frame of a product photo on cards, one for a whole page: square, tall
- * (4:5), a phone's own photo (3:4), wide (4:3), or `auto`: the shape most of
- * the page's product photos have (`storefrontPhotoFrameOf`).
+ * (3:4, a phone's own photo; 4:5 fills it too), wide (4:3), or `auto`: the
+ * shape most of the page's product photos have (`storefrontPhotoFrameOf`).
  */
-export const STOREFRONT_IMAGE_RATIOS = ["auto", "square", "portrait", "phone", "landscape"] as const;
+export const STOREFRONT_IMAGE_RATIOS = ["auto", "square", "tall", "wide"] as const;
 export type StorefrontImageRatio = (typeof STOREFRONT_IMAGE_RATIOS)[number];
 /** A frame as it is drawn. */
 export type StorefrontPhotoFrame = Exclude<StorefrontImageRatio, "auto">;
 
 /** Each frame's width over its height. */
-export const STOREFRONT_PHOTO_FRAMES = { square: 1, portrait: 4 / 5, phone: 3 / 4, landscape: 4 / 3 } as const satisfies Record<StorefrontPhotoFrame, number>;
+export const STOREFRONT_PHOTO_FRAMES = { square: 1, tall: 3 / 4, wide: 4 / 3 } as const satisfies Record<StorefrontPhotoFrame, number>;
 /** Each frame as the `--theme-image-ratio` of the page. */
-export const STOREFRONT_PHOTO_FRAME_CSS = { square: "1 / 1", portrait: "4 / 5", phone: "3 / 4", landscape: "4 / 3" } as const satisfies Record<StorefrontPhotoFrame, string>;
+export const STOREFRONT_PHOTO_FRAME_CSS = { square: "1 / 1", tall: "3 / 4", wide: "4 / 3" } as const satisfies Record<StorefrontPhotoFrame, string>;
 
 /**
  * The frame most of these photos (width over height) are nearest to, of the

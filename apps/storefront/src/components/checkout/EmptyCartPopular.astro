@@ -9,6 +9,7 @@ import type { ProductRecommendations } from "@/lib/api";
 import { formatMoney } from "@/lib/currency";
 import { productImageSources } from "@/lib/product-media";
 import { capPhoneSizesDensity } from "@/lib/responsive-image";
+import TablePhoto from "@/components/ui/TablePhoto.astro";
 
 interface Props {
   title: string;
@@ -36,17 +37,7 @@ const slot = { width: 240, sizes: capPhoneSizesDensity("(max-width: 639px) 44vw,
               href={`/products/${encodeURIComponent(product.slug)}`}
               class="press flex h-full flex-col"
             >
-              <img
-                src={image.src}
-                srcset={image.srcset}
-                sizes={image.sizes}
-                alt=""
-                width="240"
-                height="240"
-                loading="lazy"
-                decoding="async"
-                class="aspect-square w-full rounded-card bg-muted object-contain"
-              />
+              <TablePhoto url={product.imageUrl} src={image.src} srcset={image.srcset} sizes={image.sizes} width={240} class="aspect-square w-full rounded-card" />
               <span class="type-name mt-pair line-clamp-2 text-foreground">{product.name}</span>
               <span class="mt-auto pt-tie text-base font-semibold tabular-nums text-foreground">
                 {formatMoney(product.discountedPrice, { symbol: currencySymbol, code: currencyCode })}

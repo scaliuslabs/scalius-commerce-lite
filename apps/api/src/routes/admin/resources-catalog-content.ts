@@ -13,6 +13,7 @@ import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { inArray, isNotNull, isNull, eq, sql, type SQL } from "drizzle-orm";
 import { brands, categories, collections, CONTENT_ENTRY_TYPES, pages } from "@scalius/database/schema";
+import { shownAddress } from "@scalius/core/modules/media-references";
 import { getBrandsByIds } from "@scalius/core/modules/brands";
 import { PAGE_READ_COLUMNS } from "@scalius/core/modules/pages";
 import { brandStatusSchema } from "@scalius/core/modules/brands/browser";
@@ -70,7 +71,7 @@ const categoryColumns = {
   depth: categories.depth,
   description: categories.description,
   content: categories.content,
-  imageUrl: categories.imageUrl,
+  imageUrl: shownAddress(categories.imageUrl),
   metaTitle: categories.metaTitle,
   metaDescription: categories.metaDescription,
   canonicalPath: categories.canonicalPath,

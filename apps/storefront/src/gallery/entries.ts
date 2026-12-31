@@ -17,10 +17,11 @@ import {
   STOREFRONT_PAYMENT_CHOICE_STYLES,
   STOREFRONT_PRIVATE_SUMMARY_PLACEMENTS,
   STOREFRONT_RECEIPT_LAYOUTS,
-  STOREFRONT_CARD_ACTIONS,
+  STOREFRONT_CARD_BUTTONS,
   STOREFRONT_CARD_LINES,
+  STOREFRONT_CARD_SHAPES,
   STOREFRONT_PRODUCT_MODULES,
-  STOREFRONT_PRODUCT_LAYOUT_IDS,
+  STOREFRONT_READY_LAYOUTS,
   STOREFRONT_SECTION_REGISTRY,
   STOREFRONT_SECTION_TYPES,
   STOREFRONT_TEMPLATE_IDS,
@@ -28,7 +29,6 @@ import {
   STOREFRONT_THEME_PALETTE_KEYS,
   storefrontBlockDefault,
   storefrontNavigationSchema,
-  storefrontProductLayoutStart,
   storefrontSectionDefault,
   storefrontTemplateTheme,
   storefrontThemeBlocksSchema,
@@ -54,6 +54,7 @@ import { settingVariants, settingChoices, settingWith, type SettingsSchema } fro
 import { NOOR_ID, noorLandingSections, noorTheme } from "./noor";
 import { combinationEntry } from "./combinations";
 import { themeEntry } from "./themes";
+import { tryEntry } from "./tries";
 import { productLayoutEntry } from "./product-layouts";
 import { GALLERY_SHOPS, shopSlides, shopTagline, type GalleryShop } from "./shops";
 import { NOOR_SECTION_FIXTURES, NOOR_REPEATED_FIXTURES, repeatedNoorValues } from "./noor-content";
@@ -89,6 +90,8 @@ export interface GalleryFocus {
 export interface GalleryScenario {
   /** One whole shop, with its own goods, categories and words (shops.ts). */
   shop?: GalleryShop;
+  /** One of that shop's own goods, by its address. */
+  handle?: string;
   /** An app's block of every kind in the cart drawer's footer (five lines in a crowded drawer). */
   drawerFooterKinds?: boolean;
   /** The cart check answers this many milliseconds late (a slow API): the private pages' gate draws the slow path. */
@@ -271,7 +274,7 @@ export function templateWithContent(id: StorefrontTemplateId, start?: Storefront
 
 /** The default theme (Market) with content: the base every non-template entry varies. */
 export function baseTheme(): StorefrontThemeDocument {
-  const theme = templateWithContent("market");
+  const theme = templateWithContent("bazaar");
   theme.pages.home = HOME_SHOWCASE();
   return theme;
 }
@@ -283,7 +286,7 @@ function withHome(theme: StorefrontThemeDocument, home: StorefrontSection[]): St
 }
 
 /** The looks drawn with an electronics product; the others with clothes. */
-const TECH_LOOKS = new Set<string>(["market"]);
+const TECH_LOOKS = new Set<string>(["bazaar", "volt"]);
 
 // ─── Families ─────────────────────────────────────────────────────────────
 
@@ -309,7 +312,7 @@ function templateEntries(): GalleryEntry[] {
 }
 
 /** The look each shop starts with. */
-const SHOP_LOOKS: Record<GalleryShop, [StorefrontTemplateId, StorefrontStartId] | typeof NOOR_ID> = { electronics: ["market", "electronics"], grocery: ["daily", "grocery"], kitchen: ["simple", "small"], clothes: ["boutique", "shoes"], home: NOOR_ID, honey: ["one-product", "single"], new: ["simple", "small"] };
+const SHOP_LOOKS: Record<GalleryShop, [StorefrontTemplateId, StorefrontStartId] | typeof NOOR_ID> = { electronics: ["bazaar", "bazaar"], grocery: ["bazaar", "fresh"], kitchen: ["nest", "pantry"], clothes: ["studio", "studio"], home: ["nest", "nest"], honey: ["volt", "day"], new: ["nest", "nest"], maker: ["volt", "volt"], table: ["nest", "pantry"], craft: NOOR_ID, shoes: ["studio", "street"] };
 
 /** Every kind of shop in the look made for it, on the pages a buyer finds things by, in both languages. */
 function shopEntries(): GalleryEntry[] {
@@ -320,7 +323,7 @@ function shopEntries(): GalleryEntry[] {
   ];
   return GALLERY_SHOPS.flatMap((shop) => pages.flatMap(([name, page, scenario]) => (["en", "bn"] as const).map((language) => {
     const look = SHOP_LOOKS[shop];
-    const theme = look === NOOR_ID ? noorTheme(storefrontTemplateTheme("boutique"), language) : storefrontTemplateTheme(...look);
+    const theme = look === NOOR_ID ? noorTheme(storefrontTemplateTheme("nest"), language) : storefrontTemplateTheme(...look);
     theme.blocks.footer = { ...theme.blocks.footer, settings: { ...theme.blocks.footer.settings, about: shopTagline(shop) } } as typeof theme.blocks.footer;
     for (const section of theme.pages.home) if (section.type === "hero") section.settings.slides = shopSlides(shop, language === "bn");
     // Each follows the buyer's device; a small shop without a menu offers the switch as well, as the one with few dear things does.
@@ -336,7 +339,7 @@ function shopEntries(): GalleryEntry[] {
 function youngShopEntries(): GalleryEntry[] {
   const themes = [
     ...STOREFRONT_TEMPLATE_IDS.map((id) => ({ id: id as string, theme: storefrontTemplateTheme(id), noor: undefined })),
-    { id: "showroom", theme: noorTheme(storefrontTemplateTheme("boutique")), noor: "active" as const },
+    { id: "showroom", theme: noorTheme(storefrontTemplateTheme("nest")), noor: "active" as const },
   ];
   const pages: Array<{ page: GalleryPage; catalogSize: 0 | 3 }> = [
     { page: "home", catalogSize: 0 }, { page: "search", catalogSize: 0 },
@@ -445,23 +448,25 @@ function blockEntries(): GalleryEntry[] {
 
 /**
  * The product card's setting combinations: `blockEntries` varies one setting
- * at a time over the default, so these add every facts x action pair the
+ * at a time over the default, so these add every shape x button pair the
  * one-at-a-time entries do not reach (each on a category listing).
  */
 function cardEntries(): GalleryEntry[] {
   const entries: GalleryEntry[] = [];
-  for (const facts of STOREFRONT_CARD_LINES) {
-    for (const action of STOREFRONT_CARD_ACTIONS) {
-      if (facts === "none" || action === "none") continue;
-      const settings = { ...storefrontBlockDefault("card", "standard").settings, line: facts, action };
+  const defaults = storefrontBlockDefault("card", "standard").settings;
+  for (const [at, shape] of STOREFRONT_CARD_SHAPES.entries()) {
+    for (const button of STOREFRONT_CARD_BUTTONS) {
+      if (shape === defaults.shape || button === defaults.button) continue;
+      const line = STOREFRONT_CARD_LINES[(at + 1) % STOREFRONT_CARD_LINES.length]!;
+      const settings = { ...defaults, shape, button, line };
       entries.push({
-        id: cardEntryId(facts, action),
+        id: cardEntryId(shape, button),
         family: "block:card",
-        title: `card standard, line=${facts}, action=${action}`,
+        title: `card standard, shape=${shape}, button=${button}, line=${line}`,
         page: "category",
         theme: withBlock(baseTheme(), "card", { variant: "standard", settings }),
         focus: MAIN,
-        scenario: { product: facts === "facts" ? "electronics" : "fashion" },
+        scenario: { product: line === "facts" ? "electronics" : "fashion" },
       });
     }
   }
@@ -469,11 +474,10 @@ function cardEntries(): GalleryEntry[] {
 }
 
 /** The entry that shows a card setting combination (the default and one-setting ones come from `blockEntries`). */
-export function cardEntryId(facts: string, action: string): string {
-  if (facts === "none" && action === "none") return entryId("block", "card", "standard", "default");
-  if (facts === "none") return entryId("block", "card", "standard", `action=${action}`);
-  if (action === "none") return entryId("block", "card", "standard", `line=${facts}`);
-  return entryId("block", "card", "standard", `line=${facts}`, `action=${action}`);
+export function cardEntryId(shape: string, button: string): string {
+  const defaults = storefrontBlockDefault("card", "standard").settings;
+  const changed = [...(shape === defaults.shape ? [] : [`shape=${shape}`]), ...(button === defaults.button ? [] : [`button=${button}`])];
+  return entryId("block", "card", "standard", ...(changed.length > 0 ? changed : ["default"]));
 }
 
 function listingEntries(): GalleryEntry[] {
@@ -584,13 +588,12 @@ function productEntries(): GalleryEntry[] {
   const all = clone(base);
   all.blocks.product = { ...all.blocks.product, below: modules };
   entries.push({ id: entryId("product", "module", "all"), family: "product:module", title: "Every product module", page: "product", theme: all, focus: MAIN, scenario: { product: "electronics", productContent: true } });
-  // Each layout as it starts, then with each of its choices the other way.
-  for (const layout of STOREFRONT_PRODUCT_LAYOUT_IDS) {
-    const start = storefrontProductLayoutStart(layout);
-    for (const choice of [null, "quantity", "secondButton", "emi", "whatsapp"] as const) {
+  // Each ready layout, then with the lines a merchant may add under its buttons.
+  for (const { id: layout, product } of STOREFRONT_READY_LAYOUTS.flatMap((ready) => (ready.kind === "product" ? [ready] : []))) {
+    for (const choice of [null, "emi", "whatsapp"] as const) {
       const theme = clone(base);
-      theme.blocks.product = { ...theme.blocks.product, ...start, ...(choice ? { [choice]: !start[choice] } : {}) };
-      const label = choice ? `${choice}=${!start[choice]}` : "default";
+      theme.blocks.product = { ...theme.blocks.product, ...product, ...(choice ? { [choice]: !base.blocks.product[choice] } : {}) };
+      const label = choice ? `${choice}=${!base.blocks.product[choice]}` : "default";
       entries.push({ id: entryId("product", "layout", layout, label), family: "product:layout", title: `Product page ${layout}, ${label}`, page: "product", theme, focus: MAIN, scenario: { product: layout === "facts" ? "electronics" : "fashion" } });
     }
   }
@@ -631,7 +634,7 @@ function tokenEntries(): GalleryEntry[] {
   for (const palette of STOREFRONT_THEME_PALETTE_KEYS) {
     for (const headerTone of ["light", "dark", "brand"] as const) {
       const theme = clone(base);
-      theme.tokens = { ...theme.tokens, colors: { ...STOREFRONT_THEME_PALETTES[palette] }, headerTone };
+      theme.tokens = { ...theme.tokens, colors: { ...STOREFRONT_THEME_PALETTES[palette].light }, headerTone };
       // A palette may not pass every pair with every header tone: such a document is not saveable.
       if (!storefrontThemeDocumentSchema.safeParse(theme).success) continue;
       entries.push({ id: entryId("palette", palette, `header=${headerTone}`), family: `palette:${palette}`, title: `Palette ${palette}, ${headerTone} header`, page: "home", theme, focus: WHOLE_PAGE, scenario: {} });
@@ -669,7 +672,7 @@ function appEntries(): GalleryEntry[] {
     ...([["one", { buttons: 1 }], ["two", { buttons: 2 }], ["three", { buttons: 3 }], ["bar", { buttons: 3, more: true }], ["bangla", { buttons: 3, more: true }], ["no tabs", { buttons: 1, more: true }], ["quick", { buttons: 2 }]] as const).map(([name, floats]) => {
       const theme = clone(base);
       // Its buy row stands at a computer's foot too; the others have it in a card there.
-      if (name === "quick") theme.blocks.product = { ...theme.blocks.product, ...storefrontProductLayoutStart("quick") };
+      if (name === "quick") theme.blocks.product = { ...theme.blocks.product, bar: "both" };
       if (name !== "no tabs") theme.blocks.mobileNav = { variant: "bottom-tabs", settings: { tabs: [{ kind: "home" }, { kind: "categories" }, { kind: "account" }] } };
       return { id: entryId("app", "floats", name), family: "app:floats", title: `Apps float over the page: ${name}`, page: "product" as const, theme, focus: WHOLE_PAGE, scenario: { product: "fashion" as const, floats, ...(name === "bangla" ? { locale: "bn" as const } : {}) } };
     }),
@@ -894,7 +897,7 @@ function noorEntries(): GalleryEntry[] {
   }
   const slideshow = { ...homeEntry, id: "noor-home-slideshow", title: "Showroom's hero with slides", theme: clone(home) };
   slideshow.theme.pages.home[0] = { id: "noor-slideshow", type: "hero", version: 1, settings: {
-    layout: "cover",
+    layout: "cover", tall: false, words: "start", ground: "soft",
     slides: [
       { image: "banner-eid", focalPoint: { x: 50, y: 50 }, alt: "The Eid edit", heading: "The Eid edit", text: "Handwoven colour for the celebrations ahead.", buttonLabel: "Shop the collection", link: "/collections/col-eid" },
       { image: "banner-boishakh", focalPoint: { x: 50, y: 50 }, alt: "Handwoven sarees", heading: "Made by hand", text: "Meet the weavers behind every piece.", buttonLabel: "Explore sarees", link: "/categories/women" },
@@ -955,7 +958,7 @@ export function galleryEntries(): GalleryEntry[] {
 const registered = new Map<string, GalleryEntry>();
 
 export function galleryEntry(id: string): GalleryEntry | null {
-  return registered.get(id) ?? combinationEntry(id) ?? themeEntry(id) ?? productLayoutEntry(id) ?? galleryEntries().find((entry) => entry.id === id) ?? null;
+  return registered.get(id) ?? combinationEntry(id) ?? themeEntry(id) ?? tryEntry(id) ?? productLayoutEntry(id) ?? galleryEntries().find((entry) => entry.id === id) ?? null;
 }
 
 /** The states the private pages' rendered tests draw a theme in (each a cart the buyer can hold). */

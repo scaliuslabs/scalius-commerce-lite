@@ -1,28 +1,31 @@
 ---
-// The product page's one skeleton. The five layouts (product-layouts.ts) are
-// the same parts in the same order; only the columns differ, and all of them
-// are in the style below. On a phone: photos, the way up, the buying part, the
-// rows. From 768 photos and buying stand side by side; on a wide computer Facts
-// takes the buttons into a card of their own.
-import type { StorefrontProductLayoutId } from "@scalius/shared/storefront-theme";
+// The product page's one skeleton: photos, the way up, the buying part, the
+// rows. What the theme chose for it (product-layouts.ts) only moves columns,
+// in the style below. On a phone they stand one under another; from 768
+// photos and buying stand side by side, the photos taking half of the page,
+// more, or all up to the edge of the window (`width`).
+import type { StorefrontProductChoices } from "@scalius/shared/storefront-theme";
 import Container from "@/components/ui/Container.astro";
 import Icon from "@/components/icons/Icon.astro";
+import { categoryInitial } from "@/components/header/header-model";
 
 interface Props {
-  layout: StorefrontProductLayoutId;
+  choices: Pick<StorefrontProductChoices, "photos" | "width" | "phonePhotos" | "detailsAt">;
   /** The way up: home, then the categories above the product. The page's own name is no step of it. */
   path: ReadonlyArray<{ title: string; url: string }>;
   pathLabel: string;
   mark?: string;
-  /** False for a product without a photo or video: the buying part stands alone. */
+  /** False for a product without a photo or video: on a computer the same frame shows the first letter of its name, as on a card; a phone begins with the name. */
   photos: boolean;
+  name: string;
 }
 
-const { layout, path, pathLabel, mark, photos } = Astro.props;
+const { choices, path, pathLabel, mark, photos, name } = Astro.props;
 ---
 
-<Container class="product-page" data-product-page data-product-layout={layout} data-bare={photos ? undefined : ""} data-theme-section-id={mark}>
+<Container class="product-page" data-product-page data-width={choices.width} data-photos={choices.photos} data-bare={photos ? undefined : ""} data-theme-section-id={mark}>
   <slot name="photos" />
+  {!photos && <div class="no-photo photo-table" data-letter={categoryInitial(name)} aria-hidden="true"></div>}
   <nav class="product-path" aria-label={pathLabel}>
     <ol>
       {path.map((step, index) => (
@@ -31,9 +34,8 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
     </ol>
   </nav>
   <slot name="buy" />
-  {layout === "facts" && <slot name="rows" />}
 </Container>
-{layout !== "facts" && Astro.slots.has("rows") && <Container class="product-under"><slot name="rows" /></Container>}
+{Astro.slots.has("rows") && <Container class="product-under"><slot name="rows" /></Container>}
 
 <style is:global>
   .product-page {
@@ -49,6 +51,10 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
       margin-inline: calc(-1 * var(--theme-gutter));
     }
 
+    .product-page > .gallery[data-phone="peek"] {
+      padding-block-start: var(--theme-space-pair);
+    }
+
     .product-page[data-bare] {
       padding-block-start: var(--theme-space-field);
     }
@@ -57,6 +63,10 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
     .product-page > .gallery ~ .buy:not(.product-path:has(li:not(.is-home)) ~ .buy) {
       margin-block-start: var(--theme-space-field);
     }
+  }
+
+  .no-photo {
+    display: none;
   }
 
   .product-path {
@@ -74,6 +84,7 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
     margin: -0.75rem calc(-1 * var(--theme-space-tie));
     padding: 0.75rem var(--theme-space-tie);
     overflow-x: auto;
+    overflow-y: hidden;
     scrollbar-width: none;
     white-space: nowrap;
   }
@@ -129,23 +140,21 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
     scroll-padding-block-end: calc(5rem + var(--safe-area-inset-bottom, 0px));
   }
 
-  /* In the card of Facts it never does. */
-  @media (min-width: 79rem) {
-    :root:has([data-product-layout="facts"] [data-buy-row]) {
-      --page-bottom-room: initial;
-      scroll-padding-block-end: 0;
-    }
+  /* Two buttons over each other are a higher bar. */
+  :root:has([data-buy-row] [data-both="stacked"]) {
+    --page-bottom-room: calc(7.5rem + var(--safe-area-inset-bottom, 0px));
+    scroll-padding-block-end: calc(8.5rem + var(--safe-area-inset-bottom, 0px));
   }
 
   @container product (min-width: 47rem) {
     .product-page {
       grid-template-areas:
-        "path path"
-        "photos buy"
-        "rows rows";
+        "photos path"
+        "photos buy";
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
       column-gap: var(--product-gap);
-      padding-block-start: var(--theme-space-field);
+      padding-block-start: var(--theme-space-group);
     }
 
     .product-path {
@@ -163,122 +172,95 @@ const { layout, path, pathLabel, mark, photos } = Astro.props;
       align-self: start;
     }
 
-    .product-page > .product-rows {
-      grid-area: rows;
-    }
-
     /* The rows under both columns are a section of the page. */
     :not(.buy) > .product-rows {
       margin-block-start: var(--theme-section-gap);
     }
 
-    .product-page[data-bare] {
-      grid-template-areas: "path" "buy" "rows";
-      grid-template-columns: minmax(0, 30rem);
+    /* A product without a photo keeps the page's two halves: nothing is missing from it but the photo. */
+    .no-photo {
+      display: block;
+      grid-area: photos;
+      align-self: start;
+      inline-size: 100%;
+      aspect-ratio: var(--theme-image-ratio, 1 / 1);
+      max-block-size: calc(100svh - var(--header-height, 4.5rem) - 3rem);
+      overflow: hidden;
+      border-radius: var(--theme-card-radius);
+      --photo-ground: var(--theme-card-ground);
     }
   }
 
   @container product (min-width: 63rem) {
     .product-page {
-      --product-gap: 3rem;
-      --product-top: calc(var(--header-height, 0px) + 1rem);
-      grid-template-columns: minmax(0, 1fr) 27.5rem;
+      --product-gap: clamp(2.5rem, 5cqi, 5rem);
+      --product-top: calc(var(--header-height, 0px) + 1.5rem);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 0.86fr);
     }
 
-    .product-page[data-product-layout="facts"] {
-      --product-gap: 2rem;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    .product-page[data-width="large"] {
+      grid-template-columns: minmax(0, 1fr) 25rem;
     }
 
-    .product-page.product-page[data-bare] {
-      grid-template-columns: minmax(0, 30rem);
+    /* To the edge of the window: the photos leave the page's margin and its widest behind. */
+    .product-page[data-width="edge"] {
+      max-inline-size: none;
+      padding-block-start: 0;
+      padding-inline-start: 0;
+      grid-template-columns: minmax(0, 1fr) clamp(22rem, 30cqi, 28rem);
     }
 
-    /* The shorter column waits for the longer one, where nothing follows below the two (Facts has its rows there). */
-    .product-page:not([data-product-layout="facts"]) > .gallery:is([data-photos="one"], [data-total="1"]) {
+    .product-page[data-width="edge"] > :is(.product-path, .buy) {
+      margin-block-start: var(--theme-space-group);
+    }
+
+    .product-page[data-width="edge"] > .product-path {
+      margin-block-end: calc(-1 * var(--theme-space-field));
+    }
+
+    .product-page[data-width="edge"] > .no-photo {
+      border-radius: 0;
+    }
+
+    /* Goods that stand in boxes: the photos and the buying part each lie on a white sheet of their own. */
+    .site-root[data-theme-card="box"] .product-page > .buy {
+      padding: 1.5rem;
+      border: 1px solid var(--card-line);
+      border-radius: var(--theme-card-radius);
+      background: var(--card);
+    }
+
+    .site-root[data-theme-card="box"] .product-page:not([data-width="edge"]) {
+      --product-gap: 1rem;
+    }
+
+    .site-root[data-theme-card="box"] .product-page > .buy .buy-row {
+      background: var(--card);
+    }
+
+    /* The shorter column waits for the longer one. */
+    .product-page > :is(.no-photo, .gallery:is([data-one], [data-photos="slider"], [data-total="1"])) {
       position: sticky;
       inset-block-start: var(--product-top);
     }
 
-    .product-page:not([data-product-layout="facts"]) > .buy {
+    .product-page[data-width="edge"] > .gallery:is([data-one], [data-photos="slider"], [data-total="1"]) {
+      inset-block-start: var(--header-height, 0px);
+    }
+
+    /* A grid or a column of photos that ends before the words beside it stays with its end in sight (sticky-column.ts). */
+    .product-page > .gallery:not([data-one], [data-photos="slider"], [data-total="1"]) {
       position: sticky;
       inset-block-start: calc(var(--product-top) + var(--sticky-column-shift, 0px));
     }
-  }
 
-  @container product (min-width: 79rem) {
-    /* Photo, facts and choices, and a card for what it costs, when it comes and the buttons. */
-    .product-page[data-product-layout="facts"] {
-      grid-template-areas:
-        "path path path"
-        "photos main side"
-        "photos more side"
-        "rows rows side";
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) 18rem;
-      grid-template-rows: auto auto 1fr auto;
+    .product-page[data-width="edge"] > .gallery:not([data-one], [data-photos="slider"], [data-total="1"]) {
+      inset-block-start: calc(var(--header-height, 0px) + var(--sticky-column-shift, 0px));
     }
 
-    .product-page.product-page[data-product-layout="facts"][data-bare] {
-      grid-template-areas:
-        "path path"
-        "main side"
-        "more side"
-        "rows side";
-      grid-template-rows: auto auto auto 1fr;
-      grid-template-columns: minmax(0, 42.5rem) 18rem;
-    }
-
-    .product-page[data-product-layout="facts"] > .buy {
-      display: contents;
-    }
-
-    .product-page[data-product-layout="facts"] .buy-main {
-      grid-area: main;
-    }
-
-    .product-page[data-product-layout="facts"] .buy-more {
-      grid-area: more;
-      padding-block-start: var(--theme-space-group);
-    }
-
-    .product-page[data-product-layout="facts"] .buy-side {
+    .product-page > .buy {
       position: sticky;
-      inset-block-start: var(--product-top);
-      display: grid;
-      grid-area: side;
-      align-self: start;
-      gap: var(--theme-space-inside);
-      padding: var(--theme-space-inside);
-      border: 1px solid var(--border);
-      border-radius: var(--theme-card-radius);
-    }
-
-    .product-page[data-product-layout="facts"] .buy-row {
-      position: static;
-      margin: 0;
-      padding: 0;
-    }
-
-    .product-page[data-product-layout="facts"] .buy-row::before {
-      content: none;
-    }
-
-    /* One over the other, the filled one first. */
-    .product-page[data-product-layout="facts"] .buy-box-ctas {
-      flex-direction: column;
-    }
-
-    .product-page[data-product-layout="facts"] .buy-box-ctas > button {
-      flex: none;
-      order: 0;
-    }
-
-    .product-page[data-product-layout="facts"] .buy-box-ctas > :not(.buy-quiet) {
-      order: -1;
-    }
-
-    .product-page[data-product-layout="facts"] .buy-contact {
-      margin-block-start: calc(var(--theme-space-pair) - var(--theme-space-inside));
+      inset-block-start: calc(var(--product-top) + var(--sticky-column-shift, 0px));
     }
   }
 </style>

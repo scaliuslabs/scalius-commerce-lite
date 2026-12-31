@@ -42,14 +42,17 @@ export const REFERENCE_PALETTE: StorefrontThemeColors = {
 
 /** Its other theme tokens (scheme, lettering, corners, grid). */
 export const REFERENCE_THEME_TOKENS = {
+  "buttonShape": "soft",
+  "room": "airy",
+  "gap": "wide",
+  "across": 3,
+  "acrossPhone": 2,
   "colorScheme": "dark",
   "colorSchemeToggle": true,
   "typography": "plain",
-  "radius": "soft",
-  "imageRatio": "portrait",
-  "headerTone": "light",
-  "grid": "gallery",
-  "cardSize": "normal"
+  "radius": "round",
+  "imageRatio": "tall",
+  "headerTone": "light"
 } as const;
 
 /** Its phone navigation (`blocks.mobileNav`). */

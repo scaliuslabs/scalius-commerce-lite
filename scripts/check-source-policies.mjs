@@ -520,6 +520,7 @@ export const policies = [
       "apps/storefront/src/components/header/MobileTabBar.astro": "the phone tab bar's look: host token rules compiled on save from typed values (private-tab-bar.ts), served only through privatePagesCss, which refuses a look holding `<`",
       "apps/storefront/src/components/cart/CartPageLayout.astro": "the cart page's own parts (its rendered slots) in the theme's arrangement of host layouts (lib/private-pages/html.ts)",
       "apps/storefront/src/components/checkout/CheckoutPageLayout.astro": "the payment step's own parts (its rendered slots) in the theme's arrangement of host layouts (lib/private-pages/html.ts)",
+      "apps/storefront/src/components/ThemeEditorMark.astro": "a page part's own markup (its rendered slot), with the theme editor's mark written on its outermost elements, only in a theme preview",
       "apps/storefront/src/components/apps/AppHeadTags.astro": "apps' JSON-LD, each string written by serializeSchemaJsonLd (serializeJsonLd escapes `<`) when the API read the app's head",
       "apps/storefront/src/components/icons/Icon.astro": "constant SVG glyphs",
       "apps/storefront/src/components/CoreFooter.astro": "constant SVG glyphs (socialGlyphMarkup)",
@@ -1724,7 +1725,7 @@ const PHYSICAL_UTILITY = /^-?(?:(?:ml|mr|pl|pr|left|right|scroll-m[lr]|scroll-p[
  */
 export const PHYSICAL_UTILITY_ALLOW = {
   "apps/admin-v2/src/components/ui/dialog.tsx": ["left-1/2"],
-  "apps/admin-v2/src/components/admin/online-store/HeroFocalPointEditor.tsx": ["left-1/2", "left-(--focus-x)"],
+  "apps/admin-v2/src/components/admin/shared/FocusPhoto.tsx": ["left-1/2", "left-(--focus-x)"],
   // The navigation's tooltip and flyouts sit at measured pixels beside it, on its page side in either direction.
   "apps/admin-v2/src/components/admin/layout/NavFlyouts.tsx": ["left-(--tip-x)"],
   "apps/admin-v2/src/components/admin/analytics/SalesTrendChart.tsx": ["left-(--dot-x)", "left-(--tip-edge)", "right-(--tip-edge)"],

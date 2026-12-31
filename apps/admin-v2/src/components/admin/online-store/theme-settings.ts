@@ -78,8 +78,10 @@ export function colorFieldId(role: ColorRole, set: StorefrontThemeColorSet): str
   return set === "colors" ? COLOR_FIELD_IDS[role] : COLOR_FIELD_IDS[role].replace("theme-color-", "theme-dark-color-");
 }
 
-/** The colour sets buyers can see: the colours, and the dark colours while the theme shows them. */
+/** The colour sets buyers can see, the one the shop opens in first: a shop that is only dark has only its dark ones. */
 export function themeColorSets(theme: StorefrontThemeDocument): StorefrontThemeColorSet[] {
+  const { colorScheme, colorSchemeToggle } = theme.tokens;
+  if (colorScheme === "dark") return colorSchemeToggle ? ["darkColors", "colors"] : ["darkColors"];
   return storefrontThemeShowsDarkColors(theme.tokens) ? ["colors", "darkColors"] : ["colors"];
 }
 
@@ -140,7 +142,6 @@ type ContrastMessage =
   | "contrastText"
   | "contrastTextOnPanels"
   | "contrastButtonText"
-  | "contrastLinks"
   | "contrastMuted"
   | "contrastMutedOnPanels"
   | "contrastAccent"
@@ -160,7 +161,6 @@ const CONTRAST_MESSAGES: Record<string, { message: ContrastMessage; role: ColorR
   "background/foreground": { message: "contrastText", role: "text" },
   "foreground/muted": { message: "contrastTextOnPanels", role: "text" },
   "primary-foreground/primary": { message: "contrastButtonText", role: "buttonText" },
-  "primary/background": { message: "contrastLinks", role: "buttons" },
   "muted-foreground/background": { message: "contrastMuted", role: "text" },
   "muted-foreground/muted": { message: "contrastMutedOnPanels", role: "text" },
   "accent-foreground/accent": { message: "contrastAccent", role: "highlightText" },
@@ -168,8 +168,8 @@ const CONTRAST_MESSAGES: Record<string, { message: ContrastMessage; role: ColorR
   "destructive/muted": { message: "contrastErrorOnPanels", role: "background" },
 };
 
-/** The pairs of two fields' own colours, each shown on its text's field: Text, Buttons and links, Button text, Text on highlights. */
-const OWN_PAIR_MESSAGES: readonly ContrastMessage[] = ["contrastText", "contrastLinks", "contrastButtonText", "contrastAccent"];
+/** The pairs of two fields' own colours, each shown on its text's field: Text, Button text, Text on highlights. */
+const OWN_PAIR_MESSAGES: readonly ContrastMessage[] = ["contrastText", "contrastButtonText", "contrastAccent"];
 
 export interface ContrastProblem {
   message: ContrastMessage;
@@ -216,7 +216,7 @@ export function themeContrastProblems(theme: StorefrontThemeDocument, set: Store
  * then a pair below AA (`role` null: a colour no field shows, or the set is
  * missing). Null when the set is valid and readable, or buyers cannot see it.
  */
-export function themeColorSetProblem(theme: StorefrontThemeDocument, set: StorefrontThemeColorSet): { role: ColorRole | null } | null {
+function themeColorSetProblem(theme: StorefrontThemeDocument, set: StorefrontThemeColorSet): { role: ColorRole | null } | null {
   if (!themeColorSets(theme).includes(set)) return null;
   const colors = theme.tokens[set];
   if (!colors) return { role: null };

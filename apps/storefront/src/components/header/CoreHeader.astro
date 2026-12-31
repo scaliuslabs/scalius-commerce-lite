@@ -11,6 +11,7 @@
 // changes its size on scrolling, so nothing under it can move. A product's
 // page keeps none of it: there the buy row stands at the foot.
 import SurfaceSheet from "@/components/SurfaceSheet.astro";
+import { wordsLang } from "@/lib/words-lang";
 import { getLayoutData, type CategoryNavigationTree, type NavigationItem } from "@/lib/api";
 import { getMobileHeaderLogoWidth, normalizeHeaderLogoWidth } from "@scalius/shared/brand-presentation";
 import type { StorefrontHeaderTalk, StorefrontMobileNavigationRenderer } from "@scalius/shared/storefront-theme";
@@ -47,6 +48,15 @@ const { blocks } = resolved;
 const copy = storefrontCopy(language).chrome;
 const kind = blocks.header.variant;
 const searching = kind === "search-first";
+/** The names stand in a row of their own, under the logo in the middle. */
+const twoRows = kind === "two-rows";
+// Clear over the first photo: only on the home page, and only where that begins with a photo from edge to edge. A wide
+// search field is a bar of its own and never lies on a photo.
+const opening = resolved.pages.home.find((section) => !section.hidden);
+const over = blocks.header.settings.over === true && !searching && Astro.url.pathname.replace(/^\/__gallery\/e\/.*/, "/") === "/" && resolved.pages.homeMode.kind === "sections"
+  && opening?.type === "hero" && opening.settings.layout === "cover" && opening.settings.slides.length > 0;
+// Where the goods or a product's photos run to the window's edge, so does what stands over them.
+const wide = theme.tokens.gap === "touching" || blocks.product.width === "edge";
 const toned = theme.tokens.headerTone !== "light";
 const talk = blocks.header.settings.talk as StorefrontHeaderTalk;
 const contact = storeContactLinks((await getLayoutData())?.business).filter((link) => link.kind !== "email");
@@ -54,7 +64,7 @@ const [phone, chat] = (["phone", "whatsapp"] as const).map((each) => contact.fin
 const ask = chat ?? phone;
 const { text = "", link = null } = blocks.topBar.settings as { text?: string; link?: string | null };
 
-const menu = headerMenu(blocks.navigation.source, navigation, categoryTree?.nodes ?? []);
+const menu = headerMenu(blocks.navigation.source, navigation, categoryTree?.nodes ?? [], blocks.header.settings.menu === "side");
 // Two or three names stand on the home page itself; a menu sign leads to more, or to what only it holds.
 const sign = menu.categories.length + menu.links.length > 3 || menu.names.some((item) => navigationChildren(item).length > 0);
 const tabBar = mobileNavigation === "tabs" && phoneNavigation(blocks).tabBar;
@@ -79,7 +89,7 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
 
   {/* The editor's preview marks the header's rows, not the menu and the tabs it also holds. */}
   <ThemeEditorMark id={preview ? THEME_EDITOR_MARKS.header : null}>
-    <div id="main-header" class="hdr" data-sticky-header data-kind={kind} data-tone={toned ? "tone" : "page"} data-phone-drop={(tabBar && phoneDrops(tabs ?? null)) || undefined} data-sign={sign ? "" : undefined}>
+    <div id="main-header" class="hdr" data-sticky-header data-kind={twoRows ? "centered-logo" : kind} data-rows={twoRows ? "" : undefined} data-over={over ? "" : undefined} data-wide={wide ? "" : undefined} data-tone={toned ? "tone" : "page"} data-phone-drop={(tabBar && phoneDrops(tabs ?? null)) || undefined} data-sign={sign ? "" : undefined}>
       <div class="hdr-in" style={`--logo: ${logoWidth}px; --logo-phone: ${phoneLogoWidth}px`}>
         {sign && (
           <button id="mobile-menu-toggle" type="button" class="button-icon hdr-sign" popovertarget="mobile-menu-panel" aria-label={copy.header.openMenu} aria-haspopup="dialog" data-menu-open>
@@ -87,11 +97,11 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
           </button>
         )}
         <a href="/" class="press-area hdr-logo">
-          {logo ? <img {...picture(logo, Boolean(darkLogo && darkFirst), `${darkLogo ? "dark:hidden" : ""} ${light}`)} /> : <span class:list={["hdr-name-logo shop-name", darkLogo && "dark:hidden"]}>{name}</span>}
+          {logo ? <img {...picture(logo, Boolean(darkLogo && darkFirst), `${darkLogo ? "dark:hidden" : ""} ${light}`)} /> : <span class:list={["hdr-name-logo shop-name", darkLogo && "dark:hidden"]} lang={wordsLang(name)}>{name}</span>}
           {/* Dark pages show the dark logo (CSS picks it: a hidden lazy image never loads). */}
           {darkLogo && <img {...picture(darkLogo, !darkFirst, "hidden dark:block")} />}
         </a>
-        {!searching && menu.names.length > 0 && <HeaderNames menu={menu} />}
+        {!searching && !twoRows && menu.names.length > 0 && <HeaderNames menu={menu} />}
         <div class="hdr-end">
         {blocks.navigation.source !== "none" && <div class="hdr-find"><HeaderSearch shape={searching ? "field" : "icon"} />{searching && <HeaderSearch shape="icon" />}</div>}
         <div class="hdr-tools">
@@ -121,10 +131,17 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
         </div>
       </div>
     </div>
-    {searching && menu.names.length > 0 && <div class="hdr-row"><HeaderNames menu={menu} /></div>}
+    {(searching || twoRows) && menu.names.length > 0 && <div class="hdr-row" data-middle={twoRows ? "" : undefined}><HeaderNames menu={menu} /></div>}
   </ThemeEditorMark>
 
-  {(sign || menu.all) && <SiteMenu menu={menu} contact={contact} />}
+  {(blocks.cart.after === "note" || blocks.cart.after === "bar") && (
+    <div class="cart-note" data-cart-note hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" /></svg>
+      <p role="status" data-words={copy.header.added}></p>
+      <a href="/cart" class="button-small">{copy.header.goToCart}</a>
+    </div>
+  )}
+  {(sign || menu.all) && <SiteMenu menu={menu} contact={contact} way={blocks.header.settings.menu as "list" | "panel" | "side"} phone={blocks.header.settings.phoneMenu as "words" | "large" | "pictures"} />}
   {tabBar && <MobileTabBar tabs={tabs} compare={compare} />}
 </header>
 
@@ -155,13 +172,121 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
     display: none;
   }
 
-  @media (prefers-reduced-motion: no-preference) {
-    @supports (animation-timeline: scroll()) {
-      .hdr::after {
-        animation: hdr-line linear both;
-        animation-timeline: scroll(root);
-        animation-range: 0 8px;
+  /* (Nothing moves: the line is there once the page has left its top.) */
+  @supports (animation-timeline: scroll()) {
+    .hdr::after {
+      animation: hdr-line linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 8px;
+    }
+  }
+
+  /* Clear over the first photo with light words; solid once the page has moved. Where a browser cannot follow the
+     scroll it is solid from the start. */
+  @supports (animation-timeline: scroll()) {
+    .hdr[data-over] {
+      margin-block-end: calc(-1 * var(--hdr-high, 3.5rem));
+      animation: hdr-over linear both;
+      animation-timeline: scroll(root);
+      animation-range: 40svh 48svh;
+    }
+
+    .hdr[data-over]::before {
+      position: absolute;
+      inset: 0 0 -3rem;
+      z-index: -1;
+      background: linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.28) 55%, transparent);
+      content: "";
+      pointer-events: none;
+      animation: hdr-shade linear both;
+      animation-timeline: scroll(root);
+      animation-range: 40svh 48svh;
+    }
+
+    .hdr[data-over] .hdr-logo-image {
+      animation: hdr-logo linear both;
+      animation-timeline: scroll(root);
+      animation-range: 40svh 48svh;
+    }
+
+    /* Over a thing on white there is no dark to lie on: ink, and no shade. */
+    .site-root:has(.bnr[data-opens][data-pale]) .hdr[data-over] {
+      animation-name: hdr-over-pale;
+    }
+
+    .site-root:has(.bnr[data-opens][data-pale]) .hdr[data-over]::before {
+      content: none;
+    }
+
+    .site-root:has(.bnr[data-opens][data-pale]) .hdr[data-over] .hdr-logo-image {
+      animation: none;
+    }
+
+    @media (min-width: 64rem) {
+      .hdr[data-over] {
+        --hdr-high: 4.25rem;
       }
+
+      .site-root:has(.bnr[data-opens][data-pale]) .hdr[data-over] + .hdr-row {
+        color: var(--theme-pale-ink);
+      }
+
+      .hdr[data-over][data-rows] {
+        --hdr-high: 5rem;
+      }
+
+      /* Two rows lie on the photo together: the second one gives the height of both back. It goes with the page and is
+         gone before it would pass under the logo. */
+      .hdr[data-over]:has(+ .hdr-row) {
+        margin-block-end: 0;
+      }
+
+      .hdr[data-over] + .hdr-row {
+        position: relative;
+        z-index: var(--scalius-z-header, 50);
+        margin-block-end: calc(-1 * (var(--hdr-row-high) + 5rem));
+        color: #fff;
+        animation: hdr-gone linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0 1.25rem;
+      }
+    }
+  }
+
+  @keyframes hdr-gone {
+    to {
+      opacity: 0;
+      visibility: hidden;
+    }
+  }
+
+  @keyframes hdr-over {
+    from {
+      background-color: transparent;
+      color: #fff;
+    }
+  }
+
+  @keyframes hdr-over-pale {
+    from {
+      background-color: transparent;
+      color: var(--theme-pale-ink);
+    }
+  }
+
+  @keyframes hdr-shade {
+    to {
+      opacity: 0;
+    }
+  }
+
+  @keyframes hdr-logo {
+    from {
+      filter: brightness(0) invert(1);
+    }
+
+    1% {
+      filter: none;
     }
   }
 
@@ -188,6 +313,11 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
     max-inline-size: var(--theme-container-width);
     margin-inline: auto;
     padding-inline: var(--theme-gutter);
+  }
+
+  .hdr[data-wide] > .hdr-in,
+  .hdr[data-wide] + .hdr-row {
+    max-inline-size: none;
   }
 
   /* An icon at the end reaches the margin with its lines, not with its press area. */
@@ -234,10 +364,17 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
 
   .hdr-name-logo {
     overflow: hidden;
-    font-size: var(--theme-text-section);
-    line-height: var(--theme-line-section);
+    font-size: var(--theme-text-logo);
+    line-height: var(--theme-line-logo);
+    text-transform: var(--theme-caps, none);
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* Room for the strokes over Bangla letters, inside what is cut at the sides. */
+  .hdr-name-logo[lang="bn"] {
+    margin-block: -0.15em;
+    padding-block: 0.15em;
   }
 
   /* Short of room, the word on the talk button goes first and the shop's name last. */
@@ -325,6 +462,60 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
   @keyframes hdr-count {
     40% {
       scale: 1.3;
+    }
+  }
+
+  /* What was added, said beside the cart: it goes by itself and covers nothing one is about to press. */
+  .cart-note {
+    position: fixed;
+    inset-block-start: calc(var(--header-height, 3.5rem) + 0.5rem);
+    inset-inline: 0.75rem;
+    z-index: var(--scalius-z-menu, 60);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 0.75rem 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--theme-card-radius);
+    background: var(--card);
+    box-shadow: var(--theme-float-shadow);
+    color: var(--foreground);
+    animation: cart-note var(--theme-duration-slow) var(--theme-ease);
+  }
+
+  .cart-note[hidden] {
+    display: none;
+  }
+
+  .cart-note > svg {
+    flex: none;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    fill: none;
+    stroke: var(--theme-success);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .cart-note > p {
+    flex: 1;
+    margin: 0;
+    font-size: var(--theme-text-small);
+    font-weight: 600;
+  }
+
+  @keyframes cart-note {
+    from {
+      opacity: 0;
+      translate: 0 -0.75rem;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .cart-note {
+      inset-inline: auto max(var(--theme-gutter), calc((100vw - var(--theme-container-width)) / 2 + var(--theme-gutter)));
+      min-inline-size: 22rem;
     }
   }
 
@@ -499,7 +690,33 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
 
     .hdr-in {
       gap: var(--theme-space-group);
-      block-size: 4rem;
+      block-size: 4.25rem;
+    }
+
+    .hdr-row[data-middle] {
+      padding-block-end: 0.5rem;
+    }
+
+    .hdr-row[data-middle] .hdr-names > ul {
+      justify-content: center;
+      column-gap: 2rem;
+    }
+
+    .hdr[data-rows]:has(+ .hdr-row)::after,
+    :root .hdr[data-rows]::after {
+      display: none;
+    }
+
+    .hdr[data-rows] .hdr-in {
+      block-size: 5rem;
+    }
+
+    .hdr[data-rows] .hdr-name-logo {
+      font-size: var(--theme-text-menu-large);
+    }
+
+    .hdr[data-rows] .hdr-logo {
+      grid-area: logo;
     }
 
     .hdr[data-kind="search-first"] .hdr-in {
@@ -614,8 +831,10 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
       background: none;
       box-shadow: inset 0 0 0 0 currentColor;
       color: inherit;
-      font: 400 var(--theme-text-small) / 1 var(--theme-font-body);
+      font: 400 var(--theme-text-menu) / 1 var(--theme-font-body);
+      letter-spacing: var(--theme-caps-tracking, 0);
       text-decoration: none;
+      text-transform: var(--theme-caps, none);
       white-space: nowrap;
       cursor: pointer;
     }
@@ -634,9 +853,10 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
     }
 
     .hdr-row {
+      --hdr-row-high: 2.75rem;
       display: flex;
       align-items: center;
-      block-size: 2.75rem;
+      block-size: var(--hdr-row-high);
     }
 
     .hdr-row .hdr-offers {
@@ -671,6 +891,24 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
       cursor: pointer;
     }
 
+    /* Under a coloured bar the names lie on a white strip, "All categories" a block of ink at its start. */
+    .hdr[data-kind="search-first"][data-tone="tone"] + .hdr-row,
+    [data-theme-section-id]:has(> .hdr[data-kind="search-first"][data-tone="tone"]) > .hdr-row {
+      max-inline-size: none;
+      padding-inline: max(var(--theme-gutter), calc((100vw - var(--theme-container-width)) / 2 + var(--theme-gutter)));
+      background: var(--card);
+      box-shadow: inset 0 -1px 0 0 var(--border);
+    }
+
+    .hdr[data-kind="search-first"][data-tone="tone"] + .hdr-row .hdr-all {
+      align-self: stretch;
+      block-size: auto;
+      padding-inline: 1.125rem;
+      border-radius: 0;
+      background: var(--theme-ink);
+      color: var(--theme-ink-foreground);
+    }
+
     .hdr-all:is(:hover, [aria-expanded="true"]) {
       box-shadow: inset 0 0 0 1px var(--foreground);
     }
@@ -680,6 +918,7 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
 <script>
   import { cartStore, hydrateCartFromStorage } from "@/store/cart";
   import { formatCount } from "@/lib/store-time-zone";
+  import { pagePath } from "@/lib/presence-url";
   import { installSiteMenu } from "./site-menu";
 
   /** The count on the cart's shoulder and on the tab, 1 to 99 and then 99+. */
@@ -702,6 +941,24 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
     hydrateCartFromStorage();
     drawCart();
   }
+
+  // What happens after "Add to cart" (`blocks.cart.after`): the drawer opens by itself; else a note says it, or the cart page comes.
+  let noteGoes = 0;
+  document.addEventListener("open-cart", (event) => {
+    const { cartAfter } = document.body.dataset;
+    if (!cartAfter || !(event as CustomEvent<{ addedLineKey?: string } | null>).detail?.addedLineKey) return;
+    event.stopImmediatePropagation();
+    if (cartAfter === "page") return location.assign(pagePath("/cart"));
+    const note = document.querySelector<HTMLElement>("[data-cart-note]");
+    const words = note?.querySelector("p");
+    if (!note || !words) return;
+    note.hidden = true;
+    void note.offsetWidth;
+    note.hidden = false;
+    words.textContent = words.dataset.words ?? "";
+    clearTimeout(noteGoes);
+    noteGoes = window.setTimeout(() => { note.hidden = true; }, 5000);
+  }, { capture: true });
 
   cartStore.subscribe(drawCart);
   document.addEventListener("cart-updated", drawCart);

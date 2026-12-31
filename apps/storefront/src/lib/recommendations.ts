@@ -9,6 +9,12 @@ const TITLES = {
   bn: { also_bought: "কাস্টমাররা এগুলোও কিনেছেন", popular: "এখন জনপ্রিয়", new_arrivals: "নতুন এসেছে", similar: "আপনার পছন্দ হতে পারে" },
 } as const;
 
+/** The arrows of a row that slides: what they bring, named by the row. */
+export const RAIL_WORDS = {
+  en: { previous: (title: string) => `Previous in ${title}`, next: (title: string) => `Next in ${title}` },
+  bn: { previous: (title: string) => `${title}: আগেরগুলো`, next: (title: string) => `${title}: পরেরগুলো` },
+} as const;
+
 /**
  * One honest title per kind of recommendation list: "Customers also bought"
  * only when the API says the list is mostly real co-purchase data. In the

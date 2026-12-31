@@ -153,8 +153,8 @@ export const STARTS = {
   sellsHome: say("Furniture, home, light", "আসবাব, ঘর, আলো"),
   sellsJewellery: say("Jewellery, art, handmade", "গয়না, শিল্পকর্ম, হাতে তৈরি জিনিস"),
   templateDescription: say(
-    "A white page and your products. The home page fills itself from your shop: its name, categories, new products, best seller, offers and delivery facts. Add a photo, your story and what buyers wrote when you have them.",
-    "সাদা পেজ আর আপনার পণ্য। হোমপেজ আপনার দোকান থেকেই নিজে সাজে: নাম, ক্যাটাগরি, নতুন পণ্য, সবচেয়ে বেশি বিক্রি, ছাড় আর ডেলিভারির তথ্য। ছবি, নিজের গল্প আর কাস্টমারদের কথা হাতে এলে যোগ করুন।",
+    "Every product on its own color, under an arch. The home page fills itself from your shop: its name, categories, new products, best seller, offers and delivery facts. Add a photo, your story and what buyers wrote when you have them.",
+    "প্রতিটি পণ্য নিজের রঙের ওপর, খিলানের নিচে। হোমপেজ আপনার দোকান থেকেই নিজে সাজে: নাম, ক্যাটাগরি, নতুন পণ্য, সবচেয়ে বেশি বিক্রি, ছাড় আর ডেলিভারির তথ্য। ছবি, নিজের গল্প আর কাস্টমারদের কথা হাতে এলে যোগ করুন।",
   ),
   newArrivals: say("New arrivals", "নতুন এসেছে"),
   onSale: say("On sale now", "এখন ছাড়ে"),

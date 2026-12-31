@@ -50,10 +50,14 @@ export const AD_CLICK_ID_SCRIPT =
  * their failure with STALE_ASSET_EVENT instead, and only when a reload
  * loses nothing the buyer typed (product-controller.ts). It stays inline:
  * as a build file it would be the stale asset itself. It also marks a photo
- * that did not load (`data-failed`), before or after it ran.
+ * that did not load (`data-failed`), before or after it ran, and gives its
+ * frame the first letter of what it shows (`data-letter`), as a product
+ * without a photo has: a frame is never empty. A small photo without words of
+ * its own takes the letter of the photo or the title it belongs to.
  */
 export const STALE_ASSET_RECOVERY_SCRIPT =
-  '(()=>{const f=t=>{t.dataset.failed=""};addEventListener("error",e=>{e.target instanceof HTMLImageElement&&f(e.target)},!0);' +
+  '(()=>{const f=t=>{t.dataset.failed="";const b=t.closest(".photo-table");if(!b)return;const h=b.closest("article,li,header,[data-product-gallery]"),q=h&&h.querySelector("img[alt]:not([alt=\\"\\"])");' +
+  'const n=(t.alt||q&&q.alt||(h?h.textContent:"")||"").trim();if(n)b.dataset.letter=[...n][0].toUpperCase()};addEventListener("error",e=>{e.target instanceof HTMLImageElement&&f(e.target)},!0);' +
   'for(const t of document.querySelectorAll("img"))t.complete&&!t.naturalWidth&&t.currentSrc&&f(t);' +
   'const r=sessionStorage.getItem("_ar");if(r&&Date.now()-parseInt(r,10)<3e4)return;' +
   'const g=()=>{sessionStorage.setItem("_ar",Date.now().toString());location.reload()};' +
@@ -219,6 +223,13 @@ export const GIFT_CARD_EARLY_APPLY_SCRIPT =
 /** Footer menus fold on phones and stay open on wide screens. */
 export const FOOTER_MENU_FOLD_SCRIPT =
   '(function(){var m=matchMedia("(min-width: 64rem)");var s=function(){document.querySelectorAll(".footer-menu").forEach(function(d){d.open=m.matches;d.firstElementChild.tabIndex=m.matches?-1:0})};s();m.addEventListener("change",s)})()';
+
+/**
+ * The shop's name from edge to edge of the footer (just before this script): how many ems wide it is in this shop's own
+ * letters, measured again once they have loaded. Without it the name stands a little smaller than the page is wide.
+ */
+export const FOOTER_NAME_SCRIPT =
+  '(function(n){var f=function(){var r=document.createRange();r.selectNodeContents(n);var w=r.getBoundingClientRect().width,s=parseFloat(getComputedStyle(n).fontSize);if(w&&s)n.style.setProperty("--ems",(w/s*1.03).toFixed(3))};f();document.fonts&&(document.fonts.ready.then(f),document.fonts.addEventListener("loadingdone",f))})(document.currentScript.previousElementSibling)';
 
 /** Copies the JSON block just before it (components/WindowGlobals.astro) onto `window` as the parser reaches it: page values for the module scripts, with no value in any script's code. */
 export const WINDOW_GLOBALS_SCRIPT =

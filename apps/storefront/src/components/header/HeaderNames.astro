@@ -3,6 +3,7 @@
 // whole, never half a word and never "More". A name with categories in it is
 // a button that opens them (SiteMenu.astro); from nine categories on "All
 // categories" stands first and opens them all.
+import { wordsLang } from "@/lib/words-lang";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { NAMES_ROW_SCRIPT } from "@/lib/inline-boot-scripts";
 import { storefrontCopy } from "@/lib/storefront-copy";
@@ -30,11 +31,11 @@ const copy = storefrontCopy(language).chrome.nav;
       return (
         <li>
           {navigationChildren(item).length > 0 ? (
-            <button type="button" class="hdr-name" popovertarget="mobile-menu-panel" aria-haspopup="dialog" aria-current={current} data-menu-open data-menu-name={item.title}>
+            <button type="button" class="hdr-name" popovertarget="mobile-menu-panel" aria-haspopup="dialog" aria-current={current} lang={wordsLang(item.title)} data-menu-open data-menu-name={item.title}>
               {item.title}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
             </button>
           ) : (
-            <a href={item.href} class:list={["hdr-name", item.id === menu.offers?.id && "hdr-offers"]} aria-current={current} {...navigationLinkAttributes(item)}>{item.title}</a>
+            <a href={item.href} class:list={["hdr-name", item.id === menu.offers?.id && "hdr-offers"]} aria-current={current} lang={wordsLang(item.title)} {...navigationLinkAttributes(item)}>{item.title}</a>
           )}
         </li>
       );

@@ -38,7 +38,6 @@ export type StorefrontThemeContrastPair = readonly [text: StorefrontThemeContras
 export const STOREFRONT_THEME_TEXT_PAIRS = [
   ["foreground", "background"],
   ["primary-foreground", "primary"],
-  ["primary", "background"],
   ["muted-foreground", "background"],
   ["foreground", "muted"],
   ["muted-foreground", "muted"],

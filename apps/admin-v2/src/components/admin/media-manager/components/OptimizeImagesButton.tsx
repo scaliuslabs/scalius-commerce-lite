@@ -22,7 +22,7 @@ export function OptimizeImagesButton({ onOptimized }: { onOptimized: () => void 
 
   const countPending = useCallback(async () => {
     try {
-      const page = await MediaApiClient.fetchFilesMissingVariants(undefined, COUNT_LIMIT);
+      const page = await MediaApiClient.fetchFilesMissingVariants(undefined, COUNT_LIMIT, "renditions");
       setPending({ count: page.files.length, more: page.pagination.hasMore });
     } catch {
       setPending(null);
@@ -41,6 +41,7 @@ export function OptimizeImagesButton({ onOptimized }: { onOptimized: () => void 
     try {
       await renderPendingRenditions({
         limit: Number.POSITIVE_INFINITY,
+        only: "renditions",
         skip: new Set(),
         onImage: (outcome) => {
           if (outcome === "rendered") optimized += 1;

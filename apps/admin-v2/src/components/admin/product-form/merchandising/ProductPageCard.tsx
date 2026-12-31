@@ -37,7 +37,7 @@ export default function ProductPageCard({ productId, form, categories, readOnly 
   const sent = useRef<PageSettings | null>(null);
   const shown = readOnly ? loaded : draft;
   // The category being chosen now: the layout it gives its products shows before the save.
-  const [categoryId, isGiftCard] = useWatch({ control: form.control, name: ["categoryId", "isGiftCard"] });
+  const categoryId = useWatch({ control: form.control, name: "categoryId" });
 
   useProductSection({
     label: t("productPage"),
@@ -75,7 +75,6 @@ export default function ProductPageCard({ productId, form, categories, readOnly 
               value={shown.layout}
               onChange={(layout) => setDraft({ ...shown, layout })}
               follows={{ categories: layoutCategories(categoryId, categories), label: "sameAsCategory" }}
-              suits={isGiftCard ? ["gift_card"] : []}
               path={data?.product.isActive ? `/products/${data.product.slug}` : null}
               readOnly={readOnly}
             />

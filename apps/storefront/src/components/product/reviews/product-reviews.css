@@ -9,8 +9,12 @@
   gap: var(--theme-space-group);
 }
 
+.product-reviews-room {
+  container: reviews / inline-size;
+}
+
 /* Where there is room, its own page and under both columns of a product, the bars stand beside the list. */
-@container (min-width: 60rem) {
+@container reviews (min-width: 60rem) {
   .product-reviews:has(> .product-reviews-summary) {
     grid-template-columns: 18rem minmax(0, 42.5rem);
     grid-template-rows: repeat(5, auto) 1fr;
@@ -25,6 +29,9 @@
   /* The bars reach over rows that may be empty: the room is between the parts there are, not between the rows. */
   .product-reviews > .product-reviews-summary {
     grid-row: 1 / span 6;
+    position: sticky;
+    inset-block-start: calc(var(--header-height, 0px) + var(--theme-space-group));
+    align-self: start;
   }
 
   .product-reviews:has(> .product-reviews-summary) > :not(.product-reviews-summary, [hidden]) ~ :not([hidden]) {

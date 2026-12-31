@@ -210,7 +210,7 @@ function socketOrigin(origin: string): string {
 export interface DashboardCspOptions {
   /** The dashboard document's origin: its API, auth, uploads and realtime socket all live below it. */
   documentOrigin: string;
-  /** The storefront the theme editor and the section library frame (the Platform storefront URL). */
+  /** The storefront (the Platform storefront URL): the theme editor and the section library frame it, a publish visits it once. */
   storefrontUrl?: string | null;
   /** Where the store's media is served (the Platform media URL): the library's photos and videos. */
   mediaUrl?: string | null;
@@ -242,7 +242,7 @@ export async function dashboardDocumentCsp(shellHtml: string, options: Dashboard
     ["img-src", ["'self'", "data:", "blob:", "https:", ...(media ? [media] : [])]],
     ["font-src", ["'self'", "data:"]],
     ["media-src", ["'self'", "blob:", ...(media ? [media] : [])]],
-    ["connect-src", ["'self'", socket, ...(options.developmentSocketOrigins ?? [])]],
+    ["connect-src", ["'self'", ...(storefront ? [storefront] : []), socket, ...(options.developmentSocketOrigins ?? [])]],
     ["frame-src", ["'self'", ...(storefront ? [storefront] : []), ...VIDEO_EMBED_FRAME_SOURCES]],
     ["worker-src", ["'self'", "blob:"]],
     ["manifest-src", ["'self'"]],

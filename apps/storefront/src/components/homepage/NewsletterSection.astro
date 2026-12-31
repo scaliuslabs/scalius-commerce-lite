@@ -11,6 +11,7 @@ import { newsletterFormModel } from "@/lib/newsletter-form";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import Container from "@/components/ui/Container.astro";
 import SectionWords from "./SectionWords.astro";
+import { photoAt } from "@/lib/photo-ground";
 
 interface Props {
   section: StorefrontSectionOf<"newsletter">;
@@ -28,7 +29,7 @@ const headingId = `home-${section.id}-title`;
 <section class="home-section signup" aria-labelledby={headingId} data-newsletter-section>
   <Container>
     <div class:list={["signup-box", photo && "signup-photo"]}>
-      {photo && <img src={mediaImageUrl(photo.url, 960)} srcset={mediaImageSrcSet(photo.url)} sizes={coverSizes("(min-width: 768px) 50vw, 100vw", 3 / 2, photo)} width={photo.width ?? 960} height={photo.height ?? 720} alt="" loading={aboveFold ? "eager" : "lazy"} decoding="async" />}
+      {photo && <img style={photoAt(photo.url)} src={mediaImageUrl(photo.url, 960)} srcset={mediaImageSrcSet(photo.url)} sizes={coverSizes("(min-width: 768px) 50vw, 100vw", 3 / 2, photo)} width={photo.width ?? 960} height={photo.height ?? 720} alt="" loading={aboveFold ? "eager" : "lazy"} decoding="async" />}
       <div>
         <SectionWords settings={{ eyebrow: section.settings.eyebrow }}><h2 id={headingId} class="type-section">{model.heading}</h2></SectionWords>
         {section.settings.text.trim() && <p>{model.text}</p>}
@@ -50,6 +51,25 @@ const headingId = `home-${section.id}-title`;
     overflow-wrap: anywhere;
   }
 
+  /* Without a photo it is a quiet block of its own: words at the left, the field at the right, or all in the middle. */
+  .signup-box:not(.signup-photo) {
+    padding: 2rem 1.25rem;
+    border-radius: var(--theme-card-radius);
+    background: var(--muted);
+  }
+
+  :global(.site-root[data-theme-titles="middle"]) .signup-box:not(.signup-photo) {
+    display: grid;
+    justify-items: center;
+    text-align: center;
+  }
+
+  @media (min-width: 64rem) {
+    .signup-box:not(.signup-photo) {
+      padding: 3.5rem 4rem;
+    }
+  }
+
   .signup-photo {
     display: grid;
     gap: var(--theme-space-field);
@@ -62,6 +82,7 @@ const headingId = `home-${section.id}-title`;
     border-radius: var(--theme-card-radius);
     background: var(--muted);
     object-fit: cover;
+    object-position: var(--photo-at, 50% 50%);
   }
 
   @media (min-width: 48rem) {

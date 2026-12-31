@@ -6,9 +6,9 @@ export const FIRST_CHECK_MS = 12_000;
 export const RECHECK_MS = 5 * 60_000;
 /** Between two passes while images keep rendering. */
 const NEXT_PASS_MS = 2_000;
-/** Images one pass renders. */
+/** Images one pass renders or measures. */
 export const PASS_LIMIT = 10;
-/** Images one page load renders in all; a reload resumes from the server's own pending list. */
+/** Images one page load renders or measures in all; a reload resumes from the server's own pending list. */
 export const SESSION_LIMIT = 400;
 /** A new upload's own browser pipeline saves its renditions within this window. */
 export const UPLOAD_GRACE_MS = 2 * 60_000;
@@ -34,7 +34,7 @@ async function exclusively<T>(work: () => Promise<T>): Promise<T | null> {
 }
 
 /**
- * Renders pending WebP renditions in the background while a dashboard tab is
+ * Renders pending WebP renditions, and measures the photos nobody measured, in the background while a dashboard tab is
  * open and visible: one image at a time in idle time, a few per pass, never
  * more than one tab at once (Web Locks), at most SESSION_LIMIT per page load.
  * Buyers see the original until an image is done, which is correct, only

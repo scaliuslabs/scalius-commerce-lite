@@ -270,10 +270,9 @@ const onProduct = /^\/(?:[^/]+\/)?products\//.test(Astro.url.pathname);
 // there included, nor on a product's page, where the buy row stands at the foot; the receipt and the
 // account pages keep it. Every header draws the bar from this, and keeps its own cart and account without it.
 const showMobileTabs = !hideHeader && !onProduct && !isPayingStorefrontPathname(Astro.url.pathname) && themeLayout.mobileNavigation === "tabs";
-// Where goods are added in the list itself (a basket, a menu), a phone keeps the cart under the thumb. A product's own
-// page has its buy row there.
+// With the bar chosen, a phone keeps the cart under the thumb. A product's own page has its buy row there.
 const showCartBar = !hideHeader && !isPayingStorefrontPathname(Astro.url.pathname) && !onProduct
-  && ["basket", "menu"].includes(storefrontTheme.tokens.grid);
+  && storefrontTheme.blocks.cart.after === "bar";
 
 // The theme's brand images (the draft's under a preview): the tab icon, the
 // header logo that also stands in for a missing share image and schema logo.
@@ -630,6 +629,7 @@ const pageStoreTimeZone = storeTimeZone();
     class="flex flex-col min-h-screen site-root"
     {...paint.attributes}
     data-storefront-route={storefrontRouteKind}
+    data-cart-after={storefrontTheme.blocks.cart.after === "drawer" ? undefined : storefrontTheme.blocks.cart.after}
     data-photo-frame={isThemePreview ? themeLayout.productCard.imageRatio : undefined}
     data-private-body={privateStyle !== undefined && pageStyle ? "" : undefined}
   >

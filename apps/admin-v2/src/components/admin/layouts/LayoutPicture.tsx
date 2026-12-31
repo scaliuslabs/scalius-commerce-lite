@@ -50,46 +50,41 @@ function sectionBand(type: string): Band {
 }
 
 /** What stands beside the photos: name, price, choices and the button. */
-const Info = ({ x, y, w, buttons = 1 }: { x: number; y: number; w: number; buttons?: number }) => (
+const Info = ({ x, y, w }: { x: number; y: number; w: number }) => (
   <>
     <Box x={x} y={y} w={w * 0.8} h={2} className={INK} />
     <Box x={x} y={y + 4.5} w={w * 0.4} h={1.8} className={INK} />
     <Tiles x={x} y={y + 9} w={w * 0.75} columns={4} h={3} />
-    {Array.from({ length: buttons }, (_, index) => <Box key={index} x={x + index * (w / buttons + 0.5)} y={y + 15} w={w / buttons - 1} h={4.5} className={INK} />)}
+    <Box x={x} y={y + 15} w={w} h={4.5} className={INK} />
   </>
 );
 
 type ProductSketch = Extract<StorefrontLayoutSketch, { kind: "product" }>;
-const PRODUCT: Readonly<Record<ProductSketch["layout"], Band>> = {
-  facts: {
-    height: 26,
-    draw: (y) => (
-      <>
-        {[0, 1, 2, 3].map((thumb) => <Box key={thumb} x={EDGE} y={y + thumb * 6.6} w={5} h={5.4} />)}
-        <Box x={13} y={y} w={25} h={26} />
-        <Box x={42} y={y} w={20} h={2} className={INK} />
-        <Lines x={42} y={y + 5} w={20} count={6} step={3.6} />
-        <rect x={67} y={y + 0.4} width={22.6} height={25} rx={1.6} className="fill-none stroke-muted-foreground/50" strokeWidth={0.8} />
-        <Box x={70} y={y + 3.5} w={12} h={2} className={INK} />
-        <Lines x={70} y={y + 8} w={16} count={2} />
-        <Box x={70} y={y + 19} w={16.6} h={4} className={INK} />
-      </>
-    ),
-  },
-  quick: { height: 21, draw: (y) => <><Box x={20} y={y} w={26} h={21} /><Info x={51} y={y} w={25} /></> },
-  looks: { height: 45, draw: (y) => <><Tiles x={EDGE} y={y} w={50} columns={2} h={21.5} /><Tiles x={EDGE} y={y + 23.5} w={50} columns={2} h={21.5} /><Info x={62} y={y} w={28} /></> },
-  stage: { height: 50, draw: (y) => <><Box x={EDGE} y={y} w={50} h={30} /><Box x={EDGE} y={y + 32} w={50} h={18} /><Info x={62} y={y} w={28} buttons={2} /></> },
-  order: {
-    height: 42,
-    draw: (y) => (
-      <>
-        <Box x={EDGE} y={y} w={42} h={23} /><Info x={53} y={y} w={37} />
-        <rect x={28.4} y={y + 27} width={39.2} height={14.6} rx={1.6} className="fill-none stroke-muted-foreground/50" strokeWidth={0.8} />
-        <Lines x={32} y={y + 30} w={32} count={2} /><Box x={32} y={y + 36} w={32} h={3.4} className={INK} />
-      </>
-    ),
-  },
+/** The photos of each arrangement, 50 wide and as high as its band. */
+const PHOTOS: Readonly<Record<ProductSketch["photos"], { height: number; draw: (y: number) => ReactNode }>> = {
+  left: { height: 30, draw: (y) => <>{[0, 1, 2, 3].map((small) => <Box key={small} x={EDGE} y={y + small * 7} w={6} h={6} />)}<Box x={EDGE + 8} y={y} w={42} h={30} /></> },
+  right: { height: 30, draw: (y) => <>{[0, 1, 2, 3].map((small) => <Box key={small} x={EDGE + 44} y={y + small * 7} w={6} h={6} />)}<Box x={EDGE} y={y} w={42} h={30} /></> },
+  below: { height: 36, draw: (y) => <><Box x={EDGE} y={y} w={50} h={28} />{[0, 1, 2, 3].map((small) => <Box key={small} x={EDGE + small * 8} y={y + 30} w={6} h={6} />)}</> },
+  grid: { height: 45, draw: (y) => <><Tiles x={EDGE} y={y} w={50} columns={2} h={21.5} /><Tiles x={EDGE} y={y + 23.5} w={50} columns={2} h={21.5} /></> },
+  stack: { height: 50, draw: (y) => <><Box x={EDGE} y={y} w={50} h={30} /><Box x={EDGE} y={y + 32} w={50} h={18} /></> },
+  slider: { height: 34, draw: (y) => <><Box x={EDGE} y={y} w={38} h={34} /><Box x={EDGE + 40} y={y} w={10} h={34} r={0} /></> },
 };
+
+function product({ photos, details, detailsAt }: ProductSketch): Band[] {
+  const picture = PHOTOS[photos];
+  const words = (x: number, y: number, w: number, room: number): ReactNode => (
+    <>
+      {details === "tabs" ? [0, 1, 2].map((tab) => <Box key={tab} x={x + tab * 10} y={y} w={8} h={1.8} className={tab === 0 ? INK : SOFT} />) : null}
+      {details === "folds"
+        ? Array.from({ length: Math.max(1, Math.floor(room / 5)) }, (_, fold) => <g key={fold}><Box x={x} y={y + fold * 5} w={w * 0.5} h={1.8} className={INK} /><Box x={x + w - 3} y={y + fold * 5} w={3} h={1.8} /></g>)
+        : <Lines x={x} y={details === "tabs" ? y + 4 : y} w={w} count={details === "more" ? 2 : Math.max(1, Math.floor(room / 3) - (details === "tabs" ? 1 : 0))} />}
+    </>
+  );
+  return [
+    { height: picture.height, draw: (y) => <>{picture.draw(y)}<Info x={62} y={y} w={28} />{detailsAt === "beside" ? words(62, y + 23, 28, picture.height - 23) : null}</> },
+    ...(detailsAt === "below" ? [{ height: 13, draw: (y: number) => words(EDGE, y, INNER, 13) }] : []),
+  ];
+}
 
 function listing({ view, filters }: Extract<StorefrontLayoutSketch, { kind: "collection" }>): Band[] {
   const side = filters === "left" ? 21 : 0;
@@ -133,8 +128,8 @@ function bands(sketch: StorefrontLayoutSketch): Band[] {
   const [before, after] = [sketch.before.map(sectionBand), sketch.after.map(sectionBand)];
   if (sketch.kind !== "product") return [...before, ...(sketch.kind === "collection" ? listing(sketch) : reading(sketch)), ...after];
   // The sections after the product stand where its row `sections` does, else at the page's end.
-  const rows = sketch.below.flatMap((module) => (module === "sections" ? after : [MODULES[module] ?? lines(3)]));
-  return [...before, PRODUCT[sketch.layout], ...rows, ...(sketch.below.includes("sections") ? [] : after)];
+  const rows = sketch.below.filter((module) => module !== "description").flatMap((module) => (module === "sections" ? after : [MODULES[module] ?? lines(3)]));
+  return [...before, ...product(sketch), ...rows, ...(sketch.below.includes("sections") ? [] : after)];
 }
 
 export function LayoutPicture({ sketch, className }: { sketch: StorefrontLayoutSketch; className?: string }) {

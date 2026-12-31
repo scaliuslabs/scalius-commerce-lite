@@ -69,6 +69,7 @@ import type { ServedGateway } from "@/lib/checkout/gateway-presentation";
 import { writeWishDays } from "@/lib/order-wish-days";
 import { renderBuyerUiWhenNeeded } from "@/lib/buyer-ui/lazy";
 import { buyerOrderStatusText } from "@/lib/buyer-order-words";
+import { groundAttribute } from "@/lib/photo-ground";
 
 /** The customer order-detail payload, including the buyer tracking fields. */
 export type AccountOrderDetail = CustomerOrderDetail;
@@ -302,11 +303,12 @@ const BUY_AGAIN_HASH = "#buy-again";
 async function buyAgain(): Promise<void> {
   const button = byId<HTMLButtonElement>("orderBuyAgain");
   const message = byId("orderBuyAgainMessage");
-  if (!currentDetail || !button || button.disabled) return;
-  button.disabled = true;
+  if (!currentDetail || !button || button.ariaBusy === "true") return;
+  // Not `disabled`: that would take the keyboard's place, which the cart gives back when it closes.
+  button.ariaBusy = "true";
   if (message) message.textContent = "";
   const status = await putOrderInCart({ currencyCode: currentDetail.order.currencyCode ?? null, lines: currentDetail.items });
-  button.disabled = false;
+  button.ariaBusy = null;
   if (message) message.textContent = status;
 }
 
@@ -393,7 +395,7 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
         : `<p class="font-normal text-foreground" data-part="line-title">${name}</p>`;
     };
     // The image in its box, as the cart draws it: a theme sizes the box and fits the image in it.
-    const image = (item: Row) => `<div class="h-16 w-16 shrink-0 overflow-hidden rounded-card border border-border bg-background" data-part="line-image"><img src="${escapeHtml(getProductImageUrl(item.productImage, 128))}" alt="" class="h-full w-full object-contain" loading="lazy" /></div>`;
+    const image = (item: Row) => `<div class="h-16 w-16 shrink-0 overflow-hidden rounded-control photo-table" data-part="line-image"${groundAttribute(item.productImage)}><img src="${escapeHtml(getProductImageUrl(item.productImage, 128))}" alt="" class="photo" loading="lazy" /></div>`;
     // The apps' blocks for one row (`order.line.after`, keyed by the row's id as the API keys them), under it.
     const lineTarget = (item: Row) => {
       const name = item.productName || words.product;

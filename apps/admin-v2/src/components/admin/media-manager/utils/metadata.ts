@@ -10,5 +10,6 @@ export function mediaMetadata(file: LibraryMediaFile) {
     filename: file.filename.trim(),
     description: (file.kind === "video" ? file.caption : file.altText)?.trim() || null,
     posterMediaId: file.kind === "video" ? file.posterMediaId : null,
+    focus: file.focus,
   };
 }

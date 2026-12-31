@@ -71,7 +71,7 @@ export function installSiteMenu(): void {
     menu.toggleAttribute("data-only", only !== undefined);
     const branch = only === undefined
       ? branches.find((each) => each.querySelector("[aria-current], [data-current]")) ?? branches[0]
-      : branches.find((each) => each.querySelector("summary > span")?.textContent === only);
+      : branches.find((each) => each.dataset.menuGroup === only);
     show(branch);
     menu.style.setProperty("--menu-top", `${Math.round((from.closest(".hdr-row, .hdr") ?? from).getBoundingClientRect().bottom)}px`);
     // A dialog takes the focus as it opens: a pointer's stays where it was, the keyboard's is led in by its press. With its

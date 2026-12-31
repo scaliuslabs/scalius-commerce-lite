@@ -16,6 +16,7 @@ import {
   postApiV1AdminMediaMove,
   postApiV1AdminMediaUploads,
   postApiV1AdminMediaUploadsByIdComplete,
+  putApiV1AdminMediaByIdMeasured,
   putApiV1AdminMediaFoldersById,
 } from "@scalius/api-client/sdk";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
@@ -25,6 +26,7 @@ import type { MediaApiResponse, LibraryMediaFile, MediaFilterOptions, MediaFolde
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 import { mediaText } from "~/i18n/media";
 import type { EncodedMediaVariants } from "../utils/media-variants";
+import type { MeasuredPhoto } from "../utils/photo-measure";
 import { MerchantError } from "~/lib/merchant-error";
 
 /** Same-origin proxy path, below the runtime dashboard base path. */
@@ -60,6 +62,8 @@ export function toMediaFile(file: MediaFileDto): LibraryMediaFile {
     caption: file.caption ?? null,
     width: file.width ?? null,
     height: file.height ?? null,
+    variantWidth: file.variantWidth ?? null,
+    focus: file.focus ?? null,
     durationMs: file.durationMs ?? null,
     posterMediaId: file.posterMediaId ?? null,
     posterUrl: file.posterUrl,
@@ -94,6 +98,12 @@ async function parseDirectResponse<T>(response: Response): Promise<T> {
   const body = (await response.json().catch(() => null)) as ApiEnvelope<T> | null;
   if (!response.ok || !body || body.success === false || body.data === undefined) throw failed();
   return body.data;
+}
+
+async function fetchBytes(path: string): Promise<Blob> {
+  const response = await fetch(`${MEDIA_API}/${path}`, { credentials: "same-origin", cache: "no-store" });
+  if (!response.ok) throw new AdminApiResponseError(mediaText("serverError"), response.status);
+  return response.blob();
 }
 
 export class MediaApiClient {
@@ -239,6 +249,8 @@ export class MediaApiClient {
     const form = new FormData();
     form.set("width", String(variants.width));
     form.set("height", String(variants.height));
+    form.set("ground", variants.ground);
+    form.set("focus", `${variants.focus.x},${variants.focus.y}`);
     for (const [width, blob] of variants.files) form.set(`w${width}`, blob, `${width}.webp`);
     const response = await fetch(`${MEDIA_API}/${encodeURIComponent(fileId)}/variants`, {
       method: "POST",
@@ -249,18 +261,26 @@ export class MediaApiClient {
     return toMediaFile(data.file);
   }
 
-  static async fetchOriginal(fileId: string): Promise<Blob> {
-    const response = await fetch(`${MEDIA_API}/${encodeURIComponent(fileId)}/original`, {
-      credentials: "same-origin",
-      cache: "no-store",
-    });
-    if (!response.ok) throw new AdminApiResponseError(mediaText("serverError"), response.status);
-    return response.blob();
+  static fetchOriginal(fileId: string): Promise<Blob> {
+    return fetchBytes(`${encodeURIComponent(fileId)}/original`);
   }
 
-  /** A page of images that still lack renditions (oldest first), without usage counts. */
-  static async fetchFilesMissingVariants(cursor: string | undefined, limit: number): Promise<MediaApiResponse> {
-    const data = await apiData(getApiV1AdminMediaPendingRenditions({ query: { cursor, limit } }));
+  /** One stored rendition, over the dashboard's own origin: a script may not read the media address's pixels. */
+  static fetchRendition(fileId: string, width: number): Promise<Blob> {
+    return fetchBytes(`${encodeURIComponent(fileId)}/variants/${width}`);
+  }
+
+  static async saveMeasured(fileId: string, measured: MeasuredPhoto): Promise<void> {
+    await apiData(putApiV1AdminMediaByIdMeasured({ path: { id: fileId }, body: measured }));
+  }
+
+  /**
+   * A page of images the browser still has work with, without usage counts:
+   * those that lack renditions, then those with them that nobody measured
+   * (never with `only`). Oldest first.
+   */
+  static async fetchFilesMissingVariants(cursor: string | undefined, limit: number, only?: "renditions"): Promise<MediaApiResponse> {
+    const data = await apiData(getApiV1AdminMediaPendingRenditions({ query: { cursor, limit, only } }));
     return { files: data.files.map(toMediaFile), pagination: { limit, hasMore: data.nextCursor !== null, nextCursor: data.nextCursor } };
   }
 

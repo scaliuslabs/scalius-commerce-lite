@@ -77,6 +77,7 @@ const scriptCopy = JSON.stringify({
 
 {summary && hasReviews && (
   <ProductRow id="customer-reviews" module="reviews" title={title} note={`${formatReviewAverage(summary.average)} · ${formatCount(summary.count)}`} open>
+  <div class="product-reviews-room">
   <section
     id="reviews"
     class="product-reviews"
@@ -126,6 +127,7 @@ const scriptCopy = JSON.stringify({
     </div>
     <div class="product-reviews-own" data-review-cta-panel aria-live="polite" hidden></div>
   </section>
+  </div>
   </ProductRow>
 )}
 

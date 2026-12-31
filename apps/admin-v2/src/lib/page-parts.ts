@@ -58,7 +58,6 @@ export const TABS_WITHOUT_GATED_READS: Readonly<Record<string, string>> = {
   "components/admin/discounts/DiscountEditor.tsx": "code or automatic: switches fields; reads nothing",
   "components/admin/inbox/ConversationComposer.tsx": "reply or internal note: switches the composer; reads nothing",
   "components/admin/online-store/NavigationResourcePicker.tsx": "every kind is read from /navigation/resources under settings.header.edit, the menu editor's own permission",
-  "components/admin/online-store/theme-fields.tsx": "light or dark colours: switches fields; reads nothing",
   "components/admin/online-store/theme-editor/ThemeEditor.tsx": "sections or theme settings: switches panes of one loaded theme",
   "components/admin/settings/DeliveryAreas.tsx": "place levels, all read from /settings/delivery-locations under the page's own permission",
   "routes/admin/apps/$pluginId_.pages.$pageId.tsx": "an app page's own tabs, drawn from the surface the page already read (apps.use)",

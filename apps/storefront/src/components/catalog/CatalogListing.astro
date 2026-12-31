@@ -11,7 +11,10 @@ import ProductGrid from "@/components/cards/ProductGrid.astro";
 import { cardFactNames } from "@/components/cards/card-model";
 import CatalogBreadcrumb from "./CatalogBreadcrumb.astro";
 import CatalogFilters from "./CatalogFilters.astro";
+import CategoryBranch from "./CategoryBranch.astro";
+import { getLayoutData } from "@/lib/api";
 import CatalogMore from "./CatalogMore.astro";
+import CatalogPagination from "./CatalogPagination.astro";
 import CatalogShelves from "./CatalogShelves.astro";
 import CatalogSort from "./CatalogSort.astro";
 import ChosenFilters from "./ChosenFilters.astro";
@@ -20,13 +23,15 @@ import { PRODUCT_LIST_SHOW_ALL_PARAM, buildProductListHref, type ProductListQuer
 import { catalogCardSlot, catalogListingPresentation, catalogShelves, catalogSortOptions, catalogValueChips, type CatalogListingLink } from "@/lib/catalog-listing";
 import { catalogControls } from "@/lib/catalog-controls";
 import { CHIP_ROW_SCRIPT } from "@/lib/inline-boot-scripts";
-import { CATALOG_VIEW_RESTORE_SCRIPT } from "@/lib/catalog-paging";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { catalogCopy } from "@/lib/catalog-copy";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import { formatCount } from "@/lib/store-time-zone";
 import { mediaImageUrl } from "@/lib/media-url";
 import { THEME_EDITOR_MARKS } from "@scalius/shared/theme-editor-bridge";
+import { wordsLang } from "@/lib/words-lang";
+import type { MediaGround } from "@scalius/shared/media-variants";
+import TablePhoto from "@/components/ui/TablePhoto.astro";
 
 export interface CatalogBand {
   title: string;
@@ -36,6 +41,10 @@ export interface CatalogBand {
   count?: string | null;
   /** The same in words ("58 products"), read aloud. */
   countLabel?: string | null;
+  /** The listing's own photo, for a head that shows it (`blocks.listing.head`). */
+  image?: { src: string; srcset?: string; ground?: MediaGround | null; at?: string } | null;
+  /** Its first words, beside or on that photo. */
+  text?: string | null;
 }
 
 interface Props {
@@ -65,11 +74,12 @@ interface Props {
 
 const { kind, products, shelfProducts = [], pagination, facets, ratingFacet = [], priceRange, queryState, pathname, resetPath, newestLabel, countEndpoint, currencySymbol, currencyCode, listingName, subListings = [], band } = Astro.props;
 const { currentFilters, sortBy, defaultSort, query, limit } = queryState;
-const { resolved, layout, preview, language } = await currentRequestTheme(Astro.locals);
+const { resolved, preview, language } = await currentRequestTheme(Astro.locals);
 const copy = catalogCopy(language);
 const hasReviews = resolved.facts.hasReviews;
 const controls = catalogControls({ facets, ratingFacet, priceRange, currentFilters, query, total: pagination.total, hasReviews, storeShown: resolved.blocks.listing.filters.shown });
-const presentation = catalogListingPresentation(resolved.blocks, layout.grid, products, pagination.total);
+const presentation = catalogListingPresentation(resolved.blocks);
+const categoryTree = kind === "category" ? (await getLayoutData())?.categoryTree?.nodes ?? [] : [];
 const { refinementCount } = controls;
 
 // The categories in this one that hold goods (the category facet names them), from three on, on a computer
@@ -79,7 +89,10 @@ const filled = live ? new Set(live.values.filter(({ count }) => count > 0).map((
 const children = subListings.filter((link) => !filled || kind === "collection" || filled.has(decodeURIComponent(link.href.split("/").at(-1) ?? "")));
 const plain = pagination.page === 1 && refinementCount === 0 && !query;
 const near = plain && children.length >= 3 ? children : [];
-const pictured = near.length > 0 && near.every((link) => link.image);
+const { head: wantedHead, groups: groupsAs, more } = resolved.blocks.listing;
+// A listing without a photo has nothing to show in its head: its words stand alone.
+const head = band.image ? wantedHead : "words";
+const pictured = groupsAs === "pictures" && near.length > 0 && near.every((link) => link.image);
 const shelves = presentation.layout === "overview" && plain && !currentFilters.sortBy
   ? catalogShelves({ groups: subListings, items: shelfProducts.length > 0 ? shelfProducts : products, maxShelves: 8, restTitle: copy.listing.moreFrom(listingName ?? copy.listing.thisListing) })
   : [];
@@ -100,23 +113,27 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
 
 <div class="lst" data-place={showFilters ? presentation.filters : undefined} data-catalog-kind={kind}>
   {band.breadcrumb && <CatalogBreadcrumb crumbs={band.breadcrumb} current={band.title} showCurrent={false} />}
-  <header class="lst-head">
-    <h1 class="type-page">{band.title}</h1>
-    {band.count && <p class="lst-count" data-catalog-count={pagination.total}><span aria-hidden="true">{band.count}</span><span class="sr-only">{band.countLabel}</span></p>}
+  <header class="lst-head" data-head={head} data-pale={band.image?.ground === "white" || band.image?.ground === "clear" ? "" : undefined}>
+    {head !== "words" && <div class:list={["lst-head-photo", head === "half" && "photo-table"]} data-ground={band.image?.ground ?? undefined}><img style={band.image!.at} src={band.image!.src} srcset={band.image!.srcset} sizes={head === "half" ? "(min-width: 1024px) 50vw, 100vw" : "100vw"} alt="" width="1440" height="600" fetchpriority="high" decoding="async" /></div>}
+    <div class="lst-head-words">
+      <h1 class="type-page" lang={wordsLang(band.title)}>{band.title}</h1>
+      {band.count && <p class="lst-count" data-catalog-count={pagination.total}><span aria-hidden="true">{band.count}</span><span class="sr-only">{band.countLabel}</span></p>}
+      {head !== "words" && band.text && <p class="lst-head-text">{band.text}</p>}
+    </div>
   </header>
   <slot name="note" />
 
   {near.length > 0 && (
-    <nav class="lst-near" data-pictured={pictured ? "" : undefined} data-in-tools={showFilters || showSort ? "" : undefined} aria-label={kind === "collection" ? copy.listing.categories : copy.listing.subCategories}>
+    <nav class="lst-near" data-as={pictured ? "pictures" : groupsAs === "words" ? "words" : "pills"} data-pictured={pictured ? "" : undefined} data-in-tools={showFilters || showSort ? "" : undefined} aria-label={kind === "collection" ? copy.listing.categories : copy.listing.subCategories}>
       {near.map((link) => (
-        <a class="press-area" href={link.href}>{pictured && <img src={mediaImageUrl(link.image!, 160)} alt="" width="64" height="64" loading="lazy" decoding="async" />}<span>{link.label}</span></a>
+        <a class="press-area" href={link.href}>{pictured && <TablePhoto url={link.image} src={mediaImageUrl(link.image!, 160)} width={64} fills />}<span>{link.label}</span></a>
       ))}
     </nav>
   )}
 
   {near.length > 0 && !showFilters && !showSort && <script is:inline set:html={CHIP_ROW_SCRIPT} />}
 
-  {(showFilters || showSort || presentation.switch) && (
+  {(showFilters || showSort) && (
     <div class="lst-tools" data-catalog-tools>
       <div class="lst-chips" data-h-rail>
         {showFilters && (
@@ -131,19 +148,13 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
           : chips.map((chip) => <a class="chip" href={chip.href} rel="nofollow">{chip.label}</a>)}
       </div>
       {(near.length > 0 || chips.length > 0) && <script is:inline set:html={CHIP_ROW_SCRIPT} />}
-      {presentation.switch && shelves.length === 0 && (
-        <div class="lst-switch" role="group" aria-label={copy.view.showAs} data-catalog-switch>
-          <button type="button" class="press-area" data-view="pictures" aria-pressed={!rows} aria-label={copy.view.pictures}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg></button>
-          <button type="button" class="press-area" data-view="rows" aria-pressed={rows} aria-label={copy.view.rows}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h5v5H4zM4 14h5v5H4zM12 6h8M12 9h5M12 15h8M12 18h5" /></svg></button>
-          <noscript><style is:inline>.lst > .lst-tools > .lst-switch{display:none}</style></noscript>
-        </div>
-      )}
     </div>
   )}
 
   <div class="lst-body">
     {showFilters && (
       <div class="lst-filters" data-theme-section-id={preview ? THEME_EDITOR_MARKS.listingFilters : undefined}>
+        {kind === "category" && presentation.filters === "left" && <CategoryBranch nodes={categoryTree} pathname={pathname} />}
         <CatalogFilters
           groups={groups} priceRange={priceRange} showsPrice={controls.showsPrice} ratingRows={controls.ratingRows} currentFilters={currentFilters} refinementCount={refinementCount}
           query={query} total={pagination.total} totalIsCapped={pagination.totalIsCapped} pathname={pathname} resetPath={resetPath} countEndpoint={countEndpoint}
@@ -157,14 +168,12 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
         <Fragment>
           {/* The page's outline: h1 (the listing), then this h2, then each card's h3. */}
           <h2 class="sr-only">{storefrontCopy(language).card.products}</h2>
-          {/* Rows ask for a row's small photo, unless the buyer may switch to pictures. */}
-          <ProductGrid grid={rows ? "rows" : undefined} count={pagination.page === 1 ? products.length : undefined} data-pictures={presentation.switch ? layout.grid : undefined}>
+          <ProductGrid rows={rows} count={pagination.page === 1 ? products.length : undefined}>
             {products.map((product, index) => (
-              <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold grid={rows && !presentation.switch ? "rows" : undefined} context={slot.context} filterColumnPx={slot.filterColumnPx} count={pagination.page === 1 ? products.length : undefined} facts={facts} choose={choose} />
+              <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold rows={rows} context={slot.context} filterColumnPx={slot.filterColumnPx} count={pagination.page === 1 ? products.length : undefined} facts={facts} choose={choose} />
             ))}
           </ProductGrid>
-          {presentation.switch && <script is:inline set:html={CATALOG_VIEW_RESTORE_SCRIPT} />}
-          <CatalogMore page={pagination.page} totalPages={pagination.totalPages} total={pagination.total} totalIsCapped={pagination.totalIsCapped} shown={(pagination.page - 1) * limit + products.length} limit={limit} getPageUrl={pageUrl} />
+          {more === "numbers" ? <CatalogPagination page={pagination.page} totalPages={pagination.totalPages} getPageUrl={pageUrl} /> : <CatalogMore byItself={more === "scroll"} page={pagination.page} totalPages={pagination.totalPages} total={pagination.total} totalIsCapped={pagination.totalIsCapped} shown={(pagination.page - 1) * limit + products.length} limit={limit} getPageUrl={pageUrl} />}
         </Fragment>
       )}
     </div>
@@ -178,12 +187,11 @@ const pageUrl = (page: number) => buildProductListHref({ pathname, currentFilter
   import { setupCatalogSorts } from "@/lib/catalog-sort";
   import { returnListingFocus } from "@/lib/listing-focus";
   import { watchListingLinks } from "@/lib/listing-wait";
-  import { setupCatalogPaging, setupCatalogSwitch, setupCatalogTools } from "@/lib/catalog-paging";
+  import { setupCatalogPaging, setupCatalogTools } from "@/lib/catalog-paging";
 
   const setup = () => {
     setupCatalogFilters();
     setupCatalogSorts();
-    setupCatalogSwitch();
     setupCatalogTools();
     setupCatalogPaging();
     returnListingFocus();

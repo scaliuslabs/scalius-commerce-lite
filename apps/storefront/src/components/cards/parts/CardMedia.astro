@@ -12,6 +12,7 @@
 // never a fade over an empty image.
 import type { ProductCardImageLoading } from "@/lib/product-card-layout";
 import type { ProductCardModel } from "../card-model";
+import { categoryInitial } from "@/components/header/header-model";
 
 interface Props {
   model: ProductCardModel;
@@ -28,7 +29,7 @@ const { width, height } = dimensions;
 const hover = model.image ? model.hoverImage : null;
 ---
 
-<div class="product-card-media product-photo-frame photo-table" data-hover-src={hover?.url} data-hover-max={hover?.maxWidth}>
+<div class="product-card-media product-photo-frame photo-table" data-empty={model.image ? undefined : ""} data-ground={model.image?.ground} data-hover-src={hover?.url} data-hover-max={hover?.maxWidth}>
   {
     model.image && (
       <img
@@ -42,10 +43,12 @@ const hover = model.image ? model.hoverImage : null;
         fetchpriority={model.image.original || loading.fetchpriority === "auto" ? undefined : loading.fetchpriority}
         decoding={loading.decoding}
         class="photo product-card-photo"
+        style={model.image.at}
         data-fills={fills ? "" : undefined}
       />
     )
   }
+  {!model.image && <span class="product-card-initial" aria-hidden="true">{categoryInitial(model.name)}</span>}
   <slot />
 </div>
 

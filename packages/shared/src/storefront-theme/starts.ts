@@ -19,62 +19,51 @@ export interface StorefrontThemeWords {
 }
 
 /** The built-in themes, the default first. */
-export const STOREFRONT_TEMPLATE_IDS = ["market", "daily", "simple", "boutique", "one-product"] as const;
+export const STOREFRONT_TEMPLATE_IDS = ["bazaar", "studio", "nest", "volt"] as const;
 export type StorefrontTemplateId = (typeof STOREFRONT_TEMPLATE_IDS)[number];
 
 export const STOREFRONT_TEMPLATE_WORDS: Readonly<Record<StorefrontTemplateId, StorefrontThemeWords>> = {
-  market: {
-    name: { en: "Market", bn: "মার্কেট" },
-    help: { en: "Many kinds of goods, chosen by facts and price", bn: "অনেক রকম পণ্য, তথ্য ও দাম দেখে বাছাই" },
+  bazaar: {
+    name: { en: "Bazaar", bn: "বাজার" },
+    help: { en: "Many goods and offers, found by search, facts and price", bn: "অনেক পণ্য ও অফার: খুঁজে, তথ্য ও দাম দেখে কেনা" },
   },
-  daily: {
-    name: { en: "Daily", bn: "প্রতিদিন" },
-    help: { en: "The same things every week: add, add, pay", bn: "প্রতি সপ্তাহের একই জিনিস: চাপুন, চাপুন, দাম দিন" },
+  studio: {
+    name: { en: "Studio", bn: "স্টুডিও" },
+    help: { en: "Large photos from edge to edge, few words", bn: "এপাশ থেকে ওপাশ বড় ছবি, অল্প কথা" },
   },
-  simple: {
-    name: { en: "Simple", bn: "সহজ" },
-    help: { en: "A few things on one page, for a first shop", bn: "এক পেজে অল্প কিছু জিনিস, প্রথম দোকানের জন্য" },
+  nest: {
+    name: { en: "Nest", bn: "নীড়" },
+    help: { en: "Warm and calm: home, care, food, gifts", bn: "উষ্ণ ও শান্ত: ঘর, যত্ন, খাবার, উপহার" },
   },
-  boutique: {
-    name: { en: "Boutique", bn: "বুটিক" },
-    help: { en: "Things chosen by looks: large photos, edge to edge", bn: "চোখে দেখে বাছাই করা জিনিস: বড় ছবি, এপাশ থেকে ওপাশ" },
-  },
-  "one-product": {
-    name: { en: "One product", bn: "একটি পণ্য" },
-    help: { en: "One thing you advertise: Buy now goes straight to a one-page order form", bn: "যে একটি পণ্যের বিজ্ঞাপন দেন: এখনই কিনুন চাপলেই এক পেজের অর্ডার ফর্ম" },
+  volt: {
+    name: { en: "Volt", bn: "ভোল্ট" },
+    help: { en: "Dark and clear: tech, sport, games", bn: "গাঢ় ও স্পষ্ট: প্রযুক্তি, খেলা, গেম" },
   },
 };
 
-/** The question a new shop answers. */
-export const STOREFRONT_START_QUESTION: StorefrontOwnWords = { en: "What do you sell?", bn: "আপনি কী বিক্রি করেন?" };
-
 interface Start extends StorefrontThemeWords {
   readonly template: StorefrontTemplateId;
+  /** What such a shop sells, for the question. */
+  readonly sells: StorefrontOwnWords;
 }
 
-const start = (template: StorefrontTemplateId, en: string, bn: string, helpEn: string, helpBn: string): Start =>
-  ({ template, name: { en, bn }, help: { en: helpEn, bn: helpBn } });
+const start = (template: StorefrontTemplateId, en: string, bn: string, helpEn: string, helpBn: string, sellsEn: string, sellsBn: string): Start =>
+  ({ template, name: { en, bn }, help: { en: helpEn, bn: helpBn }, sells: { en: sellsEn, bn: sellsBn } });
 
-/** Every answer, in the order it is asked; the first of a theme is the theme itself. */
+/** The ready looks, in the order they are shown; the first of a theme is the theme itself. */
 export const STOREFRONT_STARTS = {
-  general: start("market", "A bit of everything", "সব রকমের জিনিস", "Household, gifts, gadgets, clothes together", "ঘরের জিনিস, উপহার, গ্যাজেট, কাপড় একসঙ্গে"),
-  electronics: start("market", "Phones, computers, machines", "ফোন, কম্পিউটার, যন্ত্র", "Key facts on every card, comparison, instalments", "প্রতি কার্ডে মূল তথ্য, তুলনা, কিস্তি"),
-  parts: start("market", "Spare parts, tools, building", "যন্ত্রাংশ, টুলস, নির্মাণসামগ্রী", "Filters first, part numbers under the names", "আগে ফিল্টার, নামের নিচে পার্ট নম্বর"),
-  books: start("market", "Books, stationery", "বই, স্টেশনারি", "Tall covers, the author under the title", "লম্বা প্রচ্ছদ, নামের নিচে লেখক"),
-  wholesale: start("market", "Wholesale", "পাইকারি", "Rows with prices by quantity, a question by WhatsApp", "সারিতে পরিমাণ অনুযায়ী দাম, হোয়াটসঅ্যাপে প্রশ্ন"),
-  grocery: start("daily", "Groceries", "মুদি ও কাঁচাবাজার", "Small cards, one press adds, the sum always in sight", "ছোট কার্ড, এক চাপে কার্টে, মোট দাম সব সময় চোখের সামনে"),
-  pharmacy: start("daily", "Medicine, care", "ওষুধ, যত্ন", "Strength and pack under the name", "নামের নিচে মাত্রা ও প্যাক"),
-  household: start("daily", "Pets, plants, household", "পোষা প্রাণী, গাছ, ঘরের কাজ", "Square photos of things bought again and again", "বারবার কেনা জিনিসের চৌকো ছবি"),
-  small: start("simple", "A few things of my own", "নিজের অল্প কিছু জিনিস", "Up to about 60 things, no categories needed", "প্রায় ৬০টি পর্যন্ত জিনিস, ক্যাটাগরি লাগে না"),
-  food: start("simple", "Food, cakes", "খাবার, কেক", "A menu in your own order, words for the cake", "নিজের সাজানো মেনু, কেকের ওপর লেখার ঘর"),
-  services: start("simple", "Services", "সেবা", "A price from, how long it takes, no photo needed", "শুরুর দাম, কত সময় লাগে, ছবি লাগে না"),
-  codes: start("simple", "Game credit, codes, subscriptions", "গেম ক্রেডিট, কোড, সাবস্ক্রিপশন", "Amounts to press, delivered by e-mail", "পরিমাণ চাপলেই হয়, ই-মেইলে পৌঁছে যায়"),
-  tickets: start("simple", "Tickets, courses", "টিকিট, কোর্স", "Day and place under the name", "নামের নিচে দিন ও জায়গা"),
-  clothes: start("boutique", "Clothes, sarees", "পোশাক, শাড়ি", "Tall photos, colours on the card", "লম্বা ছবি, কার্ডে রং"),
-  shoes: start("boutique", "Shoes, bags, watches", "জুতা, ব্যাগ, ঘড়ি", "Square photos, colours on the card", "চৌকো ছবি, কার্ডে রং"),
-  beauty: start("boutique", "Beauty", "বিউটি", "Stars under the name, one press adds", "নামের নিচে তারা, এক চাপে কার্টে"),
-  baby: start("boutique", "Baby, toys", "শিশু, খেলনা", "Round corners, square photos", "গোল কোণ, চৌকো ছবি"),
-  single: start("one-product", "One product", "একটি পণ্য", "The product is the home page, Buy now goes straight to a one-page order form", "পণ্যটিই হোমপেজ, এখনই কিনুন চাপলেই এক পেজের অর্ডার ফর্ম"),
+  bazaar: start("bazaar", "Bazaar", "বাজার", "For big shops: search, offers and full details on every card", "বড় দোকানের জন্য: সার্চ, অফার আর কার্ডেই সব তথ্য", "Phones, gadgets, a bit of everything", "ফোন, গ্যাজেট, সব রকমের জিনিস"),
+  studio: start("studio", "Studio", "স্টুডিও", "Large photos, black and white, capital letters", "বড় ছবি, সাদা-কালো, পরিষ্কার নকশা", "Clothes, bags, shoes", "পোশাক, ব্যাগ, জুতা"),
+  nest: start("nest", "Nest", "নীড়", "Warm cream, soft letters, rounded corners", "উষ্ণ ক্রিম রং, নরম অক্ষর, গোল কোণ", "Home, furniture, lamps, baby", "ঘর, আসবাব, বাতি, শিশু"),
+  volt: start("volt", "Volt", "ভোল্ট", "Dark, with one bright lime color", "গাঢ় রং, সঙ্গে একটি উজ্জ্বল লেবু রং", "Tech, tools, sport, cars", "প্রযুক্তি, যন্ত্র, খেলা, গাড়ি"),
+  fresh: start("bazaar", "Fresh", "তাজা", "Many small products, leaf green, quick to add", "অনেক ছোট পণ্য, পাতা সবুজ, এক চাপে কার্টে", "Groceries, medicine, household", "মুদি, ওষুধ, ঘরের জিনিস"),
+  street: start("studio", "Street", "স্ট্রিট", "Heavy capital letters, black and orange", "মোটা অক্ষর, কালো আর কমলা", "Sneakers, streetwear", "স্নিকার্স, স্ট্রিটওয়্যার"),
+  glow: start("nest", "Glow", "আভা", "Soft pink and plum, everything centered", "হালকা গোলাপি আর গাঢ় বরই রং, সব মাঝখানে", "Beauty, skin, perfume", "প্রসাধনী, ত্বক, সুগন্ধি"),
+  day: start("volt", "Volt day", "ভোল্ট ডে", "White, wide letters, black buttons", "সাদা, চওড়া অক্ষর, কালো বাটন", "One strong product, or a few", "একটি বা অল্প কয়েকটি বিশেষ পণ্য"),
+  shelf: start("bazaar", "Shelf", "তাক", "Products in a list with their details, deep red", "তথ্যসহ তালিকায় পণ্য, গাঢ় লাল", "Books, parts, wholesale", "বই, যন্ত্রাংশ, পাইকারি"),
+  atelier: start("studio", "Atelier", "আতেলিয়ে", "Ivory, an elegant serif, thin lines", "হালকা আইভরি, মার্জিত অক্ষর, সরু রেখা", "Jewellery, watches, sarees", "গয়না, ঘড়ি, শাড়ি"),
+  pantry: start("nest", "Pantry", "ভাঁড়ার", "Butter yellow and bottle green, round letters", "মাখন হলুদ আর গাঢ় সবুজ, গোল অক্ষর", "Food, cakes, spices, tea", "খাবার, কেক, মসলা, চা"),
+  arcade: start("volt", "Arcade", "আর্কেড", "Purple on dark, heavy letters", "গাঢ় পটভূমিতে বেগুনি, মোটা অক্ষর", "Games, credit, codes", "গেম, ক্রেডিট, কোড"),
 } as const satisfies Record<string, Start>;
 export type StorefrontStartId = keyof typeof STOREFRONT_STARTS;
 export const STOREFRONT_START_IDS = Object.keys(STOREFRONT_STARTS) as [StorefrontStartId, ...StorefrontStartId[]];

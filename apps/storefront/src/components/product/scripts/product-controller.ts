@@ -601,8 +601,12 @@ function bindOptions() {
   }
   for (const all of buyFormQueryAll(cache.scopes, "[data-option-all]")) all.addEventListener("click", () => {
     const list = all.previousElementSibling as HTMLElement;
+    // The values stay where they are: a browser that holds what stands under them in place would run past the new ones.
+    const page = document.documentElement;
+    page.style.overflowAnchor = "none";
     delete list.dataset.folded;
     list.querySelector<HTMLElement>("[data-more]")?.focus({ preventScroll: true });
+    requestAnimationFrame(() => requestAnimationFrame(() => page.style.removeProperty("overflow-anchor")));
   });
   cache.optionButtons.forEach((button, _index, buttons) => {
     const definitionId = button.dataset.optionDefinitionId;
@@ -1329,7 +1333,13 @@ async function addSelected(redirect: boolean, focusProblem: boolean, selection: 
   }
   if (redirect) window.location.href = pagePath("/cart");
   else {
-    // The drawer confirms this line ("Added to your cart") and lists it first.
+    // The button says it first, then the drawer or the note confirms this line and lists it.
+    const button = cache.addButton;
+    const word = document.querySelector<HTMLElement>("[data-added-text]")?.dataset.addedText;
+    if (button && word) {
+      button.dataset.done = word;
+      setTimeout(() => delete button.dataset.done, 1600);
+    }
     const addedLineKey = await cartLineKeyFor(line).catch(() => undefined);
     document.dispatchEvent(new CustomEvent("open-cart", { detail: { addedLineKey } }));
   }

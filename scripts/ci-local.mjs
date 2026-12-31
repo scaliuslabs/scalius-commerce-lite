@@ -131,6 +131,7 @@ export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundl
   if (scripts["test:opens"]) steps.push({ id: "opens", name: "What a control promises to open, it opens", cmd: "pnpm test:opens", broad: true });
   // The storefront audit's design rules on pages they must report and pages they must not (seconds, no gallery).
   if (scripts["quality:storefront"]) steps.push({ id: "design-rules", name: "The storefront audit's design rules", cmd: "pnpm quality:storefront --known-cases", broad: true });
+  if (scripts["theme:pictures"]) steps.push({ id: "theme-pictures", name: "The theme page's pictures show today's looks", cmd: "pnpm theme:pictures --check", broad: true, release: true });
   if (scripts["test:floats"]) steps.push({ id: "floats", name: "What apps let float covers nothing", cmd: "pnpm test:floats", broad: true });
   if (scripts["test:private-pages"]) {
     steps.push({

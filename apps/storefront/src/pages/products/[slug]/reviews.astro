@@ -88,6 +88,7 @@ const firstHref = view.cursor ? productReviewsPageHref(product.slug, { sort: vie
     ) : reviews.summary.count === 0 ? (
       <p>{copy.reviewsEmptyText}</p>
     ) : (
+      <div class="product-reviews-room">
       <section class="product-reviews" aria-label={title}>
         <ReviewsOverview summary={reviews.summary} copy={copy} slug={product.slug} selectedRating={view.rating} />
         <nav class="product-reviews-sort" aria-label={copy.reviewsSortLabelText}>
@@ -113,6 +114,7 @@ const firstHref = view.cursor ? productReviewsPageHref(product.slug, { sort: vie
           </div>
         )}
       </section>
+      </div>
     )}
   </Container>
 </Layout>

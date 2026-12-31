@@ -17,8 +17,12 @@ import {
 } from "@scalius/shared/media-policy";
 import {
   MEDIA_VARIANT_MAX_WIDTH,
+  mediaMarkOf,
   mediaVariantObjectKey,
   mediaVariantWidths,
+  withMediaMark,
+  withoutMediaMark,
+  type MediaMark,
 } from "@scalius/shared/media-variants";
 
 // Configuration constants
@@ -41,26 +45,32 @@ const MULTIPART_ETAG_MAX_LENGTH = 256;
 // ---------------------------------------------------------------------------
 // Public media URL presentation context. R2 bindings remain request-scoped.
 // ---------------------------------------------------------------------------
-const publicMediaUrlContext = new AsyncLocalStorage<string>();
+const publicMediaUrlContext = new AsyncLocalStorage<{ base: string; marks: boolean }>();
 
 /**
  * Run one request with its public media URL available to deep projections.
  * AsyncLocalStorage keeps concurrent Worker requests isolated without passing
  * presentation configuration through every domain-service signature.
+ *
+ * `marks`: the answer is drawn by the store's own pages, so a photo's address
+ * carries its mark: what lies behind the thing on it (`mediaGroundOf`) and its
+ * focus point (`mediaFocusOf`). Everywhere else, a job outside a request
+ * included, addresses carry none.
  */
 export function withPublicMediaUrl<T>(
   publicUrl: string,
   callback: () => T,
+  options: { marks?: boolean } = {},
 ): T {
   return publicMediaUrlContext.run(
-    trimTrailingCharacter(publicUrl.trim(), "/"),
+    { base: trimTrailingCharacter(publicUrl.trim(), "/"), marks: options.marks ?? false },
     callback,
   );
 }
 
 /** This request's public media address ("" outside a request that set one). */
 export function currentPublicMediaBase(): string {
-  return publicMediaUrlContext.getStore() ?? "";
+  return publicMediaUrlContext.getStore()?.base ?? "";
 }
 
 export function getPublicMediaUrl(baseUrl: string, key: string): string {
@@ -74,7 +84,7 @@ function getCurrentPublicMediaUrl(
   publicUrl?: string,
 ): string {
   return getPublicMediaUrl(
-    publicUrl ?? publicMediaUrlContext.getStore() ?? "",
+    publicUrl ?? currentPublicMediaBase(),
     key,
   );
 }
@@ -82,22 +92,26 @@ function getCurrentPublicMediaUrl(
 /**
  * Public URL a media row is published as: its largest pre-generated WebP
  * rendition when one exists (consumers derive the smaller ones from it, see
- * @scalius/shared/media-variants), otherwise the original upload.
+ * @scalius/shared/media-variants), otherwise the original upload. In an answer
+ * for the store's own pages a rendition's URL also carries its mark.
  */
 function getCurrentMediaUrl(
   objectKey: string,
   variantWidth: number | null | undefined,
+  mark: MediaMark | null | undefined,
   publicUrl?: string,
 ): string {
-  return getCurrentPublicMediaUrl(
+  const url = getCurrentPublicMediaUrl(
     variantWidth ? mediaVariantObjectKey(objectKey, variantWidth) : objectKey,
     publicUrl,
   );
+  return publicMediaUrlContext.getStore()?.marks ? withMediaMark(url, mark) : url;
 }
 
 /**
  * The public URL of a stored object key (its rendition when `variantWidth`
- * is set), or null when the key is not one a write path accepts: SQL outside
+ * is set; a key read with `publishedMediaObjectKey()` already names it and its
+ * mark), or null when the key is not one a write path accepts: SQL outside
  * them can store one. Never throws, so a read never fails, or changes,
  * because of a row it does not show. A refused key is logged with `source`
  * (the media id, or where the key was read) so the row can be found and
@@ -105,11 +119,11 @@ function getCurrentMediaUrl(
  */
 export function storedObjectKeyUrl(
   objectKey: string | null | undefined,
-  options: { variantWidth?: number | null; source: string; publicUrl?: string },
+  options: { variantWidth?: number | null; mark?: MediaMark | null; source: string; publicUrl?: string },
 ): string | null {
   if (!objectKey) return null;
   try {
-    return getCurrentMediaUrl(objectKey, options.variantWidth, options.publicUrl);
+    return getCurrentMediaUrl(withoutMediaMark(objectKey), options.variantWidth, options.mark ?? mediaMarkOf(objectKey), options.publicUrl);
   } catch (error) {
     if (!(error instanceof ValidationError)) throw error;
     console.warn(`[media] stored object key refused, ${options.source}: ${error.message}`);
@@ -126,10 +140,19 @@ export function storedMediaUrl(
   mediaId: string,
   objectKey: string | null | undefined,
   variantWidth?: number | null,
+  mark?: MediaMark | null,
 ): string | null {
-  const url = storedObjectKeyUrl(objectKey, { variantWidth, source: `media ${mediaId}` });
+  const url = storedObjectKeyUrl(objectKey, { variantWidth, mark, source: `media ${mediaId}` });
   if (url === null && objectKey) deps.media(mediaId);
   return url;
+}
+
+/**
+ * A picture's address a row keeps as text (a category's), as this answer shows
+ * it: the mark stays only where the store's own pages draw it.
+ */
+export function storedAddressUrl<T extends string | null | undefined>(address: T): T {
+  return publicMediaUrlContext.getStore()?.marks ? address : withoutMediaMark(address);
 }
 
 // ---------------------------------------------------------------------------
@@ -371,7 +394,7 @@ export async function uploadFile(
   const r2 = requireBucket(bucket);
 
   // If no request context or explicit URL exists, the result uses the bare key.
-  const baseUrl = publicUrl ?? publicMediaUrlContext.getStore() ?? "";
+  const baseUrl = publicUrl ?? currentPublicMediaBase();
   const key = validatedObjectKey(
     metadata?.objectKey,
     `media/${nanoid()}.${media.extension}`,

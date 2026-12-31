@@ -1,7 +1,6 @@
 /** The themes a merchant can choose: the built-in ones in each start and those apps offer, and which one the draft still is. Only the Themes page asks. */
 import {
   STOREFRONT_TEMPLATES,
-  applyStorefrontAppTemplate,
   storefrontDarkColorsAreMade,
   storefrontTemplateTheme,
   storefrontThemeLook,
@@ -26,6 +25,8 @@ export interface AppTemplateEntry {
   description: string | null;
   /** What it is for, as the merchant would say it ("Furniture, home, light"); none: its name says it. */
   sells: readonly string[];
+  /** Its home page as the app pictures it; null: none. */
+  pictures: { computer: string; phone: string | null } | null;
   app: ThemeApp;
   theme: StorefrontAppTemplateTheme;
   /** Card fields the template names that this store cannot show: left out of `theme`. */
@@ -43,15 +44,11 @@ export function appTemplates(apps: readonly ThemeApp[]): AppTemplateEntry[] {
     name: template.name,
     description: template.description,
     sells: template.sells,
+    pictures: template.pictures,
     app,
     theme: template.theme as StorefrontAppTemplateTheme,
     omittedCardFields: template.omittedCardFields,
   })));
-}
-
-/** An app template applied to the document (`applyStorefrontAppTemplate`): its look, skins and homepage sections. */
-export function applyAppTemplate(template: AppTemplateEntry, current: StorefrontThemeDocument): StorefrontThemeDocument {
-  return applyStorefrontAppTemplate(current, template.key, template.theme);
 }
 
 /** The look of every theme in every start, as a new store begins with it; a theme's first start is the theme itself. */

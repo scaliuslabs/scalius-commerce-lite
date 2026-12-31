@@ -55,6 +55,8 @@
   --border: oklch(0.92 0.004 286.32);
   --input: oklch(0.92 0.004 286.32);
   --ring: oklch(0.53 0.14 150 / 0.5);
+  --card: var(--background);
+  --primary-text: var(--primary);
 }
 
 /* ── The design system ──────────────────────────────────────────────────
@@ -90,13 +92,14 @@
   --theme-line-reading: 1.55;
   --theme-line-small: 1.45;
   --theme-line-name: 1.35;
+  --theme-line-tile: 1.2;
   --theme-line-badge: 1.35;
   /* Space by what stands on its two sides. */
   --theme-space-tie: 0.25rem;
   --theme-space-pair: 0.5rem;
   --theme-space-field: 0.75rem;
   --theme-space-group: 1.25rem;
-  --theme-space-title: 0.75rem;
+  --theme-space-title: var(--theme-title-gap-phone, 0.75rem);
   --theme-space-inside: 0.75rem;
   --theme-space-end: 2rem;
   --theme-section-gap: var(--theme-section-gap-phone, 2rem);
@@ -104,7 +107,7 @@
   --theme-grid-gap: var(--theme-grid-row-gap-phone, 0.5rem) var(--theme-grid-gap-phone, 0.5rem);
   /* What is pressed. */
   --theme-control: 2.75rem;
-  --theme-control-main: 3rem;
+  --theme-control-main: 3.125rem;
   --theme-control-small: 2.25rem;
   --theme-control-form: 3.5rem;
   --theme-press-area: 3rem;
@@ -113,15 +116,18 @@
   --theme-duration-base: 200ms;
   --theme-duration-slow: 280ms;
   --theme-ease: cubic-bezier(0.2, 0, 0, 1);
+  /* Words on a pale photo, whatever the page's own colours. */
+  --theme-pale-ink: #111;
   --theme-float-shadow: 0 2px 6px rgb(0 0 0 / 0.06), 0 12px 32px -8px rgb(0 0 0 / 0.22);
 }
 
 /* Bangla letters carry marks above and below the line and hang from one line
    drawn through the word: they need more room between lines, no space between
    letters, and nothing under 14px. */
-:where(:root:lang(bn)) {
+/* On a page in another language, words marked as Bangla (lib/words-lang.ts) have it too. */
+:where(:root:lang(bn), .site-root [lang="bn"]) {
   --theme-text-badge: 0.875rem;
-  --theme-line-banner: 1.35;
+  --theme-line-banner: 1.4;
   --theme-line-page: 1.4;
   --theme-line-product: 1.45;
   --theme-line-product-long: 1.45;
@@ -132,15 +138,66 @@
   --theme-line-reading: 1.7;
   --theme-line-small: 1.55;
   --theme-line-name: 1.45;
+  --theme-line-tile: 1.45;
 }
 
 /* Arabic letters reach as far above and below the line: a title of two lines needs the room, running text has it. */
 :where(:root:lang(ar)) {
-  --theme-line-banner: 1.35;
+  --theme-line-tile: 1.45;
+  --theme-line-banner: 1.4;
   --theme-line-page: 1.4;
   --theme-line-product: 1.45;
   --theme-line-product-long: 1.45;
   --theme-line-section: 1.4;
+}
+
+/* What opens over a page has a bar, not a page's head, and little room: titles and margins keep to it in an airy theme too. */
+.sheet:not(.menu),
+[data-private="cart-drawer"] {
+  --theme-text-section: 1.25rem;
+  --theme-gutter: 1.25rem;
+}
+
+/* Roles made of the theme's own: worked out where the theme writes, and once at the root for what lies outside it. */
+:root,
+.site-root {
+  /* The shop's name in the header, a menu's words (smaller in capitals), the phone's large ones, a card's loud price, a heading that folds. */
+  --theme-text-logo: clamp(1.25rem, 1.05rem + 0.8vw, 1.75rem);
+  --theme-line-logo: 1.2;
+  --theme-text-menu: calc(0.9375rem - 0.125rem * var(--theme-caps-on, 0));
+  --theme-button-text: calc(0.9375rem - 0.125rem * var(--theme-caps-on, 0));
+  --theme-text-menu-large: 1.625rem;
+  /* The most that stands whole in a card of two across a phone: 14 at 320 wide, 16 at 360, 20 at 390. */
+  --theme-card-most: max(0.875rem, 12.5vw - 1.8125rem);
+  --theme-text-loud: min(1.3125rem, var(--theme-card-most));
+  /* A name under a small picture: an option's, and a category's, of which four stand across the narrowest phones ("Smartphones" on one line). */
+  --theme-text-caption: max(var(--theme-text-badge), 0.8125rem);
+  --theme-text-tile: clamp(0.75rem, 3.4vw + 0.05rem, var(--theme-text-small));
+  --theme-text-row: clamp(1rem, var(--theme-text-section), 1.375rem);
+  /* A small thing's corner, a corner inside a field's, and the niche: a half circle over what stands on the theme's corner, or open below. */
+  --theme-small-radius: min(var(--radius), 0.5rem);
+  --theme-inner-radius: max(0px, var(--radius) - 0.375rem);
+  --theme-niche-radius: 1000px 1000px var(--theme-card-radius) var(--theme-card-radius);
+  --theme-niche-open-radius: 1000px 1000px 0 0;
+  /* A panel across the page, the rest of the page dimmed. */
+  --theme-panel-shadow: 0 24px 48px -24px rgb(0 0 0 / 0.25), 0 0 0 100vmax rgb(0 0 0 / 0.32);
+}
+
+/* On a computer it is the shop's name over two rows. */
+@media (min-width: 64rem) {
+  :root,
+  .site-root {
+    --theme-text-menu-large: 2rem;
+  }
+}
+
+/* Bangla and Arabic have no capitals: neither the smaller letters of a menu's or a button's words, nor room between them. */
+.site-root:is(:lang(bn), :lang(ar)),
+.site-root [lang="bn"] {
+  --theme-text-menu: 0.9375rem;
+  --theme-button-text: 0.9375rem;
+  --theme-caps: none;
+  --theme-caps-tracking: 0em;
 }
 
 /* The heading face's Bangla weight and spacing: the theme writes both on `.site-root` too, so the names differ. */
@@ -149,7 +206,8 @@
   --theme-title-tracking: var(--theme-heading-tracking, 0em);
 }
 
-.site-root:lang(bn) {
+.site-root:lang(bn),
+.site-root [lang="bn"] {
   --theme-title-weight: var(--theme-heading-weight-bangla, 600);
   --theme-title-tracking: 0em;
 }
@@ -164,7 +222,7 @@
 @media (min-width: 64rem) {
   :where(:root) {
     --theme-space-group: 1.5rem;
-    --theme-space-title: 1rem;
+    --theme-space-title: var(--theme-title-gap-desktop, 1rem);
     --theme-space-inside: 1rem;
     --theme-space-end: 3rem;
     --theme-section-gap: var(--theme-section-gap-desktop, 3rem);
@@ -185,12 +243,18 @@
   --color-white: #fff;
   /* The eleven colours: page and ink, soft ink, panel, line, field line, action and its words, tint and its words, sale (errors too). */
   --color-background: var(--background);
+  /* What lies on the page: a card, a field, a sheet. */
+  --color-card: var(--card);
+  /* The action colour as words. */
+  --color-primary-text: var(--primary-text);
   --color-foreground: var(--foreground);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-primary: var(--primary);
+  /* As words the button colour is a shade that reads on the page: a marigold is a ground, never a letter. */
+  --text-color-primary: var(--primary-text);
   --color-primary-foreground: var(--primary-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
@@ -201,7 +265,7 @@
   --color-primary-link-hover: var(--primary-link-hover);
   /* Text on a primary tint (a badge, a pill): the brand colour drawn toward the
      text colour, so it keeps AA contrast on the tinted surface whatever the brand. */
-  --color-primary-ink: color-mix(in oklab, var(--primary) 75%, var(--foreground));
+  --color-primary-ink: color-mix(in oklab, var(--primary-text) 75%, var(--foreground));
   --color-ring: var(--ring);
   /* Good (in stock, paid, verified), take care, and a discounted price. Each reads as text on every surface and its own tint. */
   --color-success: var(--theme-success);
@@ -261,18 +325,21 @@
 @utility type-banner {
   font: var(--theme-title-weight) var(--theme-text-banner) / var(--theme-line-banner) var(--theme-font-heading);
   letter-spacing: var(--theme-title-tracking);
+  text-transform: var(--theme-caps, none);
   text-wrap: balance;
 }
 
 @utility type-page {
   font: var(--theme-title-weight) var(--theme-text-page) / var(--theme-line-page) var(--theme-font-heading);
   letter-spacing: var(--theme-title-tracking);
+  text-transform: var(--theme-caps, none);
   text-wrap: balance;
 }
 
 @utility type-product {
   font: var(--theme-title-weight) var(--theme-text-product) / var(--theme-line-product) var(--theme-font-heading);
   letter-spacing: var(--theme-title-tracking);
+  text-transform: var(--theme-caps, none);
   text-wrap: balance;
 }
 
@@ -286,7 +353,12 @@
 @utility type-section {
   font: var(--theme-title-weight) var(--theme-text-section) / var(--theme-line-section) var(--theme-font-heading);
   letter-spacing: var(--theme-title-tracking);
+  text-transform: var(--theme-caps, none);
   text-wrap: balance;
+}
+
+@utility type-logo {
+  font: var(--theme-title-weight) var(--theme-text-logo) / var(--theme-line-logo) var(--theme-font-heading);
 }
 
 /* The shop's name where it stands for the logo: one hand in the header, the footer and the checkout. */
@@ -540,10 +612,24 @@ body {
   --focus-ring-color: var(--foreground);
 }
 
-/* A photo's table is light on a dark page too. */
+/* A photo's table is light on a dark page too, the photo on it of any colour: dark outside and light inside, one of the two always shows. */
 .site-root :where(.photo-table > *, .gallery-thumb, [data-video-facade]) {
   --focus-ring-color: #111;
   --focus-ring-ink: #111;
+}
+
+.site-root :is(.gallery-open, .gallery-thumb):focus-visible {
+  outline-offset: -2px;
+}
+
+.site-root :is(.gallery-open, .gallery-thumb):focus-visible::after {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 4px #fff;
+  content: "";
+  pointer-events: none;
 }
 
 /* A row or a sheet that scrolls, or a box that hides what leaves it, would cut the ring:
@@ -638,9 +724,71 @@ html {
   margin-inline: calc(50% - 50vw);
 }
 
+/* Beside a column of filters it has that column's neighbour's width, not the screen's. */
+@media (min-width: 64rem) {
+  .lst[data-place="left"] .product-grid-frame.bleed {
+    inline-size: 100%;
+    margin-inline: 0;
+  }
+}
+
 /* Horizontal rails keep focused items clear of the edges (scripts/rail-focus.ts): the rail pads its ends by 4px (`-mx-1 px-1`), room for the focus ring. */
 [data-h-rail] {
   scroll-padding-inline: 0.25rem;
+}
+
+/* Where a mouse moves the pointer, an arrow at each end of a rail, on the edge of its photos and at their middle
+   (scripts/rail.ts), gone where nothing more follows. */
+.rail {
+  container: rail / inline-size;
+  position: relative;
+}
+
+.rail-arrow {
+  position: absolute;
+  inset-block-start: calc(var(--rail-middle, 7.375rem) - var(--theme-control) / 2);
+  inset-inline-end: -1.375rem;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  inline-size: var(--theme-control);
+  block-size: var(--theme-control);
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  background: var(--background);
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.rail-arrow[data-way="previous"] {
+  inset-inline: -1.375rem auto;
+}
+
+/* A sheet has no margin to stand in. */
+[data-rail="inside"] > .rail-arrow {
+  inset-inline-end: 0;
+}
+
+[data-rail="inside"] > .rail-arrow[data-way="previous"] {
+  inset-inline: 0 auto;
+}
+
+.rail-arrow[hidden] {
+  display: none;
+}
+
+.rail-arrow:hover {
+  border-color: var(--foreground);
+}
+
+.rail-arrow svg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* On a phone a rail starts at the page's margin and runs out over the edge of the screen. */
@@ -731,40 +879,162 @@ html {
 /* What opens under a finger answers no press for a moment: a quick second one was meant for what stood there before. */
 @keyframes press-dropped { from, to { pointer-events: none; } }
 
-/* The one main button of a page or a sheet: the action colour fills it and nothing else. */
+/* The one main button of a page or a sheet. Its shape, what it does under the pointer and its capitals are the
+   theme's (`data-theme-button` on the body): `shade`, a darker one; `swap`, the fill goes and the line stays; `slide`,
+   a layer comes over it from the side. Held down each is darker still and gives by a breath. */
 @utility button-main {
   @apply press inline-flex items-center justify-center gap-pair;
   --press-ink: var(--primary-foreground);
   min-block-size: var(--theme-control-main);
-  padding: 0.5rem 1.25rem;
+  padding: 0.5rem 1.75rem;
   border: 0;
   border-radius: var(--theme-button-radius);
   background-color: var(--primary);
+  background-image: linear-gradient(var(--primary-layer) 0 0);
+  background-position: 0 0;
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
   color: var(--primary-foreground);
-  font: 600 var(--theme-text-body) / 1.25 var(--theme-font-body);
+  font: 600 var(--theme-button-text, 0.9375rem) / 1.25 var(--theme-font-body);
+  letter-spacing: var(--theme-caps-tracking, 0);
   text-align: center;
   text-decoration: none;
+  text-transform: var(--theme-caps, none);
+  transition:
+    background-color var(--theme-duration-base) var(--theme-ease),
+    background-size calc(1.7 * var(--theme-duration-base)) var(--theme-ease),
+    /* The words change at once, half way: with the fill they would meet it in one grey and be gone for a moment. */
+    color 0s linear calc(0.4 * var(--theme-duration-base)),
+    box-shadow var(--theme-duration-base) var(--theme-ease),
+    transform var(--theme-duration-fast) var(--theme-ease);
 
   @media (hover: hover) and (pointer: fine) {
     &:hover {
-      --press-tint: 0%;
       background-color: var(--primary-hover);
     }
   }
+
+  &:active {
+    background-color: var(--primary-held);
+    transform: scale(0.985);
+  }
+
+  /* Waiting: as wide as before, its words fainter, a ring turning at its start once it takes longer. */
+  &[aria-busy="true"] {
+    color: color-mix(in srgb, var(--primary-foreground) 62%, var(--primary));
+    animation: none;
+  }
+
+  &[aria-busy="true"]::after {
+    inset: 0 auto 0 1.125rem;
+    margin: auto 0;
+    border-color: var(--primary-foreground);
+    border-inline-end-color: transparent;
+  }
+
+  /* Done: a tick and its word lie over it for a moment (`data-done` holds the word). */
+  &[data-done]::before {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    border-radius: inherit;
+    background-color: var(--theme-success);
+    color: var(--background);
+    content: "\2713\00a0\00a0" attr(data-done);
+    animation: button-done var(--theme-duration-slow) var(--theme-ease);
+  }
+
+  /* Off: it says why, on a soft ground, and answers nothing. */
+  &:disabled {
+    background-color: var(--muted);
+    background-image: none;
+    box-shadow: none;
+    color: var(--muted-foreground);
+    cursor: not-allowed;
+    pointer-events: none;
+  }
 }
 
-/* Every other button: an ink line on the page. It looks 44 and takes a press on 48. */
+@keyframes button-done {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .site-root[data-theme-button^="swap"] .button-main:not(:disabled, [aria-busy="true"]):hover {
+    background-color: var(--background);
+    box-shadow: inset 0 0 0 1.5px var(--primary-text);
+    color: var(--primary-text);
+  }
+
+  .site-root[data-theme-button^="slide"] .button-main:not(:disabled, [aria-busy="true"]):hover {
+    background-color: var(--primary);
+    background-size: 100% 100%;
+    color: var(--primary-layer-foreground);
+  }
+}
+
+/* The layer that lies over it darkens too. */
+.site-root[data-theme-button^="slide"] .button-main:not(:disabled, [aria-busy="true"]):active {
+  filter: brightness(0.86);
+}
+
+.site-root[data-theme-button^="swap"] .button-main:not(:disabled, [aria-busy="true"]):active {
+  background-color: var(--muted);
+  box-shadow: inset 0 0 0 1.5px var(--primary-text);
+  color: var(--primary-text);
+}
+
+/* Every other button: a line of ink that fills under the pointer, or a soft ground (`data-theme-button`). It looks 44 and takes a press on 48. */
 @utility button-line {
   @apply press press-area inline-flex items-center justify-center gap-pair;
   min-block-size: var(--theme-control);
-  padding: 0.5rem 1rem;
-  border: 1px solid var(--input);
+  padding: 0.5rem 1.25rem;
+  border: 0;
   border-radius: var(--theme-button-radius);
-  background-color: var(--background);
+  /* On a photo it brings its own ground (`--lies-on`): its words must not lie on whatever the photo shows. */
+  background-color: var(--lies-on, transparent);
+  background-image: none;
+  box-shadow: inset 0 0 0 1.5px var(--foreground);
   color: var(--foreground);
   font: 600 var(--theme-text-small) / 1.25 var(--theme-font-body);
+  letter-spacing: var(--theme-caps-tracking, 0);
   text-align: center;
   text-decoration: none;
+  text-transform: var(--theme-caps, none);
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background-color: var(--foreground);
+      color: var(--background);
+    }
+  }
+
+  &:active {
+    background-color: var(--muted-foreground);
+    color: var(--background);
+    transform: scale(0.985);
+  }
+}
+
+.site-root[data-theme-button$="soft"] .button-line:not(:hover, :active) {
+  background-color: color-mix(in srgb, var(--foreground) 8%, var(--lies-on, transparent));
+  box-shadow: none;
+}
+
+.site-root[data-theme-button$="soft"] .button-line:hover {
+  background-color: color-mix(in srgb, var(--foreground) 15%, var(--lies-on, transparent));
+  box-shadow: none;
+  color: var(--foreground);
+}
+
+.site-root[data-theme-button$="soft"] .button-line:active {
+  background-color: color-mix(in srgb, var(--foreground) 24%, var(--lies-on, transparent));
+  box-shadow: none;
+  color: var(--foreground);
 }
 
 /* A small button beside something else: 36 with a mouse, 44 under a finger, a press on 48. */
@@ -845,10 +1115,20 @@ html {
   padding: 0.25rem 0.75rem;
   border: 1px solid var(--input);
   border-radius: var(--theme-button-radius);
-  background-color: var(--background);
+  background-color: var(--card);
   color: var(--foreground);
   font: 400 var(--theme-text-small) / 1.25 var(--theme-font-body);
   text-decoration: none;
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      border-color: var(--foreground);
+    }
+  }
+
+  &:active {
+    background-color: var(--muted);
+  }
 
   &:lang(bn) {
     min-block-size: calc(var(--theme-control-small) + 0.25rem);
@@ -868,7 +1148,7 @@ html {
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--input);
   border-radius: var(--radius);
-  background-color: var(--background);
+  background-color: var(--card);
   color: var(--foreground);
   font: 400 var(--theme-text-body) / 1.5 var(--theme-font-body);
   transition: border-color var(--theme-duration-base) var(--theme-ease);
@@ -894,12 +1174,13 @@ html {
   min-block-size: var(--theme-control-form);
   border: 1px solid var(--input);
   border-radius: var(--radius);
-  background-color: var(--background);
+  background-color: var(--card);
   transition: border-color var(--theme-duration-base) var(--theme-ease);
 
   & > * {
     grid-area: 1 / 1;
     min-inline-size: 0;
+    border-radius: inherit;
   }
 
   & > label {
@@ -917,7 +1198,7 @@ html {
     min-block-size: calc(var(--theme-control-form) - 2px);
     padding: calc(7px + 1.125rem) 0.75rem 7px;
     border: 0;
-    border-radius: calc(var(--radius) - 1px);
+    border-radius: inherit;
     outline: none;
     background-color: transparent;
     color: var(--foreground);
@@ -949,6 +1230,7 @@ html {
   padding: var(--theme-space-inside);
   border: 1px solid var(--border);
   border-radius: var(--theme-card-radius);
+  background-color: var(--card);
 }
 
 @utility box-fill {
@@ -957,14 +1239,113 @@ html {
   background-color: var(--muted);
 }
 
-/* What a photo of a thing lies on. Of photo and table the darker stays: a studio's ground, white or nearly, goes into
-   the table, all the rest is as it was taken (a room never paler or darker). */
+/* What a photo of a thing lies on. Of photo and table the darker stays, on a light page and on a dark one: a studio's
+   ground, white or nearly, goes into the table, and the thing keeps the colours of its file (`photo-truth` of the
+   storefront's quality check measures it; `multiply` would take a tenth of its light). No photo has a shadow over it. */
 @utility photo-table {
-  background: var(--theme-card-ground);
+  background: var(--photo-ground, var(--theme-card-ground));
 
   & img {
-    mix-blend-mode: darken;
+    mix-blend-mode: var(--photo-blend, darken);
   }
+
+  /* A ground lighter than a studio's off-white cannot take it in: a breath of light does (tokens.ts, `photoLift`). */
+  &[data-ground="white"] img {
+    filter: var(--photo-lift, var(--theme-card-lift, none));
+  }
+}
+
+.site-root[data-theme-photo$="none"] {
+  --photo-ground: var(--theme-page-ground);
+  --photo-lift: var(--theme-page-lift, none);
+}
+
+/* In a box, and on the page of goods that stand in boxes, that is the box's own white. */
+.site-root[data-theme-photo$="none"] :is([data-shape="box"], [data-shape="tile"], [data-shape="beside"]),
+.site-root[data-theme-photo$="none"][data-theme-card="box"] :is(.gallery, .option-photo) {
+  --photo-ground: var(--card-photo);
+  --photo-lift: none;
+}
+
+.site-root[data-theme-photo$="tints"] .product-grid > *,
+.site-root[data-theme-photo$="tints"] .product-row-track > *,
+.site-root[data-theme-photo$="tints"] .cats-list > li {
+  --photo-ground: var(--theme-tint-1);
+  --photo-lift: var(--theme-tint-lift, none);
+}
+
+.site-root[data-theme-photo$="tints"] :is(.product-grid, .product-row-track, .cats-list) > :nth-child(5n + 2) { --photo-ground: var(--theme-tint-2); }
+.site-root[data-theme-photo$="tints"] :is(.product-grid, .product-row-track, .cats-list) > :nth-child(5n + 3) { --photo-ground: var(--theme-tint-3); }
+.site-root[data-theme-photo$="tints"] :is(.product-grid, .product-row-track, .cats-list) > :nth-child(5n + 4) { --photo-ground: var(--theme-tint-4); }
+.site-root[data-theme-photo$="tints"] :is(.product-grid, .product-row-track, .cats-list) > :nth-child(5n + 5) { --photo-ground: var(--theme-tint-5); }
+
+/* Once a photo says what lies behind its thing (mediaGroundOf): a scene is shown as it was taken, whatever the table's
+   colour, and on a dark page no light bars stand beside it; a cut-out simply stands on the table. The table itself says
+   how its photo is laid on it, so no rule further out can outweigh it. */
+.photo-table:is([data-ground="scene"], [data-ground="clear"]) {
+  --photo-blend: normal;
+}
+
+:root[data-color-scheme="dark"] .site-root .photo-table[data-ground="scene"] {
+  --photo-ground: color-mix(in srgb, var(--foreground) 7%, var(--card));
+}
+
+/* In a niche: a half circle over the photo, the theme's corner under it. */
+.site-root[data-theme-radius="arch"] :is(.cats:is([data-style="tall"], [data-style="wide"]) .cats-photo, .story-frame, .menu-photo) {
+  overflow: hidden;
+  border-radius: 50cqi 50cqi var(--theme-card-radius) var(--theme-card-radius);
+  border-start-start-radius: 1000px;
+  border-start-end-radius: 1000px;
+}
+
+/* A photo that did not load leaves the first letter of what it shows (lib/inline-boot-scripts.ts), as one that is not there. */
+:where(.photo-table[data-letter]) {
+  position: relative;
+  container-type: inline-size;
+}
+
+.photo-table[data-letter] img[data-failed] {
+  visibility: hidden;
+}
+
+/* A fold opens and shuts softly, where the browser can run to a height of its own; elsewhere at once. Tabs (a named
+   group) change at once: one shuts as the other opens, and nothing should run under the finger. */
+@supports (interpolate-size: allow-keywords) and selector(::details-content) {
+  .site-root :is(.product-row:not([name]), .faq details, .footer-menu, [data-reading-fold]) {
+    interpolate-size: allow-keywords;
+
+    &::details-content {
+      block-size: 0;
+      overflow: clip;
+      overflow-clip-margin: 0.5rem;
+      transition: block-size var(--theme-duration-base) var(--theme-ease), content-visibility var(--theme-duration-base) allow-discrete;
+    }
+
+    &[open]::details-content {
+      block-size: auto;
+    }
+
+    /* A link to what is in it opens it at once: the page goes to a thing of full height, not to one still at nothing. */
+    &:has(:target)::details-content {
+      transition: none;
+    }
+  }
+}
+
+/* No photo: on a dark page such a frame is one quiet step above its card, whatever the card's shape. */
+:root[data-color-scheme="dark"] .site-root .photo-table:is([data-letter], [data-empty]) {
+  --photo-ground: color-mix(in srgb, var(--foreground) 7%, var(--card));
+}
+
+.photo-table[data-letter]::after {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--foreground) 26%, transparent);
+  font: var(--theme-title-weight) clamp(1rem, 30cqi, 6rem) / 1 var(--theme-font-heading);
+  content: attr(data-letter);
+  pointer-events: none;
 }
 
 /* A photo of a product: whole in its frame. */
@@ -975,7 +1356,18 @@ html {
 
   &[data-fills] {
     object-fit: cover;
+    object-position: var(--photo-at, 50% 50%);
   }
+}
+
+/* What a frame cuts it cuts round the photo's own focus point (lib/photo-ground.ts). */
+.site-root :is(.object-cover, .cats-photo > img) {
+  object-position: var(--photo-at, 50% 50%);
+}
+
+.site-root[data-theme-photo^="fill"] .photo {
+  object-fit: cover;
+  object-position: var(--photo-at, 50% 50%);
 }
 
 .product-photo-frame {

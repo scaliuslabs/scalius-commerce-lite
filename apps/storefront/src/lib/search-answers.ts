@@ -16,6 +16,7 @@ import { normalizeSearchQuery } from "./search-query";
 import { formatCount, pageLanguage } from "./store-time-zone";
 import { storefrontCopy, storefrontLanguage } from "./storefront-copy";
 import { onTextEdit } from "./text-edits";
+import { mediaGroundOf } from "@scalius/shared/media-variants";
 
 const RECENT_KEY = "scalius:searches:v1";
 const RECENT_MAX = 5;
@@ -117,8 +118,10 @@ export function startSearchAnswers(dialog: HTMLDialogElement): void {
     if (compareAt !== null) price.dataset.low = "";
     if (item.availableForSale === false) price.replaceChildren(element("small", {}, all.stock.soldOut));
     const photo = hasProductImage(item.imageUrl)
-      ? element("img", { src: getProductImageUrl(item.imageUrl, 160), alt: "", width: 48, height: 48, decoding: "async" })
+      ? element("span", { className: "photo-table" }, element("img", { className: "photo", src: getProductImageUrl(item.imageUrl, 160), alt: "", width: 48, height: 48, decoding: "async" }))
       : element("i");
+    const ground = mediaGroundOf(item.imageUrl);
+    if (ground) photo.dataset.ground = ground;
     return element("li", { className: "srch-good" }, element("a", { href: pagePath(productHref(item, currentPresence())) }, photo, element("span", {}, element("b", {}, name)), price));
   }
 

@@ -1,54 +1,69 @@
 ---
-// The banner: one photo with at most three things to say, in one of three
-// ways. `strip`: low, inside the page's margins, the whole of it a link;
-// `cover`: from edge to edge, never so high that the goods under it are out of
-// sight; `beside`: the photo and its words next to each other, under each
-// other on a phone. Words over a photo stand at its foot on a shade of their
-// own height, so they read over any photo. More slides wait at the side: a
-// finger, an arrow or a dot moves them, nothing moves by itself.
+// The first screen, in one of five ways (`hero.layout`). `cover`: one photo
+// from edge to edge with its words on it; `inset`: the same inside the page's
+// margins, with the theme's corners; `half`: half photo, half words on a
+// colour of the theme; `trio`: one large and two small ones, a slide each;
+// `strip`: low, the whole of it a link. Words on a photo stand on a shade of
+// their own, so they read over any photo; a thing photographed on white, or cut
+// out, stands beside them on the look's quiet ground instead, and they are ink.
+// In `cover`, `inset` and `half` more slides wait at the side: a finger or a dot
+// moves them, nothing moves by itself.
 import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import { getHeroSlideObjectPosition, type HeroSlide } from "@scalius/shared/hero-slider";
 import { heroImageCandidate, type ResolvedHomepageHero } from "@/lib/homepage-hero";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
+import { wordsLang } from "@/lib/words-lang";
+import { mediaFocusOf, mediaGroundOf } from "@scalius/shared/media-variants";
 
 interface Props {
   hero: ResolvedHomepageHero;
-  layout: StorefrontSectionOf<"hero">["settings"]["layout"];
+  settings: Pick<StorefrontSectionOf<"hero">["settings"], "layout" | "tall" | "words" | "ground">;
   /** It opens the page: its first photo is the page's largest. */
   priority: boolean;
 }
 
-const { hero, layout, priority } = Astro.props;
+const { hero, settings, priority } = Astro.props;
+const { layout, tall, words: side, ground } = settings;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).home;
-const slides = hero.desktop.map((slide, at) => ({ slide, phone: hero.mobile[at] ?? slide }));
-const picture = (image: HeroSlide, viewport: "desktop" | "mobile") => {
-  const { src, srcset, sizes } = heroImageCandidate(image, viewport, layout);
+const all = hero.desktop.map((slide, at) => ({ slide, phone: hero.mobile[at] ?? slide }));
+const slides = layout === "trio" ? all.slice(0, 3) : all;
+const slide_ = layout !== "trio" && slides.length > 1;
+const picture = (image: HeroSlide, viewport: "desktop" | "mobile", at: number) => {
+  const { src, srcset, sizes } = heroImageCandidate(image, viewport, layout === "trio" && at > 0 ? "beside" : layout);
   return { srcset: srcset ?? src, sizes: srcset ? sizes : undefined };
 };
+/** On white, or cut out: the photo goes into the banner's own ground, and what lies on it is ink. */
+const isPale = (...photos: HeroSlide[]) => photos.every(({ url }) => ["white", "clear"].includes(mediaGroundOf(url) ?? ""));
+/** The point the merchant set on the slide; left in the middle, the photo's own. */
+const pointOf = ({ url, focalPoint }: HeroSlide) => getHeroSlideObjectPosition(focalPoint.x === 50 && focalPoint.y === 50 ? mediaFocusOf(url) ?? focalPoint : focalPoint);
+/** Wider than this it was made with room for words in it, and they lie there; else it is one thing, and they stand beside it. */
+const ROOM_FOR_WORDS = 1.6;
+const isOneThing = (...photos: HeroSlide[]) => photos.every(({ width, height }) => !width || !height || width / height < ROOM_FOR_WORDS);
 const external = (href: string) => href.startsWith("https://");
 ---
 
-<div class:list={["bnr", layout !== "cover" && "sf-container"]} data-layout={layout} data-banner={slides.length > 1 ? "" : undefined}>
+<div class:list={["bnr", layout !== "cover" && layout !== "half" && "sf-container"]} data-layout={layout} data-tall={tall ? "" : undefined} data-opens={priority ? "" : undefined} data-pale={slides[0] && isPale(slides[0].slide, slides[0].phone) ? "" : undefined} data-side={side} data-ground={layout === "half" ? ground : undefined} data-many={slides.length} data-banner={slide_ ? "" : undefined}>
   <div class="bnr-track">
     {slides.map(({ slide, phone }, at) => {
       const Frame = slide.link ? "a" : "div";
       const words = Boolean(slide.heading || slide.supportingText || slide.price);
+      const pale = isPale(slide, phone);
       return (
-        <Frame class="bnr-slide" href={slide.link || undefined} {...(slide.link && external(slide.link) ? { target: "_blank", rel: "noopener noreferrer" } : {})} aria-label={slide.link && !words && !slide.title ? copy.banner(at + 1) : undefined} data-words={words ? "" : undefined}>
+        <Frame class="bnr-slide" data-pale={pale ? "" : undefined} data-beside={pale && words && layout !== "half" && isOneThing(slide, phone) ? "" : undefined} href={slide.link || undefined} {...(slide.link && external(slide.link) ? { target: "_blank", rel: "noopener noreferrer" } : {})} aria-label={slide.link && !words && !slide.title ? copy.banner(at + 1) : undefined} data-words={words ? "" : undefined}>
           <picture>
-            <source media="(max-width: 767px)" {...picture(phone, "mobile")} />
-            <img {...picture(slide, "desktop")} alt={words ? "" : slide.title} width="1300" height="500" style={`--at:${getHeroSlideObjectPosition(slide.focalPoint)};--at-phone:${getHeroSlideObjectPosition(phone.focalPoint)}`} loading={at === 0 && priority ? "eager" : "lazy"} fetchpriority={at === 0 && priority ? "high" : undefined} decoding={at === 0 && priority ? "sync" : "async"} />
+            <source media="(max-width: 767px)" {...picture(phone, "mobile", at)} />
+            <img {...picture(slide, "desktop", at)} alt={words ? "" : slide.title} width="1300" height="500" style={`--at:${pointOf(slide)};--at-phone:${pointOf(phone)}`} loading={at === 0 && priority ? "eager" : "lazy"} fetchpriority={at === 0 && priority ? "high" : undefined} decoding={at === 0 && priority ? "sync" : "async"} />
           </picture>
           {words && (
             <div class="bnr-words">
               <div>
                 {slide.eyebrow && <p class="bnr-small">{slide.eyebrow}</p>}
-                {slide.heading && <p class="bnr-title">{slide.heading}</p>}
-                {slide.supportingText && <p class="bnr-text">{slide.supportingText}</p>}
+                {slide.heading && <p class="bnr-title" lang={wordsLang(slide.heading)}>{slide.heading}</p>}
+                {slide.supportingText && <p class="bnr-text" lang={wordsLang(slide.supportingText)}>{slide.supportingText}</p>}
                 {slide.price && <p class="bnr-text"><strong>{slide.price.current}</strong>{slide.price.regular && <Fragment> <s>{slide.price.regular}</s></Fragment>}{slide.price.soldOut && ` · ${slide.price.soldOut}`}</p>}
-                {slide.link && slide.buttonLabel && <span class="bnr-go">{slide.buttonLabel}<svg viewBox="0 0 24 24" aria-hidden="true" data-dir-icon><path d="M5 12h14m-6-6 6 6-6 6" /></svg></span>}
+                {slide.link && slide.buttonLabel && <span class="bnr-go">{slide.buttonLabel}</span>}
               </div>
             </div>
           )}
@@ -56,7 +71,7 @@ const external = (href: string) => href.startsWith("https://");
       );
     })}
   </div>
-  {slides.length > 1 && (
+  {slide_ && (
     <div class="bnr-steps">
       {slides.map((_, at) => <button type="button" data-banner-to={at} aria-label={copy.goToSlide(at + 1)} aria-current={at === 0 ? "true" : undefined}></button>)}
     </div>
@@ -72,6 +87,7 @@ const external = (href: string) => href.startsWith("https://");
     --focus-ring-offset: -2px;
     display: flex;
     overflow-x: auto;
+    overflow-y: hidden;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
@@ -96,6 +112,7 @@ const external = (href: string) => href.startsWith("https://");
     display: block;
     grid-area: 1 / 1;
     min-inline-size: 0;
+    overflow: hidden;
     background: var(--muted);
   }
 
@@ -103,16 +120,17 @@ const external = (href: string) => href.startsWith("https://");
     inline-size: 100%;
     block-size: 100%;
     object-fit: cover;
-    object-position: var(--at-phone, 50% 50%);
+    object-position: var(--at-phone, var(--photo-at, 50% 50%));
   }
 
-  .bnr p {
+  .bnr-words p {
     margin: 0;
   }
 
   .bnr-title {
-    font: var(--theme-title-weight) var(--theme-text-page) / var(--theme-line-page) var(--theme-font-heading);
+    font: var(--theme-title-weight) var(--theme-text-banner) / var(--theme-line-banner) var(--theme-font-heading);
     letter-spacing: var(--theme-title-tracking);
+    text-transform: var(--theme-caps, none);
     text-wrap: balance;
     overflow-wrap: anywhere;
   }
@@ -123,44 +141,338 @@ const external = (href: string) => href.startsWith("https://");
     line-height: var(--theme-line-body);
   }
 
-  .bnr-small {
+  .bnr-words .bnr-small {
+    margin-block-end: 0.5rem;
     font-size: var(--theme-text-small);
     font-weight: 600;
   }
 
+  .bnr-words .bnr-text {
+    margin-block-start: 0.75rem;
+  }
+
+  /* The banner's button: the theme's shape and capitals, light on a photo, the theme's own on a colour. */
   .bnr-go {
+    --go: #fff;
+    --go-words: var(--theme-pale-ink);
     display: inline-flex;
     align-items: center;
-    gap: 0.375rem;
-    min-block-size: var(--theme-control);
-    font: 600 var(--theme-text-small) / 1.25 var(--theme-font-body);
-    text-decoration: underline;
-    text-underline-offset: 0.3em;
+    min-block-size: var(--theme-control-main);
+    margin-block-start: 1.25rem;
+    padding: 0.5rem 1.75rem;
+    border-radius: var(--theme-button-radius);
+    background: var(--go);
+    box-shadow: inset 0 0 0 1.5px var(--go);
+    color: var(--go-words);
+    font: 600 var(--theme-button-text, 0.9375rem) / 1.25 var(--theme-font-body);
+    letter-spacing: var(--theme-caps-tracking, 0);
+    text-transform: var(--theme-caps, none);
+    /* The words turn at once, halfway: fading with the fill they would pass its own tone and vanish. */
+    transition: background-color var(--theme-duration-base) var(--theme-ease), color 0s calc(var(--theme-duration-base) / 3);
   }
 
-  .bnr-go svg {
-    inline-size: 1.125rem;
-    block-size: 1.125rem;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.75;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+  /* Under the pointer it does what the look's own buttons do. */
+  @media (hover: hover) and (pointer: fine) {
+    .bnr-slide:hover .bnr-go {
+      background: color-mix(in srgb, var(--go) 86%, var(--go-words));
+    }
+
+    .site-root[data-theme-button^="swap"] .bnr-slide:hover .bnr-go {
+      background: transparent;
+      color: var(--go);
+    }
   }
 
-  /* Words over a photo: at its foot, on a shade as high as they are and no higher than it must be. */
-  .bnr:not([data-layout="beside"]) .bnr-words {
+  .bnr-slide:active .bnr-go {
+    scale: 0.985;
+  }
+
+  /* ── Words over a photo ── */
+  .bnr:not([data-layout="half"]) .bnr-words {
     position: relative;
     display: grid;
     grid-area: 1 / 1;
     align-self: end;
-    --fade: 5rem;
-    padding: var(--fade) 1rem 1rem;
+    --fade: 6rem;
+    padding: var(--fade) var(--theme-gutter) 1.5rem;
     /* Dark enough for white words on a white photo: 4.5:1 under the small ones at the foot, 3:1 under the title, then it fades. */
-    background: linear-gradient(to top, rgb(0 0 0 / 0.66), rgb(0 0 0 / 0.62) calc((100% - var(--fade)) * 0.6), rgb(0 0 0 / 0.52) calc(100% - var(--fade)), rgb(0 0 0 / 0.2) calc(100% - var(--fade) * 0.55), rgb(0 0 0 / 0.06) calc(100% - var(--fade) * 0.2), transparent);
+    background: linear-gradient(to top, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.56) calc((100% - var(--fade)) * 0.6), rgb(0 0 0 / 0.42) calc(100% - var(--fade)), rgb(0 0 0 / 0.16) calc(100% - var(--fade) * 0.5), transparent);
     color: #fff;
   }
 
+  /* A photo on white has no dark in it for light words: it lies on the look's quiet ground, the words in ink. */
+  .bnr:not([data-layout="half"]) .bnr-slide[data-pale] {
+    --pale: var(--theme-card-ground);
+    background: var(--pale);
+  }
+
+  .bnr-slide[data-pale] picture {
+    background: none;
+  }
+
+  .bnr-slide[data-pale] img {
+    mix-blend-mode: darken;
+  }
+
+  .bnr:not([data-layout="half"]) .bnr-slide[data-pale] .bnr-words {
+    background: linear-gradient(to top, var(--pale), color-mix(in srgb, var(--pale) 86%, transparent) calc((100% - var(--fade)) * 0.7), color-mix(in srgb, var(--pale) 60%, transparent) calc(100% - var(--fade)), transparent);
+    color: var(--theme-pale-ink);
+  }
+
+  .bnr:not([data-layout="half"]) .bnr-slide[data-pale] .bnr-go {
+    --go: var(--theme-pale-ink);
+    --go-words: #fff;
+  }
+
+  .bnr[data-pale]:not([data-layout="half"]) .bnr-steps {
+    color: var(--theme-pale-ink);
+  }
+
+  /* One thing on white: whole above the words, or beside them, never under them. */
+  .bnr .bnr-slide[data-beside] {
+    grid-template-rows: minmax(9rem, 1fr) auto;
+    min-block-size: var(--high);
+  }
+
+  .bnr .bnr-slide[data-beside] picture {
+    position: relative;
+    aspect-ratio: auto;
+    block-size: auto;
+    margin-block-start: 1rem;
+  }
+
+  /* It starts under a header that lies on the banner. */
+  .site-root:has(.hdr[data-over]) .bnr[data-opens] .bnr-slide[data-beside] picture {
+    margin-block-start: 4.5rem;
+  }
+
+  .bnr .bnr-slide[data-beside] img {
+    position: absolute;
+    inset: 0;
+    object-fit: contain;
+    object-position: 50% 100%;
+  }
+
+  .bnr .bnr-slide[data-beside] .bnr-words {
+    --fade: 1rem;
+    grid-area: 2 / 1;
+    background: none;
+  }
+
+  .bnr[data-layout="trio"] .bnr-slide[data-beside] {
+    aspect-ratio: 5 / 4;
+    grid-template-rows: minmax(5rem, 1fr) auto;
+  }
+
+  .bnr[data-layout="trio"] .bnr-slide[data-beside]:first-child {
+    aspect-ratio: 16 / 10;
+    grid-template-rows: minmax(9rem, 1fr) auto;
+  }
+
+  .bnr[data-layout="strip"] .bnr-slide[data-beside] {
+    aspect-ratio: 5 / 2;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 40%);
+  }
+
+  .bnr[data-layout="strip"] .bnr-slide[data-beside] picture {
+    grid-area: 1 / 2;
+    margin-block-start: 0;
+  }
+
+  .bnr[data-layout="strip"] .bnr-slide[data-beside] .bnr-words {
+    grid-area: 1 / 1;
+    align-self: center;
+    padding-block: 0.5rem;
+  }
+
+  /* Beside words on the look's soft ground it stands on that same ground; beside a strong or a dark one on a light sheet. */
+  .bnr[data-layout="half"] .bnr-slide[data-pale] picture {
+    background: var(--theme-card-ground);
+  }
+
+  .bnr-words > div {
+    inline-size: 100%;
+  }
+
+  .bnr:not([data-layout="half"])[data-side="middle"] .bnr-words {
+    text-align: center;
+  }
+
+  .bnr:is([data-layout="cover"], [data-layout="inset"]) .bnr-words > div {
+    max-inline-size: calc(var(--theme-container-width) - 2 * var(--theme-gutter));
+    margin-inline: auto;
+  }
+
+  .bnr:is([data-layout="cover"], [data-layout="inset"]) .bnr-title,
+  .bnr:is([data-layout="cover"], [data-layout="inset"]) .bnr-text {
+    max-inline-size: 18em;
+  }
+
+  .bnr:is([data-layout="cover"], [data-layout="inset"]) .bnr-text {
+    max-inline-size: 34em;
+  }
+
+  .bnr[data-side="middle"] .bnr-words :is(.bnr-title, .bnr-text) {
+    margin-inline: auto;
+  }
+
+  .bnr:is([data-layout="cover"], [data-layout="inset"]) picture {
+    block-size: var(--high);
+  }
+
+  .bnr[data-layout="cover"] {
+    --high: clamp(20rem, 58svh, 34rem);
+  }
+
+  .bnr[data-layout="cover"][data-tall] {
+    --high: clamp(24rem, 78svh, 44rem);
+  }
+
+  /* ── The same inside the page's margins ── */
+  .bnr[data-layout="inset"] .bnr-track {
+    border-radius: var(--theme-card-radius);
+  }
+
+  .bnr[data-layout="inset"] {
+    --high: clamp(18rem, 52svh, 30rem);
+  }
+
+  .bnr[data-layout="inset"][data-tall] {
+    --high: clamp(22rem, 68svh, 38rem);
+  }
+
+  .bnr[data-layout="inset"] .bnr-words {
+    padding-inline: 1.25rem;
+  }
+
+  /* ── Half photo, half words on a colour ── */
+  .bnr[data-layout="half"] {
+    --half: var(--muted);
+    --half-words: var(--foreground);
+  }
+
+  /* On the look's soft ground a thing on white and the words beside it share the photos' own. */
+  :root:not([data-color-scheme="dark"]) .bnr[data-ground="soft"]:not(:has(.bnr-slide:not([data-pale]))) {
+    --half: var(--theme-card-ground);
+  }
+
+  .bnr[data-ground="accent"] {
+    --half: var(--accent);
+    --half-words: var(--accent-foreground);
+  }
+
+  .bnr[data-ground="brand"] {
+    --half: var(--primary);
+    --half-words: var(--primary-foreground);
+  }
+
+  .bnr[data-ground="dark"] {
+    --half: var(--theme-ink);
+    --half-words: var(--theme-ink-foreground);
+  }
+
+  .bnr[data-layout="half"] .bnr-slide {
+    background: var(--half);
+    color: var(--half-words);
+  }
+
+  .bnr[data-layout="half"] picture {
+    aspect-ratio: 5 / 4;
+  }
+
+  .bnr[data-layout="half"] .bnr-words {
+    padding: 2rem var(--theme-gutter) 2.25rem;
+  }
+
+  .bnr[data-layout="half"] .bnr-go {
+    --go: var(--primary);
+    --go-words: var(--primary-foreground);
+  }
+
+  .bnr[data-ground="brand"] .bnr-go {
+    --go: var(--primary-foreground);
+    --go-words: var(--primary);
+  }
+
+  .bnr[data-ground="dark"] .bnr-go {
+    --go: var(--theme-ink-foreground);
+    --go-words: var(--theme-ink);
+  }
+
+  :root[data-color-scheme="dark"] .bnr[data-ground="dark"] .bnr-go {
+    --go: var(--primary);
+    --go-words: var(--primary-foreground);
+  }
+
+  .site-root[data-theme-radius="arch"] .bnr[data-layout="half"] picture {
+    margin: 1.5rem var(--theme-gutter) 0;
+    border-radius: var(--theme-niche-radius);
+    aspect-ratio: 1;
+  }
+
+  /* ── One large and two small ones ── */
+  .bnr[data-layout="trio"] .bnr-track {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+    overflow: visible;
+  }
+
+  .bnr[data-layout="trio"] .bnr-slide {
+    border-radius: var(--theme-card-radius);
+  }
+
+  .bnr[data-layout="trio"] .bnr-slide:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .bnr[data-layout="trio"] picture {
+    aspect-ratio: 5 / 4;
+  }
+
+  .bnr[data-layout="trio"] .bnr-slide:first-child picture {
+    aspect-ratio: 16 / 10;
+  }
+
+  .bnr:is([data-layout="trio"], [data-layout="strip"]) .bnr-words {
+    --fade: 3rem;
+    padding: var(--fade) 0.875rem 0.875rem;
+  }
+
+  .bnr:is([data-layout="trio"], [data-layout="strip"]) .bnr-title {
+    font-size: var(--theme-text-section);
+    line-height: var(--theme-line-section);
+  }
+
+  .bnr[data-layout="trio"] .bnr-slide:not(:first-child) :is(.bnr-text, .bnr-small, .bnr-go) {
+    display: none;
+  }
+
+  .bnr[data-layout="trio"] .bnr-slide:not(:first-child) .bnr-title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    padding-block-end: 0.2em;
+    font: 600 var(--theme-text-body) / var(--theme-line-tile) var(--theme-font-body);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .bnr[data-layout="trio"] .bnr-words .bnr-text {
+    margin-block-start: 0.125rem;
+    font-size: var(--theme-text-small);
+  }
+
+  .bnr[data-layout="trio"] .bnr-go,
+  .bnr[data-layout="strip"] .bnr-go {
+    min-block-size: 2.5rem;
+    margin-block-start: 0.75rem;
+    padding-inline: 1.25rem;
+    font-size: var(--theme-text-small);
+  }
+
+  /* ── A low strip ── */
   .bnr[data-layout="strip"] .bnr-track {
     border-radius: var(--theme-card-radius);
   }
@@ -169,42 +481,27 @@ const external = (href: string) => href.startsWith("https://");
     aspect-ratio: 5 / 2;
   }
 
-  .bnr[data-layout="strip"] .bnr-words {
-    --fade: 2.5rem;
-    padding: var(--fade) 0.75rem 0.625rem;
-  }
-
-  /* As high as the goods under it allow, on every phone. */
-  .bnr[data-layout="cover"] picture {
-    aspect-ratio: 4 / 5;
-    inline-size: 100%;
-    max-block-size: 58svh;
-  }
-
-  .bnr[data-layout="cover"] .bnr-words > div {
-    inline-size: 100%;
-    max-inline-size: calc(var(--theme-container-width) - 2 * var(--theme-gutter));
-    margin-inline: auto;
-  }
-
-  .bnr[data-layout="beside"] picture {
-    aspect-ratio: 4 / 3;
-    margin-inline: calc(var(--theme-gutter) * -1);
-  }
-
-  .bnr[data-layout="beside"] .bnr-words {
-    padding-block-start: 1rem;
-  }
-
-  .bnr[data-layout="beside"] .bnr-text {
-    margin-block-start: 0.25rem;
-    color: var(--muted-foreground);
-  }
-
+  /* ── Which of them ── */
   .bnr-steps {
+    position: absolute;
+    inset-block-end: 0.25rem;
+    inset-inline: 0;
     display: flex;
     justify-content: center;
-    margin-block: -0.375rem;
+    color: #fff;
+  }
+
+  .bnr[data-layout="half"] .bnr-steps {
+    color: var(--half-words);
+  }
+
+  /* Never on the words: more slides leave them room at the foot. */
+  .bnr[data-many]:not([data-many="1"], [data-layout="trio"], [data-layout="strip"]) .bnr-words {
+    padding-block-end: 2.75rem;
+  }
+
+  .bnr[data-layout="strip"]:has(> .bnr-steps) .bnr-words {
+    padding-block-end: 2.25rem;
   }
 
   .bnr-steps > button {
@@ -212,20 +509,28 @@ const external = (href: string) => href.startsWith("https://");
     place-items: center;
     inline-size: var(--theme-press-area);
     margin-inline: -0.5rem;
-    block-size: var(--theme-press-area);
+    block-size: 2rem;
     padding: 0;
     border: 0;
     background: none;
+    color: inherit;
     cursor: pointer;
+  }
+
+  /* Light within dark: it shows on any photo. */
+  .site-root .bnr-steps > button:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -4px;
+    box-shadow: inset 0 0 0 2px #111;
   }
 
   .bnr-steps > button::before {
     inline-size: 0.375rem;
     block-size: 0.375rem;
     border-radius: 9999px;
-    background: var(--foreground);
+    background: currentColor;
     content: "";
-    opacity: 0.3;
+    opacity: 0.5;
     transition: inline-size var(--theme-duration-fast) var(--theme-ease);
   }
 
@@ -239,66 +544,169 @@ const external = (href: string) => href.startsWith("https://");
       display: none;
     }
 
+    /* A low picture: its words stay lines of a title, not a column of it. */
     .bnr[data-layout="strip"] .bnr-title {
-      font-size: var(--theme-text-section);
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      /* (Room for what hangs under the last line.) */
+      padding-block-end: 0.15em;
+      font-size: var(--theme-text-row);
+      letter-spacing: 0;
     }
   }
 
   @media (min-width: 48rem) {
     .bnr img {
-      object-position: var(--at, 50% 50%);
+      object-position: var(--at, var(--photo-at, 50% 50%));
+    }
+
+    .bnr:is([data-layout="cover"], [data-layout="inset"]) .bnr-words {
+      --fade: 9rem;
+      padding-block-end: 3rem;
+    }
+
+    .bnr[data-layout="inset"] .bnr-words {
+      padding-inline: 3rem;
+    }
+
+    .bnr[data-layout="cover"] {
+      --high: clamp(24rem, 62svh, 40rem);
+    }
+
+    .bnr[data-layout="cover"][data-tall] {
+      --high: clamp(30rem, 88svh, 60rem);
+    }
+
+    .bnr[data-layout="inset"] {
+      --high: clamp(22rem, 54svh, 36rem);
+    }
+
+    .bnr[data-layout="inset"][data-tall] {
+      --high: clamp(28rem, 72svh, 48rem);
+    }
+
+    /* Words at the side: the thing stands at the other one, as high as the banner. */
+    .bnr[data-side="start"] .bnr-slide[data-beside] {
+      grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 54%);
+    }
+
+    .bnr[data-side="start"] .bnr-slide[data-beside] picture {
+      grid-area: 1 / 2;
+      margin-inline-end: 1rem;
+    }
+
+    .bnr[data-side="start"] .bnr-slide[data-beside] .bnr-words {
+      grid-area: 1 / 1;
+      align-self: center;
+    }
+
+    .bnr[data-layout="cover"][data-side="start"] .bnr-slide[data-beside] .bnr-words {
+      padding-inline: max(var(--theme-gutter), calc((100vw - var(--theme-container-width)) / 2 + var(--theme-gutter))) 1rem;
+    }
+
+    .bnr[data-layout="half"] .bnr-slide[data-words] {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .bnr[data-layout="half"] picture {
+      aspect-ratio: auto;
+      block-size: clamp(24rem, 64svh, 42rem);
+    }
+
+    .site-root[data-theme-radius="arch"] .bnr[data-layout="half"] picture {
+      inline-size: min(76%, 34rem);
+      margin: 3rem auto 0;
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
+    }
+
+    .bnr[data-layout="half"] .bnr-words {
+      display: grid;
+      align-items: center;
+      padding: 3rem clamp(2rem, 6vw, 6rem);
+    }
+
+    .bnr[data-layout="half"][data-side="middle"] .bnr-words {
+      text-align: center;
+    }
+
+    /* The dots stand under the words, never across the photo's edge. */
+    .bnr[data-layout="half"] .bnr-steps {
+      inset-block-end: 1.25rem;
+      inset-inline: 50% 0;
+      justify-content: flex-start;
+      padding-inline: calc(clamp(2rem, 6vw, 6rem) - 0.75rem);
+    }
+
+    .bnr[data-layout="half"][data-side="middle"] .bnr-steps {
+      justify-content: center;
+    }
+
+    .bnr[data-layout="trio"] .bnr-track {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+      grid-template-rows: repeat(2, minmax(0, 1fr));
+      gap: 0.75rem;
+      block-size: clamp(20rem, 31vw, 27rem);
+    }
+
+    .bnr[data-layout="trio"][data-many="1"] .bnr-track,
+    .bnr[data-layout="trio"][data-many="2"] .bnr-track {
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    .bnr[data-layout="trio"][data-many="1"] .bnr-track {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .bnr[data-layout="trio"] .bnr-slide:first-child {
+      grid-column: 1;
+      grid-row: 1 / -1;
+    }
+
+    .bnr[data-layout="trio"] .bnr-slide:nth-child(n) picture {
+      aspect-ratio: auto;
+      block-size: 100%;
+    }
+
+    .bnr[data-layout="trio"] .bnr-slide[data-beside]:nth-child(n) {
+      aspect-ratio: auto;
+    }
+
+    .bnr[data-layout="trio"] .bnr-slide[data-beside]:nth-child(n) picture {
+      block-size: auto;
+    }
+
+    .bnr[data-layout="trio"] .bnr-words {
+      --fade: 5rem;
+      padding: var(--fade) 1.25rem 1.25rem;
+    }
+
+    .bnr[data-layout="trio"] .bnr-slide:first-child .bnr-words {
+      padding: var(--fade) 2rem 1.75rem;
+    }
+
+    .bnr[data-layout="trio"] .bnr-slide:first-child .bnr-title {
+      font-size: var(--theme-text-page);
     }
 
     .bnr[data-layout="strip"] picture {
       aspect-ratio: auto;
-      block-size: clamp(16rem, 27.5vw, 24.75rem);
+      block-size: clamp(12rem, 18vw, 17rem);
     }
 
-    .bnr:not([data-layout="beside"]) .bnr-words {
-      --fade: 8rem;
-      padding: var(--fade) 2rem 1.5rem;
+    .bnr[data-layout="strip"] .bnr-words {
+      padding: 4rem 2rem 1.5rem;
     }
 
-    .bnr[data-layout="cover"] picture {
+    .bnr[data-layout="strip"] .bnr-slide[data-beside] {
       aspect-ratio: auto;
-      block-size: clamp(22rem, 39vw, 35rem);
-      max-block-size: 66svh;
+      block-size: clamp(12rem, 18vw, 17rem);
     }
 
-    .bnr[data-layout="cover"] .bnr-words {
-      padding-inline: var(--theme-gutter);
-    }
-
-    .bnr[data-layout="cover"] .bnr-title {
-      font-size: var(--theme-text-banner);
-      line-height: var(--theme-line-banner);
-    }
-
-    .bnr[data-layout="beside"] .bnr-slide[data-words] {
-      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-      gap: 3rem;
-      align-items: center;
-    }
-
-    .bnr[data-layout="beside"] picture {
-      aspect-ratio: auto;
-      block-size: clamp(20rem, 39vw, 35rem);
-      margin: 0;
-      border-radius: var(--theme-card-radius);
-      overflow: hidden;
-    }
-
-    .bnr[data-layout="beside"] .bnr-words {
-      padding: 0;
-    }
-
-    .bnr[data-layout="beside"] .bnr-title {
-      font-size: var(--theme-text-banner);
-      line-height: var(--theme-line-banner);
-    }
-
-    .bnr[data-layout="beside"] .bnr-text {
-      margin-block-start: 1rem;
+    .bnr[data-layout="strip"] .bnr-title {
+      font-size: var(--theme-text-page);
     }
   }
 </style>
@@ -308,7 +716,11 @@ const external = (href: string) => href.startsWith("https://");
     banner.dataset.bound = "";
     const track = banner.querySelector<HTMLElement>(".bnr-track")!;
     const steps = [...banner.querySelectorAll<HTMLElement>("[data-banner-to]")];
-    const mark = (at: number) => steps.forEach((step, index) => (index === at ? step.setAttribute("aria-current", "true") : step.removeAttribute("aria-current")));
+    const mark = (at: number) => {
+      steps.forEach((step, index) => (index === at ? step.setAttribute("aria-current", "true") : step.removeAttribute("aria-current")));
+      // The dots, and a header that lies on the banner, are ink on a pale slide and white on another.
+      banner.toggleAttribute("data-pale", track.children[at]?.hasAttribute("data-pale") ?? false);
+    };
     let asked: number | null = null;
     banner.addEventListener("click", (event) => {
       const step = (event.target as Element).closest<HTMLElement>("[data-banner-to]");

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { SaveErrorBanner } from "~/components/admin/shared/SaveBar";
@@ -17,8 +17,11 @@ export function OnlineStorePage({
   actions,
   presence,
   presenceKey,
+  width = "settings",
   children,
 }: {
+  /** A page of pictures takes the room a list has. */
+  width?: ComponentProps<typeof Page>["width"];
   title: ReactNode;
   /** A parent page: shows the back arrow. */
   back?: { to: "/admin/online-store/navigation"; label: string };
@@ -28,7 +31,7 @@ export function OnlineStorePage({
   children: ReactNode;
 }) {
   return (
-    <Page width="settings" className="@container space-y-4 pb-10" data-presence-root={presenceKey}>
+    <Page width={width} className="@container space-y-4 pb-10" data-presence-root={presenceKey}>
       <div className="flex min-h-11 flex-wrap items-center gap-2 lg:pointer-fine:min-h-9">
         {back ? (
           <Link

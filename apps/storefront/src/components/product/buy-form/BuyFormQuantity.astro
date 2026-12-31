@@ -50,6 +50,13 @@ const { formId, hidden, label, decrease, increase, beside = false } = Astro.prop
     border-radius: var(--theme-button-radius);
   }
 
+  /* On a narrow phone it leaves the buttons beside it their words. */
+  @container product (max-width: 24rem) {
+    .buy-row .buy-stepper {
+      grid-template-columns: 2.25rem 2rem 2.25rem;
+    }
+  }
+
   .buy-stepper > * {
     display: grid;
     min-inline-size: 0;

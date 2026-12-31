@@ -46,6 +46,7 @@
     "db:studio": "drizzle-kit studio --config packages/database/drizzle.config.ts",
     "check:env": "node scripts/check-worker-env.mjs",
     "check:dead-code": "node apps/storefront/scripts/generate-build-id.js && knip --no-progress && node scripts/test-only-exports.mjs",
+    "theme:pictures": "node scripts/theme-pictures.mjs",
     "check:admin-perf": "node scripts/admin-perf-check.mjs",
     "check:storefront-budgets": "node apps/storefront/scripts/client-chunk-graph.mjs --check",
     "check:sdk-budgets": "node scripts/plugin-sdk-size.mjs --check",

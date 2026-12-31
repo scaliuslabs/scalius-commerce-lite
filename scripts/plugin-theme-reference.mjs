@@ -23,10 +23,20 @@ const TOKENS = {
   colorScheme: "Which colours buyers see: these, the dark ones, or what their device asks for",
   colorSchemeToggle: "A switch between light and dark in the header",
   typography: "The heading and text fonts, with a Bangla font for each",
-  grid: "How products stand together: the page's margin, the gaps, the edge of a card and how many are across",
-  cardSize: "One more or one fewer product across on a computer",
-  radius: "Corners: a field, a card and a sheet, from one choice; `round` has round buttons",
-  imageRatio: "The frame of a product photo on cards; `auto` takes the shape most photos of the page have, of those the grid allows",
+  titles: "How large titles are",
+  titleSide: "Titles at the start of the line or in the middle of the page",
+  capitals: "Titles, menus and buttons in capital letters",
+  radius: "Corners of cards, photos, fields and sheets; `arch` rounds the top of a photo",
+  room: "The space between the parts of a page",
+  buttonShape: "The corners of buttons",
+  buttonEffect: "What a button does under the pointer",
+  secondButton: "The button beside the main one",
+  across: "Products side by side on a wide computer; fewer fit on smaller ones",
+  acrossPhone: "Products side by side on a phone",
+  gap: "The space between products; `touching`: next to none",
+  imageRatio: "The shape of a product photo's frame on cards",
+  photoFit: "A photo of another shape: stands whole in the frame, or fills it and is cut",
+  photoGround: "What lies behind a photo: nothing, one colour, or every product on a colour of its own",
   headerTone: "The colours of the store's header",
 };
 
@@ -46,7 +56,10 @@ const PARTS = [
       "topBar.settings.link": ["Where a press on it goes", true],
       "header.variant": ["The header's layout"],
       "header.settings.talk": ["How a buyer reaches the shop from it: one button that asks, or the phone number"],
-      "navigation.source": ["The links of the menus: the merchant's own and the categories, his menu alone, or none. How they open follows their number", true],
+      "header.settings.over": ["The header lies over the first photo of the homepage"],
+      "header.settings.menu": ["How categories open on a computer"],
+      "header.settings.phoneMenu": ["How they open on a phone"],
+      "navigation.source": ["The links of the menus: the merchant's own and the categories, his menu alone, or none", true],
       "mobileNav.variant": ["The menu alone on phones, or a bar of tabs at the foot too", true],
       "mobileNav.settings.tabs": ["The bar's tabs ([Templates](themes.md#templates))", true],
     },
@@ -56,8 +69,11 @@ const PARTS = [
     intro: "One card for shelves, listings, search and related products. With a card skin only the fields count.",
     keys: {
       "card.variant": ["The card's layout"],
+      "card.settings.shape": ["Whether a card has a box, a line or nothing around it"],
+      "card.settings.words": ["The words at the start of the line or in the middle"],
       "card.settings.line": ["The one line under the name: the facts of its kind, the pack, the brand, the colours or a few words"],
-      "card.settings.action": ["A round plus on the photo that adds, and counts in place"],
+      "card.settings.price": ["How loud the price is"],
+      "card.settings.button": ["How a buyer adds from the card"],
       "card.fields": ["Custom fields on the card; a skin reads them in `product.fields`", true],
     },
   },
@@ -65,24 +81,34 @@ const PARTS = [
     title: "Listing",
     intro: "Categories, collections, brands and search. With a listing skin only the keys marked below still count.",
     keys: {
-      "listing.layout.variant": ["Pictures, rows with facts, or a row per sub-category; `auto` takes rows where the goods have facts"],
-      "listing.filters": ["The filters in a column at the left of a computer, or as buttons above the goods", true],
+      "listing.layout.variant": ["Pictures, rows with facts, or a row per sub-category"],
+      "listing.filters": ["The filters in a column at the left of a computer, or as buttons above the products", true],
+      "listing.head": ["The top of the page: words alone, or with the category's photo"],
+      "listing.groups": ["How sub-categories stand above the products"],
+      "listing.more": ["How the next products come"],
     },
   },
   {
     title: "Product page",
-    after: productLayoutTable,
     intro: "With a product page skin these keys draw the store's parts you place: `<Gallery />`, `<BuyForm />` and `<ProductModule />`.",
     keys: {
-      "product.layout": ["How the page stands; the table below says what each layout fixes", true],
-      "product.quantity": ["\"How many\" on the page; it is always in the cart", true],
-      "product.secondButton": ["Add to cart and Buy now; `false`: the layout's one button", true],
+      "product.photos": ["Where the small photos stand on a computer, or all photos as a grid or a column", true],
+      "product.width": ["How much of a computer's width the photos take", true],
+      "product.phonePhotos": ["How a phone shows that there are more photos", true],
+      "product.optionWords": ["How options in words look: sizes, lengths, amounts", true],
+      "product.optionColours": ["How colours look", true],
+      "product.facts": ["The key facts: a table, three large ones (`signs`), one line, or none", true],
+      "product.details": ["How the description and the rest stand: open, folded, in tabs, or cut with \"Read more\"", true],
+      "product.detailsAt": ["Beside the photos or below them", true],
+      "product.buttons": ["Two buttons side by side, one above the other, or one alone", true],
+      "product.buyNow": ["Buy now beside Add to cart", true],
+      "product.amount": ["Where \"How many\" stands; it is always in the cart", true],
+      "product.sum": ["The button says what the buyer pays", true],
+      "product.bar": ["Where a bar with the button stays in sight while the page moves", true],
       "product.emi": ["The cheapest monthly payment under the buttons", true],
       "product.whatsapp": ["The store's WhatsApp and phone number under the buttons", true],
       "product.below": ["The modules of the page, in order. `<ProductModule />` draws only a module this list names (`description` always)", true],
       "product.apps": ["Components of apps, in order", true],
-      "product.fewFacts.below": ["A product with fewer facts to show (key details, options, offers) draws in another layout", true],
-      "product.fewFacts.use": ["That layout: a ready-made one, or one of `layouts`", true],
     },
   },
   {
@@ -115,6 +141,7 @@ const PARTS = [
     skinned: false,
     intro: "No skin draws these pages. The cart, the drawer and the payment step are arranged under `privatePages` ([Private pages](private-pages.md)).",
     keys: {
+      "cart.after": ["What a buyer sees after Add to cart"],
       "checkout.summary": ["The totals beside the payment or above it"],
       "checkout.paymentChoices": ["Payment methods as rows or tiles"],
       "receipt.layout": ["The receipt in one column or two"],
@@ -123,34 +150,6 @@ const PARTS = [
     },
   },
 ];
-
-/** What each product layout fixes and where its choices start, from the store's own table (product-layouts.ts). */
-const LAYOUT_WORDS = {
-  photos: "Photos on a computer: `one` large with small ones beside it, all in `pairs`, or all in a `column`",
-  columns: "Columns on a wide computer",
-  phonePhoto: "The most a photo takes of a phone's height, in percent",
-  phoneStrip: "Small photos under the large one on a phone, from five photos on",
-  facts: "The key facts: a table beside the photo, or one line",
-  rows: "The rows on a computer: beside the photos, or below them",
-  button: "The one button; the filled one of two",
-  sum: "The filled button says what the buyer pays",
-};
-function productLayoutTable(layouts) {
-  const ids = Object.keys(layouts);
-  const cellsOf = (values) => values.map((value) => (typeof value === "object" ? code(JSON.stringify(value)) : value === undefined ? "" : code(String(value))));
-  const starts = [...new Set(ids.flatMap((id) => Object.keys(layouts[id].starts)))];
-  const fixed = Object.keys(layouts[ids[0]]).filter((key) => key !== "starts");
-  const unknown = fixed.filter((key) => !LAYOUT_WORDS[key]);
-  if (unknown.length > 0) throw new Error(`scripts/plugin-theme-reference.mjs: what a product layout fixes without words: ${unknown.join(", ")}.`);
-  return [
-    "What a layout fixes, and where its choices start. Nothing else depends on the layout.",
-    "",
-    `| | ${ids.map(code).join(" | ")} |`,
-    `| --- |${" --- |".repeat(ids.length)}`,
-    ...fixed.map((key) => `| ${LAYOUT_WORDS[key]} | ${cellsOf(ids.map((id) => layouts[id][key])).join(" | ")} |`),
-    ...starts.map((key) => `| ${code(`product.${key}`)} starts as | ${cellsOf(ids.map((id) => layouts[id].starts[key])).join(" | ")} |`),
-  ];
-}
 
 /** A leaf's values in words, from its JSON Schema. */
 function valuesOf(schema) {
@@ -207,7 +206,7 @@ function defaultText(value) {
 }
 
 /** The page, from the JSON Schemas of a template's tokens and blocks and the default theme. */
-export function renderThemeTemplateReference({ version, tokens, blocks, defaults, productLayouts }) {
+export function renderThemeTemplateReference({ version, tokens, blocks, defaults }) {
   const { colors, darkColors: _dark, ...plain } = tokens.properties;
   const tokenKeys = templateKeys({ properties: plain });
   const blockKeys = templateKeys(blocks);
@@ -248,12 +247,12 @@ export function renderThemeTemplateReference({ version, tokens, blocks, defaults
     "The last column says whether the key still counts when your own skin draws that part.",
     "",
   ];
-  for (const { title, intro, keys, skinned = true, after } of PARTS) {
+  for (const { title, intro, keys, skinned = true } of PARTS) {
     lines.push(`### ${title}`, "", intro, "", `| Key | Values | Default theme | What it changes |${skinned ? " With your skin |" : ""}`, `| --- | --- | --- | --- |${skinned ? " --- |" : ""}`);
     for (const [key, [what, counts]] of Object.entries(keys)) {
       lines.push(row([code(key), blockKeys.get(key), defaultText(valueAt(defaults.blocks, key)), what, ...(skinned ? [counts ? "counts" : "no"] : [])]));
     }
-    lines.push("", ...(after ? [...after(productLayouts), ""] : []));
+    lines.push("");
   }
   return `${lines.join("\n").trimEnd()}\n`;
 }

@@ -1,15 +1,13 @@
 /**
- * The product page's five layouts with goods that are hard to show
- * (goods.ts), each under a theme that uses it: `layout-<layout>-<good>`, and
- * the same in Bangla (`-bn`), Arabic (`-ar`) or dark colours (`-dark`). Made on
- * request, so a designer can look at any of them.
+ * The product page of every ready look with goods that are hard to show
+ * (goods.ts): `layout-<look>-<good>`, and the same in Bangla (`-bn`), Arabic
+ * (`-ar`) or dark colours (`-dark`). Made on request, so a designer can look
+ * at any of them.
  */
-import { storefrontDarkPalette, storefrontProductLayoutStart, STOREFRONT_PRODUCT_LAYOUT_IDS, type StorefrontProductLayoutId, type StorefrontTemplateId } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_START_IDS, storefrontStartTemplate, type StorefrontStartId } from "@scalius/shared/storefront-theme";
 import type { CombinationRow } from "./covering";
 import { templateWithContent, WHOLE_PAGE, type GalleryEntry } from "./entries";
 import { goodIndex } from "./goods";
-
-const THEMES: Record<StorefrontProductLayoutId, StorefrontTemplateId> = { facts: "market", quick: "daily", looks: "boutique", stage: "boutique", order: "one-product" };
 
 const GOODS: Record<string, CombinationRow> = {
   /** The ordinary one: two options, a sale, people who judged it. */
@@ -32,16 +30,15 @@ const GOODS: Record<string, CombinationRow> = {
   gone: { choices: "1", values: "11", photos: "square", stock: "out", title: "plain", story: "long", words: "plain" },
 };
 
-const ID = new RegExp(`^layout-(${STOREFRONT_PRODUCT_LAYOUT_IDS.join("|")})-(${Object.keys(GOODS).join("|")})(?:-(bn|ar|dark))?$`);
+const ID = new RegExp(`^layout-(${STOREFRONT_START_IDS.join("|")})-(${Object.keys(GOODS).join("|")})(?:-(bn|ar|dark))?$`);
 
 const made = new Map<string, GalleryEntry>();
 export function productLayoutEntry(id: string): GalleryEntry | null {
   const [, layout, good, way] = ID.exec(id) ?? [];
   if (!layout || !good) return null;
   if (!made.has(id)) {
-    const theme = templateWithContent(THEMES[layout as StorefrontProductLayoutId]);
-    theme.blocks.product = { ...theme.blocks.product, ...storefrontProductLayoutStart(layout as StorefrontProductLayoutId), fewFacts: undefined };
-    if (way === "dark") theme.tokens = { ...theme.tokens, colorScheme: "dark", darkColors: storefrontDarkPalette(theme.tokens.colors) };
+    const theme = templateWithContent(storefrontStartTemplate(layout as StorefrontStartId), layout as StorefrontStartId);
+    if (way === "dark") theme.tokens = { ...theme.tokens, colorScheme: "dark" };
     made.set(id, {
       id, family: "layouts", title: `${layout}: ${good}`, page: "product", focus: WHOLE_PAGE, theme,
       scenario: { menu: "compact", delivering: true, good: goodIndex(GOODS[good]!), ...(way === "bn" || way === "ar" ? { locale: way } : {}) },

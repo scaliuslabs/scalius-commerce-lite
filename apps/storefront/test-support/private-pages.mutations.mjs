@@ -226,7 +226,7 @@ export const MUTATIONS = {
   },
   "M10 a title's clamp on its heading": {
     why: "the line title's heading clips its link's focus ring",
-    rewrites: [rewrite("apps/storefront/src/lib/cart/line-html.ts", '<h3 class="press-lines min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="-mt-tie line-clamp-2 break-words pt-tie', '<h3 class="line-clamp-2 min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="break-words')],
+    rewrites: [rewrite("apps/storefront/src/lib/cart/line-html.ts", '<h3 class="press-lines min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="-mt-tie min-w-11 line-clamp-2 break-words pt-tie', '<h3 class="line-clamp-2 min-w-0 text-sm font-semibold text-foreground" data-part="line-title"><a href="${escapeHtml(view.productHref)}" class="break-words')],
     cases: [B4],
     expect: /\[data-part=line-title\]>a: its focus ring reads at/,
   },
@@ -295,7 +295,7 @@ export const MUTATIONS = {
   },
   "R5-A4 a filled button's hover is its colour over the page": {
     why: "the default look's filled-button hover mixes the action colour with the page, as bg-primary/90 did: white words read 4.42:1 on it",
-    rewrites: [rewrite("packages/shared/src/storefront-theme/tokens.ts", '"primary-hover": storefrontThemeHoverSurface([colors.primary], [colors["primary-foreground"]]),', '"primary-hover": storefrontThemeMix(colors.primary, colors.background, 0.1),')],
+    rewrites: [rewrite("packages/shared/src/storefront-theme/tokens.ts", '"primary-hover": buttonShade(colors, 0.13),', '"primary-hover": storefrontThemeMix(colors.primary, colors.background, 0.1),')],
     cases: ["review 5: the store's own page under a mid-tone action's light colours"],
     expect: /hovered: .* reads [\d.]+:1 on what is behind it/,
   },

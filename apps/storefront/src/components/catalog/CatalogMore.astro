@@ -18,15 +18,17 @@ interface Props {
   shown: number;
   limit: number;
   getPageUrl: (page: number) => string;
+  /** The next goods come by themselves as the buyer nears the end (`blocks.listing.more`), three times; then the button. */
+  byItself?: boolean;
 }
 
-const { page, totalPages, total, totalIsCapped = false, shown, limit, getPageUrl } = Astro.props;
+const { page, totalPages, total, totalIsCapped = false, shown, limit, getPageUrl, byItself = false } = Astro.props;
 const copy = catalogCopy((await currentRequestTheme(Astro.locals)).language).paging;
 const left = totalIsCapped ? limit : Math.min(limit, total - shown);
 ---
 
 {totalPages > 1 && (
-  <div class="lst-more" data-catalog-more>
+  <div class="lst-more" data-catalog-more data-by-itself={byItself ? "" : undefined}>
     <p data-catalog-progress data-words={copy.progress("{shown}", "{total}")} data-total={total} data-total-text={catalogCountText(total, totalIsCapped)} aria-live="polite">{copy.progress(formatCount(shown), catalogCountText(total, totalIsCapped))}</p>
     <span class="lst-bar" aria-hidden="true"><span style={`inline-size:${Math.round((shown / Math.max(1, total)) * 100)}%`}></span></span>
     {page < totalPages && (

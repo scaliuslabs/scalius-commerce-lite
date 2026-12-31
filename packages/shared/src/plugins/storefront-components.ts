@@ -132,6 +132,11 @@ export const storefrontTemplateDeclarationSchema = z.object({
    * the question that picks a theme, beside the built-in themes' own (storefront-theme/starts.ts).
    */
   sells: z.array(title).min(1).max(6).optional(),
+  /**
+   * Which of the app's `screenshots` shows a home page on this template, as a computer (4:3, 1200 x 900 is enough) and as
+   * a phone shows it (390 x 780). The theme page shows them as they are; without them it draws the template's colours.
+   */
+  pictures: z.object({ computer: z.string().max(128), phone: z.string().max(128).optional() }).strict().optional(),
   /** The theme document version `theme` was written for (`STOREFRONT_THEME_DOCUMENT_VERSION` for this release). */
   themeVersion: themeVersion("the template's theme is"),
   theme: z.record(z.string(), z.unknown()).refine((value) => JSON.stringify(value).length <= STOREFRONT_APP_TEMPLATE_MAX_BYTES, "A template's theme is at most 64 KiB."),

@@ -6,6 +6,7 @@ import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import type { HomepageBrand } from "@/lib/api/storefront";
 import { homepageBrandHref } from "@/lib/homepage-sections";
 import { mediaImageUrl } from "@/lib/media-url";
+import Rail from "@/components/ui/Rail.astro";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
 
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
@@ -22,22 +23,25 @@ const { language } = await currentRequestTheme(Astro.locals);
 const headingId = `home-${section.id}-title`;
 const title = section.settings.title.trim() || storefrontCopy(language).home.shopByBrand;
 const rail = section.settings.style === "rail";
+const Frame = rail ? Rail : Fragment;
 ---
 
 <section class="home-section brands" data-style={section.settings.style} aria-labelledby={headingId} data-brand-wall>
   <Container>
     <SectionHeader id={headingId} title={title} words={section.settings} />
-    <ul data-h-rail={rail ? "" : undefined}>
-      {brands.map((brand) => (
-        <li>
-          <a href={homepageBrandHref(brand)}>
-            {brand.logo
-              ? <img src={mediaImageUrl(brand.logo.url, 320)} alt={brand.name} width={brand.logo.width ?? 240} height={brand.logo.height ?? 160} loading="lazy" decoding="async" />
-              : <span>{brand.name}</span>}
-          </a>
-        </li>
-      ))}
-    </ul>
+    <Frame title={title}>
+      <ul data-h-rail={rail ? "" : undefined}>
+        {brands.map((brand) => (
+          <li>
+            <a href={homepageBrandHref(brand)}>
+              {brand.logo
+                ? <img src={mediaImageUrl(brand.logo.url, 320)} alt={brand.name} width={brand.logo.width ?? 240} height={brand.logo.height ?? 160} loading="lazy" decoding="async" />
+                : <span>{brand.name}</span>}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </Frame>
   </Container>
 </section>
 
@@ -49,6 +53,7 @@ const rail = section.settings.style === "rail";
     margin: 0;
     padding: 0;
     overflow-x: auto;
+    overflow-y: hidden;
     list-style: none;
     scrollbar-width: none;
   }

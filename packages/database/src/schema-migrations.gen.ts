@@ -265,4 +265,6 @@ export const SCHEMA_MIGRATIONS = [
   { version: 312, name: "0312_page_uploads", sourceSha256: "6f5a26cb7f88aaafb6560c0e45861f4b97a2d79d46a9d44c35eebeb3dee84071" },
   { version: 313, name: "0313_search_app_answers", sourceSha256: "1712d4b6040966ff786743582b63a9adfa317c48f8ea8c71f54c42c3ba3cef9c" },
   { version: 314, name: "0314_order_editing", sourceSha256: "f76467b8adaa13b9649732c511bbfb192457000c659c09103048dd8db5d9df26" },
+  { version: 315, name: "0315_photo_ground", sourceSha256: "6ef9c999bbcf83f418177f9aff6cb7e6fbfd27e40bbf2a94dd1a212b30da0b48" },
+  { version: 316, name: "0316_photo_focus", sourceSha256: "ed55a0dd1b99eed1c106ce6aea7c254b3faad7343b4bd3a7ef9f6118293299b4" },
 ] as const;

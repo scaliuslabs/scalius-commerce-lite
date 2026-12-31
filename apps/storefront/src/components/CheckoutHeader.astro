@@ -50,7 +50,7 @@ const merchantName = resolveStoreName(layoutData?.business) || copy.pageTitle;
             decoding="async"
           />
         ) : (
-          <span class:list={["type-section shop-name min-w-0 break-words", darkLogoSrc && "dark:hidden"]}>{merchantName}</span>
+          <span class:list={["type-logo shop-name min-w-0 break-words", darkLogoSrc && "dark:hidden"]}>{merchantName}</span>
         )
       }
       {

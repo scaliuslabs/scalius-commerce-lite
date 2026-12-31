@@ -1,0 +1,201 @@
+---
+// The bar with the button that stays in sight (`blocks.product.bar`): once the
+// buyer has scrolled past the buy row, it stands at the screen's foot with the
+// photo, the name, the price of the choice and the page's own button. It is a
+// likeness, never a second form: words, price and state follow the real ones,
+// and a press presses the real button, which adds, or marks what is missing
+// and brings it into view. Before the buy row is reached that row itself stands
+// at the foot (ProductSummary.astro). It rests above the footer and covers
+// nothing there.
+import type { StorefrontProductChoices } from "@scalius/shared/storefront-theme/product-layouts";
+import Container from "@/components/ui/Container.astro";
+import { wordsLang } from "@/lib/words-lang";
+
+interface Props {
+  bar: Exclude<StorefrontProductChoices["bar"], "none">;
+  name: string;
+  image: string | null;
+}
+
+const { bar, name, image } = Astro.props;
+---
+
+<div class="buy-bar" data-buy-bar={bar} inert>
+  <div class="buy-bar-in">
+    <Container class="buy-bar-row">
+      {image && <span class="buy-bar-photo photo-table rounded-control"><img class="photo" src={image} alt="" width="48" height="48" loading="lazy" decoding="async" /></span>}
+      <div class="buy-bar-words">
+        <p class="buy-bar-name" lang={wordsLang(name)}>{name}</p>
+        <div class="buy-bar-price font-semibold" data-buy-bar-price></div>
+      </div>
+      <button type="button" class="button-main" data-buy-bar-button></button>
+    </Container>
+  </div>
+</div>
+
+<script>
+  /** Off with the page's own state: a page restored or swapped starts it again. */
+  function start() {
+    const bar = document.querySelector<HTMLElement>("[data-buy-bar]");
+    const row = document.querySelector<HTMLElement>("[data-buy-row]");
+    const real = row?.querySelector<HTMLButtonElement>(".button-main[data-sx-buy]");
+    const price = row?.closest("[data-sx-product-summary], .buy")?.querySelector<HTMLElement>('[data-buy-part="price"]');
+    const button = bar?.querySelector<HTMLButtonElement>("[data-buy-bar-button]");
+    const place = bar?.querySelector<HTMLElement>("[data-buy-bar-price]");
+    if (!bar || !row || !real || !price || !button || !place) return;
+
+    const follow = () => {
+      button.textContent = real.querySelector("[data-action-label]")?.textContent?.trim() ?? real.textContent;
+      button.disabled = real.disabled;
+      for (const name of ["aria-busy", "data-done"]) {
+        const value = real.getAttribute(name);
+        if (value === null) button.removeAttribute(name);
+        else button.setAttribute(name, value);
+      }
+      // The words and struck words as they stand, without their hooks: nothing here is a buy form's part.
+      place.replaceChildren(...[...price.children].filter((each) => each.checkVisibility()).map((each) => {
+        const copy = document.createElement(each.querySelector("s") || each.localName === "s" ? "s" : "span");
+        copy.className = each.classList.contains("product-price") ? "is-price" : "";
+        copy.textContent = each.textContent;
+        return copy;
+      }));
+    };
+    follow();
+    new MutationObserver(follow).observe(real, { attributes: true, childList: true, characterData: true, subtree: true });
+    new MutationObserver(follow).observe(price, { attributes: true, childList: true, characterData: true, subtree: true });
+    button.addEventListener("click", () => real.click());
+
+    // The photo the buyer last had before him: his colour, and already here.
+    const photo = bar.querySelector("img");
+    const seen = () => document.querySelector<HTMLImageElement>("[data-gallery-photo][data-current] img");
+
+    // On while the real row stands above the screen; the row at the foot of the screen is that row itself.
+    new IntersectionObserver(([entry]) => {
+      const on = !entry!.isIntersecting && entry!.boundingClientRect.bottom < 1;
+      const { currentSrc, naturalWidth } = seen() ?? {};
+      if (on && photo && currentSrc && naturalWidth) photo.src = currentSrc;
+      bar.toggleAttribute("data-on", on);
+      bar.inert = !on;
+    }).observe(row);
+  }
+  start();
+</script>
+
+<style is:global>
+  /* It holds to the screen's foot through the whole product and takes no room of its own. */
+  .buy-bar {
+    position: sticky;
+    z-index: var(--scalius-z-content-bar, 40);
+    inset-block-end: 0;
+    block-size: 0;
+  }
+
+  /* At the product's end it rests in the gap under the last goods, never on them. */
+  .product-container > .buy-bar {
+    margin-block-start: max(var(--theme-section-gap), 5.5rem);
+  }
+
+  .product-container:has(> .buy-bar) {
+    padding-block-end: 0;
+  }
+
+  .buy-bar-in {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline: 0;
+    border-block-start: 1px solid var(--border);
+    background: var(--background);
+    padding-block-end: var(--safe-area-inset-bottom, 0px);
+    visibility: hidden;
+    translate: 0 100%;
+    transition: translate var(--theme-duration-base) var(--theme-ease), visibility 0s var(--theme-duration-base);
+  }
+
+  .buy-bar[data-on] > .buy-bar-in {
+    visibility: visible;
+    translate: none;
+    transition: translate var(--theme-duration-base) var(--theme-ease), visibility 0s;
+  }
+
+  .buy-bar-row {
+    display: flex;
+    align-items: center;
+    gap: var(--theme-space-pair);
+    padding-block: var(--theme-space-pair);
+  }
+
+  .buy-bar-photo {
+    flex: none;
+    inline-size: 3rem;
+    block-size: 3rem;
+    overflow: hidden;
+  }
+
+  .buy-bar-words {
+    flex: 1;
+    min-inline-size: 0;
+    color: var(--foreground);
+    font-size: var(--theme-text-small);
+    line-height: var(--theme-line-small);
+  }
+
+  .buy-bar-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* On the narrowest phones the price alone: the name and the row say the rest. */
+  @media (max-width: 22.49rem) {
+    .buy-bar-price > :not(.is-price) {
+      display: none;
+    }
+  }
+
+  .buy-bar-price {
+    display: flex;
+    gap: 0.375rem;
+    overflow: hidden;
+    color: var(--muted-foreground);
+    white-space: nowrap;
+  }
+
+  .buy-bar-price > .is-price {
+    color: var(--foreground);
+  }
+
+  .buy-bar-row > .button-main {
+    flex: none;
+    max-inline-size: 60%;
+    padding-inline: 1.25rem;
+  }
+
+  @media (max-width: 47.99rem) {
+    /* Beside the words there is room for the tick alone. */
+    .buy-bar-row > .button-main[data-done]::before {
+      content: "\2713";
+    }
+  }
+
+  @media (min-width: 48rem) {
+    .buy-bar[data-buy-bar="phone"] {
+      display: none;
+    }
+
+    .buy-bar-row > .button-main {
+      min-inline-size: 16rem;
+    }
+
+    /* What floats and what the keyboard reaches stay clear of it. */
+    :root:has(.buy-bar[data-buy-bar="both"][data-on]) {
+      --page-bottom-room: 4.75rem;
+      scroll-padding-block-end: 5.5rem;
+    }
+  }
+
+  @media print {
+    .buy-bar {
+      display: none;
+    }
+  }
+</style>

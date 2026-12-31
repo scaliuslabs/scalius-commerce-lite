@@ -11,6 +11,7 @@
 // every parent of a kept node.
 import { sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
+import { shownAddress } from "../media-references";
 import { NAME_FIELDS, translateRows, translationColumns, type TranslationScope } from "../translations";
 
 /** Rows one read considers (top levels first); the `/categories` index lists them all. */
@@ -53,7 +54,7 @@ export function selectCategoryNavigationRows(db: Database, limit = CATEGORY_NAVI
       slug: sql<string>`node."slug"`,
       parentId: sql<string | null>`node."parent_id"`,
       canonicalPath: sql<string | null>`node."canonical_path"`,
-      imageUrl: sql<string | null>`node."image_url"`,
+      imageUrl: shownAddress(sql`node."image_url"`),
     })
     .from(sql`"categories" AS node`)
     .where(sql`${published("node")}

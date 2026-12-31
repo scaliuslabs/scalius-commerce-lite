@@ -2,6 +2,7 @@
 // listing (CatalogListing.astro), the pieces a listing skin places
 // (CatalogEmbed.astro) and that skin's projection (`filters.placement`, absent
 // when no filters show), so a skin never lays out a column that stays empty.
+import type { StorefrontListingFilters } from "@scalius/shared/storefront-theme";
 import { STOREFRONT_FILTER_VALUES_IN_HTML } from "@scalius/shared/storefront-theme";
 import type { BuyerPriceRange, ProductFacet, RatingFacetValue } from "@/lib/api";
 import { catalogFacetGroups, catalogFacetValueCounts, catalogRatingRows, showsCatalogPriceFilter, visibleCatalogFacets } from "@/lib/catalog-filters";
@@ -46,4 +47,4 @@ export function catalogControls(input: CatalogControlsInput) {
  * (host-contract.ts `catalogFilters`): its data and the embed's wrapper say the
  * same, whatever the store's own markup calls its places.
  */
-export const skinFilterPlacement = (placement: "left" | "above"): "sidebar" | "bar" => (placement === "left" ? "sidebar" : "bar");
+export const skinFilterPlacement = (placement: StorefrontListingFilters): "sidebar" | "bar" => (placement === "left" ? "sidebar" : "bar");

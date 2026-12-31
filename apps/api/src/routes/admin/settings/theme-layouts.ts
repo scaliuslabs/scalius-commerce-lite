@@ -19,7 +19,6 @@ import {
 import {
   STOREFRONT_LAYOUT_KINDS,
   STOREFRONT_LAYOUT_NAME_MAX,
-  STOREFRONT_LAYOUT_SUITS,
   STOREFRONT_MAX_SECTIONS,
   storefrontLayoutChoiceSchema,
   storefrontLayoutIdSchema,
@@ -63,7 +62,6 @@ const layoutSchema = z.object({
   state: z.enum(["live", "draft", "gone"]).openapi({ description: "`draft`: buyers see it from the next publish on. `gone`: things name it and draw `use` instead." }),
   use: z.string().nullable().openapi({ description: "What the things of a gone one draw: a layout, `default`, or null, as if they had named none." }),
   sketch: z.union([storefrontLayoutSketchSchema, z.null()]).openapi({ description: "Its parts in a few words, for a small picture." }),
-  suits: z.array(z.enum(STOREFRONT_LAYOUT_SUITS)).openapi({ description: "Kinds of thing that draw it by themselves until somebody chooses another." }),
   uses: usesSchema,
 }).openapi("ThemeLayout");
 
@@ -86,7 +84,7 @@ app.openapi(createRoute({
 }), async (c) => {
   const language = staffLanguage(c.req.raw);
   const { layouts, ...revisions } = await listThemeLayouts(c.get("db"));
-  return ok(c, { ...revisions, layouts: layouts.map((layout) => ({ ...layout, suits: [...layout.suits], name: wordsIn(layout.name, language), for: layout.for === null ? null : wordsIn(layout.for, language) })) });
+  return ok(c, { ...revisions, layouts: layouts.map((layout) => ({ ...layout, name: wordsIn(layout.name, language), for: layout.for === null ? null : wordsIn(layout.for, language) })) });
 });
 
 const idsSchema = z.array(z.string().min(1).max(180)).min(1).max(LAYOUT_ASSIGN_MAX).optional();

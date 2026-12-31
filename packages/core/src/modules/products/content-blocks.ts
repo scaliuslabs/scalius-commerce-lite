@@ -33,6 +33,8 @@ import { filterEquals } from "../../utils/in-json-array";
 import { textChunk, textChunkColumns } from "../../utils/text-chunk";
 import { deps } from "../../cache-deps";
 import { storedMediaUrl } from "../../integrations/storage";
+import { mediaMarkSql } from "../media-references";
+import type { MediaMark } from "@scalius/shared/media-variants";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
@@ -551,6 +553,7 @@ export async function loadProductPageBlockMedia(db: Database, mediaIds: readonly
         kind: media.kind,
         objectKey: media.objectKey,
         variantWidth: media.variantWidth,
+        mark: mediaMarkSql(),
         altText: media.altText,
         width: media.width,
         height: media.height,
@@ -565,6 +568,10 @@ export async function loadProductPageBlockMedia(db: Database, mediaIds: readonly
             SELECT poster.variant_width FROM ${media} AS poster
             WHERE poster.id = "media"."poster_media_id" AND poster.kind = 'image' AND poster.status = 'ready'
         )`,
+        posterMark: sql<MediaMark | null>`(
+            SELECT ${mediaMarkSql("poster")} FROM ${media} AS poster
+            WHERE poster.id = "media"."poster_media_id" AND poster.kind = 'image' AND poster.status = 'ready'
+        )`,
     }).from(media).where(and(
         sql`${media.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(mediaIds.slice(0, PRODUCT_CONTENT_BLOCK_MEDIA_MAX))}))`,
         filterEquals(media.status, "ready"),
@@ -572,7 +579,7 @@ export async function loadProductPageBlockMedia(db: Database, mediaIds: readonly
     deps.mediaItems(rows.map((row) => row.posterMediaId));
     // A row whose key cannot be published stays out (declared by storedMediaUrl).
     return rows.flatMap((row) => {
-        const url = storedMediaUrl(row.id, row.objectKey, row.variantWidth);
+        const url = storedMediaUrl(row.id, row.objectKey, row.variantWidth, row.mark);
         if (url === null) return [];
         return [{
             id: row.id,
@@ -581,7 +588,7 @@ export async function loadProductPageBlockMedia(db: Database, mediaIds: readonly
             altText: row.altText,
             width: row.width,
             height: row.height,
-            posterUrl: row.posterMediaId ? storedMediaUrl(row.posterMediaId, row.posterObjectKey, row.posterVariantWidth) : null,
+            posterUrl: row.posterMediaId ? storedMediaUrl(row.posterMediaId, row.posterObjectKey, row.posterVariantWidth, row.posterMark) : null,
         }];
     });
 }

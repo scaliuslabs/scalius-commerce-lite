@@ -1,11 +1,13 @@
 ---
 // A page part the theme editor selects from its preview (THEME_EDITOR_MARKS):
-// only a theme preview passes an id, so a buyer's page carries no wrapper.
-// The wrapper takes no box of its own (display: contents); the editor's
-// bridge measures what it holds.
+// only a theme preview passes an id. The mark stands on the part's own
+// elements, so the preview has the elements a buyer's page has and no more.
+import { markThemeEditorPart } from "@/lib/theme-editor-mark";
+
 interface Props {
   id: string | null;
 }
 const { id } = Astro.props;
+const marked = id ? markThemeEditorPart(await Astro.slots.render("default"), id) : null;
 ---
-{id ? <div class="contents" data-theme-section-id={id}><slot /></div> : <slot />}
+{marked === null ? <slot /> : <Fragment set:html={marked} />}

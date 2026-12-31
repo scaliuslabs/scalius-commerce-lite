@@ -7,14 +7,15 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { DESIGN_RULES, measureDesign, measureFocus, measureScrollJump, pageFingerprint } from "./design-rules.mjs";
+import { photoFindings } from "./photo-truth.mjs";
 import { contrastFindings } from "./pixel-rules.mjs";
 import { HEIGHTS, browserOptions, seedStorage, startServer, storages, workerContext } from "./gallery.mjs";
 import { STATES } from "./states.mjs";
 import { groupFindings, writeContactSheets, writePairsReport } from "./pairs-report.mjs";
 
 const QUICK_ROWS = 260;
-/** A page may move this much in all before it reads as a jump (Chrome's "good" is 0.1). */
-const MAX_SHIFT = 0.05;
+/** A page may move this much in all before it reads as a jump (Chrome's "good"). The gallery's fonts come later than a built shop's, where `--speed` counts none. */
+const MAX_SHIFT = 0.1;
 /** What still matters on paper: nobody presses it, and it has sizes of its own. */
 const ON_PAPER = ["overlap", "cut-text", "squeezed-text", "lines-touch", "hole", "stretched-photo", "paper"];
 
@@ -56,10 +57,10 @@ async function judge({ contexts, server, row, id, known, out, cropLeft }) {
     const measured = await page.evaluate(measureDesign, { touch, page: row.page, state: row.state });
     if (row.state === "print") measured.findings = measured.findings.filter(({ rule }) => ON_PAPER.includes(rule));
     measured.scrollY = await page.evaluate(() => scrollY);
-    result.findings.push(...measured.findings, ...await contrastFindings(page, measured));
+    result.findings.push(...measured.findings, ...await contrastFindings(page, measured), ...(row.state === "loading" ? [] : await photoFindings(page)));
     if (loaded.value > MAX_SHIFT) result.findings.push({ rule: "layout-shift", at: loaded.from[0] ?? "page", what: loaded.from.join(", "), message: `The page moved by ${loaded.value.toFixed(3)} while it loaded (at most ${MAX_SHIFT}).`, box: { x: 0, y: 0, w: width, h: height } });
     result.shot = `shots/${id}.jpg`;
-    await page.screenshot({ path: join(out, result.shot), type: "jpeg", quality: 62, animations: "disabled", caret: "hide" });
+    await page.screenshot({ path: join(out, result.shot), type: "jpeg", quality: 62, animations: "allow", caret: "hide" });
     if (row.state === "focus") {
       await page.keyboard.press("Tab");
       result.findings.push(...await page.evaluate(measureFocus, { limit: 60 }));
@@ -96,7 +97,7 @@ async function crop(page, box, path) {
   const top = Math.min(Math.max(0, box.y + Math.min(box.h, 700) / 2 - tall / 2), Math.max(0, total - tall));
   const wide = Math.min(width, Math.max(box.w + 160, 360));
   const left = Math.min(Math.max(0, box.x + box.w / 2 - wide / 2), width - wide);
-  await page.screenshot({ path, type: "jpeg", quality: 70, fullPage: true, animations: "disabled", clip: { x: left, y: top, width: wide, height: Math.min(tall, total - top) } });
+  await page.screenshot({ path, type: "jpeg", quality: 70, fullPage: true, animations: "allow", clip: { x: left, y: top, width: wide, height: Math.min(tall, total - top) } });
   await mark.evaluate((node) => node.remove());
 }
 
@@ -177,6 +178,16 @@ export async function runPairs(args) {
 const SEEN_IN_TIME = {
   "navigation.source=menu": "the gallery's menu and its categories hold the same links",
   "token.imageRatio=square": "what the automatic shape gives the gallery's photos",
+  "token.imageRatio=auto": "the same, where the theme's own shape is what the photos have",
+  "token.buttonEffect": "what a button does under the pointer (interactions)",
+  "listing.more": "how the next goods come, once the end is near",
+  "listing.groups": "the gallery's categories have no three subcategories; the customizer says that it needs them",
+  "card.line=words": "the gallery's goods have no short description; the customizer says that only goods that have it show it",
+  "product.sum=true": "two buttons side by side have no room for it; the customizer says so",
+  "product.optionColours=dots": "what a choice by photos falls back to where a color has no photo, as in the gallery",
+  "+menu=": "what a press on a name opens (test:opens, the menu cases)",
+  "+phoneMenu=": "the same on a phone",
+  "+over=": "only over a banner from edge to edge at the top of the homepage; the customizer says so",
 };
 
 async function silentSettings({ browser, servers, pages }) {
@@ -206,7 +217,7 @@ async function silentSettings({ browser, servers, pages }) {
   const bases = new Map(singles.filter((single) => single.setting === null).map((single) => [single.ground, seen.get(single.id)]));
   const settings = Map.groupBy(singles.filter((single) => single.setting !== null), (single) => `${single.row.look}: ${single.setting}`);
   const findings = [...settings].flatMap(([name, places]) => {
-    if (Object.keys(SEEN_IN_TIME).some((known) => name.split(": ")[1].startsWith(known))) return [];
+    if (Object.keys(SEEN_IN_TIME).some((known) => known.startsWith("+") ? name.includes(known) : name.split(": ")[1].startsWith(known))) return [];
     return places.some((single) => seen.get(single.id) !== bases.get(single.ground)) ? []
       : [{ rule: "silent-setting", at: name, what: name, message: `Changes nothing on ${[...new Set(places.map(({ row }) => `${row.page} ${row.width}`))].join(", ")}.` }];
   });

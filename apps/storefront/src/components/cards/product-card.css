@@ -1,20 +1,20 @@
 /*
- * The product card (CoreProductCard.astro) in the ways goods stand
- * (`data-grid` on the grid or row it lies in, tokens.ts STOREFRONT_GRIDS):
- * `shelf` and `basket` a line round it, `wall` and `gallery` the photo alone
- * on its panel, `rows` the photo beside the words, `menu` the words beside a
- * smaller photo. Every value is a theme token. Unlayered, like
- * theme-foundation.css, so it wins over utilities whichever sheet loads first.
+ * The product card (CoreProductCard.astro) in the shapes a theme chooses
+ * (`data-shape`): `plain`, the photo and its words under it; `box`, all of it
+ * in one box that lies on the page; `tile`, both on one ground, the name
+ * large; `beside`, the photo at the left. In a list of facts
+ * (`data-stands="rows"` on its grid) every shape stands one a row. Every value
+ * is a theme token. Unlayered, like theme-foundation.css, so it wins over
+ * utilities whichever sheet loads first.
  */
 
 .site-root .product-card {
+  --inside: 0.75rem;
   position: relative;
   display: grid;
-  grid-template: "photo" auto "words" 1fr / minmax(0, 1fr);
+  grid-template: "photo" auto "words" 1fr "add" auto / minmax(0, 1fr);
   block-size: 100%;
   min-inline-size: 0;
-  border: var(--theme-card-edge, 0 solid transparent);
-  border-radius: var(--theme-card-radius);
   color: var(--foreground);
 }
 
@@ -23,20 +23,139 @@
   border-radius: var(--theme-card-radius);
 }
 
-/* A photo flush with its card takes the card's corner at the top only. */
-.site-root :is([data-grid="shelf"], [data-grid="basket"]) .product-card-media {
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
+/* Goods that touch run to the edges of the screen: their words keep a margin of their own. */
+.site-root[data-theme-gap="touching"] .product-grid[data-stands="pictures"] > .product-card[data-shape="plain"] > .product-card-body {
+  padding: 0.75rem 0.75rem 1.5rem;
+}
+
+.site-root[data-theme-gap="touching"] :is(.product-card.product-card, .product-card-media) {
+  border-radius: 0;
+}
+
+/* ── In a box on the page ── */
+.site-root .product-card[data-shape="box"] {
+  overflow: hidden;
+  border: 1px solid var(--card-line);
+  border-radius: var(--theme-card-radius);
+  background: var(--card);
+  transition: border-color var(--theme-duration-base) var(--theme-ease);
+}
+
+.site-root .product-card[data-shape="box"] > .product-card-media {
+  border-radius: 0;
+}
+
+.site-root .product-card[data-shape="box"] > .product-card-body {
+  padding: var(--inside);
+}
+
+/* ── Photo and words on one ground ── */
+.site-root .product-card[data-shape="tile"] {
+  --inside: 1rem;
+  overflow: hidden;
+  border-radius: var(--theme-card-radius);
+  background: var(--photo-ground, var(--theme-card-ground));
+}
+
+.site-root .product-card[data-shape="tile"] > .product-card-media {
+  background: none;
+}
+
+.site-root .product-card[data-shape="tile"] > .product-card-body {
+  gap: 0.375rem;
+  padding: 0.625rem var(--inside) var(--inside);
+}
+
+.site-root .product-card[data-shape="tile"] .product-card-name {
+  font: var(--theme-title-weight) min(calc(var(--theme-text-name) * 1.3), var(--theme-card-most)) / var(--theme-line-tile) var(--theme-font-heading);
+  letter-spacing: var(--theme-title-tracking);
+}
+
+.site-root[data-theme-radius="arch"] .product-card[data-shape="tile"] > .product-card-body {
+  padding-block-start: 1rem;
+}
+
+/* On a dark page the tile is a card; its photo reaches the edges. Nothing stands higher or lower than on a light one:
+   the page keeps its place when a buyer changes it. */
+:root[data-color-scheme="dark"] .site-root .product-card[data-shape="tile"] {
+  background: var(--card);
+}
+
+:root[data-color-scheme="dark"] .site-root .product-card[data-shape="tile"] > .product-card-media {
+  border-radius: 0;
+  background: var(--photo-ground, var(--theme-card-ground));
+}
+
+@container product-grid (width >= 57rem) {
+  .site-root .product-card[data-shape="tile"] {
+    --inside: 1.5rem;
+  }
+}
+
+/* ── The photo at the left ── */
+.site-root .product-card[data-shape="beside"] {
+  overflow: hidden;
+  grid-template: "photo words" 1fr "photo add" auto / 42% minmax(0, 1fr);
+  border: 1px solid var(--card-line);
+  border-radius: var(--theme-card-radius);
+  background: var(--card);
+}
+
+.site-root .product-card[data-shape="beside"] > .product-card-media {
+  block-size: 100%;
+  aspect-ratio: auto;
+  min-block-size: 9.5rem;
+  border-radius: 0;
+}
+
+.site-root .product-card[data-shape="beside"] > .product-card-body {
+  padding: 0.875rem;
+}
+
+.site-root .product-card[data-shape="beside"] .product-card-facts {
+  display: grid;
+  white-space: normal;
+}
+
+.site-root .product-card[data-shape="beside"] .product-card-facts > span + span::before {
+  content: none;
+}
+
+/* Whatever it holds stays as wide as the card, in the middle too: a line that does not fit ends in "…". */
+.site-root .product-card-body > * {
+  max-inline-size: 100%;
+}
+
+/* ── Its words in the middle ── */
+.site-root .product-card[data-words="middle"] > .product-card-body {
+  align-items: center;
+  text-align: center;
+}
+
+.site-root .product-card[data-words="middle"] .sf-price {
+  justify-content: center;
+}
+
+/* ── Its price ── */
+.site-root .product-card[data-price="loud"] .sf-price-current {
+  font-size: var(--theme-text-loud);
+  font-weight: 600;
+}
+
+.site-root .product-card[data-price="quiet"] :is(.sf-price-current, .sf-price-compare, .sf-price-save) {
+  font-size: var(--theme-text-name);
+  font-weight: 400;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .site-root .product-card:hover {
-    border-color: var(--input);
+  .site-root .product-card:is([data-shape="box"], [data-shape="beside"]):hover {
+    border-color: var(--foreground);
   }
 
   .site-root .product-card:hover .product-card-link {
     text-decoration: underline;
-    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
   }
 }
 
@@ -85,13 +204,19 @@
   pointer-events: none;
 }
 
+/* Under an arch the corner is cut away: what stands there stands under its middle. */
+.site-root[data-theme-radius="arch"] .product-card-badges {
+  inset-inline: 0;
+  align-items: center;
+}
+
 .site-root .product-card-body {
   display: flex;
   grid-area: words;
   flex-direction: column;
   gap: 0.25rem;
   min-inline-size: 0;
-  padding: var(--theme-card-inside);
+  padding: 0.75rem 0 0;
 }
 
 /* The name: 14, plain, up to two lines; the price is the heaviest word. */
@@ -101,17 +226,14 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font: 400 var(--theme-text-name) / var(--theme-line-name) var(--theme-font-body);
+  /* (Two across the narrowest phones a long word still stands whole on its line.) */
+  font: 400 min(var(--theme-text-name), var(--theme-card-most)) / var(--theme-line-name) var(--theme-font-body);
   letter-spacing: 0;
-}
-
-.site-root [data-grid="gallery"] .product-card-name {
-  font-size: var(--theme-text-body);
 }
 
 /* The keyboard brings the whole card into sight, not only its name: nothing of it lies under a bar at the foot. */
 .site-root .product-card-link {
-  scroll-margin-block: 1rem 5rem;
+  scroll-margin-block: 1rem calc(var(--page-bottom-room, 4rem) + 1rem);
   color: inherit;
   text-decoration: none;
   overflow-wrap: anywhere;
@@ -199,41 +321,48 @@
 }
 
 /* ─── Add from the card ──────────────────────────────────────────────────
-   Round on the photo's lower corner, 36 seen and 48 pressed. It holds the
-   number that lies in the cart; pressed again it opens to its left into
-   - 1 +, the plus staying under the finger. */
+   `plus`: on the photo's lower corner, 40 seen and 48 pressed. `strip`: over
+   the foot of the photo while the pointer is on the card; without a pointer
+   it is the plus. `full`: under the words, as wide as the card. Each holds
+   the number that lies in the cart; pressed again it opens in its place into
+   - 1 +. */
 .site-root .product-card-add {
+  z-index: 2;
   display: flex;
   grid-area: photo;
   align-self: end;
   justify-self: end;
-  z-index: 2;
-  margin: 0 0.5rem 0.5rem 0;
+  margin: 0 0.625rem 0.625rem 0;
 }
 
 [dir="rtl"] .site-root .product-card-add {
-  margin: 0 0 0.5rem 0.5rem;
+  margin: 0 0 0.625rem 0.625rem;
 }
 
 .site-root .product-card-add > a {
   position: relative;
-  display: grid;
-  place-items: center;
-  min-inline-size: 2.25rem;
-  block-size: 2.25rem;
-  border: 1px solid var(--input);
-  border-radius: 9999px;
-  background: var(--background);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-radius: var(--theme-button-radius);
+  background: var(--card);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent);
   color: var(--foreground);
   font: 600 var(--theme-text-small) / 1 var(--theme-font-body);
   font-variant-numeric: tabular-nums;
   text-decoration: none;
-  transition: background-color var(--theme-duration-fast) var(--theme-ease), scale var(--theme-duration-fast) var(--theme-ease);
+  transition:
+    background-color var(--theme-duration-base) var(--theme-ease),
+    color var(--theme-duration-base) var(--theme-ease),
+    scale var(--theme-duration-fast) var(--theme-ease);
 }
 
 .site-root .product-card-add > a::before {
   position: absolute;
-  inset: -0.4375rem;
+  inset: -0.25rem;
   content: "";
 }
 
@@ -251,18 +380,25 @@
 }
 
 .site-root .product-card-add > a:active {
-  scale: 0.92;
+  scale: 0.94;
 }
 
 .site-root .product-card-add[data-count] > a {
-  border-color: var(--foreground);
   background: var(--foreground);
   color: var(--background);
+  animation: card-added var(--theme-duration-base) var(--theme-ease);
+}
+
+@keyframes card-added {
+  40% {
+    scale: 1.14;
+  }
 }
 
 .site-root .product-card-add > [data-part="line-quantity"] {
-  border-radius: 9999px;
-  background: var(--background);
+  border-radius: var(--theme-button-radius);
+  background: var(--card);
+  color: var(--foreground);
   animation: card-stepper var(--theme-duration-fast) var(--theme-ease);
 }
 
@@ -273,83 +409,168 @@
 
 @keyframes card-stepper {
   from {
-    clip-path: inset(0 0 0 calc(100% - 2.25rem) round 9999px);
+    clip-path: inset(0 0 0 calc(100% - 2.5rem));
   }
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .site-root .product-card-add:not([data-count]) > a:hover {
-    border-color: var(--foreground);
+  .site-root .product-card-add > a:hover {
+    background: var(--foreground);
+    color: var(--background);
+  }
+
+  /* The strip: as wide as the photo, up from its foot when the pointer or the keyboard comes. */
+  .site-root .product-card-add[data-button="strip"] {
+    justify-self: stretch;
+    margin: 0;
+    padding: 0.625rem;
+    clip-path: inset(0);
+  }
+
+  .site-root .product-card-add[data-button="strip"] > a {
+    flex: 1;
+    block-size: 2.75rem;
+    letter-spacing: var(--theme-caps-tracking, 0);
+    text-transform: var(--theme-caps, none);
+  }
+
+  .site-root .product-card-add[data-button="strip"] > a > svg {
+    display: none;
+  }
+
+  .site-root .product-card-add[data-button="strip"] > a > span {
+    display: inline;
+  }
+
+  .site-root .product-card:not(:hover, :focus-within) > .product-card-add[data-button="strip"]:not([data-count]) > a {
+    opacity: 0;
+    translate: 0 120%;
+  }
+
+  .site-root .product-card-add[data-button="strip"] > a {
+    transition:
+      background-color var(--theme-duration-base) var(--theme-ease),
+      color var(--theme-duration-base) var(--theme-ease),
+      opacity var(--theme-duration-base) var(--theme-ease),
+      translate var(--theme-duration-slow) var(--theme-ease),
+      scale var(--theme-duration-fast) var(--theme-ease);
   }
 }
 
-/* ─── The photo beside the words ───────────────────────────────────────── */
-.site-root :is([data-grid="rows"], [data-grid="menu"]) .product-card {
+.site-root .product-card-add[data-button="full"] {
+  grid-area: add;
+  justify-self: stretch;
+  margin: 0.625rem 0 0;
+}
+
+.site-root .product-card:is([data-shape="box"], [data-shape="tile"], [data-shape="beside"]) > .product-card-add[data-button="full"] {
+  margin: 0 var(--inside) var(--inside);
+}
+
+.site-root .product-card-add[data-button="full"] > a {
+  flex: 1;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--foreground);
+  letter-spacing: var(--theme-caps-tracking, 0);
+  text-transform: var(--theme-caps, none);
+}
+
+.site-root[data-theme-button$="soft"] .product-card-add[data-button="full"]:not([data-count]) > a:not(:hover) {
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  box-shadow: none;
+}
+
+.site-root .product-card-add[data-button="full"][data-count] > a,
+.site-root .product-card-add[data-button="full"] > a:hover {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+.site-root .product-card-add[data-button="full"] > a > svg {
+  display: none;
+}
+
+.site-root .product-card-add[data-button="full"] > a > span {
+  display: inline;
+}
+
+.site-root .product-card-add:is([data-button="full"], [data-button="strip"]) > [data-part="line-quantity"] {
+  flex: 1;
+  justify-content: space-between;
+}
+
+/* ─── One a row: the photo beside the words ────────────────────────────── */
+.site-root [data-stands="rows"] > .product-card.product-card {
+  overflow: visible;
   column-gap: var(--theme-space-field);
   align-items: start;
   padding-block: var(--theme-space-field);
+  grid-template: "photo words" auto / 7rem minmax(0, 1fr);
   border: 0;
   border-block-end: 1px solid var(--border);
   border-radius: 0;
+  background: none;
 }
 
-.site-root :is([data-grid="rows"], [data-grid="menu"]) .product-card-body {
+.site-root [data-stands="rows"] > .product-card > .product-card-body.product-card-body {
+  align-items: start;
   padding: 0;
+  text-align: start;
 }
 
-.site-root [data-grid="rows"] .product-card {
-  grid-template: "photo words" auto / 7rem minmax(0, 1fr);
-}
-
-.site-root [data-grid="rows"] .product-card-media {
+.site-root [data-stands="rows"] > .product-card > .product-card-media.product-card-media {
+  margin: 0;
+  block-size: auto;
+  min-block-size: 0;
   aspect-ratio: 1;
+  border-radius: var(--theme-card-radius);
+  background: var(--photo-ground, var(--theme-card-ground));
 }
 
 /* On a phone a row is read, not pressed: the button would hide a third of its photo. */
-.site-root [data-grid="rows"] .product-card-add {
+.site-root [data-stands="rows"] > .product-card > .product-card-add {
   display: none;
 }
 
 @container product-grid (width >= 48rem) {
-  .site-root [data-grid="rows"] .product-card {
+  .site-root [data-stands="rows"] > .product-card.product-card {
     grid-template: "photo name price" auto "photo line price" auto "photo stars add" 1fr / 12.5rem minmax(0, 1fr) 13.75rem;
     column-gap: var(--theme-space-group);
     row-gap: 0.25rem;
-    padding-block: 1rem;
+    padding-block: 1.25rem;
   }
 
-  .site-root [data-grid="rows"] .product-card-body {
+  .site-root [data-stands="rows"] .product-card-body {
     display: contents;
   }
 
-  .site-root [data-grid="rows"] .product-card-name {
+  .site-root [data-stands="rows"] .product-card-name.product-card-name {
     grid-area: name;
-    font-size: var(--theme-text-group);
-    font-weight: 600;
+    font: 600 var(--theme-text-group) / var(--theme-line-group) var(--theme-font-body);
   }
 
-  .site-root [data-grid="rows"] .product-card-line {
+  .site-root [data-stands="rows"] .product-card-line {
     grid-area: line;
   }
 
-  .site-root [data-grid="rows"] .product-card-facts {
+  .site-root [data-stands="rows"] .product-card-facts {
     display: grid;
     gap: 0.25rem;
     padding-block-start: 0.25rem;
     white-space: normal;
   }
 
-  .site-root [data-grid="rows"] .product-card-facts > span {
+  .site-root [data-stands="rows"] .product-card-facts > span {
     display: grid;
     grid-template-columns: 7.5rem minmax(0, 1fr);
     color: var(--foreground);
   }
 
-  .site-root [data-grid="rows"] .product-card-facts > span + span::before {
+  .site-root [data-stands="rows"] .product-card-facts > span + span::before {
     display: none;
   }
 
-  .site-root [data-grid="rows"] .product-card-facts > span > span {
+  .site-root [data-stands="rows"] .product-card-facts > span > span {
     position: static;
     inline-size: auto;
     block-size: auto;
@@ -358,111 +579,60 @@
     color: var(--muted-foreground);
   }
 
-  .site-root [data-grid="rows"] .product-card-stars {
+  .site-root [data-stands="rows"] .product-card-stars {
     grid-area: stars;
   }
 
-  .site-root [data-grid="rows"] .sf-price {
+  /* The words of a row fill the middle, up to three lines. */
+  .site-root [data-stands="rows"] .product-card-line[data-card-fact="words"] {
+    display: -webkit-box;
+    max-inline-size: 38rem;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    font-size: var(--theme-text-body);
+    line-height: var(--theme-line-body);
+    white-space: normal;
+  }
+
+  .site-root [data-stands="rows"] .sf-price {
     grid-area: price;
     align-self: start;
   }
 
-  .site-root [data-grid="rows"] .sf-price-current {
+  .site-root [data-stands="rows"] .product-card .sf-price-current.sf-price-current {
     font-size: var(--theme-text-price);
+    font-weight: 600;
   }
 
-  .site-root [data-grid="rows"] .product-card-add {
+  .site-root [data-stands="rows"] > .product-card > .product-card-add {
     display: flex;
     grid-area: add;
     align-self: end;
-    justify-self: start;
+    justify-self: stretch;
     margin: 0;
+    padding: 0;
   }
 
-  .site-root [data-grid="rows"] .product-card-add:not([data-count]) > a {
-    display: flex;
-    gap: var(--theme-space-pair);
-    padding-inline: 0.75rem 1rem;
-    border-radius: var(--theme-button-radius);
+  .site-root [data-stands="rows"] > .product-card > .product-card-add > a {
+    flex: 1;
+    opacity: 1;
+    translate: none;
   }
 
-  .site-root [data-grid="rows"] .product-card-add > a > span {
+  .site-root [data-stands="rows"] .product-card-add > a > span {
     display: inline;
   }
 }
 
-/* ─── Goods without any photo ──────────────────────────────────────────── */
-/* One among others keeps its quiet panel, so that the row stays a row. Where none has a photo there is no panel to
-   keep: names and prices alone, each in its own frame. */
-.site-root [data-grid]:not([data-grid="menu"], [data-grid="rows"]):not(:has(.product-card:not([data-plain]))) {
-  & .product-card {
-    grid-template: "words" 1fr / minmax(0, 1fr);
-    border: 1px solid var(--border);
-  }
-
-  & .product-card-media {
-    display: none;
-  }
-
-  & .product-card-body {
-    padding: 0.75rem;
-  }
-
-  /* The name is all there is to tell them apart. */
-  & .product-card-name {
-    -webkit-line-clamp: 4;
-  }
-
-  & .product-card:has(> .product-card-add) :is(.sf-price, .product-card-stars, .product-card-colours) {
-    padding-inline-end: 2.5rem;
-  }
-
-  & .product-card-add {
-    grid-area: words;
-  }
-}
-
-/* ─── The words beside a smaller photo: read like a menu ───────────────── */
-.site-root [data-grid="menu"] .product-card {
-  grid-template: "words photo" auto / minmax(0, 1fr) 7rem;
-}
-
-.site-root [data-grid="menu"] .product-card-media {
-  border-radius: var(--theme-card-radius);
-}
-
-.site-root [data-grid="menu"] .product-card-name {
-  font-size: var(--theme-text-group);
-  font-weight: 600;
-}
-
-.site-root [data-grid="menu"] .product-card-line {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  order: 1;
-  white-space: normal;
-}
-
-.site-root [data-grid="menu"] :is(.product-card-stars, .product-card-colours) {
-  order: 2;
-}
-
-.site-root [data-grid="menu"] .product-card-add {
-  margin: 0 0.25rem 0.25rem 0;
-}
-
-/* Without a photo there is no empty frame: the words have the row, the button stands at its end. */
-.site-root [data-grid="menu"] .product-card[data-plain] {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.site-root [data-grid="menu"] .product-card[data-plain] .product-card-media {
-  display: none;
-}
-
-.site-root [data-grid="menu"] .product-card[data-plain] .product-card-add {
-  align-self: center;
+/* ─── Goods without a photo ────────────────────────────────────────────── */
+/* The frame stays, quiet, with the first letter of the name: a shop that has no photos yet looks like one, not like a form. */
+.site-root .product-card-initial {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--foreground) 26%, transparent);
+  font: var(--theme-title-weight) clamp(3rem, 30cqi, 6rem) / 1 var(--theme-font-heading);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -476,19 +646,34 @@
   }
 }
 
-/* ─── A row that slides ────────────────────────────────────────────────── */
-.product-row {
-  container: product-row / inline-size;
-  position: relative;
+/* ─── In a niche (corners "arch"): a half circle over the photo ────────── */
+.site-root[data-theme-radius="arch"] .product-card-media {
+  overflow: hidden;
+  border-radius: var(--theme-niche-radius);
 }
 
+/* On a ground of its own the niche is lit: lighter than what it is cut into. */
+.site-root[data-theme-radius="arch"] .product-card[data-shape="tile"] > .product-card-media {
+  margin: var(--inside) var(--inside) 0;
+  background: color-mix(in srgb, #fff 55%, var(--photo-ground, var(--theme-card-ground)));
+}
+
+:root[data-color-scheme="dark"] .site-root[data-theme-radius="arch"] .product-card[data-shape="tile"] > .product-card-media {
+  border-radius: var(--theme-niche-radius);
+}
+
+/* ─── A row that slides (components/ui/Rail.astro) ──────────────────────── */
+/* The theme's own gap, and one more gap than whole cards in sight (lib/product-card-layout.ts says the same to the photos). */
 .product-row-track {
   --seen: 2.35;
+  --whole: 2;
+  --row-gap: var(--theme-grid-gap-phone);
   display: grid;
-  grid-auto-columns: calc((100% - 2 * 0.5rem) / var(--seen));
+  grid-auto-columns: calc((100% - var(--whole) * var(--row-gap)) / var(--seen));
   grid-auto-flow: column;
-  column-gap: 0.5rem;
+  column-gap: var(--row-gap);
   overflow-x: auto;
+  overflow-y: hidden;
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
   scrollbar-width: none;
@@ -502,92 +687,26 @@
   scroll-snap-align: start;
 }
 
-.product-row-track[data-grid="gallery"] {
-  column-gap: 0.75rem;
+/* One or two share a phone's width; where a phone shows one good across, the next one peeks. */
+@container rail (width < 37rem) {
+  .product-row-track[data-phone="1"] { --seen: 1.25; --whole: 1; }
+  .product-row-track[data-pair]:not([data-phone="1"]) { --seen: 2; --whole: 1; }
 }
 
-.product-row-track[data-grid="wall"] {
-  column-gap: 0.125rem;
-}
-
-/* One or two share a phone's width. */
-@container product-row (width < 37rem) {
-  .product-row-track[data-pair] { grid-auto-columns: calc((100% - 0.5rem) / 2); }
-}
-
-@container product-row (width >= 37rem) {
-  .product-row-track { --seen: 3.4; }
+@container rail (width >= 37rem) {
+  .product-row-track { --seen: 3.4; --whole: 3; --row-gap: var(--theme-grid-gap-tablet); }
 }
 
 /* What fits stands whole from edge to edge; where there is more (`data-over`), the last in sight is cut here too. */
-@container product-row (width >= 57rem) {
-  .product-row-track { --seen: min(4, var(--n)); --cut: 0; column-gap: var(--row-gap, 1rem); grid-auto-columns: calc((100% - (var(--seen) - 1 + 2.5 * var(--cut)) * var(--row-gap, 1rem)) / (var(--seen) + var(--cut))); }
-  .product-row-track[data-over~="4"] { --cut: 0.4; }
-  .product-row-track[data-grid="wall"] { --row-gap: 0.125rem; }
-  .product-row-track[data-grid="basket"] { --row-gap: 0.75rem; }
-  .product-row-track[data-grid="gallery"] { --row-gap: 1.5rem; }
+@container rail (width >= 57rem) {
+  .product-row-track { --seen: max(3, min(4, var(--n))); --cut: 0; --row-gap: var(--theme-grid-gap-desktop); grid-auto-columns: calc((100% - (var(--seen) - 1 + var(--cut) * 3.334) * var(--row-gap)) / (var(--seen) + var(--cut))); }
+  .product-row-track[data-across="3"] { --seen: 3; }
+  .product-row-track[data-across="3"][data-over~="3"],
+  .product-row-track:not([data-across="3"])[data-over~="4"] { --cut: 0.3; }
 }
 
-@container product-row (width >= 76rem) {
-  .product-row-track { --seen: min(5, var(--n)); }
-  .product-row-track[data-grid="basket"] { --seen: min(6, var(--n)); }
-  .product-row-track[data-grid="wall"] { --seen: min(4, var(--n)); }
-  .product-row-track:not([data-grid="wall"], [data-over~="5"]), .product-row-track[data-grid="basket"]:not([data-over~="6"]) { --cut: 0; }
-}
-
-/* Up to three share a computer's row, each its photo beside its words: no half of it is left empty, no photo is a wall. */
-@container product-row (width >= 57rem) {
-  .product-row-track[data-few] { grid-auto-columns: min(100%, 32rem, calc((100% - (var(--n) - 1) * var(--row-gap, 1rem)) / var(--n))); }
-  .product-row-track[data-few]:has(> :nth-child(2)) { grid-auto-columns: calc((100% - (var(--n) - 1) * var(--row-gap, 1rem)) / var(--n)); }
-
-  .site-root .product-row-track[data-few] .product-card:not([data-plain]) {
-    grid-template: "photo words" 1fr / 11rem minmax(0, 1fr);
-  }
-
-  .site-root .product-row-track[data-few] .product-card-media {
-    align-self: start;
-  }
-
-  .site-root .product-row-track[data-few] .product-card-body {
-    align-self: center;
-    padding: var(--theme-space-field) 1rem;
-  }
-}
-
-.product-row-arrow {
-  position: absolute;
-  inset-block-start: 6rem;
-  inset-inline-end: -1.375rem;
-  z-index: 3;
-  display: grid;
-  place-items: center;
-  inline-size: var(--theme-control);
-  block-size: var(--theme-control);
-  border: 1px solid var(--border);
-  border-radius: 9999px;
-  background: var(--background);
-  color: var(--foreground);
-  cursor: pointer;
-}
-
-.product-row-arrow[data-way="previous"] {
-  inset-inline: -1.375rem auto;
-}
-
-.product-row-arrow[hidden] {
-  display: none;
-}
-
-.product-row-arrow:hover {
-  border-color: var(--foreground);
-}
-
-.product-row-arrow svg {
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.75;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+@container rail (width >= 74rem) {
+  .product-row-track[data-across="5"] { --seen: max(3, min(5, var(--n))); }
+  .product-row-track[data-across="6"] { --seen: max(4, min(6, var(--n))); }
+  .product-row-track[data-across="5"]:not([data-over~="5"]), .product-row-track[data-across="6"]:not([data-over~="6"]) { --cut: 0; }
 }

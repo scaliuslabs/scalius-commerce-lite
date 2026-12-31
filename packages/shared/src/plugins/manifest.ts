@@ -1425,6 +1425,11 @@ export const pluginManifestSchema = z.object({
   unique(manifest.storefront.sections.map((section) => section.type), ["storefront", "sections"], "Section types");
   unique(manifest.storefront.skins.map((skin) => skin.id), ["storefront", "skins"], "Skin ids");
   unique(manifest.storefront.templates.map((template) => template.id), ["storefront", "templates"], "Template ids");
+  manifest.storefront.templates.forEach((template, index) => {
+    for (const [device, path] of Object.entries(template.pictures ?? {})) {
+      if (!manifest.screenshots.includes(path)) context.addIssue({ code: "custom", path: ["storefront", "templates", index, "pictures", device], message: `${path} is not one of the app's screenshots: a template's picture is one of them.` });
+    }
+  });
   unique(manifest.storefront.pagePresets.map((preset) => preset.id), ["storefront", "pagePresets"], "Page preset ids");
   unique(manifest.storefront.islands.map((island) => island.name), ["storefront", "islands"], "Island names");
   unique(manifest.storefront.connect, ["storefront", "connect"], "Connect hosts");

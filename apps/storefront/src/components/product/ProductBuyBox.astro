@@ -113,6 +113,7 @@ const formatPrice = (amount: number) => formatMoney(amount, { code: summary.curr
     formatPrice={formatPrice}
     warranty={hasWarranty && !placed.includes("warranty")}
   />
+  <slot name="facts-first" slot="after-price" />
   <slot name="facts" slot="after-actions" />
   {kitSkus.map(({ id, kit }) => (
     <KitContents slot="after-actions" kit={kit} words={words.kit} language={language} variantId={onlySku ? undefined : id} hidden={!onlySku && id !== inView?.id} open={onlySku} />

@@ -8,7 +8,6 @@ import { DynamicSourcePicker } from "../schema-form/DynamicSourcePicker";
 import { Suspense, useState, type FocusEvent, type ReactNode } from "react";
 import { ChevronRight, Plus } from "lucide-react";
 import {
-  STOREFRONT_READY_LAYOUTS,
   storefrontSectionBlockLists,
   storefrontSettingAt,
   type ResolvedStorefrontTheme,
@@ -30,14 +29,13 @@ import { blockId } from "./editor-selection";
 import { blockListSpec } from "./editor-state";
 import { useBlockName } from "./use-editor-tree";
 import type { SetTheme, Theme } from "../theme-fields";
-import { EDITOR_PARTS, isResourcePage, selectedModule, type EditorPage } from "./editor-pages";
-import { ListingFilterSettings, ListingGridSettings } from "./ListingPanels";
+import { EDITOR_PARTS, selectedModule, type EditorPage } from "./editor-pages";
 import { CartContent, CmsPageContent, HomePageSettings, LandingPageSettings } from "./PagePanels";
 import { ProductAppBlocksSettings } from "./ProductAppBlocks";
-import { ProductMainSettings, ProductModuleSettings } from "./ProductPanels";
-import { AnnouncementSettings, FooterSettings, HeaderSettings } from "./ThemeSettingsPanel";
-import { AppSkinSettings, SectionSkinSettings } from "./AppSkinSettings";
-
+import { ProductModuleSettings } from "./ProductPanels";
+import { AnnouncementSettings, CategoryGroup, FooterSettings, HeaderGroup, ProductGroup } from "./DesignGroups";
+import { DesignRow } from "../theme-looks/DesignRows";
+import { SectionSkinSettings } from "./AppSkinSettings";
 export { AppSectionSettings } from "./AppSectionSettings";
 export { LayoutPane } from "./LayoutPane";
 export { ThemeTranslations } from "./ThemeTranslations";
@@ -48,7 +46,7 @@ export { SectionStyleSettings } from "./SectionStyleSettings";
 
 // The buyer's pages' choices load only when one of those parts is selected.
 const PrivatePagePanel = lazy(() => import("./PrivatePagePanels"));
-export { ThemeSettingsPanel } from "./ThemeSettingsPanel";
+export { DesignPanel } from "./DesignPanel";
 
 type Settings = StorefrontPlatformSection["settings"];
 
@@ -203,7 +201,7 @@ export function PartSettings({ selected, page, theme, resolved, media, apps, cms
   if (module) return <ProductModuleSettings theme={theme} module={module} setDraft={setDraft} />;
   switch (selected) {
     case EDITOR_PARTS.announcement: return <AnnouncementSettings theme={theme} media={media} setDraft={setDraft} />;
-    case EDITOR_PARTS.header: return <HeaderSettings {...shared} />;
+    case EDITOR_PARTS.header: return <HeaderGroup {...shared} />;
     case EDITOR_PARTS.footer: return <FooterSettings {...shared} />;
     case EDITOR_PARTS.page:
       if (page.kind === "home") return <HomePageSettings theme={theme} setDraft={setDraft} />;
@@ -213,6 +211,7 @@ export function PartSettings({ selected, page, theme, resolved, media, apps, cms
     case EDITOR_PARTS.cart:
       return (
         <div className="space-y-6">
+          <DesignRow id="cartAfter" theme={theme} setDraft={setDraft} />
           <Suspense fallback={null}><PrivatePagePanel part="cart" theme={theme} setDraft={setDraft} /></Suspense>
           <CartContent />
         </div>
@@ -220,20 +219,10 @@ export function PartSettings({ selected, page, theme, resolved, media, apps, cms
     case EDITOR_PARTS.checkout: return <Suspense fallback={null}><PrivatePagePanel part="checkout" theme={theme} setDraft={setDraft} /></Suspense>;
     case EDITOR_PARTS.receipt: return <Suspense fallback={null}><PrivatePagePanel part="receipt" theme={theme} setDraft={setDraft} /></Suspense>;
     case EDITOR_PARTS.account: return <Suspense fallback={null}><PrivatePagePanel part="account" theme={theme} setDraft={setDraft} /></Suspense>;
-    case EDITOR_PARTS.productMain:
-      return (
-        <AppSkinSettings unit="product_main" theme={theme} apps={apps} media={media} setDraft={setDraft}>
-          {() => <ProductMainSettings {...shared} fixedLayout={isResourcePage(page) && STOREFRONT_READY_LAYOUTS.some(({ id }) => id === page.layout)} />}
-        </AppSkinSettings>
-      );
+    case EDITOR_PARTS.productMain: return <ProductGroup {...shared} />;
     case EDITOR_PARTS.productApps: return <ProductAppBlocksSettings theme={theme} apps={apps} media={media} setDraft={setDraft} />;
-    case EDITOR_PARTS.listing:
-      return (
-        <AppSkinSettings unit="listing_main" theme={theme} apps={apps} media={media} setDraft={setDraft}>
-          {() => <ListingGridSettings theme={theme} setDraft={setDraft} />}
-        </AppSkinSettings>
-      );
-    case EDITOR_PARTS.listingFilters: return <ListingFilterSettings theme={theme} setDraft={setDraft} />;
+    case EDITOR_PARTS.listing: return <CategoryGroup {...shared} />;
+    case EDITOR_PARTS.listingFilters: return <DesignRow id="filters" theme={theme} setDraft={setDraft} />;
     default: return null;
   }
 }

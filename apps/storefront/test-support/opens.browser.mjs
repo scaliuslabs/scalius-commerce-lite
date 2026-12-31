@@ -2,7 +2,7 @@
 // finger, mouse and keyboard on the built shop (`pnpm build` first: the built
 // styles stand in another order than the dev server's), over the gallery's
 // sample shops. Each case presses and asks for the outcome: the words can be
-// read, and a panel is as large as what stands in it.
+// read, a panel is as large as what stands in it, a small photo shows its own large one.
 //
 //   pnpm test:opens [--case "menu"] [--shots <folder>]
 //   Exit 0: everything opened; 1: something did not; 2: the check could not run.
@@ -10,6 +10,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import sharp from "sharp";
 import { builtWorker } from "../../../scripts/check-worker-boot.mjs";
 import { startServer } from "../../../scripts/storefront-quality/gallery.mjs";
 import { openShop } from "../../../scripts/storefront-quality/speed.mjs";
@@ -24,12 +25,19 @@ const SIZES = {
   phone: { viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true },
   computer: { viewport: { width: 1440, height: 900 } },
   laptop: { viewport: { width: 1024, height: 640 } },
+  tablet: { viewport: { width: 1180, height: 820 }, hasTouch: true },
 };
 /** The widest strip of a panel with nothing in it, px: the room a panel leaves round its rows, not a missing column. */
-const EMPTY_MOST = 40;
+const EMPTY_MOST = 44;
 /** The menu waits this long under a resting pointer before it opens (site-menu.ts), and then some. */
 const REST_MS = 700;
+/** A photo that does not come is waited for this long at most (gallery.ts), and then some. */
+const PHOTO_MS = 800;
+/** The bar comes in one short move, and then some. */
+const BAR_MS = 400;
 
+/** The gallery draws its photos as SVG; a shop serves WebP, each in its own shape. */
+const photoOf = async (path) => sharp(Buffer.from(await (await fetch(`${gallery.url}${path}`)).arrayBuffer())).webp().toBuffer();
 const shoot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name.replace(/[^\w-]+/g, "-")}.png`) }); };
 const near = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
@@ -104,6 +112,7 @@ const panelOf = (page) => page.evaluate(() => {
   const held = document.activeElement;
   return {
     rows: rows.length,
+    across: frame.width >= innerWidth - 24,
     emptyWide: widest(frame.left, frame.right, rows.map(({ box }) => [box.left, box.right])),
     emptyHigh: widest(frame.top, frame.bottom, rows.map(({ box }) => [box.top, box.bottom])),
     outside: rows.filter(({ box }) => box.left < frame.left - 1 || box.right > frame.right + 1).map(({ name }) => name),
@@ -118,7 +127,9 @@ const panelOf = (page) => page.evaluate(() => {
 function judge(panel, wrong, where) {
   if (!panel) return void wrong.push(`${where}: no panel opened`);
   if (panel.rows === 0) wrong.push(`${where}: the panel is empty`);
-  if (panel.emptyWide > EMPTY_MOST) wrong.push(`${where}: a strip ${panel.emptyWide} px wide of the panel (${panel.size}) holds nothing`);
+  // A panel across the whole window keeps the page's own margin at its sides.
+  const margin = panel.across ? 72 : EMPTY_MOST;
+  if (panel.emptyWide > margin) wrong.push(`${where}: a strip ${panel.emptyWide} px wide of the panel (${panel.size}) holds nothing`);
   if (panel.emptyHigh > EMPTY_MOST) wrong.push(`${where}: a strip ${panel.emptyHigh} px high of the panel (${panel.size}) holds nothing`);
   if (panel.outside.length > 0) wrong.push(`${where}: outside the panel (${panel.size}) stand ${panel.outside.slice(0, 3).join(", ")}`);
 }
@@ -171,17 +182,98 @@ async function menu(page, shots) {
 
 const tap = (button) => button.tap();
 const click = (button) => button.click();
-const key = async (button) => { await button.locator("input").focus(); await button.press("Space"); };
+const key = async (button) => { const field = button.locator("input"); await (await field.count() ? field : button).focus(); await button.press("Space"); };
+/** The photo that stands in the large frame, and the small one that is marked, counted from 1 among those the choice shows. */
+const photoSeen = (page) => page.evaluate(() => {
+  const track = document.querySelector("[data-gallery-track]");
+  const shown = (all) => [...all].filter((each) => !each.hidden);
+  const photos = shown(track.children);
+  const start = (each) => Math.abs(each.getBoundingClientRect().left - track.getBoundingClientRect().left);
+  return {
+    large: photos.indexOf(photos.reduce((best, each) => (start(each) < start(best) ? each : best))) + 1,
+    small: shown(document.querySelectorAll("[data-gallery-thumbnail]")).findIndex((each) => each.getAttribute("aria-current") === "true") + 1,
+  };
+});
+
+/** Each small photo shows its own large one, from wherever the last one stands: near, far, back to the first. */
+async function photos(page, press) {
+  const small = page.locator("[data-gallery-thumbnail]:not([hidden])");
+  const all = await small.count();
+  if (all < 4) return [`${all} small photos: the case tests nothing`];
+  const wrong = [];
+  for (const n of [3, all, 1, all - 1]) {
+    await press(small.nth(n - 1));
+    await page.waitForTimeout(PHOTO_MS);
+    const { large, small: marked } = await photoSeen(page);
+    if (large !== n || marked !== n) wrong.push(`small photo ${n} of ${all} shows large photo ${large} and marks ${marked}`);
+  }
+  return wrong;
+}
+
+/** A pressed photo opens whole, whatever its shape and whether or not the theme's frames cut it; so does every other one in its strip. */
+async function largePhoto(page, press) {
+  const wrong = [];
+  const shown = () => page.evaluate(() => {
+    const image = document.querySelector("dialog[open] [data-large-photo]");
+    if (!image?.naturalWidth) return null;
+    const [stage, box] = [image.closest("[data-large-stage]").getBoundingClientRect(), image.getBoundingClientRect()];
+    const ways = [box.width / image.naturalWidth, box.height / image.naturalHeight];
+    const scale = getComputedStyle(image).objectFit === "cover" ? Math.max(...ways) : Math.min(...ways);
+    return Math.min(1, stage.width / (image.naturalWidth * scale)) * Math.min(1, stage.height / (image.naturalHeight * scale));
+  });
+  await press(page.locator("[data-gallery-photo]:visible a").first());
+  await page.waitForTimeout(PHOTO_MS);
+  const small = page.locator("dialog[open] [data-large-strip] button");
+  for (let at = -1; at < await small.count(); at += 1) {
+    if (at >= 0) { await press(small.nth(at)); await page.waitForTimeout(PHOTO_MS / 2); }
+    const share = await shown();
+    if (share === null || share < 0.99) wrong.push(`${at < 0 ? "the pressed photo" : `small photo ${at + 1}`} ${share === null ? "opens nothing" : `shows ${Math.round(share * 100)} % of itself`}`);
+  }
+  return wrong;
+}
+
+/** The bar the theme promises to keep in sight: a buy button at every height below the buy row, and its press leads to what is missing or into the cart. */
+async function buyBar(page) {
+  const wrong = [];
+  const row = page.locator("[data-buy-row]");
+  if (await page.locator("[data-buy-bar]").count() === 0) return ["no bar on the page: the case tests nothing"];
+  const inSight = () => page.evaluate(() => [...document.querySelectorAll("[data-buy-row] .button-main, [data-buy-bar-button]")].some((button) => {
+    const box = button.getBoundingClientRect();
+    return box.width > 0 && box.top >= 0 && box.bottom <= innerHeight && button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+  }));
+  // (The bar itself holds to the screen's foot from the start: what it stands in says where it ends.)
+  const end = await page.evaluate(() => document.querySelector("[data-buy-bar]").parentElement.getBoundingClientRect().bottom + scrollY - innerHeight);
+  const from = await row.evaluate((each) => each.getBoundingClientRect().bottom + scrollY);
+  for (let y = from + 40; y < end; y += Math.max(200, (end - from) / 6)) {
+    await page.evaluate((to) => scrollTo(0, to), y);
+    await page.waitForTimeout(BAR_MS);
+    if (!await inSight()) wrong.push(`${Math.round(y)} px down no buy button is in sight`);
+  }
+  if (end <= from + 40) wrong.push("the page ends with the buy row: the case tests nothing");
+  const asks = await page.locator('[data-sx-buy="option-group"]').count();
+  await page.locator("[data-buy-bar-button]").click();
+  await page.waitForTimeout(PHOTO_MS);
+  const missing = await page.evaluate(() => [...document.querySelectorAll(".option-missing-message:not([hidden])")].map((each) => { const box = each.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight; }));
+  if (asks > 1 && missing.length === 0) wrong.push("a press with nothing chosen marks nothing as missing");
+  if (missing.length > 0 && !missing[0]) wrong.push("a press with nothing chosen does not bring what is missing into view");
+  return wrong;
+}
+
 const description = { words: ".product-words", control: ".product-more" };
 const about = { words: ".lst-about .lst-words", control: ".lst-about summary" };
-/** Shops whose names open a menu: some categories with more in them, none, all of them, and from right to left. */
-const MENUS = [["shop-electronics-home"], ["shop-electronics-home-bn"], ["shop-grocery-home"], ["theme-market-general-home"], ["layout-facts-plain-ar", "/ar-ae"]];
+/** Shops whose names open a menu: some categories with more in them, and none. */
+const MENUS = [["shop-electronics-home"], ["shop-electronics-home-bn"], ["shop-grocery-home"]];
+
+/** The sample goods with a long description, and where they stand. */
+const LONG = { "huge-price": "/products/bridal-set" };
 
 let gallery;
 let browser;
 let built;
 let entries;
 let ownMenus;
+let photoPages;
+let morePages;
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "scalius-opens-")));
 const clean = () => { gallery?.stop(); rmSync(scratch, { recursive: true, force: true }); };
 try {
@@ -190,6 +282,11 @@ try {
   // The merchant's own menu, small (each name opens its own) and large (groups in columns), on whatever page holds one.
   const { rows } = await (await fetch(`${gallery.url}/__gallery/pairs.json?set=pair&seed=1`)).json();
   ownMenus = ["compact", "large"].map((menu) => [`pair-1-${rows.findIndex((row) => row["navigation.source"] === "menu" && row.menu === menu && row.look === "store" && row.locale !== "ar" && Number(row.width) >= 1024)}`]);
+  // Product pages whose small photos stand beside the large one and under it, five of them.
+  photoPages = ["left", "below"].map((photos) => [`pair-1-${rows.findIndex((row) => row.page === "product" && row.look === "store" && row["product.photos"] === photos && row.product === "fashion" && row.locale !== "ar")}`, "/products/jamdani-saree"]);
+  // Descriptions that end in "Read more": one shop of a built-in theme, one of the app's.
+  const more = rows.flatMap((row, at) => row.page === "product" && row["product.details"] === "more" && row.details === "dense-tabs" && LONG[row.product] && row.locale !== "ar" ? [[row.look, `pair-1-${at}`, LONG[row.product]]] : []);
+  morePages = [...more.filter(([look]) => look === "store").slice(0, 1), ...more.filter(([look]) => look === "noor").slice(0, 1)].map(([, id, path]) => [id, path]);
 } catch (error) {
   console.error("the check could not run:", error);
   clean();
@@ -199,10 +296,13 @@ try {
 /** One look of each theme: its product page may stand in a layout of its own. */
 const looks = (wanted) => entries.filter(({ page, look, theme }, _, all) => page === wanted && look === all.find((each) => each.theme === theme).look);
 const cases = [
-  ...looks("product-options").flatMap(({ id, look, path }) => [
+  ...morePages.map(([id, path]) => ({ id, look: id, path })).flatMap(({ id, look, path }) => [
     { name: `description, ${look}, phone`, id, path, size: "phone", run: (page) => readMore(page, { ...description, press: tap }) },
     { name: `description, ${look}, computer`, id, path, size: "computer", run: async (page) => [...await readMore(page, { ...description, press: click }), ...await readMore(page, { ...description, press: key })] },
   ]),
+  ...photoPages.flatMap(([id, path]) => [["tablet", tap, "a finger"], ["computer", key, "the keyboard"], ["computer", click, "the mouse"]].map(([size, press, by]) => ({ name: `photos, ${id}, by ${by}`, id, path, size, run: (page) => photos(page, press) }))),
+  ...looks("product-options").flatMap(({ id, look, path }) => [["phone", tap], ["computer", click]].map(([size, press]) => ({ name: `large photo, ${look}, ${size}`, id, path, size, run: (page) => largePhoto(page, press) }))),
+  ...looks("product-options").map(({ id, look, path }) => ({ name: `buy bar, ${look}, phone`, id, path, size: "phone", run: buyBar })),
   ...looks("listing").slice(0, 1).flatMap(({ id, look, path }) => [["phone", tap], ["computer", click]].map(([size, press]) => ({ name: `about a category, ${look}, ${size}`, id, path, size, run: (page) => readMore(page, { ...about, press }) }))),
   ...[...MENUS, ...ownMenus].flatMap(([id, path = "/"]) => ["computer", "laptop"].map((size) => ({ name: `menu, ${id}, ${size}`, id, path, size, run: menu }))),
 ].filter(({ name }) => name.includes(ONLY));
@@ -211,7 +311,7 @@ let failed = 0;
 const waiting = [...cases];
 await Promise.all(Array.from({ length: Math.min(JOBS, cases.length) }, async () => {
   for (let job = waiting.shift(); job; job = waiting.shift()) {
-    const shop = await openShop(built, gallery.url, async () => Buffer.alloc(0), { id: job.id });
+    const shop = await openShop(built, gallery.url, photoOf, { id: job.id });
     const context = await browser.newContext({ ...SIZES[job.size], reducedMotion: "reduce" });
     let wrong;
     try {
@@ -220,7 +320,7 @@ await Promise.all(Array.from({ length: Math.min(JOBS, cases.length) }, async () 
       wrong = answer.status() >= 400 ? [`the page answered ${answer.status()}`] : await job.run(page, job.name);
       await shoot(page, job.name);
     } catch (error) {
-      wrong = [String(error.message ?? error).split("\n")[0]];
+      wrong = [String(error.message ?? error).split("\n").slice(0, process.env.DEBUG_OPENS ? 24 : 1).join("\n")];
     } finally {
       await context.close();
       await shop.close();

@@ -19,7 +19,7 @@ export async function contrastFindings(page, measured) {
   if (items.length === 0) return [];
   // The page's own rules keep a colour transition out of the picture too.
   const style = await page.addStyleTag({ content: HIDE });
-  const shot = decodePng(await page.screenshot({ animations: "disabled", caret: "hide" }));
+  const shot = decodePng(await page.screenshot({ animations: "allow", caret: "hide" }));
   await style.evaluate((node) => node.remove());
   const scale = measured.dpr;
   const findings = [];

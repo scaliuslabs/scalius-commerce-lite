@@ -1,5 +1,5 @@
 /**
- * The settings forms the theme registry defines: the store-wide look, the style
+ * The settings forms the theme registry defines: the style
  * every section takes, one per section type and one per block variant that has settings, each with its label
  * scope.
  */
@@ -8,7 +8,6 @@ import {
   STOREFRONT_SECTION_REGISTRY,
   STOREFRONT_SECTION_TYPES,
   storefrontSectionStyleSchema,
-  storefrontThemeTokensSchema,
   storefrontBlockVariants,
   storefrontPageBlockSchema,
   storefrontPostBlockSchema,
@@ -50,13 +49,6 @@ export function blockSettingSpec(slot: StorefrontBlockSlot, variant: string): Ob
   return described(`block:${slot}:${variant}`, storefrontVariantSpec(slot, variant).settings) as ObjectSpec;
 }
 
-/** The store-wide look beyond colours and type: every token here gets its control in Theme settings, Style (the header's colour stands with the header). */
-const STYLE_TOKENS = { grid: true, cardSize: true, imageRatio: true, radius: true } as const;
-export const STYLE_LABEL_SCOPE: LabelScope = ["t"];
-export function styleTokensSpec(): SettingSpec {
-  return described("tokens:style", storefrontThemeTokensSchema.pick(STYLE_TOKENS));
-}
-
 /** The style every section takes, a platform's and an app's alike. */
 export const SECTION_STYLE_LABEL_SCOPE: LabelScope = ["y"];
 export function sectionStyleSpec(): SettingSpec {
@@ -83,7 +75,6 @@ export interface RegistryForm {
 /** Every settings form in the registry (for coverage tests). */
 export function registryForms(): RegistryForm[] {
   return [
-    { id: "tokens:style", scope: STYLE_LABEL_SCOPE, spec: styleTokensSpec() },
     { id: "section-style", scope: SECTION_STYLE_LABEL_SCOPE, spec: sectionStyleSpec() },
     ...(["page", "post"] as const).map((kind) => ({ id: `reading:${kind}`, scope: READING_LABEL_SCOPE, spec: readingSettingSpec(kind) })),
     ...STOREFRONT_SECTION_TYPES.map((type) => ({ id: `section:${type}`, scope: sectionLabelScope(type), spec: sectionSettingSpec(type) })),

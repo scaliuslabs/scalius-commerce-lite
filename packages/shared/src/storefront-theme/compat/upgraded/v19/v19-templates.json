@@ -1,0 +1,3371 @@
+[
+ {
+  "version": 19,
+  "template": "bazaar",
+  "start": "bazaar",
+  "tokens": {
+   "colors": {
+    "background": "#eef1f6",
+    "foreground": "#111c33",
+    "primary": "#ffc021",
+    "primary-foreground": "#111c33",
+    "muted": "#e1e7f1",
+    "muted-foreground": "#525c75",
+    "accent": "#14264d",
+    "accent-foreground": "#ffffff",
+    "destructive": "#c8101d",
+    "border": "#d3dbe8",
+    "input": "#7d879a"
+   },
+   "colorScheme": "light",
+   "darkColors": {
+    "background": "#0d1220",
+    "foreground": "#eef1f8",
+    "primary": "#ffc021",
+    "primary-foreground": "#111c33",
+    "muted": "#182036",
+    "muted-foreground": "#a3adc2",
+    "accent": "#223056",
+    "accent-foreground": "#e3e9ff",
+    "destructive": "#ff8b7e",
+    "border": "#2a344d",
+    "input": "#5e687f"
+   },
+   "colorSchemeToggle": false,
+   "typography": "plain",
+   "titles": "medium",
+   "titleSide": "start",
+   "capitals": false,
+   "radius": "round",
+   "room": "close",
+   "buttonShape": "soft",
+   "buttonEffect": "shade",
+   "secondButton": "line",
+   "across": 5,
+   "acrossPhone": 2,
+   "gap": "close",
+   "imageRatio": "square",
+   "photoFit": "whole",
+   "photoGround": "none",
+   "headerTone": "brand"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "",
+     "link": null
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none",
+     "over": false,
+     "menu": "side",
+     "phoneMenu": "words"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "bottom-tabs",
+    "settings": {
+     "tabs": [
+      {
+       "kind": "home"
+      },
+      {
+       "kind": "categories"
+      },
+      {
+       "kind": "offers"
+      },
+      {
+       "kind": "cart"
+      }
+     ]
+    }
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "shape": "box",
+     "words": "start",
+     "line": "facts",
+     "price": "loud",
+     "button": "full"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "left",
+    "head": "words",
+    "groups": "pictures",
+    "more": "button"
+   },
+   "product": {
+    "photos": "below",
+    "width": "half",
+    "phonePhotos": "small",
+    "optionWords": "soft",
+    "optionColours": "named",
+    "facts": "table",
+    "details": "tabs",
+    "detailsAt": "below",
+    "buttons": "side",
+    "buyNow": false,
+    "amount": "above",
+    "sum": false,
+    "bar": "phone",
+    "emi": true,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "spec_table",
+     "content_blocks",
+     "policies",
+     "reviews",
+     "compare_similar",
+     "related",
+     "recently_viewed"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "dark",
+     "about": ""
+    }
+   },
+   "cart": {
+    "after": "drawer"
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "trio",
+      "tall": false,
+      "words": "start",
+      "ground": "soft",
+      "slides": []
+     }
+    },
+    {
+     "id": "categories",
+     "type": "category_tiles",
+     "version": 1,
+     "settings": {
+      "style": "round",
+      "title": "",
+      "categoryIds": []
+     }
+    },
+    {
+     "id": "offers",
+     "type": "product_rail",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "on-sale"
+      },
+      "limit": 12
+     }
+    },
+    {
+     "id": "newest",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "newest"
+      },
+      "columns": 5,
+      "rows": 2
+     }
+    },
+    {
+     "id": "delivery",
+     "type": "usp_strip",
+     "version": 1,
+     "settings": {
+      "style": "icons",
+      "source": {
+       "kind": "delivery-facts"
+      }
+     }
+    },
+    {
+     "id": "collections",
+     "type": "collections",
+     "version": 1,
+     "settings": {
+      "carousel": "compact",
+      "collectionIds": []
+     }
+    },
+    {
+     "id": "brands",
+     "type": "brand_wall",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "style": "rail"
+     }
+    },
+    {
+     "id": "recent",
+     "type": "recently_viewed",
+     "version": 1,
+     "settings": {
+      "title": ""
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 16,
+    "css": {},
+    "policy": 2
+   }
+  }
+ },
+ {
+  "version": 19,
+  "template": "studio",
+  "start": "studio",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#0a0a0a",
+    "primary": "#0a0a0a",
+    "primary-foreground": "#ffffff",
+    "muted": "#f3f3f2",
+    "muted-foreground": "#636363",
+    "accent": "#e9e9e6",
+    "accent-foreground": "#0a0a0a",
+    "destructive": "#b3261e",
+    "border": "#dededc",
+    "input": "#90908e"
+   },
+   "colorScheme": "light",
+   "darkColors": {
+    "background": "#0e0e0e",
+    "foreground": "#f5f5f5",
+    "primary": "#f5f5f5",
+    "primary-foreground": "#0e0e0e",
+    "muted": "#1b1b1b",
+    "muted-foreground": "#a6a6a6",
+    "accent": "#292929",
+    "accent-foreground": "#f5f5f5",
+    "destructive": "#ff8a7a",
+    "border": "#2c2c2c",
+    "input": "#626262"
+   },
+   "colorSchemeToggle": false,
+   "typography": "line",
+   "titles": "small",
+   "titleSide": "middle",
+   "capitals": true,
+   "radius": "sharp",
+   "room": "medium",
+   "buttonShape": "square",
+   "buttonEffect": "swap",
+   "secondButton": "line",
+   "across": 4,
+   "acrossPhone": 2,
+   "gap": "touching",
+   "imageRatio": "tall",
+   "photoFit": "fill",
+   "photoGround": "soft",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "",
+     "link": null
+    }
+   },
+   "header": {
+    "variant": "centered-logo",
+    "settings": {
+     "talk": "none",
+     "over": true,
+     "menu": "panel",
+     "phoneMenu": "large"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "shape": "plain",
+     "words": "start",
+     "line": "colours",
+     "price": "quiet",
+     "button": "strip"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "drawer",
+    "head": "words",
+    "groups": "words",
+    "more": "scroll"
+   },
+   "product": {
+    "photos": "grid",
+    "width": "edge",
+    "phonePhotos": "number",
+    "optionWords": "joined",
+    "optionColours": "dots",
+    "facts": "none",
+    "details": "folds",
+    "detailsAt": "beside",
+    "buttons": "one",
+    "buyNow": false,
+    "amount": "cart",
+    "sum": false,
+    "bar": "phone",
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "spec_table",
+     "content_blocks",
+     "policies",
+     "reviews",
+     "related",
+     "recently_viewed"
+    ]
+   },
+   "footer": {
+    "variant": "compact",
+    "settings": {
+     "tone": "page",
+     "about": ""
+    }
+   },
+   "cart": {
+    "after": "drawer"
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "cover",
+      "tall": true,
+      "words": "middle",
+      "ground": "soft",
+      "slides": []
+     }
+    },
+    {
+     "id": "newest",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "newest"
+      },
+      "columns": 4,
+      "rows": 2
+     }
+    },
+    {
+     "id": "categories",
+     "type": "category_tiles",
+     "version": 1,
+     "settings": {
+      "style": "tall",
+      "title": "",
+      "categoryIds": []
+     }
+    },
+    {
+     "id": "house",
+     "type": "editorial",
+     "version": 1,
+     "settings": {
+      "layout": "image-with-text",
+      "heading": "",
+      "body": "",
+      "mediaId": null,
+      "imageSide": "end"
+     }
+    },
+    {
+     "id": "loved",
+     "type": "product_rail",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "popular"
+      },
+      "limit": 12
+     }
+    },
+    {
+     "id": "newsletter",
+     "type": "newsletter",
+     "version": 1,
+     "settings": {
+      "heading": "",
+      "text": "",
+      "email": "optional",
+      "whatsapp": false
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 16,
+    "css": {},
+    "policy": 2
+   }
+  }
+ },
+ {
+  "version": 19,
+  "template": "nest",
+  "start": "nest",
+  "tokens": {
+   "colors": {
+    "background": "#fbf6ee",
+    "foreground": "#3b2a20",
+    "primary": "#a5482a",
+    "primary-foreground": "#ffffff",
+    "muted": "#f1e7d9",
+    "muted-foreground": "#715f55",
+    "accent": "#dfe3cf",
+    "accent-foreground": "#37401f",
+    "destructive": "#a32222",
+    "border": "#e3d6c5",
+    "input": "#998776"
+   },
+   "colorScheme": "light",
+   "darkColors": {
+    "background": "#1c1511",
+    "foreground": "#f6ece0",
+    "primary": "#e39168",
+    "primary-foreground": "#1f120b",
+    "muted": "#2a201a",
+    "muted-foreground": "#b3aaa2",
+    "accent": "#39402c",
+    "accent-foreground": "#e8edd6",
+    "destructive": "#ff8674",
+    "border": "#3d3027",
+    "input": "#736458"
+   },
+   "colorSchemeToggle": false,
+   "typography": "soft",
+   "titles": "large",
+   "titleSide": "start",
+   "capitals": false,
+   "radius": "round",
+   "room": "airy",
+   "buttonShape": "pill",
+   "buttonEffect": "shade",
+   "secondButton": "soft",
+   "across": 3,
+   "acrossPhone": 2,
+   "gap": "wide",
+   "imageRatio": "tall",
+   "photoFit": "whole",
+   "photoGround": "soft",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "",
+     "link": null
+    }
+   },
+   "header": {
+    "variant": "inline-nav",
+    "settings": {
+     "talk": "none",
+     "over": false,
+     "menu": "panel",
+     "phoneMenu": "pictures"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "shape": "plain",
+     "words": "start",
+     "line": "none",
+     "price": "quiet",
+     "button": "plus"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "above",
+    "head": "photo",
+    "groups": "pills",
+    "more": "button"
+   },
+   "product": {
+    "photos": "left",
+    "width": "half",
+    "phonePhotos": "peek",
+    "optionWords": "pills",
+    "optionColours": "dots",
+    "facts": "line",
+    "details": "folds",
+    "detailsAt": "beside",
+    "buttons": "one",
+    "buyNow": false,
+    "amount": "beside",
+    "sum": true,
+    "bar": "phone",
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "spec_table",
+     "content_blocks",
+     "policies",
+     "reviews",
+     "related",
+     "recently_viewed"
+    ]
+   },
+   "footer": {
+    "variant": "large",
+    "settings": {
+     "tone": "brand",
+     "about": ""
+    }
+   },
+   "cart": {
+    "after": "drawer"
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "inset",
+      "tall": true,
+      "words": "start",
+      "ground": "soft",
+      "slides": []
+     }
+    },
+    {
+     "id": "categories",
+     "type": "category_tiles",
+     "version": 1,
+     "settings": {
+      "style": "wide",
+      "title": "",
+      "categoryIds": []
+     }
+    },
+    {
+     "id": "newest",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "newest"
+      },
+      "columns": 3,
+      "rows": 2
+     }
+    },
+    {
+     "id": "house",
+     "type": "editorial",
+     "version": 1,
+     "settings": {
+      "layout": "image-with-text",
+      "heading": "",
+      "body": "",
+      "mediaId": null,
+      "imageSide": "start"
+     }
+    },
+    {
+     "id": "loved",
+     "type": "product_rail",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "popular"
+      },
+      "limit": 12
+     }
+    },
+    {
+     "id": "delivery",
+     "type": "usp_strip",
+     "version": 1,
+     "settings": {
+      "style": "icons",
+      "source": {
+       "kind": "delivery-facts"
+      }
+     }
+    },
+    {
+     "id": "newsletter",
+     "type": "newsletter",
+     "version": 1,
+     "settings": {
+      "heading": "",
+      "text": "",
+      "email": "optional",
+      "whatsapp": false
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 16,
+    "css": {},
+    "policy": 2
+   }
+  }
+ },
+ {
+  "version": 19,
+  "template": "volt",
+  "start": "volt",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#0d0f12",
+    "primary": "#0d0f12",
+    "primary-foreground": "#ffffff",
+    "muted": "#f1f2f4",
+    "muted-foreground": "#5a616a",
+    "accent": "#c6f432",
+    "accent-foreground": "#0d0f12",
+    "destructive": "#c3271b",
+    "border": "#dfe2e6",
+    "input": "#8f9297"
+   },
+   "colorScheme": "dark",
+   "darkColors": {
+    "background": "#0d0f12",
+    "foreground": "#f3f5f7",
+    "primary": "#c6f432",
+    "primary-foreground": "#0d0f12",
+    "muted": "#1a1d23",
+    "muted-foreground": "#9ea7b1",
+    "accent": "#28301a",
+    "accent-foreground": "#e6ffa0",
+    "destructive": "#ff8272",
+    "border": "#2b3038",
+    "input": "#626871"
+   },
+   "colorSchemeToggle": false,
+   "typography": "wide",
+   "titles": "large",
+   "titleSide": "start",
+   "capitals": false,
+   "radius": "round",
+   "room": "medium",
+   "buttonShape": "pill",
+   "buttonEffect": "slide",
+   "secondButton": "soft",
+   "across": 3,
+   "acrossPhone": 1,
+   "gap": "close",
+   "imageRatio": "square",
+   "photoFit": "whole",
+   "photoGround": "soft",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "",
+     "link": null
+    }
+   },
+   "header": {
+    "variant": "inline-nav",
+    "settings": {
+     "talk": "none",
+     "over": false,
+     "menu": "list",
+     "phoneMenu": "large"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "shape": "tile",
+     "words": "start",
+     "line": "facts",
+     "price": "quiet",
+     "button": "plus"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "drawer",
+    "head": "half",
+    "groups": "pills",
+    "more": "scroll"
+   },
+   "product": {
+    "photos": "slider",
+    "width": "large",
+    "phonePhotos": "dots",
+    "optionWords": "soft",
+    "optionColours": "dots",
+    "facts": "signs",
+    "details": "open",
+    "detailsAt": "below",
+    "buttons": "one",
+    "buyNow": false,
+    "amount": "cart",
+    "sum": false,
+    "bar": "both",
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "spec_table",
+     "content_blocks",
+     "policies",
+     "reviews",
+     "related",
+     "recently_viewed"
+    ]
+   },
+   "footer": {
+    "variant": "compact",
+    "settings": {
+     "tone": "page",
+     "about": ""
+    }
+   },
+   "cart": {
+    "after": "note"
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "half",
+      "tall": false,
+      "words": "start",
+      "ground": "dark",
+      "slides": []
+     }
+    },
+    {
+     "id": "newest",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "newest"
+      },
+      "columns": 3,
+      "rows": 2
+     }
+    },
+    {
+     "id": "house",
+     "type": "editorial",
+     "version": 1,
+     "settings": {
+      "layout": "image-with-text",
+      "heading": "",
+      "body": "",
+      "mediaId": null,
+      "imageSide": "end"
+     }
+    },
+    {
+     "id": "categories",
+     "type": "category_tiles",
+     "version": 1,
+     "settings": {
+      "style": "tiles",
+      "title": "",
+      "categoryIds": []
+     }
+    },
+    {
+     "id": "delivery",
+     "type": "usp_strip",
+     "version": 1,
+     "settings": {
+      "style": "icons",
+      "source": {
+       "kind": "delivery-facts"
+      }
+     }
+    },
+    {
+     "id": "faq",
+     "type": "faq",
+     "version": 1,
+     "settings": {
+      "heading": "",
+      "items": []
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 16,
+    "css": {},
+    "policy": 2
+   }
+  }
+ },
+ {
+  "version": 19,
+  "template": "bazaar",
+  "start": "fresh",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#12261a",
+    "primary": "#0c7a3d",
+    "primary-foreground": "#ffffff",
+    "muted": "#eef6ed",
+    "muted-foreground": "#4f6155",
+    "accent": "#ffe27a",
+    "accent-foreground": "#3a2c00",
+    "destructive": "#c5221f",
+    "border": "#d8e6d9",
+    "input": "#829687"
+   },
+   "colorScheme": "light",
+   "darkColors": {
+    "background": "#0d1711",
+    "foreground": "#edf6ee",
+    "primary": "#4fc27e",
+    "primary-foreground": "#0b1a11",
+    "muted": "#17251c",
+    "muted-foreground": "#a2b4a7",
+    "accent": "#5c4a10",
+    "accent-foreground": "#ffedb0",
+    "destructive": "#ff8f84",
+    "border": "#293a2e",
+    "input": "#55685a"
+   },
+   "colorSchemeToggle": false,
+   "typography": "round",
+   "titles": "medium",
+   "titleSide": "start",
+   "capitals": false,
+   "radius": "round",
+   "room": "close",
+   "buttonShape": "pill",
+   "buttonEffect": "shade",
+   "secondButton": "soft",
+   "across": 6,
+   "acrossPhone": 2,
+   "gap": "close",
+   "imageRatio": "wide",
+   "photoFit": "whole",
+   "photoGround": "soft",
+   "headerTone": "brand"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "",
+     "link": null
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none",
+     "over": false,
+     "menu": "side",
+     "phoneMenu": "words"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "bottom-tabs",
+    "settings": {
+     "tabs": [
+      {
+       "kind": "home"
+      },
+      {
+       "kind": "categories"
+      },
+      {
+       "kind": "offers"
+      },
+      {
+       "kind": "cart"
+      }
+     ]
+    }
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "shape": "plain",
+     "words": "start",
+     "line": "pack",
+     "price": "loud",
+     "button": "plus"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "above",
+    "head": "words",
+    "groups": "pictures",
+    "more": "button"
+   },
+   "product": {
+    "photos": "left",
+    "width": "half",
+    "phonePhotos": "small",
+    "optionWords": "pills",
+    "optionColours": "named",
+    "facts": "line",
+    "details": "more",
+    "detailsAt": "beside",
+    "buttons": "one",
+    "buyNow": false,
+    "amount": "beside",
+    "sum": false,
+    "bar": "phone",
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "spec_table",
+     "content_blocks",
+     "policies",
+     "reviews",
+     "related",
+     "recently_viewed"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": ""
+    }
+   },
+   "cart": {
+    "after": "bar"
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "categories",
+     "type": "category_tiles",
+     "version": 1,
+     "settings": {
+      "style": "tiles",
+      "title": "",
+      "categoryIds": []
+     }
+    },
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "strip",
+      "tall": false,
+      "words": "start",
+      "ground": "soft",
+      "slides": []
+     }
+    },
+    {
+     "id": "offers",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "on-sale"
+      },
+      "columns": 6,
+      "rows": 1
+     }
+    },
+    {
+     "id": "popular",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "popular"
+      },
+      "columns": 6,
+      "rows": 2
+     }
+    },
+    {
+     "id": "delivery",
+     "type": "usp_strip",
+     "version": 1,
+     "settings": {
+      "style": "line",
+      "source": {
+       "kind": "delivery-facts"
+      }
+     }
+    },
+    {
+     "id": "recent",
+     "type": "recently_viewed",
+     "version": 1,
+     "settings": {
+      "title": ""
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 16,
+    "css": {},
+    "policy": 2
+   }
+  }
+ },
+ {
+  "version": 19,
+  "template": "studio",
+  "start": "street",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#0b0b0b",
+    "primary": "#0b0b0b",
+    "primary-foreground": "#ffffff",
+    "muted": "#ededec",
+    "muted-foreground": "#5e5e5e",
+    "accent": "#ff5a1f",
+    "accent-foreground": "#0b0b0b",
+    "destructive": "#c2220f",
+    "border": "#d9d9d7",
+    "input": "#8d8d8a"
+   },
+   "colorScheme": "light",
+   "darkColors": {
+    "background": "#0c0c0c",
+    "foreground": "#f6f6f6",
+    "primary": "#ff5a1f",
+    "primary-foreground": "#0c0c0c",
+    "muted": "#1a1a1a",
+    "muted-foreground": "#a8a8a8",
+    "accent": "#3a1c0f",
+    "accent-foreground": "#ffd9c9",
+    "destructive": "#ff8a7a",
+    "border": "#2d2d2d",
+    "input": "#646464"
+   },
+   "colorSchemeToggle": false,
+   "typography": "poster",
+   "titles": "large",
+   "titleSide": "start",
+   "capitals": true,
+   "radius": "sharp",
+   "room": "medium",
+   "buttonShape": "square",
+   "buttonEffect": "slide",
+   "secondButton": "line",
+   "across": 4,
+   "acrossPhone": 2,
+   "gap": "close",
+   "imageRatio": "square",
+   "photoFit": "whole",
+   "photoGround": "soft",
+   "headerTone": "dark"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "",
+     "link": null
+    }
+   },
+   "header": {
+    "variant": "inline-nav",
+    "settings": {
+     "talk": "none",
+     "over": false,
+     "menu": "panel",
+     "phoneMenu": "large"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "shape": "plain",
+     "words": "start",
+     "line": "colours",
+     "price": "loud",
+     "button": "strip"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "above",
+    "head": "words",
+    "groups": "pills",
+    "more": "scroll"
+   },
+   "product": {
+    "photos": "stack",
+    "width": "large",
+    "phonePhotos": "number",
+    "optionWords": "soft",
+    "optionColours": "photos",
+    "facts": "none",
+    "details": "tabs",
+    "detailsAt": "beside",
+    "buttons": "one",
+    "buyNow": false,
+    "amount": "cart",
+    "sum": false,
+    "bar": "both",
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "spec_table",
+     "content_blocks",
+     "policies",
+     "reviews",
+     "related",
+     "recently_viewed"
+    ]
+   },
+   "footer": {
+    "variant": "large",
+    "settings": {
+     "tone": "dark",
+     "about": ""
+    }
+   },
+   "cart": {
+    "after": "drawer"
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "cover",
+      "tall": true,
+      "words": "start",
+      "ground": "soft",
+      "slides": []
+     }
+    },
+    {
+     "id": "newest",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "newest"
+      },
+      "columns": 4,
+      "rows": 2
+     }
+    },
+    {
+     "id": "categories",
+     "type": "category_tiles",
+     "version": 1,
+     "settings": {
+      "style": "tall",
+      "title": "",
+      "categoryIds": []
+     }
+    },
+    {
+     "id": "house",
+     "type": "editorial",
+     "version": 1,
+     "settings": {
+      "layout": "image-with-text",
+      "heading": "",
+      "body": "",
+      "mediaId": null,
+      "imageSide": "end"
+     }
+    },
+    {
+     "id": "loved",
+     "type": "product_rail",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "popular"
+      },
+      "limit": 12
+     }
+    },
+    {
+     "id": "newsletter",
+     "type": "newsletter",
+     "version": 1,
+     "settings": {
+      "heading": "",
+      "text": "",
+      "email": "optional",
+      "whatsapp": false
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 16,
+    "css": {},
+    "policy": 2
+   }
+  }
+ },
+ {
+  "version": 19,
+  "template": "nest",
+  "start": "glow",
+  "tokens": {
+   "colors": {
+    "background": "#fdf4f2",
+    "foreground": "#3a1a24",
+    "primary": "#7d2342",
+    "primary-foreground": "#ffffff",
+    "muted": "#f8e4e1",
+    "muted-foreground": "#785a62",
+    "accent": "#f4b9b0",
+    "accent-foreground": "#3a1a24",
+    "destructive": "#a61b1b",
+    "border": "#eed3d0",
+    "input": "#a17f81"
+   },
+   "colorScheme": "light",
+   "darkColors": {
+    "background": "#1b0f13",
+    "foreground": "#f9ebec",
+    "primary": "#ee9fb6",
+    "primary-foreground": "#2a0d18",
+    "muted": "#2a181e",
+    "muted-foreground": "#b7abae",
+    "accent": "#5a2a35",
+    "accent-foreground": "#ffdfe0",
+    "destructive": "#ff8674",
+    "border": "#40282f",
+    "input": "#775c64"
+   },
+   "colorSchemeToggle": false,
+   "typography": "modern",
+   "titles": "medium",
+   "titleSide": "middle",
+   "capitals": false,
+   "radius": "round",
+   "room": "airy",
+   "buttonShape": "soft",
+   "buttonEffect": "swap",
+   "secondButton": "soft",
+   "across": 4,
+   "acrossPhone": 2,
+   "gap": "close",
+   "imageRatio": "tall",
+   "photoFit": "fill",
+   "photoGround": "soft",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "",
+     "link": null
+    }
+   },
+   "header": {
+    "variant": "two-rows",
+    "settings": {
+     "talk": "none",
+     "over": false,
+     "menu": "panel",
+     "phoneMenu": "pictures"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "shape": "plain",
+     "words": "middle",
+     "line": "words",
+     "price": "quiet",
+     "button": "full"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "drawer",
+    "head": "words",
+    "groups": "pictures",
+    "more": "button"
+   },
+   "product": {
+    "photos": "below",
+    "width": "half",
+    "phonePhotos": "dots",
+    "optionWords": "soft",
+    "optionColours": "photos",
+    "facts": "line",
+    "details": "more",
+    "detailsAt": "beside",
+    "buttons": "one",
+    "buyNow": false,
+    "amount": "beside",
+    "sum": false,
+    "bar": "phone",
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "spec_table",
+     "content_blocks",
+     "policies",
+     "reviews",
+     "related",
+     "recently_viewed"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": ""
+    }
+   },
+   "cart": {
+    "after": "drawer"
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "half",
+      "tall": false,
+      "words": "middle",
+      "ground": "accent",
+      "slides": []
+     }
+    },
+    {
+     "id": "categories",
+     "type": "category_tiles",
+     "version": 1,
+     "settings": {
+      "style": "round",
+      "title": "",
+      "categoryIds": []
+     }
+    },
+    {
+     "id": "newest",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "newest"
+      },
+      "columns": 3,
+      "rows": 2
+     }
+    },
+    {
+     "id": "house",
+     "type": "editorial",
+     "version": 1,
+     "settings": {
+      "layout": "image-with-text",
+      "heading": "",
+      "body": "",
+      "mediaId": null,
+      "imageSide": "start"
+     }
+    },
+    {
+     "id": "loved",
+     "type": "product_rail",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "popular"
+      },
+      "limit": 12
+     }
+    },
+    {
+     "id": "delivery",
+     "type": "usp_strip",
+     "version": 1,
+     "settings": {
+      "style": "icons",
+      "source": {
+       "kind": "delivery-facts"
+      }
+     }
+    },
+    {
+     "id": "newsletter",
+     "type": "newsletter",
+     "version": 1,
+     "settings": {
+      "heading": "",
+      "text": "",
+      "email": "optional",
+      "whatsapp": false
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 16,
+    "css": {},
+    "policy": 2
+   }
+  }
+ },
+ {
+  "version": 19,
+  "template": "volt",
+  "start": "day",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#0d0f12",
+    "primary": "#0d0f12",
+    "primary-foreground": "#ffffff",
+    "muted": "#f1f2f4",
+    "muted-foreground": "#5a616a",
+    "accent": "#c6f432",
+    "accent-foreground": "#0d0f12",
+    "destructive": "#c3271b",
+    "border": "#dfe2e6",
+    "input": "#8f9297"
+   },
+   "colorScheme": "light",
+   "darkColors": {
+    "background": "#0d0f12",
+    "foreground": "#f3f5f7",
+    "primary": "#c6f432",
+    "primary-foreground": "#0d0f12",
+    "muted": "#1a1d23",
+    "muted-foreground": "#9ea7b1",
+    "accent": "#28301a",
+    "accent-foreground": "#e6ffa0",
+    "destructive": "#ff8272",
+    "border": "#2b3038",
+    "input": "#626871"
+   },
+   "colorSchemeToggle": false,
+   "typography": "wide",
+   "titles": "large",
+   "titleSide": "start",
+   "capitals": false,
+   "radius": "round",
+   "room": "medium",
+   "buttonShape": "pill",
+   "buttonEffect": "slide",
+   "secondButton": "soft",
+   "across": 3,
+   "acrossPhone": 1,
+   "gap": "close",
+   "imageRatio": "square",
+   "photoFit": "whole",
+   "photoGround": "soft",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "",
+     "link": null
+    }
+   },
+   "header": {
+    "variant": "inline-nav",
+    "settings": {
+     "talk": "none",
+     "over": true,
+     "menu": "list",
+     "phoneMenu": "large"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "shape": "plain",
+     "words": "start",
+     "line": "facts",
+     "price": "quiet",
+     "button": "none"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "drawer",
+    "head": "half",
+    "groups": "pills",
+    "more": "scroll"
+   },
+   "product": {
+    "photos": "grid",
+    "width": "large",
+    "phonePhotos": "dots",
+    "optionWords": "soft",
+    "optionColours": "dots",
+    "facts": "table",
+    "details": "more",
+    "detailsAt": "beside",
+    "buttons": "one",
+    "buyNow": false,
+    "amount": "cart",
+    "sum": false,
+    "bar": "both",
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "spec_table",
+     "content_blocks",
+     "policies",
+     "reviews",
+     "related",
+     "recently_viewed"
+    ]
+   },
+   "footer": {
+    "variant": "large",
+    "settings": {
+     "tone": "dark",
+     "about": ""
+    }
+   },
+   "cart": {
+    "after": "note"
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "cover",
+      "tall": true,
+      "words": "start",
+      "ground": "soft",
+      "slides": []
+     }
+    },
+    {
+     "id": "newest",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "newest"
+      },
+      "columns": 3,
+      "rows": 2
+     }
+    },
+    {
+     "id": "house",
+     "type": "editorial",
+     "version": 1,
+     "settings": {
+      "layout": "image-with-text",
+      "heading": "",
+      "body": "",
+      "mediaId": null,
+      "imageSide": "end"
+     }
+    },
+    {
+     "id": "categories",
+     "type": "category_tiles",
+     "version": 1,
+     "settings": {
+      "style": "tiles",
+      "title": "",
+      "categoryIds": []
+     }
+    },
+    {
+     "id": "delivery",
+     "type": "usp_strip",
+     "version": 1,
+     "settings": {
+      "style": "icons",
+      "source": {
+       "kind": "delivery-facts"
+      }
+     }
+    },
+    {
+     "id": "faq",
+     "type": "faq",
+     "version": 1,
+     "settings": {
+      "heading": "",
+      "items": []
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 16,
+    "css": {},
+    "policy": 2
+   }
+  }
+ },
+ {
+  "version": 19,
+  "template": "bazaar",
+  "start": "shelf",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#1f1a17",
+    "primary": "#7d1d2b",
+    "primary-foreground": "#ffffff",
+    "muted": "#f6f1ea",
+    "muted-foreground": "#675c54",
+    "accent": "#f0e2cb",
+    "accent-foreground": "#4a2b16",
+    "destructive": "#b23a06",
+    "border": "#e4dbd0",
+    "input": "#9a9085"
+   },
+   "colorScheme": "light",
+   "darkColors": {
+    "background": "#17120f",
+    "foreground": "#f3ebe2",
+    "primary": "#e08a93",
+    "primary-foreground": "#1c1014",
+    "muted": "#241d18",
+    "muted-foreground": "#b3a598",
+    "accent": "#4b3420",
+    "accent-foreground": "#f7e4c8",
+    "destructive": "#ff9d70",
+    "border": "#3a2f27",
+    "input": "#6e6258"
+   },
+   "colorSchemeToggle": false,
+   "typography": "book",
+   "titles": "medium",
+   "titleSide": "start",
+   "capitals": false,
+   "radius": "sharp",
+   "room": "medium",
+   "buttonShape": "square",
+   "buttonEffect": "shade",
+   "secondButton": "line",
+   "across": 6,
+   "acrossPhone": 2,
+   "gap": "close",
+   "imageRatio": "tall",
+   "photoFit": "whole",
+   "photoGround": "soft",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "",
+     "link": null
+    }
+   },
+   "header": {
+    "variant": "search-first",
+    "settings": {
+     "talk": "none",
+     "over": false,
+     "menu": "list",
+     "phoneMenu": "words"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "shape": "plain",
+     "words": "start",
+     "line": "brand",
+     "price": "loud",
+     "button": "none"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "rows",
+     "settings": {}
+    },
+    "filters": "left",
+    "head": "words",
+    "groups": "words",
+    "more": "numbers"
+   },
+   "product": {
+    "photos": "stack",
+    "width": "half",
+    "phonePhotos": "small",
+    "optionWords": "list",
+    "optionColours": "words",
+    "facts": "table",
+    "details": "open",
+    "detailsAt": "below",
+    "buttons": "stacked",
+    "buyNow": false,
+    "amount": "above",
+    "sum": false,
+    "bar": "phone",
+    "emi": true,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "spec_table",
+     "content_blocks",
+     "policies",
+     "reviews",
+     "compare_similar",
+     "related",
+     "recently_viewed"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": ""
+    }
+   },
+   "cart": {
+    "after": "drawer"
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "half",
+      "tall": false,
+      "words": "start",
+      "ground": "accent",
+      "slides": []
+     }
+    },
+    {
+     "id": "categories",
+     "type": "category_tiles",
+     "version": 1,
+     "settings": {
+      "style": "round",
+      "title": "",
+      "categoryIds": []
+     }
+    },
+    {
+     "id": "offers",
+     "type": "product_rail",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "on-sale"
+      },
+      "limit": 12
+     }
+    },
+    {
+     "id": "newest",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "newest"
+      },
+      "columns": 5,
+      "rows": 2
+     }
+    },
+    {
+     "id": "delivery",
+     "type": "usp_strip",
+     "version": 1,
+     "settings": {
+      "style": "icons",
+      "source": {
+       "kind": "delivery-facts"
+      }
+     }
+    },
+    {
+     "id": "collections",
+     "type": "collections",
+     "version": 1,
+     "settings": {
+      "carousel": "compact",
+      "collectionIds": []
+     }
+    },
+    {
+     "id": "brands",
+     "type": "brand_wall",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "style": "rail"
+     }
+    },
+    {
+     "id": "recent",
+     "type": "recently_viewed",
+     "version": 1,
+     "settings": {
+      "title": ""
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 16,
+    "css": {},
+    "policy": 2
+   }
+  }
+ },
+ {
+  "version": 19,
+  "template": "studio",
+  "start": "atelier",
+  "tokens": {
+   "colors": {
+    "background": "#fcfaf5",
+    "foreground": "#2a2522",
+    "primary": "#2a2522",
+    "primary-foreground": "#fcfaf5",
+    "muted": "#f3ede3",
+    "muted-foreground": "#72675f",
+    "accent": "#c9a35a",
+    "accent-foreground": "#2a2522",
+    "destructive": "#a5311f",
+    "border": "#e5dbcd",
+    "input": "#968c7f"
+   },
+   "colorScheme": "light",
+   "darkColors": {
+    "background": "#171411",
+    "foreground": "#f3ece1",
+    "primary": "#d3b071",
+    "primary-foreground": "#1b150c",
+    "muted": "#231f1a",
+    "muted-foreground": "#aaa69e",
+    "accent": "#3d3220",
+    "accent-foreground": "#f3e3c3",
+    "destructive": "#ff8674",
+    "border": "#38312a",
+    "input": "#6d655a"
+   },
+   "colorSchemeToggle": false,
+   "typography": "book",
+   "titles": "medium",
+   "titleSide": "middle",
+   "capitals": false,
+   "radius": "sharp",
+   "room": "airy",
+   "buttonShape": "square",
+   "buttonEffect": "swap",
+   "secondButton": "line",
+   "across": 3,
+   "acrossPhone": 2,
+   "gap": "wide",
+   "imageRatio": "tall",
+   "photoFit": "whole",
+   "photoGround": "soft",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "",
+     "link": null
+    }
+   },
+   "header": {
+    "variant": "two-rows",
+    "settings": {
+     "talk": "none",
+     "over": false,
+     "menu": "panel",
+     "phoneMenu": "words"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "shape": "plain",
+     "words": "middle",
+     "line": "none",
+     "price": "quiet",
+     "button": "none"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "above",
+    "head": "half",
+    "groups": "words",
+    "more": "button"
+   },
+   "product": {
+    "photos": "slider",
+    "width": "half",
+    "phonePhotos": "dots",
+    "optionWords": "soft",
+    "optionColours": "dots",
+    "facts": "none",
+    "details": "open",
+    "detailsAt": "beside",
+    "buttons": "one",
+    "buyNow": false,
+    "amount": "cart",
+    "sum": false,
+    "bar": "phone",
+    "emi": false,
+    "whatsapp": true,
+    "below": [
+     "description",
+     "spec_table",
+     "content_blocks",
+     "policies",
+     "reviews",
+     "related",
+     "recently_viewed"
+    ]
+   },
+   "footer": {
+    "variant": "columns",
+    "settings": {
+     "tone": "light",
+     "about": ""
+    }
+   },
+   "cart": {
+    "after": "drawer"
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "half",
+      "tall": false,
+      "words": "middle",
+      "ground": "soft",
+      "slides": []
+     }
+    },
+    {
+     "id": "categories",
+     "type": "category_tiles",
+     "version": 1,
+     "settings": {
+      "style": "tall",
+      "title": "",
+      "categoryIds": []
+     }
+    },
+    {
+     "id": "newest",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "newest"
+      },
+      "columns": 3,
+      "rows": 2
+     }
+    },
+    {
+     "id": "house",
+     "type": "editorial",
+     "version": 1,
+     "settings": {
+      "layout": "image-with-text",
+      "heading": "",
+      "body": "",
+      "mediaId": null,
+      "imageSide": "end"
+     }
+    },
+    {
+     "id": "newsletter",
+     "type": "newsletter",
+     "version": 1,
+     "settings": {
+      "heading": "",
+      "text": "",
+      "email": "optional",
+      "whatsapp": false
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 16,
+    "css": {},
+    "policy": 2
+   }
+  }
+ },
+ {
+  "version": 19,
+  "template": "nest",
+  "start": "pantry",
+  "tokens": {
+   "colors": {
+    "background": "#fff9e6",
+    "foreground": "#26301c",
+    "primary": "#1f5a32",
+    "primary-foreground": "#fffbe9",
+    "muted": "#f7ecc6",
+    "muted-foreground": "#625d42",
+    "accent": "#f2a03d",
+    "accent-foreground": "#26301c",
+    "destructive": "#a92a12",
+    "border": "#e8dbb2",
+    "input": "#938c64"
+   },
+   "colorScheme": "light",
+   "darkColors": {
+    "background": "#161a10",
+    "foreground": "#f5f0dc",
+    "primary": "#8cc98f",
+    "primary-foreground": "#10190f",
+    "muted": "#232819",
+    "muted-foreground": "#b4b093",
+    "accent": "#5e4215",
+    "accent-foreground": "#ffe3b5",
+    "destructive": "#ff9c80",
+    "border": "#363c27",
+    "input": "#64694f"
+   },
+   "colorSchemeToggle": false,
+   "typography": "round",
+   "titles": "large",
+   "titleSide": "middle",
+   "capitals": false,
+   "radius": "round",
+   "room": "airy",
+   "buttonShape": "pill",
+   "buttonEffect": "slide",
+   "secondButton": "soft",
+   "across": 4,
+   "acrossPhone": 2,
+   "gap": "close",
+   "imageRatio": "square",
+   "photoFit": "whole",
+   "photoGround": "tints",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "",
+     "link": null
+    }
+   },
+   "header": {
+    "variant": "centered-logo",
+    "settings": {
+     "talk": "none",
+     "over": false,
+     "menu": "list",
+     "phoneMenu": "large"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "shape": "tile",
+     "words": "middle",
+     "line": "pack",
+     "price": "loud",
+     "button": "full"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "above",
+    "head": "words",
+    "groups": "pills",
+    "more": "button"
+   },
+   "product": {
+    "photos": "stack",
+    "width": "half",
+    "phonePhotos": "peek",
+    "optionWords": "pills",
+    "optionColours": "dots",
+    "facts": "line",
+    "details": "open",
+    "detailsAt": "beside",
+    "buttons": "one",
+    "buyNow": false,
+    "amount": "beside",
+    "sum": true,
+    "bar": "phone",
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "spec_table",
+     "content_blocks",
+     "policies",
+     "reviews",
+     "related",
+     "recently_viewed"
+    ]
+   },
+   "footer": {
+    "variant": "large",
+    "settings": {
+     "tone": "brand",
+     "about": ""
+    }
+   },
+   "cart": {
+    "after": "drawer"
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "half",
+      "tall": false,
+      "words": "start",
+      "ground": "brand",
+      "slides": []
+     }
+    },
+    {
+     "id": "newest",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "newest"
+      },
+      "columns": 4,
+      "rows": 2
+     }
+    },
+    {
+     "id": "categories",
+     "type": "category_tiles",
+     "version": 1,
+     "settings": {
+      "style": "wide",
+      "title": "",
+      "categoryIds": []
+     }
+    },
+    {
+     "id": "house",
+     "type": "editorial",
+     "version": 1,
+     "settings": {
+      "layout": "image-with-text",
+      "heading": "",
+      "body": "",
+      "mediaId": null,
+      "imageSide": "start"
+     }
+    },
+    {
+     "id": "loved",
+     "type": "product_rail",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "popular"
+      },
+      "limit": 12
+     }
+    },
+    {
+     "id": "delivery",
+     "type": "usp_strip",
+     "version": 1,
+     "settings": {
+      "style": "icons",
+      "source": {
+       "kind": "delivery-facts"
+      }
+     }
+    },
+    {
+     "id": "newsletter",
+     "type": "newsletter",
+     "version": 1,
+     "settings": {
+      "heading": "",
+      "text": "",
+      "email": "optional",
+      "whatsapp": false
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 16,
+    "css": {},
+    "policy": 2
+   }
+  }
+ },
+ {
+  "version": 19,
+  "template": "volt",
+  "start": "arcade",
+  "tokens": {
+   "colors": {
+    "background": "#ffffff",
+    "foreground": "#171126",
+    "primary": "#6d28d9",
+    "primary-foreground": "#ffffff",
+    "muted": "#f1eefb",
+    "muted-foreground": "#5f5876",
+    "accent": "#22d3ee",
+    "accent-foreground": "#0b1020",
+    "destructive": "#c21d3a",
+    "border": "#dfd9f0",
+    "input": "#9289a8"
+   },
+   "colorScheme": "dark",
+   "darkColors": {
+    "background": "#110d1d",
+    "foreground": "#f4f1ff",
+    "primary": "#7c3aed",
+    "primary-foreground": "#ffffff",
+    "muted": "#1e1732",
+    "muted-foreground": "#aca3c8",
+    "accent": "#12444f",
+    "accent-foreground": "#b9f6ff",
+    "destructive": "#ff8596",
+    "border": "#32294e",
+    "input": "#6a6087"
+   },
+   "colorSchemeToggle": false,
+   "typography": "poster",
+   "titles": "medium",
+   "titleSide": "start",
+   "capitals": false,
+   "radius": "round",
+   "room": "medium",
+   "buttonShape": "soft",
+   "buttonEffect": "shade",
+   "secondButton": "soft",
+   "across": 5,
+   "acrossPhone": 2,
+   "gap": "close",
+   "imageRatio": "tall",
+   "photoFit": "fill",
+   "photoGround": "soft",
+   "headerTone": "light"
+  },
+  "brand": {
+   "logo": null,
+   "logoWidth": 180,
+   "darkLogo": null,
+   "lightLogo": false,
+   "footerLogo": null,
+   "favicon": null
+  },
+  "blocks": {
+   "topBar": {
+    "variant": "announcement",
+    "settings": {
+     "text": "",
+     "link": null
+    }
+   },
+   "header": {
+    "variant": "inline-nav",
+    "settings": {
+     "talk": "none",
+     "over": false,
+     "menu": "list",
+     "phoneMenu": "large"
+    }
+   },
+   "navigation": {
+    "source": "auto"
+   },
+   "mobileNav": {
+    "variant": "menu",
+    "settings": {}
+   },
+   "card": {
+    "variant": "standard",
+    "settings": {
+     "shape": "box",
+     "words": "start",
+     "line": "none",
+     "price": "loud",
+     "button": "none"
+    }
+   },
+   "listing": {
+    "layout": {
+     "variant": "pictures",
+     "settings": {}
+    },
+    "filters": "left",
+    "head": "words",
+    "groups": "pills",
+    "more": "scroll"
+   },
+   "product": {
+    "photos": "left",
+    "width": "half",
+    "phonePhotos": "dots",
+    "optionWords": "soft",
+    "optionColours": "dots",
+    "facts": "line",
+    "details": "folds",
+    "detailsAt": "beside",
+    "buttons": "one",
+    "buyNow": true,
+    "amount": "cart",
+    "sum": true,
+    "bar": "both",
+    "emi": false,
+    "whatsapp": false,
+    "below": [
+     "description",
+     "spec_table",
+     "content_blocks",
+     "policies",
+     "reviews",
+     "related",
+     "recently_viewed"
+    ]
+   },
+   "footer": {
+    "variant": "compact",
+    "settings": {
+     "tone": "page",
+     "about": ""
+    }
+   },
+   "cart": {
+    "after": "drawer"
+   },
+   "page": {
+    "width": "text",
+    "image": "inside",
+    "headings": "open",
+    "contents": false
+   },
+   "post": {
+    "width": "text",
+    "image": "wide",
+    "headings": "open",
+    "contents": false,
+    "byline": true
+   },
+   "checkout": {
+    "summary": "side",
+    "paymentChoices": "list"
+   },
+   "receipt": {
+    "layout": "stacked",
+    "sections": [
+     "order",
+     "delivery",
+     "items"
+    ]
+   },
+   "account": {
+    "navigation": "tabs"
+   }
+  },
+  "pages": {
+   "home": [
+    {
+     "id": "hero",
+     "type": "hero",
+     "version": 1,
+     "settings": {
+      "layout": "inset",
+      "tall": false,
+      "words": "start",
+      "ground": "soft",
+      "slides": []
+     }
+    },
+    {
+     "id": "categories",
+     "type": "category_tiles",
+     "version": 1,
+     "settings": {
+      "style": "tiles",
+      "title": "",
+      "categoryIds": []
+     }
+    },
+    {
+     "id": "newest",
+     "type": "product_grid",
+     "version": 1,
+     "settings": {
+      "title": "",
+      "source": {
+       "kind": "newest"
+      },
+      "columns": 3,
+      "rows": 2
+     }
+    },
+    {
+     "id": "delivery",
+     "type": "usp_strip",
+     "version": 1,
+     "settings": {
+      "style": "icons",
+      "source": {
+       "kind": "delivery-facts"
+      }
+     }
+    },
+    {
+     "id": "faq",
+     "type": "faq",
+     "version": 1,
+     "settings": {
+      "heading": "",
+      "items": []
+     }
+    }
+   ],
+   "homeMode": {
+    "kind": "sections"
+   },
+   "landing": {},
+   "templates": {
+    "product": {
+     "sections": [],
+     "main": 0
+    },
+    "collection": {
+     "sections": [],
+     "main": 0
+    },
+    "page": {
+     "sections": [],
+     "main": 0
+    },
+    "post": {
+     "sections": [],
+     "main": 0
+    }
+   }
+  },
+  "privatePages": {
+   "pages": {},
+   "tokens": {},
+   "labels": {},
+   "icons": {},
+   "compiled": {
+    "anatomy": 5,
+    "sanitizer": 16,
+    "css": {},
+    "policy": 2
+   }
+  }
+ }
+]

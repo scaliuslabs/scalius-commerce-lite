@@ -76,6 +76,7 @@ A state is reached as a buyer reaches it (`states.mjs`): scrolled past the first
 
 | Rule | Fails when |
 |---|---|
+| `photo-truth` | A photo does not have the colours of its own file (`photo-truth.mjs` draws the file to the same size and compares), or its studio's white stands as a box on the ground |
 | `overlap`, `stray-mark` | Words or controls lie over each other; a badge or dot is not on what it marks |
 | `cut-text`, `squeezed-text`, `lines-touch`, `tight-line`, `long-lines` | Letters are cut; about one word a line, or a word broken inside; lines touch each other or a border (under 4 px); over 95 letters a line |
 | `small-target` | A press area under 48 x 48 px on a phone; a plain link needs 44 px of height or no other link within a thumb |
@@ -84,6 +85,8 @@ A state is reached as a buyer reaches it (`states.mjs`): scrolled past the first
 | `contrast`, `focus-ring` | Words under 4.5:1 (large ones, icons and the edge of an empty field under 3:1); a focus ring missing, under 3:1 or cut off |
 | `two-next-steps`, `next-step-hidden` | Two filled main buttons on one screen; a product's price and buy button, or the button of a page's opening, not on the first phone screen |
 | `layout-shift`, `covered` | The page moves by more than 0.05 while it loads, or by over 1 px in itself while the buyer scrolls; a bar covers what has the focus or what a link on the page leads to |
+| `buried` | Words lie under another part of the page (a press area that reaches past its control hides nothing) |
+| `adrift` | What opens over a phone's page ends above the foot of the screen, the page in sight under it |
 | `corners`, `hole`, `cut-photo`, `stretched-photo` | A corner that does not fit the one around it; 140 px (a computer: 200) of nothing; a product's own photo cut or stretched |
 | `paper` | A printed page shows a control, or lacks its heading (what a screen needs is not asked of paper) |
 | `silent-setting` | A choice in the settings leaves every page as it was, at 360 and 1280 px. `SEEN_IN_TIME` in `pairs.mjs` names what a still page cannot show |
@@ -117,7 +120,7 @@ To add a rule, write a bad and a good page for it in `known-cases.mjs` first. Wh
 | `swipe-ignored`, `rest-moves-badly`, `rest-only`, `menu-hasty`, `strip-misleads`, `zoom-uninvited` | A swipe moves nothing; what a resting pointer moves jumps, runs on or ignores reduced motion; what it shows has no other way; the menu does not wait 300 ms to open and 500 to close; the thumbnails or the zoom follow a pointer that only passes |
 | `no-name`, `field-zooms`, `small-text`, `script-error` | A control has no name; a phone field is under 16 px; words to be read are under 14 (12 on a photo's badge and the cart's count); a press ends in an error |
 
-What was settled for the shop's own pages is judged too, as the page stands: `colours-hidden`, `sizes-in-list`, `dots-not-number`, `row-ends-flush`, `quiet-outlined`, `parts-differ`, `reading-size`, `stars-without-number`, `best-case-day`, `photo-in-box` (product; a card's photo too); `goods-loading`, `facts-differ`, `chips-name-filters`, `filters-order`, `card-forgets`, `search-no-button` (lists); `cart-form-place`, `dead-minus`, `field-size`, `label-moves`, `payment-first` (cart and checkout). `PRESS_RULES` holds each rule's sentence, `press-cases.mjs` a wrong and a right page for it. Two marks are read from the page: a card's facts are `data-card-facts` with `data-fact="<key>"` on each, the parts below the buying part `<details data-product-part>`. A cause that a planned redesign removes is reported as waiting for it (`waitsForRedesign`); it is a cause all the same.
+What was settled for the shop's own pages is judged too, as the page stands: `row-ends-flush`, `reading-size`, `stars-without-number`, `best-case-day` (product); `facts-differ`, `chips-name-filters`, `filters-order`, `card-forgets`, `search-no-button` (lists); `cart-form-place`, `dead-minus`, `field-size`, `label-moves`, `payment-first` (cart and checkout). `PRESS_RULES` holds each rule's sentence, `press-cases.mjs` a wrong and a right page for it. Two marks are read from the page: a card's facts are `data-card-facts` with `data-fact="<key>"` on each, the parts below the buying part `<details data-product-part>`.
 
 Each cause is then done again on a quieter machine and filmed (`films/`: before, the first answer, the worst moment, the end, with the control outlined). A time that was only the busy machine's is dropped; what does not happen again is listed apart. The report is `pressed.html`, `pressed.txt` and `pressed.json`.
 

@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "bd7db237-8a5e-4fb5-8b56-0525c9a1b76b",
-  "prevId": "00000000-0000-0000-0000-000000000000",
+  "id": "75958977-4b0f-4ed1-b3ab-85e3e229bae8",
+  "prevId": "35443b73-08a0-4040-ac3c-b06b6c184d3b",
   "tables": {
     "account": {
       "name": "account",
@@ -5921,6 +5921,35 @@
           "notNull": false,
           "autoincrement": false
         },
+        "ground": {
+          "name": "ground",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "focus_x": {
+          "name": "focus_x",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "focus_y": {
+          "name": "focus_y",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "focus_set": {
+          "name": "focus_set",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "duration_ms": {
           "name": "duration_ms",
           "type": "integer",
@@ -6037,6 +6066,17 @@
           "isUnique": false,
           "where": "\"media\".\"variant_width\" IS NULL"
         },
+        "media_pending_measure_idx": {
+          "name": "media_pending_measure_idx",
+          "columns": [
+            "kind",
+            "status",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"media\".\"variant_width\" IS NOT NULL AND (\"media\".\"ground\" IS NULL OR \"media\".\"focus_x\" IS NULL)"
+        },
         "media_poster_id_idx": {
           "name": "media_poster_id_idx",
           "columns": [
@@ -6103,6 +6143,14 @@
         "media_variant_width_valid": {
           "name": "media_variant_width_valid",
           "value": "\"media\".\"variant_width\" IS NULL OR (\"media\".\"kind\" = 'image' AND \"media\".\"variant_width\" BETWEEN 1 AND 2400)"
+        },
+        "media_ground_valid": {
+          "name": "media_ground_valid",
+          "value": "\"media\".\"ground\" IS NULL OR (\"media\".\"kind\" = 'image' AND \"media\".\"ground\" IN ('white', 'clear', 'scene'))"
+        },
+        "media_focus_valid": {
+          "name": "media_focus_valid",
+          "value": "(\"media\".\"focus_x\" IS NULL AND \"media\".\"focus_y\" IS NULL AND \"media\".\"focus_set\" = 0)\n        OR (\"media\".\"kind\" = 'image' AND \"media\".\"focus_x\" IS NOT NULL AND \"media\".\"focus_y\" IS NOT NULL\n            AND \"media\".\"focus_x\" BETWEEN 0 AND 100 AND \"media\".\"focus_y\" BETWEEN 0 AND 100 AND \"media\".\"focus_set\" IN (0, 1))"
         },
         "media_duration_positive": {
           "name": "media_duration_positive",

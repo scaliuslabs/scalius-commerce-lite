@@ -82,10 +82,6 @@ export type StorefrontLayout = LayoutBase & (
   | { kind: "post"; post: StorefrontThemeBlocks["post"] }
 );
 
-/** Kinds of thing a ready-made layout suits by itself, until somebody chooses another. */
-export const STOREFRONT_LAYOUT_SUITS = ["gift_card", "digital", "parent_category"] as const;
-export type StorefrontLayoutSuit = (typeof STOREFRONT_LAYOUT_SUITS)[number];
-
 /**
  * A layout as a theme states it (core's ready-made ones and an app
  * template's `layouts`): only what differs from the theme's own default, each
@@ -106,7 +102,6 @@ export type StorefrontReadyLayout = StorefrontLayoutDeclaration & {
   readonly id: string;
   readonly name: { readonly en: string; readonly bn: string };
   readonly for: { readonly en: string; readonly bn: string };
-  readonly suits?: readonly StorefrontLayoutSuit[];
 };
 
 /** The app skin unit that draws a kind's fixed part, for the kinds that have one. */

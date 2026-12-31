@@ -115,7 +115,6 @@ function SlideImage({ id, name, label, help, viewport, mediaId, previews, focalP
         />
         {preview ? (
           <HeroFocalPointEditor
-            id={`${id}-focus`}
             imageUrl={preview.url}
             label={t("slideImageName", { slide: name, image: label })}
             focalPoint={focalPoint}

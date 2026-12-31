@@ -22,7 +22,6 @@ import islandScript from "@astrojs/runtime/_internal/server/astro-island.prebuil
 import islandScriptDev from "@astrojs/runtime/_internal/server/astro-island.prebuilt-dev.js";
 import loadDirective from "@astrojs/runtime/client/load.prebuilt.js";
 import { CART_EARLY_CONTROLS_SCRIPT, CART_FIRST_PAINT_SCRIPT, CART_LOADING_LINES_SCRIPT, CART_PICKUP_CHOICE_SCRIPT, CART_PLACE_SCRIPT, CART_QUICK_BUY_NOTICE_SCRIPT } from "./cart/cart-page-scripts";
-import { CATALOG_VIEW_RESTORE_SCRIPT } from "./catalog-paging";
 import { colorSchemeBootScript } from "./color-scheme";
 import {
   ACCOUNT_NAV_SCRIPT,
@@ -32,6 +31,7 @@ import {
   BUYER_CHROME_STATE_SCRIPT,
   CHECKOUT_FIRST_PAINT_SCRIPT,
   FOOTER_MENU_FOLD_SCRIPT,
+  FOOTER_NAME_SCRIPT,
   GIFT_CARD_EARLY_APPLY_SCRIPT,
   NAMES_ROW_SCRIPT,
   REACT_REFRESH_PREAMBLE,
@@ -71,13 +71,13 @@ export function storefrontInlineScripts(development = import.meta.env.DEV): stri
     CHECKOUT_FIRST_PAINT_SCRIPT,
     GIFT_CARD_EARLY_APPLY_SCRIPT,
     FOOTER_MENU_FOLD_SCRIPT,
+    FOOTER_NAME_SCRIPT,
     CART_FIRST_PAINT_SCRIPT,
     CART_EARLY_CONTROLS_SCRIPT,
     CART_QUICK_BUY_NOTICE_SCRIPT,
     CART_LOADING_LINES_SCRIPT,
     CART_PICKUP_CHOICE_SCRIPT,
     CART_PLACE_SCRIPT,
-    CATALOG_VIEW_RESTORE_SCRIPT,
     RECENTLY_VIEWED_RECORD_SCRIPT,
     RECENTLY_VIEWED_RENDER_SCRIPT,
     PARTYTOWN_BOOTSTRAP_SCRIPT,
