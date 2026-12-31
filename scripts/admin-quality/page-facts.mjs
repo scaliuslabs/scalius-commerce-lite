@@ -470,7 +470,7 @@ export function collectTruncation() {
     return null;
   };
   const nameOf = (element) => `${element.tagName.toLowerCase()} "${(element.textContent ?? "").trim().slice(0, 40)}"`;
-  const facts = { overClamped: [], widened: [], cutNumbers: [] };
+  const facts = { overClamped: [], widened: [], cutNumbers: [], squeezed: [] };
   const allowed = (element) => {
     const clamp = getComputedStyle(element).webkitLineClamp;
     return clamp && clamp !== "none" ? Number(clamp) : 0;
@@ -484,6 +484,23 @@ export function collectTruncation() {
     const tops = [...range.getClientRects()].filter((rect) => rect.width > 1 && rect.top < bottom - 2).map((rect) => Math.round(rect.top)).sort((a, b) => a - b);
     const drawn = tops.filter((top, index) => index === 0 || top - tops[index - 1] > 6).length;
     if (drawn > lines) facts.overClamped.push({ sel: nameOf(element), allowed: lines, drawn });
+  }
+  // A column that got the room its neighbours left: a name cut after a few letters, or a code of one syllable a line.
+  for (const element of document.querySelectorAll("main *, [role=dialog] *")) {
+    const own = [...element.childNodes].filter((node) => node.nodeType === 3).map((node) => node.textContent.trim()).join(" ");
+    const room = element.clientWidth;
+    if (own.length < 8 || room === 0 || room >= 96 || !shown(element) || element.closest("button,[role=tab],kbd,th")) continue;
+    const style = getComputedStyle(element);
+    const letter = Number.parseFloat(style.fontSize) * 0.55;
+    if (style.textOverflow === "ellipsis" && element.scrollWidth > room + 1) {
+      if (room < letter * 5) facts.squeezed.push(`${nameOf(element)}: cut to ${room}px`);
+      continue;
+    }
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const tops = [...range.getClientRects()].map((rect) => Math.round(rect.top)).sort((a, b) => a - b);
+    const lines = tops.filter((top, index) => index === 0 || top - tops[index - 1] > 6).length;
+    if (lines >= 5) facts.squeezed.push(`${nameOf(element)}: ${lines} lines in ${room}px`);
   }
   // A cut "1,25,000.00" reads as another amount.
   for (const input of document.querySelectorAll('input[inputmode="decimal"], input[inputmode="numeric"]')) {

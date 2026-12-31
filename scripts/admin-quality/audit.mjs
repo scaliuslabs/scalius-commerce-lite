@@ -123,13 +123,14 @@ async function judgeShades(page) {
 }
 
 /** The rules about text that is cut, tried with long values. */
-export function judgeTruncation({ overClamped, widened, cutNumbers }) {
+export function judgeTruncation({ overClamped, widened, cutNumbers, squeezed }) {
   const nodes = [
     ...overClamped.map((item) => `${item.sel}: ${item.drawn} lines where ${item.allowed} are allowed`),
     ...widened.map((item) => `${item.sel}: a long value makes the table ${item.after}px wide in ${item.box}px`),
   ];
   return [
     ...(nodes.length ? [finding("truncation-broken", "moderate", "Text that should be cut is not.", nodes, nodes.length)] : []),
+    ...(squeezed.length ? [finding("squeezed-text", "serious", "Text has no room beside its neighbours.", squeezed, squeezed.length)] : []),
     ...(cutNumbers.length ? [finding("clipped-text", "serious", "A number is cut off in its field.", cutNumbers, cutNumbers.length)] : []),
   ];
 }

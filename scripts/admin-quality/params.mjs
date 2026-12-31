@@ -3,17 +3,20 @@
 // The pure parts (the table and `pickId`) are tested; `resolveParams` takes
 // the fetch function, so a test needs no server.
 
-const firstOf = (data, keys) => {
-  if (Array.isArray(data)) return data[0];
-  for (const key of keys) if (Array.isArray(data?.[key])) return data[key][0];
-  const any = Object.values(data ?? {}).find(Array.isArray);
-  return any?.[0];
+const rowsOf = (data, keys) => {
+  if (Array.isArray(data)) return data;
+  for (const key of keys) if (Array.isArray(data?.[key])) return data[key];
+  return Object.values(data ?? {}).find(Array.isArray) ?? [];
 };
 
-/** First row of a list response (`{ success, data: { <list>: [...] } }`) and its id. */
-export function pickId(payload, { keys = [], id = (row) => row?.id } = {}) {
+/**
+ * The id of a list response's first row (`{ success, data: { <list>: [...] } }`),
+ * or of the row with the most of `most`: a page with one of everything hides its faults.
+ */
+export function pickId(payload, { keys = [], id = (row) => row?.id, most } = {}) {
   const data = payload && typeof payload === "object" && "data" in payload ? payload.data : payload;
-  const row = firstOf(data, keys);
+  const rows = rowsOf(data, keys);
+  const row = most ? rows.reduce((best, next) => ((most(next) ?? 0) > (most(best) ?? 0) ? next : best), rows[0]) : rows[0];
   const value = row === undefined || row === null ? null : id(row);
   return value === undefined || value === null || value === "" ? null : String(value);
 }
@@ -26,7 +29,7 @@ const A = "/api/v1/admin";
  * shown when the store has no row.
  */
 export const PARAM_SOURCES = {
-  productId: { url: () => `${A}/products?limit=1`, keys: ["products"], none: "the store has no products" },
+  productId: { url: () => `${A}/products?limit=50`, keys: ["products"], most: (row) => row?.variantCount, none: "the store has no products" },
   orderId: { url: () => `${A}/orders?limit=1`, keys: ["orders"], none: "the store has no orders" },
   customerId: { url: () => `${A}/customers?limit=1`, keys: ["customers"], none: "the store has no customers" },
   categoryId: { url: () => `${A}/categories?limit=1`, keys: ["categories"], none: "the store has no categories" },

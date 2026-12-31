@@ -14,6 +14,7 @@ export const RULES = Object.freeze({
   "overflow-container": { gating: true, impact: "serious", polish: ["N2"], what: "A card or table is wider than the box that holds it" },
   "table-scroll": { gating: true, impact: "serious", polish: ["N2", "T16"], what: "A table scrolls sideways inside its card" },
   "truncation-broken": { gating: true, impact: "moderate", polish: ["N4", "T16"], what: "Text set to truncate widens its table instead, or a line clamp draws more lines than it allows" },
+  "squeezed-text": { gating: true, impact: "serious", polish: ["N4", "T16"], what: "A name is cut after a few letters, or a text stands five lines deep in a sliver beside its neighbours" },
   "shade-light": { gating: true, impact: "moderate", polish: ["K6"], what: "A shade or shadow is lighter than the surface it falls on (a text colour used as shadow in dark mode)" },
   "theme-follow": { gating: true, impact: "serious", polish: ["K6"], what: "The page keeps its theme while the device changes to the other" },
   "shade-idle": { gating: true, impact: "moderate", polish: ["K6"], what: "A pinned column casts a shade while nothing is hidden under it" },
