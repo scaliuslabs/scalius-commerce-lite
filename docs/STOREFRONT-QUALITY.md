@@ -87,6 +87,10 @@ A state is reached as a buyer reaches it (`states.mjs`): scrolled past the first
 | `layout-shift`, `covered` | The page moves by more than 0.05 while it loads, or by over 1 px in itself while the buyer scrolls; a bar covers what has the focus or what a link on the page leads to |
 | `buried` | Words lie under another part of the page (a press area that reaches past its control hides nothing) |
 | `adrift` | What opens over a phone's page ends above the foot of the screen, the page in sight under it |
+| `on-the-thing` | Words without a ground of their own lie on a product photographed on white |
+| `run-together` | The names of two links on one line stand nearer than a space's width |
+| `whose` | A product without a box ends under 16 px above the next row's photo |
+| `no-air` | The page's last row ends under 20 px above a footer with a ground of its own |
 | `corners`, `hole`, `cut-photo`, `stretched-photo` | A corner that does not fit the one around it; 140 px (a computer: 200) of nothing; a product's own photo cut or stretched |
 | `paper` | A printed page shows a control, or lacks its heading (what a screen needs is not asked of paper) |
 | `silent-setting` | A choice in the settings leaves every page as it was, at 360 and 1280 px. `SEEN_IN_TIME` in `pairs.mjs` names what a still page cannot show |
