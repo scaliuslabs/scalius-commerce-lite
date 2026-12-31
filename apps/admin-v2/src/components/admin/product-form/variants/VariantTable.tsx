@@ -875,7 +875,7 @@ const GroupRow = React.memo(function GroupRow({ readOnly, group, open, repeated,
         className="inline-flex h-11 max-w-full items-center gap-1 justify-self-start rounded-sm text-start font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:pointer-fine:h-9"
       >
         {open ? <ChevronDown aria-hidden="true" className="size-4 shrink-0" /> : <ChevronRight aria-hidden="true" className="size-4 shrink-0" />}
-        <span className="truncate">{group.label}</span>
+        <span className="truncate" title={group.label}>{group.label}</span>
         <span className="shrink-0 font-normal text-muted-foreground">{t("variantCount", { count: group.variants.length })}</span>
       </button>
       <div className={PHONE_FIELDS}>
