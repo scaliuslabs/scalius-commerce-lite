@@ -140,6 +140,12 @@ const { choices, path, pathLabel, mark, photos, name } = Astro.props;
     scroll-padding-block-end: calc(5rem + var(--safe-area-inset-bottom, 0px));
   }
 
+  /* Two buttons over each other are a higher bar. */
+  :root:has([data-buy-row] [data-both="stacked"]) {
+    --page-bottom-room: calc(7.5rem + var(--safe-area-inset-bottom, 0px));
+    scroll-padding-block-end: calc(8.5rem + var(--safe-area-inset-bottom, 0px));
+  }
+
   @container product (min-width: 47rem) {
     .product-page {
       grid-template-areas:

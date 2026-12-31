@@ -488,6 +488,11 @@ const external = (href: string) => href.startsWith("https://");
     color: var(--half-words);
   }
 
+  /* Never on the words: more slides leave them room at the foot. */
+  .bnr[data-many]:not([data-many="1"], [data-layout="trio"], [data-layout="strip"]) .bnr-words {
+    padding-block-end: 2.75rem;
+  }
+
   .bnr-steps > button {
     display: grid;
     place-items: center;

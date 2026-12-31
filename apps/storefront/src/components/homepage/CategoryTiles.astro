@@ -143,6 +143,8 @@ const own = section.settings.title.trim() || section.settings.text || section.se
     overflow: hidden;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
+    /* A long word in a narrow tile is divided where it may be. */
+    hyphens: auto;
     overflow-wrap: anywhere;
   }
 

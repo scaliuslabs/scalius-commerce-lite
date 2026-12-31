@@ -11,6 +11,7 @@
 // changes its size on scrolling, so nothing under it can move. A product's
 // page keeps none of it: there the buy row stands at the foot.
 import SurfaceSheet from "@/components/SurfaceSheet.astro";
+import { wordsLang } from "@/lib/words-lang";
 import { getLayoutData, type CategoryNavigationTree, type NavigationItem } from "@/lib/api";
 import { getMobileHeaderLogoWidth, normalizeHeaderLogoWidth } from "@scalius/shared/brand-presentation";
 import type { StorefrontHeaderTalk, StorefrontMobileNavigationRenderer } from "@scalius/shared/storefront-theme";
@@ -96,7 +97,7 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
           </button>
         )}
         <a href="/" class="press-area hdr-logo">
-          {logo ? <img {...picture(logo, Boolean(darkLogo && darkFirst), `${darkLogo ? "dark:hidden" : ""} ${light}`)} /> : <span class:list={["hdr-name-logo shop-name", darkLogo && "dark:hidden"]}>{name}</span>}
+          {logo ? <img {...picture(logo, Boolean(darkLogo && darkFirst), `${darkLogo ? "dark:hidden" : ""} ${light}`)} /> : <span class:list={["hdr-name-logo shop-name", darkLogo && "dark:hidden"]} lang={wordsLang(name)}>{name}</span>}
           {/* Dark pages show the dark logo (CSS picks it: a hidden lazy image never loads). */}
           {darkLogo && <img {...picture(darkLogo, !darkFirst, "hidden dark:block")} />}
         </a>
@@ -369,6 +370,12 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
     text-transform: var(--theme-caps, none);
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* Room for the strokes over Bangla letters, inside what is cut at the sides. */
+  .hdr-name-logo[lang="bn"] {
+    margin-block: -0.15em;
+    padding-block: 0.15em;
   }
 
   /* Short of room, the word on the talk button goes first and the shop's name last. */
@@ -825,16 +832,12 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
       background: none;
       box-shadow: inset 0 0 0 0 currentColor;
       color: inherit;
-      font: 400 0.9375rem / 1 var(--theme-font-body);
+      font: 400 var(--theme-text-menu) / 1 var(--theme-font-body);
       letter-spacing: var(--theme-caps-tracking, 0);
       text-decoration: none;
       text-transform: var(--theme-caps, none);
       white-space: nowrap;
       cursor: pointer;
-    }
-
-    .site-root:not(:lang(bn)) .hdr-name {
-      font-size: var(--theme-text-menu);
     }
 
     .hdr-name > svg {

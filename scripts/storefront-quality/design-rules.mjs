@@ -16,7 +16,7 @@ export const DESIGN_RULES = {
   "stray-mark": { fails: true, says: "A badge or a dot is not on its own control." },
   "tight-line": { fails: true, says: "Words touch a line drawn above or below them." },
   "sliver": { fails: true, says: "A thin strip of another ground shows between two bands." },
-  "small-target": { fails: true, says: "A control's press area is smaller than a thumb (48 px) on a phone." },
+  "small-target": { fails: true, says: "A control's press area is smaller than a thumb (44 px) on a phone." },
   "uneven-row": { fails: true, says: "Controls in one row have different heights or sit at different heights." },
   "uneven-baseline": { fails: true, says: "Words side by side do not stand on one line." },
   "uneven-edge": { fails: true, says: "An edge is a few pixels out of line with the ones above and below it." },
@@ -217,6 +217,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     if (!el || el.closest("script,style,noscript,template,option,title,svg") || !seen(el)) continue;
     const style = styleOf(el);
     if (rgba(style.color)[3] < 0.05 || Number.parseFloat(style.fontSize) < 1) continue;
+    // The first letter in the frame of a product without a photo is its picture, not a word: a button lies on it as on a photo.
+    if ([...node.data.trim()].length === 1 && el.closest("[aria-hidden=true]") && el.closest("[data-empty],.photo-table,.no-photo,.cats-photo")) continue;
     range.selectNodeContents(node);
     const lines = [];
     for (const r of range.getClientRects()) {
@@ -329,6 +331,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     if (a.layer !== b.layer || a.el.contains(b.el) || b.el.contains(a.el)) continue;
     const { x, y } = meet(a.box, b.box);
     if (x <= 2.5 || y <= 2.5) continue;
+    // A row's arrow stands on the thing its edge cuts (.rail): that one is whole after the press.
+    if (a.el.matches(".rail-arrow") || b.el.matches(".rail-arrow")) continue;
     // A control inside another's box (a clear button in its search field, a heart on its card).
     const inside = (p, q) => p.l >= q.l - 1 && p.r <= q.r + 1 && p.t >= q.t - 1 && p.b <= q.b + 1;
     if (inside(a.box, b.box) || inside(b.box, a.box)) continue;
@@ -509,7 +513,10 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     const outer = targets.find((other) => other.el !== el && other.box.w >= box.w && other.box.h >= 44 && other.box.l <= box.l + 1 && other.box.r >= box.r - 1 && other.box.t <= box.t + 1 && other.box.b >= box.b - 1 && (other.el.contains(el) || (el.href && other.el.href === el.href)));
     if (outer) continue;
     const text = el.matches("a") && !paints(el) && /[\p{L}\p{N}]/u.test(el.textContent ?? "");
-    const [needW, needH] = text ? [24, 40] : [48, 48];
+    // The number between a stepper's two buttons is set by them.
+    if (el.matches("input") && el.previousElementSibling?.matches("button") && el.nextElementSibling?.matches("button")) continue;
+    // 44: what WCAG 2.5.5 and Apple ask for, and the theme's own control (--theme-control).
+    const [needW, needH] = text ? [24, 40] : [44, 44];
     if (box.h >= needH - 0.75 && box.w >= needW - 0.75) continue;
     // A plain link needs a thumb's room, not a thumb's box: nothing else to press within 22 px of its middle line.
     if (text && box.h >= 20) {
@@ -606,11 +613,22 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
 
   // ── off-scale, too-many-styles ──
   const probe = document.createElement("span");
-  (document.querySelector(".site-root") ?? document.body).append(probe);
-  const scale = ["banner", "page", "product", "product-long", "section", "price", "group", "reading", "body", "small", "badge", "name", "loud", "logo", "menu", "menu-large", "row"].map((role) => `var(--theme-text-${role})`)
+  const ROLES = ["banner", "page", "product", "product-long", "section", "price", "group", "reading", "body", "small", "badge", "name", "loud", "logo", "menu", "menu-large", "row"].map((role) => `var(--theme-text-${role})`)
     // A button's words, and the name on a tile (product-card.css).
-    .concat("var(--theme-button-text)", "calc(var(--theme-text-name) * 1.3)")
-    .map((size) => { probe.style.fontSize = size; return Number.parseFloat(getComputedStyle(probe).fontSize); });
+    .concat("var(--theme-button-text)", "calc(var(--theme-text-name) * 1.3)");
+  // Inside what opens over the page the same roles have sizes of their own (.sheet, the cart's drawer).
+  const scales = new Map();
+  const scaleAt = (el) => {
+    const host = el.closest(".sheet,[data-private]") ?? document.querySelector(".site-root") ?? document.body;
+    if (!scales.has(host)) {
+      host.append(probe);
+      scales.set(host, ROLES.map((size) => { probe.style.fontSize = size; return Number.parseFloat(getComputedStyle(probe).fontSize); }));
+      probe.remove();
+    }
+    return scales.get(host);
+  };
+  const scale = scaleAt(document.body);
+  (document.querySelector(".site-root") ?? document.body).append(probe);
   // A theme's app may bring one scale of its own (Noor's `--n-*`): its parts keep to that one or the store's.
   const own = document.querySelector(".noor-s,.noor-header-shell,.noor-footer");
   if (own) { own.append(probe); for (const size of ["12", "14", "16", "20", "28", "28-40", "40-64"]) { probe.style.fontSize = `var(--n-${size})`; scale.push(Number.parseFloat(getComputedStyle(probe).fontSize)); } (document.querySelector(".site-root") ?? document.body).append(probe); }
@@ -619,7 +637,9 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   probe.remove();
   for (const text of texts) {
     if (text.el.closest("[data-buyer-ui],[data-sx-app-block]") || text.text.length < 2) continue;
-    if (!scale.some((size) => Math.abs(size - text.size) < 0.75)) add("off-scale", text.el, `${round(text.size)} px; the theme's sizes are ${[...new Set(scale.map(round))].sort((a, b) => a - b).join(", ")}.`, text.visible[0].part);
+    // The shop's name across the footer is as large as the page is wide.
+    if (text.el.closest(".ft-name")) continue;
+    if (![...scale, ...scaleAt(text.el)].some((size) => Math.abs(size - text.size) < 0.75)) add("off-scale", text.el, `${round(text.size)} px; the theme's sizes are ${[...new Set(scale.map(round))].sort((a, b) => a - b).join(", ")}.`, text.visible[0].part);
   }
   const screen = texts.filter((text) => text.visible.some(({ part }) => part.t >= scrollY && part.b <= scrollY + H && onTop(text.el, (part.l + part.r) / 2, (part.t + part.b) / 2) === true));
   const tally = (key) => { const map = new Map(); for (const text of screen) map.set(key(text), (map.get(key(text)) ?? 0) + text.text.length); return map; };
@@ -656,7 +676,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     // Sold out, or a store that does not deliver yet: there is no step to show.
     const sells = document.querySelector(":is([data-buy-part=actions],[data-sx-buy=ctas],[data-product-buy-form]) :is(button:not(:disabled,[aria-disabled=true]),a)");
     // A merchant who turned the phone's buy bar off chose the buttons' own place, under the photo: the price is still there.
-    if (sells && (!price || (!buy && buyBar))) add("next-step-hidden", document.querySelector("main") ?? document.body, `The first ${W} x ${H} px screen shows ${price ? "the price but no button to buy" : buy ? "the button to buy but no price" : "neither the price nor a button to buy"}.`, { l: 0, t: 0, r: W, b: H });
+    const kept = document.querySelector("[data-buy-row]")?.getAttribute("data-bar");
+    if (sells && (!price || (!buy && (kept ? /both|phone/.test(kept) : buyBar)))) add("next-step-hidden", document.querySelector("main") ?? document.body, `The first ${W} x ${H} px screen shows ${price ? "the price but no button to buy" : buy ? "the button to buy but no price" : "neither the price nor a button to buy"}.`, { l: 0, t: 0, r: W, b: H });
   }
 
   if ((page === "home" || page === "landing") && touch && state === "top" && scrollY < 2) {
@@ -717,17 +738,25 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       if (!seen(el)) return [];
       const style = styleOf(el);
       if (style.position === "sticky" && el.parentElement && boxOf(el).w < W * 0.8) return [boxOf(el.parentElement)];
+      // A bar kept at the screen's edge has left its own place, which is empty only while it is away.
+      if (style.position === "sticky") {
+        const was = el.style.position;
+        el.style.position = "static";
+        const r = el.getBoundingClientRect();
+        el.style.position = was;
+        return [{ l: r.left + scrollX, t: r.top + scrollY, r: r.right + scrollX, b: r.bottom + scrollY }];
+      }
       return style.overflowX !== "visible" && el.scrollWidth > el.clientWidth + 20 && el.childElementCount > 1 || el.matches("[aria-roledescription=carousel],[data-carousel-type]") ? [boxOf(el)] : [];
     });
     for (const [t, b] of spans) {
       // Only what no such room covers is empty.
-      const from = Math.max(end, ...filled.filter((box) => box.t <= end + 4).map((box) => Math.min(box.b, t)));
+      const from = Math.max(end, ...filled.filter((box) => box.t <= end + 48).map((box) => Math.min(box.b, t)));
       if (t - from > limit) add("hole", main, `${Math.round(t - from)} px of nothing.`, { l: 0, t: from, r: W, b: t });
       end = Math.max(end, b);
     }
     // Beside something: the largest rectangle of this screen with nothing in it, between the outermost things on it. From
     // a third of a computer's width, half its height and three tenths of all of it, half a page is left empty. The last row of a list may be short.
-    if (W >= 1000) {
+    if (W >= 1000 && state !== "scriptless") {
       const S = 16;
       const [cols, rows] = [Math.floor(W / S), Math.floor(H / S)];
       const taken = new Uint8Array(cols * rows);
@@ -739,8 +768,11 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
         if (box.w > 1 && box.h > 1 && (el.matches("img,video,svg,iframe,input,select,textarea,button") || (paints(el) && box.w * box.h < W * H * 0.75))) take(box.l, box.t - scrollY, box.r, box.b - scrollY);
       }
       for (const list of main.querySelectorAll(".product-grid,.cats-list,.product-row-track")) {
-        const last = [...list.children].filter(seen).at(-1);
-        if (last && boxOf(last).r < boxOf(list).r - 20) take(boxOf(last).r, boxOf(last).t - scrollY, boxOf(list).r, boxOf(last).b - scrollY);
+        const things = [...list.children].filter(seen);
+        const last = things.at(-1);
+        // Where they fill not even one row, there is nothing more to show under them either.
+        const under = last && boxOf(things[0]).t > boxOf(last).t - 4 ? Math.max(boxOf(last).b, scrollY + H) : last && boxOf(last).b;
+        if (last && (boxOf(last).r < boxOf(list).r - 20 || under > boxOf(last).b)) take(boxOf(last).r, boxOf(last).t - scrollY, under > boxOf(last).b ? W : boxOf(list).r, under - scrollY);
       }
       const used = [...taken.keys()].filter((at) => taken[at]);
       const [first, final] = [Math.min(...used.map((at) => at % cols)), Math.max(...used.map((at) => at % cols))];

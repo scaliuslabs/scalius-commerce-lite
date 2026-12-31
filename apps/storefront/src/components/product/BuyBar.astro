@@ -136,6 +136,13 @@ const { bar, name, image } = Astro.props;
     white-space: nowrap;
   }
 
+  /* On the narrowest phones the price alone: the name and the row say the rest. */
+  @media (max-width: 22.49rem) {
+    .buy-bar-price > :not(.is-price) {
+      display: none;
+    }
+  }
+
   .buy-bar-price {
     display: flex;
     gap: 0.375rem;

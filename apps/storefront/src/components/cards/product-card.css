@@ -207,6 +207,12 @@
   pointer-events: none;
 }
 
+/* Under an arch the corner is cut away: what stands there stands under its middle. */
+.site-root[data-theme-radius="arch"] .product-card-badges {
+  inset-inline: 0;
+  align-items: center;
+}
+
 .site-root .product-card-body {
   display: flex;
   grid-area: words;
@@ -229,7 +235,7 @@
 
 /* The keyboard brings the whole card into sight, not only its name: nothing of it lies under a bar at the foot. */
 .site-root .product-card-link {
-  scroll-margin-block: 1rem 5rem;
+  scroll-margin-block: 1rem calc(var(--page-bottom-room, 4rem) + 1rem);
   color: inherit;
   text-decoration: none;
   overflow-wrap: anywhere;
@@ -687,7 +693,7 @@
 /* One or two share a phone's width; where a phone shows one good across, the next one peeks. */
 @container rail (width < 37rem) {
   .product-row-track[data-phone="1"] { --seen: 1.25; --whole: 1; }
-  .product-row-track[data-pair] { --seen: 2; --whole: 1; }
+  .product-row-track[data-pair]:not([data-phone="1"]) { --seen: 2; --whole: 1; }
 }
 
 @container rail (width >= 37rem) {

@@ -224,6 +224,13 @@ export const GIFT_CARD_EARLY_APPLY_SCRIPT =
 export const FOOTER_MENU_FOLD_SCRIPT =
   '(function(){var m=matchMedia("(min-width: 64rem)");var s=function(){document.querySelectorAll(".footer-menu").forEach(function(d){d.open=m.matches;d.firstElementChild.tabIndex=m.matches?-1:0})};s();m.addEventListener("change",s)})()';
 
+/**
+ * The shop's name from edge to edge of the footer (just before this script): how many ems wide it is in this shop's own
+ * letters, measured again once they have loaded. Without it the name stands a little smaller than the page is wide.
+ */
+export const FOOTER_NAME_SCRIPT =
+  '(function(n){var f=function(){var r=document.createRange();r.selectNodeContents(n);var w=r.getBoundingClientRect().width,s=parseFloat(getComputedStyle(n).fontSize);if(w&&s)n.style.setProperty("--ems",(w/s*1.01).toFixed(3))};f();document.fonts&&document.fonts.ready.then(f)})(document.currentScript.previousElementSibling)';
+
 /** Copies the JSON block just before it (components/WindowGlobals.astro) onto `window` as the parser reaches it: page values for the module scripts, with no value in any script's code. */
 export const WINDOW_GLOBALS_SCRIPT =
   '(function(s){var d=JSON.parse(s.previousElementSibling.textContent);for(var k in d)window[k]=d[k]})(document.currentScript)';

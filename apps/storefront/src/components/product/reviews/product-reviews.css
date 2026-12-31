@@ -9,8 +9,12 @@
   gap: var(--theme-space-group);
 }
 
+.product-reviews-room {
+  container: reviews / inline-size;
+}
+
 /* Where there is room, its own page and under both columns of a product, the bars stand beside the list. */
-@container (min-width: 60rem) {
+@container reviews (min-width: 60rem) {
   .product-reviews:has(> .product-reviews-summary) {
     grid-template-columns: 18rem minmax(0, 42.5rem);
     grid-template-rows: repeat(5, auto) 1fr;

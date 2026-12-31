@@ -20,7 +20,8 @@ interface Props {
 
 const { class: className, rows = false, count, wholeRows = false, ...frame } = Astro.props;
 const { grid } = (await currentRequestTheme(Astro.locals)).layout;
-const few = count !== undefined && count < FEW_PRODUCTS_MAX ? String(count) : undefined;
+// In a list each has a row of its own, however few they are.
+const few = !rows && count !== undefined && count < FEW_PRODUCTS_MAX ? String(count) : undefined;
 ---
 
 <div class:list={["product-grid-frame", grid.gap === "touching" && !rows && "bleed", className]} data-few={few} data-whole-rows={wholeRows ? "" : undefined} {...frame}>
