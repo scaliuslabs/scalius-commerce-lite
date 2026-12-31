@@ -287,7 +287,9 @@ function placeOf(theme: Theme, section: StorefrontSection, path: string, { sizeO
           const shape = screen === "phone" && section.settings.layout === "trio" && place > 0 ? visible[1] : visible[0];
           // Filled, the one that gives the row its shape has the layout's; the others follow it still.
           const own = !(filled && shape === slide) && storefrontHeroOwnShape(visible, screen);
-          return heroFrame(theme, { ...section, settings: { ...section.settings, slides: visible } }, Math.max(place, 0), window, own ? shapeOf(mediaOf(shape)) : null);
+          // A ready-made banner never stands in a look's arch: the size to make one in is the row's own.
+          const drawn = filled && ready && fitOn(screen) === "whole" ? { tokens: { ...theme.tokens, radius: "round" as const } } : theme;
+          return heroFrame(drawn, { ...section, settings: { ...section.settings, slides: visible } }, Math.max(place, 0), window, own ? shapeOf(mediaOf(shape)) : null);
         },
       };
     }

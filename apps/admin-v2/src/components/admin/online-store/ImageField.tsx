@@ -6,6 +6,8 @@ import { Button } from "~/components/ui/button";
 import { MediaManager } from "~/components/admin/media-manager";
 import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
+import type { StorefrontPictureSize } from "@scalius/shared/storefront-theme/record-pictures";
+import { PictureSize } from "./pictures/PictureSize";
 
 /** One image chosen from Files: preview, change, remove. */
 export function ImageField({
@@ -13,11 +15,14 @@ export function ImageField({
   src,
   onChange,
   wide = false,
+  size,
 }: {
   label: string;
   src: string;
   onChange: (image: { src: string; alt: string }) => void;
   wide?: boolean;
+  /** The size it is best made in. */
+  size?: StorefrontPictureSize;
 }) {
   const t = useMessages(onlineStoreMessages);
   const labelId = useId();
@@ -37,7 +42,7 @@ export function ImageField({
         )}
       </div>
       <div className="min-w-0 flex-1">
-        <p id={labelId} className="text-body font-medium">{label}</p>
+        <div className="flex items-baseline justify-between gap-2"><p id={labelId} className="text-body font-medium">{label}</p>{size ? <PictureSize size={size} /> : null}</div>
         <div className="mt-1 flex flex-wrap gap-2">
           <MediaManager
             capability="image"

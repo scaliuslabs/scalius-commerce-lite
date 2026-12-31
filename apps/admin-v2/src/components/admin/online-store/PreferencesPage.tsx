@@ -36,6 +36,7 @@ import { feedFilePath } from "@scalius/shared/catalog-feed-files";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { formatDateTime, useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
+import { STOREFRONT_RECORD_PICTURES } from "@scalius/shared/storefront-theme/record-pictures";
 import { ImageField } from "./ImageField";
 import { Field, OnlineStorePage, SectionCard } from "./shared";
 import { useRecordDraft } from "~/hooks/use-record-draft";
@@ -355,6 +356,7 @@ function PreferencesCards() {
           label={t("socialImageLabel")}
           src={draft.socialImage}
           wide
+          size={STOREFRONT_RECORD_PICTURES.share}
           onChange={(image) => set({ socialImage: image.src })}
         />
       </SectionCard>

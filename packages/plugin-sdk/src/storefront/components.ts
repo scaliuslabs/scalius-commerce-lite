@@ -82,7 +82,7 @@ function phoneCappedSizes(sizes: string): string {
 
 /** The merchant's fit and point as the photo's own style; nothing where he said neither. */
 function laid(fit: StorefrontPictureFit | undefined, point: StorefrontFocalPoint | undefined): string | undefined {
-  const rules = [fit && `object-fit:${fit === "whole" ? "contain" : "cover"}`, point && `object-position:${point.x}% ${point.y}%`].filter(Boolean);
+  const rules = [fit && `object-fit:${fit === "whole" ? "contain" : "cover"}`, point && fit !== "whole" && `object-position:${point.x}% ${point.y}%`].filter(Boolean);
   return rules.length > 0 ? rules.join(";") : undefined;
 }
 

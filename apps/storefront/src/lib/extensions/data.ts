@@ -50,7 +50,7 @@ import { parsePluginSurfaceKey } from "@scalius/shared/plugins/storefront";
 import type { StorefrontIcon } from "@scalius/shared/plugins/storefront-protocol";
 import { storefrontIconView, storefrontNamedIcon } from "@scalius/shared/storefront-theme/icon-view";
 import { STOREFRONT_FACT_ICONS, type StorefrontFactKind, type StorefrontIconValue } from "@scalius/shared/storefront-theme/icons";
-import { mediaImageSrcSet, mediaImageUrl } from "@scalius/shared/media-variants";
+import { mediaFocusOf, mediaImageSrcSet, mediaImageUrl } from "@scalius/shared/media-variants";
 import { resolveMediaUrl } from "../media-url";
 import type {
   CategoryNavigationNode,
@@ -176,6 +176,13 @@ export function storefrontImageOf(asset: { url: string; alt?: string | null; wid
   };
 }
 
+/** A picture the merchant placed, with the photo's own point to keep in view: what the customizer's preview shows until he sets one. */
+export function placedImageOf(asset: Parameters<typeof storefrontImageOf>[0]): StorefrontImage | null {
+  const image = storefrontImageOf(asset);
+  const focalPoint = image && mediaFocusOf(asset?.url);
+  return focalPoint ? { ...image, focalPoint } : image;
+}
+
 /** A store logo as apps get it (header, footer and the render context): no alt text of its own is the store's name. */
 export function storeLogo(theme: Pick<RequestTheme, "brand">, storeName: string | null, which: "logo" | "darkLogo" | "footerLogo" = "logo"): StorefrontImage | null {
   // `footerLogo` is the merchant's own footer logo or null: a footer skin falls back to `logo`
@@ -249,7 +256,7 @@ export function headerPageData(lead: HomepageHeaderLead, extension: StorefrontEx
     ? extension.sectionSettings[type]
     : undefined;
   const media = new Map(lead.media.flatMap((asset) => {
-    const image = storefrontImageOf(asset);
+    const image = placedImageOf(asset);
     return image ? [[asset.id, image] as const] : [];
   }));
   return {
@@ -738,7 +745,7 @@ export function coreSectionSkinData<Type extends StorefrontSkinnableSection>(
   const cards = (products: readonly unknown[]) => productCardsOf(products as ProductCardProduct[], money);
   const limits = new Map(homeSectionProductLists(shown).map((list) => [storefrontProductSourceKey(list.source), list.limit]));
   const settings = coreSectionSkinSettings<Type>(sectionNamed(shown, content.language), {
-    image: (id) => storefrontImageOf(homepageMedia(content, id)),
+    image: (id) => placedImageOf(homepageMedia(content, id)),
     icon: (value) => storefrontIconView(value, (id) => storefrontImageOf(homepageMedia(content, id))),
     products: (source) => {
       const found = homepageSourceProducts(source, limits.get(storefrontProductSourceKey(source)) ?? HOME_PRODUCT_LIST_LIMIT, content);
