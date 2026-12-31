@@ -10,7 +10,7 @@ import { DESIGN_RULES, measureDesign, measureFocus, measureScrollJump, pageFinge
 import { photoFindings } from "./photo-truth.mjs";
 import { contrastFindings } from "./pixel-rules.mjs";
 import { HEIGHTS, browserOptions, seedStorage, startServer, storages, workerContext } from "./gallery.mjs";
-import { STATES } from "./states.mjs";
+import { STATES, openEach } from "./states.mjs";
 import { groupFindings, writeContactSheets, writePairsReport } from "./pairs-report.mjs";
 
 const QUICK_ROWS = 260;
@@ -58,6 +58,22 @@ async function judge({ contexts, server, row, id, known, out, cropLeft }) {
     if (row.state === "print") measured.findings = measured.findings.filter(({ rule }) => ON_PAPER.includes(rule));
     measured.scrollY = await page.evaluate(() => scrollY);
     result.findings.push(...measured.findings, ...await contrastFindings(page, measured), ...(row.state === "loading" ? [] : await photoFindings(page)));
+    if (row.state === "opened") {
+      const known = new Set(result.findings.map(({ rule, at }) => `${rule}|${at}`));
+      const opened = await openEach(page, async (name) => {
+        // Only what opening it did wrong: the page's own faults are named already.
+        const open = await page.evaluate(measureDesign, { touch, page: row.page, state: "opened" });
+        for (const finding of [...open.findings, ...await contrastFindings(page, open)]) {
+          if (known.has(`${finding.rule}|${finding.at}`)) continue;
+          known.add(`${finding.rule}|${finding.at}`);
+          const crop = `crops/${id}-open-${known.size}.jpg`;
+          // Pictured while it stands open: nobody finds it on the page at rest.
+          await page.screenshot({ path: join(out, crop), type: "jpeg", quality: 70, animations: "allow" }).catch(() => {});
+          result.findings.push({ ...finding, message: `With "${name}" open: ${finding.message}`, crop });
+        }
+      });
+      if (opened === 0) result.state = "absent";
+    }
     if (loaded.value > MAX_SHIFT) result.findings.push({ rule: "layout-shift", at: loaded.from[0] ?? "page", what: loaded.from.join(", "), message: `The page moved by ${loaded.value.toFixed(3)} while it loaded (at most ${MAX_SHIFT}).`, box: { x: 0, y: 0, w: width, h: height } });
     result.shot = `shots/${id}.jpg`;
     await page.screenshot({ path: join(out, result.shot), type: "jpeg", quality: 62, animations: "allow", caret: "hide" });
@@ -69,7 +85,7 @@ async function judge({ contexts, server, row, id, known, out, cropLeft }) {
     if (seen.length) result.findings.push({ rule: "script-error", at: seen[0].slice(0, 80), what: seen[0], message: seen.join(" | "), box: { x: 0, y: 0, w: width, h: height } });
     for (const finding of result.findings) {
       const key = `${finding.rule}|${finding.at}`;
-      if ((cropLeft.get(key) ?? 2) <= 0 || !finding.box) continue;
+      if ((cropLeft.get(key) ?? 2) <= 0 || !finding.box || finding.crop) continue;
       cropLeft.set(key, (cropLeft.get(key) ?? 2) - 1);
       finding.crop = `crops/${id}-${result.findings.indexOf(finding)}.jpg`;
       await crop(page, finding.box, join(out, finding.crop)).catch(() => { finding.crop = null; });
