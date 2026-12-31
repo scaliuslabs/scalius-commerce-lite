@@ -1,4 +1,4 @@
-import { localeWidth } from "~/hooks/use-element-width";
+import { localeWidth } from "~/hooks/use-fit";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";

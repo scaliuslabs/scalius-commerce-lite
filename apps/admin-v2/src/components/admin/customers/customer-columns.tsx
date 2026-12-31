@@ -1,4 +1,4 @@
-import { localeWidth } from "~/hooks/use-element-width";
+import { localeWidth } from "~/hooks/use-fit";
 import type { CustomersListPayload } from "~/lib/api-query-options/customers";
 import type { ColumnDef } from "~/components/admin/data-table/table-config";
 import { createDateColumn } from "~/components/admin/data-table/columns/column-factories";

@@ -1,4 +1,4 @@
-import { useElementWidth } from "~/hooks/use-element-width";
+import { useElementWidth } from "~/hooks/use-fit";
 import {
   Suspense,
   useLayoutEffect,

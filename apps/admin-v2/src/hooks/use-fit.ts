@@ -1,4 +1,28 @@
+// What an element has room for: its width, the ends of it that hide content, and how wide
+// words are in the dashboard's language. A page with a short table needs only these, not the
+// list kit's column logic.
 import { useCallback, useLayoutEffect, useState, type RefObject } from "react";
+import { getLocale } from "~/i18n";
+
+/** A width that differs by dashboard language (Bangla sets the type a size up). */
+export type LocaleWidth = number | { readonly en: number; readonly bn: number };
+
+/** `width` in the dashboard's language now: build columns again when it changes. */
+export const localeWidth = (width: LocaleWidth): number => (typeof width === "number" ? width : width[getLocale()]);
+
+/** The width of an element, measured before the first paint and kept current with a ResizeObserver (0 until measured). */
+export function useElementWidth(ref: RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry?.contentRect.width ?? element.clientWidth)));
+    observer.observe(element);
+    setWidth(element.clientWidth);
+    return () => observer.disconnect();
+  }, [ref]);
+  return width;
+}
 
 /** What a sideways scroller keeps out of view: `before` its reading start, `after` its end. */
 export interface HiddenEdges {

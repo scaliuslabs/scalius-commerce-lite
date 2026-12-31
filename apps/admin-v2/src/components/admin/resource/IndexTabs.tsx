@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { cn } from "@scalius/shared/utils";
-import { useHiddenEdges } from "~/hooks/use-hidden-edges";
+import { useHiddenEdges } from "~/hooks/use-fit";
 import { formatNumber } from "~/i18n";
 
 export interface IndexTab<T extends string> {

@@ -1,4 +1,4 @@
-import { localeWidth } from "~/hooks/use-element-width";
+import { localeWidth } from "~/hooks/use-fit";
 import { Copy, CopyPlus, Image as ImageIcon } from "lucide-react";
 import { toast } from "~/lib/toast";
 import { mediaImageUrl } from "@scalius/shared/media-variants";

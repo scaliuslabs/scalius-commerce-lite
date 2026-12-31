@@ -1,4 +1,4 @@
-import { localeWidth } from "~/hooks/use-element-width";
+import { localeWidth } from "~/hooks/use-fit";
 import type { ReactNode } from "react";
 import type { Column, ColumnDef, Row, ServerColumnMeta, TableRowData } from "../table-config";
 import { Checkbox } from "~/components/ui/checkbox";

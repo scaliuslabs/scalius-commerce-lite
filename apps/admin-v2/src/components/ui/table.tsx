@@ -1,7 +1,7 @@
 import * as React from "react";
 
 import { cn } from "@scalius/shared/utils";
-import { useHiddenEdges } from "~/hooks/use-hidden-edges";
+import { useHiddenEdges } from "~/hooks/use-fit";
 
 
 /**

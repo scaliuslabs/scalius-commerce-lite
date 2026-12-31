@@ -1,4 +1,4 @@
-import { localeWidth } from "~/hooks/use-element-width";
+import { localeWidth } from "~/hooks/use-fit";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Archive, ChevronRight, CircleAlert, PackageX, Undo } from "lucide-react";
 import type { OrderListItem } from "@scalius/core/modules/orders/browser";
