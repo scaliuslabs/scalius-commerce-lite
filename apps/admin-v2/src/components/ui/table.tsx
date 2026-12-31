@@ -104,6 +104,8 @@ TableRow.displayName = "TableRow";
  * - `data-name`: a line table's product or name. It takes the width the other
  *   columns leave and gives way first, so its long text wraps or truncates
  *   instead of pushing the numbers out of the card.
+ * - `data-words` with `--words-min`: a column of words keeps that width
+ *   beside a `data-name` column, which would leave it one word a line.
  * - `data-capped` with `--column-max`: the cell's content is at most that
  *   wide, so a long name truncates instead of widening its column (an auto
  *   table never makes a column narrower than its widest unbreakable line).
@@ -114,7 +116,7 @@ TableRow.displayName = "TableRow";
  * while rows are selected, else 0).
  */
 const LAYOUT =
-  "data-[capped]:*:max-w-(--column-max) data-[numeric]:whitespace-nowrap data-[numeric]:text-end data-[numeric]:tabular-nums data-[pin=actions]:w-px data-[pin=actions]:*:-mx-2 sm:pointer-fine:data-[pin=actions]:*:mx-0 data-[pin=actions]:whitespace-nowrap data-[pin=actions]:text-end data-[pin=primary]:min-w-(--primary-min,9rem) data-[pin=select]:min-w-(--pin-min) in-data-[scrolls]:data-[pin]:sticky data-[pin=select]:inset-s-0 data-[pin=primary]:inset-s-(--pin-start,0px) data-[pin=actions]:inset-e-0 in-data-[hidden-before]:data-[pin=primary]:pinned-shade-after in-data-[hidden-after]:data-[pin=actions]:pinned-shade-before data-[name]:w-full data-[name]:min-w-36 data-[name]:max-w-0 in-data-[compact]:px-1.5 in-data-[compact]:first:ps-3 in-data-[compact]:last:pe-3";
+  "data-[capped]:*:max-w-(--column-max) data-[numeric]:whitespace-nowrap data-[numeric]:text-end data-[numeric]:tabular-nums data-[pin=actions]:w-px data-[pin=actions]:*:-mx-2 sm:pointer-fine:data-[pin=actions]:*:mx-0 data-[pin=actions]:whitespace-nowrap data-[pin=actions]:text-end data-[pin=primary]:min-w-(--primary-min,9rem) data-[pin=select]:min-w-(--pin-min) in-data-[scrolls]:data-[pin]:sticky data-[pin=select]:inset-s-0 data-[pin=primary]:inset-s-(--pin-start,0px) data-[pin=actions]:inset-e-0 in-data-[hidden-before]:data-[pin=primary]:pinned-shade-after in-data-[hidden-after]:data-[pin=actions]:pinned-shade-before data-[words]:min-w-(--words-min) data-[name]:w-full data-[name]:min-w-36 data-[name]:max-w-0 in-data-[compact]:px-1.5 in-data-[compact]:first:ps-3 in-data-[compact]:last:pe-3";
 
 /** A start-aligned column after a numeric one starts 20px in (32px from the numbers, T6). */
 const afterNumeric = (props: object) => ("data-after-numeric" in props ? "ps-5" : null);

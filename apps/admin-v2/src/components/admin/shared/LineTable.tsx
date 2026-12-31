@@ -1,6 +1,6 @@
 // A short table inside a page (a purchase order's products, a price list's, the store's languages):
 // a table while its columns fit the card it stands in, a list of stacked rows where they don't.
-import { useRef, type HTMLAttributes, type ReactNode, type RefObject } from "react";
+import { useRef, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject } from "react";
 import { localeWidth, useElementWidth, type LocaleWidth } from "~/components/admin/data-table/column-layout";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { useIsMobile } from "~/hooks/use-mobile";
@@ -66,6 +66,9 @@ export function LineName({ name, detail, code, link }: {
   );
 }
 
+/** Words keep their width beside a name that takes all there is; a number is as wide as it is. */
+const wordsOf = ({ width }: Pick<LineColumn<never>, "width">) => ({ "data-words": "", style: { "--words-min": `${localeWidth(width)}px` } as CSSProperties });
+
 /** `columns[0]` names the line; `stacked` is the same line where the columns don't fit. */
 export function LineTable<T>({ lines, columns, stacked, rowKey, rowProps, fullBleed = false }: {
   lines: readonly T[];
@@ -98,8 +101,7 @@ export function LineTable<T>({ lines, columns, stacked, rowKey, rowProps, fullBl
                 <TableHead
                   key={column.key}
                   {...kindOf(column, index)}
-                  // Words keep their width beside a name that takes all there is; a number's own width is enough.
-                  style={index > 0 && !column.numeric && !column.actions ? { minWidth: localeWidth(column.width) } : undefined}
+                  {...(index > 0 && !column.numeric && !column.actions ? wordsOf(column) : {})}
                 >
                   {column.actions ? <span className="sr-only">{column.head}</span> : column.head}
                 </TableHead>
