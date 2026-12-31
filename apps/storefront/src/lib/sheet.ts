@@ -5,7 +5,8 @@
  *
  * Added here: the browser's Back button closes it (one history entry while it is open), so do a press beside it, a
  * control inside it with `data-sheet-close` and a finger that pushes it back where it came from; and a link inside it
- * takes the entry's place, so that Back from the next page leads to this one and not to a sheet that is gone.
+ * takes the entry's place, so that Back from the next page leads to this one and not to a sheet that is gone. While a
+ * phone's keyboard is up it ends above it (`--keyboard`), so that its last row and its foot can be reached.
  */
 const ENTRY = "__sheet";
 /** A finger that has pushed the sheet this far (px), or this fast (px a ms), means it. */
@@ -36,6 +37,16 @@ export function openSheet(dialog: HTMLDialogElement, { onClose, href, focus }: S
   dialog.showModal();
   (focus ?? null)?.focus({ preventScroll: true });
   history.pushState({ ...state(), [ENTRY]: key }, "", href ?? location.href);
+
+  const view = window.visualViewport;
+  const aboveKeyboard = () => {
+    // A page the buyer enlarged with two fingers shows less of itself too: that is no keyboard.
+    const under = view && view.scale < 1.05 ? dialog.getBoundingClientRect().bottom - view.offsetTop - view.height : 0;
+    dialog.style.setProperty("--keyboard", `${under > 80 ? Math.round(under) : 0}px`);
+  };
+  view?.addEventListener("resize", aboveKeyboard, { signal });
+  view?.addEventListener("scroll", aboveKeyboard, { signal });
+  aboveKeyboard();
 
   const gone = () => {
     if (!open.delete(dialog)) return;

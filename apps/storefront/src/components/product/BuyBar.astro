@@ -170,13 +170,6 @@ const { bar, name, image } = Astro.props;
     padding-inline: 1.25rem;
   }
 
-  @media (max-width: 47.99rem) {
-    /* Beside the words there is room for the tick alone. */
-    .buy-bar-row > .button-main[data-done]::before {
-      content: "\2713";
-    }
-  }
-
   @media (min-width: 48rem) {
     .buy-bar[data-buy-bar="phone"] {
       display: none;

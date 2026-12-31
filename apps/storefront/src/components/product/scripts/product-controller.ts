@@ -1338,7 +1338,8 @@ async function addSelected(redirect: boolean, focusProblem: boolean, selection: 
     const button = cache.addButton;
     const word = document.querySelector<HTMLElement>("[data-added-text]")?.dataset.addedText;
     if (button && word) {
-      button.dataset.done = word;
+      // Its words hold together: the button shows the whole of them beside the tick, or the tick alone.
+      button.dataset.done = word.replaceAll(" ", "\u00a0");
       setTimeout(() => delete button.dataset.done, 1600);
     }
     const addedLineKey = await cartLineKeyFor(line).catch(() => undefined);

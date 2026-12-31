@@ -7,6 +7,7 @@
  * inputs in sync.
  */
 import { enhanceLocationCombobox, type LocationCombobox } from "./location-combobox";
+import type { PlaceCopy } from "./place-list";
 import { placeDisplayName } from "@scalius/shared/place-name";
 import { loadLazyScript } from "@/scripts/lazy-script";
 
@@ -142,8 +143,8 @@ export interface LocationSelectsController {
  * `[data-location-retry="zone"|"area"]`; the placeholder option of each child
  * select shows `data-loading-text` from `root` while its level loads. An area
  * level with no areas stays hidden (`[data-location-area]`). The combobox
- * copy comes from `root`'s `data-no-match-text` and
- * `data-close-text`. A city or thana that stands there already, chosen before
+ * copy comes from `root`'s `data-no-match-text`,
+ * `data-close-text` and `data-search-text`. A city or thana that stands there already, chosen before
  * this ran or put back by the browser, has its next level read at once.
  */
 export function enhanceLocationSelects(
@@ -169,10 +170,11 @@ export function enhanceLocationSelects(
   const retryButton = (level: "zone" | "area") =>
     root.querySelector<HTMLElement>(`[data-location-retry="${level}"]`);
   const areaWrapper = root.querySelector<HTMLElement>("[data-location-area]");
-  const comboboxCopy = {
+  const comboboxCopy: PlaceCopy = {
     noMatchText: root.dataset?.noMatchText || "",
     closeText: root.dataset?.closeText || "",
     loadingText,
+    searchText: root.dataset?.searchText,
   };
   /** The area the buyer chose by name in the thana box: chosen once its thana's areas are listed. */
   let soughtArea = "";
@@ -180,7 +182,17 @@ export function enhanceLocationSelects(
     .then((search) => search.findAreas(city.value, query, zone, (id) => { soughtArea = id; }));
   const boxes = new Map<HTMLSelectElement, LocationCombobox>();
   for (const select of [city, zone, area]) {
-    if (select) boxes.set(select, enhanceLocationCombobox(select, comboboxCopy, options.signal, select === zone ? findAreas : undefined));
+    if (select) boxes.set(select, enhanceLocationCombobox(select, comboboxCopy, {
+      signal: options.signal,
+      elsewhere: select === zone ? findAreas : undefined,
+      parent: select === zone ? city : select === area ? zone : null,
+      retry: () => {
+        const button = select === city ? null : retryButton(select === zone ? "zone" : "area");
+        return button && !button.hidden ? button : null;
+      },
+      // The buyer chose a city: the thana is next. Never after a browser filled the city in, or a saved address did.
+      onChosen: () => { if (select === city) boxes.get(zone)?.next(); },
+    }));
   }
   const sync = (select?: HTMLSelectElement | null) => {
     if (select) boxes.get(select)?.sync();
@@ -279,11 +291,7 @@ export function enhanceLocationSelects(
   };
 
   const listen = { signal: options.signal };
-  // The buyer chose a city: the thana is next.
-  city.addEventListener("change", () => {
-    onCity();
-    if (city.value) boxes.get(zone)?.focus();
-  }, listen);
+  city.addEventListener("change", onCity, listen);
   zone.addEventListener("change", () => void onZone(), listen);
   area?.addEventListener("change", notify, listen);
   retryButton("zone")?.addEventListener(
