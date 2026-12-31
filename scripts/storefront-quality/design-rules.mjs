@@ -436,7 +436,9 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     const own = stack.findIndex((el) => el.contains(title) || title.contains(el));
     // What scrolls goes under what stands still.
     const scroller = (el) => { for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) if (/auto|scroll/.test(styleOf(node).overflowY)) return node; return null; };
-    const over = stack.slice(0, Math.max(0, own)).filter((el) => scroller(el) === scroller(title)).find((el) => rgba(styleOf(el).backgroundColor)[3] > 0.95);
+    // (A press area that reaches past its own control paints nothing there.)
+    const drawnThere = (el) => { const { top, bottom } = el.getBoundingClientRect(); return foot - scrollY >= top && foot - scrollY <= bottom; };
+    const over = stack.slice(0, Math.max(0, own)).filter((el) => scroller(el) === scroller(title) && drawnThere(el)).find((el) => rgba(styleOf(el).backgroundColor)[3] > 0.95);
     if (over && !/fixed|sticky/.test(layerOf(over) === layerOf(title) ? styleOf(over).position : "fixed")) add("cut-text", text.el, `"${text.text.slice(0, 60)}" has the foot of its letters under ${over.tagName.toLowerCase()}.${over.className}.`, line.part);
   }
   for (const [block, own] of blocks) {
