@@ -336,7 +336,8 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     .gallery[data-phone="peek"]:not([data-total="1"]) .gallery-photo {
       block-size: auto;
       /* Of the next one always a thumb's width, in a narrow column too. */
-      inline-size: min(84cqi, calc(100cqi - var(--theme-gutter) - 2.75rem), calc(var(--phone-photo) * var(--shape)));
+      /* Always over half of the width: two of them would fill a phone and hide that more follow. */
+      inline-size: max(52cqi, min(84cqi, 100cqi - var(--theme-gutter) - 2.75rem, var(--phone-photo) * var(--shape)));
       border-radius: var(--theme-card-radius);
     }
 

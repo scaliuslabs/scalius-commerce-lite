@@ -1176,6 +1176,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       #cartPageRoot[data-app-blocks~="checkout.delivery.after"][data-cart-state="loading"] [data-buyer-ui-target="checkout.delivery.after"] ~ * { visibility: hidden; }
       #cartPageRoot:has(#checkoutFormCard.hidden) :is([data-dock-order], [data-cart-terms]) { display: none; }
       #cartPageRoot[data-nothing-sells] #submitButtonTotal { display: none; }
+      /* "Place order" takes the place "Check out" stood at a moment ago: a quick second press was not meant for it. */
+      #cartPageRoot[data-step="details"] #submitButton { animation: press-dropped 600ms; }
       /* On the column's ground a photo stands on the page's. */
       @media (min-width: 64rem) { html:not([data-private-tokens]) #cartAside [data-part="line-image"] { background-color: var(--background); } }
       /* An empty cart's own words are its heading. */
