@@ -32,7 +32,7 @@ export function ThemeInUse({ look, name, badge, status, actions, children }: { l
       <div className="flex flex-wrap items-center gap-4 p-4">
         <span className="relative block w-24 shrink-0 pe-2 pb-1 sm:w-60 sm:pe-5 sm:pb-2">
           <LookPicture {...look} name={name} eager className="aspect-[16/10] rounded-lg shadow-card" />
-          <LookPicture {...look} name={name} device="phone" eager className="absolute end-0 bottom-0 aspect-[39/72] w-1/5 rounded-md shadow-popover" />
+          {look.pictures && !look.pictures.phone ? null : <LookPicture {...look} name={name} device="phone" eager className="absolute end-0 bottom-0 aspect-[39/72] w-1/5 rounded-md shadow-popover" />}
         </span>
         <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
           <h2 className="flex flex-wrap items-center gap-2 text-heading-lg">{name}{badge}</h2>
@@ -56,9 +56,9 @@ export function ThemeStrip({ id, icon: Icon, tone = "info", children, actions, o
         <span className="min-w-0 wrap-anywhere">{children}</span>
       </span>
       {actions || onClose ? (
-        <span className="flex items-center gap-2 max-sm:ps-6">
+        <span className="flex items-center gap-2 max-sm:w-full max-sm:ps-6">
           {actions}
-          {onClose ? <Button type="button" variant="ghost" size="icon-sm" title={closeLabel} aria-label={closeLabel} onClick={onClose}><X aria-hidden="true" /></Button> : null}
+          {onClose ? <Button type="button" variant="ghost" size="icon-sm" className="max-sm:ms-auto" title={closeLabel} aria-label={closeLabel} onClick={onClose}><X aria-hidden="true" /></Button> : null}
         </span>
       ) : null}
     </div>
@@ -70,7 +70,7 @@ export interface ThemeOffer { key: string; appId: string; name: string; line: st
 
 const TILE = "group flex w-full flex-col gap-2 rounded-xl text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 const FRAME = "block w-full overflow-hidden rounded-xl bg-muted shadow-card group-hover:shadow-popover";
-const PICTURE = "aspect-[16/10] transition-transform group-hover:scale-[1.02] motion-reduce:transition-none";
+const PICTURE = "aspect-video transition-transform group-hover:scale-[1.02] motion-reduce:transition-none";
 
 /** Every theme beside each other, by name; what each is like stands in its window and is read out here. Then those of apps that are off, and `after` in the last place. */
 export function LookGrid({ title, help, looks, offers = [], current, live, suggested, labels, onOpen, after }: {
@@ -114,7 +114,7 @@ export function LookGrid({ title, help, looks, offers = [], current, live, sugge
           <li key={key}>
             <Link to="/admin/apps/$pluginId" params={{ pluginId: appId }} data-theme-offer={key} title={note} className={TILE}>
               <span className={FRAME}>
-                {picture ? <img src={picture} alt="" width={1200} height={900} loading="lazy" decoding="async" className={cn("block w-full object-cover object-top opacity-60", PICTURE)} /> : <span className="block aspect-[16/10]" />}
+                {picture ? <img src={picture} alt="" width={1200} height={900} loading="lazy" decoding="async" className={cn("block w-full object-cover object-top opacity-60", PICTURE)} /> : <span className="block aspect-video" />}
               </span>
               <span className="flex w-full flex-wrap items-center gap-x-1.5 gap-y-1 px-0.5 text-body font-medium">{name}<Badge variant="secondary">{labels.app}</Badge></span>
               <span className="sr-only">{line} {note}</span>

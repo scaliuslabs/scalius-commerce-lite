@@ -66,7 +66,7 @@ export function LookWindow({ look, open, onOpenChange, current, draft, offered, 
   const [chosen, setChosen] = useState<{ look: string; home: StorefrontSwitchHome } | null>(null);
   const home = chosen?.look === look.id && homes.includes(chosen.home) ? chosen.home : usual;
   const label: Record<StorefrontSwitchHome, () => string> = {
-    remembered: () => words("home_remembered", { date: formatDateTime(new Date(savedAt!), { day: "numeric", month: "short" }) }),
+    remembered: () => words("home_remembered", { date: formatDateTime(new Date(savedAt!), { day: "numeric", month: getLocale() === "bn" ? "long" : "short" }) }),
     keep: () => words("home_keep"),
     new: () => words("home_new", { name: look.name }),
   };
@@ -87,8 +87,8 @@ export function LookWindow({ look, open, onOpenChange, current, draft, offered, 
         </DialogHeader>
         {/* Both screens beside each other; on a phone one at a time, his own first, the other a swipe away. */}
         <div role="group" aria-label={`${words("computer")}, ${words("phone")}`} tabIndex={0} data-look-picture className="flex items-end gap-4 overflow-x-auto overscroll-x-contain rounded-xl bg-muted p-3 outline-none [scrollbar-width:none] focus-visible:ring-2 focus-visible:ring-ring max-sm:snap-x max-sm:snap-mandatory sm:justify-center sm:gap-6 sm:px-6 sm:pt-6 sm:pb-0">
-          <LookPicture {...picture} className="aspect-[16/10] rounded-lg shadow-card max-sm:order-last max-sm:snap-center sm:h-[min(21rem,38dvh)] sm:w-auto sm:rounded-b-none" />
-          <LookPicture {...picture} device="phone" className="aspect-[39/72] h-[42dvh] w-auto rounded-xl shadow-card max-sm:mx-auto max-sm:snap-center sm:h-[min(19rem,34dvh)] sm:rounded-b-none" />
+          <LookPicture {...picture} className="aspect-[16/10] h-[20dvh] w-auto rounded-lg shadow-card max-sm:order-last max-sm:snap-center sm:h-[min(21rem,38dvh)] sm:rounded-b-none" />
+          <LookPicture {...picture} device="phone" className="aspect-[39/72] h-[26dvh] w-auto rounded-xl shadow-card max-sm:mx-auto max-sm:snap-center sm:h-[min(19rem,34dvh)] sm:rounded-b-none" />
         </div>
         {canEdit ? (
           <div className="flex flex-col gap-2" data-look-home={home}>

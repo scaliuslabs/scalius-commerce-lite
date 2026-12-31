@@ -116,7 +116,9 @@ function ThemeOverview({ workspace, refetch }: {
   // What shoppers see is the published look, whatever the draft is on.
   const live = lookOf(published);
   const inUse = looks.get(current);
-  const inUseName = inUse?.name ?? (off ? t("templateAppOff", { name: off.name }) : t("templateAppGone"));
+  // An app that is off still says what its theme is called and looks like; the line under it says that it is off.
+  const offTheme = off?.themes.find((theme) => theme.key === appKey);
+  const inUseName = inUse?.name ?? offTheme?.name ?? (off ? t("templateAppOff", { name: off.name }) : t("templateAppGone"));
 
   // What he sells, as his categories and products say it: the look marked as the suggestion.
   const maySuggest = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_HEADER_EDIT);
@@ -162,7 +164,7 @@ function ThemeOverview({ workspace, refetch }: {
   return (
     <>
       <ThemeInUse
-        look={inUse ?? { id: current, tokens: draft.tokens }}
+        look={inUse ?? { id: current, tokens: draft.tokens, pictures: offTheme?.picture ? { computer: offTheme.picture, phone: null } : null }}
         name={inUseName}
         badge={<StatusBadge status={changed ? "draft" : "active"}>{changed ? words("notPublished") : words("inUse")}</StatusBadge>}
         status={changed
@@ -253,7 +255,7 @@ function ThemeOverview({ workspace, refetch }: {
         onOpen={setOpened}
         offers={workspace.stoppedApps.flatMap((app) => app.themes.map(({ key, name, description, picture }) => ({ key, appId: app.id, name, picture, line: description, note: words("themeOffer") })))}
         after={(
-          <Link to="/admin/apps" className="flex aspect-[16/10] w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-input p-2 text-center text-body outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+          <Link to="/admin/apps" className="flex aspect-video w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-input p-2 text-center text-body outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
             <Plus aria-hidden="true" className="size-5" />
             <span className="font-medium">{words("anotherTheme")}</span>
             <span className="text-muted-foreground">{words("anotherThemeHelp")}</span>
