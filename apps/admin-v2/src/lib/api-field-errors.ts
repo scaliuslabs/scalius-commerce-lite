@@ -17,7 +17,6 @@ interface ZodIssueLike {
   format?: unknown;
   minimum?: unknown;
   maximum?: unknown;
-  expected?: unknown;
   input?: unknown;
 }
 
@@ -42,17 +41,15 @@ function friendly(issue: ZodIssueLike): string {
     case "too_big":
       if (issue.origin === "string") return max !== null ? t("maxLength", { count: max }) : t("tooLong");
       if (issue.origin === "array" || issue.origin === "set") return t("tooMany");
-      // A whole number's own limit, which no person set: "9007199254740991 or less" helps nobody.
-      if (max === Number.MAX_SAFE_INTEGER) return t("tooLarge");
-      return max !== null ? t("atMost", { max }) : t("invalid");
+      // A whole number's own limit was set by no person: "9007199254740991 or less" helps nobody.
+      return max !== null && max !== Number.MAX_SAFE_INTEGER ? t("atMost", { max }) : t("invalid");
     case "invalid_format":
       if (issue.format === "email") return t("email");
       if (issue.format === "url") return t("url");
       return t("invalid");
     case "invalid_type":
       if (issue.message === "Required" || /received undefined/.test(own) || ("input" in issue && issue.input === undefined)) return t("required");
-      if (issue.expected === "int") return t("wholeNumber");
-      return issue.expected === "number" ? t("number") : t("invalid");
+      return t("invalid");
     default:
       return t("invalid");
   }
