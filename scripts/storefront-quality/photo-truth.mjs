@@ -33,6 +33,10 @@ function photosInView({ least, smallest }) {
     }
     return false;
   };
+  // A badge that lets the press through to its card covers the photo all the same.
+  const every = document.createElement("style");
+  every.textContent = "* { pointer-events: auto !important }";
+  document.head.append(every);
   const isFree = (image, x, y) => {
     for (const element of document.elementsFromPoint(x, y)) {
       if (element === image) return true;
@@ -43,10 +47,10 @@ function photosInView({ least, smallest }) {
   const brush = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   const colour = (value) => { brush.clearRect(0, 0, 1, 1); brush.fillStyle = value; brush.fillRect(0, 0, 1, 1); return [...brush.getImageData(0, 0, 1, 1).data]; };
   const place = (word, room) => (word.endsWith("%") ? (parseFloat(word) / 100) * room : parseFloat(word));
-  return [...document.images].flatMap((image) => {
+  const photos = [...document.images].flatMap((image) => {
     const box = image.getBoundingClientRect();
     const style = getComputedStyle(image);
-    if (!image.complete || image.naturalWidth === 0 || Math.min(box.width, box.height) < smallest || style.visibility === "hidden") return [];
+    if (!image.complete || image.naturalWidth === 0 || Math.min(box.width, box.height) < smallest || !image.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return [];
     if (/\.svg($|[?#])|^data:image\/svg/.test(image.currentSrc)) return [];
     // What is sold out is meant to be pale.
     if (image.closest('[data-option-availability="sold_out"], [data-sold-out]')) return [];
@@ -69,6 +73,8 @@ function photosInView({ least, smallest }) {
     const table = image.closest(".photo-table");
     return [{ src: image.currentSrc, drawn, cell, free, table: table ? colour(getComputedStyle(table).backgroundColor) : null, ground: image.closest("[data-ground]")?.getAttribute("data-ground") ?? null, at: `${holder?.tagName.toLowerCase() ?? "img"}.${(holder?.getAttribute("class") ?? "").split(/\s+/)[0]}`, name: image.alt || image.closest("a")?.getAttribute("aria-label") || image.closest("[data-product-id], article, li")?.innerText?.split("\n").find((line) => line.trim().length > 3) || "", box: { x: box.left, y: box.top + scrollY, w, h } }];
   });
+  every.remove();
+  return photos;
 }
 
 const lab = (r, g, b) => {

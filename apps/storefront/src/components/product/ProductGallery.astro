@@ -163,14 +163,22 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     min-inline-size: 0;
   }
 
-  /* A name of many lines takes its room from the photo: the price stands on the first screen too. */
+  /* Two rows of buttons at the foot, or a name of many lines, take their room from the photo: the price stands on the first screen too. */
+  .product-page:has([data-both="stacked"]) .gallery {
+    --phone-photo: 50svh;
+  }
+
   .product-page:has(.type-product-long) .gallery {
     --phone-photo: 46svh;
   }
 
+  .product-page:has(.type-product-long):has([data-both]) .gallery {
+    --phone-photo: 36svh;
+  }
+
   @media (max-width: 22rem) {
-    .product-page:has(.type-product-long) .gallery {
-      --phone-photo: 40svh;
+    .product-page.product-page:has(.type-product-long) .gallery {
+      --phone-photo: 36svh;
     }
   }
 

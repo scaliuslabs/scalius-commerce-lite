@@ -123,7 +123,8 @@ export function setupCatalogPaging(): void {
   if (!more.hasAttribute("data-by-itself")) return;
   let left = 3;
   const ahead = new IntersectionObserver((entries) => {
-    if (!entries.some((entry) => entry.isIntersecting)) return;
+    // One who goes by the keyboard is on his way past the goods: they would push what he goes to out of sight.
+    if (!entries.some((entry) => entry.isIntersecting) || document.activeElement?.matches(":focus-visible")) return;
     ahead.unobserve(more);
     void load().then((came) => {
       if (came && (left -= 1) > 0) ahead.observe(more);

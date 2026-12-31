@@ -499,6 +499,10 @@ const external = (href: string) => href.startsWith("https://");
     padding-block-end: 2.75rem;
   }
 
+  .bnr[data-layout="strip"]:has(> .bnr-steps) .bnr-words {
+    padding-block-end: 2.25rem;
+  }
+
   .bnr-steps > button {
     display: grid;
     place-items: center;
@@ -510,6 +514,13 @@ const external = (href: string) => href.startsWith("https://");
     background: none;
     color: inherit;
     cursor: pointer;
+  }
+
+  /* Light within dark: it shows on any photo. */
+  .site-root .bnr-steps > button:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -4px;
+    box-shadow: inset 0 0 0 2px #111;
   }
 
   .bnr-steps > button::before {

@@ -141,7 +141,7 @@
 
 /* ── Its price ── */
 .site-root .product-card[data-price="loud"] .sf-price-current {
-  font-size: min(var(--theme-text-loud), 4.9vw);
+  font-size: min(var(--theme-text-loud), 4.4vw);
   font-weight: 600;
 }
 

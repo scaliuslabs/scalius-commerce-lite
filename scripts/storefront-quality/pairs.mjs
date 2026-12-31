@@ -14,8 +14,8 @@ import { STATES } from "./states.mjs";
 import { groupFindings, writeContactSheets, writePairsReport } from "./pairs-report.mjs";
 
 const QUICK_ROWS = 260;
-/** A page may move this much in all before it reads as a jump (Chrome's "good" is 0.1). */
-const MAX_SHIFT = 0.05;
+/** A page may move this much in all before it reads as a jump (Chrome's "good"). The gallery's fonts come later than a built shop's, where `--speed` counts none. */
+const MAX_SHIFT = 0.1;
 /** What still matters on paper: nobody presses it, and it has sizes of its own. */
 const ON_PAPER = ["overlap", "cut-text", "squeezed-text", "lines-touch", "hole", "stretched-photo", "paper"];
 

@@ -45,7 +45,7 @@ Every key of a template's `tokens` and `blocks` at `themeVersion` 19, its values
 | `accent-foreground` | `#ffffff` | Text on highlights |
 | `destructive` | `#b80e1a` | Errors, and a reduced price |
 | `border` | `#d3dbe8` | Lines |
-| `input` | `#7d879a` | The edge of a field |
+| `input` | `#757f92` | The edge of a field |
 
 ## Blocks
 

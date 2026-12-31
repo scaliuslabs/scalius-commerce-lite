@@ -166,7 +166,7 @@
   --theme-line-logo: 1.2;
   --theme-text-menu: calc(0.9375rem - 0.125rem * var(--theme-caps-on, 0));
   --theme-button-text: calc(0.9375rem - 0.125rem * var(--theme-caps-on, 0));
-  --theme-text-menu-large: 2rem;
+  --theme-text-menu-large: 1.625rem;
   --theme-text-loud: 1.3125rem;
   /* A name under a small picture: an option's, and a category's, of which four stand across the narrowest phones ("Smartphones" on one line). */
   --theme-text-caption: max(var(--theme-text-badge), 0.8125rem);
@@ -179,6 +179,14 @@
   --theme-niche-open-radius: 1000px 1000px 0 0;
   /* A panel across the page, the rest of the page dimmed. */
   --theme-panel-shadow: 0 24px 48px -24px rgb(0 0 0 / 0.25), 0 0 0 100vmax rgb(0 0 0 / 0.32);
+}
+
+/* On a computer it is the shop's name over two rows. */
+@media (min-width: 64rem) {
+  :root,
+  .site-root {
+    --theme-text-menu-large: 2rem;
+  }
 }
 
 /* Bangla and Arabic have no capitals: neither the smaller letters of a menu's or a button's words, nor room between them. */

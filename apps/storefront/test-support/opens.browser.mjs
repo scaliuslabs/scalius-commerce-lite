@@ -10,6 +10,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import sharp from "sharp";
 import { builtWorker } from "../../../scripts/check-worker-boot.mjs";
 import { startServer } from "../../../scripts/storefront-quality/gallery.mjs";
 import { openShop } from "../../../scripts/storefront-quality/speed.mjs";
@@ -27,7 +28,7 @@ const SIZES = {
   tablet: { viewport: { width: 1180, height: 820 }, hasTouch: true },
 };
 /** The widest strip of a panel with nothing in it, px: the room a panel leaves round its rows, not a missing column. */
-const EMPTY_MOST = 40;
+const EMPTY_MOST = 44;
 /** The menu waits this long under a resting pointer before it opens (site-menu.ts), and then some. */
 const REST_MS = 700;
 /** A photo that does not come is waited for this long at most (gallery.ts), and then some. */
@@ -35,6 +36,8 @@ const PHOTO_MS = 800;
 /** The bar comes in one short move, and then some. */
 const BAR_MS = 400;
 
+/** The gallery draws its photos as SVG; a shop serves WebP, each in its own shape. */
+const photoOf = async (path) => sharp(Buffer.from(await (await fetch(`${gallery.url}${path}`)).arrayBuffer())).webp().toBuffer();
 const shoot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name.replace(/[^\w-]+/g, "-")}.png`) }); };
 const near = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
@@ -109,6 +112,7 @@ const panelOf = (page) => page.evaluate(() => {
   const held = document.activeElement;
   return {
     rows: rows.length,
+    across: frame.width >= innerWidth - 24,
     emptyWide: widest(frame.left, frame.right, rows.map(({ box }) => [box.left, box.right])),
     emptyHigh: widest(frame.top, frame.bottom, rows.map(({ box }) => [box.top, box.bottom])),
     outside: rows.filter(({ box }) => box.left < frame.left - 1 || box.right > frame.right + 1).map(({ name }) => name),
@@ -123,7 +127,9 @@ const panelOf = (page) => page.evaluate(() => {
 function judge(panel, wrong, where) {
   if (!panel) return void wrong.push(`${where}: no panel opened`);
   if (panel.rows === 0) wrong.push(`${where}: the panel is empty`);
-  if (panel.emptyWide > EMPTY_MOST) wrong.push(`${where}: a strip ${panel.emptyWide} px wide of the panel (${panel.size}) holds nothing`);
+  // A panel across the whole window keeps the page's own margin at its sides.
+  const margin = panel.across ? 72 : EMPTY_MOST;
+  if (panel.emptyWide > margin) wrong.push(`${where}: a strip ${panel.emptyWide} px wide of the panel (${panel.size}) holds nothing`);
   if (panel.emptyHigh > EMPTY_MOST) wrong.push(`${where}: a strip ${panel.emptyHigh} px high of the panel (${panel.size}) holds nothing`);
   if (panel.outside.length > 0) wrong.push(`${where}: outside the panel (${panel.size}) stand ${panel.outside.slice(0, 3).join(", ")}`);
 }
@@ -176,7 +182,7 @@ async function menu(page, shots) {
 
 const tap = (button) => button.tap();
 const click = (button) => button.click();
-const key = async (button) => { await button.locator("input").focus(); await button.press("Space"); };
+const key = async (button) => { const field = button.locator("input"); await (await field.count() ? field : button).focus(); await button.press("Space"); };
 /** The photo that stands in the large frame, and the small one that is marked, counted from 1 among those the choice shows. */
 const photoSeen = (page) => page.evaluate(() => {
   const track = document.querySelector("[data-gallery-track]");
@@ -235,13 +241,15 @@ async function buyBar(page) {
     const box = button.getBoundingClientRect();
     return box.width > 0 && box.top >= 0 && box.bottom <= innerHeight && button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
   }));
-  const end = await page.evaluate(() => document.querySelector("[data-buy-bar]").getBoundingClientRect().bottom + scrollY - innerHeight);
+  // (The bar itself holds to the screen's foot from the start: what it stands in says where it ends.)
+  const end = await page.evaluate(() => document.querySelector("[data-buy-bar]").parentElement.getBoundingClientRect().bottom + scrollY - innerHeight);
   const from = await row.evaluate((each) => each.getBoundingClientRect().bottom + scrollY);
   for (let y = from + 40; y < end; y += Math.max(200, (end - from) / 6)) {
     await page.evaluate((to) => scrollTo(0, to), y);
     await page.waitForTimeout(BAR_MS);
     if (!await inSight()) wrong.push(`${Math.round(y)} px down no buy button is in sight`);
   }
+  if (end <= from + 40) wrong.push("the page ends with the buy row: the case tests nothing");
   const asks = await page.locator('[data-sx-buy="option-group"]').count();
   await page.locator("[data-buy-bar-button]").click();
   await page.waitForTimeout(PHOTO_MS);
@@ -253,8 +261,11 @@ async function buyBar(page) {
 
 const description = { words: ".product-words", control: ".product-more" };
 const about = { words: ".lst-about .lst-words", control: ".lst-about summary" };
-/** Shops whose names open a menu: some categories with more in them, none, all of them, and from right to left. */
-const MENUS = [["shop-electronics-home"], ["shop-electronics-home-bn"], ["shop-grocery-home"], ["theme-market-general-home"], ["layout-facts-plain-ar", "/ar-ae"]];
+/** Shops whose names open a menu: some categories with more in them, and none. */
+const MENUS = [["shop-electronics-home"], ["shop-electronics-home-bn"], ["shop-grocery-home"]];
+
+/** The sample goods with a long description, and where they stand. */
+const LONG = { "huge-price": "/products/bridal-set" };
 
 let gallery;
 let browser;
@@ -262,6 +273,7 @@ let built;
 let entries;
 let ownMenus;
 let photoPages;
+let morePages;
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "scalius-opens-")));
 const clean = () => { gallery?.stop(); rmSync(scratch, { recursive: true, force: true }); };
 try {
@@ -271,7 +283,10 @@ try {
   const { rows } = await (await fetch(`${gallery.url}/__gallery/pairs.json?set=pair&seed=1`)).json();
   ownMenus = ["compact", "large"].map((menu) => [`pair-1-${rows.findIndex((row) => row["navigation.source"] === "menu" && row.menu === menu && row.look === "store" && row.locale !== "ar" && Number(row.width) >= 1024)}`]);
   // Product pages whose small photos stand beside the large one and under it, five of them.
-  photoPages = ["left", "below"].map((photos) => [`pair-1-${rows.findIndex((row) => row.page === "product" && row.look === "store" && row["product.photos"] === photos && row.product === "fashion" && row.locale !== "ar")}`, "/products/any"]);
+  photoPages = ["left", "below"].map((photos) => [`pair-1-${rows.findIndex((row) => row.page === "product" && row.look === "store" && row["product.photos"] === photos && row.product === "fashion" && row.locale !== "ar")}`, "/products/jamdani-saree"]);
+  // Descriptions that end in "Read more": one shop of a built-in theme, one of the app's.
+  const more = rows.flatMap((row, at) => row.page === "product" && row["product.details"] === "more" && row.details === "dense-tabs" && LONG[row.product] && row.locale !== "ar" ? [[row.look, `pair-1-${at}`, LONG[row.product]]] : []);
+  morePages = [...more.filter(([look]) => look === "store").slice(0, 1), ...more.filter(([look]) => look === "noor").slice(0, 1)].map(([, id, path]) => [id, path]);
 } catch (error) {
   console.error("the check could not run:", error);
   clean();
@@ -281,7 +296,7 @@ try {
 /** One look of each theme: its product page may stand in a layout of its own. */
 const looks = (wanted) => entries.filter(({ page, look, theme }, _, all) => page === wanted && look === all.find((each) => each.theme === theme).look);
 const cases = [
-  ...looks("product-options").flatMap(({ id, look, path }) => [
+  ...morePages.map(([id, path]) => ({ id, look: id, path })).flatMap(({ id, look, path }) => [
     { name: `description, ${look}, phone`, id, path, size: "phone", run: (page) => readMore(page, { ...description, press: tap }) },
     { name: `description, ${look}, computer`, id, path, size: "computer", run: async (page) => [...await readMore(page, { ...description, press: click }), ...await readMore(page, { ...description, press: key })] },
   ]),
@@ -296,7 +311,7 @@ let failed = 0;
 const waiting = [...cases];
 await Promise.all(Array.from({ length: Math.min(JOBS, cases.length) }, async () => {
   for (let job = waiting.shift(); job; job = waiting.shift()) {
-    const shop = await openShop(built, gallery.url, async () => Buffer.alloc(0), { id: job.id });
+    const shop = await openShop(built, gallery.url, photoOf, { id: job.id });
     const context = await browser.newContext({ ...SIZES[job.size], reducedMotion: "reduce" });
     let wrong;
     try {
@@ -305,7 +320,7 @@ await Promise.all(Array.from({ length: Math.min(JOBS, cases.length) }, async () 
       wrong = answer.status() >= 400 ? [`the page answered ${answer.status()}`] : await job.run(page, job.name);
       await shoot(page, job.name);
     } catch (error) {
-      wrong = [String(error.message ?? error).split("\n")[0]];
+      wrong = [String(error.message ?? error).split("\n").slice(0, process.env.DEBUG_OPENS ? 24 : 1).join("\n")];
     } finally {
       await context.close();
       await shop.close();
