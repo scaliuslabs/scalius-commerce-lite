@@ -35,12 +35,22 @@
 // are one item a language: only for sentences the store shows and the
 // merchant has not translated.
 //
+// The result always saves (`takeStorefrontTemplateUpdate`). A part of the
+// private pages a release leaves out reads as empty, never as a part to take
+// away: the document must have it. Where a choice still would not save (the
+// update's words on the merchant's own background), the items it comes from
+// are left out, so those places stay as the merchant has them, and the caller
+// says which. A design the installed release no longer has is no part of the
+// merge: the store draws that part (`storefrontThemeWithoutGoneSkins`).
+//
 // Pure: the store's caller reads BASE and THEIRS through the template read
-// (handles resolved against the store, card fields it lacks left out) and runs
-// the save check on the merged document like any save.
+// (handles resolved against the store, card fields it lacks left out).
 
+import { storefrontThemeWithoutGoneSkins, type StorefrontSkinGone } from "./app-references";
 import type { StorefrontThemeDocument } from "./document";
 import { storefrontCanonicalJson, storefrontFingerprint } from "./fingerprint";
+import { storefrontPrivatePagesDefault } from "./private-schema";
+import { checkStorefrontThemeSave } from "./save";
 import type { StorefrontSection } from "./sections";
 import { storefrontTemplateLayouts, type StorefrontAppTemplateTheme, type StorefrontLanguages } from "./app-templates";
 import { withStorefrontPartTranslations } from "./text";
@@ -86,6 +96,10 @@ export interface StorefrontTemplateUpdateInput {
   settings?: (kind: "section" | "skin", key: string) => StorefrontSettingsSchema | null;
   /** The store's languages, for those defaults. */
   languages?: StorefrontLanguages;
+  /** Which designs the running apps no longer have (`storefrontSkinGone`). */
+  gone?: StorefrontSkinGone;
+  /** The installed release's fingerprint: the draft that takes the update stands on it (`apps.templateRelease`). */
+  release?: string;
 }
 
 type Json = Record<string, unknown>;
@@ -99,8 +113,11 @@ const same = (left: unknown, right: unknown) => storefrontCanonicalJson(left ?? 
 const DISCRIMINATORS = ["variant", "type", "kind", "app", "layout", "style"] as const;
 /** The colour scheme's tokens: the template's only while it shows dark colours. */
 const SCHEME_TOKENS = ["colorScheme", "darkColors", "colorSchemeToggle"] as const;
-/** The private pages' parts a template sets (`compiled` is the store's). */
-const PRIVATE_PARTS = ["controls", "pages", "tokens", "labels", "icons"] as const;
+/** The private pages a template sets (`compiled` is the store's), each part it leaves out as an apply reads it: empty. */
+function privateParts(value: object | undefined): Json {
+  const { compiled: _compiled, ...parts } = { ...storefrontPrivatePagesDefault(), ...value } as Json;
+  return parts;
+}
 
 /** A path compared whole: a private page's arrangement, a label, an icon, one private token. */
 function wholeAt(path: readonly string[]): boolean {
@@ -131,8 +148,8 @@ function walk(path: string[], base: Base, theirs: unknown, mine: unknown, items:
   const known = base !== UNKNOWN;
   if (known && same(base, theirs)) return;
   if (same(mine, theirs)) return;
-  const descend = !wholeAt(path) && isObject(theirs) && (known ? (isObject(base) || isObject(mine)) && (base === undefined || isObject(base)) : isObject(mine))
-    && (mine === undefined || isObject(mine)) && !discriminated(known ? [base, theirs, mine] : [theirs, mine]);
+  const descend = !wholeAt(path) && isObject(theirs) && isObject(mine) && (!known || base === undefined || isObject(base))
+    && !discriminated(known ? [base, theirs, mine] : [theirs, mine]);
   if (descend) {
     const keys = new Set([...(known && isObject(base) ? Object.keys(base) : []), ...Object.keys(theirs)]);
     for (const key of [...keys].sort()) {
@@ -152,11 +169,6 @@ function walk(path: string[], base: Base, theirs: unknown, mine: unknown, items:
     ...(mine === undefined ? {} : { mine }),
     ...(theirs === undefined ? {} : { theirs }),
   });
-}
-
-function pick(value: Json | undefined, keys: readonly string[]): Json {
-  if (!value) return {};
-  return Object.fromEntries(keys.flatMap((key) => (value[key] === undefined ? [] : [[key, value[key]]])));
 }
 
 function omit(value: Json, keys: readonly string[]): Json {
@@ -195,13 +207,7 @@ function planLook(input: StorefrontTemplateUpdateInput, items: StorefrontTemplat
   }
   // The private pages, when THEIRS sets them (an apply replaces the store's whole object with them).
   if (theirs.privatePages) {
-    walk(
-      ["privatePages"],
-      known ? pick(base.privatePages as Json | undefined, PRIVATE_PARTS) : UNKNOWN,
-      pick(theirs.privatePages as Json, PRIVATE_PARTS),
-      pick(mine.privatePages as unknown as Json, PRIVATE_PARTS),
-      items,
-    );
+    walk(["privatePages"], known ? privateParts(base.privatePages) : UNKNOWN, privateParts(theirs.privatePages), privateParts(mine.privatePages), items);
   }
 }
 
@@ -256,10 +262,10 @@ function showsTheSame(input: StorefrontTemplateUpdateInput, item: StorefrontTemp
   return same(mine, theirs) || (nothing(mine) && nothing(theirs));
 }
 
-/** Every text in `value`. */
-function texts(value: unknown, into = new Set<string>()): Set<string> {
+/** Every text in `value`: of a template's theme, the words that are the theme's own. */
+export function storefrontTexts(value: unknown, into = new Set<string>()): Set<string> {
   if (typeof value === "string") into.add(value);
-  else if (value && typeof value === "object") for (const child of Object.values(value)) texts(child, into);
+  else if (value && typeof value === "object") for (const child of Object.values(value)) storefrontTexts(child, into);
   return into;
 }
 
@@ -352,7 +358,20 @@ function planHome(input: StorefrontTemplateUpdateInput, items: StorefrontTemplat
  * update that changes nothing the store has brings none.
  */
 export function planStorefrontTemplateUpdate(input: StorefrontTemplateUpdateInput): StorefrontTemplateUpdateItem[] {
-  return planAll(input).items;
+  return planAll(withoutGone(input)).items;
+}
+
+/** The input without the designs the installed release no longer has, in the store's document and in the base alike. */
+function withoutGone(input: StorefrontTemplateUpdateInput): StorefrontTemplateUpdateInput {
+  const { gone, mine, base, theirs } = input;
+  if (!gone) return input;
+  const words = storefrontTexts([base, theirs]);
+  const { pages, layouts, ...look } = storefrontThemeWithoutGoneSkins({ apps: base?.apps, layouts: base?.layouts, pages: { home: base?.sections ?? [], landing: {}, templates: {} } } as unknown as StorefrontThemeDocument, gone, words);
+  return {
+    ...input,
+    mine: storefrontThemeWithoutGoneSkins(mine, gone, words),
+    base: base && { ...base, ...look, ...(layouts ? { layouts: layouts as StorefrontAppTemplateTheme["layouts"] } : {}), ...(base.sections ? { sections: pages.home } : {}) },
+  };
 }
 
 /** The items a merchant chooses among, and those that change no page (`alike`). */
@@ -364,7 +383,7 @@ function planAll(input: StorefrontTemplateUpdateInput): { items: StorefrontTempl
   const alike = all.filter((item) => showsTheSame(input, item));
   const items = all.filter((item) => !alike.includes(item));
   const taken = withItems(input, items.filter((item) => item.kind === "improvement"));
-  return { items: [...items, ...planWords(input, alike, texts([taken.pages.home, taken.blocks, taken.apps?.skins, taken.layouts]))], alike };
+  return { items: [...items, ...planWords(input, alike, storefrontTexts([taken.pages.home, taken.blocks, taken.apps?.skins, taken.layouts]))], alike };
 }
 
 /** What a merchant who chooses nothing takes: every improvement, no conflict. */
@@ -393,20 +412,67 @@ function documentPath(path: readonly string[]): string[] {
   return path[0] === "skins" ? ["apps", ...path] : [...path];
 }
 
+/** Why a part of an update was left out: its colours can't be read beside the merchant's own, the homepage has no room for its section, or it doesn't fit another way. */
+export type StorefrontTemplateUpdateRefusal = "contrast" | "full" | "other";
+
+/** Items the merchant chose that would not have saved: their places stay as he has them. */
+export interface StorefrontTemplateUpdateLeftOut {
+  itemIds: string[];
+  reason: StorefrontTemplateUpdateRefusal;
+}
+
+/** What taking an update gives: the document, which always saves over the store's, what of the choice is in it and what was left out. */
+export interface StorefrontTemplateUpdateTaken {
+  theme: StorefrontThemeDocument;
+  taken: Set<string>;
+  leftOut: StorefrontTemplateUpdateLeftOut[];
+}
+
 /**
  * The store's document with the chosen items taken (`take`: their ids; the
  * rest stay the merchant's). Recomputed from the input, so it applies exactly
- * the proposal `planStorefrontTemplateUpdate` gives for it. Dark colours the
- * store made from its colours (never edited) follow the colours taken; the
- * skins the template brought are recorded again (`apps.templateSkins`). The
- * caller saves it through the save check, which compiles the private pages.
+ * the proposal `planStorefrontTemplateUpdate` gives for it. An item the save
+ * check would refuse is left out, never the whole update: the items its issue
+ * comes from, or, where the issue names none, the places that do not save
+ * beside those before them (`withoutSaving`). Dark colours the store made from its
+ * colours (never edited) follow the colours taken; the skins the template
+ * brought are recorded again (`apps.templateSkins`).
  */
-export function applyStorefrontTemplateUpdate(input: StorefrontTemplateUpdateInput, take: ReadonlySet<string>): StorefrontThemeDocument {
+export function takeStorefrontTemplateUpdate(from: StorefrontTemplateUpdateInput, take: ReadonlySet<string>): StorefrontTemplateUpdateTaken {
+  const input = withoutGone(from);
   const plan = planAll(input);
-  const items = plan.items.filter((item) => take.has(item.id));
-  // A default the template stopped writing out goes along; a text stays written, since its translations hang on it.
-  const along = items.length > 0 ? plan.alike.filter((item) => item.kind === "improvement" && !isWords(settingOf(input, item.path))) : [];
-  return finish(input, withItems(input, [...along, ...items]), items);
+  const leftOut: StorefrontTemplateUpdateLeftOut[] = [];
+  let items = plan.items.filter((item) => take.has(item.id));
+  const mergedWith = (chosen: readonly StorefrontTemplateUpdateItem[]) => {
+    // A default the template stopped writing out goes along; a text stays written, since its translations hang on it.
+    const along = chosen.length > 0 ? plan.alike.filter((item) => item.kind === "improvement" && !isWords(settingOf(input, item.path))) : [];
+    return finish(input, withItems(input, [...along, ...chosen]), chosen);
+  };
+  const issuesOf = (theme: StorefrontThemeDocument) => {
+    const checked = checkStorefrontThemeSave(theme, { baseline: input.mine });
+    return checked.ok ? [] : checked.refusal.issues;
+  };
+  for (;;) {
+    const theme = mergedWith(items);
+    const issues = items.length > 0 ? issuesOf(theme) : [];
+    if (issues.length === 0) return { theme, taken: new Set(items.map((item) => item.id)), leftOut };
+    const reason: StorefrontTemplateUpdateRefusal = issues.every((issue) => issue.reason === "contrast") ? "contrast" : issues.some((issue) => issue.path === "pages.home") ? "full" : "other";
+    const blamed = itemsOf(items, theme, issues);
+    const out = blamed.size > 0 ? items.filter((item) => blamed.has(item.id)) : withoutSaving(items, (chosen) => issuesOf(mergedWith(chosen)).length === 0);
+    leftOut.push({ itemIds: out.map((item) => item.id), reason });
+    items = items.filter((item) => !out.includes(item));
+  }
+}
+
+/** The items that cannot stay when no issue says which: place after place is tried beside those that save. */
+function withoutSaving(items: readonly StorefrontTemplateUpdateItem[], saves: (items: readonly StorefrontTemplateUpdateItem[]) => boolean): StorefrontTemplateUpdateItem[] {
+  const placeOf = (item: StorefrontTemplateUpdateItem) => item.path.slice(0, 2).join("/");
+  let kept: StorefrontTemplateUpdateItem[] = [];
+  for (const place of new Set(items.map(placeOf))) {
+    const next = [...kept, ...items.filter((item) => placeOf(item) === place)];
+    if (saves(next)) kept = next;
+  }
+  return kept.length < items.length ? items.filter((item) => !kept.includes(item)) : [...items];
 }
 
 /** The store's document with `items` set, words aside. */
@@ -472,7 +538,8 @@ function finish(input: StorefrontTemplateUpdateInput, document: StorefrontThemeD
     const theirApp = theirs.apps?.skins?.[unit as keyof typeof skins]?.app;
     return app && (app === theirApp || app === brought[unit as keyof typeof brought]) ? [[unit, app]] : [];
   }));
-  const apps = { ...(document.apps ?? {}), template: input.key };
+  // The document says which release it stands on, so an undone or discarded update is offered again.
+  const apps = { ...(document.apps ?? {}), template: input.key, ...(input.release === undefined ? {} : { templateRelease: input.release }) };
   if (Object.keys(skins).length === 0) delete (apps as Json).skins;
   if (Object.keys(record).length > 0) apps.templateSkins = record;
   else delete (apps as Json).templateSkins;
@@ -535,40 +602,30 @@ export function storefrontTemplateReleaseNotes(previous: StorefrontTemplateRelea
   return notes;
 }
 
-/** A save check's issue, with the items it comes from (their place in the document is, or holds, the issue's). */
-export interface StorefrontTemplateUpdateIssue {
-  path: string;
-  message: string;
-  reason: string | null;
-  itemIds: string[];
-}
-
 /**
- * The items each issue of the merged document's save check comes from: an
- * item whose place in the document holds the issue's place, or sits inside
- * it; for a contrast issue (`<text> on <surface> …`), the items of both
- * colours in that colour set too. Homepage items are placed by their
- * section's position in `merged`; skins sit under `apps`.
+ * The ids of the items the save check's issues come from: an item whose place
+ * in the document holds the issue's place, or sits inside it; for a contrast
+ * issue (`<text> on <surface> …`), the items of both colours in that colour
+ * set too, and for a private page's, that page's whole look: its colours are
+ * made for each other. Homepage items are placed by their section's position in
+ * `merged`; skins sit under `apps`. A homepage past its limit comes from the
+ * sections added.
  */
-export function storefrontTemplateUpdateIssueItems(
-  items: readonly StorefrontTemplateUpdateItem[],
-  merged: StorefrontThemeDocument,
-  issues: ReadonlyArray<{ path: string; message: string; reason: string | null }>,
-): StorefrontTemplateUpdateIssue[] {
+function itemsOf(items: readonly StorefrontTemplateUpdateItem[], merged: StorefrontThemeDocument, issues: ReadonlyArray<{ path: string; message: string; reason: string | null }>): Set<string> {
   const places = items.map((item) => {
     if (item.area === "words") return { id: item.id, place: "translations" };
     if (item.area !== "home") return { id: item.id, place: documentPath(item.path).join(".") };
-    if (item.change === "order") return { id: item.id, place: "pages.home" };
+    if (item.change === "order") return { id: item.id, place: null };
     const index = merged.pages.home.findIndex((section) => section.id === item.path[1]);
     return { id: item.id, place: index < 0 ? null : ["pages", "home", String(index), ...item.path.slice(2)].join(".") };
   });
   const within = (outer: string, inner: string) => inner === outer || inner.startsWith(`${outer}.`);
-  return issues.map((issue) => {
-    const at = [issue.path];
+  return new Set(issues.flatMap((issue) => {
+    if (issue.path === "pages.home") return items.filter((item) => item.area === "home" && item.change === "add").map((item) => item.id);
+    const at = [issue.path.startsWith("privatePages.tokens.") ? issue.path.split(".").slice(0, 3).join(".") : issue.path];
     const contrast = issue.reason === "contrast" ? /^(\S+) on (\S+) has contrast/.exec(issue.message) : null;
     const set = issue.path.split(".")[1];
     if (contrast && issue.path.startsWith("tokens.")) at.push(`tokens.${set}.${contrast[1]}`, `tokens.${set}.${contrast[2]}`);
-    const itemIds = places.filter(({ place }) => place !== null && at.some((path) => path !== "" && (within(place, path) || within(path, place)))).map(({ id }) => id);
-    return { ...issue, itemIds };
-  });
+    return places.filter(({ place }) => place !== null && at.some((path) => path !== "" && (within(place, path) || within(path, place)))).map(({ id }) => id);
+  }));
 }

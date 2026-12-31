@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "75958977-4b0f-4ed1-b3ab-85e3e229bae8",
-  "prevId": "35443b73-08a0-4040-ac3c-b06b6c184d3b",
+  "id": "c78c7613-8f2f-4eed-ab06-cdb0d4610b5e",
+  "prevId": "75958977-4b0f-4ed1-b3ab-85e3e229bae8",
   "tables": {
     "account": {
       "name": "account",
@@ -26075,7 +26075,14 @@
         "template": {
           "name": "template",
           "type": "text",
-          "primaryKey": true,
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "release": {
+          "name": "release",
+          "type": "text",
+          "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
@@ -26125,12 +26132,24 @@
       },
       "indexes": {},
       "foreignKeys": {},
-      "compositePrimaryKeys": {},
+      "compositePrimaryKeys": {
+        "theme_template_bases_template_release_pk": {
+          "columns": [
+            "template",
+            "release"
+          ],
+          "name": "theme_template_bases_template_release_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {
         "theme_template_bases_template_shape": {
           "name": "theme_template_bases_template_shape",
           "value": "length(\"theme_template_bases\".\"template\") BETWEEN 3 AND 200 AND instr(\"theme_template_bases\".\"template\", '/') > 1"
+        },
+        "theme_template_bases_release_shape": {
+          "name": "theme_template_bases_release_shape",
+          "value": "length(\"theme_template_bases\".\"release\") BETWEEN 1 AND 32"
         },
         "theme_template_bases_source_check": {
           "name": "theme_template_bases_source_check",

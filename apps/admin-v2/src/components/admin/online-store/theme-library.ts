@@ -29,6 +29,8 @@ export interface AppTemplateEntry {
   pictures: { computer: string; phone: string | null } | null;
   app: ThemeApp;
   theme: StorefrontAppTemplateTheme;
+  /** Which release of it this is: a draft made from it stands on it. */
+  release: string;
   /** Card fields the template names that this store cannot show: left out of `theme`. */
   omittedCardFields: readonly string[];
 }
@@ -47,6 +49,7 @@ export function appTemplates(apps: readonly ThemeApp[]): AppTemplateEntry[] {
     pictures: template.pictures,
     app,
     theme: template.theme as StorefrontAppTemplateTheme,
+    release: template.release,
     omittedCardFields: template.omittedCardFields,
   })));
 }

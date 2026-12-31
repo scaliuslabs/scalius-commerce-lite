@@ -9,6 +9,8 @@ import { warmThemePreview } from "~/components/admin/online-store/theme-editor/p
 // The theme editor takes the whole window (the admin frame steps aside for
 // it); its code loads only when a merchant opens it.
 export const Route = createFileRoute("/admin/online-store/theme_/editor")({
+  /** `history`: the themes page leads straight to the versions. */
+  validateSearch: (search: Record<string, unknown>): { history?: true } => (search.history ? { history: true } : {}),
   // Runs when the pointer reaches for a link here, then again on the click: the workspace is read afresh and the
   // canvas' session opened. The editor does not wait for a read it has an earlier one of: it takes the newer
   // draft when that arrives (useThemeDraft), and combines the two if the merchant was faster. A store seen without a

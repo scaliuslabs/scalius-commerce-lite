@@ -754,7 +754,8 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
 
   // ── Dialogs ──────────────────────────────────────────────────────────────
   const [publishOpen, setPublishOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  // The themes page leads straight to the versions (`?history=true`).
+  const [historyOpen, setHistoryOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("history"));
   const libraryMounted = useOpenedOnce(libraryAt !== null);
   const publishMounted = useOpenedOnce(publishOpen);
   const historyMounted = useOpenedOnce(historyOpen);
@@ -1430,7 +1431,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
             unopenedAi={unopened}
             sectionName={sectionName}
             publishing={draft.publishing}
-            notShown={themePartsNotShown(whole, workspace)}
+            notShown={themePartsNotShown(whole, workspace, sectionName)}
             settingsMissing={draft.settingsMissing?.map((path) => ({ path, section: sectionAtPath(draft.saved.theme, path) })) ?? null}
             onOpenSection={(id) => {
               setPublishOpen(false);

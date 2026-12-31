@@ -103,6 +103,12 @@ export function storefrontThemeAppsSchemaOf(skin: typeof storefrontSkinRefSchema
     }).strict().optional(),
     template: storefrontAppKeySchema.optional(),
     /**
+     * The release of that template this look stands on (a fingerprint of its
+     * declaration): what the app's next release is merged against. Part of the
+     * document, so an undone, discarded or restored draft stands on its own.
+     */
+    templateRelease: z.string().regex(/^[a-z0-9]{1,32}$/).optional(),
+    /**
      * The skins the applied app template brought, as each unit's app skin
      * key: a later template applied over them tells them from the
      * merchant's own (`applyStorefrontAppTemplateCarry`).

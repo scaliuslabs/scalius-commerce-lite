@@ -3738,6 +3738,10 @@
      "template": {
       "$ref": "#/$defs/__schema17"
      },
+     "templateRelease": {
+      "type": "string",
+      "pattern": "^[a-z0-9]{1,32}$"
+     },
      "templateSkins": {
       "type": "object",
       "properties": {

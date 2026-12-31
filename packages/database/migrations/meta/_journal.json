@@ -2220,6 +2220,13 @@
       "when": 1798679590773,
       "tag": "0316_photo_focus",
       "breakpoints": true
+    },
+    {
+      "idx": 317,
+      "version": "6",
+      "when": 1798747977866,
+      "tag": "0317_theme_template_releases",
+      "breakpoints": true
     }
   ]
 }

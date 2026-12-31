@@ -1,11 +1,12 @@
 // Where a theme document names an app (apps.ts, skins.ts), and which of
-// those places a store does not show with a given set of active apps. The
-// storefront draws an app's part only while the app is active and still
-// declares it (apps/storefront/src/lib/extensions: `appSkin`,
-// `appSlotComponents`, AppSection); otherwise core draws the unit and a
-// section draws nothing. The document keeps the part and its words, publishing
-// goes on, and the dashboard lists such parts (the live theme's and the
-// draft's), and the live ones before an app is turned off.
+// those places buyers miss with a given set of active apps. The storefront
+// draws an app's part only while the app is active and still declares it
+// (apps/storefront/src/lib/extensions: `appSkin`, `appSlotComponents`,
+// AppSection). Without it a section or a product block draws nothing, and the
+// dashboard says so. A design (a skin) is different: core draws the part with
+// the merchant's words, so nothing is missing and nothing is said; one its
+// running app no longer has is taken out of the document when it is read
+// (`storefrontThemeWithoutGoneSkins`).
 
 import { wordsIn, type AppWords } from "../plugins/reader-text";
 import { parsePluginSurfaceKey } from "../plugins/storefront";
@@ -13,9 +14,9 @@ import { storefrontComponentProductSlot, type StorefrontSkinTarget } from "../pl
 import type { StorefrontThemeDocument } from "./document";
 import { STOREFRONT_LAYOUT_SKIN_UNIT } from "./layout-shape";
 import type { StorefrontPageTemplate } from "./pages";
-import { storefrontThemeSectionLists } from "./section-lists";
+import { mapStorefrontThemeSections, storefrontThemeSectionLists } from "./section-lists";
 import type { StorefrontSection } from "./sections";
-import type { StorefrontThemeSkinUnit } from "./apps";
+import type { StorefrontSkinRef, StorefrontThemeSkinUnit } from "./apps";
 
 /**
  * What kind of app part: a component section (`type: "app"`), a core
@@ -127,17 +128,95 @@ function declares(extension: StorefrontThemeAppOffer, reference: StorefrontTheme
 }
 
 /**
- * The parts the store does not show with these active apps: the app is not
- * active (or its storefront code is not approved), or it no longer declares
- * that section, that skin for that target, or that component for a product
- * slot. A hidden section shows nothing by the merchant's own choice.
+ * The parts buyers miss with these active apps: a section or a product block
+ * whose app is not active (or its storefront code is not approved) or no
+ * longer declares it. A hidden section shows nothing by the merchant's own
+ * choice, and a design's part is drawn by the store.
  */
 export function storefrontThemePartsNotShown(theme: StorefrontThemeDocument, apps: readonly StorefrontThemeAppOffer[]): StorefrontThemeAppReference[] {
   const byId = new Map(apps.map((app) => [app.pluginId, app]));
   return storefrontThemeAppReferences(theme).filter((reference) => {
     const app = byId.get(reference.pluginId);
-    return !reference.hidden && !(app && declares(app, reference));
+    return (reference.kind === "section" || reference.kind === "product_block") && !reference.hidden && !(app && declares(app, reference));
   });
+}
+
+/** The document without these sections and product blocks; the fixed part of a layout keeps its place among the rest. */
+export function storefrontThemeWithoutParts(theme: StorefrontThemeDocument, parts: ReadonlyArray<Pick<StorefrontThemeAppReference, "path">>): StorefrontThemeDocument {
+  const next = structuredClone(theme);
+  const at = (keys: readonly string[]) => keys.reduce<unknown>((node, key) => (node as Record<string, unknown>)[key], next);
+  // From the last one back: the places before it stay what they were.
+  for (const { path } of [...parts].reverse()) {
+    const keys = path.split(".");
+    // The last number: a page's own handle may be one too.
+    const position = keys.length - 1 - [...keys].reverse().findIndex((key) => /^\d+$/.test(key));
+    const index = Number(keys[position]);
+    (at(keys.slice(0, position)) as unknown[]).splice(index, 1);
+    const page = at(keys.slice(0, position - 1)) as { main?: number };
+    if (keys[position - 1] === "sections" && page.main !== undefined && index < page.main) page.main -= 1;
+  }
+  return next;
+}
+
+/** An option's value, an id or a colour (`center`, `media_x1`, `#fff`): stored text nobody wrote. */
+const CODE = /^(?:[a-z][\w-]*|#[0-9a-f]+)$/;
+
+/** The words in an app part's values, in order: every text but choices and ids. */
+export function storefrontPartWords(value: unknown): string[] {
+  if (typeof value === "string") return value.trim() === "" || CODE.test(value) ? [] : [value];
+  if (typeof value !== "object" || value === null) return [];
+  return Object.values(value).flatMap(storefrontPartWords);
+}
+
+/** Whether an app's design is gone: `true` only for a part of a running app that no longer declares it. */
+export type StorefrontSkinGone = (app: string, target: StorefrontSkinTarget) => boolean;
+
+/** The gone designs by the active apps' own declarations; one of an app that is off comes back with it, so it is not gone. */
+export function storefrontSkinGone(apps: readonly Pick<StorefrontThemeAppOffer, "pluginId" | "skins">[]): StorefrontSkinGone {
+  const byId = new Map(apps.map((app) => [app.pluginId, app.skins]));
+  return (key, target) => {
+    const part = parsePluginSurfaceKey(key);
+    const skins = part && byId.get(part.pluginId);
+    return Boolean(part && skins && !skins.some((skin) => skin.id === part.type && skin.target === target));
+  };
+}
+
+/**
+ * The document without the designs (`gone`) their running app no longer has:
+ * the store draws those parts anyway, so they only stand in the way. One that
+ * holds words the merchant wrote stays, where the editor shows them to copy;
+ * `themeWords` are the ones that came with the theme. The same document when
+ * there is none.
+ */
+export function storefrontThemeWithoutGoneSkins<Theme extends Pick<StorefrontThemeDocument, "apps" | "layouts" | "pages">>(
+  theme: Theme,
+  gone: StorefrontSkinGone,
+  themeWords: ReadonlySet<string> = new Set(),
+): Theme {
+  const drop = (skin: StorefrontSkinRef | null | undefined, target: StorefrontSkinTarget) =>
+    Boolean(skin && gone(skin.app, target) && storefrontPartWords(skin.values).every((text) => themeWords.has(text)));
+  let next = mapStorefrontThemeSections(theme, (sections) => (sections.some((section) => section.type !== "app" && drop(section.skin, `section:${section.type}`))
+    ? sections.map((section) => {
+      if (section.type === "app" || !drop(section.skin, `section:${section.type}`)) return section;
+      const { skin: _gone, ...rest } = section;
+      return rest as StorefrontSection;
+    }) : sections));
+  const layouts = Object.entries(next.layouts ?? {}).flatMap(([id, layout]) => {
+    const unit = STOREFRONT_LAYOUT_SKIN_UNIT[layout.kind];
+    if (!unit || !("skin" in layout) || !drop(layout.skin, unit)) return [];
+    const { skin: _gone, ...rest } = layout;
+    return [[id, rest] as const];
+  });
+  if (layouts.length > 0) next = { ...next, layouts: { ...next.layouts, ...Object.fromEntries(layouts) } as Theme["layouts"] };
+  const units = SKIN_UNITS.filter((unit) => drop(next.apps?.skins?.[unit], unit));
+  if (units.length === 0) return next;
+  const without = <Value>(record: Partial<Record<StorefrontThemeSkinUnit, Value>> | undefined) => {
+    const left = Object.fromEntries(Object.entries(record ?? {}).filter(([unit]) => !units.includes(unit as StorefrontThemeSkinUnit)));
+    return Object.keys(left).length > 0 ? left : undefined;
+  };
+  const { skins, templateSkins, ...apps } = next.apps!;
+  const [kept, brought] = [without(skins), without(templateSkins)];
+  return { ...next, apps: { ...apps, ...(kept ? { skins: kept } : {}), ...(brought ? { templateSkins: brought } : {}) } };
 }
 
 // ── Named parts (deactivation warnings) ──────────────────
