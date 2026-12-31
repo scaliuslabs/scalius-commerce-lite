@@ -103,6 +103,9 @@ const PAGE_BLOCKS: Partial<Record<Block, readonly EditorPage["kind"][]>> = {
   post: ["post"],
 };
 
+/** Tokens the storefront draws with, beside painting them: how a photo lies in its frame, how many goods a list draws, the switch in the header. */
+const DRAWN_TOKENS = ["imageRatio", "gap", "across", "acrossPhone", "colorSchemeToggle"] as const;
+
 /**
  * Whether a change needs the page drawn anew from the saved draft, and how
  * far it reaches: what stands outside the page's sections and tokens (the
@@ -113,7 +116,7 @@ const PAGE_BLOCKS: Partial<Record<Block, readonly EditorPage["kind"][]>> = {
 function redraws(before: Theme, after: Theme, page: EditorPage): "no" | "page" | "everywhere" {
   const blocks = (Object.keys(after.blocks) as Block[]).filter((block) => !sameFormValue(before.blocks[block], after.blocks[block]));
   if (blocks.some((block) => !PAGE_BLOCKS[block])
-    || before.tokens.colorSchemeToggle !== after.tokens.colorSchemeToggle
+    || DRAWN_TOKENS.some((token) => before.tokens[token] !== after.tokens[token])
     || (["brand", "apps", "translations", "privatePages"] as const).some((part) => !sameFormValue(before[part], after[part]))) return "everywhere";
   return blocks.some((block) => PAGE_BLOCKS[block]!.includes(page.kind))
     || (page.kind === "home" && !sameFormValue(before.pages.homeMode, after.pages.homeMode)) ? "page" : "no";

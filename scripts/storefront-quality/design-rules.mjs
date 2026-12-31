@@ -31,6 +31,7 @@ export const DESIGN_RULES = {
   "covered": { fails: true, says: "A sticky bar covers what the buyer went to." },
   "corners": { fails: true, says: "A corner does not fit the corner around it." },
   "hole": { fails: true, says: "A large empty hole stands in the page." },
+  "adrift": { fails: true, says: "What opens over a phone's page leaves a strip of the page under it." },
   "cut-photo": { fails: true, says: "A product's own photo is cut although the theme shows photos whole." },
   "photo-truth": { fails: true, says: "A photo does not have the colours of its file, or its studio's white stands as a box on the ground." },
   "stretched-photo": { fails: true, says: "A photo is stretched out of its shape." },
@@ -834,6 +835,12 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       const centred = most >= 0 && (best.r <= least || best.l > most) && least * S - sides.left > 3 * S && Math.abs((least * S - sides.left) - (sides.right - (most + 1) * S)) < 3 * S;
       if (best.area && !centred && (best.r - best.l) * S >= W * 0.34 && (best.b - best.t) * S >= H * 0.5 && best.area * S * S >= W * H * 0.3) add("hole", main, `${(best.r - best.l) * S} x ${(best.b - best.t) * S} px of this screen hold nothing, beside what does.`, { l: best.l * S, t: best.t * S + scrollY, r: best.r * S, b: best.b * S + scrollY });
     }
+  }
+
+  // ── adrift: a sheet as wide as the phone stands on the screen's foot ──
+  if (front && W < 768) {
+    const { left, right, top, bottom, height } = front.getBoundingClientRect();
+    if (right - left >= W - 2 && height > H * 0.4 && bottom < H - 2) add("adrift", front, `It ends ${Math.round(H - bottom)} px above the foot of the screen.`, { l: left, r: right, t: top + scrollY, b: bottom + scrollY });
   }
 
   // ── cut-photo ──

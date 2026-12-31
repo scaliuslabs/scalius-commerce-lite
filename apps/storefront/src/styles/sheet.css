@@ -51,7 +51,8 @@
   --sheet-from: 100% 0;
 }
 
-:where(.sheet[data-side="foot"]) {
+/* (`foot-end`: a drawer at the end side on a computer, its own component says how.) */
+:where(.sheet:is([data-side="foot"], [data-side="foot-end"])) {
   inset-block-start: auto;
   max-block-size: 90dvh;
   border-start-start-radius: var(--radius-sheet);
@@ -60,12 +61,14 @@
 
 :where(.sheet[data-side="page"]) {
   --sheet-from: 0 0.75rem;
+  --sheet-fade: 0;
   block-size: 100dvh;
 }
 
 @media (min-width: 40rem) {
-  :where(.sheet:is([data-side="foot"], [data-side="middle"])) {
+  :where(.sheet:is([data-side="foot"], [data-side="foot-end"], [data-side="middle"])) {
     --sheet-from: 0 1rem;
+    --sheet-fade: 0;
     inset: 0;
     inline-size: min(100% - 3rem, var(--sheet-width, 32.5rem));
     block-size: fit-content;
@@ -107,8 +110,9 @@ html:has(.sheet[open]:not([data-leaving], .srch)) {
   scrollbar-gutter: stable;
 }
 
-@keyframes sheet-in { from { opacity: 0.6; translate: var(--sheet-from); } }
-@keyframes sheet-out { to { opacity: 0.6; translate: var(--sheet-from); } }
+/* What slides over the page is whole from the start, or its words and the page's would mix; what only comes up fades in. */
+@keyframes sheet-in { from { opacity: var(--sheet-fade, 1); translate: var(--sheet-from); } }
+@keyframes sheet-out { to { opacity: var(--sheet-fade, 1); translate: var(--sheet-from); } }
 @keyframes sheet-shade { from { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {

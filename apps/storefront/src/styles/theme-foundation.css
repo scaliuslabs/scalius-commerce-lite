@@ -903,7 +903,8 @@ html {
   transition:
     background-color var(--theme-duration-base) var(--theme-ease),
     background-size calc(1.7 * var(--theme-duration-base)) var(--theme-ease),
-    color var(--theme-duration-base) var(--theme-ease),
+    /* The words change at once, half way: with the fill they would meet it in one grey and be gone for a moment. */
+    color 0s linear calc(0.4 * var(--theme-duration-base)),
     box-shadow var(--theme-duration-base) var(--theme-ease),
     transform var(--theme-duration-fast) var(--theme-ease);
 

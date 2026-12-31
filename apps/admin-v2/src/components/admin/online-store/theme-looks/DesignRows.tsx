@@ -6,7 +6,7 @@ import { cn } from "@scalius/shared/utils";
 import { useMessages } from "~/i18n";
 import { themeDesignMessages } from "~/i18n/theme-design";
 import type { SetTheme, Theme } from "../theme-fields";
-import { ShowPreviewDeviceContext } from "../theme-reveal";
+import { ShowPreviewDeviceContext, ShowPreviewPartContext } from "../theme-reveal";
 import { CHOICE_DRAWINGS, ChoiceDrawing } from "./choice-drawings";
 import { ChoiceRow } from "./ChoiceRow";
 import { shownColors } from "./LookPicture";
@@ -34,6 +34,7 @@ export function DesignRow({ id, theme, setDraft, apply = (current, value) => wit
 }) {
   const t = useMessages(themeDesignMessages);
   const showDevice = useContext(ShowPreviewDeviceContext);
+  const showPart = useContext(ShowPreviewPartContext);
   const setting: DesignSetting = DESIGN_SETTINGS[id];
   return (
     <ChoiceRow
@@ -50,8 +51,9 @@ export function DesignRow({ id, theme, setDraft, apply = (current, value) => wit
       onChoose={(chosen) => {
         const value = setting.values.find((each) => String(each) === chosen);
         if (value === undefined) return;
-        // The preview shows the device the choice is seen on.
+        // The preview shows the device and the part of the page the choice is seen on.
         if (setting.device) showDevice?.(setting.device);
+        if (setting.at) showPart?.(setting.at);
         setDraft((current) => apply(current, value));
         onChosen?.(value);
       }}

@@ -162,6 +162,11 @@ export const KNOWN_CASES = {
     // Slides share the tallest one's height.
     page(`<div style="display:flex;overflow-x:auto"><p style="flex:none;width:320px;height:300px">Eid edit</p><p style="flex:none;width:320px;height:300px">${words}</p></div><h2>You may also like</h2>`),
   ] },
+  "adrift": {
+    // The filters of three themes, 31 December 2026: at the head of the phone, the page in sight under their button.
+    bad: [page(`<h1>Shoes</h1><dialog open aria-modal="true" style="position:fixed;inset:0;margin:0;border:0;padding:16px;box-sizing:border-box;width:100%;max-width:none;height:600px;background:#fff"><h2>Filter</h2><button class="btn">Show 11</button></dialog>`)],
+    good: [page(`<h1>Shoes</h1><dialog open aria-modal="true" style="position:fixed;inset:auto 0 0;margin:0;border:0;padding:16px;box-sizing:border-box;width:100%;max-width:none;height:600px;background:#fff"><h2>Filter</h2><button class="btn">Show 11</button></dialog>`)],
+  },
   "cut-photo": {
     // A photo's name says what it is: the gallery's product photos are `product-<n>`.
     bad: [page(`<style>:root{--theme-image-fit:contain}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:cover">`)],

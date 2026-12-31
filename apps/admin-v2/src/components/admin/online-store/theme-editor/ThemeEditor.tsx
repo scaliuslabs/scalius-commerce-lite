@@ -82,7 +82,8 @@ import { useTemplateName } from "../use-template-name";
 import { useLogo } from "../logo-color";
 import { appTemplates } from "../theme-library";
 import type { DesignView } from "./DesignPanel";
-import { PreviewColorSetContext, ShowPreviewDeviceContext, themeProblemTarget, type ThemeRevealRequest } from "../theme-reveal";
+import { THEME_EDITOR_MARKS, themeEditorModuleMark } from "@scalius/shared/theme-editor-bridge";
+import { PreviewColorSetContext, ShowPreviewDeviceContext, ShowPreviewPartContext, themeProblemTarget, type PreviewPart, type ThemeRevealRequest } from "../theme-reveal";
 import type { SetTheme } from "../theme-fields";
 import { useOpenThemePreview } from "../theme-preview";
 import type { AiPage } from "./AiDraftDialog";
@@ -513,16 +514,19 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
     preview.send({ type: "reveal", id: mark!, ...(slide === undefined ? {} : { slide }) });
   }, [markShown]); // eslint-disable-line react-hooks/exhaustive-deps -- once the new section is drawn
 
-  const showCards = () => {
-    const cards = productCardsMark(theme, preview.marks);
-    if (cards) preview.send({ type: "reveal", id: cards });
+  /** Where on the page a setting is seen: the canvas goes there when it is not in view. */
+  const showPart = (part: PreviewPart) => {
+    const id = part === "cards" ? productCardsMark(theme, preview.marks)
+      : part === "details" ? preview.marks.find((mark) => mark === themeEditorModuleMark("description")) ?? null
+        : THEME_EDITOR_MARKS[part];
+    if (id) preview.send({ type: "reveal", id });
   };
 
   /** The preview goes to where a group of the design is seen. */
   const showDesign = (group: DesignView) => {
     if (group === "product" && page.kind !== "product") setPage({ kind: "product" });
     else if (group === "category" && !["collection", "category", "search"].includes(page.kind)) setPage({ kind: "category" });
-    else if (group === "cards") showCards();
+    else if (group === "cards") showPart("cards");
   };
   /** The whole shop in another look, as one step to undo; the homepage's sections stay (`storefrontThemeInLook`). */
   const chooseLook = (choice: StorefrontTemplateChoice) => afterText(() => {
@@ -1180,6 +1184,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
 
   return (
     <ShowPreviewDeviceContext.Provider value={setDevice}>
+    <ShowPreviewPartContext.Provider value={showPart}>
     <div className="grid h-svh grid-rows-[auto_minmax(0,1fr)_auto] bg-background text-foreground" data-theme-editor>
       <h1 className="sr-only">{t("title")}</h1>
       <EditorTopBar
@@ -1562,6 +1567,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         }}
       />
     </div>
+    </ShowPreviewPartContext.Provider>
     </ShowPreviewDeviceContext.Provider>
   );
 }
