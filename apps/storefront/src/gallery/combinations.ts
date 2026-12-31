@@ -297,6 +297,8 @@ function homeSections(row: CombinationRow, index: number, noor: boolean): Storef
     const settings = structuredClone(variants[(index * 7 + position) % variants.length]!.settings);
     // The merchant's words in the store's language, at their longest.
     if (words && "title" in settings) settings.title = words;
+    // Every other banner opens with a thing on white, as a merchant's own product photo is, with the words and the button of the first.
+    if (type === "hero" && index % 2 === 1 && Array.isArray(settings.slides)) settings.slides = (settings.slides as Array<Record<string, unknown>>).map((slide, at) => (at === 0 ? { ...slide, image: "white-banner", phoneImage: undefined } : slide));
     if (words && Array.isArray(settings.slides)) settings.slides = (settings.slides as Array<Record<string, unknown>>).map((slide) => (slide.heading ? { ...slide, heading: words } : slide));
     return { ...contentSection(type, `${type}-${position}`), settings } as StorefrontSection;
   };

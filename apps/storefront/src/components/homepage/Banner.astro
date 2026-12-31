@@ -102,7 +102,8 @@ const external = (href: string) => href.startsWith("https://");
     display: grid;
     flex: 0 0 100%;
     min-inline-size: 0;
-    overflow: hidden;
+    /* Clipped, not hidden: a banner of a fixed shape still grows with its words. */
+    overflow: clip;
     color: inherit;
     text-decoration: none;
     scroll-snap-align: start;
@@ -236,9 +237,13 @@ const external = (href: string) => href.startsWith("https://");
 
   .bnr .bnr-slide[data-beside] picture {
     position: relative;
+    margin-block-start: 1rem;
+  }
+
+  /* As high as the room it is given, whichever shape the layout gives its photos. */
+  .bnr[data-layout] .bnr-slide[data-beside]:nth-child(n) picture {
     aspect-ratio: auto;
     block-size: auto;
-    margin-block-start: 1rem;
   }
 
   /* It starts under a header that lies on the banner. */
@@ -254,19 +259,36 @@ const external = (href: string) => href.startsWith("https://");
   }
 
   .bnr .bnr-slide[data-beside] .bnr-words {
-    --fade: 1rem;
     grid-area: 2 / 1;
     background: none;
   }
 
+  .bnr[data-layout] .bnr-slide[data-beside]:nth-child(n) .bnr-words {
+    --fade: 1rem;
+  }
+
   .bnr[data-layout="trio"] .bnr-slide[data-beside] {
-    aspect-ratio: 5 / 4;
     grid-template-rows: minmax(5rem, 1fr) auto;
   }
 
   .bnr[data-layout="trio"] .bnr-slide[data-beside]:first-child {
-    aspect-ratio: 16 / 10;
     grid-template-rows: minmax(9rem, 1fr) auto;
+  }
+
+  /* Words at the side leave the thing the other half, and it is larger there than above them. */
+  .bnr[data-layout="trio"][data-side="start"] .bnr-slide[data-beside]:first-child {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .bnr[data-layout="trio"][data-side="start"] .bnr-slide[data-beside]:first-child picture {
+    grid-area: 1 / 2;
+    margin-block-end: 1rem;
+    margin-inline-end: 0.875rem;
+  }
+
+  .bnr[data-layout="trio"][data-side="start"] .bnr-slide[data-beside]:first-child .bnr-words {
+    grid-area: 1 / 1;
+    align-self: center;
   }
 
   .bnr[data-layout="strip"] .bnr-slide[data-beside] {
@@ -414,24 +436,30 @@ const external = (href: string) => href.startsWith("https://");
   .bnr[data-layout="trio"] .bnr-track {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
     gap: 0.5rem;
     overflow: visible;
   }
 
+  /* The card has the shape, and grows with its words; the photo fills it. */
   .bnr[data-layout="trio"] .bnr-slide {
+    align-self: stretch;
+    aspect-ratio: 5 / 4;
     border-radius: var(--theme-card-radius);
   }
 
   .bnr[data-layout="trio"] .bnr-slide:first-child {
     grid-column: 1 / -1;
+    aspect-ratio: 16 / 10;
   }
 
   .bnr[data-layout="trio"] picture {
-    aspect-ratio: 5 / 4;
+    position: relative;
   }
 
-  .bnr[data-layout="trio"] .bnr-slide:first-child picture {
-    aspect-ratio: 16 / 10;
+  .bnr[data-layout="trio"] img {
+    position: absolute;
+    inset: 0;
   }
 
   .bnr:is([data-layout="trio"], [data-layout="strip"]) .bnr-words {
@@ -665,17 +693,8 @@ const external = (href: string) => href.startsWith("https://");
       grid-row: 1 / -1;
     }
 
-    .bnr[data-layout="trio"] .bnr-slide:nth-child(n) picture {
+    .bnr[data-layout="trio"] .bnr-slide:nth-child(n) {
       aspect-ratio: auto;
-      block-size: 100%;
-    }
-
-    .bnr[data-layout="trio"] .bnr-slide[data-beside]:nth-child(n) {
-      aspect-ratio: auto;
-    }
-
-    .bnr[data-layout="trio"] .bnr-slide[data-beside]:nth-child(n) picture {
-      block-size: auto;
     }
 
     .bnr[data-layout="trio"] .bnr-words {

@@ -32,6 +32,7 @@ export const DESIGN_RULES = {
   "corners": { fails: true, says: "A corner does not fit the corner around it." },
   "hole": { fails: true, says: "A large empty hole stands in the page." },
   "adrift": { fails: true, says: "What opens over a phone's page leaves a strip of the page under it." },
+  "on-the-thing": { fails: true, says: "Words lie on a product that was photographed on white." },
   "cut-photo": { fails: true, says: "A product's own photo is cut although the theme shows photos whole." },
   "photo-truth": { fails: true, says: "A photo does not have the colours of its file, or its studio's white stands as a box on the ground." },
   "stretched-photo": { fails: true, says: "A photo is stretched out of its shape." },
@@ -212,6 +213,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   };
   const scriptOf = (text) => (/[\u0980-\u09f1]/.test(text) ? "bangla" : /[\u0600-\u06ff]/.test(text) ? "arabic" : "latin");
   const texts = [];
+  /** Words of which no line shows at all: what scrolls, folds or slides has them, a box that is too low has them too. */
+  const hidden = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -242,7 +245,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       return { ...mark, part, line };
     });
     const visible = shownLines.filter(({ part }) => part.w > 1.5 && part.h > 2);
-    if (visible.length === 0) continue;
+    if (visible.length === 0) { hidden.push({ el, text, lines: shownLines }); continue; }
     texts.push({ el, text, size, weight: Number(style.fontWeight), style, ink, lines: shownLines, visible, layer: layerOf(el), script: scriptOf(text) });
   }
   const blockOf = (el) => { let node = el; while (node.parentElement && /^inline/.test(styleOf(node).display) && styleOf(node).display !== "inline-flex" && styleOf(node).display !== "inline-grid") node = node.parentElement; return node; };
@@ -378,6 +381,36 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       }
       if (done) break;
     }
+  }
+  // A button, a badge or a field is cut by the box it stands in, with its words or without: nothing scrolls there and no number of lines was asked for.
+  const cutBy = (el, box) => {
+    for (const clip of clipsOf(el)) {
+      const style = styleOf(clip);
+      if (/auto|scroll/.test(style.overflowY) || style.webkitLineClamp !== "none" || styleOf(clip).position === "fixed") return null;
+      if (!/hidden|clip/.test(style.overflowY)) continue;
+      const c = boxOf(clip);
+      // Folded away, or a slide that waits at the side.
+      if (c.h < 24 || box.l >= c.r || box.r <= c.l) return null;
+      if (box.b > c.b + 1.5 && box.t < c.b + 72) return { clip, lost: Math.min(box.b - c.b, box.b - box.t) };
+    }
+    return null;
+  };
+  const still = (el) => { for (let node = el; node && node !== document.body; node = node.parentElement) if (styleOf(node).transform !== "none" || styleOf(node).animationName !== "none" || styleOf(node).maxHeight !== "none") return false; return true; };
+  const cutBoxes = new Set();
+  for (const { el, text } of [...texts, ...hidden]) {
+    const mark = [el, el.parentElement, el.parentElement?.parentElement].find((node) => node && paints(node) && boxOf(node).h <= 80 && boxOf(node).h > 12 && boxOf(node).w < W * 0.98);
+    const box = mark && boxOf(mark);
+    const cut = mark && !cutBoxes.has(mark) && still(mark) ? cutBy(mark, box) : null;
+    if (!cut || cut.lost <= 2) continue;
+    cutBoxes.add(mark);
+    const base = boxOf(cut.clip);
+    add("cut-text", mark, `"${text.slice(0, 60)}" stands on a mark that loses ${round(cut.lost)} of its ${round(box.h)} px at the foot of its box.`, { ...box, t: Math.min(box.t, base.b - 4), b: base.b });
+  }
+  for (const { el, text, lines } of hidden) {
+    const cut = lines[0].line.r - lines[0].line.l > 1.5 && still(el) && !el.closest(".sr-only,[inert]") ? cutBy(el, lines[0]) : null;
+    if (!cut || lines[0].t > boxOf(cut.clip).b + 48 || [...cutBoxes].some((mark) => mark.contains(el))) continue;
+    const base = boxOf(cut.clip);
+    add("cut-text", el, `"${text.slice(0, 60)}" is not seen at all: it starts under the foot of its box.`, { ...lines[0], t: base.b - 4, b: base.b });
   }
   // Nothing with a ground of its own lies over the feet of a title's letters, whichever word it is this time.
   for (const text of texts.filter(({ el }) => el.closest("h1,h2,h3"))) {
@@ -843,6 +876,27 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   if (front && W < 768) {
     const { left, right, top, bottom, height } = front.getBoundingClientRect();
     if (right - left >= W - 2 && height > H * 0.4 && bottom < H - 2) add("adrift", front, `It ends ${Math.round(H - bottom)} px above the foot of the screen.`, { l: left, r: right, t: top + scrollY, b: bottom + scrollY });
+  }
+
+  // ── on-the-thing: words lie on a product shown whole on white; a mark with a ground of its own may ──
+  for (const image of document.querySelectorAll("img")) {
+    if (!seen(image) || styleOf(image).objectFit !== "contain" || !image.naturalWidth || !/#(?:white|clear)/.test(`${image.src} ${image.currentSrc} ${image.getAttribute("srcset") ?? ""} ${image.closest("[data-pale]") ? "#white" : ""}`)) continue;
+    const box = boxOf(image);
+    if (box.w < 80 || box.h < 80) continue;
+    const scale = Math.min(box.w / image.naturalWidth, box.h / image.naturalHeight);
+    const [w, h] = [image.naturalWidth * scale, image.naturalHeight * scale];
+    const place = (at, room) => (/%$/.test(at) ? (Number.parseFloat(at) / 100) * room : Number.parseFloat(at) || 0);
+    const [px, py] = styleOf(image).objectPosition.split(" ");
+    // The thing itself: a tenth of its photo is the white around it.
+    const l = box.l + place(px, box.w - w) + w * 0.1, t = box.t + place(py, box.h - h) + h * 0.1;
+    const thing = { l, t, r: l + w * 0.8, b: t + h * 0.8 };
+    for (const text of texts) {
+      if (text.layer !== layerOf(image) || text.el.contains(image)) continue;
+      let ground = false;
+      for (let node = text.el; node && !node.contains(image); node = node.parentElement) if (rgba(styleOf(node).backgroundColor)[3] > 0.6) ground = true;
+      const on = ground ? null : text.visible.find((line) => Math.min(line.r, thing.r) - Math.max(line.l, thing.l) > 8 && Math.min(line.b, thing.b) - Math.max(line.t, thing.t) > 3);
+      if (on) { add("on-the-thing", text.el, `"${text.text.slice(0, 60)}" lies on the photo of a product.`, on.part); break; }
+    }
   }
 
   // ── cut-photo ──
