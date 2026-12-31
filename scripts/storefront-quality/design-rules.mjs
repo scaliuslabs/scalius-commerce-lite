@@ -39,6 +39,7 @@ export const DESIGN_RULES = {
   "no-air": { fails: true, says: "The last row of the page stands on the footer." },
   "cut-photo": { fails: true, says: "A product's own photo is cut although the theme shows photos whole." },
   "photo-truth": { fails: true, says: "A photo does not have the colours of its file, or its studio's white stands as a box on the ground." },
+  "picture-frame": { fails: true, says: "A merchant's picture is drawn in another frame, or cut where it should show whole, than the store tells him in the editor." },
   "stretched-photo": { fails: true, says: "A photo is stretched out of its shape." },
   "paper": { fails: true, says: "A printed page shows a control nobody can press, or has lost its heading." },
   "silent-setting": { fails: true, says: "A choice in the theme settings changes nothing on any page a buyer sees." },

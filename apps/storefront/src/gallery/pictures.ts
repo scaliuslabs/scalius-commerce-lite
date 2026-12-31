@@ -27,6 +27,8 @@ const WIDTHS = [360, 390, 768, 1024, 1280, 1440];
 interface Place { place: string; width: number }
 
 const factors: Array<Factor<Place>> = [
+  { name: "page", levels: ["home"], shows: () => true },
+  { name: "state", levels: ["top"], shows: () => true },
   { name: "place", levels: [...PLACES], shows: () => true },
   { name: "width", levels: WIDTHS.map(String), shows: () => true },
   { name: "look", levels: LOOKS, shows: () => true },

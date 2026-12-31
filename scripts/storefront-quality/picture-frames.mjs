@@ -6,7 +6,7 @@
 const APART = 0.02;
 
 /** In the page: every marked frame, how its picture lies in it, and whether the words of a ready-made banner are all in sight. */
-function framesInPage() {
+export function framesInPage() {
   return [...document.querySelectorAll("[data-picture]")].flatMap((frame) => {
     const section = frame.closest("[data-section-id]")?.dataset.sectionId;
     const image = frame.matches("img") ? frame : frame.querySelector("img");
