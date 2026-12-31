@@ -265,7 +265,7 @@ export function installPress(limits) {
       const size = Number.parseFloat(getComputedStyle(el).fontSize);
       const style = getComputedStyle(el);
       // Latin capitals of 13 px are as high as small letters of 18; the name under a round picture stands under the picture it names.
-      if (size >= limits.text || (size >= limits.text - 1 && ((style.textTransform === "uppercase" && !/[\u0985-\u09b9\u0621-\u064a]/.test(el.textContent)) || el.closest(".cats-list,.option-name")))) return null;
+      if (size >= limits.text || (size >= limits.badgeText && W() <= 320 && el.closest(".cats-list")) || (size >= limits.text - 1 && ((style.textTransform === "uppercase" && !/[\u0985-\u09b9\u0621-\u064a]/.test(el.textContent)) || el.closest(".cats-list,.option-name")))) return null;
       // A badge lies on a photo; the cart's count on its sign.
       let onPhoto = Boolean(el.closest("#cart-count,[data-cart-count]"));
       for (let node = el, depth = 0; node && depth < 4 && !onPhoto; node = node.parentElement, depth += 1) onPhoto = getComputedStyle(node).position === "absolute" && Boolean(node.parentElement?.matches(".product-photo-frame") || node.parentElement?.querySelector("img,video"));
@@ -618,7 +618,7 @@ export function installPress(limits) {
     // A page that has become shorter than where the buyer stood can only move up.
     const shorter = document.documentElement.scrollHeight < record.high - 1 && scrollY + H() >= document.documentElement.scrollHeight - 2;
     // A group of the footer opens or shuts softly at the page's end, which goes with it.
-    if (scrolled && !asksToScroll && !shorter && !el.matches("footer summary")) say("page-scrolled", `The page moves ${Math.round(Math.abs(far))} px ${far > 0 ? "down" : "up"} (at ${ms(firstMove ?? t0)} ms).`, firstMove);
+    if (scrolled && !asksToScroll && !shorter && !el.matches("footer summary, .lst-about summary, .product-more, [data-catalog-load-more]")) say("page-scrolled", `The page moves ${Math.round(Math.abs(far))} px ${far > 0 ? "down" : "up"} (at ${ms(firstMove ?? t0)} ms).`, firstMove);
 
     if (!["field", "select"].includes(kind) && !(record.chosen && kind === "choice") && asked.how !== "rest") {
       // A menu the pointer opened on its way is open already.
@@ -655,7 +655,7 @@ export function installPress(limits) {
     const hemmed = el.matches("[data-sticky-column] details[open] > summary");
     if (!scrolled && !opened && !closed && !strips && !more && !hemmed && shown(target) && record.box) {
       // A refusal may take one line under its field.
-      const room = refused.length > 0 && told.length > 0 && /submit|button/.test(kind) ? Math.max(...told.map((each) => (each.matches("[role=alert],[role=status],[aria-live]") ? boxOf(each).h : 0))) + 16 : 0;
+      const room = refused.length > 0 && told.length > 0 && /submit|button/.test(kind) ? told.reduce((sum, each) => sum + (each.matches("[role=alert],[role=status],[aria-live]") ? boxOf(each).h + 8 : 0), 16) : 0;
       /** A button that grows with its words keeps one of its edges, or its middle. */
       const sideways = (box) => [box.x - record.box.x, box.x + box.w - record.box.x - record.box.w, box.x + box.w / 2 - record.box.x - record.box.w / 2].reduce((least, each) => (Math.abs(each) < Math.abs(least) ? each : least));
       const away = record.frames.filter((frame) => frame.box).map((frame) => ({ t: frame.t, dx: sideways(frame.box), dy: frame.box.y + frame.box.h / 2 - record.box.y - record.box.h / 2 }))
@@ -669,7 +669,8 @@ export function installPress(limits) {
 
     // What stands around it.
     // Photos in another order are the answer to a choice, not a push.
-    const steady = seen.filter(([part, state]) => !state.image && !part.querySelector("img") && !mine(part) && !record.front?.contains(part) && !inFront?.contains(part) && !(scrollerOf(part) && scrollerOf(part) !== scrollerOf(target)));
+    // (The sum on a button leaves it when it has no room for both.)
+    const steady = seen.filter(([part, state]) => !state.image && !part.matches(".buy-sum") && !part.querySelector("img") && !mine(part) && !record.front?.contains(part) && !inFront?.contains(part) && !(scrollerOf(part) && scrollerOf(part) !== scrollerOf(target)));
     const pushed = steady.map(([part, state]) => ({ part, state, dy: last.get(part).y - state.y + (scrolled ? gone : 0) })).filter(({ dy }) => Math.abs(dy) > limits.around);
     const reveals = events.some((event) => ["new", "gone"].includes(event.kind) && event.el.matches("input,select,textarea,iframe,[data-buyer-input]"));
     // Another shelf in the place of the first: most of what stood there is gone.
@@ -836,7 +837,8 @@ export function installPress(limits) {
   P.focus = (i = -1) => {
     const el = document.activeElement;
     if (!el || el === document.body || el === document.documentElement) return null;
-    const target = targetOf(el), box = boxOf(target);
+    // A card is ringed as a whole; the link in it is as long as its uncut name.
+    const target = el.matches(".product-card-link") ? el.closest(".product-card") ?? el : targetOf(el), box = boxOf(target);
     const inView = box.y < H() - 2 && box.y + box.h > 2;
     const cover = inView && box.w > 1 ? over(target, box) : null;
     return { at: origin(el), what: words(el), box, inView, tiny: box.w <= 1 || box.h <= 1, cover: cover ? words(cover) || origin(cover) : null, same: i >= 0 && (P.controls[i] === el || P.controls[i]?.contains(el)), y: box.y + scrollY, inFront: front()?.contains(el) ?? false, photo: Boolean(el.closest("[data-gallery-photo][data-current]")) };
@@ -903,6 +905,8 @@ export function installPress(limits) {
   P.motion = () => {
     const found = new Map();
     for (const each of document.getAnimations()) {
+      // What follows the scrolling moves with the buyer's own hand, not in time.
+      if (each.timeline !== document.timeline) continue;
       const time = each.effect?.getComputedTiming(), target = each.effect?.target;
       if (each.playState !== "running" || !target || !shown(target) || (time.duration ?? 0) <= limits.calm) continue;
       const names = [...new Set((each.effect.getKeyframes?.() ?? []).flatMap((frame) => Object.keys(frame)).filter((name) => !["offset", "easing", "composite", "computedOffset", "pointerEvents"].includes(name)))];

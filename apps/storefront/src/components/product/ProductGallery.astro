@@ -178,7 +178,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
 
   @media (max-width: 22rem) {
     .product-page.product-page:has(.type-product-long) .gallery {
-      --phone-photo: 36svh;
+      --phone-photo: 32svh;
     }
   }
 
@@ -330,7 +330,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     .gallery[data-phone="peek"]:not([data-total="1"]) .gallery-photo {
       block-size: auto;
       /* Of the next one always a thumb's width, in a narrow column too. */
-      inline-size: min(84cqi, calc(100cqi - var(--theme-gutter) - 2.75rem));
+      inline-size: min(84cqi, calc(100cqi - var(--theme-gutter) - 2.75rem), calc(var(--phone-photo) * var(--shape)));
       border-radius: var(--theme-card-radius);
     }
 

@@ -453,6 +453,7 @@ const external = (href: string) => href.startsWith("https://");
     overflow: hidden;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
+    padding-block-end: 0.2em;
     font: 600 var(--theme-text-body) / var(--theme-line-tile) var(--theme-font-body);
     letter-spacing: 0;
     text-transform: none;
@@ -549,6 +550,8 @@ const external = (href: string) => href.startsWith("https://");
       overflow: hidden;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 3;
+      /* (Room for what hangs under the last line.) */
+      padding-block-end: 0.15em;
       font-size: var(--theme-text-row);
       letter-spacing: 0;
     }

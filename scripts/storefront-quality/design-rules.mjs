@@ -801,8 +801,10 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
         const box = boxOf(el);
         if (box.w > 1 && box.h > 1 && (el.matches("img,video,svg,iframe,input,select,textarea,button") || (paints(el) && (el.matches(".photo-table") || box.w * box.h < W * H * 0.75)))) take(box.l, box.t - scrollY, box.r, box.b - scrollY);
       }
-      for (const list of main.querySelectorAll(".product-grid:not([data-stands=rows]),.cats-list,.product-row-track,.posts-list,[data-h-rail]")) {
+      for (const list of main.querySelectorAll(".product-grid,.cats-list,.product-row-track,.posts-list,[data-h-rail]")) {
         const things = [...list.children].filter(seen);
+        // (Rows of one thing each fill their list, unless there are only one or two.)
+        if (list.matches("[data-stands=rows]") && things.length > 2) continue;
         const last = things.at(-1);
         // Where they fill not even one row, there is nothing more to show under them either.
         const under = last && boxOf(things[0]).t > boxOf(last).t - 4 ? Math.max(boxOf(last).b, scrollY + H) : last && boxOf(last).b;
@@ -974,7 +976,7 @@ export async function measureFocus({ limit = 60 }) {
     el.focus();
     await frame();
     if (document.activeElement !== el) continue;
-    const face = el.matches("input[type=radio],input[type=checkbox]") ? el.labels?.[0] ?? el : el;
+    const face = el.matches("input[type=radio],input[type=checkbox]") ? el.labels?.[0] ?? el : el.matches(".product-card-link") ? el.closest(".product-card") ?? el : el;
     const box = face.getBoundingClientRect();
     if (box.width < 6 || box.height < 6) continue;
     const [x, y] = [box.left + box.width / 2, box.top + Math.min(box.height / 2, 60)];
