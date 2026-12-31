@@ -1049,6 +1049,9 @@ export const mediaSchema = z.object({
   height: z.number().nullable().optional(),
   /** Largest pre-generated WebP rendition; null when only the original exists. */
   variantWidth: z.number().int().nullable().optional(),
+  focus: z.object({ x: z.number().int(), y: z.number().int(), automatic: z.boolean() }).nullable().openapi({
+    description: "The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.",
+  }),
   durationMs: z.number().nullable().optional(),
   posterMediaId: z.string().nullable().optional(),
   posterUrl: z.string().nullable(),

@@ -9,7 +9,7 @@
  * settings from its own runtime environment and passing them in.
  */
 
-import { withoutMediaGround } from "./media-variants";
+import { withoutMediaMark } from "./media-variants";
 
 export interface MediaUrlResolutionOptions {
   /**
@@ -78,13 +78,13 @@ function hasUnsafeMediaSourceChars(value: string): boolean {
 /**
  * A media object key exactly as the platform writes one when no media address
  * is set (`media/<id>.<ext>`, or a rendition `media/<id>.<ext>/<width>.webp`;
- * core's buildMediaObjectKey and mediaVariantObjectKey), its ground's mark
+ * core's buildMediaObjectKey and mediaVariantObjectKey), its mark
  * apart. The resolver turns it into the media address; rich text keeps it.
  */
 const MEDIA_OBJECT_KEY = /^media\/[A-Za-z0-9][A-Za-z0-9_-]{7,127}\.[A-Za-z0-9]{1,10}(?:\/[1-9]\d{0,3}\.webp)?$/;
 
 export function isMediaObjectKey(value: string): boolean {
-  return MEDIA_OBJECT_KEY.test(withoutMediaGround(value));
+  return MEDIA_OBJECT_KEY.test(withoutMediaMark(value));
 }
 
 function isSafeBareObjectKey(value: string): boolean {

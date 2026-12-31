@@ -10,6 +10,10 @@ export const initiateMediaUploadSchema = z.object({
     folderId,
 });
 
+const percent = z.number().int().min(0).max(100);
+/** The point of a photo to keep in view when a frame cuts it, in whole percents from the left and the top. */
+export const mediaFocusSchema = z.object({ x: percent, y: percent });
+
 export const updateMediaSchema = z.object({
     expectedVersion: z.number().int().min(1),
     filename: z.string().trim().min(1).max(255).optional(),
@@ -19,6 +23,8 @@ export const updateMediaSchema = z.object({
     height: z.number().int().positive().nullable().optional(),
     durationMs: z.number().int().positive().nullable().optional(),
     posterMediaId: resourceId.nullable().optional(),
+    /** `automatic`: the point is measured, not chosen, so a later measurement may move it. Null: measure it again. */
+    focus: mediaFocusSchema.extend({ automatic: z.boolean().optional() }).nullable().optional(),
     folderId,
 }).superRefine(checkMediaDimensions);
 

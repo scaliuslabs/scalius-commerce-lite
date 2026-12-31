@@ -16,7 +16,8 @@ import {
     normalizeProductOptionIdentity,
     type ProductOptionStandardMapping,
 } from "@scalius/shared/product-options";
-import type { MediaGround } from "@scalius/shared/media-variants";
+import { mediaMarkSql } from "../media-references";
+import type { MediaMark } from "@scalius/shared/media-variants";
 
 export { MAX_PRODUCT_OPTION_AXES, MAX_PRODUCT_OPTION_COMBINATIONS };
 export type { ProductOptionStandardMapping };
@@ -52,7 +53,7 @@ export function optionValueSwatchColumns() {
         // The swatch image's stored key: `optionValueSwatch` adds its rendition once.
         swatchObjectKey: media.objectKey,
         swatchVariantWidth: media.variantWidth,
-        swatchGround: media.ground,
+        swatchMark: mediaMarkSql(),
         swatchUsable: sql<number>`CASE WHEN ${media.kind} = 'image' AND ${media.status} IN ('ready', 'trashed') THEN 1 ELSE 0 END`,
     };
 }
@@ -63,13 +64,13 @@ export function optionValueSwatch(row: {
     swatchMediaId: string | null;
     swatchObjectKey: string | null;
     swatchVariantWidth: number | null;
-    swatchGround: MediaGround | null;
+    swatchMark: MediaMark | null;
     swatchUsable: number | boolean | null;
 }): ProductOptionValueSwatch | null {
     if (!row.swatchColor && !row.swatchMediaId) return null;
     // The rendition (`<key>/<width>.webp`) is added here, once, from the stored key.
     const imageUrl = row.swatchMediaId && row.swatchObjectKey && Boolean(Number(row.swatchUsable))
-        ? storedMediaUrl(row.swatchMediaId, row.swatchObjectKey, row.swatchVariantWidth, row.swatchGround)
+        ? storedMediaUrl(row.swatchMediaId, row.swatchObjectKey, row.swatchVariantWidth, row.swatchMark)
         : null;
     return { color: row.swatchColor, mediaId: row.swatchMediaId, imageUrl };
 }

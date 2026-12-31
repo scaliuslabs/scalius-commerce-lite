@@ -1,4 +1,5 @@
 import type { MediaKind } from "@scalius/shared/media-policy";
+import type { MediaFocus } from "@scalius/shared/media-variants";
 
 export type MediaCapability = "image" | "video" | "both";
 export type MediaLibraryView = "ready" | "trash";
@@ -17,6 +18,11 @@ export interface MediaFile {
   updatedAt?: Date;
 }
 
+/** A photo's focus point; `automatic` until the merchant moves it. */
+export interface MediaFilePoint extends MediaFocus {
+  automatic: boolean;
+}
+
 export interface LibraryMediaFile extends MediaFile {
   objectKey: string;
   kind: MediaKind;
@@ -27,6 +33,8 @@ export interface LibraryMediaFile extends MediaFile {
   height: number | null;
   /** Its largest rendition; null while only the original exists. */
   variantWidth?: number | null;
+  /** The point to keep in view when a frame cuts the photo; null while nobody measured it, and for a video. */
+  focus?: MediaFilePoint | null;
   durationMs: number | null;
   posterMediaId: string | null;
   posterUrl: string | null;

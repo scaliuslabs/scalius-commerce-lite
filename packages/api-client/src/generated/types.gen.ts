@@ -53795,6 +53795,14 @@ export type GetApiV1AdminMediaResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
+                 */
+                focus: {
+                    x: number;
+                    y: number;
+                    automatic: boolean;
+                } | null;
                 durationMs?: number | null;
                 posterMediaId?: string | null;
                 posterUrl: string | null;
@@ -53891,6 +53899,14 @@ export type GetApiV1AdminMediaPendingRenditionsResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
+                 */
+                focus: {
+                    x: number;
+                    y: number;
+                    automatic: boolean;
+                } | null;
                 durationMs?: number | null;
                 posterMediaId?: string | null;
                 posterUrl: string | null;
@@ -54090,6 +54106,14 @@ export type PostApiV1AdminMediaUploadsImportUrlResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
+                 */
+                focus: {
+                    x: number;
+                    y: number;
+                    automatic: boolean;
+                } | null;
                 durationMs?: number | null;
                 posterMediaId?: string | null;
                 posterUrl: string | null;
@@ -54201,6 +54225,14 @@ export type PostApiV1AdminMediaUploadsImportFileResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
+                 */
+                focus: {
+                    x: number;
+                    y: number;
+                    automatic: boolean;
+                } | null;
                 durationMs?: number | null;
                 posterMediaId?: string | null;
                 posterUrl: string | null;
@@ -54487,6 +54519,14 @@ export type PostApiV1AdminMediaUploadsByIdCompleteResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
+                 */
+                focus: {
+                    x: number;
+                    y: number;
+                    automatic: boolean;
+                } | null;
                 durationMs?: number | null;
                 posterMediaId?: string | null;
                 posterUrl: string | null;
@@ -54569,6 +54609,14 @@ export type GetApiV1AdminMediaByIdResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
+                 */
+                focus: {
+                    x: number;
+                    y: number;
+                    automatic: boolean;
+                } | null;
                 durationMs?: number | null;
                 posterMediaId?: string | null;
                 posterUrl: string | null;
@@ -54602,6 +54650,14 @@ export type PatchApiV1AdminMediaByIdData = {
         height?: number | null;
         durationMs?: number | null;
         posterMediaId?: string | null;
+        /**
+         * Images only. The point to keep in view when a frame cuts the photo, in whole percents from the left and the top: `{ "x": 50, "y": 18 }` for a face near the top. `null` gives it back to the dashboard, which measures it again.
+         */
+        focus?: {
+            x: number;
+            y: number;
+            automatic?: boolean;
+        } | null;
         folderId?: string | null;
     };
     headers?: {
@@ -54681,6 +54737,14 @@ export type PatchApiV1AdminMediaByIdResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
+                 */
+                focus: {
+                    x: number;
+                    y: number;
+                    automatic: boolean;
+                } | null;
                 durationMs?: number | null;
                 posterMediaId?: string | null;
                 posterUrl: string | null;
@@ -54785,6 +54849,14 @@ export type PostApiV1AdminMediaByIdTrashResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
+                 */
+                focus: {
+                    x: number;
+                    y: number;
+                    automatic: boolean;
+                } | null;
                 durationMs?: number | null;
                 posterMediaId?: string | null;
                 posterUrl: string | null;
@@ -54883,6 +54955,14 @@ export type PostApiV1AdminMediaByIdRestoreResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
+                 */
+                focus: {
+                    x: number;
+                    y: number;
+                    automatic: boolean;
+                } | null;
                 durationMs?: number | null;
                 posterMediaId?: string | null;
                 posterUrl: string | null;
@@ -54911,7 +54991,11 @@ export type PostApiV1AdminMediaByIdVariantsData = {
          * What lies behind the thing on the photo, along its edge: `white` (the page's white), `clear` (transparent) or `scene` (anything else, a grey studio wall too).
          */
         ground?: 'white' | 'clear' | 'scene';
-        [key: string]: Blob | File | string | 'white' | 'clear' | 'scene' | undefined;
+        /**
+         * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top: `50,18`. One the merchant put there stays.
+         */
+        focus?: string;
+        [key: string]: Blob | File | string | 'white' | 'clear' | 'scene' | string | undefined;
     };
     path: {
         id: string;
@@ -54988,6 +55072,14 @@ export type PostApiV1AdminMediaByIdVariantsResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
+                 */
+                focus: {
+                    x: number;
+                    y: number;
+                    automatic: boolean;
+                } | null;
                 durationMs?: number | null;
                 posterMediaId?: string | null;
                 posterUrl: string | null;
@@ -55060,21 +55152,25 @@ export type GetApiV1AdminMediaByIdVariantsByWidthResponses = {
 
 export type GetApiV1AdminMediaByIdVariantsByWidthResponse = GetApiV1AdminMediaByIdVariantsByWidthResponses[keyof GetApiV1AdminMediaByIdVariantsByWidthResponses];
 
-export type PutApiV1AdminMediaByIdGroundData = {
+export type PutApiV1AdminMediaByIdMeasuredData = {
     body: {
         /**
          * What lies behind the thing on the photo, along its edge: `white` (the page's white), `clear` (transparent) or `scene` (anything else, a grey studio wall too).
          */
         ground: 'white' | 'clear' | 'scene';
+        focus: {
+            x: number;
+            y: number;
+        };
     };
     path: {
         id: string;
     };
     query?: never;
-    url: '/api/v1/admin/media/{id}/ground';
+    url: '/api/v1/admin/media/{id}/measured';
 };
 
-export type PutApiV1AdminMediaByIdGroundErrors = {
+export type PutApiV1AdminMediaByIdMeasuredErrors = {
     /**
      * Validation error
      */
@@ -55116,16 +55212,16 @@ export type PutApiV1AdminMediaByIdGroundErrors = {
     500: ErrorResponse;
 };
 
-export type PutApiV1AdminMediaByIdGroundError = PutApiV1AdminMediaByIdGroundErrors[keyof PutApiV1AdminMediaByIdGroundErrors];
+export type PutApiV1AdminMediaByIdMeasuredError = PutApiV1AdminMediaByIdMeasuredErrors[keyof PutApiV1AdminMediaByIdMeasuredErrors];
 
-export type PutApiV1AdminMediaByIdGroundResponses = {
+export type PutApiV1AdminMediaByIdMeasuredResponses = {
     /**
      * No content
      */
     204: void;
 };
 
-export type PutApiV1AdminMediaByIdGroundResponse = PutApiV1AdminMediaByIdGroundResponses[keyof PutApiV1AdminMediaByIdGroundResponses];
+export type PutApiV1AdminMediaByIdMeasuredResponse = PutApiV1AdminMediaByIdMeasuredResponses[keyof PutApiV1AdminMediaByIdMeasuredResponses];
 
 export type GetApiV1AdminMediaByIdOriginalData = {
     body?: never;

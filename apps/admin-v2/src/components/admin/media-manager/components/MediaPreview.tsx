@@ -14,12 +14,13 @@ import { useMessages } from "~/i18n";
 import { mediaMessages } from "~/i18n/media";
 import { resourceMessages } from "~/i18n/resource";
 import { MediaManager } from "../LazyMediaManager";
-import type { LibraryMediaFile, MediaFile } from "../types";
+import type { LibraryMediaFile, MediaFile, MediaFilePoint } from "../types";
 import { formatDate, formatDuration, formatFileSize, formatFileType } from "../utils";
 import { resolveSavedPoster } from "../utils/poster";
+import { FocusPointField } from "./FocusPointField";
 import { MediaUsage } from "./MediaUsage";
 import { isMediaVersionConflict, mediaMetadata } from "../utils/metadata";
-import { changedFields } from "~/lib/form-values";
+import { changedFields, sameFormValue } from "~/lib/form-values";
 import { Field } from "~/components/ui/field";
 
 interface MediaPreviewProps {
@@ -28,7 +29,7 @@ interface MediaPreviewProps {
   files: LibraryMediaFile[];
   onOpenChange: (open: boolean) => void;
   onNavigate: (direction: -1 | 1) => void;
-  onUpdate: (file: LibraryMediaFile, updates: { filename?: string; altText?: string | null; caption?: string | null; posterMediaId?: string | null }) => Promise<LibraryMediaFile>;
+  onUpdate: (file: LibraryMediaFile, updates: { filename?: string; altText?: string | null; caption?: string | null; posterMediaId?: string | null; focus?: MediaFilePoint | null }) => Promise<LibraryMediaFile>;
   onSelect?: (file: MediaFile) => void;
   canEdit: boolean;
   onReload: (id: string) => Promise<LibraryMediaFile | null>;
@@ -47,6 +48,7 @@ export function MediaPreview({ open, file, files, onOpenChange, onNavigate, onUp
   const r = useMessages(resourceMessages);
   const [filename, setFilename] = useState("");
   const [description, setDescription] = useState("");
+  const [focus, setFocus] = useState<MediaFilePoint | null>(null);
   const [poster, setPoster] = useState<MediaFile | null>(null);
   const [posterMediaId, setPosterMediaId] = useState<string | null>(null);
   const [posterUrl, setPosterUrl] = useState<string | null>(null);
@@ -96,6 +98,7 @@ export function MediaPreview({ open, file, files, onOpenChange, onNavigate, onUp
     setRecovery(null);
     setFilename(source?.filename ?? "");
     setDescription(source?.kind === "video" ? (source.caption ?? "") : (source?.altText ?? ""));
+    setFocus(source?.focus ?? null);
     const savedPoster = resolveSavedPoster(source, files);
     setPoster(savedPoster.poster);
     setPosterMediaId(savedPoster.posterMediaId);
@@ -115,11 +118,13 @@ export function MediaPreview({ open, file, files, onOpenChange, onNavigate, onUp
   const shownPoster = canEdit ? { poster, posterMediaId, posterUrl } : resolveSavedPoster(file, files);
   useLayoutEffect(() => { if (!canEdit) setPendingAction(null); }, [canEdit]);
   const isVideo = file?.kind === "video";
+  // Only a photo with its sizes is ever cut around a point: a GIF, and one still waiting for them, is shown as it is.
+  const hasFocus = file?.kind === "image" && Boolean(file.variantWidth);
   const normalizedFilename = filename.trim();
   const normalizedDescription = description.trim() || null;
   const base = baseRef.current ?? file;
   const savedDescription = (isVideo ? base?.caption : base?.altText)?.trim() || null;
-  const dirty = canEdit && Boolean(file) && (normalizedFilename !== base?.filename.trim() || normalizedDescription !== savedDescription || (isVideo && posterMediaId !== (base?.posterMediaId ?? null)));
+  const dirty = canEdit && Boolean(file) && (normalizedFilename !== base?.filename.trim() || normalizedDescription !== savedDescription || (isVideo && posterMediaId !== (base?.posterMediaId ?? null)) || (hasFocus && !sameFormValue(focus, base?.focus ?? null)));
   const index = file ? files.findIndex((item) => item.id === file.id) : -1;
 
   const requestClose = (nextOpen: boolean) => {
@@ -153,11 +158,11 @@ export function MediaPreview({ open, file, files, onOpenChange, onNavigate, onUp
     setSaving(true);
     const savingKey = draftKeyRef.current;
     try {
-      const body = (filename: string, text: string | null, cover: string | null) =>
-        ({ filename, ...(isVideo ? { caption: text, posterMediaId: cover } : { altText: text }) });
+      const body = (filename: string, text: string | null, cover: string | null, point: MediaFilePoint | null) =>
+        ({ filename, ...(isVideo ? { caption: text, posterMediaId: cover } : { altText: text, focus: point }) });
       const updated = await onUpdate(base, changedFields(
-        body(normalizedFilename, normalizedDescription, posterMediaId),
-        body(base.filename.trim(), savedDescription, base.posterMediaId ?? null),
+        body(normalizedFilename, normalizedDescription, posterMediaId, focus),
+        body(base.filename.trim(), savedDescription, base.posterMediaId ?? null, base.focus ?? null),
       ));
       announceSave(presenceKey("media", updated.id), updated.version);
       if (draftKeyRef.current === savingKey) resetDraft(updated);
@@ -172,8 +177,8 @@ export function MediaPreview({ open, file, files, onOpenChange, onNavigate, onUp
           } else {
             const { mergeSettingsDraft } = await import("~/lib/merge-document");
             const merged = await mergeSettingsDraft(mediaMetadata(base), mediaMetadata(latest), {
-              filename: normalizedFilename, description: normalizedDescription, posterMediaId,
-            }, { fields: { filename: "media-filename", description: "media-description", posterMediaId: "media-cover" } });
+              filename: normalizedFilename, description: normalizedDescription, posterMediaId, focus,
+            }, { coupled: { focus: ["focus"] }, fields: { filename: "media-filename", description: "media-description", posterMediaId: "media-cover", focus: "media-focus" } });
             if (baseRef.current?.id !== base.id) return;
             if (merged) {
               // Adopt only after the choice; suppress the incoming version's reset effect.
@@ -182,6 +187,7 @@ export function MediaPreview({ open, file, files, onOpenChange, onNavigate, onUp
               setFilename(merged.filename);
               setDescription(merged.description ?? "");
               setPosterMediaId(merged.posterMediaId);
+              setFocus(merged.focus ?? null);
               if (merged.posterMediaId === latest.posterMediaId) {
                 const savedPoster = resolveSavedPoster(latest, files);
                 setPoster(savedPoster.poster);
@@ -250,6 +256,7 @@ export function MediaPreview({ open, file, files, onOpenChange, onNavigate, onUp
                 <Field id="media-description" label={t(isVideo ? "videoDescription" : "altText")} help={t(isVideo ? "videoDescriptionHelp" : "altTextHelp")}>
                   <Textarea id="media-description" rows={4} maxLength={isVideo ? 2000 : 500} disabled={saving} readOnly={!canEdit} value={canEdit ? description : (isVideo ? file.caption : file.altText) ?? ""} onChange={(event) => setDescription(event.target.value)} />
                 </Field>
+                {hasFocus ? <FocusPointField file={file} focus={canEdit ? focus : file.focus ?? null} onChange={canEdit ? (next) => { if (!savingRef.current) setFocus(next); } : undefined} /> : null}
                 {isVideo ? (
                   <div className="flex flex-col gap-1.5">
                     <label htmlFor="media-cover" className="text-body font-medium">{t("coverImage")}</label>

@@ -1725,7 +1725,7 @@ const PHYSICAL_UTILITY = /^-?(?:(?:ml|mr|pl|pr|left|right|scroll-m[lr]|scroll-p[
  */
 export const PHYSICAL_UTILITY_ALLOW = {
   "apps/admin-v2/src/components/ui/dialog.tsx": ["left-1/2"],
-  "apps/admin-v2/src/components/admin/online-store/HeroFocalPointEditor.tsx": ["left-1/2", "left-(--focus-x)"],
+  "apps/admin-v2/src/components/admin/shared/FocusPhoto.tsx": ["left-1/2", "left-(--focus-x)"],
   // The navigation's tooltip and flyouts sit at measured pixels beside it, on its page side in either direction.
   "apps/admin-v2/src/components/admin/layout/NavFlyouts.tsx": ["left-(--tip-x)"],
   "apps/admin-v2/src/components/admin/analytics/SalesTrendChart.tsx": ["left-(--dot-x)", "left-(--tip-edge)", "right-(--tip-edge)"],

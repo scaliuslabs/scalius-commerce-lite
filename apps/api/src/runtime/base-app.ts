@@ -44,7 +44,7 @@ function getR2PublicUrl(env: Env, requestUrl: string): string {
 /**
  * Whether the store's own pages draw this answer: a public read or a buyer's
  * own request, unless an agent or an app asks. Only there does a photo's
- * address say its ground (`withPublicMediaUrl`); the dashboard's API, agents
+ * address carry its mark (`withPublicMediaUrl`); the dashboard's API, agents
  * and apps get addresses without the mark.
  */
 function isForStorePages(request: Request, env: Env): boolean {
@@ -109,7 +109,7 @@ function configureApiApp(app: Hono<{ Bindings: Env }>): void {
   app.use("*", async (c, next) => {
     const db = getDb(c.env);
     c.set("db", db);
-    const ground = isForStorePages(c.req.raw, c.env);
+    const marks = isForStorePages(c.req.raw, c.env);
     // A public render inside a dependency scope reads the platform origins
     // (media URL, store URL, CORS) from the tracked settings row, never the
     // per-colo mirror composed at Worker entry. Outside a scope nothing changes.
@@ -118,7 +118,7 @@ function configureApiApp(app: Hono<{ Bindings: Env }>): void {
     // reads such as a segment's date filter inside checkout pricing.
     await withStoreTimeZone(
       c.env.PLATFORM_CONFIG?.timeZone,
-      () => withPublicMediaUrl(getR2PublicUrl(c.env, c.req.url), () => next(), { ground }),
+      () => withPublicMediaUrl(getR2PublicUrl(c.env, c.req.url), () => next(), { marks }),
     );
   });
 
