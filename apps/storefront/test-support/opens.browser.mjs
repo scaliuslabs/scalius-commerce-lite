@@ -390,11 +390,11 @@ const cases = [
   { name: "city list, what Chrome takes it for", id: carts[0].id, path: "/cart", size: "phone", storage: carts[0].storage, chrome: true, run: (page) => chromesGuess(page, tap) },
 ].filter(({ name }) => name.includes(ONLY));
 
-/** A real Chrome that says what it takes each field for; null where none is installed. */
-async function chrome() {
+/** A real Chrome that says what it takes each field for, with a profile of its own (it fills in nothing in a private window); null where none is installed. */
+async function chrome(size) {
   let executablePath;
   try { executablePath = chromeExecutable(); } catch { return null; }
-  return chromium.launch({ executablePath, args: ["--show-autofill-type-predictions"], ignoreDefaultArgs: ["--disable-component-update"] });
+  return chromium.launchPersistentContext(join(scratch, "chrome"), { ...size, executablePath, args: ["--show-autofill-type-predictions", "--enable-features=AutofillShowTypePredictions"], ignoreDefaultArgs: ["--disable-component-update", "--disable-features"] });
 }
 
 let failed = 0;
@@ -402,9 +402,9 @@ const waiting = [...cases];
 await Promise.all(Array.from({ length: Math.min(JOBS, cases.length) }, async () => {
   for (let job = waiting.shift(); job; job = waiting.shift()) {
     const shop = await openShop(built, gallery.url, photoOf, { id: job.id });
-    const own = job.chrome ? await chrome() : null;
+    const own = job.chrome ? await chrome({ ...SIZES[job.size], reducedMotion: "reduce" }) : null;
     if (job.chrome && !own) { await shop.close(); console.log(`- ${job.name}: not asked, there is no Chrome here`); continue; }
-    const context = await (own ?? browser).newContext({ ...SIZES[job.size], reducedMotion: "reduce" });
+    const context = own ?? await browser.newContext({ ...SIZES[job.size], reducedMotion: "reduce" });
     let wrong;
     try {
       const page = await context.newPage();
@@ -416,7 +416,6 @@ await Promise.all(Array.from({ length: Math.min(JOBS, cases.length) }, async () 
       wrong = [String(error.message ?? error).split("\n").slice(0, process.env.DEBUG_OPENS ? 24 : 1).join("\n")];
     } finally {
       await context.close();
-      await own?.close();
       await shop.close();
     }
     if (wrong.length > 0) failed += 1;
