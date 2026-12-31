@@ -33,6 +33,7 @@ function renderWidth(entry, width) {
   const shot = data.screenshot
     ? `<a href="${esc(safeUrl(data.screenshot))}" target="_blank" rel="noopener noreferrer"><img loading="lazy" src="${esc(safeUrl(data.screenshot))}" alt="${esc(entry.title || entry.id)} at ${esc(width)} pixels wide"></a>`
     : `<div class="noshot">No screenshot</div>`;
+  const others = (data.otherShots ?? []).map((other) => `<a href="${esc(safeUrl(other.path))}" target="_blank" rel="noopener noreferrer">${esc(other.label)}</a>`).join(" ");
   const diff = data.diff
     ? `<p class="diff">diff ${(num(data.diff.ratio) * 100).toFixed(1)}%${data.diff.image ? ` <a href="${esc(safeUrl(data.diff.image))}" target="_blank" rel="noopener noreferrer">diff image</a>` : ""}${data.diff.baseline ? ` <a href="${esc(safeUrl(data.diff.baseline))}" target="_blank" rel="noopener noreferrer">baseline</a>` : ""}</p>`
     : "";
@@ -42,7 +43,7 @@ function renderWidth(entry, width) {
     : "";
   return `<section class="w" data-width="${esc(width)}" aria-label="${esc(widthLabel(width))}">
     <h4>${esc(widthLabel(width))} <span class="n">${findings.length ? `${findings.length} finding${findings.length === 1 ? "" : "s"}` : "clean"}</span></h4>
-    ${shot}${diff}${metrics}
+    ${shot}${others ? `<p class="metrics">Also in ${others}</p>` : ""}${diff}${metrics}
     ${findings.length ? `<ul class="findings">${findings.map(renderFinding).join("")}</ul>` : ""}
   </section>`;
 }

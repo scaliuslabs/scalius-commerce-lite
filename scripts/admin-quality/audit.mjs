@@ -12,9 +12,10 @@ import {
   stackGapFindings,
   findEnglishInBn,
   findLeaks,
+  shadeFindings,
   skeletonShapeFinding,
 } from "./analysis.mjs";
-import { collectFacts, installResponseProbe, markFocused, readResponse } from "./page-facts.mjs";
+import { collectFacts, collectShades, collectTruncation, installResponseProbe, markFocused, readResponse } from "./page-facts.mjs";
 import { isGating, polishIds } from "./rules.mjs";
 
 export const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -97,16 +98,54 @@ async function waitForSettled(page) {
   return false;
 }
 
-async function runAxe(page, axeSource) {
+async function runAxe(page, axeSource, runOnly = { type: "tag", values: AXE_TAGS }) {
   // Evaluated, not added as a script tag: the dashboard's Content-Security-Policy refuses inline scripts.
   if (!(await page.evaluate(() => typeof window.axe !== "undefined"))) await page.evaluate(axeSource);
-  return await page.evaluate(async (tags) => {
-    const results = await window.axe.run(document, { runOnly: { type: "tag", values: tags }, resultTypes: ["violations"] });
+  return await page.evaluate(async (only) => {
+    const results = await window.axe.run(document, { runOnly: only, resultTypes: ["violations"] });
     return results.violations.map((violation) => ({
       rule: violation.id, source: "axe", impact: violation.impact ?? "minor", message: violation.help, help: violation.helpUrl,
       count: violation.nodes.length, nodes: violation.nodes.slice(0, 10).map((node) => node.target.join(" ")),
     }));
-  }, AXE_TAGS);
+  }, runOnly);
+}
+
+/** The colour rules, for the theme the page wears now. */
+async function judgeShades(page) {
+  const { light, idle } = shadeFindings(await page.evaluate(collectShades));
+  const findings = [];
+  if (light.length) findings.push(finding("shade-light", "moderate", "A shade is lighter than the surface it falls on.", light, light.length));
+  if (idle.length) findings.push(finding("shade-idle", "moderate", "A pinned column casts a shade with nothing hidden under it.", idle, idle.length));
+  return findings;
+}
+
+/** The rules about text that is cut, tried with long values. */
+export function judgeTruncation({ overClamped, widened, cutNumbers }) {
+  const nodes = [
+    ...overClamped.map((item) => `${item.sel}: ${item.drawn} lines where ${item.allowed} are allowed`),
+    ...widened.map((item) => `${item.sel}: a long value makes the table ${item.after}px wide in ${item.box}px`),
+  ];
+  return [
+    ...(nodes.length ? [finding("truncation-broken", "moderate", "Text that should be cut is not.", nodes, nodes.length)] : []),
+    ...(cutNumbers.length ? [finding("clipped-text", "serious", "A number is cut off in its field.", cutNumbers, cutNumbers.length)] : []),
+  ];
+}
+
+/**
+ * The same page in the other theme: only what a theme can change (contrast,
+ * shades) is judged again, and a second picture is taken. The dashboard
+ * follows the device's theme live, so the page and an open dialog stay as
+ * they are; the first theme is back before the keyboard walk.
+ */
+async function auditOtherTheme(page, { theme, first, axeSource, shot }) {
+  await page.emulateMedia({ colorScheme: theme });
+  await page.waitForTimeout(200);
+  const findings = [...(await judgeShades(page)), ...(await runAxe(page, axeSource, { type: "rule", values: ["color-contrast"] }))];
+  for (const item of findings) item.message = `In ${theme}: ${item.message}`;
+  if (shot) await screenshot(page, shot).catch(() => {});
+  await page.emulateMedia({ colorScheme: first });
+  await page.waitForTimeout(100);
+  return findings;
 }
 
 /** The static rules over the facts collected in the page. */
@@ -275,12 +314,13 @@ async function screenshot(page, file) {
  * Audits one job at one width: { job: { id, family, path, url, public, surface? }, width, locale }.
  * Returns { findings, metrics, screenshot }.
  */
-export async function auditPage({ context, job, width, locale, baseOrigin, axeSource, allowlist, languageAllow, errorTitles, out, shots }) {
+export async function auditPage({ context, job, width, locale, baseOrigin, axeSource, allowlist, languageAllow, errorTitles, out, shots, themes = ["light"] }) {
   const findings = [];
   const page = await context.newPage();
   const listeners = attachListeners(page, { baseOrigin, allowlist });
   const metrics = { cls: 0 };
   let shotPath = null;
+  const otherShots = [];
   try {
     await page.setViewportSize({ width, height: VIEWPORT_HEIGHT });
     const response = await page.goto(job.url, { waitUntil: "domcontentloaded", timeout: 30_000 });
@@ -316,6 +356,8 @@ export async function auditPage({ context, job, width, locale, baseOrigin, axeSo
     findings.push(...judgeRender(facts, { routePath: job.path, wantedUrl: job.url, finalUrl: page.url(), errorTitles }));
     findings.push(...judgeFacts(facts, { locale, languageAllow }));
 
+    findings.push(...judgeTruncation(await page.evaluate(collectTruncation)), ...(await judgeShades(page)));
+
     findings.push(...(await runAxe(page, axeSource)));
 
     if (shots) {
@@ -326,6 +368,12 @@ export async function auditPage({ context, job, width, locale, baseOrigin, axeSo
       } catch (error) {
         findings.push(finding("screenshot", "minor", `No screenshot: ${String(error.message).slice(0, 160)}`));
       }
+    }
+
+    for (const theme of themes.slice(1)) {
+      const relative = shots ? `shots/${job.id}/${width}-${locale}-${theme}.jpg` : null;
+      findings.push(...(await auditOtherTheme(page, { theme, first: themes[0], axeSource, shot: relative && join(out, relative) })));
+      if (relative) otherShots.push({ label: theme, path: relative });
     }
 
     // Keyboard and interaction come last: they change the page.
@@ -352,7 +400,7 @@ export async function auditPage({ context, job, width, locale, baseOrigin, axeSo
     const label = (item) => `${item.method} ${item.path} ${item.status || item.reason}`;
     if (server.length) findings.push(finding("network-5xx", "serious", "A request answered 5xx.", [...new Set(server.map(label))], server.length));
     if (client.length) findings.push(finding("network-error", "moderate", "A request answered 4xx or failed.", [...new Set(client.map(label))], client.length));
-    return { findings: finalize(findings), metrics, screenshot: shotPath };
+    return { findings: finalize(findings), metrics, screenshot: shotPath, otherShots };
   } finally {
     await page.close().catch(() => {});
   }

@@ -268,7 +268,8 @@ export function collectFacts() {
   for (const table of document.querySelectorAll("main table")) {
     if (!visible(table)) continue;
     const rows = [...table.querySelectorAll("tbody tr")].filter(visible);
-    if (rows.length > 1) {
+    // T3 is the index table's: a line table's row is as tall as its product (T16).
+    if (rows.length > 1 && table.closest("[data-slot=index-table]")) {
       const heights = rows.map((row) => rectOf(row).height);
       const min = Math.min(...heights);
       const max = Math.max(...heights);
@@ -354,6 +355,156 @@ export function collectFacts() {
     for (const attr of ["placeholder", "title", "aria-label", "alt"]) {
       const value = element.getAttribute(attr);
       if (value) addText(value, element, attr);
+    }
+  }
+  return facts;
+}
+
+/**
+ * The shades and glows on the page as it is drawn now: gradients that fade out
+ * and blurred box shadows, each with the colour it lays on the surface behind
+ * it. `shadeFindings` judges them, once in light and once in dark. A table that
+ * scrolls sideways is judged at both of its ends, and left where it was.
+ */
+export async function collectShades() {
+  const pixel = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  // Any CSS colour (oklab, color-mix, a name) as the browser paints it.
+  const cache = new Map();
+  const rgba = (color) => {
+    if (!cache.has(color)) {
+      pixel.canvas.width = 1;
+      pixel.canvas.height = 1;
+      pixel.fillStyle = "rgba(0,0,0,0)";
+      pixel.fillStyle = color;
+      pixel.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data;
+      cache.set(color, [r, g, b, a / 255]);
+    }
+    return cache.get(color);
+  };
+  const COLOR = /(?:rgba?|hsla?|oklab|oklch|lab|lch|color)\([^()]*\)|#[0-9a-f]{3,8}\b|\btransparent\b/gi;
+  const nameOf = (element) => `${element.tagName.toLowerCase()}${element.getAttribute("data-slot") ? `[data-slot=${element.getAttribute("data-slot")}]` : ""}${element.dataset.pin ? `[data-pin=${element.dataset.pin}]` : ""} "${(element.textContent ?? "").trim().slice(0, 24)}"`;
+  const surfaceBehind = (element) => {
+    for (let current = element; current; current = current.parentElement) {
+      const color = rgba(getComputedStyle(current).backgroundColor);
+      if (color[3] > 0.98) return color;
+    }
+    return [255, 255, 255, 1];
+  };
+  /** The scroller a sticky cell is pinned in, and how much is hidden on the side it is pinned to. */
+  const hiddenUnder = (element) => {
+    const style = getComputedStyle(element);
+    if (style.position !== "sticky") return null;
+    let scroller = element.parentElement;
+    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowX)) scroller = scroller.parentElement;
+    if (!scroller) return null;
+    const room = scroller.scrollWidth - scroller.clientWidth;
+    const travelled = Math.abs(scroller.scrollLeft);
+    const rtl = getComputedStyle(scroller).direction === "rtl";
+    const pinned = { start: (rtl ? style.right : style.left) !== "auto", end: (rtl ? style.left : style.right) !== "auto" };
+    if (pinned.start) return travelled;
+    if (pinned.end) return room - travelled;
+    return 0; // Drawn as if pinned, but it scrolls away with the rest.
+  };
+  const seen = new Map();
+  const collect = () => {
+    for (const element of document.body.querySelectorAll("*")) {
+      if (element instanceof SVGElement || element.closest("iframe,.rich-content,.ProseMirror")) continue;
+      for (const part of [null, "::before", "::after"]) {
+        const style = getComputedStyle(element, part);
+        if (part && (style.content === "none" || style.content === "normal")) continue;
+        const gradient = style.backgroundImage.includes("gradient(");
+        const shadowed = style.boxShadow !== "none";
+        if (!gradient && !shadowed) continue;
+        const box = element.getBoundingClientRect();
+        if (box.width === 0 || box.height === 0 || style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) continue;
+        const add = (kind, color, hidden) => {
+          const surface = surfaceBehind(kind === "shadow" && !part ? element.parentElement ?? element : part ? element.closest("tr,table") ?? element : element.parentElement ?? element);
+          const id = `${nameOf(element)}${part ?? ""}|${kind}|${color.join()}|${surface.join()}|${hidden === null ? "" : hidden > 1}`;
+          if (!seen.has(id)) seen.set(id, { sel: `${nameOf(element)}${part ?? ""}`, kind, color, surface, hidden });
+        };
+        if (gradient) {
+          const stops = (style.backgroundImage.match(COLOR) ?? []).map(rgba);
+          const strongest = stops.reduce((best, stop) => (stop[3] > best[3] ? stop : best), [0, 0, 0, 0]);
+          // Only what fades out over the page: a filled gradient is a surface of its own.
+          if (strongest[3] > 0.02 && stops.some((stop) => stop[3] <= 0.02)) add("fade", strongest, hiddenUnder(element));
+        }
+        if (shadowed) {
+          for (const layer of style.boxShadow.split(/,(?![^(]*\))/)) {
+            if (layer.includes("inset")) continue;
+            const color = rgba((layer.match(COLOR) ?? ["transparent"])[0]);
+            const blur = Number.parseFloat(layer.replace(COLOR, "").trim().split(/\s+/)[2] ?? "0");
+            if (blur >= 2 && color[3] > 0.02) add("shadow", color, null);
+          }
+        }
+      }
+    }
+  };
+  collect();
+  const frame = () => new Promise((resolve) => setTimeout(resolve, 60));
+  for (const table of document.querySelectorAll("table")) {
+    const scroller = table.parentElement;
+    if (!scroller || !/(auto|scroll)/.test(getComputedStyle(scroller).overflowX) || scroller.scrollWidth <= scroller.clientWidth + 1) continue;
+    const start = scroller.scrollLeft;
+    const end = (getComputedStyle(scroller).direction === "rtl" ? -1 : 1) * (scroller.scrollWidth - scroller.clientWidth);
+    scroller.scrollLeft = end;
+    await frame();
+    collect();
+    scroller.scrollLeft = start;
+    await frame();
+  }
+  return [...seen.values()];
+}
+
+/**
+ * Text that says it is cut but isn't: a line clamp drawing more lines than it
+ * allows (a link inside it that is a box of its own), and a truncated cell that
+ * widens its table instead (an auto table is never narrower than an unbroken
+ * line). The cells are tried with a long name, so short data hides nothing.
+ */
+export function collectTruncation() {
+  const shown = (element) => element.getClientRects().length > 0 && !element.closest("[aria-hidden='true'],[inert]");
+  const textIn = (element) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) if (node.textContent.trim()) return node;
+    return null;
+  };
+  const nameOf = (element) => `${element.tagName.toLowerCase()} "${(element.textContent ?? "").trim().slice(0, 40)}"`;
+  const facts = { overClamped: [], widened: [], cutNumbers: [] };
+  const allowed = (element) => {
+    const clamp = getComputedStyle(element).webkitLineClamp;
+    return clamp && clamp !== "none" ? Number(clamp) : 0;
+  };
+  for (const element of document.querySelectorAll("main *, [role=dialog] *")) {
+    const lines = allowed(element);
+    if (!lines || !shown(element)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const bottom = element.getBoundingClientRect().bottom;
+    const tops = [...range.getClientRects()].filter((rect) => rect.width > 1 && rect.top < bottom - 2).map((rect) => Math.round(rect.top)).sort((a, b) => a - b);
+    const drawn = tops.filter((top, index) => index === 0 || top - tops[index - 1] > 6).length;
+    if (drawn > lines) facts.overClamped.push({ sel: nameOf(element), allowed: lines, drawn });
+  }
+  // A cut "1,25,000.00" reads as another amount.
+  for (const input of document.querySelectorAll('input[inputmode="decimal"], input[inputmode="numeric"]')) {
+    if (input.value && shown(input) && input.scrollWidth > input.clientWidth + 1) facts.cutNumbers.push(`${input.getAttribute("aria-label") ?? input.id}: "${input.value}" needs ${input.scrollWidth}px of ${input.clientWidth}px`);
+  }
+  for (const table of document.querySelectorAll("main table, [role=dialog] table")) {
+    // The index-table kit hides columns as they widen: `table-scroll` judges what is left.
+    const box = table.parentElement;
+    if (!box || !shown(table) || table.closest("[data-slot=index-table]")) continue;
+    for (const element of [...table.querySelectorAll("td *, th *")].slice(0, 400)) {
+      const style = getComputedStyle(element);
+      const single = style.textOverflow === "ellipsis" && style.overflowX !== "visible" && style.whiteSpace === "nowrap";
+      if ((!single && !allowed(element)) || !shown(element)) continue;
+      const node = textIn(element);
+      if (!node) continue;
+      const before = table.offsetWidth;
+      const value = node.nodeValue;
+      node.nodeValue = single ? `${value}${"-LONG-VALUE".repeat(12)}` : `${value}${" and a long name".repeat(12)}`;
+      const after = table.offsetWidth;
+      node.nodeValue = value;
+      if (after > before + 1 && after > box.clientWidth + 1) facts.widened.push({ sel: nameOf(element), before, after, box: box.clientWidth });
     }
   }
   return facts;

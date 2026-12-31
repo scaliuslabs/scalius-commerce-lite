@@ -278,3 +278,25 @@ export function skeletonShapeFinding(skeletonHeight, finalHeight) {
     ratio,
   };
 }
+
+/** Relative luminance (WCAG) of an opaque [r, g, b]. */
+const luminance = ([r, g, b]) => {
+  const linear = (value) => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+};
+const over = ([r, g, b, a], [sr, sg, sb]) => [r * a + sr * (1 - a), g * a + sg * (1 - a), b * a + sb * (1 - a)];
+
+/**
+ * Judges `collectShades()`: a shade darkens what is under it, in light and in
+ * dark (`light`), and is drawn at a pinned edge only while something is hidden
+ * there (`idle`). A fade in the surface's own colour is neither.
+ */
+export function shadeFindings(shades) {
+  const css = (color) => `rgb(${color.slice(0, 3).map(Math.round).join(" ")}${color[3] < 1 ? ` / ${Math.round(color[3] * 100) / 100}` : ""})`;
+  const light = shades.filter((shade) => luminance(over(shade.color, shade.surface)) > luminance(shade.surface) + 0.004);
+  const idle = shades.filter((shade) => shade.kind === "fade" && shade.hidden !== null && shade.hidden <= 1);
+  return {
+    light: [...new Set(light.map((shade) => `${shade.sel}: ${css(shade.color)} on ${css(shade.surface)}`))],
+    idle: [...new Set(idle.map((shade) => `${shade.sel}: nothing is hidden there`))],
+  };
+}

@@ -928,7 +928,7 @@ body.editor-fullscreen-active [data-slot="dialog-content"] {
    44px on phones and touch screens, 24px with a mouse or trackpad (C6).
    Utilities can still clamp names or lay out a phone card as a flex column. */
 @layer components {
-  :is([data-slot="table"], [data-slot="index-table"]) :is(a[href], button) {
+  :is([data-slot="table"], [data-slot="index-table"], [data-slot="line-list"]) :is(a[href], button) {
     display: inline-block;
     /* One line stands in the middle of the taller target, level with the row's plain text. */
     align-content: center;

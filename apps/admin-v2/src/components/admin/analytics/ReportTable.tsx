@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from "lucide-react";
 import type { AnalyticsColumn } from "@scalius/shared/analytics-reports";
 import type { AnalyticsGranularity } from "@scalius/shared/analytics-period";
 import { cn } from "@scalius/shared/utils";
-import { LINE_NAME_CLAMP } from "~/components/admin/shared/LineTable";
+import { LINE_NAME_CLAMP, LINE_NAME_LINK } from "~/components/admin/shared/LineTable";
 import { Button } from "~/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { useMessages } from "~/i18n";
@@ -61,7 +61,7 @@ export function ReportTable({
   return (
     <div className="space-y-3">
       <div className="overflow-clip rounded-xl bg-card shadow-card">
-        <Table>
+        <Table compact>
           <TableHeader>
             <TableRow>
               {columns.map((column, index) => {
@@ -116,9 +116,9 @@ export function ReportTable({
                           <Link
                             to="/admin/products/$productId/edit"
                             params={{ productId: row.productId! }}
-                            className={cn(LINE_NAME_CLAMP, "text-link hover:underline")}
+                            className={cn(LINE_NAME_LINK, "text-link")}
                           >
-                            {text}
+                            <span className={LINE_NAME_CLAMP}>{text}</span>
                           </Link>
                         ) : index === 0 ? (
                           <span className={LINE_NAME_CLAMP}>{text}</span>

@@ -14,7 +14,6 @@ import { useShownAfter } from "~/components/admin/states/loading-sign";
 import { NumberInput } from "~/components/ui/number-input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
-import { INDEX_CELL } from "~/components/admin/data-table/column-attributes";
 import { LINE_NAME_WIDTH, useFitsGrid } from "~/components/admin/shared/LineTable";
 import { MoneyInput } from "~/components/admin/shared/MoneyInput";
 import { WeightInput, useWeightUnit } from "~/components/admin/product-form/variants/WeightInput";
@@ -155,11 +154,15 @@ export function ProductBulkEditor({ ids }: { ids: string[] }) {
 
 /** The grid's shape while the selection loads (L2/L3): its real headings, a row per product. */
 function BulkEditorSkeleton({ rows, profiles }: { rows: number; profiles: boolean }) {
-  const fields = ["w-28", "w-32", "w-32", "w-24", ...(profiles ? ["w-36"] : []), "w-24"];
   return Array.from({ length: Math.min(rows, 50) }, (_, index) => (
     <TableRow key={index} still aria-hidden="true" data-slot="skeleton">
-      <TableCell data-name="" className={INDEX_CELL}><Skeleton className="h-3.5 w-48 max-w-full" /></TableCell>
-      {fields.map((width, field) => <TableCell key={field} className={INDEX_CELL}><Skeleton className={cn("h-9", width)} /></TableCell>)}
+      <TableCell data-name=""><Skeleton className="h-3.5 w-48 max-w-full" /></TableCell>
+      <TableCell><Skeleton className="h-9 w-28" /></TableCell>
+      <TableCell><Skeleton className="h-9 w-32" /></TableCell>
+      <TableCell><Skeleton className="h-9 w-32" /></TableCell>
+      <TableCell><Skeleton className="h-9 w-24" /></TableCell>
+      {profiles ? <TableCell><Skeleton className="h-9 w-36" /></TableCell> : null}
+      <TableCell><Skeleton className="h-9 w-24" /></TableCell>
     </TableRow>
   ));
 }
@@ -177,8 +180,8 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
   const canEdit = hasPermission(PERMISSIONS.PRODUCTS_EDIT);
   const canStock = hasPermission(PERMISSIONS.PRODUCTS_ADJUST_STOCK);
   // The choices need the profiles list; without it the column shows nothing to pick.
-  const profiles = useQuery({ ...shippingProfilesQuery, enabled: hasPermission(ADMIN_PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW) }).data ?? [];
-  const profileOptions = profiles.map((profile) => ({
+  const profiles = useQuery({ ...shippingProfilesQuery, enabled: hasPermission(ADMIN_PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW) });
+  const profileOptions = (profiles.data ?? []).map((profile) => ({
     value: profile.id,
     label: profile.isDefault
       ? product("shippingProfileDefault", { name: seededName(profile) })
@@ -524,7 +527,8 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
     };
   };
 
-  const pending = query.isPending;
+  // The profiles say whether they get a column: waiting for them keeps the others from moving once drawn.
+  const pending = query.isPending || (profiles.isLoading && profiles.failureCount === 0);
   const frame = useRef<HTMLDivElement>(null);
   // Every product ships by the one profile there is: a column of nothing to choose is no column.
   const showProfiles = profileOptions.length > 1;
@@ -556,16 +560,16 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
           ) : null}
           <div ref={frame} className="@container">
             {grid ? (
-              <Table>
+              <Table compact>
                 <TableHeader>
                   <TableRow>
-                    <TableHead data-name="" className={INDEX_CELL}>{t("bulkEditProduct")}</TableHead>
-                    <TableHead className={INDEX_CELL}>{t("bulkEditStatus")}</TableHead>
-                    <TableHead className={INDEX_CELL}>{t("bulkEditPrice")}</TableHead>
-                    <TableHead className={INDEX_CELL}>{t("bulkEditCompareAt")}</TableHead>
-                    <TableHead className={INDEX_CELL}>{t("bulkEditOnHand")}</TableHead>
-                    {showProfiles ? <TableHead className={INDEX_CELL}>{t("bulkEditShippingProfile")}</TableHead> : null}
-                    <TableHead className={INDEX_CELL}>{t("bulkEditWeight")}</TableHead>
+                    <TableHead data-name="">{t("bulkEditProduct")}</TableHead>
+                    <TableHead>{t("bulkEditStatus")}</TableHead>
+                    <TableHead>{t("bulkEditPrice")}</TableHead>
+                    <TableHead>{t("bulkEditCompareAt")}</TableHead>
+                    <TableHead>{t("bulkEditOnHand")}</TableHead>
+                    {showProfiles ? <TableHead>{t("bulkEditShippingProfile")}</TableHead> : null}
+                    <TableHead>{t("bulkEditWeight")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody className={cn(pending && !skeletonShown && "invisible")}>
@@ -575,29 +579,31 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
                     return (
                       <Fragment key={product.id}>
                         <TableRow>
-                          <TableCell data-name="" className={INDEX_CELL}>{part.heading}</TableCell>
-                          <TableCell className={INDEX_CELL}>{part.status}</TableCell>
+                          <TableCell data-name="">{part.heading}</TableCell>
+                          <TableCell>{part.status}</TableCell>
                           {product.hasOptions ? (
-                            <TableCell colSpan={2} className={INDEX_CELL}><span className="text-muted-foreground">{t("bulkEditPricesPerVariant")}</span></TableCell>
+                            <TableCell colSpan={2}><span className="text-muted-foreground">{t("bulkEditPricesPerVariant")}</span></TableCell>
                           ) : (
                             <>
-                              <TableCell className={INDEX_CELL}>{part.price}</TableCell>
-                              <TableCell className={INDEX_CELL}>{part.compareAt}</TableCell>
+                              <TableCell>{part.price}</TableCell>
+                              <TableCell>{part.compareAt}</TableCell>
                             </>
                           )}
-                          <TableCell className={INDEX_CELL}>{part.stock}</TableCell>
-                          {showProfiles ? <TableCell className={INDEX_CELL}>{part.profile}</TableCell> : null}
-                          <TableCell className={INDEX_CELL}>{part.weight}</TableCell>
+                          <TableCell>{part.stock}</TableCell>
+                          {showProfiles ? <TableCell>{part.profile}</TableCell> : null}
+                          <TableCell>{part.weight}</TableCell>
                         </TableRow>
                         {part.variants.map((variant) => (
                           <TableRow key={variant.sku.id}>
-                            <TableCell data-name="" colSpan={4} className={cn(INDEX_CELL, "first:ps-8")}>
-                              <p>{variant.sku.label}</p>
-                              <p className="font-mono wrap-anywhere text-muted-foreground">{variant.sku.sku}</p>
+                            <TableCell data-name="" colSpan={4}>
+                              <div className="ps-5">
+                                <p>{variant.sku.label}</p>
+                                <p className="font-mono wrap-anywhere text-muted-foreground">{variant.sku.sku}</p>
+                              </div>
                             </TableCell>
-                            <TableCell className={INDEX_CELL}>{variant.stock}</TableCell>
-                            {showProfiles ? <TableCell className={INDEX_CELL} /> : null}
-                            <TableCell className={INDEX_CELL}>{variant.weight}</TableCell>
+                            <TableCell>{variant.stock}</TableCell>
+                            {showProfiles ? <TableCell /> : null}
+                            <TableCell>{variant.weight}</TableCell>
                           </TableRow>
                         ))}
                       </Fragment>

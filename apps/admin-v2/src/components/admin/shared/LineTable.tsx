@@ -38,15 +38,28 @@ export function useFitsGrid(ref: RefObject<HTMLElement | null>, needed: number):
 }
 
 /**
+ * A name that is a link: 44px to press on a phone and 24px with a mouse, over
+ * the lines around it rather than pushing them apart. The clamp goes on the
+ * words inside (`LINE_NAME_CLAMP`): on the link the padding would show a third
+ * line, and around it a clamp can't cut a link, which is a box of its own here.
+ */
+export const LINE_NAME_LINK = "-my-3 block py-3 hover:underline sm:pointer-fine:-my-0.5 sm:pointer-fine:py-0.5";
+
+/**
  * What a line is: its name in two lines, its option in one, its code in two (a
  * code's end is what tells its variants apart, so it wraps before it is cut).
- * `link` is the name as a link: it carries `LINE_NAME_CLAMP` itself, because a
- * link in a table is a press area of its own that a clamp around it can't cut.
+ * `link` puts the name in its link.
  */
-export function LineName({ name, detail, code, link }: { name: string; detail?: string | null; code: string; link?: ReactNode }) {
+export function LineName({ name, detail, code, link }: {
+  name: string;
+  detail?: string | null;
+  code: string;
+  link?: (name: ReactNode) => ReactNode;
+}) {
+  const words = <span className={LINE_NAME_CLAMP}>{name}</span>;
   return (
     <span className="block min-w-0 space-y-0.5">
-      <span className="block break-words font-medium" title={name}>{link ?? <span className={LINE_NAME_CLAMP}>{name}</span>}</span>
+      <span className="block break-words font-medium" title={name}>{link ? link(words) : words}</span>
       {detail ? <span className="block truncate text-muted-foreground" title={detail}>{detail}</span> : null}
       <span className="line-clamp-2 font-mono wrap-anywhere text-muted-foreground" title={code}>{code}</span>
     </span>
@@ -97,7 +110,7 @@ export function LineTable<T>({ lines, columns, stacked, rowKey, rowProps }: {
           </TableBody>
         </Table>
       ) : (
-        <ul className="divide-y">
+        <ul data-slot="line-list" className="divide-y">
           {lines.map((line) => <li key={rowKey(line)} {...rowProps?.(line)} className="px-4 py-3">{stacked(line)}</li>)}
         </ul>
       )}

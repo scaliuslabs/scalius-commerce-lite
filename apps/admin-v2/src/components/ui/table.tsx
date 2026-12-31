@@ -15,7 +15,13 @@ import { useHiddenEdges } from "~/hooks/use-hidden-edges";
  * breaks it. Ancestors between the table and the page must use
  * `overflow-clip`, never `overflow-hidden`, or sticky stops working.
  */
-const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableElement>>(({ className, ...props }, ref) => {
+const Table = React.forwardRef<
+  HTMLTableElement,
+  React.HTMLAttributes<HTMLTableElement> & {
+    /** Many columns side by side (a report, the bulk editor): 6px each side of a cell instead of 12px, as in the index table. */
+    compact?: boolean;
+  }
+>(({ className, compact, ...props }, ref) => {
   const wrapperRef = React.useRef<HTMLDivElement>(null);
   const { before, after, measure } = useHiddenEdges(wrapperRef);
   // Wider than its card, wherever it stands scrolled to.
@@ -28,6 +34,7 @@ const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableE
       data-scrolls={scrolls || undefined}
       data-hidden-before={before || undefined}
       data-hidden-after={after || undefined}
+      data-compact={compact || undefined}
       onScroll={measure}
       className="relative w-full data-[scrolls]:max-h-[calc(100svh-8rem)] data-[scrolls]:overflow-auto"
     >
@@ -107,7 +114,7 @@ TableRow.displayName = "TableRow";
  * while rows are selected, else 0).
  */
 const LAYOUT =
-  "data-[capped]:*:max-w-(--column-max) data-[numeric]:whitespace-nowrap data-[numeric]:text-end data-[numeric]:tabular-nums data-[pin=actions]:w-px data-[pin=actions]:*:-mx-2 sm:pointer-fine:data-[pin=actions]:*:mx-0 data-[pin=actions]:whitespace-nowrap data-[pin=actions]:text-end data-[pin=primary]:min-w-(--primary-min,9rem) data-[pin=select]:min-w-(--pin-min) in-data-[scrolls]:data-[pin]:sticky data-[pin=select]:inset-s-0 data-[pin=primary]:inset-s-(--pin-start,0px) data-[pin=actions]:inset-e-0 in-data-[hidden-before]:data-[pin=primary]:pinned-shade-after in-data-[hidden-after]:data-[pin=actions]:pinned-shade-before data-[name]:w-full data-[name]:min-w-36 data-[name]:max-w-0";
+  "data-[capped]:*:max-w-(--column-max) data-[numeric]:whitespace-nowrap data-[numeric]:text-end data-[numeric]:tabular-nums data-[pin=actions]:w-px data-[pin=actions]:*:-mx-2 sm:pointer-fine:data-[pin=actions]:*:mx-0 data-[pin=actions]:whitespace-nowrap data-[pin=actions]:text-end data-[pin=primary]:min-w-(--primary-min,9rem) data-[pin=select]:min-w-(--pin-min) in-data-[scrolls]:data-[pin]:sticky data-[pin=select]:inset-s-0 data-[pin=primary]:inset-s-(--pin-start,0px) data-[pin=actions]:inset-e-0 in-data-[hidden-before]:data-[pin=primary]:pinned-shade-after in-data-[hidden-after]:data-[pin=actions]:pinned-shade-before data-[name]:w-full data-[name]:min-w-36 data-[name]:max-w-0 in-data-[compact]:px-1.5 in-data-[compact]:first:ps-3 in-data-[compact]:last:pe-3";
 
 /** A start-aligned column after a numeric one starts 20px in (32px from the numbers, T6). */
 const afterNumeric = (props: object) => ("data-after-numeric" in props ? "ps-5" : null);

@@ -1,5 +1,7 @@
 {
-  "findings": [],
+  "findings": [
+    { "entry": "/admin/analytics/reports/*", "rule": "table-scroll", "widths": [390, 768, 1024, 1280], "reason": "A report's columns are its data, up to eleven numbers side by side: its name column stays pinned while the rest scrolls (DESIGN.md T16)" }
+  ],
   "network": [],
   "console": [
     { "match": "WebSocket|\\[vite\\]|Download the React DevTools", "reason": "Dev-server noise, not the dashboard" },

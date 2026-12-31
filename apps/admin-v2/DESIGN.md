@@ -21,9 +21,9 @@ Use the Tailwind names. Dark mode is only the token file: never write `dark:` (l
 | Tones: `success` `warning` `caution` `critical` `info` | `bg-{tone}` fill with `text-{tone}-foreground` · `bg-{tone}-surface` tint with `text-{tone}` · `border-{tone}`. Every pair passes WCAG AA in both themes. |
 | Shell | `bg-sidebar`, `bg-topbar`, `bg-save-bar` and `bg-store-badge`, each with its own text, hover and accent variants (`global.css`) |
 | Charts | `bg-chart-1` to `bg-chart-5` |
-| Elevation | `shadow-card` · `shadow-button` (outline buttons) · `shadow-button-primary` · `shadow-button-critical` · `shadow-popover` · `shadow-modal` · pressed: `shadow-pressed`, `shadow-pressed-strong`. All but the pressed ones draw their own 1px edge. |
+| Elevation | `--shade` (what passes under a pinned column) · `shadow-card` · `shadow-button` (outline buttons) · `shadow-button-primary` · `shadow-button-critical` · `shadow-popover` · `shadow-modal` · pressed: `shadow-pressed`, `shadow-pressed-strong`. All but the pressed ones draw their own 1px edge. |
 | Radius | `rounded-md` 6px (menu items) · `rounded-lg` 8px (controls, badges, navigation rows) · `rounded-xl` 12px (cards, popovers, menus, alerts) · `rounded-2xl` 16px (dialogs) |
-| Spacing | Tailwind 4px scale. Cards `p-4`. Page stacks `gap-4`. Table cells `px-3 py-1.5`; list tables `px-1.5 py-1.5`, `pl-3`/`pr-3` at the table's edges. |
+| Spacing | Tailwind 4px scale. Cards `p-4`. Page stacks `gap-4`. Table cells `px-3 py-1.5`; list tables and `<Table compact>` `px-1.5 py-1.5`, `pl-3`/`pr-3` at the table's edges. |
 
 ## Type
 
@@ -123,6 +123,8 @@ Code: `components/admin/data-table/` (the index-table kit). A list screen is `Re
 - **A few orders inside another page** (Home, a customer) are `OrderRow` (`components/admin/shared/`): on a phone the total stands beside the name and the status beside the date, so the name stays whole. A name the page is about is left out. An order's phone card says what is to collect only where that is not its whole total.
 - **Bulk actions:** a list whose actions accept it (`matchingBulk`, `lifecycle.runMatching`) offers "Select all N matching" and sends the list's filter, never ids (T11). An action that takes ticked rows only stays in the menu, greyed, with one line that says so (`BulkMenuItem`).
 - **Apps' columns** are data-backed (`useAppListColumns`, at most 5, sent only when an active app has one) and have a priority below every list's working set.
+- **The lines of one record** (a purchase order, a transfer, a receipt, a price list) are a `LineTable` (`components/admin/shared/LineTable.tsx`): columns with their widths, and the same line stacked for a card too narrow for them. `LineName` draws the product. A grid with rows of its own kinds (the bulk editor) asks `useFitsGrid`.
+- **Sideways scrolling** is for a report, whose columns are its data. The name column stays pinned (`data-pin="primary"`), shaded on the side where columns are hidden. Anything else that scrolls is a finding.
 - Any wrapper between a table and the page uses `overflow-clip`, never `overflow-hidden` or `overflow-auto`: otherwise sticky stops working.
 
 ### Overlays
@@ -255,6 +257,7 @@ The harness selects by the `data-slot` names the shared components carry (`page-
 | K3 | A quiet inset (`Inset`: light fill, an edge, no shadow) holds detail that belongs to one row (expanded variant, address, line item). | review |
 | K4 | A collapsible card (`CollapsibleCard`) is one row when closed: its title, then its state ("Not a gift card", "2 bundles"), or what it is for where there is no state yet. Its `summary` is text, not blocks, short enough for one line of a phone. | review |
 | K5 | Never place text directly on the page background, except the page title and the empty first-run card. | review |
+| K6 | A shade darkens what it falls on, in light and in dark: `--shade` and the shadow tokens, never a text colour. It is drawn only while something is hidden under it (`useHiddenEdges`). | lint, harness |
 
 ### Index table
 
@@ -275,6 +278,7 @@ The harness selects by the `data-slot` names the shared components carry (`page-
 | T13 | Counts above 1,000 that the API caps read "1,000+". Never a client-side count of a partial page. | harness → mocked capped total: the range label ends with "+" |
 | T14 | Phones (<640px container) show cards: the title, then one line with the status and the facts; the row menu stays. Nothing shares the title's line but the checkbox and the menu, so names are whole: a card grows by a line for a long one. The name keeps priority over the phone number. | review |
 | T15 | Rows open by a real link (`<a href>`), so Cmd-click and middle-click open a new tab. | harness |
+| T16 | The lines of one record (`LineTable`) never scroll sideways. The name column gives way first: name two lines, option one, code two (its end tells variants apart), whole value in `title`. Where the columns don't fit the card, each line is a stacked row; the card's width decides, never the window's. A column of fields starts where its fields start, heading included. Rows are as tall as their product. | harness |
 
 ### Detail and form page
 

@@ -259,7 +259,7 @@ function PurchaseOrderLinesCard({ editor, validation, decimals }: {
       ),
       cost: (
         <CostInput
-          className="w-32"
+          className="w-40 sm:w-32"
           value={line.unitCost}
           placeholder="0"
           aria-label={t("costFor", { name })}
@@ -313,7 +313,7 @@ function PurchaseOrderLinesCard({ editor, validation, decimals }: {
             { key: "cost", head: t("colCost"), width: 152, top: true, cell: (line) => <div className="space-y-1">{fields(line).cost}{fields(line).costHint}</div> },
             {
               key: "total", head: t("colLineTotal"), width: 120, numeric: true, top: true,
-              cell: (line) => <span className="flex h-9 items-center justify-end">{fields(line).total}</span>,
+              cell: (line) => <span className="flex h-11 items-center justify-end sm:pointer-fine:h-9">{fields(line).total}</span>,
             },
             { key: "actions", head: r("actions"), width: 52, actions: true, top: true, cell: (line) => fields(line).remove },
           ]}
@@ -336,7 +336,7 @@ function PurchaseOrderLinesCard({ editor, validation, decimals }: {
                   </div>
                   <div className="ms-auto space-y-1 text-end">
                     <span className="block text-body text-muted-foreground">{t("colLineTotal")}</span>
-                    <span className="flex h-9 items-center justify-end">{field.total}</span>
+                    <span className="flex h-11 items-center justify-end sm:pointer-fine:h-9">{field.total}</span>
                   </div>
                 </div>
                 {field.costHint}

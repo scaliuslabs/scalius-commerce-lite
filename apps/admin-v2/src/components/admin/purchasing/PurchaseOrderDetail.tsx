@@ -256,9 +256,7 @@ export function PurchaseOrderDetail({ order, onReload }: { order: PurchaseOrder;
                   <SummaryRow label={t("shipping")}>{money(order.shippingMinor)}</SummaryRow>
                   <SummaryRow label={t("otherCosts")}>{money(order.otherCostsMinor)}</SummaryRow>
                   <SummaryRow label={t("tax")}>{money(order.taxMinor)}</SummaryRow>
-                  <div className="border-t pt-3">
-                    <SummaryRow label={t("total")} strong>{money(order.totalMinor)}</SummaryRow>
-                  </div>
+                  <SummaryRow label={t("total")} strong divided>{money(order.totalMinor)}</SummaryRow>
                 </dl>
               </CardContent>
             </Card>

@@ -121,5 +121,119 @@
     "locales": [
       "en"
     ]
+  },
+  {
+    "id": "purchase-order-lines",
+    "title": "New purchase order with three products",
+    "route": "/admin/inventory/purchase-orders/new",
+    "steps": [
+      {
+        "click": "#po-add-product",
+        "measure": "open-popover"
+      },
+      {
+        "wait": 900
+      },
+      {
+        "click": "[role=option]:enabled"
+      },
+      {
+        "wait": 250
+      },
+      {
+        "click": "#po-add-product"
+      },
+      {
+        "wait": 900
+      },
+      {
+        "click": "[role=option]:enabled"
+      },
+      {
+        "wait": 250
+      },
+      {
+        "click": "#po-add-product"
+      },
+      {
+        "wait": 900
+      },
+      {
+        "click": "[role=option]:enabled"
+      },
+      {
+        "wait": 250
+      }
+    ],
+    "waitFor": "[data-purchasing-line]"
+  },
+  {
+    "id": "transfer-lines",
+    "title": "New transfer with three products",
+    "route": "/admin/inventory/transfers/new",
+    "steps": [
+      {
+        "click": "#transfer-add-product",
+        "measure": "open-popover"
+      },
+      {
+        "wait": 900
+      },
+      {
+        "click": "[role=option]:enabled"
+      },
+      {
+        "wait": 250
+      },
+      {
+        "click": "#transfer-add-product"
+      },
+      {
+        "wait": 900
+      },
+      {
+        "click": "[role=option]:enabled"
+      },
+      {
+        "wait": 250
+      },
+      {
+        "click": "#transfer-add-product"
+      },
+      {
+        "wait": 900
+      },
+      {
+        "click": "[role=option]:enabled"
+      },
+      {
+        "wait": 250
+      }
+    ],
+    "waitFor": "[data-purchasing-line]"
+  },
+  {
+    "id": "products-bulk-edit",
+    "title": "Bulk editor with a page of products",
+    "route": "/admin/products",
+    "steps": [
+      {
+        "click": "main thead [role=checkbox]"
+      },
+      {
+        "wait": 400
+      },
+      {
+        "click": "main [data-slot=bulk-bar] :is(button,a):has-text(\"Bulk edit\")",
+        "measure": "open-page"
+      },
+      {
+        "wait": 2500
+      }
+    ],
+    "waitFor": "main [data-slot=table] input, [data-slot=bulk-edit-card]",
+    "locales": [
+      "en"
+    ]
   }
 ]
