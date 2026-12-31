@@ -37,9 +37,23 @@ export function appNavPages(apps: readonly AppAdminSurfaces[], locale: Locale): 
   ]);
 }
 
-/** `appNavPages` for the shell, which calls it above the permission context and so decides `canView` itself (`opensApps`). */
-export function useAppNavPages(canView: boolean): readonly AppNavPage[] {
+/** The app that turned the store's chat on (`admin.storeChat`): its button in the top bar. */
+export interface StoreChatApp {
+  name: string;
+  icon: string | null;
+}
+
+/** The first such app, in the dashboard's language: a store has one chat, whoever turned it on. */
+function storeChatApp(apps: readonly AppAdminSurfaces[], locale: Locale): StoreChatApp | null {
+  const app = apps.find((candidate) => candidate.storeChat);
+  return app ? { name: localizedSurfaces(app, locale).name, icon: app.icon } : null;
+}
+
+const NOTHING: { pages: readonly AppNavPage[]; storeChat: StoreChatApp | null } = { pages: [], storeChat: null };
+
+/** What apps add to the shell itself, which calls it above the permission context and so decides `canView` itself (`opensApps`). */
+export function useAppShellParts(canView: boolean): typeof NOTHING {
   const locale = useLocale();
   const { data } = useQuery({ ...appSurfacesQueryOptions(), enabled: canView });
-  return useMemo(() => (canView && data ? appNavPages(data, locale) : []), [canView, data, locale]);
+  return useMemo(() => (canView && data ? { pages: appNavPages(data, locale), storeChat: storeChatApp(data, locale) } : NOTHING), [canView, data, locale]);
 }

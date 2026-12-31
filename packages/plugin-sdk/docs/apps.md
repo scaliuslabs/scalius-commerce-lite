@@ -22,6 +22,7 @@ What an app does not declare costs a store nothing: no reads, no writes, no extr
 | Providers | `providers.<port>` | `providers.<id>`: `define<Port>Provider({ … })` |
 | Admin pages, cards, actions, widgets | `routes.admin`, `admin.*` | `routes.admin.<name>` answering with `ui.*` |
 | Full screens (a till, a label station) | `admin.screens` | `src/screens/<id>.ts` (`defineScreen`), reaching your `routes.admin` |
+| The store's chat button and its OpenRouter key | `admin.storeChat` | No code: a secret setting ([The store's chat](#the-stores-chat)) |
 | Admin list columns and filters | `admin.listColumns` | No code: object records or your custom fields |
 | Order timeline lines | `admin.timeline` | `ctx.timeline.add(…)` |
 | Order risk and holds | `events: ["order.created"]`, `write_orders` | `ctx.orders.assessRisk(…)`, `ctx.orders.hold(…)` |
@@ -91,6 +92,7 @@ Every name in the manifest follows one rule, and a refusal names the rule (`Use 
 | `settings` | 80 | The merchant's form for the app. |
 | `admin.pages`, `cards`, `actions`, `widgets` | 10, 20, 20, 5 | Each names an admin route. |
 | `admin.screens` | 5 | [Full screens](#full-screens). |
+| `admin.storeChat` | | `{ openrouterKey }`: turns on the store's chat ([The store's chat](#the-stores-chat)). |
 | `admin.listColumns` | 10 | Merchants pick columns; a list shows at most 5. |
 | `admin.settingsGroups`, `admin.timeline` | 20, 20 | |
 | `storefront.*` | see [Storefront](storefront.md) | Sections, components, skins, extensions, scripts and more. |
@@ -792,6 +794,18 @@ export default defineScreen(async (screen) => {
 - `screen.print(html)` prints a page of yours: styles and pictures, no scripts. `screen.scan()` opens the dashboard's camera and resolves with `{ code }`, or null when the person closes it; a barcode reader that types works without it. `screen.download(fileId)` saves one of your app's [files](#files). `screen.close()` leaves.
 
 The [`pos` example](../examples/pos) is a complete till, with its [test harness](#testing).
+
+### The store's chat
+
+Staff chat with their store in Scalius Chat, an extension for Chrome that works through the store's agent access, with the connection's own permissions and approvals. An app turns it on by naming the secret setting that holds the merchant's OpenRouter key:
+
+```ts fragment
+allowedHosts: ["openrouter.ai"],
+settings: [{ key: "openrouter_key", label: "OpenRouter API key", type: "secret", required: true }],
+admin: { storeChat: { openrouterKey: "openrouter_key" } },
+```
+
+While the app is on, a button with its icon and name stands beside the dashboard's search: it opens the extension, or offers it. The icon is drawn there in one colour, by its shape, so give it a transparent background. The key is added to each model call on the server; neither the dashboard nor the extension gets it. A store has one chat: of several such apps the first by id shows its button, and the first with a key set pays.
 
 ## Translations
 

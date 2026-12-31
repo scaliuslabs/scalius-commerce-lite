@@ -4,6 +4,7 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../openapi/route";
 import { getPlatformSettings } from "@scalius/core/modules/platform";
+import { CHAT_EXTENSION_ORIGIN } from "@scalius/shared/chat-extension";
 import { ok } from "../utils/api-response";
 import { jsonResponse, successEnvelope } from "../schemas/responses";
 
@@ -44,6 +45,8 @@ app.openapi(getPlatformRoute, async (c) => {
   const platform = await getPlatformSettings(c.get("db"));
   c.header("Cache-Control", "no-store");
   c.header("Cloudflare-CDN-Cache-Control", "no-store");
+  // The chat extension reads these public addresses to ask staff for access to exactly those hosts.
+  if (c.req.header("Origin") === CHAT_EXTENSION_ORIGIN) c.header("Access-Control-Allow-Origin", CHAT_EXTENSION_ORIGIN);
   return ok(c, {
     storefrontUrl: platform.storefrontUrl,
     apiUrl: platform.apiUrl,

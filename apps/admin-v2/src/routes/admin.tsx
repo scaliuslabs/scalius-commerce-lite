@@ -6,7 +6,7 @@ import { AdminNavigationProgress } from "@/components/admin/layout/AdminNavigati
 import { GlobalSearch } from "@/components/admin/layout/GlobalSearch";
 import { ShellProvider } from "@/components/admin/layout/shell";
 import { SETTINGS_ITEM, visibleNav } from "@/components/admin/layout/AdminNav";
-import { opensApps, useAppNavPages } from "@/components/admin/apps/ui/nav-pages";
+import { opensApps, useAppShellParts } from "@/components/admin/apps/ui/nav-pages";
 import { PermissionProvider } from "@/contexts/PermissionContext";
 import { DeferredToaster } from "@/components/ui/deferred-toaster";
 import { setCreateDraftAccount } from "~/lib/create-draft-account";
@@ -89,7 +89,7 @@ function AdminLayout() {
     [permissions, isSuperAdmin],
   );
   // Active apps' pages join the section their placement names.
-  const appPages = useAppNavPages(opensApps(authContext));
+  const { pages: appPages, storeChat } = useAppShellParts(opensApps(authContext));
   const nav = useMemo(() => visibleNav(canOpen, appPages), [canOpen, appPages]);
   // Search finds every page; the sidebar lists the advanced ones (Price lists,
   // Translate & adapt) once the store uses them.
@@ -154,7 +154,7 @@ function AdminLayout() {
         <div className="flex h-svh overflow-clip bg-sidebar text-sidebar-foreground print:h-auto print:overflow-visible print:bg-transparent">
           <AppSidebar nav={sidebarNav} user={user} showSettings={canOpen(SETTINGS_ITEM.to)} />
           <div data-shell-column="" className="flex min-w-0 flex-1 flex-col">
-            <AdminHeader user={user} inbox={sidebarNav.some((item) => item.badge === "inbox")} />
+            <AdminHeader user={user} inbox={sidebarNav.some((item) => item.badge === "inbox")} storeChat={storeChat} />
             <div data-shell-canvas="" className="relative flex min-h-0 flex-1 flex-col overflow-clip rounded-t-xl bg-background text-foreground md:mb-2 md:ms-2 md:me-2 md:rounded-xl rail:ms-0 print:m-0 print:overflow-visible">
               <AdminNavigationProgress />
               {offlineBanner}

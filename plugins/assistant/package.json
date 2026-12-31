@@ -1,0 +1,23 @@
+{
+  "name": "@scalius/plugin-assistant",
+  "version": "1.0.0",
+  "description": "AI assistant for Scalius: the button that opens the Scalius Chat extension from the dashboard, and the OpenRouter key its chats use",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "oxlint -c ../../.oxlintrc.json src/",
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "../../node_modules/typescript7/bin/tsc --build"
+  },
+  "dependencies": {
+    "@scalius/plugin-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@scalius/tsconfig": "workspace:*",
+    "vitest": "catalog:"
+  }
+}

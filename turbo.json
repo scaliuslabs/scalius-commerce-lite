@@ -16,6 +16,38 @@
         "wrangler.local.jsonc",
         "astro.config.mjs",
         "*.config.*",
+        "*.html",
+        "!**/.DS_Store",
+        "!src/config/build-id.ts"
+      ],
+      "outputs": [
+        "dist/**",
+        "!dist/**/.dev.vars",
+        "!dist/**/.env",
+        "!dist/**/.env.*",
+        "!dist/**/*.vars",
+        ".astro/**"
+      ]
+    },
+    "@scalius/admin-v2#build": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "src/**",
+        "public/**",
+        "scripts/**",
+        "package.json",
+        "tsconfig.json",
+        "wrangler.jsonc",
+        "wrangler.local.jsonc",
+        "astro.config.mjs",
+        "*.config.*",
+        "*.html",
+        "$TURBO_ROOT$/apps/chrome-extension/src/**",
+        "$TURBO_ROOT$/apps/chrome-extension/public/**",
+        "$TURBO_ROOT$/apps/chrome-extension/package.json",
+        "$TURBO_ROOT$/apps/chrome-extension/*.config.*",
+        "$TURBO_ROOT$/apps/chrome-extension/*.html",
+        "$TURBO_ROOT$/scripts/admin-*.mjs",
         "!**/.DS_Store",
         "!src/config/build-id.ts"
       ],
@@ -40,6 +72,7 @@
         "wrangler.local.jsonc",
         "astro.config.mjs",
         "*.config.*",
+        "*.html",
         "!**/.DS_Store",
         "!src/config/build-id.ts"
       ],

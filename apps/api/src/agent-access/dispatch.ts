@@ -306,7 +306,9 @@ export function buildInternalRequest(
   input: AgentOperationInput,
   env: Env,
   requestId: string,
+  bytes?: Uint8Array<ArrayBuffer>,
 ): Request {
+  if (bytes) return buildUploadRequest(operation, input, env, requestId, bytes);
   // `continuation` describes a typed response handoff. Its initiating HTTP
   // request is still the operation's ordinary JSON request; only raw uploads
   // require a separate request transport.
@@ -364,6 +366,32 @@ export function buildInternalRequest(
   if (input.idempotencyKey) headers.set("Idempotency-Key", input.idempotencyKey);
 
   return new Request(url, { method, headers, body });
+}
+
+/** The one body that is not JSON: the exact bytes of a direct-upload operation, within its declared size. */
+function buildUploadRequest(
+  operation: AgentOperationManifestEntry,
+  input: AgentOperationInput,
+  env: Env,
+  requestId: string,
+  bytes: Uint8Array<ArrayBuffer>,
+): Request {
+  if (operation.requiredClientAction !== "direct-upload" || operation.transport !== "octet-stream") {
+    throw new AgentDispatchError("unsupported_transport", "This operation does not take raw bytes", 409);
+  }
+  if (bytes.byteLength > operation.maxRequestBytes) {
+    throw new AgentDispatchError("body_too_large", `Upload part exceeds the ${operation.maxRequestBytes} byte limit`, 413);
+  }
+  return new Request(buildAgentOperationUrl(requireCanonicalApiOrigin(env), operation.pathTemplate, input), {
+    method: operation.method.toUpperCase(),
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/octet-stream",
+      "Content-Length": String(bytes.byteLength),
+      "X-Request-ID": requestId,
+    },
+    body: bytes,
+  });
 }
 
 async function readBoundedResponse(
@@ -673,6 +701,8 @@ export interface DispatchOperationOptions<P extends OperationPrincipal> {
   rateCharged?: true;
   /** A read asked for its file's text in the result (`inline: true`); only operations with an inline cap take it. */
   inlineArtifact?: true;
+  /** The raw body of a direct-upload operation (upload-part.ts); a tool call never carries one. */
+  bytes?: Uint8Array<ArrayBuffer>;
 }
 
 /** The input a native dry run sends: `dryRun: true` in the JSON body, or the query for GET/DELETE-style calls. */
@@ -803,7 +833,7 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
       assertDeclaredQuery(operation, options.input.query);
       assertNarrowedSelection(operation.operationId, options.input.body);
     }
-    const internalRequest = buildInternalRequest(operation, input, env, requestId);
+    const internalRequest = buildInternalRequest(operation, input, env, requestId, options.bytes);
     const { fetchRuntimeApiApp } = await import("../runtime/fetch-runtime-app");
     // No bearer/cookie is forwarded. The Worker-created env carries the
     // principal on a symbol property; Hono auth resolves it to fresh

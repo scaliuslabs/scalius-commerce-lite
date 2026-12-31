@@ -2,6 +2,7 @@ import { Suspense, useState } from "react";
 import { CircleHelp, Menu, Search } from "lucide-react";
 import { cn } from "@scalius/shared/utils";
 import { UserMenu, type UserMenuUser } from "@/components/auth/UserMenu";
+import type { StoreChatApp } from "~/components/admin/apps/ui/nav-pages";
 import { useInboxUnread } from "~/components/admin/inbox/InboxNavBadge";
 import { useMessages } from "~/i18n";
 import { shellMessages } from "~/i18n/shell";
@@ -17,6 +18,8 @@ const NotificationDropdown = lazy(() =>
 );
 
 const HelpMenu = lazy(() => import("./HelpMenu"));
+/** The store chat's button beside search: its code comes only to a store whose app turns the chat on. */
+const StoreChatButton = lazy(() => import("./StoreChatButton"));
 
 /**
  * The help button (from md; on phones Help is in the store menu). The menu
@@ -72,7 +75,7 @@ function MenuButton({ inbox }: { inbox: boolean }) {
  * While a form is dirty the contextual save bar covers the whole bar (`SaveBar`
  * portals into `#admin-top-bar`; global.css hides what is under it).
  */
-export function AdminHeader({ user, inbox = false }: { user: UserMenuUser; inbox?: boolean }) {
+export function AdminHeader({ user, inbox = false, storeChat = null }: { user: UserMenuUser; inbox?: boolean; storeChat?: StoreChatApp | null }) {
   const t = useMessages(shellMessages);
   const { setSearchOpen, setHelpOpen } = useShell();
   const store = useShownStoreIdentity();
@@ -85,7 +88,7 @@ export function AdminHeader({ user, inbox = false }: { user: UserMenuUser; inbox
     >
       {/* No min-w-0: the 1fr track keeps the Menu button's width, so the pill never covers it (768-815px). */}
       <div className="flex"><MenuButton inbox={inbox} /></div>
-      <div className="flex min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 items-center gap-1">
         <button
           type="button"
           data-topbar-search=""
@@ -104,6 +107,7 @@ export function AdminHeader({ user, inbox = false }: { user: UserMenuUser; inbox
             ))}
           </span>
         </button>
+        {storeChat ? <Suspense fallback={null}><StoreChatButton app={storeChat} /></Suspense> : null}
       </div>
       {/* No min-w-0: the 1fr track never goes under its content (the bell and store menu), so the pill gives way. */}
       <div className="flex items-center justify-end gap-1 md:pe-2">

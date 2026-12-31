@@ -1,7 +1,9 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { createMcpHandler, hostHeaderValidationResponse } from "@modelcontextprotocol/server";
 import type { AgentOAuthProps, AgentResource } from "../types";
-import { getMcpPath } from "../paths";
+import { DASHBOARD_CHAT_PATH, getMcpPath, getMcpUploadPartPath } from "../paths";
+import { handleAgentChat } from "../chat";
+import { handleAgentUploadPart } from "../upload-part";
 import { isAgentOAuthPropsForResource } from "./auth";
 import { createAgentMcpServerForRequest, peekMcpMethod } from "./server";
 import { loadAgentAccessBackend } from "../backend";
@@ -49,6 +51,25 @@ export abstract class AgentMcpHandler extends WorkerEntrypoint<Env, AgentOAuthPr
         status: 401,
         headers: { "Cache-Control": "private, no-store" },
       });
+    }
+    if (this.surface === "dashboard" && new URL(request.url).pathname === DASHBOARD_CHAT_PATH) {
+      const props = this.ctx.props;
+      return handleAgentChat(request, this.env, props.grantId, {
+        openrouterKey: async () => (await import("../../plugins/store-chat")).readStoreChatKey(this.env),
+        isGrantActive: async () => {
+          const backend = await loadAgentAccessBackend();
+          return (await backend.resolvePrincipal(
+            { grantId: props.grantId, credentialId: props.credentialId, resource: props.resource },
+            this.env,
+          )) !== null;
+        },
+      });
+    }
+    const uploadPart = this.surface === "dashboard" ? getMcpUploadPartPath(new URL(request.url).pathname) : null;
+    if (uploadPart) {
+      const { grantId, credentialId, resource } = this.ctx.props;
+      const principal = await (await loadAgentAccessBackend()).resolvePrincipal({ grantId, credentialId, resource }, this.env);
+      return handleAgentUploadPart(request, this.env, this.ctx, principal, uploadPart);
     }
     const artifactMatch = new URL(request.url).pathname.match(ARTIFACT_CHILD_PATTERN);
     if (artifactMatch) {

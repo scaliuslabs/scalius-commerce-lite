@@ -130,7 +130,7 @@ export interface VisibleNavItem {
 /** A group label's own page: Shopify's "Sales channels ›" opens the store's sales channels. */
 const GROUP_PAGES: Partial<Record<ShellKey, string>> = { salesChannels: "/admin/settings/sales-channels" };
 
-/** An active app's page (`useAppNavPages`): listed under the section its placement names. */
+/** An active app's page (`useAppShellParts`): listed under the section its placement names. */
 export interface AppNavLink {
   placement: string;
   title: string;

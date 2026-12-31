@@ -557,9 +557,9 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // check's own statements (the items' products, SKUs and options ride them); no statement of its own.
     "cart-check-kit": { d1Calls: 9, d1Statements: 9, externalFetches: 0, rowsWritten: 1, rowsRead: 18, fullScans: 2 },
     "staff-sign-in": { d1Calls: 9, d1Statements: 9, externalFetches: 0, rowsWritten: 5, rowsRead: 7, fullScans: 0 },
-    // rowsRead grows with the bundled apps a deployment ships (Noor and the
-    // Bangladesh pack today).
-    "staff-sign-up": { d1Calls: 5, d1Statements: 5, externalFetches: 0, rowsWritten: 3, rowsRead: 8, fullScans: 17 },
+    // rowsRead grows with the bundled apps a deployment ships (the AI assistant,
+    // Noor and the Bangladesh pack today), and so do the setup guide's and the cron ticks' below.
+    "staff-sign-up": { d1Calls: 5, d1Statements: 5, externalFetches: 0, rowsWritten: 3, rowsRead: 10, fullScans: 17 },
     "customer-otp-request": { d1Calls: 14, d1Statements: 16, externalFetches: 0, rowsWritten: 8, rowsRead: 15, fullScans: 1 },
     "customer-otp-verify": { d1Calls: 7, d1Statements: 12, externalFetches: 0, rowsWritten: 12, rowsRead: 3, fullScans: 1 },
     "account-summary": { d1Calls: 12, d1Statements: 13, externalFetches: 0, rowsWritten: 0, rowsRead: 10, fullScans: 0 },
@@ -642,7 +642,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "admin-transfer-ship": { d1Calls: 14, d1Statements: 66, externalFetches: 0, rowsWritten: 104, rowsRead: 193, fullScans: 2 },
     "admin-transfer-receive": { d1Calls: 12, d1Statements: 64, externalFetches: 0, rowsWritten: 104, rowsRead: 192, fullScans: 2 },
     "admin-transfer-cancel": { d1Calls: 13, d1Statements: 65, externalFetches: 0, rowsWritten: 104, rowsRead: 193, fullScans: 2 },
-    "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2126, fullScans: 9 },
+    "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2127, fullScans: 9 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
@@ -663,8 +663,8 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund-gift-card": { d1Calls: 23, d1Statements: 60, externalFetches: 0, rowsWritten: 22, rowsRead: 40, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
     "market-currency-change": { d1Calls: 21, d1Statements: 28, externalFetches: 0, rowsWritten: 6672, rowsRead: 3357, fullScans: 3 },
-    "cron-idle": { d1Calls: 10, d1Statements: 20, externalFetches: 0, rowsWritten: 92, rowsRead: 7020, fullScans: 7, meanRowsWritten: 0, meanRowsRead: 1.65 },
-    "cron-nightly": { d1Calls: 26, d1Statements: 50, externalFetches: 0, rowsWritten: 197, rowsRead: 20316, fullScans: 38 },
+    "cron-idle": { d1Calls: 10, d1Statements: 20, externalFetches: 0, rowsWritten: 92, rowsRead: 7020, fullScans: 7, meanRowsWritten: 0, meanRowsRead: 1.79 },
+    "cron-nightly": { d1Calls: 26, d1Statements: 50, externalFetches: 0, rowsWritten: 198, rowsRead: 20318, fullScans: 38 },
     "drain-busy": { d1Calls: 8, d1Statements: 19, externalFetches: 0, rowsWritten: 13, rowsRead: 620, fullScans: 13 },
     "drain-idle-pages": { d1Calls: 10, d1Statements: 12, externalFetches: 0, rowsWritten: 2, rowsRead: 3, fullScans: 0 },
     "order-3-line-commit": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
@@ -703,9 +703,9 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // check's own statements (the items' products, SKUs and options ride them); no statement of its own.
     "cart-check-kit": { d1Calls: 9, d1Statements: 9, externalFetches: 0, rowsWritten: 1, rowsRead: 18, fullScans: 2 },
     "staff-sign-in": { d1Calls: 9, d1Statements: 9, externalFetches: 0, rowsWritten: 5, rowsRead: 7, fullScans: 0 },
-    // rowsRead grows with the bundled apps a deployment ships (Noor and the
-    // Bangladesh pack today).
-    "staff-sign-up": { d1Calls: 5, d1Statements: 5, externalFetches: 0, rowsWritten: 3, rowsRead: 8, fullScans: 17 },
+    // rowsRead grows with the bundled apps a deployment ships (the AI assistant,
+    // Noor and the Bangladesh pack today), and so do the setup guide's and the cron ticks' below.
+    "staff-sign-up": { d1Calls: 5, d1Statements: 5, externalFetches: 0, rowsWritten: 3, rowsRead: 10, fullScans: 17 },
     "customer-otp-request": { d1Calls: 14, d1Statements: 16, externalFetches: 0, rowsWritten: 8, rowsRead: 15, fullScans: 1 },
     "customer-otp-verify": { d1Calls: 7, d1Statements: 12, externalFetches: 0, rowsWritten: 12, rowsRead: 3, fullScans: 1 },
     "account-summary": { d1Calls: 12, d1Statements: 13, externalFetches: 0, rowsWritten: 0, rowsRead: 10, fullScans: 0 },
@@ -785,7 +785,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "admin-transfer-ship": { d1Calls: 14, d1Statements: 66, externalFetches: 0, rowsWritten: 104, rowsRead: 193, fullScans: 2 },
     "admin-transfer-receive": { d1Calls: 12, d1Statements: 64, externalFetches: 0, rowsWritten: 104, rowsRead: 192, fullScans: 2 },
     "admin-transfer-cancel": { d1Calls: 13, d1Statements: 65, externalFetches: 0, rowsWritten: 104, rowsRead: 193, fullScans: 2 },
-    "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2126, fullScans: 9 },
+    "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2127, fullScans: 9 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
@@ -806,10 +806,10 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund-gift-card": { d1Calls: 23, d1Statements: 60, externalFetches: 0, rowsWritten: 22, rowsRead: 40, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
     "market-currency-change": { d1Calls: 21, d1Statements: 30, externalFetches: 0, rowsWritten: 20006, rowsRead: 10024, fullScans: 3 },
-    "cron-idle": { d1Calls: 52, d1Statements: 78, externalFetches: 0, rowsWritten: 96, rowsRead: 7033, fullScans: 16, meanRowsWritten: 0, meanRowsRead: 1.7 },
-    "cron-nightly": { d1Calls: 32, d1Statements: 346, externalFetches: 0, rowsWritten: 197, rowsRead: 20990, fullScans: 38 },
+    "cron-idle": { d1Calls: 52, d1Statements: 78, externalFetches: 0, rowsWritten: 96, rowsRead: 7035, fullScans: 16, meanRowsWritten: 0, meanRowsRead: 1.84 },
+    "cron-nightly": { d1Calls: 32, d1Statements: 346, externalFetches: 0, rowsWritten: 198, rowsRead: 20992, fullScans: 38 },
     "drain-busy": { d1Calls: 9, d1Statements: 26, externalFetches: 0, rowsWritten: 15, rowsRead: 632, fullScans: 15 },
-    "drain-idle-pages": { d1Calls: 66, d1Statements: 94, externalFetches: 0, rowsWritten: 116, rowsRead: 7613, fullScans: 16 },
+    "drain-idle-pages": { d1Calls: 66, d1Statements: 94, externalFetches: 0, rowsWritten: 116, rowsRead: 7615, fullScans: 16 },
     "order-3-line-commit": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
     "order-lifecycle": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
     "bulk-run-chunk": { d1Calls: 6, d1Statements: 195, externalFetches: 0, rowsWritten: 460, rowsRead: 276, fullScans: 2 },

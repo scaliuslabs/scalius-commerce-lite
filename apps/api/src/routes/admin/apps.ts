@@ -1057,6 +1057,8 @@ const surfaceRouteSchema = z.object({
 const appAdminSurfacesSchema = z.object({
   id: z.string(),
   name: z.string(),
+  icon: z.string().nullable().openapi({ description: "Same-origin address of the app's icon (SVG or PNG), or null." }),
+  storeChat: z.boolean().openapi({ description: "Turned on the store's chat: the dashboard shows its button, with this app's icon and name, beside the search." }),
   pages: z.array(appPageSchema),
   cards: z.array(z.object({ id: z.string(), target: z.enum(PLUGIN_ADMIN_TARGETS), title: z.string(), route: z.string() })),
   actions: z.array(z.object({
@@ -1119,6 +1121,8 @@ app.openapi(surfacesRoute, async (c) => {
       return {
         id: installation.pluginId,
         name,
+        icon: listingSummary(installation.pluginId, installation.declaredManifest, installation.bundleSha256).icon,
+        storeChat: admin.storeChat !== undefined,
         rights: staff.rights("GET"),
         pages: admin.pages.map(pageEntry).flatMap((page) => {
           if (!page.tabs) return opens(page.route) ? [page] : [];
@@ -1152,7 +1156,7 @@ app.openapi(surfacesRoute, async (c) => {
       };
     })
     .filter((surfaces) => surfaces.pages.length + surfaces.cards.length + surfaces.actions.length + surfaces.widgets.length
-      + surfaces.screens.length + surfaces.listColumns.length + surfaces.providers.length > 0)
+      + surfaces.screens.length + surfaces.listColumns.length + surfaces.providers.length > 0 || surfaces.storeChat)
     .sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
   return ok(c, { apps });
 });
