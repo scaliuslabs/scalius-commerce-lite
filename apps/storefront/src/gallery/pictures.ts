@@ -16,7 +16,7 @@ import { BANGLA_LONG, imageUrl, mediaShape } from "./fixtures";
 import { noorTheme } from "./noor";
 
 /** The pictures merchants have: banners drawn for a computer, a feed or a phone, with words to their very edge; a stamp; a logo without a ground; a head at the top; a thing on white. */
-export const PICTURES = ["drawnwide-1", "drawnsquare-1", "drawnphone-1", "drawntiny-1", "clear-logo", "portrait-1", "white-thing", "wide-room"] as const;
+const PICTURES = ["drawnwide-1", "drawnsquare-1", "drawnphone-1", "drawntiny-1", "clear-logo", "portrait-1", "white-thing", "wide-room"] as const;
 /** Where a picture stands: a section, and how many things stand in it. */
 const PLACES = [
   ...STOREFRONT_HERO_LAYOUTS.flatMap((layout) => [`hero-${layout}`, `hero-${layout}-tall`]), "banner-full", "banner-two-up", "banner-three", "banner-four-up",

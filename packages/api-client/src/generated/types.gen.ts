@@ -650,7 +650,7 @@ export type StorefrontThemeDocument = {
                 shape: 'plain' | 'box' | 'tile' | 'beside';
                 words: 'start' | 'middle';
                 line: 'none' | 'facts' | 'pack' | 'brand' | 'colours' | 'words';
-                price: 'quiet' | 'loud';
+                price: 'light' | 'quiet' | 'loud';
                 button: 'none' | 'plus' | 'strip' | 'full';
             };
             bindings?: StorefrontSettingBindings;
@@ -724,6 +724,7 @@ export type StorefrontThemeDocument = {
             listing_main?: StorefrontSkinRef;
         };
         template?: string;
+        templateRelease?: string;
         templateSkins?: {
             header?: string;
             footer?: string;
@@ -8960,6 +8961,7 @@ export type ThemeAppSurfaces = {
         theme: {
             [key: string]: unknown;
         };
+        release: string;
         omittedCardFields: Array<string>;
     }>;
     pagePresets: Array<{
@@ -9113,7 +9115,10 @@ export type ThemeVersionSummary = {
 export type ThemeTemplateSwitchPlan = {
     from: string;
     to: string;
-    restored: boolean;
+    /**
+     * Which homepage the draft has now.
+     */
+    home: 'keep' | 'new' | 'remembered';
     moved: Array<{
         from: string;
         to: string;
@@ -9133,7 +9138,7 @@ export type ThemeTemplateUpdate = {
     items: Array<ThemeTemplateUpdateItem>;
     offset: number;
     moreItems: number;
-    issues: Array<ThemeTemplateUpdateIssue>;
+    leftOut: Array<ThemeTemplateUpdateLeftOut>;
     draft: {
         revision: number;
         basePublishedRevision: number;
@@ -9160,11 +9165,12 @@ export type ThemeTemplateUpdateItem = {
     replaces?: string;
 };
 
-export type ThemeTemplateUpdateIssue = {
-    path: string;
-    message: string;
-    reason: string | null;
+export type ThemeTemplateUpdateLeftOut = {
     itemIds: Array<string>;
+    /**
+     * `contrast`: its colours can't be read beside the store's own; `full`: the homepage has no room for its section; `other`: it does not fit another way.
+     */
+    reason: 'contrast' | 'full' | 'other';
 };
 
 export type ThemeRestorePoint = {
@@ -68598,6 +68604,9 @@ export type GetApiV1AdminSettingsThemeEditorResponses = {
                 start: string | null;
                 updatedAt: string;
             }>;
+            undo: {
+                id: string;
+            } | null;
         };
     };
 };
@@ -70381,6 +70390,10 @@ export type PostApiV1AdminSettingsThemeTemplateData = {
         basePublishedRevision: number;
         template: string;
         /**
+         * The homepage after the switch. Left out: the design the store last had there, else the merchant's own homepage once they wrote on it or added to it, else the template's.
+         */
+        home?: 'keep' | 'new' | 'remembered';
+        /**
          * What the shop sells (a built-in template's start): the few values those goods need beyond the template's own. Left out: the template as it is.
          */
         start?: 'bazaar' | 'studio' | 'nest' | 'volt' | 'fresh' | 'street' | 'glow' | 'day' | 'shelf' | 'atelier' | 'pantry' | 'arcade';
@@ -70578,7 +70591,7 @@ export type PostApiV1AdminSettingsThemeTemplateUpdateError = PostApiV1AdminSetti
 
 export type PostApiV1AdminSettingsThemeTemplateUpdateResponses = {
     /**
-     * The draft's revision (new unless a dry run or nothing taken), how many changes it took, and a dry run's issues
+     * The draft's revision (new unless a dry run), how many changes it took and which it left out
      */
     200: {
         success: true;
@@ -70587,7 +70600,7 @@ export type PostApiV1AdminSettingsThemeTemplateUpdateResponses = {
             basePublishedRevision: number;
             updatedAt: string | null;
             taken: number;
-            issues: Array<ThemeTemplateUpdateIssue>;
+            leftOut: Array<ThemeTemplateUpdateLeftOut>;
         };
     };
 };

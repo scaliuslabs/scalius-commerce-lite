@@ -89,5 +89,10 @@ const facts = cardFactNames(shown);
     .look[data-photo] .look-goods > .product-grid {
       --across: 2;
     }
+
+    /* A card with its photo beside its words has no room for them in half a column. */
+    .look[data-photo] .look-goods > .product-grid:has(> [data-shape="beside"]) {
+      --across: 1;
+    }
   }
 </style>

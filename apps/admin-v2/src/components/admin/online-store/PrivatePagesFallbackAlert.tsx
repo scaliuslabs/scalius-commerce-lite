@@ -1,24 +1,24 @@
 // What shoppers see of the live theme that is not the theme as published,
-// each in plain words with its fix: the stored theme does not read (shoppers
+// each on one line with its fix: the stored theme does not read (shoppers
 // see the default theme); a part the read left out (a link, a bottom bar tab,
 // an unknown setting); private pages waiting for the store's compile after an
-// update; private pages the compile refused (`compiled.refused`, the save's
-// own issues: which page, why, the store's check word for word); and a page
-// paint that no longer reaches the cart and payment step. Nothing while the
-// live theme draws as published.
+// update; and private pages the compile refused (`compiled.refused`: which
+// pages, and why in the merchant's terms, never the check's own words).
+// Nothing while the live theme draws as published.
+import type { ReactNode } from "react";
 import { CircleAlert, Info, TriangleAlert } from "lucide-react";
 import {
-  privatePageNamed,
   privatePagesPending,
   privatePagesRefused,
   type PrivatePageKey,
   type PrivatePageRefusal,
   type StorefrontThemeDocument,
 } from "@scalius/shared/storefront-theme";
-import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
+import { Alert, AlertDescription } from "~/components/ui/alert";
 import { getLocale, useMessages } from "~/i18n";
 import { formatList } from "@scalius/shared/locale-words";
 import { themePrivateFallbackMessages } from "~/i18n/theme-private-fallback";
+import { ThemeStrip } from "./theme-looks/ThemeLibrary";
 
 type Why = "readability" | "prominence" | "style" | "layout" | "words" | "files" | "unavailable" | "size" | "unfinished" | "other";
 type RepairPart = "tab" | "link" | "slide" | "layout" | "words" | "unknown";
@@ -52,64 +52,27 @@ export interface LiveThemeHealth {
   unreadable?: string | null;
   /** What the read of the stored live theme left out. */
   repairs?: ReadonlyArray<{ path: string; reason: string }>;
+  /** Where it is put right: the way to the editor. */
+  fix?: ReactNode;
 }
 
-export function PrivatePagesFallbackAlert({ theme, unreadable = null, repairs = [] }: LiveThemeHealth) {
+export function PrivatePagesFallbackAlert({ theme, unreadable = null, repairs = [], fix }: LiveThemeHealth) {
   const t = useMessages(themePrivateFallbackMessages);
-  if (unreadable) {
-    return (
-      <Alert variant="destructive" data-live-theme-unreadable>
-        <CircleAlert aria-hidden="true" />
-        <AlertTitle>{t("unreadableTitle")}</AlertTitle>
-        <AlertDescription>
-          <p>{t("unreadableHelp")}</p>
-          <p className="text-muted-foreground">{t("detail", { message: unreadable })}</p>
-        </AlertDescription>
-      </Alert>
-    );
-  }
-  const refused = Object.entries(privatePagesRefused(theme.privatePages)) as Array<[PrivatePageKey, PrivatePageRefusal[]]>;
+  const named = (pages: readonly PrivatePageKey[]) => formatList(pages.map((page) => t(`page_${page}`)), getLocale());
+  if (unreadable) return <ThemeStrip id="unreadable" icon={CircleAlert} tone="critical">{t("unreadable")}</ThemeStrip>;
+  const refused = (Object.entries(privatePagesRefused(theme.privatePages)) as Array<[PrivatePageKey, PrivatePageRefusal[]]>).map(([page, issues]) => ({ page, why: privateRefusalWhy(issues[0]!) }));
   const pending = privatePagesPending(theme.privatePages);
   const parts = [...new Set(repairs.map(themeRepairPart))];
   return (
     <>
-      {parts.length > 0 ? (
-        <Alert variant="warning" data-live-theme-repairs>
-          <TriangleAlert aria-hidden="true" />
-          <AlertTitle>{t("repairsTitle")}</AlertTitle>
-          <AlertDescription>{t("repairsHelp", { parts: formatList(parts.map((part) => t(`repair_${part}`)), getLocale()) })}</AlertDescription>
-        </Alert>
-      ) : null}
-      {pending.length > 0 ? (
-        <Alert variant="info" data-private-pages-pending>
-          <Info aria-hidden="true" />
-          <AlertTitle>{t("pendingTitle")}</AlertTitle>
-          <AlertDescription>{t("pendingHelp", { pages: formatList(pending.map((page) => t(`page_${page}`)), getLocale()) })}</AlertDescription>
-        </Alert>
-      ) : null}
-      {refused.length > 0 ? (
-        <Alert variant="warning" data-private-pages-fallback>
-          <TriangleAlert aria-hidden="true" />
-          <AlertTitle>{t("title")}</AlertTitle>
-          <AlertDescription>
-            <div className="space-y-2">
-              <p>{t("help")}</p>
-              <ul className="list-disc space-y-1 ps-5">
-                {refused.map(([page, issues]) => {
-                  const first = issues[0]!;
-                  return (
-                    <li key={page} data-private-page-fallback={page}>
-                      <p>{t("line", { page: t(`page_${page}`), why: t(`why_${privateRefusalWhy(first)}`) })}</p>
-                      <p className="text-muted-foreground">{t("detail", { message: first.message })}</p>
-                    </li>
-                  );
-                })}
-              </ul>
-              <p>{t("fix")}</p>
-            </div>
-          </AlertDescription>
-        </Alert>
-      ) : null}
+      {parts.length > 0 ? <ThemeStrip id="repairs" icon={TriangleAlert} tone="warning" actions={fix}>{t("repairs", { parts: formatList(parts.map((part) => t(`repair_${part}`)), getLocale()) })}</ThemeStrip> : null}
+      {pending.length > 0 ? <ThemeStrip id="pending" icon={Info}>{t("pending", { pages: named(pending) })}</ThemeStrip> : null}
+      {/* One line a reason: pages refused for the same one share it. */}
+      {[...new Set(refused.map(({ why }) => why))].map((why) => (
+        <ThemeStrip key={why} id={`refused-${why}`} icon={TriangleAlert} tone="warning" actions={fix}>
+          {t("refused", { pages: named(refused.filter((each) => each.why === why).map(({ page }) => page)), why: t(`why_${why}`) })}
+        </ThemeStrip>
+      ))}
     </>
   );
 }

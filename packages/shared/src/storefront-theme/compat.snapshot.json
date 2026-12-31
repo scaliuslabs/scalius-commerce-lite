@@ -4180,6 +4180,7 @@
            "price": {
             "type": "string",
             "enum": [
+             "light",
              "quiet",
              "loud"
             ]
@@ -4517,6 +4518,10 @@
      },
      "template": {
       "$ref": "#/$defs/__schema21"
+     },
+     "templateRelease": {
+      "type": "string",
+      "pattern": "^[a-z0-9]{1,32}$"
      },
      "templateSkins": {
       "type": "object",

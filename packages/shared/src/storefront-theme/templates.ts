@@ -154,7 +154,7 @@ const STUDIO: Look = {
   },
   blocks: {
     header: ["centered-logo", { over: true, menu: "panel", phoneMenu: "large" }],
-    card: { shape: "plain", line: "colours", price: "quiet", button: "strip" },
+    card: { shape: "plain", line: "colours", price: "light", button: "strip" },
     listing: { filters: "drawer", head: "words", groups: "words", more: "scroll" },
     product: {
       photos: "grid", width: "edge", phonePhotos: "number", optionWords: "joined", optionColours: "dots", facts: "none",
@@ -182,7 +182,7 @@ const NEST: Look = {
   },
   blocks: {
     header: ["inline-nav", { menu: "panel", phoneMenu: "pictures" }],
-    card: { shape: "plain", line: "none", price: "quiet", button: "plus" },
+    card: { shape: "plain", line: "none", price: "light", button: "plus" },
     listing: { filters: "above", head: "half", groups: "pills", more: "button" },
     product: {
       photos: "left", width: "half", phonePhotos: "peek", optionWords: "pills", optionColours: "dots", facts: "line",
@@ -338,7 +338,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
     tokens: { titles: "large", buttonEffect: "slide", photoGround: "soft" },
     blocks: {
       header: ["inline-nav", { menu: "list", phoneMenu: "large", over: true }],
-      card: { shape: "plain", price: "quiet", button: "none" },
+      card: { shape: "plain", price: "light", button: "none" },
       product: { photos: "grid", width: "large", facts: "table", details: "more", detailsAt: "beside" },
       footer: ["large", { tone: "dark" }],
     },

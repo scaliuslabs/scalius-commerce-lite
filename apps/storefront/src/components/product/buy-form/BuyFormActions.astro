@@ -28,10 +28,10 @@ const shown = (button: "add" | "buy") => both || main === button;
 
 <div class="buy-box-ctas" data-buy-part="actions" data-sx-buy="ctas" data-main={main} data-both={both ? (stacked ? "stacked" : "side") : undefined} data-state={actions.addToCart.disabled ? "unavailable" : "ready"} hidden={off} data-sx-buy-off={off ? "" : undefined}>
   <button type="submit" form={formId} data-action="add-to-cart" data-sx-buy="add" disabled={actions.addToCart.disabled} hidden={!shown("add")} class={main === "add" ? "button-main" : "button-line buy-quiet"} aria-label={actions.addToCart.ariaLabel}>
-    <span data-action-label="add-to-cart" data-sx-buy="add-label">{actions.addToCart.label}</span>{sum && main === "add" && <span class="buy-sum" data-sx-buy="sum" data-on-page={String(sumOnPage)}>{sum}</span>}
+    <span data-action-label="add-to-cart" data-sx-buy="add-label">{actions.addToCart.label}</span>{sum && main === "add" && <span class="buy-sum" data-gives-way data-sx-buy="sum" data-on-page={String(sumOnPage)}>{sum}</span>}
   </button>
   <button type="submit" form={formId} data-action="buy-now" data-sx-buy="buy" disabled={actions.buyNow.disabled} hidden={!shown("buy")} class={main === "buy" ? "button-main" : "button-line buy-quiet"} aria-label={actions.buyNow.ariaLabel}>
-    <span data-action-label="buy-now" data-sx-buy="buy-label">{actions.buyNow.label}</span>{sum && main === "buy" && <span class="buy-sum" data-sx-buy="sum" data-on-page={String(sumOnPage)}>{sum}</span>}
+    <span data-action-label="buy-now" data-sx-buy="buy-label">{actions.buyNow.label}</span>{sum && main === "buy" && <span class="buy-sum" data-gives-way data-sx-buy="sum" data-on-page={String(sumOnPage)}>{sum}</span>}
   </button>
 </div>
 

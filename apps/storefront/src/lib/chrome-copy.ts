@@ -13,6 +13,8 @@ export interface ChromeCopy {
     openMenu: string;
     /** The note after "Add to cart", and its way to the cart. */
     added: string;
+    /** On the button itself, which may be half a phone wide: shorter than "Add to cart". */
+    addedShort: string;
     goToCart: string;
     closeMenu: string;
     search: string;
@@ -72,7 +74,7 @@ export const CHROME_EN: ChromeCopy = {
   close: "Close",
   home: "Home",
   header: {
-    openMenu: "Open menu", added: "Added to your cart", goToCart: "Go to cart",
+    openMenu: "Open menu", added: "Added to your cart", addedShort: "Added", goToCart: "Go to cart",
     closeMenu: "Close menu",
     search: "Search",
     searchProducts: "Search products",
@@ -127,7 +129,7 @@ export const CHROME_BN: ChromeCopy = {
   close: "বন্ধ করুন",
   home: "হোম",
   header: {
-    openMenu: "মেনু খুলুন", added: "কার্টে যোগ হয়েছে", goToCart: "কার্টে যান",
+    openMenu: "মেনু খুলুন", added: "কার্টে যোগ হয়েছে", addedShort: "যোগ হয়েছে", goToCart: "কার্টে যান",
     closeMenu: "মেনু বন্ধ করুন",
     search: "খুঁজুন",
     searchProducts: "পণ্য খুঁজুন",

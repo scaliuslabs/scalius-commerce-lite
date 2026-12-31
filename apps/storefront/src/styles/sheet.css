@@ -9,7 +9,7 @@
   max-inline-size: none;
   max-block-size: none;
   margin: 0;
-  padding: 0;
+  padding: 0 0 var(--keyboard, 0px);
   border: 0;
   background: var(--background);
   color: var(--foreground);

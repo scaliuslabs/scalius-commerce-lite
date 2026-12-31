@@ -10,6 +10,9 @@ import {
   homeSectionRequests,
   storeShapeFromFacts,
   type StorefrontSection,
+  compileStorefrontPrivatePages,
+  privatePagesContextOf,
+  withPrivatePagesDigest,
   type StorefrontThemeDocument,
   storefrontBlockIconMedia,
 } from "@scalius/shared/storefront-theme";
@@ -67,12 +70,32 @@ function apiPath(path: string): string {
 }
 const GALLERY_LOGO_ID = "logo-nakshi-bazar";
 
+/** The places of a real shop: every district, and a city with more thanas than a screen holds, one with a long name. A list of three shows none of what a buyer meets. */
+const DISTRICTS = ("Dhaka,Chattogram,Sylhet,Bagerhat,Bandarban,Barguna,Barishal,Bhola,Bogura,Brahmanbaria,Chandpur,Chapainawabganj,Chuadanga,Cox's Bazar,Cumilla,Dinajpur,Faridpur,Feni,Gaibandha,Gazipur,"
+  + "Gopalganj,Habiganj,Jamalpur,Jashore,Jhalokathi,Jhenaidah,Joypurhat,Khagrachhari,Khulna,Kishoreganj,Kurigram,Kushtia,Lakshmipur,Lalmonirhat,Madaripur,Magura,Manikganj,Meherpur,Moulvibazar,Munshiganj,"
+  + "Mymensingh,Naogaon,Narail,Narayanganj,Narsingdi,Natore,Netrokona,Nilphamari,Noakhali,Pabna,Panchagarh,Patuakhali,Pirojpur,Rajbari,Rajshahi,Rangamati,Rangpur,Satkhira,Shariatpur,Sherpur,Sirajganj,Sunamganj,Tangail,Thakurgaon").split(",");
+const DHAKA_THANAS = ("Dhanmondi,Gulshan,Adabor,Badda,Banani,Bangshal,Cantonment,Chawkbazar,Dakshinkhan,Darus Salam,Demra,Dhamrai,Dohar,Gendaria,Hazaribagh,Jatrabari,Kadamtali,Kafrul,Kalabagan,Kamrangirchar,Keraniganj,Khilgaon,"
+  + "Khilkhet,Kotwali,Lalbagh,Mirpur,Mirpur-10 Benarashi Palli and Pallabi Extension,Mohakhali,Mohammadpur,Motijheel,Nawabganj,New Market,Paltan,Ramna,Rampura,Sabujbagh,Savar,Shah Ali,Shahbagh,Sher-e-Bangla Nagar,Shyampur,Sutrapur,Tejgaon,Turag,Uttara,Uttarkhan,Vatara,Wari").split(",");
+const place = (name: string) => ({ id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), name });
+
 const envelope = (data: unknown) => JSON.stringify({ success: true, data });
+
+const compiled = new WeakMap<StorefrontThemeDocument, StorefrontThemeDocument["privatePages"]>();
+/**
+ * The buyer's own pages as a save leaves them: compiled. Without it a theme's
+ * colours for its cart, checkout, receipt and account are not on the page,
+ * and what is judged there is a shop nobody has.
+ */
+function savedPrivatePages(theme: StorefrontThemeDocument) {
+  if (Object.keys(theme.privatePages.compiled.css).length > 0) return theme.privatePages;
+  if (!compiled.has(theme)) compiled.set(theme, withPrivatePagesDigest({ ...theme, privatePages: compileStorefrontPrivatePages(theme.privatePages, privatePagesContextOf(theme)).value }).privatePages);
+  return compiled.get(theme)!;
+}
 
 /** The document the entry's pages read (with its logo when the scenario has one). */
 export function entryTheme(entry: GalleryEntry): StorefrontThemeDocument {
-  if (!entry.scenario.logo) return entry.theme;
-  return { ...entry.theme, brand: { ...entry.theme.brand, logo: GALLERY_LOGO_ID } };
+  const theme = { ...entry.theme, privatePages: savedPrivatePages(entry.theme) };
+  return entry.scenario.logo ? { ...theme, brand: { ...theme.brand, logo: GALLERY_LOGO_ID } } : theme;
 }
 
 const inBangla = (entry: GalleryEntry) => entry.scenario.locale === "bn";
@@ -646,9 +669,9 @@ function answer(entry: GalleryEntry, path: string, search: URLSearchParams): unk
   }
   const page = /^\/api\/v1\/(?:storefront\/)?pages\/(?:slug\/)?([^/]+)$/.exec(path);
   if (page) return { page: fixturePage(decodeURIComponent(page[1]!), entry.scenario.locale === "bn") };
-  if (path === "/api/v1/locations/zones") return [{ id: "dhanmondi", name: "Dhanmondi" }, { id: "gulshan", name: "Gulshan" }];
+  if (path === "/api/v1/locations/zones") return DHAKA_THANAS.map(place);
   if (path === "/api/v1/locations/areas") return [];
-  if (path === "/api/v1/locations/cities") return [{ id: "dhaka", name: "Dhaka" }, { id: "chattogram", name: "Chattogram" }, { id: "sylhet", name: "Sylhet" }];
+  if (path === "/api/v1/locations/cities") return DISTRICTS.map(place);
   // A Bangla store's checkout speaks Bangla, as the API serves a store's one checkout language; any other has none saved.
   if (path === "/api/v1/checkout-languages/active") return { language: entry.scenario.locale === "bn" ? { id: "bn", name: "বাংলা", code: "bn", languageData: BANGLA_CHECKOUT_LANGUAGE_DATA, fieldVisibility: { showOrderNotesField: true, showAreaField: true }, isActive: true, isDefault: true } : null };
   if (path === "/api/v1/navigation/categories") return categoryTree(entry);

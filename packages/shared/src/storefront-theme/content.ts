@@ -233,6 +233,19 @@ function sectionContent(section: StorefrontSection): unknown {
   return STOREFRONT_SECTION_CONTENT_KEYS[section.type].map((key) => wantsNoLink(section.type, key, settings[key]) ? "none" : settings[key] ?? null);
 }
 
+/**
+ * Whether the merchant made this homepage: a section of his own on it, or
+ * words, pictures or picks of his in one of the theme's (`fromHome`; null: not
+ * known, so all are his). One kept hidden by an earlier switch says nothing.
+ */
+export function storefrontHomeIsOwn(home: readonly StorefrontSection[], fromHome: readonly StorefrontSection[] | null): boolean {
+  return home.some((section) => {
+    if (storefrontSectionKeptHidden(section)) return false;
+    const own = fromHome?.find((each) => each.id === section.id && sectionKind(each) === sectionKind(section));
+    return !own || !sameValue(sectionContent(own), sectionContent(section));
+  });
+}
+
 /** A section id free on the page: the id, then -2, -3… */
 function freeSectionId(id: string, taken: ReadonlySet<string>): string {
   if (!taken.has(id)) return id;
@@ -264,7 +277,7 @@ export interface StorefrontHomeCarry {
  * also where they restyled or hid the section. A merchant section no new section takes stays after the new ones,
  * hidden and marked with the theme it came from (`keptFrom`), when the
  * themes differ; restyling the same theme keeps it as it was. Left out (it
- * stays in the theme it was in): a section of that theme's own homepage the
+ * stays in the look it was in, also another one of the same theme): a section of that look's own homepage the
  * merchant never changed (`fromHome`), one
  * already kept hidden from an earlier switch, and any past the section limit.
  */
@@ -275,22 +288,22 @@ export function carryStorefrontHome(
 ): StorefrontHomeCarry {
   const sameTheme = options.from === options.to;
   const { fromHome } = options;
-  /** The section of the old theme's own homepage this one is, while the merchant leaves that theme. */
-  const ownOf = (section: StorefrontSection) => sameTheme ? undefined
-    : fromHome?.find((own) => own.id === section.id && sectionKind(own) === sectionKind(section));
+  /** The section of the old look's own homepage this one is. */
+  const ownOf = (section: StorefrontSection) => fromHome?.find((own) => own.id === section.id && sectionKind(own) === sectionKind(section));
   const untouched = (section: StorefrontSection) => sameValue(ownOf(section), section);
   const pairs = new Map<number, number>();
   const used = new Set<number>();
-  const pair = (match: (section: StorefrontSection, candidate: StorefrontSection) => boolean) => {
+  const pair = (match: (section: StorefrontSection, candidate: StorefrontSection) => boolean, untouchedToo = false) => {
     target.forEach((section, index) => {
       if (pairs.has(index)) return;
-      const found = source.findIndex((candidate, at) => !used.has(at) && !untouched(candidate) && match(section, candidate));
+      const found = source.findIndex((candidate, at) => !used.has(at) && (untouchedToo || !untouched(candidate)) && match(section, candidate));
       if (found < 0) return;
       pairs.set(index, found);
       used.add(found);
     });
   };
-  pair((section, candidate) => candidate.id === section.id && sectionKind(candidate) === sectionKind(section));
+  // In a look of the same theme a section of its own is itself again, so one he added beside it stays one of its own.
+  pair((section, candidate) => candidate.id === section.id && sectionKind(candidate) === sectionKind(section), sameTheme);
   pair((section, candidate) => sectionKind(candidate) === sectionKind(section));
   const moved: StorefrontHomeCarry["moved"] = [];
   const home = target.map((section, index) => {

@@ -38,9 +38,11 @@ const arranged = plan?.layout ? plan : null;
 const top = arranged ? arranged.variants.summary === "folded" : block.summary === "top";
 const tiles = arranged ? arranged.variants.payment === "tiles" : block.paymentChoices === "tiles";
 const narrow = arranged ? arranged.frame === "narrow" : top;
+// The merchant's summary on top is one column to read, however wide a page the theme's own look asks for.
+const tokensNarrow = arranged !== null && block.summary === "top" && narrow;
 ---
 
-  <div id="checkoutPageRoot" data-private="checkout" data-checkout-state={sample ? "loading" : "missing"} data-checkout-sample={sample ? "true" : undefined} class={narrow ? "group mx-auto w-full max-w-2xl px-page pb-end pt-group" : "group mx-auto w-full max-w-5xl px-page pb-end pt-group"}>
+  <div id="checkoutPageRoot" data-private="checkout" data-checkout-state={sample ? "loading" : "missing"} data-checkout-sample={sample ? "true" : undefined} style={tokensNarrow ? "max-inline-size:42rem" : undefined} class={narrow ? "group mx-auto w-full max-w-2xl px-page pb-end pt-group" : "group mx-auto w-full max-w-5xl px-page pb-end pt-group"}>
     <CheckoutPageLayout
       layout={arranged?.layout ?? null}
       gridClass={top
@@ -67,10 +69,11 @@ const narrow = arranged ? arranged.frame === "narrow" : top;
         aria-busy="true"
         data-part="summary"
       >
+        {/* (A theme that gives the summary no room of its own still draws this row as a box: its words never stand on the edge.) */}
         <button
           id="orderSummaryToggle"
           type="button"
-          class={top ? "group/bar flex press min-h-control-form w-full flex-wrap items-center justify-between gap-field rounded-card px-(--part-room,var(--theme-space-inside)) py-pair text-start focus-visible:-outline-offset-2" : "group/bar flex press min-h-control-form w-full flex-wrap items-center justify-between gap-field rounded-card px-(--part-room,var(--theme-space-inside)) py-pair text-start focus-visible:-outline-offset-2 lg:hidden"}
+          class={top ? "group/bar flex press min-h-control-form w-full flex-wrap items-center justify-between gap-field rounded-card fold-row py-pair text-start focus-visible:-outline-offset-2" : "group/bar flex press min-h-control-form w-full flex-wrap items-center justify-between gap-field rounded-card fold-row py-pair text-start focus-visible:-outline-offset-2 lg:hidden"}
           aria-expanded="false"
           aria-controls="summaryPanel"
           data-part="fold-toggle"

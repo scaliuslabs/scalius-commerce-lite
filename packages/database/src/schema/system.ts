@@ -1,7 +1,7 @@
 // src/db/schema/system.ts
 // System/platform tables: settings, analytics, adminFcmTokens, checkoutLanguages.
 
-import { sqliteTable, text, integer, unique, index, uniqueIndex, check } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, unique, index, uniqueIndex, check, primaryKey } from "drizzle-orm/sqlite-core";
 import type { InferSelectModel } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import { UNIX_NOW } from "./shared";
@@ -255,17 +255,19 @@ export const themeTemplateDesigns = sqliteTable("theme_template_designs", {
 ]);
 
 /**
- * The release of an app template a store's theme was applied from (or last
- * reviewed an update of): the template as that release declared it, so a
- * later release's update merges against it (the template update's BASE,
- * `planStorefrontTemplateUpdate`). One row per template key
- * (`<app id>/<template id>`), written with the draft at an apply and at a
- * reviewed update, and before an app update replaces the manifest when the
- * store has none for a template it uses (`source` 'update': assumed, as the
- * store kept no record of the apply). Never live.
+ * The releases of an app's template a store's theme stands on: each as that
+ * release declared it, so a later one's update merges against it (the
+ * template update's BASE, `planStorefrontTemplateUpdate`). A theme document
+ * names its own (`apps.templateRelease`), so the live theme, the draft, a
+ * restore point and a remembered design may each stand on another; a document
+ * that names none stands on the newest kept. Written with the draft at an
+ * apply and at an update taken, and before an app update replaces the
+ * manifest a theme in use stands on. Never live.
  */
 export const themeTemplateBases = sqliteTable("theme_template_bases", {
-    template: text("template").primaryKey(),
+    template: text("template").notNull(),
+    /** A fingerprint of the declaration (`storefrontTemplateReleaseOf`); `kept` for the one a store had before documents named theirs. */
+    release: text("release").notNull(),
     pluginId: text("plugin_id").notNull(),
     /** The app release that declared it. */
     appVersion: text("app_version").notNull(),
@@ -273,13 +275,15 @@ export const themeTemplateBases = sqliteTable("theme_template_bases", {
     themeVersion: integer("theme_version").notNull(),
     /** The template's theme as declared (handles unresolved): read through the template read like any declaration. */
     theme: text("theme").notNull(),
-    /** `apply`: applied from it; `review`: the merchant reviewed an update to it; `update`: assumed when an app update found no record. */
+    /** `apply`: applied from it; `review`: an update to it was taken; `update`: the release an app update replaced. */
     source: text("source", { enum: ["apply", "review", "update"] }).notNull(),
     recordedAt: integer("recorded_at", { mode: "timestamp" })
         .notNull()
         .default(UNIX_NOW),
 }, (table) => [
+    primaryKey({ columns: [table.template, table.release] }),
     check("theme_template_bases_template_shape", sql`length(${table.template}) BETWEEN 3 AND 200 AND instr(${table.template}, '/') > 1`),
+    check("theme_template_bases_release_shape", sql`length(${table.release}) BETWEEN 1 AND 32`),
     check("theme_template_bases_source_check", sql`${table.source} IN ('apply', 'review', 'update')`),
     check("theme_template_bases_theme_json", sql`json_valid(${table.theme}) AND json_type(${table.theme}) = 'object' AND length(${table.theme}) <= 262144`),
     check("theme_template_bases_version_shape", sql`length(${table.appVersion}) BETWEEN 1 AND 80 AND ${table.themeVersion} >= 1`),

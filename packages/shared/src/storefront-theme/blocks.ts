@@ -92,8 +92,8 @@ export const STOREFRONT_CARD_SHAPES = ["plain", "box", "tile", "beside"] as cons
 export const STOREFRONT_BESIDE_ACROSS = 3;
 export type StorefrontCardShape = (typeof STOREFRONT_CARD_SHAPES)[number];
 export const STOREFRONT_CARD_WORDS = ["start", "middle"] as const;
-/** `quiet`: as large as the name, an offer in words; `loud`: large, an offer in the sale colour with its badge on the photo. */
-export const STOREFRONT_CARD_PRICES = ["quiet", "loud"] as const;
+/** `light`: as large and as light as the name; `quiet`: as large and bold, seen before the name is read (both an offer in words); `loud`: large, an offer in the sale colour with its badge on the photo. */
+export const STOREFRONT_CARD_PRICES = ["light", "quiet", "loud"] as const;
 /**
  * The button on a card: none (the card is one link); `plus`, round on the
  * photo; `strip`, over the foot of the photo under the pointer (a phone has

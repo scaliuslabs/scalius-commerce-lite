@@ -89,6 +89,7 @@ const noorSkinOf = (type: StorefrontSectionType) => NOOR_EXTENSION.skins.find(({
 /** Page states the audit reaches with real input (scripts/storefront-quality/states.mjs), and where each exists. */
 const STATES: Record<string, (place: Place) => boolean> = {
   top: () => true,
+  opened: () => true,
   scrolled: () => true,
   end: () => true,
   focus: () => true,
@@ -206,6 +207,11 @@ const RISKY: CombinationRow[] = [
   { page: "account-order", look: "store", width: "1024", state: "print", locale: "en", scheme: "light" },
   { page: "account-order", look: "noor", width: "768", state: "print", locale: "bn", scheme: "dark" },
   { page: "sample-receipt", look: "store", width: "768", state: "print", locale: "bn", scheme: "dark" },
+  // 1 January 2027: the city list of a theme with colours of its own for the form was see-through on a phone.
+  ...(["store", "noor"] as const).flatMap((look) => [
+    { page: "cart", look, width: "360", state: "opened", locale: "en", cart: "one" },
+    { page: "cart", look, width: "1280", state: "opened", locale: "bn", cart: "one" },
+  ]),
   { page: "cart", look: "store", width: "360", state: "scriptless", locale: "bn" },
   { page: "cart", look: "noor", width: "1280", state: "scriptless", locale: "en" },
   { page: "product", look: "store", width: "360", state: "added", locale: "bn", offers: "sets" },

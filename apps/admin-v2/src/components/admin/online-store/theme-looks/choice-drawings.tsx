@@ -139,7 +139,8 @@ export const CHOICE_DRAWINGS: Drawings = {
   across: { 3: grid(3, 4), 4: grid(4, 3), 5: grid(5, 2.5), 6: grid(6, 2) },
   gap: { touching: grid(3, 1, 2, 0), close: grid(3, 4), wide: grid(3, 11) },
   cardPrice: {
-    quiet: <><Photo at={[24, 5, 36, 34]} /><Line at={[24, 43, 28]} /><Title at={[24, 50, 14]} h={3} /></>,
+    light: <><Photo at={[24, 5, 36, 34]} /><Line at={[24, 43, 28]} /><Line at={[24, 50, 14]} /></>,
+    quiet: <><Photo at={[24, 5, 36, 34]} /><Line at={[24, 43, 28]} /><Title at={[24, 49.5, 15]} h={4} /></>,
     loud: <><Photo at={[24, 5, 36, 34]} /><Line at={[24, 43, 28]} /><Title at={[24, 49, 24]} h={8} /></>,
   },
   cardWords: {

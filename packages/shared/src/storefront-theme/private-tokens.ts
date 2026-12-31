@@ -1413,11 +1413,16 @@ const TOKEN_SCOPE = /* @__PURE__ */ (() => [
  */
 export const PRIVATE_GATEWAY_HOOK = "gateway";
 /**
- * The parts that keep the store's own look inside a page in token mode: a payment provider's surface, and the
- * receipt's recommendations (public product cards, drawn as on every public page). Token mode never reaches into
- * them, no row of the table names them, and they read the palette's own words and surfaces again.
+ * What floats over the page's own fields: a list under its field, a notice. No row lies beneath it to show through,
+ * so it is never a surface of the theme's: its own ground is always whole.
  */
-export const PRIVATE_OWN_LOOK_HOOKS = [PRIVATE_GATEWAY_HOOK, "recommendations"] as const;
+export const PRIVATE_FLOATING_HOOK = "floating";
+/**
+ * The parts that keep the store's own look inside a page in token mode: a payment provider's surface, the
+ * receipt's recommendations (public product cards, drawn as on every public page), and whatever floats. Token mode
+ * never reaches into them, no row of the table names them, and they read the palette's own words and surfaces again.
+ */
+export const PRIVATE_OWN_LOOK_HOOKS = [PRIVATE_GATEWAY_HOOK, "recommendations", PRIVATE_FLOATING_HOOK] as const;
 const OWN_LOOK = /* @__PURE__ */ (() => PRIVATE_OWN_LOOK_HOOKS.flatMap((hook) => [`[data-part="${hook}"]`, `[data-part="${hook}"] *`]).join(","))();
 const IN_SCOPE = /* @__PURE__ */ (() => `:is(${[...TOKEN_SCOPE, ...TOKEN_SCOPE.map((scope) => `${scope} *`)].join(",")}):not(${OWN_LOOK})`)();
 

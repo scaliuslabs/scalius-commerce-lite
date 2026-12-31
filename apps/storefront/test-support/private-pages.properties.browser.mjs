@@ -2831,7 +2831,8 @@ async function fillDetails(page) {
     await page.fill("#shippingAddress", "House 12, Road 5, Dhanmondi");
     for (const [field, text] of [["city", "Dhaka"], ["zone", "Dhan"]]) {
       await page.waitForFunction((id) => document.getElementById(id) && !document.getElementById(id).disabled, `checkout-${field}`, { timeout: 8_000 });
-      await page.click(`#checkout-${field}`);
+      // (On a phone one sheet goes from the city to its thana by itself: place-sheet.ts.)
+      if (!await page.locator("dialog.places[open]").isVisible()) await page.click(`#checkout-${field}`);
       // On a phone the list opens to pick from (the field is read-only); else the buyer types to narrow it.
       if (!(await page.locator(`#checkout-${field}`).getAttribute("readonly").then((value) => value !== null))) await page.fill(`#checkout-${field}`, text);
       await page.locator(`#checkout-${field}-list [role=option]`).filter({ hasText: text }).first().click({ timeout: 8_000 });

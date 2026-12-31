@@ -80,7 +80,7 @@ export const DESIGN_SETTINGS = {
   cardButton: { group: "cards", path: card("button"), values: STOREFRONT_CARD_BUTTONS, across: 4, at: "cards" },
   across: { group: "cards", path: token("across"), values: STOREFRONT_ACROSS, across: 4, device: "desktop", at: "cards" },
   gap: { group: "cards", path: token("gap"), values: STOREFRONT_GAP_IDS, across: 3, at: "cards" },
-  cardPrice: { group: "cards", path: card("price"), values: STOREFRONT_CARD_PRICES, across: 2, more: true, at: "cards" },
+  cardPrice: { group: "cards", path: card("price"), values: STOREFRONT_CARD_PRICES, across: 3, more: true, at: "cards" },
   cardWords: { group: "cards", path: card("words"), values: STOREFRONT_CARD_WORDS, across: 2, more: true, at: "cards" },
   cardLine: { group: "cards", path: card("line"), values: STOREFRONT_CARD_LINES, across: 3, more: true, help: true, at: "cards" },
   acrossPhone: { group: "cards", path: token("acrossPhone"), values: STOREFRONT_ACROSS_PHONE, across: 2, more: true, device: "phone", at: "cards" },

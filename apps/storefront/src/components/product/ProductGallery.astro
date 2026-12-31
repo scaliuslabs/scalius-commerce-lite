@@ -11,7 +11,7 @@ import Icon from "@/components/icons/Icon.astro";
 import VideoFacade from "./VideoFacade.astro";
 import type { Product, ProductMedia, ProductVariant } from "@/lib/api";
 import { STOREFRONT_PHOTO_FRAMES, STOREFRONT_PHOTO_FILL_WITHIN, type StorefrontPhotoFrame } from "@scalius/shared/storefront-theme/photo-frame";
-import type { StorefrontProductChoices } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_LONG_NAME, type StorefrontProductChoices } from "@scalius/shared/storefront-theme";
 import { mediaImageUrl } from "@/lib/media-url";
 import { responsiveImageSources } from "@/lib/responsive-image";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
@@ -36,7 +36,7 @@ interface Props {
 }
 
 const { product, media, variants = [], openingPhotos, layout, frame } = Astro.props;
-const { language } = await currentRequestTheme(Astro.locals);
+const { language, theme } = await currentRequestTheme(Astro.locals);
 const words = catalogCopy(language).product;
 const photoWords = shopCopy(language).product;
 
@@ -50,6 +50,9 @@ const fills = (own: number | null, shape: number) => own !== null && Math.max(ow
 /** How many small ones stand whole beside a photo of that frame, half of the next after them. */
 const STRIP_ROWS: Record<StorefrontPhotoFrame, number> = { wide: 4, square: 5, tall: 7 };
 const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
+/** The lines the name takes on a phone, about: a wide face has half as many letters on one. */
+const LETTERS = theme.tokens.typography === "wide" ? 12 : product.name.length > STOREFRONT_LONG_NAME ? 28 : 22;
+const nameLines = Math.min(5, Math.ceil(product.name.length / LETTERS));
 ---
 
 {listed.length > 0 && (
@@ -66,7 +69,7 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     data-total={total}
     data-odd={Math.min(total, LISTED_PHOTOS) % 2 === 1 ? "" : undefined}
     data-phone-strip={strip.phone ? "" : undefined}
-    style={`--frame:${ratio}; --rows:${STRIP_ROWS[frame]}`}
+    style={`--frame:${ratio}; --rows:${STRIP_ROWS[frame]}; --name-lines:${nameLines}`}
   >
     <div class="gallery-stage">
       <ul class="gallery-track" data-gallery-track aria-label={words.media}>
@@ -159,27 +162,36 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
 
   /* ── The list: swiped below 1024 ── */
   .gallery {
-    --phone-photo: 60svh;
+    /* A phone's first screen holds the photo, the name, the price and the button: the photo takes what the others leave,
+       at most three fifths of the screen. What each needs is known here: nothing is measured, so nothing moves. */
+    --photo-head: 4rem;
+    --photo-under: 0rem;
+    --photo-buttons: 4.25rem;
+    --photo-words: calc(5.25rem + var(--name-lines) * var(--theme-text-product) * var(--theme-line-product));
+    --phone-photo: clamp(12rem, 100svh - var(--photo-head) - var(--photo-under) - var(--photo-words) - var(--photo-buttons), 60svh);
     min-inline-size: 0;
   }
 
-  /* Two rows of buttons at the foot, or a name of many lines, take their room from the photo: the price stands on the first screen too. */
-  .product-page:has([data-both="stacked"]) .gallery {
-    --phone-photo: 50svh;
+  .gallery[data-phone="dots"]:not([data-total="1"]) {
+    --photo-under: 1.5rem;
+  }
+
+  .gallery[data-phone-strip]:not([data-total="1"]) {
+    --photo-under: 4rem;
+  }
+
+  /* Two rows at the foot: two buttons over each other, or how many over two of them. */
+  .product-page:has([data-both="stacked"]) .gallery,
+  .product-page:has(.buy-row > .buy-quantity + [data-both]) .gallery {
+    --photo-buttons: 7.75rem;
   }
 
   .product-page:has(.type-product-long) .gallery {
-    --phone-photo: 46svh;
+    --photo-words: calc(5.25rem + var(--name-lines) * var(--theme-text-product-long) * var(--theme-line-product-long));
   }
 
-  .product-page:has(.type-product-long):has([data-both]) .gallery {
-    --phone-photo: 36svh;
-  }
-
-  @media (max-width: 22rem) {
-    .product-page.product-page:has(.type-product-long) .gallery {
-      --phone-photo: 32svh;
-    }
+  .site-root:has([data-header-variant="search-first"]) .gallery {
+    --photo-head: 7.5rem;
   }
 
   .gallery-stage {

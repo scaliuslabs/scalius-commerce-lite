@@ -875,6 +875,11 @@
     font: 400 var(--theme-text-small) / 1.25 var(--theme-font-body);
   }
 
+  /* As tall as the chip beside it (theme-foundation.css), whatever language its own name is in. */
+  :root:lang(bn) .flt[data-place="above"]:not([open]) .flt-group > summary {
+    min-block-size: calc(var(--theme-control-small) + 0.25rem);
+  }
+
   .flt[data-place="above"]:not([open]) .flt-group:is([open], [data-chosen]) > summary {
     border-color: var(--foreground);
     box-shadow: inset 0 0 0 1px var(--foreground);

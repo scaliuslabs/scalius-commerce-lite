@@ -11,4 +11,3 @@ export function PictureSize({ size }: { size: StorefrontPictureSize }) {
     </span>
   );
 }
-

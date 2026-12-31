@@ -86,7 +86,7 @@ One card for shelves, listings, search and related products. With a card skin on
 | `card.settings.shape` | `plain`, `box`, `tile`, `beside` | `box` | Whether a card has a box, a line or nothing around it | no |
 | `card.settings.words` | `start`, `middle` | `start` | The words at the start of the line or in the middle | no |
 | `card.settings.line` | `none`, `facts`, `pack`, `brand`, `colours`, `words` | `facts` | The one line under the name: the facts of its kind, the pack, the brand, the colours or a few words | no |
-| `card.settings.price` | `quiet`, `loud` | `loud` | How loud the price is | no |
+| `card.settings.price` | `light`, `quiet`, `loud` | `loud` | How loud the price is | no |
 | `card.settings.button` | `none`, `plus`, `strip`, `full` | `full` | How a buyer adds from the card | no |
 | `card.fields` | up to 3 |  | Custom fields on the card; a skin reads them in `product.fields` | counts |
 
