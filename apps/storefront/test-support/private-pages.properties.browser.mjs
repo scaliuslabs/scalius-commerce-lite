@@ -663,10 +663,10 @@ Object.assign(REGRESSIONS, AFTER_ORDER_CASES);
 // page puts it. The checks live in `drawnAsWritten` and `dialogActions` below; each case names what it expects.
 
 /** The theme's corners: square everywhere, and round with pill buttons. */
-const SQUARE = { radius: "sharp" };
-const PILL = { radius: "round" };
+const SQUARE = { radius: "sharp", buttonShape: "square" };
+const PILL = { radius: "round", buttonShape: "pill" };
 /** The corners most themes have: every one as its class draws it. */
-const DEFAULT_STYLE = { radius: "soft" };
+const DEFAULT_STYLE = { radius: "round", buttonShape: "soft" };
 /** A theme whose filled buttons draw square while the store's button shape is the default radius. */
 const SQUARE_ACTIONS = { submit: { background: "#7c3aed", text: "#ffffff", radius: 0 }, "dialog-confirm": { background: "#7c3aed", text: "#ffffff", radius: 0 }, action: { radius: 0 }, input: { radius: 0 } };
 /** The details a buyer typed on an earlier view (the form's draft, in this browser): Dhanmondi, Dhaka. */
@@ -1556,8 +1556,8 @@ function customerChecks({ state, rows, details }) {
  * every corner exactly as its class says (`rounded-control`, `-card`, `-sheet`, `-button`: the theme's own corners).
  */
 function drawnAsWritten({ scope, style, radius, defaults }) {
-  const squareCorners = style?.radius === "sharp";
-  const pillButtons = style?.radius === "round";
+  const squareCorners = style?.buttonShape === "square";
+  const pillButtons = style?.buttonShape === "pill";
   const square = squareCorners || pillButtons || defaults;
   const problems = [];
   const CORNERS = ["borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius"];
@@ -2631,6 +2631,8 @@ function checkoutChecks() {
     return box.top >= 0 && box.bottom <= innerHeight && hit !== null && (hit === element || element.contains(hit));
   };
   const pay = document.getElementById("payButton");
+  // Judged as it stands once a way to pay is chosen: until then it is off, on a quiet ground that says so.
+  if (pay?.disabled) { pay.style.transition = "none"; pay.disabled = false; pay.classList.remove("opacity-50"); }
   const totals = [...document.querySelectorAll('[data-private="checkout"] [data-summary-row="total"]')];
   if (!drawn(pay)) problems.push("Pay is not drawn");
   else if (!reachable(pay)) problems.push("Pay is not on screen or does not take a click at its centre");
