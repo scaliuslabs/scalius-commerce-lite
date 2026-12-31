@@ -38,7 +38,6 @@ export const SURFACE_SHEET_FILES = Object.freeze({
     "components/homepage/FaqSection.astro",
     "components/homepage/Lookbook.astro",
     "components/homepage/NewsletterSection.astro",
-    "components/homepage/OnePageShop.astro",
     "components/homepage/ProductSection.astro",
     "components/homepage/ProductTabs.astro",
     "components/homepage/UspStrip.astro",

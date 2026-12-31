@@ -891,10 +891,7 @@ html {
   border: 0;
   border-radius: var(--theme-button-radius);
   background-color: var(--primary);
-  background-image: linear-gradient(var(--primary-layer) 0 0);
-  background-position: 0 0;
-  background-repeat: no-repeat;
-  background-size: 0% 100%;
+  background-image: none;
   color: var(--primary-foreground);
   font: 600 var(--theme-button-text, 0.9375rem) / 1.25 var(--theme-font-body);
   letter-spacing: var(--theme-caps-tracking, 0);
@@ -954,7 +951,7 @@ html {
     box-shadow: none;
     color: var(--muted-foreground);
     cursor: not-allowed;
-    pointer-events: none;
+    transform: none;
   }
 }
 
@@ -962,6 +959,10 @@ html {
   from {
     clip-path: inset(0 100% 0 0);
   }
+}
+
+.site-root[data-theme-button^="slide"] .button-main {
+  background: var(--primary) linear-gradient(var(--primary-layer) 0 0) 0 0 / 0% 100% no-repeat;
 }
 
 @media (hover: hover) and (pointer: fine) {

@@ -99,15 +99,14 @@ const lineTemplate = plan.items.line
           <slot name="lines" />
         </div>
       </section>
-      <div id="checkoutPanel" class="hidden min-w-0 lg:sticky lg:self-start lg:[top:calc(var(--theme-space-group)+var(--sticky-column-shift,0px))]" data-sticky-column data-part="details">
+      <div id="checkoutPanel" class="hidden min-w-0" data-part="details">
         <slot name="details" />
       </div>
       <aside
         id="cartAside"
         aria-label={Astro.props.plan.labels["cart.summaryHeading"] ?? undefined}
         aria-labelledby={Astro.props.plan.labels["cart.summaryHeading"] ? undefined : "cartHeading"}
-        data-sticky-column
-        class="min-w-0 space-y-group lg:box-fill lg:sticky lg:[top:calc(var(--theme-space-group)+var(--sticky-column-shift,0px))] lg:self-start group-data-[cart-state=empty]:lg:static group-data-[cart-state=empty]:lg:col-span-2 group-data-[cart-state=empty]:lg:bg-transparent"
+        class="min-w-0 space-y-group lg:box-fill lg:sticky lg:top-group lg:self-start group-data-[cart-state=empty]:lg:static group-data-[cart-state=empty]:lg:col-span-2 group-data-[cart-state=empty]:lg:bg-transparent"
       >
         <div class="hidden group-data-[cart-state=items]:block">
           <slot name="discount" />

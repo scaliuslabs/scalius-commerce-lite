@@ -69,8 +69,8 @@ overrides:
   "semver@>=6.0.0 <6.3.2": "6.3.2"
   "postcss-selector-parser@>=7.0.0 <7.1.8": "7.1.8"
   "minimatch@>=11.0.0 <11.0.25": "11.0.25"
-  # The dev and test tools' WebSocket (Miniflare's among them), below its fix (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr).
-  "ws@>=8.0.0 <8.23.2": "8.23.2"
+  # The dev and test tools' WebSocket (Miniflare's among them), below its fix (GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525).
+  "ws@>=8.0.0 <8.23.4": "8.23.4"
   # Wrangler pins an exact Miniflare, which pins the workerd build and its own
   # @cloudflare/workers-types. Move the catalog's wrangler and workers-types and the
   # root miniflare together (a caret there would add a second copy). The Vite plugin pins its own (older) Miniflare: this keeps Astro's

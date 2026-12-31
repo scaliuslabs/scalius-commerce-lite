@@ -848,6 +848,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
         const ends = reads === "rtl" ? boxOf(last ?? list).l > boxOf(list).l + 20 : boxOf(last ?? list).r < boxOf(list).r - 20;
         if (last && (ends || under > boxOf(last).b)) take(...(reads === "rtl" ? [under > boxOf(last).b ? 0 : boxOf(list).l, boxOf(last).t - scrollY, boxOf(last).l] : [boxOf(last).r, boxOf(last).t - scrollY, under > boxOf(last).b ? W : boxOf(list).r]), under - scrollY);
       }
+      // The form of a cart ends before a long list beside it: in the way to the money nothing follows the scrolling.
+      for (const grid of main.querySelectorAll("[data-cart-grid]")) if (seen(grid)) take(boxOf(grid).l, boxOf(grid).t - scrollY, boxOf(grid).r, boxOf(grid).b - scrollY);
       // A column that stays in sight beside the photos may be short: it goes with them.
       for (const column of main.querySelectorAll("[data-sticky-column]")) if (seen(column) && styleOf(column).position === "sticky") take(boxOf(column).l, 0, boxOf(column).r, H);
       // A list's row is one thing from its photo to its price.
