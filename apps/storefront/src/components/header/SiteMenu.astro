@@ -302,8 +302,8 @@ const { offers, categories, links, pictures } = menu;
     display: none;
   }
 
-  /* As on the cards: a theme that shows photos whole cuts none here either. */
-  .site-root[data-theme-photo^="whole"] .menu :is(.menu-picture, .menu-photo) > img {
+  /* As on the cards: a theme that shows photos whole cuts no thing here either; a scene fills its frame. */
+  .site-root[data-theme-photo^="whole"] .menu :is(.menu-picture, .menu-photo):not([data-ground="scene"]) > img {
     object-fit: contain;
   }
 
