@@ -172,13 +172,12 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
     display: none;
   }
 
-  @media (prefers-reduced-motion: no-preference) {
-    @supports (animation-timeline: scroll()) {
-      .hdr::after {
-        animation: hdr-line linear both;
-        animation-timeline: scroll(root);
-        animation-range: 0 8px;
-      }
+  /* (Nothing moves: the line is there once the page has left its top.) */
+  @supports (animation-timeline: scroll()) {
+    .hdr::after {
+      animation: hdr-line linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 8px;
     }
   }
 

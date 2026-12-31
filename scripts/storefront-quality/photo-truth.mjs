@@ -7,11 +7,10 @@ import { fileURLToPath } from "node:url";
 const sharp = createRequire(fileURLToPath(new URL("../../apps/storefront/package.json", import.meta.url)))("sharp");
 
 /**
- * Distances (CIE76; 2.3 is just seen side by side): of a thing from its file, on average and at its worst tenth, and of
- * a studio's white from the table it should have gone into (a white box on a coloured ground). In a full orange this
- * measure sees two to three times what the eye does, so the average may be 7.
+ * Distances as the eye sees them (CIEDE2000; 1 is just seen side by side): of a thing from its file, on average and at
+ * its worst tenth (a white thing on a tint takes on up to 6 of it, as it would on colored paper). And (CIE76) of a studio's white from the table it should have gone into: a white box on a coloured ground.
  */
-export const PHOTO_TRUTH_LIMITS = { mean: 7, worst: 14, box: 4 };
+export const PHOTO_TRUTH_LIMITS = { mean: 6.5, worst: 10, box: 4 };
 /** The least cell of the grid a photo is compared on, in CSS pixels: large enough to forgive the resizing. A large photo has about thirty cells each way. */
 const CELL = 6;
 /** White as a studio's photo has it, and as a lossy file stores it. */
@@ -85,6 +84,25 @@ const lab = (r, g, b) => {
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 };
 
+/** The difference of two colours as the eye sees it (CIEDE2000): the simple distance shows a full orange two to three times too far. */
+export function seenApart([L1, a1, b1], [L2, a2, b2]) {
+  const [rad, deg] = [Math.PI / 180, 180 / Math.PI];
+  const mean7 = ((Math.hypot(a1, b1) + Math.hypot(a2, b2)) / 2) ** 7;
+  const grey = 1.5 - 0.5 * Math.sqrt(mean7 / (mean7 + 25 ** 7));
+  const [C1, C2] = [Math.hypot(a1 * grey, b1), Math.hypot(a2 * grey, b2)];
+  const hue = (a, b) => (Math.atan2(b, a) * deg + 360) % 360;
+  const [h1, h2] = [hue(a1 * grey, b1), hue(a2 * grey, b2)];
+  let turn = h2 - h1;
+  if (Math.abs(turn) > 180) turn -= Math.sign(turn) * 360;
+  const [dL, dC, dH] = [L2 - L1, C2 - C1, 2 * Math.sqrt(C1 * C2) * Math.sin((turn / 2) * rad)];
+  const [L, C] = [(L1 + L2) / 2, (C1 + C2) / 2];
+  const h = Math.abs(h1 - h2) <= 180 ? (h1 + h2) / 2 : (h1 + h2 + 360) / 2;
+  const T = 1 - 0.17 * Math.cos((h - 30) * rad) + 0.24 * Math.cos(2 * h * rad) + 0.32 * Math.cos((3 * h + 6) * rad) - 0.2 * Math.cos((4 * h - 63) * rad);
+  const [sL, sC, sH] = [1 + (0.015 * (L - 50) ** 2) / Math.sqrt(20 + (L - 50) ** 2), 1 + 0.045 * C, 1 + 0.015 * C * T];
+  const blue = -2 * Math.sqrt(C ** 7 / (C ** 7 + 25 ** 7)) * Math.sin(60 * Math.exp(-(((h - 275) / 25) ** 2)) * rad);
+  return Math.sqrt(Math.max(0, (dL / sL) ** 2 + (dC / sC) ** 2 + (dH / sH) ** 2 + blue * (dC / sC) * (dH / sH)));
+}
+
 /** Which pixels of a file are the studio's: white or clear, and joined to its edge. White inside the thing stays the thing's. */
 function studioOf(data, width, height) {
   const studio = new Uint8Array(width * height);
@@ -116,7 +134,7 @@ const NEAR = [-2, -1, 0, 1, 2].flatMap((x) => [-2, -1, 0, 1, 2].map((y) => [x, y
 export async function measurePhotos(page, { smallest = 40 } = {}) {
   const photos = await page.evaluate(photosInView, { least: CELL, smallest });
   if (photos.length === 0) return [];
-  const { data: seen, info } = await sharp(await page.screenshot({ animations: "disabled", caret: "hide", scale: "css" })).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { data: seen, info } = await sharp(await page.screenshot({ animations: "allow", caret: "hide", scale: "css" })).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const measured = [];
   for (const photo of photos) {
     const file = await fileOf(photo.src);
@@ -149,9 +167,9 @@ export async function measurePhotos(page, { smallest = 40 } = {}) {
       if (thing < cell * cell) continue;
       const b = lab(...shown.map((sum) => sum / thing));
       let a = lab(...own.map((sum) => sum / thing));
-      const from = (other) => Math.hypot(other[0] - b[0], other[1] - b[1], other[2] - b[2]);
+      const from = (other) => seenApart(other, b);
       // A small photo is drawn up to two pixels beside where its file was made smaller here: the nearest of the places round it counts.
-      if (from(a) > 4) for (const [mx, my] of NEAR) {
+      if (from(a) > 2) for (const [mx, my] of NEAR) {
         const near = [0, 0, 0];
         let count = 0;
         for (let dy = -cell / 2; dy < cell / 2; dy += 1) for (let dx = -cell / 2; dx < cell / 2; dx += 1) {
@@ -176,9 +194,10 @@ export async function measurePhotos(page, { smallest = 40 } = {}) {
 }
 
 /** What is wrong with a photo as it is drawn, or null. */
-export function photoFault({ mean, worst, lighter, fuller, seam }) {
+export function photoFault({ mean, worst, lighter, fuller, seam, drawn }) {
   const { mean: most, worst: tenth, box } = PHOTO_TRUTH_LIMITS;
-  if (mean > most || worst > tenth) return `${mean} from its file on average, ${worst} at its worst tenth (${lighter < -2 ? "darker" : lighter > 2 ? "washed out" : fuller < -2 ? "duller" : "tinted"}; at most ${most} and ${tenth}).`;
+  // (Made as small as a colour's photo, one line of it more or less is a tenth of its cells: there the average counts.)
+  if (mean > most || worst > (Math.min(drawn?.w ?? 100, drawn?.h ?? 100) < 80 ? 4 * tenth : tenth)) return `${mean} from its file on average, ${worst} at its worst tenth (${lighter < -2 ? "darker" : lighter > 2 ? "washed out" : fuller < -2 ? "duller" : "tinted"}; at most ${most} and ${tenth}).`;
   if (seam > box) return `Its studio's white stands ${seam} from the ground it lies on, a box of its own (at most ${box}).`;
   return null;
 }

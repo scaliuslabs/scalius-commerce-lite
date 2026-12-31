@@ -94,7 +94,7 @@ export const DESIGN_SETTINGS = {
   facts: { group: "product", path: product("facts"), values: STOREFRONT_PRODUCT_FACTS, across: 4, more: true, help: true },
   buyNow: { group: "product", path: product("buyNow"), values: YES_NO, across: 2, more: true },
   amount: { group: "product", path: product("amount"), values: STOREFRONT_PRODUCT_AMOUNTS, across: 3, more: true },
-  sum: { group: "product", path: product("sum"), values: YES_NO, across: 2, more: true },
+  sum: { group: "product", path: product("sum"), values: YES_NO, across: 2, more: true, help: true },
   phonePhotos: { group: "product", path: product("phonePhotos"), values: STOREFRONT_PRODUCT_PHONE_PHOTOS, across: 4, more: true, device: "phone" },
   bar: { group: "product", path: product("bar"), values: STOREFRONT_PRODUCT_BARS, across: 3, more: true },
 

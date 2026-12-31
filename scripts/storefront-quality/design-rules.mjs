@@ -685,6 +685,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   });
   // The same button on every card of a list is one step.
   const steps = filled.filter((el) => {
+    // A banner that is a link as a whole: its ground is the photo's, its button the step.
+    if (el.matches(".bnr-slide")) return false;
     const card = el.closest("li,article,[data-product-card],.product-card,.noor-card");
     return !card || [...(card.parentElement?.children ?? [])].filter((other) => other.tagName === card.tagName).length < 2;
   });
@@ -755,7 +757,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     const docked = (el) => { for (let node = el; node && node !== main; node = node.parentElement) if (styleOf(node).position === "fixed") return true; return false; };
     const spans = [
       ...texts.filter((text) => main.contains(text.el) && !docked(text.el)).flatMap((text) => text.visible.map(({ part }) => [part.t, part.b])),
-      ...[...main.querySelectorAll("*")].filter((el) => seen(el) && !docked(el) && (paints(el) || el.matches("img,video,svg,iframe,input")) && boxOf(el).w > 8 && boxOf(el).h > 1 && boxOf(el).h < (el.matches("img,video,iframe,.photo-table") ? Infinity : 480)).map((el) => { const part = visiblePart(boxOf(el), el); return [part.t, part.b]; }),
+      ...[...main.querySelectorAll("*")].filter((el) => seen(el) && !docked(el) && (paints(el) || el.matches("img,video,svg,iframe,input,[data-letter]")) && boxOf(el).w > 8 && boxOf(el).h > 1 && boxOf(el).h < (el.matches("img,video,iframe,.photo-table") ? Infinity : 480)).map((el) => { const part = visiblePart(boxOf(el), el); return [part.t, part.b]; }),
     ].filter(([t, b]) => b > t).sort((a, b) => a[0] - b[0]);
     let end = spans[0]?.[1] ?? 0;
     const limit = W < 768 ? 140 : 200;
@@ -802,6 +804,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
         const ends = reads === "rtl" ? boxOf(last ?? list).l > boxOf(list).l + 20 : boxOf(last ?? list).r < boxOf(list).r - 20;
         if (last && (ends || under > boxOf(last).b)) take(...(reads === "rtl" ? [under > boxOf(last).b ? 0 : boxOf(list).l, boxOf(last).t - scrollY, boxOf(last).l] : [boxOf(last).r, boxOf(last).t - scrollY, under > boxOf(last).b ? W : boxOf(list).r]), under - scrollY);
       }
+      // A column that stays in sight beside the photos may be short: it goes with them.
+      for (const column of main.querySelectorAll("[data-sticky-column]")) if (seen(column) && styleOf(column).position === "sticky") take(boxOf(column).l, 0, boxOf(column).r, H);
       // A list's row is one thing from its photo to its price.
       for (const row of main.querySelectorAll("[data-stands=rows] > *")) if (seen(row)) take(boxOf(row).l, boxOf(row).t - scrollY, boxOf(row).r, boxOf(row).b - scrollY);
       // One column in the middle of the page (a payment, a text) leaves its two sides free on purpose.

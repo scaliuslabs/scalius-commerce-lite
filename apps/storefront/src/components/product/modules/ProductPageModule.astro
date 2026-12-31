@@ -87,6 +87,14 @@ const described = html !== null || features.length > 0;
     margin-block-end: var(--theme-space-title);
   }
 
+  /* On a phone they stand two across even where the shop's lists show one: here they are the end of a page, not a list.
+     (A photo beside its words needs the whole width.) */
+  @media (width < 40rem) {
+    .site-root:not([data-theme-card="beside"]) .product-shelf .product-grid:not([data-stands="rows"]) {
+      --across: 2;
+    }
+  }
+
   /* Placed in a skin, a module takes the skin's column and its spacing. */
   :where(.site-root [data-sx-embed="product_module"]) .product-shelf {
     margin-block-start: 0;

@@ -222,6 +222,11 @@
   white-space: normal;
 }
 
+/* The first picture, not the room its name takes, stands on the page's edge. */
+.lst-near[data-pictured] > a:first-child {
+  margin-inline-start: -0.375rem;
+}
+
 .lst-near .photo-table {
   inline-size: 4rem;
   block-size: 4rem;

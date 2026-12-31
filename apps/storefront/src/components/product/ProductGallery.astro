@@ -553,11 +553,11 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     }
 
     .gallery-all {
+      --lies-on: var(--card);
       position: absolute;
       inset-block-end: 1rem;
       inset-inline-end: 1rem;
       display: inline-flex;
-      background-color: var(--card);
     }
 
     /* Twice the size under the pointer: the point it stands on stays where it is. */

@@ -994,7 +994,8 @@ html {
   padding: 0.5rem 1.25rem;
   border: 0;
   border-radius: var(--theme-button-radius);
-  background-color: transparent;
+  /* On a photo it brings its own ground (`--lies-on`): its words must not lie on whatever the photo shows. */
+  background-color: var(--lies-on, transparent);
   background-image: none;
   box-shadow: inset 0 0 0 1.5px var(--foreground);
   color: var(--foreground);
@@ -1019,18 +1020,18 @@ html {
 }
 
 .site-root[data-theme-button$="soft"] .button-line:not(:hover, :active) {
-  background-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+  background-color: color-mix(in srgb, var(--foreground) 8%, var(--lies-on, transparent));
   box-shadow: none;
 }
 
 .site-root[data-theme-button$="soft"] .button-line:hover {
-  background-color: color-mix(in srgb, var(--foreground) 15%, transparent);
+  background-color: color-mix(in srgb, var(--foreground) 15%, var(--lies-on, transparent));
   box-shadow: none;
   color: var(--foreground);
 }
 
 .site-root[data-theme-button$="soft"] .button-line:active {
-  background-color: color-mix(in srgb, var(--foreground) 24%, transparent);
+  background-color: color-mix(in srgb, var(--foreground) 24%, var(--lies-on, transparent));
   box-shadow: none;
   color: var(--foreground);
 }

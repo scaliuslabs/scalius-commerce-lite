@@ -103,6 +103,15 @@
   vertical-align: top;
 }
 
+/* Two weights, as everywhere: what is said louder, and the rest. */
+.prose :is(strong, b, th) {
+  font-weight: 600;
+}
+
+.prose blockquote {
+  font-weight: 400;
+}
+
 /* The first and the last stand on the text's own edges. */
 .prose :is(td, th):first-child {
   padding-inline-start: 0;
