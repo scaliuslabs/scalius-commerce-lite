@@ -1,14 +1,12 @@
 /**
  * The themes page's parts: the look the shop has on, large, as a computer and
- * a phone show it; the themes and the other ready looks as still pictures;
- * and one of them opened. Nothing here loads a shop (LookPicture.tsx).
+ * a phone show it; the themes and the other ready looks as still pictures.
+ * One of them opened is LookWindow.tsx. Nothing here loads a shop (LookPicture.tsx).
  */
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { Badge } from "~/components/ui/badge";
 import { Card } from "~/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
-import { Segmented } from "~/components/ui/segmented";
 import { cn } from "@scalius/shared/utils";
 import { LookPicture, type LookTokens } from "./LookPicture";
 
@@ -105,37 +103,5 @@ export function LookGrid({ id, title, help, looks, offers = [], large = false, c
         {after ? <li>{after}</li> : null}
       </ul>
     </section>
-  );
-}
-
-/** A look opened from the page: large, as a computer or a phone shows it, what it is for, and what taking it changes. */
-export function LookDialog({ look, open, onOpenChange, labels, device, onDevice, actions, children }: {
-  look: LookCard;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  labels: { computer: string; phone: string; shownAs: string };
-  device: "computer" | "phone";
-  onDevice: (device: "computer" | "phone") => void;
-  actions: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>{look.name}</DialogTitle>
-          <DialogDescription>{look.line}{look.sells ? <><br />{look.sells}</> : null}</DialogDescription>
-        </DialogHeader>
-        <Segmented aria-label={labels.shownAs} value={device} onValueChange={onDevice} options={[{ value: "computer", label: labels.computer }, { value: "phone", label: labels.phone }]} />
-        {/* Clipped, not hidden: a box of a fixed shape that hides gives its row no height in a window that scrolls, and the words would lie on it. */}
-        <div data-look-picture className="flex aspect-[16/10] w-full justify-center overflow-clip rounded-xl bg-muted">
-          {device === "computer"
-            ? <LookPicture id={look.id} name={look.name} tokens={look.tokens} pictures={look.pictures ?? null} eager className="h-full" />
-            : <span className="mt-6 block w-2/5 shrink-0 overflow-hidden rounded-t-2xl shadow-card"><LookPicture id={look.id} name={look.name} tokens={look.tokens} pictures={look.pictures ?? null} device="phone" eager className="aspect-[39/78]" /></span>}
-        </div>
-        {children}
-        <DialogFooter>{actions}</DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

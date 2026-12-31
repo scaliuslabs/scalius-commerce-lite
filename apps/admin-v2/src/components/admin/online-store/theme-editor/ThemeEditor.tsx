@@ -133,7 +133,6 @@ import {
 } from "./editor-state";
 import { EditorTopBar, MarketSwitcher, TopBarButton } from "./EditorTopBar";
 import { ShortcutsDialog, matchesEditorShortcut } from "./EditorShortcuts";
-import { LayerTree } from "./LayerTree";
 import { landingPresetSections, landingPresets } from "./landing-presets";
 import { CreateLandingDialog, PageHeadPlace, PagePicker, layoutName, useDefaultResources, usePageName } from "./PagePicker";
 import type { LibraryChoice, LibraryOption } from "./SectionLibrary";
@@ -158,6 +157,9 @@ type Section = StorefrontSection;
  */
 let panes: typeof import("./SelectionPanes") | null = null;
 const loadPanes = ahead(async () => (panes = await import("./SelectionPanes")));
+// The editor opens on the Design tab: the tree of sections, with drag and drop, is behind the other one.
+const loadTree = ahead(() => import("./LayerTree"));
+const LayerTree = lazy(() => loadTree().then((module) => ({ default: module.LayerTree })));
 // The editor opens on the home page, which has no layouts.
 const loadPageHead = ahead(() => import("./PageHead"));
 const PageHead = lazy(() => loadPageHead().then((module) => ({ default: module.PageHead })));
@@ -759,7 +761,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   // The settings panes load right after the first render (nothing is selected yet).
   useEffect(() => {
     const idle = window.requestIdleCallback ?? ((task: () => void) => window.setTimeout(task, 200));
-    idle(() => void Promise.allSettled([loadPanes(), loadPageHead()]));
+    idle(() => void Promise.allSettled([loadPanes(), loadPageHead(), loadTree()]));
   }, []);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [creatingLanding, setCreatingLanding] = useState(false);
@@ -1092,7 +1094,9 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         </Suspense>
       ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6">
-        <LayerTree groups={groups} selected={selected} onSelect={(id) => select(id, "tree")} onHover={(id) => setHovered(id)} onMove={onTreeMove} expandTo={expandTo} />
+        <Suspense fallback={null}>
+          <LayerTree groups={groups} selected={selected} onSelect={(id) => select(id, "tree")} onHover={(id) => setHovered(id)} onMove={onTreeMove} expandTo={expandTo} />
+        </Suspense>
       </div>
     </div>
   );

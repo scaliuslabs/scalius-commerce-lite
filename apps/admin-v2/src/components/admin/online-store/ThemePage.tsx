@@ -8,7 +8,7 @@
  * published. An app's new release of the theme the draft is on is offered as
  * a theme update (`ThemeUpdateCard`).
  */
-import { Suspense, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
@@ -22,19 +22,12 @@ import {
   STOREFRONT_STARTS,
   STOREFRONT_START_IDS,
   STOREFRONT_TEMPLATE_IDS,
-  storefrontRestoredTemplatePlan,
   storefrontStartTemplate,
   storefrontTemplateStarts,
   storefrontTemplateTheme,
-  storefrontThemeTemplateKey,
   suggestStorefrontStart,
-  switchStorefrontTemplate,
   type StoreShape,
   type StorefrontOwnWords,
-  type StorefrontSection,
-  type StorefrontStartId,
-  type StorefrontTemplateId,
-  type StorefrontTemplateSwitchPlan,
   type StorefrontThemeDocument,
 } from "@scalius/shared/storefront-theme";
 import { Button } from "~/components/ui/button";
@@ -44,7 +37,7 @@ import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { useActorText } from "~/components/admin/shared/ActorName";
 import { formatDateTime, getLocale, useMessages } from "~/i18n";
-import { formatList } from "@scalius/shared/locale-words";
+
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { themePageMessages } from "~/i18n/theme-page";
 import { isAdminApiConflictError } from "~/lib/admin-api-error";
@@ -52,13 +45,14 @@ import { themePublisher } from "~/lib/actor";
 import { apiData } from "~/lib/api";
 import { navigationResourcesListOptions } from "~/lib/api-query-options/navigation";
 import { themeWorkspaceQueryOptions, type ThemeWorkspaceDocument } from "~/lib/api-query-options/online-store";
+import { ahead } from "~/lib/ahead";
 import { lazy } from "~/lib/lazy";
 import { useReadLogo } from "./logo-color";
 import { OnlineStorePage, actionErrorText } from "./shared";
 import { useOpenThemePreview } from "./theme-preview";
-import { appTemplates, editedDarkColorsReplaced } from "./theme-library";
+import { appTemplates } from "./theme-library";
 import { appSectionsByKey, useSectionName } from "./theme-editor/section-names";
-import { LookDialog, LookGrid, ThemeInUse, type LookCard } from "./theme-looks/ThemeLibrary";
+import { LookGrid, ThemeInUse, type LookCard } from "./theme-looks/ThemeLibrary";
 import { useTemplateName } from "./use-template-name";
 import { ThemePartsNotShownAlert } from "~/components/admin/apps/ThemeAppParts";
 import { PrivatePagesFallbackAlert } from "./PrivatePagesFallbackAlert";
@@ -66,6 +60,9 @@ import { themePartsNotShown } from "~/components/admin/apps/theme-parts-not-show
 
 type Theme = StorefrontThemeDocument;
 
+/** What an opened look changes: it comes once the page stands, so that the first press finds it there. */
+const loadLookWindow = ahead(() => import("./theme-looks/LookWindow"));
+const LookWindow = lazy(() => loadLookWindow().then((module) => ({ default: module.LookWindow })));
 /** With the setting labels it names changes by, which this page does not need without an update. */
 const ThemeUpdateCard = lazy(async () => ({ default: (await import("./ThemeUpdateCard")).ThemeUpdateCard }));
 
@@ -88,7 +85,6 @@ function ThemeOverview({ workspace, refetch }: {
   const logoUrl = draft.brand.logo ? workspace.media.find((image) => image.id === draft.brand.logo)?.url : null;
   const readLogo = useReadLogo();
   const [opened, setOpened] = useState<string | null>(null);
-  const [device, setDevice] = useState<"computer" | "phone">("computer");
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [busy, setBusy] = useState<"look" | "publish" | "preview" | null>(null);
   const templateName = useTemplateName(workspace.apps);
@@ -123,21 +119,6 @@ function ThemeOverview({ workspace, refetch }: {
   const suggested = useMemo(() => (categories.data && products.data
     ? suggestStorefrontStart({ categories: categories.data, goods: products.data, goodsCount: (workspace.storeShape as StoreShape).productCount }) : null), [categories.data, products.data, workspace.storeShape]);
 
-  // What taking the opened look does, as the server will do it: the remembered design back, or the look with the merchant's content carried in.
-  const currentKey = storefrontThemeTemplateKey(draft);
-  const taking = useMemo(() => {
-    if (opened === null) return null;
-    const app = offered.find((each) => each.key === opened);
-    const template = app ? app.key : storefrontStartTemplate(opened as StorefrontStartId);
-    const start = app ? undefined : opened as StorefrontStartId;
-    const design = template === currentKey ? undefined : workspace.templateDesigns.find((each) => each.template === template && (!start || each.start === start));
-    if (design) return { template, start, app, theme: null, plan: storefrontRestoredTemplatePlan(draft, template), savedAt: design.updatedAt };
-    // An app theme's own homepage tells its untouched sections and words apart (a built-in one is known).
-    const fromTheme = currentKey.includes("/") ? offered.find((each) => each.key === currentKey)?.theme ?? null : undefined;
-    const switched = switchStorefrontTemplate(draft, app ? { kind: "app", key: app.key, theme: app.theme } : { kind: "core", key: template as StorefrontTemplateId, start }, { fromTheme });
-    return { template, start, app, ...switched, savedAt: null };
-  }, [opened, offered, currentKey, workspace.templateDesigns, draft]);
-
   const refresh = async () => {
     await refetch();
     void queryClient.invalidateQueries({ queryKey: ["theme-versions"] });
@@ -148,7 +129,8 @@ function ThemeOverview({ workspace, refetch }: {
   };
 
   const take = async () => {
-    if (!taking || opened === null) return;
+    if (opened === null) return;
+    const start = STOREFRONT_START_IDS.find((id) => id === opened);
     setBusy("look");
     try {
       const logo = (await readLogo(logoUrl)).drawing;
@@ -156,8 +138,8 @@ function ThemeOverview({ workspace, refetch }: {
         body: {
           expectedDraftRevision: workspace.draft.revision,
           basePublishedRevision: workspace.draft.basePublishedRevision,
-          template: taking.template,
-          ...(taking.start ? { start: taking.start } : {}),
+          template: start ? storefrontStartTemplate(start) : opened,
+          ...(start ? { start } : {}),
           ...(logo ? { logo } : {}),
         },
       }));
@@ -193,6 +175,11 @@ function ThemeOverview({ workspace, refetch }: {
     setBusy(null);
     if (result !== "opened") toast.error(t("themePreviewFailed"));
   };
+
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? ((task: () => void) => window.setTimeout(task, 200));
+    idle(() => void loadLookWindow().catch(() => undefined));
+  }, []);
 
   const changed = workspace.draftDiffersFromLive;
   const shown = opened === null ? null : looks.get(opened) ?? null;
@@ -271,35 +258,23 @@ function ThemeOverview({ workspace, refetch }: {
       <LookGrid {...grid} id="looks" title={words("moreLooks")} help={words("moreLooksHelp")} looks={STOREFRONT_START_IDS.filter((id) => !THEMES.includes(id)).map((id) => looks.get(id)!)} />
 
       {dialogLook ? (
-        <LookDialog
-          look={dialogLook}
-          open={shown !== null}
-          onOpenChange={(open) => { if (!open && busy !== "look") setOpened(null); }}
-          device={device}
-          onDevice={setDevice}
-          labels={{ computer: words("computer"), phone: words("phone"), shownAs: words("shownAs") }}
-          actions={canEdit ? (
-            <>
-              <Button type="button" variant="outline" disabled={busy !== null} onClick={() => setOpened(null)}>{t("cancel")}</Button>
-              <Button type="button" loading={busy === "look"} onClick={() => void take()}>{words(dialogLook.id === current ? "lookAgain" : "lookUse")}</Button>
-            </>
-          ) : <Button type="button" variant="outline" onClick={() => setOpened(null)}>{words("close")}</Button>}
-        >
-          <div className="flex flex-col gap-2 text-body text-muted-foreground">
-            {dialogLook.app ? <p>{words("appFrom", { app: dialogLook.app })}</p> : null}
-            <p>
-              {[
-                taking?.savedAt
-                  ? words("lookRestores", { time: formatDateTime(new Date(taking.savedAt), { dateStyle: "medium", timeStyle: "short" }) })
-                  : words("lookChanges"),
-                ...(taking?.app && !taking.savedAt && taking.app.omittedCardFields.length > 0
-                  ? [words("appTemplateCardFieldsOmitted", { fields: formatList(taking.app.omittedCardFields, getLocale()), count: taking.app.omittedCardFields.length })] : []),
-                ...(taking?.theme && editedDarkColorsReplaced(draft, taking.theme) ? [t("templateRemakesDarkColors")] : []),
-              ].join(" ")}
-            </p>
-            {taking ? <TemplateSwitchDetails plan={taking.plan} current={draft.pages.home} next={taking.theme?.pages.home ?? []} from={inUseName} to={dialogLook.name} sectionName={sectionName} /> : null}
-          </div>
-        </LookDialog>
+        <Suspense fallback={null}>
+          <LookWindow
+            look={dialogLook}
+            open={shown !== null}
+            onOpenChange={(open) => { if (!open && busy !== "look") setOpened(null); }}
+            current={current}
+            inUseName={inUseName}
+            draft={draft}
+            offered={offered}
+            designs={workspace.templateDesigns}
+            sectionName={sectionName}
+            canEdit={canEdit}
+            busy={busy !== null}
+            taking={busy === "look"}
+            onTake={() => void take()}
+          />
+        </Suspense>
       ) : null}
       <ConfirmDialog
         open={confirmPublish}
@@ -313,42 +288,6 @@ function ThemeOverview({ workspace, refetch }: {
         <ThemePartsNotShownAlert groups={themePartsNotShown(draft, workspace)} />
       </ConfirmDialog>
     </>
-  );
-}
-
-/**
- * What taking a look does to the homepage, before the merchant takes it: the
- * sections whose content moves, the ones kept hidden and the ones leaving it.
- */
-function TemplateSwitchDetails({ plan, current, next, from, to, sectionName }: {
-  plan: StorefrontTemplateSwitchPlan;
-  current: readonly StorefrontSection[];
-  next: readonly StorefrontSection[];
-  /** The theme it leaves and the one it goes to, as their pictures name them. */
-  from: string;
-  to: string;
-  sectionName: (section: StorefrontSection) => string;
-}) {
-  const editor = useMessages(themePageMessages);
-  const locale = getLocale();
-  const names = (sections: readonly StorefrontSection[]) => formatList([...new Set(sections.map(sectionName))], locale);
-  const byId = (list: readonly StorefrontSection[], ids: readonly string[]) =>
-    ids.flatMap((id) => list.filter((section) => section.id === id));
-  const moved = byId(current, plan.moved.map((each) => each.from));
-  // Sections the switch hides; a restyle of the same template keeps them as they were.
-  const hidden = byId(next, plan.kept).filter((section) => section.hidden === true && section.keptFrom !== undefined);
-  const leaving = byId(current, plan.left).filter((section) => section.hidden !== true);
-  const items: ReactNode[] = [
-    moved.length > 0 ? editor("templateSwitchMoved", { sections: names(moved) }) : null,
-    hidden.length > 0 ? editor("templateSwitchHidden", { count: hidden.length, name: to, sections: names(hidden) }) : null,
-    leaving.length > 0
-      ? editor("templateSwitchLeaving", { count: leaving.length, from, sections: names(leaving) }) : null,
-  ];
-  if (items.every((item) => item === null)) return null;
-  return (
-    <ul data-template-switch-plan className="list-disc space-y-1 ps-5 text-body text-muted-foreground">
-      {items.filter((item) => item !== null).map((item, index) => <li key={index}>{item}</li>)}
-    </ul>
   );
 }
 
