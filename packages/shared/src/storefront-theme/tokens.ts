@@ -574,8 +574,10 @@ export function buildStorefrontColorCss(colors: StorefrontThemeColors, headerTon
     "theme-sale": colors.destructive,
     "theme-card-ground": storefrontPhotoGround(colors),
     "theme-page-ground": photoPage(colors),
-    "theme-photo-lift": storefrontThemeColorDistance(photoPage(colors), "#ffffff") < PHOTO_LIFT_BELOW ? `brightness(${PHOTO_LIFT})` : "none",
     ...Object.fromEntries(storefrontTints(colors).map((tint, at) => [`theme-tint-${at + 1}`, tint])),
+    "theme-card-lift": photoLift([storefrontPhotoGround(colors)]),
+    "theme-page-lift": photoLift([photoPage(colors)]),
+    "theme-tint-lift": photoLift(storefrontTints(colors)),
     // What lies on the page: white on a light one, a step lighter on a dark one.
     card: storefrontCardSurface(colors),
     // Under a photo that has no ground of its own in a box: a breath under its white, so that a studio's near-white goes into it.
@@ -633,11 +635,12 @@ const DARK_PHOTO_GROUND_MAX_DISTANCE = 7;
 const PALEST_PHOTO_GROUND = "#f5f5f5";
 
 /**
- * Nearer to white than this a page is lighter than a studio's off-white (#f1f1f1 to #fbfbfb), which would stand on it as
- * a faint box: there such a photo gets this much light, and loses its box while its thing hardly changes.
+ * Of photo and ground the darker shows, in red, green and blue each by itself: where a ground is lighter in one of them
+ * than a studio's off-white (#f1f1f1 to #fbfbfb), as a white page or a pale rose is, that photo would stand on it as a
+ * faint box. There it gets a breath of light: the box is gone, and the thing hardly changes.
  */
-const PHOTO_LIFT_BELOW = 4;
-const PHOTO_LIFT = 1.035;
+const photoLift = (grounds: readonly string[]) =>
+  grounds.some((ground) => [1, 3, 5].some((at) => Number.parseInt(ground.slice(at, at + 2), 16) > 0xf5)) ? "brightness(1.035)" : "none";
 
 /** This colour as a ground for photos: itself, or as much paler as they need. */
 function groundForPhotos(color: string, most = STOREFRONT_PHOTO_GROUND_MAX_DISTANCE): string {

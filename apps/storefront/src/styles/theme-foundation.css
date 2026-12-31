@@ -1221,15 +1221,15 @@ html {
     mix-blend-mode: var(--photo-blend, darken);
   }
 
-  /* On a white page nothing darker takes a studio's off-white in: a breath of light does (tokens.ts, `theme-photo-lift`). */
+  /* A ground lighter than a studio's off-white cannot take it in: a breath of light does (tokens.ts, `photoLift`). */
   &[data-ground="white"] img {
-    filter: var(--photo-lift, none);
+    filter: var(--photo-lift, var(--theme-card-lift, none));
   }
 }
 
 .site-root[data-theme-photo$="none"] {
   --photo-ground: var(--theme-page-ground);
-  --photo-lift: var(--theme-photo-lift, none);
+  --photo-lift: var(--theme-page-lift, none);
 }
 
 /* In a box, and on the page of goods that stand in boxes, that is the box's own white. */
@@ -1243,6 +1243,7 @@ html {
 .site-root[data-theme-photo$="tints"] .product-row-track > *,
 .site-root[data-theme-photo$="tints"] .cats-list > li {
   --photo-ground: var(--theme-tint-1);
+  --photo-lift: var(--theme-tint-lift, none);
 }
 
 .site-root[data-theme-photo$="tints"] :is(.product-grid, .product-row-track, .cats-list) > :nth-child(5n + 2) { --photo-ground: var(--theme-tint-2); }
