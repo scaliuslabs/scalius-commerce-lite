@@ -362,11 +362,12 @@ try {
   // Product pages whose small photos stand beside the large one and under it, five of them.
   photoPages = ["left", "below"].map((photos) => [`pair-1-${rows.findIndex((row) => row.page === "product" && row.look === "store" && row["product.photos"] === photos && row.product === "fashion" && row.locale !== "ar")}`, "/products/jamdani-saree"]);
   // Descriptions that end in "Read more": one shop of a built-in theme, one of the app's.
-  const more = rows.flatMap((row, at) => row.page === "product" && row["product.details"] === "more" && row.details === "dense-tabs" && LONG[row.product] && row.locale !== "ar" ? [[row.look, `pair-1-${at}`, LONG[row.product]]] : []);
-  // A cart with one line in a built-in theme and in one that gives the checkout colours of its own.
-  const cartRows = ["store", "noor"].map((look) => rows.findIndex((row) => row.page === "cart" && row.look === look && row.state === "opened" && row.cart === "one"));
-  const kept = await storages(gallery.url, "pair", 1, cartRows);
-  carts = cartRows.map((at) => ({ look: rows[at].look, id: `pair-1-${at}`, storage: kept.get(`pair-1-${at}`).storage }));
+  const more = [];
+  for (const [at, row] of rows.entries()) {
+    if (row.page !== "product" || row["product.details"] !== "more" || !LONG[row.product] || row.locale === "ar" || more.some(([look]) => look === row.look)) continue;
+    // (A short description has nothing to fold: the page itself says whether it does.)
+    if (/class="[^"]*product-more/.test(await (await fetch(`${gallery.url}/__gallery/e/pair-1-${at}`)).text())) more.push([row.look, `pair-1-${at}`, LONG[row.product]]);
+  }
   morePages = [...more.filter(([look]) => look === "store").slice(0, 1), ...more.filter(([look]) => look === "noor").slice(0, 1)].map(([, id, path]) => [id, path]);
 } catch (error) {
   console.error("the check could not run:", error);

@@ -45,8 +45,9 @@ const type = async (page, selector, value) => {
   await field.pressSequentially(value);
 };
 const choosePlace = async (page, level, name) => {
-  await page.locator(`#checkout-${level}`).click();
-  await page.getByRole("option", { name }).first().click();
+  // On a phone one sheet asks for the thana by itself once the city is chosen (place-sheet.ts).
+  if (!await page.locator("dialog.places[open]").isVisible()) await page.locator(`#checkout-${level}`).click();
+  await page.getByRole("option", { name, exact: true }).first().click();
 };
 
 /**
