@@ -10081,6 +10081,14 @@ export type AppListing = {
 export type AppAdminSurfaces = {
     id: string;
     name: string;
+    /**
+     * Same-origin address of the app's icon (SVG or PNG), or null.
+     */
+    icon: string | null;
+    /**
+     * Turned on the store's chat: the dashboard shows its button, with this app's icon and name, beside the search.
+     */
+    storeChat: boolean;
     pages: Array<{
         id: string;
         title: string;

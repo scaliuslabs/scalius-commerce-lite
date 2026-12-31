@@ -642,13 +642,18 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   // Inside what opens over the page the same roles have sizes of their own (.sheet, the cart's drawer).
   const scales = new Map();
   const scaleAt = (el) => {
+    // Bangla words on another page have their language's sizes (no capitals to be smaller for).
+    const inBangla = el.closest('[lang="bn"]') !== null;
     const host = el.closest(".sheet,[data-private]") ?? document.querySelector(".site-root") ?? document.body;
-    if (!scales.has(host)) {
+    const known = `${inBangla}${host.className}`;
+    if (!scales.has(known)) {
       host.append(probe);
-      scales.set(host, ROLES.map((size) => { probe.style.fontSize = size; return Number.parseFloat(getComputedStyle(probe).fontSize); }));
+      probe.lang = inBangla ? "bn" : "";
+      scales.set(known, ROLES.map((size) => { probe.style.fontSize = size; return Number.parseFloat(getComputedStyle(probe).fontSize); }));
+      probe.removeAttribute("lang");
       probe.remove();
     }
-    return scales.get(host);
+    return scales.get(known);
   };
   const scale = scaleAt(document.body);
   (document.querySelector(".site-root") ?? document.body).append(probe);
