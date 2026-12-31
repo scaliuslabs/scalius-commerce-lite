@@ -1,5 +1,13 @@
 import type { MediaGround } from "@scalius/shared/media-variants";
 
+/** The rendition a photo's ground is measured on: small, and large enough that its edge is still the photo's. */
+const GROUND_WIDTH = 355;
+const GROUND_MIN_WIDTH = 200;
+
+export function groundWidth(widths: readonly number[]): number {
+  return widths.includes(GROUND_WIDTH) ? GROUND_WIDTH : widths.find((width) => width >= GROUND_MIN_WIDTH) ?? widths.at(-1)!;
+}
+
 /** Pixels read along the edge. */
 const SAMPLES = 240;
 /** Below this alpha a pixel shows nothing of its own. */

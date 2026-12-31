@@ -9,6 +9,8 @@ export const ADMIN_IMMUTABLE_HEADER_PATTERNS = [
   "/assets/immutable/*.css",
   // Self-hosted fonts are emitted with content hashes like the scripts.
   "/assets/immutable/*.woff2",
+  // The WebP encoder of the photo worker.
+  "/assets/immutable/*.wasm",
 ];
 /**
  * A name that ends in a content hash, which browsers may then keep for a year.

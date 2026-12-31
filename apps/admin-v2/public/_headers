@@ -6,3 +6,6 @@
 
 /assets/immutable/*.woff2
   Cache-Control: public, max-age=31536000, immutable
+
+/assets/immutable/*.wasm
+  Cache-Control: public, max-age=31536000, immutable
