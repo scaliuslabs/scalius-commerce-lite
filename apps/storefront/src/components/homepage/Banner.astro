@@ -154,7 +154,7 @@ const external = (href: string) => href.startsWith("https://");
   /* The banner's button: the theme's shape and capitals, light on a photo, the theme's own on a colour. */
   .bnr-go {
     --go: #fff;
-    --go-words: #111;
+    --go-words: var(--theme-pale-ink);
     display: inline-flex;
     align-items: center;
     min-block-size: var(--theme-control-main);
@@ -216,16 +216,16 @@ const external = (href: string) => href.startsWith("https://");
 
   .bnr:not([data-layout="half"]) .bnr-slide[data-pale] .bnr-words {
     background: linear-gradient(to top, var(--pale), color-mix(in srgb, var(--pale) 86%, transparent) calc((100% - var(--fade)) * 0.7), color-mix(in srgb, var(--pale) 60%, transparent) calc(100% - var(--fade)), transparent);
-    color: #111;
+    color: var(--theme-pale-ink);
   }
 
   .bnr:not([data-layout="half"]) .bnr-slide[data-pale] .bnr-go {
-    --go: #111;
+    --go: var(--theme-pale-ink);
     --go-words: #fff;
   }
 
   .bnr[data-pale]:not([data-layout="half"]) .bnr-steps {
-    color: #111;
+    color: var(--theme-pale-ink);
   }
 
   /* One thing on white: whole above the words, or beside them, never under them. */

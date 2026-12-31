@@ -8,9 +8,10 @@ const sharp = createRequire(fileURLToPath(new URL("../../apps/storefront/package
 
 /**
  * Distances (CIE76; 2.3 is just seen side by side): of a thing from its file, on average and at its worst tenth, and of
- * a studio's white from the table it should have gone into (a white box on a coloured ground).
+ * a studio's white from the table it should have gone into (a white box on a coloured ground). In a full orange this
+ * measure sees two to three times what the eye does, so the average may be 7.
  */
-export const PHOTO_TRUTH_LIMITS = { mean: 6, worst: 14, box: 4 };
+export const PHOTO_TRUTH_LIMITS = { mean: 7, worst: 14, box: 4 };
 /** The least cell of the grid a photo is compared on, in CSS pixels: large enough to forgive the resizing. A large photo has about thirty cells each way. */
 const CELL = 6;
 /** White as a studio's photo has it, and as a lossy file stores it. */

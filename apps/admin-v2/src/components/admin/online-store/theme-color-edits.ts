@@ -195,7 +195,7 @@ function fitThemeColors(
   // Only text that reads on the page is held on the surfaces: an unreadable text colour is its field's problem.
   const onPage = (texts: readonly string[]) => texts.filter((each) => reads(each, page));
   next.muted = untilRead(next.muted, onPage([text, ink]), page);
-  if (page !== previous.background || text !== previous.foreground) next.input = storefrontThemeFieldBorder(next);
+  if (page !== previous.background || text !== previous.foreground || next.muted !== previous.muted) next.input = storefrontThemeFieldBorder(next);
   // Where a mid-tone page and its panels leave an error no colour of its own, the panels take the page's.
   for (const panel of new Set([next.muted, page])) {
     const surfaces = [page, panel];

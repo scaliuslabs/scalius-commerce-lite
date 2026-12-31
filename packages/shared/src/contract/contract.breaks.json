@@ -891,7 +891,7 @@
  {
   "snapshot": "storefront-theme/save-reasons.snapshot.json",
   "from": "c3834811f7c56c5d",
-  "change": "checker: the version changed from 16 to 17: every stored private page is checked again.",
+  "change": "checker: the version changed from 16 to 18: every stored private page is checked again.",
   "reason": "Pre-release (every choice of a theme by itself, four new themes, Dec 31, 2026): new letters, corners and grounds of photos are checked on the buyer's own pages too. No store runs a prerelease.",
   "type": "break"
  }

@@ -1,16 +1,16 @@
 {
- "checker": 17,
+ "checker": 18,
  "policy": 2,
  "css": {
   "store's own pages": {},
   "cart shape tokens": {
-   "cart": "5rxejkrrjejo"
+   "cart": "1qrkys4187b8yo"
   },
   "payment step tokens": {
-   "checkout": "1uvcufg1ct38ck"
+   "checkout": "1tvy511hdqrv9"
   },
   "dark scheme cart tokens": {
-   "cart": "g2pn6w1cp8qk6"
+   "cart": "11y5zmd1gedc3t"
   },
   "the reference cart, both schemes": {
    "cart": "1eevkxn65subn"

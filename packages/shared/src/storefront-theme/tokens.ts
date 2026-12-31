@@ -122,7 +122,7 @@ export const STOREFRONT_TYPE_ROLES = {
 export type StorefrontTypeRoleId = keyof typeof STOREFRONT_TYPE_ROLES;
 /** The titles by the merchant's word, in px on a phone and on a computer; `medium` are the roles' own. */
 export const STOREFRONT_TITLE_SIZES = {
-  small: { banner: [28, 40], page: [20, 26], section: [16, 18], product: [18, 20], "product-long": [16, 18], name: [13, 13], price: [16, 16] },
+  small: { banner: [28, 40], page: [20, 26], section: [16, 18], product: [18, 20], "product-long": [16, 18], name: [14, 14], price: [16, 16] },
   medium: { banner: [32, 52], page: [26, 36], section: [22, 28], product: [22, 28], "product-long": [19, 23], name: [14, 14], price: [20, 22] },
   large: { banner: [42, 80], page: [34, 58], section: [28, 42], product: [28, 40], "product-long": [22, 30], name: [15, 17], price: [20, 24] },
 } as const satisfies Record<StorefrontTitles, Partial<Record<StorefrontTypeRoleId, readonly [number, number]>>>;
@@ -313,11 +313,12 @@ export function storefrontThemeFocusRing(colors: Pick<StorefrontThemeColors, "pr
 
 /**
  * A colour set's field border as the palettes give it: its `input` tint
- * taken toward the ink until it shows (3:1) against the page.
+ * taken toward the ink until it shows (3:1) against the page and its soft
+ * ground, where the letter's field may stand.
  * A border that already shows comes back as it is.
  */
-export function storefrontThemeFieldBorder(colors: Pick<StorefrontThemeColors, "input" | "background" | "foreground">): string {
-  return fieldBorder(colors.input, [colors.background], colors.foreground);
+export function storefrontThemeFieldBorder(colors: Pick<StorefrontThemeColors, "input" | "background" | "foreground" | "muted">): string {
+  return fieldBorder(colors.input, [colors.background, colors.muted], colors.foreground);
 }
 
 /**
@@ -455,7 +456,7 @@ export function storefrontDarkPalette(colors: StorefrontThemeColors): Storefront
   for (let step = 1; step <= 10 && storefrontThemeColorDistance(mutedForeground, destructive) < STOREFRONT_THEME_MIN_MUTED_ERROR_DISTANCE; step += 1) {
     destructive = liftError(mix(colors.destructive, "#ff0000", step / 10));
   }
-  const input = fieldBorder(mix(background, paper, 0.24), [background], paper);
+  const input = fieldBorder(mix(background, paper, 0.24), [background, muted], paper);
   return {
     background, foreground,
     primary, "primary-foreground": background,
@@ -573,6 +574,7 @@ export function buildStorefrontColorCss(colors: StorefrontThemeColors, headerTon
     "theme-sale": colors.destructive,
     "theme-card-ground": storefrontPhotoGround(colors),
     "theme-page-ground": photoPage(colors),
+    "theme-photo-lift": storefrontThemeColorDistance(photoPage(colors), "#ffffff") < PHOTO_LIFT_BELOW ? `brightness(${PHOTO_LIFT})` : "none",
     ...Object.fromEntries(storefrontTints(colors).map((tint, at) => [`theme-tint-${at + 1}`, tint])),
     // What lies on the page: white on a light one, a step lighter on a dark one.
     card: storefrontCardSurface(colors),
@@ -629,6 +631,13 @@ const DARK_PHOTO_GROUND_MAX_DISTANCE = 7;
 
 /** The lightest ground: a breath darker than a studio's near-white, which so goes into it. */
 const PALEST_PHOTO_GROUND = "#f5f5f5";
+
+/**
+ * Nearer to white than this a page is lighter than a studio's off-white (#f1f1f1 to #fbfbfb), which would stand on it as
+ * a faint box: there such a photo gets this much light, and loses its box while its thing hardly changes.
+ */
+const PHOTO_LIFT_BELOW = 4;
+const PHOTO_LIFT = 1.035;
 
 /** This colour as a ground for photos: itself, or as much paler as they need. */
 function groundForPhotos(color: string, most = STOREFRONT_PHOTO_GROUND_MAX_DISTANCE): string {
@@ -717,7 +726,6 @@ export function buildStorefrontTokenCss(tokens: StorefrontThemeTokens): Record<s
     ...Object.fromEntries(Object.entries(STOREFRONT_TITLE_SIZES[tokens.titles]).map(([role, size]) => [`theme-text-${role}`, storefrontFluidSize(size)])),
     "theme-caps": tokens.capitals ? "uppercase" : "none",
     "theme-caps-on": tokens.capitals ? "1" : "0",
-    "theme-button-text": tokens.capitals ? "0.8125rem" : "0.9375rem",
     "theme-caps-tracking": tokens.capitals ? "0.07em" : "0em",
     radius: rem(corners.control),
     "theme-card-radius": rem(corners.card),

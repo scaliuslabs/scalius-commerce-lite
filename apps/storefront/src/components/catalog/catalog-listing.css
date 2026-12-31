@@ -109,7 +109,7 @@
 
 .lst-head[data-head="photo"][data-pale] > .lst-head-words {
   background: linear-gradient(to top, var(--theme-card-ground), color-mix(in srgb, var(--theme-card-ground) 80%, transparent) 45%, transparent);
-  color: #111;
+  color: var(--theme-pale-ink);
 }
 
 .lst-head[data-head="photo"] .lst-count {

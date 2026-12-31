@@ -229,7 +229,7 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
       }
 
       .site-root:has(.bnr[data-opens][data-pale]) .hdr[data-over] + .hdr-row {
-        color: #111;
+        color: var(--theme-pale-ink);
       }
 
       .hdr[data-over][data-rows] {
@@ -271,7 +271,7 @@ const picture = ({ url, width, height }: NonNullable<typeof logo>, lazy: boolean
   @keyframes hdr-over-pale {
     from {
       background-color: transparent;
-      color: #111;
+      color: var(--theme-pale-ink);
     }
   }
 

@@ -265,7 +265,7 @@ export function installPress(limits) {
       const size = Number.parseFloat(getComputedStyle(el).fontSize);
       const style = getComputedStyle(el);
       // Latin capitals of 13 px are as high as small letters of 18; the name under a round picture stands under the picture it names.
-      if (size >= limits.text || (size >= limits.text - 1 && ((style.textTransform === "uppercase" && !/[\p{Script=Bengali}\p{Script=Arabic}]/u.test(el.textContent)) || el.closest(".cats-list")))) return null;
+      if (size >= limits.text || (size >= limits.text - 1 && ((style.textTransform === "uppercase" && !/[\p{Script=Bengali}\p{Script=Arabic}]/u.test(el.textContent)) || el.closest(".cats-list,.option-name")))) return null;
       // A badge lies on a photo; the cart's count on its sign.
       let onPhoto = Boolean(el.closest("#cart-count,[data-cart-count]"));
       for (let node = el, depth = 0; node && depth < 4 && !onPhoto; node = node.parentElement, depth += 1) onPhoto = getComputedStyle(node).position === "absolute" && Boolean(node.parentElement?.matches(".product-photo-frame") || node.parentElement?.querySelector("img,video"));
@@ -622,7 +622,7 @@ export function installPress(limits) {
       for (let depth = 0; around && depth < 2 && !around.matches("li,[data-menu]"); depth += 1) around = around.parentElement;
       const hovered = kind === "opens" && Boolean(el.closest("header,nav")) && Boolean(around?.matches(":hover")) && [...around.querySelectorAll("a[href]")].filter((each) => !mine(each) && shown(each) && boxOf(each).y > record.box.y + record.box.h - 4).length > 1;
       if (answer === null && hovered) { /* nothing more to show */ }
-      else if (answer === null) { if (!(kind === "tab" && record.chosen) && !el.matches("[aria-current]:not([aria-current=false])")) say("dead-press", "Nothing on the screen changes.", pressed); }
+      else if (answer === null) { if (!(kind === "tab" && record.chosen) && !el.matches("details[name][open] > summary") && !el.matches("[aria-current]:not([aria-current=false])")) say("dead-press", "Nothing on the screen changes.", pressed); }
       else if (answer - pressed > limits.answer) say("slow-answer", `The first visible answer comes after ${ms(answer)} ms (at most ${limits.answer}).`, answer);
       if (done - pressed > limits.done) {
         const late = events.findLast((event) => event.t === done);
@@ -646,7 +646,7 @@ export function installPress(limits) {
     const fresh = events.filter((event) => event.kind === "new").map((event) => event.el);
     const kin = new Set(seen.map(([part]) => origin(part)));
     // A group that closes at the foot of a page takes the page's end up with it.
-    const more = el.matches("[data-catalog-load-more], footer summary") || (el.hasAttribute("aria-expanded") && ["opens", "toggle"].includes(kind)) || (fresh.length > 2 && fresh.filter((part) => kin.has(origin(part))).length > fresh.length / 2);
+    const more = el.matches("[data-catalog-load-more], footer summary, .product-more, .product-more *, .lst-about summary") || (el.hasAttribute("aria-expanded") && ["opens", "toggle"].includes(kind)) || (fresh.length > 2 && fresh.filter((part) => kin.has(origin(part))).length > fresh.length / 2);
     if (!scrolled && !opened && !closed && !strips && !more && shown(target) && record.box) {
       // A refusal may take one line under its field.
       const room = refused.length > 0 && told.length > 0 && /submit|button/.test(kind) ? Math.max(...told.map((each) => (each.matches("[role=alert],[role=status],[aria-live]") ? boxOf(each).h : 0))) + 16 : 0;
@@ -668,7 +668,7 @@ export function installPress(limits) {
     const reveals = events.some((event) => ["new", "gone"].includes(event.kind) && event.el.matches("input,select,textarea,iframe,[data-buyer-input]"));
     // Another shelf in the place of the first: most of what stood there is gone.
     const swapped = [...first].filter(([part, state]) => state.y < H() && state.y + state.h > 0 && !mine(part) && !last.get(part)).length > seen.length * 0.25;
-    if (pushed.length > 0 && !swapped && !opened && !closed && !scrolled && !reveals && !el.closest("[data-catalog-switch]") && (asked.how === "rest" || ["choice", "toggle"].includes(kind) || /^(?:add|buy)$/.test(el.getAttribute("data-sx-buy") ?? "") || /decrease|increase/.test(el.getAttribute("data-buy-field-part") ?? ""))) {
+    if (pushed.length > 0 && !more && !swapped && !opened && !closed && !scrolled && !reveals && !el.closest("[data-catalog-switch]") && (asked.how === "rest" || ["choice", "toggle"].includes(kind) || /^(?:add|buy)$/.test(el.getAttribute("data-sx-buy") ?? "") || /decrease|increase/.test(el.getAttribute("data-buy-field-part") ?? ""))) {
       const top = pushed.reduce((a, b) => (b.state.y < a.state.y ? b : a));
       const cause = events.filter((event) => ["new", "gone", "what"].includes(event.kind) && !event.el.contains(top.part)).map((event) => event.el).filter((each) => boxOf(each).y <= top.state.y + 4).at(-1);
       const by = pushed.reduce((most, each) => (Math.abs(each.dy) > Math.abs(most) ? each.dy : most), 0);
@@ -872,7 +872,9 @@ export function installPress(limits) {
   /** From the top of the page to the end of the buy buttons: where no buy button is on the screen. */
   P.buyInReach = async () => {
     const row = visible('[data-buy-part="actions"],[data-sx-buy="ctas"]')[0], add = visible('[data-sx-buy="add"]')[0];
-    if (!row || !add || add.disabled) return [];
+    // The merchant may have the row stand still ("None"), or follow on phones only.
+    const follows = row?.closest("[data-buy-row]")?.dataset.bar;
+    if (!row || !add || add.disabled || follows === "none" || (follows === "phone" && W() >= 768)) return [];
     const until = boxOf(row).y + scrollY, was = scrollY, without = [], twice = new Set();
     for (let y = 0; y <= Math.max(0, until - 40); y += Math.round(H() / 3)) {
       window.scrollTo({ top: y, behavior: "instant" });

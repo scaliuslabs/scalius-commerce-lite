@@ -97,9 +97,19 @@
   font-size: var(--theme-text-body);
 }
 
-.prose td,
-.prose th {
+.prose :is(td, th) {
+  padding: 0.5rem 0.75rem;
+  text-align: start;
   vertical-align: top;
+}
+
+/* The first and the last stand on the text's own edges. */
+.prose :is(td, th):first-child {
+  padding-inline-start: 0;
+}
+
+.prose :is(td, th):last-child {
+  padding-inline-end: 0;
 }
 
 /* Images inside table cells: remove prose's default 2em margins */

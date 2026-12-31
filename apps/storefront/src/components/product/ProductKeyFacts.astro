@@ -32,11 +32,26 @@ const { rows, as, detailsHref, words } = Astro.props;
   </section>
 ) : (
   <p class="text-sm text-muted-foreground" data-key-facts>
-    {detailsHref ? <a href={detailsHref} class="link press-area">{keyFactsLine(rows)}</a> : keyFactsLine(rows)}
+    {detailsHref ? <a href={detailsHref} class="link key-facts-link">{keyFactsLine(rows)}</a> : keyFactsLine(rows)}
   </p>
 ))}
 
 <style is:global>
+  /* Close under the stars' line: what takes a press grows down, into the gap, and leaves the stars theirs. */
+  .key-facts-link {
+    position: relative;
+  }
+
+  .key-facts-link::before {
+    position: absolute;
+    inset: -0.25rem 0 -1rem;
+    content: "";
+  }
+
+  .buy-head:has(.key-facts-link) .buy-rating::before {
+    inset-block-end: -0.125rem;
+  }
+
   .key-facts {
     margin-block-start: var(--theme-space-tie);
     font-size: var(--theme-text-small);

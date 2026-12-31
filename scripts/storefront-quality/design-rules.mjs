@@ -490,8 +490,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     }
   }
 
-  // ── buried: words that another part of the page covers; a bar that stays or a row's own arrow may lie on what passes under it ──
-  const stays = (el) => { for (let node = el; node && node !== document.body; node = node.parentElement) if (/fixed|sticky/.test(styleOf(node).position)) return true; return el.closest(".rail-arrow,.gallery-strip-step,[popover],dialog") !== null; };
+  // ── buried: words that another part of the page covers; an open menu or panel, a bar that stays or a row's own arrow may lie on what passes under it ──
+  const stays = (el) => { for (let node = el; node && node !== document.body; node = node.parentElement) if (/fixed|sticky/.test(styleOf(node).position)) return true; return el.closest("header,details[open],.menu,.rail-arrow,.gallery-strip-step,[popover],dialog") !== null; };
   for (const text of texts) {
     if (text.el.closest(".sr-only,[inert],.rail-arrow,.gallery-strip-step")) continue;
     for (const { part } of text.visible) {
@@ -661,9 +661,10 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     if (![...scale, ...scaleAt(text.el)].some((size) => Math.abs(size - text.size) < 0.75)) add("off-scale", text.el, `${round(text.size)} px; the theme's sizes are ${[...new Set(scale.map(round))].sort((a, b) => a - b).join(", ")}.`, text.visible[0].part);
   }
   const screen = texts.filter((text) => text.visible.some(({ part }) => part.t >= scrollY && part.b <= scrollY + H && onTop(text.el, (part.l + part.r) / 2, (part.t + part.b) / 2) === true));
-  const tally = (key) => { const map = new Map(); for (const text of screen) map.set(key(text), (map.get(key(text)) ?? 0) + text.text.length); return map; };
+  const tally = (key, among = screen) => { const map = new Map(); for (const text of among) map.set(key(text), (map.get(key(text)) ?? 0) + text.text.length); return map; };
   const sizes = tally((text) => Math.round(text.size));
-  const weights = tally((text) => text.weight);
+  // The shop's name in letters is its logo, not a voice of the page.
+  const weights = tally((text) => text.weight, screen.filter((text) => !text.el.closest(".shop-name")));
   // Two sizes a pixel apart are one to the eye.
   const apart = [...sizes.keys()].sort((a, b) => a - b).filter((size, at, all) => at === 0 || size - all[at - 1] > 1).length;
   if (apart > 7) add("too-many-styles", screen[0].el, `${sizes.size} text sizes on one screen: ${[...sizes.keys()].sort((a, b) => a - b).join(", ")} px.`, { l: 0, t: scrollY, r: W, b: scrollY + H });

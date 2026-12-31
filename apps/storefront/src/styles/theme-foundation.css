@@ -116,6 +116,8 @@
   --theme-duration-base: 200ms;
   --theme-duration-slow: 280ms;
   --theme-ease: cubic-bezier(0.2, 0, 0, 1);
+  /* Words on a pale photo, whatever the page's own colours. */
+  --theme-pale-ink: #111;
   --theme-float-shadow: 0 2px 6px rgb(0 0 0 / 0.06), 0 12px 32px -8px rgb(0 0 0 / 0.22);
 }
 
@@ -162,8 +164,12 @@
   --theme-text-logo: clamp(1.25rem, 1.05rem + 0.8vw, 1.75rem);
   --theme-line-logo: 1.2;
   --theme-text-menu: calc(0.9375rem - 0.125rem * var(--theme-caps-on, 0));
+  --theme-button-text: calc(0.9375rem - 0.125rem * var(--theme-caps-on, 0));
   --theme-text-menu-large: 2rem;
   --theme-text-loud: 1.3125rem;
+  /* A name under a small picture: an option's, and a category's, of which four stand across the narrowest phones ("Smartphones" on one line). */
+  --theme-text-caption: max(var(--theme-text-badge), 0.8125rem);
+  --theme-text-tile: min(var(--theme-text-small), 3.4vw + 0.05rem);
   --theme-text-row: clamp(1rem, var(--theme-text-section), 1.375rem);
   /* A small thing's corner, a corner inside a field's, and the niche: a half circle over what stands on the theme's corner, or open below. */
   --theme-small-radius: min(var(--radius), 0.5rem);
@@ -174,9 +180,13 @@
   --theme-panel-shadow: 0 24px 48px -24px rgb(0 0 0 / 0.25), 0 0 0 100vmax rgb(0 0 0 / 0.32);
 }
 
-/* Bangla has no capitals for a menu's words to be smaller in. */
-.site-root:lang(bn) {
+/* Bangla and Arabic have no capitals: neither the smaller letters of a menu's or a button's words, nor room between them. */
+.site-root:is(:lang(bn), :lang(ar)),
+.site-root [lang="bn"] {
   --theme-text-menu: 0.9375rem;
+  --theme-button-text: 0.9375rem;
+  --theme-caps: none;
+  --theme-caps-tracking: 0em;
 }
 
 /* The heading face's Bangla weight and spacing: the theme writes both on `.site-root` too, so the names differ. */
@@ -189,8 +199,6 @@
 .site-root [lang="bn"] {
   --theme-title-weight: var(--theme-heading-weight-bangla, 600);
   --theme-title-tracking: 0em;
-  --theme-caps: none;
-  --theme-caps-tracking: 0em;
 }
 
 @media (min-width: 40rem) {
@@ -868,11 +876,11 @@ html {
   text-decoration: none;
   text-transform: var(--theme-caps, none);
   transition:
-    background-color 180ms var(--theme-ease),
-    background-size 340ms var(--theme-ease),
-    color 180ms var(--theme-ease),
-    box-shadow 180ms var(--theme-ease),
-    transform 80ms var(--theme-ease);
+    background-color var(--theme-duration-base) var(--theme-ease),
+    background-size calc(1.7 * var(--theme-duration-base)) var(--theme-ease),
+    color var(--theme-duration-base) var(--theme-ease),
+    box-shadow var(--theme-duration-base) var(--theme-ease),
+    transform var(--theme-duration-fast) var(--theme-ease);
 
   @media (hover: hover) and (pointer: fine) {
     &:hover {
@@ -1212,16 +1220,23 @@ html {
   & img {
     mix-blend-mode: var(--photo-blend, darken);
   }
+
+  /* On a white page nothing darker takes a studio's off-white in: a breath of light does (tokens.ts, `theme-photo-lift`). */
+  &[data-ground="white"] img {
+    filter: var(--photo-lift, none);
+  }
 }
 
 .site-root[data-theme-photo$="none"] {
   --photo-ground: var(--theme-page-ground);
+  --photo-lift: var(--theme-photo-lift, none);
 }
 
 /* In a box, and on the page of goods that stand in boxes, that is the box's own white. */
 .site-root[data-theme-photo$="none"] :is([data-shape="box"], [data-shape="tile"], [data-shape="beside"]),
 .site-root[data-theme-photo$="none"][data-theme-card="box"] :is(.gallery, .option-photo) {
   --photo-ground: var(--card-photo);
+  --photo-lift: none;
 }
 
 .site-root[data-theme-photo$="tints"] .product-grid > *,

@@ -245,6 +245,11 @@ const missing = (id: string) => `product-option-${id}-missing`;
     white-space: nowrap;
   }
 
+  /* On the ink of the chosen box the price reads as its value does. */
+  [data-look="joined"] .variant-option-btn.chip[aria-pressed="true"] .option-price {
+    color: inherit;
+  }
+
   .variant-option-btn[data-option-availability="incompatible"] {
     border-style: dashed;
   }
@@ -393,7 +398,7 @@ const missing = (id: string) => `product-option-${id}-missing`;
     overflow: hidden;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
-    font-size: var(--theme-text-badge);
+    font-size: var(--theme-text-caption);
     line-height: var(--theme-line-badge);
     text-align: center;
   }

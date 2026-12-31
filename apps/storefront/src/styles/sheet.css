@@ -37,7 +37,7 @@
 
 :where(.sheet[data-leaving])::backdrop {
   opacity: 0;
-  transition: opacity 200ms ease;
+  transition: opacity var(--theme-duration-base) ease;
 }
 
 :where(.sheet[data-side="start"]) {
