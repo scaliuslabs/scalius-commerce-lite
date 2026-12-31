@@ -89,6 +89,8 @@
 }
 
 .lst-head[data-head="photo"] > .lst-head-words {
+  /* Over the photo, which is painted in a layer of its own where it is laid on a ground. */
+  position: relative;
   align-content: end;
   align-self: end;
   padding: 5rem max(var(--theme-gutter), calc((100vw - var(--theme-container-width)) / 2 + var(--theme-gutter))) 1.25rem;
