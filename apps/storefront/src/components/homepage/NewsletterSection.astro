@@ -27,7 +27,7 @@ const headingId = `home-${section.id}-title`;
 
 <section class="home-section signup" aria-labelledby={headingId} data-newsletter-section>
   <Container>
-    <div class:list={["signup-box", photo && "signup-photo"]}>
+    <div class:list={["signup-box", photo && "signup-photo", photo && section.settings.fit === "whole" && "signup-whole"]}>
       {photo && <img {...pictureMark("mediaId")} {...alonePicture(photo, section.settings, "(min-width: 768px) 50vw, 100vw", 3 / 2)} src={mediaImageUrl(photo.url, 960)} srcset={mediaImageSrcSet(photo.url)} width={photo.width ?? 960} height={photo.height ?? 720} alt="" loading={aboveFold ? "eager" : "lazy"} decoding="async" />}
       <div>
         <SectionWords settings={{ eyebrow: section.settings.eyebrow }}><h2 id={headingId} class="type-section">{model.heading}</h2></SectionWords>
@@ -89,6 +89,11 @@ const headingId = `home-${section.id}-title`;
       grid-template-columns: 1fr 1fr;
       gap: 3rem;
       align-items: start;
+    }
+
+    /* Beside a picture in its own shape, which may be a tall one, they stand at its middle. */
+    .signup-whole {
+      align-items: center;
     }
   }
 </style>

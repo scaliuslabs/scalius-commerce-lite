@@ -28,6 +28,8 @@ Every key of a template's `tokens` and `blocks` at `themeVersion` 19, its values
 | `imageRatio` | `auto`, `square`, `tall`, `wide` | `square` | The shape of a product photo's frame on cards |
 | `photoFit` | `whole`, `fill` | `whole` | A photo of another shape: stands whole in the frame, or fills it and is cut |
 | `photoGround` | `none`, `soft`, `tints` | `none` | What lies behind a photo: nothing, one colour, or every product on a colour of its own |
+| `cartSign` | `bag`, `cart`, `basket` | `cart` | What stands for the cart, wherever the shop shows it |
+| `iconLine` | `fine`, `normal`, `bold` |  | How heavy the lines of the shop's icons are |
 | `headerTone` | `light`, `dark`, `brand` | `brand` | The colours of the store's header |
 | `colors`, `darkColors` | every colour below, as `#rrggbb`; `darkColors` may be `null` |  | The colours of light and of dark pages |
 
@@ -60,6 +62,7 @@ The store's own header. With a header skin only the keys marked below still coun
 | `topBar.variant` | `announcement` | `announcement` | The line above the header | no |
 | `topBar.settings.text` | text, up to 160 characters | empty | The announcement; empty: no line, and `data.announcement` is empty | counts |
 | `topBar.settings.link` | text, up to 2048 characters, `null` | `null` | Where a press on it goes | counts |
+| `topBar.settings.icon` | an icon: `{ "source": "store", "name": "truck" }`, or `{ "source": "none" }` |  | The icon before it; without one, none | no |
 | `header.variant` | `inline-nav`, `search-first`, `centered-logo`, `two-rows` | `search-first` | The header's layout | no |
 | `header.settings.talk` | `none`, `ask`, `call` | `none` | How a buyer reaches the shop from it: one button that asks, or the phone number | no |
 | `header.settings.over` | `true`, `false` | `false` | The header lies over the first photo of the homepage | no |
@@ -68,6 +71,10 @@ The store's own header. With a header skin only the keys marked below still coun
 | `navigation.source` | `auto`, `menu`, `none` | `auto` | The links of the menus: the merchant's own and the categories, his menu alone, or none | counts |
 | `mobileNav.variant` | `menu`, `bottom-tabs` | `bottom-tabs` | The menu alone on phones, or a bar of tabs at the foot too | counts |
 | `mobileNav.settings.tabs` | 3 to 5 (`bottom-tabs`) | a list | The bar's tabs ([Templates](themes.md#templates)) | counts |
+| `facts.delivery` | an icon: `{ "source": "store", "name": "truck" }`, or `{ "source": "none" }` |  | The icon beside the delivery charge, in the delivery strip and under the buy buttons; without one, the store's own, as for the next three | no |
+| `facts.pickup` | an icon: `{ "source": "store", "name": "truck" }`, or `{ "source": "none" }` |  | Beside pickup from a shop | no |
+| `facts.cod` | an icon: `{ "source": "store", "name": "truck" }`, or `{ "source": "none" }` |  | Beside cash on delivery | no |
+| `facts.returns` | an icon: `{ "source": "store", "name": "truck" }`, or `{ "source": "none" }` |  | Beside returns | no |
 
 ### Product card
 
@@ -92,6 +99,7 @@ Categories, collections, brands and search. With a listing skin only the keys ma
 | `listing.layout.variant` | `pictures`, `rows`, `overview` | `pictures` | Pictures, rows with facts, or a row per sub-category | no |
 | `listing.filters` | `left`, `drawer`, `above` | `left` | The filters in a column at the left of a computer, or as buttons above the products | counts |
 | `listing.head` | `words`, `photo`, `half` | `words` | The top of the page: words alone, or with the category's photo | no |
+| `listing.photos` | `fill`, `whole` |  | The categories' pictures, here and in the menu, fill their frames or show whole; without it, as each place needs | no |
 | `listing.groups` | `pills`, `pictures`, `words` | `pictures` | How sub-categories stand above the products | no |
 | `listing.more` | `button`, `numbers`, `scroll` | `button` | How the next products come | no |
 
@@ -133,6 +141,7 @@ How a content page and a post set the merchant's words. Their colours and letter
 | `post.image` | `inside`, `wide`, `edge`, `none` | `wide` | As a page's |
 | `post.headings` | `open`, `folded` | `open` | As a page's |
 | `post.contents` | `true`, `false` | `false` | As a page's |
+| `post.covers` | `fill`, `whole` |  | The posts' photos in the list of posts fill their frames or show whole |
 | `post.byline` | `true`, `false` | `true` | The author, the date and the reading time under the title |
 
 ### Footer

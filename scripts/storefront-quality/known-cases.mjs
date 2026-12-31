@@ -39,6 +39,8 @@ const NAMES = (gap) => page(`<nav style="display:flex;gap:${gap}px">${["All Foot
 const SHELF = (gap) => page(`<div class="product-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:${gap}px 12px">${["Saree", "Shawl", "Scarf", "Panjabi"].map((name) => `<article class="product-card"><div style="height:150px;background:#dde"></div><p style="margin-top:8px">${name}</p><button class="btn" style="width:100%;margin-top:12px">Choose options</button></article>`).join("")}</div>`);
 /** A picture (1:2) in its frame, as a section of the shop marks it. */
 const PICTURED = (frame, fit) => page(`<section data-section-id="s"><div data-picture="mediaId" style="width:320px;${frame};background:#dde"><img alt="" src="/media/product-1.svg" style="display:block;width:100%;height:100%;object-fit:${fit}"></div></section>`);
+/** A thing on white cut in a banner; `data-filled`: because the merchant asked for it. */
+const FILLED = (asked) => page(`<div data-banner><div data-pale${asked}><img alt="" src="/media/product-1.svg" style="display:block;width:320px;height:320px;object-fit:cover"></div></div>`);
 /** The end of a page over a dark footer. */
 const FOOT = (room) => `${page(`<div style="padding-bottom:${room}px;margin-bottom:-16px"><div style="height:120px;background:#dde"></div><p>Arc Desk Lamp</p></div>`).replace("</main></html>", "")}</main><footer style="padding:32px 16px;background:#101b35;color:#fff">Shop by category</footer></html>`;
 const PHOTO = (more = "") => `<div style="height:820px;background:#7a8c84;${more}"></div>`;
@@ -195,8 +197,8 @@ export const KNOWN_CASES = {
   "no-air": { bad: [FOOT(0)], good: [FOOT(40)] },
   "cut-photo": {
     // A photo's name says what it is: the gallery's product photos are `product-<n>`.
-    bad: [page(`<style>:root{--theme-image-fit:contain}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:cover">`)],
-    good: [page(`<style>:root{--theme-image-fit:contain}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:contain">`), page(`<style>:root{--theme-image-fit:cover}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:cover">`)],
+    bad: [page(`<style>:root{--theme-image-fit:contain}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:cover">`), FILLED("")],
+    good: [FILLED(" data-filled"), page(`<style>:root{--theme-image-fit:contain}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:contain">`), page(`<style>:root{--theme-image-fit:cover}</style><img alt="" src="/media/product-1.svg" style="width:300px;height:300px;object-fit:cover">`)],
   },
   "paper": {
     bad: [{ state: "print", html: page(`<h1>Order 1042</h1><p>৳2,560 to pay</p><a href="#" class="btn main">Pay now</a>`) }, { state: "print", html: page(`<p>৳2,560 to pay</p>`) }],

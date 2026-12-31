@@ -523,6 +523,7 @@ export const policies = [
       "apps/storefront/src/components/ThemeEditorMark.astro": "a page part's own markup (its rendered slot), with the theme editor's mark written on its outermost elements, only in a theme preview",
       "apps/storefront/src/components/apps/AppHeadTags.astro": "apps' JSON-LD, each string written by serializeSchemaJsonLd (serializeJsonLd escapes `<`) when the API read the app's head",
       "apps/storefront/src/components/icons/Icon.astro": "constant SVG glyphs",
+      "apps/storefront/src/components/icons/StoreIcon.astro": "constant SVG glyphs (the merchant chooses one by name; his own picture is an <img>)",
       "apps/storefront/src/components/CoreFooter.astro": "constant SVG glyphs (socialGlyphMarkup)",
       "apps/storefront/src/lib/checkout/location-combobox.ts": "constant SVG icons",
       "apps/storefront/src/components/RichContentPieces.astro": "writes renderRichHtml's pieces: SafeHtml cut only at the slots its product cards fill",

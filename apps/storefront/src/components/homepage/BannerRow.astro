@@ -57,13 +57,15 @@ const FRAME = { full: 2.5, "two-up": 16 / 9, "three-up": 4 / 5, "four-up": 4 / 5
         const external = href?.startsWith("https://");
         const whole = storefrontBannerFit(section) === "whole";
         const shape = photo && photoShape(photo);
+        // One thing on white stands over the words of its banner, never under them.
+        const beside = Boolean(photo && whole && words && isPale(photo));
         const back = photo && whole && shape && !isPale(photo) && !(own && Math.abs(shape / own - 1) < 0.02 && shape >= 1.9) ? `--back:url(${mediaImageUrl(photo.url, 144)});--back-phone:var(--back)` : undefined;
         const point = photo && !whole && photoPoint(photo, section.settings.focalPoint);
         return (
           <div class="bnr" data-layout="strip" data-plain={photo ? undefined : ""} data-own={own ? "computer phone" : undefined} style={own ? `--own:${own};--own-phone:${Math.max(own, STOREFRONT_OWN_SHAPE_PHONE)};--most:${storefrontOwnShapeMost(own) * 100}svh` : undefined} data-home-section={grouped ? "banner" : undefined} data-section-id={grouped ? section.id : undefined} data-theme-section-id={grouped && previewMarks ? section.id : undefined}>
-            <Frame class="bnr-slide" data-pale={photo && whole && isPale(photo) ? "" : undefined} href={href} aria-label={href && !words && !photo?.alt ? copy.banner(1) : undefined} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined}>
+            <Frame class="bnr-slide" data-pale={photo && whole && isPale(photo) ? "" : undefined} data-beside={beside ? "" : undefined} href={href} aria-label={href && !words && !photo?.alt ? copy.banner(1) : undefined} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined}>
               {photo && (
-                <picture {...pictureMark("mediaId")} data-back={back ? "" : undefined} style={back}>
+                <picture {...(beside ? {} : pictureMark("mediaId"))} data-back={back ? "" : undefined} style={back}>
                   <img style={[point && `--photo-at:${point}`, whole && "--laid:contain"].filter(Boolean).join(";") || undefined} src={mediaImageUrl(photo.url, 960)} srcset={mediaImageSrcSet(photo.url)} sizes={whole ? SIZES[layout] : coverSizes(SIZES[layout], FRAME[layout], photo)} alt={title ? "" : photo.alt} width={photo.width ?? 1600} height={photo.height ?? 600} loading={aboveFold ? "eager" : "lazy"} decoding="async" />
                 </picture>
               )}
@@ -112,6 +114,26 @@ const FRAME = { full: 2.5, "two-up": 16 / 9, "three-up": 4 / 5, "four-up": 4 / 5
     padding-inline: 1rem;
   }
 
+  .bnr-row:not([data-row="full"]) .bnr[data-layout="strip"] .bnr-slide[data-beside] {
+    aspect-ratio: 16 / 9;
+    grid-template: minmax(4rem, 1fr) auto / minmax(0, 1fr);
+  }
+
+  .bnr-row:is([data-row="three-up"], [data-row="four-up"]) .bnr[data-layout="strip"] .bnr-slide[data-beside] {
+    aspect-ratio: 4 / 5;
+  }
+
+  .bnr-row:not([data-row="full"]) .bnr[data-layout="strip"] .bnr-slide[data-beside] picture {
+    grid-area: 1 / 1;
+    margin-block-start: 1rem;
+  }
+
+  .bnr-row:not([data-row="full"]) .bnr[data-layout="strip"] .bnr-slide[data-beside] .bnr-words {
+    grid-area: 2 / 1;
+    align-self: end;
+    padding-block: 0.75rem 1rem;
+  }
+
   .bnr-row[data-row="four-up"] {
     grid-template-columns: 1fr 1fr;
   }
@@ -131,6 +153,11 @@ const FRAME = { full: 2.5, "two-up": 16 / 9, "three-up": 4 / 5, "four-up": 4 / 5
   }
 
   @media (max-width: 47.99rem) {
+    /* Two of them share a phone's width. */
+    .bnr-row[data-row="four-up"]:is(.bnr-row) .bnr .bnr-title {
+      font-size: var(--theme-text-row);
+    }
+
     .bnr[data-plain]:is(.bnr) :is(.bnr-text, .bnr-small) {
       display: block;
     }

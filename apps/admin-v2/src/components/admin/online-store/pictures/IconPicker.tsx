@@ -70,26 +70,22 @@ export default function IconPicker({ chosen, hint, none, onChoose, onOwn }: {
   return (
     <>
       <div className="border-b border-border p-2">
-        <div className="relative">
-          <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input
-            id="icon-search"
-            type="search"
-            value={query}
-            placeholder={t("iconSearch")}
-            aria-label={t("iconSearch")}
-            autoComplete="off"
-            className="ps-8"
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowDown") { event.preventDefault(); buttons()[0]?.focus(); }
-              // Enter takes the first that was found.
-              if (event.key === "Enter" && query.trim() && groups[0]?.icons[0]) { event.preventDefault(); onChoose({ source: "store", name: groups[0].icons[0] }); }
-            }}
-          />
-        </div>
+        <Input
+          id="icon-search"
+          type="search"
+          prefix={<Search className="size-4" />}
+          value={query}
+          placeholder={t("iconSearch")}
+          aria-label={t("iconSearch")}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown") { event.preventDefault(); buttons()[0]?.focus(); }
+            // Enter takes the first that was found.
+            if (event.key === "Enter" && query.trim() && groups[0]?.icons[0]) { event.preventDefault(); onChoose({ source: "store", name: groups[0].icons[0] }); }
+          }}
+        />
       </div>
-      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- the arrows move between the buttons in it */}
+      {/* The arrows move between the buttons in it. */}
       <div ref={list} onKeyDown={onKeyDown} className="h-72 min-h-0 space-y-3 overflow-y-auto overscroll-contain p-2">
         {found ? null : <p role="status" className="p-2 text-body text-muted-foreground">{t("iconNothing")}</p>}
         {groups.map((group) => (

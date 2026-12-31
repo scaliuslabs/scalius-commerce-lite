@@ -13,7 +13,6 @@ import {
   EMPTY_STOREFRONT_BRAND_ASSETS,
   STOREFRONT_BRAND_IMAGE_KEYS,
 
-  STOREFRONT_MOBILE_TAB_LIMITS,
   storefrontBrandAssets,
   storefrontThemeBrandMediaIds,
   storefrontThemeSkinMediaCandidates,
@@ -149,18 +148,22 @@ export function planPublishedThemeBrandMedia(db: Database) {
         SELECT CAST(layout_value.value AS TEXT)
         FROM ${themeSettings}, json_each(${themeSettings.colors}, '$.layouts') AS named_layout, json_each(named_layout.value, '$.skin.values') AS layout_value
         WHERE ${themeSettings.id} = 'default' AND layout_value.type = 'text'`;
-    // The merchant's own pictures among the blocks' icons, in one term: the tabs' beside the announcement's and the delivery facts'.
+    // The merchant's own pictures among the blocks' icons: the announcement's and the delivery facts', then the phone tabs' (a path has no
+    // array index: PostgreSQL's reader knows members only).
     const iconIds = sql`
         SELECT CAST(json_extract(icon.value, '$.image') AS TEXT)
         FROM ${themeSettings}, json_each(json_array(
             json_extract(${themeSettings.colors}, '$.blocks.topBar.settings.icon'),
             json_extract(${themeSettings.colors}, '$.blocks.facts.delivery'), json_extract(${themeSettings.colors}, '$.blocks.facts.pickup'),
-            json_extract(${themeSettings.colors}, '$.blocks.facts.cod'), json_extract(${themeSettings.colors}, '$.blocks.facts.returns'),
-            ${sql.join(Array.from({ length: STOREFRONT_MOBILE_TAB_LIMITS.max }, (_, tab) => sql`json_extract(${themeSettings.colors}, ${sql.raw(`'$.blocks.mobileNav.settings.tabs[${tab}].icon'`)})`), sql`, `)}
+            json_extract(${themeSettings.colors}, '$.blocks.facts.cod'), json_extract(${themeSettings.colors}, '$.blocks.facts.returns')
         )) AS icon
         WHERE ${themeSettings.id} = 'default' AND icon.type = 'object'`;
+    const tabIds = sql`
+        SELECT CAST(json_extract(tab.value, '$.icon.image') AS TEXT)
+        FROM ${themeSettings}, json_each(${themeSettings.colors}, '$.blocks.mobileNav.settings.tabs') AS tab
+        WHERE ${themeSettings.id} = 'default' AND tab.type = 'object'`;
     const statement = db.select(homeMediaColumns).from(media).where(and(
-        sql`${media.id} IN (${sql.join([brandIds, skinIds, layoutIds, iconIds], sql` UNION ALL `)})`,
+        sql`${media.id} IN (${sql.join([brandIds, skinIds, layoutIds, iconIds, tabIds], sql` UNION ALL `)})`,
         notInArray(media.status, ["deleting", "deleted"]),
     ));
     return {

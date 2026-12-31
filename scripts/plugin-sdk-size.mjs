@@ -131,7 +131,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // a file with its two limits, a chat's words and pay link, and the styles of a theme's looks.
     // A chat's photos both ways and conversations as a dashboard target.
     // Files a form on an app's page takes (+9).
-    "./manifest": 1534, // 1533.8 with a photo's focus point; 1529.4; 1519.7; 1513.6 with customs facts, typed hosts, line answers and what rules start from; 1507.9 (1460.2)
+    "./manifest": 1543, // 1540 with icons and a picture's fit; 1533.8 with a photo's focus point; 1529.4; 1519.7; 1513.6 with customs facts, typed hosts, line answers and what rules start from; 1507.9 (1460.2)
     // The harness answers every stable operation as the sealed contract does (+105, the wave's operations) and
     // checks and sends an admin screen as the dashboard does (+21, the newer blocks and the form logic).
     // It also runs a full screen and an app's own device outside the dashboard as the store does.
@@ -142,8 +142,8 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // Deposits, kept cards and changed answers in the sealed contract (+4.3).
     // Files a page is given, kept and refused as the store does, and media.import_file (+14).
     // An order's items edited: its quote and its write in the sealed contract (+18).
-    "./testing": 2495, // 2494; 2466.5; 2452.2; 2447.9; 2439.9 (2352.9), a developer's own tests: the sealed contract is most of it
-    "./storefront/testing": 1030, // 981.8 (980.8)
+    "./testing": 2504, // 2501.2 with icons and a picture's fit; 2494; 2466.5; 2452.2; 2447.9; 2439.9 (2352.9), a developer's own tests: the sealed contract is most of it
+    "./storefront/testing": 1034, // 1032.1 with the icons' outlines; 981.8 (980.8)
   },
   // Apps bundled against the packed SDK: `plugin.js` (unminified) and `storefront.js` (minified).
   apps: {

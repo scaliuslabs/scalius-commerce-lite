@@ -975,7 +975,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   // ── cut-photo ──
   // A thing on white is shown whole in a page's head, whatever the theme does with its cards.
   for (const image of document.querySelectorAll(".lst-head img, [data-banner] img")) {
-    if (!seen(image) || styleOf(image).objectFit !== "cover" || !image.naturalWidth || !image.closest("[data-pale]")) continue;
+    // (Filled because the merchant said so, a thing on white is cut as he asked.)
+    if (!seen(image) || styleOf(image).objectFit !== "cover" || !image.naturalWidth || !image.closest("[data-pale]") || image.closest("[data-filled]")) continue;
     const box = boxOf(image);
     const [is, own] = [box.w / box.h, image.naturalWidth / image.naturalHeight];
     if (own < 1.6 && Math.min(is, own) / Math.max(is, own) < 0.85) add("cut-photo", image, `Shows ${Math.round((100 * Math.min(is, own)) / Math.max(is, own))}% of a thing photographed on white.`);

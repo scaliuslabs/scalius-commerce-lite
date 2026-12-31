@@ -1,8 +1,4 @@
-import {
-  type HeroSlide,
-  type HeroSlidePrice,
-  type HeroSlideViewport,
-} from "@scalius/shared/hero-slider";
+import type { HeroSlide, HeroSlidePrice, HeroSlideViewport } from "@scalius/shared/hero-slider";
 import { mediaGroundOf } from "@scalius/shared/media-variants";
 import { storefrontSlideFit } from "@scalius/shared/storefront-theme";
 import type { StorefrontHeroSlide, StorefrontSectionOf } from "@scalius/shared/storefront-theme";

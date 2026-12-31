@@ -125,10 +125,15 @@ function heroFrame(theme: Theme, section: StorefrontSectionOf<"hero">, at: numbe
     case "half": {
       const words = slides[at] !== undefined && !storefrontSlideIsReadyMade(slides[at]);
       const margin = (window.width - pageWidth({ tokens: theme.tokens }, window)) / 2;
-      if (own) return inShape(box(window.width, 0), own, window);
-      if (phone) return arch ? box(window.width - 2 * margin, window.width - 2 * margin) : box(window.width, window.width / 1.25);
       const half = words ? window.width / 2 : window.width;
-      return box(arch ? Math.min(0.76 * half, 34 * REM) : half, clamp(24 * REM, 0.64 * window.height, 42 * REM));
+      const wide = arch ? Math.min(0.76 * half, 34 * REM) : half;
+      if (own) {
+        const row = inShape(box(window.width, 0), own, window);
+        // Beside its words it has half of the row that a ready-made banner before it shaped.
+        return !phone && words ? box(half, row.height) : row;
+      }
+      if (phone) return arch ? box(window.width - 2 * margin, window.width - 2 * margin) : box(window.width, window.width / 1.25);
+      return box(wide, clamp(24 * REM, 0.64 * window.height, 42 * REM));
     }
     case "trio": {
       const many = Math.min(slides.length, 3);
@@ -290,7 +295,7 @@ function placeOf(theme: Theme, section: StorefrontSection, path: string, { sizeO
       const banners = row?.length ? row : [section];
       const own = storefrontBannerOwnShape(banners) ? shapeOf(banners[0]!.settings.mediaId) : null;
       return {
-        kind: storefrontBannerIsReadyMade(section) ? "ready" : "words",
+        kind: storefrontBannerIsReadyMade(section) ? "ready" : storefrontBannerFit(section) === "whole" && onWhite(section.settings.mediaId ? sizeOf?.(section.settings.mediaId) : null) ? "thing" : "words",
         fit: () => storefrontBannerFit(section),
         frame: (window, filled) => bannerFrame(inner(window), storefrontBannerRow(section.settings.layout, banners.length), window, filled && banners[0]!.id === section.id ? null : own),
       };

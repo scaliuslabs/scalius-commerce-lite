@@ -59,6 +59,8 @@ async function judge({ contexts, server, row, id, known, out, cropLeft }) {
     if (row.state === "print") measured.findings = measured.findings.filter(({ rule }) => ON_PAPER.includes(rule));
     measured.scrollY = await page.evaluate(() => scrollY);
     result.findings.push(...measured.findings, ...await contrastFindings(page, measured), ...(row.state === "loading" ? [] : await photoFindings(page)), ...(id.startsWith("pictures-") ? await pictureFindings(page, server.url, id) : []));
+    // Words over a banner that has words of its own, because the merchant had it fill the frame: no shade saves that, and the customizer asks him.
+    if (row.picture?.startsWith("drawn") && row.fit === "fill") result.findings = result.findings.filter(({ rule }) => rule !== "contrast");
     if (loaded.value > MAX_SHIFT) result.findings.push({ rule: "layout-shift", at: loaded.from[0] ?? "page", what: loaded.from.join(", "), message: `The page moved by ${loaded.value.toFixed(3)} while it loaded (at most ${MAX_SHIFT}).`, box: { x: 0, y: 0, w: width, h: height } });
     result.shot = `shots/${id}.jpg`;
     await page.screenshot({ path: join(out, result.shot), type: "jpeg", quality: 62, animations: "allow", caret: "hide" });

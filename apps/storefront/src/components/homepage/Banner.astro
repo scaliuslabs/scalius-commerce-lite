@@ -510,6 +510,11 @@ const external = (href: string) => href.startsWith("https://");
     padding: var(--fade) 0.875rem 0.875rem;
   }
 
+  /* Their titles are small words, which need as dark a shade as the ones at the foot. */
+  .bnr:not([data-plain]):is([data-layout="trio"], [data-layout="strip"]) .bnr-slide:not([data-pale]) .bnr-words {
+    background: linear-gradient(to top, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.56) calc(100% - var(--fade)), rgb(0 0 0 / 0.16) calc(100% - var(--fade) * 0.5), transparent);
+  }
+
   .bnr:is([data-layout="trio"], [data-layout="strip"]) .bnr-title {
     font-size: var(--theme-text-section);
     line-height: var(--theme-line-section);
@@ -681,6 +686,11 @@ const external = (href: string) => href.startsWith("https://");
       padding-block-end: 0.15em;
       font-size: var(--theme-text-row);
       letter-spacing: 0;
+    }
+
+    /* Bangla reaches higher: without this the tops of a fourth line show under the third. */
+    .bnr[data-layout="strip"] .bnr-title:lang(bn) {
+      line-height: 1.55;
     }
   }
 
