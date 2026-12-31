@@ -254,7 +254,7 @@ export const inventoryMessages = defineMessages({
     inTransit: "পথে আছে",
     committed: "অর্ডারে রাখা",
     available: "বিক্রির জন্য আছে",
-    availableCount: "{count}টি বিক্রির জন্য আছে",
+    availableCount: "বিক্রির জন্য {count}টি",
     // A space, not টি: the table cell shows the bare number, and the name must hold it as a word (WCAG 2.5.3).
     availableSummary: "{count} বিক্রির জন্য আছে",
     availableBreakdown: "{summary}। বিস্তারিত দেখুন",

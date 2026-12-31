@@ -951,7 +951,7 @@ body.editor-fullscreen-active [data-slot="dialog-content"] {
   }
 }
 
-/* A link button in a column of text, or a quiet one beside a badge: as tall as a button, and long words wrap instead of pushing a narrow
+/* A link button in a column of text: as tall as a button, and long words wrap instead of pushing a narrow
    card wide (N3). Here, not in the button's classes, which every page downloads first. */
 @utility link-words {
   height: auto !important;
