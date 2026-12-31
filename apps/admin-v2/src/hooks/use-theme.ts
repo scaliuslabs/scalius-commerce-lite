@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 /**
  * Light/dark theme. index.html applies the `dark` class before first paint:
@@ -76,8 +76,11 @@ export function useTheme(): {
   };
 }
 
-/** Follows the system theme until the merchant picks one, and syncs other tabs. */
-export function ThemeProvider({ children }: { children: ReactNode }) {
+/**
+ * Follows the device's theme until the merchant picks one, and a choice made
+ * in another tab. The root route calls it once, so every screen follows.
+ */
+export function useFollowTheme(): void {
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const sync = () => applyTheme(savedTheme() ?? systemTheme());
@@ -91,6 +94,4 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("storage", onStorage);
     };
   }, []);
-
-  return children;
 }

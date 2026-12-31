@@ -1,7 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { DevicePairingPage } from "~/components/admin/agent-access";
-import { ThemeProvider } from "~/components/admin/layout/ThemeProvider";
 import { DeferredToaster } from "~/components/ui/deferred-toaster";
 import { OWNER_ONLY_DENIAL } from "~/lib/admin-access";
 import { getFreshAdminRouteContext } from "~/lib/admin-route-context";
@@ -30,9 +29,9 @@ export const Route = createFileRoute("/connect")({
 
 function ConnectRoute() {
   return (
-    <ThemeProvider>
+    <>
       <DevicePairingPage />
       <DeferredToaster />
-    </ThemeProvider>
+    </>
   );
 }

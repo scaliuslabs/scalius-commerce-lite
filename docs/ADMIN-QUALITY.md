@@ -45,6 +45,7 @@ Each finding has a stable rule id and names the rule of "The polish bar" in `app
 | `table-scroll` | A table scrolls sideways inside its card; a report is the one exception (`allowlist.json`) | N2, T16 | yes |
 | `truncation-broken` | Text set to truncate widens its table instead (tried with a long value), or a line clamp draws more lines than it allows | N4, T16 | yes |
 | `shade-light` | A shade or shadow is lighter than the surface it falls on | K6 | yes |
+| `theme-follow` | The page keeps its theme while the device changes to the other | K6 | yes |
 | `shade-idle` | A pinned column casts a shade while nothing is hidden under it (a table that scrolls is tried at both ends) | K6 | yes |
 | `leaked-value` | A raw translation key, ICU syntax, undefined, NaN, [object Object] or Invalid Date is visible | Y1 | yes |
 | `page-error` | An uncaught script error | - | yes |

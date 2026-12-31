@@ -1,5 +1,6 @@
 import { Outlet, createRootRouteWithContext, HeadContent } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
+import { useFollowTheme } from "~/hooks/use-theme";
 
 interface RouterContext {
   queryClient: QueryClient;
@@ -12,6 +13,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 });
 
 function RootComponent() {
+  useFollowTheme();
   return (
     <>
       <HeadContent />

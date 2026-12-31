@@ -5,7 +5,7 @@
  */
 import { useEffect } from "react";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
-import { ThemeProvider, useTheme } from "~/components/admin/layout/ThemeProvider";
+import { useTheme } from "~/hooks/use-theme";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { LOCALES, setLocale, useLocale, useMessages, type Locale } from "~/i18n";
@@ -56,14 +56,6 @@ function restoreTyped() {
 }
 
 function AuthLayout() {
-  return (
-    <ThemeProvider>
-      <AuthFrame />
-    </ThemeProvider>
-  );
-}
-
-function AuthFrame() {
   const t = useMessages(authMessages);
   const locale = useLocale();
   const { theme } = useTheme();

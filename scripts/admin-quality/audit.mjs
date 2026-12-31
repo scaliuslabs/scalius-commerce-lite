@@ -140,12 +140,18 @@ export function judgeTruncation({ overClamped, widened, cutNumbers }) {
 async function auditOtherTheme(page, { theme, first, axeSource, shot }) {
   await page.emulateMedia({ colorScheme: theme });
   await page.waitForTimeout(200);
+  // Without this the run would judge the first theme twice and call it dark.
+  const worn = await page.evaluate(() => (document.documentElement.classList.contains("dark") ? "dark" : "light"));
+  if (worn !== theme) {
+    await page.emulateMedia({ colorScheme: first });
+    return { findings: [finding("theme-follow", "serious", `The device turned ${theme} and the page stayed ${worn}.`, ["html"])], shown: false };
+  }
   const findings = [...(await judgeShades(page)), ...(await runAxe(page, axeSource, { type: "rule", values: ["color-contrast"] }))];
   for (const item of findings) item.message = `In ${theme}: ${item.message}`;
   if (shot) await screenshot(page, shot).catch(() => {});
   await page.emulateMedia({ colorScheme: first });
   await page.waitForTimeout(100);
-  return findings;
+  return { findings, shown: Boolean(shot) };
 }
 
 /** The static rules over the facts collected in the page. */
@@ -372,8 +378,9 @@ export async function auditPage({ context, job, width, locale, baseOrigin, axeSo
 
     for (const theme of themes.slice(1)) {
       const relative = shots ? `shots/${job.id}/${width}-${locale}-${theme}.jpg` : null;
-      findings.push(...(await auditOtherTheme(page, { theme, first: themes[0], axeSource, shot: relative && join(out, relative) })));
-      if (relative) otherShots.push({ label: theme, path: relative });
+      const other = await auditOtherTheme(page, { theme, first: themes[0], axeSource, shot: relative && join(out, relative) });
+      findings.push(...other.findings);
+      if (other.shown) otherShots.push({ label: theme, path: relative });
     }
 
     // Keyboard and interaction come last: they change the page.

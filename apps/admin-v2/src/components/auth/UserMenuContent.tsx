@@ -12,7 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useTheme, type ThemePreference } from "@/components/admin/layout/ThemeProvider";
+import { useTheme, type ThemePreference } from "~/hooks/use-theme";
 import { useShell } from "@/components/admin/layout/shell";
 import { signOutOfDashboard } from "@/lib/end-session";
 import { LOCALES, useLocale, useMessages, type Locale } from "~/i18n";
