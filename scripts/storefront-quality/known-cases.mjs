@@ -4,7 +4,7 @@
 // misses its bad page or reports a good one. A new rule starts here, and a
 // false alarm on a real page becomes a good page here.
 import { CLS_INIT } from "../quality-shared/page-checks.mjs";
-import { DESIGN_RULES, measureDesign, measureFocus, measureScrollJump, pageFingerprint } from "./design-rules.mjs";
+import { DESIGN_RULES, measureDesign, measureFocus, measureMoments, measureScrollJump, pageFingerprint } from "./design-rules.mjs";
 import { photoFindings, studioPhoto } from "./photo-truth.mjs";
 import { contrastFindings } from "./pixel-rules.mjs";
 import { browserOptions } from "./gallery.mjs";
@@ -54,6 +54,11 @@ const PANEL = (style) => page(`<details open style="position:relative"><summary 
 /** A home whose opening is a photo as wide as the phone and a button far under it: a card's own, or the opening's. */
 const OPENING = (card) => ({ page: "home", html: page(`<section style="margin:0 -16px"><article class="${card}"><img alt="" style="display:block;width:100%;height:560px;object-fit:cover" src="/media/lookbook.svg"><h2 style="padding:16px">Floor Lamp</h2><button class="btn" style="margin:24px 16px">Add to cart</button></article></section>`) });
 
+/** A list of places over a checkout's fields: the theme's colours for the form had taken its ground away (the owner's phone, 1 January 2027). */
+const PLACES = (ground) => page(`<label>Full name<br><input type="text" style="width:100%"></label><p>Get the receipt by email</p><div style="position:fixed;inset:0;z-index:70;${ground}"><ul role="listbox" style="margin:0;padding:12px 24px;list-style:none">${["Bagerhat", "Bandarban", "Barguna"].map((name) => `<li role="option" style="min-height:48px">${name}</li>`).join("")}</ul></div>`);
+/** What the button says once the product is in the cart, in half a phone's width (the owner's phone, 1 January 2027: it broke over two lines). */
+const ADDED = (style) => page(`<div class="row" style="width:290px"><button class="btn" style="flex:1">Buy now</button><button class="btn main button-main" style="flex:1;position:relative" data-word="Added to your cart">Add to cart</button></div><style>.button-main[data-done]::before{content:"\\2713  " attr(data-done);position:absolute;inset:0;font:600 16px/20px Arial;${style}}</style>`);
+
 /** `silent-setting` compares two pages: what a changed setting draws, beside the page without the change. */
 export const SILENT_CASES = {
   same: [`<p>Jamdani</p>`, `<style>:root{--unused:red}</style><p>Jamdani</p>`],
@@ -66,8 +71,12 @@ export const SILENT_CASES = {
 export const KNOWN_CASES = {
   "overlap": {
     // Noor's colour choice, 29 December 2026: each label as wide as its dot, so a name ran over the next dot.
-    bad: [page(colours("width:44px")), page(`<div class="row"><button class="btn">Add to cart</button><button class="btn" style="margin-left:-20px">Buy now</button></div>`), PANEL(""), HEADER("color:#fff;", 68)],
-    good: [PANEL("background:#fff;border:1px solid #7f8a83"), page(colours("")), HEADER("background:#fff;", 0), HEADER("background:#fff;", 68), page(`<a href="#" style="position:relative;display:block;width:160px;height:200px;background:#dde"><img alt="" width="160" height="200"><span style="position:absolute;left:8px;top:8px;background:#b3261e;color:#fff;padding:2px 6px;font-size:12px">-20%</span></a>`), page(`<a href="#" class="btn" style="position:relative;width:48px;min-width:0;padding:0"><svg width="24" height="24"><rect width="24" height="24"/></svg><span style="position:absolute;top:2px;right:2px;min-width:16px;border-radius:8px;background:#b3261e;color:#fff;font-size:12px;line-height:16px;text-align:center">3</span></a>`)],
+    bad: [page(colours("width:44px")), page(`<div class="row"><button class="btn">Add to cart</button><button class="btn" style="margin-left:-20px">Buy now</button></div>`), PANEL(""), HEADER("color:#fff;", 68), PLACES("")],
+    good: [PLACES("background:#fff"), PANEL("background:#fff;border:1px solid #7f8a83"), page(colours("")), HEADER("background:#fff;", 0), HEADER("background:#fff;", 68), page(`<a href="#" style="position:relative;display:block;width:160px;height:200px;background:#dde"><img alt="" width="160" height="200"><span style="position:absolute;left:8px;top:8px;background:#b3261e;color:#fff;padding:2px 6px;font-size:12px">-20%</span></a>`), page(`<a href="#" class="btn" style="position:relative;width:48px;min-width:0;padding:0"><svg width="24" height="24"><rect width="24" height="24"/></svg><span style="position:absolute;top:2px;right:2px;min-width:16px;border-radius:8px;background:#b3261e;color:#fff;font-size:12px;line-height:16px;text-align:center">3</span></a>`)],
+  },
+  "moment-breaks": {
+    bad: [ADDED("display:grid;place-items:center"), page(`<button class="btn main button-main" style="position:relative">Add to cart</button><style>.button-main[data-done]{padding:0 40px}.button-main[data-done]::before{content:"\\2713 " attr(data-done);position:absolute;inset:0;font:600 16px/20px Arial}</style>`)],
+    good: [ADDED("height:20px;margin:auto 0;overflow:clip;text-align:center").replace("Added to your cart", "Added\u00a0to\u00a0your\u00a0cart"), ADDED("display:grid;place-items:center").replace("Added to your cart", "Added")],
   },
   "buried": {
     // The owner's combination of 31 December 2026: goods that touch ran over the filters beside them.
@@ -236,6 +245,7 @@ export async function runKnownCases() {
         const measured = await page.evaluate(measureDesign, { touch: own < 768, page: kind, state: "top", ...told });
         measured.scrollY = 0;
         const rules = new Set([...measured.findings, ...await contrastFindings(page, measured), ...await photoFindings(page)].map((finding) => finding.rule));
+        if (rule === "moment-breaks") for (const finding of await page.evaluate(measureMoments)) rules.add(finding.rule);
         if (focus) { await page.keyboard.press("Tab"); for (const finding of await page.evaluate(measureFocus, {})) rules.add(finding.rule); }
         if (shift && ((await page.evaluate(() => window.__galleryCls)) > 0.05 || (await page.evaluate(measureScrollJump)) !== null)) rules.add("layout-shift");
         drawn += 1;

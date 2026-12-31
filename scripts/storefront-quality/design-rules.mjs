@@ -41,6 +41,7 @@ export const DESIGN_RULES = {
   "photo-truth": { fails: true, says: "A photo does not have the colours of its file, or its studio's white stands as a box on the ground." },
   "stretched-photo": { fails: true, says: "A photo is stretched out of its shape." },
   "paper": { fails: true, says: "A printed page shows a control nobody can press, or has lost its heading." },
+  "moment-breaks": { fails: true, says: "What a button says for a moment does not stand on its one line." },
   "silent-setting": { fails: true, says: "A choice in the theme settings changes nothing on any page a buyer sees." },
 };
 
@@ -84,8 +85,14 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
 
   // ── What is visible ──
   /** What the buyer opened over the page (a menu, a sheet, a dialog): while it is there, it alone is judged. */
-  const front = [...document.querySelectorAll("dialog[open],[role=dialog][aria-modal=true],[popover]:popover-open")]
-    .findLast((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !el.closest("[aria-hidden=true],[inert]") && el.getBoundingClientRect().width > 40 && el.getBoundingClientRect().height > 40) ?? null;
+  const overlays = [...document.querySelectorAll("dialog[open],[role=dialog][aria-modal=true],[popover]:popover-open")]
+    .filter((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !el.closest("[aria-hidden=true],[inert]") && el.getBoundingClientRect().width > 40 && el.getBoundingClientRect().height > 40);
+  // Of several the one a finger meets: one that is still leaving, or lies under another, stands later in the markup as often as not.
+  const front = overlays.findLast((el) => {
+    const { left, right, top, bottom } = el.getBoundingClientRect();
+    const [x, y] = [(Math.max(0, left) + Math.min(W, right)) / 2, (Math.max(0, top) + Math.min(H, bottom)) / 2];
+    return el.contains(document.elementFromPoint(x, y));
+  }) ?? overlays.at(-1) ?? null;
   const seenCache = new Map();
   const seen = (el) => {
     if (seenCache.has(el)) return seenCache.get(el);
@@ -414,6 +421,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     const cut = lines[0].line.r - lines[0].line.l > 1.5 && still(el) && !el.closest(".sr-only,[inert]") ? cutBy(el, lines[0]) : null;
     // A sign that stands for its word where there is no room for both.
     const control = el.closest("a,button");
+    // What a button leaves out on purpose where it finds no room (the sum beside the word): the page says it elsewhere.
+    if (el.closest("[data-gives-way]")) continue;
     if (cut && control?.contains(cut.clip) && [...control.querySelectorAll("svg,img")].some((sign) => visiblePart(boxOf(sign), sign).h > 12)) continue;
     if (!cut || lines[0].t > boxOf(cut.clip).b + 48 || [...cutBoxes].some((mark) => mark.contains(el))) continue;
     const base = boxOf(cut.clip);
@@ -541,7 +550,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       const y = (part.t + part.b) / 2;
       // A press area that reaches past its own control hides nothing.
       const drawnAt = (hit, x) => { const { left, right, top, bottom } = hit.getBoundingClientRect(); return x >= left && x <= right && y - scrollY >= top && y - scrollY <= bottom; };
-      const over = [0.1, 0.35, 0.65, 0.9].map((at) => part.l + (part.r - part.l) * at).map((x) => [x, onTop(text.el, x, y)]).find(([x, hit]) => hit !== true && hit !== null && !stays(hit) && Number(styleOf(hit).opacity) > 0.05 && drawnAt(hit, x))?.[1];
+      const over = [0.1, 0.35, 0.65, 0.9].map((at) => part.l + (part.r - part.l) * at).map((x) => [x, onTop(text.el, x, y)]).find(([x, hit]) => hit !== true && hit !== null && text.el.closest("label")?.control !== hit && !stays(hit) && Number(styleOf(hit).opacity) > 0.05 && drawnAt(hit, x))?.[1];
       if (!over) continue;
       add("buried", text.el, `"${text.text.slice(0, 40)}" lies under ${origin(over)}.`, part);
       break;
@@ -708,6 +717,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     if (text.el.closest("[data-buyer-ui],[data-sx-app-block]") || text.text.length < 2) continue;
     // The shop's name across the footer is as large as the page is wide.
     if (text.el.closest(".ft-name")) continue;
+    // (A theme that dresses the buyer's own pages gives their parts sizes of its own: checked where it is saved, private-tokens.ts.)
+    if (root.hasAttribute("data-private-tokens") && text.el.closest("[data-private]")) continue;
     if (![...scale, ...scaleAt(text.el)].some((size) => Math.abs(size - text.size) < 0.75)) add("off-scale", text.el, `${round(text.size)} px; the theme's sizes are ${[...new Set(scale.map(round))].sort((a, b) => a - b).join(", ")}.`, text.visible[0].part);
   }
   const screen = texts.filter((text) => text.visible.some(({ part }) => part.t >= scrollY && part.b <= scrollY + H && onTop(text.el, (part.l + part.r) / 2, (part.t + part.b) / 2) === true));
@@ -1219,4 +1230,36 @@ export function pageFingerprint() {
   }
   // A closed menu of another kind is still another menu.
   return `${hash.toString(16)}-${count}`;
+}
+
+/**
+ * What a button says for a moment ("Added"), in the time a page is measured nobody sees it: each main button is given
+ * its word and asked whether it stands whole on one line, in the button's own width, and moves nothing.
+ */
+export function measureMoments() {
+  const found = [];
+  const word = document.querySelector("[data-added-text]")?.dataset.addedText || "Added";
+  const pen = new OffscreenCanvas(1, 1).getContext("2d");
+  for (const button of document.querySelectorAll(".button-main")) {
+    if (!button.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || button.disabled || button.dataset.done) continue;
+    const before = button.getBoundingClientRect();
+    button.dataset.done = button.dataset.word ?? word.replaceAll(" ", "\u00a0");
+    const style = getComputedStyle(button, "::before");
+    const text = [...style.content.matchAll(/"((?:[^"\\]|\\.)*)"|attr\(([\w-]+)\)/g)].map(([, own, name]) => own ?? button.getAttribute(name) ?? "").join("");
+    const after = button.getBoundingClientRect();
+    if (text.trim() && style.position === "absolute") {
+      pen.font = style.font;
+      pen.letterSpacing = style.letterSpacing === "normal" ? "0px" : style.letterSpacing;
+      const wide = (words) => pen.measureText(style.textTransform === "uppercase" ? words.toUpperCase() : words).width;
+      const room = before.width - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+      const lines = Number.parseFloat(style.height) / Number.parseFloat(style.lineHeight);
+      const parts = text.trim().split(/ +/);
+      const box = { x: before.left + scrollX, y: before.top + scrollY, w: before.width, h: before.height };
+      const what = text.replace(/\s+/g, " ").trim();
+      if (Math.max(...parts.slice(0, 1).map(wide)) > room || (wide(text.trim()) > room && lines > 1.5)) found.push({ rule: "moment-breaks", at: button.dataset.sxBuy ?? button.className, what, message: `"${what}" needs ${Math.round(wide(text.trim()))} px and has ${Math.round(room)}.`, box });
+      else if (Math.abs(after.width - before.width) > 0.5 || Math.abs(after.height - before.height) > 0.5) found.push({ rule: "moment-breaks", at: button.dataset.sxBuy ?? button.className, what, message: `The button changes its size while it says "${what}".`, box });
+    }
+    delete button.dataset.done;
+  }
+  return found;
 }

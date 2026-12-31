@@ -6,7 +6,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
-import { DESIGN_RULES, measureDesign, measureFocus, measureScrollJump, pageFingerprint } from "./design-rules.mjs";
+import { DESIGN_RULES, measureDesign, measureFocus, measureMoments, measureScrollJump, pageFingerprint } from "./design-rules.mjs";
 import { photoFindings } from "./photo-truth.mjs";
 import { contrastFindings } from "./pixel-rules.mjs";
 import { HEIGHTS, browserOptions, seedStorage, startServer, storages, workerContext } from "./gallery.mjs";
@@ -18,6 +18,9 @@ const QUICK_ROWS = 260;
 const MAX_SHIFT = 0.1;
 /** What still matters on paper: nobody presses it, and it has sizes of its own. */
 const ON_PAPER = ["overlap", "cut-text", "squeezed-text", "lines-touch", "hole", "stretched-photo", "paper"];
+
+/** What a whole page is judged by, not a part that stands open on it. */
+const PAGE_AT_REST = ["hole", "two-next-steps", "next-step-hidden", "too-many-styles", "no-air", "whose"];
 
 /** The page as a browser that runs no script draws it: measuring needs the browser's own scripts, so only the page's go. */
 async function withoutScripts(route) {
@@ -56,6 +59,7 @@ async function judge({ contexts, server, row, id, known, out, cropLeft }) {
     await page.addStyleTag({ content: "*{content-visibility:visible!important}" }).catch(() => {});
     const measured = await page.evaluate(measureDesign, { touch, page: row.page, state: row.state });
     if (row.state === "print") measured.findings = measured.findings.filter(({ rule }) => ON_PAPER.includes(rule));
+    if (row.page === "product" && !["print", "scriptless"].includes(row.state)) measured.findings.push(...await page.evaluate(measureMoments));
     measured.scrollY = await page.evaluate(() => scrollY);
     result.findings.push(...measured.findings, ...await contrastFindings(page, measured), ...(row.state === "loading" ? [] : await photoFindings(page)));
     if (row.state === "opened") {
@@ -64,7 +68,7 @@ async function judge({ contexts, server, row, id, known, out, cropLeft }) {
         // Only what opening it did wrong: the page's own faults are named already.
         const open = await page.evaluate(measureDesign, { touch, page: row.page, state: "opened" });
         for (const finding of [...open.findings, ...await contrastFindings(page, open)]) {
-          if (known.has(`${finding.rule}|${finding.at}`)) continue;
+          if (known.has(`${finding.rule}|${finding.at}`) || PAGE_AT_REST.includes(finding.rule)) continue;
           known.add(`${finding.rule}|${finding.at}`);
           const crop = `crops/${id}-open-${known.size}.jpg`;
           // Pictured while it stands open: nobody finds it on the page at rest.

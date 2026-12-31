@@ -1141,7 +1141,8 @@ html {
     background-color: var(--muted);
   }
 
-  &:lang(bn) {
+  /* By the page's language, never by its own: names in two scripts stand side by side in one row. */
+  :root:lang(bn) & {
     min-block-size: calc(var(--theme-control-small) + 0.25rem);
   }
 
