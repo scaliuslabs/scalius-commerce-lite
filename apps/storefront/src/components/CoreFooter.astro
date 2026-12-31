@@ -203,6 +203,8 @@ const WIDEST_LETTER = 0.86;
     text-align: center;
     text-transform: var(--theme-caps, none);
     white-space: nowrap;
+    /* Its letters reach over the row above; the links there keep their press. */
+    pointer-events: none;
   }
 
   /* Bangla letters stand higher over their line. */

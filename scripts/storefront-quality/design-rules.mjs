@@ -322,6 +322,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       const own = a.text.el.closest(`${CONTROL},label`);
       if (own && (own.contains(mark.el) || own.control === mark.el) && (mark.kind === "control" || /^\p{N}*\+?$/u.test(a.text.text))) continue;
       const inside = a.box.l >= mark.box.l - 1 && a.box.r <= mark.box.r + 1 && a.box.t >= mark.box.t - 1 && a.box.b <= mark.box.b + 1;
+      // A row's arrow stands on the thing its edge cuts: that one is whole after the press.
+      if (mark.el.matches(".rail-arrow,.gallery-strip-step")) continue;
       // Words on their own dot, and a currency sign or unit set inside its field.
       if (inside && (mark.kind === "mark" || mark.el.matches("input,select,textarea"))) continue;
       reportOverlap(a.text.el, mark.el, { l: Math.min(a.box.l, mark.box.l), t: Math.min(a.box.t, mark.box.t), r: Math.max(a.box.r, mark.box.r), b: Math.max(a.box.b, mark.box.b) }, `"${a.text.text.slice(0, 40)}" runs ${round(Math.min(x, y))} px over ${mark.kind === "control" ? `the control "${words(mark.el)}"` : "the dot, icon or picture beside it"}.`);
@@ -496,7 +498,9 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     if (text.el.closest(".sr-only,[inert],.rail-arrow,.gallery-strip-step")) continue;
     for (const { part } of text.visible) {
       const y = (part.t + part.b) / 2;
-      const over = [0.1, 0.35, 0.65, 0.9].map((at) => onTop(text.el, part.l + (part.r - part.l) * at, y)).find((hit) => hit !== true && hit !== null && !stays(hit) && Number(styleOf(hit).opacity) > 0.05);
+      // A press area that reaches past its own control hides nothing.
+      const drawnAt = (hit, x) => { const { left, right, top, bottom } = hit.getBoundingClientRect(); return x >= left && x <= right && y - scrollY >= top && y - scrollY <= bottom; };
+      const over = [0.1, 0.35, 0.65, 0.9].map((at) => part.l + (part.r - part.l) * at).map((x) => [x, onTop(text.el, x, y)]).find(([x, hit]) => hit !== true && hit !== null && !stays(hit) && Number(styleOf(hit).opacity) > 0.05 && drawnAt(hit, x))?.[1];
       if (!over) continue;
       add("buried", text.el, `"${text.text.slice(0, 40)}" lies under ${origin(over)}.`, part);
       break;
@@ -632,9 +636,9 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
 
   // ── off-scale, too-many-styles ──
   const probe = document.createElement("span");
-  const ROLES = ["banner", "page", "product", "product-long", "section", "price", "group", "reading", "body", "small", "badge", "name", "loud", "logo", "menu", "menu-large", "row"].map((role) => `var(--theme-text-${role})`)
+  const ROLES = ["banner", "page", "product", "product-long", "section", "price", "group", "reading", "body", "small", "badge", "name", "loud", "logo", "menu", "menu-large", "row", "caption", "tile"].map((role) => `var(--theme-text-${role})`)
     // A button's words, and the name on a tile (product-card.css).
-    .concat("var(--theme-button-text)", "calc(var(--theme-text-name) * 1.3)");
+    .concat("var(--theme-button-text)", "min(calc(var(--theme-text-name) * 1.3), 4.6vw)", "min(var(--theme-text-name), 4.6vw)", "min(var(--theme-text-loud), 4.9vw)");
   // Inside what opens over the page the same roles have sizes of their own (.sheet, the cart's drawer).
   const scales = new Map();
   const scaleAt = (el) => {
@@ -751,7 +755,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     const docked = (el) => { for (let node = el; node && node !== main; node = node.parentElement) if (styleOf(node).position === "fixed") return true; return false; };
     const spans = [
       ...texts.filter((text) => main.contains(text.el) && !docked(text.el)).flatMap((text) => text.visible.map(({ part }) => [part.t, part.b])),
-      ...[...main.querySelectorAll("*")].filter((el) => seen(el) && !docked(el) && (paints(el) || el.matches("img,video,svg,iframe,input")) && boxOf(el).w > 8 && boxOf(el).h > 1 && boxOf(el).h < (el.matches("img,video,iframe") ? Infinity : 480)).map((el) => { const part = visiblePart(boxOf(el), el); return [part.t, part.b]; }),
+      ...[...main.querySelectorAll("*")].filter((el) => seen(el) && !docked(el) && (paints(el) || el.matches("img,video,svg,iframe,input")) && boxOf(el).w > 8 && boxOf(el).h > 1 && boxOf(el).h < (el.matches("img,video,iframe,.photo-table") ? Infinity : 480)).map((el) => { const part = visiblePart(boxOf(el), el); return [part.t, part.b]; }),
     ].filter(([t, b]) => b > t).sort((a, b) => a[0] - b[0]);
     let end = spans[0]?.[1] ?? 0;
     const limit = W < 768 ? 140 : 200;
@@ -787,7 +791,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       for (const el of document.querySelectorAll("body *")) {
         if (el.matches("svg *") || !seen(el)) continue;
         const box = boxOf(el);
-        if (box.w > 1 && box.h > 1 && (el.matches("img,video,svg,iframe,input,select,textarea,button") || (paints(el) && box.w * box.h < W * H * 0.75))) take(box.l, box.t - scrollY, box.r, box.b - scrollY);
+        if (box.w > 1 && box.h > 1 && (el.matches("img,video,svg,iframe,input,select,textarea,button") || (paints(el) && (el.matches(".photo-table") || box.w * box.h < W * H * 0.75)))) take(box.l, box.t - scrollY, box.r, box.b - scrollY);
       }
       for (const list of main.querySelectorAll(".product-grid:not([data-stands=rows]),.cats-list,.product-row-track,.posts-list")) {
         const things = [...list.children].filter(seen);
@@ -798,6 +802,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       }
       // A list's row is one thing from its photo to its price.
       for (const row of main.querySelectorAll("[data-stands=rows] > *")) if (seen(row)) take(boxOf(row).l, boxOf(row).t - scrollY, boxOf(row).r, boxOf(row).b - scrollY);
+      // One column in the middle of the page (a payment, a text) leaves its two sides free on purpose.
+      const sides = main.getBoundingClientRect();
       const used = [...taken.keys()].filter((at) => taken[at]);
       const [first, final] = [Math.min(...used.map((at) => at % cols)), Math.max(...used.map((at) => at % cols))];
       const foot = Math.min(rows, Math.max(Math.floor((boxOf(main).b - scrollY) / S), 0));
@@ -810,7 +816,12 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
           if ((x - from + 1) * low > best.area) best = { area: (x - from + 1) * low, l: from, r: x + 1, t: y - low + 1, b: y + 1 };
         }
       }
-      if (best.area && (best.r - best.l) * S >= W * 0.34 && (best.b - best.t) * S >= H * 0.5 && best.area * S * S >= W * H * 0.3) add("hole", main, `${(best.r - best.l) * S} x ${(best.b - best.t) * S} px of this screen hold nothing, beside what does.`, { l: best.l * S, t: best.t * S + scrollY, r: best.r * S, b: best.b * S + scrollY });
+      // The same room at the other side, over the same height: the page stands in the middle.
+      const [low, highest] = [best.t, best.b];
+      let [least, most] = [cols, -1];
+      for (let y = low; best.area && y < highest; y += 1) for (let x = first; x <= final; x += 1) if (taken[y * cols + x]) { least = Math.min(least, x); most = Math.max(most, x); }
+      const centred = most >= 0 && Math.abs((least * S - sides.left) - (sides.right - (most + 1) * S)) < 3 * S;
+      if (best.area && !centred && (best.r - best.l) * S >= W * 0.34 && (best.b - best.t) * S >= H * 0.5 && best.area * S * S >= W * H * 0.3) add("hole", main, `${(best.r - best.l) * S} x ${(best.b - best.t) * S} px of this screen hold nothing, beside what does.`, { l: best.l * S, t: best.t * S + scrollY, r: best.r * S, b: best.b * S + scrollY });
     }
   }
 
@@ -863,7 +874,9 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   });
   const fading = (part) => fades.some((fade) => part.l < fade.r && part.r > fade.l && part.t < fade.b && part.b > fade.t);
   const sampleTexts = texts.filter((text) => !disabled(text.el) && text.visible.length > 0).flatMap((text) => {
-    const part = text.visible.find((line) => onScreen(line.part) && !fading(line.part) && [line.part.l + 1, (line.part.l + line.part.r) / 2, line.part.r - 1].every((x) => onTop(text.el, x, (line.part.t + line.part.b) / 2) === true))?.part;
+    const part = text.visible.find((line) => onScreen(line.part) && !fading(line.part) && [line.part.l + 1, (line.part.l + line.part.r) / 2, line.part.r - 1].every((x) => onTop(text.el, x, (line.part.t + line.part.b) / 2) === true)
+      // Half under a bar that stays, it is on its way past, not read there.
+      && [line.part.t + 1, line.part.b - 1].every((y) => onTop(text.el, (line.part.l + line.part.r) / 2, y) === true))?.part;
     if (!part) return [];
     const color = rgba(text.style.color);
     return [{ ...report(text.el), what: text.text.slice(0, 48), rect: toView(part), color: [...color.slice(0, 3), color[3] * opacityOf(text.el)], need: text.size >= 24 || (text.size >= 18.6 && text.weight >= 700) || !/[\p{L}\p{N}]/u.test(text.text) ? 3 : 4.5 }];
@@ -873,7 +886,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     // A sign on a disc of its own brings its ground along.
     if (!svg || rgba(styleOf(svg).backgroundColor)[3] > 0.5) return [];
     const box = visiblePart(boxOf(svg), svg);
-    if (box.w < 6 || !onScreen(box) || onTop(el, (box.l + box.r) / 2, (box.t + box.b) / 2) !== true) return [];
+    if (box.w < 6 || !onScreen(box) || [box.t + 1, (box.t + box.b) / 2, box.b - 1].some((y) => onTop(el, (box.l + box.r) / 2, y) !== true)) return [];
     const shape = [...svg.querySelectorAll("path,line,polyline,circle,rect,polygon")].map(styleOf).find((style) => style.stroke !== "none" || style.fill !== "none");
     if (!shape) return [];
     const color = rgba(shape.stroke !== "none" ? shape.stroke : shape.fill);
@@ -969,7 +982,10 @@ export async function measureFocus({ limit = 60 }) {
       const ring = rgba(style.outlineColor);
       if (under && ring[3] > 0.2) {
         const ratio = contrast(ring.slice(0, 3).map((channel, index) => channel * ring[3] + under[index] * (1 - ring[3])), under);
-        if (ratio < 2.95) add("focus-ring", el, `The ring is ${Math.round(ratio * 100) / 100}:1 against what lies around it (needs 3:1).`);
+        // Dark outside and light inside: one of the two shows on any photo.
+        const twin = getComputedStyle(el, "::after").boxShadow;
+        const inner = /inset/.test(twin) ? rgba(twin.match(/rgba?\([^)]*\)|color\([^)]*\)/)?.[0] ?? "") : null;
+        if (ratio < 2.95 && !(inner && contrast(inner.slice(0, 3), ring.slice(0, 3)) >= 3)) add("focus-ring", el, `The ring is ${Math.round(ratio * 100) / 100}:1 against what lies around it (needs 3:1).`);
       }
       for (let node = el.parentElement; node && node !== document.body && offset + width > 0; node = node.parentElement) {
         const parent = getComputedStyle(node);

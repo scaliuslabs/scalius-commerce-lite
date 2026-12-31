@@ -601,8 +601,12 @@ function bindOptions() {
   }
   for (const all of buyFormQueryAll(cache.scopes, "[data-option-all]")) all.addEventListener("click", () => {
     const list = all.previousElementSibling as HTMLElement;
+    // The values stay where they are: a browser that holds what stands under them in place would run past the new ones.
+    const page = document.documentElement;
+    page.style.overflowAnchor = "none";
     delete list.dataset.folded;
     list.querySelector<HTMLElement>("[data-more]")?.focus({ preventScroll: true });
+    requestAnimationFrame(() => requestAnimationFrame(() => page.style.removeProperty("overflow-anchor")));
   });
   cache.optionButtons.forEach((button, _index, buttons) => {
     const definitionId = button.dataset.optionDefinitionId;

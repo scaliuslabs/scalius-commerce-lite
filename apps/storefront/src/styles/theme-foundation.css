@@ -127,7 +127,7 @@
 /* On a page in another language, words marked as Bangla (lib/words-lang.ts) have it too. */
 :where(:root:lang(bn), .site-root [lang="bn"]) {
   --theme-text-badge: 0.875rem;
-  --theme-line-banner: 1.35;
+  --theme-line-banner: 1.4;
   --theme-line-page: 1.4;
   --theme-line-product: 1.45;
   --theme-line-product-long: 1.45;
@@ -143,7 +143,8 @@
 
 /* Arabic letters reach as far above and below the line: a title of two lines needs the room, running text has it. */
 :where(:root:lang(ar)) {
-  --theme-line-banner: 1.35;
+  --theme-line-tile: 1.45;
+  --theme-line-banner: 1.4;
   --theme-line-page: 1.4;
   --theme-line-product: 1.45;
   --theme-line-product-long: 1.45;
@@ -601,10 +602,24 @@ body {
   --focus-ring-color: var(--foreground);
 }
 
-/* A photo's table is light on a dark page too. */
+/* A photo's table is light on a dark page too, the photo on it of any colour: dark outside and light inside, one of the two always shows. */
 .site-root :where(.photo-table > *, .gallery-thumb, [data-video-facade]) {
   --focus-ring-color: #111;
   --focus-ring-ink: #111;
+}
+
+.site-root :is(.gallery-open, .gallery-thumb):focus-visible {
+  outline-offset: -2px;
+}
+
+.site-root :is(.gallery-open, .gallery-thumb):focus-visible::after {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 4px #fff;
+  content: "";
+  pointer-events: none;
 }
 
 /* A row or a sheet that scrolls, or a box that hides what leaves it, would cut the ring:
@@ -1153,6 +1168,7 @@ html {
   & > * {
     grid-area: 1 / 1;
     min-inline-size: 0;
+    border-radius: inherit;
   }
 
   & > label {
@@ -1170,7 +1186,7 @@ html {
     min-block-size: calc(var(--theme-control-form) - 2px);
     padding: calc(7px + 1.125rem) 0.75rem 7px;
     border: 0;
-    border-radius: calc(var(--radius) - 1px);
+    border-radius: inherit;
     outline: none;
     background-color: transparent;
     color: var(--foreground);

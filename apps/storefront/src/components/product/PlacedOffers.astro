@@ -46,9 +46,9 @@ const headingId = "placed-offers-title";
         const titleId = `placed-offer-${offer.variantId}`;
         return (
           <li data-placed-offer={offer.variantId} data-availability={offer.available ? "available" : "sold-out"}>
-            <div class="flex items-center gap-field text-sm">
+            <div class="flex flex-wrap items-center gap-field text-sm">
               {offer.image && <TablePhoto url={offer.image.url} src={offer.image.url} srcset={offer.image.srcset} sizes="3.5rem" width={56} class="size-14 shrink-0 rounded-control" />}
-              <div class="min-w-0 flex-1">
+              <div class="min-w-0 flex-[999_1_10rem]">
                 <a id={titleId} href={offer.url} class="link" data-offer-part="title">{offer.title}</a>
                 {facts && <p class="text-muted-foreground" data-offer-part="options">{facts}</p>}
                 <p class="flex flex-wrap items-baseline gap-x-pair tabular-nums" data-offer-part="price">
@@ -57,7 +57,7 @@ const headingId = "placed-offers-title";
                   {saving && <span class="font-semibold text-sale" data-offer-part="saving">{words.save(saving.saving.formatted, formatCount(saving.savingPercent))}</span>}
                 </p>
               </div>
-              <div class="shrink-0" data-offer-part="actions">
+              <div class="flex-[1_0_auto] *:w-full" data-offer-part="actions">
                 {offer.needsChoices ? (
                   <a href={offer.url} class="button-line" data-offer-part="choose" aria-describedby={titleId}>{words.chooseOptions}</a>
                 ) : (

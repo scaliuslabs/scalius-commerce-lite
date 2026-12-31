@@ -449,7 +449,11 @@ const external = (href: string) => href.startsWith("https://");
   }
 
   .bnr[data-layout="trio"] .bnr-slide:not(:first-child) .bnr-title {
-    font: 600 var(--theme-text-body) / 1.25 var(--theme-font-body);
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    font: 600 var(--theme-text-body) / var(--theme-line-tile) var(--theme-font-body);
     letter-spacing: 0;
     text-transform: none;
   }

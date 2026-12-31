@@ -163,6 +163,17 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     min-inline-size: 0;
   }
 
+  /* A name of many lines takes its room from the photo: the price stands on the first screen too. */
+  .product-page:has(.type-product-long) .gallery {
+    --phone-photo: 46svh;
+  }
+
+  @media (max-width: 22rem) {
+    .product-page:has(.type-product-long) .gallery {
+      --phone-photo: 40svh;
+    }
+  }
+
   .gallery-stage {
     position: relative;
     container-type: inline-size;
@@ -258,6 +269,8 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
     gap: var(--theme-space-pair);
     overflow: auto hidden;
     overscroll-behavior: contain;
+    /* Clear of the arrows at its ends. */
+    scroll-padding: 2.75rem;
     scrollbar-width: none;
   }
 
@@ -308,7 +321,8 @@ const large = (url: string) => mediaImageUrl(url, LARGE_PHOTO_WIDTH) || url;
 
     .gallery[data-phone="peek"]:not([data-total="1"]) .gallery-photo {
       block-size: auto;
-      inline-size: 84cqi;
+      /* Of the next one always a thumb's width, in a narrow column too. */
+      inline-size: min(84cqi, calc(100cqi - var(--theme-gutter) - 2.75rem));
       border-radius: var(--theme-card-radius);
     }
 

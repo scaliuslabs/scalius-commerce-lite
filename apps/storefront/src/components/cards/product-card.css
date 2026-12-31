@@ -67,7 +67,7 @@
 }
 
 .site-root .product-card[data-shape="tile"] .product-card-name {
-  font: var(--theme-title-weight) calc(var(--theme-text-name) * 1.3) / var(--theme-line-tile) var(--theme-font-heading);
+  font: var(--theme-title-weight) min(calc(var(--theme-text-name) * 1.3), 4.6vw) / var(--theme-line-tile) var(--theme-font-heading);
   letter-spacing: var(--theme-title-tracking);
 }
 
@@ -141,7 +141,7 @@
 
 /* ── Its price ── */
 .site-root .product-card[data-price="loud"] .sf-price-current {
-  font-size: var(--theme-text-loud);
+  font-size: min(var(--theme-text-loud), 4.9vw);
   font-weight: 600;
 }
 
@@ -229,7 +229,8 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font: 400 var(--theme-text-name) / var(--theme-line-name) var(--theme-font-body);
+  /* (Two across the narrowest phones a long word still stands whole on its line.) */
+  font: 400 min(var(--theme-text-name), 4.6vw) / var(--theme-line-name) var(--theme-font-body);
   letter-spacing: 0;
 }
 

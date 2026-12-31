@@ -104,6 +104,8 @@ const fileOf = (src) => {
   return files.get(src);
 };
 
+const NEAR = [-2, -1, 0, 1, 2].flatMap((x) => [-2, -1, 0, 1, 2].map((y) => [x, y])).filter(([x, y]) => x || y);
+
 /** Each photo in view with how far its thing is from its file: `mean`, `worst` (the tenth furthest away), `lighter` and `fuller` (signed). */
 export async function measurePhotos(page, { smallest = 40 } = {}) {
   const photos = await page.evaluate(photosInView, { least: CELL, smallest });
@@ -139,8 +141,23 @@ export async function measurePhotos(page, { smallest = 40 } = {}) {
       }
       // Only cells the thing fills: its edge is half studio, and that half may change.
       if (thing < cell * cell) continue;
-      const [a, b] = [lab(...own.map((sum) => sum / thing)), lab(...shown.map((sum) => sum / thing))];
-      away.push(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
+      const b = lab(...shown.map((sum) => sum / thing));
+      let a = lab(...own.map((sum) => sum / thing));
+      const from = (other) => Math.hypot(other[0] - b[0], other[1] - b[1], other[2] - b[2]);
+      // A small photo is drawn up to two pixels beside where its file was made smaller here: the nearest of the places round it counts.
+      if (from(a) > 4) for (const [mx, my] of NEAR) {
+        const near = [0, 0, 0];
+        let count = 0;
+        for (let dy = -cell / 2; dy < cell / 2; dy += 1) for (let dx = -cell / 2; dx < cell / 2; dx += 1) {
+          const at = (Math.min(height - 1, Math.max(0, Math.round(Math.floor(y + dy) - photo.drawn.y) + my)) * width + Math.min(width - 1, Math.max(0, Math.round(Math.floor(x + dx) - photo.drawn.x) + mx))) * 4;
+          if (data[at + 3] < 250) continue;
+          count += 1;
+          for (let channel = 0; channel < 3; channel += 1) near[channel] += data[at + channel];
+        }
+        const other = count === cell * cell ? lab(...near.map((sum) => sum / count)) : a;
+        if (from(other) < from(a)) a = other;
+      }
+      away.push(from(a));
       lighter += b[0] - a[0];
       fuller += Math.hypot(b[1], b[2]) - Math.hypot(a[1], a[2]);
     }

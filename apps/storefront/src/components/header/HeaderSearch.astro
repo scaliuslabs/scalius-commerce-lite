@@ -99,6 +99,12 @@ const words = Astro.url.pathname.endsWith("/search") ? Astro.url.searchParams.ge
     cursor: pointer;
   }
 
+  /* Inside, in its own sign's colour: round it lies the field's edge, and a coloured bar cuts what leaves the field. */
+  .site-root .hdr-field :is(button, a):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -5px;
+  }
+
   /* What it takes a press on is 48 high; the field looks 44. */
   .hdr-field :is(button, a)::before {
     position: absolute;

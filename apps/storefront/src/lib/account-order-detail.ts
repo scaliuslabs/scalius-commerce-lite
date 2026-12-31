@@ -303,11 +303,12 @@ const BUY_AGAIN_HASH = "#buy-again";
 async function buyAgain(): Promise<void> {
   const button = byId<HTMLButtonElement>("orderBuyAgain");
   const message = byId("orderBuyAgainMessage");
-  if (!currentDetail || !button || button.disabled) return;
-  button.disabled = true;
+  if (!currentDetail || !button || button.ariaBusy === "true") return;
+  // Not `disabled`: that would take the keyboard's place, which the cart gives back when it closes.
+  button.ariaBusy = "true";
   if (message) message.textContent = "";
   const status = await putOrderInCart({ currencyCode: currentDetail.order.currencyCode ?? null, lines: currentDetail.items });
-  button.disabled = false;
+  button.ariaBusy = null;
   if (message) message.textContent = status;
 }
 

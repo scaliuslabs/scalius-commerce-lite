@@ -229,7 +229,7 @@ export const FOOTER_MENU_FOLD_SCRIPT =
  * letters, measured again once they have loaded. Without it the name stands a little smaller than the page is wide.
  */
 export const FOOTER_NAME_SCRIPT =
-  '(function(n){var f=function(){var r=document.createRange();r.selectNodeContents(n);var w=r.getBoundingClientRect().width,s=parseFloat(getComputedStyle(n).fontSize);if(w&&s)n.style.setProperty("--ems",(w/s*1.01).toFixed(3))};f();document.fonts&&document.fonts.ready.then(f)})(document.currentScript.previousElementSibling)';
+  '(function(n){var f=function(){var r=document.createRange();r.selectNodeContents(n);var w=r.getBoundingClientRect().width,s=parseFloat(getComputedStyle(n).fontSize);if(w&&s)n.style.setProperty("--ems",(w/s*1.03).toFixed(3))};f();document.fonts&&(document.fonts.ready.then(f),document.fonts.addEventListener("loadingdone",f))})(document.currentScript.previousElementSibling)';
 
 /** Copies the JSON block just before it (components/WindowGlobals.astro) onto `window` as the parser reaches it: page values for the module scripts, with no value in any script's code. */
 export const WINDOW_GLOBALS_SCRIPT =

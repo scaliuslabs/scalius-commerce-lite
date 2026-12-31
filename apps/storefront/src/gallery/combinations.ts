@@ -396,7 +396,7 @@ export function singleChanges(): SingleChange[] {
     const place: Place = { page, look, width };
     const base: CombinationRow = {
       page, look, width: String(width), state: "top", locale: "en", scheme: "light", colours: "own", menu: "large",
-      ...(page === "home" ? { home: "shelf" } : page === "product" ? { product: "electronics", below: "all" } : page === "cart" ? { cart: "three" } : {}),
+      ...(page === "home" ? { home: "shelf" } : page === "product" ? { product: "fashion", below: "all" } : page === "cart" ? { cart: "three" } : {}),
     };
     const changes = combinationFactors().filter((factor) => SETTINGS.test(factor.name)).flatMap((factor) =>
       factor.levels.filter((level) => factor.shows(place, level)).map((level) => {

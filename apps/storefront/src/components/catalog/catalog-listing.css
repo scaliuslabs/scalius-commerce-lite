@@ -526,7 +526,7 @@
 }
 
 .flt-count {
-  color: var(--muted-foreground);
+  color: color-mix(in srgb, var(--foreground) 74%, var(--background));
   font-variant-numeric: tabular-nums;
   font-weight: 400;
 }

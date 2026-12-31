@@ -1096,7 +1096,7 @@ export default function CartFlyout({ onReady }: Props) {
           const trigger = cartTriggerRef.current;
           cartTriggerRef.current = null;
           window.requestAnimationFrame(() => {
-            if (trigger?.isConnected) trigger.focus();
+            if (trigger?.isConnected) trigger.focus({ preventScroll: true });
           });
         }}
         className={`${DRAWER_SHEET} ${look.width === "wide" ? "sm:max-w-[480px]" : "sm:max-w-[420px]"}`}

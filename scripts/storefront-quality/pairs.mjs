@@ -178,6 +178,9 @@ export async function runPairs(args) {
 const SEEN_IN_TIME = {
   "navigation.source=menu": "the gallery's menu and its categories hold the same links",
   "token.imageRatio=square": "what the automatic shape gives the gallery's photos",
+  "token.imageRatio=auto": "the same, where the theme's own shape is what the photos have",
+  "token.buttonEffect": "what a button does under the pointer (interactions)",
+  "listing.more": "how the next goods come, once the end is near",
 };
 
 async function silentSettings({ browser, servers, pages }) {

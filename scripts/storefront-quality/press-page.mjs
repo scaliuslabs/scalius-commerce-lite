@@ -614,7 +614,8 @@ export function installPress(limits) {
       || /top/i.test(`${el.getAttribute("href") ?? ""} ${[...el.getAttributeNames()].join(" ")}`);
     // A page that has become shorter than where the buyer stood can only move up.
     const shorter = document.documentElement.scrollHeight < record.high - 1 && scrollY + H() >= document.documentElement.scrollHeight - 2;
-    if (scrolled && !asksToScroll && !shorter) say("page-scrolled", `The page moves ${Math.round(Math.abs(far))} px ${far > 0 ? "down" : "up"} (at ${ms(firstMove ?? t0)} ms).`, firstMove);
+    // A group of the footer opens or shuts softly at the page's end, which goes with it.
+    if (scrolled && !asksToScroll && !shorter && !el.matches("footer summary")) say("page-scrolled", `The page moves ${Math.round(Math.abs(far))} px ${far > 0 ? "down" : "up"} (at ${ms(firstMove ?? t0)} ms).`, firstMove);
 
     if (!["field", "select"].includes(kind) && !(record.chosen && kind === "choice") && asked.how !== "rest") {
       // A menu the pointer opened on its way is open already.
@@ -647,7 +648,9 @@ export function installPress(limits) {
     const kin = new Set(seen.map(([part]) => origin(part)));
     // A group that closes at the foot of a page takes the page's end up with it.
     const more = el.matches("[data-catalog-load-more], footer summary, .product-more, .product-more *, .lst-about summary") || (el.hasAttribute("aria-expanded") && ["opens", "toggle"].includes(kind)) || (fresh.length > 2 && fresh.filter((part) => kin.has(origin(part))).length > fresh.length / 2);
-    if (!scrolled && !opened && !closed && !strips && !more && shown(target) && record.box) {
+    // At the end of the photos beside it, a column that stays in sight has no room to grow but up.
+    const hemmed = el.matches("[data-sticky-column] details[open] > summary");
+    if (!scrolled && !opened && !closed && !strips && !more && !hemmed && shown(target) && record.box) {
       // A refusal may take one line under its field.
       const room = refused.length > 0 && told.length > 0 && /submit|button/.test(kind) ? Math.max(...told.map((each) => (each.matches("[role=alert],[role=status],[aria-live]") ? boxOf(each).h : 0))) + 16 : 0;
       /** A button that grows with its words keeps one of its edges, or its middle. */
@@ -677,7 +680,7 @@ export function installPress(limits) {
     }
     const late = events.filter((event) => event.kind === "move" && event.t - pressed > limits.settled && Math.abs(event.dy) > limits.around && first.has(event.el) && !opened?.contains(event.el) && !record.frames.some((frame, index, all) => index > 0 && Math.abs(frame.t - event.t) < 20 && Math.abs(frame.y - all[index - 1].y) > 1) && !scrollerOf(event.el));
     // What a buyer types is answered when he pauses: the results may come later.
-    if (late.length > 1 && !opened && !closed && kind !== "field") say("late-shift", `${new Set(late.map((event) => event.el)).size} parts still move ${ms(late[0].t)} ms after the press, first "${words(late[0].el)}".`, late[0].t);
+    if (late.length > 1 && !more && !opened && !closed && kind !== "field") say("late-shift", `${new Set(late.map((event) => event.el)).size} parts still move ${ms(late[0].t)} ms after the press, first "${words(late[0].el)}".`, late[0].t);
 
     // Photos and words that go before the next ones come.
     if (!opened && !closed) {
