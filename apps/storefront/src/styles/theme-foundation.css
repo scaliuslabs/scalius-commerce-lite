@@ -691,6 +691,14 @@ html {
   margin-inline: calc(50% - 50vw);
 }
 
+/* Beside a column of filters it has that column's neighbour's width, not the screen's. */
+@media (min-width: 64rem) {
+  .lst[data-place="left"] .product-grid-frame.bleed {
+    inline-size: 100%;
+    margin-inline: 0;
+  }
+}
+
 /* Horizontal rails keep focused items clear of the edges (scripts/rail-focus.ts): the rail pads its ends by 4px (`-mx-1 px-1`), room for the focus ring. */
 [data-h-rail] {
   scroll-padding-inline: 0.25rem;

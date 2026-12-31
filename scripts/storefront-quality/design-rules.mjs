@@ -9,6 +9,7 @@
 /** Every rule with the sentence a report opens it with. `fails`: the audit exits 1 on it. */
 export const DESIGN_RULES = {
   "overlap": { fails: true, says: "Words or controls lie over each other." },
+  "buried": { fails: true, says: "Words lie under another part of the page." },
   "cut-text": { fails: true, says: "Words are cut off by their box." },
   "squeezed-text": { fails: true, says: "Words are squeezed to about one a line, or broken inside." },
   "lines-touch": { fails: true, says: "The lines of a text touch: the script needs a taller line." },
@@ -333,7 +334,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     const { x, y } = meet(a.box, b.box);
     if (x <= 2.5 || y <= 2.5) continue;
     // A row's arrow stands on the thing its edge cuts (.rail): that one is whole after the press.
-    if (a.el.matches(".rail-arrow") || b.el.matches(".rail-arrow")) continue;
+    if ([a.el, b.el].some((el) => el.matches(".rail-arrow,.gallery-strip-step"))) continue;
     // A control inside another's box (a clear button in its search field, a heart on its card).
     const inside = (p, q) => p.l >= q.l - 1 && p.r <= q.r + 1 && p.t >= q.t - 1 && p.b <= q.b + 1;
     if (inside(a.box, b.box) || inside(b.box, a.box)) continue;
@@ -489,6 +490,19 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     }
   }
 
+  // ── buried: words that another part of the page covers; a bar that stays or a row's own arrow may lie on what passes under it ──
+  const stays = (el) => { for (let node = el; node && node !== document.body; node = node.parentElement) if (/fixed|sticky/.test(styleOf(node).position)) return true; return el.closest(".rail-arrow,.gallery-strip-step,[popover],dialog") !== null; };
+  for (const text of texts) {
+    if (text.el.closest(".sr-only,[inert],.rail-arrow,.gallery-strip-step")) continue;
+    for (const { part } of text.visible) {
+      const y = (part.t + part.b) / 2;
+      const over = [0.1, 0.35, 0.65, 0.9].map((at) => onTop(text.el, part.l + (part.r - part.l) * at, y)).find((hit) => hit !== true && hit !== null && !stays(hit) && Number(styleOf(hit).opacity) > 0.05);
+      if (!over) continue;
+      add("buried", text.el, `"${text.text.slice(0, 40)}" lies under ${origin(over)}.`, part);
+      break;
+    }
+  }
+
   // ── small-target ──
   const targetBox = (el) => {
     let box = boxOf(el);
@@ -608,6 +622,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     const [mode, count] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [0, 0];
     if (count < 2) continue;
     for (const { el, start, centred } of starts) {
+      // Pictures in the middle of their places, a name under each: the pictures keep the line, a long name may not.
+      if (el.querySelector(".cats-list")) continue;
       const off = Math.abs(start - mode);
       if (off < 2 || off > 9 || centred || styleOf(el).textAlign === "center") continue;
       add("uneven-edge", el, `Begins ${round(off)} px ${start > mode ? "inside" : "outside"} the line of the ${count} parts around it.`);
@@ -853,7 +869,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   }).slice(0, 400);
   const icons = controls.filter((el) => !disabled(el) && !/[\p{L}\p{N}]/u.test([...el.childNodes].map((node) => (node.nodeType === 3 ? node.data : node.nodeType === 1 && seen(node) ? node.textContent : "")).join(""))).flatMap((el) => {
     const svg = [...el.querySelectorAll("svg")].find(seen);
-    if (!svg) return [];
+    // A sign on a disc of its own brings its ground along.
+    if (!svg || rgba(styleOf(svg).backgroundColor)[3] > 0.5) return [];
     const box = visiblePart(boxOf(svg), svg);
     if (box.w < 6 || !onScreen(box) || onTop(el, (box.l + box.r) / 2, (box.t + box.b) / 2) !== true) return [];
     const shape = [...svg.querySelectorAll("path,line,polyline,circle,rect,polygon")].map(styleOf).find((style) => style.stroke !== "none" || style.fill !== "none");

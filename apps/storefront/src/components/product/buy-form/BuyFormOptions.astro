@@ -307,6 +307,13 @@ const missing = (id: string) => `product-option-${id}-missing`;
     border-radius: var(--radius);
   }
 
+  /* Under a thumb a dot stands in the middle of its press area: the first one keeps the page's line all the same. */
+  @media (pointer: coarse) {
+    .variant-option-values[data-values="looks"]:not(:has(.option-photo)) {
+      margin-inline: calc((2.25rem - var(--theme-control)) / 2);
+    }
+  }
+
   /* Where one value has a photo and another only its colour, both are as large and shaped alike. */
   [data-values="looks"]:has(.option-photo) .option-dot {
     inline-size: 4rem;
