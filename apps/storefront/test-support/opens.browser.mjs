@@ -302,6 +302,21 @@ async function cityList(page, press, phone) {
     }, KEYBOARD);
     await press(page.locator("dialog[open] input[type=search]"));
   }
+  // A double tap on the first city: its second tap finds the thanas under the finger, and chooses none.
+  if (phone) {
+    const first = await list().first().locator("[role=option]").first().boundingBox();
+    const [x, y] = [first.x + 40, first.y + first.height / 2];
+    await page.waitForTimeout(500);
+    await page.touchscreen.tap(x, y);
+    await page.waitForTimeout(90);
+    await page.touchscreen.tap(x, y);
+    await page.waitForTimeout(900);
+    const chosen = await page.evaluate(() => ["city", "zone"].map((name) => document.querySelector(`[data-location-fields] select[name=${name}]`).value));
+    if (!chosen[0]) wrong.push("a tap on a city chooses nothing");
+    if (chosen[1]) wrong.push(`a double tap on a city chooses the thana ${chosen[1]} too`);
+    await press(page.locator("dialog[open] .sheet-head .button-icon").first());
+    await page.waitForTimeout(500);
+  }
   for (const [at, name] of ["city", "thana"].entries()) {
     await page.waitForFunction(() => [...document.querySelectorAll("[role=listbox]")].some((each) => each.checkVisibility() && each.querySelector("[role=option]")), null, { timeout: COMES_MS }).catch(() => {});
     const open = await standing();
@@ -368,6 +383,10 @@ try {
     // (A short description has nothing to fold: the page itself says whether it does.)
     if (/class="[^"]*product-more/.test(await (await fetch(`${gallery.url}/__gallery/e/pair-1-${at}`)).text())) more.push([row.look, `pair-1-${at}`, LONG[row.product]]);
   }
+  // A cart with one line in a built-in theme and in one that gives the checkout colours of its own.
+  const cartRows = ["store", "noor"].map((look) => rows.findIndex((row) => row.page === "cart" && row.look === look && row.state === "opened" && row.cart === "one"));
+  const kept = await storages(gallery.url, "pair", 1, cartRows);
+  carts = cartRows.map((at) => ({ look: rows[at].look, id: `pair-1-${at}`, storage: kept.get(`pair-1-${at}`).storage }));
   morePages = [...more.filter(([look]) => look === "store").slice(0, 1), ...more.filter(([look]) => look === "noor").slice(0, 1)].map(([, id, path]) => [id, path]);
 } catch (error) {
   console.error("the check could not run:", error);

@@ -48,6 +48,8 @@ const choosePlace = async (page, level, name) => {
   // On a phone one sheet asks for the thana by itself once the city is chosen (place-sheet.ts).
   if (!await page.locator("dialog.places[open]").isVisible()) await page.locator(`#checkout-${level}`).click();
   await page.getByRole("option", { name, exact: true }).first().click();
+  // Both chosen, the sheet slides away: the button can be seen, and pressed, once it has gone.
+  if (level === "zone") await page.locator("dialog.places[open]").waitFor({ state: "hidden" });
 };
 
 /**
