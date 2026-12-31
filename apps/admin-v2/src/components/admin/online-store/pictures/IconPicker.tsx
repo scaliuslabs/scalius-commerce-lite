@@ -15,7 +15,7 @@ import { pictureMessages } from "~/i18n/pictures";
 import IconDrawing from "./IconDrawing";
 import type { IconChoice } from "./IconField";
 
-const ACROSS = 7;
+const ACROSS = 6;
 /** At most this many icons are proposed from the words beside the icon: one row. */
 const PROPOSED = ACROSS;
 
@@ -95,7 +95,7 @@ export default function IconPicker({ chosen, hint, none, onChoose, onOwn }: {
         {groups.map((group) => (
           <section key={group.key} aria-label={group.name || t("iconSearch")}>
             {group.name ? <h3 className="px-1 pb-1 text-caption text-muted-foreground">{group.name}</h3> : null}
-            <div className="grid grid-cols-7 gap-0.5">
+            <div className="grid grid-cols-6 gap-0.5">
               {group.icons.map((each) => {
                 const label = storefrontIconLabel(each, language);
                 const on = each === name;

@@ -50,24 +50,6 @@ export const COMMON = {
   row: say("Scrolling row", "পাশে সরানো সারি"),
 };
 
-export const ICONS = {
-  truck: say("Delivery truck", "ডেলিভারি গাড়ি"),
-  cash: say("Cash", "নগদ টাকা"),
-  returns: say("Returns", "ফেরত"),
-  shield: say("Shield", "ঢাল"),
-  badge: say("Quality badge", "মানের ব্যাজ"),
-  box: say("Box", "বাক্স"),
-  chat: say("Chat", "চ্যাট"),
-  phone: say("Phone", "ফোন"),
-  gift: say("Gift", "উপহার"),
-  leaf: say("Leaf", "পাতা"),
-  heart: say("Heart", "হৃদয়"),
-  clock: say("Clock", "ঘড়ি"),
-  star: say("Star", "তারা"),
-  sparkle: say("Sparkle", "ঝিলিক"),
-  check: say("Check", "টিক চিহ্ন"),
-};
-
 /** Help under a field: what an empty field does, or how to fill it. */
 export const HELP = {
   productName: say("Empty: the product's name.", "খালি রাখলে: পণ্যের নাম।"),

@@ -1,6 +1,6 @@
 // Noor's own sections: the ones the store has no equivalent of. Each `type`
 // is a key of `sections` in storefront.tsx, where its component is named.
-import { buttonFields, heading, icon, phoneForOrders, photoSide, points, smallHeading, spacing, text, tone } from "./fields";
+import { FRAMES, buttonFields, heading, icon, phoneForOrders, photoSide, points, smallHeading, spacing, text, tone } from "./fields";
 import { COMMON, DEFAULTS, HELP, PARTS } from "./words";
 
 const { marquee, featured, testimonials, video, gallery, landingHero, landingFeatures, landingOrder } = PARTS;
@@ -22,7 +22,7 @@ export const sections = [
       smallHeading,
       { ...heading, help: HELP.productName },
       text,
-      { key: "image", label: COMMON.image, type: "image", help: HELP.productPhotos },
+      { key: "image", label: COMMON.image, type: "image", frame: FRAMES.split, help: HELP.productPhotos },
       points,
       { key: "button", label: COMMON.buttonText, type: "text", maxLength: 40 },
       photoSide, tone("soft"), spacing("m"),
@@ -41,7 +41,7 @@ export const sections = [
           { key: "name", label: COMMON.name, type: "text", required: true, maxLength: 60 },
           { key: "detail", label: testimonials.detail, type: "text", maxLength: 60, help: HELP.reviewDetail },
           { key: "rating", label: testimonials.stars, type: "number", min: 1, max: 5, integer: true },
-          { key: "photo", label: COMMON.photo, type: "image", help: HELP.reviewPhoto },
+          { key: "photo", label: COMMON.photo, type: "image", frame: FRAMES.review, help: HELP.reviewPhoto },
         ],
       },
       { key: "style", label: COMMON.layout, type: "select", default: "row", options: [{ value: "row", label: COMMON.row }, { value: "grid", label: COMMON.grid }] },
@@ -53,7 +53,7 @@ export const sections = [
     settings: [
       smallHeading, heading, text,
       { key: "video_url", label: video.url, type: "url" },
-      { key: "poster", label: video.poster, type: "image" },
+      { key: "poster", label: video.poster, type: "image", frame: FRAMES.video },
       { key: "autoplay", label: video.autoplay, type: "boolean", default: false },
       { key: "layout", label: COMMON.layout, type: "select", default: "wide", options: [{ value: "wide", label: video.wide }, { value: "split", label: video.split }] },
       ...buttonFields, tone("plain"), spacing("m"),
@@ -68,7 +68,7 @@ export const sections = [
       { key: "link", label: COMMON.link, type: "url" },
       {
         key: "images", label: COMMON.photos, type: "list", itemLabel: COMMON.photo, max: 12,
-        fields: [{ key: "image", label: COMMON.image, type: "image", required: true }, { key: "link", label: COMMON.link, type: "link" }],
+        fields: [{ key: "image", label: COMMON.image, type: "image", required: true, frame: FRAMES.wall }, { key: "link", label: COMMON.link, type: "link" }],
       },
       tone("plain"), spacing("m"),
     ],
@@ -102,7 +102,7 @@ export const sections = [
         key: "items", label: COMMON.items, type: "list", itemLabel: COMMON.item, max: 8,
         fields: [
           icon("check"),
-          { key: "image", label: COMMON.image, type: "image", help: HELP.iconOrPhoto },
+          { key: "image", label: COMMON.image, type: "image", frame: FRAMES.point, help: HELP.iconOrPhoto },
           { key: "title", label: COMMON.title, type: "text", required: true, maxLength: 80 },
           { key: "text", label: COMMON.text, type: "textarea", maxLength: 400 },
         ],

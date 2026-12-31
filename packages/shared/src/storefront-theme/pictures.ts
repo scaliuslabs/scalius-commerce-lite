@@ -216,7 +216,7 @@ export interface StorefrontPictureAround {
 export interface StorefrontPicturePlace {
   /** The screens that show it (a banner's phone picture only a phone). */
   screens: readonly StorefrontScreen[];
-  /** Its frame in a window, in px; `filled`: as the layout has it, whatever is in it. */
+  /** Its frame in a window, in px; `filled`: as it would be round a picture that fills it, whatever is in it. */
   frame(window: StorefrontPictureSize, filled?: boolean): StorefrontPictureSize | null;
   /** How it lies there now on a screen. */
   fit(screen: StorefrontScreen): StorefrontPictureFit;
@@ -276,11 +276,12 @@ function placeOf(theme: Theme, section: StorefrontSection, path: string, { sizeO
         frame(window, filled) {
           const screen: StorefrontScreen = window.width < STOREFRONT_PHONE_PICTURE_BELOW ? "phone" : "computer";
           const visible = section.settings.slides.filter((each) => !each.hidden);
-          const own = !filled && storefrontHeroOwnShape(visible, screen);
           const mediaOf = (each: StorefrontHeroSlide | undefined) => (screen === "phone" ? each?.phoneImage ?? each?.image : each?.image);
           const place = visible.indexOf(slide);
           // Two small ones beside each other on a phone take the first of them for both.
           const shape = screen === "phone" && section.settings.layout === "trio" && place > 0 ? visible[1] : visible[0];
+          // Filled, the one that gives the row its shape has the layout's; the others follow it still.
+          const own = !(filled && shape === slide) && storefrontHeroOwnShape(visible, screen);
           return heroFrame(theme, { ...section, settings: { ...section.settings, slides: visible } }, Math.max(place, 0), window, own ? shapeOf(mediaOf(shape)) : null);
         },
       };
@@ -291,7 +292,7 @@ function placeOf(theme: Theme, section: StorefrontSection, path: string, { sizeO
       return {
         kind: storefrontBannerIsReadyMade(section) ? "ready" : "words",
         fit: () => storefrontBannerFit(section),
-        frame: (window, filled) => bannerFrame(inner(window), storefrontBannerRow(section.settings.layout, banners.length), window, filled ? null : own),
+        frame: (window, filled) => bannerFrame(inner(window), storefrontBannerRow(section.settings.layout, banners.length), window, filled && banners[0]!.id === section.id ? null : own),
       };
     }
     case "banner_mosaic": {
@@ -374,5 +375,5 @@ export function storefrontPictureProblem(place: StorefrontPicturePlace, picture:
   return place.phonePicture && place.kind === "ready" && screens.includes("phone") && ratio(picture)! > THIN_ON_PHONE && place.fit("phone") === "whole" ? "phone" : null;
 }
 
-/** The logo as the header draws it, twice as sharp: its width is the theme's, its height the header's. */
-export const storefrontLogoWanted = (logoWidth: number): StorefrontPictureSize => sized(box(logoWidth, 44), 3);
+/** The logo three times as sharp as the header draws it, in numbers easy to hand to a designer: its width is the theme's, its height the header's (44 px). */
+export const storefrontLogoWanted = (logoWidth: number): StorefrontPictureSize => ({ width: Math.ceil((logoWidth * 3) / 50) * 50, height: 150 });

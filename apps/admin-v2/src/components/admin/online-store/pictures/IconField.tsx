@@ -3,7 +3,7 @@
  * window (IconPicker.tsx) with the store's icons, his own picture, or none.
  */
 import { Suspense, useState } from "react";
-import { Ban, Puzzle } from "lucide-react";
+import { Plus, Puzzle } from "lucide-react";
 import { mediaImageUrl } from "@scalius/shared/media-variants";
 import { storefrontIconOf, type StorefrontIconName, type StorefrontIconValue } from "@scalius/shared/storefront-theme";
 import { cn } from "@scalius/shared/utils";
@@ -52,17 +52,17 @@ export function IconField({ id, label, hideLabel = false, value, own, hint = "",
     setOpen(false);
   };
   return (
-    <div className="flex min-w-0 flex-col items-start gap-1.5" data-icon-field={shown.source === "store" ? shown.name : shown.source}>
+    <div className="flex shrink-0 flex-col items-start gap-1.5" data-icon-field={shown.source === "store" ? shown.name : shown.source}>
       <span id={`${id}-label`} className={cn("text-body font-medium", hideLabel && "sr-only")}>{label}</span>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button id={id} type="button" variant="outline" size="icon" aria-labelledby={`${id}-label ${id}-name`} aria-invalid={error ? true : undefined} onPointerEnter={() => void loadPicker()} onFocus={() => void loadPicker()}>
             {shown.source === "store" ? <LazyIcon name={shown.name} />
               : picture ? <img src={mediaImageUrl(picture.url, 144)} alt="" className="size-5 object-contain" />
-                : shown.source === "app" ? <Puzzle className="size-5" aria-hidden="true" /> : <Ban className="size-5 text-muted-foreground" aria-hidden="true" />}
+                : shown.source === "app" ? <Puzzle className="size-5" aria-hidden="true" /> : <Plus className="size-5 text-muted-foreground" aria-hidden="true" />}
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="flex max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden p-0" aria-label={label}>
+        <PopoverContent align="start" className="flex max-h-(--radix-popover-content-available-height) w-72 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden p-0" aria-label={label}>
           <Suspense fallback={<div className="h-80" aria-hidden="true" />}>
             <IconPicker chosen={shown} hint={hint} none={none} onChoose={choose} onOwn={pictures ? () => { setOpen(false); setFiles(true); } : undefined} />
           </Suspense>

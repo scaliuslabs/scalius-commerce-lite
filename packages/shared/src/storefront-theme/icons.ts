@@ -13,11 +13,11 @@ export const STOREFRONT_ICON_GROUPS = {
   trust: ["check-badge", "shield", "lock", "medal", "trophy", "thumbs-up", "star", "heart", "return", "exchange", "care", "handshake", "leaf", "recycle"],
   help: ["support", "headset", "chat", "chats", "repair", "info", "guide"],
   goods: [
-    "shirt", "shoes", "handbag", "watch", "glasses", "gem", "beauty", "scissors", "baby", "toy", "book", "pencil", "school", "luggage",
+    "shirt", "shoes", "handbag", "watch", "glasses", "gem", "beauty", "scissors", "ruler", "baby", "toy", "book", "pencil", "school", "luggage",
     "laptop", "headphones", "camera", "tv", "plug", "lamp", "sofa", "bed", "kitchen", "food", "fruit", "vegetable", "milk", "fish", "meat", "sweets", "tea",
     "flower", "plant", "medicine", "sport", "game", "car", "pet", "paint",
   ],
-  occasions: ["gift", "cake", "party", "fire", "bolt", "rocket", "crown", "moon", "sun", "winter", "rain"],
+  occasions: ["gift", "cake", "party", "fire", "bolt", "rocket", "crown", "moon", "sun", "winter", "water", "rain"],
   contact: ["call", "mail", "send", "web", "place", "team", "smile"],
   signs: ["home", "categories", "search", "compare", "bag", "cart", "basket", "account", "link", "page", "news", "eye", "bell", "check", "play", "download"],
 } as const;

@@ -1,7 +1,7 @@
 // Settings that many parts share, each written once. `as const` keeps their
 // literal types, so a component's settings are typed from the manifest
 // (`Settings<"section", "video">` in components/ui.tsx).
-import { COMMON, HELP, ICONS } from "./words";
+import { COMMON, HELP } from "./words";
 
 const choice = <const Value extends string, Label>(value: Value, label: Label) => ({ value, label });
 
@@ -34,8 +34,16 @@ export const heroHeight = {
 } as const;
 export const phoneForOrders = { key: "phone", label: COMMON.phoneForOrders, type: "text", maxLength: 20 } as const;
 
-/** An icon of components/icons.tsx, by name. */
-export const icon = <const Value extends keyof typeof ICONS>(value: Value) => ({
-  key: "icon", label: COMMON.icon, type: "select", default: value,
-  options: (Object.keys(ICONS) as Array<keyof typeof ICONS>).map((name) => choice(name, ICONS[name])),
-}) as const;
+/** An icon of the store's own list, the merchant's picture, or none. */
+export const icon = <const Value extends "check" | "truck">(value: Value) => ({ key: "icon", label: COMMON.icon, type: "icon", default: value }) as const;
+
+/** How large each photo is drawn (px, on a window 1440 and 390 wide): the editor shows it in that frame and names the size to make it in. */
+export const FRAMES = {
+  /** Beside words. */
+  split: { computer: { width: 600, height: 640 }, phone: { width: 358, height: 448 } },
+  review: { computer: { width: 400, height: 300 }, phone: { width: 336, height: 252 } },
+  video: { computer: { width: 1280, height: 720 }, phone: { width: 358, height: 201 } },
+  /** One of three in a row, the usual wall. */
+  wall: { computer: { width: 420, height: 420 }, phone: { width: 176, height: 176 } },
+  point: { computer: { width: 400, height: 300 }, phone: { width: 112, height: 112 } },
+} as const;

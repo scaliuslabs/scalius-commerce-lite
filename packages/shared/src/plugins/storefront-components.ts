@@ -310,10 +310,11 @@ export function storefrontSettingNeeds(schema: PluginSettingsSchema, stored: unk
   return { mediaIds: [...mediaIds], products: [...products].map(([source, limit]) => ({ source, limit })) };
 }
 
-/** An `icon` setting's value, ready to draw: one of the store's outlines, his picture, or null. */
-const iconOf = (value: unknown, image: StorefrontSettingData["image"]): StorefrontIcon | null => {
+/** An `icon` setting's value, ready to draw: one of the store's outlines, his picture, or null for none. A picture that is gone, or a name the store does not have, is the setting's own icon. */
+const iconOf = (value: unknown, own: string | undefined, image: StorefrontSettingData["image"]): StorefrontIcon | null => {
   if (typeof value !== "string" || value === "") return null;
-  return storefrontIconView(isStorefrontIconName(value) ? { source: "store", name: value } : { source: "image", image: value }, image);
+  if (isStorefrontIconName(value)) return storefrontIconView({ source: "store", name: value }, image);
+  return storefrontIconView({ source: "image", image: value }, image) ?? (isStorefrontIconName(own) ? storefrontIconView({ source: "store", name: own }, image) : null);
 };
 /** An `image` setting's picture with how the merchant laid it in its frame. */
 const pictureOf = (key: string, values: Readonly<Record<string, unknown>>, image: StorefrontSettingData["image"]): StorefrontImage | null => {
@@ -345,7 +346,7 @@ export function resolveStorefrontSettings(schema: PluginSettingsSchema, stored: 
         settings[field.key] = pictureOf(field.key, values, data.image);
         break;
       case "icon":
-        settings[field.key] = iconOf(value, data.image);
+        settings[field.key] = iconOf(value, field.default, data.image);
         break;
       case "products":
         settings[field.key] = typeof value === "string" ? data.products(value).slice(0, field.limit)
@@ -361,7 +362,7 @@ export function resolveStorefrontSettings(schema: PluginSettingsSchema, stored: 
           for (const itemField of field.fields) {
             const entry = item[itemField.key];
             if (itemField.type === "image") resolved[itemField.key] = pictureOf(itemField.key, item, data.image);
-            else if (itemField.type === "icon") resolved[itemField.key] = iconOf(entry === undefined ? itemField.default : entry, data.image);
+            else if (itemField.type === "icon") resolved[itemField.key] = iconOf(entry === undefined ? itemField.default : entry, itemField.default, data.image);
             else resolved[itemField.key] = entry === undefined || entry === "" && itemField.type !== "text" && itemField.type !== "textarea" ? null : entry;
           }
           return resolved;

@@ -160,7 +160,7 @@ export function PictureField({ id, label, name = label, help, optional = false, 
           }
         />
         {canLay ? (
-          <Button type="button" variant="outline" size="sm" aria-expanded={open} aria-controls={panel} aria-label={p("adjustFor", { name })} onClick={() => setOpen(!open)}>{p("adjust")}</Button>
+          <Button type="button" variant="outline" size="sm" aria-expanded={open} aria-controls={panel} aria-label={p("adjustFor", { name })} onClick={() => { setOpen(!open); setAsking(false); }}>{p("adjust")}</Button>
         ) : null}
         {mediaId && onRemove ? (
           <Button type="button" variant="ghost" size="sm" aria-label={t("removeItem", { name })} onClick={() => { server.clear(); onRemove(); }}>{t("remove")}</Button>
