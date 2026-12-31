@@ -679,14 +679,15 @@ const external = (href: string) => href.startsWith("https://");
 
     .bnr[data-layout="trio"] .bnr-track {
       grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-      grid-template-rows: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(2, minmax(min-content, 1fr));
       gap: 0.75rem;
-      block-size: clamp(20rem, 31vw, 27rem);
+      /* At least: long words make it higher. */
+      min-block-size: clamp(20rem, 31vw, 27rem);
     }
 
     .bnr[data-layout="trio"][data-many="1"] .bnr-track,
     .bnr[data-layout="trio"][data-many="2"] .bnr-track {
-      grid-template-rows: minmax(0, 1fr);
+      grid-template-rows: minmax(min-content, 1fr);
     }
 
     .bnr[data-layout="trio"][data-many="1"] .bnr-track {
@@ -726,7 +727,7 @@ const external = (href: string) => href.startsWith("https://");
 
     .bnr[data-layout="strip"] .bnr-slide[data-beside] {
       aspect-ratio: auto;
-      block-size: clamp(12rem, 18vw, 17rem);
+      min-block-size: clamp(12rem, 18vw, 17rem);
     }
 
     .bnr[data-layout="strip"] .bnr-title {

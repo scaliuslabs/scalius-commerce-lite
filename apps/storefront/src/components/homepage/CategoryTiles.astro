@@ -194,6 +194,7 @@ const own = section.settings.title.trim() || section.settings.text || section.se
   .cats[data-style="tiles"] .cats-list[data-pictured] {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: 0.75rem;
     margin: 0;
     padding: 0;
   }
@@ -208,6 +209,11 @@ const own = section.settings.title.trim() || section.settings.text || section.se
   .cats[data-style="tiles"] .cats-list[data-pictured] a {
     gap: 0.375rem;
     text-align: center;
+  }
+
+  /* A long name takes a little of the room between two of them before it breaks, and leaves the rest. */
+  .cats[data-style="tiles"] .cats-list[data-pictured] a > span:last-child {
+    margin-inline: -0.1875rem;
   }
 
   .cats[data-style="tiles"] .cats-photo {

@@ -876,7 +876,9 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       let [least, most] = [cols, -1];
       for (let y = low; best.area && y < highest; y += 1) for (let x = first; x <= final; x += 1) if (taken[y * cols + x]) { least = Math.min(least, x); most = Math.max(most, x); }
       const centred = most >= 0 && (best.r <= least || best.l > most) && least * S - sides.left > 3 * S && Math.abs((least * S - sides.left) - (sides.right - (most + 1) * S)) < 3 * S;
-      if (best.area && !centred && (best.r - best.l) * S >= W * 0.34 && (best.b - best.t) * S >= H * 0.5 && best.area * S * S >= W * H * 0.3) add("hole", main, `${(best.r - best.l) * S} x ${(best.b - best.t) * S} px of this screen hold nothing, beside what does.`, { l: best.l * S, t: best.t * S + scrollY, r: best.r * S, b: best.b * S + scrollY });
+      // A search that finds one or two things has no more to show beside them.
+      const few = document.querySelector('main .product-grid-frame:is([data-few="1"], [data-few="2"])');
+      if (best.area && !few && !centred && (best.r - best.l) * S >= W * 0.34 && (best.b - best.t) * S >= H * 0.5 && best.area * S * S >= W * H * 0.3) add("hole", main, `${(best.r - best.l) * S} x ${(best.b - best.t) * S} px of this screen hold nothing, beside what does.`, { l: best.l * S, t: best.t * S + scrollY, r: best.r * S, b: best.b * S + scrollY });
     }
   }
 
@@ -1104,7 +1106,10 @@ export async function measureFocus({ limit = 60 }) {
     else if (hit && !face.contains(hit) && !hit.contains(face) && !hit.closest("label")?.contains(el)) {
       let bar = hit;
       while (bar && !/fixed|sticky/.test(getComputedStyle(bar).position)) bar = bar.parentElement;
-      if (bar && !bar.contains(el)) add("covered", el, `Has the keyboard's focus under a bar (${origin(bar)}).`);
+      // A card may be higher than the room between two bars: what has the focus is its name.
+      const own = el.getBoundingClientRect();
+      const itself = face === el ? null : document.elementFromPoint(own.left + own.width / 2, own.top + own.height / 2);
+      if (bar && !bar.contains(el) && !(itself && face.contains(itself))) add("covered", el, `Has the keyboard's focus under a bar (${origin(bar)}).`);
     }
     if (!el.matches(":focus-visible")) continue;
     const style = getComputedStyle(el);

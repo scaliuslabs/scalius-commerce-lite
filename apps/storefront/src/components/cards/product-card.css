@@ -33,6 +33,11 @@
   padding: 0.75rem 0.75rem 1.5rem;
 }
 
+/* In a row that slides they begin with their photo, and end before the next one's words. */
+.site-root[data-theme-gap="touching"] .product-row-track > .product-card[data-shape="plain"] > .product-card-body {
+  padding-inline-end: 0.75rem;
+}
+
 /* Under a button that ends the card the same room follows it, not only the words over it. */
 .site-root[data-theme-gap="touching"] .product-grid[data-stands="pictures"] > .product-card[data-shape="plain"]:has(> .product-card-add[data-button="full"]) {
   padding-block-end: 1.5rem;
