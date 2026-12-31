@@ -42,6 +42,7 @@ export const themeDesignMessages = defineMessages({
     "buttonEffect.help": "Point at a button in the preview to see it.",
     secondButton: "Second button",
     "secondButton.line": "Outline", "secondButton.soft": "Light fill",
+    "secondButton.help": "For every button that stands next to a main one, such as \"Add to cart\" next to \"Buy now\".",
 
     header: "Header layout",
     "header.inline-nav": "Menu beside the logo", "header.search-first": "Large search bar", "header.centered-logo": "Logo in the center", "header.two-rows": "Logo above the menu",
@@ -183,6 +184,7 @@ export const themeDesignMessages = defineMessages({
     "buttonEffect.help": "প্রিভিউতে একটি বাটনের ওপর মাউস রাখলে দেখা যাবে।",
     secondButton: "দ্বিতীয় বাটন",
     "secondButton.line": "শুধু বর্ডার", "secondButton.soft": "হালকা রং",
+    "secondButton.help": "মূল বাটনের পাশে থাকা বাটনের জন্য, যেমন \"এখনই কিনুন\"-এর পাশে \"কার্টে যোগ করুন\"।",
 
     header: "হেডারের লেআউট",
     "header.inline-nav": "লোগোর পাশে মেনু", "header.search-first": "বড় সার্চ বার", "header.centered-logo": "মাঝখানে লোগো", "header.two-rows": "মেনুর ওপরে লোগো",

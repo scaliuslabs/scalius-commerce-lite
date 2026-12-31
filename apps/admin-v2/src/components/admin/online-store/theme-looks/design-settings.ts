@@ -93,7 +93,7 @@ export const DESIGN_SETTINGS = {
   details: { group: "product", path: product("details"), values: STOREFRONT_PRODUCT_DETAILS, across: 4, help: true, at: "details" },
   detailsAt: { group: "product", path: product("detailsAt"), values: STOREFRONT_PRODUCT_DETAILS_AT, across: 2, device: "desktop", at: "details" },
   buyButtons: { group: "product", path: product("buttons"), values: STOREFRONT_PRODUCT_BUTTONS, across: 3 },
-  secondButton: { group: "product", path: token("secondButton"), values: STOREFRONT_SECOND_BUTTONS, across: 2 },
+  secondButton: { group: "product", path: token("secondButton"), values: STOREFRONT_SECOND_BUTTONS, across: 2, help: true },
   facts: { group: "product", path: product("facts"), values: STOREFRONT_PRODUCT_FACTS, across: 4, more: true, help: true },
   buyNow: { group: "product", path: product("buyNow"), values: YES_NO, across: 2, more: true },
   amount: { group: "product", path: product("amount"), values: STOREFRONT_PRODUCT_AMOUNTS, across: 3, more: true },
