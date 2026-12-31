@@ -33,6 +33,8 @@ const EMPTY_MOST = 44;
 const REST_MS = 700;
 /** A photo that does not come is waited for this long at most (gallery.ts), and then some. */
 const PHOTO_MS = 800;
+/** What opens at all has come by then, on a machine with every core taken too. */
+const COMES_MS = 6000;
 /** The bar comes in one short move, and then some. */
 const BAR_MS = 400;
 
@@ -221,12 +223,17 @@ async function largePhoto(page, press) {
     const scale = getComputedStyle(image).objectFit === "cover" ? Math.max(...ways) : Math.min(...ways);
     return Math.min(1, stage.width / (image.naturalWidth * scale)) * Math.min(1, stage.height / (image.naturalHeight * scale));
   });
+  // A busy machine opens it later, and "nothing" is what does not come at all: waited for, then left to settle.
+  const settled = async (ms) => {
+    for (const until = Date.now() + COMES_MS; Date.now() < until && await shown() === null;) await page.waitForTimeout(50);
+    await page.waitForTimeout(ms);
+    return shown();
+  };
   await press(page.locator("[data-gallery-photo]:visible a").first());
-  await page.waitForTimeout(PHOTO_MS);
+  let share = await settled(PHOTO_MS);
   const small = page.locator("dialog[open] [data-large-strip] button");
   for (let at = -1; at < await small.count(); at += 1) {
-    if (at >= 0) { await press(small.nth(at)); await page.waitForTimeout(PHOTO_MS / 2); }
-    const share = await shown();
+    if (at >= 0) { await press(small.nth(at)); share = await settled(PHOTO_MS / 2); }
     if (share === null || share < 0.99) wrong.push(`${at < 0 ? "the pressed photo" : `small photo ${at + 1}`} ${share === null ? "opens nothing" : `shows ${Math.round(share * 100)} % of itself`}`);
   }
   return wrong;
