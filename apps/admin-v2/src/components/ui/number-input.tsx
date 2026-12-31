@@ -98,6 +98,8 @@ export const NumberTextInput = React.forwardRef<HTMLInputElement, NumberTextInpu
       const number = read(typed);
       return wholeUnitsMessage && number.includes(".") ? "NaN" : number;
     };
+    // Left with text that is no number: marked at once, not only when the form is saved. Cleared by typing on.
+    const [left, setLeft] = React.useState(false);
     // The value the text was last settled against; `typed` marks the render that carries the form's answer to a keystroke.
     const [seen, setSeen] = React.useState({ value, typed: false });
     const agrees = understood(text) === value;
@@ -113,6 +115,7 @@ export const NumberTextInput = React.forwardRef<HTMLInputElement, NumberTextInpu
         inputMode={integer || wholeUnitsMessage ? "numeric" : "decimal"}
         autoComplete="off"
         {...props}
+        aria-invalid={props["aria-invalid"] ?? ((left && understood(text) === "NaN") || undefined)}
         // Digits of one width, so amounts line up (F4).
         // eslint-disable-next-line shadcn/no-restyle -- numbers are tabular in every number field
         className={cn("tabular-nums", className)}
@@ -133,6 +136,7 @@ export const NumberTextInput = React.forwardRef<HTMLInputElement, NumberTextInpu
           // Never rewrite what was typed: dropping a decimal point turns
           // "1234.50" into 123450 as the merchant keeps typing.
           setText(next);
+          setLeft(false);
           setSeen({ value, typed: true });
           const number = understood(next);
           const fractional = Boolean(wholeUnitsMessage) && read(next).includes(".");
@@ -154,6 +158,7 @@ export const NumberTextInput = React.forwardRef<HTMLInputElement, NumberTextInpu
           if (!agrees) write(shown, value);
           else if (number !== "" && number !== "NaN" && !fractional) write(settled(number), number);
           if (!fractional || !agrees) event.currentTarget.setCustomValidity("");
+          setLeft(true);
           onBlur?.(event);
         }}
       />
