@@ -22,12 +22,12 @@ const { cards, words } = Astro.props;
           {card.thumbs.map((thumb, index) => (
             <span class:list={["relative block h-16 w-16 overflow-hidden rounded-control photo-table sm:h-14 sm:w-14", index > 0 && "hidden sm:block"]} data-ground={thumb.ground}>
               <img src={thumb.src} alt="" width="64" height="64" loading="lazy" decoding="async" class="photo" />
-              {index === 0 && card.thumbs.length + card.more > 1 && (
-                <span class="absolute bottom-0.5 inset-e-0.5 rounded-control bg-background/90 px-tie text-sm font-semibold tabular-nums text-foreground sm:hidden">+{formatCount(card.thumbs.length + card.more - 1)}</span>
-              )}
             </span>
           ))}
-          {card.more > 0 && <span class="hidden h-14 place-items-center px-tie text-sm font-semibold tabular-nums text-muted-foreground sm:grid">+{formatCount(card.more)}</span>}
+          {/* How many more: a phone shows the first photo alone. */}
+          {[[card.thumbs.length + card.more - 1, "grid sm:hidden"], [card.more, "hidden sm:grid"]].map(([count, on]) => (count as number) > 0 && (
+            <span class:list={["h-14 place-items-center text-sm font-semibold tabular-nums text-muted-foreground", on]}>+{formatCount(count as number)}</span>
+          ))}
         </div>
 
         <div class="flex min-w-0 flex-1 flex-col sm:order-1 sm:flex-none">

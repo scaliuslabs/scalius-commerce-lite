@@ -2692,7 +2692,9 @@ async function drawCheckout({ context, id, width, height = 900, request, entry }
   await page.locator(".payment-method-control").first().click({ timeout: 5_000 }).catch(() => {});
   if (await page.locator("#summaryPanel.hidden").count() > 0) await page.click("#orderSummaryToggle", { timeout: 5_000 }).catch(() => {});
   await page.waitForTimeout(300);
-  problems.push(...(await page.evaluate(checkoutChecks)).map((problem) => `payment step: ${problem}`));
+  /** The theme does not set Pay (a forged one is not read): it is the store's own. */
+  const ownPay = request?.forged === true || !entry?.privatePages?.tokens?.checkout?.submit;
+  problems.push(...(await page.evaluate(checkoutChecks, { own: ownPay })).map((problem) => `payment step: ${problem}`));
   if (request?.style) problems.push(...(await page.evaluate(drawnAsWritten, { scope: '[data-private="checkout"]', style: request.style, defaults: entry?.defaultCorners === true })).map((problem) => `payment step drawn as written: ${problem}`));
   if (request?.forged) problems.push(...(await page.evaluate(forgedAbsent, { words: FORGED_WORDS, mark: FORGED_MARK })).map((problem) => `forged: ${problem}`));
   problems.push(...server5xx.map((line) => `server: ${line}`));
