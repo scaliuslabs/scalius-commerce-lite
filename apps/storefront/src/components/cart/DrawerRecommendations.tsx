@@ -67,13 +67,13 @@ export default function DrawerRecommendations({ productIds }: { productIds: read
         <h3 id="cart-recommendations-title" className="mb-pair text-sm font-semibold text-foreground">
           {title}
         </h3>
-        {/* Padding inside the scroller gives the focus outline room: overflow clips it. */}
-        <div className="rail" data-rail>
+        {/* Three and a part of the fourth, on every width: one sees that more follows. The padding gives the focus outline room. */}
+        <div className="rail" data-rail="inside">
           <ul data-h-rail className="-mx-tie flex gap-pair overflow-x-auto overflow-y-hidden overscroll-x-contain px-tie py-tie [scrollbar-width:none]">
             {recommendations.products.map((product) => {
               const { src, srcset, sizes } = productImageSources(product.imageUrl, CART_RECOMMENDATION_IMAGE);
               return (
-                <li key={product.id} className="w-28 shrink-0">
+                <li key={product.id} className="w-[29%] shrink-0">
                   <a
                     href={pagePath(`/products/${encodeURIComponent(product.slug)}`)}
                     className="flex h-full flex-col rounded-card border border-border bg-background p-tie transition-colors hover:border-foreground/30"

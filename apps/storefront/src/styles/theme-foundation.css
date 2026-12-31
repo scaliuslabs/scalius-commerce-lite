@@ -719,12 +719,12 @@ html {
 }
 
 /* A sheet has no margin to stand in. */
-.sheet-middle .rail-arrow {
-  inset-inline-end: 0.25rem;
+[data-rail="inside"] > .rail-arrow {
+  inset-inline-end: 0;
 }
 
-.sheet-middle .rail-arrow[data-way="previous"] {
-  inset-inline: 0.25rem auto;
+[data-rail="inside"] > .rail-arrow[data-way="previous"] {
+  inset-inline: 0 auto;
 }
 
 .rail-arrow[hidden] {
