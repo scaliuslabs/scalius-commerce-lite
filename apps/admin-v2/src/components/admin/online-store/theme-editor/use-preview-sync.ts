@@ -104,7 +104,7 @@ const PAGE_BLOCKS: Partial<Record<Block, readonly EditorPage["kind"][]>> = {
 };
 
 /** Tokens the storefront draws with, beside painting them: how a photo lies in its frame, how many goods a list draws, the header's kind and its switch. */
-export const DRAWN_TOKENS = ["imageRatio", "gap", "across", "acrossPhone", "headerTone", "colorSchemeToggle", "cartSign"] as const;
+export const DRAWN_TOKENS = ["imageRatio", "gap", "across", "acrossPhone", "headerTone", "colorSchemeToggle", "cartSign", "typography"] as const;
 
 /**
  * Whether a change needs the page drawn anew from the saved draft, and how

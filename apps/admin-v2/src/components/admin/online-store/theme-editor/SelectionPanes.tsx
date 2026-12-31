@@ -36,6 +36,7 @@ import { ProductModuleSettings } from "./ProductPanels";
 import { AnnouncementSettings, CategoryGroup, FooterSettings, HeaderGroup, ProductGroup } from "./DesignGroups";
 import { DesignRow } from "../theme-looks/DesignRows";
 import { SectionSkinSettings } from "./AppSkinSettings";
+import { RowIcon } from "../pictures/RowIcon";
 export { AppSectionSettings } from "./AppSectionSettings";
 export { LayoutPane } from "./LayoutPane";
 export { ThemeTranslations } from "./ThemeTranslations";
@@ -103,6 +104,7 @@ export function SectionPane({ section, media, apps, canEdit, reveal, onSelectBlo
         {/* What is in the section comes first: its slides, questions or cards, then its words and choices. */}
         <BlockLinks
           section={section}
+          media={media}
           onSelectBlock={onSelectBlock}
           onAddBlock={canEdit ? onAddBlock : null}
           // A hero's slides come from Files, several at once.
@@ -115,7 +117,7 @@ export function SectionPane({ section, media, apps, canEdit, reveal, onSelectBlo
 }
 
 /** A section's blocks (slides, questions, cards) as links to their own settings. */
-function BlockLinks({ section, onSelectBlock, onAddBlock, addSlides }: { section: StorefrontPlatformSection; onSelectBlock: (id: string) => void; onAddBlock: ((path: string) => void) | null; addSlides: ReactNode }) {
+function BlockLinks({ section, media, onSelectBlock, onAddBlock, addSlides }: { section: StorefrontPlatformSection; media: MediaPreviews; onSelectBlock: (id: string) => void; onAddBlock: ((path: string) => void) | null; addSlides: ReactNode }) {
   const labels = useMessages(themeSettingMessages);
   const blockName = useBlockName();
   const lists = storefrontSectionBlockLists(section.type)
@@ -145,6 +147,7 @@ function BlockLinks({ section, onSelectBlock, onAddBlock, addSlides }: { section
                     onClick={() => onSelectBlock(blockId({ sectionId: section.id, path: list.path, index }))}
                     className="flex h-10 w-full items-center gap-2 px-3 text-start text-body hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
+                    <RowIcon section={section} item={item} media={media} />
                     <span className="min-w-0 flex-1 truncate">{blockName(section, list.path, index, item)}</span>
                     <ChevronRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
                   </button>
