@@ -45,7 +45,7 @@ export function DeliveryLog({ rows }: { rows: readonly DeliveryRow[] }) {
                   <Badge variant={status.variant}>{status.label}</Badge>
                 </span>
                 <span className="flex flex-wrap gap-x-1 text-muted-foreground tabular-nums">
-                  {line.filter((part) => part !== null).map((part, index) => <span key={part}>{index > 0 ? "· " : ""}{part}</span>)}
+                  {line.filter((part) => part !== null).map((part, index, parts) => <span key={part}>{part}{index < parts.length - 1 ? " ·" : ""}</span>)}
                 </span>
               </span>
             </button>
