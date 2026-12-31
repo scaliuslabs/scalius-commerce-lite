@@ -623,23 +623,27 @@ const PHOTO_LIGHT_ON_DARK = 0.05;
  * How far from white (CIE76) the ground under a photo may stand. Of photo and ground the darker shows, so whatever a
  * page is coloured, a white shoe takes on no more than this of it.
  */
-export const STOREFRONT_PHOTO_GROUND_MAX_DISTANCE = 10;
+export const STOREFRONT_PHOTO_GROUND_MAX_DISTANCE = 9;
+/** On a dark page, where nothing round it needs its tone, nearer still: the red of a bright orange stays whole. */
+const DARK_PHOTO_GROUND_MAX_DISTANCE = 7;
 
 /** The lightest ground: a breath darker than a studio's near-white, which so goes into it. */
 const PALEST_PHOTO_GROUND = "#f5f5f5";
 
 /** This colour as a ground for photos: itself, or as much paler as they need. */
-function groundForPhotos(color: string): string {
+function groundForPhotos(color: string, most = STOREFRONT_PHOTO_GROUND_MAX_DISTANCE): string {
   for (let step = 0; step < 20; step += 1) {
     const ground = storefrontThemeMix(color, PALEST_PHOTO_GROUND, step / 20);
-    if (storefrontThemeColorDistance(ground, "#ffffff") <= STOREFRONT_PHOTO_GROUND_MAX_DISTANCE) return ground;
+    if (storefrontThemeColorDistance(ground, "#ffffff") <= most) return ground;
   }
   return PALEST_PHOTO_GROUND;
 }
 
 /** What a photo of a thing lies on where the theme gives it a ground: the page's soft one, or on a dark page one even light grey. */
 export function storefrontPhotoGround(colors: Pick<StorefrontThemeColors, "background" | "foreground" | "muted">): string {
-  return groundForPhotos(storefrontThemeColorsAreDark(colors) ? storefrontThemeMix(colors.foreground, "#000000", PHOTO_LIGHT_ON_DARK) : colors.muted);
+  return storefrontThemeColorsAreDark(colors)
+    ? groundForPhotos(storefrontThemeMix(colors.foreground, "#000000", PHOTO_LIGHT_ON_DARK), DARK_PHOTO_GROUND_MAX_DISTANCE)
+    : groundForPhotos(colors.muted);
 }
 
 /** Where the theme gives it none: the page itself, as long as photos keep their colours on it. */

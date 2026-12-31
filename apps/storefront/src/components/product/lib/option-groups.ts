@@ -5,6 +5,7 @@
  */
 import type { ProductOptionDefinition, ProductVariant } from "@/lib/api";
 import type { STOREFRONT_OPTION_COLOURS, STOREFRONT_OPTION_WORDS } from "@scalius/shared/storefront-theme";
+import { mediaGroundOf, type MediaGround } from "@scalius/shared/media-variants";
 import { mediaImageUrl } from "@/lib/media-url";
 import { getVariantOptionAvailabilityMap, valuePhotos, type VariantOptionAvailability, type VariantSelection } from "./variant-state-machine";
 
@@ -32,7 +33,7 @@ export interface BuyFormOptionGroup {
     /** Its price, where the values of this option alone make the price. */
     price: string | null;
     /** The merchant's swatch or the value's own photo, else null: a word. */
-    swatch: { color: string | null; imageUrl: string | null } | null;
+    swatch: { color: string | null; imageUrl: string | null; ground: MediaGround | undefined } | null;
     /** Past the first rows: shown on a press on "Show all". Never a box that scrolls. */
     more: boolean;
   }>;
@@ -70,7 +71,7 @@ export function optionGroups({ options, variants, selection, words, colours, pri
       const color = value.swatch?.color ?? null;
       // Dots are colours, and a pattern's photo where a value has no colour; photos are photos, and a colour where one has none.
       const own = colours === "dots" ? (color ? null : value.swatch?.imageUrl ?? photo) : photo;
-      return { value, swatch: own || color ? { color: own ? null : color, imageUrl: own ? mediaImageUrl(own, 144) || own : null } : null };
+      return { value, swatch: own || color ? { color: own ? null : color, imageUrl: own ? mediaImageUrl(own, 144) || own : null, ground: mediaGroundOf(own) ?? undefined } : null };
     });
     // An option is a colour where at least half of its values can be seen as one.
     const seen = drawn.length > 1 && drawn.filter(({ swatch }) => swatch).length * 2 >= drawn.length;

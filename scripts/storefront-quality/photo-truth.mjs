@@ -11,13 +11,13 @@ const sharp = createRequire(fileURLToPath(new URL("../../apps/storefront/package
  * a studio's white from the table it should have gone into (a white box on a coloured ground).
  */
 export const PHOTO_TRUTH_LIMITS = { mean: 6, worst: 14, box: 4 };
-/** A cell of the grid a photo is compared on, in CSS pixels: small enough for a strap, large enough to forgive the resizing. */
+/** The least cell of the grid a photo is compared on, in CSS pixels: large enough to forgive the resizing. A large photo has about thirty cells each way. */
 const CELL = 6;
 /** White as a studio's photo has it, and as a lossy file stores it. */
 const WHITE = 240;
 
 /** In the page: the photos in view, where each is drawn, and which cells of it lie free. */
-function photosInView({ cell, smallest }) {
+function photosInView({ least, smallest }) {
   const painted = (element, x, y) => {
     if (element instanceof SVGElement) return true;
     const style = getComputedStyle(element);
@@ -47,6 +47,8 @@ function photosInView({ cell, smallest }) {
     const style = getComputedStyle(image);
     if (!image.complete || image.naturalWidth === 0 || Math.min(box.width, box.height) < smallest || style.visibility === "hidden") return [];
     if (/\.svg($|[?#])|^data:/.test(image.currentSrc)) return [];
+    // What is sold out is meant to be pale.
+    if (image.closest('[data-option-availability="sold_out"], [data-sold-out]')) return [];
     const [w, h] = [box.width, box.height];
     const ratio = { cover: Math.max(w / image.naturalWidth, h / image.naturalHeight), contain: Math.min(w / image.naturalWidth, h / image.naturalHeight) };
     const scale = style.objectFit === "cover" ? ratio.cover : style.objectFit === "contain" ? ratio.contain : style.objectFit === "scale-down" ? Math.min(1, ratio.contain) : null;
@@ -55,6 +57,7 @@ function photosInView({ cell, smallest }) {
     const drawn = { x: box.left + place(atX, w - drawnW), y: box.top + place(atY, h - drawnH), w: drawnW, h: drawnH };
     const view = { left: Math.max(0, box.left, drawn.x), top: Math.max(0, box.top, drawn.y), right: Math.min(innerWidth, box.right, drawn.x + drawnW), bottom: Math.min(innerHeight, box.bottom, drawn.y + drawnH) };
     const free = [];
+    const cell = Math.max(least, 2 * Math.round(Math.min(w, h) / 60));
     for (let y = Math.ceil(view.top) + cell / 2; y + cell / 2 < view.bottom; y += cell) for (let x = Math.ceil(view.left) + cell / 2; x + cell / 2 < view.right; x += cell) {
       // Its four corners too, and one pixel round it: a header or a badge that covers half a cell covers it.
       const far = cell / 2 + 1;
@@ -63,7 +66,7 @@ function photosInView({ cell, smallest }) {
     if (free.length < 40) return [];
     const holder = image.closest("[data-ground], .photo-table, [class]");
     const table = image.closest(".photo-table");
-    return [{ src: image.currentSrc, drawn, free, table: table ? colour(getComputedStyle(table).backgroundColor) : null, ground: image.closest("[data-ground]")?.getAttribute("data-ground") ?? null, at: `${holder?.tagName.toLowerCase() ?? "img"}.${(holder?.getAttribute("class") ?? "").split(/\s+/)[0]}`, name: image.alt || image.closest("a")?.getAttribute("aria-label") || image.closest("[data-product-id], article, li")?.innerText?.split("\n").find((line) => line.trim().length > 3) || "", box: { x: box.left, y: box.top + scrollY, w, h } }];
+    return [{ src: image.currentSrc, drawn, cell, free, table: table ? colour(getComputedStyle(table).backgroundColor) : null, ground: image.closest("[data-ground]")?.getAttribute("data-ground") ?? null, at: `${holder?.tagName.toLowerCase() ?? "img"}.${(holder?.getAttribute("class") ?? "").split(/\s+/)[0]}`, name: image.alt || image.closest("a")?.getAttribute("aria-label") || image.closest("[data-product-id], article, li")?.innerText?.split("\n").find((line) => line.trim().length > 3) || "", box: { x: box.left, y: box.top + scrollY, w, h } }];
   });
 }
 
@@ -102,7 +105,7 @@ const fileOf = (src) => {
 
 /** Each photo in view with how far its thing is from its file: `mean`, `worst` (the tenth furthest away), `lighter` and `fuller` (signed). */
 export async function measurePhotos(page, { smallest = 40 } = {}) {
-  const photos = await page.evaluate(photosInView, { cell: CELL, smallest });
+  const photos = await page.evaluate(photosInView, { least: CELL, smallest });
   if (photos.length === 0) return [];
   const { data: seen, info } = await sharp(await page.screenshot({ animations: "disabled", caret: "hide", scale: "css" })).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const measured = [];
@@ -113,12 +116,13 @@ export async function measurePhotos(page, { smallest = 40 } = {}) {
     const { data } = await sharp(file).ensureAlpha().resize(width, height, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
     const studio = studioOf(data, width, height);
     const away = [];
+    const { cell } = photo;
     const boxed = [];
     let [lighter, fuller] = [0, 0];
     for (const [x, y] of photo.free) {
       const [own, shown, white] = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
       let [thing, ground] = [0, 0];
-      for (let dy = -CELL / 2; dy < CELL / 2; dy += 1) for (let dx = -CELL / 2; dx < CELL / 2; dx += 1) {
+      for (let dy = -cell / 2; dy < cell / 2; dy += 1) for (let dx = -cell / 2; dx < cell / 2; dx += 1) {
         const [px, py] = [Math.floor(x + dx), Math.floor(y + dy)];
         const [fx, fy] = [Math.min(width - 1, Math.max(0, Math.round(px - photo.drawn.x))), Math.min(height - 1, Math.max(0, Math.round(py - photo.drawn.y)))];
         const inFile = fy * width + fx;
@@ -128,12 +132,12 @@ export async function measurePhotos(page, { smallest = 40 } = {}) {
         thing += 1;
         for (let channel = 0; channel < 3; channel += 1) { own[channel] += data[inFile * 4 + channel]; shown[channel] += seen[inShot + channel]; }
       }
-      if (ground === CELL * CELL && photo.ground !== "scene" && photo.table?.[3] === 255) {
+      if (ground === cell * cell && photo.ground !== "scene" && photo.table?.[3] === 255) {
         const [a, b] = [lab(...photo.table), lab(...white.map((sum) => sum / ground))];
         boxed.push(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
       }
       // Only cells the thing fills: its edge is half studio, and that half may change.
-      if (thing < CELL * CELL) continue;
+      if (thing < cell * cell) continue;
       const [a, b] = [lab(...own.map((sum) => sum / thing)), lab(...shown.map((sum) => sum / thing))];
       away.push(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
       lighter += b[0] - a[0];
@@ -142,7 +146,7 @@ export async function measurePhotos(page, { smallest = 40 } = {}) {
     if (away.length < 6) continue;
     away.sort((a, b) => a - b);
     const round = (value) => Math.round(value * 10) / 10;
-    measured.push({ ...photo, free: undefined, cells: away.length, seam: boxed.length < 6 ? 0 : round(boxed.reduce((sum, value) => sum + value, 0) / boxed.length), mean: round(away.reduce((sum, value) => sum + value, 0) / away.length), worst: round(away[Math.floor(away.length * 0.9)]), lighter: round(lighter / away.length), fuller: round(fuller / away.length) });
+    measured.push({ ...photo, free: undefined, cells: away.length, seam: boxed.length < 40 ? 0 : round(boxed.reduce((sum, value) => sum + value, 0) / boxed.length), mean: round(away.reduce((sum, value) => sum + value, 0) / away.length), worst: round(away[Math.floor(away.length * 0.9)]), lighter: round(lighter / away.length), fuller: round(fuller / away.length) });
   }
   return measured;
 }

@@ -126,7 +126,7 @@ const { offers, categories, links, pictures } = menu;
     object-fit: cover;
   }
 
-  .menu-row > span:not(.menu-picture) {
+  .menu-row > span:not(.menu-picture, [aria-hidden]) {
     flex: 1;
     min-inline-size: 0;
     overflow-wrap: anywhere;

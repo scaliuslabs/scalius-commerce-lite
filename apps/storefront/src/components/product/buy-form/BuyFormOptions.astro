@@ -91,7 +91,7 @@ const missing = (id: string) => `product-option-${id}-missing`;
                   aria-label={value.ariaLabel}
                 >
                   {value.swatch?.imageUrl
-                    ? <span class="option-photo photo-table"><img src={value.swatch.imageUrl} alt="" width="64" height="64" loading="lazy" decoding="async" /></span>
+                    ? <span class="option-photo photo-table" data-ground={value.swatch.ground}><img src={value.swatch.imageUrl} alt="" width="64" height="64" loading="lazy" decoding="async" /></span>
                     : value.swatch
                       ? <span class="option-dot" style={`--option-swatch:${value.swatch.color}`} aria-hidden="true"></span>
                       : <span class="option-word" data-word={value.value}><span>{value.value}</span></span>}
