@@ -302,6 +302,7 @@ The harness selects by the `data-slot` names the shared components carry (`page-
 | O4 | Sheet: right side, 448px, header, scrolling body, bordered footer. For previews and side tasks that keep the list visible. | review |
 | O5 | Toast: noun + past verb, at most 3 words, bottom centre, 4s; 10s with an action. Never for errors that block work (banner) or for validation (field). | lint |
 | O6 | Status badge: always a word, a tone from the status table. | lint |
+| O7 | Red is for what somebody can or must mend. A normal state that sounds like a failure (a buyer without an email, a message the order overtook) is said in muted text, once. | review |
 
 ### States
 

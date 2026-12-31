@@ -46,7 +46,7 @@ export function OrderReturnRow({
     : null);
 
   return (
-    <li className="space-y-2 py-3">
+    <li className="space-y-2 py-3 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">

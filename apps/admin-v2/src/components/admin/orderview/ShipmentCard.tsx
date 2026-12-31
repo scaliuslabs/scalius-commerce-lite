@@ -266,7 +266,7 @@ function ShipmentRow({
   const speaker = shipment.providerType === "manual" ? null : provider ?? t("fulfill.defaultCourier");
 
   return (
-    <li className="space-y-1 py-3">
+    <li className="space-y-1 py-3 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ShipmentStatusIndicator
           shipment={{ id: shipment.id, status: shipment.status, orderId: shipment.orderId, lastChecked: toIsoTimestamp(shipment.lastChecked) }}
@@ -602,7 +602,7 @@ export function ShipmentCard({ order, request }: { order: Order; request?: Order
         ) : null}
         {canDeliver ? (
           <div className="space-y-1">
-            <Button type="button" variant="outline" className="w-full" loading={delivered.isPending} onClick={delivered.ask}>
+            <Button type="button" variant="outline" loading={delivered.isPending} onClick={delivered.ask}>
               {t("primary.markDelivered")}
             </Button>
             {/* A parcel delivered before the rider or courier hands over the cash. */}
