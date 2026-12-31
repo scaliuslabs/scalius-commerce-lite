@@ -287,7 +287,9 @@ function placeOf(theme: Theme, section: StorefrontSection, path: string, { sizeO
           const shape = screen === "phone" && section.settings.layout === "trio" && place > 0 ? visible[1] : visible[0];
           // Filled, the one that gives the row its shape has the layout's; the others follow it still.
           const own = !(filled && shape === slide) && storefrontHeroOwnShape(visible, screen);
-          return heroFrame(theme, { ...section, settings: { ...section.settings, slides: visible } }, Math.max(place, 0), window, own ? shapeOf(mediaOf(shape)) : null);
+          // A ready-made banner never stands in a look's arch: the size to make one in is the row's own.
+          const drawn = filled && ready && fitOn(screen) === "whole" ? { tokens: { ...theme.tokens, radius: "round" as const } } : theme;
+          return heroFrame(drawn, { ...section, settings: { ...section.settings, slides: visible } }, Math.max(place, 0), window, own ? shapeOf(mediaOf(shape)) : null);
         },
       };
     }
@@ -352,7 +354,7 @@ export function storefrontPictureWanted(frame: StorefrontPictureSize, screen: St
   return sized(frame, screen === "phone" ? 2.5 : clamp(1.25, 1800 / frame.width, 2));
 }
 
-/** What is wrong with a picture in its place, the worst first; null where nothing is. */
+/** What is wrong with a picture in its place, the worst first; null where nothing is, and never of a picture in the size the place asks for. */
 export type StorefrontPictureProblem = "sides" | "ends" | "small" | "phone";
 
 /** Of a ready-made banner nearly nothing may be cut; a photo may lose this much of itself. */
@@ -366,14 +368,17 @@ export function storefrontPictureProblem(place: StorefrontPicturePlace, picture:
   if (!picture || !ratio(picture)) return null;
   let small = false;
   let cut: "sides" | "ends" | null = null;
+  // The size to make one in is the first screen's; the other's frame may cut even that.
+  const lead = place.screens[0] && place.frame(STOREFRONT_SCREEN_WINDOWS[place.screens[0]], true);
   for (const screen of screens) {
     const frame = place.frame(STOREFRONT_SCREEN_WINDOWS[screen]);
     if (!frame) continue;
+    const asked = lead ? 1 - Math.min(ratio(lead)!, ratio(frame)!) / Math.max(ratio(lead)!, ratio(frame)!) : 0;
     const [across, down] = [frame.width / picture.width, frame.height / picture.height];
     const whole = place.fit(screen) === "whole";
     const scale = whole ? Math.min(across, down) : Math.max(across, down);
     if (scale > STRETCH_ALLOWED[screen]) small = true;
-    if (!whole && !place.only && 1 - Math.min(across, down) / scale > CUT_ALLOWED[place.kind]) cut ??= across < down ? "sides" : "ends";
+    if (!whole && !place.only && 1 - Math.min(across, down) / scale > Math.max(CUT_ALLOWED[place.kind], asked + 0.05)) cut ??= across < down ? "sides" : "ends";
   }
   if (cut) return cut;
   if (small) return "small";

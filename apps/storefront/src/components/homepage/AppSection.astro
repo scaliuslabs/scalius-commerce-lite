@@ -14,7 +14,7 @@ import { bindingResourceMedia } from "@/lib/setting-bindings";
 import type { HomepageAppSurface } from "@/lib/app-surfaces";
 import { appMarkup, requestExtensions, type AppMarkup } from "@/lib/extensions";
 import { orderFormEmbed, type EmbedRender } from "@/lib/extensions/embeds";
-import { componentSectionSettings, productCardData, sectionObjectsOf, storefrontImageOf } from "@/lib/extensions/data";
+import { componentSectionSettings, productCardData, placedImageOf, sectionObjectsOf } from "@/lib/extensions/data";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { productCardModel, type ProductCardProduct } from "@/components/cards/card-model";
 import { getLayoutData } from "@/lib/api/storefront";
@@ -44,7 +44,7 @@ if (extension && schema && extension.sections.includes(component.type)) {
   preview = themePreview !== null;
   const currency = layoutCurrency(layoutData);
   const media = new Map([...component.media, ...sourceMedia, ...bindingResourceMedia(bindingContext.resource)].flatMap((asset) => {
-    const image = storefrontImageOf(asset);
+    const image = placedImageOf(asset);
     return image ? [[asset.id, image] as const] : [];
   }));
   const products = new Map(component.lists.map((list) => [list.source, list.products.map((product) => {

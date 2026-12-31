@@ -3030,7 +3030,7 @@ Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `file` | { id: string, filename: string, url: string, kind: "image" \| "video", objectKey: string, size: number, mimeType: string, altText?: string \| null, caption?: string \| null, width?: number \| null, height?: number \| null, variantWidth?: integer \| null, focus: { x, y, automatic } \| null, durationMs?: number \| null, posterMediaId?: string \| null, posterUrl: string \| null, folderId: string \| null, status: "ready" \| "trashed" \| "deleting" \| "deleted", revision: integer, createdAt: string, updatedAt: string, trashedAt: string \| null, deletedAt: string \| null } | yes |  |
+| `file` | { id: string, filename: string, url: string, kind: "image" \| "video", objectKey: string, size: number, mimeType: string, altText?: string \| null, caption?: string \| null, width?: number \| null, height?: number \| null, variantWidth?: integer \| null, ground: "white" \| "clear" \| "scene" \| null \| null, focus: { x, y, automatic } \| null, durationMs?: number \| null, posterMediaId?: string \| null, posterUrl: string \| null, folderId: string \| null, status: "ready" \| "trashed" \| "deleting" \| "deleted", revision: integer, createdAt: string, updatedAt: string, trashedAt: string \| null, deletedAt: string \| null } | yes |  |
 
 ### media.import_file
 
@@ -3050,7 +3050,7 @@ Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `file` | { id: string, filename: string, url: string, kind: "image" \| "video", objectKey: string, size: number, mimeType: string, altText?: string \| null, caption?: string \| null, width?: number \| null, height?: number \| null, variantWidth?: integer \| null, focus: { x, y, automatic } \| null, durationMs?: number \| null, posterMediaId?: string \| null, posterUrl: string \| null, folderId: string \| null, status: "ready" \| "trashed" \| "deleting" \| "deleted", revision: integer, createdAt: string, updatedAt: string, trashedAt: string \| null, deletedAt: string \| null } | yes |  |
+| `file` | { id: string, filename: string, url: string, kind: "image" \| "video", objectKey: string, size: number, mimeType: string, altText?: string \| null, caption?: string \| null, width?: number \| null, height?: number \| null, variantWidth?: integer \| null, ground: "white" \| "clear" \| "scene" \| null \| null, focus: { x, y, automatic } \| null, durationMs?: number \| null, posterMediaId?: string \| null, posterUrl: string \| null, folderId: string \| null, status: "ready" \| "trashed" \| "deleting" \| "deleted", revision: integer, createdAt: string, updatedAt: string, trashedAt: string \| null, deletedAt: string \| null } | yes |  |
 
 ### media.import_url
 
@@ -3070,7 +3070,7 @@ Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `file` | { id: string, filename: string, url: string, kind: "image" \| "video", objectKey: string, size: number, mimeType: string, altText?: string \| null, caption?: string \| null, width?: number \| null, height?: number \| null, variantWidth?: integer \| null, focus: { x, y, automatic } \| null, durationMs?: number \| null, posterMediaId?: string \| null, posterUrl: string \| null, folderId: string \| null, status: "ready" \| "trashed" \| "deleting" \| "deleted", revision: integer, createdAt: string, updatedAt: string, trashedAt: string \| null, deletedAt: string \| null } | yes |  |
+| `file` | { id: string, filename: string, url: string, kind: "image" \| "video", objectKey: string, size: number, mimeType: string, altText?: string \| null, caption?: string \| null, width?: number \| null, height?: number \| null, variantWidth?: integer \| null, ground: "white" \| "clear" \| "scene" \| null \| null, focus: { x, y, automatic } \| null, durationMs?: number \| null, posterMediaId?: string \| null, posterUrl: string \| null, folderId: string \| null, status: "ready" \| "trashed" \| "deleting" \| "deleted", revision: integer, createdAt: string, updatedAt: string, trashedAt: string \| null, deletedAt: string \| null } | yes |  |
 
 ### media.list
 
@@ -3097,7 +3097,7 @@ Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `files` | { id: string, filename: string, url: string, kind: "image" \| "video", objectKey: string, size: number, mimeType: string, altText?: string \| null, caption?: string \| null, width?: number \| null, height?: number \| null, variantWidth?: integer \| null, focus: { x, y, automatic } \| null, durationMs?: number \| null, posterMediaId?: string \| null, posterUrl: string \| null, folderId: string \| null, status: "ready" \| "trashed" \| "deleting" \| "deleted", revision: integer, createdAt: string, updatedAt: string, trashedAt: string \| null, deletedAt: string \| null, usageCount: integer, keptForOrders: boolean }[] | yes |  |
+| `files` | { id: string, filename: string, url: string, kind: "image" \| "video", objectKey: string, size: number, mimeType: string, altText?: string \| null, caption?: string \| null, width?: number \| null, height?: number \| null, variantWidth?: integer \| null, ground: "white" \| "clear" \| "scene" \| null \| null, focus: { x, y, automatic } \| null, durationMs?: number \| null, posterMediaId?: string \| null, posterUrl: string \| null, folderId: string \| null, status: "ready" \| "trashed" \| "deleting" \| "deleted", revision: integer, createdAt: string, updatedAt: string, trashedAt: string \| null, deletedAt: string \| null, usageCount: integer, keptForOrders: boolean }[] | yes |  |
 | `nextCursor` | string \| null | yes | Pass it as `cursor` for the next page; null on the last page |
 
 ### media.trash
@@ -3123,7 +3123,7 @@ Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `file` | { id: string, filename: string, url: string, kind: "image" \| "video", objectKey: string, size: number, mimeType: string, altText?: string \| null, caption?: string \| null, width?: number \| null, height?: number \| null, variantWidth?: integer \| null, focus: { x, y, automatic } \| null, durationMs?: number \| null, posterMediaId?: string \| null, posterUrl: string \| null, folderId: string \| null, status: "ready" \| "trashed" \| "deleting" \| "deleted", revision: integer, createdAt: string, updatedAt: string, trashedAt: string \| null, deletedAt: string \| null } | yes |  |
+| `file` | { id: string, filename: string, url: string, kind: "image" \| "video", objectKey: string, size: number, mimeType: string, altText?: string \| null, caption?: string \| null, width?: number \| null, height?: number \| null, variantWidth?: integer \| null, ground: "white" \| "clear" \| "scene" \| null \| null, focus: { x, y, automatic } \| null, durationMs?: number \| null, posterMediaId?: string \| null, posterUrl: string \| null, folderId: string \| null, status: "ready" \| "trashed" \| "deleting" \| "deleted", revision: integer, createdAt: string, updatedAt: string, trashedAt: string \| null, deletedAt: string \| null } | yes |  |
 
 ### media.update
 
@@ -3157,7 +3157,7 @@ Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `file` | { id: string, filename: string, url: string, kind: "image" \| "video", objectKey: string, size: number, mimeType: string, altText?: string \| null, caption?: string \| null, width?: number \| null, height?: number \| null, variantWidth?: integer \| null, focus: { x, y, automatic } \| null, durationMs?: number \| null, posterMediaId?: string \| null, posterUrl: string \| null, folderId: string \| null, status: "ready" \| "trashed" \| "deleting" \| "deleted", revision: integer, createdAt: string, updatedAt: string, trashedAt: string \| null, deletedAt: string \| null } | yes |  |
+| `file` | { id: string, filename: string, url: string, kind: "image" \| "video", objectKey: string, size: number, mimeType: string, altText?: string \| null, caption?: string \| null, width?: number \| null, height?: number \| null, variantWidth?: integer \| null, ground: "white" \| "clear" \| "scene" \| null \| null, focus: { x, y, automatic } \| null, durationMs?: number \| null, posterMediaId?: string \| null, posterUrl: string \| null, folderId: string \| null, status: "ready" \| "trashed" \| "deleting" \| "deleted", revision: integer, createdAt: string, updatedAt: string, trashedAt: string \| null, deletedAt: string \| null } | yes |  |
 
 ## menus
 

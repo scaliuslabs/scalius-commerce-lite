@@ -26,7 +26,7 @@ import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { ExtensionHost, warnOnce } from "./host";
 import { buyerChromeSheetPath, readBuyerChromeSheet } from "./files";
 import { storefrontIncidentReporter } from "./incidents";
-import { storeLogo, storefrontImageOf } from "./data";
+import { placedImageOf, storeLogo } from "./data";
 import type { ExtensionRuntime } from "./loaders";
 import { bindPurchaseControls, type PurchasePage } from "./purchase-controls";
 import type { StorefrontProductPage } from "@scalius/shared/plugins/storefront-protocol";
@@ -202,7 +202,7 @@ export async function buyerPageChrome(locals: object, url: URL, ask: BuyerChrome
     const sheet = await sheets.get(extension.pluginId)!;
     if (sheet === false) return null;
     const values = resolvePluginSettingBindings(declaration.settings, ref.values, ref.bindings, theme.bindingContext);
-    const settings = resolveSkinSettings(declaration.settings, values, (id) => storefrontImageOf(theme.skinMedia.get(id)));
+    const settings = resolveSkinSettings(declaration.settings, values, (id) => placedImageOf(theme.skinMedia.get(id)));
     const projection = await data();
     const rendered = await host.render(extension, { kind: "skin", target, component: declaration.id, settings, data: projection } as never, { jsonLd: false });
     const markup = appMarkup(extension, target, rendered);
@@ -357,7 +357,7 @@ export async function appSkin(locals: object, url: URL, target: StorefrontSkinTa
   const { bindingContext, skinMedia } = await currentRequestTheme(locals);
   const values = resolvePluginSettingBindings(declaration.settings, chosen.values, chosen.bindings, bindingContext);
   // A unit skin's images came with the layout read (`skinMedia`); a section skin names none.
-  const image = ref === undefined ? (id: string) => storefrontImageOf(skinMedia.get(id)) : undefined;
+  const image = ref === undefined ? (id: string) => placedImageOf(skinMedia.get(id)) : undefined;
   return { extension, target, component: declaration.id, settings: resolveSkinSettings(declaration.settings, values, image) };
 }
 

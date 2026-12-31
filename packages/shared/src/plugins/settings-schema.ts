@@ -421,7 +421,11 @@ export function validatePluginSettingValues(
     if (!byKey.has(key) && !picturedBy(schema, key)) errors.push({ key, message: "Unknown setting." });
   }
   const result: PluginSettingValues = {};
-  for (const [key, value] of Object.entries(values)) if (picturedBy(schema, key) && readPluginPicture(value)) result[key] = value as string;
+  for (const [key, value] of Object.entries(values)) {
+    if (!picturedBy(schema, key) || value === null || value === undefined) continue;
+    if (readPluginPicture(value)) result[key] = value as string;
+    else errors.push({ key, message: "How a picture lies in its frame is `whole`, or `fill` with the point to keep in view (`fill,30,20`)." });
+  }
   for (const field of schema) {
     const raw = values[field.key];
     if (raw === undefined || raw === null || raw === "") {

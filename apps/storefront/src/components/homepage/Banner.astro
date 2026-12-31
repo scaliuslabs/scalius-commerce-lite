@@ -231,9 +231,10 @@ const external = (href: string) => href.startsWith("https://");
     grid-area: 1 / 1;
     align-self: end;
     --fade: 6rem;
+    --shade: 0.47;
     padding: var(--fade) var(--theme-gutter) 1.5rem;
-    /* Dark enough for white words on a white photo: 4.5:1 under the small ones at the foot, 3:1 under the title, then it fades. */
-    background: linear-gradient(to top, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.56) calc((100% - var(--fade)) * 0.6), rgb(0 0 0 / 0.47) calc(100% - var(--fade)), rgb(0 0 0 / 0.16) calc(100% - var(--fade) * 0.5), transparent);
+    /* Dark enough for white words on a white photo: 4.5:1 under the small ones at the foot, 3:1 under the title (`--shade`), then it fades. */
+    background: linear-gradient(to top, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.56) calc((100% - var(--fade)) * 0.6), rgb(0 0 0 / var(--shade)) calc(100% - var(--fade)), rgb(0 0 0 / 0.16) calc(100% - var(--fade) * 0.5), transparent);
     color: #fff;
   }
 
@@ -507,12 +508,9 @@ const external = (href: string) => href.startsWith("https://");
 
   .bnr:is([data-layout="trio"], [data-layout="strip"]) .bnr-words {
     --fade: 3rem;
+    /* The title is a small word here. */
+    --shade: 0.56;
     padding: var(--fade) 0.875rem 0.875rem;
-  }
-
-  /* Their titles are small words, which need as dark a shade as the ones at the foot. */
-  .bnr:not([data-plain]):is([data-layout="trio"], [data-layout="strip"]) .bnr-slide:not([data-pale]) .bnr-words {
-    background: linear-gradient(to top, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.56) calc(100% - var(--fade)), rgb(0 0 0 / 0.16) calc(100% - var(--fade) * 0.5), transparent);
   }
 
   .bnr:is([data-layout="trio"], [data-layout="strip"]) .bnr-title {
@@ -671,6 +669,13 @@ const external = (href: string) => href.startsWith("https://");
     }
   }
 
+  /* So it is on the narrowest phones. */
+  @media (max-width: 22.49rem) {
+    .bnr:not([data-layout="half"]) .bnr-words {
+      --shade: 0.56;
+    }
+  }
+
   @media (max-width: 47.99rem) {
     .bnr[data-layout="strip"] :is(.bnr-text, .bnr-small, .bnr-go) {
       display: none;
@@ -690,7 +695,7 @@ const external = (href: string) => href.startsWith("https://");
 
     /* Bangla reaches higher: without this the tops of a fourth line show under the third. */
     .bnr[data-layout="strip"] .bnr-title:lang(bn) {
-      line-height: 1.55;
+      line-height: var(--theme-line-reading);
     }
   }
 
