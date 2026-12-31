@@ -605,9 +605,9 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
     }
   }
 
-  /* While the buyer types or moves above by keyboard on a computer, it steps back to its place: it never covers what has the focus. */
+  /* On a computer it steps back to its place while it would cover the field that has the focus (sticky-column.ts), and only then: a press that names what is missing moves nothing. */
   @container product (min-width: 63rem) {
-    .buy:has(.buy-main :is(:focus-visible, textarea:focus, select:focus, input:not([type="checkbox"], [type="radio"]):focus)) .buy-row {
+    .buy[data-bar-rests] .buy-row {
       position: relative;
     }
   }

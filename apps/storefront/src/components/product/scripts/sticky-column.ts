@@ -20,6 +20,7 @@
 
 const GAP_PX = 16;
 const SHIFT = "--sticky-column-shift";
+const RESTS = "data-bar-rests";
 
 type Column = { element: HTMLElement; offset: number; height: number; shift: number; sticky: boolean; pressedAt: number | null };
 
@@ -35,6 +36,16 @@ export function focusedStickyShift(column: Pick<Column, "offset" | "height" | "s
   const lowest = Math.min(0, viewport - gap - column.offset - column.height);
   const move = top < column.offset ? column.offset - top : bottom > viewport - gap ? Math.max(viewport - gap - bottom, column.offset - top) : 0;
   return Math.max(Math.min(lowest, column.shift), Math.min(0, column.shift + move));
+}
+
+/** Whether the bar at the column's foot would lie on the field that has the focus: judged as it sticks, whatever it does now. */
+export function restBar(column: HTMLElement, focused: Element | null): void {
+  const bar = column.querySelector("[data-buy-row]");
+  column.removeAttribute(RESTS);
+  if (!bar || !focused || bar.contains(focused) || !column.contains(focused)) return;
+  const field = focused.getBoundingClientRect();
+  const foot = bar.getBoundingClientRect();
+  if (field.bottom > foot.top && field.top < foot.bottom) column.setAttribute(RESTS, "");
 }
 
 export function installStickyColumns(doc: Document = document): () => void {
@@ -85,10 +96,16 @@ export function installStickyColumns(doc: Document = document): () => void {
       const focused = event.target as HTMLElement;
       // Once the browser's own scroll to it, and the column's answer to that scroll, are through.
       view.requestAnimationFrame(() => view.requestAnimationFrame(() => {
-        if (!column.sticky || doc.activeElement !== focused || !focused.matches(":focus-visible")) return;
-        const { top, bottom } = focused.getBoundingClientRect();
-        write(column, focusedStickyShift(column, top, bottom, view.innerHeight));
+        if (doc.activeElement !== focused) return;
+        if (column.sticky && focused.matches(":focus-visible")) {
+          const { top, bottom } = focused.getBoundingClientRect();
+          write(column, focusedStickyShift(column, top, bottom, view.innerHeight));
+        }
+        restBar(column.element, focused);
       }));
+    }, { signal: over.signal });
+    column.element.addEventListener("focusout", (event) => {
+      if (!column.element.contains(event.relatedTarget as Node | null)) restBar(column.element, null);
     }, { signal: over.signal });
     column.element.addEventListener("click", () => { column.pressedAt = column.element.getBoundingClientRect().top; }, { capture: true, signal: over.signal });
   });
