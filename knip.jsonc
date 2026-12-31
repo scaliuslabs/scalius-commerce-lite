@@ -74,6 +74,10 @@
       // The bundled app the sandbox entry imports, written beside it at build time.
       "ignoreUnresolved": ["./plugin.js"]
     },
+    "apps/chrome-extension": {
+      "vitest": false,
+      "entry": ["**/*.test.ts", "scripts/**/*.mjs"]
+    },
     "apps/storefront": {
       "vitest": false,
       "entry": [

@@ -4,6 +4,12 @@
   "liveInstalls": true,
   "plugins": [
     {
+      "id": "scalius.assistant",
+      "version": "1.0.0",
+      "source": "plugins/assistant",
+      "sha256": "7d439dba3f3d49adddc357e0257dda7da0bbe68bc2a91f78e3c9da5672fcf048"
+    },
+    {
       "id": "scalius.bangladesh",
       "version": "2.3.0",
       "source": "plugins/bangladesh",

@@ -20,7 +20,7 @@ function agentRemoteAddress(origin: string): string {
   return `${origin}/api/v1/mcp/dashboard`;
 }
 
-function CopyLine({ value, label, copiedMessage }: { value: string; label: string; copiedMessage: string }) {
+export function CopyLine({ value, label, copiedMessage }: { value: string; label: string; copiedMessage: string }) {
   const t = useMessages(aiAccessMessages);
   const [copied, setCopied] = useState(false);
   async function copy() {

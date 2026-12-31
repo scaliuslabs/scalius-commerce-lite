@@ -52,7 +52,7 @@ enableCompileCache(process.env.NODE_COMPILE_CACHE);
 
 // Side-effect-free packages: their test files share one module graph per worker.
 const TEST_GLOB = "*.test.?(c|m)[jt]s?(x)";
-const PURE_DIRECTORIES = new Set(["packages/shared", "packages/plugin-sdk"]);
+const PURE_DIRECTORIES = new Set(["packages/shared", "packages/plugin-sdk", "apps/chrome-extension"]);
 const PURE_TESTS = [...PURE_DIRECTORIES].map((directory) => `${directory}/**/${TEST_GLOB}`);
 // An app test file that replaces or resets modules (`vi.mock`, `vi.doMock`, `vi.hoisted` code that
 // runs before the imports, `vi.resetModules`) needs its own module graph: in a reused worker the

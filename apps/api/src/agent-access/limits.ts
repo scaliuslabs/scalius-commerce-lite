@@ -130,6 +130,14 @@ export function agentNoStoreResponse(
   return new Response(body, { ...init, headers });
 }
 
+/** An agent endpoint's rate-limit refusal: 429 with its wait, never cached. */
+export function agentRateLimitedResponse(): Response {
+  return agentNoStoreResponse("Too Many Requests", {
+    status: 429,
+    headers: { "Retry-After": "60" },
+  });
+}
+
 export function withAgentNoStoreHeaders(response: Response): Response {
   const headers = new Headers(response.headers);
   headers.set("Cache-Control", "private, no-store");

@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "Scalius Chat",
+  "version": "0.6.0",
+  "description": "Chat with your Scalius store: orders, products, stock and settings, with the store's own approvals.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxM3uRYmqkY+HnOuWAdQuX3KmaWPF3vTvAKkLi5oEV+zJZjtGyyw59CQB4KwDUDIEtndHUgkvnK8TMNCzCwpHhM3lcK0OUuaXFahLQwXGV5y5AVhfilTTswgOSW38admzItK5vb+SGoeE33BvLlirkoELT9/N+WqoUQLgU7tn4dpDRvSd3dqgP18avR74unVf9BvjJlz3zwNPWFEXdFK/plFcS3vlJaJIIPqQ+RRGRVSLJXZsYc8l7QEz+tkUPXVuH9lSb8m7dJhZkqBq2pht4TM/O3I29crTte5h57Mt/EoXukadPQ8vfatALhkHcItd0fNaAZt8AWKUR6lUq9Ug1QIDAQAB",
+  "minimum_chrome_version": "120",
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "identity"
+  ],
+  "host_permissions": [
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "https://*/*",
+      "http://localhost/*",
+      "http://127.0.0.1/*"
+    ]
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Scalius Chat: open your store's dashboard or storefront",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  }
+}

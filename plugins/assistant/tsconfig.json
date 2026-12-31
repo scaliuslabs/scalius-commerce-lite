@@ -1,0 +1,30 @@
+{
+  "extends": "@scalius/tsconfig/base.json",
+  "compilerOptions": {
+    "types": [],
+    "lib": [
+      "ES2022",
+      "DOM"
+    ],
+    "paths": {
+      "@scalius/shared/*": [
+        "../../packages/shared/src/*"
+      ]
+    },
+    "module": "ESNext",
+    "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": "../../node_modules/.cache/tsbuild/plugin-assistant.tsbuildinfo"
+  },
+  "include": [
+    "src/**/*"
+  ],
+  "references": [
+    {
+      "path": "../../packages/shared"
+    },
+    {
+      "path": "../../packages/plugin-sdk"
+    }
+  ]
+}

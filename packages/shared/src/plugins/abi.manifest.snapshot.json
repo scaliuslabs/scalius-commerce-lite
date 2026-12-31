@@ -4776,6 +4776,19 @@
        "additionalProperties": false
       }
      },
+     "storeChat": {
+      "type": "object",
+      "properties": {
+       "openrouterKey": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,47}$"
+       }
+      },
+      "required": [
+       "openrouterKey"
+      ],
+      "additionalProperties": false
+     },
      "listColumns": {
       "default": [],
       "maxItems": 10,

@@ -1,6 +1,7 @@
 import {
   AgentPayloadTooLargeError,
   agentNoStoreResponse,
+  agentRateLimitedResponse,
   bufferBoundedAgentRequest,
   checkAgentRateLimit,
   withAgentNoStoreHeaders,
@@ -8,7 +9,10 @@ import {
 import { completeOAuthAuthorization, handleOAuthRequest } from "./oauth";
 import { storeLimits } from "@scalius/shared/capacity";
 import { getTrustedClientIpFromRequest } from "../utils/client-ip";
+import { CHAT_EXTENSION_ORIGIN } from "@scalius/shared/chat-extension";
+import { MEDIA_MULTIPART_PART_SIZE_BYTES } from "@scalius/shared/media-policy";
 import {
+  DASHBOARD_CHAT_PATH,
   DASHBOARD_MCP_PATH,
   DASHBOARD_OAUTH_PROTECTED_RESOURCE_METADATA_PATH,
   OAUTH_AUTHORIZE_PATH,
@@ -19,6 +23,7 @@ import {
   STOREFRONT_OAUTH_PROTECTED_RESOURCE_METADATA_PATH,
   getOAuthCompletion,
   getMcpArtifactPath,
+  getMcpUploadPartPath,
   isAgentAccessPath,
   isUnauthenticatedAgentEndpoint,
 } from "./paths";
@@ -54,6 +59,9 @@ function validateHostAndOrigin(request: Request, env: Env): Response | null {
       .map(configuredOrigin)
       .filter((origin): origin is string => origin !== null),
   );
+  // The Scalius chat extension, by its one fixed ID: never any other extension.
+  // It still needs a bearer token for everything but discovery and sign-in.
+  allowedOrigins.add(CHAT_EXTENSION_ORIGIN);
   if (!allowedOrigins.has(browserOrigin)) {
     return agentNoStoreResponse("Origin is not allowed", { status: 403 });
   }
@@ -65,7 +73,9 @@ function validateMethod(pathname: string, method: string): boolean {
   if (pathname === DASHBOARD_MCP_PATH || pathname === STOREFRONT_MCP_PATH) {
     return method === "POST";
   }
+  if (pathname === DASHBOARD_CHAT_PATH) return method === "GET" || method === "POST";
   if (getMcpArtifactPath(pathname)) return method === "GET";
+  if (getMcpUploadPartPath(pathname)) return method === "PUT";
   if (
     pathname === OAUTH_AUTHORIZATION_SERVER_METADATA_PATH ||
     pathname === DASHBOARD_OAUTH_PROTECTED_RESOURCE_METADATA_PATH ||
@@ -81,12 +91,17 @@ function validateMethod(pathname: string, method: string): boolean {
   return false;
 }
 
-function methodNotAllowed(pathname: string): Response {
-  const allow = pathname === DASHBOARD_MCP_PATH || pathname === STOREFRONT_MCP_PATH
+function allowedMethods(pathname: string): string {
+  if (pathname === DASHBOARD_CHAT_PATH) return "GET, POST, OPTIONS";
+  if (getMcpUploadPartPath(pathname)) return "PUT, OPTIONS";
+  return pathname === DASHBOARD_MCP_PATH || pathname === STOREFRONT_MCP_PATH
+    || pathname === OAUTH_TOKEN_PATH || pathname === OAUTH_REGISTER_PATH
     ? "POST, OPTIONS"
-    : pathname === OAUTH_TOKEN_PATH || pathname === OAUTH_REGISTER_PATH
-      ? "POST, OPTIONS"
-      : "GET, OPTIONS";
+    : "GET, OPTIONS";
+}
+
+function methodNotAllowed(pathname: string): Response {
+  const allow = allowedMethods(pathname);
   return agentNoStoreResponse("Method Not Allowed", {
     status: 405,
     headers: { Allow: allow },
@@ -94,11 +109,7 @@ function methodNotAllowed(pathname: string): Response {
 }
 
 function corsPreflightResponse(request: Request, pathname: string): Response {
-  const allow = pathname === DASHBOARD_MCP_PATH || pathname === STOREFRONT_MCP_PATH
-    ? "POST, OPTIONS"
-    : pathname === OAUTH_TOKEN_PATH || pathname === OAUTH_REGISTER_PATH
-      ? "POST, OPTIONS"
-      : "GET, OPTIONS";
+  const allow = allowedMethods(pathname);
   const origin = request.headers.get("Origin");
   return agentNoStoreResponse(null, {
     status: 204,
@@ -117,6 +128,8 @@ function preAuthRateLimitClass(pathname: string): string {
   const artifact = getMcpArtifactPath(pathname);
   if (artifact) return `artifact.${artifact.resource}`;
   if (pathname === DASHBOARD_MCP_PATH) return "mcp.dashboard";
+  if (pathname === DASHBOARD_CHAT_PATH) return "chat.dashboard";
+  if (getMcpUploadPartPath(pathname)) return "upload.dashboard";
   if (pathname === STOREFRONT_MCP_PATH) return "mcp.storefront";
   if (pathname === OAUTH_AUTHORIZE_PATH) return "oauth.authorize";
   if (pathname === OAUTH_TOKEN_PATH) return "oauth.token";
@@ -165,7 +178,8 @@ export async function handleAgentAccessRequest(
     // A call that carries a credential is held to its connection's own limit once the credential is
     // checked; before that, its address gets the plan's ordinary read ceiling, so one agent at work
     // never refuses itself. One without a credential, and every sign-in endpoint, keeps the strict limit.
-    const carries = isMcpPath(url.pathname) && request.headers.has("Authorization");
+    const connected = isMcpPath(url.pathname) || url.pathname === DASHBOARD_CHAT_PATH || getMcpUploadPartPath(url.pathname) !== null;
+    const carries = connected && request.headers.has("Authorization");
     const key = `${carries ? "credential" : "unauth"}:${preAuthRateLimitClass(url.pathname)}:${getTrustedClientIpFromRequest(request, env)}`;
     let allowed: boolean;
     try {
@@ -178,18 +192,16 @@ export async function handleAgentAccessRequest(
     if (!allowed && isMcpPath(url.pathname)) {
       return mcpErrorResponse(429, -32_000, "Too many requests from this network. Nothing ran: wait 60 s, then send the same call again.", { "Retry-After": "60" });
     }
-    if (!allowed) {
-      return agentNoStoreResponse("Too Many Requests", {
-        status: 429,
-        headers: { "Retry-After": "60" },
-      });
-    }
+    if (!allowed) return agentRateLimitedResponse();
   }
 
   let boundedRequest = request;
   if (request.body !== null) {
     try {
-      boundedRequest = await bufferBoundedAgentRequest(request);
+      boundedRequest = await bufferBoundedAgentRequest(
+        request,
+        getMcpUploadPartPath(url.pathname) ? MEDIA_MULTIPART_PART_SIZE_BYTES : undefined,
+      );
     } catch (error) {
       if (error instanceof AgentPayloadTooLargeError) {
         return agentNoStoreResponse(error.message, { status: 413 });

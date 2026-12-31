@@ -362,6 +362,9 @@ const settingsGroupSchema = z.object({
 const timelineSchema = z.array(z.object({ kind: key, title }).strict()).max(20).default([])
   .refine((kinds) => new Set(kinds.map((entry) => entry.kind)).size === kinds.length, "Timeline kinds must be unique.");
 
+/** Where the store chat's model calls go (`admin.storeChat`). */
+export const STORE_CHAT_MODEL_HOST = "openrouter.ai";
+
 /** Full screens one app may add. */
 export const PLUGIN_SCREENS_MAX = 5;
 
@@ -412,6 +415,13 @@ const adminSchema = z.object({
     /** The rights that open the screen, as a route's `rights` do. */
     rights: openedBySchema,
   }).strict()).max(PLUGIN_SCREENS_MAX).default([]),
+  /**
+   * Turns on the store's chat, the Scalius Chat extension for Chrome: a button
+   * with the app's icon and name beside the dashboard's search opens it, and
+   * its model calls use the OpenRouter key in this secret setting of the app.
+   * The key stays on the server; the app must ask for `openrouter.ai`.
+   */
+  storeChat: z.object({ openrouterKey: key }).strict().optional(),
   /** Columns (and filters) on the products, orders and customers lists. */
   listColumns: z.array(listColumnSchema).max(10).default([]),
   /** Sections of the app's settings page (`settings[].group`); presentation only. */
@@ -992,6 +1002,15 @@ export const pluginManifestSchema = z.object({
       context.addIssue({ code: "custom", path: ["admin", "screens", index, "scope"], message: "A screen's scope must be among the app's scopes." });
     }
   });
+  const { storeChat } = manifest.admin;
+  if (storeChat) {
+    if (manifest.settings.find((setting) => setting.key === storeChat.openrouterKey)?.type !== "secret") {
+      context.addIssue({ code: "custom", path: ["admin", "storeChat", "openrouterKey"], message: "Name one of the app's secret settings: it holds the OpenRouter key." });
+    }
+    if (!manifest.allowedHosts.includes(STORE_CHAT_MODEL_HOST)) {
+      context.addIssue({ code: "custom", path: ["admin", "storeChat"], message: `The chat's model calls go to ${STORE_CHAT_MODEL_HOST}: list it in allowedHosts, so the merchant agrees to it.` });
+    }
+  }
   const rightIds = (manifest.rights ?? []).map((right) => right.id);
   manifest.rights?.forEach((right, index) => {
     if (rightIds.indexOf(right.id) !== index) context.addIssue({ code: "custom", path: ["rights", index, "id"], message: `Right ids must be unique: "${right.id}" is there twice.` });

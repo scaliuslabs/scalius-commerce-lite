@@ -6,7 +6,7 @@
 // on features, narrowed to the grant (`pluginManifestWithinGrant`), and a
 // grant only ever narrows without a person (`pluginGrantWithin`).
 
-import { eventFilterCovered, pluginGrantAdditions, pluginLentScopeKey, pluginMessageRecipientKey, PLUGIN_GRANT_FLAG_DIMENSIONS, PLUGIN_GRANT_LIST_DIMENSIONS, type PluginGrantRequest, type PluginManifest } from "./manifest";
+import { eventFilterCovered, pluginGrantAdditions, pluginLentScopeKey, pluginMessageRecipientKey, PLUGIN_GRANT_FLAG_DIMENSIONS, PLUGIN_GRANT_LIST_DIMENSIONS, STORE_CHAT_MODEL_HOST, type PluginGrantRequest, type PluginManifest } from "./manifest";
 import type { EventTopicFilter } from "../events";
 
 const sorted = <T extends string>(values: Iterable<T>): T[] => [...new Set(values)].sort();
@@ -73,6 +73,7 @@ export function pluginGrantApproving(granted: PluginGrantRequest, before: Plugin
  * - no `storefrontSurfaces`: no sections, components, skins or head tags;
  * - no `storefrontCode`: no storefront module, islands or stylesheet;
  * - no `adminScreens`: no full screens in the dashboard;
+ * - without its model host among the granted ones: no store chat;
  * - no `storefrontPixel`: no pixel; no `storefrontBuyerPages`: no skin on the buyer's pages;
  * - no `buyerFiles`: no checkout attribute or line input of type `file`, and no page takes a file;
  * - no `merchantHosts`: only the hosts the manifest names are reached;
@@ -131,7 +132,11 @@ export function pluginManifestWithinGrant(manifest: PluginManifest, grant: Plugi
       }),
       webhooks: grant.publicRoutes ? manifest.routes.webhooks : [],
     },
-    admin: grant.adminScreens ? manifest.admin : { ...manifest.admin, screens: [] },
+    admin: {
+      ...manifest.admin,
+      screens: grant.adminScreens ? manifest.admin.screens : [],
+      ...(manifest.admin.storeChat && !hosts.has(STORE_CHAT_MODEL_HOST) ? { storeChat: undefined } : {}),
+    },
     messaging: { ...manifest.messaging, recipients: manifest.messaging.recipients.filter((recipient) => recipients.has(pluginMessageRecipientKey(recipient))) },
     ...(manifest.checkout
       ? { checkout: {

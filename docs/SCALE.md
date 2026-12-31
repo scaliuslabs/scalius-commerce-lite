@@ -31,7 +31,7 @@ Small capacity; the standard budgets are in the same file. The table is generate
 | `cart-check-20-code-app` | 13 | 27 | 1 | 170 | 2 | - |
 | `cart-check-kit` | 9 | 9 | 1 | 18 | 2 | - |
 | `staff-sign-in` | 9 | 9 | 5 | 7 | 0 | - |
-| `staff-sign-up` | 5 | 5 | 3 | 8 | 17 | - |
+| `staff-sign-up` | 5 | 5 | 3 | 10 | 17 | - |
 | `customer-otp-request` | 14 | 16 | 8 | 15 | 1 | - |
 | `customer-otp-verify` | 7 | 12 | 12 | 3 | 1 | - |
 | `account-summary` | 12 | 13 | 0 | 10 | 0 | - |
@@ -99,7 +99,7 @@ Small capacity; the standard budgets are in the same file. The table is generate
 | `admin-transfer-ship` | 14 | 66 | 104 | 193 | 2 | - |
 | `admin-transfer-receive` | 12 | 64 | 104 | 192 | 2 | - |
 | `admin-transfer-cancel` | 13 | 65 | 104 | 193 | 2 | - |
-| `admin-setup-guide` | 15 | 19 | 0 | 2,126 | 9 | - |
+| `admin-setup-guide` | 15 | 19 | 0 | 2,127 | 9 | - |
 | `admin-order-list-deep` | 3 | 7 | 0 | 53 | 0 | - |
 | `admin-order-list-gift-cards` | 3 | 7 | 0 | 53 | 0 | - |
 | `admin-sku-picker` | 4 | 4 | 0 | 23 | 0 | - |
@@ -119,8 +119,8 @@ Small capacity; the standard budgets are in the same file. The table is generate
 | `order-refund-gift-card` | 23 | 60 | 22 | 40 | 2 | - |
 | `sku-stock-change` | 9 | 17 | 6 | 14 | 2 | - |
 | `market-currency-change` | 21 | 28 | 6,672 | 3,357 | 3 | - |
-| `cron-idle` | 10 | 20 | 92 | 7,020 | 7 | 0 / 1.65 |
-| `cron-nightly` | 26 | 50 | 197 | 20,316 | 38 | - |
+| `cron-idle` | 10 | 20 | 92 | 7,020 | 7 | 0 / 1.79 |
+| `cron-nightly` | 26 | 50 | 198 | 20,318 | 38 | - |
 | `drain-busy` | 8 | 19 | 13 | 620 | 13 | - |
 | `drain-idle-pages` | 10 | 12 | 2 | 3 | 0 | - |
 | `order-3-line-commit` | 12 | 59 | 54 | 53 | 19 | - |

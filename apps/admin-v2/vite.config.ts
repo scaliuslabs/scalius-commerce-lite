@@ -5,8 +5,10 @@ import viteReact from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { adminLocaleBuild, type DashboardLocale, type LocaleBuildShared } from "../../scripts/admin-locale-build.mjs";
+import { adminChatExtensionDownload } from "../../scripts/admin-chat-extension.mjs";
 import { adminSdkOperationsPlugin, isSdkOperationChunk } from "../../scripts/admin-sdk-operations.mjs";
 import { devOrigins, platformOriginPresenter, readDevPorts } from "../../scripts/dev-ports.mjs";
+import { CHAT_EXTENSION_DOWNLOAD_PATH } from "../../packages/shared/src/chat-extension";
 import { CAMERA_PERMISSIONS_POLICY, PERMISSIONS_POLICY, dashboardDocumentCsp } from "../../packages/shared/src/http-security";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -181,6 +183,8 @@ function dashboardConfig(command: "build" | "serve", locale: DashboardLocale, sh
     plugins: [
       dashboardDocumentPolicy(),
       adminSdkOperationsPlugin(),
+      // One download for every language: the first language's build (and the dev server) adds it.
+      locale === "en" && !planning && adminChatExtensionDownload(CHAT_EXTENSION_DOWNLOAD_PATH),
       // The router plugin must run before the React plugin. A route's loader is
       // split like its page: the first download keeps only what matches URLs
       // (paths, search validation, guards), so no screen pays for every other

@@ -32,6 +32,13 @@ export interface ProviderFetchOptions {
   withinRequest?: boolean;
   /** The caller's own cancellation, combined with the deadline. */
   signal?: AbortSignal;
+  /**
+   * The deadline ends when the answer starts (its headers), not with its
+   * body: for a streamed answer a request waits for and relays as it arrives
+   * (a model's reply). Needs `withinRequest` and `signal`: the waiting
+   * request's own cancellation then bounds the body.
+   */
+  deadlineUntilHeaders?: boolean;
   /** Tests inject a fetch; production uses the global one. */
   fetcher?: typeof fetch;
 }
@@ -58,6 +65,21 @@ export async function providerFetch(input: string | URL, init: ProviderRequestIn
   const ceiling = options.withinRequest ? MAX_IN_REQUEST_TIMEOUT_MS : MAX_PROVIDER_TIMEOUT_MS;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > ceiling) {
     throw new RangeError(`An outbound call needs a deadline between 1 and ${ceiling} ms`);
+  }
+  if (options.deadlineUntilHeaders) {
+    if (!options.withinRequest || !options.signal) {
+      throw new RangeError("A deadline that ends at the headers needs withinRequest and the request's signal");
+    }
+    const headers = new AbortController();
+    const timer = setTimeout(() => headers.abort(new ProviderTimeoutError(timeoutMs)), timeoutMs);
+    try {
+      return await (options.fetcher ?? fetch)(input, { ...init, signal: AbortSignal.any([options.signal, headers.signal]) });
+    } catch (error) {
+      if (headers.signal.aborted && !options.signal.aborted) throw new ProviderTimeoutError(timeoutMs);
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
   }
   const deadline = AbortSignal.timeout(timeoutMs);
   const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
