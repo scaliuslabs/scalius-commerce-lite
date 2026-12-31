@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { cn } from "@scalius/shared/utils";
+import { useHiddenEdges } from "~/hooks/use-hidden-edges";
 import { formatNumber } from "~/i18n";
 
 export interface IndexTab<T extends string> {
@@ -23,26 +24,7 @@ interface IndexTabsProps<T extends string> {
  */
 export function IndexTabs<T extends string>({ tabs, value, onChange, label }: IndexTabsProps<T>) {
   const list = useRef<HTMLDivElement>(null);
-  const [more, setMore] = useState({ before: false, after: false });
-
-  const measure = useCallback(() => {
-    const element = list.current;
-    if (!element) return;
-    // scrollLeft is negative in right-to-left writing: its size is the distance travelled.
-    const travelled = Math.abs(element.scrollLeft);
-    const before = travelled > 1;
-    const after = travelled + element.clientWidth < element.scrollWidth - 1;
-    setMore((current) => (current.before === before && current.after === after ? current : { before, after }));
-  }, []);
-
-  useLayoutEffect(() => {
-    measure();
-    const element = list.current;
-    if (!element || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [measure, tabs]);
+  const more = useHiddenEdges(list, tabs);
 
   useEffect(() => {
     list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -50,7 +32,7 @@ export function IndexTabs<T extends string>({ tabs, value, onChange, label }: In
 
   return (
     <div className="relative border-b">
-      <div ref={list} role="tablist" aria-label={label} onScroll={measure} className="scrollbar-none flex gap-1 overflow-x-auto px-2 py-1.5">
+      <div ref={list} role="tablist" aria-label={label} onScroll={more.measure} className="scrollbar-none flex gap-1 overflow-x-auto px-2 py-1.5">
         {tabs.map((tab) => {
           const active = tab.value === value;
           return (

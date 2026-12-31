@@ -174,6 +174,8 @@
   --elevation-pressed-strong: inset 0 3px 0 0 rgb(0 0 0 / 0.9);
   --elevation-popover: 0 4px 6px -2px rgb(26 26 26 / 0.2), 0 0 0 1px rgb(0 0 0 / 0.06);
   --elevation-modal: 0 20px 20px -8px rgb(26 26 26 / 0.28), 0 0 0 1px rgb(0 0 0 / 0.06);
+  /* What passes under a pinned edge darkens, in both themes: never the text colour, which is light on dark. */
+  --shade: rgb(26 26 26 / 0.12);
 }
 
 .dark {
@@ -253,6 +255,7 @@
   --elevation-pressed-strong: inset 0 3px 0 0 rgb(0 0 0 / 0.35);
   --elevation-popover: 0 8px 16px -4px rgb(0 0 0 / 0.6), inset 0 0 0 1px rgb(255 255 255 / 0.1);
   --elevation-modal: 0 20px 20px -8px rgb(0 0 0 / 0.7), inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  --shade: rgb(0 0 0 / 0.35);
 }
 
 @theme inline {
@@ -944,6 +947,37 @@ body.editor-fullscreen-active [data-slot="dialog-content"] {
   margin-block: calc((1lh - 2.75rem) / 2);
   @media (min-width: 40rem) and (pointer: fine) {
     margin-block: calc((1lh - 1.5rem) / 2);
+  }
+}
+
+/* The shade a pinned table column throws on what passes under it: `after` a column pinned to the start,
+   `before` one pinned to the end. Drawn only while columns are hidden there (ui/table.tsx, N6). */
+@utility pinned-shade-after {
+  &::before {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: -0.625rem;
+    width: 0.625rem;
+    background-image: linear-gradient(to right, var(--shade), transparent);
+  }
+  &:dir(rtl)::before {
+    background-image: linear-gradient(to left, var(--shade), transparent);
+  }
+}
+@utility pinned-shade-before {
+  &::before {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: -0.625rem;
+    width: 0.625rem;
+    background-image: linear-gradient(to left, var(--shade), transparent);
+  }
+  &:dir(rtl)::before {
+    background-image: linear-gradient(to right, var(--shade), transparent);
   }
 }
 

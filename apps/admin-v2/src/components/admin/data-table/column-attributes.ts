@@ -31,7 +31,7 @@ export function isNumericColumn<TData extends TableRowData>(column: Column<TData
  * Polaris IndexTable spacing: 6px each side of a cell, 12px at the table's
  * edges (the checkbox column keeps its own width).
  */
-const INDEX_CELL = "px-1.5 first:ps-3 last:pe-3";
+export const INDEX_CELL = "px-1.5 first:ps-3 last:pe-3";
 
 /** The narrowest a title column gets, unless its list says its titles are shorter (an order's number). */
 const PRIMARY_MIN_WIDTH = 160;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { getLocale } from "~/i18n";
 import { PINNED_SELECT_WIDTH } from "~/components/ui/table-pins";
 import type { Column, Table, TableRowData } from "./table-config";
@@ -205,10 +205,10 @@ function isConfigurable<TData extends TableRowData>(column: Column<TData, unknow
   return column.id !== SELECT_COLUMN && column.id !== ACTIONS_COLUMN && !isStandIn(column);
 }
 
-/** The width of an element, kept current with a ResizeObserver (0 until measured). */
+/** The width of an element, measured before the first paint and kept current with a ResizeObserver (0 until measured). */
 export function useElementWidth(ref: RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = ref.current;
     if (!element || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry?.contentRect.width ?? element.clientWidth)));

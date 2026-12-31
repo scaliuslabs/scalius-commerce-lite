@@ -2,11 +2,16 @@ import { Link } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from "lucide-react";
 import type { AnalyticsColumn } from "@scalius/shared/analytics-reports";
 import type { AnalyticsGranularity } from "@scalius/shared/analytics-period";
+import { cn } from "@scalius/shared/utils";
+import { LINE_NAME_CLAMP } from "~/components/admin/shared/LineTable";
 import { Button } from "~/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { useMessages } from "~/i18n";
 import { analyticsMessages, type AnalyticsMessageKey } from "~/i18n/analytics";
 import { formatReportCell, isNumericColumn } from "./analytics-format";
+
+/** The row's name: it takes the width the numbers leave, and stays in view when they need more than there is. */
+const nameColumn = (index: number) => (index === 0 ? { "data-pin": "primary", "data-name": "" } : {});
 
 type Cell = number | string | null;
 
@@ -28,7 +33,7 @@ export interface ReportTableData {
 
 /**
  * A report as an IndexTable: the first column is the row's name (pinned
- * while the table scrolls sideways on phones), numbers right-aligned and
+ * while the table scrolls sideways on a phone), numbers right-aligned and
  * tabular, headings sort on click (the server sorts every row, not the page),
  * a totals row for the columns that add up, and pages below.
  */
@@ -66,7 +71,7 @@ export function ReportTable({
                   <TableHead
                     key={column.key}
                     data-numeric={isNumericColumn(column) || undefined}
-                    data-pin={index === 0 ? "primary" : undefined}
+                    {...nameColumn(index)}
                     aria-sort={active ? (data.sort.direction === "asc" ? "ascending" : "descending") : "none"}
                   >
                     <button
@@ -102,7 +107,8 @@ export function ReportTable({
                       <TableCell
                         key={column.key}
                         data-numeric={isNumericColumn(column) || undefined}
-                        data-pin={index === 0 ? "primary" : undefined}
+                        {...nameColumn(index)}
+                        title={index === 0 ? text : undefined}
                       >
                         {column.key === "sku" ? (
                           <span className="font-mono">{text}</span>
@@ -110,10 +116,12 @@ export function ReportTable({
                           <Link
                             to="/admin/products/$productId/edit"
                             params={{ productId: row.productId! }}
-                            className="text-link hover:underline"
+                            className={cn(LINE_NAME_CLAMP, "text-link hover:underline")}
                           >
                             {text}
                           </Link>
+                        ) : index === 0 ? (
+                          <span className={LINE_NAME_CLAMP}>{text}</span>
                         ) : (
                           text
                         )}
@@ -129,7 +137,7 @@ export function ReportTable({
                   <TableCell
                     key={column.key}
                     data-numeric={isNumericColumn(column) || undefined}
-                    data-pin={index === 0 ? "primary" : undefined}
+                    {...nameColumn(index)}
                   >
                     <span className="font-semibold">
                       {index === 0

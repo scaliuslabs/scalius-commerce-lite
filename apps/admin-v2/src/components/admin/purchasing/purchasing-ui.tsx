@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
+import { LINE_NAME_CLAMP, LineName } from "~/components/admin/shared/LineTable";
 import { RecordLink } from "~/components/admin/shared/RecordLink";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
+import { cn } from "@scalius/shared/utils";
 import { useCurrency } from "~/hooks/use-currency";
 import { useMessages } from "~/i18n";
 import { purchasingMessages } from "~/i18n/purchasing";
@@ -24,15 +26,17 @@ export function LineProduct({ line, retired = false }: {
   retired?: boolean;
 }) {
   const t = useMessages(purchasingMessages);
+  const name = line.productName ?? t("unknownProduct");
   return (
-    <span className="block min-w-0 space-y-0.5">
-      <span className="line-clamp-2 break-words font-medium">
-        <RecordLink record="product" id={line.productId} className="hover:underline">{line.productName ?? t("unknownProduct")}</RecordLink>
-      </span>
-      {line.optionLabel ? <span className="block truncate text-muted-foreground" title={line.optionLabel}>{line.optionLabel}</span> : null}
-      <span className="block truncate font-mono text-muted-foreground" title={line.sku}>{line.sku}</span>
+    <>
+      <LineName
+        name={name}
+        detail={line.optionLabel}
+        code={line.sku}
+        link={<RecordLink record="product" id={line.productId} className={cn(LINE_NAME_CLAMP, "hover:underline")} plainClassName={LINE_NAME_CLAMP}>{name}</RecordLink>}
+      />
       {retired ? <span className="block text-destructive">{t("retired")}</span> : null}
-    </span>
+    </>
   );
 }
 
@@ -54,12 +58,13 @@ export function SummaryRow({ label, detail, children, strong = false }: {
   strong?: boolean;
 }) {
   return (
-    <div className="flex items-baseline justify-between gap-4">
+    // A large amount takes a line of its own in a narrow side card, still at the end.
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4">
       <dt className={strong ? "text-body font-medium" : "text-body"}>
         {label}
         {detail ? <span className="text-muted-foreground"> · {detail}</span> : null}
       </dt>
-      <dd className={strong ? "text-body font-medium tabular-nums" : "text-body tabular-nums"}>{children}</dd>
+      <dd className={strong ? "ms-auto text-body font-medium tabular-nums" : "ms-auto text-body tabular-nums"}>{children}</dd>
     </div>
   );
 }

@@ -1,0 +1,106 @@
+// The lines of one record (a purchase order's products, a transfer's, a price list's): a table
+// while its columns fit the card it stands in, a list of stacked rows where they don't.
+import { useRef, type HTMLAttributes, type ReactNode, type RefObject } from "react";
+import { localeWidth, useElementWidth, type LocaleWidth } from "~/components/admin/data-table/column-layout";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
+import { useIsMobile } from "~/hooks/use-mobile";
+
+/** The narrowest a line's product or name reads well at, its padding included. */
+export const LINE_NAME_WIDTH = 200;
+
+export const LINE_NAME_CLAMP = "line-clamp-2";
+
+/** The room a start-aligned column keeps from the numbers before it (T6), beside its own padding. */
+const AFTER_NUMERIC_PX = 8;
+
+export interface LineColumn<T> {
+  key: string;
+  head: ReactNode;
+  cell: (line: T) => ReactNode;
+  /** The widest content it usually holds, padding included. The first column takes what the others leave. */
+  width: LocaleWidth;
+  numeric?: boolean;
+  /** Holds the row's controls: it stays in view should the table scroll. */
+  actions?: boolean;
+  /** Starts at the top of a row whose fields differ in height. */
+  top?: boolean;
+}
+
+/**
+ * Whether a grid this wide fits the element. Its own width decides, never the
+ * window's: a card beside a side column is half a window. The window only
+ * stands in until the element is measured.
+ */
+export function useFitsGrid(ref: RefObject<HTMLElement | null>, needed: number): boolean {
+  const width = useElementWidth(ref);
+  const isMobile = useIsMobile();
+  return width > 0 ? width >= needed : !isMobile;
+}
+
+/**
+ * What a line is: its name in two lines, its option in one, its code in two (a
+ * code's end is what tells its variants apart, so it wraps before it is cut).
+ * `link` is the name as a link: it carries `LINE_NAME_CLAMP` itself, because a
+ * link in a table is a press area of its own that a clamp around it can't cut.
+ */
+export function LineName({ name, detail, code, link }: { name: string; detail?: string | null; code: string; link?: ReactNode }) {
+  return (
+    <span className="block min-w-0 space-y-0.5">
+      <span className="block break-words font-medium" title={name}>{link ?? <span className={LINE_NAME_CLAMP}>{name}</span>}</span>
+      {detail ? <span className="block truncate text-muted-foreground" title={detail}>{detail}</span> : null}
+      <span className="line-clamp-2 font-mono wrap-anywhere text-muted-foreground" title={code}>{code}</span>
+    </span>
+  );
+}
+
+/** `columns[0]` names the line; `stacked` is the same line where the columns don't fit. */
+export function LineTable<T>({ lines, columns, stacked, rowKey, rowProps }: {
+  lines: readonly T[];
+  /** An absent column is one this staff member or record doesn't show. */
+  columns: ReadonlyArray<LineColumn<T> | null>;
+  stacked: (line: T) => ReactNode;
+  rowKey: (line: T) => string;
+  /** Marks the row for its page, such as the one a scan brings into view. */
+  rowProps?: (line: T) => HTMLAttributes<HTMLElement> & Record<`data-${string}`, string>;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const shown = columns.filter((column) => column !== null);
+  const afterNumeric = (index: number) => Boolean(shown[index - 1]?.numeric) && !shown[index]!.numeric && !shown[index]!.actions;
+  const fits = useFitsGrid(ref, shown.reduce((sum, column, index) => sum + localeWidth(column.width) + (afterNumeric(index) ? AFTER_NUMERIC_PX : 0), 0));
+  const kindOf = ({ numeric, actions }: LineColumn<T>, index: number) => ({
+    ...(index === 0 ? { "data-name": "" } : {}),
+    ...(numeric ? { "data-numeric": "" } : {}),
+    ...(afterNumeric(index) ? { "data-after-numeric": "" } : {}),
+    ...(actions ? { "data-pin": "actions" } : {}),
+  });
+  return (
+    <div ref={ref} className="border-t">
+      {fits ? (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              {shown.map((column, index) => (
+                <TableHead key={column.key} {...kindOf(column, index)}>
+                  {column.actions ? <span className="sr-only">{column.head}</span> : column.head}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {lines.map((line) => (
+              <TableRow key={rowKey(line)} {...rowProps?.(line)}>
+                {shown.map((column, index) => (
+                  <TableCell key={column.key} {...kindOf(column, index)} className={column.top ? "py-2 align-top" : "py-2"}>{column.cell(line)}</TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      ) : (
+        <ul className="divide-y">
+          {lines.map((line) => <li key={rowKey(line)} {...rowProps?.(line)} className="px-4 py-3">{stacked(line)}</li>)}
+        </ul>
+      )}
+    </div>
+  );
+}

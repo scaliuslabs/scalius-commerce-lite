@@ -31,6 +31,7 @@ import { lineName } from "./purchasing-format";
 import { TransferStatusBadge } from "./purchasing-status";
 import { LineProduct, useUnitsText } from "./purchasing-ui";
 import { SkuPicker } from "./SkuPicker";
+import { LINE_NAME_WIDTH } from "~/components/admin/shared/LineTable";
 import { DocumentLines } from "./stock-document";
 import { StockDocumentEditorPage, useStockDocumentEditor } from "./stock-document-editor";
 import {
@@ -138,7 +139,7 @@ export function TransferEditor({ transfer }: { transfer: Transfer | null }) {
       quantity: (
         <NumberInput
           integer
-          className="w-24"
+          className="w-20"
           value={line.quantity}
           aria-label={t("quantityFor", { name })}
           aria-invalid={invalid ? true : undefined}
@@ -167,6 +168,7 @@ export function TransferEditor({ transfer }: { transfer: Transfer | null }) {
   };
 
   const full = draft.lines.length >= PURCHASING_MAX_LINES;
+  const originHeading = origin ? seededName(origin) : t("colAtOrigin");
 
   return (
     <>
@@ -258,12 +260,18 @@ export function TransferEditor({ transfer }: { transfer: Transfer | null }) {
                 reveal={editor.reveal}
                 invalidIds={new Set(draft.lines.filter(lineInvalid).map((line) => line.variantId))}
                 columns={[
-                  { key: "product", head: t("colProduct"), cell: (line) => <><LineProduct line={line} retired={line.retired} />{lineFields(line).note}</> },
-                  { key: "origin", head: origin ? origin.name : t("colAtOrigin"), numeric: true, cell: (line) => lineFields(line).onHand },
-                  { key: "quantity", head: t("colQuantity"), cell: (line) => lineFields(line).quantity },
-                  { key: "actions", head: r("actions"), actions: true, cell: (line) => lineFields(line).remove },
+                  { key: "product", head: t("colProduct"), width: LINE_NAME_WIDTH, cell: (line) => <><LineProduct line={line} retired={line.retired} />{lineFields(line).note}</> },
+                  {
+                    key: "origin",
+                    // A place's name can be longer than the column is worth.
+                    head: <span className="block max-w-32 truncate" title={originHeading}>{originHeading}</span>,
+                    width: 152, numeric: true,
+                    cell: (line) => lineFields(line).onHand,
+                  },
+                  { key: "quantity", head: t("colQuantity"), width: 104, cell: (line) => lineFields(line).quantity },
+                  { key: "actions", head: r("actions"), width: 52, actions: true, cell: (line) => lineFields(line).remove },
                 ]}
-                mobile={(line) => {
+                stacked={(line) => {
                   const field = lineFields(line);
                   const available = onHandAtOrigin(line);
                   return (

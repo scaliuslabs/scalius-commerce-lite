@@ -6,9 +6,8 @@ import { Card, CardContent, CardHeading, CardTitle } from "~/components/ui/card"
 import { Input } from "~/components/ui/input";
 import { Field } from "~/components/ui/field";
 import { parseLocaleNumber } from "~/components/ui/number-input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
+import { LINE_NAME_WIDTH, LineTable } from "~/components/admin/shared/LineTable";
 import { useScanInput } from "~/components/admin/shared/use-scan-input";
-import { useIsMobile } from "~/hooks/use-mobile";
 import { formatNumber, useMessages } from "~/i18n";
 import { purchasingMessages } from "~/i18n/purchasing";
 import { resourceMessages } from "~/i18n/resource";
@@ -93,7 +92,6 @@ export function ReceiveLines({
   disabled?: boolean;
 }) {
   const t = useMessages(purchasingMessages);
-  const isMobile = useIsMobile();
   const [code, setCode] = useState("");
   const [outcome, setOutcome] = useState<ScanOutcome | null>(null);
   const scanRef = useRef<HTMLInputElement>(null);
@@ -190,12 +188,12 @@ export function ReceiveLines({
     const text = retainedRaw[line.id] ?? (quantity === null || Number.isNaN(quantity) ? "" : String(quantity));
     return (
       <div className="space-y-1 tabular-nums">
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center gap-2">
           <Input
             type="text"
             inputMode="numeric"
             autoComplete="off"
-            className="w-24"
+            className="w-20"
             value={text}
             placeholder="0"
             disabled={disabled || closed}
@@ -223,13 +221,13 @@ export function ReceiveLines({
           </Button>
         </div>
         {lineInvalid ? (
-          <p id={`receive-${line.id}-error`} className="text-end text-body text-destructive">
+          <p id={`receive-${line.id}-error`} className="text-body text-destructive">
             {line.retired ? t("retiredLine") : t("receiveInvalid", { max: mostOf(line, takesExtra) })}
           </p>
         ) : line.retired ? (
-          <p className="text-end text-body text-muted-foreground">{t("retiredLine")}</p>
+          <p className="text-body text-muted-foreground">{t("retiredLine")}</p>
         ) : extra > 0 ? (
-          <p className="text-end text-body text-warning">{t("extraUnits", { count: extra })}</p>
+          <p className="text-body text-warning">{t("extraUnits", { count: extra })}</p>
         ) : null}
       </div>
     );
@@ -318,10 +316,19 @@ export function ReceiveLines({
           <p className="font-medium text-foreground">{r("noResults")}</p>
           <p>{r("noResultsHint")}</p>
         </div>
-      ) : isMobile ? (
-        <ul className="divide-y border-t">
-          {pageLines.map((line) => (
-            <li key={line.id} data-line-id={line.id} className="space-y-2 px-4 py-3">
+      ) : (
+        <LineTable
+          lines={pageLines}
+          rowKey={(line) => line.id}
+          rowProps={(line) => ({ "data-line-id": line.id })}
+          columns={[
+            { key: "product", head: t("colProduct"), width: LINE_NAME_WIDTH, cell: (line) => <LineProduct line={line} retired={line.retired} /> },
+            { key: "received", head: t("colReceived"), width: { en: 104, bn: 160 }, numeric: true, cell: (line) => t("receivedOf", { received: line.received, total: line.total }) },
+            { key: "open", head: t("colStillToCome"), width: 104, numeric: true, cell: (line) => formatNumber(line.open) },
+            { key: "receiving", head: t("colReceiving"), width: 176, cell: quantityField },
+          ]}
+          stacked={(line) => (
+            <div className="space-y-2">
               <LineProduct line={line} retired={line.retired} />
               <p className="text-body text-muted-foreground tabular-nums">
                 {t("receivedOf", { received: line.received, total: line.total })}
@@ -329,34 +336,9 @@ export function ReceiveLines({
                 {t("colStillToCome")}: {formatNumber(line.open)}
               </p>
               {quantityField(line)}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <div className="border-t">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("colProduct")}</TableHead>
-                <TableHead data-numeric="">{t("colReceived")}</TableHead>
-                <TableHead data-numeric="">{t("colStillToCome")}</TableHead>
-                <TableHead data-numeric="">{t("colReceiving")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {pageLines.map((line) => (
-                <TableRow key={line.id} data-line-id={line.id}>
-                  <TableCell className="py-2">
-                    <LineProduct line={line} retired={line.retired} />
-                  </TableCell>
-                  <TableCell data-numeric="">{t("receivedOf", { received: line.received, total: line.total })}</TableCell>
-                  <TableCell data-numeric="">{formatNumber(line.open)}</TableCell>
-                  <TableCell className="py-2">{quantityField(line)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+            </div>
+          )}
+        />
       )}
       {shown.length > 0 ? (
         <IndexPager

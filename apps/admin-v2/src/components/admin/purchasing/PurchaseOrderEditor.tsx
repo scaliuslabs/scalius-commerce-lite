@@ -39,6 +39,7 @@ import { PurchaseOrderStatusBadge } from "./purchasing-status";
 import { CostInput } from "~/components/admin/shared/MoneyInput";
 import { LineProduct, SummaryRow, useUnitsText } from "./purchasing-ui";
 import { SkuPicker } from "./SkuPicker";
+import { LINE_NAME_WIDTH } from "~/components/admin/shared/LineTable";
 import { DocumentLines } from "./stock-document";
 import { StockDocumentEditorPage, useStockDocumentEditor } from "./stock-document-editor";
 import { SupplierPicker } from "./SupplierPicker";
@@ -99,7 +100,7 @@ export function PurchaseOrderEditor({ order }: {
       {/* eslint-disable-next-line no-restricted-syntax -- a totals row, not a stacked field */}
       <CostInput
         id={`po-${key}`}
-        className="w-36"
+        className="w-32 shrink-0"
         value={draft[key]}
         placeholder="0"
         aria-invalid={showErrors && validation.extras[key] ? true : undefined}
@@ -248,7 +249,7 @@ function PurchaseOrderLinesCard({ editor, validation, decimals }: {
       quantity: (
         <NumberInput
           integer
-          className="w-24"
+          className="w-20"
           value={line.quantity}
           aria-label={t("quantityFor", { name })}
           aria-invalid={problems.quantity ? true : undefined}
@@ -307,16 +308,16 @@ function PurchaseOrderLinesCard({ editor, validation, decimals }: {
           reveal={editor.reveal}
           invalidIds={new Set(lines.filter((line) => Object.values(problemsOf(line)).some(Boolean)).map((line) => line.variantId))}
           columns={[
-            { key: "product", head: t("colProduct"), cell: (line) => <><LineProduct line={line} retired={line.retired} />{fields(line).error}</> },
-            { key: "quantity", head: t("colQuantity"), top: true, cell: (line) => fields(line).quantity },
-            { key: "cost", head: t("colCost"), top: true, cell: (line) => <div className="space-y-1">{fields(line).cost}{fields(line).costHint}</div> },
+            { key: "product", head: t("colProduct"), width: LINE_NAME_WIDTH, cell: (line) => <><LineProduct line={line} retired={line.retired} />{fields(line).error}</> },
+            { key: "quantity", head: t("colQuantity"), width: 104, top: true, cell: (line) => fields(line).quantity },
+            { key: "cost", head: t("colCost"), width: 152, top: true, cell: (line) => <div className="space-y-1">{fields(line).cost}{fields(line).costHint}</div> },
             {
-              key: "total", head: t("colLineTotal"), numeric: true, top: true,
+              key: "total", head: t("colLineTotal"), width: 120, numeric: true, top: true,
               cell: (line) => <span className="flex h-9 items-center justify-end">{fields(line).total}</span>,
             },
-            { key: "actions", head: r("actions"), actions: true, top: true, cell: (line) => fields(line).remove },
+            { key: "actions", head: r("actions"), width: 52, actions: true, top: true, cell: (line) => fields(line).remove },
           ]}
-          mobile={(line) => {
+          stacked={(line) => {
             const field = fields(line);
             return (
               <div className="space-y-2">

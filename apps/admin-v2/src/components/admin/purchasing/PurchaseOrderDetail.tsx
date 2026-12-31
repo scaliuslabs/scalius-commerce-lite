@@ -51,6 +51,7 @@ import { isOpenPurchaseOrder, purchaseOrderArrival, PurchaseOrderStatusBadge, re
 import { CostInput } from "~/components/admin/shared/MoneyInput";
 import { Fact, LineProduct, SummaryRow, usePurchaseMoney, useUnitsText } from "./purchasing-ui";
 import { PurchasingProblemBanner, readPurchasingProblem } from "./purchasing-problem";
+import { LINE_NAME_WIDTH } from "~/components/admin/shared/LineTable";
 import { DOCUMENT_KINDS, DocumentColumns, DocumentLines, NotesCard, useDocumentProblem } from "./stock-document";
 import { SupplierPicker, type SupplierChoice } from "./SupplierPicker";
 import { DateInput } from "~/components/ui/date-input";
@@ -301,12 +302,12 @@ function PurchaseOrderLines({ order, showCosts }: { order: PurchaseOrder; showCo
     <DocumentLines
       lines={order.lines}
       columns={[
-        { key: "product", head: t("colProduct"), cell: (line) => <LineProduct line={line} retired={line.retired} /> },
-        { key: "received", head: t("colReceived"), numeric: true, cell: (line) => t("receivedOf", { received: line.receivedQuantity, total: line.quantity }) },
-        showCosts ? { key: "cost", head: t("colCost"), numeric: true, cell: (line) => <>{money(line.unitCostMinor)}{costHint(line)}</> } : null,
-        showCosts ? { key: "total", head: t("colLineTotal"), numeric: true, cell: (line) => money(line.quantity * line.unitCostMinor) } : null,
+        { key: "product", head: t("colProduct"), width: LINE_NAME_WIDTH, cell: (line) => <LineProduct line={line} retired={line.retired} /> },
+        { key: "received", head: t("colReceived"), width: { en: 104, bn: 160 }, numeric: true, cell: (line) => t("receivedOf", { received: line.receivedQuantity, total: line.quantity }) },
+        showCosts ? { key: "cost", head: t("colCost"), width: 136, numeric: true, cell: (line) => <>{money(line.unitCostMinor)}{costHint(line)}</> } : null,
+        showCosts ? { key: "total", head: t("colLineTotal"), width: 120, numeric: true, cell: (line) => money(line.quantity * line.unitCostMinor) } : null,
       ]}
-      mobile={(line) => (
+      stacked={(line) => (
         <div className="space-y-1">
           <LineProduct line={line} retired={line.retired} />
           <p className="flex flex-wrap justify-between gap-x-4 text-body tabular-nums">
