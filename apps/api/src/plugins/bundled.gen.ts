@@ -17,7 +17,7 @@ export const BUNDLED_PLUGINS: Readonly<Record<string, BundledPluginEntry>> = {
   },
   "scalius.noor": {
     version: "3.0.0",
-    sha256: "5abbcaa750aba11ef469528cc8c929d9684dd97007d072d79e38b869c85d866c",
+    sha256: "6193988993c5ca3a0b5e49cf5ad5136006961c059884f953074d2d733bc58dfd",
     draws: {"noor_look":["eyebrow","text","cta"],"noor_story":["eyebrow","cta"]},
     load: () => import("../../../../plugins/noor/src/index"),
   },
