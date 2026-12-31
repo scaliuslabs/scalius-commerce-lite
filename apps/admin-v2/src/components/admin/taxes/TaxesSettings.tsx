@@ -516,15 +516,16 @@ export function TaxRegionsCard() {
               rowKey={(region) => region.id}
               columns={[
                 { key: "country", head: t("country"), width: LINE_NAME_WIDTH, cell: countryOf },
-                { key: "rates", head: t("rates"), width: 160, cell: (region) => ratesIn(region.countryCode) },
+                { key: "rates", head: t("rates"), width: 96, numeric: true, cell: (region) => formatNumber(ratesIn(region.countryCode)) },
                 { key: "regions", head: t("regionsColumn"), width: 96, numeric: true, cell: (region) => formatNumber(regionsOf(region)) },
                 { key: "service", head: t("service"), width: 160, cell: serviceOf },
               ]}
               stacked={(region) => (
                 <div className="space-y-1">
                   {countryOf(region)}
-                  <p className="text-body text-muted-foreground">{ratesIn(region.countryCode)}</p>
-                  <p className="text-body text-muted-foreground">{t("regionsColumn")}: {formatNumber(regionsOf(region))} · {serviceOf(region)}</p>
+                  <p className="text-body text-muted-foreground">
+                    {t("rates")}: {formatNumber(ratesIn(region.countryCode))} · {t("regionsColumn")}: {formatNumber(regionsOf(region))} · {serviceOf(region)}
+                  </p>
                 </div>
               )}
             />

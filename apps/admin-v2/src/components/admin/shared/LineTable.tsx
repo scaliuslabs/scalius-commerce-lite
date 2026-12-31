@@ -95,7 +95,12 @@ export function LineTable<T>({ lines, columns, stacked, rowKey, rowProps, fullBl
           <TableHeader>
             <TableRow>
               {shown.map((column, index) => (
-                <TableHead key={column.key} {...kindOf(column, index)}>
+                <TableHead
+                  key={column.key}
+                  {...kindOf(column, index)}
+                  // Words keep their width beside a name that takes all there is; a number's own width is enough.
+                  style={index > 0 && !column.numeric && !column.actions ? { minWidth: localeWidth(column.width) } : undefined}
+                >
                   {column.actions ? <span className="sr-only">{column.head}</span> : column.head}
                 </TableHead>
               ))}
