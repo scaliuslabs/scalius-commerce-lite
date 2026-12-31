@@ -532,6 +532,8 @@ export type StorefrontThemeDocument = {
         imageRatio: 'auto' | 'square' | 'tall' | 'wide';
         photoFit: 'whole' | 'fill';
         photoGround: 'none' | 'soft' | 'tints';
+        cartSign?: 'bag' | 'cart' | 'basket';
+        iconLine?: 'fine' | 'normal' | 'bold';
         headerTone: 'light' | 'dark' | 'brand';
     };
     brand: {
@@ -548,6 +550,15 @@ export type StorefrontThemeDocument = {
             settings: {
                 text: string;
                 link: string | null;
+                icon?: {
+                    source: 'store';
+                    name: 'truck' | 'motorbike' | 'bike' | 'parcel' | 'parcel-open' | 'parcel-check' | 'plane' | 'shop' | 'map' | 'route' | 'clock' | 'timer' | 'calendar' | 'cash' | 'cash-in-hand' | 'card' | 'wallet' | 'mobile' | 'bank' | 'receipt' | 'savings' | 'percent' | 'offers' | 'check-badge' | 'shield' | 'lock' | 'medal' | 'trophy' | 'thumbs-up' | 'star' | 'heart' | 'return' | 'exchange' | 'care' | 'handshake' | 'leaf' | 'recycle' | 'support' | 'headset' | 'chat' | 'chats' | 'repair' | 'info' | 'guide' | 'shirt' | 'shoes' | 'handbag' | 'watch' | 'glasses' | 'gem' | 'beauty' | 'scissors' | 'ruler' | 'baby' | 'toy' | 'book' | 'pencil' | 'school' | 'luggage' | 'laptop' | 'headphones' | 'camera' | 'tv' | 'plug' | 'lamp' | 'sofa' | 'bed' | 'kitchen' | 'food' | 'fruit' | 'vegetable' | 'milk' | 'fish' | 'meat' | 'sweets' | 'tea' | 'flower' | 'plant' | 'medicine' | 'sport' | 'game' | 'car' | 'pet' | 'paint' | 'gift' | 'cake' | 'party' | 'fire' | 'bolt' | 'rocket' | 'crown' | 'moon' | 'sun' | 'winter' | 'water' | 'rain' | 'call' | 'mail' | 'send' | 'web' | 'place' | 'team' | 'smile' | 'home' | 'categories' | 'search' | 'compare' | 'bag' | 'cart' | 'basket' | 'account' | 'link' | 'page' | 'news' | 'eye' | 'bell' | 'check' | 'play' | 'download';
+                } | {
+                    source: 'image';
+                    image: string;
+                } | {
+                    source: 'none';
+                };
             };
             bindings?: StorefrontSettingBindings;
         };
@@ -619,11 +630,14 @@ export type StorefrontThemeDocument = {
                     label: string;
                     icon: {
                         source: 'store';
-                        name: 'home' | 'categories' | 'offers' | 'search' | 'compare' | 'cart' | 'account' | 'link' | 'page' | 'news' | 'support' | 'gift' | 'heart' | 'star' | 'chat' | 'bolt';
+                        name: 'truck' | 'motorbike' | 'bike' | 'parcel' | 'parcel-open' | 'parcel-check' | 'plane' | 'shop' | 'map' | 'route' | 'clock' | 'timer' | 'calendar' | 'cash' | 'cash-in-hand' | 'card' | 'wallet' | 'mobile' | 'bank' | 'receipt' | 'savings' | 'percent' | 'offers' | 'check-badge' | 'shield' | 'lock' | 'medal' | 'trophy' | 'thumbs-up' | 'star' | 'heart' | 'return' | 'exchange' | 'care' | 'handshake' | 'leaf' | 'recycle' | 'support' | 'headset' | 'chat' | 'chats' | 'repair' | 'info' | 'guide' | 'shirt' | 'shoes' | 'handbag' | 'watch' | 'glasses' | 'gem' | 'beauty' | 'scissors' | 'ruler' | 'baby' | 'toy' | 'book' | 'pencil' | 'school' | 'luggage' | 'laptop' | 'headphones' | 'camera' | 'tv' | 'plug' | 'lamp' | 'sofa' | 'bed' | 'kitchen' | 'food' | 'fruit' | 'vegetable' | 'milk' | 'fish' | 'meat' | 'sweets' | 'tea' | 'flower' | 'plant' | 'medicine' | 'sport' | 'game' | 'car' | 'pet' | 'paint' | 'gift' | 'cake' | 'party' | 'fire' | 'bolt' | 'rocket' | 'crown' | 'moon' | 'sun' | 'winter' | 'water' | 'rain' | 'call' | 'mail' | 'send' | 'web' | 'place' | 'team' | 'smile' | 'home' | 'categories' | 'search' | 'compare' | 'bag' | 'cart' | 'basket' | 'account' | 'link' | 'page' | 'news' | 'eye' | 'bell' | 'check' | 'play' | 'download';
                     } | {
                         source: 'app';
                         app: string;
                         file: string;
+                    } | {
+                        source: 'image';
+                        image: string;
                     };
                     href: string;
                 }>;
@@ -636,7 +650,7 @@ export type StorefrontThemeDocument = {
                 shape: 'plain' | 'box' | 'tile' | 'beside';
                 words: 'start' | 'middle';
                 line: 'none' | 'facts' | 'pack' | 'brand' | 'colours' | 'words';
-                price: 'quiet' | 'loud';
+                price: 'light' | 'quiet' | 'loud';
                 button: 'none' | 'plus' | 'strip' | 'full';
             };
             bindings?: StorefrontSettingBindings;
@@ -669,6 +683,12 @@ export type StorefrontThemeDocument = {
         cart: {
             after: 'drawer' | 'note' | 'bar' | 'page';
         };
+        facts?: {
+            delivery?: StorefrontIcon;
+            pickup?: StorefrontIcon;
+            cod?: StorefrontIcon;
+            returns?: StorefrontIcon;
+        };
         page?: {
             width: 'text' | 'wide';
             image: 'inside' | 'wide' | 'edge' | 'none';
@@ -681,6 +701,7 @@ export type StorefrontThemeDocument = {
             headings: 'open' | 'folded';
             contents: boolean;
             byline: boolean;
+            covers?: 'fill' | 'whole';
         };
         checkout: {
             summary: 'side' | 'top';
@@ -800,6 +821,7 @@ export type StorefrontThemeDocument = {
                 headings: 'open' | 'folded';
                 contents: boolean;
                 byline: boolean;
+                covers?: 'fill' | 'whole';
             };
         };
     };
@@ -867,6 +889,7 @@ export type StorefrontListingBlock = {
     head: 'words' | 'photo' | 'half';
     groups: 'pills' | 'pictures' | 'words';
     more: 'button' | 'numbers' | 'scroll';
+    photos?: 'fill' | 'whole';
 };
 
 export type StorefrontProductBlock = {
@@ -900,6 +923,16 @@ export type StorefrontAppSettingValues = {
     }> | null;
 };
 
+export type StorefrontIcon = {
+    source: 'store';
+    name: 'truck' | 'motorbike' | 'bike' | 'parcel' | 'parcel-open' | 'parcel-check' | 'plane' | 'shop' | 'map' | 'route' | 'clock' | 'timer' | 'calendar' | 'cash' | 'cash-in-hand' | 'card' | 'wallet' | 'mobile' | 'bank' | 'receipt' | 'savings' | 'percent' | 'offers' | 'check-badge' | 'shield' | 'lock' | 'medal' | 'trophy' | 'thumbs-up' | 'star' | 'heart' | 'return' | 'exchange' | 'care' | 'handshake' | 'leaf' | 'recycle' | 'support' | 'headset' | 'chat' | 'chats' | 'repair' | 'info' | 'guide' | 'shirt' | 'shoes' | 'handbag' | 'watch' | 'glasses' | 'gem' | 'beauty' | 'scissors' | 'ruler' | 'baby' | 'toy' | 'book' | 'pencil' | 'school' | 'luggage' | 'laptop' | 'headphones' | 'camera' | 'tv' | 'plug' | 'lamp' | 'sofa' | 'bed' | 'kitchen' | 'food' | 'fruit' | 'vegetable' | 'milk' | 'fish' | 'meat' | 'sweets' | 'tea' | 'flower' | 'plant' | 'medicine' | 'sport' | 'game' | 'car' | 'pet' | 'paint' | 'gift' | 'cake' | 'party' | 'fire' | 'bolt' | 'rocket' | 'crown' | 'moon' | 'sun' | 'winter' | 'water' | 'rain' | 'call' | 'mail' | 'send' | 'web' | 'place' | 'team' | 'smile' | 'home' | 'categories' | 'search' | 'compare' | 'bag' | 'cart' | 'basket' | 'account' | 'link' | 'page' | 'news' | 'eye' | 'bell' | 'check' | 'play' | 'download';
+} | {
+    source: 'image';
+    image: string;
+} | {
+    source: 'none';
+};
+
 export type StorefrontSkinRef = {
     app: string;
     values: StorefrontAppSettingValues;
@@ -930,6 +963,8 @@ export type StorefrontSectionList = Array<{
                 x: number;
                 y: number;
             };
+            fit?: 'fill' | 'whole';
+            phoneFit?: 'fill' | 'whole';
             alt: string;
             /**
              * A few small words above the heading; alone they are the heading.
@@ -970,6 +1005,7 @@ export type StorefrontSectionList = Array<{
             items: Array<{
                 title: string;
                 detail: string;
+                icon?: StorefrontIcon;
                 hidden?: boolean;
                 bindings?: StorefrontSettingBindings;
             }>;
@@ -992,6 +1028,7 @@ export type StorefrontSectionList = Array<{
         text?: StorefrontSectionText;
         cta?: StorefrontSectionCta;
         categoryIds: Array<string>;
+        photos?: 'fill' | 'whole';
     };
     bindings?: StorefrontSettingBindings;
     skin?: StorefrontSkinRef;
@@ -1106,6 +1143,8 @@ export type StorefrontSectionList = Array<{
             title: string;
             subtitle?: string;
             href: string;
+            fit?: 'fill' | 'whole';
+            focalPoint?: StorefrontFocalPoint;
             hidden?: boolean;
             bindings?: StorefrontSettingBindings;
         }>;
@@ -1129,6 +1168,8 @@ export type StorefrontSectionList = Array<{
             mediaId: string;
             alt: string;
             href: string | null;
+            fit?: 'fill' | 'whole';
+            focalPoint?: StorefrontFocalPoint;
             hidden?: boolean;
             bindings?: StorefrontSettingBindings;
         }>;
@@ -1149,6 +1190,8 @@ export type StorefrontSectionList = Array<{
         text?: StorefrontSectionText;
         cta?: StorefrontSectionCta;
         mediaId: string | null;
+        fit?: 'fill' | 'whole';
+        focalPoint?: StorefrontFocalPoint;
         source: StorefrontProductSource;
         photo: 'tall' | 'square';
     };
@@ -1168,7 +1211,10 @@ export type StorefrontSectionList = Array<{
         heading: string;
         text: StorefrontSectionText;
         mediaId: string | null;
+        fit?: 'fill' | 'whole';
+        focalPoint?: StorefrontFocalPoint;
         cta: StorefrontSectionCta;
+        link?: string | null;
     };
     bindings?: StorefrontSettingBindings;
     skin?: StorefrontSkinRef;
@@ -1210,6 +1256,8 @@ export type StorefrontSectionList = Array<{
         cta?: StorefrontSectionCta;
         body: string;
         mediaId: string | null;
+        fit?: 'fill' | 'whole';
+        focalPoint?: StorefrontFocalPoint;
         imageSide: 'start' | 'end';
     } | {
         layout: 'multicolumn';
@@ -1219,6 +1267,7 @@ export type StorefrontSectionList = Array<{
         columns: Array<{
             title: string;
             text: string;
+            icon?: StorefrontIcon;
             hidden?: boolean;
             bindings?: StorefrontSettingBindings;
         }>;
@@ -1293,6 +1342,7 @@ export type StorefrontSectionList = Array<{
             title: string;
             text: string;
             href: string;
+            icon?: StorefrontIcon;
             hidden?: boolean;
             bindings?: StorefrontSettingBindings;
         }>;
@@ -1328,6 +1378,8 @@ export type StorefrontSectionList = Array<{
         cta?: StorefrontSectionCta;
         video: string;
         mediaId: string | null;
+        fit?: 'fill' | 'whole';
+        focalPoint?: StorefrontFocalPoint;
     };
     bindings?: StorefrontSettingBindings;
     skin?: StorefrontSkinRef;
@@ -1392,6 +1444,8 @@ export type StorefrontSectionList = Array<{
         heading: string;
         text: StorefrontSectionText;
         mediaId?: string | null;
+        fit?: 'fill' | 'whole';
+        focalPoint?: StorefrontFocalPoint;
         email?: 'optional' | 'required' | 'hidden';
         whatsapp?: boolean;
         buttonLabel?: string;
@@ -1418,7 +1472,15 @@ export type StorefrontSectionKeptFrom = string | string;
 export type StorefrontSectionStyle = {
     scheme?: 'soft' | 'accent' | 'brand' | 'dark';
     image?: string;
+    focalPoint?: {
+        x: number;
+        y: number;
+    };
     phoneImage?: string;
+    phoneFocalPoint?: {
+        x: number;
+        y: number;
+    };
     width?: 'narrow' | 'wide';
     spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
     spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
@@ -1458,6 +1520,11 @@ export type StorefrontProductSource = {
 } | {
     kind: 'products';
     productIds: Array<string>;
+};
+
+export type StorefrontFocalPoint = {
+    x: number;
+    y: number;
 };
 
 export type StorefrontLandingPage = {
@@ -8926,7 +8993,7 @@ export type AppSettingField = {
     key: string;
     label: string;
     help: string | null;
-    type: 'text' | 'textarea' | 'number' | 'boolean' | 'select' | 'multiselect' | 'secret' | 'url' | 'email' | 'color' | 'image' | 'products' | 'product' | 'link' | 'list';
+    type: 'text' | 'textarea' | 'number' | 'boolean' | 'select' | 'multiselect' | 'secret' | 'url' | 'email' | 'color' | 'image' | 'products' | 'product' | 'link' | 'list' | 'icon';
     required: boolean;
     options: Array<{
         value: string;
@@ -8939,6 +9006,7 @@ export type AppSettingField = {
     max: number | null;
     integer: boolean;
     maxLength: number | null;
+    frame?: AppPictureFrame;
     /**
      * The settings group or provider id the field shows with (absent: the app's general settings).
      */
@@ -8969,11 +9037,25 @@ export type AppSettingField = {
     store?: boolean;
 };
 
+/**
+ * `image`: how large the picture is drawn, in px, on a window 1440 and 390 wide. With it the merchant also chooses how the picture lies there: the value `<key>__at` beside it, `whole`, or `fill` with the point to keep in view (`fill,30,20`).
+ */
+export type AppPictureFrame = {
+    computer: {
+        width: number;
+        height: number;
+    };
+    phone?: {
+        width: number;
+        height: number;
+    };
+};
+
 export type AppSettingItemField = {
     key: string;
     label: string;
     help: string | null;
-    type: 'text' | 'textarea' | 'number' | 'boolean' | 'select' | 'multiselect' | 'secret' | 'url' | 'email' | 'color' | 'image' | 'products' | 'product' | 'link' | 'list';
+    type: 'text' | 'textarea' | 'number' | 'boolean' | 'select' | 'multiselect' | 'secret' | 'url' | 'email' | 'color' | 'image' | 'products' | 'product' | 'link' | 'list' | 'icon';
     required: boolean;
     options: Array<{
         value: string;
@@ -8984,6 +9066,7 @@ export type AppSettingItemField = {
     max: number | null;
     integer: boolean;
     maxLength: number | null;
+    frame?: AppPictureFrame;
 };
 
 export type ThemeVersionSummary = {
@@ -53810,6 +53893,10 @@ export type GetApiV1AdminMediaResponses = {
                 height?: number | null;
                 variantWidth?: number | null;
                 /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
+                /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
                 focus: {
@@ -53913,6 +54000,10 @@ export type GetApiV1AdminMediaPendingRenditionsResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
                 /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
@@ -54121,6 +54212,10 @@ export type PostApiV1AdminMediaUploadsImportUrlResponses = {
                 height?: number | null;
                 variantWidth?: number | null;
                 /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
+                /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
                 focus: {
@@ -54239,6 +54334,10 @@ export type PostApiV1AdminMediaUploadsImportFileResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
                 /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
@@ -54534,6 +54633,10 @@ export type PostApiV1AdminMediaUploadsByIdCompleteResponses = {
                 height?: number | null;
                 variantWidth?: number | null;
                 /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
+                /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
                 focus: {
@@ -54623,6 +54726,10 @@ export type GetApiV1AdminMediaByIdResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
                 /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
@@ -54752,6 +54859,10 @@ export type PatchApiV1AdminMediaByIdResponses = {
                 height?: number | null;
                 variantWidth?: number | null;
                 /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
+                /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
                 focus: {
@@ -54864,6 +54975,10 @@ export type PostApiV1AdminMediaByIdTrashResponses = {
                 height?: number | null;
                 variantWidth?: number | null;
                 /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
+                /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
                 focus: {
@@ -54969,6 +55084,10 @@ export type PostApiV1AdminMediaByIdRestoreResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
                 /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
@@ -55086,6 +55205,10 @@ export type PostApiV1AdminMediaByIdVariantsResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
                 /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
@@ -70906,6 +71029,7 @@ export type PostApiV1AdminSettingsThemeLayoutsData = {
             headings: 'open' | 'folded';
             contents: boolean;
             byline: boolean;
+            covers?: 'fill' | 'whole';
         };
         /**
          * An app's design of the product page or listing with its settings; null: the store draws it.
