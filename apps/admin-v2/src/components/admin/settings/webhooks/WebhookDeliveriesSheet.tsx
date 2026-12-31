@@ -1,17 +1,14 @@
 // One webhook's delivery log, newest first: a status filter, "Load more" by
 // cursor, and a row that opens to the error and the receiver's response.
 // Failed, exhausted and cancelled deliveries can be sent again.
-import { Fragment, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight } from "lucide-react";
 import { toast } from "~/lib/toast";
-import { cn } from "@scalius/shared/utils";
-import { Badge } from "~/components/ui/badge";
+import { DeliveryLog } from "~/components/admin/shared/DeliveryLog";
 import { Button } from "~/components/ui/button";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "~/components/ui/sheet";
 import { Skeleton } from "~/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { useMessages } from "~/i18n";
 import { webhooksMessages } from "~/i18n/settings-webhooks";
 import { queryKeys } from "~/lib/query-keys";
@@ -29,20 +26,11 @@ import { useCommand } from "~/lib/use-command";
 
 /** The statuses a merchant filters by. */
 const FILTERS = ["succeeded", "failed", "exhausted", "cancelled", "pending", "processing"] as const satisfies readonly WebhookDeliveryStatus[];
-const COLUMNS = 7;
-
-function DeliveryDetails({ delivery, canRetry, retrying, onRetry }: {
-  delivery: WebhookDelivery;
-  canRetry: boolean;
-  retrying: boolean;
-  onRetry: () => void;
-}) {
+/** What went wrong, and the receiver's own words. */
+function DeliveryDetails({ delivery }: { delivery: WebhookDelivery }) {
   const t = useMessages(webhooksMessages);
-  const facts: Array<[string, string]> = [];
-  if (delivery.eventId) facts.push([t("eventId"), delivery.eventId]);
-  if (delivery.resourceType && delivery.resourceId) facts.push([t("resource"), `${delivery.resourceType} ${delivery.resourceId}`]);
   return (
-    <div className="space-y-3 py-2">
+    <>
       {delivery.error ? (
         <section className="space-y-1">
           <h3 className="text-body font-medium">{t("error")}</h3>
@@ -57,22 +45,7 @@ function DeliveryDetails({ delivery, canRetry, retrying, onRetry }: {
           </pre>
         </section>
       ) : null}
-      {facts.length > 0 ? (
-        <dl className="space-y-1 text-body">
-          {facts.map(([label, value]) => (
-            <div key={label} className="flex flex-wrap gap-x-3">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="break-all font-mono">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
-      {canRetry ? (
-        <Button type="button" variant="outline" size="sm" loading={retrying} onClick={onRetry}>
-          {t("retry")}
-        </Button>
-      ) : null}
-    </div>
+    </>
   );
 }
 
@@ -80,7 +53,6 @@ function DeliveriesLog({ subscription, canManage }: { subscription: WebhookSubsc
   const t = useMessages(webhooksMessages);
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<WebhookDeliveryStatus | null>(null);
-  const [expanded, setExpanded] = useState<string | null>(null);
   const log = useInfiniteQuery(webhookDeliveriesQueryOptions(subscription.id, status));
   const deliveries = log.data?.pages.flatMap((page) => page.deliveries) ?? [];
   const retry = useCommand({
@@ -116,66 +88,29 @@ function DeliveriesLog({ subscription, canManage }: { subscription: WebhookSubsc
     body = <p className="p-4 text-body text-muted-foreground">{t(status ? "noFilteredDeliveries" : "noDeliveries")}</p>;
   } else {
     body = (
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("col_time")}</TableHead>
-            <TableHead>{t("col_event")}</TableHead>
-            <TableHead>{t("col_status")}</TableHead>
-            <TableHead data-numeric>{t("col_http")}</TableHead>
-            <TableHead data-numeric>{t("col_duration")}</TableHead>
-            <TableHead data-numeric>{t("col_attempts")}</TableHead>
-            <TableHead>{t("col_nextRetry")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {deliveries.map((delivery) => {
-            const open = expanded === delivery.id;
-            const detailsId = `webhook-delivery-${delivery.id}`;
-            return (
-              <Fragment key={delivery.id}>
-                <TableRow data-state={open ? "selected" : undefined}>
-                  <TableCell className="whitespace-nowrap">
-                    <button
-                      type="button"
-                      aria-expanded={open}
-                      aria-controls={open ? detailsId : undefined}
-                      aria-label={t("detailsFor", { time: formatWhen(delivery.createdAt) ?? "" })}
-                      className="-mx-1 flex min-h-8 items-center gap-1 rounded-md px-1 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-                      onClick={() => setExpanded(open ? null : delivery.id)}
-                    >
-                      <ChevronRight className={cn("size-4 shrink-0 text-muted-foreground", open && "rotate-90")} aria-hidden="true" />
-                      {formatWhen(delivery.createdAt) ?? "—"}
-                    </button>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    {delivery.kind === "test" ? t("testTopic") : topicLabel(delivery.topic)}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={deliveryStatusVariant(delivery.status)}>{t(`delivery_${delivery.status}`)}</Badge>
-                  </TableCell>
-                  <TableCell data-numeric><span className="font-mono">{delivery.responseStatus ?? "—"}</span></TableCell>
-                  <TableCell data-numeric>{formatDuration(delivery.durationMs) ?? "—"}</TableCell>
-                  <TableCell data-numeric>{t("attempts", { count: delivery.attempts, max: delivery.maxAttempts })}</TableCell>
-                  <TableCell className="whitespace-nowrap">{formatWhen(delivery.nextAttemptAt) ?? "—"}</TableCell>
-                </TableRow>
-                {open ? (
-                  <TableRow id={detailsId}>
-                    <TableCell colSpan={COLUMNS}>
-                      <DeliveryDetails
-                        delivery={delivery}
-                        canRetry={canManage && delivery.kind === "event" && RETRYABLE_DELIVERY_STATUSES.has(delivery.status)}
-                        retrying={retry.isPending && retry.variables === delivery.id}
-                        onRetry={() => retry.mutate(delivery.id)}
-                      />
-                    </TableCell>
-                  </TableRow>
-                ) : null}
-              </Fragment>
-            );
-          })}
-        </TableBody>
-      </Table>
+      <DeliveryLog
+        key={status}
+        rows={deliveries.map((delivery) => ({
+          id: delivery.id,
+          event: delivery.kind === "test" ? t("testTopic") : topicLabel(delivery.topic),
+          status: { label: t(`delivery_${delivery.status}`), variant: deliveryStatusVariant(delivery.status) },
+          line: [
+            formatWhen(delivery.createdAt),
+            delivery.responseStatus ? `${t("col_http")} ${delivery.responseStatus}` : null,
+            formatDuration(delivery.durationMs),
+            `${t("col_attempts")}: ${t("attempts", { count: delivery.attempts, max: delivery.maxAttempts })}`,
+            delivery.nextAttemptAt ? `${t("col_nextRetry")}: ${formatWhen(delivery.nextAttemptAt)}` : null,
+          ],
+          details: <DeliveryDetails delivery={delivery} />,
+          facts: [
+            ...(delivery.eventId ? [[t("eventId"), delivery.eventId] as const] : []),
+            ...(delivery.resourceType && delivery.resourceId ? [[t("resource"), `${delivery.resourceType} ${delivery.resourceId}`] as const] : []),
+          ],
+          retry: canManage && delivery.kind === "event" && RETRYABLE_DELIVERY_STATUSES.has(delivery.status)
+            ? { label: t("retry"), loading: retry.isPending && retry.variables === delivery.id, onClick: () => retry.mutate(delivery.id) }
+            : null,
+        }))}
+      />
     );
   }
 
@@ -194,10 +129,7 @@ function DeliveriesLog({ subscription, canManage }: { subscription: WebhookSubsc
           ariaLabel={t("statusFilter")}
           triggerClassName="w-full sm:w-56"
           value={status ?? "all"}
-          onValueChange={(value) => {
-            setExpanded(null);
-            setStatus(value === "all" ? null : (value as WebhookDeliveryStatus));
-          }}
+          onValueChange={(value) => setStatus(value === "all" ? null : (value as WebhookDeliveryStatus))}
           options={[
             { value: "all", label: t("allStatuses") },
             ...FILTERS.map((value) => ({ value, label: t(`delivery_${value}`) })),

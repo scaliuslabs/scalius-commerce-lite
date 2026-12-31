@@ -146,13 +146,11 @@ const TABLE_OWNERS = [
   "src/components/ui/**",
   "src/components/admin/data-table/**",
   "src/components/admin/analytics/ReportTable.tsx",
-  "src/components/admin/apps/AppActivity.tsx",
   "src/components/admin/apps/ui/PluginUiRenderer.tsx",
   "src/components/admin/attributes-manager/components/AttributeValueEditor.tsx",
   "src/components/admin/product-list/ProductBulkEditor.tsx",
   "src/components/admin/settings/languages/LanguagesSettings.tsx",
   "src/components/admin/settings/markets/MarketsList.tsx",
-  "src/components/admin/settings/webhooks/WebhookDeliveriesSheet.tsx",
   "src/components/admin/shared/LineTable.tsx",
   "src/components/admin/taxes/TaxesSettings.tsx",
 ];

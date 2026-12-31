@@ -1,16 +1,16 @@
 // An app's activity: the store events sent to it ("Load more",
 // a row that opens to the error; failed ones can be sent again by managers)
 // and its log, newest first. Shown only once there is something to show.
-import { Fragment, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { toast } from "~/lib/toast";
 import { cn } from "@scalius/shared/utils";
+import { DeliveryLog } from "~/components/admin/shared/DeliveryLog";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardHeader, CardRow, CardTitle } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { useMessages } from "~/i18n";
 import { installedAppsMessages } from "~/i18n/apps";
@@ -20,8 +20,6 @@ import { queryKeys } from "~/lib/query-keys";
 import { deliveryStatusVariant, formatDuration, formatWhen, topicLabel } from "../settings/webhooks/webhook-format";
 import { LOG_LEVEL_VARIANT } from "./app-status";
 import { useCommand } from "~/lib/use-command";
-
-const COLUMNS = 6;
 
 /** A failed read, the first load, or the end of the list: shared by both tabs. */
 function PanelState({ isError, retrying, onRetry, empty }: { isError: boolean; retrying: boolean; onRetry: () => void; empty: string | null }) {
@@ -56,7 +54,6 @@ function LoadMore({ show, loading, onClick }: { show: boolean; loading: boolean;
 function Deliveries({ appId, canManage }: { appId: string; canManage: boolean }) {
   const t = useMessages(installedAppsMessages);
   const queryClient = useQueryClient();
-  const [expanded, setExpanded] = useState<string | null>(null);
   const log = useInfiniteQuery(appDeliveriesQueryOptions(appId, null));
   const deliveries = log.data?.pages.flatMap((page) => page.deliveries) ?? [];
   const retry = useCommand({
@@ -78,83 +75,27 @@ function Deliveries({ appId, canManage }: { appId: string; canManage: boolean })
     );
   } else {
     body = (
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("col_time")}</TableHead>
-            <TableHead>{t("col_event")}</TableHead>
-            <TableHead>{t("col_status")}</TableHead>
-            <TableHead data-numeric>{t("col_duration")}</TableHead>
-            <TableHead data-numeric>{t("col_attempts")}</TableHead>
-            <TableHead>{t("col_nextRetry")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {deliveries.map((delivery) => {
-            const open = expanded === delivery.id;
-            const detailsId = `app-delivery-${delivery.id}`;
-            const canRetry = canManage && RETRYABLE_APP_DELIVERY_STATUSES.has(delivery.status);
-            return (
-              <Fragment key={delivery.id}>
-                <TableRow data-state={open ? "selected" : undefined}>
-                  <TableCell className="whitespace-nowrap">
-                    <button
-                      type="button"
-                      aria-expanded={open}
-                      aria-controls={open ? detailsId : undefined}
-                      aria-label={t("detailsFor", { time: formatWhen(delivery.createdAt) ?? "" })}
-                      className="-mx-1 flex min-h-8 items-center gap-1 rounded-md px-1 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-                      onClick={() => setExpanded(open ? null : delivery.id)}
-                    >
-                      <ChevronRight className={cn("size-4 shrink-0 text-muted-foreground", open && "rotate-90")} aria-hidden="true" />
-                      {formatWhen(delivery.createdAt) ?? "—"}
-                    </button>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">{topicLabel(delivery.topic)}</TableCell>
-                  <TableCell>
-                    <Badge variant={deliveryStatusVariant(delivery.status)}>{t(`delivery_${delivery.status}`)}</Badge>
-                  </TableCell>
-                  <TableCell data-numeric>{formatDuration(delivery.durationMs) ?? "—"}</TableCell>
-                  <TableCell data-numeric>{t("attempts", { count: delivery.attempts, max: delivery.maxAttempts })}</TableCell>
-                  <TableCell className="whitespace-nowrap">{formatWhen(delivery.nextAttemptAt) ?? "—"}</TableCell>
-                </TableRow>
-                {open ? (
-                  <TableRow id={detailsId}>
-                    <TableCell colSpan={COLUMNS}>
-                      <div className="space-y-3 py-2">
-                        {delivery.error ? <p className="break-words text-body text-destructive">{delivery.error}</p> : null}
-                        <dl className="space-y-1 text-body">
-                          {delivery.eventId ? (
-                            <div className="flex flex-wrap gap-x-3">
-                              <dt className="text-muted-foreground">{t("eventId")}</dt>
-                              <dd className="break-all font-mono">{delivery.eventId}</dd>
-                            </div>
-                          ) : null}
-                          <div className="flex flex-wrap gap-x-3">
-                            <dt className="text-muted-foreground">{t("resource")}</dt>
-                            <dd className="break-all font-mono">{`${delivery.resourceType} ${delivery.resourceId}`}</dd>
-                          </div>
-                        </dl>
-                        {canRetry ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            loading={retry.isPending && retry.variables === delivery.id}
-                            onClick={() => retry.mutate(delivery.id)}
-                          >
-                            {t("retry")}
-                          </Button>
-                        ) : null}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ) : null}
-              </Fragment>
-            );
-          })}
-        </TableBody>
-      </Table>
+      <DeliveryLog
+        rows={deliveries.map((delivery) => ({
+          id: delivery.id,
+          event: topicLabel(delivery.topic),
+          status: { label: t(`delivery_${delivery.status}`), variant: deliveryStatusVariant(delivery.status) },
+          line: [
+            formatWhen(delivery.createdAt),
+            formatDuration(delivery.durationMs),
+            `${t("col_attempts")}: ${t("attempts", { count: delivery.attempts, max: delivery.maxAttempts })}`,
+            delivery.nextAttemptAt ? `${t("col_nextRetry")}: ${formatWhen(delivery.nextAttemptAt)}` : null,
+          ],
+          details: delivery.error ? <p className="break-words text-destructive">{delivery.error}</p> : null,
+          facts: [
+            ...(delivery.eventId ? [[t("eventId"), delivery.eventId] as const] : []),
+            [t("resource"), `${delivery.resourceType} ${delivery.resourceId}`],
+          ],
+          retry: canManage && RETRYABLE_APP_DELIVERY_STATUSES.has(delivery.status)
+            ? { label: t("retry"), loading: retry.isPending && retry.variables === delivery.id, onClick: () => retry.mutate(delivery.id) }
+            : null,
+        }))}
+      />
     );
   }
 
