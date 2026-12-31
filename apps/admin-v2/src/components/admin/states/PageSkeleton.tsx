@@ -25,7 +25,7 @@ function Heading({ title, back }: { title?: string; back: boolean }) {
   );
 }
 
-export type PageSkeletonKind = "detail" | "settings" | "index" | "page";
+export type PageSkeletonKind = "detail" | "settings" | "index" | "editor" | "page";
 
 /**
  * The page's shape before its data (polish bar L1, L2): the real title when
@@ -36,6 +36,7 @@ export type PageSkeletonKind = "detail" | "settings" | "index" | "page";
  *   `main` and `side` list each card's number of rows.
  * - `settings`: one column of cards (`main`).
  * - `index`: title, then one card with tabs, a toolbar and `rows` rows.
+ * - `editor`: the customizer, which has the window to itself: its bar, its panel and the canvas.
  * - `page`: title, a row of three tiles and one large card.
  */
 export function PageSkeleton({
@@ -52,6 +53,18 @@ export function PageSkeleton({
   rows?: number;
 }) {
   const t = useMessages(shellMessages);
+  if (kind === "editor") {
+    return (
+      <div data-slot="skeleton" role="status" aria-busy="true" className="grid h-svh grid-rows-[3rem_minmax(0,1fr)]">
+        <span className="sr-only">{t("loading")}</span>
+        <div className="border-b border-topbar-border bg-topbar" />
+        <div className="grid bg-muted lg:grid-cols-[20rem_minmax(0,1fr)]">
+          <div className="hidden border-e border-border bg-card lg:block" />
+          <div className="p-4"><Skeleton className="size-full" /></div>
+        </div>
+      </div>
+    );
+  }
   const width = kind === "detail" ? "max-w-5xl" : kind === "settings" ? "max-w-3xl" : undefined;
   return (
     <div data-slot="skeleton" role="status" aria-busy="true" className={cn("mx-auto flex flex-col gap-4", width)}>

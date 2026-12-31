@@ -85,6 +85,7 @@ export function RouteNotFoundComponent(): JSX.Element {
 export function pendingKindForPath(fullPath: string): PageSkeletonKind | null {
   if (!fullPath.startsWith("/admin/")) return null;
   if (fullPath.startsWith("/admin/settings")) return "settings";
+  if (fullPath.startsWith("/admin/online-store/theme/")) return "editor";
   return fullPath.includes("$") ? "detail" : "page";
 }
 

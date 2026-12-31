@@ -16,7 +16,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Info, MoreHorizontal, Plus, TriangleAlert } from "lucide-react";
+import { Info, MoreHorizontal, TriangleAlert } from "lucide-react";
 import {
   STOREFRONT_STARTS,
   STOREFRONT_START_IDS,
@@ -258,13 +258,7 @@ function ThemeOverview({ workspace, refetch }: {
         labels={{ inUse: words("inUse"), draft: words("yourDraft"), app: words("appBadge"), suggested: words("suggested") }}
         onOpen={setOpened}
         offers={workspace.stoppedApps.flatMap((app) => app.themes.map(({ key, name, description, picture }) => ({ key, appId: app.id, name, picture, line: description, note: words("themeOffer") })))}
-        after={(
-          <Link to="/admin/apps" className="flex aspect-video w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-input p-2 text-center text-body outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
-            <Plus aria-hidden="true" className="size-5" />
-            <span className="font-medium">{words("anotherTheme")}</span>
-            <span className="text-muted-foreground">{words("anotherThemeHelp")}</span>
-          </Link>
-        )}
+        more={words("addThemeApp")}
       />
 
       {dialogLook ? (

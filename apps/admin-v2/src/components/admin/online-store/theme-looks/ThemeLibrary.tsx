@@ -6,7 +6,7 @@
  */
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { X, type LucideIcon } from "lucide-react";
+import { Plus, X, type LucideIcon } from "lucide-react";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -38,7 +38,7 @@ export function ThemeInUse({ look, name, badge, status, actions, children }: { l
           <h2 className="flex flex-wrap items-center gap-2 text-heading-lg">{name}{badge}</h2>
           <p className="text-body text-muted-foreground">{status}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>*:not([data-more])]:flex-1">{actions}</div>
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>*:not([data-more])]:flex-auto">{actions}</div>
       </div>
       {children}
     </Card>
@@ -68,12 +68,13 @@ export function ThemeStrip({ id, icon: Icon, tone = "info", children, actions, o
 /** A theme that comes with an app which is off: it leads to the app, where it is turned on. */
 export interface ThemeOffer { key: string; appId: string; name: string; line: string | null; note: string; picture: string | null }
 
-const TILE = "group flex w-full flex-col gap-2 rounded-xl text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+/** As high as its row, whatever a name beside it needs: the ring round each is the same. */
+const TILE = "group flex size-full flex-col gap-2 rounded-xl text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 const FRAME = "block w-full overflow-hidden rounded-xl bg-muted shadow-card group-hover:shadow-popover";
 const PICTURE = "aspect-video transition-transform group-hover:scale-[1.02] motion-reduce:transition-none";
 
-/** Every theme beside each other, by name; what each is like stands in its window and is read out here. Then those of apps that are off, and `after` in the last place. */
-export function LookGrid({ title, help, looks, offers = [], current, live, suggested, labels, onOpen, after }: {
+/** Every theme beside each other, by name; what each is like stands in its window and is read out here. Then those of apps that are off, and in the last place, built like the rest, the way to more. */
+export function LookGrid({ title, help, looks, offers = [], current, live, suggested, labels, onOpen, more }: {
   title: string;
   help: string;
   looks: readonly LookCard[];
@@ -84,7 +85,8 @@ export function LookGrid({ title, help, looks, offers = [], current, live, sugge
   suggested: string | null;
   labels: { inUse: string; draft: string; app: string; suggested: string };
   onOpen: (id: string) => void;
-  after?: ReactNode;
+  /** What the last one says: it leads to the apps. */
+  more: string;
 }) {
   return (
     <section className="flex flex-col gap-3" aria-labelledby="themes">
@@ -121,7 +123,12 @@ export function LookGrid({ title, help, looks, offers = [], current, live, sugge
             </Link>
           </li>
         ))}
-        {after ? <li>{after}</li> : null}
+        <li>
+          <Link to="/admin/apps" data-theme-more className={TILE}>
+            <span className="grid aspect-video w-full place-items-center rounded-xl border border-dashed border-input group-hover:bg-accent"><Plus aria-hidden="true" className="size-5" /></span>
+            <span className="px-0.5 text-body font-medium">{more}</span>
+          </Link>
+        </li>
       </ul>
     </section>
   );
