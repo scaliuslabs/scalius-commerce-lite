@@ -221,12 +221,13 @@ function previousManifest(path) {
 /**
  * The templates and page presets a store refuses, one failure per refused
  * value: where it sits in the manifest, what is wrong and what is allowed
- * (the store's own words), and the store's reason when it names one.
+ * (the store's own words), and the store's reason when it names one; and those
+ * a store would change, because they say they are older than they are.
  */
 export function themeTemplateChecks(contract, storefront, pluginId) {
   const { templates, pagePresets } = storefront;
   if (templates.length + pagePresets.length === 0) return [];
-  const problems = contract.storefrontAppThemeProblems(storefront, pluginId);
+  const problems = [...contract.storefrontAppThemeProblems(storefront, pluginId), ...contract.storefrontAppThemesMisdated(storefront, pluginId)];
   if (problems.length === 0) {
     const shipped = [[templates.length, "template"], [pagePresets.length, "page preset"]].filter(([count]) => count > 0).map(([count, noun]) => counted(count, noun));
     return [{ status: "pass", detail: `${shipped.join(", ")} applied and saved as a store does` }];

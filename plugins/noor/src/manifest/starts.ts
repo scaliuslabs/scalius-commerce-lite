@@ -65,7 +65,7 @@ export const templates = [{
   description: STARTS.templateDescription,
   sells: [STARTS.sellsHome, STARTS.sellsJewellery],
   pictures: { computer: "assets/theme-computer.webp", phone: "assets/theme-phone.webp" },
-  themeVersion: 18,
+  themeVersion: 19,
   theme: {
     tokens,
     blocks,
@@ -99,7 +99,7 @@ export const pagePresets = [{
   id: "product_campaign",
   name: STARTS.campaign,
   description: STARTS.campaignDescription,
-  themeVersion: 16,
+  themeVersion: 19,
   sections: [
     { id: "lp-hero", type: "app", version: 1, settings: { app: "scalius.noor/landing_hero", values: {} } },
     // Shown once the merchant adds selling points.

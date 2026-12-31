@@ -50,6 +50,7 @@ import { textByLanguage, wordsIn, type AppSentence, type AppWords } from "../plu
 import { LANGUAGE_TAG, appWordsSchema } from "../plugins/reader-text-schema";
 import { isRecord } from "../record";
 import { nameKnownKeys } from "../plugins/unknown-keys";
+import { STOREFRONT_THEME_DOCUMENT_VERSION } from "./version";
 
 /** One layout as an app's theme states it (`StorefrontLayoutDeclaration`). */
 const layoutBase = {
@@ -675,4 +676,42 @@ export function storefrontAppThemeProblems(storefront: StorefrontAppThemeDeclara
     if (!read.ok) problems.push({ kind: "page-preset", id: preset.id, name: wordsIn(preset.name), problem: read.problem, issues: read.issues });
   }
   return problems;
+}
+
+/** Every value of `stated` (a leaf, or a list as a whole) that is another one in `read`, with its path. */
+function changedValues(stated: unknown, now: unknown, read: unknown, path: string): Array<{ path: string; from: unknown; to: unknown }> {
+  if (isRecord(stated) && isRecord(now)) {
+    return Object.keys(stated).flatMap((key) => (key in now ? changedValues(stated[key], now[key], isRecord(read) ? read[key] : undefined, `${path}.${key}`) : []));
+  }
+  return JSON.stringify(now) === JSON.stringify(read) ? [] : [{ path, from: now, to: read }];
+}
+
+/**
+ * The app's templates and page presets that say they are older than they are:
+ * written in today's values, while `themeVersion` names an earlier version.
+ * Every store would bring them up to date and change what the author wrote
+ * (Showroom said 18 and lost the shape of its cards, 31 December 2026). A theme
+ * of an earlier version holds values of that version, which are not today's.
+ * For the author's tools: a store reads such a theme as it says.
+ */
+export function storefrontAppThemesMisdated(storefront: StorefrontAppThemeDeclarations, pluginId: string): StorefrontAppThemeProblem[] {
+  const told = (kind: StorefrontAppThemeProblem["kind"], entry: { id: string; name: Parameters<typeof wordsIn>[0]; themeVersion: number }, changed: ReturnType<typeof changedValues>): StorefrontAppThemeProblem[] => (changed.length === 0 ? [] : [{
+    kind, id: entry.id, name: wordsIn(entry.name),
+    problem: `It is written for theme version ${STOREFRONT_THEME_DOCUMENT_VERSION}, but its themeVersion says ${entry.themeVersion}.`,
+    issues: changed.map(({ path, from, to }) => ({
+      path, reason: null,
+      message: `A store reads version ${entry.themeVersion} and makes ${JSON.stringify(to ?? null).slice(0, 80)} of ${JSON.stringify(from).slice(0, 80)}. State themeVersion: ${STOREFRONT_THEME_DOCUMENT_VERSION}, the version this is written for.`,
+    })),
+  }]);
+  return [
+    ...storefront.templates.filter(({ themeVersion }) => themeVersion < STOREFRONT_THEME_DOCUMENT_VERSION).flatMap((template) => {
+      const [now, read] = [STOREFRONT_THEME_DOCUMENT_VERSION, template.themeVersion].map((version) => checkStorefrontAppTemplateTheme(template.theme, version, pluginId, template.id));
+      const { tokens, blocks } = template.theme as { tokens?: unknown; blocks?: unknown };
+      return now!.ok && read!.ok ? told("template", template, changedValues({ tokens, blocks }, { tokens: now!.value.tokens, blocks: now!.value.blocks }, { tokens: read!.value.tokens, blocks: read!.value.blocks }, "theme")) : [];
+    }),
+    ...storefront.pagePresets.filter(({ themeVersion }) => themeVersion < STOREFRONT_THEME_DOCUMENT_VERSION).flatMap((preset) => {
+      const [now, read] = [STOREFRONT_THEME_DOCUMENT_VERSION, preset.themeVersion].map((version) => checkStorefrontPagePresetSections(preset.sections, version));
+      return now!.ok && read!.ok ? told("page-preset", preset, now!.value.flatMap((section, at) => changedValues(section, section, read!.value[at], `sections.${at}`))) : [];
+    }),
+  ];
 }
