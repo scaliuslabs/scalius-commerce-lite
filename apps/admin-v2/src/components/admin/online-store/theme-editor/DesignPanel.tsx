@@ -156,18 +156,16 @@ function LookRow({ theme, apps, onLook }: Pick<PartProps, "theme" | "apps"> & { 
   const looks = useLooks(apps);
   const current = lookOf(theme);
   const [all, setAll] = useState(false);
-  // The look in use stands first; nothing moves under the pointer when another is pressed.
-  const [first] = useState(current);
-  const inOrder = [...looks.filter(({ id }) => id === first), ...looks.filter(({ id }) => id !== first)];
-  const near = inOrder.slice(0, LOOKS_IN_SIGHT);
-  const shown = all || !near.some(({ id }) => id === current) ? inOrder : near;
+  // Always in one order: a look stands where it stood, whatever is in use and wherever the merchant comes back from.
+  const near = looks.slice(0, LOOKS_IN_SIGHT);
+  const shown = all || !near.some(({ id }) => id === current) ? looks : near;
   return (
       <ChoiceRow
         id="look"
         title={t("look")}
         help={t("lookHelp")}
         action={looks.length > LOOKS_IN_SIGHT ? (
-          <Button type="button" variant="link" size="sm" aria-expanded={shown === inOrder} onClick={() => setAll(!all)}>{t(shown === inOrder ? "lookFewer" : "lookAll")}</Button>
+          <Button type="button" variant="link" size="sm" aria-expanded={shown === looks} onClick={() => setAll(!all)}>{t(shown === looks ? "lookFewer" : "lookAll")}</Button>
         ) : undefined}
         value={current}
         choices={shown.map(({ id, name, tokens, pictures }): Choice => ({ value: id, label: name, picture: <LookPicture id={id} name={name} tokens={tokens} pictures={pictures ?? null} className="aspect-[4/3]" /> }))}

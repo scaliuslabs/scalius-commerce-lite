@@ -117,6 +117,15 @@
   background: var(--muted);
 }
 
+/* A thing on white stands on the photos' own ground, and so do the words beside it: no edge between the two halves. */
+.lst-head[data-head="half"][data-pale] {
+  background: var(--theme-card-ground);
+}
+
+:root[data-color-scheme="dark"] .lst-head[data-head="half"][data-pale] {
+  background: var(--muted);
+}
+
 .lst-head[data-head="half"] > .lst-head-photo {
   aspect-ratio: 16 / 9;
   block-size: auto;

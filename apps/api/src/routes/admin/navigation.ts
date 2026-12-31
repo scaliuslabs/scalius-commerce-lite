@@ -159,6 +159,7 @@ const listResourcesRoute = createRoute({
             cursor: z.string().optional(),
             limit: z.coerce.number().int().min(1).max(100).optional().default(20),
             selectedId: z.string().trim().min(1).max(200).optional(),
+            best: z.enum(["true"]).optional().openapi({ description: "Only the one a page is best shown with: the category with most products, a product with photos and options." }),
         }),
     },
     responses: {
@@ -183,6 +184,7 @@ app.openapi(listResourcesRoute, async (c) => {
         cursor: decodedCursor,
         limit: query.limit,
         selectedId: query.selectedId,
+        best: query.best === "true",
     });
     return ok(c, {
         items: result.items,

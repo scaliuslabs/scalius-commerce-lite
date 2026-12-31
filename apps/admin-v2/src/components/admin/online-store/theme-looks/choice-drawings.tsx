@@ -11,6 +11,7 @@ import type { DesignChoice, DesignSettingId } from "./design-settings";
 type Box = [x: number, y: number, width: number, height: number];
 const PHOTO = "fill-info-surface stroke-info";
 const EDGE = "fill-none stroke-input";
+const [PAPER, INK] = ["fill-white", "fill-neutral-900"];
 const Photo = ({ at, r = 2 }: { at: Box; r?: number }) => <rect x={at[0]} y={at[1]} width={at[2]} height={at[3]} rx={r} className={PHOTO} />;
 const Fill = ({ at, r = 0, tone = "fill-secondary" }: { at: Box; r?: number; tone?: string }) => <rect x={at[0]} y={at[1]} width={at[2]} height={at[3]} rx={r} className={tone} />;
 const Edge = ({ at, r = 2 }: { at: Box; r?: number }) => <rect x={at[0]} y={at[1]} width={at[2]} height={at[3]} rx={r} className={EDGE} />;
@@ -272,9 +273,10 @@ export const CHOICE_DRAWINGS: Drawings = {
   },
 
   scheme: {
-    light: screen("fill-card", "fill-foreground"),
-    dark: screen("fill-foreground", "fill-card"),
-    system: <>{screen("fill-card", "fill-foreground")}<path d="M69 9v40a3 3 0 0 1-3 3H26z" className="fill-foreground" /></>,
+    // Light is light and dark is dark in a dark dashboard too: these two are what is chosen, not signs in its own colours.
+    light: screen(PAPER, INK),
+    dark: screen(INK, PAPER),
+    system: <>{screen(PAPER, INK)}<path d="M69 9v40a3 3 0 0 1-3 3H26z" className={INK} /></>,
   },
 };
 

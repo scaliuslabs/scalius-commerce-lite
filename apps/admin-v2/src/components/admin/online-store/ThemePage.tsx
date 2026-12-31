@@ -255,8 +255,9 @@ function ThemeOverview({ workspace, refetch }: {
         help={words(canEdit ? "themesHelp" : "readOnly")}
         looks={[...THEMES, ...offered.map(({ key }) => key)].map((id) => looks.get(id)!)}
         large
+        offers={workspace.stoppedApps.flatMap((app) => app.themes.map(({ key, name, description, picture }) => ({ key, appId: app.id, name, picture, line: description, note: words("themeOffer") })))}
         after={(
-          <Link to="/admin/apps" className="flex h-full min-h-40 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-input p-4 text-center outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+          <Link to="/admin/apps" className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-input p-4 text-center outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
             <Plus aria-hidden="true" className="size-6" />
             <span className="text-body font-medium">{words("anotherTheme")}</span>
             <span className="text-body text-muted-foreground">{words("anotherThemeHelp")}</span>

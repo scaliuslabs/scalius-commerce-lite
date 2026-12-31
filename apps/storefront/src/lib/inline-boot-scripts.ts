@@ -52,11 +52,12 @@ export const AD_CLICK_ID_SCRIPT =
  * as a build file it would be the stale asset itself. It also marks a photo
  * that did not load (`data-failed`), before or after it ran, and gives its
  * frame the first letter of what it shows (`data-letter`), as a product
- * without a photo has: a frame is never empty.
+ * without a photo has: a frame is never empty. A small photo without words of
+ * its own takes the letter of the photo or the title it belongs to.
  */
 export const STALE_ASSET_RECOVERY_SCRIPT =
-  '(()=>{const f=t=>{t.dataset.failed="";const b=t.closest(".photo-table");if(!b)return;const h=b.closest("article,li,[data-product-gallery]");' +
-  'const n=(t.alt||(h?h.textContent:"")||"").trim();if(n)b.dataset.letter=[...n][0].toUpperCase()};addEventListener("error",e=>{e.target instanceof HTMLImageElement&&f(e.target)},!0);' +
+  '(()=>{const f=t=>{t.dataset.failed="";const b=t.closest(".photo-table");if(!b)return;const h=b.closest("article,li,header,[data-product-gallery]"),q=h&&h.querySelector("img[alt]:not([alt=\\"\\"])");' +
+  'const n=(t.alt||q&&q.alt||(h?h.textContent:"")||"").trim();if(n)b.dataset.letter=[...n][0].toUpperCase()};addEventListener("error",e=>{e.target instanceof HTMLImageElement&&f(e.target)},!0);' +
   'for(const t of document.querySelectorAll("img"))t.complete&&!t.naturalWidth&&t.currentSrc&&f(t);' +
   'const r=sessionStorage.getItem("_ar");if(r&&Date.now()-parseInt(r,10)<3e4)return;' +
   'const g=()=>{sessionStorage.setItem("_ar",Date.now().toString());location.reload()};' +

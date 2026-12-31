@@ -42,7 +42,7 @@ export interface BuyFormOptionGroup {
 const COLUMNS_FROM = 7;
 /** Rows in sight before "Show all". */
 const ROWS = 3;
-/** Letters of the longest value → its least width, and how many stand in a row of a phone. */
+/** Letters of the longest value or price → its least width, and how many stand in a row of a phone. */
 const COLUMNS: ReadonlyArray<readonly [letters: number, least: number, inRow: number]> = [[3, 48, 6], [6, 74, 4], [10, 100, 3], [17, 150, 2], [Infinity, 240, 1]];
 /** In a row of a phone. */
 const LOOKS_IN_ROW = { dots: 7, photos: 4, named: 4 } as const;
@@ -78,7 +78,7 @@ export function optionGroups({ options, variants, selection, words, colours, pri
       : seen ? (colours === "words" ? "words" : colours === "list" ? "list" : colours === "named" ? "named" : "looks")
         : words === "list" ? "list" : "words";
     const looks = kind === "looks" || kind === "named";
-    const longest = Math.max(0, ...option.values.map(({ value }) => letters(value)));
+    const longest = Math.max(0, ...option.values.flatMap(({ id, value }) => [letters(value), letters(prices ? price.format(prices.get(id)!) : "")]));
     const [, least, inRow] = COLUMNS.find(([most]) => longest <= most)!;
     const columns = kind === "words" && (words === "joined" || option.values.length >= COLUMNS_FROM);
     const shown = kind === "words" ? ROWS * inRow : looks ? ROWS * LOOKS_IN_ROW[kind === "named" ? "named" : drawn.some(({ swatch }) => swatch?.imageUrl) ? "photos" : "dots"] : Infinity;

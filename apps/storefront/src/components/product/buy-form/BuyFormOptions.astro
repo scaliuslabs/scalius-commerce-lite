@@ -242,6 +242,7 @@ const missing = (id: string) => `product-option-${id}-missing`;
     color: var(--muted-foreground);
     font-weight: 400;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .variant-option-btn[data-option-availability="incompatible"] {
@@ -253,7 +254,8 @@ const missing = (id: string) => `product-option-${id}-missing`;
     color: var(--muted-foreground);
   }
 
-  .variant-option-btn[data-option-availability="sold_out"]::after {
+  .variant-option-btn.chip[data-option-availability="sold_out"]::after,
+  .option-look[data-option-availability="sold_out"] > :is(.option-dot, .option-photo)::after {
     position: absolute;
     inset: 0;
     background: linear-gradient(to top right, transparent calc(50% - 0.5px), var(--muted-foreground) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 0.5px));
@@ -275,6 +277,7 @@ const missing = (id: string) => `product-option-${id}-missing`;
 
   .option-dot,
   .option-photo {
+    position: relative;
     display: block;
     overflow: hidden;
     inline-size: 2.25rem;
@@ -303,6 +306,13 @@ const missing = (id: string) => `product-option-${id}-missing`;
     border-radius: var(--radius);
   }
 
+  /* Where one value has a photo and another only its colour, both are as large and shaped alike. */
+  [data-values="looks"]:has(.option-photo) .option-dot {
+    inline-size: 4rem;
+    block-size: 4rem;
+    border-radius: var(--radius);
+  }
+
   /* The chosen one: a ring of ink with air between. */
   .option-look > :is(.option-dot, .option-photo) {
     outline: 1.5px solid transparent;
@@ -322,8 +332,13 @@ const missing = (id: string) => `product-option-${id}-missing`;
     scale: 0.94;
   }
 
-  .option-look[data-option-availability="sold_out"] > :is(.option-dot, .option-photo) {
-    opacity: 0.4;
+  /* Sold out: paler, the line inside its own shape. */
+  .option-look[data-option-availability="sold_out"] > .option-dot {
+    background: color-mix(in srgb, var(--option-swatch) 45%, var(--background));
+  }
+
+  .option-look[data-option-availability="sold_out"] > .option-photo > img {
+    opacity: 0.45;
   }
 
   /* The photo or the colour with its name in one box. */
