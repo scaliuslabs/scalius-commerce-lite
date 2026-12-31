@@ -1,25 +1,13 @@
 // How a hero slide is drawn. The slides themselves live in the theme
 // document's hero section (`storefrontHeroSlideSchema` in
-// ./storefront-theme/sections.ts); this file holds the presentation the
-// storefront and the dashboard's crop previews share.
-import {
-  STOREFRONT_DEFAULT_FOCAL_POINT,
-  type StorefrontFocalPoint,
-  type StorefrontPictureFit,
-} from "./storefront-theme/picture-settings";
+// ./storefront-theme/sections.ts); this file holds what the
+// storefront draws one from.
+import type { StorefrontFocalPoint, StorefrontPictureFit } from "./storefront-theme/picture-settings";
 
-/** The authored banner sizes per viewport: computers and phones. */
-export const HERO_SLIDE_PRESENTATION = {
-  desktop: { width: 1_300, height: 500 },
-  mobile: { width: 640, height: 300 },
-} as const;
-
-export type HeroSlideViewport = keyof typeof HERO_SLIDE_PRESENTATION;
+export type HeroSlideViewport = "desktop" | "mobile";
 
 /** A focal point: percentages of the image's width (`x`) and height (`y`). */
 export type HeroSlideFocalPoint = StorefrontFocalPoint;
-
-export const HERO_SLIDE_DEFAULT_FOCAL_POINT: Readonly<HeroSlideFocalPoint> = STOREFRONT_DEFAULT_FOCAL_POINT;
 
 /**
  * One slide as the storefront draws it on one viewport: the image for that

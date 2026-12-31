@@ -12,7 +12,7 @@ import { useMessages } from "~/i18n";
 import { themeSettingMessages } from "~/i18n/theme-settings";
 import type { MediaPreviews } from "../schema-form/media-previews";
 import { SECTION_STYLE_LABEL_SCOPE, sectionStyleSpec } from "../schema-form/registry-forms";
-import { FormSectionContext } from "../pictures/theme-form";
+import { FormSectionContext } from "../pictures/form-context";
 import { SchemaSettingsForm } from "../schema-form/SchemaSettingsForm";
 
 export function SectionStyleSettings({ section, media, onChange }: {

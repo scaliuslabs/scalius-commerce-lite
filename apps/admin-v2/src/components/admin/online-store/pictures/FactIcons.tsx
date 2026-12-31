@@ -5,7 +5,7 @@ import { useMessages } from "~/i18n";
 import { pictureMessages } from "~/i18n/pictures";
 import type { MediaPreviews } from "../schema-form/media-previews";
 import { IconField } from "./IconField";
-import { ThemeFormContext } from "./theme-form";
+import { ThemeFormContext } from "./form-context";
 
 export function FactIcons({ id, media }: { id: string; media: MediaPreviews }) {
   const t = useMessages(pictureMessages);

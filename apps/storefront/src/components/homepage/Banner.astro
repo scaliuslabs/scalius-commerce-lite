@@ -52,10 +52,10 @@ const own = { computer: ownShape(slides[0]?.slide), phone: onPhone(slides[0]?.ph
 const owns = [own.computer && "computer", own.phone && "phone"].filter(Boolean).join(" ") || undefined;
 /** Words beside or under a banner may make the row higher than its shape. */
 const someSay = slides.some(({ slide }) => slideSays(slide));
-/** What is seen beside a whole picture that has another shape than its frame: itself, very small and out of focus. `narrow`: narrower than this it is as high as it may be on a computer. */
+/** What is seen beside a whole picture that has another shape than its frame: itself, very small and out of focus; round one thing on white, or cut out, the look's quiet ground. `narrow`: narrower than this it is as high as it may be on a computer. */
 const behind = (photo: HeroSlide, frame: number | null, narrow = 0) => {
   const shape = photoShape(photo);
-  return !isWhole(photo) || !shape || (!someSay && frame && Math.abs(shape / frame - 1) < 0.02 && shape >= narrow) ? null : `url(${mediaImageUrl(photo.url, 144)})`;
+  return !isWhole(photo) || isPale(photo) || !shape || (!someSay && frame && Math.abs(shape / frame - 1) < 0.02 && shape >= narrow) ? null : `url(${mediaImageUrl(photo.url, 144)})`;
 };
 const laid = (name: string, value: string | null) => (value ? `;${name}:${value}` : "");
 const external = (href: string) => href.startsWith("https://");
@@ -69,7 +69,7 @@ const external = (href: string) => href.startsWith("https://");
       const pale = isPale(slide, phone);
       const whole = isWhole(slide, phone);
       const beside = pale && words && layout !== "half" && whole;
-      const back = pale ? "" : laid("--back", behind(slide, own.computer, 1.9)) + laid("--back-phone", behind(phone, at > 0 && layout === "trio" ? own.small : own.phone));
+      const back = laid("--back", behind(slide, own.computer, 1.9)) + laid("--back-phone", behind(phone, at > 0 && layout === "trio" ? own.small : own.phone));
       return (
         <Frame class="bnr-slide" data-pale={pale ? "" : undefined} data-filled={pale && !whole ? "" : undefined} data-beside={beside ? "" : undefined} href={slide.link || undefined} {...(slide.link && external(slide.link) ? { target: "_blank", rel: "noopener noreferrer" } : {})} aria-label={slide.link && !words && !slide.title ? copy.banner(at + 1) : undefined} data-words={words ? "" : undefined}>
           <picture {...(beside ? {} : pictureMark(`slides.${at}.image`))} data-back={back ? "" : undefined} style={back ? back.slice(1) : undefined}>

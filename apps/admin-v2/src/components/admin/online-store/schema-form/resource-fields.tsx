@@ -24,8 +24,7 @@ import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import { formatDateTime, useMessages } from "~/i18n";
 import { fieldMessages } from "~/i18n/field";
 import { onlineStoreMessages } from "~/i18n/online-store";
-import { pictureMessages } from "~/i18n/pictures";
-import { PictureSize } from "../pictures/PictureSize";
+import { PictureSize, PictureSmall } from "../pictures/PictureSize";
 import { NavigationResourcePicker } from "../NavigationResourcePicker";
 import { mediaPreview, moveAt, removeAt, type SectionMediaPreview } from "./media-previews";
 import { Field } from "~/components/ui/field";
@@ -140,7 +139,6 @@ export function MediaField({ id, label, help, mediaId, previews, onPick, onRemov
 }) {
   const t = useMessages(onlineStoreMessages);
   const fields = useMessages(fieldMessages);
-  const pictures = useMessages(pictureMessages);
   const server = useFieldProblem(id);
   const shown = error ?? server.error;
   const preview = mediaId ? previews.get(mediaId) : undefined;
@@ -204,7 +202,7 @@ export function MediaField({ id, label, help, mediaId, previews, onPick, onRemov
           ) : null}
         </div>
         {shown ? <p id={`${id}-note`} role="alert" className="text-body text-destructive">{shown}</p>
-          : size && preview?.width && preview.width < size.width / 2 ? <p role="status" className="text-body text-warning">{pictures("problem_small")}</p> : null}
+          : <PictureSmall size={size} width={preview?.width} />}
       </div>
       </div>
     </div>
