@@ -32,7 +32,7 @@ export function IdText({
   if (!value) return <span className="text-muted-foreground">—</span>;
   return (
     <span className={cn("group/id inline-flex max-w-full min-w-0 items-center gap-1 align-middle", className)}>
-      <span title={value} className={cn("min-w-0 font-mono", wrap ? "break-all" : "max-w-48 truncate whitespace-nowrap")}>
+      <span title={value} className={cn("min-w-0 font-mono", wrap ? "wrap-anywhere" : "max-w-48 truncate whitespace-nowrap")}>
         {value}
       </span>
       {/* A 44px target on phones that overlaps the lines around it and the room beside it, so the line keeps its height and the code its width. */}

@@ -50,7 +50,8 @@ export function PageHeader({ title, backTo, backLabel, backOnlyWithoutPanel = fa
   const phone = useMediaQuery("(max-width: 639px)");
   // A list's header on a phone: secondary actions that would push the primary one
   // off the title's line fold into "More actions", so the list starts a row higher.
-  const [header, folded] = useFoldedActions(phone && !backTo && secondary && primary, typeof title === "string" ? title : "");
+  // A record's stand on a line of their own, and fold when they need a second one.
+  const [header, folded] = useFoldedActions(phone && secondary && primary, typeof title === "string" ? title : "", Boolean(backTo));
   return (
     <div ref={header} data-slot="page-header" className="mb-4 flex flex-wrap items-start gap-2">
       {backTo ? (
@@ -87,11 +88,11 @@ export function PageHeader({ title, backTo, backLabel, backOnlyWithoutPanel = fa
 }
 
 /**
- * True while folding keeps the actions on the title's line: they wrapped
- * under it, and folded they no longer do. A title too long for even that
+ * True while folding keeps the actions on the title's line (a record's, on
+ * one line of their own): they wrapped, and folded they no longer do. A title too long for even that
  * leaves every action out. Measured again when the header's width or title changes.
  */
-function useFoldedActions(enabled: boolean, title: string) {
+function useFoldedActions(enabled: boolean, title: string, ownLine: boolean) {
   const header = useRef<HTMLDivElement>(null);
   const [tried, setTried] = useState<{ at: string; fold: boolean } | null>(null);
   useLayoutEffect(() => {
@@ -102,7 +103,10 @@ function useFoldedActions(enabled: boolean, title: string) {
       const actions = element.querySelector<HTMLElement>(":scope > [data-slot=page-actions]");
       if (!block || !actions) return;
       const at = `${element.clientWidth} ${title}`;
-      const wrapped = actions.offsetTop >= block.offsetTop + block.offsetHeight;
+      const last = actions.lastElementChild as HTMLElement | null;
+      const wrapped = ownLine
+        ? Boolean(last) && last!.offsetTop > (actions.firstElementChild as HTMLElement).offsetTop
+        : actions.offsetTop >= block.offsetTop + block.offsetHeight;
       if (tried && tried.at !== at) setTried(null);
       else if (wrapped && (!tried || tried.fold)) setTried({ at, fold: !tried });
     };

@@ -242,12 +242,12 @@ function ActivityCard({ transfer }: { transfer: Transfer }) {
                   {event.lines.map((entry) => {
                     const line = lines.get(entry.lineId);
                     return (
-                      <li key={entry.lineId} className="flex flex-wrap items-baseline justify-between gap-x-4 text-body">
+                      <li key={entry.lineId} className="flex items-baseline justify-between gap-x-4 text-body">
                         <span className="min-w-0">
                           {line ? lineName(line, t("unknownProduct")) : null}{" "}
-                          <span className="font-mono text-muted-foreground">{entry.sku}</span>
+                          <span className="font-mono wrap-anywhere text-muted-foreground">{entry.sku}</span>
                         </span>
-                        <span className="tabular-nums">{formatNumber(entry.quantity)}</span>
+                        <span className="shrink-0 tabular-nums">{formatNumber(entry.quantity)}</span>
                       </li>
                     );
                   })}

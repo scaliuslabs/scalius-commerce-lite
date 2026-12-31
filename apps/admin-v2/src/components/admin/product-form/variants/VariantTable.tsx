@@ -77,9 +77,9 @@ const VariantCustomFieldsDialog = lazy(() =>
  * Narrow (a phone, or the card beside a side column on a small laptop): select, photo, name, menu, with price and
  * quantity below. From a 38rem card: one line with every column. The card decides, never the window (T16).
  */
-const ROW_GRID = "grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_2.25rem] items-center gap-x-2 @[38rem]:grid-cols-[2rem_2.75rem_minmax(0,1fr)_7.5rem_6rem_2.25rem]";
+const ROW_GRID = "grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_2.25rem] items-center gap-x-2 @[38rem]:grid-cols-[2rem_2.75rem_minmax(0,1fr)_7.5rem_7rem_2.25rem]";
 /** The same rows with a Fulfilment column, shown only while variants differ (physical vs service). */
-const ROW_GRID_KIND = "grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_2.25rem] items-center gap-x-2 @[38rem]:grid-cols-[2rem_2.75rem_minmax(0,1fr)_7.5rem_6rem_7.5rem_2.25rem]";
+const ROW_GRID_KIND = "grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_2.25rem] items-center gap-x-2 @[38rem]:grid-cols-[2rem_2.75rem_minmax(0,1fr)_7.5rem_7rem_7.5rem_2.25rem]";
 /** Without a Quantity column: kinds that never track quantity (gift cards). */
 const ROW_GRID_NO_QUANTITY = "grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_2.25rem] items-center gap-x-2 @[38rem]:grid-cols-[2rem_2.75rem_minmax(0,1fr)_7.5rem_2.25rem]";
 const ROW_GRID_NO_QUANTITY_KIND = "grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_2.25rem] items-center gap-x-2 @[38rem]:grid-cols-[2rem_2.75rem_minmax(0,1fr)_7.5rem_7.5rem_2.25rem]";

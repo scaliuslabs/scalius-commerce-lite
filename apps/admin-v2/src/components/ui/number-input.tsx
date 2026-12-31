@@ -31,7 +31,9 @@ function typedNumber(typed: string, integer: boolean): string {
 
 /** Plain number text with the decimal mark the dashboard prints, no grouping. */
 function typedText(plain: string): string {
-  return plain.replace(".", formatNumber(0.5, { numberingSystem: "latn" }).charAt(1));
+  return plain
+    .replace(".", formatNumber(0.5, { numberingSystem: "latn" }).charAt(1))
+    .replace(/[0-9]/gu, (digit) => formatNumber(Number(digit)));
 }
 
 /** A form's text ("12.50", "", "abc") as the field reports numbers: "12.5", "", "NaN". */
@@ -145,7 +147,7 @@ export const NumberTextInput = React.forwardRef<HTMLInputElement, NumberTextInpu
           if (number !== value) onValueChange(number);
         }}
         onBlur={(event) => {
-          // Show the number as it was understood ("১,২০০" becomes "1200");
+          // Show the number as it was understood ("1,200" becomes "1200", in the page's digits);
           // a fraction in a whole-unit amount stays as typed, still flagged.
           const number = read(text);
           const fractional = Boolean(wholeUnitsMessage) && number.includes(".");

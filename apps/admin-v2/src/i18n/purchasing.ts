@@ -486,7 +486,7 @@ export const purchasingMessages = defineMessages({
     transferDestinationHelp: "যে লোকেশনে স্টক পৌঁছাবে।",
     chooseLocation: "লোকেশন বেছে নিন",
     sameLocation: "যেখান থেকে যাচ্ছে তার বাইরে অন্য একটি লোকেশন বেছে নিন।",
-    colAtOrigin: "যেখান থেকে যাবে সেখানে আছে",
+    colAtOrigin: "উৎসে আছে",
     onHandAt: "{location}-এ {count}টি",
     heldAtOrigin: "বাকিটা খোলা অর্ডারে ধরা: {location} থেকে মাত্র {count}টি পাঠানো যাবে",
     shortAtOrigin: "{location}-এ মাত্র {count}টি আছে",

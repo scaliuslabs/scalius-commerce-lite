@@ -267,9 +267,9 @@ export function StockDocumentEditorPage({ editor, title, displayNumber, status, 
             >
               {t("saveDraft")}
             </Button>
-            <Button type="button" loading={busy === "act"} disabled={busy !== null || blocked} onClick={onAct}>{actLabel}</Button>
           </>
         )}
+        primaryAction={<Button type="button" loading={busy === "act"} disabled={busy !== null || blocked} onClick={onAct}>{actLabel}</Button>}
       />
       <div className="mb-4 empty:hidden">{editor.offer}</div>
       {notice}
