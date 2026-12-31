@@ -90,6 +90,15 @@ const { bar, name, image } = Astro.props;
     block-size: 0;
   }
 
+  /* At the product's end it rests in the gap under the last goods, never on them. */
+  .product-container > .buy-bar {
+    margin-block-start: max(var(--theme-section-gap), 5.5rem);
+  }
+
+  .product-container:has(> .buy-bar) {
+    padding-block-end: 0;
+  }
+
   .buy-bar-in {
     position: absolute;
     inset-block-end: 0;

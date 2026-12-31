@@ -28,7 +28,7 @@
   padding: 0.75rem 0.75rem 1.5rem;
 }
 
-.site-root[data-theme-gap="touching"] .product-card-media {
+.site-root[data-theme-gap="touching"] :is(.product-card.product-card, .product-card-media) {
   border-radius: 0;
 }
 

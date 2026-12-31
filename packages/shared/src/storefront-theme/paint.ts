@@ -5,7 +5,7 @@
  * frame as the change.
  */
 import { buildStorefrontThemeTokens, type StorefrontThemeDocument } from "./document";
-import { productGridCss } from "./product-grid";
+import { productGridCss, storefrontThemeGrid } from "./product-grid";
 
 type Painted = Pick<StorefrontThemeDocument, "tokens">;
 type PaintedCard = Painted & Pick<StorefrontThemeDocument, "blocks">;
@@ -16,8 +16,8 @@ export function storefrontPaintVars(theme: Painted): Record<string, string> {
 }
 
 /** The rules that say how many goods stand across (a container's width decides, so no property alone can). */
-export function storefrontPaintGridCss({ tokens }: Painted): string {
-  return productGridCss(tokens);
+export function storefrontPaintGridCss(theme: PaintedCard): string {
+  return productGridCss(storefrontThemeGrid(theme.tokens, theme.blocks.card.settings.shape));
 }
 
 /** The body's theme attributes, which the storefront's CSS selects on. */

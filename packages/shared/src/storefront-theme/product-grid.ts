@@ -6,7 +6,8 @@
 //
 // It follows the width of the grid's own container (`.product-grid-frame`),
 // so a grid beside the filters has fewer.
-import { storefrontGridAcross, type StorefrontGridChoices } from "./tokens";
+import { STOREFRONT_BESIDE_ACROSS, type StorefrontCardShape } from "./blocks";
+import { storefrontGridAcross, type StorefrontGridChoices, type StorefrontThemeTokens } from "./tokens";
 
 /** What a theme chose for how goods stand. */
 export type ProductGridLayout = StorefrontGridChoices;
@@ -18,6 +19,11 @@ export const FEW_PRODUCTS_MAX = 7;
 export function productGridAcross(layout: ProductGridLayout, width: number, count = Infinity): number {
   const across = [...storefrontGridAcross(layout)].reverse().find(([from]) => width >= from)![1];
   return Math.min(across, Math.max(count, Math.min(2, across)));
+}
+
+/** The theme's grid as its card needs it: a photo beside its words wants width, so one stands across a phone and at most three a computer. */
+export function storefrontThemeGrid({ across, acrossPhone, gap, room }: Pick<StorefrontThemeTokens, "across" | "acrossPhone" | "gap" | "room">, shape: StorefrontCardShape): ProductGridLayout {
+  return shape === "beside" ? { across: Math.min(across, STOREFRONT_BESIDE_ACROSS) as 3, acrossPhone: 1, gap, room } : { across, acrossPhone, gap, room };
 }
 
 /**

@@ -5,7 +5,6 @@
 // today's storefront components read. The dashboard preview and the live
 // store run this same function on the same inputs, so they always agree.
 import {
-  STOREFRONT_BESIDE_ACROSS,
   STOREFRONT_BLOCK_SLOTS,
   STOREFRONT_FILTER_MIN_RESULTS,
   STOREFRONT_PRODUCT_MODULES,
@@ -38,6 +37,7 @@ import {
   type StorefrontThemeTokens,
 } from "./tokens";
 import type { StorefrontPhotoFrame } from "./photo-frame";
+import { storefrontThemeGrid } from "./product-grid";
 
 export interface ResolvedStorefrontBlock {
   /** The variant that renders for this store. */
@@ -266,9 +266,7 @@ export function resolveStorefrontTheme(document: StorefrontThemeDocument, shape:
       header: renders<StorefrontHeaderRenderer>("header", resolved.header),
       mobileNavigation: renders<StorefrontMobileNavigationRenderer>("mobileNav", resolved.mobileNav),
       productCard: { ...card, imageRatio: storefrontThemePhotoFrame(tokens) },
-      grid: card.shape === "beside"
-        ? { across: Math.min(tokens.across, STOREFRONT_BESIDE_ACROSS) as 3, acrossPhone: 1, gap: tokens.gap, room: tokens.room }
-        : { across: tokens.across, acrossPhone: tokens.acrossPhone, gap: tokens.gap, room: tokens.room },
+      grid: storefrontThemeGrid(tokens, card.shape),
     },
   };
 }

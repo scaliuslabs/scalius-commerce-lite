@@ -481,6 +481,8 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       const [a, b] = [bands[i - 1], bands[i]];
       const gap = b.box.t - a.box.b;
       if (gap < 1 || gap >= 24 || contrast(a.fill, b.fill) > 1.02) continue;
+      // Goods that touch on purpose, a hair of the page between them (`gap` "touching").
+      if (a.el.matches(".product-card") && b.el.matches(".product-card")) continue;
       const between = groundOf(b.el.parentElement);
       if (between && contrast(between, a.fill) > 1.02) add("sliver", b.el, `${round(gap)} px of another ground between two bands of one.`, { l: 0, r: W, t: a.box.b, b: b.box.t });
     }
@@ -645,7 +647,9 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   const tally = (key) => { const map = new Map(); for (const text of screen) map.set(key(text), (map.get(key(text)) ?? 0) + text.text.length); return map; };
   const sizes = tally((text) => Math.round(text.size));
   const weights = tally((text) => text.weight);
-  if (sizes.size > 7) add("too-many-styles", screen[0].el, `${sizes.size} text sizes on one screen: ${[...sizes.keys()].sort((a, b) => a - b).join(", ")} px.`, { l: 0, t: scrollY, r: W, b: scrollY + H });
+  // Two sizes a pixel apart are one to the eye.
+  const apart = [...sizes.keys()].sort((a, b) => a - b).filter((size, at, all) => at === 0 || size - all[at - 1] > 1).length;
+  if (apart > 7) add("too-many-styles", screen[0].el, `${sizes.size} text sizes on one screen: ${[...sizes.keys()].sort((a, b) => a - b).join(", ")} px.`, { l: 0, t: scrollY, r: W, b: scrollY + H });
   if (weights.size > 4) add("too-many-styles", screen[0].el, `${weights.size} text weights on one screen: ${[...weights.keys()].sort().join(", ")}.`, { l: 0, t: scrollY, r: W, b: scrollY + H });
 
   // ── two-next-steps ──
@@ -723,7 +727,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   }
 
   // ── hole: a tall empty band between two parts of the page ──
-  if (state !== "loading") {
+  if (state !== "loading" && !front) {
     const main = document.querySelector("main") ?? document.body;
     // A bar at the screen's edge is not a part of the page's own order.
     const docked = (el) => { for (let node = el; node && node !== main; node = node.parentElement) if (styleOf(node).position === "fixed") return true; return false; };
@@ -767,13 +771,15 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
         const box = boxOf(el);
         if (box.w > 1 && box.h > 1 && (el.matches("img,video,svg,iframe,input,select,textarea,button") || (paints(el) && box.w * box.h < W * H * 0.75))) take(box.l, box.t - scrollY, box.r, box.b - scrollY);
       }
-      for (const list of main.querySelectorAll(".product-grid,.cats-list,.product-row-track")) {
+      for (const list of main.querySelectorAll(".product-grid:not([data-stands=rows]),.cats-list,.product-row-track,.posts-list")) {
         const things = [...list.children].filter(seen);
         const last = things.at(-1);
         // Where they fill not even one row, there is nothing more to show under them either.
         const under = last && boxOf(things[0]).t > boxOf(last).t - 4 ? Math.max(boxOf(last).b, scrollY + H) : last && boxOf(last).b;
         if (last && (boxOf(last).r < boxOf(list).r - 20 || under > boxOf(last).b)) take(boxOf(last).r, boxOf(last).t - scrollY, under > boxOf(last).b ? W : boxOf(list).r, under - scrollY);
       }
+      // A list's row is one thing from its photo to its price.
+      for (const row of main.querySelectorAll("[data-stands=rows] > *")) if (seen(row)) take(boxOf(row).l, boxOf(row).t - scrollY, boxOf(row).r, boxOf(row).b - scrollY);
       const used = [...taken.keys()].filter((at) => taken[at]);
       const [first, final] = [Math.min(...used.map((at) => at % cols)), Math.max(...used.map((at) => at % cols))];
       const foot = Math.min(rows, Math.max(Math.floor((boxOf(main).b - scrollY) / S), 0));

@@ -186,7 +186,8 @@ const WIDEST_LETTER = 0.86;
     --muted: var(--primary);
     --background: var(--primary);
     --foreground: var(--primary-foreground);
-    --muted-foreground: color-mix(in srgb, var(--primary-foreground) 82%, var(--primary));
+    /* The brand colour may just carry its words: none of them is paler. */
+    --muted-foreground: var(--primary-foreground);
     --border: color-mix(in srgb, var(--primary-foreground) 24%, transparent);
     --input: color-mix(in srgb, var(--primary-foreground) 50%, transparent);
     --focus-ring-color: currentColor;
