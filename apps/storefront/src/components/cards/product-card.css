@@ -688,7 +688,8 @@
   --whole: 2;
   --row-gap: var(--theme-grid-gap-phone);
   display: grid;
-  grid-auto-columns: calc((100% - var(--whole) * var(--row-gap)) / var(--seen));
+  /* Never narrower than a long word in a wide face needs, also where a small phone, a wide gap and a wide margin meet. */
+  grid-auto-columns: max(8rem, calc((100% - var(--whole) * var(--row-gap)) / var(--seen)));
   grid-auto-flow: column;
   column-gap: var(--row-gap);
   overflow-x: auto;

@@ -26,7 +26,7 @@ const { bar, name, image } = Astro.props;
       {image && <span class="buy-bar-photo photo-table rounded-control"><img class="photo" src={image} alt="" width="48" height="48" loading="lazy" decoding="async" /></span>}
       <div class="buy-bar-words">
         <p class="buy-bar-name" lang={wordsLang(name)}>{name}</p>
-        <div class="buy-bar-price font-semibold" data-buy-bar-price></div>
+        <div class="buy-bar-price font-semibold" data-buy-bar-price data-gives-way></div>
       </div>
       <button type="button" class="button-main" data-buy-bar-button></button>
     </Container>
@@ -145,16 +145,12 @@ const { bar, name, image } = Astro.props;
     white-space: nowrap;
   }
 
-  /* On the narrowest phones the price alone: the name and the row say the rest. */
-  @media (max-width: 22.49rem) {
-    .buy-bar-price > :not(.is-price) {
-      display: none;
-    }
-  }
-
+  /* The price first; the old one and the saving only where they stand whole beside it: what finds no room falls out of the line. */
   .buy-bar-price {
     display: flex;
-    gap: 0.375rem;
+    flex-wrap: wrap;
+    gap: 0 0.375rem;
+    block-size: 1lh;
     overflow: hidden;
     color: var(--muted-foreground);
     white-space: nowrap;
