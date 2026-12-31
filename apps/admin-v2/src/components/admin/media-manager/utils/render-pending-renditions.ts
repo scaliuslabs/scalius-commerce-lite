@@ -1,6 +1,7 @@
 import { MediaApiClient } from "../api";
 import { mediaVariantWidths } from "@scalius/shared/media-variants";
-import { encodeMediaVariants, measuredWidth, measurePhoto, type MeasuredPhoto } from "./media-variants";
+import { encodeMediaVariants, measurePhoto } from "./media-variants";
+import { measuredWidth, type MeasuredPhoto } from "./photo-measure";
 
 /** Candidate rows read per page. */
 const PAGE_SIZE = 20;

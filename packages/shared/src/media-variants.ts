@@ -45,9 +45,36 @@ export function mediaVariantWidths(sourceWidth: number): number[] {
   return [...MEDIA_VARIANT_WIDTHS.filter((width) => width < master), master];
 }
 
-/** WebP quality per rendition: smaller steps are usually shown at DPR 2–3. */
-export function mediaVariantQuality(width: number): number {
-  return width <= 960 ? 0.75 : 0.82;
+export interface MediaVariantEncoding {
+  /** WebP quality, 1 to 100. */
+  quality: number;
+  /** Keep small coloured detail true (red print on white) where WebP halves the colour of a picture made smaller. */
+  sharpColour: boolean;
+  /** How hard libwebp tries, 0 to 6. */
+  effort: number;
+}
+
+/** The rendition encoded first, as MEDIA_PROBE_ENCODING says: its weight tells how busy the photo is. */
+export function mediaProbeWidth(widths: readonly number[]): number {
+  return widths.includes(426) ? 426 : widths.at(-1)!;
+}
+export const MEDIA_PROBE_ENCODING: MediaVariantEncoding = { quality: 50, sharpColour: true, effort: 4 };
+
+/**
+ * How one rendition is encoded, from how many bits a pixel of the probe took.
+ * Loss shows on calm photos (a soft shadow on white turns to blocks) and costs
+ * them few bytes to avoid; busy ones (cloth, leaves) hide it and are heavy. So
+ * calm photos get 80, busy ones 47, and the larger steps up to 960 more, since
+ * a buyer looks at those closely: on 24 product photos each step weighs what
+ * the same quality 75 for every photo did, and is nearer to the original. A
+ * master above 1600 is half of the ladder's pixels, so it takes the quick way:
+ * under half the time for 4 % more bytes.
+ */
+export function mediaVariantEncoding(width: number, probeBitsPerPixel: number): MediaVariantEncoding {
+  if (width > 960) return { quality: 82, sharpColour: false, effort: width > 1600 ? 2 : 4 };
+  const busy = Math.min(1, Math.max(0, (probeBitsPerPixel - 0.05) / 0.35));
+  const least = 47 + Math.max(0, (width - 600) / 18);
+  return { quality: Math.round(80 - (80 - least) * busy), sharpColour: true, effort: 4 };
 }
 
 export function mediaVariantObjectKey(objectKey: string, width: number): string {
