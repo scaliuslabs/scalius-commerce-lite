@@ -37,9 +37,9 @@ export type MediaPosterProjection = {
 
 /**
  * Converts storage keys into current public URLs without leaking the joined
- * poster columns into the media response. The ground is no field of it either:
- * only the store's own pages read it, in the address. The focus point is one,
- * `automatic` until the merchant moves it; null while nobody measured it. Trashed
+ * poster columns into the media response. Staff read what lies behind the thing
+ * on the photo and its focus point (`automatic` until the merchant moves it) as
+ * fields; the store's own pages read them in the address. Null while nobody measured them. Trashed
  * poster images remain usable for retained references; deletion claims fail
  * closed to the neutral video placeholder.
  */
@@ -51,7 +51,7 @@ export function presentMediaProjection<
         posterVariantWidth,
         posterKind,
         posterStatus,
-        ground: _ground,
+        ground,
         focusX,
         focusY,
         focusSet,
@@ -66,6 +66,7 @@ export function presentMediaProjection<
 
     return {
         ...mediaRow,
+        ground: ground ?? null,
         focus: focusX == null || focusY == null ? null : { x: focusX, y: focusY, automatic: !focusSet },
         // Staff still see a row whose stored key cannot be published (to replace or delete it), without a URL.
         url: storedObjectKeyUrl(row.objectKey, { variantWidth: row.variantWidth, source: `media ${row.id}` }) ?? "",

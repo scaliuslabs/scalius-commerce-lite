@@ -133,6 +133,10 @@ function HeroSlideFields({ id, index, slide, drawsEyebrow, media, error, onChang
           media.remember(image);
           onChange({ ...slide, image: image.id, focalPoint: { ...STOREFRONT_DEFAULT_FOCAL_POINT }, alt: slide.alt || image.alt.slice(0, STOREFRONT_HERO_SLIDE_TEXT_LIMITS.alt) });
         }}
+        onAlone={slide.heading || slide.eyebrow || slide.text || slide.buttonLabel ? () => {
+          const { heading: _heading, eyebrow: _eyebrow, text: _text, buttonLabel: _button, fit: _fit, phoneFit: _phoneFit, ...rest } = slide;
+          onChange(rest);
+        } : undefined}
         source={<DynamicSourcePicker id={field("image")} path="image" type="image" label={labels("s.hero.slides.image")} />}
       />
       <PictureField

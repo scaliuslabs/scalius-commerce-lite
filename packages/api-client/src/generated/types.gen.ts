@@ -53887,6 +53887,10 @@ export type GetApiV1AdminMediaResponses = {
                 height?: number | null;
                 variantWidth?: number | null;
                 /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
+                /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
                 focus: {
@@ -53990,6 +53994,10 @@ export type GetApiV1AdminMediaPendingRenditionsResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
                 /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
@@ -54198,6 +54206,10 @@ export type PostApiV1AdminMediaUploadsImportUrlResponses = {
                 height?: number | null;
                 variantWidth?: number | null;
                 /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
+                /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
                 focus: {
@@ -54316,6 +54328,10 @@ export type PostApiV1AdminMediaUploadsImportFileResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
                 /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
@@ -54611,6 +54627,10 @@ export type PostApiV1AdminMediaUploadsByIdCompleteResponses = {
                 height?: number | null;
                 variantWidth?: number | null;
                 /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
+                /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
                 focus: {
@@ -54700,6 +54720,10 @@ export type GetApiV1AdminMediaByIdResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
                 /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
@@ -54829,6 +54853,10 @@ export type PatchApiV1AdminMediaByIdResponses = {
                 height?: number | null;
                 variantWidth?: number | null;
                 /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
+                /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
                 focus: {
@@ -54941,6 +54969,10 @@ export type PostApiV1AdminMediaByIdTrashResponses = {
                 height?: number | null;
                 variantWidth?: number | null;
                 /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
+                /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
                 focus: {
@@ -55046,6 +55078,10 @@ export type PostApiV1AdminMediaByIdRestoreResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
                 /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */
@@ -55163,6 +55199,10 @@ export type PostApiV1AdminMediaByIdVariantsResponses = {
                 width?: number | null;
                 height?: number | null;
                 variantWidth?: number | null;
+                /**
+                 * What lies behind the thing on the photo: `white` for a studio's white, `clear` for a cut-out, `scene` for anything else. The theme lays the first two on the page's own ground. Null while nobody measured it, and for a video.
+                 */
+                ground: 'white' | 'clear' | 'scene' | null;
                 /**
                  * The point to keep in view when a frame cuts the photo, in whole percents from the left and the top. `automatic`: the dashboard measured it and nobody moved it. Null while nobody measured it, and for a video.
                  */

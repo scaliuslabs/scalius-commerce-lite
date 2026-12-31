@@ -18,7 +18,7 @@ import { ImageIcon, Monitor, Smartphone } from "lucide-react";
 import { mediaFocusOf, mediaImageUrl } from "@scalius/shared/media-variants";
 import {
   STOREFRONT_SCREEN_WINDOWS, storefrontPictureProblem, storefrontPictureWanted,
-  type StorefrontFocalPoint, type StorefrontPictureFit, type StorefrontPicturePlace, type StorefrontPictureSize, type StorefrontScreen,
+  type StorefrontFocalPoint, type StorefrontPictureFacts, type StorefrontPictureFit, type StorefrontPicturePlace, type StorefrontPictureSize, type StorefrontScreen,
 } from "@scalius/shared/storefront-theme";
 import { cn } from "@scalius/shared/utils";
 import { Button } from "~/components/ui/button";
@@ -44,14 +44,14 @@ export interface PictureLaid {
 const ICONS = { computer: Monitor, phone: Smartphone } as const;
 
 /** The picture as one screen shows it: the frame's real shape, the picture laid in it as the shop lays it. */
-function Frame({ picture, size, whole, point, screen, high }: { picture: SectionMediaPreview | undefined; size: StorefrontPictureSize; whole: boolean; point: string; screen: StorefrontScreen; high: number }) {
+function Frame({ picture, facts, size, whole, point, screen, high }: { picture: SectionMediaPreview | undefined; facts: StorefrontPictureFacts | null; size: StorefrontPictureSize; whole: boolean; point: string; screen: StorefrontScreen; high: number }) {
   const t = useMessages(pictureMessages);
   const Sign = ICONS[screen];
   return (
-    <figure data-picture-frame={screen} className="flex min-w-0 flex-col gap-1" style={{ "--ratio": size.width / size.height, "--high": `${high}px` } as CSSProperties}>
-      <div className="relative grid aspect-(--ratio) max-h-(--high) max-w-full place-items-center overflow-clip rounded-md border bg-muted">
+    <figure data-picture-frame={screen} className="flex min-w-0 flex-col gap-1" style={{ "--ratio": size.width / size.height, "--wide": `${Math.round(high * size.width / size.height)}px` } as CSSProperties}>
+      <div className="relative grid aspect-(--ratio) w-(--wide) max-w-full place-items-center overflow-clip rounded-md border bg-muted">
         {picture ? (
-          <img src={mediaImageUrl(picture.url, 640)} alt="" decoding="async" style={{ "--point": point } as CSSProperties} className={cn("absolute inset-0 size-full", whole ? "object-contain" : "object-cover object-(--point)")} />
+          <img src={mediaImageUrl(picture.url, 640)} alt="" decoding="async" style={{ "--point": point } as CSSProperties} className={cn("absolute inset-0 size-full", whole ? "object-contain" : "object-cover object-(--point)", facts?.ground === "white" && "mix-blend-darken")} />
         ) : (
           <ImageIcon className="size-5 text-muted-foreground" aria-hidden="true" />
         )}
@@ -69,7 +69,7 @@ function highOf(frames: readonly StorefrontPictureSize[]): number {
   return Math.round(Math.min(MOST, (PANEL - 12 * (frames.length - 1)) / wide));
 }
 
-export function PictureField({ id, label, name = label, help, optional = false, mediaId, previews, place, laid, onLay, onPick, onRemove, error, source }: {
+export function PictureField({ id, label, name = label, help, optional = false, mediaId, previews, place, laid, onLay, onPick, onRemove, onAlone, error, source }: {
   id: string;
   label: string;
   /** What the buttons call it, where the label alone does not tell it from another ("Slide 2, phone picture"). */
@@ -85,6 +85,8 @@ export function PictureField({ id, label, name = label, help, optional = false, 
   onLay?: (laid: PictureLaid) => void;
   onPick: (picture: SectionMediaPreview) => void;
   onRemove?: () => void;
+  /** Takes away the words that lie on the picture, where there are any: asked once a picture is chosen that may have its own. */
+  onAlone?: () => void;
   error?: string;
   /** What else this picture can come from. */
   source?: ReactNode;
@@ -95,6 +97,7 @@ export function PictureField({ id, label, name = label, help, optional = false, 
   const server = useFieldProblem(id);
   const panel = useId();
   const [open, setOpen] = useState(false);
+  const [asking, setAsking] = useState(false);
   const shown = error ?? server.error;
   const picture = mediaId ? previews.get(mediaId) : undefined;
   const facts = pictureFacts(picture);
@@ -120,7 +123,7 @@ export function PictureField({ id, label, name = label, help, optional = false, 
       {help ? <p className="text-body text-muted-foreground">{help}</p> : null}
       {frames.length > 0 ? (
         <div className="flex items-end gap-3">
-          {frames.map((frame) => <Frame key={frame.screen} {...frame} picture={picture} point={`${point.x}% ${point.y}%`} high={high} />)}
+          {frames.map((frame) => <Frame key={frame.screen} {...frame} picture={picture} facts={facts} point={`${point.x}% ${point.y}%`} high={high} />)}
         </div>
       ) : (
         // Where nobody says how it is drawn, the picture as it is.
@@ -135,13 +138,20 @@ export function PictureField({ id, label, name = label, help, optional = false, 
           {p(`problem_${problem}`)}
           {onLay && (problem === "sides" || problem === "ends") ? <>{" "}<Button type="button" variant="link" size="sm" onClick={() => onLay({ ...laid, fit: "whole" })}>{p("showAll")}</Button></> : null}
         </p>
+      ) : asking && onAlone ? (
+        <p role="status" className="text-body text-muted-foreground" data-picture-words>
+          {p("ownWords")}{" "}<Button type="button" variant="link" size="sm" onClick={onAlone}>{p("onlyPicture")}</Button>
+        </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <MediaManager
           capability="image"
           onSelect={(file) => {
             server.clear();
-            onPick(mediaPreview(file));
+            const chosen = mediaPreview(file);
+            // One thing on white has no words of its own.
+            setAsking(chosen.ground !== "white" && chosen.ground !== "clear");
+            onPick(chosen);
           }}
           trigger={
             <Button type="button" variant="outline" size="sm" aria-label={t(mediaId ? "changeImageFor" : "selectImageFor", { name })} aria-invalid={shown ? true : undefined} aria-describedby={shown ? `${id}-note` : undefined}>

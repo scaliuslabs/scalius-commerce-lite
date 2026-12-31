@@ -50,10 +50,12 @@ const ownShape = (slide: HeroSlide | undefined) => (slide && isWhole(slide) && !
 const onPhone = (slide: HeroSlide | undefined) => { const shape = ownShape(slide); return shape && Math.max(shape, STOREFRONT_OWN_SHAPE_PHONE); };
 const own = { computer: ownShape(slides[0]?.slide), phone: onPhone(slides[0]?.phone), small: onPhone(slides[1]?.phone) };
 const owns = [own.computer && "computer", own.phone && "phone"].filter(Boolean).join(" ") || undefined;
+/** Words beside or under a banner may make the row higher than its shape. */
+const someSay = slides.some(({ slide }) => slideSays(slide));
 /** What is seen beside a whole picture that has another shape than its frame: itself, very small and out of focus. `narrow`: narrower than this it is as high as it may be on a computer. */
 const behind = (photo: HeroSlide, frame: number | null, narrow = 0) => {
   const shape = photoShape(photo);
-  return !isWhole(photo) || !shape || (frame && Math.abs(shape / frame - 1) < 0.02 && shape >= narrow) ? null : `url(${mediaImageUrl(photo.url, 144)})`;
+  return !isWhole(photo) || !shape || (!someSay && frame && Math.abs(shape / frame - 1) < 0.02 && shape >= narrow) ? null : `url(${mediaImageUrl(photo.url, 144)})`;
 };
 const laid = (name: string, value: string | null) => (value ? `;${name}:${value}` : "");
 const external = (href: string) => href.startsWith("https://");
@@ -616,7 +618,13 @@ const external = (href: string) => href.startsWith("https://");
   }
 
   @media (max-width: 47.99rem) {
+    .site-root .bnr[data-layout][data-own~="phone"]:not([data-layout="trio"]) .bnr-slide[data-beside] {
+      min-block-size: 0;
+    }
+
+    /* The pictures of the other slides end where the highest one does. */
     .site-root .bnr[data-layout][data-own~="phone"]:not([data-layout="trio"]) picture {
+      align-self: stretch;
       inline-size: 100%;
       block-size: auto;
       margin: 0;
@@ -634,7 +642,12 @@ const external = (href: string) => href.startsWith("https://");
   }
 
   @media (min-width: 48rem) {
+    .site-root .bnr[data-layout][data-own~="computer"]:not([data-layout="trio"]) .bnr-slide[data-beside] {
+      min-block-size: 0;
+    }
+
     .site-root .bnr[data-layout][data-own~="computer"]:not([data-layout="trio"]) picture {
+      align-self: stretch;
       inline-size: 100%;
       block-size: auto;
       max-block-size: var(--most);
@@ -642,7 +655,6 @@ const external = (href: string) => href.startsWith("https://");
       border-radius: 0;
       aspect-ratio: var(--own);
     }
-
 
     .site-root .bnr[data-layout="trio"][data-own~="computer"] .bnr-track {
       min-block-size: 0;

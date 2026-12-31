@@ -36,7 +36,7 @@ const factors: Array<Factor<Place>> = [
   { name: "fit", levels: ["own-way", "fill", "whole"], shows: () => true },
   { name: "point", levels: ["middle", "corner"], shows: () => true },
   { name: "words", levels: ["none", "said"], shows: ({ place }) => /^(hero|banner)/.test(place) },
-  { name: "more", levels: ["one", "three"], shows: ({ place }) => place.startsWith("hero") },
+  { name: "more", levels: ["one", "three", "mixed"], shows: ({ place }) => place.startsWith("hero") },
   { name: "phonePicture", levels: ["none", "drawnphone-1", "drawnsquare-1"], shows: ({ place }) => place.startsWith("hero") },
   { name: "icons", levels: ["own-way", "chosen", "pictures", "none"], shows: () => true },
   { name: "cartSign", levels: [...STOREFRONT_CART_SIGNS], shows: () => true },
@@ -73,11 +73,13 @@ function pictureSection(row: CombinationRow): StorefrontSection[] {
   const many = <Item>(count: number, one: (id: string, index: number) => Item) => Array.from({ length: count }, (_, index) => one(index % 2 ? other : picture, index));
   switch (type) {
     case "hero": {
+      // A ready-made banner first, then slides with words, on a photo and beside a thing on white.
+      const mixed = (image: string, index: number) => (index === 0 ? { ...slide(image), heading: undefined, text: undefined, buttonLabel: undefined } : { ...slide(index === 1 ? "white-thing" : "wide-room"), heading, text: "Handwoven, delivered in two days", buttonLabel: "Shop now" });
       const slide = (image: string) => ({
         image, ...laid, alt: "", link: "/search", ...(row.phonePicture && row.phonePicture !== "none" ? { phoneImage: row.phonePicture } : {}),
         ...(words ? { heading, text: "Handwoven, delivered in two days", buttonLabel: "Shop now" } : {}),
       });
-      return [contentSection("hero", "pictured", { layout: rest[0], tall: rest[1] === "tall", slides: many(row.more === "three" ? 3 : 1, slide) })];
+      return [contentSection("hero", "pictured", { layout: rest[0], tall: rest[1] === "tall", slides: many(row.more === "one" ? 1 : 3, row.more === "mixed" ? mixed : slide) })];
     }
     case "banner":
       return many({ full: 1, "two-up": 2, three: 3, "four-up": 4 }[how]!, (image, index) =>
@@ -142,12 +144,14 @@ export function pictureFrames(entry: GalleryEntry, view: StorefrontPictureSize):
   const banners = shown.filter((section): section is StorefrontSectionOf<"banner"> => section.type === "banner");
   return shown.flatMap((section) => {
     const settings = section.settings as Record<string, unknown>;
+    // The words of one slide may make the whole row higher.
+    const worded = section.type === "hero" && section.settings.slides.some((slide) => slide.heading || slide.text || slide.eyebrow);
     const lists = (["slides", "tiles", "cards"] as const).flatMap((list) => (Array.isArray(settings[list]) ? (settings[list] as unknown[]).map((_, index) => `${list}.${index}.${list === "slides" ? "image" : "mediaId"}`) : []));
     return [...lists, ...(settings.mediaId ? ["mediaId"] : [])].flatMap((path) => {
       const place = storefrontPicturePlace(entry.theme, section, path, { sizeOf, row: section.type === "banner" ? banners : undefined });
       const frame = place?.frame(view);
       // A thing on white stands in the room its words leave: nothing of it is cut, whatever that is.
-      return place && frame && place.kind !== "thing" ? [{ section: section.id, path, fit: place.fit(screen), grows: place.kind === "words", ...frame }] : [];
+      return place && frame && place.kind !== "thing" ? [{ section: section.id, path, fit: place.fit(screen), grows: worded || place.kind === "words", ...frame }] : [];
     });
   });
 }

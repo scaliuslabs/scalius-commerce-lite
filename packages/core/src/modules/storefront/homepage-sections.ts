@@ -22,7 +22,7 @@ import {
   type StorefrontThemeBrand,
   type StorefrontThemeDocument,
 } from "@scalius/shared/storefront-theme";
-import { storedMediaUrl } from "../../integrations/storage";
+import { currentPublicMediaBase, storedMediaUrl, withPublicMediaUrl } from "../../integrations/storage";
 import { deps } from "../../cache-deps";
 import { mediaMarkSql } from "../media-references";
 import type { MediaMark } from "@scalius/shared/media-variants";
@@ -257,11 +257,13 @@ export function planHomePromotions(db: Database, ids: readonly string[], now = D
  * Every image a theme names (brand, hero slides, section photos), for the
  * dashboard's previews (the same rules the storefront reads, uncapped).
  * `appMediaIds` adds the images its apps' settings name (only each app's
- * own schema says which values are images).
+ * own schema says which values are images). The addresses carry their marks as
+ * on the store's own pages: the previews lay each photo as the shop does.
  */
 export async function readThemeMedia(db: Database, theme: StorefrontThemeDocument, appMediaIds: readonly string[] = []): Promise<HomeMediaAsset[]> {
     const plan = planHomeMedia(db, [...new Set([...storefrontThemeMediaIds(theme), ...appMediaIds])]);
     const [statement] = plan.statements;
     if (!statement) return [];
-    return plan.resolve([await runAlone(statement)], 0);
+    const rows = [await runAlone(statement)];
+    return withPublicMediaUrl(currentPublicMediaBase(), () => plan.resolve(rows, 0), { marks: true });
 }

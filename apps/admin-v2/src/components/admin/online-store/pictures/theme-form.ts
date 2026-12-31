@@ -17,7 +17,7 @@ export const FormSectionContext = createContext<StorefrontSection | null>(null);
 
 /** What is known of a picture chosen here. */
 export const pictureFacts = (picture: SectionMediaPreview | undefined): StorefrontPictureFacts | null =>
-  picture?.width && picture.height ? { width: picture.width, height: picture.height, ground: mediaGroundOf(picture.url) } : null;
+  picture?.width && picture.height ? { width: picture.width, height: picture.height, ground: picture.ground ?? mediaGroundOf(picture.url) } : null;
 
 /** Where the picture at a path of the section's settings (`slides.0.image`), or of its style (`style.image`), stands in this theme; null where the form knows no section. */
 export function usePicturePlace(path: string, media: Pick<MediaPreviews, "previews">): StorefrontPicturePlace | null {

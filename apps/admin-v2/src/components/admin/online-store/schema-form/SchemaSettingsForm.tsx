@@ -56,7 +56,7 @@ import {
 import { Field, ChoiceField } from "~/components/ui/field";
 import { IconField, type IconChoice } from "../pictures/IconField";
 import { PictureField, type PictureLaid } from "../pictures/PictureField";
-import { usePicturePlace } from "../pictures/theme-form";
+import { FormSectionContext, usePicturePlace } from "../pictures/theme-form";
 
 type Values = Record<string, unknown>;
 
@@ -232,6 +232,9 @@ function PictureWidget({ id, label, help, dataPath, value, spec, parent, onParen
   const [fitKey, pointKey] = phone ? ["phoneFit", "phoneFocalPoint"] as const : ["fit", "focalPoint"] as const;
   const place = usePicturePlace(picturePath(dataPath), media);
   const put = (changes: Values) => onParent(Object.fromEntries(Object.entries({ ...parent, ...changes }).filter(([, each]) => each !== undefined)));
+  const section = useContext(FormSectionContext);
+  const button = section?.type === "banner" ? section.settings.cta : null;
+  const worded = section?.type === "banner" && dataPath === "mediaId" && Boolean(section.settings.heading || section.settings.text || button);
   return (
     <PictureField
       id={id}
@@ -249,6 +252,8 @@ function PictureWidget({ id, label, help, dataPath, value, spec, parent, onParen
         // Another picture has its own middle.
         put({ [key]: image.id, [pointKey]: undefined });
       }}
+      // Its button's page stays the banner's page.
+      onAlone={worded ? () => put({ heading: "", text: "", cta: null, link: button?.href ?? parent.link, fit: undefined }) : undefined}
       onRemove={spec.nullable || spec.optional ? () => put({ [key]: spec.nullable ? null : undefined, [fitKey]: undefined, [pointKey]: undefined }) : undefined}
     />
   );
