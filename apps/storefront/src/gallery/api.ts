@@ -10,6 +10,9 @@ import {
   homeSectionRequests,
   storeShapeFromFacts,
   type StorefrontSection,
+  compileStorefrontPrivatePages,
+  privatePagesContextOf,
+  withPrivatePagesDigest,
   type StorefrontThemeDocument,
 } from "@scalius/shared/storefront-theme";
 import { GALLERY_ACCOUNT_PAGES, type GalleryEntry } from "./entries";
@@ -68,10 +71,22 @@ const GALLERY_LOGO_ID = "logo-nakshi-bazar";
 
 const envelope = (data: unknown) => JSON.stringify({ success: true, data });
 
+const compiled = new WeakMap<StorefrontThemeDocument, StorefrontThemeDocument["privatePages"]>();
+/**
+ * The buyer's own pages as a save leaves them: compiled. Without it a theme's
+ * colours for its cart, checkout, receipt and account are not on the page,
+ * and what is judged there is a shop nobody has.
+ */
+function savedPrivatePages(theme: StorefrontThemeDocument) {
+  if (Object.keys(theme.privatePages.compiled.css).length > 0) return theme.privatePages;
+  if (!compiled.has(theme)) compiled.set(theme, withPrivatePagesDigest({ ...theme, privatePages: compileStorefrontPrivatePages(theme.privatePages, privatePagesContextOf(theme)).value }).privatePages);
+  return compiled.get(theme)!;
+}
+
 /** The document the entry's pages read (with its logo when the scenario has one). */
 export function entryTheme(entry: GalleryEntry): StorefrontThemeDocument {
-  if (!entry.scenario.logo) return entry.theme;
-  return { ...entry.theme, brand: { ...entry.theme.brand, logo: GALLERY_LOGO_ID } };
+  const theme = { ...entry.theme, privatePages: savedPrivatePages(entry.theme) };
+  return entry.scenario.logo ? { ...theme, brand: { ...theme.brand, logo: GALLERY_LOGO_ID } } : theme;
 }
 
 const inBangla = (entry: GalleryEntry) => entry.scenario.locale === "bn";

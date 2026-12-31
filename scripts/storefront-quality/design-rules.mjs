@@ -183,7 +183,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     const style = styleOf(el);
     const box = boxOf(el);
     // (An open panel of a bar, a filter's or a menu's, is one when it paints its own ground: without one its words lie on others.)
-    const floats = style.position === "fixed" || style.position === "sticky" || el.matches("dialog,[popover],[role=dialog],[role=menu],[role=listbox]")
+    const floats = style.position === "fixed" || style.position === "sticky" || el.matches("dialog,[popover],[role=dialog],[role=menu],[role=listbox],[data-part=floating]")
       || (style.position === "absolute" && paints(el) && (box.w * box.h > W * H * 0.2 || (Number(style.zIndex) > 0 && el.parentElement?.matches("details[open]"))));
     const value = floats ? el : el.parentElement ? layerOf(el.parentElement) : null;
     layerCache.set(el, value);
@@ -534,7 +534,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   }
 
   // ── buried: words that another part of the page covers; an open menu or panel, a bar that stays or a row's own arrow may lie on what passes under it ──
-  const stays = (el) => { for (let node = el; node && node !== document.body; node = node.parentElement) if (/fixed|sticky/.test(styleOf(node).position)) return true; return el.closest("header,details[open],.menu,.rail-arrow,.gallery-strip-step,[popover],dialog") !== null; };
+  const stays = (el) => { for (let node = el; node && node !== document.body; node = node.parentElement) if (/fixed|sticky/.test(styleOf(node).position)) return true; return el.closest("header,details[open],[data-part=floating],.menu,.rail-arrow,.gallery-strip-step,[popover],dialog") !== null; };
   for (const text of texts) {
     if (text.el.closest(".sr-only,[inert],.rail-arrow,.gallery-strip-step")) continue;
     for (const { part } of text.visible) {
