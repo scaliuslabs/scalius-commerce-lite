@@ -1,5 +1,5 @@
-// The lines of one record (a purchase order's products, a transfer's, a price list's): a table
-// while its columns fit the card it stands in, a list of stacked rows where they don't.
+// A short table inside a page (a purchase order's products, a price list's, the store's languages):
+// a table while its columns fit the card it stands in, a list of stacked rows where they don't.
 import { useRef, type HTMLAttributes, type ReactNode, type RefObject } from "react";
 import { localeWidth, useElementWidth, type LocaleWidth } from "~/components/admin/data-table/column-layout";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
@@ -67,7 +67,7 @@ export function LineName({ name, detail, code, link }: {
 }
 
 /** `columns[0]` names the line; `stacked` is the same line where the columns don't fit. */
-export function LineTable<T>({ lines, columns, stacked, rowKey, rowProps }: {
+export function LineTable<T>({ lines, columns, stacked, rowKey, rowProps, fullBleed = false }: {
   lines: readonly T[];
   /** An absent column is one this staff member or record doesn't show. */
   columns: ReadonlyArray<LineColumn<T> | null>;
@@ -75,6 +75,8 @@ export function LineTable<T>({ lines, columns, stacked, rowKey, rowProps }: {
   rowKey: (line: T) => string;
   /** Marks the row for its page, such as the one a scan brings into view. */
   rowProps?: (line: T) => HTMLAttributes<HTMLElement> & Record<`data-${string}`, string>;
+  /** The stacked row reaches the card's edges itself: it is one link. */
+  fullBleed?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const shown = columns.filter((column) => column !== null);
@@ -87,7 +89,7 @@ export function LineTable<T>({ lines, columns, stacked, rowKey, rowProps }: {
     ...(actions ? { "data-pin": "actions" } : {}),
   });
   return (
-    <div ref={ref} className="border-t">
+    <div ref={ref}>
       {fits ? (
         <Table>
           <TableHeader>
@@ -101,7 +103,8 @@ export function LineTable<T>({ lines, columns, stacked, rowKey, rowProps }: {
           </TableHeader>
           <TableBody>
             {lines.map((line) => (
-              <TableRow key={rowKey(line)} {...rowProps?.(line)}>
+              // `relative`: a line's link may cover its whole row.
+              <TableRow key={rowKey(line)} {...rowProps?.(line)} className="relative">
                 {shown.map((column, index) => (
                   <TableCell key={column.key} {...kindOf(column, index)} className={column.top ? "py-2 align-top" : "py-2"}>{column.cell(line)}</TableCell>
                 ))}
@@ -111,7 +114,7 @@ export function LineTable<T>({ lines, columns, stacked, rowKey, rowProps }: {
         </Table>
       ) : (
         <ul data-slot="line-list" className="divide-y">
-          {lines.map((line) => <li key={rowKey(line)} {...rowProps?.(line)} className="px-4 py-3">{stacked(line)}</li>)}
+          {lines.map((line) => <li key={rowKey(line)} {...rowProps?.(line)} className={fullBleed ? undefined : "px-4 py-3"}>{stacked(line)}</li>)}
         </ul>
       )}
     </div>

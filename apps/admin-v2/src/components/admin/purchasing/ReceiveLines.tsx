@@ -317,28 +317,30 @@ export function ReceiveLines({
           <p>{r("noResultsHint")}</p>
         </div>
       ) : (
-        <LineTable
-          lines={pageLines}
-          rowKey={(line) => line.id}
-          rowProps={(line) => ({ "data-line-id": line.id })}
-          columns={[
-            { key: "product", head: t("colProduct"), width: LINE_NAME_WIDTH, cell: (line) => <LineProduct line={line} retired={line.retired} /> },
-            { key: "received", head: t("colReceived"), width: { en: 104, bn: 160 }, numeric: true, cell: (line) => t("receivedOf", { received: line.received, total: line.total }) },
-            { key: "open", head: t("colStillToCome"), width: 104, numeric: true, cell: (line) => formatNumber(line.open) },
-            { key: "receiving", head: t("colReceiving"), width: 176, cell: quantityField },
-          ]}
-          stacked={(line) => (
-            <div className="space-y-2">
-              <LineProduct line={line} retired={line.retired} />
-              <p className="text-body text-muted-foreground tabular-nums">
-                {t("receivedOf", { received: line.received, total: line.total })}
-                {" · "}
-                {t("colStillToCome")}: {formatNumber(line.open)}
-              </p>
-              {quantityField(line)}
-            </div>
-          )}
-        />
+        <div className="border-t">
+          <LineTable
+            lines={pageLines}
+            rowKey={(line) => line.id}
+            rowProps={(line) => ({ "data-line-id": line.id })}
+            columns={[
+              { key: "product", head: t("colProduct"), width: LINE_NAME_WIDTH, cell: (line) => <LineProduct line={line} retired={line.retired} /> },
+              { key: "received", head: t("colReceived"), width: { en: 104, bn: 160 }, numeric: true, cell: (line) => t("receivedOf", { received: line.received, total: line.total }) },
+              { key: "open", head: t("colStillToCome"), width: 104, numeric: true, cell: (line) => formatNumber(line.open) },
+              { key: "receiving", head: t("colReceiving"), width: 176, cell: quantityField },
+            ]}
+            stacked={(line) => (
+              <div className="space-y-2">
+                <LineProduct line={line} retired={line.retired} />
+                <p className="text-body text-muted-foreground tabular-nums">
+                  {t("receivedOf", { received: line.received, total: line.total })}
+                  {" · "}
+                  {t("colStillToCome")}: {formatNumber(line.open)}
+                </p>
+                {quantityField(line)}
+              </div>
+            )}
+          />
+        </div>
       )}
       {shown.length > 0 ? (
         <IndexPager

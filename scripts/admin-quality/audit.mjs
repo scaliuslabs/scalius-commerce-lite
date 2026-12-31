@@ -105,7 +105,10 @@ async function runAxe(page, axeSource, runOnly = { type: "tag", values: AXE_TAGS
     const results = await window.axe.run(document, { runOnly: only, resultTypes: ["violations"] });
     return results.violations.map((violation) => ({
       rule: violation.id, source: "axe", impact: violation.impact ?? "minor", message: violation.help, help: violation.helpUrl,
-      count: violation.nodes.length, nodes: violation.nodes.slice(0, 10).map((node) => node.target.join(" ")),
+      count: violation.nodes.length, nodes: violation.nodes.slice(0, 10).map((node) => {
+        const contrast = node.any?.find((check) => check.id === "color-contrast")?.data;
+        return `${node.target.join(" ")}${contrast?.contrastRatio ? ` (${contrast.fgColor} on ${contrast.bgColor}, ${contrast.contrastRatio}:1)` : ""}`;
+      }),
     }));
   }, runOnly);
 }

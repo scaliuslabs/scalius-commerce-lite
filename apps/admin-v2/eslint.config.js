@@ -140,8 +140,7 @@ const restrictedImports = (extraPaths = [], extraPatterns = []) => ({
 });
 
 // Polish bar T1: every list of records is the index-table kit. The raw table
-// is the kit's, plus line editors and read-only summaries inside one record
-// (order lines, a report, a delivery log) on this allowlist.
+// is the kit's and the line table's (DESIGN.md T16), plus the grids on this allowlist.
 const TABLE_OWNERS = [
   "src/components/ui/**",
   "src/components/admin/data-table/**",
@@ -149,10 +148,7 @@ const TABLE_OWNERS = [
   "src/components/admin/apps/ui/PluginUiRenderer.tsx",
   "src/components/admin/attributes-manager/components/AttributeValueEditor.tsx",
   "src/components/admin/product-list/ProductBulkEditor.tsx",
-  "src/components/admin/settings/languages/LanguagesSettings.tsx",
-  "src/components/admin/settings/markets/MarketsList.tsx",
   "src/components/admin/shared/LineTable.tsx",
-  "src/components/admin/taxes/TaxesSettings.tsx",
 ];
 const rawTable = {
   group: ["**/components/ui/table", "~/components/ui/table", "@/components/ui/table", "**/ui/table"],

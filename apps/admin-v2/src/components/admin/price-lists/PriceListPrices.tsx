@@ -89,31 +89,33 @@ export function PriceListPrices({ list, canEdit, onEdit }: { list: PriceList; ca
       </CardContent> : null}
       {shown ? (
         <>
-          <LineTable
-            lines={items}
-            rowKey={(variant) => variant.variantId}
-            columns={[
-              { key: "product", head: t("columnProduct"), width: LINE_NAME_WIDTH, cell: productOf },
-              { key: "base", head: t("basePrice"), width: 120, numeric: true, cell: (variant) => <span className="text-muted-foreground">{fmtIn(variant.basePrice, storeCurrencyCode)}</span> },
-              { key: "price", head: t("price"), width: 120, numeric: true, cell: priceOf },
-              {
-                key: "breaks", head: t("quantityBreaks"), width: 176,
-                cell: (variant) => breaksOf(variant) ?? <span className="text-muted-foreground">{t("noBreaks")}</span>,
-              },
-            ]}
-            stacked={(variant) => (
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  {productOf(variant)}
-                  <span className="block text-muted-foreground">{t("basePrice")}: {fmtIn(variant.basePrice, storeCurrencyCode)}</span>
+          <div className="border-t">
+            <LineTable
+              lines={items}
+              rowKey={(variant) => variant.variantId}
+              columns={[
+                { key: "product", head: t("columnProduct"), width: LINE_NAME_WIDTH, cell: productOf },
+                { key: "base", head: t("basePrice"), width: 120, numeric: true, cell: (variant) => <span className="text-muted-foreground">{fmtIn(variant.basePrice, storeCurrencyCode)}</span> },
+                { key: "price", head: t("price"), width: 120, numeric: true, cell: priceOf },
+                {
+                  key: "breaks", head: t("quantityBreaks"), width: 176,
+                  cell: (variant) => breaksOf(variant) ?? <span className="text-muted-foreground">{t("noBreaks")}</span>,
+                },
+              ]}
+              stacked={(variant) => (
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    {productOf(variant)}
+                    <span className="block text-muted-foreground">{t("basePrice")}: {fmtIn(variant.basePrice, storeCurrencyCode)}</span>
+                  </div>
+                  <div className="shrink-0 text-end text-body tabular-nums">
+                    {priceOf(variant)}
+                    <div className="text-muted-foreground">{breaksOf(variant)}</div>
+                  </div>
                 </div>
-                <div className="shrink-0 text-end text-body tabular-nums">
-                  {priceOf(variant)}
-                  <div className="text-muted-foreground">{breaksOf(variant)}</div>
-                </div>
-              </div>
-            )}
-          />
+              )}
+            />
+          </div>
           <IndexPager
             label={r("showing", { start: formatNumber(first + 1), end: formatNumber(first + items.length), total: formatNumber(total) })}
             navLabel={r("page", { page: formatNumber(page), pages: formatNumber(pages) })}

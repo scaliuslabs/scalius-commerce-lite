@@ -107,13 +107,15 @@ export function DocumentLines<T extends PurchasingLine>({ lines, columns, stacke
 }) {
   return (
     <PurchasingLines lines={lines} {...paging}>{(pageLines) => (
-      <LineTable
-        lines={pageLines}
-        columns={columns}
-        stacked={stacked}
-        rowKey={(line) => line.variantId}
-        rowProps={(line) => ({ "data-purchasing-line": line.variantId })}
-      />
+      <div className="border-t">
+        <LineTable
+          lines={pageLines}
+          columns={columns}
+          stacked={stacked}
+          rowKey={(line) => line.variantId}
+          rowProps={(line) => ({ "data-purchasing-line": line.variantId })}
+        />
+      </div>
     )}</PurchasingLines>
   );
 }
