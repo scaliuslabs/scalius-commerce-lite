@@ -1434,7 +1434,9 @@ function boundaries(scope) {
     const style = getComputedStyle(element);
     const bordered = Number.parseFloat(style.borderTopWidth) > 0 && style.borderTopStyle !== "none";
     const back = behind(element);
-    const edge = bordered ? rgb(style.borderTopColor)?.channels ?? back : own(element) ?? back;
+    // The store's second button draws its line inside itself (an inset shadow), so that it is no wider with it than without.
+    const line = bordered ? null : /^(rgba?\([^)]*\)|color\([^)]*\)) 0px 0px 0px (\d+(?:\.\d+)?)px inset/.exec(style.boxShadow);
+    const edge = bordered ? rgb(style.borderTopColor)?.channels ?? back : line && Number(line[2]) >= 1 ? rgb(line[1])?.channels ?? back : own(element) ?? back;
     const reads = ratio(edge, back);
     if (reads < 2.95) problems.push(`${name(element)}: its ${bordered ? "border" : "fill, with no border drawn,"} reads ${reads.toFixed(2)}:1 on what is behind it, under 3:1: a buyer does not find it`);
   }
