@@ -449,6 +449,8 @@ const external = (href: string) => href.startsWith("https://");
   /* The card has the shape, and grows with its words; the photo fills it. */
   .bnr[data-layout="trio"] .bnr-slide {
     align-self: stretch;
+    /* As wide as its column also where a neighbour makes the row higher: its shape alone would widen it. */
+    inline-size: 100%;
     aspect-ratio: 5 / 4;
     border-radius: var(--theme-card-radius);
   }

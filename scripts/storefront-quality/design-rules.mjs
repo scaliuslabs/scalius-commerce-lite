@@ -33,6 +33,7 @@ export const DESIGN_RULES = {
   "hole": { fails: true, says: "A large empty hole stands in the page." },
   "adrift": { fails: true, says: "What opens over a phone's page leaves a strip of the page under it." },
   "on-the-thing": { fails: true, says: "Words lie on a product that was photographed on white." },
+  "sticks-out": { fails: true, says: "A part stands out of the row it belongs to." },
   "run-together": { fails: true, says: "The names of two links read as one." },
   "whose": { fails: true, says: "A product's button or words stand as near to the next product as to its own photo." },
   "no-air": { fails: true, says: "The last row of the page stands on the footer." },
@@ -906,6 +907,22 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       for (let node = text.el; node && !node.contains(image); node = node.parentElement) if (rgba(styleOf(node).backgroundColor)[3] > 0.6) ground = true;
       const on = ground ? null : text.visible.find((line) => Math.min(line.r, thing.r) - Math.max(line.l, thing.l) > 8 && Math.min(line.b, thing.b) - Math.max(line.t, thing.t) > 3);
       if (on) { add("on-the-thing", text.el, `"${text.text.slice(0, 60)}" lies on the photo of a product.`, on.part); break; }
+    }
+  }
+
+  // ── sticks-out: a part of a grid is wider than the grid, and nothing scrolls there ──
+  for (const grid of document.querySelectorAll("main *")) {
+    const style = styleOf(grid);
+    if (!/^(inline-)?grid$/.test(style.display) || !/visible/.test(style.overflowX) || !seen(grid)) continue;
+    const box = boxOf(grid);
+    const [left, right] = [box.l + Number.parseFloat(style.paddingLeft) + edgeWidth(style, "Left"), box.r - Number.parseFloat(style.paddingRight) - edgeWidth(style, "Right")];
+    for (const part of grid.children) {
+      const own = styleOf(part);
+      if (/absolute|fixed/.test(own.position) || own.display === "contents" || own.transform !== "none" || Number.parseFloat(own.marginLeft) < 0 || Number.parseFloat(own.marginRight) < 0 || !seen(part)) continue;
+      const it = boxOf(part);
+      if (it.w < 24 || it.h < 24 || !(paints(part) || /clip|hidden/.test(own.overflowX))) continue;
+      const out = Math.max(it.r - right, left - it.l);
+      if (out > 2) { add("sticks-out", part, `It is ${round(out)} px wider than the row it stands in.`, it); break; }
     }
   }
 

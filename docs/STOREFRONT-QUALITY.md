@@ -88,6 +88,7 @@ A state is reached as a buyer reaches it (`states.mjs`): scrolled past the first
 | `buried` | Words lie under another part of the page (a press area that reaches past its control hides nothing) |
 | `adrift` | What opens over a phone's page ends above the foot of the screen, the page in sight under it |
 | `on-the-thing` | Words without a ground of their own lie on a product photographed on white |
+| `sticks-out` | A part of a grid is over 2 px wider than the grid it stands in, and nothing scrolls there |
 | `run-together` | The names of two links on one line stand nearer than a space's width |
 | `whose` | A product without a box ends under 16 px above the next row's photo |
 | `no-air` | The page's last row ends under 16 px above a footer with a ground of its own |

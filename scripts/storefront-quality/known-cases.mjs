@@ -30,6 +30,8 @@ const GRID = (photos) => `<!doctype html><html lang="en"><meta name="viewport" c
 const TRIO = (high) => page(`<a href="#" style="display:block;height:${high}px;overflow:hidden;background:#e8edf3;padding:16px"><h2>Set the table</h2><p>Stoneware, fired twice.</p><span style="display:inline-flex;align-items:center;height:40px;margin-top:16px;padding:0 20px;border-radius:6px;background:#111;color:#fff">See the set</span></a>`);
 /** A thing on white with words beside it, or over it. */
 const THING = (over) => page(`<div data-pale style="position:relative;width:340px;height:260px;background:#e8edf3"><img alt="" src="${STUDIO}" style="position:absolute;inset:0;width:100%;height:${over ? 100 : 65}%;object-fit:contain;mix-blend-mode:darken"><h2 style="position:absolute;left:0;right:0;bottom:${over ? 90 : 12}px;text-align:center">Set the table for eight</h2></div>`);
+/** Two cards of a shape, the first one with more words than it has room for. */
+const TWO = (style) => page(`<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${["Ember pour-over kettle, one litre, matt black", "Bowl"].map((name) => `<a href="#" style="${style}align-self:stretch;aspect-ratio:5/4;overflow:clip;display:block;background:#dde;padding-top:80px">${name}<br>${name.length > 9 ? "Fired twice<br>In two glazes" : ""}</a>`).join("")}</div>`);
 /** Two names side by side under their photos. */
 const NAMES = (gap) => page(`<nav style="display:flex;gap:${gap}px">${["All Footwear", "Bags &amp; Carry"].map((name) => `<a href="#" style="flex:none;color:inherit;text-decoration:none;text-align:center"><span style="display:block;width:64px;height:64px;margin:auto;border-radius:50%;background:#dde"></span>${name}</a>`).join("")}</nav>`);
 /** Goods without boxes, two rows of them. */
@@ -178,6 +180,10 @@ export const KNOWN_CASES = {
     good: [page(`<h1>Shoes</h1><dialog open aria-modal="true" style="position:fixed;inset:auto 0 0;margin:0;border:0;padding:16px;box-sizing:border-box;width:100%;max-width:none;height:600px;background:#fff"><h2>Filter</h2><button class="btn">Show 11</button></dialog>`)],
   },
   "on-the-thing": { bad: [THING(true)], good: [THING(false)] },
+  "sticks-out": {
+    // The theme page's own picture, 31 December 2026: a card with a shape of its own in a row its neighbour makes higher.
+    bad: [TWO("")], good: [TWO("width:100%;"), page(`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;overflow-x:auto"><div style="width:400px;height:80px;background:#dde"></div><div style="height:80px;background:#dde"></div></div>`)],
+  },
   "run-together": {
     // The reviewer's picture, 31 December 2026: "All Footwear Bags & Carry" under two round photos.
     bad: [NAMES(2)], good: [NAMES(12)],
