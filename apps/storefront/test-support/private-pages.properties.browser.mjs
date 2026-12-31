@@ -2876,7 +2876,7 @@ try {
         else if (!entry.refused && entry.seed === undefined && state === states[0]) failures.push({ index, name: entry.name, where: "save", problems: [`refused at save (${issue?.reason}: ${issue?.message}); a legal document must be taken`], document: entry });
         return;
       }
-      assert.equal(answer.status, 200, `${entry.name}: the gallery did not take the document`);
+      assert.equal(answer.status, 200, `${entry.name}: the gallery did not take the document: ${answer.status === 200 ? "" : (await answer.text()).slice(0, 600)}`);
       if (entry.refused && state === states[0]) failures.push({ index, name: entry.name, where: "save", problems: [`the save took it; it must be refused (${entry.refused})`], document: entry });
       const { storage, tables, degraded, refused: compileRefused } = await answer.json();
       if (state === states[0]) drawn += 1;

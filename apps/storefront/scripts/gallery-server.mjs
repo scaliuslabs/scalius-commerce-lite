@@ -336,7 +336,7 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
         const { noorTheme } = await vite.ssrLoadModule("/src/gallery/noor.ts");
         const found = findEntry(makeId("app", "buyer-ui")).theme;
         const base = body.noor ? noorTheme(structuredClone(found)) : found;
-        const colors = reference ? { ...reference.REFERENCE_LIGHT_PALETTE } : body.palette?.startsWith("#") ? shared.storefrontBrandPalette(body.palette) : body.palette && shared.STOREFRONT_THEME_PALETTES[body.palette] ? { ...shared.STOREFRONT_THEME_PALETTES[body.palette] } : base.tokens.colors;
+        const colors = reference ? { ...reference.REFERENCE_LIGHT_PALETTE } : body.palette?.startsWith("#") ? shared.storefrontBrandPalette(body.palette) : body.palette && shared.STOREFRONT_THEME_PALETTES[body.palette] ? { ...shared.STOREFRONT_THEME_PALETTES[body.palette].light } : base.tokens.colors;
         const darkColors = reference ? { ...reference.REFERENCE_PALETTE } : shared.storefrontDarkPalette(colors);
         // `style`: the theme's Style corners (Theme -> Style: `radius`).
         // The reference's other theme tokens (its corners, lettering and grid) as a store reads its release; the case's scheme rules.
