@@ -47,16 +47,18 @@ export function ThemeInUse({ look, name, badge, actions, children }: { look: Pic
 export interface ThemeOffer { key: string; appId: string; name: string; line: string | null; note: string; picture: string | null }
 
 /** Looks beside each other: the themes large (three in a row), the other looks four in a row; then the themes of apps that are off, and `after` in a place of its own. */
-export function LookGrid({ id, title, help, looks, offers = [], large = false, current, suggested, labels, onOpen, after }: {
+export function LookGrid({ id, title, help, looks, offers = [], large = false, current, live, suggested, labels, onOpen, after }: {
   id: string;
   title: string;
   help: string;
   looks: readonly LookCard[];
   offers?: readonly ThemeOffer[];
   large?: boolean;
+  /** The look of the draft, and the one shoppers see. */
   current: string;
+  live: string;
   suggested: string | null;
-  labels: { inUse: string; app: string; suggested: string };
+  labels: { inUse: string; draft: string; app: string; suggested: string };
   onOpen: (id: string) => void;
   after?: ReactNode;
 }) {
@@ -76,7 +78,8 @@ export function LookGrid({ id, title, help, looks, offers = [], large = false, c
               <span className="flex w-full flex-col px-0.5">
                 <span className="flex w-full flex-wrap items-center gap-x-1.5 gap-y-1 text-body font-medium">
                   {look.name}
-                  {look.id === current ? <Badge variant="success">{labels.inUse}</Badge>
+                  {look.id === live ? <Badge variant="success">{labels.inUse}</Badge>
+                    : look.id === current ? <Badge variant="warning">{labels.draft}</Badge>
                     : look.app ? <Badge variant="secondary">{labels.app}</Badge>
                       : look.id === suggested ? <Badge variant="info">{labels.suggested}</Badge> : null}
                 </span>
@@ -124,7 +127,8 @@ export function LookDialog({ look, open, onOpenChange, labels, device, onDevice,
           <DialogDescription>{look.line}{look.sells ? <><br />{look.sells}</> : null}</DialogDescription>
         </DialogHeader>
         <Segmented aria-label={labels.shownAs} value={device} onValueChange={onDevice} options={[{ value: "computer", label: labels.computer }, { value: "phone", label: labels.phone }]} />
-        <div className="flex aspect-[16/10] w-full shrink-0 justify-center overflow-hidden rounded-xl bg-muted">
+        {/* Clipped, not hidden: a box of a fixed shape that hides gives its row no height in a window that scrolls, and the words would lie on it. */}
+        <div data-look-picture className="flex aspect-[16/10] w-full justify-center overflow-clip rounded-xl bg-muted">
           {device === "computer"
             ? <LookPicture id={look.id} name={look.name} tokens={look.tokens} pictures={look.pictures ?? null} eager className="h-full" />
             : <span className="mt-6 block w-2/5 shrink-0 overflow-hidden rounded-t-2xl shadow-card"><LookPicture id={look.id} name={look.name} tokens={look.tokens} pictures={look.pictures ?? null} device="phone" eager className="aspect-[39/78]" /></span>}

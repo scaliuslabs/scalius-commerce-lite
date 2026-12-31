@@ -110,6 +110,9 @@ function ThemeOverview({ workspace, refetch }: {
   const appKey = draft.apps?.template ?? null;
   const current = appKey ?? draft.start ?? THEMES[STOREFRONT_TEMPLATE_IDS.indexOf(draft.template)]!;
   const off = appKey && !looks.has(appKey) ? workspace.stoppedApps.find((app) => app.id === appKey.slice(0, appKey.indexOf("/"))) : undefined;
+  // What shoppers see is the published look, whatever the draft is on.
+  const published = workspace.published.theme as Theme;
+  const live = published.apps?.template ?? published.start ?? THEMES[STOREFRONT_TEMPLATE_IDS.indexOf(published.template)]!;
   const inUse = looks.get(current);
   const inUseName = inUse?.name ?? (off ? t("templateAppOff", { name: off.name }) : t("templateAppGone"));
 
@@ -200,7 +203,8 @@ function ThemeOverview({ workspace, refetch }: {
   const grid = {
     current,
     suggested: suggested && suggested !== current ? suggested : null,
-    labels: { inUse: words("inUse"), app: words("appBadge"), suggested: words("suggested") },
+    live,
+    labels: { inUse: words("inUse"), draft: words("yourDraft"), app: words("appBadge"), suggested: words("suggested") },
     onOpen: setOpened,
   };
 
@@ -224,7 +228,7 @@ function ThemeOverview({ workspace, refetch }: {
         )}
       >
         <p className="text-body text-muted-foreground">
-          {changed ? t("themeDraftNotLive") : null}{changed && workspace.lastPublished ? " " : null}
+          {changed ? (live !== current && looks.has(live) ? words("buyersSee", { name: looks.get(live)!.name }) : t("themeDraftNotLive")) : null}{changed && workspace.lastPublished ? " " : null}
           {workspace.lastPublished ? words("lastPublished", {
             name: actorText(themePublisher(workspace.lastPublished)),
             time: formatDateTime(new Date(workspace.lastPublished.createdAt), { dateStyle: "medium", timeStyle: "short" }),

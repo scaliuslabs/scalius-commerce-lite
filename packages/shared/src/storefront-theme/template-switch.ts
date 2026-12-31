@@ -46,16 +46,20 @@ export function storefrontRestoredTemplatePlan(current: StorefrontThemeDocument,
 type LeftTheme = Pick<StorefrontAppTemplateTheme, "sections" | "blocks" | "tokens">;
 
 /**
- * The document with light or dark as the merchant chose it. Where it stands as
- * the look he leaves brought it, he chose nothing: a dark look's own dark
- * would else stay on every look after it.
+ * The document with light or dark, and the buyers' switch, as the merchant
+ * chose them, each by itself. What stands as the look he leaves brought it he
+ * did not choose: a dark look's own dark would else stay on every look after it.
  */
 function withChosenScheme(current: StorefrontThemeDocument, fromTheme: LeftTheme | null | undefined): StorefrontThemeDocument {
   const from = STOREFRONT_TEMPLATE_IDS.find((id) => id === storefrontThemeTemplateKey(current));
   const brought: Pick<StorefrontThemeTokens, "colorScheme" | "colorSchemeToggle"> | undefined = from ? storefrontTemplateTheme(from, current.start).tokens : fromTheme?.tokens;
   const { tokens } = current;
-  if (!brought || tokens.colorScheme !== brought.colorScheme || tokens.colorSchemeToggle !== brought.colorSchemeToggle) return current;
-  return { ...current, tokens: { ...tokens, colorScheme: "light", colorSchemeToggle: false } };
+  if (!brought) return current;
+  return { ...current, tokens: {
+    ...tokens,
+    colorScheme: tokens.colorScheme === brought.colorScheme ? "light" : tokens.colorScheme,
+    colorSchemeToggle: tokens.colorSchemeToggle !== brought.colorSchemeToggle && tokens.colorSchemeToggle,
+  } };
 }
 
 /**

@@ -267,18 +267,24 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   const scrollPage = (top) => window.scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   /** What stands open for the setting being chosen: drawn again, it is opened again. */
   let opened = null;
+  /** The menu, if it stands open: a panel on a computer, a sheet on a phone. */
+  const openMenu = () => { const menu = document.getElementById("mobile-menu-panel"); return menu && (menu.open || menu.matches(":popover-open")) ? menu : null; };
   const putAway = () => {
     if (!opened) return;
-    const menu = document.getElementById("mobile-menu-panel");
-    if (opened === "menu") { if (menu && menu.matches(":popover-open")) menu.hidePopover(); }
-    else document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    if (opened === "menu") {
+      const menu = openMenu();
+      const close = menu && menu.open && menu.querySelector("[data-sheet-close]");
+      showing = true;
+      if (close) close.click();
+      else if (menu) menu.hidePopover();
+      showing = false;
+    } else document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     opened = null;
   };
   const openPart = (part) => {
     opened = part;
     if (part === "menu") {
-      const menu = document.getElementById("mobile-menu-panel");
-      if (menu && menu.matches(":popover-open")) return;
+      if (openMenu()) return;
       const opener = inSight("[data-menu-open]");
       showing = true;
       if (opener) opener.click();

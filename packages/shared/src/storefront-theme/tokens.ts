@@ -536,12 +536,14 @@ type SchemeTokens = Pick<StorefrontThemeTokens, "colors" | "colorScheme" | "dark
 
 /**
  * A look's tokens (a template's) over the store's: the merchant's colour
- * scheme and switch stay, unless the look shows dark colours of its own.
+ * scheme and switch stay; a look that is dark by itself keeps its dark colours.
  * Dark colours the merchant edited stay too; ones made from the old
  * colours are made again from the look's, so dark pages follow the new look.
  */
 export function storefrontTokensKeepingColorScheme<Tokens extends SchemeTokens>(look: Tokens, current: SchemeTokens | null): Tokens {
-  if (!current || storefrontThemeShowsDarkColors(look)) return look;
+  if (!current) return look;
+  // A dark look opens dark; the buyers' switch and their device's choice are the merchant's, on it as on any other.
+  if (storefrontThemeShowsDarkColors(look)) return { ...look, ...(current.colorScheme === "system" ? { colorScheme: "system" } : {}), colorSchemeToggle: look.colorSchemeToggle || current.colorSchemeToggle };
   const edited = current.darkColors !== null && !storefrontDarkColorsAreMade(current.colors, current.darkColors);
   const darkColors = edited ? current.darkColors : current.darkColors && storefrontDarkPalette(look.colors);
   return { ...look, colorScheme: current.colorScheme, darkColors, colorSchemeToggle: current.colorSchemeToggle };
