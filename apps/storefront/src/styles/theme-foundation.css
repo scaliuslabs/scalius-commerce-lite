@@ -1295,6 +1295,11 @@ html {
     &[open]::details-content {
       block-size: auto;
     }
+
+    /* A link to what is in it opens it at once: the page goes to a thing of full height, not to one still at nothing. */
+    &:has(:target)::details-content {
+      transition: none;
+    }
   }
 }
 
