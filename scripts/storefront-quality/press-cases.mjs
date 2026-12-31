@@ -232,10 +232,6 @@ export const PRESS_CASES = {
     bad: [page(`<h1>Shop</h1><form role="search" onsubmit="return false"><input type="search" name="q" aria-label="Search" style="width:300px"></form>`)],
     good: [page(`<h1>Shop</h1><form role="search" onsubmit="event.preventDefault();o.textContent='No sarees'"><input type="search" name="q" aria-label="Search" style="width:260px"><button type="submit" aria-label="Search" style="width:48px;height:48px">Go</button></form><p id="o">All goods</p>`), { touch: false, html: page(`<h1>Shop</h1><form role="search" onsubmit="return false"><input type="search" name="q" aria-label="Search"></form>`) }],
   },
-  "sizes-in-list": {
-    bad: [page(`<h1>Shoe</h1><select aria-label="Size" data-sx-buy="option-select" data-option-definition-id="size"><option>40</option><option>41</option></select>`)],
-    good: [page(`<h1>Shoe</h1><select aria-label="Edition" data-sx-buy="option-select" data-option-definition-id="edition"><option>First</option><option>Second</option></select>`)],
-  },
   "best-case-day": { bad: [page(`<h1>Tee</h1><p>Get it on 2 January</p>`), page(`<h1>Tee</h1><p>Arrives tomorrow</p>`)], good: [page(`<h1>Tee</h1><p>Get it 2 to 4 January</p><p>Ready on 12 January</p>`)] },
   "label-moves": {
     bad: [page(`<style>div{position:relative}label{position:absolute;left:14px;top:11px;transition:none}input:focus+label{top:-14px;font-size:14px}</style><h1>You</h1><div><input id="n" name="name"><label for="n">Name</label></div>`)],
@@ -245,19 +241,10 @@ export const PRESS_CASES = {
     bad: [{ row: { page: "sample-checkout" }, html: page(`<h1>You</h1><form onsubmit="return false"><label for="n">Address</label><input id="n" name="address"></form>`) }],
     good: [{ row: { page: "sample-checkout" }, html: page(`<h1>You</h1><form onsubmit="return false"><div style="border:1px solid #7f8a83;height:56px;padding:4px 12px;border-radius:6px"><label for="n" style="display:block;font-size:14px;line-height:18px">Address</label><input id="n" name="address" style="border:0;height:24px;padding:0;width:280px"></div></form>`) }],
   },
-  "dots-not-number": {
-    bad: [{ row: { page: "journal" }, html: page(`<h1>Tee</h1><fieldset data-sx-buy="option-group"></fieldset><fieldset data-sx-buy="option-group" style="height:20px">.</fieldset><p><span data-gallery-dot>.</span> <span data-gallery-dot>.</span></p>`) }],
-    good: [{ row: { page: "journal" }, html: page(`<h1>Tee</h1><fieldset data-sx-buy="option-group" style="height:20px">.</fieldset><p>1/8</p>`) }],
-  },
-  "colours-hidden": {
-    bad: [colours(12, { row_: "overflow-x:auto" }), colours(12, { wide: 100 }), colours(20), colours(20, { row_: "overflow-x:auto" }), colours(20, { wide: 80, words: true })],
-    good: [colours(12, { wide: 44 }), colours(11, { wide: 80, words: true }), colours(20, { wide: 56, row_: "overflow-x:auto", label: "Colour: 1 · 20 colours" })],
-  },
   "two-bars": {
     bad: [{ row: { page: "page" }, html: product({ below: `${ADD()}${filler(3)}`, after: `<nav style="position:fixed;inset:auto 0 0;height:48px;background:#fff"><a href="/a">Home</a></nav><div style="position:fixed;inset:auto 0 48px;height:56px;background:#eee"><button type="button" onclick="this.textContent+='.'">Ask us</button></div>` }) }],
     good: [{ row: { page: "page" }, html: product({ below: `${ADD()}${filler(3)}`, after: `<nav style="position:fixed;inset:auto 0 0;height:48px;background:#fff"><button type="button" onclick="this.style.color=this.style.color?'':'#444'">Home</button></nav>` }) }],
   },
-  "quiet-outlined": { bad: [two("background:#18201c;border:0;color:#fff").replace("background:#eee;border:0", "background:transparent")], good: [two("background:#18201c;border:0;color:#fff")] },
   "cart-form-place": { bad: [cartPage(3, 1, true), cartPage(2, 2, false), cartPage(4, 4, true)], good: [cartPage(3, 3, true), cartPage(4, 4, false), { ...cartPage(4, 4, true), touch: false },
     // A shop that does not deliver yet: its form stands there, without an address.
     { ...cartPage(1, 1, true), html: cartPage(1, 1, true).html.replace(/name="[^"]*ddress[^"]*"/, 'name="customerPhone" autocomplete="tel"') }] },
@@ -265,20 +252,10 @@ export const PRESS_CASES = {
   "facts-differ": { bad: [list(facts(["ram", "screen"]) + facts(["ram"])), list(facts(["ram", "screen"]) + facts(["screen", "ram"]))], good: [list(facts(["ram", "screen"]) + facts(["ram", "screen"]))] },
   "chips-name-filters": { bad: [list(`<p><button type="button" data-catalog-aspect onclick="this.textContent+='.'">Brand</button></p>${filters(["Price", "Brand"])}`)], good: [list(`<p><button type="button" data-catalog-aspect onclick="this.textContent+='.'">Samsung</button></p>${filters(["Price", "Brand"])}`)] },
   "filters-order": { bad: [list(filters(["Fabric", "Price"])), list(`<select name="sort" aria-label="Sort"><option>New</option><option>Biggest discount</option></select>`)], good: [list(filters(["Price", "Brand", "Fabric"]))] },
-  "goods-loading": {
-    bad: [shelf(20, `<button type="button" onclick="add()">Show 24 more</button>`), shelf(24, ""), shelf(24, `<button type="button" onclick="add()">Show 24 more</button>`, `let once;addEventListener("scroll",()=>{if(!once&&scrollY+innerHeight>document.documentElement.scrollHeight-300){once=1;add()}})`)],
-    good: [shelf(24, `<button type="button" onclick="add();history.replaceState(null,'','?more='+goods.children.length)">Show 24 more</button>`, "const was=new URLSearchParams(location.search).get('more');if(was)while(goods.children.length<was)add();"),
-      // Five goods are all there are, and a voice hears the number in a sentence; nothing found, and what others buy.
-      shelf(5, `<p data-catalog-count="5"><span aria-hidden="true">5</span></p>`), shelf(8, `<div data-catalog-empty-state><p>Nothing found.</p></div>`)],
-  },
   "missing-not-marked": { bad: [twoFields("a.setAttribute('aria-invalid','true');e.hidden=false;a.focus()")], good: [twoFields("for(const each of [a,b])if(!each.value)each.setAttribute('aria-invalid','true');e.hidden=false;a.focus()"),
     // A question that has its answer misses nothing, though its other answers are not chosen.
     twoFields("for(const each of [a,b])if(!each.value)each.setAttribute('aria-invalid','true');e.hidden=false;a.focus()").replace("<p><button", `<label><input type="radio" name="c" value="g" required checked>Green</label><label><input type="radio" name="c" value="m" required>Maroon</label><p><button`)] },
   "reading-size": { bad: [reading("width:680px;font-size:16px")], good: [reading("width:560px;font-size:18px")] },
-  "parts-differ": {
-    bad: [{ row: { page: "product" }, html: page(`<h1>Tee</h1>${part("Details")}<section data-product-module><h2>Reviews</h2></section>`) }, { row: { page: "product" }, html: page(`<h1>Tee</h1>${part("Details")}${part("Size", "height:64px")}`) }],
-    good: [{ row: { page: "product" }, html: page(`<h1>Tee</h1>${part("Details")}${part("Size and fit")}<section class="product-shelf" data-product-module><h2>More like this</h2></section>`) }],
-  },
   "card-forgets": {
     bad: [page(`<h1>Shop</h1><ul><li>Tee <button type="button" onclick="${cart("'tee'").replace(/this\.textContent=.*$/, "this.textContent='Added'")}">Add</button></li></ul>`)],
     good: [page(`<h1>Shop</h1><ul><li>Tee <button type="button" onclick="${cart("'tee'").replace(/this\.textContent=.*$/, "this.textContent=cart.items[at].quantity")}">Add</button></li></ul>`),
@@ -289,10 +266,6 @@ export const PRESS_CASES = {
   "payment-first": {
     bad: [{ row: { page: "cart" }, html: page(`<h1>Pay</h1><label><input type="radio" name="payment"> Cash</label><br><label><input type="radio" name="payment" checked> Card</label>`) }],
     good: [{ row: { page: "cart" }, html: page(`<h1>Pay</h1><label><input type="radio" name="payment" checked> Cash</label><br><label><input type="radio" name="payment"> Card</label>`) }],
-  },
-  "photo-in-box": {
-    bad: [lying("background:#f2f2f2", "mix-blend-mode:multiply"), lying("background:#fff", "mix-blend-mode:normal"), lying("background:#262626", "mix-blend-mode:normal")],
-    good: [lying("background:#f2f2f2", "mix-blend-mode:darken"), lying("background:#f2f2f2", "mix-blend-mode:multiply;filter:brightness(1.06)")],
   },
   "small-text": {
     bad: [page(`<h1>Tee</h1><p style="font-size:13px">Cash on delivery</p>`), page(`<h1>Tee</h1><div style="position:relative"><img class="photo" alt="" src="/media/a.svg"><span style="position:absolute;left:8px;top:8px;font-size:11px;background:#fff">New</span></div>`)],

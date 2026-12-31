@@ -5,7 +5,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { REPORT_STYLE, esc } from "../quality-shared/report-kit.mjs";
 import { whatShows } from "./pairs-report.mjs";
-import { PRESS_RULES, waitsForRedesign } from "./press-page.mjs";
+import { PRESS_RULES } from "./press-page.mjs";
 
 /** Findings of one rule on one piece of code, made by one other piece, are one cause. */
 export function groupCauses(results) {
@@ -72,7 +72,7 @@ export function writePressReport(out, report) {
   writeFileSync(join(out, "pressed.json"), `${JSON.stringify(report, null, 1)}\n`);
   const byRule = Object.groupBy(report.causes, (cause) => cause.rule);
   const lines = (cause) => [
-    `${cause.at}${cause.why ? `  <- ${cause.why}` : ""}${waitsForRedesign(cause) ? "  (waits for the redesign)" : ""}`,
+    `${cause.at}${cause.why ? `  <- ${cause.why}` : ""}`,
     `    ${cause.ids.length} page(s), e.g. ${cause.ids.slice(0, 4).join(" ")}; shows with ${cause.shows.join(", ") || "no one setting"}`,
     ...cause.examples.slice(0, 3).map((example) => `    - ${example.id}: ${howOf(example.trail) || example.what}: ${example.message}${example.film ? ` [${example.film}]` : ""}`),
   ].join("\n");
@@ -80,7 +80,7 @@ export function writePressReport(out, report) {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>The shop, used</title><style>${REPORT_STYLE}
 .cause{background:var(--card);border:1px solid var(--line);border-radius:8px;margin:10px 0;padding:12px}.cause img{max-width:100%;max-height:420px;display:block;margin-top:8px;border:1px solid var(--line)}.n{color:var(--muted);font-weight:400}</style></head><body><main>
 <h1>The shop, used like a buyer</h1><p class="sub"><span>${report.pages} pages</span><span>${report.uses} uses</span><span>${report.causes.length} causes</span><span>${report.seconds} s</span></p>
-${Object.entries(byRule).map(([rule, causes]) => `<h2>${esc(PRESS_RULES[rule])} <span class="n">${esc(rule)}, ${causes.length}</span></h2>${causes.map((cause) => `<div class="cause"><code>${esc(cause.at)}</code>${cause.why ? ` by <code>${esc(cause.why)}</code>` : ""} <span class="n">${cause.ids.length} page(s)${waitsForRedesign(cause) ? ", waits for the redesign" : ""}; ${esc(cause.shows.join(", ") || "no one setting")}</span>${cause.examples.slice(0, 3).map((example) => `<p>${esc(howOf(example.trail) || example.what)}: ${esc(example.message)} <span class="n">${esc(example.id)}</span></p>${example.film ? `<img src="${esc(example.film)}" alt="">` : ""}`).join("")}</div>`).join("")}`).join("\n")}
+${Object.entries(byRule).map(([rule, causes]) => `<h2>${esc(PRESS_RULES[rule])} <span class="n">${esc(rule)}, ${causes.length}</span></h2>${causes.map((cause) => `<div class="cause"><code>${esc(cause.at)}</code>${cause.why ? ` by <code>${esc(cause.why)}</code>` : ""} <span class="n">${cause.ids.length} page(s); ${esc(cause.shows.join(", ") || "no one setting")}</span>${cause.examples.slice(0, 3).map((example) => `<p>${esc(howOf(example.trail) || example.what)}: ${esc(example.message)} <span class="n">${esc(example.id)}</span></p>${example.film ? `<img src="${esc(example.film)}" alt="">` : ""}`).join("")}</div>`).join("")}`).join("\n")}
 </main></body></html>`;
   const file = join(out, "pressed.html");
   writeFileSync(file, html);

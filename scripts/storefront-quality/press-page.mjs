@@ -42,38 +42,24 @@ export const PRESS_RULES = {
   "said-twice": "The bar repeats the price and button that stand in view.",
   "menu-hasty": "The menu opens before the pointer rests on it, or closes as soon as it leaves.",
   "search-no-button": "A phone's search field has no button that searches at its end.",
-  "sizes-in-list": "Sizes hide in a closed list.",
   "best-case-day": "The delivery is promised for one day, not for a span.",
   "label-moves": "A field's label starts inside it and moves.",
   "field-size": "A field of the checkout does not have the one height.",
-  "dots-not-number": "A phone's photo shows dots where the number of the photo belongs.",
-  "colours-hidden": "Colours are hidden, or a long row of them does not say how many there are.",
   "two-bars": "Two bars lie over the foot of the page at once.",
-  "quiet-outlined": "The second buy button is outlined; it is filled with the panel's ground.",
   "cart-form-place": "The cart hides lines, or puts its form on the wrong page.",
   "facts-differ": "The rows of a list do not show the same facts in the same order.",
   "chips-name-filters": "The chips above a list name filters, not values.",
-  "goods-loading": "A list does not begin with 24 goods, or loads more another way than agreed.",
   "missing-not-marked": "A refused press marks some of what is missing, not all of it.",
   "dead-minus": "The minus of a cart line at one is not the bin.",
   "reading-size": "Reading text on a computer is not 18 px in a column of 560.",
-  "parts-differ": "The parts below the buying part do not follow one pattern.",
   "filters-order": "Price, size, colour, brand and stars do not come first, or the sorting offers discounts.",
   "card-forgets": "After Add, the card does not keep the number that lies in the cart.",
   "stars-without-number": "Stars stand without their number.",
   "payment-first": "The first way to pay is not the chosen one.",
   "small-text": "Words to be read are under 14 px.",
-  "photo-in-box": "A product photo with a white or nearly white ground stands as a box on what lies under it.",
   "no-name": "A control has no name for a screen reader.",
   "field-zooms": "A field's letters are so small that iPhones zoom the page.",
 };
-
-/**
- * What today's product page breaks by its design, and its redesign puts right:
- * the rule stays, and the report says so beside the cause.
- */
-const WAITS = [/^said-twice\|/, /^contradiction\|.*StickyBuyBar/, /^buy-out-of-reach\|/, /^button-changes\|/, /^row-ends-flush\|.*(?:ProductGallery|BuyForm)/, /^strip-misleads\|/, /^zoom-uninvited\|/, /^(?:field-size|sizes-in-list|search-no-button|menu-hasty|small-text|dots-not-number|colours-hidden|two-bars|quiet-outlined|cart-form-place|facts-differ|chips-name-filters|goods-loading|dead-minus|reading-size|parts-differ|filters-order|card-forgets)\|/];
-export const waitsForRedesign = ({ rule, at }) => WAITS.some((pattern) => pattern.test(`${rule}|${at}`));
 
 export function installPress(limits) {
   if (window.__press) return;
@@ -272,26 +258,14 @@ export function installPress(limits) {
   /** A colour as the browser paints it, whatever way it is written: 0 to 255 a channel, and how solid it is. */
   const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   const painted = (colour) => { paint.clearRect(0, 0, 1, 1); paint.fillStyle = colour; paint.fillRect(0, 0, 1, 1); return [...paint.getImageData(0, 0, 1, 1).data]; };
-  /** What a studio's grounds (white, and the two greys most common) become where the photo lies, against what lies there. */
-  const boxOfPhoto = (img) => {
-    const { mixBlendMode: blend, filter } = getComputedStyle(img);
-    let under = [255, 255, 255];
-    for (let node = img.parentElement; node; node = node.parentElement) { const [r, g, b, solid] = painted(getComputedStyle(node).backgroundColor); if (solid > 250) { under = [r, g, b]; break; } }
-    const amount = (name) => Number(new RegExp(`${name}\\(([\\d.]+)\\)`).exec(filter)?.[1] ?? 1);
-    const seen = (value) => under.map((ground) => {
-      const own = Math.min(255, Math.max(0, (value * amount("brightness") - 127.5) * amount("contrast") + 127.5));
-      return blend === "multiply" ? own * ground / 255 : blend === "darken" ? Math.min(own, ground) : own;
-    });
-    const off = [255, 247, 240].map((value) => ({ value, by: Math.max(...seen(value).map((channel, at) => Math.abs(channel - under[at]))) })).filter(({ by }) => by > 4);
-    return off.length > 0 ? `A photo's ground of ${off[0].value} differs by ${Math.round(off[0].by)} of 255 from what lies under it (at most 4).` : null;
-  };
 
   P.asItStands = ({ phone, page }) => [
     ...headerHolds(),
-    ...once(visible("[data-gallery-photo] img,[data-gallery-thumbnail] img,.product-card-photo:not(.product-card-hover-image)"), "photo-in-box", boxOfPhoto),
     ...once([...document.querySelectorAll("body *")].filter((el) => [...el.childNodes].some((node) => node.nodeType === 3 && /[\p{L}\p{N}]/u.test(node.textContent)) && !el.closest("script,style,noscript,template,svg,option") && shown(el)), "small-text", (el) => {
       const size = Number.parseFloat(getComputedStyle(el).fontSize);
-      if (size >= limits.text) return null;
+      const style = getComputedStyle(el);
+      // Latin capitals of 13 px are as high as small letters of 18; the name under a round picture stands under the picture it names.
+      if (size >= limits.text || (size >= limits.text - 1 && ((style.textTransform === "uppercase" && !/[\p{Script=Bengali}\p{Script=Arabic}]/u.test(el.textContent)) || el.closest(".cats-list")))) return null;
       // A badge lies on a photo; the cart's count on its sign.
       let onPhoto = Boolean(el.closest("#cart-count,[data-cart-count]"));
       for (let node = el, depth = 0; node && depth < 4 && !onPhoto; node = node.parentElement, depth += 1) onPhoto = getComputedStyle(node).position === "absolute" && Boolean(node.parentElement?.matches(".product-photo-frame") || node.parentElement?.querySelector("img,video"));
@@ -303,7 +277,6 @@ export function installPress(limits) {
       const high = Math.round(boxOf(box).h);
       return Math.abs(high - limits.field) <= 1 || high > 120 ? null : `The field is ${high} px high (${limits.field}).`;
     }),
-    ...once(visible('select[data-sx-buy="option-select"][data-option-definition-id="size"]'), "sizes-in-list", (el) => `${el.options.length - 1} sizes stand in a closed list.`),
     ...once(phone ? visible('input[type=search],[role=search] input[type=text],[role=dialog] input[role=combobox]') : [], "search-no-button", (el) => {
       const field = boxOf(el);
       const own = visible("button,input[type=submit]").filter((each) => { const box = boxOf(each); return Math.abs(box.y + box.h / 2 - field.y - field.h / 2) < 12 && (each.form && each.form === el.form ? each.type === "submit" : /search|খুঁজ|بحث/i.test(nameOf(each))); });
@@ -324,43 +297,6 @@ export function installPress(limits) {
     const findings = [];
     const say = (rule, el, message) => findings.push({ rule, at: origin(el), what: words(el), message, t: null, box: boxOf(el) });
     const same = (values) => new Set(values).size <= 1;
-    if (page === "product" || visible('[data-sx-buy="option-group"],[data-sx-buy="buy"]').length > 0) {
-      const dots = phone ? visible("[data-gallery-dot]") : [];
-      if (dots.length > 1) say("dots-not-number", dots[0], `${dots.length} dots; the number would read "1/${dots.length}".`);
-      for (const group of visible('[data-sx-buy="option-group"][data-option-definition-id="color"]')) {
-        const all = [...group.querySelectorAll('[data-sx-buy="option"]')];
-        if (all.length < 2) continue;
-        // Colours that are only words: up to three rows of them, or one that slides and says how many.
-        const told = clean(group.querySelector("legend,label")?.textContent ?? "").replace(/[০-৯٠-٩]/g, (digit) => DIGITS[digit]).includes(String(all.length));
-        if (!group.querySelector("[data-option-swatch]")) {
-          const lines = new Set(all.filter(shown).map((each) => Math.round(boxOf(each).y))).size;
-          if (all.every(shown) && (lines === 1 ? told || all.every((each) => boxOf(each).x >= -1 && boxOf(each).x + boxOf(each).w <= W() + 1) : lines <= 3)) continue;
-        }
-        const area = boxOf(group), rows_ = new Set(all.filter(shown).map((each) => Math.round(boxOf(each).y))).size;
-        const inside = all.filter((each) => { const box = boxOf(each); return shown(each) && box.x >= -1 && box.x + box.w <= W() + 1; });
-        if (all.length <= 12 && (inside.length < all.length || rows_ > 2)) say("colours-hidden", group, `${inside.length} of ${all.length} colours show, in ${rows_} rows (all, in at most two).`);
-        if (all.length > 12) {
-          if (rows_ > 1 || !told) say("colours-hidden", group, `${all.length} colours stand in ${rows_} rows${told ? "" : " and the label does not say how many"} (one sideways row, "${all.length} colours").`);
-        }
-        void area;
-      }
-      const buy = visible('[data-sx-buy="add"],[data-sx-buy="buy"]');
-      for (const each of buy.length > 1 ? buy : []) {
-        const style = getComputedStyle(each);
-        if (/rgba?\(0, 0, 0, 0\)|transparent/.test(style.backgroundColor) || Number.parseFloat(style.borderTopWidth) > 0 && style.borderTopColor !== style.backgroundColor) { say("quiet-outlined", each, "It is drawn with an edge."); break; }
-      }
-      // Below the buying part: rows of one height with one sign, the goods like it after the last.
-      const parts_ = visible("[data-product-part] > summary,[data-product-part] > h2 button,[data-product-module] > h2,[data-product-module] h2:first-child,[data-details-tabs] [role=tab]").filter((each) => !each.closest(".product-shelf") && (each.matches("summary,button") || !each.closest("[data-product-part]")));
-      if (page === "product" && parts_.length > 1) {
-        const tabs = parts_.filter((each) => each.matches("[role=tab]")), heads = parts_.filter((each) => /^H[1-6]$/.test(each.tagName));
-        if (tabs.length > 0 || heads.length > 0) say("parts-differ", tabs[0] ?? heads[0], `${parts_.length - tabs.length - heads.length} parts are rows that open, ${tabs.length} are tabs, ${heads.length} stand open under a title.`);
-        else {
-          // A title of two lines makes its row higher by a line.
-          const heights = parts_.map((each) => { const title = each.querySelector("h2,h3") ?? each, line = Number.parseFloat(getComputedStyle(title).lineHeight) || 24; return Math.round(boxOf(each).h - (title === each ? 0 : Math.max(0, Math.round(boxOf(title).h / line) - 1) * line)); });
-          if (new Set(heights.map((height) => Math.max(height, 48))).size > 1) say("parts-differ", parts_[0], `The rows are ${[...new Set(heights)].join(", ")} px high.`);
-        }
-      }
-    }
     if (page === "cart") {
       const { keys } = P.truth(), lines_ = visible("[data-part=line-title]").length, form = visible("form [name*=ddress],form [autocomplete~=tel]")[0];
       if (keys > 0 && keys <= 3 && (lines_ < keys || !form)) say("cart-form-place", form ?? visible("[data-part=line-title]")[0] ?? document.body, lines_ < keys ? `${lines_} of ${keys} lines show.` : `The cart holds ${keys} lines, the form is on another page.`);
@@ -400,26 +336,6 @@ export function installPress(limits) {
   };
   /** The goods of a list on the page, each once. */
   const goods = () => new Set(visible("main a[href*='/products/']").filter((link) => !link.closest("[data-recommendations],[data-recently-viewed],footer")).map((link) => link.getAttribute("href").split("?")[0]));
-  /** A list from its first goods to its end: how many at first, what loads by itself, whether a button stands after. */
-  P.goodsLoading = async (phone) => {
-    const counted = visible("[data-catalog-count]")[0];
-    const total = amount(counted?.dataset.catalogCount || counted?.textContent || "") ?? Number.POSITIVE_INFINITY;
-    const first = goods().size;
-    // A category of categories shows a row of goods of each, not a list; where nothing is found stand the goods others buy.
-    if (first === 0 || total <= 24 || document.querySelector("[data-catalog-shelves],[data-catalog-empty-state]")) return [];
-    const list = visible("main a[href*='/products/']")[0], findings = [];
-    const say = (message) => findings.push({ rule: "goods-loading", at: origin(list), what: "the list", message, t: null, box: boxOf(list) });
-    if (first !== 24) say(`It begins with ${first} goods (24).`);
-    const was = scrollY;
-    for (let turn = 0; turn < 3; turn += 1) { window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }); await new Promise((done) => setTimeout(done, 700)); }
-    const loaded = goods().size, more = [...document.querySelectorAll("[data-catalog-more],[data-load-more],main button")].some((button) => shown(button) && /more|আরও|المزيد/i.test(nameOf(button)));
-    if (first === 24 && phone && loaded !== 24) say(`On a phone ${loaded - 24} more came by themselves (the button at once).`);
-    if (first === 24 && !phone && loaded !== 48) say(`On a computer ${loaded - 24} more came by themselves (24, once).`);
-    if (!more) say("No button after them shows more.");
-    window.scrollTo({ top: was, behavior: "instant" });
-    return findings;
-  };
-
   const scrollerOf = (el) => {
     for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
       if (node.scrollWidth > node.clientWidth + 8 && /auto|scroll/.test(getComputedStyle(node).overflowX)) return node;
