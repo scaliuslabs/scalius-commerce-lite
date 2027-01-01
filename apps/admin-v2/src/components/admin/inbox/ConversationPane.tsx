@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, MessagesSquare, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PanelRight } from "lucide-react";
+import { ArrowLeft, MessagesSquare, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PanelRight, UserRound } from "lucide-react";
 import { toast } from "~/lib/toast";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { cn } from "@scalius/shared/utils";
@@ -27,10 +27,12 @@ import { ConversationFind } from "./ConversationFind";
 import { ConversationAssigneeDialog } from "./ConversationAssigneeDialog";
 import { ConversationComposer } from "./ConversationComposer";
 import { ConversationMessages, type ConversationFollowRequest } from "./ConversationMessages";
-import { channelLabel, threadTitleWithTopic } from "./conversation-format";
+import { isErasedText } from "@scalius/shared/customer-erasure";
+import { buyerName, channelLabel, threadTitleWithTopic } from "./conversation-format";
 import { threadQueryOptions, type StaffThread } from "~/lib/api-query-options/inbox";
 import { useMarkRead, useUpdateThread } from "./inbox-api";
 import type { InboxSearch } from "./inbox-search";
+import { copyText } from "~/lib/copy-text";
 
 const STATUS_BADGE: Record<string, BadgeVariant> = { open: "attention", pending: "info", closed: "secondary" };
 
@@ -136,8 +138,8 @@ export function ConversationPane({
           </Button>
         </TooltipTrigger><TooltipContent>{t(listHidden ? "showList" : "hideList")}</TooltipContent></Tooltip> : null}
         <div className="flex min-w-0 flex-1 flex-col">
-          <h2 id="conversation-title" className="truncate text-heading-md" title={data.customerName?.trim() || t("unknownCustomer")}>
-            {data.customerName?.trim() || t("unknownCustomer")}
+          <h2 id="conversation-title" className="truncate text-heading-md" title={buyerName(t, data.customerName)}>
+            {buyerName(t, data.customerName)}
           </h2>
           <p className="truncate text-body text-muted-foreground" title={threadTitleWithTopic(t, data, locale)}>
             {threadTitleWithTopic(t, data, locale)}{!split && data.assigneeName ? ` · ${data.assigneeName}` : ""}
@@ -148,7 +150,8 @@ export function ConversationPane({
         {canReply && split ? <div className="hidden shrink-0 items-center gap-2 @2xl/thread:flex">
           <Button type="button" size="sm" variant="ghost" disabled={update.isPending}
             onClick={() => setAssignmentOpen(true)}>
-            {data.assigneeName ?? t("unassigned")}
+            {/* A face says "who has it" and makes the name read as a button. */}
+            <UserRound aria-hidden />{data.assigneeName ?? t("unassigned")}
           </Button>
           <Button type="button" size="sm" variant="outline" loading={update.isPending}
             onClick={() => change({ status: data.status === "closed" ? "open" : "closed" }, data.status === "closed" ? "toast.reopened" : "toast.closed")}>
@@ -172,7 +175,7 @@ export function ConversationPane({
             </> : null}
 <DropdownMenuItem onSelect={() => setFindOpenFor(data.id)}>{t("find")}</DropdownMenuItem>
             {data.customerId && canViewCustomer ? <DropdownMenuItem asChild><Link to="/admin/customers/$customerId/edit" params={{ customerId: data.customerId }}>{t("viewCustomer")}</Link></DropdownMenuItem> : null}
-            <DropdownMenuItem onSelect={() => { void navigator.clipboard.writeText(new URL(withDashboardBasePath(`/admin/inbox/${encodeURIComponent(data.id)}`), window.location.origin).href).then(() => toast.success(t("linkCopied"))).catch(() => toast.error(t("copyFailed"))); }}>{t("copyLink")}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => { void copyText(new URL(withDashboardBasePath(`/admin/inbox/${encodeURIComponent(data.id)}`), window.location.origin).href).then(() => toast.success(t("linkCopied"))).catch(() => toast.error(t("copyFailed"))); }}>{t("copyLink")}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
@@ -182,7 +185,9 @@ export function ConversationPane({
       <ConversationMessages finding={findOpen} findRequest={findRequest?.conversationId === data.id ? findRequest : undefined} onCloseFind={closeFind} thread={data} currentUserId={currentUserId} active={active && !findOpen} onReadFrontier={onReadFrontier}
         followRequest={followRequest} className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-4" />
       <footer className="shrink-0 border-t p-2 sm:p-3">
-        {canReply ? (
+        {isErasedText(data.customerName) ? (
+          <p className="text-body text-muted-foreground">{t("erasedNoReply")}</p>
+        ) : canReply ? (
           <ConversationComposer key={data.id} conversationId={data.id} chat={data.channel ? { sendsPhotos: data.sendsPhotos, channel: channelLabel(t, data.channel, data.channelName) } : undefined} focusRequest={focusRequest?.conversationId === data.id ? focusRequest : undefined}
             onPosted={(posted) => { setFindOpenFor(undefined); setFollowRequest({ conversationId: posted.id, seq: posted.messages.at(-1)?.seq ?? 0 }); }} />
         ) : (

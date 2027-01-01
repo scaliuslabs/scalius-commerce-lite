@@ -1,3 +1,4 @@
+import { seededName } from "~/lib/seeded-names";
 import { InlineError } from "~/components/admin/states/InlineError";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -270,7 +271,7 @@ export function breakdownRow(
   }
   else if (kind === "city") name = row.key || t("token.city");
   else if (kind === "zone") name = row.label || word(`token.${row.key}`, row.key);
-  else name = row.label || row.key || t("token.none");
+  else name = row.label ? seededName({ name: row.label }) : row.key || t("token.none");
   // A row is one (key, label) group in the query: a channel's key repeats per source.
   return { key: JSON.stringify([row.key, row.label]), name, detail, value: row.totalSales, orders: row.orders };
 }

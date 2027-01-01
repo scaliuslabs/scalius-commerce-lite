@@ -290,7 +290,11 @@ export function SummarySection() {
             </div>
           ) : null}
           <div className="flex justify-between gap-4 border-t pt-2 font-semibold">
-            <dt>{t("total")}</dt>
+            {/* The sign stands beside the word, so the card keeps its height while the total loads. */}
+            <dt className="flex items-center gap-2" aria-live="polite">
+              {t("total")}
+              {manualQuote.isLoading ? <><Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" /><span className="sr-only">{t("calculating")}</span></> : null}
+            </dt>
             <dd className={total == null ? "text-destructive" : undefined}>
               {total != null
                 ? fmt(total)
@@ -298,18 +302,6 @@ export function SummarySection() {
             </dd>
           </div>
         </dl>
-
-        {/* Always one line tall so the card does not jump while the total loads. */}
-        <p className="flex min-h-5 items-start gap-2 text-body text-muted-foreground" aria-live="polite">
-          {manualQuote.isLoading ? (
-            <>
-              <span className="flex h-5 items-center">
-                <Loader2 className="h-4 w-4 animate-spin" />
-              </span>
-              {t("calculating")}
-            </>
-          ) : null}
-        </p>
       </CardContent>
     </Card>
   );

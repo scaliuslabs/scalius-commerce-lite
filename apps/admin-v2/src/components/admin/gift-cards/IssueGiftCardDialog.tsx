@@ -31,6 +31,7 @@ import { maskedGiftCard, todayStoreDay } from "./gift-card-format";
 import { useIssueGiftCard } from "./use-gift-card-mutations";
 import { DateInput } from "~/components/ui/date-input";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
+import { copyText } from "~/lib/copy-text";
 
 /** The first API field error the dialog can place on a field (`recipient.phone` → the contact field). */
 function serverFieldIssue(error: unknown): { field: IssueField; message: string } | null {
@@ -107,7 +108,7 @@ export function IssueGiftCardDialog({ open, onOpenChange }: {
 
   const copy = async (code: string) => {
     try {
-      await navigator.clipboard.writeText(code);
+      await copyText(code);
       setCopied("copied");
     } catch {
       setCopied("failed");

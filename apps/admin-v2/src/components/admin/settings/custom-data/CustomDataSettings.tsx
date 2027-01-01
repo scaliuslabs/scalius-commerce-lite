@@ -133,7 +133,7 @@ export function CustomDataSettings() {
                   {canEdit ? (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("actionsFor", { name: definition.name })}>
+                        <Button type="button" variant="ghost" size="icon-line" aria-label={t("actionsFor", { name: definition.name })}>
                           <MoreHorizontal aria-hidden="true" />
                         </Button>
                       </DropdownMenuTrigger>

@@ -21,6 +21,7 @@ import { resourceMessages } from "~/i18n/resource";
 import { orderErrorMessage, useSendOrderPaymentLink, useTurnOffOrderPaymentLinks } from "~/lib/api-mutations/orders";
 import { orderPaymentLinkQueryOptions } from "~/lib/api-query-options/orders";
 import { formatCurrencyAmount, formatOrderDate } from "./formatters";
+import { copyText } from "~/lib/copy-text";
 
 /** Refusals a payment setting can clear: the way there is offered beside the reason. */
 const SETTINGS_REFUSALS: ReadonlySet<string> = new Set(["no_online_method", "method_unavailable", "method_not_accepted"]);
@@ -52,7 +53,7 @@ export function PaymentLinkDialog({ open, onOpenChange, orderId }: { open: boole
     }
     if (!url) return;
     try {
-      await navigator.clipboard.writeText(url);
+      await copyText(url);
     } catch {
       return setUncopied(url);
     }

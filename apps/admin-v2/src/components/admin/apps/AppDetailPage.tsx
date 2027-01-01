@@ -422,7 +422,8 @@ function AppPage({ app, section }: { app: AppDetail; section: AppSection }) {
         backTo="/admin/apps"
         title={(
           <span className="flex items-center gap-3">
-            <AppIcon src={app.icon} />
+            {/* 32px on the title's 24px line: the line keeps its height, and the back arrow its place beside the name. */}
+            <AppIcon src={app.icon} size="sm" className="-my-1" />
             {app.name}
           </span>
         )}

@@ -34,6 +34,7 @@ import { SettingsCheckbox } from "./SettingsCheckbox";
 import { FieldRow } from "~/components/ui/field";
 import { sameFormValue } from "~/lib/form-values";
 import { useCommand } from "~/lib/use-command";
+import { copyText } from "~/lib/copy-text";
 
 function refreshCheckout(queryClient: ReturnType<typeof useQueryClient>, key: readonly unknown[]) {
   return Promise.all([
@@ -99,10 +100,10 @@ function CopyField({ id, label, value }: { id: string; label: string; value: str
           type="button"
           variant="outline"
           onClick={() =>
-            void navigator.clipboard.writeText(value).then(() => {
+            void copyText(value).then(() => {
               setCopied(true);
               setTimeout(() => setCopied(false), 2000);
-            })}
+            }, () => toast.error(t("copyFailed")))}
         >
           {copied ? t("copied") : t("copy")}
         </Button>

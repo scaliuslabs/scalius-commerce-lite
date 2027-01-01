@@ -44,6 +44,7 @@ import {
   useUpdateStoreLanguage,
 } from "~/lib/api-query-options/translations";
 import { languageName, nativeLanguageName } from "~/lib/language-name";
+import { cn } from "@scalius/shared/utils";
 import { LANGUAGE_CODES } from "~/lib/language-codes";
 import { SettingsCard, SettingsCardLoading } from "../SettingsPage";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
@@ -96,8 +97,9 @@ export function LanguagesSettings() {
       ))}
     </span>
   ) : <span className="text-muted-foreground">{t("noWebAddress")}</span>;
-  const actionsOf = (language: StoreLanguage) => (
-    <span className="flex shrink-0 items-center justify-end gap-1">
+  const actionsOf = (language: StoreLanguage, stacked = false) => (
+    // Stacked, the 44px buttons stand on the name's line instead of under it.
+    <span className={cn("flex shrink-0 items-center justify-end gap-1", stacked && "-my-3 sm:pointer-fine:-my-1")}>
       {language.isDefault ? null : (
         <Button variant="ghost" size="sm" asChild>
           <Link to="/admin/translations" search={{ locale: language.locale }}>{t("translate")}</Link>
@@ -166,7 +168,7 @@ export function LanguagesSettings() {
                   <div className="flex flex-wrap items-center gap-2 text-body">{statusOf(language)}{addressesOf(language)}</div>
                   {language.isDefault ? null : <p className="text-body text-muted-foreground">{t("translated")}: {t("translatedCount", { count: language.translatedResources })}</p>}
                 </div>
-                {actionsOf(language)}
+                {actionsOf(language, true)}
               </div>
             )}
           />

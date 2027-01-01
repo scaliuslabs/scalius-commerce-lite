@@ -27,7 +27,7 @@ import { FormContainer } from "@/components/admin/shared/FormContainer";
 import { AdminPhoneInput, normalizeAdminPhone } from "@/components/admin/shared/AdminPhoneInput";
 import { apiData, type ApiBody, type ApiResult } from "@/lib/api";
 import { customerFormSchema, type CustomerFormValues } from "@/lib/customer-form-schema";
-import type { CustomerDto } from "@/lib/api-query-options/customers";
+import { customerQueryOptions, type CustomerDto } from "@/lib/api-query-options/customers";
 import { useEntityFormSubmit } from "@/hooks/use-entity-form-submit";
 import { queryKeys } from "@/lib/query-keys";
 import { usePermissions } from "@/contexts/PermissionContext";
@@ -47,6 +47,7 @@ import { shownText } from "~/lib/erased-text";
 import { Field, ReadOnlyValue } from "~/components/ui/field";
 import { Page } from "~/components/admin/resource/Page";
 import { MerchantError } from "~/lib/merchant-error";
+import { SaveConflict } from "~/components/admin/shared/save-errors";
 import { lazy } from "~/lib/lazy";
 
 // A saved customer's side cards (marketing consent, saved payment methods, tax
@@ -137,6 +138,21 @@ export function toCustomerUpdate(
   };
 }
 
+const CONTACT = ["name", "email", "phone"] as const;
+type Contact = Partial<Pick<CustomerFormValues, (typeof CONTACT)[number]>>;
+
+/**
+ * Whether somebody else saved a field this form is about to write. A customer
+ * has no revision the save could be refused by, so the form looks itself
+ * before it writes, and asks as every other form does.
+ */
+export function savedMeanwhile(base: Contact, now: Contact, mine: Contact, changed: Partial<Record<keyof CustomerFormValues, unknown>>): boolean {
+  return CONTACT.some((field) => {
+    const [was, is, will] = [base, now, mine].map((contact) => contact[field] || null);
+    return Boolean(changed[field]) && is !== was && is !== will;
+  });
+}
+
 /**
  * A new customer: the contact and, when one was entered, the first address
  * (null when it has no first line yet, which every address needs).
@@ -201,6 +217,10 @@ export function CustomerForm({ defaultValues, isEdit = false, record }: Customer
   const skipAddressValidation = useWatch({ control: form.control, name: "skipAddressValidation" }) ?? false;
   const addressErrors = useAddressErrors(addressProblems, address?.countryCode ?? getStoreRegion());
 
+  const savedNow = async (id: string): Promise<CustomerFormValues> => {
+    const now = await queryClient.fetchQuery({ ...customerQueryOptions(id), staleTime: 0 });
+    return { id, name: now.name, email: now.email, phone: normalizeAdminPhone(now.phone ?? "") };
+  };
   const { isSubmitting, handleSubmit: submitEntity } = useEntityFormSubmit<CustomerFormValues>({
     isEdit,
     entityId: defaultValues?.id,
@@ -212,7 +232,11 @@ export function CustomerForm({ defaultValues, isEdit = false, record }: Customer
       }
       return (await apiData(postApiV1AdminCustomers({ body }))).customer;
     },
-    updateFn: (data) => apiData(putApiV1AdminCustomersById({ path: { id: data.id }, body: toCustomerUpdate(data, form.formState.dirtyFields) })),
+    updateFn: async (data) => {
+      const { defaultValues: base, dirtyFields } = form.formState;
+      if (savedMeanwhile(base ?? {}, await savedNow(data.id), data, dirtyFields)) throw new SaveConflict(t("changedMeanwhile"));
+      return apiData(putApiV1AdminCustomersById({ path: { id: data.id }, body: toCustomerUpdate(data, dirtyFields) }));
+    },
     invalidateKeys: [queryKeys.customers.all, queryKeys.dashboard.all],
     onSuccess: (result) => {
       const id = (result as Partial<ApiResult<typeof postApiV1AdminCustomers>["customer"]>).id;
@@ -420,6 +444,7 @@ export function CustomerForm({ defaultValues, isEdit = false, record }: Customer
       canSave={canSave}
       disableFieldsWhenReadOnly={false}
       form={form}
+      latest={isEdit && defaultValues?.id ? () => savedNow(defaultValues.id!) : undefined}
       onSave={submitEntity}
       readOnlyNotice={trashed && record ? (
         <CustomerTrashNotice customer={record} canRestore={hasPermission(PERMISSIONS.CUSTOMERS_DELETE)} />

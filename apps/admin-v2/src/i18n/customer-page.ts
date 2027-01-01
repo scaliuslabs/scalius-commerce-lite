@@ -18,6 +18,7 @@ export const customerPageMessages = defineMessages({
     phone: "Phone",
     email: "Email",
     phoneTaken: "Another customer uses this phone number.",
+    changedMeanwhile: "Someone else saved this customer while you were editing.",
     phoneOptionalHint: "Leave it empty for a customer who buys only digital items or services. Give an email instead. Settings → Customer accounts must allow orders without a phone.",
     recentOrders: "Orders",
 
@@ -88,6 +89,7 @@ export const customerPageMessages = defineMessages({
     phone: "ফোন",
     email: "ইমেইল",
     phoneTaken: "এই ফোন নম্বর অন্য একজন কাস্টমার ব্যবহার করছেন।",
+    changedMeanwhile: "আপনি এডিট করার সময় অন্য কেউ এই কাস্টমারের তথ্য সেভ করেছেন।",
     phoneOptionalHint: "যে কাস্টমার শুধু ডিজিটাল আইটেম বা সার্ভিস কেনেন, তার জন্য খালি রাখুন। বদলে একটি ইমেইল দিন। সেটিংস → কাস্টমার অ্যাকাউন্টে ফোন ছাড়া অর্ডার চালু থাকতে হবে।",
     recentOrders: "অর্ডার",
 

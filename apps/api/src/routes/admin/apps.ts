@@ -441,8 +441,8 @@ const appDetailSchema = appSummarySchema.extend({
     own: z.boolean().openapi({ description: "Whether the provider has fields of its own (otherwise it uses the app's general settings)." }),
     required: z.array(z.string()).openapi({ description: "The keys its readiness needs set: its declared settings, else the app's required ones." }),
     connection: providerConnectionSchema,
-    use: z.enum(["offered", "hidden", "currency", "chosen", "not_chosen"]).nullable().openapi({
-      description: "Whether the store uses it: a payment method checkout lists (offered), one hidden in Settings, Payments (hidden) or one that cannot charge the store currency (currency); the SMS, e-mail or WhatsApp sender the store chose (chosen) or one it does not send through (not_chosen). Null for other kinds.",
+    use: z.enum(["offered", "hidden", "currency", "chosen", "chats", "not_chosen"]).nullable().openapi({
+      description: "Whether the store uses it: a payment method checkout lists (offered), one hidden in Settings, Payments (hidden) or one that cannot charge the store currency (currency); the SMS, e-mail or WhatsApp sender the store chose (chosen), one that brings buyers' chats into the inbox and carries the replies while another sends the store's own messages (chats), or one it does not send through (not_chosen). Null for other kinds.",
     }),
   })).openapi({ description: "The providers the app offers, each set up on its capability's settings page." }),
   routes: z.object({ admin: z.array(routeSchema), public: z.array(routeSchema), webhooks: z.array(routeSchema) }),

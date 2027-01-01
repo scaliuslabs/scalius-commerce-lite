@@ -152,7 +152,7 @@ function SubscriptionRow({
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" size="icon" aria-label={t("actionsFor", { url: hostOf(subscription.url) })}>
+          <Button type="button" variant="ghost" size="icon-line" aria-label={t("actionsFor", { url: hostOf(subscription.url) })}>
             <MoreHorizontal aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>

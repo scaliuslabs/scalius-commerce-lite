@@ -8172,7 +8172,7 @@ export type PurchaseOrderDetailResource = {
      */
     receivedQuantity: number;
     /**
-     * Units still to come, summed by line.
+     * Units that did not arrive, summed by line: still to come while the order is open, called off once it is `received` or `cancelled`.
      */
     openQuantity: number;
     /**
@@ -10579,9 +10579,9 @@ export type AppDetail = AppSummary & {
         required: Array<string>;
         connection: AppProviderConnection;
         /**
-         * Whether the store uses it: a payment method checkout lists (offered), one hidden in Settings, Payments (hidden) or one that cannot charge the store currency (currency); the SMS, e-mail or WhatsApp sender the store chose (chosen) or one it does not send through (not_chosen). Null for other kinds.
+         * Whether the store uses it: a payment method checkout lists (offered), one hidden in Settings, Payments (hidden) or one that cannot charge the store currency (currency); the SMS, e-mail or WhatsApp sender the store chose (chosen), one that brings buyers' chats into the inbox and carries the replies while another sends the store's own messages (chats), or one it does not send through (not_chosen). Null for other kinds.
          */
-        use: 'offered' | 'hidden' | 'currency' | 'chosen' | 'not_chosen' | null;
+        use: 'offered' | 'hidden' | 'currency' | 'chosen' | 'chats' | 'not_chosen' | null;
     }>;
     routes: {
         admin: Array<{
@@ -58855,7 +58855,7 @@ export type GetApiV1AdminInventoryPurchaseOrdersResponses = {
                  */
                 receivedQuantity: number;
                 /**
-                 * Units still to come, summed by line.
+                 * Units that did not arrive, summed by line: still to come while the order is open, called off once it is `received` or `cancelled`.
                  */
                 openQuantity: number;
                 /**
@@ -88830,7 +88830,7 @@ export type PostApiV1AdminProductsData = {
                  */
                 price: number;
                 /**
-                 * On-hand quantity. New rows default to 0; omit on saved rows to keep the current quantity.
+                 * On-hand quantity. New rows default to 0; omit on saved rows, and on a removed combination added again (`keptStock`), to keep the quantity on record.
                  */
                 stock?: number;
                 /**
@@ -90857,6 +90857,16 @@ export type GetApiV1AdminProductsByIdResponses = {
              * How many SKUs of other products this product's page shows under its own (`sections/page_offers`).
              */
             pageOfferCount: number;
+            /**
+             * Units still on record on combinations that were removed. Adding one's option values again brings them back, unless the new row states another `stock`.
+             */
+            keptStock: Array<{
+                options: Array<{
+                    name: string;
+                    value: string;
+                }>;
+                quantity: number;
+            }>;
         };
     };
 };
@@ -91010,7 +91020,7 @@ export type PutApiV1AdminProductsByIdData = {
                  */
                 price: number;
                 /**
-                 * On-hand quantity. New rows default to 0; omit on saved rows to keep the current quantity.
+                 * On-hand quantity. New rows default to 0; omit on saved rows, and on a removed combination added again (`keptStock`), to keep the quantity on record.
                  */
                 stock?: number;
                 /**
@@ -91875,7 +91885,7 @@ export type PutApiV1AdminProductsByIdOptionsMatrixData = {
              */
             price: number;
             /**
-             * On-hand quantity. New rows default to 0; omit on saved rows to keep the current quantity.
+             * On-hand quantity. New rows default to 0; omit on saved rows, and on a removed combination added again (`keptStock`), to keep the quantity on record.
              */
             stock?: number;
             /**

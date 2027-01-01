@@ -51,9 +51,9 @@ export function MetricTile({ label, value, current, previous, comparedTo, change
     <Card>
       <CardHeader className="space-y-1">
         <p className="text-body text-muted-foreground" title={help}>{label}</p>
-        <p className="text-heading-lg font-semibold wrap-anywhere sm:text-heading-xl">{value ?? <Skeleton className="inline-block h-lh w-20 align-top" />}</p>
+        <div className="text-heading-lg font-semibold wrap-anywhere sm:text-heading-xl">{value ?? <Skeleton className="h-lh w-20" />}</div>
         {comparedTo && value === undefined ? (
-          <p className="text-body"><Skeleton className="max-w-full"><span className="invisible" aria-hidden>{`${formatSignedPercent(0)} ${t(`vs.${comparedTo}`)}`}</span></Skeleton></p>
+          <div className="text-body"><Skeleton className="max-w-full"><span className="invisible" aria-hidden>{`${formatSignedPercent(0)} ${t(`vs.${comparedTo}`)}`}</span></Skeleton></div>
         ) : comparedTo && words !== null ? (
           <p className="flex flex-wrap items-center gap-x-1 text-body">
             <span

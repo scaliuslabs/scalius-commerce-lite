@@ -22,6 +22,7 @@ import { accountMessages, type AccountMessageKey } from "~/i18n/account";
 import { accountFailureMessage, type AccountMessage } from "./account-error";
 import type { User } from "./ProfileHeader";
 import { Field } from "~/components/ui/field";
+import { copyText } from "~/lib/copy-text";
 
 type Step = "method" | "password" | "qr" | "verify" | "codes" | "off";
 type Method = "totp" | "email";
@@ -209,7 +210,7 @@ export function TwoFactorSetup({ user, required = false }: {
 
   const copyCodes = async () => {
     try {
-      await navigator.clipboard.writeText(recoveryCodes.join("\n"));
+      await copyText(recoveryCodes.join("\n"));
       toast.success(t("codesCopied"));
     } catch {
       toast.error(t("copyFailed"));

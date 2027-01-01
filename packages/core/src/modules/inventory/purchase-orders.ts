@@ -736,18 +736,22 @@ export async function markPurchaseOrderOrdered(db: Database, id: string, expecte
   return getPurchaseOrder(db, id);
 }
 
-/** Stops the rest of an order coming (received units stay in stock). */
+/** Stops what is still to come: an order nothing of which arrived ends as cancelled, one part of which did as received. */
 export async function cancelPurchaseOrder(db: Database, id: string, expectedRevision: number): Promise<PurchaseOrderDetail> {
   const header = await readHeader(db, id);
-  const move = PURCHASE_ORDER_MACHINE.moves.cancel;
-  if (header.status === move.to) return getPurchaseOrder(db, id);
+  const move = PURCHASE_ORDER_MACHINE.moves[header.status === "partially_received" ? "cancel_rest" : "cancel"];
+  // A repeat answers the order as the first one left it.
+  if (header.status === "cancelled" || header.status === "received") {
+    const order = await getPurchaseOrder(db, id);
+    if (order.openQuantity > 0) return order;
+  }
   assertRevision(header, expectedRevision);
   assertCommand(header, "cancel", "cancelled");
   await runGuarded(db, [
     subjectGuard(db, id, expectedRevision, move.from),
     db.update(purchaseOrders).set({
       status: move.to,
-      cancelledAt: sql`unixepoch()`,
+      ...(move.to === "received" ? { receivedAt: sql`unixepoch()` } : { cancelledAt: sql`unixepoch()` }),
       revision: sql`${purchaseOrders.revision} + 1`,
       updatedAt: sql`unixepoch()`,
     }).where(and(eq(purchaseOrders.id, id), eq(purchaseOrders.revision, expectedRevision), inArray(purchaseOrders.status, [...move.from]))),

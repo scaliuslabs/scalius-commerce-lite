@@ -43,11 +43,11 @@
     "route": "/admin",
     "steps": [
       {
-        "click": "[data-slot=topbar] .justify-end button:last-of-type",
+        "click": "[data-slot=topbar] .justify-end > button:last-child, [data-slot=topbar] .justify-end > span:last-child > button",
         "measure": "open-menu"
       }
     ],
-    "waitFor": "[role=menu],[role=dialog],[data-radix-popper-content-wrapper]"
+    "waitFor": "[role=menu]"
   },
   {
     "id": "products-sort",

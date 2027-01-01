@@ -312,7 +312,7 @@ function GridRowEditor({ row, isNew, currencyCode, onChange, onRemove, children 
           </p>
           <p className="text-body text-muted-foreground">{row.sku} · {t("basePrice")}: {fmt(row.basePrice)}</p>
         </div>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("removeSku", { name })} onClick={onRemove}>
+        <Button type="button" variant="ghost" size="icon-line" aria-label={t("removeSku", { name })} onClick={onRemove}>
           <Trash2 aria-hidden="true" />
         </Button>
       </div>

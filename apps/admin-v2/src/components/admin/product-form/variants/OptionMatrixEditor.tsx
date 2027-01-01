@@ -68,11 +68,13 @@ import {
   normalized,
   followProductDefaults,
   withGuessedOptionType,
+  withSavedValues,
   optionTopologySignature,
   type DraftIssue,
   type DraftIssueField,
   type DraftOption,
   type DraftVariant,
+  type KeptStock,
   type OptionMatrixEditorHandle,
   type ProductCreateComposition,
   type ProductFulfilmentMode,
@@ -131,6 +133,8 @@ type OptionMatrixEditorProps = {
   requirePositivePrice?: boolean;
   options?: ProductOptionDefinition[];
   variants?: ProductVariant[];
+  /** What removed combinations still have on record (the product read). */
+  keptStock?: readonly KeptStock[];
   images: ProductSkuImageChoice[];
   aggregateRevision?: number;
   onAggregateRevisionChange?: (revision: number) => void;
@@ -183,6 +187,7 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
   requirePositivePrice = false,
   options: savedOptions = NO_OPTIONS,
   variants: savedVariants = NO_VARIANTS,
+  keptStock,
   images,
   aggregateRevision,
   onAggregateRevisionChange,
@@ -372,7 +377,7 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
     // `t` only words the breakdown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [homeLocation, locations, productLevels]);
-  const quantityLabel = homeLocation ? t("quantityAt", { location: homeLocation.name }) : undefined;
+  const quantityLabel = homeLocation ? t("quantityAt", { location: seededName(homeLocation) }) : undefined;
   const elsewhereOf = React.useCallback((variantId: string | undefined) => (variantId ? stockElsewhere.get(variantId)?.units ?? 0 : 0), [stockElsewhere]);
   const valueLabel = new Map(options.flatMap((option) => option.values.map((value) => [value.id, value.value] as const)));
   const nameOf = (variant: DraftVariant) => variant.selectedOptionValueIds.map((id) => valueLabel.get(id)).join(" / ");
@@ -410,7 +415,7 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
             message: t("issueStockElsewhere", {
               count: simpleElsewhere,
               locations: stockElsewhere.get(defaultSku!.id)!.places,
-              home: homeLocation.name,
+              home: seededName(homeLocation),
             }),
           }
         : (() => {
@@ -525,7 +530,9 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
     weight: simpleSeed?.weight ?? null,
     customs: simpleSeed?.customs ?? null,
     trackInventory: simpleSeed?.trackInventory ?? fulfilmentMode !== "service",
-  }), [productPrice, productCompareAt, typedSku, simpleSeed, fulfilmentMode]);
+    keptStock,
+    saved: savedOptions.length > 0 ? initialVariants(savedVariants, salePrice) : undefined,
+  }), [productPrice, productCompareAt, typedSku, simpleSeed, fulfilmentMode, keptStock, savedOptions.length, savedVariants, salePrice]);
 
   // A new product's kind sets whether it counts stock until the merchant
   // chooses: a service starts untracked instead of "Sold out" at 0 (buyer QA m1).
@@ -847,6 +854,8 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
             {t("trackQuantity")}
           </label>
           )}
+          {/* Orders placed while it was off hold no units, and take none when they are sent. */}
+          {defaultSku && !defaultSku.trackInventory && !digitalSimple && !readOnly && simpleSku.trackInventory ? <p className="text-body text-muted-foreground">{t("trackingStarts")}</p> : null}
           {digitalSimple ? (
             <p className="text-body text-muted-foreground">
               {d(keepsTracking ? "stockPoolKeepsTracking" : "stockUntrackedHelp")}
@@ -961,7 +970,7 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
                   stageOptions(next);
                 }}
                 onChange={(next) => stageOptions(options.map((item) =>
-                  item.id === option.id ? withGuessedOptionType(item, next, options) : item))}
+                  item.id === option.id ? withSavedValues(withGuessedOptionType(item, next, options), savedOptionDraft.find((entry) => entry.id === option.id)) : item))}
                 onRemove={() => stageOptions(options.filter((item) => item.id !== option.id))}
                 onRemoveValue={(value) => confirmRemoval(
                   t("removeValueTitle", { value: value.value }),

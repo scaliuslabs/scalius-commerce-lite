@@ -89,10 +89,8 @@ export function PurchaseOrderEditor({ order }: {
   const validation = validateDraft(draft, decimals);
   const totals = documentTotals(draft.lines, [draft.shipping, draft.otherCosts, draft.tax], decimals);
   const destinationId = draft.destinationId || order?.destination.id || defaultLocation?.id || "";
-  const destinationName = activeLocations.find((location) => location.id === destinationId)?.name
-    ?? (order ? seededName(order.destination) : undefined)
-    ?? defaultLocation?.name
-    ?? "";
+  const destination = activeLocations.find((location) => location.id === destinationId) ?? order?.destination ?? defaultLocation;
+  const destinationName = destination ? seededName(destination) : "";
 
   const extraCostRow = (key: "shipping" | "otherCosts" | "tax") => (
     <div className="flex items-center justify-between gap-4">
@@ -276,7 +274,7 @@ function PurchaseOrderLinesCard({ editor, validation, decimals }: {
         return <span className="tabular-nums">{total === null ? "—" : fmt(total)}</span>;
       })(),
       remove: (
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("removeLine", { name })} onClick={() => editor.removeLine(line.variantId)}>
+        <Button type="button" variant="ghost" size="icon-line" aria-label={t("removeLine", { name })} onClick={() => editor.removeLine(line.variantId)}>
           <X />
         </Button>
       ),
@@ -315,7 +313,7 @@ function PurchaseOrderLinesCard({ editor, validation, decimals }: {
               key: "total", head: t("colLineTotal"), width: 120, numeric: true, top: true,
               cell: (line) => <span className="flex h-11 items-center justify-end sm:pointer-fine:h-9">{fields(line).total}</span>,
             },
-            { key: "actions", head: r("actions"), width: 52, actions: true, top: true, cell: (line) => fields(line).remove },
+            { key: "actions", head: r("actions"), width: 52, actions: true, top: true, cell: (line) => <span className="flex h-11 items-center justify-end sm:pointer-fine:h-9">{fields(line).remove}</span> },
           ]}
           stacked={(line) => {
             const field = fields(line);
@@ -335,12 +333,11 @@ function PurchaseOrderLinesCard({ editor, validation, decimals }: {
                       <span className="block text-body text-muted-foreground">{t("colCost")}</span>
                       {field.cost}
                     </div>
-                    <div className="ms-auto space-y-1 text-end">
-                      <span className="block text-body text-muted-foreground">{t("colLineTotal")}</span>
-                      <span className="flex h-11 items-center justify-end sm:pointer-fine:h-9">{field.total}</span>
-                    </div>
                   </div>
-                  {field.costHint}
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-body">
+                    {field.costHint}
+                    <span className="ms-auto"><span className="text-muted-foreground">{t("colLineTotal")}</span> {field.total}</span>
+                  </div>
                   {field.error}
                 </div>
               </div>

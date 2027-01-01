@@ -109,6 +109,10 @@ const adminProductDetailSchema = productDetailSchema.extend({
         isKit: z.boolean().openapi({ description: "This SKU is a bundle (kit): made of other SKUs, it holds no stock of its own (`sections/kits`)." }),
     })),
     pageOfferCount: z.number().int().nonnegative().openapi({ description: "How many SKUs of other products this product's page shows under its own (`sections/page_offers`)." }),
+    keptStock: z.array(z.object({
+        options: z.array(z.object({ name: z.string(), value: z.string() })),
+        quantity: z.number().int(),
+    })).openapi({ description: "Units still on record on combinations that were removed. Adding one's option values again brings them back, unless the new row states another `stock`." }),
 });
 
 const productPickerSummarySchema = z.object({

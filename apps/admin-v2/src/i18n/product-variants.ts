@@ -9,6 +9,7 @@ const variantEditorCopy = defineMessages({
   en: {
     variantCount: "{count, plural, one {# variant} other {# variants}}",
     trackQuantity: "Track quantity",
+    trackingStarts: "Orders already placed won't take from this quantity. Leave out the units they wait for.",
     bundleStock: "Bundle: its items carry the stock",
     quantity: "Quantity",
     soldOutWhenActive: "With 0 on hand, buyers see this product as Sold out.",
@@ -160,6 +161,7 @@ const variantEditorCopy = defineMessages({
   bn: {
     variantCount: "{count}টি ভ্যারিয়েন্ট",
     trackQuantity: "স্টকের হিসাব রাখুন",
+    trackingStarts: "আগের অর্ডারগুলো এই পরিমাণ থেকে কমাবে না। সেগুলোর জন্য রাখা পণ্য বাদ দিয়ে লিখুন।",
     bundleStock: "বান্ডেল: স্টক থাকে এর আইটেমগুলোর",
     quantity: "পরিমাণ",
     soldOutWhenActive: "হাতে ০ থাকলে কাস্টমাররা এই পণ্যটি স্টক শেষ হিসেবে দেখেন।",

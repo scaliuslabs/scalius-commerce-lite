@@ -1,4 +1,5 @@
 import { formatOrderNumber } from "~/lib/order-number";
+import { buyerName } from "./conversation-format";
 import { useCurrency } from "~/hooks/use-currency";
 import { Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -53,7 +54,7 @@ export function ContextRail({ thread, className }: { thread: StaffThread; classN
       {context.isError ? <div className="p-4"><p className="text-body text-destructive">{t("contextFailed")}</p><Button variant="outline" onClick={() => void context.refetch()}>{t("retry")}</Button></div> : null}
       <section className="flex flex-col gap-1 p-4">
         <h3 className="text-heading-sm">{t("customerLabel")}</h3>
-        <p className="break-words">{thread.customerName?.trim() || t("unknownCustomer")}</p>
+        <p className="break-words">{buyerName(t, thread.customerName)}</p>
         {customer?.phone ? <p className="wrap-anywhere">{formatPhone(customer.phone)}</p> : null}
         {customer?.email ? <p className="wrap-anywhere">{customer.email}</p> : null}
         {thread.customerId && canViewCustomer ? (

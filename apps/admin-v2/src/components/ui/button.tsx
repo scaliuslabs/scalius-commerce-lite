@@ -35,6 +35,8 @@ const buttonVariants = cva(
         lg: "h-11 px-5 text-body-lg",
         icon: "h-11 w-11 sm:pointer-fine:h-9 sm:pointer-fine:w-9",
         "icon-sm": "h-11 w-11 sm:pointer-fine:h-7 sm:pointer-fine:w-7",
+        // At the end of a line of words: it lies over the lines around it, its icon on the text's edge.
+        "icon-line": "-my-3 -me-3.5 h-11 w-11 sm:pointer-fine:-my-1 sm:pointer-fine:-me-1.5 sm:pointer-fine:h-7 sm:pointer-fine:w-7",
       },
     },
     // A link has no edge of its own: its words line up with what is above and below it, at either side of a card.

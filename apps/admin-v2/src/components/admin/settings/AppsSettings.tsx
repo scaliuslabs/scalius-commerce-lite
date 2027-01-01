@@ -51,6 +51,7 @@ import { SettingsCheckbox } from "./SettingsCheckbox";
 import { SwitchedOffServices, useSwitchedOffServices } from "./SwitchedOffServices";
 import { useCommand } from "~/lib/use-command";
 import { lazy } from "~/lib/lazy";
+import { copyText } from "~/lib/copy-text";
 
 function Mark({ provider, fallback }: { provider?: ProviderMarkId; fallback: ReactNode }) {
   return provider ? (
@@ -610,7 +611,7 @@ function ScannerCardBody() {
   const copy = async () => {
     if (!link) return;
     try {
-      await navigator.clipboard.writeText(link.url);
+      await copyText(link.url);
       toast.success(t("linkCopied"));
     } catch {
       toast.error(t("copyFailed"));

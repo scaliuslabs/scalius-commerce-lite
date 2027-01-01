@@ -81,6 +81,8 @@ export function PurchaseOrderDetail({ order, onReload }: { order: PurchaseOrder;
   const [exporting, setExporting] = useState(false);
   const open = isOpenPurchaseOrder(order.status);
   const cancellable = canEdit && (open || order.status === "draft");
+  // Part of it arrived: only the rest is called off, and the order was received.
+  const rest = order.status === "partially_received";
   // The details carry the extra costs: editing them needs to see costs.
   const editable = canDraftPurchaseOrders && (open || order.status === "draft");
   const arrival = purchaseOrderArrival(order);
@@ -107,7 +109,7 @@ export function PurchaseOrderDetail({ order, onReload }: { order: PurchaseOrder;
   const cancel = () => {
     status.mutate({ id: order.id, revision: order.revision, action: "cancel" }, {
       onSuccess: () => {
-        toast.success(t("purchaseOrderCancelled"));
+        toast.success(t(rest ? "restCancelled" : "purchaseOrderCancelled"));
         clear();
         setDialog(null);
       },
@@ -168,7 +170,7 @@ export function PurchaseOrderDetail({ order, onReload }: { order: PurchaseOrder;
                       {canViewCosts ? <DropdownMenuSeparator /> : null}
                       <DropdownMenuItem variant="destructive" onSelect={() => setDialog("cancel")}>
                         <XCircle />
-                        {t("cancelPurchaseOrder")}
+                        {t(rest ? "cancelRest" : "cancelPurchaseOrder")}
                       </DropdownMenuItem>
                     </>
                   ) : null}
@@ -276,9 +278,9 @@ export function PurchaseOrderDetail({ order, onReload }: { order: PurchaseOrder;
       <ConfirmDialog
         open={dialog === "cancel" && cancellable}
         onOpenChange={status.guardClose((next) => { if (!next) setDialog(null); })}
-        title={t("cancelPurchaseOrderTitle", { number: order.displayNumber })}
-        description={t("cancelPurchaseOrderBody")}
-        confirmLabel={t("cancelPurchaseOrder")}
+        title={t(rest ? "cancelRestTitle" : "cancelPurchaseOrderTitle", { number: order.displayNumber })}
+        description={t(rest ? "cancelRestBody" : "cancelPurchaseOrderBody", { count: order.openQuantity })}
+        confirmLabel={t(rest ? "cancelRest" : "cancelPurchaseOrder")}
         cancelLabel={t("keepPurchaseOrder")}
         isLoading={status.isPending}
         onConfirm={cancel}

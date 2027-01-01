@@ -210,21 +210,24 @@ function EntryFormPage({ definition, initial }: { definition: ObjectType; initia
                   <CardTitle>{t("entryStatus")}</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <RadioGroup
+                  {definition.storefront ? <RadioGroup
                     aria-label={t("entryStatus")}
                     value={form.status}
-                    onValueChange={(status) => setForm((current) => ({ ...current, status: status === "published" ? "published" : status === "active" ? "active" : "draft" }))}
+                    onValueChange={(status) => setForm((current) => ({ ...current, status: status === "published" ? "published" : "draft" }))}
                   >
-                    {(definition.storefront ? ["draft", "published"] as const : ["active"] as const).map((status) => (
+                    {(["draft", "published"] as const).map((status) => (
                       <label key={status} className="flex min-h-11 items-start gap-2 py-1 text-body">
                         <span className="flex h-lh items-center"><RadioGroupItem value={status} /></span>
                         <span>
                           <span className="block font-medium">{t(status)}</span>
-                          <span className="block text-muted-foreground">{t(status === "draft" ? "statusDraftHelp" : status === "active" ? "statusActiveHelp" : "statusPublishedHelp")}</span>
+                          <span className="block text-muted-foreground">{t(status === "draft" ? "statusDraftHelp" : "statusPublishedHelp")}</span>
                         </span>
                       </label>
                     ))}
-                  </RadioGroup>
+                  </RadioGroup> : (
+                    // One state is nothing to choose: it is said, without a radio of its own.
+                    <p className="text-body"><span className="block font-medium">{t("active")}</span><span className="block text-muted-foreground">{t("statusActiveHelp")}</span></p>
+                  )}
                 </CardContent>
               </Card>
               {definition.handleEnabled ? <Card>

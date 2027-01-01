@@ -110,7 +110,7 @@ function StaffMemberPage() {
       page="users"
       back={back}
       title={member.name}
-      actions={status !== "ready" ? <Badge variant="secondary">{t(status)}</Badge> : null}
+      status={status !== "ready" ? <Badge variant="secondary">{t(status)}</Badge> : null}
     >
       <SettingsCard title={t("staffDetails")} action={actions.resendInvite ? <ResendInvite member={member} status={status} /> : null}>
         <ReadOnlyValue label={t("email")} value={member.email} />

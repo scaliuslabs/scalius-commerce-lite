@@ -147,7 +147,7 @@ const matrixVariantInputSchema = z.object({
     sku: z.string().trim().min(3).max(100),
     price: catalogMoneySchema,
     stock: skuStockSchema.optional()
-        .describe("On-hand quantity. New rows default to 0; omit on saved rows to keep the current quantity."),
+        .describe("On-hand quantity. New rows default to 0; omit on saved rows, and on a removed combination added again (`keptStock`), to keep the quantity on record."),
     expectedStockVersion: expectedStockVersionSchema.optional(),
     trackInventory: z.boolean(),
     weight: skuWeightSchema.nullable(),
@@ -173,8 +173,8 @@ type MatrixBarcodeType = z.infer<typeof matrixVariantInputSchema>["barcodeType"]
 
 /**
  * Draft restoration rows may explicitly rename the SKU and may explicitly
- * replace a barcode. Null barcode means "use the retired identity". Inventory
- * remains authoritative on the retired row and can be edited after restore.
+ * replace a barcode. Null barcode means "use the retired identity". A stated
+ * quantity is a count, as on any row; without one the retired row keeps its own.
  */
 export function mergeRetiredVariantRestoreFacts(
     input: {
@@ -195,8 +195,8 @@ export function mergeRetiredVariantRestoreFacts(
     return {
         id: retired.id,
         sku: input.sku,
-        stock: retired.stock,
-        trackInventory: retired.trackInventory,
+        stock: input.stock ?? retired.stock,
+        trackInventory: input.stock === undefined ? retired.trackInventory : input.trackInventory,
         barcode: input.barcode ?? retired.barcode,
         barcodeType: input.barcode === null ? retired.barcodeType : input.barcodeType,
     };
@@ -799,8 +799,6 @@ export async function planProductOptionMatrix(
             id: persistedVariantId,
             selectedOptionValueIds,
             optionCombinationKey,
-            // A draft row cannot authoritatively replace historical physical
-            // stock. Restore first, then edit the persisted SKU if needed.
             stock: restoredFacts?.stock ?? variant.stock ?? activeVariant?.stock ?? 0,
             trackInventory: restoredFacts?.trackInventory ?? variant.trackInventory,
             ...barcode,
@@ -1069,7 +1067,8 @@ export async function planProductOptionMatrix(
     // overwrites a checkout, return, scanner, or inventory adjustment.
     for (const variant of normalizedVariants) {
         const existing = variantById.get(variant.id);
-        if (!existing || variant.stock === existing.stock) continue;
+        // A combination brought back has a guard of its own below.
+        if (!existing || variant.stock === existing.stock || restoredVariantById.has(variant.id)) continue;
         statements.push(buildBatchGuard(db, sql`EXISTS (
                 SELECT 1 FROM ${productVariants}
                 WHERE ${productVariants.id} = ${variant.id}

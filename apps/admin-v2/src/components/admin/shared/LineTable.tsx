@@ -38,14 +38,6 @@ export function useFitsGrid(ref: RefObject<HTMLElement | null>, needed: number):
 }
 
 /**
- * A name that is a link: 44px to press on a phone and 24px with a mouse, over
- * the lines around it rather than pushing them apart. The clamp goes on the
- * words inside (`LINE_NAME_CLAMP`): on the link the padding would show a third
- * line, and around it a clamp can't cut a link, which is a box of its own here.
- */
-export const LINE_NAME_LINK = "-my-3 block py-3 hover:underline sm:pointer-fine:-my-0.5 sm:pointer-fine:py-0.5";
-
-/**
  * What a line is: its name in two lines, its option in one, its code in two (a
  * code's end is what tells its variants apart, so it wraps before it is cut).
  * `link` puts the name in its link.

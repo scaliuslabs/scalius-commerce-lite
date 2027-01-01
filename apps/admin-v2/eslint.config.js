@@ -51,6 +51,11 @@ const designRules = [
     selector: ":matches(Identifier, JSXIdentifier)[name='NativeSelect']",
     message: "NativeSelect was removed: use SearchableSelect.",
   },
+  {
+    // A block in a paragraph is no HTML: the browser splits the paragraph, and React reports it on every load.
+    selector: "JSXElement[openingElement.name.name='p'] JSXOpeningElement[name.name=/^(Skeleton|Card|div|ul|ol|table)$/]",
+    message: "A <p> holds words only: put a placeholder or another block in a <div>.",
+  },
   ...classRule(`(^|\\s)${variant}text-(xs|sm|base|lg|xl|[2-9]xl)(\\s|$)`, "Use the type scale: text-caption, text-body, text-body-lg or text-heading-sm/md/lg/xl (DESIGN.md)."),
   ...classRule(`(^|\\s)${variant}font-(bold|extrabold|black)(\\s|$)`, "Never bold: headings are font-semibold, inline emphasis font-medium."),
   ...classRule(`(^|\\s)${variant}tracking-`, "Never change the font's tracking."),
@@ -64,6 +69,22 @@ const designRules = [
   })),
   ...classRule(`^(?=.*(^|\\s)border(\\s|$))(?=.*(^|\\s)shadow-(?!none)).*$`, "Never a border and a drop shadow together: use a shadow token (it carries its own ring edge) or a ring."),
   ...classRule(`^(?=.*(^|\\s)${variant}sticky(\\s|$))(?!.*(^|\\s)${variant}border(-[trblxy])?(\\s|$)).*$`, "Sticky bars need a border separating them from the content."),
+  {
+    selector: "JSXElement[openingElement.name.name=/^(PageHeader|OnlineStorePage)$/] ~ JSXElement[openingElement.name.name='p']",
+    message: "A page's sentence is its header's `meta`, so it stands at the same height on every page; anything else belongs in a card (K5).",
+  },
+  {
+    selector: "MemberExpression[object.name='navigator'][property.name='clipboard']",
+    message: "Copy with copyText (lib/copy-text.ts): it also works without https, and it rejects when nothing was copied, so the button can say so.",
+  },
+  {
+    selector: "JSXAttribute[name.name='triggerClassName'] Literal[value=/(^|\\s)(min-)?h-/]",
+    message: "triggerClassName sizes the select's frame, not its control, which then hangs out of it: set a width only, the height is the control's own.",
+  },
+  {
+    selector: "JSXOpeningElement[name.name=/^(Checkbox|RadioGroupItem)$/] > JSXAttribute[name.name='className'] Literal[value=/(^|\\s)-?m[tblrxyse]?-/]",
+    message: "A margin on a tick box undoes its touch area's: beside words of several lines use firstLine (DESIGN.md C6).",
+  },
   // C6: a 44px target turns compact only with a mouse or trackpad, never by width alone (a touch tablet is wide).
   ...classRule(
     `^(?=.*(^|\\s)(min-)?(h|size|w|min-w)-11(\\s|$))(?!.*pointer-coarse:)(?=.*(^|\\s)(sm|md|lg|xl|2xl|nav):(min-)?(h|size|w|min-w)-[0-9.]+(\\s|$)).*$`,

@@ -105,26 +105,26 @@ export function ReportPage({
       <PageHeader
         title={title}
         backTo="/admin/analytics/reports"
-        actions={(
+        meta={(
           <>
-            <Button variant="outline" size="sm" onClick={() => window.print()} className="print:hidden">
-              <Printer className="size-4" aria-hidden />
-              {t("print")}
-            </Button>
-            {definition.requiresCustomerAccess && !canExportCustomers ? null : (
-              <Button size="sm" onClick={() => void exportCsv()} loading={exporting} disabled={!data} className="print:hidden">
-                <Download className="size-4" aria-hidden />
-                {t("export")}
-              </Button>
-            )}
+            {t(`report.${reportId}.description` as AnalyticsMessageKey)}
+            {" "}
+            <span className="hidden print:inline">{ranged ? formatRangeLabel(selection) : t("snapshot")}</span>
           </>
         )}
+        actions={(
+          <Button variant="outline" onClick={() => window.print()} className="print:hidden">
+            <Printer className="size-4" aria-hidden />
+            {t("print")}
+          </Button>
+        )}
+        primaryAction={definition.requiresCustomerAccess && !canExportCustomers ? null : (
+          <Button onClick={() => void exportCsv()} loading={exporting} disabled={!data} className="print:hidden">
+            <Download className="size-4" aria-hidden />
+            {t("export")}
+          </Button>
+        )}
       />
-      <p className="-mt-2 text-body text-muted-foreground">
-        {t(`report.${reportId}.description` as AnalyticsMessageKey)}
-        {" "}
-        <span className="hidden print:inline">{ranged ? formatRangeLabel(selection) : t("snapshot")}</span>
-      </p>
       {ranged ? (
         <AnalyticsToolbar
           selection={selection}

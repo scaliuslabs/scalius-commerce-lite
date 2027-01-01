@@ -158,7 +158,7 @@ export function TransferEditor({ transfer }: { transfer: Transfer | null }) {
         }</p>
       ) : null,
       remove: (
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("removeLine", { name })}
+        <Button type="button" variant="ghost" size="icon-line" aria-label={t("removeLine", { name })}
           onClick={() => editor.removeLine(line.variantId)}
         >
           <X />

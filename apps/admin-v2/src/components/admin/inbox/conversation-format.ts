@@ -1,5 +1,7 @@
 // Pure presentation rules for conversations: titles, list previews, event
 // lines and author names. Shared by the inbox and the order page card.
+import { isErasedText } from "@scalius/shared/customer-erasure";
+import { shownText } from "~/lib/erased-text";
 import { CONVERSATION_LIMITS } from "@scalius/shared/conversation";
 import { formatOrderNumber } from "~/lib/order-number";
 import { hasMessage } from "~/i18n";
@@ -56,6 +58,7 @@ export function threadTitleWithTopic(t: T, thread: ThreadTitleSource & { topic?:
 
 /** A chat line that is only its files is stored by their kinds (`[image, video]`): staff read what they are. */
 function previewText(t: T, preview: string): string {
+  if (isErasedText(preview)) return t("erasedMessage");
   const kinds = /^\[([a-z]+(?:, [a-z]+)*)\]$/.exec(preview)?.[1]?.split(", ");
   return kinds?.every((kind) => hasMessage(inboxMessages, `file.${kind}`)) ? kinds.map((kind) => t(`file.${kind}` as "file.file")).join(", ") : preview;
 }
@@ -138,9 +141,14 @@ export function authorName(
   const actor = lineActor(message);
   if (actor) return currentUserId && message.authorUserId === currentUserId && !message.authorAppId ? t("you") : actorText(actor);
   if (message.authorType === "customer" || message.authorType === "guest_receipt") {
-    return customerName?.trim() || t("unknownCustomer");
+    return buyerName(t, customerName);
   }
   return "";
+}
+
+/** Who a thread is with; a customer whose personal data was erased by that word, never by the stored mark. */
+export function buyerName(t: T, customerName: string | null): string {
+  return shownText(customerName, t("erasedCustomer"))?.trim() || t("unknownCustomer");
 }
 
 /** Initials for the avatar: first letters of the first two words, never splitting a Bangla cluster. */

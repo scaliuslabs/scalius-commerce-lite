@@ -3,6 +3,8 @@ import { Check, Copy } from "lucide-react";
 import { cn } from "@scalius/shared/utils";
 import { useMessages } from "~/i18n";
 import { dataTableMessages } from "~/i18n/data-table";
+import { copyText } from "~/lib/copy-text";
+import { toast } from "~/lib/toast";
 
 /**
  * Cell rules for every list (Polaris IndexTable): identifiers stay on one line
@@ -44,10 +46,10 @@ export function IdText({
           data-row-click-ignore=""
           className="-mx-3 -my-3 flex size-11 shrink-0 items-center justify-center rounded-md sm:pointer-fine:mx-0 sm:pointer-fine:size-6 text-muted-foreground opacity-0 outline-none hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/id:opacity-100 touch-reveal"
           onClick={() => {
-            void navigator.clipboard?.writeText(value).then(() => {
+            void copyText(value).then(() => {
               setCopied(true);
               setTimeout(() => setCopied(false), 1500);
-            });
+            }, () => toast.error(t("copyFailed")));
           }}
         >
           {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}

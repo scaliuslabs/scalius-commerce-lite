@@ -28,6 +28,8 @@ export interface NavLink {
   badge?: NavBadge;
   /** An app's page: its own title (plain text) instead of the `key` label. */
   label?: string;
+  /** A page reached from this one that lies beside it in the address. */
+  with?: string;
 }
 
 export interface NavItem {
@@ -65,7 +67,7 @@ export const ADMIN_NAV: readonly NavItem[] = [
       { key: "brands", to: "/admin/brands" },
       { key: "priceLists", to: "/admin/price-lists" },
       { key: "inventory", to: "/admin/inventory" },
-      { key: "purchaseOrders", to: "/admin/inventory/purchase-orders" },
+      { key: "purchaseOrders", to: "/admin/inventory/purchase-orders", with: "/admin/inventory/suppliers" },
       { key: "transfers", to: "/admin/inventory/transfers" },
       // The phone scanner (its own full-screen page): for anyone who may change stock by scan.
       { key: "scanner", to: "/scanner" },
@@ -187,6 +189,6 @@ export function isSectionActive(path: string, item: VisibleNavItem): boolean {
  */
 export function activeNavChild(path: string, children: readonly NavLink[]): NavLink | undefined {
   return children
-    .filter((child) => matchesPath(path, child.to))
+    .filter((child) => matchesPath(path, child.to) || (child.with !== undefined && matchesPath(path, child.with)))
     .reduce<NavLink | undefined>((best, child) => (!best || child.to.length > best.to.length ? child : best), undefined);
 }

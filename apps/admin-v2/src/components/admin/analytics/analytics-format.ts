@@ -1,6 +1,7 @@
 // Words and numbers for analytics: bucket and range labels in store time,
 // percentages, day counts, and report cells by column type (money through
 // the store currency formatter, enums and unnamed rows through the catalog).
+import { seededName } from "~/lib/seeded-names";
 import type { AnalyticsGranularity, AnalyticsRange } from "@scalius/shared/analytics-period";
 import type { AnalyticsColumn } from "@scalius/shared/analytics-reports";
 import { reportEnumWordKey, reportTokenWordKey } from "@scalius/shared/analytics-report-words";
@@ -97,6 +98,7 @@ export function formatReportCell(
       return key ? context.t(key) : String(value);
     }
     default: {
+      if (column.key === "location") return seededName({ name: String(value) });
       const key = reportTokenWordKey(column.key, String(value), row);
       return key ? context.t(key) : String(value);
     }

@@ -82,7 +82,7 @@ export function PublishingChannels({ form, readOnly }: {
                 <Checkbox
                   checked={published.has(channel.id)}
                   onCheckedChange={(checked) => toggle(channel.id, checked === true)}
-                  className="mt-0.5"
+                  firstLine
                 />
                 <span className="min-w-0 break-words">
                   {salesChannelName(channel)}

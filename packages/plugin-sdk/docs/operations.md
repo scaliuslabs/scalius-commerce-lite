@@ -8143,7 +8143,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `notes` | string \| null | yes | The store's own notes |
 | `quantity` | integer | yes | Units ordered, every line |
 | `receivedQuantity` | integer | yes | Units that arrived, those beyond the ordered quantity included |
-| `openQuantity` | integer | yes | Units still to come, summed by line |
+| `openQuantity` | integer | yes | Units that did not arrive, summed by line: still to come while the order is open, called off once it is `received` or `cancelled` |
 | `subtotalMinor` | integer | yes | Every line's quantity at its unit cost, in minor units |
 | `totalMinor` | integer | yes | The subtotal with shipping, other costs and tax, in minor units |
 | `createdBy` | string \| null | yes |  |

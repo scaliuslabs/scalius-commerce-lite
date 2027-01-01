@@ -37,7 +37,8 @@ const SCANNER_REASONS: Record<string, Key> = {
   "Undo scanner adjustment": "reason_undo",
 };
 
-const DASHBOARD_STOCKTAKE_REASON = "Manual stocktake";
+/** The reasons the store itself writes for a count; any other was typed by a person or an app. */
+const OWN_COUNT_REASONS = new Set(["Manual stocktake", "Stocktake", "Bulk edit", "Bulk stock count"]);
 
 /**
  * Stored movement notes are server sentences ("Received on purchase order PO1001",
@@ -74,7 +75,7 @@ export function describeMovementNote(
 
   const stocktake = /^Stocktake \(([\s\S]*?)\): set from -?\d+ to -?\d+(?:: ([\s\S]*))?$/.exec(text);
   if (stocktake) {
-    const typed = [stocktake[1], stocktake[2]].filter((part) => part && part !== DASHBOARD_STOCKTAKE_REASON);
+    const typed = [stocktake[1], stocktake[2]].filter((part) => part && !OWN_COUNT_REASONS.has(part));
     return { labels: ["sourceStockCount"], note: typed.join(" · ") || null };
   }
 

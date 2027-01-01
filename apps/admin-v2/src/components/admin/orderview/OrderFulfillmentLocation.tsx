@@ -55,7 +55,7 @@ export function OrderFulfillmentLocation({ order }: { order: Order }) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
-        <p className="text-body text-muted-foreground">{t("location.shipsFrom", { name: current.name })}</p>
+        <p className="text-body text-muted-foreground">{t("location.shipsFrom", { name: seededName(current) })}</p>
         {canChange ? (
           <Button
             type="button"

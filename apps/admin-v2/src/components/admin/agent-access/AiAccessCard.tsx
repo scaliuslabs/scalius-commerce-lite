@@ -55,6 +55,7 @@ import { REFRESH_TOKEN_REUSE_OPERATION, disconnectionCause, type AgentAuditEvent
 import { sameFormValue } from "~/lib/form-values";
 import { connectionOwner, staffActor } from "~/lib/actor";
 import { useCommand } from "~/lib/use-command";
+import { copyText } from "~/lib/copy-text";
 
 const ACTIVITY_LIMIT = 10;
 const RISKS: ReadonlySet<string> = new Set<AgentRisk>(["read", "write", "destructive", "financial", "security"]);
@@ -443,7 +444,7 @@ function NewKeyDialog({ keyValue, onClose }: { keyValue: string | null; onClose:
   async function copy() {
     if (!keyValue) return;
     try {
-      await navigator.clipboard.writeText(keyValue);
+      await copyText(keyValue);
       setCopied(true);
       toast.success(t("keyCopied"));
     } catch {

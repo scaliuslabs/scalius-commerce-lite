@@ -976,6 +976,11 @@ body.editor-fullscreen-active [data-slot="dialog-content"] {
   }
 }
 
+/* A page title: its first line stands in the middle of the 36px row of its arrow and badges, and stays there when it wraps. */
+@utility title-line {
+  padding-block: calc((2.25rem - 1lh) / 2);
+}
+
 /* A link button in a column of text: as tall as a button, and long words wrap instead of pushing a narrow
    card wide (N3). Here, not in the button's classes, which every page downloads first. */
 @utility link-words {

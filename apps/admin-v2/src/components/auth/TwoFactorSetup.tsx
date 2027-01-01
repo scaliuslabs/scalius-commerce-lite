@@ -20,6 +20,7 @@ import {
 } from "./auth-ui";
 import { Field } from "~/components/ui/field";
 import { clearTwoFactorSetup, peekTwoFactorSetup } from "./two-factor-setup-handoff";
+import { copyText } from "~/lib/copy-text";
 
 type Step = "password" | "verify" | "backup";
 
@@ -139,7 +140,7 @@ export function TwoFactorSetup({ userEmail }: { userEmail: string }) {
 
   async function copyCodes() {
     try {
-      await navigator.clipboard.writeText(backupCodes.join("\n"));
+      await copyText(backupCodes.join("\n"));
       setCopied("yes");
     } catch {
       setCopied("failed");

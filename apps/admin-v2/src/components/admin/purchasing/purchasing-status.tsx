@@ -55,21 +55,22 @@ export function TransferStatusBadge({ transfer }: { transfer: { status: Transfer
   return <Badge variant={badge}>{t(label)}</Badge>;
 }
 
-/** How much of a document arrived ("4 of 5"), and what does not fit that count: units lost on the way, or more than were ordered. */
+/** How much of a document arrived ("4 of 5"), and what does not fit that count: units lost on the way or called off, or more than were ordered. */
 export function receivedText(
-  t: (key: "receivedOf" | "receivedProgress" | "lostUnits" | "extraUnits", vars: Record<string, number>) => string,
+  t: (key: "receivedOf" | "receivedProgress" | "lostUnits" | "cancelledUnits" | "extraUnits", vars: Record<string, number>) => string,
   message: "receivedOf" | "receivedProgress",
-  { received, total, lost = 0, extra = 0 }: { received: number; total: number; lost?: number; extra?: number },
+  { received, total, lost = 0, cancelled = 0, extra = 0 }: { received: number; total: number; lost?: number; cancelled?: number; extra?: number },
 ): string {
   return [
     t(message, { received, total }),
     lost > 0 ? t("lostUnits", { count: lost }) : null,
+    cancelled > 0 ? t("cancelledUnits", { count: cancelled }) : null,
     extra > 0 ? t("extraUnits", { count: extra }) : null,
   ].filter(Boolean).join(" · ");
 }
 
 /** What of a purchase order arrived: extra units of one product never fill in for another, and are said apart. */
-export function purchaseOrderArrival(order: { quantity: number; openQuantity: number; receivedQuantity: number }) {
+export function purchaseOrderArrival(order: { status: PurchaseOrderStatus; quantity: number; openQuantity: number; receivedQuantity: number }) {
   const received = order.quantity - order.openQuantity;
-  return { received, total: order.quantity, extra: order.receivedQuantity - received };
+  return { received, total: order.quantity, cancelled: order.status === "received" ? order.openQuantity : 0, extra: order.receivedQuantity - received };
 }

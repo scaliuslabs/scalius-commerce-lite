@@ -90,7 +90,7 @@ export function CancelOrderDialog({
         </Field>
         {notify ? (
           <label className="flex items-start gap-3 text-body">
-            <Checkbox checked={sendMessage} onCheckedChange={(checked) => setSendMessage(checked === true)} className="mt-0.5" />
+            <Checkbox checked={sendMessage} onCheckedChange={(checked) => setSendMessage(checked === true)} firstLine />
             <span>{t("cancel.notifyChoice")}</span>
           </label>
         ) : null}

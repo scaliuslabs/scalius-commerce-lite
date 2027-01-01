@@ -47,6 +47,8 @@ import {
   type VariantSort,
   DEFAULT_VARIANT_SORT,
 } from "./inventory-search";
+import { copyText } from "~/lib/copy-text";
+import { toast } from "~/lib/toast";
 
 /** Its number field loads with the first time it is opened. */
 const AlertLevelForm = lazy(() => import("./AlertLevelForm").then((module) => ({ default: module.AlertLevelForm })));
@@ -266,7 +268,7 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
             setAdjustOpen(true);
           },
         },
-        ...(copy ? [{ label: tableCopy("copy", { value: variant.sku }), onClick: () => void navigator.clipboard?.writeText(variant.sku) }] : []),
+        ...(copy ? [{ label: tableCopy("copy", { value: variant.sku }), onClick: () => void copyText(variant.sku).then(() => toast.success(tableCopy("copied")), () => toast.error(tableCopy("copyFailed"))) }] : []),
       ]}
     />
   ) : null, [canAdjustStock, r, t, tableCopy]);
@@ -292,7 +294,7 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
       // With a location filter, that location's on-hand sits beside the SKU's availability.
       id: "locationOnHand",
       accessorKey: "locationOnHand",
-      header: t("onHandAt", { location: filterLocation.name }),
+      header: t("onHandAt", { location: seededName(filterLocation) }),
       meta: { numeric: true, priority: 93, minWidth: 110 },
       cell: ({ row }) => (
         <span className="tabular-nums">{formatNumber(row.original.locationOnHand ?? 0)}</span>
@@ -396,7 +398,7 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
           </div>
           {filterLocation ? (
             <p className="text-body text-muted-foreground tabular-nums">
-              {t("onHandAtCount", { count: variant.locationOnHand ?? 0, location: filterLocation.name })}
+              {t("onHandAtCount", { count: variant.locationOnHand ?? 0, location: seededName(filterLocation) })}
             </p>
           ) : null}
           <p className="text-body text-muted-foreground tabular-nums">

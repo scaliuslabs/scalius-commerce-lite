@@ -258,6 +258,7 @@ export function ManualSheet({
                 // eslint-disable-next-line shadcn/no-restyle -- the one number of the sheet, typed on a phone while counting
                 className="h-14 text-center font-medium"
               />
+              <p className="text-body text-muted-foreground">{t("countHelp")}</p>
               {counted !== null ? (
                 <div className="flex items-center justify-center gap-3 rounded-lg bg-muted py-2 text-body">
                   <span className="text-muted-foreground">{formatNumber(onHand)}</span>

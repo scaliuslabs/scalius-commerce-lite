@@ -155,8 +155,7 @@ export function TranslationsWorkspace({ search: rawSearch }: { search: Record<st
     // language or market (or another page) asks first; paging and search don't.
     <SaveBarProvider keepsDraft={translationNavigationKeepsDraft} savedMessage={t("saved")}>
     <div className="pb-8">
-      {header}
-      <p className="mb-4 max-w-3xl text-body text-muted-foreground">{t("translateDescription")}</p>
+      <PageHeader title={t("translateTitle")} meta={t("translateDescription")} />
       <Card className={cn("mb-4 grid gap-3 p-4", adaptsMarkets && "sm:grid-cols-2")}>
         <Field label={t("targetLanguage")}>
           <SearchableSelect
@@ -182,7 +181,7 @@ export function TranslationsWorkspace({ search: rawSearch }: { search: Record<st
               setQuery("");
               update({ type: value as TranslationEditorType, id: undefined, page: undefined, q: undefined });
             }}>
-              <TabsList className="flex h-auto flex-wrap justify-start">
+              <TabsList>
                 {TRANSLATION_EDITOR_TYPES.filter((each) => readable.includes(each)).map((each) => (
                   <TabsTrigger key={each} value={each}>{t(TYPE_LABEL_KEYS[each] as "typeProduct")}</TabsTrigger>
                 ))}

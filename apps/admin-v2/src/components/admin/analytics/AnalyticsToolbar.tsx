@@ -81,7 +81,7 @@ export function AnalyticsToolbar({
           value={selection.comparison}
           onValueChange={(value) => onChange({ comparison: value as AnalyticsSelection["comparison"] })}
           ariaLabel={t("compareTo")}
-          triggerClassName="h-8 w-auto min-w-40"
+          triggerClassName="w-auto min-w-40"
         />
       ) : null}
       {showRange && showGranularity ? (
@@ -90,7 +90,7 @@ export function AnalyticsToolbar({
           value={granularity}
           onValueChange={(value) => onChange({ granularity: value as AnalyticsGranularity })}
           ariaLabel={t("groupBy")}
-          triggerClassName="h-8 w-auto min-w-28"
+          triggerClassName="w-auto min-w-28"
         />
       ) : null}
       {actions ? <div className="ms-auto flex flex-wrap items-center gap-2">{actions}</div> : null}

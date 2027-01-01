@@ -71,7 +71,15 @@ type MatrixVariantInput = ProductOptionMatrixInput["variants"][number];
 export type DraftVariant = Omit<MatrixVariantInput, "stock" | "discountType" | "discountPercentage" | "discountAmount"> & {
   stock: number;
   compareAt: number | null;
+  /** A removed combination added again: the units on record it comes back with. */
+  keptStock?: number;
 };
+
+/** The product read's units on record of removed combinations. */
+export type KeptStock = { options: Array<{ name: string; value: string }>; quantity: number };
+
+const keptStockKey = (pairs: ReadonlyArray<{ name: string; value: string }>) =>
+  JSON.stringify(pairs.map(({ name, value }) => [normalized(name), normalized(value)]).sort((a, b) => (a[0]! < b[0]! ? -1 : 1)));
 
 /** The price a stored SKU sells at after its own discount, or null when it has none. */
 export type SaleOf = (price: number, discount: { discountType?: string | null; discountPercentage?: number | null; discountAmount?: number | null }) => number | null;
@@ -120,6 +128,10 @@ export type VariantSeed = {
   customs?: DraftVariant["customs"];
   /** Whether new rows count stock (a service starts untracked). */
   trackInventory?: boolean;
+  /** What removed combinations still have on record: a row that brings one back shows it. */
+  keptStock?: readonly KeptStock[];
+  /** The rows as saved: one removed in this edit and added again is that row. */
+  saved?: readonly DraftVariant[];
 };
 
 const seedOf = (seed: number | VariantSeed): VariantSeed => (typeof seed === "number" ? { price: seed, compareAt: null } : seed);
@@ -351,7 +363,8 @@ export function initialVariants(variants: ProductVariant[], saleOf: SaleOf = exa
 /**
  * Sends a saved row's quantity only when the merchant changed it, as a
  * compare-and-set on the stockVersion the editor loaded. Unchanged rows omit
- * stock so a sale since the editor opened is never written back over.
+ * stock so a sale since the editor opened is never written back over, and so
+ * does a removed combination added again with the units it had.
  */
 export function matrixSaveVariants(
   variants: DraftVariant[],
@@ -360,10 +373,10 @@ export function matrixSaveVariants(
   decimalPlaces = 2,
 ): ProductOptionMatrixInput["variants"] {
   const savedById = new Map(savedVariants.map((variant) => [variant.id, variant]));
-  return withFulfilmentMode(variants, mode).map(({ stock, ...row }) => {
+  return withFulfilmentMode(variants, mode).map(({ stock, keptStock, ...row }) => {
     const variant = variantInput(row, decimalPlaces);
     const saved = savedById.get(variant.id);
-    if (!saved) return { ...variant, stock };
+    if (!saved) return stock === keptStock ? variant : { ...variant, stock };
     return saved.stock === stock ? variant : { ...variant, stock, expectedStockVersion: saved.stockVersion };
   });
 }
@@ -413,8 +426,12 @@ export function materializeVariants(
   const previousByKey = new Map(previous.map((variant) => [combinationKey(variant.selectedOptionValueIds), variant]));
   const valueLabel = optionValueLabels(options);
   const projectedUseCount = new Map<string, number>();
+  const savedByKey = new Map((seed.saved ?? []).map((variant) => [combinationKey(variant.selectedOptionValueIds), variant]));
+  const keptByKey = new Map((seed.keptStock ?? []).map((kept) => [keptStockKey(kept.options), kept.quantity]));
+  const optionPairOf = new Map(options.flatMap((option) => option.values.map((value) => [value.id, { name: option.name, value: value.value }] as const)));
   return optionCombinations(options).map((selectedOptionValueIds, index) => {
-    const exact = previousByKey.get(combinationKey(selectedOptionValueIds));
+    const key = combinationKey(selectedOptionValueIds);
+    const exact = previousByKey.get(key) ?? savedByKey.get(key);
     if (exact) return { ...exact, selectedOptionValueIds };
     const expandingFrom = previous.filter((variant) =>
       variant.selectedOptionValueIds.every((valueId) => selectedOptionValueIds.includes(valueId)),
@@ -443,6 +460,7 @@ export function materializeVariants(
     // The product's own SKU becomes the first row: its code and barcode go with it.
     const isSimpleSku = !sourceRows.length && index === 0;
     const keepsSimpleBarcode = isSimpleSku && Boolean(seed.barcode);
+    const keptStock = sourceRows.length || keptByKey.size === 0 ? undefined : keptByKey.get(keptStockKey(selectedOptionValueIds.map((id) => optionPairOf.get(id)!)));
     return {
       id: draftId(`sku_${index}`),
       selectedOptionValueIds,
@@ -453,7 +471,8 @@ export function materializeVariants(
         ? (firstProjection ? inherited?.stock ?? 0 : 0)
         : mergingFrom.length > 0
           ? mergingFrom.reduce((total, row) => total + row.stock, 0)
-          : firstProjection ? simpleStock : 0,
+          : keptStock ?? (firstProjection ? simpleStock : 0),
+      ...(keptStock === undefined ? {} : { keptStock }),
       trackInventory: shared("trackInventory") ?? seed.trackInventory ?? true,
       weight: shared("weight") ?? seed.weight ?? null,
       customs: sourceRows.length > 0 && sourceRows.every((row) => sameFormValue(row.customs, sourceRows[0]!.customs))
@@ -498,6 +517,16 @@ export function followProductDefaults(
     if (variant.sku !== generatedSku(previousName, valueLabel, variant.selectedOptionValueIds, index)) return variant;
     return { ...variant, sku: generatedSku(nextName, valueLabel, variant.selectedOptionValueIds, index) };
   });
+}
+
+/** A saved value removed in this edit and typed again is that value: its variants come back as they were. */
+export function withSavedValues(option: DraftOption, saved: DraftOption | undefined): DraftOption {
+  if (!saved) return option;
+  const used = new Set(option.values.map((value) => value.id));
+  return { ...option, values: option.values.map((value) => {
+    const same = value.id.startsWith("draft_") ? saved.values.find((entry) => !used.has(entry.id) && normalized(entry.value) === normalized(value.value)) : undefined;
+    return same ? { ...same, value: value.value } : value;
+  }) };
 }
 
 export function missingOptionCombinations(
@@ -597,10 +626,10 @@ export interface MatrixIssueContext {
   wholePrices?: boolean;
 }
 
-/** Units the rows give out when stock must be split across them: every tracked row, or only new rows. */
-export function allocatedStock(variants: readonly { id: string; trackInventory: boolean; stock: number }[], scope: "all" | "new"): number {
+/** Units the rows give out when stock must be split across them: every tracked row, or only new rows (one that comes back has its own). */
+export function allocatedStock(variants: readonly { id: string; trackInventory: boolean; stock: number; keptStock?: number }[], scope: "all" | "new"): number {
   return variants
-    .filter((variant) => scope === "all" || variant.id.startsWith("draft_"))
+    .filter((variant) => scope === "all" || (variant.id.startsWith("draft_") && variant.keptStock === undefined))
     .reduce((total, variant) => total + (variant.trackInventory ? variant.stock : 0), 0);
 }
 

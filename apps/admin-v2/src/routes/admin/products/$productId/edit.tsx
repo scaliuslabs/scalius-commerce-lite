@@ -440,6 +440,7 @@ function ProductEditor({ productId, initialProduct, categories }: {
               onPricesChange={onPricesChange}
               options={matrixSnapshot.options}
               variants={matrixSnapshot.variants}
+              keptStock={matrixSnapshot.keptStock}
               images={skuImages}
               aggregateRevision={aggregateRevision}
               onAggregateRevisionChange={updateRevision}

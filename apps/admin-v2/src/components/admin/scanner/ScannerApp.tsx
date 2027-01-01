@@ -536,17 +536,20 @@ export function ScannerApp({ token }: ScannerAppProps) {
     }) => {
       const { variantId, adjustment, reason, isAbsolute, operationKey, product } = opts;
       const at = product.location;
-      const oldStock = product.locationStock ?? product.stock;
+      const scanned = product.locationStock ?? product.stock;
 
       try {
         const data: { newStock?: unknown; locationNewStock?: unknown } = isAbsolute
           ? await withOneRetry(() => apiData(postApiV1AdminInventoryStockSet({
               // A count is the units at the location being counted.
-              body: { variantId, newStock: adjustment, expectedOnHand: oldStock, reason, ...(at ? { locationId: at.id } : {}) },
+              body: { variantId, newStock: adjustment, expectedOnHand: scanned, reason, ...(at ? { locationId: at.id } : {}) },
               headers: { "idempotency-key": operationKey },
             })))
           : await adjustStock({ operationKey, variantId, adjustment, reason }, at);
-        const newStock = resultStock(data, at) ?? (isAbsolute ? adjustment : oldStock + adjustment);
+        const newStock = resultStock(data, at) ?? (isAbsolute ? adjustment : scanned + adjustment);
+        // A count was taken from the number scanned, or it is refused. Units added or removed stand on what was there
+        // when they were applied: a parcel may have left since the scan, and Undo takes back this difference.
+        const oldStock = isAbsolute ? scanned : newStock - adjustment;
 
         const result: ScanResult = {
           id: nextId(),

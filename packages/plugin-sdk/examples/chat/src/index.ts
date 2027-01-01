@@ -106,10 +106,11 @@ export const manifest = {
         { key: "chosen_by", name: "The buyer's answer", type: "single_line_text" },
       ],
     },
+    // These two hold whom a line went to or came from, so they go with the buyer as well.
     outbox: {
       name: "Sent replies",
       fields: [
-        { key: "to", name: "To", type: "single_line_text" },
+        { key: "to", name: "To", type: "single_line_text", contact: { onErase: "delete" } },
         { key: "channel", name: "Channel", type: "single_line_text" },
         { key: "calls", name: "Calls", type: "integer" },
         { key: "photo", name: "With a photo", type: "boolean" },
@@ -120,7 +121,7 @@ export const manifest = {
       fields: [
         { key: "conversation_id", name: "Conversation", type: "single_line_text" },
         { key: "body", name: "Body", type: "multi_line_text" },
-        { key: "contact", name: "Contact", type: "single_line_text" },
+        { key: "contact", name: "Contact", type: "single_line_text", contact: { onErase: "delete" } },
       ],
     },
   },

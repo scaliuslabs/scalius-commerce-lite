@@ -104,8 +104,7 @@ export function UrlRedirectsPage() {
   const add = <Button onClick={() => setCreating(true)}>{t("redirectCreate")}</Button>;
 
   return (
-    <OnlineStorePage title={t("redirectsTitle")} back={{ to: "/admin/online-store/navigation", label: t("navigationTitle") }} actions={nothingYet ? null : add}>
-      <p className="text-body text-muted-foreground">{t("redirectsHelp")}</p>
+    <OnlineStorePage title={t("redirectsTitle")} back={{ to: "/admin/online-store/navigation", label: t("navigationTitle") }} meta={t("redirectsHelp")} primaryAction={nothingYet ? null : add}>
       {nothingYet ? (
         <EmptyState icon={Waypoints} title={t("redirectsEmptyTitle")} description={t("redirectsEmptyBody")} action={add} />
       ) : (

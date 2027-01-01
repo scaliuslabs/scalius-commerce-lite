@@ -187,7 +187,7 @@ export function SearchListingCard({
                 <Checkbox
                   checked={redirect.checked}
                   onCheckedChange={(checked) => redirect.onChange(checked === true)}
-                  className="mt-0.5"
+                  firstLine
                 />
                 <span className="min-w-0">
                   {t("redirectOld")}
@@ -202,7 +202,7 @@ export function SearchListingCard({
                 checked={value.hidden}
                 disabled={disabled}
                 onCheckedChange={(checked) => onChange({ hidden: checked === true })}
-                className="mt-0.5"
+                firstLine
               />
               <span>
                 {t("hide")}

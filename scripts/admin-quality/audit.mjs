@@ -14,8 +14,9 @@ import {
   findLeaks,
   shadeFindings,
   skeletonShapeFinding,
+  offLineMarks,
 } from "./analysis.mjs";
-import { collectFacts, collectShades, collectTruncation, installResponseProbe, markFocused, readResponse } from "./page-facts.mjs";
+import { collectFacts, collectMarks, collectShades, collectTruncation, installResponseProbe, markFocused, readResponse } from "./page-facts.mjs";
 import { isGating, polishIds } from "./rules.mjs";
 
 export const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -122,6 +123,12 @@ async function judgeShades(page) {
   return findings;
 }
 
+/** Tick boxes, radios and switches against the words beside them. */
+async function judgeMarks(page) {
+  const off = offLineMarks(await page.evaluate(collectMarks));
+  return off.length ? [finding("mark-off-line", "moderate", "A control stands off the line of its words.", off.slice(0, 10), off.length)] : [];
+}
+
 /** The rules about text that is cut, tried with long values. */
 export function judgeTruncation({ overClamped, widened, cutNumbers, squeezed }) {
   const nodes = [
@@ -213,7 +220,7 @@ export function judgeFacts(facts, { locale, languageAllow }) {
   if (gaps.label.length) findings.push(finding("label-gap", "moderate", "A label is not 4 px above its control.", gaps.label));
   if (gaps.help.length) findings.push(finding("help-gap", "moderate", "Help or error text is not 4 px under its control.", gaps.help));
 
-  const leaks = findLeaks(facts.texts);
+  const leaks = findLeaks(facts.texts, { locale });
   if (leaks.length) findings.push(finding("leaked-value", "serious", `A visible value is ${[...new Set(leaks.map((leak) => leak.label))].join(", ")}.`, leaks.map((leak) => `${leak.kind}: "${leak.text}" in ${leak.sel}`), leaks.length));
 
   if (locale === "bn") {
@@ -368,7 +375,7 @@ export async function auditPage({ context, job, width, locale, baseOrigin, axeSo
     findings.push(...judgeRender(facts, { routePath: job.path, wantedUrl: job.url, finalUrl: page.url(), errorTitles }));
     findings.push(...judgeFacts(facts, { locale, languageAllow }));
 
-    findings.push(...judgeTruncation(await page.evaluate(collectTruncation)), ...(await judgeShades(page)));
+    findings.push(...judgeTruncation(await page.evaluate(collectTruncation)), ...(await judgeMarks(page)), ...(await judgeShades(page)));
 
     findings.push(...(await runAxe(page, axeSource)));
 

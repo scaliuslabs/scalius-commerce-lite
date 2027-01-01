@@ -37,6 +37,7 @@ import {
   validateSignedStockAdjustment,
 } from "./validation";
 import { sha256Hex } from "@scalius/shared/hash";
+import { countNote } from "./count-note";
 
 /** The SKU as it was read refused the change, or was changed by a person meanwhile: read again and answer for what is there. */
 const MAX_ATTEMPTS = 3;
@@ -571,7 +572,7 @@ function formatMovementNotes(
     return `Licence keys (${input.reason})${suffix}`;
   }
   // A stocktake counts one location: the note shows that location's count.
-  return `Stocktake (${input.reason}): set from ${counted} to ${countedAfter}${suffix}`;
+  return countNote(input.reason, counted, countedAfter, input.notes);
 }
 
 function hashNormalizedRequest(

@@ -94,7 +94,7 @@ One word per thing, in everything a merchant or a buyer reads (a test refuses th
 
 | Need | Use |
 | --- | --- |
-| Action | `Button`. Variants: `default` primary, `outline` secondary, `secondary` neutral, `ghost` tertiary and icon, `link` plain, without a box, so its words line up with the card's edge at either side (never a negative margin), `destructive` critical. Sizes (touch / from `sm` with a mouse): `default` 44/36px, `sm` 44/32, `lg` 44, `icon` 44/36, `icon-sm` 44/28. |
+| Action | `Button`. Variants: `default` primary, `outline` secondary, `secondary` neutral, `ghost` tertiary and icon, `link` plain, without a box, so its words line up with the card's edge at either side (never a negative margin), `destructive` critical. Sizes (touch / from `sm` with a mouse): `default` 44/36px, `sm` 44/32, `lg` 44, `icon` 44/36, `icon-sm` 44/28, `icon-line` the same at the end of a line of words (a card's "…"): it lies over the lines around it, its icon on the edge of the text. |
 | Section | `Card` with `CardHeader`, `CardTitle`, `CardDescription`, `CardContent`, `CardFooter`. A section with one line to say is a `CardRow` (title, muted note, action; a body only when it has one), never a card with room to spare. A page's short optional sections share one card in `CardRows`. |
 | Status | `Badge`: `default` (strong) only for counts, the tone variants per the status table below |
 | Page message | `Alert`, with a tone variant |
@@ -244,7 +244,7 @@ The harness selects by the `data-slot` names the shared components carry (`page-
 | C3 | One primary button per view: the page, each open dialog, each sheet. When the save bar shows, the page has no other primary. | harness |
 | C4 | Order: secondary actions, then the primary at the end. More than two secondary actions go into "More actions". | harness → `page-actions`: at most 3 visible buttons, primary last |
 | C5 | Never a disabled primary as the only cue. Disabled buttons say why (tooltip or help line). | review |
-| C6 | Touch targets: at least 24×24px everywhere, at least 44px tall below 640px and on any touch screen (a tablet is wide): a 44px target turns compact only with a fine pointer, `sm:pointer-fine:h-9`, never `sm:h-9` (lint). Resize a primitive with the same modifiers, or the class loses on CSS order. A 16px checkbox gets a larger hit area. A link on a line of its own uses `standaloneLinkClassName` (`components/ui/link.ts`); a link inside a sentence stays inline. | harness |
+| C6 | Touch targets: at least 24×24px everywhere, at least 44px tall below 640px and on any touch screen (a tablet is wide): a 44px target turns compact only with a fine pointer, `sm:pointer-fine:h-9`, never `sm:h-9` (lint). Resize a primitive with the same modifiers, or the class loses on CSS order. A 16px checkbox gets a larger hit area, hung outside it by its own margins: it stands on the line of its words (`mark-off-line`), beside words of several lines with `firstLine`, never by a margin of the caller's. A link on a line of its own uses `standaloneLinkClassName` (`components/ui/link.ts`); a link inside a sentence stays inline. | harness |
 | C7 | Icon-only buttons have an accessible name and a tooltip. | lint, harness |
 | C8 | Links are `text-link`. Underline only on hover, except inside running text. | review |
 
@@ -256,7 +256,7 @@ The harness selects by the `data-slot` names the shared components carry (`page-
 | K2 | Sections inside a card are separated by `border-t` and 16px, never by nested cards. | lint |
 | K3 | A quiet inset (`Inset`: light fill, an edge, no shadow) holds detail that belongs to one row (expanded variant, address, line item). | review |
 | K4 | A collapsible card (`CollapsibleCard`) is one row when closed: its title, then its state ("Not a gift card", "2 bundles"), or what it is for where there is no state yet. Its `summary` is text, not blocks, short enough for one line of a phone. | review |
-| K5 | Never place text directly on the page background, except the page title and the empty first-run card. | review |
+| K5 | Never place text directly on the page background, except the page title with its one sentence (`PageHeader`'s `meta`) and the empty first-run card. | lint (a `<p>` beside the header) + review |
 | K6 | A shade darkens what it falls on, in light and in dark: `--shade` and the shadow tokens, never a text colour. It is drawn only while something is hidden under it (`useHiddenEdges`). | lint, harness |
 
 ### Index table

@@ -37,6 +37,8 @@ export type ReceiveQuantities = Record<string, number | null>;
 
 /** Rows shown at once: a long receipt pages instead of mounting every line. */
 const RECEIVE_PAGE_SIZE = 50;
+/** Fewer lines than this are seen at a glance: no search stands over them. */
+const SEARCH_FROM_LINES = 10;
 
 const mostOf = (line: ReceivableLine, takesExtra: boolean) => (takesExtra ? PURCHASING_MAX_QUANTITY : line.open);
 
@@ -253,7 +255,7 @@ export function ReceiveLines({
         </>}
       />
       <CardContent className="space-y-1">
-        <Field short id="receive-scan" label={t("scanLabel")} help={t("scanHelp")}>
+        <Field short id="receive-scan" label={t("scanLabel")}>
           <Input
             ref={scanRef}
             // A scanner types as soon as the page is open; elsewhere its letters would be shortcuts.
@@ -266,7 +268,7 @@ export function ReceiveLines({
             placeholder={t("scanPlaceholder")}
             disabled={disabled || receivable.length === 0}
             value={code}
-            aria-describedby="receive-scan-help receive-scan-status"
+            aria-describedby="receive-scan-status"
             onChange={(event) => setCode(event.target.value)}
             onKeyDown={onScanKey}
           />
@@ -279,38 +281,42 @@ export function ReceiveLines({
             "min-h-lh text-body",
             outcomeText?.tone === "critical" && "text-destructive",
             outcomeText?.tone === "warning" && "text-warning",
-            outcomeText?.tone === "muted" && "text-muted-foreground",
+            (!outcomeText || outcomeText.tone === "muted") && "text-muted-foreground",
           )}
         >
-          {outcomeText?.text ?? ""}
+          {outcomeText?.text ?? t("scanHelp")}
         </p>
       </CardContent>
-      <div className="space-y-2 border-t px-4 py-3">
-        <Field id="receive-search" label={t("searchLines")}>
-          <Input
-            type="search"
-            prefix={<Search aria-hidden className="size-4" />}
-            autoComplete="off"
-            spellCheck={false}
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setPage(0);
-            }}
-          />
-        </Field>
-        {invalid.size > 0 ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={disabled}
-            onClick={() => revealLine(invalid.values().next().value!, true)}
-          >
-            {t("checkQuantities", { count: invalid.size })}
-          </Button>
-        ) : null}
-      </div>
+      {lines.length >= SEARCH_FROM_LINES || invalid.size > 0 ? (
+        <div className="space-y-2 border-t px-4 py-3">
+          {lines.length >= SEARCH_FROM_LINES ? (
+            <Field id="receive-search" label={t("searchLines")}>
+              <Input
+                type="search"
+                prefix={<Search aria-hidden className="size-4" />}
+                autoComplete="off"
+                spellCheck={false}
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setPage(0);
+                }}
+              />
+            </Field>
+          ) : null}
+          {invalid.size > 0 ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={disabled}
+              onClick={() => revealLine(invalid.values().next().value!, true)}
+            >
+              {t("checkQuantities", { count: invalid.size })}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {pageLines.length === 0 ? (
         <div role="status" className="space-y-1 border-t px-4 py-6 text-center text-body text-muted-foreground">
           <p className="font-medium text-foreground">{r("noResults")}</p>

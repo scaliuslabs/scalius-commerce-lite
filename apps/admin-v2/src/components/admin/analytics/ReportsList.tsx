@@ -37,8 +37,7 @@ export function ReportsList({ search }: { search: AnalyticsSearch }) {
 
   return (
     <div className="space-y-4 pb-8">
-      <PageHeader title={t("reports")} backTo="/admin/analytics" />
-      <p className="-mt-2 text-body text-muted-foreground">{t("reportsIntro")}</p>
+      <PageHeader title={t("reports")} backTo="/admin/analytics" meta={t("reportsIntro")} />
       <div className="relative max-w-md">
         <Search className="pointer-events-none absolute top-1/2 inset-s-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <Input

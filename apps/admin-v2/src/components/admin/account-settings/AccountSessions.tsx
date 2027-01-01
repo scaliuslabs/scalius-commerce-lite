@@ -138,6 +138,7 @@ export function AccountSessions() {
                   </div>
                   {!session.current ? (
                     <DataTableRowActions
+                      inLine
                       menuLabel={r("actionsFor", { name: deviceName(session) })}
                       isLoading={signOutOne.isPending && signOutOne.variables === session.commandId}
                       extraActions={[{ label: t("signOut"), onClick: () => setConfirm(session) }]}

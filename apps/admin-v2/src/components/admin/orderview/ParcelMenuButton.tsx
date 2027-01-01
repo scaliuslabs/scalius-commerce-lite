@@ -13,14 +13,14 @@ export function ParcelMenuButton(parcel: Omit<ComponentProps<typeof ParcelAction
   const [wanted, setWanted] = useState(false);
   const label = t("parcelBack.actions");
   const button = (
-    <Button variant="ghost" size="icon-sm" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={false} onClick={() => setWanted(true)}>
+    <Button variant="ghost" size="icon-line" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={false} onClick={() => setWanted(true)}>
       <MoreHorizontal className="size-4" />
     </Button>
   );
   if (!wanted && parcel.askedFor === undefined) return button;
   return (
     <Suspense fallback={button}>
-      <ParcelActionsMenu {...parcel} defaultOpen={wanted} trigger={<Button variant="ghost" size="icon-sm" aria-label={label} title={label}><MoreHorizontal className="size-4" /></Button>} />
+      <ParcelActionsMenu {...parcel} defaultOpen={wanted} trigger={<Button variant="ghost" size="icon-line" aria-label={label} title={label}><MoreHorizontal className="size-4" /></Button>} />
     </Suspense>
   );
 }

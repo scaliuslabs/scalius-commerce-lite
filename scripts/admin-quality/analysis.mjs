@@ -92,6 +92,18 @@ export function controlHeightFindings(controls) {
  * Fields of one form section whose left edges almost line up but not quite.
  *   field: { id, section, x, y, w, h }
  */
+/**
+ * Judges `collectMarks()`: a tick box, radio or switch beside its words stands
+ * on their first line, or in the middle of all of them.
+ */
+export function offLineMarks(marks) {
+  return marks.flatMap(({ name, kind, box, words, first, block }) => {
+    const beside = box.right <= words.left + 1 || box.left >= words.right - 1;
+    const off = Math.abs(box.middle - first) <= Math.abs(box.middle - block) ? box.middle - first : box.middle - block;
+    return beside && Math.abs(off) > 4 ? [`${kind} "${name}": ${Math.abs(Math.round(off))}px ${off > 0 ? "under" : "over"} its words`] : [];
+  });
+}
+
 export function fieldAlignmentFindings(fields) {
   const findings = [];
   const bySection = new Map();
@@ -184,11 +196,17 @@ const LEAK_PATTERNS = [
 /**
  * Raw keys, ICU syntax and other values that must never reach a person.
  *   item: { text, sel, code } -- `code` marks text in code, kbd, samp and pre.
+ * In Bangla also the English name the platform gives a new shop's own place,
+ * shown as stored instead of by `seededName`.
  */
-export function findLeaks(items) {
+export function findLeaks(items, { locale = "en" } = {}) {
   const leaks = [];
   for (const item of items) {
     if (!item.text) continue;
+    if (locale === "bn" && /\bMain location\b/.test(item.text)) {
+      leaks.push({ kind: "seeded-name", label: "a seeded name in English", text: item.text.trim().slice(0, 80), sel: item.sel });
+      continue;
+    }
     for (const pattern of LEAK_PATTERNS) {
       if (item.code && pattern.kind !== "icu" && pattern.kind !== "object") continue;
       if (pattern.test(item.text)) {
