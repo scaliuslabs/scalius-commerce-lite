@@ -82,7 +82,6 @@ export function CustomDataSettings() {
 
   return (
     <>
-      <p className="text-body text-muted-foreground">{t("description")}</p>
       <RemovedAppDataCard show={(group) => group.customFields > 0} />
       <SettingsCard
         id="customData"

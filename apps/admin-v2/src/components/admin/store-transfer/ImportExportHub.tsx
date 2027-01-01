@@ -72,7 +72,6 @@ export function ImportExportHub() {
 
   return (
     <>
-      <p className="text-body text-muted-foreground">{t("hubIntro")}</p>
       {canImportProducts || canImportCustomers || canImportInventory ? (
         <SettingsCard
           id="imports"
