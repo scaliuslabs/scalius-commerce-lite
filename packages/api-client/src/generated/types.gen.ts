@@ -8172,7 +8172,7 @@ export type PurchaseOrderDetailResource = {
      */
     receivedQuantity: number;
     /**
-     * Units still to come, summed by line.
+     * Units that did not arrive, summed by line: still to come while the order is open, called off once it is `received` or `cancelled`.
      */
     openQuantity: number;
     /**
@@ -58855,7 +58855,7 @@ export type GetApiV1AdminInventoryPurchaseOrdersResponses = {
                  */
                 receivedQuantity: number;
                 /**
-                 * Units still to come, summed by line.
+                 * Units that did not arrive, summed by line: still to come while the order is open, called off once it is `received` or `cancelled`.
                  */
                 openQuantity: number;
                 /**

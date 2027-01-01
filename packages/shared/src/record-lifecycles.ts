@@ -82,8 +82,9 @@ export const PURCHASE_ORDER_MACHINE = defineMachine({
     order: { from: ["draft"], to: "ordered" },
     receive_part: { from: ["ordered", "partially_received"], to: "partially_received" },
     receive_all: { from: ["ordered", "partially_received"], to: "received" },
-    // Received units stay in stock; only the rest stops coming.
-    cancel: { from: ["draft", "ordered", "partially_received"], to: "cancelled" },
+    cancel: { from: ["draft", "ordered"], to: "cancelled" },
+    // What arrived stays in stock and is owed for: an order whose rest was called off was received.
+    cancel_rest: { from: ["partially_received"], to: "received" },
   },
 });
 
@@ -93,7 +94,7 @@ export const PURCHASE_ORDER_LIFECYCLE = defineRecordLifecycle(PURCHASE_ORDER_MAC
   update: { in: ["draft", "ordered", "partially_received"] },
   mark_ordered: { moves: ["order"] },
   receive: { moves: ["receive_part", "receive_all"] },
-  cancel: { moves: ["cancel"] },
+  cancel: { moves: ["cancel", "cancel_rest"] },
   // An ordered one is cancelled instead, keeping its history.
   delete: { in: ["draft"] },
 });

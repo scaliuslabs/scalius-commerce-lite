@@ -351,7 +351,7 @@ export const PurchaseOrderDetailResource = EVENT_REPRESENTATION_SCHEMAS.purchase
   notes: documentNotes,
   quantity: z.number().int().openapi({ description: "Units ordered, every line." }),
   receivedQuantity: z.number().int().openapi({ description: "Units that arrived, those beyond the ordered quantity included." }),
-  openQuantity: z.number().int().openapi({ description: "Units still to come, summed by line." }),
+  openQuantity: z.number().int().openapi({ description: "Units that did not arrive, summed by line: still to come while the order is open, called off once it is `received` or `cancelled`." }),
   subtotalMinor: cost("Every line's quantity at its unit cost"),
   totalMinor: cost("The subtotal with shipping, other costs and tax"),
   createdBy: z.string().nullable(),
