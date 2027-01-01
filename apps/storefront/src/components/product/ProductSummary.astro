@@ -378,7 +378,7 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
     data-sx-buy="actions"
     data-add-to-cart-text={actionCopy.addToCartText}
     data-buy-now-text={actionCopy.buyNowText}
-    data-added-text={storefrontCopy(language).chrome.header.added}
+    data-added-text={storefrontCopy(language).chrome.header.addedShort}
     data-unavailable-text={actionCopy.unavailableText}
     data-combination-unavailable-text={catalogWords.combinationUnavailable}
     data-purchase-options-limit-text={catalogWords.purchaseOptionsLimit(formatCount(LINE_PURCHASE_OPTIONS_MAX))}
@@ -605,9 +605,9 @@ function optionLabel(option: string, value: string, availability: VariantOptionA
     }
   }
 
-  /* While the buyer types or moves above by keyboard on a computer, it steps back to its place: it never covers what has the focus. */
+  /* On a computer it steps back to its place while it would cover the field that has the focus (sticky-column.ts), and only then: a press that names what is missing moves nothing. */
   @container product (min-width: 63rem) {
-    .buy:has(.buy-main :is(:focus-visible, textarea:focus, select:focus, input:not([type="checkbox"], [type="radio"]):focus)) .buy-row {
+    .buy[data-bar-rests] .buy-row {
       position: relative;
     }
   }

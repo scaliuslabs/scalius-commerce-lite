@@ -118,7 +118,7 @@ const BAZAAR: Look = {
   tokens: {
     typography: "plain", titles: "medium", titleSide: "start", capitals: false, radius: "round", room: "close",
     buttonShape: "soft", buttonEffect: "shade", secondButton: "line",
-    across: 5, acrossPhone: 2, gap: "close", imageRatio: "square", photoFit: "whole", photoGround: "none", headerTone: "brand",
+    across: 5, acrossPhone: 2, gap: "close", imageRatio: "square", photoFit: "whole", photoGround: "none", headerTone: "brand", cartSign: "cart",
   },
   blocks: {
     header: ["search-first", { menu: "side", phoneMenu: "words" }],
@@ -150,11 +150,11 @@ const STUDIO: Look = {
   tokens: {
     typography: "line", titles: "small", titleSide: "middle", capitals: true, radius: "sharp", room: "medium",
     buttonShape: "square", buttonEffect: "swap", secondButton: "line",
-    across: 4, acrossPhone: 2, gap: "touching", imageRatio: "tall", photoFit: "fill", photoGround: "soft", headerTone: "light",
+    across: 4, acrossPhone: 2, gap: "touching", imageRatio: "tall", photoFit: "fill", photoGround: "soft", headerTone: "light", iconLine: "fine",
   },
   blocks: {
     header: ["centered-logo", { over: true, menu: "panel", phoneMenu: "large" }],
-    card: { shape: "plain", line: "colours", price: "quiet", button: "strip" },
+    card: { shape: "plain", line: "colours", price: "light", button: "strip" },
     listing: { filters: "drawer", head: "words", groups: "words", more: "scroll" },
     product: {
       photos: "grid", width: "edge", phonePhotos: "number", optionWords: "joined", optionColours: "dots", facts: "none",
@@ -182,7 +182,7 @@ const NEST: Look = {
   },
   blocks: {
     header: ["inline-nav", { menu: "panel", phoneMenu: "pictures" }],
-    card: { shape: "plain", line: "none", price: "quiet", button: "plus" },
+    card: { shape: "plain", line: "none", price: "light", button: "plus" },
     listing: { filters: "above", head: "half", groups: "pills", more: "button" },
     product: {
       photos: "left", width: "half", phonePhotos: "peek", optionWords: "pills", optionColours: "dots", facts: "line",
@@ -255,7 +255,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
   volt: VOLT,
   fresh: over(BAZAAR, {
     palette: "fresh",
-    tokens: { typography: "round", radius: "round", buttonShape: "pill", secondButton: "soft", across: 6, imageRatio: "wide", photoGround: "soft", headerTone: "brand" },
+    tokens: { typography: "round", radius: "round", buttonShape: "pill", secondButton: "soft", across: 6, imageRatio: "wide", photoGround: "soft", headerTone: "brand", cartSign: "basket", iconLine: "bold" },
     blocks: {
       card: { shape: "plain", line: "pack", price: "loud", button: "plus" },
       listing: { filters: "above", groups: "pictures" },
@@ -274,7 +274,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
   }),
   shelf: over(BAZAAR, {
     palette: "shelf",
-    tokens: { typography: "book", radius: "sharp", buttonShape: "square", across: 6, imageRatio: "tall", photoGround: "soft", headerTone: "light", room: "medium" },
+    tokens: { typography: "book", radius: "sharp", buttonShape: "square", across: 6, imageRatio: "tall", photoGround: "soft", headerTone: "light", room: "medium", cartSign: "bag" },
     blocks: {
       header: ["search-first", { menu: "list" }],
       mobileNav: ["menu"],
@@ -287,7 +287,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
   }),
   street: over(STUDIO, {
     palette: "street",
-    tokens: { typography: "poster", titles: "large", titleSide: "start", buttonEffect: "slide", gap: "close", imageRatio: "square", photoFit: "whole", headerTone: "dark" },
+    tokens: { typography: "poster", titles: "large", titleSide: "start", buttonEffect: "slide", gap: "close", imageRatio: "square", photoFit: "whole", headerTone: "dark", iconLine: "bold" },
     blocks: {
       header: ["inline-nav", { menu: "panel", phoneMenu: "large" }],
       card: { shape: "plain", price: "loud", button: "strip" },
@@ -311,7 +311,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
   }),
   glow: over(NEST, {
     palette: "glow",
-    tokens: { typography: "modern", titles: "medium", titleSide: "middle", radius: "round", buttonShape: "soft", buttonEffect: "swap", across: 4, gap: "close", photoFit: "fill" },
+    tokens: { typography: "modern", titles: "medium", titleSide: "middle", radius: "round", buttonShape: "soft", buttonEffect: "swap", across: 4, gap: "close", photoFit: "fill", iconLine: "fine" },
     blocks: {
       header: ["two-rows", { menu: "panel", phoneMenu: "pictures" }],
       card: { shape: "plain", words: "middle", line: "words", button: "full" },
@@ -323,7 +323,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
   }),
   pantry: over(NEST, {
     palette: "pantry",
-    tokens: { typography: "round", titles: "large", titleSide: "middle", buttonEffect: "slide", across: 4, gap: "close", imageRatio: "square", photoGround: "tints" },
+    tokens: { typography: "round", titles: "large", titleSide: "middle", buttonEffect: "slide", across: 4, gap: "close", imageRatio: "square", photoGround: "tints", cartSign: "basket", iconLine: "bold" },
     blocks: {
       header: ["centered-logo", { menu: "list", phoneMenu: "large" }],
       card: { shape: "tile", words: "middle", line: "pack", price: "loud", button: "full" },
@@ -338,7 +338,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
     tokens: { titles: "large", buttonEffect: "slide", photoGround: "soft" },
     blocks: {
       header: ["inline-nav", { menu: "list", phoneMenu: "large", over: true }],
-      card: { shape: "plain", price: "quiet", button: "none" },
+      card: { shape: "plain", price: "light", button: "none" },
       product: { photos: "grid", width: "large", facts: "table", details: "more", detailsAt: "beside" },
       footer: ["large", { tone: "dark" }],
     },
@@ -346,7 +346,7 @@ const LOOKS: Readonly<Record<StorefrontStartId, Look>> = {
   }),
   arcade: over(VOLT, {
     palette: "arcade",
-    tokens: { typography: "poster", titles: "medium", radius: "round", buttonShape: "soft", buttonEffect: "shade", across: 5, acrossPhone: 2, imageRatio: "tall", photoFit: "fill" },
+    tokens: { typography: "poster", titles: "medium", radius: "round", buttonShape: "soft", buttonEffect: "shade", across: 5, acrossPhone: 2, imageRatio: "tall", photoFit: "fill", cartSign: "cart", iconLine: "bold" },
     blocks: {
       card: { shape: "box", line: "none", price: "loud", button: "none" },
       listing: { filters: "left", head: "words" },

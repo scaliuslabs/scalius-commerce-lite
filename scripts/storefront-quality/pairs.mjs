@@ -6,11 +6,12 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
-import { DESIGN_RULES, measureDesign, measureFocus, measureScrollJump, pageFingerprint } from "./design-rules.mjs";
+import { DESIGN_RULES, measureDesign, measureFocus, measureMoments, measureScrollJump, pageFingerprint } from "./design-rules.mjs";
 import { photoFindings } from "./photo-truth.mjs";
+import { pictureFindings } from "./picture-frames.mjs";
 import { contrastFindings } from "./pixel-rules.mjs";
 import { HEIGHTS, browserOptions, seedStorage, startServer, storages, workerContext } from "./gallery.mjs";
-import { STATES } from "./states.mjs";
+import { STATES, openEach } from "./states.mjs";
 import { groupFindings, writeContactSheets, writePairsReport } from "./pairs-report.mjs";
 
 const QUICK_ROWS = 260;
@@ -18,6 +19,9 @@ const QUICK_ROWS = 260;
 const MAX_SHIFT = 0.1;
 /** What still matters on paper: nobody presses it, and it has sizes of its own. */
 const ON_PAPER = ["overlap", "cut-text", "squeezed-text", "lines-touch", "hole", "stretched-photo", "paper"];
+
+/** What a whole page is judged by, not a part that stands open on it. */
+const PAGE_AT_REST = ["hole", "two-next-steps", "next-step-hidden", "too-many-styles", "no-air", "whose"];
 
 /** The page as a browser that runs no script draws it: measuring needs the browser's own scripts, so only the page's go. */
 async function withoutScripts(route) {
@@ -56,8 +60,27 @@ async function judge({ contexts, server, row, id, known, out, cropLeft }) {
     await page.addStyleTag({ content: "*{content-visibility:visible!important}" }).catch(() => {});
     const measured = await page.evaluate(measureDesign, { touch, page: row.page, state: row.state });
     if (row.state === "print") measured.findings = measured.findings.filter(({ rule }) => ON_PAPER.includes(rule));
+    if (row.page === "product" && !["print", "scriptless"].includes(row.state)) measured.findings.push(...await page.evaluate(measureMoments));
     measured.scrollY = await page.evaluate(() => scrollY);
-    result.findings.push(...measured.findings, ...await contrastFindings(page, measured), ...(row.state === "loading" ? [] : await photoFindings(page)));
+    result.findings.push(...measured.findings, ...await contrastFindings(page, measured), ...(row.state === "loading" ? [] : await photoFindings(page)), ...(id.startsWith("pictures-") ? await pictureFindings(page, server.url, id) : []));
+    // Words over a banner that has words of its own, because the merchant had it fill the frame: no shade saves that, and the customizer asks him.
+    if (row.picture?.startsWith("drawn") && row.fit === "fill") result.findings = result.findings.filter(({ rule }) => rule !== "contrast");
+    if (row.state === "opened") {
+      const known = new Set(result.findings.map(({ rule, at }) => `${rule}|${at}`));
+      const opened = await openEach(page, async (name) => {
+        // Only what opening it did wrong: the page's own faults are named already.
+        const open = await page.evaluate(measureDesign, { touch, page: row.page, state: "opened" });
+        for (const finding of [...open.findings, ...await contrastFindings(page, open)]) {
+          if (known.has(`${finding.rule}|${finding.at}`) || PAGE_AT_REST.includes(finding.rule)) continue;
+          known.add(`${finding.rule}|${finding.at}`);
+          const crop = `crops/${id}-open-${known.size}.jpg`;
+          // Pictured while it stands open: nobody finds it on the page at rest.
+          await page.screenshot({ path: join(out, crop), type: "jpeg", quality: 70, animations: "allow" }).catch(() => {});
+          result.findings.push({ ...finding, message: `With "${name}" open: ${finding.message}`, crop });
+        }
+      });
+      if (opened === 0) result.state = "absent";
+    }
     if (loaded.value > MAX_SHIFT) result.findings.push({ rule: "layout-shift", at: loaded.from[0] ?? "page", what: loaded.from.join(", "), message: `The page moved by ${loaded.value.toFixed(3)} while it loaded (at most ${MAX_SHIFT}).`, box: { x: 0, y: 0, w: width, h: height } });
     result.shot = `shots/${id}.jpg`;
     await page.screenshot({ path: join(out, result.shot), type: "jpeg", quality: 62, animations: "allow", caret: "hide" });
@@ -69,7 +92,7 @@ async function judge({ contexts, server, row, id, known, out, cropLeft }) {
     if (seen.length) result.findings.push({ rule: "script-error", at: seen[0].slice(0, 80), what: seen[0], message: seen.join(" | "), box: { x: 0, y: 0, w: width, h: height } });
     for (const finding of result.findings) {
       const key = `${finding.rule}|${finding.at}`;
-      if ((cropLeft.get(key) ?? 2) <= 0 || !finding.box) continue;
+      if ((cropLeft.get(key) ?? 2) <= 0 || !finding.box || finding.crop) continue;
       cropLeft.set(key, (cropLeft.get(key) ?? 2) - 1);
       finding.crop = `crops/${id}-${result.findings.indexOf(finding)}.jpg`;
       await crop(page, finding.box, join(out, finding.crop)).catch(() => { finding.crop = null; });
@@ -101,7 +124,8 @@ async function crop(page, box, path) {
   await mark.evaluate((node) => node.remove());
 }
 
-export async function runPairs(args) {
+/** `set`: the pairs of the settings, or (`pictures`) of every place for a picture or an icon with every kind of picture merchants have. */
+export async function runPairs(args, set_ = "pair") {
   const { chromium } = await import("playwright");
   const cores = availableParallelism();
   const pages = args.pages ?? Math.max(2, Math.min(24, Math.floor(cores / 2.5)));
@@ -116,7 +140,7 @@ export async function runPairs(args) {
   const stop = async () => { await browser.close().catch(() => {}); for (const server of servers) server.stop(); };
   process.once("SIGINT", () => void stop().then(() => process.exit(130)));
   try {
-    const set = await (await fetch(`${first.url}/__gallery/pairs.json?seed=${args.seed}`)).json();
+    const set = await (await fetch(`${first.url}/__gallery/pairs.json?seed=${args.seed}&set=${set_}`)).json();
     let indexes = set.rows.map((_, index) => index);
     if (args.pairs === "quick") indexes = indexes.slice(0, args.rows ?? QUICK_ROWS);
     else if (args.rows) indexes = indexes.slice(0, args.rows);
@@ -126,13 +150,14 @@ export async function runPairs(args) {
     const warm = await workerContext(browser, first.url);
     for (const kind of ["product", "cart", "home", "sample-checkout"]) {
       const at = set.rows.findIndex((row) => row.page === kind);
+      if (at < 0) continue;
       const page = await warm.newPage();
-      await page.goto(`${first.url}/__gallery/e/pair-${args.seed}-${at}`, { waitUntil: "networkidle", timeout: 120_000 }).catch(() => {});
+      await page.goto(`${first.url}/__gallery/e/${set_}-${args.seed}-${at}`, { waitUntil: "networkidle", timeout: 120_000 }).catch(() => {});
       await page.close();
     }
     await warm.close();
     servers.push(...await Promise.all(Array.from({ length: serverCount - 1 }, startServer)));
-    const known = await storages(first.url, "pair", args.seed, indexes);
+    const known = await storages(first.url, set_, args.seed, indexes);
     console.log(`${indexes.length} of ${set.rows.length} combinations (seed ${args.seed}, ${args.only.length ? "a selection" : `${Math.round((100 * set.covered[Math.max(...indexes)]) / set.pairs)}%`} of ${set.pairs.toLocaleString("en")} pairs), ${pages} pages at once over ${serverCount} servers; ready after ${Math.round((Date.now() - began) / 1000)}s`);
     const results = [];
     const cropLeft = new Map();
@@ -142,7 +167,7 @@ export async function runPairs(args) {
       const contexts = { phone: await workerContext(browser, server.url, true), computer: await workerContext(browser, server.url) };
       while (next < indexes.length) {
         const index = indexes[next++];
-        const id = `pair-${args.seed}-${index}`;
+        const id = `${set_}-${args.seed}-${index}`;
         const job = { contexts, server, row: set.rows[index], id, known: known.get(id), out, cropLeft };
         let result = await judge(job);
         // A server busy with its first render may time one page out: once more, alone.
@@ -153,7 +178,7 @@ export async function runPairs(args) {
       await Promise.all([contexts.phone.close(), contexts.computer.close()]);
     }));
     // Every setting alone, once: which of them says nothing on any page.
-    if (args.pairs === "deep" && args.only.length === 0 || args.only.includes("singles")) results.push(...await silentSettings({ browser, servers, pages }));
+    if (set_ === "pair" && args.pairs === "deep" && args.only.length === 0 || args.only.includes("singles")) results.push(...await silentSettings({ browser, servers, pages }));
     results.sort((a, b) => Number(a.id.split("-")[2]) - Number(b.id.split("-")[2]));
     const groups = groupFindings(results);
     const report = {

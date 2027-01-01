@@ -82,6 +82,7 @@ import { useTemplateName } from "../use-template-name";
 import { useLogo } from "../logo-color";
 import { appTemplates } from "../theme-library";
 import type { DesignView } from "./DesignPanel";
+import { ThemeFormContext } from "../pictures/form-context";
 import { PreviewColorSetContext, ShowPreviewDeviceContext, ShowPreviewPartContext, themeProblemTarget, type ThemeRevealRequest } from "../theme-reveal";
 import type { SetTheme } from "../theme-fields";
 import { useOpenThemePreview } from "../theme-preview";
@@ -754,7 +755,8 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
 
   // ── Dialogs ──────────────────────────────────────────────────────────────
   const [publishOpen, setPublishOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  // The themes page leads straight to the versions (`?history=true`).
+  const [historyOpen, setHistoryOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("history"));
   const libraryMounted = useOpenedOnce(libraryAt !== null);
   const publishMounted = useOpenedOnce(publishOpen);
   const historyMounted = useOpenedOnce(historyOpen);
@@ -1190,11 +1192,13 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
   const unopened = useMemo(() => unopenedAiSections(whole), [whole]);
   // With a setting to fix, Publish still opens: its dialog says what waits and links to it.
   const publishable = canEdit && draft.differsFromLive && !draft.conflict && !draft.busy;
+  const themeForm = useMemo(() => ({ theme, setDraft, sections: sections ?? [] }), [theme, setDraft, sections]);
   const heldCount = useMemo(() => Math.max(1, heldSettingCount(whole, draft.held, draftApps)), [whole, draft.held, draftApps]);
 
   return (
     <ShowPreviewDeviceContext.Provider value={setSettingDevice}>
     <ShowPreviewPartContext.Provider value={showPart}>
+    <ThemeFormContext.Provider value={themeForm}>
     <div className="grid h-svh grid-rows-[auto_minmax(0,1fr)_auto] bg-background text-foreground" data-theme-editor>
       <h1 className="sr-only">{t("title")}</h1>
       <EditorTopBar
@@ -1430,7 +1434,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
             unopenedAi={unopened}
             sectionName={sectionName}
             publishing={draft.publishing}
-            notShown={themePartsNotShown(whole, workspace)}
+            notShown={themePartsNotShown(whole, workspace, sectionName)}
             settingsMissing={draft.settingsMissing?.map((path) => ({ path, section: sectionAtPath(draft.saved.theme, path) })) ?? null}
             onOpenSection={(id) => {
               setPublishOpen(false);
@@ -1577,6 +1581,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         }}
       />
     </div>
+    </ThemeFormContext.Provider>
     </ShowPreviewPartContext.Provider>
     </ShowPreviewDeviceContext.Provider>
   );

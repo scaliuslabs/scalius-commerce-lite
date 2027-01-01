@@ -32,7 +32,8 @@ if (layout) {
   };
   collect(layout);
   // Every part but the empty state shows only while there is a checkout to pay for (as the store's grid does).
-  const checkout = (inner: string) => `<div class="min-w-0 group-data-[checkout-state=missing]:hidden">${inner}</div>`;
+  // One that has nothing to show now (a notice nobody needs, a gift card the store does not take) keeps no gap either.
+  const checkout = (inner: string) => `<div class="min-w-0 group-data-[checkout-state=missing]:hidden [&:not(:has(>:not([hidden],.hidden,script)))]:hidden">${inner}</div>`;
   const parts: Record<string, () => Promise<string>> = {
     empty: () => slot("empty"),
     summary: async () => checkout(await slot("summary")),

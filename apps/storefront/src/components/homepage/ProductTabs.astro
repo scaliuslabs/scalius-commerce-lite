@@ -86,6 +86,11 @@ const labelled = Boolean(heading) || single;
 </section>
 
 <style>
+  /* The keyboard goes to the tab's own input, which stands unseen above the row: the row and the first goods come into sight with it. */
+  .home-tab-input {
+    scroll-margin-block: 6rem;
+  }
+
   .home-tab-row {
     display: flex;
     gap: var(--theme-space-pair);

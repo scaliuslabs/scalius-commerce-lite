@@ -4,7 +4,7 @@
 import { placeDisplayName } from "@scalius/shared/place-name";
 import { browserApiUrl } from "@/lib/api/browser-url";
 import { unwrapEnvelope } from "@/lib/api/unwrap";
-import type { ElsewhereChoice } from "./location-combobox";
+import type { ElsewhereChoice } from "./place-list";
 
 interface AreaMatch {
   id: string;

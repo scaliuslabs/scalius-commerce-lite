@@ -5,6 +5,7 @@ It renders the storefront's registered variants, and combinations of their setti
 - **The section gallery** (`apps/storefront/src/gallery/`, served by `apps/storefront/scripts/gallery-server.mjs`) renders the real storefront pages through Vite over a fixture store and a fixture API. It needs no API, database or secret.
 - **The audit** (`scripts/storefront-quality.mjs`) opens each gallery entry in headless Chromium at 390, 768, 1280 and 1440 px, runs the checks, takes screenshots and writes a report.
 - **The combinations** (`--pairs`, `scripts/storefront-quality/pairs.mjs`) open pages that together hold every pair of settings that can share a screen, and judge them as a designer would ([below](#combinations-and-the-design-rules)).
+- **The pictures** (`--pictures`, `apps/storefront/src/gallery/pictures.ts`) put every kind of picture merchants have into every place for one, in every look ([below](#pictures-and-icons)).
 - **The buyer** (`--press`, `press.mjs`) uses the shop: every control pressed and the screen watched frame by frame ([below](#the-shop-used-like-a-buyer)).
 - **Numbers and speed** (`--numbers`, `--speed`): how compact each built-in theme is, the rhythm of its spaces, and Lighthouse ([below](#numbers-and-speed)).
 
@@ -28,6 +29,7 @@ pnpm quality:storefront --pairs quick                     # 260 pages, 90% of al
 pnpm quality:storefront --pairs deep                      # every pair (about 1,000 pages), then every setting alone
 pnpm quality:storefront --pairs quick --only singles      # only the last: which settings say nothing
 pnpm quality:storefront --pairs quick --only look=noor,page=product   # pages with these settings; or numbers: --only 12,40
+pnpm quality:storefront --pictures                        # every place for a picture or an icon: 370 pages
 pnpm quality:storefront --press quick                     # the shop used like a buyer: 136 pages
 pnpm quality:storefront --press deep                      # every page of the goods and the pairs
 pnpm quality:storefront --press quick --only page=cart    # or --only goods-1-7
@@ -68,15 +70,16 @@ A required interaction is recorded as `passed`, `failed`, `not-run` or `not-appl
 
 ## Combinations and the design rules
 
-`apps/storefront/src/gallery/combinations.ts` holds the factors: the page, the theme (the store's own or Noor), every closed token and block setting (read from their schemas, so a new option joins by itself), the merchant's colours (every palette, and eight brand colours from neon to pale through `storefrontBrandPalette`), light and dark, English, Bangla and Arabic, seven widths from 320 to 1440, content at its worst (one, none, a very long name, eight-figure prices, photos of odd shapes, sold out) and the page's state. A factor counts only where it is on screen. The rows are a covering array: every pair of values that can share a screen is on one page. The risky triples of [UI verification](UI-VERIFICATION.md) and every kind of page come first; the same seed gives the same rows.
+A theme's own cart, checkout, receipt and account are drawn as a save leaves them, compiled (`entryTheme`): without that the judged checkout is one no shop has. `apps/storefront/src/gallery/combinations.ts` holds the factors: the page, the theme (the store's own or Noor), every closed token and block setting (read from their schemas, so a new option joins by itself), the merchant's colours (every palette, and eight brand colours from neon to pale through `storefrontBrandPalette`), light and dark, English, Bangla and Arabic, seven widths from 320 to 1440, content at its worst (one, none, a very long name, eight-figure prices, photos of odd shapes, sold out) and the page's state. A factor counts only where it is on screen. The rows are a covering array: every pair of values that can share a screen is on one page. The risky triples of [UI verification](UI-VERIFICATION.md) and every kind of page come first; the same seed gives the same rows.
 
-A state is reached as a buyer reaches it (`states.mjs`): scrolled past the first screen, at the end, the menu, search, cart drawer or filters open, options chosen, added to the cart, the form sent empty, prices still loading, back from another page, on paper, in a browser that runs no script, and the keyboard's way through every control. Phones are opened as touch devices.
+A state is reached as a buyer reaches it (`states.mjs`): scrolled past the first screen, at the end, the menu, search, cart drawer or filters open, everything the page can open one after another (`opened`: each is judged while it stands open, because a page at rest says nothing of what a theme's colours do to a list over it), options chosen, added to the cart, the form sent empty, prices still loading, back from another page, on paper, in a browser that runs no script, and the keyboard's way through every control. Phones are opened as touch devices.
 
 `design-rules.mjs` measures the page, `pixel-rules.mjs` compares words and icons with the pixels really behind them:
 
 | Rule | Fails when |
 |---|---|
 | `photo-truth` | A photo does not have the colours of its own file (`photo-truth.mjs` draws the file to the same size and compares), or its studio's white stands as a box on the ground |
+| `picture-frame` | (`--pictures`) A picture's drawn frame is over 2% off the one `storefrontPicturePlace` says, or it is cut where it should show whole |
 | `overlap`, `stray-mark` | Words or controls lie over each other; a badge or dot is not on what it marks |
 | `cut-text`, `squeezed-text`, `lines-touch`, `tight-line`, `long-lines` | Letters are cut; about one word a line, or a word broken inside; lines touch each other or a border (under 4 px); over 95 letters a line |
 | `small-target` | A press area under 48 x 48 px on a phone; a plain link needs 44 px of height or no other link within a thumb |
@@ -99,6 +102,12 @@ A state is reached as a buyer reaches it (`states.mjs`): scrolled past the first
 The report (`pairs.html`, `findings.txt`, `pairs.json`) groups findings by rule and by the line of code they come from, names the settings every failing page shares, and outlines each cause. `sheets/causes-*.jpg` and `sheets/<page>-<theme>-*.jpg` are contact sheets: look at them too, since a page may pass every rule and still be dull.
 
 To add a rule, write a bad and a good page for it in `known-cases.mjs` first. When a rule reports a page a good designer would let go, add that page as a good one and correct the rule.
+
+## Pictures and icons
+
+The customizer shows a merchant his picture in the frame it will have, and the size to make it in. Both come from `storefrontPicturePlace` (`packages/shared/src/storefront-theme/pictures.ts`), so the shop's styles and that function must agree. `--pictures` holds them together: banners with words to their very edge (wide, square, tall), a stamp of 240 px, a logo without a ground, a head at the top, a thing on white, each filled and whole, in every section that takes a picture, in every look, light and dark, English and Bangla, with every icon choice. On each page it compares the frames, then judges the page by the design rules above. Same options as `--pairs`.
+
+A picture marks its frame with `data-picture` (the setting's path), in development only.
 
 ## Difficult goods
 

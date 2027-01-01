@@ -7,6 +7,7 @@
  */
 import type { ThemePreviewPart } from "@scalius/shared/theme-editor-bridge";
 import {
+  STOREFRONT_CART_SIGNS, STOREFRONT_ICON_LINE_IDS, STOREFRONT_PICTURE_FITS,
   STOREFRONT_ACROSS, STOREFRONT_ACROSS_PHONE, STOREFRONT_BUTTON_EFFECTS, STOREFRONT_BUTTON_SHAPES, STOREFRONT_CARD_BUTTONS, STOREFRONT_CARD_LINES,
   STOREFRONT_CARD_PRICES, STOREFRONT_CARD_SHAPES, STOREFRONT_CARD_WORDS, STOREFRONT_CART_AFTER, STOREFRONT_COLOR_SCHEMES, STOREFRONT_FOOTER_TONES,
   STOREFRONT_FOOTER_VARIANTS, STOREFRONT_GAP_IDS, STOREFRONT_HEADER_MENUS, STOREFRONT_HEADER_TALKS, STOREFRONT_HEADER_TONES, STOREFRONT_HEADER_VARIANTS,
@@ -39,6 +40,8 @@ export interface DesignSetting {
   at?: ThemePreviewPart;
   /** It has a line of help (`<id>.help`). */
   help?: true;
+  /** What a theme that says nothing has. `null`: the choice that says so ("Automatic") leaves the setting out. */
+  unset?: DesignValue | null;
 }
 
 const YES_NO = [false, true] as const;
@@ -66,6 +69,8 @@ export const DESIGN_SETTINGS = {
   menu: { group: "header", path: header("menu"), values: STOREFRONT_HEADER_MENUS, across: 3, device: "desktop", at: "menu" },
   phoneMenu: { group: "header", path: header("phoneMenu"), values: STOREFRONT_PHONE_MENUS, across: 3, device: "phone", at: "menu" },
   phoneBar: { group: "header", path: ["blocks", "mobileNav", "variant"], values: ids(STOREFRONT_MOBILE_NAV_VARIANTS), across: 2, device: "phone", at: "top" },
+  cartSign: { group: "header", path: token("cartSign"), values: STOREFRONT_CART_SIGNS, across: 3, unset: "bag", at: "top" },
+  iconLine: { group: "header", path: token("iconLine"), values: STOREFRONT_ICON_LINE_IDS, across: 3, unset: "normal", at: "top", help: true },
   talk: { group: "header", path: header("talk"), values: STOREFRONT_HEADER_TALKS, across: 3, more: true, help: true, at: "top" },
 
   cardShape: { group: "cards", path: card("shape"), values: STOREFRONT_CARD_SHAPES, across: 4, at: "cards" },
@@ -75,7 +80,7 @@ export const DESIGN_SETTINGS = {
   cardButton: { group: "cards", path: card("button"), values: STOREFRONT_CARD_BUTTONS, across: 4, at: "cards" },
   across: { group: "cards", path: token("across"), values: STOREFRONT_ACROSS, across: 4, device: "desktop", at: "cards" },
   gap: { group: "cards", path: token("gap"), values: STOREFRONT_GAP_IDS, across: 3, at: "cards" },
-  cardPrice: { group: "cards", path: card("price"), values: STOREFRONT_CARD_PRICES, across: 2, more: true, at: "cards" },
+  cardPrice: { group: "cards", path: card("price"), values: STOREFRONT_CARD_PRICES, across: 3, more: true, at: "cards" },
   cardWords: { group: "cards", path: card("words"), values: STOREFRONT_CARD_WORDS, across: 2, more: true, at: "cards" },
   cardLine: { group: "cards", path: card("line"), values: STOREFRONT_CARD_LINES, across: 3, more: true, help: true, at: "cards" },
   acrossPhone: { group: "cards", path: token("acrossPhone"), values: STOREFRONT_ACROSS_PHONE, across: 2, more: true, device: "phone", at: "cards" },
@@ -84,6 +89,7 @@ export const DESIGN_SETTINGS = {
   filters: { group: "category", path: listing("filters"), values: STOREFRONT_LISTING_FILTERS, across: 3, device: "desktop", help: true, at: "top" },
   listingHead: { group: "category", path: listing("head"), values: STOREFRONT_LISTING_HEADS, across: 3, help: true, at: "top" },
   listingGroups: { group: "category", path: listing("groups"), values: STOREFRONT_LISTING_GROUPS, across: 3, help: true, at: "top" },
+  categoryPhotos: { group: "category", path: listing("photos"), values: ["auto", ...STOREFRONT_PICTURE_FITS], across: 3, unset: null, help: true, at: "top" },
   listingMore: { group: "category", path: listing("more"), values: STOREFRONT_LISTING_MORE, across: 3, at: "footer" },
 
   photos: { group: "product", path: product("photos"), values: STOREFRONT_PRODUCT_PHOTOS, across: 3, device: "desktop", at: "photos" },
@@ -125,18 +131,22 @@ export function designSettingAt(path: readonly string[]): { id: DesignSettingId;
 }
 
 export function designValue(theme: Theme, id: DesignSettingId): DesignValue {
-  return DESIGN_SETTINGS[id].path.reduce<unknown>((part, key) => (part as Record<string, unknown>)[key], theme) as DesignValue;
+  const value = DESIGN_SETTINGS[id].path.reduce<unknown>((part, key) => (part as Record<string, unknown>)[key], theme) as DesignValue | undefined;
+  const { unset, values }: DesignSetting = DESIGN_SETTINGS[id];
+  return value ?? (unset === null ? values[0]! : unset!);
 }
 
 /** The theme with one choice made; a block's other variant keeps the settings both have. */
 export function withDesignValue(theme: Theme, id: DesignSettingId, value: DesignValue): Theme {
   // Dark pages bring dark colours with them.
   if (id === "scheme") return setColorScheme(theme, value as "light" | "dark" | "system");
-  const { path } = DESIGN_SETTINGS[id];
+  const { path, unset, values }: DesignSetting = DESIGN_SETTINGS[id];
+  const left = unset === null && value === values[0];
   const put = (part: unknown, at: number): unknown => {
     const key = path[at]!;
     const whole = part as Record<string, unknown>;
     if (at === path.length - 1) {
+      if (left) return Object.fromEntries(Object.entries(whole).filter(([each]) => each !== key));
       return key === "variant" ? storefrontBlockSwitch(path[at - 1] === "layout" ? "listing" : path[at - 1] as "header", whole as never, value as string) : { ...whole, [key]: value };
     }
     return { ...whole, [key]: put(whole[key], at + 1) };

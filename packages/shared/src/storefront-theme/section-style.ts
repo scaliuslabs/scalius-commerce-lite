@@ -15,6 +15,7 @@ import {
   storefrontThemeReadableOn,
   type StorefrontThemeColors,
 } from "./contrast";
+import { storefrontFocalPointSchema } from "./picture-settings";
 import { buildStorefrontColorCss, storefrontThemeColorsAreDark, type StorefrontThemeTokens } from "./tokens";
 
 /** Colours a section can take, each made from the theme's own: a soft panel, the accent, the button colour, or dark. */
@@ -29,8 +30,11 @@ export const storefrontSectionStyleSchema = z.object({
   scheme: z.enum(STOREFRONT_SECTION_SCHEMES).optional(),
   /** A picture behind the section (a media id), under a shade that keeps every word readable. */
   image: z.string().trim().min(1).max(64).optional(),
+  /** The part of it that stays in view: it always fills the section. */
+  focalPoint: storefrontFocalPointSchema.optional(),
   /** Its phone version; unset: the same picture. */
   phoneImage: z.string().trim().min(1).max(64).optional(),
+  phoneFocalPoint: storefrontFocalPointSchema.optional(),
   /** Unset: the theme's page width. */
   width: z.enum(["narrow", "wide"]).optional(),
   /** Unset: the section's own space (a coloured section's is `large`). */

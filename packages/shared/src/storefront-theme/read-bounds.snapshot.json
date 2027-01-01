@@ -127,6 +127,38 @@
   "kind": "max",
   "value": 3
  },
+ "$.blocks.facts.cod|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "$.blocks.facts.cod|image.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "$.blocks.facts.delivery|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "$.blocks.facts.delivery|image.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "$.blocks.facts.pickup|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "$.blocks.facts.pickup|image.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "$.blocks.facts.returns|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "$.blocks.facts.returns|image.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "$.blocks.footer|columns.bindings{key} max_length": {
   "kind": "max",
   "value": 160
@@ -195,6 +227,14 @@
   "kind": "max",
   "value": 2048
  },
+ "$.blocks.mobileNav|bottom-tabs.settings.tabs[]|link.icon|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "$.blocks.mobileNav|bottom-tabs.settings.tabs[]|link.icon|image.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "$.blocks.mobileNav|bottom-tabs.settings.tabs[]|link.label max_length": {
   "kind": "max",
   "value": 96
@@ -242,6 +282,14 @@
  "$.blocks.topBar|announcement.bindings{key} max_length": {
   "kind": "max",
   "value": 160
+ },
+ "$.blocks.topBar|announcement.settings.icon|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "$.blocks.topBar|announcement.settings.icon|image.image min_length": {
+  "kind": "min",
+  "value": 1
  },
  "$.blocks.topBar|announcement.settings.link max_length": {
   "kind": "max",
@@ -391,6 +439,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|app.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|app.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|app.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|app.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|app.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -398,6 +462,22 @@
  "$.layouts{}|collection.sections[]|app.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|app.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|app.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|app.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|app.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|app.style.phoneImage max_length": {
   "kind": "max",
@@ -447,6 +527,22 @@
   "kind": "max",
   "value": 160
  },
+ "$.layouts{}|collection.sections[]|banner_mosaic.settings.tiles[].focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|banner_mosaic.settings.tiles[].focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|banner_mosaic.settings.tiles[].focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|banner_mosaic.settings.tiles[].focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|banner_mosaic.settings.tiles[].href max_length": {
   "kind": "max",
   "value": 300
@@ -483,6 +579,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|banner_mosaic.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|banner_mosaic.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|banner_mosaic.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|banner_mosaic.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|banner_mosaic.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -490,6 +602,22 @@
  "$.layouts{}|collection.sections[]|banner_mosaic.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|banner_mosaic.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|banner_mosaic.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|banner_mosaic.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|banner_mosaic.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|banner_mosaic.style.phoneImage max_length": {
   "kind": "max",
@@ -519,9 +647,29 @@
   "kind": "max",
   "value": 60
  },
+ "$.layouts{}|collection.sections[]|banner.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|banner.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|banner.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|banner.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|banner.settings.heading max_length": {
   "kind": "max",
   "value": 120
+ },
+ "$.layouts{}|collection.sections[]|banner.settings.link max_length": {
+  "kind": "max",
+  "value": 300
  },
  "$.layouts{}|collection.sections[]|banner.settings.mediaId max_length": {
   "kind": "max",
@@ -559,6 +707,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|banner.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|banner.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|banner.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|banner.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|banner.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -566,6 +730,22 @@
  "$.layouts{}|collection.sections[]|banner.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|banner.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|banner.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|banner.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|banner.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|banner.style.phoneImage max_length": {
   "kind": "max",
@@ -627,6 +807,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|brand_wall.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|brand_wall.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|brand_wall.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|brand_wall.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|brand_wall.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -634,6 +830,22 @@
  "$.layouts{}|collection.sections[]|brand_wall.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|brand_wall.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|brand_wall.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|brand_wall.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|brand_wall.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|brand_wall.style.phoneImage max_length": {
   "kind": "max",
@@ -707,6 +919,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|category_tiles.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|category_tiles.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|category_tiles.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|category_tiles.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|category_tiles.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -714,6 +942,22 @@
  "$.layouts{}|collection.sections[]|category_tiles.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|category_tiles.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|category_tiles.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|category_tiles.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|category_tiles.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|category_tiles.style.phoneImage max_length": {
   "kind": "max",
@@ -767,6 +1011,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|collections.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|collections.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|collections.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|collections.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|collections.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -774,6 +1034,22 @@
  "$.layouts{}|collection.sections[]|collections.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|collections.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|collections.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|collections.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|collections.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|collections.style.phoneImage max_length": {
   "kind": "max",
@@ -871,6 +1147,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|deal_block.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|deal_block.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|deal_block.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|deal_block.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|deal_block.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -878,6 +1170,22 @@
  "$.layouts{}|collection.sections[]|deal_block.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|deal_block.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|deal_block.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|deal_block.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|deal_block.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|deal_block.style.phoneImage max_length": {
   "kind": "max",
@@ -911,6 +1219,22 @@
   "kind": "max",
   "value": 60
  },
+ "$.layouts{}|collection.sections[]|editorial.settings|image-with-text.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|editorial.settings|image-with-text.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|editorial.settings|image-with-text.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|editorial.settings|image-with-text.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|editorial.settings|image-with-text.heading max_length": {
   "kind": "max",
   "value": 120
@@ -930,6 +1254,14 @@
  "$.layouts{}|collection.sections[]|editorial.settings|multicolumn.columns[].bindings{key} max_length": {
   "kind": "max",
   "value": 160
+ },
+ "$.layouts{}|collection.sections[]|editorial.settings|multicolumn.columns[].icon|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "$.layouts{}|collection.sections[]|editorial.settings|multicolumn.columns[].icon|image.image min_length": {
+  "kind": "min",
+  "value": 1
  },
  "$.layouts{}|collection.sections[]|editorial.settings|multicolumn.columns[].text max_length": {
   "kind": "max",
@@ -1027,6 +1359,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|editorial.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|editorial.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|editorial.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|editorial.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|editorial.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -1034,6 +1382,22 @@
  "$.layouts{}|collection.sections[]|editorial.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|editorial.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|editorial.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|editorial.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|editorial.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|editorial.style.phoneImage max_length": {
   "kind": "max",
@@ -1075,6 +1439,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|endless_grid.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|endless_grid.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|endless_grid.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|endless_grid.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|endless_grid.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -1082,6 +1462,22 @@
  "$.layouts{}|collection.sections[]|endless_grid.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|endless_grid.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|endless_grid.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|endless_grid.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|endless_grid.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|endless_grid.style.phoneImage max_length": {
   "kind": "max",
@@ -1167,6 +1563,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|faq.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|faq.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|faq.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|faq.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|faq.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -1174,6 +1586,22 @@
  "$.layouts{}|collection.sections[]|faq.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|faq.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|faq.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|faq.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|faq.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|faq.style.phoneImage max_length": {
   "kind": "max",
@@ -1299,6 +1727,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|hero.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|hero.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|hero.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|hero.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|hero.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -1306,6 +1750,22 @@
  "$.layouts{}|collection.sections[]|hero.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|hero.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|hero.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|hero.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|hero.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|hero.style.phoneImage max_length": {
   "kind": "max",
@@ -1334,6 +1794,22 @@
  "$.layouts{}|collection.sections[]|lookbook.settings.eyebrow max_length": {
   "kind": "max",
   "value": 60
+ },
+ "$.layouts{}|collection.sections[]|lookbook.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|lookbook.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|lookbook.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|lookbook.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|lookbook.settings.mediaId max_length": {
   "kind": "max",
@@ -1403,6 +1879,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|lookbook.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|lookbook.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|lookbook.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|lookbook.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|lookbook.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -1410,6 +1902,22 @@
  "$.layouts{}|collection.sections[]|lookbook.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|lookbook.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|lookbook.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|lookbook.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|lookbook.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|lookbook.style.phoneImage max_length": {
   "kind": "max",
@@ -1430,6 +1938,22 @@
  "$.layouts{}|collection.sections[]|newsletter.settings.eyebrow max_length": {
   "kind": "max",
   "value": 60
+ },
+ "$.layouts{}|collection.sections[]|newsletter.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|newsletter.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|newsletter.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|newsletter.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|newsletter.settings.heading max_length": {
   "kind": "max",
@@ -1471,6 +1995,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|newsletter.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|newsletter.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|newsletter.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|newsletter.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|newsletter.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -1478,6 +2018,22 @@
  "$.layouts{}|collection.sections[]|newsletter.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|newsletter.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|newsletter.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|newsletter.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|newsletter.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|newsletter.style.phoneImage max_length": {
   "kind": "max",
@@ -1551,6 +2107,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|objects.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|objects.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|objects.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|objects.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|objects.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -1558,6 +2130,22 @@
  "$.layouts{}|collection.sections[]|objects.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|objects.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|objects.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|objects.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|objects.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|objects.style.phoneImage max_length": {
   "kind": "max",
@@ -1663,6 +2251,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|product_grid.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|product_grid.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|product_grid.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|product_grid.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|product_grid.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -1670,6 +2274,22 @@
  "$.layouts{}|collection.sections[]|product_grid.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|product_grid.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|product_grid.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|product_grid.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|product_grid.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|product_grid.style.phoneImage max_length": {
   "kind": "max",
@@ -1767,6 +2387,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|product_rail.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|product_rail.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|product_rail.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|product_rail.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|product_rail.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -1774,6 +2410,22 @@
  "$.layouts{}|collection.sections[]|product_rail.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|product_rail.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|product_rail.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|product_rail.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|product_rail.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|product_rail.style.phoneImage max_length": {
   "kind": "max",
@@ -1887,6 +2539,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|product_tabs.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|product_tabs.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|product_tabs.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|product_tabs.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|product_tabs.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -1894,6 +2562,22 @@
  "$.layouts{}|collection.sections[]|product_tabs.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|product_tabs.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|product_tabs.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|product_tabs.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|product_tabs.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|product_tabs.style.phoneImage max_length": {
   "kind": "max",
@@ -1935,6 +2619,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|recently_viewed.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|recently_viewed.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|recently_viewed.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|recently_viewed.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|recently_viewed.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -1942,6 +2642,22 @@
  "$.layouts{}|collection.sections[]|recently_viewed.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|recently_viewed.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|recently_viewed.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|recently_viewed.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|recently_viewed.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|recently_viewed.style.phoneImage max_length": {
   "kind": "max",
@@ -2003,6 +2719,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|seo_text.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|seo_text.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|seo_text.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|seo_text.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|seo_text.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -2010,6 +2742,22 @@
  "$.layouts{}|collection.sections[]|seo_text.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|seo_text.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|seo_text.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|seo_text.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|seo_text.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|seo_text.style.phoneImage max_length": {
   "kind": "max",
@@ -2030,6 +2778,22 @@
  "$.layouts{}|collection.sections[]|shop_by.settings.cards[].bindings{key} max_length": {
   "kind": "max",
   "value": 160
+ },
+ "$.layouts{}|collection.sections[]|shop_by.settings.cards[].focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|shop_by.settings.cards[].focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|shop_by.settings.cards[].focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|shop_by.settings.cards[].focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|shop_by.settings.cards[].href max_length": {
   "kind": "max",
@@ -2103,6 +2867,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|shop_by.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|shop_by.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|shop_by.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|shop_by.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|shop_by.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -2110,6 +2890,22 @@
  "$.layouts{}|collection.sections[]|shop_by.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|shop_by.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|shop_by.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|shop_by.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|shop_by.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|shop_by.style.phoneImage max_length": {
   "kind": "max",
@@ -2179,6 +2975,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|specifications.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|specifications.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|specifications.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|specifications.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|specifications.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -2186,6 +2998,22 @@
  "$.layouts{}|collection.sections[]|specifications.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|specifications.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|specifications.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|specifications.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|specifications.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|specifications.style.phoneImage max_length": {
   "kind": "max",
@@ -2223,6 +3051,14 @@
   "kind": "max",
   "value": 80
  },
+ "$.layouts{}|collection.sections[]|usp_strip.settings.source|custom.items[].icon|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "$.layouts{}|collection.sections[]|usp_strip.settings.source|custom.items[].icon|image.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "$.layouts{}|collection.sections[]|usp_strip.settings.source|custom.items[].title max_length": {
   "kind": "max",
   "value": 60
@@ -2259,6 +3095,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|usp_strip.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|usp_strip.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|usp_strip.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|usp_strip.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|usp_strip.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -2266,6 +3118,22 @@
  "$.layouts{}|collection.sections[]|usp_strip.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|usp_strip.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|usp_strip.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|usp_strip.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|usp_strip.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|usp_strip.style.phoneImage max_length": {
   "kind": "max",
@@ -2290,6 +3158,14 @@
  "$.layouts{}|collection.sections[]|utility_cards.settings.cards[].href max_length": {
   "kind": "max",
   "value": 300
+ },
+ "$.layouts{}|collection.sections[]|utility_cards.settings.cards[].icon|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "$.layouts{}|collection.sections[]|utility_cards.settings.cards[].icon|image.image min_length": {
+  "kind": "min",
+  "value": 1
  },
  "$.layouts{}|collection.sections[]|utility_cards.settings.cards[].text max_length": {
   "kind": "max",
@@ -2339,6 +3215,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|utility_cards.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|utility_cards.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|utility_cards.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|utility_cards.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|utility_cards.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -2346,6 +3238,22 @@
  "$.layouts{}|collection.sections[]|utility_cards.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|utility_cards.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|utility_cards.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|utility_cards.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|utility_cards.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|utility_cards.style.phoneImage max_length": {
   "kind": "max",
@@ -2374,6 +3282,22 @@
  "$.layouts{}|collection.sections[]|video.settings.eyebrow max_length": {
   "kind": "max",
   "value": 60
+ },
+ "$.layouts{}|collection.sections[]|video.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|video.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|video.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|video.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|video.settings.mediaId max_length": {
   "kind": "max",
@@ -2419,6 +3343,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|collection.sections[]|video.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|video.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|video.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|video.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|collection.sections[]|video.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -2426,6 +3366,22 @@
  "$.layouts{}|collection.sections[]|video.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|collection.sections[]|video.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|video.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|collection.sections[]|video.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|collection.sections[]|video.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|collection.sections[]|video.style.phoneImage max_length": {
   "kind": "max",
@@ -2547,6 +3503,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|app.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|app.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|app.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|app.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|app.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -2554,6 +3526,22 @@
  "$.layouts{}|page.sections[]|app.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|app.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|app.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|app.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|app.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|app.style.phoneImage max_length": {
   "kind": "max",
@@ -2603,6 +3591,22 @@
   "kind": "max",
   "value": 160
  },
+ "$.layouts{}|page.sections[]|banner_mosaic.settings.tiles[].focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|banner_mosaic.settings.tiles[].focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|banner_mosaic.settings.tiles[].focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|banner_mosaic.settings.tiles[].focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|banner_mosaic.settings.tiles[].href max_length": {
   "kind": "max",
   "value": 300
@@ -2639,6 +3643,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|banner_mosaic.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|banner_mosaic.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|banner_mosaic.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|banner_mosaic.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|banner_mosaic.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -2646,6 +3666,22 @@
  "$.layouts{}|page.sections[]|banner_mosaic.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|banner_mosaic.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|banner_mosaic.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|banner_mosaic.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|banner_mosaic.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|banner_mosaic.style.phoneImage max_length": {
   "kind": "max",
@@ -2675,9 +3711,29 @@
   "kind": "max",
   "value": 60
  },
+ "$.layouts{}|page.sections[]|banner.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|banner.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|banner.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|banner.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|banner.settings.heading max_length": {
   "kind": "max",
   "value": 120
+ },
+ "$.layouts{}|page.sections[]|banner.settings.link max_length": {
+  "kind": "max",
+  "value": 300
  },
  "$.layouts{}|page.sections[]|banner.settings.mediaId max_length": {
   "kind": "max",
@@ -2715,6 +3771,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|banner.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|banner.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|banner.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|banner.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|banner.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -2722,6 +3794,22 @@
  "$.layouts{}|page.sections[]|banner.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|banner.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|banner.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|banner.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|banner.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|banner.style.phoneImage max_length": {
   "kind": "max",
@@ -2783,6 +3871,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|brand_wall.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|brand_wall.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|brand_wall.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|brand_wall.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|brand_wall.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -2790,6 +3894,22 @@
  "$.layouts{}|page.sections[]|brand_wall.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|brand_wall.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|brand_wall.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|brand_wall.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|brand_wall.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|brand_wall.style.phoneImage max_length": {
   "kind": "max",
@@ -2863,6 +3983,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|category_tiles.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|category_tiles.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|category_tiles.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|category_tiles.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|category_tiles.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -2870,6 +4006,22 @@
  "$.layouts{}|page.sections[]|category_tiles.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|category_tiles.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|category_tiles.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|category_tiles.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|category_tiles.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|category_tiles.style.phoneImage max_length": {
   "kind": "max",
@@ -2923,6 +4075,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|collections.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|collections.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|collections.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|collections.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|collections.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -2930,6 +4098,22 @@
  "$.layouts{}|page.sections[]|collections.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|collections.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|collections.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|collections.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|collections.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|collections.style.phoneImage max_length": {
   "kind": "max",
@@ -3027,6 +4211,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|deal_block.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|deal_block.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|deal_block.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|deal_block.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|deal_block.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -3034,6 +4234,22 @@
  "$.layouts{}|page.sections[]|deal_block.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|deal_block.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|deal_block.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|deal_block.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|deal_block.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|deal_block.style.phoneImage max_length": {
   "kind": "max",
@@ -3067,6 +4283,22 @@
   "kind": "max",
   "value": 60
  },
+ "$.layouts{}|page.sections[]|editorial.settings|image-with-text.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|editorial.settings|image-with-text.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|editorial.settings|image-with-text.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|editorial.settings|image-with-text.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|editorial.settings|image-with-text.heading max_length": {
   "kind": "max",
   "value": 120
@@ -3086,6 +4318,14 @@
  "$.layouts{}|page.sections[]|editorial.settings|multicolumn.columns[].bindings{key} max_length": {
   "kind": "max",
   "value": 160
+ },
+ "$.layouts{}|page.sections[]|editorial.settings|multicolumn.columns[].icon|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "$.layouts{}|page.sections[]|editorial.settings|multicolumn.columns[].icon|image.image min_length": {
+  "kind": "min",
+  "value": 1
  },
  "$.layouts{}|page.sections[]|editorial.settings|multicolumn.columns[].text max_length": {
   "kind": "max",
@@ -3183,6 +4423,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|editorial.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|editorial.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|editorial.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|editorial.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|editorial.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -3190,6 +4446,22 @@
  "$.layouts{}|page.sections[]|editorial.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|editorial.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|editorial.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|editorial.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|editorial.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|editorial.style.phoneImage max_length": {
   "kind": "max",
@@ -3231,6 +4503,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|endless_grid.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|endless_grid.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|endless_grid.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|endless_grid.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|endless_grid.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -3238,6 +4526,22 @@
  "$.layouts{}|page.sections[]|endless_grid.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|endless_grid.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|endless_grid.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|endless_grid.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|endless_grid.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|endless_grid.style.phoneImage max_length": {
   "kind": "max",
@@ -3323,6 +4627,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|faq.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|faq.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|faq.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|faq.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|faq.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -3330,6 +4650,22 @@
  "$.layouts{}|page.sections[]|faq.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|faq.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|faq.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|faq.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|faq.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|faq.style.phoneImage max_length": {
   "kind": "max",
@@ -3455,6 +4791,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|hero.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|hero.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|hero.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|hero.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|hero.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -3462,6 +4814,22 @@
  "$.layouts{}|page.sections[]|hero.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|hero.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|hero.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|hero.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|hero.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|hero.style.phoneImage max_length": {
   "kind": "max",
@@ -3490,6 +4858,22 @@
  "$.layouts{}|page.sections[]|lookbook.settings.eyebrow max_length": {
   "kind": "max",
   "value": 60
+ },
+ "$.layouts{}|page.sections[]|lookbook.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|lookbook.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|lookbook.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|lookbook.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|lookbook.settings.mediaId max_length": {
   "kind": "max",
@@ -3559,6 +4943,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|lookbook.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|lookbook.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|lookbook.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|lookbook.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|lookbook.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -3566,6 +4966,22 @@
  "$.layouts{}|page.sections[]|lookbook.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|lookbook.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|lookbook.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|lookbook.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|lookbook.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|lookbook.style.phoneImage max_length": {
   "kind": "max",
@@ -3586,6 +5002,22 @@
  "$.layouts{}|page.sections[]|newsletter.settings.eyebrow max_length": {
   "kind": "max",
   "value": 60
+ },
+ "$.layouts{}|page.sections[]|newsletter.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|newsletter.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|newsletter.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|newsletter.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|newsletter.settings.heading max_length": {
   "kind": "max",
@@ -3627,6 +5059,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|newsletter.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|newsletter.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|newsletter.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|newsletter.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|newsletter.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -3634,6 +5082,22 @@
  "$.layouts{}|page.sections[]|newsletter.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|newsletter.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|newsletter.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|newsletter.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|newsletter.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|newsletter.style.phoneImage max_length": {
   "kind": "max",
@@ -3707,6 +5171,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|objects.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|objects.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|objects.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|objects.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|objects.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -3714,6 +5194,22 @@
  "$.layouts{}|page.sections[]|objects.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|objects.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|objects.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|objects.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|objects.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|objects.style.phoneImage max_length": {
   "kind": "max",
@@ -3819,6 +5315,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|product_grid.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|product_grid.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|product_grid.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|product_grid.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|product_grid.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -3826,6 +5338,22 @@
  "$.layouts{}|page.sections[]|product_grid.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|product_grid.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|product_grid.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|product_grid.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|product_grid.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|product_grid.style.phoneImage max_length": {
   "kind": "max",
@@ -3923,6 +5451,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|product_rail.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|product_rail.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|product_rail.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|product_rail.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|product_rail.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -3930,6 +5474,22 @@
  "$.layouts{}|page.sections[]|product_rail.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|product_rail.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|product_rail.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|product_rail.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|product_rail.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|product_rail.style.phoneImage max_length": {
   "kind": "max",
@@ -4043,6 +5603,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|product_tabs.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|product_tabs.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|product_tabs.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|product_tabs.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|product_tabs.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -4050,6 +5626,22 @@
  "$.layouts{}|page.sections[]|product_tabs.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|product_tabs.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|product_tabs.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|product_tabs.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|product_tabs.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|product_tabs.style.phoneImage max_length": {
   "kind": "max",
@@ -4091,6 +5683,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|recently_viewed.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|recently_viewed.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|recently_viewed.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|recently_viewed.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|recently_viewed.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -4098,6 +5706,22 @@
  "$.layouts{}|page.sections[]|recently_viewed.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|recently_viewed.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|recently_viewed.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|recently_viewed.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|recently_viewed.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|recently_viewed.style.phoneImage max_length": {
   "kind": "max",
@@ -4159,6 +5783,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|seo_text.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|seo_text.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|seo_text.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|seo_text.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|seo_text.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -4166,6 +5806,22 @@
  "$.layouts{}|page.sections[]|seo_text.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|seo_text.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|seo_text.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|seo_text.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|seo_text.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|seo_text.style.phoneImage max_length": {
   "kind": "max",
@@ -4186,6 +5842,22 @@
  "$.layouts{}|page.sections[]|shop_by.settings.cards[].bindings{key} max_length": {
   "kind": "max",
   "value": 160
+ },
+ "$.layouts{}|page.sections[]|shop_by.settings.cards[].focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|shop_by.settings.cards[].focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|shop_by.settings.cards[].focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|shop_by.settings.cards[].focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|shop_by.settings.cards[].href max_length": {
   "kind": "max",
@@ -4259,6 +5931,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|shop_by.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|shop_by.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|shop_by.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|shop_by.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|shop_by.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -4266,6 +5954,22 @@
  "$.layouts{}|page.sections[]|shop_by.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|shop_by.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|shop_by.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|shop_by.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|shop_by.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|shop_by.style.phoneImage max_length": {
   "kind": "max",
@@ -4335,6 +6039,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|specifications.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|specifications.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|specifications.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|specifications.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|specifications.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -4342,6 +6062,22 @@
  "$.layouts{}|page.sections[]|specifications.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|specifications.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|specifications.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|specifications.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|specifications.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|specifications.style.phoneImage max_length": {
   "kind": "max",
@@ -4379,6 +6115,14 @@
   "kind": "max",
   "value": 80
  },
+ "$.layouts{}|page.sections[]|usp_strip.settings.source|custom.items[].icon|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "$.layouts{}|page.sections[]|usp_strip.settings.source|custom.items[].icon|image.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "$.layouts{}|page.sections[]|usp_strip.settings.source|custom.items[].title max_length": {
   "kind": "max",
   "value": 60
@@ -4415,6 +6159,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|usp_strip.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|usp_strip.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|usp_strip.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|usp_strip.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|usp_strip.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -4422,6 +6182,22 @@
  "$.layouts{}|page.sections[]|usp_strip.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|usp_strip.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|usp_strip.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|usp_strip.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|usp_strip.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|usp_strip.style.phoneImage max_length": {
   "kind": "max",
@@ -4446,6 +6222,14 @@
  "$.layouts{}|page.sections[]|utility_cards.settings.cards[].href max_length": {
   "kind": "max",
   "value": 300
+ },
+ "$.layouts{}|page.sections[]|utility_cards.settings.cards[].icon|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "$.layouts{}|page.sections[]|utility_cards.settings.cards[].icon|image.image min_length": {
+  "kind": "min",
+  "value": 1
  },
  "$.layouts{}|page.sections[]|utility_cards.settings.cards[].text max_length": {
   "kind": "max",
@@ -4495,6 +6279,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|utility_cards.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|utility_cards.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|utility_cards.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|utility_cards.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|utility_cards.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -4502,6 +6302,22 @@
  "$.layouts{}|page.sections[]|utility_cards.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|utility_cards.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|utility_cards.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|utility_cards.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|utility_cards.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|utility_cards.style.phoneImage max_length": {
   "kind": "max",
@@ -4530,6 +6346,22 @@
  "$.layouts{}|page.sections[]|video.settings.eyebrow max_length": {
   "kind": "max",
   "value": 60
+ },
+ "$.layouts{}|page.sections[]|video.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|video.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|video.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|video.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|video.settings.mediaId max_length": {
   "kind": "max",
@@ -4575,6 +6407,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|page.sections[]|video.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|video.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|video.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|video.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|page.sections[]|video.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -4582,6 +6430,22 @@
  "$.layouts{}|page.sections[]|video.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|page.sections[]|video.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|video.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|page.sections[]|video.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|page.sections[]|video.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|page.sections[]|video.style.phoneImage max_length": {
   "kind": "max",
@@ -4679,6 +6543,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|app.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|app.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|app.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|app.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|app.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -4686,6 +6566,22 @@
  "$.layouts{}|post.sections[]|app.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|app.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|app.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|app.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|app.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|app.style.phoneImage max_length": {
   "kind": "max",
@@ -4735,6 +6631,22 @@
   "kind": "max",
   "value": 160
  },
+ "$.layouts{}|post.sections[]|banner_mosaic.settings.tiles[].focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|banner_mosaic.settings.tiles[].focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|banner_mosaic.settings.tiles[].focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|banner_mosaic.settings.tiles[].focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|banner_mosaic.settings.tiles[].href max_length": {
   "kind": "max",
   "value": 300
@@ -4771,6 +6683,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|banner_mosaic.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|banner_mosaic.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|banner_mosaic.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|banner_mosaic.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|banner_mosaic.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -4778,6 +6706,22 @@
  "$.layouts{}|post.sections[]|banner_mosaic.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|banner_mosaic.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|banner_mosaic.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|banner_mosaic.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|banner_mosaic.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|banner_mosaic.style.phoneImage max_length": {
   "kind": "max",
@@ -4807,9 +6751,29 @@
   "kind": "max",
   "value": 60
  },
+ "$.layouts{}|post.sections[]|banner.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|banner.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|banner.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|banner.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|banner.settings.heading max_length": {
   "kind": "max",
   "value": 120
+ },
+ "$.layouts{}|post.sections[]|banner.settings.link max_length": {
+  "kind": "max",
+  "value": 300
  },
  "$.layouts{}|post.sections[]|banner.settings.mediaId max_length": {
   "kind": "max",
@@ -4847,6 +6811,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|banner.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|banner.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|banner.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|banner.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|banner.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -4854,6 +6834,22 @@
  "$.layouts{}|post.sections[]|banner.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|banner.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|banner.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|banner.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|banner.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|banner.style.phoneImage max_length": {
   "kind": "max",
@@ -4915,6 +6911,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|brand_wall.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|brand_wall.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|brand_wall.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|brand_wall.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|brand_wall.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -4922,6 +6934,22 @@
  "$.layouts{}|post.sections[]|brand_wall.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|brand_wall.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|brand_wall.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|brand_wall.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|brand_wall.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|brand_wall.style.phoneImage max_length": {
   "kind": "max",
@@ -4995,6 +7023,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|category_tiles.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|category_tiles.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|category_tiles.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|category_tiles.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|category_tiles.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -5002,6 +7046,22 @@
  "$.layouts{}|post.sections[]|category_tiles.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|category_tiles.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|category_tiles.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|category_tiles.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|category_tiles.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|category_tiles.style.phoneImage max_length": {
   "kind": "max",
@@ -5055,6 +7115,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|collections.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|collections.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|collections.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|collections.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|collections.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -5062,6 +7138,22 @@
  "$.layouts{}|post.sections[]|collections.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|collections.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|collections.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|collections.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|collections.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|collections.style.phoneImage max_length": {
   "kind": "max",
@@ -5159,6 +7251,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|deal_block.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|deal_block.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|deal_block.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|deal_block.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|deal_block.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -5166,6 +7274,22 @@
  "$.layouts{}|post.sections[]|deal_block.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|deal_block.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|deal_block.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|deal_block.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|deal_block.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|deal_block.style.phoneImage max_length": {
   "kind": "max",
@@ -5199,6 +7323,22 @@
   "kind": "max",
   "value": 60
  },
+ "$.layouts{}|post.sections[]|editorial.settings|image-with-text.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|editorial.settings|image-with-text.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|editorial.settings|image-with-text.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|editorial.settings|image-with-text.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|editorial.settings|image-with-text.heading max_length": {
   "kind": "max",
   "value": 120
@@ -5218,6 +7358,14 @@
  "$.layouts{}|post.sections[]|editorial.settings|multicolumn.columns[].bindings{key} max_length": {
   "kind": "max",
   "value": 160
+ },
+ "$.layouts{}|post.sections[]|editorial.settings|multicolumn.columns[].icon|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "$.layouts{}|post.sections[]|editorial.settings|multicolumn.columns[].icon|image.image min_length": {
+  "kind": "min",
+  "value": 1
  },
  "$.layouts{}|post.sections[]|editorial.settings|multicolumn.columns[].text max_length": {
   "kind": "max",
@@ -5315,6 +7463,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|editorial.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|editorial.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|editorial.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|editorial.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|editorial.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -5322,6 +7486,22 @@
  "$.layouts{}|post.sections[]|editorial.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|editorial.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|editorial.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|editorial.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|editorial.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|editorial.style.phoneImage max_length": {
   "kind": "max",
@@ -5363,6 +7543,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|endless_grid.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|endless_grid.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|endless_grid.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|endless_grid.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|endless_grid.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -5370,6 +7566,22 @@
  "$.layouts{}|post.sections[]|endless_grid.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|endless_grid.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|endless_grid.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|endless_grid.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|endless_grid.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|endless_grid.style.phoneImage max_length": {
   "kind": "max",
@@ -5455,6 +7667,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|faq.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|faq.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|faq.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|faq.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|faq.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -5462,6 +7690,22 @@
  "$.layouts{}|post.sections[]|faq.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|faq.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|faq.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|faq.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|faq.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|faq.style.phoneImage max_length": {
   "kind": "max",
@@ -5587,6 +7831,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|hero.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|hero.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|hero.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|hero.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|hero.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -5594,6 +7854,22 @@
  "$.layouts{}|post.sections[]|hero.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|hero.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|hero.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|hero.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|hero.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|hero.style.phoneImage max_length": {
   "kind": "max",
@@ -5622,6 +7898,22 @@
  "$.layouts{}|post.sections[]|lookbook.settings.eyebrow max_length": {
   "kind": "max",
   "value": 60
+ },
+ "$.layouts{}|post.sections[]|lookbook.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|lookbook.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|lookbook.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|lookbook.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|lookbook.settings.mediaId max_length": {
   "kind": "max",
@@ -5691,6 +7983,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|lookbook.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|lookbook.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|lookbook.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|lookbook.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|lookbook.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -5698,6 +8006,22 @@
  "$.layouts{}|post.sections[]|lookbook.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|lookbook.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|lookbook.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|lookbook.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|lookbook.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|lookbook.style.phoneImage max_length": {
   "kind": "max",
@@ -5718,6 +8042,22 @@
  "$.layouts{}|post.sections[]|newsletter.settings.eyebrow max_length": {
   "kind": "max",
   "value": 60
+ },
+ "$.layouts{}|post.sections[]|newsletter.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|newsletter.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|newsletter.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|newsletter.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|newsletter.settings.heading max_length": {
   "kind": "max",
@@ -5759,6 +8099,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|newsletter.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|newsletter.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|newsletter.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|newsletter.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|newsletter.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -5766,6 +8122,22 @@
  "$.layouts{}|post.sections[]|newsletter.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|newsletter.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|newsletter.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|newsletter.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|newsletter.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|newsletter.style.phoneImage max_length": {
   "kind": "max",
@@ -5839,6 +8211,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|objects.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|objects.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|objects.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|objects.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|objects.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -5846,6 +8234,22 @@
  "$.layouts{}|post.sections[]|objects.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|objects.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|objects.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|objects.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|objects.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|objects.style.phoneImage max_length": {
   "kind": "max",
@@ -5951,6 +8355,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|product_grid.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|product_grid.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|product_grid.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|product_grid.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|product_grid.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -5958,6 +8378,22 @@
  "$.layouts{}|post.sections[]|product_grid.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|product_grid.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|product_grid.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|product_grid.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|product_grid.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|product_grid.style.phoneImage max_length": {
   "kind": "max",
@@ -6055,6 +8491,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|product_rail.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|product_rail.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|product_rail.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|product_rail.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|product_rail.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -6062,6 +8514,22 @@
  "$.layouts{}|post.sections[]|product_rail.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|product_rail.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|product_rail.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|product_rail.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|product_rail.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|product_rail.style.phoneImage max_length": {
   "kind": "max",
@@ -6175,6 +8643,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|product_tabs.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|product_tabs.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|product_tabs.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|product_tabs.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|product_tabs.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -6182,6 +8666,22 @@
  "$.layouts{}|post.sections[]|product_tabs.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|product_tabs.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|product_tabs.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|product_tabs.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|product_tabs.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|product_tabs.style.phoneImage max_length": {
   "kind": "max",
@@ -6223,6 +8723,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|recently_viewed.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|recently_viewed.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|recently_viewed.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|recently_viewed.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|recently_viewed.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -6230,6 +8746,22 @@
  "$.layouts{}|post.sections[]|recently_viewed.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|recently_viewed.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|recently_viewed.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|recently_viewed.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|recently_viewed.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|recently_viewed.style.phoneImage max_length": {
   "kind": "max",
@@ -6291,6 +8823,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|seo_text.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|seo_text.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|seo_text.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|seo_text.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|seo_text.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -6298,6 +8846,22 @@
  "$.layouts{}|post.sections[]|seo_text.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|seo_text.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|seo_text.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|seo_text.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|seo_text.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|seo_text.style.phoneImage max_length": {
   "kind": "max",
@@ -6318,6 +8882,22 @@
  "$.layouts{}|post.sections[]|shop_by.settings.cards[].bindings{key} max_length": {
   "kind": "max",
   "value": 160
+ },
+ "$.layouts{}|post.sections[]|shop_by.settings.cards[].focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|shop_by.settings.cards[].focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|shop_by.settings.cards[].focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|shop_by.settings.cards[].focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|shop_by.settings.cards[].href max_length": {
   "kind": "max",
@@ -6391,6 +8971,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|shop_by.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|shop_by.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|shop_by.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|shop_by.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|shop_by.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -6398,6 +8994,22 @@
  "$.layouts{}|post.sections[]|shop_by.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|shop_by.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|shop_by.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|shop_by.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|shop_by.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|shop_by.style.phoneImage max_length": {
   "kind": "max",
@@ -6467,6 +9079,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|specifications.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|specifications.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|specifications.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|specifications.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|specifications.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -6474,6 +9102,22 @@
  "$.layouts{}|post.sections[]|specifications.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|specifications.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|specifications.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|specifications.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|specifications.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|specifications.style.phoneImage max_length": {
   "kind": "max",
@@ -6511,6 +9155,14 @@
   "kind": "max",
   "value": 80
  },
+ "$.layouts{}|post.sections[]|usp_strip.settings.source|custom.items[].icon|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "$.layouts{}|post.sections[]|usp_strip.settings.source|custom.items[].icon|image.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "$.layouts{}|post.sections[]|usp_strip.settings.source|custom.items[].title max_length": {
   "kind": "max",
   "value": 60
@@ -6547,6 +9199,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|usp_strip.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|usp_strip.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|usp_strip.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|usp_strip.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|usp_strip.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -6554,6 +9222,22 @@
  "$.layouts{}|post.sections[]|usp_strip.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|usp_strip.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|usp_strip.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|usp_strip.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|usp_strip.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|usp_strip.style.phoneImage max_length": {
   "kind": "max",
@@ -6578,6 +9262,14 @@
  "$.layouts{}|post.sections[]|utility_cards.settings.cards[].href max_length": {
   "kind": "max",
   "value": 300
+ },
+ "$.layouts{}|post.sections[]|utility_cards.settings.cards[].icon|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "$.layouts{}|post.sections[]|utility_cards.settings.cards[].icon|image.image min_length": {
+  "kind": "min",
+  "value": 1
  },
  "$.layouts{}|post.sections[]|utility_cards.settings.cards[].text max_length": {
   "kind": "max",
@@ -6627,6 +9319,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|utility_cards.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|utility_cards.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|utility_cards.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|utility_cards.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|utility_cards.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -6634,6 +9342,22 @@
  "$.layouts{}|post.sections[]|utility_cards.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|utility_cards.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|utility_cards.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|utility_cards.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|utility_cards.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|utility_cards.style.phoneImage max_length": {
   "kind": "max",
@@ -6662,6 +9386,22 @@
  "$.layouts{}|post.sections[]|video.settings.eyebrow max_length": {
   "kind": "max",
   "value": 60
+ },
+ "$.layouts{}|post.sections[]|video.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|video.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|video.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|video.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|video.settings.mediaId max_length": {
   "kind": "max",
@@ -6707,6 +9447,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|post.sections[]|video.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|video.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|video.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|video.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|post.sections[]|video.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -6714,6 +9470,22 @@
  "$.layouts{}|post.sections[]|video.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|post.sections[]|video.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|video.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|post.sections[]|video.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|post.sections[]|video.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|post.sections[]|video.style.phoneImage max_length": {
   "kind": "max",
@@ -6843,6 +9615,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|app.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|app.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|app.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|app.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|app.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -6850,6 +9638,22 @@
  "$.layouts{}|product.sections[]|app.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|app.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|app.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|app.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|app.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|app.style.phoneImage max_length": {
   "kind": "max",
@@ -6899,6 +9703,22 @@
   "kind": "max",
   "value": 160
  },
+ "$.layouts{}|product.sections[]|banner_mosaic.settings.tiles[].focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|banner_mosaic.settings.tiles[].focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|banner_mosaic.settings.tiles[].focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|banner_mosaic.settings.tiles[].focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|banner_mosaic.settings.tiles[].href max_length": {
   "kind": "max",
   "value": 300
@@ -6935,6 +9755,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|banner_mosaic.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|banner_mosaic.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|banner_mosaic.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|banner_mosaic.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|banner_mosaic.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -6942,6 +9778,22 @@
  "$.layouts{}|product.sections[]|banner_mosaic.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|banner_mosaic.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|banner_mosaic.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|banner_mosaic.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|banner_mosaic.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|banner_mosaic.style.phoneImage max_length": {
   "kind": "max",
@@ -6971,9 +9823,29 @@
   "kind": "max",
   "value": 60
  },
+ "$.layouts{}|product.sections[]|banner.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|banner.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|banner.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|banner.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|banner.settings.heading max_length": {
   "kind": "max",
   "value": 120
+ },
+ "$.layouts{}|product.sections[]|banner.settings.link max_length": {
+  "kind": "max",
+  "value": 300
  },
  "$.layouts{}|product.sections[]|banner.settings.mediaId max_length": {
   "kind": "max",
@@ -7011,6 +9883,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|banner.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|banner.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|banner.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|banner.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|banner.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -7018,6 +9906,22 @@
  "$.layouts{}|product.sections[]|banner.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|banner.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|banner.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|banner.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|banner.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|banner.style.phoneImage max_length": {
   "kind": "max",
@@ -7079,6 +9983,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|brand_wall.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|brand_wall.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|brand_wall.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|brand_wall.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|brand_wall.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -7086,6 +10006,22 @@
  "$.layouts{}|product.sections[]|brand_wall.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|brand_wall.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|brand_wall.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|brand_wall.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|brand_wall.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|brand_wall.style.phoneImage max_length": {
   "kind": "max",
@@ -7159,6 +10095,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|category_tiles.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|category_tiles.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|category_tiles.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|category_tiles.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|category_tiles.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -7166,6 +10118,22 @@
  "$.layouts{}|product.sections[]|category_tiles.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|category_tiles.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|category_tiles.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|category_tiles.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|category_tiles.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|category_tiles.style.phoneImage max_length": {
   "kind": "max",
@@ -7219,6 +10187,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|collections.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|collections.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|collections.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|collections.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|collections.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -7226,6 +10210,22 @@
  "$.layouts{}|product.sections[]|collections.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|collections.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|collections.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|collections.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|collections.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|collections.style.phoneImage max_length": {
   "kind": "max",
@@ -7323,6 +10323,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|deal_block.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|deal_block.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|deal_block.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|deal_block.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|deal_block.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -7330,6 +10346,22 @@
  "$.layouts{}|product.sections[]|deal_block.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|deal_block.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|deal_block.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|deal_block.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|deal_block.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|deal_block.style.phoneImage max_length": {
   "kind": "max",
@@ -7363,6 +10395,22 @@
   "kind": "max",
   "value": 60
  },
+ "$.layouts{}|product.sections[]|editorial.settings|image-with-text.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|editorial.settings|image-with-text.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|editorial.settings|image-with-text.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|editorial.settings|image-with-text.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|editorial.settings|image-with-text.heading max_length": {
   "kind": "max",
   "value": 120
@@ -7382,6 +10430,14 @@
  "$.layouts{}|product.sections[]|editorial.settings|multicolumn.columns[].bindings{key} max_length": {
   "kind": "max",
   "value": 160
+ },
+ "$.layouts{}|product.sections[]|editorial.settings|multicolumn.columns[].icon|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "$.layouts{}|product.sections[]|editorial.settings|multicolumn.columns[].icon|image.image min_length": {
+  "kind": "min",
+  "value": 1
  },
  "$.layouts{}|product.sections[]|editorial.settings|multicolumn.columns[].text max_length": {
   "kind": "max",
@@ -7479,6 +10535,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|editorial.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|editorial.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|editorial.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|editorial.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|editorial.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -7486,6 +10558,22 @@
  "$.layouts{}|product.sections[]|editorial.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|editorial.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|editorial.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|editorial.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|editorial.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|editorial.style.phoneImage max_length": {
   "kind": "max",
@@ -7527,6 +10615,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|endless_grid.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|endless_grid.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|endless_grid.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|endless_grid.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|endless_grid.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -7534,6 +10638,22 @@
  "$.layouts{}|product.sections[]|endless_grid.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|endless_grid.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|endless_grid.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|endless_grid.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|endless_grid.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|endless_grid.style.phoneImage max_length": {
   "kind": "max",
@@ -7619,6 +10739,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|faq.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|faq.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|faq.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|faq.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|faq.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -7626,6 +10762,22 @@
  "$.layouts{}|product.sections[]|faq.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|faq.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|faq.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|faq.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|faq.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|faq.style.phoneImage max_length": {
   "kind": "max",
@@ -7751,6 +10903,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|hero.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|hero.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|hero.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|hero.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|hero.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -7758,6 +10926,22 @@
  "$.layouts{}|product.sections[]|hero.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|hero.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|hero.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|hero.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|hero.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|hero.style.phoneImage max_length": {
   "kind": "max",
@@ -7786,6 +10970,22 @@
  "$.layouts{}|product.sections[]|lookbook.settings.eyebrow max_length": {
   "kind": "max",
   "value": 60
+ },
+ "$.layouts{}|product.sections[]|lookbook.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|lookbook.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|lookbook.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|lookbook.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|lookbook.settings.mediaId max_length": {
   "kind": "max",
@@ -7855,6 +11055,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|lookbook.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|lookbook.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|lookbook.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|lookbook.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|lookbook.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -7862,6 +11078,22 @@
  "$.layouts{}|product.sections[]|lookbook.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|lookbook.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|lookbook.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|lookbook.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|lookbook.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|lookbook.style.phoneImage max_length": {
   "kind": "max",
@@ -7882,6 +11114,22 @@
  "$.layouts{}|product.sections[]|newsletter.settings.eyebrow max_length": {
   "kind": "max",
   "value": 60
+ },
+ "$.layouts{}|product.sections[]|newsletter.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|newsletter.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|newsletter.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|newsletter.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|newsletter.settings.heading max_length": {
   "kind": "max",
@@ -7923,6 +11171,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|newsletter.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|newsletter.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|newsletter.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|newsletter.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|newsletter.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -7930,6 +11194,22 @@
  "$.layouts{}|product.sections[]|newsletter.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|newsletter.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|newsletter.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|newsletter.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|newsletter.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|newsletter.style.phoneImage max_length": {
   "kind": "max",
@@ -8003,6 +11283,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|objects.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|objects.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|objects.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|objects.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|objects.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -8010,6 +11306,22 @@
  "$.layouts{}|product.sections[]|objects.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|objects.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|objects.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|objects.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|objects.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|objects.style.phoneImage max_length": {
   "kind": "max",
@@ -8115,6 +11427,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|product_grid.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|product_grid.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|product_grid.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|product_grid.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|product_grid.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -8122,6 +11450,22 @@
  "$.layouts{}|product.sections[]|product_grid.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|product_grid.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|product_grid.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|product_grid.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|product_grid.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|product_grid.style.phoneImage max_length": {
   "kind": "max",
@@ -8219,6 +11563,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|product_rail.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|product_rail.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|product_rail.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|product_rail.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|product_rail.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -8226,6 +11586,22 @@
  "$.layouts{}|product.sections[]|product_rail.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|product_rail.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|product_rail.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|product_rail.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|product_rail.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|product_rail.style.phoneImage max_length": {
   "kind": "max",
@@ -8339,6 +11715,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|product_tabs.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|product_tabs.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|product_tabs.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|product_tabs.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|product_tabs.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -8346,6 +11738,22 @@
  "$.layouts{}|product.sections[]|product_tabs.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|product_tabs.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|product_tabs.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|product_tabs.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|product_tabs.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|product_tabs.style.phoneImage max_length": {
   "kind": "max",
@@ -8387,6 +11795,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|recently_viewed.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|recently_viewed.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|recently_viewed.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|recently_viewed.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|recently_viewed.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -8394,6 +11818,22 @@
  "$.layouts{}|product.sections[]|recently_viewed.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|recently_viewed.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|recently_viewed.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|recently_viewed.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|recently_viewed.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|recently_viewed.style.phoneImage max_length": {
   "kind": "max",
@@ -8455,6 +11895,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|seo_text.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|seo_text.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|seo_text.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|seo_text.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|seo_text.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -8462,6 +11918,22 @@
  "$.layouts{}|product.sections[]|seo_text.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|seo_text.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|seo_text.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|seo_text.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|seo_text.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|seo_text.style.phoneImage max_length": {
   "kind": "max",
@@ -8482,6 +11954,22 @@
  "$.layouts{}|product.sections[]|shop_by.settings.cards[].bindings{key} max_length": {
   "kind": "max",
   "value": 160
+ },
+ "$.layouts{}|product.sections[]|shop_by.settings.cards[].focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|shop_by.settings.cards[].focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|shop_by.settings.cards[].focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|shop_by.settings.cards[].focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|shop_by.settings.cards[].href max_length": {
   "kind": "max",
@@ -8555,6 +12043,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|shop_by.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|shop_by.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|shop_by.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|shop_by.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|shop_by.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -8562,6 +12066,22 @@
  "$.layouts{}|product.sections[]|shop_by.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|shop_by.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|shop_by.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|shop_by.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|shop_by.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|shop_by.style.phoneImage max_length": {
   "kind": "max",
@@ -8631,6 +12151,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|specifications.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|specifications.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|specifications.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|specifications.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|specifications.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -8638,6 +12174,22 @@
  "$.layouts{}|product.sections[]|specifications.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|specifications.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|specifications.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|specifications.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|specifications.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|specifications.style.phoneImage max_length": {
   "kind": "max",
@@ -8675,6 +12227,14 @@
   "kind": "max",
   "value": 80
  },
+ "$.layouts{}|product.sections[]|usp_strip.settings.source|custom.items[].icon|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "$.layouts{}|product.sections[]|usp_strip.settings.source|custom.items[].icon|image.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "$.layouts{}|product.sections[]|usp_strip.settings.source|custom.items[].title max_length": {
   "kind": "max",
   "value": 60
@@ -8711,6 +12271,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|usp_strip.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|usp_strip.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|usp_strip.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|usp_strip.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|usp_strip.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -8718,6 +12294,22 @@
  "$.layouts{}|product.sections[]|usp_strip.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|usp_strip.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|usp_strip.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|usp_strip.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|usp_strip.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|usp_strip.style.phoneImage max_length": {
   "kind": "max",
@@ -8742,6 +12334,14 @@
  "$.layouts{}|product.sections[]|utility_cards.settings.cards[].href max_length": {
   "kind": "max",
   "value": 300
+ },
+ "$.layouts{}|product.sections[]|utility_cards.settings.cards[].icon|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "$.layouts{}|product.sections[]|utility_cards.settings.cards[].icon|image.image min_length": {
+  "kind": "min",
+  "value": 1
  },
  "$.layouts{}|product.sections[]|utility_cards.settings.cards[].text max_length": {
   "kind": "max",
@@ -8791,6 +12391,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|utility_cards.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|utility_cards.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|utility_cards.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|utility_cards.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|utility_cards.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -8798,6 +12414,22 @@
  "$.layouts{}|product.sections[]|utility_cards.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|utility_cards.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|utility_cards.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|utility_cards.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|utility_cards.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|utility_cards.style.phoneImage max_length": {
   "kind": "max",
@@ -8826,6 +12458,22 @@
  "$.layouts{}|product.sections[]|video.settings.eyebrow max_length": {
   "kind": "max",
   "value": 60
+ },
+ "$.layouts{}|product.sections[]|video.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|video.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|video.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|video.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|video.settings.mediaId max_length": {
   "kind": "max",
@@ -8871,6 +12519,22 @@
   "kind": "max",
   "value": 5000
  },
+ "$.layouts{}|product.sections[]|video.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|video.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|video.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|video.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "$.layouts{}|product.sections[]|video.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -8878,6 +12542,22 @@
  "$.layouts{}|product.sections[]|video.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "$.layouts{}|product.sections[]|video.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|video.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "$.layouts{}|product.sections[]|video.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "$.layouts{}|product.sections[]|video.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "$.layouts{}|product.sections[]|video.style.phoneImage max_length": {
   "kind": "max",
@@ -9243,6 +12923,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|app.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|app.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|app.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|app.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|app.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -9250,6 +12946,22 @@
  "section|app.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|app.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|app.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|app.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|app.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|app.style.phoneImage max_length": {
   "kind": "max",
@@ -9299,6 +13011,22 @@
   "kind": "max",
   "value": 160
  },
+ "section|banner_mosaic.settings.tiles[].focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|banner_mosaic.settings.tiles[].focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|banner_mosaic.settings.tiles[].focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|banner_mosaic.settings.tiles[].focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|banner_mosaic.settings.tiles[].href max_length": {
   "kind": "max",
   "value": 300
@@ -9335,6 +13063,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|banner_mosaic.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|banner_mosaic.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|banner_mosaic.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|banner_mosaic.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|banner_mosaic.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -9342,6 +13086,22 @@
  "section|banner_mosaic.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|banner_mosaic.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|banner_mosaic.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|banner_mosaic.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|banner_mosaic.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|banner_mosaic.style.phoneImage max_length": {
   "kind": "max",
@@ -9371,9 +13131,29 @@
   "kind": "max",
   "value": 60
  },
+ "section|banner.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|banner.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|banner.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|banner.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|banner.settings.heading max_length": {
   "kind": "max",
   "value": 120
+ },
+ "section|banner.settings.link max_length": {
+  "kind": "max",
+  "value": 300
  },
  "section|banner.settings.mediaId max_length": {
   "kind": "max",
@@ -9411,6 +13191,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|banner.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|banner.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|banner.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|banner.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|banner.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -9418,6 +13214,22 @@
  "section|banner.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|banner.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|banner.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|banner.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|banner.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|banner.style.phoneImage max_length": {
   "kind": "max",
@@ -9479,6 +13291,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|brand_wall.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|brand_wall.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|brand_wall.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|brand_wall.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|brand_wall.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -9486,6 +13314,22 @@
  "section|brand_wall.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|brand_wall.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|brand_wall.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|brand_wall.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|brand_wall.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|brand_wall.style.phoneImage max_length": {
   "kind": "max",
@@ -9559,6 +13403,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|category_tiles.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|category_tiles.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|category_tiles.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|category_tiles.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|category_tiles.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -9566,6 +13426,22 @@
  "section|category_tiles.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|category_tiles.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|category_tiles.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|category_tiles.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|category_tiles.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|category_tiles.style.phoneImage max_length": {
   "kind": "max",
@@ -9619,6 +13495,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|collections.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|collections.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|collections.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|collections.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|collections.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -9626,6 +13518,22 @@
  "section|collections.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|collections.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|collections.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|collections.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|collections.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|collections.style.phoneImage max_length": {
   "kind": "max",
@@ -9723,6 +13631,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|deal_block.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|deal_block.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|deal_block.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|deal_block.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|deal_block.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -9730,6 +13654,22 @@
  "section|deal_block.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|deal_block.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|deal_block.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|deal_block.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|deal_block.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|deal_block.style.phoneImage max_length": {
   "kind": "max",
@@ -9763,6 +13703,22 @@
   "kind": "max",
   "value": 60
  },
+ "section|editorial.settings|image-with-text.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|editorial.settings|image-with-text.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|editorial.settings|image-with-text.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|editorial.settings|image-with-text.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|editorial.settings|image-with-text.heading max_length": {
   "kind": "max",
   "value": 120
@@ -9782,6 +13738,14 @@
  "section|editorial.settings|multicolumn.columns[].bindings{key} max_length": {
   "kind": "max",
   "value": 160
+ },
+ "section|editorial.settings|multicolumn.columns[].icon|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|editorial.settings|multicolumn.columns[].icon|image.image min_length": {
+  "kind": "min",
+  "value": 1
  },
  "section|editorial.settings|multicolumn.columns[].text max_length": {
   "kind": "max",
@@ -9879,6 +13843,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|editorial.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|editorial.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|editorial.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|editorial.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|editorial.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -9886,6 +13866,22 @@
  "section|editorial.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|editorial.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|editorial.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|editorial.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|editorial.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|editorial.style.phoneImage max_length": {
   "kind": "max",
@@ -9927,6 +13923,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|endless_grid.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|endless_grid.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|endless_grid.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|endless_grid.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|endless_grid.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -9934,6 +13946,22 @@
  "section|endless_grid.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|endless_grid.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|endless_grid.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|endless_grid.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|endless_grid.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|endless_grid.style.phoneImage max_length": {
   "kind": "max",
@@ -10019,6 +14047,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|faq.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|faq.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|faq.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|faq.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|faq.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -10026,6 +14070,22 @@
  "section|faq.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|faq.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|faq.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|faq.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|faq.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|faq.style.phoneImage max_length": {
   "kind": "max",
@@ -10151,6 +14211,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|hero.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|hero.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|hero.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|hero.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|hero.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -10158,6 +14234,22 @@
  "section|hero.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|hero.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|hero.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|hero.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|hero.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|hero.style.phoneImage max_length": {
   "kind": "max",
@@ -10186,6 +14278,22 @@
  "section|lookbook.settings.eyebrow max_length": {
   "kind": "max",
   "value": 60
+ },
+ "section|lookbook.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|lookbook.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|lookbook.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|lookbook.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|lookbook.settings.mediaId max_length": {
   "kind": "max",
@@ -10255,6 +14363,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|lookbook.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|lookbook.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|lookbook.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|lookbook.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|lookbook.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -10262,6 +14386,22 @@
  "section|lookbook.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|lookbook.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|lookbook.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|lookbook.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|lookbook.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|lookbook.style.phoneImage max_length": {
   "kind": "max",
@@ -10282,6 +14422,22 @@
  "section|newsletter.settings.eyebrow max_length": {
   "kind": "max",
   "value": 60
+ },
+ "section|newsletter.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|newsletter.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|newsletter.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|newsletter.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|newsletter.settings.heading max_length": {
   "kind": "max",
@@ -10323,6 +14479,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|newsletter.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|newsletter.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|newsletter.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|newsletter.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|newsletter.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -10330,6 +14502,22 @@
  "section|newsletter.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|newsletter.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|newsletter.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|newsletter.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|newsletter.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|newsletter.style.phoneImage max_length": {
   "kind": "max",
@@ -10403,6 +14591,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|objects.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|objects.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|objects.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|objects.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|objects.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -10410,6 +14614,22 @@
  "section|objects.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|objects.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|objects.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|objects.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|objects.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|objects.style.phoneImage max_length": {
   "kind": "max",
@@ -10515,6 +14735,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|product_grid.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|product_grid.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|product_grid.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|product_grid.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|product_grid.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -10522,6 +14758,22 @@
  "section|product_grid.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|product_grid.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|product_grid.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|product_grid.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|product_grid.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|product_grid.style.phoneImage max_length": {
   "kind": "max",
@@ -10619,6 +14871,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|product_rail.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|product_rail.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|product_rail.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|product_rail.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|product_rail.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -10626,6 +14894,22 @@
  "section|product_rail.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|product_rail.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|product_rail.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|product_rail.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|product_rail.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|product_rail.style.phoneImage max_length": {
   "kind": "max",
@@ -10739,6 +15023,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|product_tabs.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|product_tabs.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|product_tabs.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|product_tabs.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|product_tabs.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -10746,6 +15046,22 @@
  "section|product_tabs.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|product_tabs.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|product_tabs.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|product_tabs.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|product_tabs.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|product_tabs.style.phoneImage max_length": {
   "kind": "max",
@@ -10787,6 +15103,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|recently_viewed.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|recently_viewed.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|recently_viewed.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|recently_viewed.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|recently_viewed.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -10794,6 +15126,22 @@
  "section|recently_viewed.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|recently_viewed.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|recently_viewed.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|recently_viewed.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|recently_viewed.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|recently_viewed.style.phoneImage max_length": {
   "kind": "max",
@@ -10855,6 +15203,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|seo_text.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|seo_text.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|seo_text.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|seo_text.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|seo_text.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -10862,6 +15226,22 @@
  "section|seo_text.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|seo_text.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|seo_text.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|seo_text.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|seo_text.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|seo_text.style.phoneImage max_length": {
   "kind": "max",
@@ -10882,6 +15262,22 @@
  "section|shop_by.settings.cards[].bindings{key} max_length": {
   "kind": "max",
   "value": 160
+ },
+ "section|shop_by.settings.cards[].focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|shop_by.settings.cards[].focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|shop_by.settings.cards[].focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|shop_by.settings.cards[].focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|shop_by.settings.cards[].href max_length": {
   "kind": "max",
@@ -10955,6 +15351,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|shop_by.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|shop_by.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|shop_by.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|shop_by.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|shop_by.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -10962,6 +15374,22 @@
  "section|shop_by.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|shop_by.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|shop_by.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|shop_by.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|shop_by.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|shop_by.style.phoneImage max_length": {
   "kind": "max",
@@ -11031,6 +15459,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|specifications.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|specifications.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|specifications.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|specifications.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|specifications.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -11038,6 +15482,22 @@
  "section|specifications.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|specifications.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|specifications.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|specifications.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|specifications.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|specifications.style.phoneImage max_length": {
   "kind": "max",
@@ -11075,6 +15535,14 @@
   "kind": "max",
   "value": 80
  },
+ "section|usp_strip.settings.source|custom.items[].icon|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|usp_strip.settings.source|custom.items[].icon|image.image min_length": {
+  "kind": "min",
+  "value": 1
+ },
  "section|usp_strip.settings.source|custom.items[].title max_length": {
   "kind": "max",
   "value": 60
@@ -11111,6 +15579,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|usp_strip.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|usp_strip.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|usp_strip.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|usp_strip.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|usp_strip.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -11118,6 +15602,22 @@
  "section|usp_strip.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|usp_strip.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|usp_strip.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|usp_strip.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|usp_strip.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|usp_strip.style.phoneImage max_length": {
   "kind": "max",
@@ -11142,6 +15642,14 @@
  "section|utility_cards.settings.cards[].href max_length": {
   "kind": "max",
   "value": 300
+ },
+ "section|utility_cards.settings.cards[].icon|image.image max_length": {
+  "kind": "max",
+  "value": 64
+ },
+ "section|utility_cards.settings.cards[].icon|image.image min_length": {
+  "kind": "min",
+  "value": 1
  },
  "section|utility_cards.settings.cards[].text max_length": {
   "kind": "max",
@@ -11191,6 +15699,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|utility_cards.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|utility_cards.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|utility_cards.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|utility_cards.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|utility_cards.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -11198,6 +15722,22 @@
  "section|utility_cards.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|utility_cards.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|utility_cards.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|utility_cards.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|utility_cards.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|utility_cards.style.phoneImage max_length": {
   "kind": "max",
@@ -11226,6 +15766,22 @@
  "section|video.settings.eyebrow max_length": {
   "kind": "max",
   "value": 60
+ },
+ "section|video.settings.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|video.settings.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|video.settings.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|video.settings.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|video.settings.mediaId max_length": {
   "kind": "max",
@@ -11271,6 +15827,22 @@
   "kind": "max",
   "value": 5000
  },
+ "section|video.style.focalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|video.style.focalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|video.style.focalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|video.style.focalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
+ },
  "section|video.style.image max_length": {
   "kind": "max",
   "value": 64
@@ -11278,6 +15850,22 @@
  "section|video.style.image min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|video.style.phoneFocalPoint.x greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|video.style.phoneFocalPoint.x less_than": {
+  "kind": "max",
+  "value": 100
+ },
+ "section|video.style.phoneFocalPoint.y greater_than": {
+  "kind": "min",
+  "value": 0
+ },
+ "section|video.style.phoneFocalPoint.y less_than": {
+  "kind": "max",
+  "value": 100
  },
  "section|video.style.phoneImage max_length": {
   "kind": "max",

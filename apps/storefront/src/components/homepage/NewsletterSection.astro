@@ -2,7 +2,6 @@
 // The sign-up: one line that says what for, one field, one button, and what
 // one agrees to under them. It works without script (NewsletterForm).
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
-import { coverSizes } from "@scalius/shared/responsive-sizes";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
 import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import NewsletterForm from "@/components/newsletter/NewsletterForm.astro";
@@ -11,7 +10,7 @@ import { newsletterFormModel } from "@/lib/newsletter-form";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import Container from "@/components/ui/Container.astro";
 import SectionWords from "./SectionWords.astro";
-import { photoAt } from "@/lib/photo-ground";
+import { alonePicture, pictureMark } from "@/lib/picture-place";
 
 interface Props {
   section: StorefrontSectionOf<"newsletter">;
@@ -28,8 +27,8 @@ const headingId = `home-${section.id}-title`;
 
 <section class="home-section signup" aria-labelledby={headingId} data-newsletter-section>
   <Container>
-    <div class:list={["signup-box", photo && "signup-photo"]}>
-      {photo && <img style={photoAt(photo.url)} src={mediaImageUrl(photo.url, 960)} srcset={mediaImageSrcSet(photo.url)} sizes={coverSizes("(min-width: 768px) 50vw, 100vw", 3 / 2, photo)} width={photo.width ?? 960} height={photo.height ?? 720} alt="" loading={aboveFold ? "eager" : "lazy"} decoding="async" />}
+    <div class:list={["signup-box", photo && "signup-photo", photo && section.settings.fit === "whole" && "signup-whole"]}>
+      {photo && <img {...pictureMark("mediaId")} {...alonePicture(photo, section.settings, "(min-width: 768px) 50vw, 100vw", 3 / 2)} src={mediaImageUrl(photo.url, 960)} srcset={mediaImageSrcSet(photo.url)} width={photo.width ?? 960} height={photo.height ?? 720} alt="" loading={aboveFold ? "eager" : "lazy"} decoding="async" />}
       <div>
         <SectionWords settings={{ eyebrow: section.settings.eyebrow }}><h2 id={headingId} class="type-section">{model.heading}</h2></SectionWords>
         {section.settings.text.trim() && <p>{model.text}</p>}
@@ -90,6 +89,11 @@ const headingId = `home-${section.id}-title`;
       grid-template-columns: 1fr 1fr;
       gap: 3rem;
       align-items: start;
+    }
+
+    /* Beside a picture in its own shape, which may be a tall one, they stand at its middle. */
+    .signup-whole {
+      align-items: center;
     }
   }
 </style>

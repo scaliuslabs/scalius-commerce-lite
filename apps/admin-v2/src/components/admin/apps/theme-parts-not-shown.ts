@@ -1,35 +1,40 @@
-// Which parts a theme names and the store does not show. Apart from the words
-// for them (./theme-app-parts): this brings the theme's schema.
-import { isStorefrontAppSection, storefrontThemeAppPart, storefrontThemePartsNotShown, type StorefrontSection, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
-import { ownHeading } from "~/components/admin/online-store/theme-editor/section-names";
+// What of a theme buyers miss, in names: sections and product blocks no app
+// draws, and the apps that are off with what is seen in their place. A design
+// an app no longer has is none of it: the store draws that part.
+import {
+  storefrontThemeAppReferences,
+  storefrontThemePartsNotShown,
+  storefrontThemeSectionLists,
+  type StorefrontSection,
+  type StorefrontThemeAppReference,
+  type StorefrontThemeDocument,
+} from "@scalius/shared/storefront-theme";
 import type { ThemeWorkspaceDocument } from "~/lib/api-query-options/online-store";
-import type { ThemePartsNotShown } from "./theme-app-parts";
 
-/** The merchant's own heading in the section a reference sits in (`pages.home.5.settings.app`). */
-function headingAt(theme: StorefrontThemeDocument, path: string): string | null {
-  const keys = path.split(".");
-  if (keys[0] !== "pages") return null;
-  const section = keys.slice(0, keys.findIndex((key) => key === "settings" || key === "skin")).reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], theme) as StorefrontSection | undefined;
-  return section ? ownHeading(isStorefrontAppSection(section) ? section.settings.values : section.settings) : null;
+export interface ThemePartsNotShown {
+  /** Apps that are off (or wait for approval) and have a part in the theme; `draws`: a design of theirs, or the theme itself. */
+  off: Array<{ id: string; name: string; draws: boolean; sections: string[] }>;
+  /** Sections and product blocks whose app is not installed or dropped them: they come back with nothing he does here. */
+  gone: Array<{ name: string; path: string }>;
 }
 
-/** What a theme names that the store does not show, by app, in the order the theme first names each. */
-export function themePartsNotShown(theme: StorefrontThemeDocument, { apps, stoppedApps }: Pick<ThemeWorkspaceDocument, "apps" | "stoppedApps">): ThemePartsNotShown[] {
-  const stopped = new Map(stoppedApps.map((app) => [app.id, app.name]));
-  const active = new Map(apps.map((app) => [app.id, app.name]));
-  const offers = apps.map((app) => ({ ...app, pluginId: app.id, sections: app.sections.map((section) => section.type) }));
-  const groups = new Map<string, ThemePartsNotShown>();
-  for (const reference of storefrontThemePartsNotShown(theme, offers)) {
-    const { pluginId } = reference;
-    const group = groups.get(pluginId) ?? {
-      pluginId,
-      name: stopped.get(pluginId) ?? active.get(pluginId) ?? null,
-      reason: stopped.has(pluginId) ? "off" : active.has(pluginId) ? "gone" : "missing",
-      parts: [],
-    };
-    const heading = headingAt(theme, reference.path);
-    group.parts.push({ ...storefrontThemeAppPart(reference), ...(heading ? { name: heading } : {}) });
-    groups.set(pluginId, group);
-  }
-  return [...groups.values()];
+/** What a theme names that buyers do not see, in the order it stands there. */
+export function themePartsNotShown(theme: StorefrontThemeDocument, { apps, stoppedApps }: Pick<ThemeWorkspaceDocument, "apps" | "stoppedApps">, sectionName: (section: StorefrontSection) => string): ThemePartsNotShown {
+  const lists = storefrontThemeSectionLists(theme);
+  /** A section by its name, a product block by its type read as words. */
+  const nameOf = ({ path, type, place }: StorefrontThemeAppReference) => {
+    const list = lists.find((each) => path.startsWith(`${each.path}.`));
+    return list ? sectionName(list.sections[place.index!]!) : type.replaceAll("_", " ");
+  };
+  const missed = storefrontThemePartsNotShown(theme, apps.map((app) => ({ ...app, pluginId: app.id, sections: app.sections.map((section) => section.type) })));
+  const drawing = new Set(storefrontThemeAppReferences(theme).filter((reference) => reference.target).map((reference) => reference.pluginId));
+  const template = theme.apps?.template?.split("/")[0];
+  return {
+    off: stoppedApps.flatMap(({ id, name }) => {
+      const sections = missed.filter((reference) => reference.pluginId === id).map(nameOf);
+      const draws = template === id || drawing.has(id);
+      return draws || sections.length > 0 ? [{ id, name, draws, sections }] : [];
+    }),
+    gone: missed.filter((reference) => !stoppedApps.some((app) => app.id === reference.pluginId)).map((reference) => ({ name: nameOf(reference), path: reference.path })),
+  };
 }

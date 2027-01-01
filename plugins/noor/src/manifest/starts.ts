@@ -45,7 +45,7 @@ const blocks = {
   header: { variant: "two-rows", settings: { talk: "none", over: false, menu: "panel", phoneMenu: "large" } },
   navigation: { source: "auto" },
   mobileNav: { variant: "menu", settings: {} },
-  card: { variant: "standard", settings: { shape: "tile", words: "middle", line: "none", price: "quiet", button: "plus" } },
+  card: { variant: "standard", settings: { shape: "tile", words: "middle", line: "none", price: "light", button: "plus" } },
   listing: { layout: { variant: "pictures", settings: {} }, filters: "drawer", head: "words", groups: "pills", more: "button" },
   product: {
     photos: "right", width: "half", phonePhotos: "peek", optionWords: "pills", optionColours: "photos", facts: "line",

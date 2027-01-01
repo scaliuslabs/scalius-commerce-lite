@@ -44,7 +44,7 @@ export type {
 export { EMPTY_HTML, escapeHtml, html, isHtml, raw, toHtml, type Html, type Renderable } from "./html";
 export { Fragment, jsx, jsxs, type Component, type JSX } from "./jsx-runtime";
 export {
-  BuyForm, BuyFormPart, CartCount, Deferred, Filters, Gallery, Image, Island, OrderForm, Pagination, Price, ProductModule, Recommendations, Reviews, Slot, Toolbar,
+  BuyForm, BuyFormPart, CartCount, Deferred, Filters, Gallery, Icon, Image, Island, OrderForm, Pagination, Price, ProductModule, Recommendations, Reviews, Slot, Toolbar,
   accountLink, asset, buyOffer, buyVariant, chooseVariant, colorSchemeToggle, editable, menuDrawer, openCart, quickAdd, searchForm, searchOpener, stickyHeader, whenSignedIn, whenSignedOut,
 } from "./components";
 export { currencyDecimalPlaces, formatDate, formatMoney, formatNumber, plural, storeTime, t, type Words } from "./locale";
@@ -60,13 +60,15 @@ export { STOREFRONT_BUY_FORM_OPTION_LAYOUTS } from "@scalius/shared/plugins/stor
 export { STOREFRONT_WARRANTY_DURATION_UNITS, STOREFRONT_WARRANTY_PROVIDERS } from "@scalius/shared/plugins/storefront-protocol";
 /** The kinds of a card's typed facts (`card.cardFacts`). */
 export { STOREFRONT_CARD_FACT_KINDS } from "@scalius/shared/plugins/storefront-protocol";
+/** How a merchant laid a picture in its place (`fit`). */
+export { STOREFRONT_PICTURE_FITS } from "@scalius/shared/plugins/storefront-protocol";
 /** How a kit's item reaches the buyer (`kit.components[].delivery`), and what a gallery item is (`media[].kind`): lists that grow at their end. */
 export { STOREFRONT_KIT_DELIVERY_KINDS, STOREFRONT_PLACED_KIT_ITEMS_MAX, STOREFRONT_PRODUCT_MEDIA_KINDS } from "@scalius/shared/plugins/storefront-protocol";
 /** The budgets the packer, the upload and the storefront hold a render to (`islandPropsBytes`, `htmlBytes`, …). */
 export { STOREFRONT_COMPONENT_LIMITS } from "@scalius/shared/plugins/storefront-protocol";
 /** The most product suggestions one `context.searchSuggestions` call answers. */
 export { STOREFRONT_SEARCH_SUGGESTIONS_MAX } from "@scalius/shared/plugins/storefront-protocol";
-export type { BuyFormPartProps, BuyFormProps, DeferredProps, ImageProps, IslandProps, OrderFormProps, PriceProps, ProductModuleProps, SlotProps } from "./components";
+export type { BuyFormPartProps, BuyFormProps, DeferredProps, IconProps, ImageProps, IslandProps, OrderFormProps, PriceProps, ProductModuleProps, SlotProps } from "./components";
 export type {
   StorefrontBannerMosaicSkinSettings,
   StorefrontBannerSkinSettings,
@@ -84,6 +86,7 @@ export type {
   StorefrontFooterData,
   StorefrontHeaderData,
   StorefrontHeroSkinSettings,
+  StorefrontIcon,
   StorefrontImage,
   StorefrontLink,
   StorefrontListingPage,
@@ -92,6 +95,7 @@ export type {
   StorefrontMoney,
   StorefrontNewsletterSkinSettings,
   StorefrontObjectFieldView,
+  StorefrontPictureFit,
   StorefrontProductCard,
   StorefrontProductCardData,
   StorefrontSearchSuggestion,

@@ -47,7 +47,10 @@ import { sanitizeHtml } from "@scalius/shared/html-sanitize";
 import { resolveStorefrontSettings, type StorefrontExtension } from "@scalius/shared/plugins/storefront-components";
 import type { PluginSettingsSchema } from "@scalius/shared/plugins/settings-schema";
 import { parsePluginSurfaceKey } from "@scalius/shared/plugins/storefront";
-import { mediaImageSrcSet, mediaImageUrl } from "@scalius/shared/media-variants";
+import type { StorefrontIcon } from "@scalius/shared/plugins/storefront-protocol";
+import { storefrontIconView, storefrontNamedIcon } from "@scalius/shared/storefront-theme/icon-view";
+import { STOREFRONT_FACT_ICONS, type StorefrontFactKind, type StorefrontIconValue } from "@scalius/shared/storefront-theme/icons";
+import { mediaFocusOf, mediaImageSrcSet, mediaImageUrl } from "@scalius/shared/media-variants";
 import { resolveMediaUrl } from "../media-url";
 import type {
   CategoryNavigationNode,
@@ -173,6 +176,13 @@ export function storefrontImageOf(asset: { url: string; alt?: string | null; wid
   };
 }
 
+/** A picture the merchant placed, with the photo's own point to keep in view: what the customizer's preview shows until he sets one. */
+export function placedImageOf(asset: Parameters<typeof storefrontImageOf>[0]): StorefrontImage | null {
+  const image = storefrontImageOf(asset);
+  const focalPoint = image && mediaFocusOf(asset?.url);
+  return focalPoint ? { ...image, focalPoint } : image;
+}
+
 /** A store logo as apps get it (header, footer and the render context): no alt text of its own is the store's name. */
 export function storeLogo(theme: Pick<RequestTheme, "brand">, storeName: string | null, which: "logo" | "darkLogo" | "footerLogo" = "logo"): StorefrontImage | null {
   // `footerLogo` is the merchant's own footer logo or null: a footer skin falls back to `logo`
@@ -197,7 +207,8 @@ export function headerData(input: {
   const { resolved } = input.theme;
   const nodes = input.categoryTree?.nodes ?? [];
   const topBar = resolved.blocks.topBar;
-  const settings = topBar.settings as { text?: unknown; link?: unknown };
+  const settings = topBar.settings as { text?: unknown; link?: unknown; icon?: StorefrontIconValue };
+  const themeIcon = (icon: StorefrontIconValue) => storefrontIconView(icon, (id) => storefrontImageOf(input.theme.skinMedia.get(id)));
   const text = topBar.variant !== "none" && typeof settings.text === "string" ? settings.text.trim() : "";
   // Search within a category: the top published categories (the tree holds published ones only).
   const searchScopes = nodes.filter((node) => node.parentId === null && node.slug)
@@ -213,7 +224,8 @@ export function headerData(input: {
     },
     menu: menuItems(sourceNavigation(resolved.blocks.navigation.source, input.navigation, nodes)),
     categories: menuItems(navigationFromCategoryTree(nodes)),
-    announcement: text ? { text, url: typeof settings.link === "string" && settings.link ? settings.link : null } : null,
+    announcement: text ? { text, url: typeof settings.link === "string" && settings.link ? settings.link : null, icon: settings.icon ? themeIcon(settings.icon) : null } : null,
+    cartIcon: storefrontNamedIcon(input.theme.theme.tokens.cartSign ?? "bag"),
     routes: storefrontThemeRoutes(),
     searchParam: "q",
     searchScopes,
@@ -244,7 +256,7 @@ export function headerPageData(lead: HomepageHeaderLead, extension: StorefrontEx
     ? extension.sectionSettings[type]
     : undefined;
   const media = new Map(lead.media.flatMap((asset) => {
-    const image = storefrontImageOf(asset);
+    const image = placedImageOf(asset);
     return image ? [[asset.id, image] as const] : [];
   }));
   return {
@@ -725,13 +737,16 @@ export function coreSectionSkinData<Type extends StorefrontSkinnableSection>(
   content: HomepageContent,
   money: { currencySymbol: string; currencyCode: string; ratings: boolean },
   aboveFold = false,
+  /** The shop's icon for each thing it says of itself (`blocks.facts`). */
+  factIcon: (kind: StorefrontFactKind) => StorefrontIcon | null = (kind) => storefrontNamedIcon(STOREFRONT_FACT_ICONS[kind]),
 ): StorefrontSectionSkinData<StorefrontSectionSkinSettings[Type]> {
   const shown = storefrontVisibleSection(section);
   const visible: StorefrontSection = shown;
   const cards = (products: readonly unknown[]) => productCardsOf(products as ProductCardProduct[], money);
   const limits = new Map(homeSectionProductLists(shown).map((list) => [storefrontProductSourceKey(list.source), list.limit]));
   const settings = coreSectionSkinSettings<Type>(sectionNamed(shown, content.language), {
-    image: (id) => storefrontImageOf(homepageMedia(content, id)),
+    image: (id) => placedImageOf(homepageMedia(content, id)),
+    icon: (value) => storefrontIconView(value, (id) => storefrontImageOf(homepageMedia(content, id))),
     products: (source) => {
       const found = homepageSourceProducts(source, limits.get(storefrontProductSourceKey(source)) ?? HOME_PRODUCT_LIST_LIMIT, content);
       // Only the newest products, as nothing is sold: the skin would draw them under the section's own title. Without them core draws the section, renamed.
@@ -758,7 +773,7 @@ export function coreSectionSkinData<Type extends StorefrontSkinnableSection>(
       const endsAt = content.promotionEnds.get(id);
       return endsAt && Date.parse(endsAt) > Date.now() ? { endsAt } : null;
     },
-    deliveryFacts: () => content.deliveryFacts.map((fact) => ({ title: fact.title, detail: fact.detail })),
+    deliveryFacts: () => content.deliveryFacts.map((fact) => ({ title: fact.title, detail: fact.detail, icon: factIcon(fact.kind) })),
     product: (productId) => {
       const product = homepagePickedProduct(content, productId);
       return product ? cards([product])[0] ?? null : null;

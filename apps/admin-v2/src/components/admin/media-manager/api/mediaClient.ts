@@ -63,6 +63,7 @@ export function toMediaFile(file: MediaFileDto): LibraryMediaFile {
     width: file.width ?? null,
     height: file.height ?? null,
     variantWidth: file.variantWidth ?? null,
+    ground: file.ground ?? null,
     focus: file.focus ?? null,
     durationMs: file.durationMs ?? null,
     posterMediaId: file.posterMediaId ?? null,

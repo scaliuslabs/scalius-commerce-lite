@@ -102,7 +102,7 @@ export interface ResolvedStorefrontTheme {
     navigation: StorefrontNavigation;
     mobileNav: ResolvedStorefrontBlock;
     card: ResolvedStorefrontBlock;
-    listing: { layout: ResolvedStorefrontBlock; filters: ResolvedStorefrontListingFilters } & Pick<StorefrontThemeBlocks["listing"], "head" | "groups" | "more">;
+    listing: { layout: ResolvedStorefrontBlock; filters: ResolvedStorefrontListingFilters } & Pick<StorefrontThemeBlocks["listing"], "head" | "groups" | "more" | "photos">;
     /** The product page's own choices (product-layouts.ts says what its layout fixes); `below` holds the modules that fit. */
     product: Omit<StorefrontThemeBlocks["product"], "apps">;
     cart: StorefrontThemeBlocks["cart"];
@@ -238,7 +238,7 @@ export function resolveStorefrontTheme(document: StorefrontThemeDocument, shape:
       navigation,
       mobileNav: resolved.mobileNav,
       card: resolved.card,
-      listing: { layout: resolved.listing, filters, head: listing.head, groups: listing.groups, more: listing.more },
+      listing: { layout: resolved.listing, filters, head: listing.head, groups: listing.groups, more: listing.more, ...(listing.photos ? { photos: listing.photos } : {}) },
       // The EMI line needs the store's EMI plans (Settings -> EMI).
       product: { ...(({ apps: _apps, ...own }) => own)(product), emi: product.emi && facts.hasEmiPlans, below },
       cart: document.blocks.cart,

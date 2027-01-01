@@ -13,9 +13,9 @@ import { getLayoutData } from "@/lib/api";
 import { privateAssetUrls } from "@/lib/private-pages/html";
 import { privatePagesCss } from "@scalius/shared/storefront-theme";
 import { readStorefrontExtensions } from "@scalius/shared/plugins/storefront-components";
-import type { STOREFRONT_MOBILE_TAB_ICONS } from "@scalius/shared/storefront-theme";
+import type { StorefrontIconValue } from "@scalius/shared/storefront-theme";
 import { PHONE_OFFERS_HREF, phoneTabCurrent, shownPhoneTabs, type PhoneTab } from "./phone-navigation";
-import TabIcon from "./TabIcon.astro";
+import StoreIcon from "@/components/icons/StoreIcon.astro";
 
 interface Props {
   tabs?: readonly PhoneTab[];
@@ -25,25 +25,26 @@ interface Props {
   menu?: "core" | "app";
 }
 
-type Icon = (typeof STOREFRONT_MOBILE_TAB_ICONS)[number];
-
 const { tabs, compare = false, menu = "core" } = Astro.props;
-const { language, theme } = await currentRequestTheme(Astro.locals);
+const { language, theme, skinMedia } = await currentRequestTheme(Astro.locals);
 // The theme's look for the bar (`privatePages.tokens.tabBar`, compiled at save: private-tab-bar.ts), the same on every
 // page: after the store's own rules below, so it replaces them; a theme's own stylesheet outranks both on a public page.
 const look = theme ? privatePagesCss(theme.privatePages, "tabBar") : "";
 const copy = storefrontCopy(language).chrome;
 const shown = shownPhoneTabs(tabs, compare);
-// A link tab's own image: a file of the theme's app while that app is active, else the store's link icon.
+// A link tab's own image: a file of the theme's app while that app is active, or the merchant's picture; else the store's link icon.
 const asset = shown.some((tab) => tab.kind === "link" && tab.icon.source === "app")
   ? privateAssetUrls(readStorefrontExtensions((await getLayoutData())?.appExtensions))
   : null;
 const current = (tab: PhoneTab): boolean => phoneTabCurrent(tab, Astro.url);
-const iconOf = (tab: PhoneTab): { name: Icon } | { src: string } => {
-  if (tab.kind !== "link") return { name: tab.kind };
-  if (tab.icon.source === "store") return { name: tab.icon.name };
-  const src = asset?.({ app: tab.icon.app, file: tab.icon.file }) ?? null;
-  return src ? { src } : { name: "link" };
+const LINK: StorefrontIconValue = { source: "store", name: "link" };
+const iconOf = (tab: PhoneTab): StorefrontIconValue | { src: string } => {
+  if (tab.kind !== "link") return { source: "store", name: tab.kind === "cart" ? theme.tokens.cartSign ?? "bag" : tab.kind };
+  if (tab.icon.source === "app") {
+    const src = asset?.({ app: tab.icon.app, file: tab.icon.file }) ?? null;
+    return src ? { src } : LINK;
+  }
+  return tab.icon.source === "image" && !skinMedia.has(tab.icon.image) ? LINK : tab.icon;
 };
 const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : copy.tabs[tab.kind]);
 ---
@@ -54,8 +55,8 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
       shown.map((tab) => {
         const icon = iconOf(tab);
         const page = current(tab) ? "page" : undefined;
-        const glyph = "name" in icon
-          ? <TabIcon name={icon.name} />
+        const glyph = "source" in icon
+          ? <StoreIcon icon={icon} media={skinMedia} data-part="tab-icon" />
           : <img src={icon.src} alt="" width="22" height="22" loading="lazy" decoding="async" data-part="tab-icon" />;
         return (
           <li>
@@ -286,14 +287,13 @@ const labelOf = (tab: PhoneTab): string => (tab.kind === "link" ? tab.label : co
     height: 1.5rem;
     fill: none;
     stroke: currentColor;
-    stroke-width: 1.6;
     stroke-linecap: round;
     stroke-linejoin: round;
     transition: transform var(--theme-duration-base) var(--theme-ease);
   }
 
   :where(.mobile-tab[aria-current] svg[data-part="tab-icon"]) {
-    stroke-width: 2;
+    stroke-width: calc(var(--theme-icon-line, 1.6px) + 0.4px);
   }
 
   :where(.mobile-tab-badge:empty) {

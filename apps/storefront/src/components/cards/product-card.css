@@ -157,9 +157,13 @@
   font-weight: 600;
 }
 
-.site-root .product-card[data-price="quiet"] :is(.sf-price-current, .sf-price-compare, .sf-price-save) {
+.site-root .product-card:is([data-price="light"], [data-price="quiet"]) :is(.sf-price-current, .sf-price-compare, .sf-price-save) {
   font-size: var(--theme-text-name);
   font-weight: 400;
+}
+
+.site-root .product-card[data-price="quiet"] .sf-price-current {
+  font-weight: 600;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -561,6 +565,7 @@
 
   .site-root [data-stands="rows"] .product-card-name.product-card-name {
     grid-area: name;
+    align-self: first baseline;
     font: 600 var(--theme-text-group) / var(--theme-line-group) var(--theme-font-body);
   }
 
@@ -611,7 +616,7 @@
 
   .site-root [data-stands="rows"] .sf-price {
     grid-area: price;
-    align-self: start;
+    align-self: first baseline;
   }
 
   .site-root [data-stands="rows"] .product-card .sf-price-current.sf-price-current {
@@ -684,7 +689,8 @@
   --whole: 2;
   --row-gap: var(--theme-grid-gap-phone);
   display: grid;
-  grid-auto-columns: calc((100% - var(--whole) * var(--row-gap)) / var(--seen));
+  /* Never narrower than a long word in a wide face needs, also where a small phone, a wide gap and a wide margin meet. */
+  grid-auto-columns: max(8rem, calc((100% - var(--whole) * var(--row-gap)) / var(--seen)));
   grid-auto-flow: column;
   column-gap: var(--row-gap);
   overflow-x: auto;

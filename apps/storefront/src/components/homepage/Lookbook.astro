@@ -6,13 +6,12 @@ import type { Product } from "@/lib/api";
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
-import { coverSizes } from "@scalius/shared/responsive-sizes";
 import ProductCard from "@/components/cards/ProductCard.astro";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
 import ProductGrid from "@/components/cards/ProductGrid.astro";
 import { cardFactNames } from "@/components/cards/card-model";
 import Container from "@/components/ui/Container.astro";
-import { photoAt } from "@/lib/photo-ground";
+import { alonePicture, pictureMark } from "@/lib/picture-place";
 
 interface Props {
   section: StorefrontSectionOf<"lookbook">;
@@ -36,7 +35,7 @@ const facts = cardFactNames(shown);
 <section class="home-section look" aria-labelledby={headingId} data-photo={photo ? section.settings.photo : undefined}>
   <Container>
     <div class="look-in">
-      {photo && <img style={photoAt(photo.url)} src={mediaImageUrl(photo.url, 960)} srcset={mediaImageSrcSet(photo.url)} sizes={coverSizes("(max-width: 1023px) 100vw, 744px", section.settings.photo === "square" ? 1 : 4 / 5, photo)} alt={photo.alt} width={photo.width ?? 800} height={photo.height ?? 1000} loading={aboveFold ? "eager" : "lazy"} decoding="async" />}
+      {photo && <img {...pictureMark("mediaId")} {...alonePicture(photo, section.settings, "(max-width: 1023px) 100vw, 744px", section.settings.photo === "square" ? 1 : 4 / 5)} src={mediaImageUrl(photo.url, 960)} srcset={mediaImageSrcSet(photo.url)} alt={photo.alt} width={photo.width ?? 800} height={photo.height ?? 1000} loading={aboveFold ? "eager" : "lazy"} decoding="async" />}
       <div>
         <SectionHeader id={headingId} title={title} words={section.settings} href={href} />
         <ProductGrid count={shown.length} class="look-goods">
@@ -54,6 +53,7 @@ const facts = cardFactNames(shown);
   }
 
   .look-in > img {
+    --place: 100vw;
     aspect-ratio: 4 / 5;
     inline-size: 100vw;
     max-inline-size: none;
@@ -80,6 +80,7 @@ const facts = cardFactNames(shown);
     }
 
     .look-in > img {
+      --place: 100%;
       inline-size: 100%;
       margin: 0;
       border-radius: var(--theme-card-radius);
@@ -87,6 +88,11 @@ const facts = cardFactNames(shown);
 
     .look[data-photo] .look-goods > .product-grid {
       --across: 2;
+    }
+
+    /* A card with its photo beside its words has no room for them in half a column. */
+    .look[data-photo] .look-goods > .product-grid:has(> [data-shape="beside"]) {
+      --across: 1;
     }
   }
 </style>

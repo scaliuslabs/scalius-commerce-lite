@@ -44,6 +44,9 @@
 .noor-feature { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.125rem 1rem; align-content: start; padding-block: 1rem; border-block-start: 1px solid var(--n-line); }
 .noor-feature:last-child { border-block-end: 1px solid var(--n-line); }
 .noor-feature > :first-child { grid-row: span 2; }
+/* Without an icon the words have the whole row. */
+.noor-feature.is-plain { grid-template-columns: minmax(0, 1fr); }
+.noor-feature.is-plain > :first-child { grid-row: auto; margin: 0; }
 .noor-feature > .noor-icon { margin-block-start: 0.0625rem; }
 .noor-feature h3 { font-family: var(--n-text); font-size: var(--n-16); font-weight: 600; line-height: 1.6; letter-spacing: 0; text-transform: none; }
 .noor-feature p { font-size: var(--n-14); line-height: 1.6; color: var(--n-muted); text-wrap: pretty; }
@@ -56,7 +59,7 @@
   .noor-features.count-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .noor-feature, .noor-feature:last-child { grid-template-columns: minmax(0, 1fr); padding-block: 1.25rem 0.5rem; border-block-end: 0; }
   .noor-feature > :first-child { grid-row: auto; margin-block-end: 0.625rem; }
-  .noor-feature-photo { inline-size: 100%; aspect-ratio: 4 / 3; }
+  .noor-feature-photo { inline-size: 100%; max-inline-size: 26rem; aspect-ratio: 4 / 3; }
 }
 @media (min-width: 64rem) { .noor-features.count-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .noor-rows { display: grid; gap: clamp(2rem, 4vw, 4rem); }

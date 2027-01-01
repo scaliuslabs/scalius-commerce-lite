@@ -9,6 +9,7 @@ import Container from "@/components/ui/Container.astro";
 import SectionWords from "./SectionWords.astro";
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import { responsiveImageSources } from "@/lib/responsive-image";
+import { frameOf, framedPicture, pictureMark } from "@/lib/picture-place";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 
@@ -30,7 +31,7 @@ const headingId = `home-${section.id}-title`;
   <section class="home-section w-full" aria-labelledby={title ? headingId : undefined} aria-label={title ? undefined : label}>
     <Container>
       <SectionWords settings={{ eyebrow, text }}>{title && <h2 id={headingId} class="type-section mb-4 text-foreground [overflow-wrap:anywhere] md:mb-6">{title}</h2>}</SectionWords>
-      <div class="relative aspect-video w-full overflow-hidden rounded-card bg-muted [&_[data-video-poster]]:object-cover">
+      <div class="relative aspect-video w-full overflow-hidden rounded-card bg-muted [&_[data-video-poster]]:object-cover [&_[data-video-poster]]:object-(--photo-at)" style={photo ? framedPicture(photo, section.settings, "", 1).style : undefined} {...(photo ? frameOf(photo, section.settings) : {})} {...(photo ? pictureMark("mediaId") : {})}>
         <VideoFacade
           kind="embed"
           src={src}

@@ -10,6 +10,7 @@ import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeDesignMessages } from "~/i18n/theme-design";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import { themeSettingMessages } from "~/i18n/theme-settings";
+import { themeUpdateMessages } from "~/i18n/theme-update";
 import type { ThemeApp, ThemeAppSettingField } from "~/lib/api-query-options/online-store";
 import { blockLabelScope, sectionLabelScope, type LabelScope } from "./schema-form/label-keys";
 import { settingLabelKey } from "./schema-form/labels";
@@ -61,12 +62,13 @@ export const isUnset = (value: unknown) => value === undefined || value === null
 
 export function useUpdatePlace(theme: StorefrontThemeDocument, apps: readonly ThemeApp[], sectionName: (section: StorefrontSection) => string): (item: Item) => UpdatePlace {
   const t = useMessages(onlineStoreMessages);
+  const words = useMessages(themeUpdateMessages);
   const editor = useMessages(themeEditorFull);
   const settings = useMessages(themeSettingMessages);
   const design = useMessages(themeDesignMessages);
 
   const plain = (value: unknown): string | null => {
-    if (typeof value === "boolean") return t(value ? "themeUpdateOn" : "themeUpdateOff");
+    if (typeof value === "boolean") return words(value ? "on" : "off");
     if (typeof value === "number") return String(value);
     return typeof value === "string" && value.trim() !== "" && !CODE.test(value) ? value : null;
   };
@@ -101,7 +103,7 @@ export function useUpdatePlace(theme: StorefrontThemeDocument, apps: readonly Th
       if (!section || part === undefined) return { place, ...unnamed };
       if (part === "skin") {
         const skin = apps.flatMap((app) => app.skins).find((each) => each.key === (section as { skin?: { app: string } }).skin?.app);
-        return rest[0] === "values" && rest.length > 1 ? { place, ...appField(skin?.settings.find((field) => field.key === rest[1])) } : { place, ...unnamed, setting: t("themeUpdateDesign") };
+        return rest[0] === "values" && rest.length > 1 ? { place, ...appField(skin?.settings.find((field) => field.key === rest[1])) } : { place, ...unnamed, setting: words("design") };
       }
       if (part === "style") return { place, ...own(SECTION_STYLE_LABEL_SCOPE, rest) };
       if (part !== "settings") return { place, ...unnamed };
@@ -120,7 +122,7 @@ export function useUpdatePlace(theme: StorefrontThemeDocument, apps: readonly Th
       const [, unit = "", part, key] = path;
       const place = editor(SKIN_AREAS[unit] ?? "area_template");
       const skin = apps.flatMap((app) => app.skins).find((each) => each.key === theme.apps?.skins?.[unit as "header"]?.app);
-      return part === "values" && key ? { place, ...appField(skin?.settings.find((field) => field.key === key)) } : { place, ...unnamed, setting: t("themeUpdateDesign") };
+      return part === "values" && key ? { place, ...appField(skin?.settings.find((field) => field.key === key)) } : { place, ...unnamed, setting: words("design") };
     }
     if (area === "blocks") {
       const [, slot = "", part, ...rest] = path;

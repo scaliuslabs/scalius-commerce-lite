@@ -7,6 +7,7 @@
  * gets a control without new form code, and the test that walks every
  * registry schema fails when a shape is one the form cannot draw.
  */
+import { STOREFRONT_PICTURE_KEYS, type StorefrontIconValue } from "@scalius/shared/storefront-theme";
 
 interface ZodInternals {
   _zod: { def: Record<string, unknown> & { type: string } };
@@ -35,7 +36,9 @@ export type VariantsSpec = Base & {
   key: string;
   options: ReadonlyArray<{ value: string; spec: ObjectSpec }>;
 };
-export type SettingSpec = TextSpec | NumberSpec | BooleanSpec | ChoiceSpec | ObjectSpec | ListSpec | VariantsSpec;
+/** An icon beside something (icons.ts), chosen in a window of its own. `none`: it can be left out. */
+type IconSpec = Base & { kind: "icon"; none: boolean };
+export type SettingSpec = TextSpec | NumberSpec | BooleanSpec | ChoiceSpec | ObjectSpec | ListSpec | VariantsSpec | IconSpec;
 
 interface SettingField {
   key: string;
@@ -48,8 +51,15 @@ function internals(schema: unknown): ZodInternals["_zod"] {
   return zod;
 }
 
-/** The optional flag a hidden block carries (storefrontVisibleSection). */
-const BLOCK_HIDDEN_KEY = "hidden";
+/** Not fields of their own: a block's show and hide (the editor's tree has it), its dynamic sources, and how a picture lies in its place (its field has it). */
+const PART_KEYS: ReadonlySet<string> = new Set(["hidden", "bindings", ...STOREFRONT_PICTURE_KEYS]);
+/** An icon's shape: a union by `source`, with the store's own among them. */
+function iconSpec(schema: unknown): IconSpec | null {
+  const { def } = internals(schema);
+  if (def.type === "optional") { const inner = iconSpec(def.innerType); return inner && { ...inner, optional: true }; }
+  if (def.type !== "union" || def.discriminator !== "source") return null;
+  return { kind: "icon", none: (def.options as unknown[]).some((option) => literalValue((internals(option).def.shape as Record<string, unknown>).source) === "none") };
+}
 
 const finite = (value: unknown, fallback: number): number =>
   typeof value === "number" && Number.isFinite(value) ? value : fallback;
@@ -80,6 +90,8 @@ function literalValue(schema: unknown): string | number {
 /** The spec of a zod schema. Throws on a shape the form cannot draw. */
 export function describeSetting(schema: unknown): SettingSpec {
   const { def } = internals(schema);
+  const icon = iconSpec(schema);
+  if (icon) return icon;
   const bounded = schema as Bounded;
   switch (def.type) {
     case "optional":
@@ -106,10 +118,9 @@ export function describeSetting(schema: unknown): SettingSpec {
       return { kind: "choice", values: [literalValue(schema)] };
     case "object": {
       const shape = def.shape as Record<string, unknown>;
-      // A block's `hidden` is the editor's show/hide toggle in its tree, not a field.
       return {
         kind: "object",
-        fields: Object.entries(shape).filter(([key]) => key !== BLOCK_HIDDEN_KEY && key !== "bindings").map(([key, value]) => ({ key, spec: describeSetting(value) })),
+        fields: Object.entries(shape).filter(([key]) => !PART_KEYS.has(key)).map(([key, value]) => ({ key, spec: describeSetting(value) })),
       };
     }
     case "array":
@@ -160,6 +171,8 @@ export function settingDefault(spec: SettingSpec): unknown {
       return Array.from({ length: spec.min }, () => settingDefault({ ...spec.item, nullable: false }));
     case "variants":
       return settingDefault(spec.options[0]!.spec);
+    case "icon":
+      return { source: "store", name: "link" } satisfies StorefrontIconValue;
   }
 }
 

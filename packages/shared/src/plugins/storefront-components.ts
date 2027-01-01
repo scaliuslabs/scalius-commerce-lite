@@ -19,6 +19,7 @@ import {
   STOREFRONT_FLOAT_SLOTS,
   STOREFRONT_PRODUCT_SLOTS,
   type StorefrontComponentTarget,
+  type StorefrontIcon,
   type StorefrontImage,
   type StorefrontSkinTarget,
   type StorefrontProductCard,
@@ -29,7 +30,9 @@ import { PLUGIN_FIELD_KEY_PATTERN, PLUGIN_FIELD_KEY_RULE, PLUGIN_HOST_PATTERN, P
 import {
   PLUGIN_PRODUCT_ID,
   PLUGIN_PRODUCT_SOURCE,
+  pluginPictureKey,
   pluginSettingsSchemaSchema,
+  readPluginPicture,
   resolvePluginSettingValues,
   storefrontSettingsSchemaSchema,
   withoutLaterSettingTypes,
@@ -38,6 +41,8 @@ import {
 } from "./settings-schema";
 import { appWordsSchema } from "./reader-text-schema";
 import { PAGE_RECORD_KEYS, pageRecordKeySchema } from "./record-keys";
+import { isStorefrontIconName } from "../storefront-theme/icons";
+import { storefrontIconView } from "../storefront-theme/icon-view";
 import { STOREFRONT_SECTION_WORD_KEYS } from "../storefront-theme/sections";
 import { isStorefrontSkinTarget } from "../storefront-theme/skins";
 import { safeParseLeavingOutUnknownKeys } from "../unknown-keys";
@@ -284,7 +289,7 @@ export function storefrontSettingNeeds(schema: PluginSettingsSchema, stored: unk
   const products = new Map<string, number>();
   for (const field of schema) {
     const value = values[field.key];
-    if (field.type === "image" && typeof value === "string") mediaIds.add(value);
+    if ((field.type === "image" || field.type === "icon") && typeof value === "string" && !isStorefrontIconName(value)) mediaIds.add(value);
     else if (field.type === "products" && typeof value === "string" && PLUGIN_PRODUCT_SOURCE.test(value)) {
       products.set(value, Math.max(products.get(value) ?? 0, field.limit));
     } else if (field.type === "products" && Array.isArray(value) && value.length > 0 && value.every((id) => typeof id === "string" && PLUGIN_PRODUCT_ID.test(id))) {
@@ -293,14 +298,32 @@ export function storefrontSettingNeeds(schema: PluginSettingsSchema, stored: unk
     } else if (field.type === "product" && typeof value === "string" && PLUGIN_PRODUCT_ID.test(value)) {
       products.set(storefrontProductKey(value), 1);
     } else if (field.type === "list" && Array.isArray(value)) {
-      const imageKeys = field.fields.filter((item) => item.type === "image").map((item) => item.key);
+      const pictures = field.fields.filter((item) => item.type === "image" || item.type === "icon");
       for (const item of value as PluginSettingItem[]) {
-        for (const key of imageKeys) if (typeof item[key] === "string" && item[key] !== "") mediaIds.add(item[key] as string);
+        for (const { key } of pictures) {
+          const id = item[key];
+          if (typeof id === "string" && id !== "" && !isStorefrontIconName(id)) mediaIds.add(id);
+        }
       }
     }
   }
   return { mediaIds: [...mediaIds], products: [...products].map(([source, limit]) => ({ source, limit })) };
 }
+
+/** An `icon` setting's value, ready to draw: one of the store's outlines, his picture, or null for none. A picture that is gone, or a name the store does not have, is the setting's own icon. */
+const iconOf = (value: unknown, own: string | undefined, image: StorefrontSettingData["image"]): StorefrontIcon | null => {
+  if (typeof value !== "string" || value === "") return null;
+  if (isStorefrontIconName(value)) return storefrontIconView({ source: "store", name: value }, image);
+  return storefrontIconView({ source: "image", image: value }, image) ?? (isStorefrontIconName(own) ? storefrontIconView({ source: "store", name: own }, image) : null);
+};
+/** An `image` setting's picture. In a `frame`: with how the merchant laid it there, and until he does the photo's own point to keep in view. */
+const pictureOf = ({ key, frame }: { key: string; frame?: unknown }, values: Readonly<Record<string, unknown>>, image: StorefrontSettingData["image"]): StorefrontImage | null => {
+  const id = values[key];
+  const found = typeof id === "string" && id !== "" ? image(id) : null;
+  if (!found || frame) return found && { ...found, ...readPluginPicture(values[pluginPictureKey(key)]) };
+  const { focalPoint: _own, ...plain } = found;
+  return plain;
+};
 
 /** Reads a resolution draws on: the images and product lists `storefrontSettingNeeds` named. */
 export interface StorefrontSettingData {
@@ -322,7 +345,10 @@ export function resolveStorefrontSettings(schema: PluginSettingsSchema, stored: 
     const value = values[field.key];
     switch (field.type) {
       case "image":
-        settings[field.key] = typeof value === "string" ? data.image(value) : null;
+        settings[field.key] = pictureOf(field, values, data.image);
+        break;
+      case "icon":
+        settings[field.key] = iconOf(value, field.default, data.image);
         break;
       case "products":
         settings[field.key] = typeof value === "string" ? data.products(value).slice(0, field.limit)
@@ -334,10 +360,11 @@ export function resolveStorefrontSettings(schema: PluginSettingsSchema, stored: 
       case "list": {
         const items = Array.isArray(value) ? value as PluginSettingItem[] : [];
         settings[field.key] = items.map((item) => {
-          const resolved: Record<string, string | number | boolean | StorefrontImage | null> = {};
+          const resolved: Record<string, string | number | boolean | StorefrontImage | StorefrontIcon | null> = {};
           for (const itemField of field.fields) {
             const entry = item[itemField.key];
-            if (itemField.type === "image") resolved[itemField.key] = typeof entry === "string" && entry !== "" ? data.image(entry) : null;
+            if (itemField.type === "image") resolved[itemField.key] = pictureOf(itemField, item, data.image);
+            else if (itemField.type === "icon") resolved[itemField.key] = iconOf(entry === undefined ? itemField.default : entry, itemField.default, data.image);
             else resolved[itemField.key] = entry === undefined || entry === "" && itemField.type !== "text" && itemField.type !== "textarea" ? null : entry;
           }
           return resolved;

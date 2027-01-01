@@ -1,3 +1,4 @@
+import { STOREFRONT_RECORD_PICTURES } from "@scalius/shared/storefront-theme/record-pictures";
 import { presenceKey } from "~/lib/realtime/store";
 import { SideColumn } from "~/components/admin/resource/Page";
 import { useNavigate } from "@tanstack/react-router";
@@ -186,7 +187,7 @@ export function BrandForm({ defaultValues }: { defaultValues?: BrandFormInput })
           </Card>
 
           <RecordImageCard
-            control={form.control} name="logo" title={t("logo")} readOnly={!canSave} saved={saved.logo} aspectRatio="aspect-3/2"
+            control={form.control} name="logo" title={t("logo")} size={STOREFRONT_RECORD_PICTURES.brand} readOnly={!canSave} saved={saved.logo} aspectRatio="aspect-3/2"
             triggerLabel={t("chooseLogo")} changeTriggerLabel={t("changeLogo")} placeholder={t("noLogo")}
           />
 

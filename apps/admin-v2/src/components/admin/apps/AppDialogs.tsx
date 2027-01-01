@@ -156,7 +156,7 @@ export function DeactivateAppDialog({ app, open, onOpenChange }: DialogProps) {
           <AlertDialogDescription>{t("deactivateBody", { name: app.name })}</AlertDialogDescription>
         </AlertDialogHeader>
         <AppServicesLost app={app} />
-        <ThemeAppFallbackNotice name={app.name} usage={app.themeUsage} action="deactivate" />
+        <ThemeAppFallbackNotice name={app.name} usage={app.themeUsage} />
         <AlertDialogFooter>
           <AlertDialogCancel disabled={deactivate.isPending}>{t("cancel")}</AlertDialogCancel>
           <Button type="button" variant="destructive" loading={deactivate.isPending} onClick={() => deactivate.mutate()}>
@@ -213,7 +213,7 @@ export function UninstallAppDialog({ app, open, onOpenChange }: DialogProps) {
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AppServicesLost app={app} />
-        <ThemeAppFallbackNotice name={app.name} usage={app.themeUsage} action="uninstall" />
+        <ThemeAppFallbackNotice name={app.name} usage={app.themeUsage} />
         <RadioGroup
           aria-label={t("dataChoice")}
           value={keepData ? "keep" : "delete"}

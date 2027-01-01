@@ -1,61 +1,46 @@
 /**
- * Turns a server-rendered location `<select>` into a search-or-scroll
- * combobox (the WAI-ARIA editable combobox with a list popup). The select
- * stays in the form, hidden, as the value that is submitted; its options are
- * the list. Tap or click opens the list, typing filters it (Bangla or
- * English, best match first), arrow keys and Enter choose, Escape closes.
- * On a phone the list opens as a full-height sheet with the search box on
- * top. Choosing closes the list and fires `change` on the select.
+ * Turns a server-rendered location `<select>` into a field that opens its
+ * places (place-list.ts) to search or to scroll. The select stays in the
+ * form, hidden, as the value that is submitted. On a computer the list hangs
+ * under the field, the WAI-ARIA editable combobox: typing filters it, arrow
+ * keys and Enter choose, Escape closes. On a phone the field opens the place
+ * sheet (place-sheet.ts). Choosing fires `change` on the select.
  */
 import { placeDisplayName } from "@scalius/shared/place-name";
 import { onTextEdit } from "@/lib/text-edits";
-
-export interface LocationComboboxCopy {
-  /** "No match for {query}". */
-  noMatchText: string;
-  closeText: string;
-  /** Said while `elsewhere` looks. */
-  loadingText?: string;
-}
-
-/** A place that is not an option of this select, with what choosing it does. */
-export interface ElsewhereChoice {
-  id: string;
-  name: string;
-  choose(): void;
-}
+import { loadLazyScript } from "@/scripts/lazy-script";
+import { placeIsBusy, placeList, placesOf, type Elsewhere, type PlaceChoice, type PlaceCopy } from "./place-list";
+import type { PlaceStep } from "./place-sheet";
 
 export interface LocationCombobox {
   /** Re-reads the select's options, value, disabled and busy state. */
   sync(): void;
   focus(): void;
+  /** The field before this one has its answer: this one is next, in the open sheet or on the page. */
+  next(): void;
 }
 
-type Choice = Pick<ElsewhereChoice, "id" | "name"> & Partial<ElsewhereChoice>;
+export interface LocationComboboxOptions {
+  signal?: AbortSignal;
+  /** Asked for a typed name no option has (an area typed as a thana). */
+  elsewhere?: Elsewhere;
+  /** The buyer chose a place here (never the browser, nor a saved address). */
+  onChosen?: () => void;
+  /** The select this one's places depend on: the sheet leads back to it. */
+  parent?: HTMLSelectElement | null;
+  /** The page's "try again" of this level while it shows. */
+  retry?: () => HTMLElement | null;
+}
 
 const PHONE_QUERY = "(max-width: 639px)";
 let comboboxCount = 0;
 
-type Places = <T extends { name: string }>(places: readonly T[], query: string) => T[];
+const steps = new WeakMap<HTMLSelectElement, PlaceStep>();
+let sheet: typeof import("./place-sheet") | null = null;
+const loadSheet = () => loadLazyScript(() => import("./place-sheet")).then((module) => (sheet = module));
 
-/** The place search (Bangla typing, older spellings), loaded with the first list that opens, never with the page. */
-let matcher: Places | null = null;
-const loadMatcher = () => import("@scalius/shared/place-search").then(({ rankPlaces }) => { matcher = rankPlaces; }, () => { matcher = byLetters; });
-
-/** Until it is here, or where it can't load: the names that hold the letters as typed, those that start with them first. */
-const byLetters: Places = (places, query) => {
-  const wanted = query.trim().toLocaleLowerCase();
-  const at = (place: { name: string }) => place.name.toLocaleLowerCase().indexOf(wanted);
-  return places.filter((place) => at(place) >= 0).sort((left, right) => Number(at(left) > 0) - Number(at(right) > 0));
-};
-
-export function enhanceLocationCombobox(
-  select: HTMLSelectElement,
-  copy: LocationComboboxCopy,
-  signal?: AbortSignal,
-  /** Asked for a typed name no option has (an area typed as a thana). */
-  elsewhere?: (query: string) => Promise<ElsewhereChoice[]>,
-): LocationCombobox {
+export function enhanceLocationCombobox(select: HTMLSelectElement, copy: PlaceCopy, options: LocationComboboxOptions = {}): LocationCombobox {
+  const { signal, elsewhere, onChosen, parent, retry } = options;
   const doc = select.ownerDocument;
   const id = select.id || `location-combobox-${++comboboxCount}`;
   const listId = `${id}-list`;
@@ -70,7 +55,7 @@ export function enhanceLocationCombobox(
   input.type = "text";
   input.id = id;
   select.id = `${id}-native`;
-  input.className = "cursor-pointer pe-section text-ellipsis";
+  input.className = "places-field";
   input.setAttribute("role", "combobox");
   input.setAttribute("aria-autocomplete", "list");
   input.setAttribute("aria-expanded", "false");
@@ -89,45 +74,15 @@ export function enhanceLocationCombobox(
 
   const chevron = doc.createElement("span");
   chevron.setAttribute("aria-hidden", "true");
-  chevron.className = "pointer-events-none me-field self-center justify-self-end text-muted-foreground";
+  chevron.className = "places-chevron";
   chevron.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 
-  // Below the field on a wide screen; a full-height sheet on a phone.
+  // A computer's list, under the field. It floats over the form, so it keeps the store's own look whatever the theme
+  // gives the form (`data-part="floating"`).
   const popup = doc.createElement("div");
   popup.hidden = true;
-  popup.className = "fixed inset-0 z-[var(--scalius-z-overlay,70)] flex flex-col bg-background sm:absolute sm:inset-x-0 sm:bottom-auto sm:top-full sm:z-[var(--scalius-z-overlay,70)] sm:mt-tie sm:block sm:rounded-card sm:border sm:border-border sm:shadow-float";
-
-  const sheetHead = doc.createElement("div");
-  sheetHead.className = "flex items-center gap-pair border-b border-border p-field sm:hidden";
-  const search = doc.createElement("input");
-  search.type = "search";
-  // The list has its own way out beside it: no second cross inside the field.
-  search.className = "field min-w-0 flex-1 [&::-webkit-search-cancel-button]:hidden";
-  search.autocomplete = "off";
-  search.spellcheck = false;
-  search.enterKeyHint = "search";
-  search.setAttribute("role", "combobox");
-  search.setAttribute("aria-autocomplete", "list");
-  search.setAttribute("aria-expanded", "true");
-  search.setAttribute("aria-controls", listId);
-  if (label) search.setAttribute("aria-labelledby", label.id);
-  const close = doc.createElement("button");
-  close.type = "button";
-  close.className = "button-icon shrink-0";
-  close.setAttribute("aria-label", copy.closeText);
-  close.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
-  sheetHead.append(search, close);
-
-  const list = doc.createElement("ul");
-  list.id = listId;
-  list.setAttribute("role", "listbox");
-  if (label) list.setAttribute("aria-labelledby", label.id);
-  list.className = "min-h-0 flex-1 overflow-y-auto overscroll-contain py-tie sm:max-h-72";
-  const empty = doc.createElement("p");
-  empty.className = "p-inside text-sm text-muted-foreground";
-  empty.setAttribute("role", "status");
-  empty.hidden = true;
-  popup.append(sheetHead, list, empty);
+  popup.className = "places-drop";
+  popup.dataset.part = "floating";
 
   // The field's box (its label inside it) takes the visible field in the select's place; the list hangs under the box.
   const box = select.closest<HTMLElement>("[data-field]") ?? select;
@@ -148,152 +103,86 @@ export function enhanceLocationCombobox(
   select.tabIndex = -1;
   select.setAttribute("aria-hidden", "true");
 
-  let shown: Choice[] = [];
-  let active = -1;
   let open = false;
+  const selectedName = () => (select.value ? placeDisplayName(select.options[select.selectedIndex]?.text ?? "") : "");
+  const inSheet = () => sheet?.placeSheetShows(step) === true;
 
-  const choices = (): Choice[] =>
-    Array.from(select.options)
-      .filter((option) => option.value && !option.disabled)
-      .map((option) => ({ id: option.value, name: option.text }));
-  const selectedName = () => (select.value ? select.options[select.selectedIndex]?.text ?? "" : "");
-  const typing = () => (isPhone() ? search : input);
-
-  const setActive = (index: number) => {
-    active = shown.length ? Math.max(0, Math.min(index, shown.length - 1)) : -1;
-    const items = list.children;
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i] as HTMLElement;
-      const on = i === active;
-      item.classList.toggle("bg-muted", on);
-      if (on) item.scrollIntoView?.({ block: "nearest" });
+  const choose = (choice: PlaceChoice) => {
+    const changed = choice.id !== select.value;
+    if (!choice.choose) {
+      select.value = choice.id;
+      input.value = selectedName();
     }
-    const current = active >= 0 ? `${listId}-${active}` : "";
-    for (const field of [input, search]) {
-      if (current) field.setAttribute("aria-activedescendant", current);
-      else field.removeAttribute("aria-activedescendant");
-    }
+    closeList();
+    if (choice.choose) choice.choose();
+    else if (changed) select.dispatchEvent(new Event("change", { bubbles: true }));
+    // The next field may take the sheet over; else it has done its work.
+    onChosen?.();
+    sheet?.leavePlaceStep(step);
   };
 
-  /** What the list was last asked for: asked again once the matcher is here. */
-  let asked = "";
+  const places = placeList({ select, id: listId, copy, elsewhere, isOpen: () => open || inSheet(), onChoose: choose });
+  if (label) places.list.setAttribute("aria-labelledby", label.id);
+  popup.append(places.list, places.note);
 
-  /** The last name looked for elsewhere, and what was found once it answered. */
-  let sought: { query: string; found?: ElsewhereChoice[] } | undefined;
+  const step: PlaceStep = {
+    select,
+    field: input,
+    title: label?.firstChild?.textContent?.trim() ?? "",
+    places,
+    copy,
+    retry,
+    onClose: () => {
+      input.setAttribute("aria-expanded", "false");
+      popup.append(places.list, places.note);
+    },
+  };
+  steps.set(select, step);
 
-  const render = (query: string) => {
-    asked = query;
-    shown = query.trim() ? (matcher ?? byLetters)(choices(), query) : choices();
-    // Nothing found by its letters alone says nothing yet: the matcher reads Bangla and older spellings.
-    if (!elsewhere || !matcher || shown.length > 0 || query.trim().length < 3) sought = undefined;
-    else if (sought?.query !== query) {
-      const search: NonNullable<typeof sought> = sought = { query };
-      void elsewhere(query).catch(() => []).then((found) => {
-        search.found = found;
-        if (sought === search && open) render(query);
-      });
-    }
-    if (sought?.found) shown = sought.found;
-    list.replaceChildren(...shown.map((choice, index) => {
-      const item = doc.createElement("li");
-      item.id = `${listId}-${index}`;
-      item.setAttribute("role", "option");
-      const selected = choice.id === select.value;
-      item.setAttribute("aria-selected", String(selected));
-      item.dataset.value = choice.id;
-      item.className = `flex min-h-control cursor-pointer items-center justify-between gap-field px-inside text-base text-foreground hover:bg-muted ${selected ? "font-semibold" : ""}`;
-      item.textContent = placeDisplayName(choice.name);
-      if (selected) {
-        const check = doc.createElement("span");
-        check.setAttribute("aria-hidden", "true");
-        check.className = "text-foreground";
-        check.textContent = "✓";
-        item.append(check);
-      }
-      return item;
-    }));
-    const busy = select.getAttribute("aria-busy") === "true";
-    // Still looking (elsewhere, or the matcher is on its way): never "no match" before it was asked.
-    const seeking = (sought && !sought.found) || (shown.length === 0 && !!query.trim() && !matcher);
-    empty.textContent = busy || seeking
-      ? (seeking && copy.loadingText) || (select.options[0]?.text ?? "")
-      : shown.length === 0
-        ? copy.noMatchText.replace("{query}", query.trim())
-        : "";
-    empty.hidden = !empty.textContent;
-    const selectedIndex = query ? -1 : shown.findIndex((choice) => choice.id === select.value);
-    setActive(selectedIndex >= 0 ? selectedIndex : query ? 0 : -1);
+  const showSheet = async () => {
+    // A connection that cannot bring the sheet never keeps a buyer from an address: the phone's own list stands in.
+    const module = sheet ?? await loadSheet().catch(() => null);
+    if (!module) return plainSelect();
+    if (!isPhone() || input.disabled) return;
+    const before = parent ? steps.get(parent) : undefined;
+    step.before = before && parent!.value ? { step: before, name: placeDisplayName(parent!.options[parent!.selectedIndex]?.text ?? "") } : null;
+    module.showPlaceStep(step);
+    input.setAttribute("aria-expanded", "true");
   };
 
-  const lockPage = (locked: boolean) => {
-    doc.documentElement.style.overflow = locked ? "hidden" : "";
+  const plainSelect = () => {
+    if (!select.hidden) return;
+    [input.id, select.id] = [select.id, input.id];
+    input.hidden = chevron.hidden = true;
+    select.hidden = false;
+    select.removeAttribute("aria-hidden");
+    select.tabIndex = 0;
+    select.focus();
   };
 
   const openList = () => {
     if (open || input.disabled) return;
+    if (isPhone()) return void showSheet();
     open = true;
     popup.hidden = false;
     input.setAttribute("aria-expanded", "true");
-    if (isPhone()) {
-      lockPage(true);
-      search.value = "";
-      search.focus();
-    }
-    render("");
-    if (!matcher) void loadMatcher().then(() => { if (open && asked) render(asked); });
+    places.render("");
   };
 
-  const closeList = (refocus = true) => {
+  function closeList() {
     if (!open) return;
     open = false;
     popup.hidden = true;
     input.setAttribute("aria-expanded", "false");
     input.removeAttribute("aria-activedescendant");
     input.value = selectedName();
-    if (isPhone()) {
-      lockPage(false);
-      if (refocus) input.focus();
-    }
-  };
+  }
 
-  const choose = (choice: Choice | undefined) => {
-    if (!choice) return;
-    if (choice.choose) {
-      closeList();
-      choice.choose();
-      return;
-    }
-    const changed = choice.id !== select.value;
-    select.value = choice.id;
-    closeList();
-    input.value = placeDisplayName(choice.name);
-    if (changed) select.dispatchEvent(new Event("change", { bubbles: true }));
-  };
-
-  const onType = (field: HTMLInputElement) => {
-    if (!open) openList();
-    render(field.value);
-  };
-
-  const onKey = (event: KeyboardEvent) => {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      if (!open) {
-        openList();
-        return;
-      }
-      setActive(active < 0 ? 0 : active + (event.key === "ArrowDown" ? 1 : -1));
-    } else if (event.key === "Enter") {
-      // Enter chooses; it never submits the checkout from this field.
-      event.preventDefault();
-      if (open) choose(shown[active]);
-      else openList();
-    } else if (event.key === "Escape" && open) {
-      event.preventDefault();
-      closeList();
-    } else if (event.key === "Tab" && open) {
-      closeList(false);
-    }
+  const onType = () => {
+    // Letters an input method finishes after a place was pressed: the name stands, nothing is searched.
+    if (!open && input.value === selectedName()) return;
+    openList();
+    if (open) places.render(input.value);
   };
 
   const listen = { signal };
@@ -307,51 +196,63 @@ export function enhanceLocationCombobox(
   };
   input.addEventListener("beforeinput", clearChosenName, listen);
   input.addEventListener("compositionstart", clearChosenName, listen);
-  onTextEdit(input, () => onType(input), listen, { live: true });
-  input.addEventListener("keydown", onKey, listen);
+  onTextEdit(input, onType, listen, { live: true });
+  input.addEventListener("keydown", (event) => {
+    if (["ArrowDown", "ArrowUp", "Enter"].includes(event.key) && !open) {
+      // Enter opens it; it never submits the checkout from this field.
+      event.preventDefault();
+      openList();
+    } else if (open && places.key(event)) return;
+    else if (event.key === "Escape" && open) {
+      event.preventDefault();
+      closeList();
+    } else if (event.key === "Tab") closeList();
+  }, listen);
   // A browser autofill types the name: take it when it names one place.
   input.addEventListener("change", () => {
     if (open) return;
     const typed = input.value.trim().toLocaleLowerCase();
-    const match = choices().filter((choice) => choice.name.trim().toLocaleLowerCase() === typed);
-    if (match.length === 1) choose(match[0]);
-    else input.value = selectedName();
-  }, listen);
-  onTextEdit(search, () => onType(search), listen, { live: true });
-  search.addEventListener("keydown", onKey, listen);
-  close.addEventListener("click", () => closeList(), listen);
-  // Keep focus in the field while pressing an option, then choose it. The mouse's
-  // press, not the finger's: WebKit sends no click for a tap whose pointerdown was cancelled.
-  list.addEventListener("mousedown", (event) => event.preventDefault(), listen);
-  list.addEventListener("click", (event) => {
-    const item = (event.target as Element | null)?.closest<HTMLElement>("[role=option]");
-    if (item) choose(shown.find((choice) => choice.id === item.dataset.value));
+    const match = placesOf(select).filter(({ name }) => [name.trim(), placeDisplayName(name)].some((each) => each.toLocaleLowerCase() === typed));
+    if (match.length !== 1) input.value = selectedName();
+    else if (match[0]!.id !== select.value) {
+      select.value = match[0]!.id;
+      input.value = placeDisplayName(match[0]!.name);
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }
   }, listen);
   wrapper.addEventListener("focusout", (event) => {
     const next = event.relatedTarget as Node | null;
-    if (open && !isPhone() && !(next && wrapper.contains(next))) closeList(false);
+    if (open && !(next && wrapper.contains(next))) closeList();
   }, listen);
+  // The sheet is there before the finger has left the glass.
+  input.addEventListener("pointerdown", () => { if (isPhone() && !sheet) void loadSheet().catch(() => undefined); }, listen);
   // A phone turned to landscape (or a resized window) swaps sheet and dropdown.
   phone?.addEventListener?.("change", () => {
-    closeList(false);
+    closeList();
+    sheet?.leavePlaceStep(step);
     sync();
   }, listen);
-  signal?.addEventListener("abort", () => lockPage(false));
+  signal?.addEventListener("abort", () => sheet?.leavePlaceStep(step));
 
   const sync = () => {
-    const busy = select.getAttribute("aria-busy") === "true";
+    const busy = placeIsBusy(select);
     input.disabled = select.disabled && !busy;
     input.readOnly = isPhone();
     input.inputMode = isPhone() ? "none" : "text";
+    input.setAttribute("aria-haspopup", isPhone() ? "dialog" : "listbox");
     const asks = select.options[0] && !select.options[0].value ? select.options[0].text : "";
     // In a box with its label inside, the label asks; the words stand there only while the list is on its way.
     input.placeholder = box === select || busy ? asks : "";
-    search.placeholder = asks;
     if (busy) input.setAttribute("aria-busy", "true");
     else input.removeAttribute("aria-busy");
-    if (input.disabled) closeList(false);
-    if (open) render(typing().value);
+    if (input.disabled) closeList();
+    if (open) places.render(input.value);
     else input.value = selectedName();
+    if (inSheet()) {
+      sheet!.refreshPlaceSheet(step);
+      // A city without a thana to choose asks for none: known once the change is through (a level read again is off, then busy).
+      queueMicrotask(() => { if (input.disabled && !placeIsBusy(select) && !retry?.()) sheet!.leavePlaceStep(step); });
+    }
   };
   sync();
   if (hadFocus) input.focus();
@@ -359,5 +260,9 @@ export function enhanceLocationCombobox(
   return {
     sync,
     focus: () => input.focus(),
+    next: () => {
+      if (isPhone()) void showSheet();
+      else input.focus();
+    },
   };
 }

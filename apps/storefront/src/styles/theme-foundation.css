@@ -782,6 +782,19 @@ html {
   border-color: var(--foreground);
 }
 
+/* The lines of the icons are as heavy as the theme says (`iconLine`), whatever their size. */
+:where(svg[data-icon], .hdr svg, .hdr-row svg, .hdr-all svg, .menu svg, .srch svg, .ft svg, .mobile-tab svg) {
+  stroke-width: var(--theme-icon-line, 1.6px);
+}
+
+:where(svg[data-icon], .hdr svg, .hdr-row svg, .hdr-all svg, .menu svg, .srch svg, .ft svg, .mobile-tab svg) > * {
+  vector-effect: non-scaling-stroke;
+}
+
+:where(img[data-icon]) {
+  object-fit: contain;
+}
+
 .rail-arrow svg {
   inline-size: 1.25rem;
   block-size: 1.25rem;
@@ -930,20 +943,6 @@ html {
     border-inline-end-color: transparent;
   }
 
-  /* Done: a tick and its word lie over it for a moment (`data-done` holds the word). */
-  &[data-done]::before {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    display: grid;
-    place-items: center;
-    border-radius: inherit;
-    background-color: var(--theme-success);
-    color: var(--background);
-    content: "\2713\00a0\00a0" attr(data-done);
-    animation: button-done var(--theme-duration-slow) var(--theme-ease);
-  }
-
   /* Off: it says why, on a soft ground, and answers nothing. */
   &:disabled {
     background-color: var(--muted);
@@ -955,9 +954,32 @@ html {
   }
 }
 
+/* Done: for a moment it is the colour of success, with a tick and its word (`data-done`), whatever the theme draws on
+   it and wherever the pointer is. One line in every width and language: a word that finds no room beside the tick falls
+   to a second line, which nobody sees. */
+.site-root .button-main[data-done] {
+  background: linear-gradient(var(--theme-success) 0 0) 0 0 / 100% 100% no-repeat var(--primary) !important;
+  box-shadow: none;
+  color: transparent !important;
+  animation: button-done var(--theme-duration-slow) var(--theme-ease);
+  transition: none;
+}
+
+.site-root .button-main[data-done]::before {
+  position: absolute;
+  inset: 0;
+  block-size: 1lh;
+  margin-block: auto;
+  padding-inline: 0.5rem;
+  overflow: clip;
+  color: var(--background);
+  content: "\2713  " attr(data-done);
+  word-spacing: 0.25em;
+}
+
 @keyframes button-done {
   from {
-    clip-path: inset(0 100% 0 0);
+    background-size: 0% 100%;
   }
 }
 
@@ -1080,6 +1102,11 @@ html {
   box-shadow: inset 0 0 0 2px var(--foreground);
 }
 
+/* The row that folds a summary: it keeps its words off its own edge, also where a theme takes the room out of what it folds (`--part-room`). */
+@utility fold-row {
+  padding-inline: max(var(--part-room, var(--theme-space-inside)), var(--theme-space-field));
+}
+
 /* A press area of 48 each way round something that looks smaller: it grows into the gaps, the look stays. */
 @utility press-area {
   position: relative;
@@ -1132,7 +1159,8 @@ html {
     background-color: var(--muted);
   }
 
-  &:lang(bn) {
+  /* By the page's language, never by its own: names in two scripts stand side by side in one row. */
+  :root:lang(bn) & {
     min-block-size: calc(var(--theme-control-small) + 0.25rem);
   }
 
@@ -1292,6 +1320,23 @@ html {
   --photo-ground: color-mix(in srgb, var(--foreground) 7%, var(--card));
 }
 
+/* A merchant's picture shown whole among others of one size: it lies in its frame on the ground the shop's photos lie on. */
+.site-root [data-whole] {
+  background: var(--photo-ground, var(--theme-card-ground));
+}
+
+.site-root [data-whole] img {
+  object-fit: contain;
+}
+
+:root[data-color-scheme="dark"] .site-root [data-whole][data-ground="scene"] {
+  --photo-ground: color-mix(in srgb, var(--foreground) 7%, var(--card));
+}
+
+.site-root [data-whole]:is([data-ground="white"], :not([data-ground])) img {
+  mix-blend-mode: darken;
+}
+
 /* In a niche: a half circle over the photo, the theme's corner under it. */
 .site-root[data-theme-radius="arch"] :is(.cats:is([data-style="tall"], [data-style="wide"]) .cats-photo, .story-frame, .menu-photo) {
   overflow: hidden;
@@ -1356,8 +1401,9 @@ html {
   block-size: 100%;
   object-fit: contain;
 
+  /* (Only categories' pictures are asked to: a merchant may show his whole, `blocks.listing.photos`.) */
   &[data-fills] {
-    object-fit: cover;
+    object-fit: var(--category-fit, cover);
     object-position: var(--photo-at, 50% 50%);
   }
 }
@@ -1428,3 +1474,23 @@ html {
   }
 }
 
+
+/* A buyer whose device asks for more contrast: quiet words in the full colour, every line as strong as a field's. */
+@media (prefers-contrast: more) {
+  html:root {
+    --muted-foreground: var(--foreground);
+    --border: var(--input);
+  }
+}
+
+/* The system's own colours (a contrast theme) take fills and shadows away: what is chosen, and what buys, keep a line. */
+@media (forced-colors: active) {
+  .site-root :is(.chosen, [aria-checked="true"], [aria-pressed="true"], [aria-selected="true"], label:has(> :checked)) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .site-root .button-main {
+    border: 1px solid ButtonText;
+  }
+}

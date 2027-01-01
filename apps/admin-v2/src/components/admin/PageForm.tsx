@@ -1,3 +1,4 @@
+import { STOREFRONT_RECORD_PICTURES } from "@scalius/shared/storefront-theme/record-pictures";
 import { useCallback } from "react";
 import { SideColumn } from "~/components/admin/resource/Page";
 import { presenceKey } from "~/lib/realtime/store";
@@ -202,7 +203,7 @@ export function PageForm({ defaultValues, isEdit = false, contentType = "page", 
           </Card>
 
           <RecordImageCard
-            control={form.control} name="featuredImage" title={t("image")} readOnly={!canSave} saved={saved.featuredImage}
+            control={form.control} name="featuredImage" title={t("image")} size={STOREFRONT_RECORD_PICTURES.post} readOnly={!canSave} saved={saved.featuredImage}
             triggerLabel={t("chooseImage")} changeTriggerLabel={t("changeImage")} placeholder={t("noImage")}
           />
 

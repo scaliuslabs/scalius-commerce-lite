@@ -38,6 +38,8 @@ const TOKENS = {
   photoFit: "A photo of another shape: stands whole in the frame, or fills it and is cut",
   photoGround: "What lies behind a photo: nothing, one colour, or every product on a colour of its own",
   headerTone: "The colours of the store's header",
+  cartSign: "What stands for the cart, wherever the shop shows it",
+  iconLine: "How heavy the lines of the shop's icons are",
 };
 
 /**
@@ -54,6 +56,7 @@ const PARTS = [
       "topBar.variant": ["The line above the header"],
       "topBar.settings.text": ["The announcement; empty: no line, and `data.announcement` is empty", true],
       "topBar.settings.link": ["Where a press on it goes", true],
+      "topBar.settings.icon": ["The icon before it; without one, none"],
       "header.variant": ["The header's layout"],
       "header.settings.talk": ["How a buyer reaches the shop from it: one button that asks, or the phone number"],
       "header.settings.over": ["The header lies over the first photo of the homepage"],
@@ -62,6 +65,10 @@ const PARTS = [
       "navigation.source": ["The links of the menus: the merchant's own and the categories, his menu alone, or none", true],
       "mobileNav.variant": ["The menu alone on phones, or a bar of tabs at the foot too", true],
       "mobileNav.settings.tabs": ["The bar's tabs ([Templates](themes.md#templates))", true],
+      "facts.delivery": ["The icon beside the delivery charge, in the delivery strip and under the buy buttons; without one, the store's own, as for the next three"],
+      "facts.pickup": ["Beside pickup from a shop"],
+      "facts.cod": ["Beside cash on delivery"],
+      "facts.returns": ["Beside returns"],
     },
   },
   {
@@ -84,6 +91,7 @@ const PARTS = [
       "listing.layout.variant": ["Pictures, rows with facts, or a row per sub-category"],
       "listing.filters": ["The filters in a column at the left of a computer, or as buttons above the products", true],
       "listing.head": ["The top of the page: words alone, or with the category's photo"],
+      "listing.photos": ["The categories' pictures, here and in the menu, fill their frames or show whole; without it, as each place needs"],
       "listing.groups": ["How sub-categories stand above the products"],
       "listing.more": ["How the next products come"],
     },
@@ -124,6 +132,7 @@ const PARTS = [
       "post.image": ["As a page's"],
       "post.headings": ["As a page's"],
       "post.contents": ["As a page's"],
+      "post.covers": ["The posts' photos in the list of posts fill their frames or show whole"],
       "post.byline": ["The author, the date and the reading time under the title"],
     },
   },
@@ -154,6 +163,7 @@ const PARTS = [
 /** A leaf's values in words, from its JSON Schema. */
 function valuesOf(schema) {
   const options = schema.anyOf ?? schema.oneOf;
+  if (options?.some((option) => option.properties?.source?.const === "none")) return 'an icon: `{ "source": "store", "name": "truck" }`, or `{ "source": "none" }`';
   if (options) return [...new Set(options.map(valuesOf))].join(", ");
   if (schema.enum) return schema.enum.map(code).join(", ");
   if (schema.const !== undefined) return code(schema.const);

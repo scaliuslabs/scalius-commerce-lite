@@ -65,7 +65,7 @@ export function AppStopAction({ app }: { app: AppDetail }) {
             <AlertDialogTitle>{t("stopTitle", { name: app.name })}</AlertDialogTitle>
             <AlertDialogDescription>{t("stopBody")}</AlertDialogDescription>
           </AlertDialogHeader>
-          <ThemeAppFallbackNotice name={app.name} usage={app.themeUsage} action="deactivate" />
+          <ThemeAppFallbackNotice name={app.name} usage={app.themeUsage} />
           <AlertDialogFooter>
             <AlertDialogCancel disabled={stop.isPending}>{t("cancel")}</AlertDialogCancel>
             <Button type="button" variant="destructive" loading={stop.isPending} onClick={() => stop.mutate()}>

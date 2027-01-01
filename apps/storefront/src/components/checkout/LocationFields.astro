@@ -3,9 +3,12 @@
 // and account addresses. Server-rendered native selects work without
 // JavaScript (the thanas of a chosen city arrive with the next form post);
 // `enhanceLocationSelects()` (src/lib/checkout/location-select.ts) turns
-// them into search-or-scroll comboboxes and loads each level in place.
+// them into fields that open their places: under the field on a computer, in
+// one sheet over the screen on a phone. Both are drawn here.
 import type { LocationData } from "@/lib/api";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
+import { storefrontCopy } from "@/lib/storefront-copy";
+import { currentRequestTheme } from "@/lib/storefront-theme-context";
 
 interface Props {
   /** Prefix of the field ids: `<prefix>-city`, `<prefix>-zone`, `<prefix>-area`. */
@@ -49,6 +52,7 @@ const {
   autofocus = null,
 } = Astro.props;
 
+const { language } = await currentRequestTheme(Astro.locals);
 const retryClass = "link mt-tie text-sm text-destructive";
 ---
 
@@ -59,6 +63,7 @@ const retryClass = "link mt-tie text-sm text-destructive";
   data-loading-text={copy.loadingText}
   data-no-match-text={copy.locationNoMatchText}
   data-close-text={copy.closeText}
+  data-search-text={storefrontCopy(language).chrome.header.search}
 >
   <div class="min-w-0">
     <div class="field-form" data-field>
@@ -127,3 +132,131 @@ const retryClass = "link mt-tie text-sm text-destructive";
   <input type="hidden" name="zoneName" />
   {showAreaField && <input type="hidden" name="areaName" />}
 </div>
+
+<style is:global>
+  .places-field {
+    padding-inline-end: 2.25rem !important;
+    cursor: pointer;
+    text-overflow: ellipsis;
+  }
+
+  .places-chevron {
+    align-self: center;
+    justify-self: end;
+    margin-inline-end: 0.75rem;
+    color: var(--muted-foreground);
+    pointer-events: none;
+  }
+
+  .places-drop {
+    position: absolute;
+    inset: 100% 0 auto;
+    z-index: var(--scalius-z-overlay, 70);
+    margin-block-start: 0.25rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: clip;
+    background: var(--background);
+    box-shadow: var(--theme-float-shadow);
+    color: var(--foreground);
+  }
+
+  .places-list {
+    margin: 0;
+    padding: 0.25rem 0;
+    outline: none;
+    list-style: none;
+  }
+
+  .places-drop .places-list {
+    max-block-size: 18rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .places-list li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-block-size: var(--theme-control, 2.75rem);
+    padding-inline: 0.75rem;
+    font-size: var(--theme-text-body);
+    cursor: pointer;
+  }
+
+  /* The thanas come under the finger that chose the city: the second tap of a double one was not meant for them. */
+  .places .places-list {
+    animation: press-dropped 400ms;
+  }
+
+  .places .places-list li {
+    min-block-size: 3rem;
+    padding-inline: var(--theme-gutter-phone, 1rem);
+  }
+
+  .places-list li[data-active] {
+    background: var(--muted);
+  }
+
+  .places-list li[aria-selected="true"] {
+    font-weight: 600;
+  }
+
+  .places-list li[aria-selected="true"]::after {
+    margin-inline-start: auto;
+    content: "\2713";
+  }
+
+  @media (hover: hover) {
+    .places-list li:hover {
+      background: var(--muted);
+    }
+  }
+
+  .places-note {
+    margin: 0;
+    padding: 0.875rem var(--theme-gutter-phone, 1rem);
+    color: var(--muted-foreground);
+    font-size: var(--theme-text-small);
+  }
+
+  .places-title {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .places-title h2 {
+    font: 600 var(--theme-text-row) / var(--theme-line-row, 1.25) var(--theme-font-body);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .places-title p {
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: var(--theme-text-small);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .places .sheet-head:has(> .button-icon:first-child) {
+    padding-inline-start: 0.375rem;
+  }
+
+  .places-search {
+    padding: 0 var(--theme-gutter-phone, 1rem) 0.75rem;
+    border-block-end: 1px solid var(--border);
+  }
+
+  .places-search .field {
+    inline-size: 100%;
+  }
+
+  .places-search .field::-webkit-search-cancel-button {
+    display: none;
+  }
+
+  .places-retry {
+    margin: 0 var(--theme-gutter-phone, 1rem);
+  }
+</style>

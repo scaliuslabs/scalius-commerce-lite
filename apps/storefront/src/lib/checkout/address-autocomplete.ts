@@ -172,6 +172,8 @@ export function enhanceAddressAutocomplete(options: AddressAutocompleteOptions):
   const list = doc.createElement("ul");
   list.id = listId;
   list.hidden = true;
+  // It floats over the form: a theme's colours for the form never make it see-through.
+  list.dataset.part = "floating";
   list.setAttribute("role", "listbox");
   if (label) list.setAttribute("aria-labelledby", label.id);
   list.className = "absolute inset-x-0 z-30 mt-tie max-h-64 overflow-y-auto overscroll-contain rounded-card border border-border bg-background py-tie shadow-float";

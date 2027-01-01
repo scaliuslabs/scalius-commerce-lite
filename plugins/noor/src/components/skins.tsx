@@ -9,7 +9,7 @@
 // A skin that draws nothing (an editorial layout it does not know) leaves the
 // section to the store's own renderer.
 
-import type { SectionSkinProps, StorefrontProductCard, StorefrontProductList } from "@scalius/plugin-sdk/storefront";
+import type { SectionSkinProps, StorefrontImage, StorefrontProductCard, StorefrontProductList } from "@scalius/plugin-sdk/storefront";
 import { ShopTheLook } from "./sections/commerce";
 import { RichText, Story, type Words } from "./sections/content";
 
@@ -30,6 +30,10 @@ const wordsOf = (heading: string | null | undefined, words: { eyebrow?: string; 
   eyebrow: none(words.eyebrow), heading: none(heading), text: none(words.text), label: words.cta?.label ?? null, link: words.cta?.href ?? null,
 });
 
+/** The section's picture as the merchant laid it: filled or whole, and the point he keeps in view. */
+const laid = (image: StorefrontImage | null | undefined, { fit, focalPoint }: Pick<StorefrontImage, "fit" | "focalPoint">): StorefrontImage | null =>
+  (image ? { ...image, ...(fit ? { fit } : {}), ...(focalPoint ? { focalPoint } : {}) } : null);
+
 interface LookSkinSettings extends Shell {
   hotspots: Array<{ x: number | null; y: number | null; title: string | null; text: string | null; link: string | null }>;
   image_side: string;
@@ -40,7 +44,7 @@ export function LookSkin({ settings, data, context, instanceId }: SectionSkinPro
   const { title, image, products: source, ...words } = data.settings;
   return (
     <ShopTheLook objects={{}} instanceId={instanceId} context={context} settings={{
-      ...wordsOf(title, words), ...settings, image, hotspots: listOf(settings.hotspots), products: cardsOf(source, 4),
+      ...wordsOf(title, words), ...settings, image: laid(image, data.settings), hotspots: listOf(settings.hotspots), products: cardsOf(source, 4),
     }} />
   );
 }
@@ -61,7 +65,7 @@ export function StorySkin({ settings, data, context, instanceId }: SectionSkinPr
   if (section.layout === "image-with-text") {
     return (
       <Story objects={{}} instanceId={instanceId} context={context} settings={{
-        ...wordsOf(section.heading, section), ...settings, text: section.body, image: section.image, image_side: section.imageSide,
+        ...wordsOf(section.heading, section), ...settings, text: section.body, image: laid(section.image, section), image_side: section.imageSide,
         points: listOf(settings.points), stats: listOf(settings.stats),
       }} />
     );

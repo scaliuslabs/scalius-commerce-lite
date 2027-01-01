@@ -7,10 +7,13 @@ import type {
   StorefrontComponentSlot,
   StorefrontDeferredHydration,
   StorefrontEmbedKind,
+  StorefrontFocalPoint,
   StorefrontHeaderData,
+  StorefrontIcon,
   StorefrontImage,
   StorefrontIslandHydration,
   StorefrontMoney,
+  StorefrontPictureFit,
   StorefrontPlacedOffer,
   StorefrontProductCard,
   StorefrontBuyFormOptionLayout,
@@ -57,6 +60,14 @@ export interface ImageProps {
   class?: string;
   /** Overrides the image's own alt text ("" for a decorative image). */
   alt?: string;
+  /**
+   * How the merchant laid the picture in this place: `fill` cuts what does not
+   * fit the box you give it, `whole` cuts nothing. Default: the image's own
+   * (`image.fit`, of a setting with a `frame`), else your stylesheet's.
+   */
+  fit?: StorefrontPictureFit;
+  /** The point that stays in view where the box cuts the picture. Default: the image's own. */
+  focalPoint?: StorefrontFocalPoint;
 }
 
 /**
@@ -67,6 +78,12 @@ export interface ImageProps {
  */
 function phoneCappedSizes(sizes: string): string {
   return sizes.includes("resolution") ? sizes : capPhoneSizesDensity(sizes);
+}
+
+/** The merchant's fit and point as the photo's own style; nothing where he said neither. */
+function laid(fit: StorefrontPictureFit | undefined, point: StorefrontFocalPoint | undefined): string | undefined {
+  const rules = [fit && `object-fit:${fit === "whole" ? "contain" : "cover"}`, point && fit !== "whole" && `object-position:${point.x}% ${point.y}%`].filter(Boolean);
+  return rules.length > 0 ? rules.join(";") : undefined;
 }
 
 /** An `<img>` with the image's renditions and intrinsic size (no layout shift); nothing without an image. DPR 3 phones fetch about 2x pixels (`phoneCappedSizes`). */
@@ -85,7 +102,29 @@ export function Image(props: ImageProps): Html {
     fetchpriority: props.fetchpriority === "auto" ? undefined : props.fetchpriority ?? (eager ? "high" : undefined),
     decoding: eager && props.fetchpriority !== "auto" && props.fetchpriority !== "low" ? "sync" : "async",
     class: props.class,
+    style: laid(props.fit ?? image.fit, props.focalPoint ?? image.focalPoint),
   })}>`);
+}
+
+// ── Icons ─────────────────────────────────────────────────────────────────
+
+export interface IconProps {
+  icon: StorefrontIcon | null | undefined;
+  /** Its width and height in px (24). */
+  size?: number;
+  class?: string;
+  /** What it says to a screen reader; without it the icon is decoration beside words that say it. */
+  label?: string;
+}
+
+/** The icon a merchant chose: one of the store's in your text's colour and the shop's own line weight, or his picture, whole. Nothing for none. */
+export function Icon(props: IconProps): Html {
+  const { icon, size = 24, label } = props;
+  const box = { width: size, height: size, class: props.class };
+  if (icon?.image) return raw(`<img${attributes({ src: icon.image.url, srcset: icon.image.srcset ?? undefined, sizes: icon.image.srcset ? `${size}px` : undefined, ...box, alt: label ?? "", loading: "lazy", decoding: "async", style: "object-fit:contain" })}>`);
+  if (!icon?.nodes.length) return EMPTY_HTML;
+  const lines = icon.nodes.map(([tag, values]) => `<${escapeHtml(tag)}${attributes(values)}></${escapeHtml(tag)}>`).join("");
+  return raw(`<svg viewBox="0 0 24 24"${attributes({ ...box, fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linecap": "round", "stroke-linejoin": "round", "data-icon": true, ...(label ? { role: "img", "aria-label": label } : { "aria-hidden": "true" }) })}>${lines}</svg>`);
 }
 
 /** A file the app ships in `public/` (fonts, illustrations), on the store's origin. */

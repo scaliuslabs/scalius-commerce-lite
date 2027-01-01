@@ -139,6 +139,11 @@
   object-fit: contain;
 }
 
+.lst-head[data-head="half"][data-whole-photo] > .lst-head-photo > img {
+  padding-block: 1rem;
+  object-fit: contain;
+}
+
 .lst-head[data-head="half"] > .lst-head-words {
   align-content: center;
   padding: 1.5rem var(--theme-gutter);
@@ -868,6 +873,11 @@
     border: 1px solid var(--input);
     border-radius: var(--theme-button-radius);
     font: 400 var(--theme-text-small) / 1.25 var(--theme-font-body);
+  }
+
+  /* As tall as the chip beside it (theme-foundation.css), whatever language its own name is in. */
+  :root:lang(bn) .flt[data-place="above"]:not([open]) .flt-group > summary {
+    min-block-size: calc(var(--theme-control-small) + 0.25rem);
   }
 
   .flt[data-place="above"]:not([open]) .flt-group:is([open], [data-chosen]) > summary {

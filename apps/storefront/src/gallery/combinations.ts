@@ -48,6 +48,7 @@ import {
 } from "./entries";
 import { NOOR_EXTENSION, NOOR_ID, noorLandingSections, noorTheme } from "./noor";
 import { COMPARED, GIFT_CARDS, JOURNALS, OFFERS, PAYMENTS } from "./pages";
+import { pictureCombinations, pictureEntry } from "./pictures";
 import { settingChoices, settingWith, type SettingsSchema } from "./variants";
 
 const COMBINATION_WIDTHS = [320, 360, 390, 768, 1024, 1280, 1440] as const;
@@ -88,6 +89,7 @@ const noorSkinOf = (type: StorefrontSectionType) => NOOR_EXTENSION.skins.find(({
 /** Page states the audit reaches with real input (scripts/storefront-quality/states.mjs), and where each exists. */
 const STATES: Record<string, (place: Place) => boolean> = {
   top: () => true,
+  opened: () => true,
   scrolled: () => true,
   end: () => true,
   focus: () => true,
@@ -205,6 +207,11 @@ const RISKY: CombinationRow[] = [
   { page: "account-order", look: "store", width: "1024", state: "print", locale: "en", scheme: "light" },
   { page: "account-order", look: "noor", width: "768", state: "print", locale: "bn", scheme: "dark" },
   { page: "sample-receipt", look: "store", width: "768", state: "print", locale: "bn", scheme: "dark" },
+  // 1 January 2027: the city list of a theme with colours of its own for the form was see-through on a phone.
+  ...(["store", "noor"] as const).flatMap((look) => [
+    { page: "cart", look, width: "360", state: "opened", locale: "en", cart: "one" },
+    { page: "cart", look, width: "1280", state: "opened", locale: "bn", cart: "one" },
+  ]),
   { page: "cart", look: "store", width: "360", state: "scriptless", locale: "bn" },
   { page: "cart", look: "noor", width: "1280", state: "scriptless", locale: "en" },
   { page: "product", look: "store", width: "360", state: "added", locale: "bn", offers: "sets" },
@@ -260,6 +267,7 @@ const HARD_GOODS: CombinationRow[] = [
 const COMBINATION_SETS = {
   pair: (seed: number) => coveringArray({ factors: combinationFactors(), places: PLACES, first: RISKY, seed }),
   goods: (seed: number) => coveringArray({ factors: goodsFactors(), places: GOODS_PLACES, first: HARD_GOODS, seed }),
+  pictures: pictureCombinations,
 } as const;
 type CombinationSetName = keyof typeof COMBINATION_SETS;
 
@@ -391,6 +399,8 @@ function rowScenario(row: CombinationRow, index: number): GalleryScenario {
  */
 export interface SingleChange { id: string; row: CombinationRow; setting: string | null; ground: string }
 const SETTINGS = /^(?:token\.|topBar|header$|mobileNav|footer|card\.|listing|product\.|navigation\.|cart\.|checkout\.|receipt\.|account\.)/;
+/** What a theme does where it says nothing: written out, that is no change either. */
+const UNSAID: Record<string, string> = { "token.cartSign": "bag", "token.iconLine": "normal", "listing.photos": "fill" };
 let singles: SingleChange[] | null = null;
 export function singleChanges(): SingleChange[] {
   if (singles) return singles;
@@ -401,9 +411,10 @@ export function singleChanges(): SingleChange[] {
       ...(page === "home" ? { home: "shelf" } : page === "product" ? { product: "huge-price", below: "all" } : page === "cart" ? { cart: "three" } : {}),
     };
     const changes = combinationFactors().filter((factor) => SETTINGS.test(factor.name)).flatMap((factor) =>
-      factor.levels.filter((level) => factor.shows(place, level)).map((level) => {
+      factor.levels.filter((level) => factor.shows(place, level) && UNSAID[factor.name] !== level).map((level) => {
         const setting = `${factor.name}=${level}`;
-        const ground = { ...base };
+        // The categories' own pictures: at the head of a page that shows one.
+        const ground = { ...base, ...(factor.name === "listing.photos" ? { "listing.head": "photo" } : {}) };
         return { setting, ground, row: { ...ground, [factor.name]: level } };
       }))
       // The theme's own value, written or left out, is no change; nor is its own block as it ships, without the words of the sample.
@@ -420,13 +431,14 @@ export function singleChanges(): SingleChange[] {
   return singles;
 }
 
-const COMBINATION_ID = /^(pair|goods|one)-(\d+)-(\d+)$/;
+const COMBINATION_ID = /^(pair|goods|one|pictures)-(\d+)-(\d+)$/;
 const entries = new Map<string, GalleryEntry>();
 
 /** `pair-<seed>-<row>` or `goods-<seed>-<row>` as a gallery entry, made on request (every server process answers every id). */
 export function combinationEntry(id: string): GalleryEntry | null {
   const match = COMBINATION_ID.exec(id);
   if (!match) return null;
+  if (match[1] === "pictures") return pictureEntry(Number(match[2]), Number(match[3]));
   const known = entries.get(id);
   if (known) return known;
   const one = match[1] === "one";

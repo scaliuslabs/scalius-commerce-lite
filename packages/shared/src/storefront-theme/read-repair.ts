@@ -261,10 +261,10 @@ export function repairStoredStorefrontTheme(
       // An arrangement naming a layout or a node this build does not know: that page draws the store's own.
       unknown = true;
       done = withoutPage(path.slice(0, 3));
-    } else if (issue.code === "invalid_value" && path.length === 2 && path[0] === "tokens" && typeof at(next, path) === "string" && defaultAt(path) !== undefined) {
-      // A token value (a font, a grid) this build does not know: the default theme's.
+    } else if (issue.code === "invalid_value" && path.length === 2 && path[0] === "tokens" && typeof at(next, path) === "string") {
+      // A token value (a font, a grid) this build does not know: the default theme's, or none where it has none (an optional token).
       unknown = true;
-      done = set(path, structuredClone(defaultAt(path)));
+      done = defaultAt(path) !== undefined ? set(path, structuredClone(defaultAt(path))) : remove(path);
     } else if ((issue.code === "invalid_union" || issue.code === "invalid_value") && path.length > 2 && path[0] === "tokens" && path[1] !== "colors" && path[1] !== "darkColors") {
       // A member this build does not know inside a token: the default theme's
       // token, or none where it has none (an optional token).

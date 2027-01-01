@@ -26,12 +26,19 @@ installGalleryChromeApps();
 installGalleryFloatApps();
 import { PRODUCT_SCENARIO_SLUGS, mediaShape, setFixtureOrigin } from "./fixtures";
 import { TINY_VIDEO } from "./goods";
+import { pictureFrames } from "./pictures";
 
 if (import.meta.env.PROD) {
   throw new Error("The storefront gallery is dev and test only.");
 }
 
 export { answerFixtureApi, galleryEntry, GALLERY_API_PREFIX };
+
+/** What the store says of the pictures of an entry in a window (pictures.ts). */
+export function galleryFrames(id: string, width: number, height: number) {
+  const entry = galleryEntry(id);
+  return entry ? pictureFrames(entry, { width, height }) : [];
+}
 
 /** The category a sample page shows: a whole shop's second one, else the fixtures'. */
 const categorySlug = (entry: GalleryEntry) => (entry.scenario.shop ? shopCategory(entry.scenario.shop, false, 1).slug : "women");
@@ -230,6 +237,19 @@ const GROUNDS: Record<string, (h: number) => string> = {
   dark: (h) => `<rect width="100%" height="100%" fill="#0e0e10"/><path d="M560 350h480l160 210-150 120v570H550V680L400 560z" fill="hsl(${h} 12% 14%)"/>`,
 };
 
+/** A ready-made banner: a frame along its edge and words in every corner, so that the least cut shows. */
+function drawnBanner(width: number, height: number): string {
+  const px = Math.min(width, height);
+  const corner = (x: string, y: string, end: boolean, words: string) => `<text x="${x}" y="${y}" text-anchor="${end ? "end" : "start"}" font-size="${px * 0.07}">${words}</text>`;
+  return `<rect width="100%" height="100%" fill="#0b3b2e"/><circle cx="${width * 0.82}" cy="${height * 0.5}" r="${px * 0.36}" fill="#e2b553"/><rect x="${px * 0.008}" y="${px * 0.008}" width="${width - px * 0.016}" height="${height - px * 0.016}" fill="none" stroke="#ff4d3d" stroke-width="${px * 0.016}"/>`
+    + `<g font-family="system-ui,sans-serif" font-weight="800" fill="#fdf6df">${corner(`${px * 0.03}`, `${px * 0.09}`, false, "EID SALE")}${corner(`${width - px * 0.03}`, `${px * 0.09}`, true, "50% OFF")}${corner(`${px * 0.03}`, `${height - px * 0.04}`, false, "01700-000000")}${corner(`${width - px * 0.03}`, `${height - px * 0.04}`, true, "SHOP NOW")}`
+    + `<text x="${width * 0.06}" y="${height * 0.5}" font-size="${px * 0.17}">Eid Mega</text><text x="${width * 0.06}" y="${height * 0.5 + px * 0.18}" font-size="${px * 0.17}">Offer</text></g>`;
+}
+const DRAWN: Record<string, (width: number, height: number) => string> = {
+  drawnwide: drawnBanner, drawnsquare: drawnBanner, drawnphone: drawnBanner, drawntiny: drawnBanner,
+  portrait: (width, height) => `<rect width="100%" height="100%" fill="#b9c7cf"/><circle cx="${width * 0.5}" cy="${height * 0.16}" r="${width * 0.15}" fill="#6b4632"/><path d="M${width * 0.2} ${height}V${height * 0.42}q${width * 0.3}-${height * 0.14} ${width * 0.6} 0V${height}z" fill="#8c2f39"/>`,
+};
+
 /** A fixture image: `<id>.jpg/<w>.webp` (a rendition) or `<id>.jpg`, drawn as an SVG of the id's shape; or the one fixture video. */
 export function galleryMedia(path: string): { contentType: string; body: string | Buffer } | null {
   if (path.endsWith(".webm")) return { contentType: "video/webm", body: Buffer.from(TINY_VIDEO, "base64") };
@@ -240,9 +260,10 @@ export function galleryMedia(path: string): { contentType: string; body: string 
   const h = hue(id);
   const label = id.replace(/^[a-z]+-/, "").replace(/-/g, " ");
   const logo = id.startsWith("logo-");
-  const ground = GROUNDS[id.split("-")[0]!];
+  const kind = id.split("-")[0]!;
+  const ground = DRAWN[kind]?.(width, height) ?? GROUNDS[kind]?.(h);
   const body = ground
-    ? `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${ground(h)}</svg>`
+    ? `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${ground}</svg>`
     : logo
     ? `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="hsl(${h} 30% 96%)"/><text x="50%" y="56%" text-anchor="middle" font-family="Georgia,serif" font-size="${height * 0.34}" font-weight="700" fill="hsl(${h} 45% 25%)">${escapeHtml(label)}</text></svg>`
     : `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h} 38% 78%)"/><stop offset="1" stop-color="hsl(${(h + 40) % 360} 42% 52%)"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="${width * 0.7}" cy="${height * 0.35}" r="${Math.min(width, height) * 0.22}" fill="hsl(${h} 50% 92% / .5)"/><rect x="${width * 0.12}" y="${height * 0.55}" width="${width * 0.5}" height="${height * 0.3}" rx="${width * 0.02}" fill="hsl(${(h + 180) % 360} 30% 30% / .25)"/><text x="${width * 0.06}" y="${height * 0.94}" font-family="system-ui,sans-serif" font-size="${Math.min(width, height) * 0.05}" fill="hsl(${h} 40% 18% / .7)">${escapeHtml(label)}</text></svg>`;
