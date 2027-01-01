@@ -32,7 +32,7 @@ import { hashPassword, verifyPassword } from "./password-hash";
 import { STAFF_SESSION_TTL_SECONDS } from "./staff-session";
 import { BETTER_AUTH_RESET_PREFIX, RESET_LINK_PREFIX, liveResetIdentifier } from "./reset-token-markers";
 import { retryTransientD1 } from "../utils/transient-d1";
-import { readStoreName } from "../modules/notifications";
+import { readStoreName, sendCodeEmail, sendEmailUnderPause } from "../modules/notifications";
 import { startsWithText } from "../utils/text-match";
 import { INVITATION_MACHINE, invitationCan } from "./invitation-state";
 import { endStaffDevices } from "./app-sign-ins";
@@ -151,7 +151,6 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
         if (!dashboardUrl) {
           throw new Error("BETTER_AUTH_URL is required for password reset links");
         }
-        const { sendEmail } = await import("../integrations/email");
         const inviteState = await db
           .select({
             role: schema.user.role,
@@ -198,7 +197,10 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
         const message = isAdminInviteSetup
           ? staffInviteEmail({ store, inviterName: inviter?.name.trim() || null, name: user.name, link: link.href })
           : staffPasswordResetEmail({ store, name: user.name, link: link.href });
-        const failure = await sendEmail({ purpose: isAdminInviteSetup ? "staff" : "code", to: user.email, ...message }, emailRuntimeContext).then(() => null, sendFailureOf);
+        // An invite can be sent again by whoever asked for it; a forgotten password waits for nobody.
+        const failure = await (isAdminInviteSetup
+          ? sendEmailUnderPause(db, { purpose: "staff", startedBy: "staff", to: user.email, ...message }, emailRuntimeContext, { askAlways: true })
+          : sendCodeEmail(db, { startedBy: "visitor", to: user.email, ...message }, emailRuntimeContext, { askAlways: true })).then(() => null, sendFailureOf);
 
         if (failure) {
           if (invitationId) {
@@ -358,11 +360,10 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
         otpOptions: {
           async sendOTP({ user, otp }, ctx) {
             try {
-              const { sendEmail } = await import("../integrations/email");
               // The email says why the code came: turning two-step on, a sign-in, or a change.
               const purpose = await twoStepCodePurpose(user, ctx);
               const message = staffTwoStepCodeEmail({ store: await readStoreName(db), name: user.name, code: otp, purpose });
-              await sendEmail({ purpose: "code", to: user.email, ...message }, emailRuntimeContext);
+              await sendCodeEmail(db, { startedBy: "staff", to: user.email, ...message }, emailRuntimeContext, { askAlways: true });
               return;
             } catch (error) {
               const failure = sendFailureOf(error);

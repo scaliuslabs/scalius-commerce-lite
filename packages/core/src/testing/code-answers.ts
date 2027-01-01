@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 import type { Database } from "@scalius/database/client";
 import { findOrderByReferenceAndContact, sendOrderLookupOtp, verifyOrderLookupOtp } from "../modules/orders";
 import { buildCustomerAuthOtpStorageKey, persistCustomerAuthOtpChallenge } from "../modules/customers/customer-auth-otp-challenges";
+import { codeWentOut } from "../modules/customers/standing-code";
 import { ORDER_LOOKUP_MISS_LIMIT } from "../modules/customers/customer-auth-rate-limit";
 import { deriveCustomerAuthOtpDeliveryCode, sendOtp, verifyOtp } from "../modules/customers/customer-auth.service";
 
@@ -13,7 +14,7 @@ const emailEnv = { EMAIL: { send: vi.fn(async () => ({ messageId: "m" })) } };
 /** An account proven by email, one by phone, and an order; every other contact and number is unknown. */
 export const CODE_ANSWERS_SEED = [
   `INSERT INTO settings (id, key, value, type, category) VALUES
-    ('email', 'document', '{"provider":"cloudflare","sender":"shop@example.test","resendApiKey":""}', 'json', 'email'),
+    ('email', 'document', '{"provider":"","sender":"shop@example.test","resendApiKey":""}', 'json', 'email'),
     ('auth', 'document', '{"email":"optional","whatsapp":"off","channels":["email","sms"]}', 'json', 'customer_auth')`,
   `INSERT INTO customers (id, name, email, phone, origin, account_claimed_at, email_verified_at, phone_verified_at) VALUES
     ('cust_mail', 'Rahima', 'known@example.test', '+8801712000001', 'account', 1700000000, 1700000000, NULL),
@@ -38,15 +39,16 @@ type Method = (typeof CONTACTS)[number][0];
 
 const otpKeyOf = (method: Method, identifier: string) => buildCustomerAuthOtpStorageKey(method === "email" ? "email" : "sms", identifier, KEY);
 
-/** A code as its channel would deliver it. */
+/** A code its channel delivered. */
 export async function issueCode(db: Database, method: Method, identifier: string): Promise<string> {
   const otpKey = await otpKeyOf(method, identifier);
   const deliveryKey = `dk_${Math.random().toString(36).slice(2)}`;
   const code = await deriveCustomerAuthOtpDeliveryCode({ otpKey, deliveryKey, encryptionKey: KEY });
-  await persistCustomerAuthOtpChallenge(db, {
+  const { replaces } = await persistCustomerAuthOtpChallenge(db, {
     otpKey, deliveryKey, method, channel: method === "email" ? "email" : "sms", identifier, deliveryTarget: identifier, code,
     encryptionKey: KEY, contactEncryptionKey: KEY, ttlSeconds: 300, resendCooldownSeconds: 0, maxAttempts: 5,
   });
+  await codeWentOut(db, { purpose: "customer_login", challengeKey: otpKey, deliveryKey, channel: method === "email" ? "email" : "sms", replaces });
   return code;
 }
 

@@ -47,7 +47,7 @@ import {
 import { acceptedPaymentSessionProcessing, paymentSessionProcessingResponse } from "./payment/payment-session-response";
 import { reconcileOrderPayment } from "./payment/payment-events";
 import { requestPaymentProviders } from "../plugins/providers/payment";
-import { sendAuthOtp } from "../background/otp-sender";
+import { codeMessage, sendAuthOtp } from "../background/otp-sender";
 
 const NOT_FOR_AGENTS = "Internal service-JWT browser continuation bridge; use the protected context continuation operations.";
 
@@ -218,8 +218,8 @@ app.openapi(sendCustomerOtpRoute, async (c) => {
     credentialEncryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
     appProviders: requestAppProviders(c),
   });
-  if (result.otpDelivery) await sendAuthOtp(c, c.get("db"), result.otpDelivery);
-  return ok(c, { message: result.message || "Verification code sent." });
+  const answer = await sendAuthOtp(c, c.get("db"), result.otpDelivery);
+  return ok(c, { message: codeMessage(answer, result.message) });
 });
 
 const verifyCustomerOtpRoute = createRoute({
@@ -370,10 +370,9 @@ app.openapi(sendRecoveryOtpRoute, async (c) => {
     credentialEncryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
     appProviders: requestAppProviders(c),
   });
-  if (result.otpDelivery) {
-    await sendAuthOtp(c, c.get("db"), result.otpDelivery);
-  }
-  return ok(c, { message: result.queued ? result.message : GENERIC_RECOVERY_MESSAGE, channel: result.channel });
+  // An order that needs no payment has nothing to send, and its answer names no code.
+  const answer = result.otpDelivery ? await sendAuthOtp(c, c.get("db"), result.otpDelivery) : null;
+  return ok(c, { message: result.queued && answer ? codeMessage(answer, result.message) : GENERIC_RECOVERY_MESSAGE, channel: result.channel });
 });
 
 const verifyRecoveryOtpRoute = createRoute({

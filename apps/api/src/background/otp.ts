@@ -1,7 +1,7 @@
-// OTP delivery. A sign-in code is the one background job a person is staring
-// at a screen for, so it is sent right after the response (`waitUntil`) with
-// short inline retries: a code expires in five minutes, and the buyer can ask
-// for a new one. The delivery carries opaque challenge/delivery references
+// OTP delivery. A sign-in code is the one message a person is staring at a
+// screen for, so it is sent in the request that asked for it (otp-sender.ts),
+// with short inline retries: a code expires in five minutes, and the buyer can
+// ask for a new one. The delivery carries opaque challenge/delivery references
 // only; the target, the name, the channel and the expiry are read from the
 // D1 challenge row and the code is derived at send time. The delivery receipt
 // (`auth_otp_delivery_receipts`) is claimed once per attempt, so a code is
@@ -19,6 +19,8 @@ import { and, eq } from "drizzle-orm";
 import {
   buyerMessageScope,
   composeAuthOtpMessage,
+  blockDetailsOf,
+  sendCodeEmail,
   readStoreIdentity,
   markNotificationProviderBlocked,
   notificationProviderPause,
@@ -26,13 +28,14 @@ import {
   sendChannelBlockedNotice,
   sendCodeTemplateRefusedNotice,
 } from "@scalius/core/modules/notifications";
-import { sendEmail } from "@scalius/core/integrations/email";
-import { noSender, sendFailureOf, SENDER_NOT_SET_UP } from "@scalius/core/integrations/provider-port";
+import { mayHaveGone, noSender, sendFailureOf, SENDER_NOT_SET_UP } from "@scalius/core/integrations/provider-port";
 import { ProviderError, type MessageSent } from "@scalius/shared/plugins/providers";
 import { getActiveSmsProvider, getSmsProviderReadiness } from "@scalius/core/integrations/sms";
 import { isWhatsAppTemplateRefusal } from "@scalius/core/integrations/whatsapp";
 import { resolveWhatsAppSender } from "@scalius/core/integrations/whatsapp-sender";
 import {
+  codeDidNotGo,
+  codeWentOut,
   deriveCustomerAuthOtpDeliveryCode,
   claimAuthOtpDeliveryReceipt,
   createAuthOtpDeliveryTarget,
@@ -54,23 +57,36 @@ import { getCredentialEncryptionKey } from "../utils/encryption-key";
 /** Attempts one request makes: the first at once, then after each receipt's short backoff (2 s, 6 s). */
 const OTP_INLINE_ATTEMPTS = 3;
 
+/** What became of a code: a sender took it, it surely did not go, or nobody can tell. */
+export type CodeFate = "sent" | "refused" | "unsure";
+
+/**
+ * Sends one code, and settles which code the buyer holds by what became of it:
+ * the one sent before is replaced only once this one went out (`codeWentOut`),
+ * and stands again when it did not.
+ */
 export async function deliverAuthOtpWithRetries(
   delivery: OtpDelivery,
   db: ReturnType<typeof getDb>,
   env: Env,
   ctx: ExecutionContext,
   wait: (ms: number) => Promise<void> = waitFor,
-): Promise<void> {
-  for (let attempt = 1; attempt <= OTP_INLINE_ATTEMPTS; attempt += 1) {
+): Promise<CodeFate> {
+  for (let attempt = 1; ; attempt += 1) {
     const outcome = await deliverAuthOtp(delivery, db, env, ctx);
-    if (outcome.status === "done" || outcome.status === "busy" || attempt === OTP_INLINE_ATTEMPTS) return;
-    await wait(outcome.retryAfterSeconds * 1_000);
+    if (outcome.status === "retry" && attempt < OTP_INLINE_ATTEMPTS) {
+      await wait(outcome.retryAfterSeconds * 1_000);
+      continue;
+    }
+    if (outcome.status === "sent") await retryIdempotentWrite(() => codeWentOut(db, delivery));
+    const fate = outcome.status === "retry" ? "refused" : outcome.status;
+    if (fate === "refused") await retryIdempotentWrite(() => codeDidNotGo(db, delivery, getCredentialEncryptionKey(env as unknown as Record<string, unknown>)));
+    return fate;
   }
 }
 
 type AuthOtpAttemptOutcome =
-  | { status: "done" }
-  | { status: "busy" }
+  | { status: CodeFate }
   | { status: "retry"; retryAfterSeconds: number };
 
 /** What one send needs, read from the challenge row (never from the delivery reference). */
@@ -231,7 +247,7 @@ export async function deliverAuthOtp(
       return { status: "retry", retryAfterSeconds: claim.retryAfterSeconds! };
     }
     console.log(`[otp] Skipped delivery ${target.deliveryKey}: ${claim.reason}`);
-    return claim.reason === "busy" ? { status: "busy" } : { status: "done" };
+    return { status: claim.reason === "accepted" ? "sent" : claim.reason === "busy" ? "unsure" : "refused" };
   }
 
   let provider: string = target.provider;
@@ -244,7 +260,7 @@ export async function deliverAuthOtp(
         providerStatus: "otp_expired",
       });
       console.log(`[otp] Skipped expired delivery ${target.deliveryKey}`);
-      return { status: "done" };
+      return { status: "refused" };
     }
 
     const code = await deriveCustomerAuthOtpDeliveryCode({
@@ -274,18 +290,20 @@ export async function deliverAuthOtp(
       // claimed until its lease ends, so no further attempt sends it again.
       console.error(`[otp] Delivery ${target.deliveryKey} sent, receipt not marked:`, markError instanceof Error ? markError.name : "error");
     });
-    return { status: "done" };
+    return { status: "sent" };
   } catch (error) {
     const failure = sendFailureOf(error);
     const result = { provider, providerStatus: failure.message };
-    if (failure.category === "retryable" && !failure.uncertain) {
+    // A time from which its sender takes it is too late for somebody who waits.
+    if (failure.category === "retryable" && !failure.uncertain && !blockDetailsOf(failure).until) {
       await markAuthOtpDeliveryReceiptFailed(db, claim.receipt, failure, result).catch((markError: unknown) => {
         console.error("[otp] Failed to mark delivery receipt failure:", markError instanceof Error ? markError.name : "error");
       });
       return { status: "retry", retryAfterSeconds: getAuthOtpDeliveryRetryDelaySeconds(claim.receipt.attempts) };
     }
-    if (failure.category === "misconfigured" && failure.code !== SENDER_NOT_SET_UP) {
-      await blockAuthOtpProvider(db, env, { channel: target.channel, provider, reason: failure.message });
+    // An email's sender was paused where it refused (`sendCodeEmail`).
+    if (target.channel !== "email" && failure.category === "misconfigured" && failure.code !== SENDER_NOT_SET_UP) {
+      await blockAuthOtpProvider(db, env, { channel: target.channel, provider, reason: failure.message, ...blockDetailsOf(failure) });
     }
     // Every code fails the same way, and order messages use another template: staff are told, the channel goes on.
     if (isWhatsAppTemplateRefusal(failure.code)) {
@@ -296,15 +314,15 @@ export async function deliverAuthOtp(
     await retryIdempotentWrite(() => markAuthOtpDeliveryReceiptSkipped(db, claim.receipt, failure.message, result));
     // The code of the failure alone: its words can carry a provider's echo of the recipient.
     console.warn(`[otp] Skipped delivery ${target.deliveryKey}: ${failure.code}`);
-    return { status: "done" };
+    return { status: mayHaveGone(failure) ? "unsure" : "refused" };
   }
 }
 
 /** The code of a sign-in code refused because its channel is paused. */
 const PAUSED = "provider_blocked_until_settings_save";
 
-/** The names a channel's pause may stand under: the SMS app's own, or the channel's. */
-const blocksOf = (channel: AuthOtpDeliveryChannel, provider: string) => (channel === "sms" ? [...new Set([provider, "sms"])] : [provider]);
+/** The names a channel's pause may stand under: the SMS app's own, or the channel's. An email keeps to its sender's in `sendCodeEmail`. */
+const blocksOf = (channel: AuthOtpDeliveryChannel, provider: string) => (channel === "email" ? [] : channel === "sms" ? [...new Set([provider, "sms"])] : [provider]);
 
 /** The sender of one code: its name (what a pause is kept under), and the send or why there is none. */
 type CodeSender = { provider: string } & ({ send(): Promise<MessageSent & { provider?: string }> } | { missing: ProviderError });
@@ -349,15 +367,15 @@ async function codeSender(
   if (payload.channel === "email") {
     return {
       provider: "email",
-      send: () => sendEmail({
-        purpose: "code",
+      send: () => sendCodeEmail(db, {
+        startedBy: "visitor",
         to: payload.identifier,
         subject: message.subject,
         html: message.html,
         text: message.text,
         fromName: message.fromName,
         idempotencyKey: target.deliveryKey,
-      }, { db, env: env as unknown as Record<string, unknown>, encryptionKey, appProviders }),
+      }, { env: env as unknown as Record<string, unknown>, encryptionKey, appProviders }),
     };
   }
   const sms = await getActiveSmsProvider(db, encryptionKey, appProviders);

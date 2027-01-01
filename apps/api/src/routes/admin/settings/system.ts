@@ -1,14 +1,8 @@
-import { isEmailAddress } from "@scalius/shared/text-scan";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import { requireStoreOwner } from "../request-actor";
 import { getCredentialEncryptionKey, requireEncryptionKey } from "../../../utils/encryption-key";
-import {
-    BUILT_IN_EMAIL_PROVIDER_IDS,
-    getEmailProviderReadiness,
-    getEmailRuntimeSettings,
-} from "@scalius/core/integrations/email";
 import {
     normalizeFirebaseServiceAccountJson,
     readFirebaseSettings,
@@ -17,9 +11,8 @@ import {
     firstWhatsAppPlaceholderConfigError,
     getWhatsAppCloudApiSettings,
 } from "@scalius/core/integrations/whatsapp";
-import { acceptedOrKeptOff, checkResendKey, checkWhatsAppSender, keptOffMessage, requireAccepted } from "@scalius/core/integrations/service-check";
+import { checkWhatsAppSender, requireAccepted } from "@scalius/core/integrations/service-check";
 import { getActivePaymentMethods } from "@scalius/core/modules/payments";
-import { serviceNotOnSchema } from "../../../schemas/service-not-on";
 import { requireChosenServiceAnswers } from "../../../plugins/provider-adoption";
 import { requestProviderRuntime } from "../../../plugins/providers/runtime";
 import { requestPaymentProviders } from "../../../plugins/providers/payment";
@@ -39,11 +32,9 @@ import {
 import {
     getCurrencySettings,
     customerAuthDocument,
-    emailDocument,
     firebaseDocument,
     securityDocument,
     whatsappDocument,
-    type EmailSettings,
     type FirebaseSettings,
     type WhatsAppSettings,
 } from "@scalius/core/modules/settings";
@@ -107,8 +98,6 @@ const WHATSAPP_ACCESS_TOKEN_MAX_LENGTH = 2_048;
 const WHATSAPP_PHONE_NUMBER_ID_MAX_LENGTH = 128;
 const WHATSAPP_TEMPLATE_NAME_MAX_LENGTH = 128;
 const WHATSAPP_PROVIDER_MAX_LENGTH = 160;
-const EMAIL_API_KEY_MAX_LENGTH = 512;
-const EMAIL_SENDER_MAX_LENGTH = 320;
 
 function normalizeStoredMerchantCspSources(
     value: string,
@@ -759,187 +748,6 @@ app.openapi(saveSecurityRoute, async (c) => {
         }
 
         return ok(c, { message: "Security settings saved successfully", revision });
-});
-
-// ─────────────────────────────────────────
-// EMAIL
-// ─────────────────────────────────────────
-
-/** A built-in sender, or an installed app's email provider (`<plugin id>:<provider id>`). */
-const emailProviderChoiceSchema = z.union([
-    z.enum(BUILT_IN_EMAIL_PROVIDER_IDS),
-    z.string().max(160).refine(isQualifiedProviderId, "Name an app provider as <plugin id>:<provider id>."),
-]);
-
-const getEmailRoute = createRoute({
-    method: "get",
-    path: "/email",
-    operationId: "dashboard.settings.email_get",
-    permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
-    agent: { risk: "security", limits: { request: 16_384, response: 8192 } },
-    when: "Use when reading the outgoing email setup.",
-    tags: ["Admin - Settings"],
-    summary: "Get email settings (system)",
-    responses: {
-        200: jsonResponse("Email settings", successEnvelope(z.object({
-            provider: emailProviderChoiceSchema,
-            apiKey: z.string().max(MASKED.length),
-            sender: z.string().max(EMAIL_SENDER_MAX_LENGTH),
-            senderConfigured: z.boolean(),
-            cloudflareBindingConfigured: z.boolean(),
-            resendConfigured: z.boolean(),
-            readiness: readinessSchema,
-            revision: revisionSchema,
-        }))),
-    }
-});
-
-app.openapi(getEmailRoute, async (c) => {
-    const db = c.get("db");
-        const emailSettings = await getEmailRuntimeSettings({
-            db,
-            env: c.env as Record<string, unknown>,
-            encryptionKey: getCredentialEncryptionKey(c.env as Record<string, unknown>),
-        });
-        const emailReadiness = await getEmailProviderReadiness({
-            db,
-            env: c.env as Record<string, unknown>,
-            encryptionKey: getCredentialEncryptionKey(c.env as Record<string, unknown>),
-            settings: emailSettings,
-            appProviders: requestAppProviders(c),
-        });
-        const { value: { sender }, revision } = await emailDocument.readDetailed(db, {
-            encryptionKey: getCredentialEncryptionKey(c.env as Record<string, unknown>),
-        });
-
-        return ok(c, {
-            provider: emailSettings.provider,
-            apiKey: emailSettings.hasResendApiKey ? MASKED : "",
-            sender: sender.slice(0, EMAIL_SENDER_MAX_LENGTH),
-            senderConfigured: emailReadiness.senderConfigured,
-            cloudflareBindingConfigured: emailSettings.cloudflareBindingConfigured,
-            resendConfigured: emailSettings.hasResendApiKey,
-            readiness: boundedReadiness(emailReadiness),
-            revision,
-        });
-});
-
-const saveEmailSchema = z.object({
-    expectedRevision: revisionSchema,
-    provider: emailProviderChoiceSchema.optional(),
-    apiKey: z.string().max(EMAIL_API_KEY_MAX_LENGTH).optional(),
-    sender: z.string().max(EMAIL_SENDER_MAX_LENGTH).refine(
-        (value) => value.trim() === "" || isEmailAddress(value),
-        "Sender must be a valid email address",
-    ).optional(),
-});
-
-const saveEmailRoute = createRoute({
-    method: "post",
-    path: "/email",
-    operationId: "dashboard.settings.email_update",
-    permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
-    agent: { revision: "required", risk: "security", limits: { request: 16_384, response: 8192 } },
-    when: "Use when changing the outgoing email setup.",
-    tags: ["Admin - Settings"],
-    summary: "Save email settings (system)",
-    request: { body: jsonBody(saveEmailSchema) },
-    responses: { 200: jsonResponse("Email settings saved", successEnvelope(z.object({ message: z.string(), revision: revisionSchema, notOn: serviceNotOnSchema }))) },
-    errors: [409, 503],
-});
-
-app.openapi(saveEmailRoute, async (c) => {
-    // Staff password resets and sign-in codes, the owner's included, go out through this sender.
-    requireStoreOwner(c, "Only the store owner can change the email sender.");
-    const db = c.get("db");
-        const { apiKey, sender, provider, expectedRevision } = c.req.valid("json");
-        let revision = expectedRevision;
-        const patch: Partial<EmailSettings> = {};
-        const credentialEncryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);
-        const [currentEmailSettings, customerAuth] = await Promise.all([
-            getEmailRuntimeSettings({
-                db,
-                env: c.env as Record<string, unknown>,
-                encryptionKey: credentialEncryptionKey,
-            }),
-            customerAuthDocument.read(db),
-        ]);
-
-        if (provider) {
-            if (isQualifiedProviderId(provider)) await assertAppProviderInstalled(db, "email", provider);
-            patch.provider = provider;
-        }
-
-        let credentialWriteKey: string | undefined;
-        if (typeof apiKey === "string" && apiKey !== MASKED) {
-            const trimmedApiKey = apiKey.trim();
-            if (trimmedApiKey) {
-                credentialWriteKey = requireEncryptionKey(c.env as Record<string, unknown>);
-                patch.resendApiKey = trimmedApiKey;
-            } else {
-                patch.resendApiKey = "";
-            }
-        }
-
-        if (typeof sender === "string") {
-            patch.sender = sender.trim();
-        }
-
-        const emailSettingsTouched = Object.keys(patch).length > 0;
-        if (emailSettingsTouched && customerAuth.channels.includes("email")) {
-            // Judge the settings this save would leave behind with the one
-            // shared email readiness rule instead of re-deriving it here.
-            const nextResendApiKey = typeof apiKey === "string" && apiKey !== MASKED
-                ? (apiKey.trim() || null)
-                : currentEmailSettings.resendApiKey;
-            const nextSender = typeof sender === "string" ? sender.trim() : currentEmailSettings.sender;
-            const nextReadiness = await getEmailProviderReadiness({
-                env: c.env as Record<string, unknown>,
-                appProviders: requestAppProviders(c),
-                settings: {
-                    ...currentEmailSettings,
-                    provider: provider ?? currentEmailSettings.provider,
-                    sender: nextSender,
-                    senderConfigured: isEmailAddress(nextSender),
-                    resendApiKey: nextResendApiKey,
-                    hasResendApiKey: Boolean(nextResendApiKey),
-                },
-            });
-            if (!isReady(nextReadiness)) {
-                throw new ValidationError(
-                    "Email OTP is enabled for customer sign-in. Keep a valid sender and the selected email provider configured, or remove Email OTP first.",
-                );
-            }
-        }
-
-        // The store's mail moves to other keys only once the service accepts them.
-        let notOn: string | undefined;
-        const nextProvider = provider ?? currentEmailSettings.provider;
-        const providerChanges = nextProvider !== currentEmailSettings.provider;
-        if (nextProvider === "resend") {
-            const nextKey = patch.resendApiKey ?? currentEmailSettings.resendApiKey;
-            if (nextKey && (providerChanges || nextKey !== currentEmailSettings.resendApiKey)
-                && !acceptedOrKeptOff("Resend", await checkResendKey(nextKey), currentEmailSettings.provider === "resend" && currentEmailSettings.hasResendApiKey)) {
-                // The key waits; the store's mail stays with the sender it has.
-                patch.provider = currentEmailSettings.provider === "resend" ? "cloudflare" : currentEmailSettings.provider;
-                notOn = "Resend";
-            }
-        } else if (providerChanges && isQualifiedProviderId(nextProvider)) {
-            await requireChosenServiceAnswers(db, requestProviderRuntime(c), credentialEncryptionKey, "email", nextProvider);
-        }
-
-        if (emailSettingsTouched) {
-            ({ revision } = await emailDocument.write(db, patch, {
-                encryptionKey: credentialWriteKey ?? credentialEncryptionKey,
-            }, {
-                expectedRevision,
-                after: buildClearNotificationProviderBlocksStatements(db, { channel: "email" }),
-            }));
-            // Email readiness is projected into the cached public checkout
-            // configuration when customer sign-in is required.
-
-        }
-        return ok(c, { message: notOn ? keptOffMessage(notOn) : "Email settings saved successfully", revision, ...(notOn ? { notOn } : {}) });
 });
 
 // ─────────────────────────────────────────

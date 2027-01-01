@@ -32,7 +32,7 @@ function refusal(status: number, body: Record<string, unknown> | null, key: stri
   if (name === "invalid_permission") return new EmailFailure("rights", detail);
   if (status === 403 || name === "invalid_from_address") return new EmailFailure("sender", detail);
   // The day's quota opens at midnight UTC.
-  if (name === "daily_quota_exceeded") return new EmailFailure("limit", detail, new Date(new Date().setUTCHours(24, 0, 0, 0)));
+  if (name === "daily_quota_exceeded") return new EmailFailure("limit", detail, { until: new Date(new Date().setUTCHours(24, 0, 0, 0)) });
   if (name === "monthly_quota_exceeded") return new EmailFailure("limit", detail);
   // This key already carried another version of the message.
   if (name === "invalid_idempotent_request") return new EmailFailure("unconfirmed", detail);
@@ -71,5 +71,5 @@ export const check: CheckEmailSender<ResendSettings> = async (settings, from) =>
   const { data, has_more: more } = answer.body as { data?: Array<{ name?: unknown; status?: unknown }>; has_more?: unknown };
   const proved = data?.some((each) => each.name === domain && each.status === "verified");
   if (data && !proved && !more) throw new EmailFailure("sender", "Resend has not proved this domain");
-  return {};
+  return proved ? { trial: false } : {};
 };

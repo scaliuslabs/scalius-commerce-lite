@@ -41,6 +41,7 @@ import {
 import { getNotificationTemplates } from "./notification-templates.service";
 import {
   isCodeBearingNotificationType,
+  messageStartedBy,
   type ResolvedNotificationType,
   type StaffAlertNotificationType,
 } from "./notification-types";
@@ -107,6 +108,8 @@ export interface ResolvedNotificationOptions {
   encryptionKey?: string;
   /** The app providers a saved SMS or email choice may name. */
   appProviders?: AppProviders;
+  /** What wrote the outbox row (`messageStartedBy`). */
+  source?: string;
 }
 
 function receiptSubject(input: Pick<ResolvedNotificationSend, "subjectType" | "subjectId" | "orderId">): DeliveryReceiptSubject {
@@ -228,6 +231,7 @@ export async function sendResolvedNotification(
           });
           return sendEmail({
             purpose: "order",
+            startedBy: messageStartedBy(type, options.source),
             ...rendered,
             to: email,
             fromName: store.name ?? undefined,
@@ -376,6 +380,7 @@ export async function sendStaffAlertNotification(
         ...target,
         send: async (delivery) => sendEmail({
           purpose: "staff",
+          startedBy: messageStartedBy(type, options.source),
           ...renderMessageEmail({
             language: store.language,
             store,

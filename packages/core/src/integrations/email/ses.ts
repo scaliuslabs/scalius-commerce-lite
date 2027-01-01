@@ -123,7 +123,8 @@ export const check: CheckEmailSender<SesSettings> = async (settings, from) => {
     throw failure.problem === "unconfirmed" ? new EmailFailure("unreachable") : failure;
   }
   if (account.body.SendingEnabled === false || account.body.EnforcementStatus === "SHUTDOWN") throw new EmailFailure("account");
-  const trial = account.body.ProductionAccessEnabled === false ? { trial: true } : {};
+  const { ProductionAccessEnabled: open } = account.body;
+  const trial = typeof open === "boolean" ? { trial: !open } : {};
   for (const identity of identitiesOf(from)) {
     const { status, body } = await ask(`/v2/email/identities/${encodeURIComponent(identity)}`);
     if (status === 200 ? body.VerifiedForSendingStatus === true : status !== 404) return trial;

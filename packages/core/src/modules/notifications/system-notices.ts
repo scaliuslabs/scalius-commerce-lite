@@ -11,7 +11,8 @@ import { staffPermissionSql } from "@scalius/core/auth/rbac/helpers";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { and, eq } from "drizzle-orm";
 import { AD_PURCHASE_MAX_AGE_SECONDS, type AdDestination } from "../../integrations/tracking/held-purchases";
-import { EMAIL_NOT_SET_UP } from "../../integrations/email";
+import { EMAIL_NOT_SET_UP, type EmailRuntimeContext } from "../../integrations/email";
+import type { EmailRowId } from "@scalius/shared/email-purposes";
 import { SAVED_KEY_UNREADABLE, type AppProviders } from "../../integrations/provider-port";
 import { claimSystemKv } from "../../utils/system-kv";
 import { selectSettingsDocuments, type SettingsDocument } from "../../settings-store";
@@ -21,7 +22,7 @@ import * as settingsDocuments from "../settings";
 import { notificationsDocument, notificationTemplatesDocument } from "./documents";
 import { getAdminNotificationChannels } from "./channel-settings";
 import { MESSAGE_COPY } from "./message-copy";
-import { takeNotificationProviderBlockNotice, type NotificationProviderHealthChannel } from "./notification-provider-health";
+import { EMAIL_PAUSE, takeNotificationProviderBlockNotice, type NotificationProviderHealthChannel } from "./notification-provider-health";
 import { renderMessageEmail } from "./notification-templates";
 import { readStoreIdentity } from "./store-messages";
 import { resolveDashboardLink, sendAdminPushNotice } from "./notifications.service";
@@ -61,10 +62,10 @@ export async function sendChannelBlockedNotice(
   if (!taken) return;
   const store = await readStoreIdentity(db);
   const copy = MESSAGE_COPY[store.language].channelBlocked;
+  const words = taken.reason === SAVED_KEY_UNREADABLE ? copy.keyUnreadable : taken.reason === EMAIL_NOT_SET_UP ? copy.notSetUp : taken.problem === "limit" ? copy.limitReached : copy.body;
   await sendAdminPushNotice(db, env, {
-    title: copy.title(copy.channel[block.channel]),
-    body: (taken.reason === SAVED_KEY_UNREADABLE ? copy.keyUnreadable : taken.reason === EMAIL_NOT_SET_UP ? copy.notSetUp : copy.body)(copy.channel[block.channel]),
-    link: resolveDashboardLink(env, "/admin/settings/notifications"),
+    ...(block.channel === "email" && block.provider === EMAIL_PAUSE.marketing ? { title: copy.marketing.title, body: taken.reason === EMAIL_NOT_SET_UP ? copy.marketing.notChosen : copy.marketing.body } : { title: copy.title(copy.channel[block.channel]), body: words(copy.channel[block.channel]) }),
+    link: resolveDashboardLink(env, block.channel === "email" ? "/admin/settings/notifications?part=email" : "/admin/settings/notifications"),
     data: { channel: block.channel, notificationType: "message_channel_blocked" },
   });
 }
@@ -244,6 +245,7 @@ export async function sendAgentApprovalWaitingNotice(
   const { sendEmail } = await import("../../integrations/email");
   return sendEmail({
     purpose: "staff",
+    startedBy: "app",
     ...renderMessageEmail({
       language: store.language,
       store,
@@ -255,4 +257,21 @@ export async function sendAgentApprovalWaitingNotice(
     fromName: store.name ?? undefined,
   }, { db, env: env as unknown as Record<string, unknown>, encryptionKey: runtime.encryptionKey, appProviders: runtime.appProviders })
     .then(() => "email" as const, () => null);
+}
+
+/**
+ * An email somebody of the store sends to see that a sender works: the chosen
+ * one alone, paused or not. Throws the `ProviderError` of one it did not take.
+ */
+export async function sendTestEmail(db: Database, { to, row }: { to: string; row: EmailRowId }, runtime: EmailRuntimeContext): Promise<void> {
+  const store = await readStoreIdentity(db);
+  const copy = MESSAGE_COPY[store.language].testEmail;
+  const { sendEmail } = await import("../../integrations/email");
+  await sendEmail({
+    purpose: row === "marketing" ? "marketing" : "staff",
+    startedBy: "staff",
+    ...renderMessageEmail({ language: store.language, store, subject: copy.subject(store.name), body: copy.body }),
+    to,
+    fromName: store.name ?? undefined,
+  }, { ...runtime, db });
 }

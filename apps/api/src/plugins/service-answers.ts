@@ -15,10 +15,11 @@
 // accepts its keys now.
 
 import type { Database } from "@scalius/database/client";
-import { getEmailRuntimeSettings } from "@scalius/core/integrations/email";
-import { checkResendKey, checkWhatsAppSender } from "@scalius/core/integrations/service-check";
+import { checkEmailSender, getEmailRuntimeSettings, type BuiltInEmailProviderId } from "@scalius/core/integrations/email";
+import { INCLUDED_SENDER } from "@scalius/core/integrations/provider-port";
+import { checkWhatsAppSender } from "@scalius/core/integrations/service-check";
 import { getWhatsAppCloudApiSettings } from "@scalius/core/integrations/whatsapp";
-import { buildClearNotificationProviderBlocksStatements } from "@scalius/core/modules/notifications";
+import { buildClearNotificationProviderBlocksStatements, EMAIL_PAUSE } from "@scalius/core/modules/notifications";
 import { listPluginInstallations, type PluginInstallation } from "@scalius/core/modules/plugins";
 import { customerAuthDocument, emailDocument, paymentMethodsDocument, smsDocument, whatsappDocument } from "@scalius/core/modules/settings";
 import { SettingsRevisionConflictError } from "@scalius/core/settings-store";
@@ -84,22 +85,22 @@ export async function changePaymentMethods(db: Database, add: readonly string[],
   });
 }
 
-/** Where each sender is chosen, the code channel it serves, and the choice that names no app. */
+/** Where each sender is chosen and the code channel it serves. The empty choice names no app: for email the deployment's own sender, for WhatsApp Meta itself. */
 const SENDERS = {
   sms: {
-    channel: "sms", nobody: "",
+    channel: "sms",
     read: async (db: Database) => smsDocument.readDetailed(db, undefined, { skipCache: true }).then(({ value, revision }) => ({ id: value.activeProvider.trim(), revision })),
     write: (services: Pick<Services, "db" | "encryptionKey">, id: string, expectedRevision: number) =>
       smsDocument.write(services.db, { activeProvider: id }, undefined, { expectedRevision, after: buildClearNotificationProviderBlocksStatements(services.db, { channel: "sms" }) }),
   },
   email: {
-    channel: "email", nobody: "cloudflare",
+    channel: "email",
     read: async (db: Database) => emailDocument.readDetailed(db, undefined, { skipCache: true }).then(({ value, revision }) => ({ id: value.provider, revision })),
     write: ({ db, encryptionKey }: Pick<Services, "db" | "encryptionKey">, id: string, expectedRevision: number) =>
       emailDocument.write(db, { provider: id }, { encryptionKey }, { expectedRevision, after: buildClearNotificationProviderBlocksStatements(db, { channel: "email" }) }),
   },
   messaging: {
-    channel: "whatsapp", nobody: "",
+    channel: "whatsapp",
     read: async (db: Database) => whatsappDocument.readDetailed(db, undefined, { skipCache: true }).then(({ value, revision }) => ({ id: value.provider.trim(), revision })),
     write: ({ db, encryptionKey }: Pick<Services, "db" | "encryptionKey">, id: string, expectedRevision: number) =>
       whatsappDocument.write(db, { provider: id }, { encryptionKey }, { expectedRevision, after: buildClearNotificationProviderBlocksStatements(db, { channel: "whatsapp" }) }),
@@ -116,6 +117,18 @@ async function chooseSender(services: Pick<Services, "db" | "encryptionKey">, ki
   });
 }
 
+/** Takes an app's email service out of the choice for marketing; whether it sends the store's own email too. */
+async function leaveMarketing({ db, encryptionKey }: Pick<Services, "db" | "encryptionKey">, id: string): Promise<boolean> {
+  let store = false;
+  await withRevisionRetry(async () => {
+    const { value, revision } = await emailDocument.readDetailed(db, undefined, { skipCache: true });
+    store = value.provider === id;
+    if (value.marketingProvider !== id) return;
+    await emailDocument.write(db, { marketingProvider: "" }, { encryptionKey }, { expectedRevision: revision, after: buildClearNotificationProviderBlocksStatements(db, { channel: "email", provider: EMAIL_PAUSE.marketing }) });
+  });
+  return store;
+}
+
 /** A service asked with its keys; an app that broke while it was asked gave no answer about them. */
 export async function askService(runtime: AppProviderRuntime, installation: PluginInstallation, declaration: Declaration): Promise<ProviderConnectionTest> {
   try {
@@ -126,12 +139,17 @@ export async function askService(runtime: AppProviderRuntime, installation: Plug
   }
 }
 
-/** Another sender of the store that accepts its keys now: the built-in one, or an SMS service of any running app. */
+const BUILT_IN_NAMES: Record<BuiltInEmailProviderId, string> = { cloudflare: "Cloudflare", ses: "Amazon SES", resend: "Resend", smtp: "SMTP" };
+
+/** Another sender of the store that accepts its keys now: a built-in one (for email else the deployment's own), or an SMS service of any running app. */
 async function standInFor({ db, runtime, encryptionKey }: Services, kind: SenderKind, leaving: string): Promise<{ id: string; name: string } | null> {
   if (kind === "email") {
-    const { resendApiKey, cloudflareBindingConfigured } = await getEmailRuntimeSettings({ db, env: runtime.env as never, encryptionKey });
-    if (resendApiKey && (await checkResendKey(resendApiKey)).ok) return { id: "resend", name: "Resend" };
-    return cloudflareBindingConfigured ? { id: "cloudflare", name: "Cloudflare" } : null;
+    const settings = await getEmailRuntimeSettings({ db, env: runtime.env as never, encryptionKey });
+    for (const id of Object.keys(settings.senders) as BuiltInEmailProviderId[]) {
+      const asked = { ...settings, store: { ...settings.store, provider: id } };
+      if (await checkEmailSender(asked, "store").catch(() => null)) return { id, name: BUILT_IN_NAMES[id] };
+    }
+    return settings.included?.from ? { id: "", name: INCLUDED_SENDER } : null;
   }
   if (kind === "messaging") {
     const { accessToken, phoneNumberId } = await getWhatsAppCloudApiSettings(db, encryptionKey);
@@ -168,10 +186,12 @@ export async function settleService(services: Services, declaration: Declaration
     await changePaymentMethods(db, [], new Set([id]));
     return { ...answer, state: "off" };
   }
+  // Marketing has no stand-in: it waits until somebody is chosen again.
+  if (kind === "email" && !(await leaveMarketing(services, id))) return { ...answer, state: "off" };
   const standIn = await standInFor(services, kind, id);
   const signInCodes = (await customerAuthDocument.read(db)).channels.includes(SENDERS[kind].channel);
   if (silent && !standIn && signInCodes) return { ...answer, signInCodes, state: "only_code_sender" };
-  await chooseSender(services, kind, standIn?.id ?? SENDERS[kind].nobody, id);
+  await chooseSender(services, kind, standIn?.id ?? "", id);
   return { ...answer, signInCodes, standIn: standIn?.name ?? null, state: standIn ? "replaced" : "off" };
 }
 

@@ -231,7 +231,7 @@ async function sendSecurityNotice(
       email: input.user.email,
       resetLink: input.dashboardUrl ? joinPlatformUrl(input.dashboardUrl, "/auth/forgot-password") : null,
     });
-    await sendEmail({ purpose: "staff", to: input.user.email, ...message }, {
+    await sendEmail({ purpose: "staff", startedBy: "staff", to: input.user.email, ...message }, {
       db: input.db,
       env: input.env,
       encryptionKey: input.env.CREDENTIAL_ENCRYPTION_KEY as string | undefined,

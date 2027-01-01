@@ -41,6 +41,8 @@ import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import type { MarketingSendPermission } from "@scalius/core/modules/customer-marketing";
 import { PluginError } from "@scalius/core/modules/plugins";
 import { mayHaveGone, sendFailureOf, SENDER_NOT_SET_UP } from "@scalius/core/integrations/provider-port";
+import { EmailFailure } from "@scalius/core/integrations/email";
+import { SenderPaused } from "@scalius/core/modules/notifications";
 import type { ProviderError } from "@scalius/shared/plugins/providers";
 import { claimSend, releaseSend, type SendWindow } from "@scalius/core/utils/send-limit";
 import { dealtWithSql } from "@scalius/core/modules/customers";
@@ -257,10 +259,10 @@ class NotSent extends Error {
  * the claims before it are given back when there is none to send. `went` puts
  * it on the order's timeline once the message is out.
  */
-export async function payLinkWriter(context: PluginMessagingContext, orderId: string | undefined, reader: PayLinkReader) {
+export async function payLinkWriter(context: PluginMessagingContext, orderId: string | undefined, reader: PayLinkReader, messageId: string | undefined) {
   if (orderId === undefined) return { fill: (words: string) => words, went: async () => {} };
   const db = context.runtime.db();
-  const link = await makeMessagePayLink({ db, env: await context.runtime.composedEnv(), ctx: context.runtime.ctx }, orderId, reader);
+  const link = await makeMessagePayLink({ db, env: await context.runtime.composedEnv(), ctx: context.runtime.ctx }, orderId, reader, messageId);
   if ("refused" in link) throw new NotSent(refused(link.refused));
   return {
     fill: (words: string, write: (url: string) => string = (url) => url) => words.replaceAll(PAY_LINK_MARK, write(link.url)),
@@ -301,9 +303,12 @@ async function sendAndSettle(
     return failure ? refused("unconfirmed") : { status: "sent" };
   }
   await release();
+  if (failure instanceof SenderPaused) return later("provider_failed", failure.opensAt);
   if (failure.category === "declined") return refused("provider_failed");
-  const accountRefused = failure.category === "misconfigured" && failure.code !== SENDER_NOT_SET_UP;
-  return later("provider_failed", at.now + (accountRefused ? PROVIDER_REPAIR_SECONDS : PROVIDER_RETRY_SECONDS));
+  if (failure.code === SENDER_NOT_SET_UP) return later("not_set_up", at.now + PROVIDER_REPAIR_SECONDS);
+  const opens = failure instanceof EmailFailure ? failure.refusal.until : undefined;
+  if (opens) return later("provider_failed", Math.max(at.now + 60, Math.floor(opens.getTime() / 1000)));
+  return later("provider_failed", at.now + (failure.category === "misconfigured" ? PROVIDER_REPAIR_SECONDS : PROVIDER_RETRY_SECONDS));
 }
 
 /**
@@ -425,12 +430,12 @@ export type EmailInput = Addressed & { subject: AppText; html: PluginMessageHtml
 export async function sendPluginEmail(context: PluginMessagingContext, input: EmailInput): Promise<PluginMessageResult> {
   textsIn("email", input);
   const person = requirePerson(context, "email", input);
-  const deliver = async (message: { purpose: EmailPurpose; to: string; subject: string; html: string; text?: string; headers?: Record<string, string>; idempotencyKey?: string }) => {
-    const link = await payLinkWriter(context, input.payLink, { email: message.to });
+  const deliver = async (message: { purpose: Exclude<EmailPurpose, "code">; to: string; subject: string; html: string; text?: string; headers?: Record<string, string>; idempotencyKey?: string }) => {
+    const link = await payLinkWriter(context, input.payLink, { email: message.to }, message.idempotencyKey);
     const { env, db, encryptionKey, appProviders } = await messagingRuntime(context);
-    const { sendEmail } = await import("@scalius/core/integrations/email");
+    const { sendEmailUnderPause } = await import("@scalius/core/modules/notifications");
     const html = link.fill(message.html, escapeHtml);
-    await sendEmail({ ...message, html, ...(message.text ? { text: link.fill(message.text) } : {}) }, { env: env as never, db, encryptionKey, appProviders });
+    await sendEmailUnderPause(db, { ...message, startedBy: "app", html, ...(message.text ? { text: link.fill(message.text) } : {}) }, { env: env as never, encryptionKey, appProviders });
     await link.went("email");
   };
   if (input.marketing === true) {
@@ -506,7 +511,7 @@ export async function sendPluginSms(context: PluginMessagingContext, input: SmsI
   const provider = await getActiveSmsProvider(db, encryptionKey, appProviders);
   if (!provider) throw new PluginError("messaging_unavailable", "No SMS provider is configured.");
   const send = (text: string) => async (providerKey: string | undefined) => {
-    const link = await payLinkWriter(context, input.payLink, { phone });
+    const link = await payLinkWriter(context, input.payLink, { phone }, providerKey);
     await provider.send({ to: phone, text: link.fill(text), ...(providerKey ? { idempotencyKey: providerKey } : {}) }, {});
     await link.went("sms");
   };

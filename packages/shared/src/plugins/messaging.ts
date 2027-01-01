@@ -67,6 +67,8 @@ export const PLUGIN_MESSAGE_ANY_SCOPE = "send_messages_any" as const;
  *    marketing, the week's from every app together, or this app sent its messages of the minute;
  *  - `provider_failed`: the provider certainly did not take it: `refused` when it never takes this
  *    message, `later` when it may, for one once the merchant corrects the store's own sender;
+ *  - `not_set_up`: the merchant has chosen nobody who sends this (`later`: they may). Marketing email needs
+ *    a choice of its own, in Settings → Notifications → Email: an app that sends it says so on its page;
  *  - `unconfirmed`: it may have gone, now or in an earlier send under this key, so it is not
  *    sent again;
  *  - `window_closed`: a chat takes free words only for 24 hours after the buyer last wrote there, and
@@ -77,7 +79,7 @@ export const PLUGIN_MESSAGE_ANY_SCOPE = "send_messages_any" as const;
  *  - `links_off`: staff turned that order's links off;
  *  - `not_their_order`: the order of `payLink` is not the reader's.
  */
-export const PLUGIN_MESSAGE_REFUSALS = ["no_consent", "no_contact", "quiet_hours", "limit", "provider_failed", "unconfirmed", "window_closed", "nothing_to_pay", "not_payable", "links_off", "not_their_order"] as const;
+export const PLUGIN_MESSAGE_REFUSALS = ["no_consent", "no_contact", "quiet_hours", "limit", "provider_failed", "not_set_up", "unconfirmed", "window_closed", "nothing_to_pay", "not_payable", "links_off", "not_their_order"] as const;
 export type PluginMessageRefusal = (typeof PLUGIN_MESSAGE_REFUSALS)[number];
 
 /**

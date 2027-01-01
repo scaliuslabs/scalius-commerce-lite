@@ -37,11 +37,14 @@ import {
     type OrderNotificationDeliveryTarget,
 } from "./order-notification-delivery-receipts";
 import {
+    askAgainAt,
+    blockDetailsOf,
     markNotificationProviderBlocked,
     notificationProviderPause,
     resumeNotificationProvider,
 } from "./notification-provider-health";
 import {
+    messageStartedBy,
     ORDER_NOTIFICATION_LABELS,
     type NotificationSubjectType,
     type NotificationType,
@@ -79,6 +82,8 @@ interface OrderNotificationOptions {
     outboxId?: string;
     /** The app providers a saved SMS or email choice may name. */
     appProviders?: AppProviders;
+    /** What wrote the outbox row (`messageStartedBy`). */
+    source?: string;
     /**
      * The order's message context, read at most once for every channel of one
      * dispatch (`readOrderContextOnce`). Without it each sender reads its own.
@@ -143,13 +148,16 @@ export interface OrderNotificationChannelOutcome {
     recipientMasked: string;
     /**
      * `held`: the channel is blocked for the store's own setup, so the message waits (held-notifications.ts).
-     * `waits`: an earlier message of the order is still to go there, or the order it was given on is not placed yet.
+     * `waits`: an earlier message of the order is still to go there, the order it was given on is not placed yet,
+     * or the sender named a time from which it takes this one (`until`).
      */
     status: "accepted" | "delivered" | "skipped" | "failed" | "held" | "waits";
     providerMessageId?: string | null;
     providerStatus?: string | null;
     error?: string;
     retryable: boolean;
+    /** With `waits`: the sender takes this one message again from then on (epoch seconds). */
+    until?: number;
 }
 
 export interface OrderNotificationDispatchResult {
@@ -669,9 +677,9 @@ export async function sendOrderNotificationEmail(
     if (enabledChannels.includes("email")) {
         const composeEmail = async () => {
             const facts = await context();
-            // The email that offers paying carries a fresh link: only its hash is ever stored.
+            // The email that offers paying carries a link of its own, the same at every try: only its hash is ever stored.
             // None while staff have the order's links turned off.
-            const link = facts.payable && facts.facts.origin && await options.takesOnlinePayment?.() ? await issuePayLink(db, { orderId, for: "message" }) : null;
+            const link = facts.payable && facts.facts.origin && await options.takesOnlinePayment?.() ? await issuePayLink(db, { orderId, for: "message", ...(outboxId && options.encryptionKey ? { message: { id: outboxId, secret: options.encryptionKey } } : {}) }) : null;
             const payLink = link ? `${facts.facts.origin}${link.path}` : null;
             return composeOrderEmail(facts, (await templates()).email[type], payLink);
         };
@@ -715,6 +723,7 @@ export async function sendOrderNotificationEmail(
                     recipientMasked: maskEmail(email),
                     send: async (target) => sendEmail({
                         purpose: "order",
+                        startedBy: messageStartedBy(type, options.source),
                         ...await composeEmail(),
                         to: email,
                         idempotencyKey: target.receiptKey,
@@ -725,6 +734,7 @@ export async function sendOrderNotificationEmail(
             try {
                 await sendEmail({
                     purpose: "order",
+                    startedBy: messageStartedBy(type, options.source),
                     ...await composeEmail(),
                     to: email,
                 }, await emailRuntime(db, options));
@@ -1161,7 +1171,7 @@ export async function sendStaffOrderEmails(
         };
         if (!options.outboxId) {
             try {
-                await sendEmail({ purpose: "staff", ...await compose(), to: recipient }, await emailContext());
+                await sendEmail({ purpose: "staff", startedBy: messageStartedBy(order.notificationType, options.source), ...await compose(), to: recipient }, await emailContext());
             } catch (error: unknown) {
                 console.error(`[Notifications] Staff order email failed for order ${order.id}: ${compactProviderLogDetail(error)}`);
             }
@@ -1177,6 +1187,7 @@ export async function sendStaffOrderEmails(
             ...receipt,
             send: async (delivery) => sendEmail({
                 purpose: "staff",
+                startedBy: messageStartedBy(order.notificationType, options.source),
                 ...await compose(),
                 to: recipient,
                 idempotencyKey: delivery.receiptKey,
@@ -1262,8 +1273,9 @@ export async function dispatchWithReceipt(options: DeliveryReceiptTarget & {
     try {
         sent = await options.send(target);
     } catch (error: unknown) {
-        const { category, message, code, uncertain } = sendFailureOf(error);
-        return failedSendOutcome(options, target, claim.receipt, new ProviderError(category, clean(message), { code, uncertain }));
+        const failure = sendFailureOf(error);
+        const { category, message, code, uncertain } = failure;
+        return failedSendOutcome(options, target, claim.receipt, new ProviderError(category, clean(message), { code, uncertain }), blockDetailsOf(failure));
     }
     return markAcceptedOutcome(options.db, target, claim.receipt, { ...sent, ...(sent.rawStatus ? { rawStatus: clean(sent.rawStatus) } : {}) });
 }
@@ -1272,14 +1284,21 @@ export async function dispatchWithReceipt(options: DeliveryReceiptTarget & {
  * What becomes of a message that did not go: refused for the store's own
  * account, or email not set up yet, it blocks the channel and waits; with no
  * other sender set up, refused itself or possibly sent already it ends here;
- * anything else is tried again.
+ * anything else is tried again, at the time its sender named without using up
+ * a try, else after the backoff.
  */
 async function failedSendOutcome(
     options: DeliveryReceiptTarget,
     target: OrderNotificationDeliveryTarget,
     receipt: OrderNotificationDeliveryReceiptClaim,
     failure: ProviderError,
+    details: ReturnType<typeof blockDetailsOf>,
 ): Promise<OrderNotificationChannelOutcome> {
+    const again = failure.category === "retryable" && !failure.uncertain ? askAgainAt(details.until, Math.floor(Date.now() / 1000)) : null;
+    if (again !== null) {
+        await giveBackReceipt(options.db, target, receipt, failure.message);
+        return { channel: target.channel, provider: target.provider, recipientMasked: target.recipientMasked, status: "waits", error: failure.message, retryable: false, until: again };
+    }
     if (failure.category === "retryable" && !failure.uncertain) return markFailedOutcome(options.db, target, receipt, failure);
     if (failure.category !== "misconfigured") return markSkippedOutcome(options.db, target, receipt, failure);
     // Every store promises email (the buyer's default channel, the setup's order emails), so it waits to be set up.
@@ -1287,13 +1306,17 @@ async function failedSendOutcome(
         await endBlock(options);
         return markSkippedOutcome(options.db, target, receipt, failure);
     }
-    await blockChannel(options.db, { channel: options.channel, provider: options.provider, reason: failure.message });
+    await blockChannel(options.db, { channel: options.channel, provider: options.provider, reason: failure.message, ...details });
     if (options.neverHeld) return markSkippedOutcome(options.db, target, receipt, failure);
-    // Best effort: a receipt left claimed is free again after its lease.
-    await returnOrderNotificationDeliveryReceipt(options.db, receipt, buildProviderBlockedReason(failure.message)).catch((error: unknown) => {
+    await giveBackReceipt(options.db, target, receipt, buildProviderBlockedReason(failure.message));
+    return heldOutcome(target, failure.message);
+}
+
+/** Best effort: a receipt left claimed is free again after its lease. */
+async function giveBackReceipt(db: Database, target: OrderNotificationDeliveryTarget, receipt: OrderNotificationDeliveryReceiptClaim, reason: string): Promise<void> {
+    await returnOrderNotificationDeliveryReceipt(db, receipt, reason).catch((error: unknown) => {
         console.error(`[Notifications] Failed to return the ${target.channel} receipt:`, error instanceof Error ? error.name : "error");
     });
-    return heldOutcome(target, failure.message);
 }
 
 const REDACTED = "[redacted]";
@@ -1381,7 +1404,7 @@ function heldOutcome(target: Pick<OrderNotificationDeliveryTarget, "channel" | "
 /** Pauses a channel whose provider refuses the store's own account. */
 async function blockChannel(
     db: Database,
-    options: { channel: OrderNotificationDeliveryChannel; provider: string; reason: string },
+    options: Parameters<typeof markNotificationProviderBlocked>[1],
 ): Promise<void> {
     await markNotificationProviderBlocked(db, options).catch((error: unknown) => {
         console.error(

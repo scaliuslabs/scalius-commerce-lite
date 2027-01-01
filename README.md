@@ -45,7 +45,7 @@ This page is for people who deploy a store or work on the code.
 
 ## What is in it
 
-The dashboard is a React SPA, the storefront is Astro SSR, and the API is Hono with Better Auth. Built-in providers: Stripe, cash on delivery, Cloudflare Email, Resend, WhatsApp and FCM push. The Bangladesh pack app adds bKash, SSLCommerz, Pathao, Steadfast, three SMS providers and fraud checkers.
+The dashboard is a React SPA, the storefront is Astro SSR, and the API is Hono with Better Auth. Built-in providers: Stripe, cash on delivery, WhatsApp, FCM push, and for email Amazon SES, Cloudflare, Resend or any mail server (SMTP). The Bangladesh pack app adds bKash, SSLCommerz, Pathao, Steadfast, three SMS providers and fraud checkers.
 
 ```text
 apps/
@@ -174,7 +174,7 @@ D1 is the default and needs no setup beyond its binding. A D1 database holds 500
 | R2 bucket | API | `BUCKET` |
 | Strict rate limiter, 5 per 60 s | API | `RL_STRICT` |
 | Standard rate limiter, 6,000 per 60 s | API and storefront | `RL_STANDARD` |
-| Email sending | API | `EMAIL` |
+| Email sending (optional; the address it writes from is the variable `EMAIL_FROM`: [docs/HOSTING.md](docs/HOSTING.md), "Email") | API | `EMAIL` |
 | Service binding to `scalius-api` | Storefront | `BACKEND_API` |
 | Static assets (`apps/admin-v2/dist`) | API | `ASSETS` |
 

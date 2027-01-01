@@ -5,6 +5,8 @@
 // Conversation types are about one thread: `conversation_reply` tells the
 // buyer staff answered, `conversation_message` tells staff a buyer wrote.
 
+import type { EmailStarter } from "@scalius/shared/email-purposes";
+
 export const ORDER_NOTIFICATION_TYPES = [
     "order_created",
     "order_confirmed",
@@ -184,6 +186,16 @@ export type CustomerFlowNotificationType = (typeof CUSTOMER_FLOW_NOTIFICATION_TY
 
 /** Every type an outbox row or a delivery receipt may carry. */
 export type OutboxNotificationType = NotificationType | CustomerFlowNotificationType;
+
+/** Messages somebody on the storefront sets off. Every other comes of what staff did, or of a rule they set. */
+const BY_VISITORS: ReadonlySet<OutboxNotificationType> = new Set<OutboxNotificationType>([
+    "order_created", "payment_balance_paid", "support_request_submitted", "order_digital_delivered", "gift_card_issued", "gift_card_sent",
+    "conversation_message", "review_pending", "payment_disputed", "marketing_opt_in",
+]);
+
+/** Who set a message off, for the email that carries it. `source` is what the outbox row says wrote it. */
+export const messageStartedBy = (type: OutboxNotificationType, source?: string): EmailStarter =>
+    source?.startsWith("app-") ? "app" : BY_VISITORS.has(type) && source !== "orders-create" ? "visitor" : "staff";
 
 /** What a notification is about; the outbox and receipts are keyed by it. */
 export const NOTIFICATION_SUBJECT_TYPES = ["order", "conversation", "gift_card", "digital", "customer"] as const;

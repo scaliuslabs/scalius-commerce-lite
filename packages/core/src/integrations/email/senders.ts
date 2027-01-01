@@ -4,7 +4,7 @@
 
 import type { MessageSent } from "@scalius/shared/plugins/providers";
 import type { CloudflareEmailSettings } from "./cloudflare";
-import type { EmailMessage, SendEmailWith } from "./message";
+import type { CheckEmailSender, EmailMessage, SendEmailWith } from "./message";
 import type { ResendSettings } from "./resend";
 import type { SesSettings } from "./ses";
 import type { SmtpServer } from "./smtp";
@@ -17,7 +17,9 @@ export interface EmailSenderSettings {
   smtp: SmtpServer;
 }
 
-const SENDERS: { [K in keyof EmailSenderSettings]: () => Promise<{ send: SendEmailWith<EmailSenderSettings[K]> }> } = {
+interface Sender<Settings> { send: SendEmailWith<Settings>; check: CheckEmailSender<Settings> }
+
+const SENDERS: { [K in keyof EmailSenderSettings]: () => Promise<Sender<EmailSenderSettings[K]>> } = {
   cloudflare: () => import("./cloudflare"),
   ses: () => import("./ses"),
   resend: () => import("./resend"),
@@ -26,4 +28,8 @@ const SENDERS: { [K in keyof EmailSenderSettings]: () => Promise<{ send: SendEma
 
 export async function sendThrough<K extends keyof EmailSenderSettings>(id: K, settings: EmailSenderSettings[K], message: EmailMessage): Promise<MessageSent> {
   return (await SENDERS[id]()).send(settings, message);
+}
+
+export async function askSender<K extends keyof EmailSenderSettings>(id: K, settings: EmailSenderSettings[K], from: string): Promise<{ trial?: boolean }> {
+  return (await SENDERS[id]()).check(settings, from);
 }

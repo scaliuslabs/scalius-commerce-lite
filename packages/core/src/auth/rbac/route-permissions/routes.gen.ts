@@ -605,6 +605,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/settings/delivery-providers": { GET: {"anyOf":["orders.manage_shipments","settings.delivery_providers.view"]}, POST: "settings.delivery_providers.edit", PUT: "settings.delivery_providers.edit" },
   "/api/v1/admin/settings/delivery-providers/*": { DELETE: "settings.delivery_providers.edit", GET: "settings.delivery_providers.view", POST: "settings.delivery_providers.edit" },
   "/api/v1/admin/settings/email": { GET: "settings.general.view", POST: "settings.general.edit" },
+  "/api/v1/admin/settings/email/test": { POST: "settings.general.edit" },
   "/api/v1/admin/settings/emi": { GET: "settings.general.view", PUT: "settings.general.edit" },
   "/api/v1/admin/settings/firebase": { GET: "settings.notifications.edit", POST: "settings.notifications.edit" },
   "/api/v1/admin/settings/languages": { GET: RULE_9, POST: "settings.general.edit" },

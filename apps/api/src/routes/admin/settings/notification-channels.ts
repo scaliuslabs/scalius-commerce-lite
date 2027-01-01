@@ -26,6 +26,7 @@ import { webPushSender } from "@scalius/core/modules/notifications";
 import {
     clearNotificationProviderBlocks,
     describeNotificationProviderBlock,
+    EMAIL_PAUSE,
     getNotificationProviderBlock,
 } from "@scalius/core/modules/notifications";
 import {
@@ -267,8 +268,7 @@ async function getEmailNotificationReadiness(
     const providerReadiness = await getEmailProviderReadiness({ db, encryptionKey, env: env as Record<string, unknown>, appProviders });
     if (!isReady(providerReadiness)) return bareReadiness(providerReadiness);
 
-    const block = await getNotificationProviderBlock(db, { channel: "email", provider: providerReadiness.provider })
-        ?? await getNotificationProviderBlock(db, { channel: "email", provider: "email" });
+    const block = await getNotificationProviderBlock(db, { channel: "email", provider: EMAIL_PAUSE.store });
     return block ? providerBlockedReadiness(block) : readiness.ready();
 }
 

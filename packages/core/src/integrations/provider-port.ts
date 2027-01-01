@@ -81,6 +81,13 @@ export function isAppProviderId(id: string): boolean {
 }
 
 /**
+ * What the deployment's own email sender (`env.EMAIL`) is called in receipts.
+ * It is never a saved choice: no choice means it, so a store that moves
+ * elsewhere takes nothing of it along.
+ */
+export const INCLUDED_SENDER = "included";
+
+/**
  * The code (and reason) of a message no sender took because the key the store
  * saved can no longer be opened (the encryption key changed): the merchant did
  * set the channel up, so its messages wait.

@@ -273,7 +273,7 @@ async function sendCodeToOrder(
     const challenge = await gateOtpStoreChannelSend(db, {
         channel,
         hashKey: input.encryptionKey,
-    }, () => persistOrderOtpChallenge(db, {
+    }, async ({ retryAfterSeconds }) => ({ ceilingFull: retryAfterSeconds > 0, ...await persistOrderOtpChallenge(db, {
         challengeKey,
         orderId: order.id,
         method,
@@ -286,7 +286,7 @@ async function sendCodeToOrder(
         deliveryEncryptionKey,
         nowSeconds,
         resendCooldownSeconds: allowance.resendCooldownSeconds,
-    }));
+    }) }));
 
     return {
         message: `We sent a code to ${destination}.`,
@@ -298,6 +298,8 @@ async function sendCodeToOrder(
             purpose: ORDER_LOOKUP_PURPOSE,
             challengeKey,
             deliveryKey,
+            replaces: challenge.replaces,
+            ceilingFull: challenge.ceilingFull,
         }),
         challengeKey,
         deliveryKey,

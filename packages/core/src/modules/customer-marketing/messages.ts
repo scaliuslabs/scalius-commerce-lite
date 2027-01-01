@@ -156,6 +156,7 @@ export async function sendMarketingOptInEmail(
             return sendEmail({
                 // It asks for the agreement marketing needs, and is none itself.
                 purpose: "service",
+                startedBy: "visitor",
                 ...rendered,
                 to: row.contact,
                 fromName: store.name ?? undefined,

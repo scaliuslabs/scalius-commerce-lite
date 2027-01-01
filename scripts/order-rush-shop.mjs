@@ -20,7 +20,7 @@ export const RUN = "Order Rush ";
 /** What a merchant sets on the first day: the currency and who sends the mail. */
 export const OWN_SETTINGS = `INSERT INTO settings (id, key, value, type, category) VALUES
   ('rush_currency', 'document', '{"currencyCode":"BDT","currencySymbol":"৳","usdExchangeRate":"1"}', 'json', 'currency'),
-  ('rush_email', 'document', '{"provider":"cloudflare","sender":"shop@example.com","resendApiKey":""}', 'json', 'email')`;
+  ('rush_email', 'document', '{"provider":"","sender":"shop@example.com","resendApiKey":""}', 'json', 'email')`;
 
 const SHELVES = [
   `INSERT INTO places (id, name, country_code, level, parent_id, external_ids, metadata, is_active) VALUES

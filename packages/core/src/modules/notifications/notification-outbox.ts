@@ -100,6 +100,8 @@ export interface ClaimedNotificationOutbox {
     audience: NotificationAudience;
     notificationType: OutboxNotificationType;
     data: NotificationData;
+    /** What wrote the row. */
+    source: string;
     /** Epoch second the row was written. */
     createdAt: number;
     /** Set when the row waited for a blocked channel: since when, and which channels. */
@@ -357,6 +359,7 @@ export async function claimNotificationOutboxForProcessing(
             audience: notificationOutbox.audience,
             notificationType: notificationOutbox.notificationType,
             payload: notificationOutbox.payload,
+            source: notificationOutbox.source,
             createdAt: notificationOutbox.createdAt,
             heldAt: notificationOutbox.heldAt,
         });
@@ -376,6 +379,7 @@ export async function claimNotificationOutboxForProcessing(
             audience: row.audience,
             notificationType: row.notificationType as OutboxNotificationType,
             data: payload.data ?? {},
+            source: row.source,
             createdAt: Number(row.createdAt),
             held: row.heldAt === null ? null : { since: Number(row.heldAt), channels: payload.held ?? [] },
         };

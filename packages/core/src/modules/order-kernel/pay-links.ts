@@ -4,8 +4,11 @@
 // never opens the receipt itself: address, phone, downloads and messages stay
 // behind the buyer's own proof (`receipts.ts`).
 //
-// Only the token's SHA-256 is stored, and a link is found by it: the token is
-// random, so there is nothing to compare character by character.
+// Only the token's SHA-256 is stored, and a link is found by it: nobody can
+// guess the token, so there is nothing to compare character by character. It is
+// random, or for a link a message carries derived from the message and the
+// store's key: every try of that message then says the same, which a sender
+// that dedupes asks for (`for.message`).
 //
 // "Off" is a state of the order: a row with no link of its own stands while
 // staff have the order's links turned off, so an order email or a message
@@ -14,6 +17,8 @@ import { buildBatchGuard, isBatchGuardError, type Database } from "@scalius/data
 import { orderReceipts } from "@scalius/database/schema";
 import { and, desc, eq, gt, sql, type SQL } from "drizzle-orm";
 import { nanoid } from "nanoid";
+import { bytesToBase64Url } from "@scalius/shared/base64url";
+import { payLinkHmacSha256Hex } from "../../utils/credential-encryption";
 import { writeOrderRows } from "./order-rows";
 import { hashOrderReceiptToken } from "./receipts";
 
@@ -41,18 +46,27 @@ const turnOnStatement = (db: Database, orderId: string) => db.update(orderReceip
 
 const PAY_LINKS_OFF_GUARD = "pay_links_off";
 
+/** The message a link goes out with: what names it at every try, and the store's credential key. */
+export interface PayLinkMessage { id: string; secret: string }
+
+async function payLinkToken(orderId: string, message: PayLinkMessage | undefined): Promise<string> {
+  if (!message) return `pay_${nanoid()}`;
+  const digest = await payLinkHmacSha256Hex(message.secret, `pay-link:v1:${orderId}:${message.id}`);
+  return `pay_${bytesToBase64Url(Uint8Array.from(digest.match(/../g)!, (pair) => Number.parseInt(pair, 16))).slice(0, 21)}`;
+}
+
 /**
- * A new link for the order, as its storefront path. The token is returned
- * once and never stored or logged. Staff's own (`for: "staff"`) turns the
+ * A new link for the order, as its storefront path; the same one again for
+ * another try of the same `message`. The token is never stored or logged. Staff's own (`for: "staff"`) turns the
  * order's links on; one a message carries is made only while they are on, and
  * for a queued message only if nobody turned them off since (`turnedOff`,
  * `allowPayLinks`): null when it may not be.
  */
 export async function issuePayLink(
   db: Database,
-  input: { orderId: string; for: "staff" | "message"; turnedOff?: number; nowSeconds?: number },
+  input: { orderId: string; for: "staff" | "message"; message?: PayLinkMessage; turnedOff?: number; nowSeconds?: number },
 ): Promise<{ path: string; expiresAt: number } | null> {
-  const token = `pay_${nanoid()}`;
+  const token = await payLinkToken(input.orderId, input.message);
   const expiresAt = (input.nowSeconds ?? Math.floor(Date.now() / 1000)) + PAY_LINK_TTL_SECONDS;
   try {
     await writeOrderRows(db, input.orderId, [
@@ -70,6 +84,9 @@ export async function issuePayLink(
         expiresAt,
         createdAt: sql`unixepoch()`,
         updatedAt: sql`unixepoch()`,
+      }).onConflictDoUpdate({
+        target: orderReceipts.tokenHash,
+        set: { status: "active", expiresAt, updatedAt: sql`unixepoch()` },
       }),
     ]);
   } catch (error) {

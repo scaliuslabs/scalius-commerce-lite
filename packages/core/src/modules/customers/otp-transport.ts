@@ -23,6 +23,13 @@ export interface OtpDelivery {
    * is for. Never the number itself.
    */
   maskedPhone?: string;
+  /** A code sent before still stands beside this one until it went out (./standing-code.ts). */
+  replaces?: boolean;
+  /**
+   * The store's hourly ceiling is full, so this code is not counted, and its
+   * answer may not say how it went: others get that answer and no code.
+   */
+  ceilingFull?: boolean;
 }
 
 /** One reference-only OTP delivery for a challenge on one channel. */
@@ -32,6 +39,8 @@ export function buildOtpDelivery(input: {
   challengeKey: string;
   deliveryKey: string;
   maskedPhone?: string;
+  replaces?: boolean;
+  ceilingFull?: boolean;
 }): OtpDelivery {
   return {
     purpose: input.purpose,
@@ -39,5 +48,7 @@ export function buildOtpDelivery(input: {
     deliveryKey: input.deliveryKey,
     channel: input.channel,
     ...(input.maskedPhone ? { maskedPhone: input.maskedPhone } : {}),
+    ...(input.replaces ? { replaces: true } : {}),
+    ...(input.ceilingFull ? { ceilingFull: true } : {}),
   };
 }

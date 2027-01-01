@@ -945,6 +945,7 @@ The reader must be the order's buyer, which the store tells by where the message
 | `quiet_hours` | Marketing only: it is night where the customer is |
 | `limit` | Always `later`. The person had 10 messages from your app in 24 hours; for marketing, the week's from every app together, or your app sent its messages of the minute (any other message throws `rate_limited`) |
 | `provider_failed` | The provider certainly did not take it: `refused` when it never takes this message, `later` when it may, for one once the merchant corrects the store's own sender |
+| `not_set_up` | The merchant has chosen nobody who sends this (`later`: they may). Marketing email has a choice of its own, in **Settings → Notifications → Email**, and a new store has none: an app that sends it says so on its page |
 | `unconfirmed` | It may have gone, now or in an earlier send under this key, so it is not repeated |
 | `window_closed` | A chat takes free words no more, and there was no template that may go instead |
 | `nothing_to_pay` | A pay link: the order is paid or closed |

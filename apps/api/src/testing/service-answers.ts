@@ -19,7 +19,7 @@ const REFUSALS: Record<Service, (url: URL) => Response> = {
 const ACCEPTS: Record<Service, (url: URL) => Response> = {
   "stripe-secret": () => Response.json({ object: "balance", available: [], livemode: false }),
   "stripe-publishable": () => Response.json({ error: { type: "invalid_request_error", code: "resource_missing", message: "No such payment_intent: 'pi_check'" } }, { status: 404 }),
-  resend: () => Response.json({ object: "list", data: [] }),
+  resend: () => Response.json({ object: "list", has_more: false, data: [{ name: "shop.test", status: "verified" }] }),
   meta: () => Response.json({ error: { type: "OAuthException", code: 100, message: "(#100) The parameter is required" } }, { status: 400 }),
   tiktok: () => Response.json({ code: 40002, message: "data: Field must not be empty." }),
   smsnetbd: () => Response.json({ error: 0, msg: "Success", data: { balance: "120.50" } }),

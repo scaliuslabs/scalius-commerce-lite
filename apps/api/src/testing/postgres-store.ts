@@ -45,7 +45,7 @@ const SEED = `
     ('v_fit', 'p_fit', 'FIT-1', 20000, 0, 1, 0, 'service');
   INSERT INTO settings (id, key, value, type, category) VALUES
     ('s_currency', 'document', '{"currencyCode":"BDT","currencySymbol":"৳","usdExchangeRate":"1"}', 'json', 'currency'),
-    ('s_email', 'document', '{"provider":"cloudflare","sender":"shop@shop.test","resendApiKey":""}', 'json', 'email'),
+    ('s_email', 'document', '{"provider":"","sender":"shop@shop.test","resendApiKey":""}', 'json', 'email'),
     ('s_auth', 'document', '{"email":"optional","whatsapp":"off","channels":["email"]}', 'json', 'customer_auth');
 `;
 const PRICE: Record<string, { productId: string; price: number }> = {

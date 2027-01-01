@@ -16,7 +16,7 @@ import {
     CHECKOUT_READINESS_CUSTOMER_SIGN_IN_ISSUE,
     type CustomerSignInReadiness,
 } from "@scalius/shared/checkout-readiness";
-import { getEmailProviderReadiness } from "../../integrations/email";
+import { codesCanGo } from "../../integrations/email";
 import { getSmsProviderReadiness } from "../../integrations/sms";
 import type { AppProviders } from "../../integrations/provider-port";
 import { resolveWhatsAppSender } from "../../integrations/whatsapp-sender";
@@ -72,7 +72,7 @@ export async function isCustomerAuthChannelReady(
     if (!options.encryptionKey?.trim()) return false;
     try {
         if (channel === "email") {
-            return isReady(await getEmailProviderReadiness({ db, encryptionKey: options.encryptionKey, env: options.runtimeEnv, appProviders: options.appProviders }));
+            return await codesCanGo({ db, encryptionKey: options.encryptionKey, env: options.runtimeEnv, appProviders: options.appProviders });
         }
         if (channel === "sms") return isReady(await getSmsProviderReadiness(db, options.encryptionKey, options.appProviders));
         return (await resolveWhatsAppSender(db, { encryptionKey: options.encryptionKey, appProviders: options.appProviders })).ready;

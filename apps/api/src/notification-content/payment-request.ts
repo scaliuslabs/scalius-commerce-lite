@@ -1,6 +1,6 @@
 // Send-time content for `payment_request`: what the payment page asks for now
-// and a fresh private link to it. The token is made here, when the message
-// goes out, so it is never in the outbox; its values are scrubbed from every
+// and its private link. The token is made here, when the message goes out
+// (the same at every try of it), so it is never in the outbox; its values are scrubbed from every
 // receipt (`CODE_BEARING_NOTIFICATION_TYPES`). An order that asks for nothing
 // any more, one no online method can take now, and one whose links staff
 // turned off after the message was queued, sends nothing, and its timeline
@@ -14,6 +14,7 @@ import { issuePayLink, orderLineTypesSql, parseOrderLineTypes, recordOrderEvent 
 import { getUnpayableOrderReason, paymentHeldSql } from "@scalius/core/modules/payments";
 import { orderAsksFor } from "../routes/payment/payment-session-policy";
 import { orderDueMinor } from "@scalius/shared/order-due";
+import { getCredentialEncryptionKey } from "../utils/encryption-key";
 
 export async function resolvePaymentRequestContent(
   db: Database,
@@ -52,7 +53,8 @@ export async function resolvePaymentRequestContent(
   if (!buyerStorefrontLink(env.STOREFRONT_URL, order.presence, "/")) throw new Error("Store URL is not configured; payment links need it.");
   const scope = buyerMessageScope(await readStoreIdentity(db), order.presence);
   const owed = await orderAsksFor(db, { ...order, fulfillmentTypes: parseOrderLineTypes(order.lineTypes) });
-  const link = await issuePayLink(db, { orderId, for: "message", turnedOff: typeof data.turnedOff === "number" ? data.turnedOff : 0 });
+  const secret = getCredentialEncryptionKey(env as unknown as Record<string, unknown>);
+  const link = await issuePayLink(db, { orderId, for: "message", ...(secret ? { message: { id: message.outboxId, secret } } : {}), turnedOff: typeof data.turnedOff === "number" ? data.turnedOff : 0 });
   if (!link) return notSent("turned_off");
   return {
     amount_due: amountToPayText(order, owed, scope),

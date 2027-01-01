@@ -176,6 +176,7 @@ async function chosenProviders(db: Database, kinds: ReadonlySet<string>): Promis
     ...(payments && !payments.invalid ? payments.value.enabledMethods ?? [] : []),
     sms?.value.activeProvider.trim() ?? "",
     email?.value.provider ?? "",
+    email?.value.marketingProvider ?? "",
     whatsapp?.value.provider ?? "",
   ]);
 }

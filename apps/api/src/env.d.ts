@@ -164,7 +164,10 @@ interface Env {
   // Store-scoped keys (src/utils/rate-limit.ts): strict 5/60s, standard 60/60s.
   RL_STRICT: RateLimit;
   RL_STANDARD: RateLimit;
+  // The deployment's own email sender, what a store sends through until its owner chooses another, and the
+  // address it writes from (docs/HOSTING.md, "Email"). Nothing of either is saved.
   EMAIL?: import("@scalius/core/integrations/email").EmailBinding;
+  EMAIL_FROM?: string;
   // Runs apps added while the store runs (live installs, docs/HOSTING.md). The deploy
   // binds it wherever the host has it, in a generated config; absent, only built-in apps run.
   LOADER?: WorkerLoader;

@@ -35,6 +35,10 @@ export type {
 export {
   buildClearNotificationProviderBlocksStatements,
   clearNotificationProviderBlocks,
+  askAgainAt,
+  blockDetailsOf,
+  blockOpensAt,
+  EMAIL_PAUSE,
   getNotificationProviderBlock,
   markNotificationProviderBlocked,
   notificationProviderPause,
@@ -126,8 +130,10 @@ export type {
   ConversationNotificationResult,
 } from "./conversation-notifications";
 export { sendAdminPush, sendAdminPushNotice, resolveDashboardLink, type AdminPushSpec } from "./notifications.service";
+export { EMAIL_ROW_PROBLEMS, EMAIL_ROW_STATES, readEmailStatus, stoppedEmailRow, type EmailRowStatus } from "./email-status";
+export { sendCodeEmail, sendEmailUnderPause, SenderPaused } from "./email-under-pause";
 export { HELD_NOTIFICATION_MAX_DAYS, heldTooLong, recordHeldTooLong, sweepHeldNotifications } from "./held-notifications";
-export { sendAdPurchasesHeldNotice, sendOldRateNotice, sendAgentApprovalWaitingNotice, sendAgentRefreshTokenReusedNotice, sendChannelBlockedNotice, sendCodeTemplateRefusedNotice, sendGoodsNotSentNotice, sendPaymentCallbacksRefusedNotice, sendUnreadableSettingsNotice, sendWebhookDisabledNotice } from "./system-notices";
+export { sendAdPurchasesHeldNotice, sendOldRateNotice, sendAgentApprovalWaitingNotice, sendAgentRefreshTokenReusedNotice, sendChannelBlockedNotice, sendCodeTemplateRefusedNotice, sendGoodsNotSentNotice, sendPaymentCallbacksRefusedNotice, sendTestEmail, sendUnreadableSettingsNotice, sendWebhookDisabledNotice } from "./system-notices";
 export {
   NOTHING_TO_SEND,
   recordNothingToSend,

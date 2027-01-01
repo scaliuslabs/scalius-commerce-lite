@@ -4,12 +4,14 @@
 // it reads no database and no store setting, so it can be used and tried
 // anywhere (`index.ts` writes the message, `senders.ts` picks the sender).
 
-import type { EmailPurpose } from "@scalius/shared/email-purposes";
+import type { EmailPurpose, EmailStarter } from "@scalius/shared/email-purposes";
 import { ProviderError, type MessageSent, type ProviderErrorCategory } from "@scalius/shared/plugins/providers";
+import type { AppText } from "@scalius/shared/plugins/reader-text";
 
 /** One finished email. */
 export interface EmailMessage {
   purpose: EmailPurpose;
+  startedBy: EmailStarter;
   to: string;
   /** `name` is safe in any header (`headerName`). */
   from: { email: string; name?: string };
@@ -26,7 +28,7 @@ export interface EmailMessage {
 
 /** Sends one message and answers once it was taken; throws an `EmailFailure` when it was not. */
 export type SendEmailWith<Settings> = (settings: Settings, message: EmailMessage) => Promise<MessageSent>;
-/** Asks a service whether these keys may send from this address, and sends nothing; throws the `EmailFailure`. `trial`: the account may write only to addresses it has proved. */
+/** Asks a service whether these keys may send from this address, and sends nothing; throws the `EmailFailure`. `trial`: whether the account may write only to addresses it has proved; absent where the service does not say. */
 export type CheckEmailSender<Settings> = (settings: Settings, from: string) => Promise<{ trial?: boolean }>;
 
 /** What can go wrong with the merchant's sender: what becomes of the message, and the words of logs and receipts. */
@@ -38,12 +40,13 @@ const PROBLEMS = {
   sender: ["misconfigured", "The email service does not send from this sender address."],
   /** The service stopped the account. */
   account: ["misconfigured", "The email service has stopped this account."],
-  /** The day's or month's emails are used up. */
-  limit: ["retryable", "The email service takes no more messages for now."],
+  /** The day's or month's emails are used up: everything but a code waits until it opens again. */
+  limit: ["misconfigured", "The email service takes no more messages for now."],
   /** The account writes only to addresses it has proved; those still work. */
   trial: ["declined", "The email account may write only to addresses it has proved."],
   recipient: ["declined", "The email service refused the recipient's address."],
   message: ["declined", "The email service refused this message."],
+  /** Too much just now, of the account or of one reader: this message is tried again, and only it. */
   busy: ["retryable", "The email service is busy and did not take the message."],
   unreachable: ["retryable", "The email service could not be reached."],
   unconfirmed: ["retryable", "The email service did not confirm the message."],
@@ -58,11 +61,18 @@ const PROBLEMS = {
   app_password: ["misconfigured", "The mail server asks for an app password."],
 } as const satisfies Record<string, readonly [ProviderErrorCategory, string]>;
 export type EmailProblem = keyof typeof PROBLEMS;
+export const EMAIL_PROBLEMS = Object.keys(PROBLEMS) as [EmailProblem, ...EmailProblem[]];
+
+export interface EmailRefusal {
+  /** When the sender takes messages again, where it says so: every one after a used-up `limit`, this one alone when it is `busy`. */
+  until?: Date;
+  /** Its own line for the merchant. */
+  line?: AppText;
+}
 
 /** A message no sender took, and why; its `code` is `email_<problem>`. */
 export class EmailFailure extends ProviderError {
-  /** `until`: when a used-up limit opens again, where the service says it. */
-  constructor(readonly problem: EmailProblem, detail?: string | null, readonly until?: Date) {
+  constructor(readonly problem: EmailProblem, detail?: string | null, readonly refusal: EmailRefusal = {}) {
     const [category, words] = PROBLEMS[problem];
     super(category, detail ? `${words} (${detail})` : words, { code: `email_${problem}`, uncertain: problem === "unconfirmed" });
   }

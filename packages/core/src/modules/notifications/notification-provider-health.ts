@@ -3,6 +3,10 @@ import { safeBatch } from "@scalius/database/client";
 import { settings } from "@scalius/database/schema";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
+import type { EmailRowId } from "@scalius/shared/email-purposes";
+import type { ProviderError } from "@scalius/shared/plugins/providers";
+import { isAppText, type AppText } from "@scalius/shared/plugins/reader-text";
+import { EMAIL_PROBLEMS, EmailFailure, type EmailProblem } from "../../integrations/email/message";
 import { startsWithText } from "../../utils/text-match";
 import { forgetScopedRead, readOnce } from "../../settings-store";
 
@@ -16,10 +20,36 @@ export interface NotificationProviderBlock {
     blockedAt: number;
     /** When staff were told of it; absent until then. */
     noticedAt?: number;
+    /** What an email sender said: what is wrong, when it takes messages again (epoch seconds), and its line for the merchant. */
+    problem?: EmailProblem;
+    until?: number;
+    line?: AppText;
 }
+
+/** What a pause of each choice of email sender is kept under: marketing stops no order message, and the other way round. */
+export const EMAIL_PAUSE = { store: "email", marketing: "marketing" } as const satisfies Record<EmailRowId, string>;
+
+type BlockDetails = Pick<NotificationProviderBlock, "problem" | "until" | "line">;
+
+/** What a block keeps of the failure that set it. */
+export const blockDetailsOf = (failure: ProviderError): BlockDetails => (failure instanceof EmailFailure ? {
+    problem: failure.problem,
+    ...(failure.refusal.until ? { until: Math.floor(failure.refusal.until.getTime() / 1000) } : {}),
+    ...(failure.refusal.line ? { line: failure.refusal.line } : {}),
+} : {});
 
 /** A block lets one message through this long after it was set or last tried: a provider that works again resumes by itself. */
 export const PROVIDER_TRIAL_AFTER_SECONDS = 5 * 60;
+/** A sender that says when it takes messages again is not asked before, but at least once a day: what it says may have changed. */
+const ASKED_AGAIN_SECONDS = 24 * 60 * 60;
+
+/** When to ask a sender again that named `until` at `askedAt`, or null when it named no time ahead. */
+export const askAgainAt = (until: number | undefined, askedAt: number): number | null =>
+    until && until > askedAt ? Math.min(until, askedAt + ASKED_AGAIN_SECONDS) : null;
+
+/** When a block lets its next message through. */
+export const blockOpensAt = ({ blockedAt, until }: Pick<NotificationProviderBlock, "blockedAt" | "until">): number =>
+    askAgainAt(until, blockedAt) ?? blockedAt + PROVIDER_TRIAL_AFTER_SECONDS;
 
 const PROVIDER_HEALTH_CATEGORY = "notification_provider_health";
 const MAX_REASON_LENGTH = 240;
@@ -79,9 +109,10 @@ export async function notificationProviderPause(
     if (!marker) return null;
     const { block, stored } = marker;
     const now = Math.floor(Date.now() / 1000);
-    if (block.blockedAt > now - PROVIDER_TRIAL_AFTER_SECONDS) return block;
+    if (blockOpensAt(block) > now) return block;
     const taken = await db.update(settings)
-        .set({ value: JSON.stringify({ ...block, blockedAt: now }), updatedAt: sql`unixepoch()` })
+        // Its `until` is over by now, or a day old: this trial asks again.
+        .set({ value: JSON.stringify({ ...block, blockedAt: now, until: undefined }), updatedAt: sql`unixepoch()` })
         .where(and(blockRow(options), eq(settings.value, stored)))
         .returning({ id: settings.id });
     return taken.length > 0 ? null : block;
@@ -133,7 +164,7 @@ export async function markNotificationProviderBlocked(
     channel: NotificationProviderHealthChannel;
     provider: string;
     reason: string;
-  },
+  } & BlockDetails,
 ): Promise<void> {
     const now = Math.floor(Date.now() / 1000);
     // A block set again after a failed trial is the one staff already heard of.
@@ -144,6 +175,9 @@ export async function markNotificationProviderBlocked(
         reason: normalizeReason(options.reason),
         blockedAt: now,
         ...(noticedAt ? { noticedAt } : {}),
+        problem: options.problem,
+        until: options.until,
+        line: options.line,
     };
 
     await db
@@ -192,9 +226,10 @@ export function buildClearNotificationProviderBlocksStatements(
 }
 
 export function describeNotificationProviderBlock(
-  block: Pick<NotificationProviderBlock, "channel" | "provider" | "reason">,
+  block: Pick<NotificationProviderBlock, "channel" | "provider" | "reason" | "problem">,
 ): string {
     const channelLabel = humanizeChannel(block.channel);
+    if (block.problem === "limit") return `${channelLabel} sending waits: the provider's limit is used up. Messages go out when it opens again.`;
     const providerLabel = block.provider ? ` via ${block.provider}` : "";
     return `${channelLabel}${providerLabel} sending is paused after a provider setup failure. We try again every few minutes. Save corrected ${channelLabel.toLowerCase()} settings to resume at once.`;
 }
@@ -236,6 +271,9 @@ function parseProviderBlock(value: string): NotificationProviderBlock | null {
                 ? Number(parsed.blockedAt)
                 : 0,
             ...(Number(parsed.noticedAt) > 0 ? { noticedAt: Number(parsed.noticedAt) } : {}),
+            ...(parsed.problem && EMAIL_PROBLEMS.includes(parsed.problem) ? { problem: parsed.problem } : {}),
+            ...(Number(parsed.until) > 0 ? { until: Number(parsed.until) } : {}),
+            ...(isAppText(parsed.line) ? { line: parsed.line } : {}),
         };
     } catch {
         return null;

@@ -51,12 +51,20 @@ export type SmtpConnect = (address: { hostname: string; port: number }, options:
 
 interface Answer { code: number; detail: string; lines: string[] }
 
+/**
+ * A mailbox's own day is used up: Gmail's 550 5.4.5, and what the others say
+ * only in words ("454 Throttling failure: Daily message quota exceeded"). A
+ * reader who gets too much (4.2.1, 5.2.1) is about that one message.
+ */
+const dayUsedUp = ({ detail, lines }: Answer) => detail === "5.4.5" || lines.some((line) => /\bdaily\b.{0,60}\b(?:limit|quota)\b/i.test(line));
+
 const problem = (kind: EmailProblem, answer?: Answer) => new EmailFailure(kind, answer && [answer.code, answer.detail].filter(Boolean).join(" "));
 
 /** The answer when it is the one hoped for (2xx, or 3xx for "go on"); a 4xx is a busy server, anything else refuses what was asked. */
 function taken(answer: Answer, hoped: 2 | 3, refusal: EmailProblem): Answer {
   const kind = Math.floor(answer.code / 100);
   if (kind === hoped) return answer;
+  if (dayUsedUp(answer)) throw problem("limit", answer);
   if (kind === 4) throw problem("busy", answer);
   if (answer.detail === "5.7.9") throw problem("app_password", answer);
   if (answer.code === 530 || answer.code === 535) throw problem("key", answer);

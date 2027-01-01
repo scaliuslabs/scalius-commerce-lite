@@ -126,7 +126,7 @@ export interface SendOtpResult {
     /** Seconds until another code can be requested for this contact. */
     resendAfterSeconds: number;
     /**
-     * Opaque references the API sends the code from, after the response; null
+     * Opaque references the API sends the code from; null
      * when nothing is sent (the store's hourly ceiling held a code back).
      */
     otpDelivery: OtpDelivery | null;
@@ -544,12 +544,13 @@ export async function sendOtp(
         deliveryKey,
         encryptionKey: input.encryptionKey,
     });
-    const { challenge, holdBack } = await gateOtpStoreChannelSend(db, {
+    const { challenge, holdBack, ceilingFull } = await gateOtpStoreChannelSend(db, {
         channel,
         hashKey: input.encryptionKey,
         isProvenContact: () => isProvenAccountContact(db, input.method, identifier),
-    }, async ({ heldBack }) => ({
+    }, async ({ heldBack, retryAfterSeconds }) => ({
         holdBack: heldBack,
+        ceilingFull: retryAfterSeconds > 0,
         challenge: await persistCustomerAuthOtpChallenge(db, {
             otpKey,
             deliveryKey,
@@ -579,6 +580,8 @@ export async function sendOtp(
             purpose: input.purpose ?? "customer_login",
             challengeKey: otpKey,
             deliveryKey,
+            replaces: challenge.replaces,
+            ceilingFull,
             ...(input.maskedPhone ? { maskedPhone: input.maskedPhone } : {}),
         }),
     };
@@ -860,8 +863,8 @@ async function assertPhoneFree(db: Database, accountId: string, phone: string): 
 export interface AccountPhoneCodeResult {
     message: string;
     resendAfterSeconds: number;
-    /** The codes to send after the response: the one to how the account signs in now, then the one to the number. */
-    otpDeliveries: OtpDelivery[];
+    /** The codes to send: the one to how the account signs in now, then the one to the number; null for one the store's ceiling held back. */
+    otpDeliveries: Array<OtpDelivery | null>;
     /** Where the confirming code went (`email` or `phone`); the verify call sends it as `currentCode`. */
     confirmWith: "phone" | "email";
 }
@@ -906,7 +909,7 @@ export async function sendAccountPhoneCode(
     return {
         message: `We sent a code to ${where} and one to ${formatAccountPhone(phone)}.`,
         resendAfterSeconds: Math.max(confirm.resendAfterSeconds, prove.resendAfterSeconds),
-        otpDeliveries: [confirm.otpDelivery, prove.otpDelivery].filter((delivery): delivery is OtpDelivery => delivery !== null),
+        otpDeliveries: [confirm.otpDelivery, prove.otpDelivery],
         confirmWith: current.method,
     };
 }

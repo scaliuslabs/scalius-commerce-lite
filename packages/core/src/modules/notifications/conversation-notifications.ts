@@ -416,6 +416,7 @@ async function sendReplyToBuyer(
           });
           return sendEmail({
             purpose: "service",
+            startedBy: "staff",
             ...rendered,
             to: email,
             fromName: store.name ?? undefined,
@@ -676,6 +677,7 @@ async function sendMessageToStaff(
         ...target,
         send: async (delivery) => sendEmail({
           purpose: "staff",
+          startedBy: "visitor",
           ...renderConversationEmail({
             language: store.language,
             store,
