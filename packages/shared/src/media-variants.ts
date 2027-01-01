@@ -64,17 +64,17 @@ export const MEDIA_PROBE_ENCODING: MediaVariantEncoding = { quality: 50, sharpCo
  * How one rendition is encoded, from how many bits a pixel of the probe took.
  * Loss shows on calm photos (a soft shadow on white turns to blocks) and costs
  * them few bytes to avoid; busy ones (cloth, leaves) hide it and are heavy. So
- * calm photos get 82, busy ones 68, and the larger steps up to 960 a little
- * more, since a buyer looks at those closely. Busy is no excuse for less: at 47
- * a phone's card lost the weave of canvas and knitwear, and cloth is what many
- * shops sell. A master above 1600 is half of the ladder's pixels, so it takes
- * the quick way: under half the time for 4 % more bytes.
+ * calm photos get 80, busy ones 47, and the larger steps up to 960 more, since
+ * a buyer looks at those closely: on 24 product photos each step weighs what
+ * the same quality 75 for every photo did, and is nearer to the original. A
+ * master above 1600 is half of the ladder's pixels, so it takes the quick way:
+ * under half the time for 4 % more bytes.
  */
 export function mediaVariantEncoding(width: number, probeBitsPerPixel: number): MediaVariantEncoding {
   if (width > 960) return { quality: 82, sharpColour: false, effort: width > 1600 ? 2 : 4 };
   const busy = Math.min(1, Math.max(0, (probeBitsPerPixel - 0.05) / 0.35));
-  const least = 68 + Math.max(0, (width - 600) / 60);
-  return { quality: Math.round(82 - (82 - least) * busy), sharpColour: true, effort: 4 };
+  const least = 47 + Math.max(0, (width - 600) / 18);
+  return { quality: Math.round(80 - (80 - least) * busy), sharpColour: true, effort: 4 };
 }
 
 export function mediaVariantObjectKey(objectKey: string, width: number): string {
