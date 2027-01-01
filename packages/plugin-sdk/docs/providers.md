@@ -248,7 +248,7 @@ const invoice = input.customs?.lines.map((line) => ({ hsCode: line.code, madeIn:
 
 ## SMS, email and courier history
 
-- **SMS and email.** `send({ to, text, idempotencyKey? })`; email adds `subject` and `html`. Never send twice for one `idempotencyKey`. Answer `{ providerRef?, rawStatus? }` only when the provider took the message, else throw:
+- **SMS and email.** `send({ to, text, idempotencyKey? })`; email adds `subject` and `html`, and `replyTo` where the store has a contact address: set it as the Reply-To, or a buyer's answer reaches nobody. Never send twice for one `idempotencyKey`. Answer `{ providerRef?, rawStatus? }` only when the provider took the message, else throw:
   - `declined`: this one message (its number or text); final;
   - `misconfigured`: the store's account (its key, its sender). The channel is paused, the merchant told, and buyers' messages wait;
   - `retryable`: nothing went, and it can pass later.
