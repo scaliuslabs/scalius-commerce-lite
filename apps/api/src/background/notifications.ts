@@ -127,6 +127,8 @@ async function dispatchOrderNotification(
     orderContext: () => Promise<OrderMessageContext>;
     notificationType: OrderNotificationType;
     data?: Record<string, unknown>;
+    /** What wrote the outbox row (`messageStartedBy`). */
+    source: string;
     waitsOn?: WaitsOn;
     waited?: boolean;
   },
@@ -137,6 +139,7 @@ async function dispatchOrderNotification(
     encryptionKey,
     env: runtimeEnv,
     outboxId: input.outboxId,
+    source: input.source,
     appProviders,
     orderContext: input.orderContext,
     emailSettings: readEmailSettingsOnce(db, { env: runtimeEnv, encryptionKey, appProviders }),
@@ -506,6 +509,7 @@ async function dispatchClaimedNotification(
       },
       notificationType: claim.notificationType,
       data: claim.data,
+      source: claim.source,
       waitsOn,
       waited: claim.held !== null,
     });

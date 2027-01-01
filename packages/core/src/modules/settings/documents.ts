@@ -603,7 +603,7 @@ export const catalogDocument = defineSettingsDocument<CatalogSettings>({
 // ─────────────────────────────────────────
 
 /** The ports a merchant's own mail server may be reached on: TLS from the first byte, or after STARTTLS. */
-export const SMTP_PORTS = [465, 587] as const;
+export const SMTP_PORTS = [587, 465] as const;
 
 export interface EmailSettings {
   /**
@@ -665,7 +665,7 @@ export const emailDocument = defineSettingsDocument<EmailSettings>({
     cloudflareAccountId: "", cloudflareApiToken: "",
     sesRegion: "", sesAccessKeyId: "", sesSecretAccessKey: "",
     resendApiKey: "",
-    smtpHost: "", smtpPort: 465, smtpUser: "", smtpPassword: "",
+    smtpHost: "", smtpPort: 587, smtpUser: "", smtpPassword: "",
   },
   secretFields: EMAIL_SECRETS,
 });
