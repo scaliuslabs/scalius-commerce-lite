@@ -66,7 +66,11 @@ function codCollectionPaymentId(orderId: string): string {
   return `cod_collection:${orderId}`;
 }
 
-/** The cash above what the order owed, a payment of its own: it goes back to the buyer. */
+/**
+ * The cash above what the order owed, a payment of its own: it goes back to the
+ * buyer. A refund draws on the payments newest first, of one moment the higher
+ * id first (`listRefundSources`): the cash that paid the order, then this.
+ */
 function codAbovePaymentId(orderId: string): string {
   return `cod_above:${orderId}`;
 }
@@ -342,6 +346,9 @@ export async function prepareCODCollection(
     )`,
   );
 
+  // One hand-over of cash is one moment, though each statement of the batch reads the clock for itself: as a
+  // second ended, the cash above would be the newer payment, and a refund of the goods would use it up first.
+  const collectedAt = sql`coalesce((SELECT paid.created_at FROM ${orderPayments} AS paid WHERE paid.id = ${paymentId}), unixepoch())`;
   const cashRow = (id: string, amountMinor: number, kind: Parameters<typeof chargeKind>[0], metadata: string | null) => db
     .insert(orderPayments)
     .values({
@@ -358,7 +365,7 @@ export async function prepareCODCollection(
       codCollectedAt: sql`unixepoch()`,
       codReceiptUrl: params.receiptUrl ?? null,
       metadata,
-      createdAt: sql`unixepoch()`,
+      createdAt: collectedAt,
       updatedAt: sql`unixepoch()`,
     });
   const statements: SQLiteBatchItem[] = [
