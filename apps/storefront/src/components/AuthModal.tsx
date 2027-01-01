@@ -151,6 +151,8 @@ export default function AuthModal() {
   /** The server's rate-limit sentence, shown with the wait while it runs. */
   const [limit, setLimit] = useState("");
   const [fromReceipt, setFromReceipt] = useState(false);
+  /** No sender had taken the code yet when the answer came. */
+  const [onItsWay, setOnItsWay] = useState(false);
   const [loading, setLoading] = useState(false);
   const [customer, setCustomer] = useState<CustomerInfo | null>(null);
   const [resendWait, startResendWait] = useCountdown();
@@ -336,6 +338,9 @@ export default function AuthModal() {
     if (!result.success) {
       if (!result.retryAfterSeconds) {
         setError(result.error);
+        // No sender took a new code. The last one works, else the first step offers the other ways in.
+        if (result.codeStillValid) setSentTo(checked.value);
+        setStep(result.codeStillValid ? "code" : "contact");
         return;
       }
       setLimit(result.error);
@@ -350,6 +355,7 @@ export default function AuthModal() {
       return;
     }
     setSentTo(checked.value);
+    setOnItsWay(!result.sent);
     setCode("");
     setRefusedCodes(0);
     startResendWait(result.resendAfterSeconds);
@@ -593,7 +599,7 @@ export default function AuthModal() {
             {step === "code" && (
               <>
                 <p className="break-words text-sm text-muted-foreground" data-part="dialog-text">
-                  {copy.codeSentTo(isEmail ? sentTo : pagePhone(sentTo))}
+                  {(onItsWay ? copy.codeOnItsWay : copy.codeSentTo)(isEmail ? sentTo : pagePhone(sentTo))}
                 </p>
                 <div className="space-y-pair">
                   <label htmlFor="customer-otp" className="text-sm font-semibold" data-part="field-label">{copy.code}</label>

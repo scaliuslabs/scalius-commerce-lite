@@ -7,7 +7,7 @@ import { pageLanguage } from "./store-time-zone";
 // the code went, and counts down resend and rate-limit waits. The code field
 // appears only once a code was actually sent.
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
-import { CODE_MAX_ATTEMPTS, CODE_REFUSED_REASON } from "@scalius/shared/customer-auth-policy";
+import { CODE_MAX_ATTEMPTS, CODE_REFUSED_REASON, isCodeStillValidRefusal } from "@scalius/shared/customer-auth-policy";
 
 import {
   DEFAULT_RESEND_AFTER_SECONDS,
@@ -182,7 +182,8 @@ export function enhanceOrderCodeForm(
           return;
         }
       } else {
-        const sentMessage = data.sent === false ? buyerApiErrorCopy(pageLanguage()).orderCodeRequested : text.codeSent;
+        const words = buyerApiErrorCopy(pageLanguage());
+        const sentMessage = data.sent === false ? words.orderCodeRequested : data.onItsWay === true ? words.orderCodeOnItsWay : text.codeSent;
         if (button && button !== resend) button.disabled = false;
         // A neutral answer: nothing was sent, so there is no code to enter.
         if (data.sent === false) {
@@ -211,7 +212,7 @@ export function enhanceOrderCodeForm(
     };
     if (storeContact && failureNeedsStoreContact({ status: failure.status, errorCode: typeof data.errorCode === "string" ? data.errorCode : undefined })) storeContact.hidden = false;
     const operation = intent === "verify" ? "verify" : "send";
-    if (intent === "send" && failure.status === 429) {
+    if (intent === "send" && (failure.status === 429 || isCodeStillValidRefusal(failure.reason))) {
       // The code already sent still works: open its field, wait on the resend button.
       const refusal = describeOrderCodeSendRefusal(copy, failure, text.unavailable);
       showCodeStep();

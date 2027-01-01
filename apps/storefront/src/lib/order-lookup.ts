@@ -84,6 +84,7 @@ export function getOrderCodeFailureText(
 ): string {
   if (failure.reason === ORDER_LOOKUP_CODE_ONLY_REASON) return copy.trackOrderCodeOnlyText;
   if (failure.status === 429) return checkoutRateLimitedText(copy, copy.paymentRecoveryRateLimitedText, failure.retryAfterSeconds);
+  if (isCodeStillValidRefusal(failure.reason)) return copy.orderCodeStillWorksText;
   if (operation === "send" && failure.status === 404) return copy.trackOrderNotFoundText;
   if (operation === "send" && failure.status === 409) return unavailableText;
   if (failure.reason === CODE_REFUSED_REASON) return copy.orderCodeRefusedText;
@@ -113,7 +114,7 @@ export function describeOrderCodeSendRefusal(
   failure: Pick<OrderCodeFailure, "status" | "message" | "retryAfterSeconds" | "reason"> & { errorCode?: string },
   unavailableText: string,
 ): OrderCodeSendRefusal {
-  if (failure.status === 429) {
+  if (failure.status === 429 || isCodeStillValidRefusal(failure.reason)) {
     return {
       // None went out: the last one still works, and the resend button says when the next can be asked for.
       message: isCodeStillValidRefusal(failure.reason)

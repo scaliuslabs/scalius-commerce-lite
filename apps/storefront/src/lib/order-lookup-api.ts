@@ -89,6 +89,8 @@ async function postOrderCodeApi(
 /** A send the API accepted. `sent` is false when nothing went out (a neutral answer). */
 export interface OrderCodeSent {
   sent: boolean;
+  /** One goes out, and no sender has taken it yet. */
+  onItsWay?: boolean;
   /** Catalogue confirmation or neutral answer in the page language. */
   message: string;
   resendAfterSeconds: number;
@@ -98,13 +100,14 @@ export interface OrderCodeSent {
 function sentResult(result: OrderCodeResult<Record<string, unknown>>): OrderCodeResult<OrderCodeSent> {
   if (!result.ok) return result;
   const { data } = result;
+  const sent = Boolean(trimmedString(data.destination));
+  const onItsWay = sent && data.sent === false;
   return {
     ok: true,
     data: {
-      sent: Boolean(trimmedString(data.destination)),
-      message: trimmedString(data.destination)
-        ? buyerApiErrorCopy(pageLanguage()).orderCodeSent
-        : buyerApiErrorCopy(pageLanguage()).orderCodeRequested,
+      sent,
+      ...(onItsWay ? { onItsWay } : {}),
+      message: buyerApiErrorCopy(pageLanguage())[onItsWay ? "orderCodeOnItsWay" : sent ? "orderCodeSent" : "orderCodeRequested"],
       resendAfterSeconds: positiveSeconds(data.resendAfterSeconds) ?? DEFAULT_RESEND_AFTER_SECONDS,
       orderNumber: typeof data.orderNumber === "number" && Number.isSafeInteger(data.orderNumber) ? data.orderNumber : null,
     },
