@@ -42,6 +42,7 @@ import { Field, OnlineStorePage, SectionCard } from "./shared";
 import { useRecordDraft } from "~/hooks/use-record-draft";
 import { hasChanges } from "~/lib/form-values";
 import { useCommand } from "~/lib/use-command";
+import { copyText } from "~/lib/copy-text";
 
 interface Preferences {
   homepageTitle: string;
@@ -64,7 +65,7 @@ function FeedLink({ id, label, url, help }: { id: string; label: string; url: st
           className="shrink-0"
           aria-label={t("copyLinkFor", { name: label })}
           onClick={() => {
-            navigator.clipboard.writeText(url).then(
+            copyText(url).then(
               () => toast.success(t("linkCopied")),
               () => toast.error(t("copyFailed")),
             );

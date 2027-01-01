@@ -1,5 +1,6 @@
 import { localeWidth } from "~/hooks/use-fit";
 import { Copy, CopyPlus, Image as ImageIcon } from "lucide-react";
+import { copyText } from "~/lib/copy-text";
 import { toast } from "~/lib/toast";
 import { mediaImageUrl } from "@scalius/shared/media-variants";
 import { cn } from "@scalius/shared/utils";
@@ -26,8 +27,7 @@ export function productShortcodeAction(slug: string): ExtraAction {
     label: t("copyShortcode"),
     icon: Copy,
     onClick: () => {
-      navigator.clipboard
-        .writeText(`[product slug="${slug}"]`)
+      copyText(`[product slug="${slug}"]`)
         .then(() => toast.success(t("shortcodeCopied")))
         .catch(() => toast.error(t("shortcodeCopyFailed")));
     },

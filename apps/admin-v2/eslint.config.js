@@ -74,6 +74,10 @@ const designRules = [
     message: "A page's sentence is its header's `meta`, so it stands at the same height on every page; anything else belongs in a card (K5).",
   },
   {
+    selector: "MemberExpression[object.name='navigator'][property.name='clipboard']",
+    message: "Copy with copyText (lib/copy-text.ts): it also works without https, and it rejects when nothing was copied, so the button can say so.",
+  },
+  {
     selector: "JSXAttribute[name.name='triggerClassName'] Literal[value=/(^|\\s)(min-)?h-/]",
     message: "triggerClassName sizes the select's frame, not its control, which then hangs out of it: set a width only, the height is the control's own.",
   },

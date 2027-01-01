@@ -11,6 +11,8 @@ import { classifyFailure, retriesWhenOnline, type FailureKind } from "./failure"
 import { useRetryWhenOnline } from "./online-status";
 import { InlineError, REASONS } from "./InlineError";
 import { StateBlock, type StateIcon } from "./StateBlock";
+import { copyText } from "~/lib/copy-text";
+import { toast } from "~/lib/toast";
 
 const ICONS: Record<FailureKind, StateIcon> = {
   offline: CloudOff,
@@ -131,7 +133,7 @@ function CopyDetailsButton({ error }: { error: Error }) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
     const details = [`${error.name}: ${error.message}`, window.location.pathname, new Date().toISOString()].join("\n");
-    void navigator.clipboard?.writeText(details).then(() => setCopied(true), () => undefined);
+    void copyText(details).then(() => setCopied(true), () => toast.error(t("copyFailed")));
   };
   return (
     <Button type="button" variant="ghost" onClick={copy}>

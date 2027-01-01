@@ -22,6 +22,7 @@ import { MediaUsage } from "./MediaUsage";
 import { isMediaVersionConflict, mediaMetadata } from "../utils/metadata";
 import { changedFields, sameFormValue } from "~/lib/form-values";
 import { Field } from "~/components/ui/field";
+import { copyText } from "~/lib/copy-text";
 
 interface MediaPreviewProps {
   open: boolean;
@@ -213,7 +214,7 @@ export function MediaPreview({ open, file, files, onOpenChange, onNavigate, onUp
   const sourceUrl = file ? (file.kind === "image" ? mediaOriginalUrl(file.url) : file.url) : "";
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(sourceUrl);
+      await copyText(sourceUrl);
       toast.success(t("linkCopied"));
     } catch {
       toast.error(t("copyFailed"));

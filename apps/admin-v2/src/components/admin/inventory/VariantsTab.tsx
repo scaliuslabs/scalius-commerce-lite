@@ -47,6 +47,7 @@ import {
   type VariantSort,
   DEFAULT_VARIANT_SORT,
 } from "./inventory-search";
+import { copyText } from "~/lib/copy-text";
 
 /** Its number field loads with the first time it is opened. */
 const AlertLevelForm = lazy(() => import("./AlertLevelForm").then((module) => ({ default: module.AlertLevelForm })));
@@ -266,7 +267,7 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
             setAdjustOpen(true);
           },
         },
-        ...(copy ? [{ label: tableCopy("copy", { value: variant.sku }), onClick: () => void navigator.clipboard?.writeText(variant.sku) }] : []),
+        ...(copy ? [{ label: tableCopy("copy", { value: variant.sku }), onClick: () => void copyText(variant.sku).then(() => toast.success(tableCopy("copied")), () => toast.error(tableCopy("copyFailed"))) }] : []),
       ]}
     />
   ) : null, [canAdjustStock, r, t, tableCopy]);

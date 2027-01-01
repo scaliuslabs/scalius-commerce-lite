@@ -32,6 +32,7 @@ import { buyerName, channelLabel, threadTitleWithTopic } from "./conversation-fo
 import { threadQueryOptions, type StaffThread } from "~/lib/api-query-options/inbox";
 import { useMarkRead, useUpdateThread } from "./inbox-api";
 import type { InboxSearch } from "./inbox-search";
+import { copyText } from "~/lib/copy-text";
 
 const STATUS_BADGE: Record<string, BadgeVariant> = { open: "attention", pending: "info", closed: "secondary" };
 
@@ -174,7 +175,7 @@ export function ConversationPane({
             </> : null}
 <DropdownMenuItem onSelect={() => setFindOpenFor(data.id)}>{t("find")}</DropdownMenuItem>
             {data.customerId && canViewCustomer ? <DropdownMenuItem asChild><Link to="/admin/customers/$customerId/edit" params={{ customerId: data.customerId }}>{t("viewCustomer")}</Link></DropdownMenuItem> : null}
-            <DropdownMenuItem onSelect={() => { void navigator.clipboard.writeText(new URL(withDashboardBasePath(`/admin/inbox/${encodeURIComponent(data.id)}`), window.location.origin).href).then(() => toast.success(t("linkCopied"))).catch(() => toast.error(t("copyFailed"))); }}>{t("copyLink")}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => { void copyText(new URL(withDashboardBasePath(`/admin/inbox/${encodeURIComponent(data.id)}`), window.location.origin).href).then(() => toast.success(t("linkCopied"))).catch(() => toast.error(t("copyFailed"))); }}>{t("copyLink")}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </header>

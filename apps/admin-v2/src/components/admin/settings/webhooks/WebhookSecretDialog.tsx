@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "~/components/ui/input";
 import { useMessages } from "~/i18n";
 import { webhooksMessages } from "~/i18n/settings-webhooks";
+import { copyText } from "~/lib/copy-text";
 
 /**
  * Shows a new (or rotated) signing secret once, with how receivers check a
@@ -30,7 +31,7 @@ export function WebhookSecretDialog({
   async function copy() {
     if (!secret) return;
     try {
-      await navigator.clipboard.writeText(secret);
+      await copyText(secret);
       setCopied(true);
       toast.success(t("secretCopied"));
     } catch {

@@ -18,6 +18,7 @@ import { toast } from "~/lib/toast";
 import { AppIcon } from "./AppIcon";
 import { pluginKeyFingerprint } from "@scalius/shared/plugins/key-fingerprint";
 import { useCommand } from "~/lib/use-command";
+import { copyText } from "~/lib/copy-text";
 
 interface RegistryAppDialogProps {
   /** The last app opened stays while the dialog closes. */
@@ -57,7 +58,7 @@ export function RegistryAppDialog({ app, liveInstalls, open, onOpenChange }: Reg
 
   const copy = async (command: string) => {
     try {
-      await navigator.clipboard.writeText(command);
+      await copyText(command);
       toast.success(t("commandCopied"));
     } catch {
       // The command stays selectable in the box.

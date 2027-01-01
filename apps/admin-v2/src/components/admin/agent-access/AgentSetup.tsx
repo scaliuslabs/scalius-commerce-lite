@@ -9,6 +9,7 @@ import { aiAccessMessages } from "~/i18n/settings-ai-access";
 import { toast } from "~/lib/toast";
 
 import { getAgentSetupOrigin } from "./api";
+import { copyText } from "~/lib/copy-text";
 
 /** The one command that connects Claude Code, Codex or Cursor to this store. */
 function agentSetupCommand(origin: string): string {
@@ -25,7 +26,7 @@ export function CopyLine({ value, label, copiedMessage }: { value: string; label
   const [copied, setCopied] = useState(false);
   async function copy() {
     try {
-      await navigator.clipboard.writeText(value);
+      await copyText(value);
       setCopied(true);
       toast.success(copiedMessage);
     } catch {
