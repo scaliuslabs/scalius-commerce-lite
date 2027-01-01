@@ -23,7 +23,6 @@ import { Route as AdminAttributesRouteImport } from './routes/admin/attributes'
 import { Route as AdminMediaRouteImport } from './routes/admin/media'
 import { Route as AdminSettingsRouteRouteImport } from './routes/admin/settings/route'
 import { Route as AdminWelcomeRouteImport } from './routes/admin/welcome'
-import { Route as AuthIndexRouteImport } from './routes/auth/index'
 import { Route as AuthForgotPasswordRouteImport } from './routes/auth/forgot-password'
 import { Route as AuthLoginRouteImport } from './routes/auth/login'
 import { Route as AuthResetPasswordRouteImport } from './routes/auth/reset-password'
@@ -207,11 +206,6 @@ const AdminWelcomeRoute = AdminWelcomeRouteImport.update({
   id: '/welcome',
   path: '/welcome',
   getParentRoute: () => AdminRoute,
-} as any)
-const AuthIndexRoute = AuthIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => AuthRoute,
 } as any)
 const AuthForgotPasswordRoute = AuthForgotPasswordRouteImport.update({
   id: '/forgot-password',
@@ -850,7 +844,6 @@ export interface FileRoutesByFullPath {
   '/auth/two-factor': typeof AuthTwoFactorRoute
   '/invoice/$orderId': typeof InvoiceOrderIdRoute
   '/admin/': typeof AdminIndexRoute
-  '/auth/': typeof AuthIndexRoute
   '/admin/apps/$pluginId': typeof AdminAppsPluginIdRoute
   '/admin/articles/new': typeof AdminArticlesNewRoute
   '/admin/brands/new': typeof AdminBrandsNewRoute
@@ -960,6 +953,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/auth': typeof AuthRouteWithChildren
   '/connect': typeof ConnectRoute
   '/device': typeof DeviceRoute
   '/invoices': typeof InvoicesRoute
@@ -977,7 +971,6 @@ export interface FileRoutesByTo {
   '/auth/two-factor': typeof AuthTwoFactorRoute
   '/invoice/$orderId': typeof InvoiceOrderIdRoute
   '/admin': typeof AdminIndexRoute
-  '/auth': typeof AuthIndexRoute
   '/admin/apps/$pluginId': typeof AdminAppsPluginIdRoute
   '/admin/articles/new': typeof AdminArticlesNewRoute
   '/admin/brands/new': typeof AdminBrandsNewRoute
@@ -1107,7 +1100,6 @@ export interface FileRoutesById {
   '/auth/two-factor': typeof AuthTwoFactorRoute
   '/invoice/$orderId': typeof InvoiceOrderIdRoute
   '/admin/': typeof AdminIndexRoute
-  '/auth/': typeof AuthIndexRoute
   '/admin/apps/$pluginId': typeof AdminAppsPluginIdRoute
   '/admin/articles/new': typeof AdminArticlesNewRoute
   '/admin/brands/new': typeof AdminBrandsNewRoute
@@ -1239,7 +1231,6 @@ export interface FileRouteTypes {
     | '/auth/two-factor'
     | '/invoice/$orderId'
     | '/admin/'
-    | '/auth/'
     | '/admin/apps/$pluginId'
     | '/admin/articles/new'
     | '/admin/brands/new'
@@ -1349,6 +1340,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/auth'
     | '/connect'
     | '/device'
     | '/invoices'
@@ -1366,7 +1358,6 @@ export interface FileRouteTypes {
     | '/auth/two-factor'
     | '/invoice/$orderId'
     | '/admin'
-    | '/auth'
     | '/admin/apps/$pluginId'
     | '/admin/articles/new'
     | '/admin/brands/new'
@@ -1495,7 +1486,6 @@ export interface FileRouteTypes {
     | '/auth/two-factor'
     | '/invoice/$orderId'
     | '/admin/'
-    | '/auth/'
     | '/admin/apps/$pluginId'
     | '/admin/articles/new'
     | '/admin/brands/new'
@@ -1715,13 +1705,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/welcome'
       preLoaderRoute: typeof AdminWelcomeRouteImport
       parentRoute: typeof AdminRoute
-    }
-    '/auth/': {
-      id: '/auth/'
-      path: '/'
-      fullPath: '/auth/'
-      preLoaderRoute: typeof AuthIndexRouteImport
-      parentRoute: typeof AuthRoute
     }
     '/auth/forgot-password': {
       id: '/auth/forgot-password'
@@ -2797,7 +2780,6 @@ interface AuthRouteChildren {
   AuthSetupRoute: typeof AuthSetupRoute
   AuthSetup2faRoute: typeof AuthSetup2faRoute
   AuthTwoFactorRoute: typeof AuthTwoFactorRoute
-  AuthIndexRoute: typeof AuthIndexRoute
 }
 
 const AuthRouteChildren: AuthRouteChildren = {
@@ -2807,7 +2789,6 @@ const AuthRouteChildren: AuthRouteChildren = {
   AuthSetupRoute: AuthSetupRoute,
   AuthSetup2faRoute: AuthSetup2faRoute,
   AuthTwoFactorRoute: AuthTwoFactorRoute,
-  AuthIndexRoute: AuthIndexRoute,
 }
 
 const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)

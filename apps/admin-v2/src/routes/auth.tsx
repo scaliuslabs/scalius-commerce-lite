@@ -4,7 +4,7 @@
  * card through <Outlet />.
  */
 import { useEffect } from "react";
-import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { AuthLogo } from "~/components/admin/layout/AuthLogo";
@@ -12,6 +12,10 @@ import { LOCALES, setLocale, useLocale, useMessages, type Locale } from "~/i18n"
 import { authMessages } from "~/i18n/auth";
 
 export const Route = createFileRoute("/auth")({
+  // The bare address is the sign-in page: on its own this layout is an empty card.
+  beforeLoad: ({ location }) => {
+    if (/^\/auth\/?$/.test(location.pathname)) throw redirect({ to: "/auth/login" });
+  },
   component: AuthLayout,
 });
 
