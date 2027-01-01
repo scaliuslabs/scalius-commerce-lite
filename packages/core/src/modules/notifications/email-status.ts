@@ -14,7 +14,7 @@ import { EMAIL_PAUSE, listNotificationProviderBlocks, type NotificationProviderB
 
 /** What is in a sender's way: its own refusal, a saved key that no longer opens, or an app's trouble. */
 export const EMAIL_ROW_PROBLEMS = [...EMAIL_PROBLEMS, "unreadable", "app"] as const;
-export type EmailRowProblem = (typeof EMAIL_ROW_PROBLEMS)[number];
+type EmailRowProblem = (typeof EMAIL_ROW_PROBLEMS)[number];
 
 /** `off`: nobody is chosen; `incomplete`: the one chosen lacks a key or an address; `problem`: it refused, and its messages wait; `untested`; `ready`: a test was taken. */
 export const EMAIL_ROW_STATES = ["off", "incomplete", "problem", "untested", "ready"] as const;

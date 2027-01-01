@@ -39,7 +39,7 @@ export const SERVICE_FIELDS = {
   ],
 } as const satisfies Record<string, ReadonlyArray<{ name: keyof EmailSettings; label: Word; help: Word; secret?: boolean; placeholder?: string }>>;
 export type BuiltInService = keyof typeof SERVICE_FIELDS;
-export const BUILT_IN_SERVICES = Object.keys(SERVICE_FIELDS) as BuiltInService[];
+const BUILT_IN_SERVICES = Object.keys(SERVICE_FIELDS) as BuiltInService[];
 
 /** Cloudflare's terms allow no marketing. */
 export const servicesFor = (row: EmailRow) => BUILT_IN_SERVICES.filter((id) => row === "store" || id !== "cloudflare");

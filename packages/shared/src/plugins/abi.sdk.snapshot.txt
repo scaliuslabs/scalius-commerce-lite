@@ -11026,7 +11026,7 @@ export interface PluginMessageLater {
     reason: PluginMessageRefusal | (string & {});
     duplicate?: boolean;
 }
-export type PluginMessageRefusal = "limit" | "no_consent" | "no_contact" | "quiet_hours" | "provider_failed" | "unconfirmed" | "window_closed" | "nothing_to_pay" | "not_payable" | "links_off" | "not_their_order";
+export type PluginMessageRefusal = "limit" | "no_consent" | "no_contact" | "quiet_hours" | "provider_failed" | "not_set_up" | "unconfirmed" | "window_closed" | "nothing_to_pay" | "not_payable" | "links_off" | "not_their_order";
 export interface PluginMessageRefused {
     status: "refused";
     reason: PluginMessageRefusal | (string & {});

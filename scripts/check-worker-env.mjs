@@ -359,6 +359,15 @@ function extractBalancedBlock(source, startIndex) {
       continue;
     }
 
+    // A comment's apostrophe or brace opens nothing.
+    const comment = char === "/" ? { "/": "\n", "*": "*/" }[source[index + 1]] : undefined;
+    if (comment) {
+      const end = source.indexOf(comment, index + 2);
+      if (end < 0) break;
+      index = end + comment.length - 1;
+      continue;
+    }
+
     if (char === "\"" || char === "'" || char === "`") {
       inString = true;
       quote = char;

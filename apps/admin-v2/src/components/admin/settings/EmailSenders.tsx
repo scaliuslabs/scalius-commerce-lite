@@ -188,7 +188,7 @@ function SenderCard({ row, form, apps, nameOf }: { row: EmailRow; form: Form; ap
     <SettingsCard id={CARD_ID[row]} header={<CardTitle row={row} settings={savedValues} />}>
       {edited ? <p className="text-body text-muted-foreground">{t("saveToCheck")}</p> : <StateLine row={row} settings={savedValues} nameOf={nameOf} />}
       <SettingsField id={fieldId(choiceField)} label={t("sendWith")}>
-        <RadioGroup value={id || (chosen || row === "marketing" ? "none" : "")} onValueChange={(next) => choose(next === "none" ? "" : next)} className="gap-0">
+        <RadioGroup value={id || (chosen || row === "marketing" ? "none" : "")} onValueChange={(next) => choose(next === "none" ? "" : next)}>
           {row === "marketing" ? <Choice value="none" label={t("nobody")} help={t("nobodyHelp")} /> : values.included ? <Choice value="none" label={t("included")} help={t("includedHelp")} /> : null}
           {servicesFor(row).map((service) => <Choice key={service} value={service} label={t(service)} help={t(`${service}Help`)} />)}
           {apps.map((candidate) => <AppChoice key={candidate.id} app={candidate} />)}
@@ -207,7 +207,7 @@ function SenderCard({ row, form, apps, nameOf }: { row: EmailRow; form: Form; ap
 
 function Choice({ value, label, help }: { value: string; label: string; help: string }) {
   return (
-    <label className="flex min-h-11 items-start gap-2 py-2 text-body">
+    <label className="flex min-h-11 items-start gap-2 py-1 text-body">
       <span className="flex h-lh items-center"><RadioGroupItem value={value} /></span>
       <span>
         {label}
