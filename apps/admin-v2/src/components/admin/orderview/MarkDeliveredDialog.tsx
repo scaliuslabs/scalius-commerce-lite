@@ -33,7 +33,7 @@ export function MarkDeliveredDialog({ open, onOpenChange, order, onConfirm }: {
           <AlertDialogDescription>{t("cancel.body")}</AlertDialogDescription>
         </AlertDialogHeader>
         <label className="flex items-start gap-3 text-body">
-          <Checkbox checked={notify} onCheckedChange={(checked) => setNotify(checked === true)} className="mt-0.5" />
+          <Checkbox checked={notify} onCheckedChange={(checked) => setNotify(checked === true)} firstLine />
           <span>{t("deliver.notifyChoice")}</span>
         </label>
         <AlertDialogFooter>

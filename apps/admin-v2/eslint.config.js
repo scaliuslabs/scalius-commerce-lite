@@ -69,6 +69,10 @@ const designRules = [
   })),
   ...classRule(`^(?=.*(^|\\s)border(\\s|$))(?=.*(^|\\s)shadow-(?!none)).*$`, "Never a border and a drop shadow together: use a shadow token (it carries its own ring edge) or a ring."),
   ...classRule(`^(?=.*(^|\\s)${variant}sticky(\\s|$))(?!.*(^|\\s)${variant}border(-[trblxy])?(\\s|$)).*$`, "Sticky bars need a border separating them from the content."),
+  {
+    selector: "JSXOpeningElement[name.name=/^(Checkbox|RadioGroupItem)$/] > JSXAttribute[name.name='className'] Literal[value=/(^|\\s)-?m[tblrxyse]?-/]",
+    message: "A margin on a tick box undoes its touch area's: beside words of several lines use firstLine (DESIGN.md C6).",
+  },
   // C6: a 44px target turns compact only with a mouse or trackpad, never by width alone (a touch tablet is wide).
   ...classRule(
     `^(?=.*(^|\\s)(min-)?(h|size|w|min-w)-11(\\s|$))(?!.*pointer-coarse:)(?=.*(^|\\s)(sm|md|lg|xl|2xl|nav):(min-)?(h|size|w|min-w)-[0-9.]+(\\s|$)).*$`,

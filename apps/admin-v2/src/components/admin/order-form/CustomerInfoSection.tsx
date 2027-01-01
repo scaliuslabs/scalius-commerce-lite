@@ -372,7 +372,7 @@ export function CustomerInfoSection() {
           />
           {customerEmail || customerPhone ? (
             <label className="flex items-start gap-3 text-body">
-              <Checkbox checked={notifyCustomer} onCheckedChange={(checked) => onNotifyCustomerChange?.(checked === true)} className="mt-0.5" />
+              <Checkbox checked={notifyCustomer} onCheckedChange={(checked) => onNotifyCustomerChange?.(checked === true)} firstLine />
               <span>{t("notifyCreated")}</span>
             </label>
           ) : null}

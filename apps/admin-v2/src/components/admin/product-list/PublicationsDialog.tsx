@@ -86,7 +86,7 @@ export function PublicationsDialog({ action, target, filter, bulk, open, onOpenC
                       setError(null);
                       setChosen((current) => checked === true ? [...current, channel.id] : current.filter((entry) => entry !== channel.id));
                     }}
-                    className="mt-0.5"
+                    firstLine
                   />
                   <span className="min-w-0 break-words">
                     {salesChannelName(channel)}

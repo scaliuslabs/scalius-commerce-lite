@@ -92,6 +92,18 @@ export function controlHeightFindings(controls) {
  * Fields of one form section whose left edges almost line up but not quite.
  *   field: { id, section, x, y, w, h }
  */
+/**
+ * Judges `collectMarks()`: a tick box, radio or switch beside its words stands
+ * on their first line, or in the middle of all of them.
+ */
+export function offLineMarks(marks) {
+  return marks.flatMap(({ name, kind, box, words, first, block }) => {
+    const beside = box.right <= words.left + 1 || box.left >= words.right - 1;
+    const off = Math.abs(box.middle - first) <= Math.abs(box.middle - block) ? box.middle - first : box.middle - block;
+    return beside && Math.abs(off) > 4 ? [`${kind} "${name}": ${Math.abs(Math.round(off))}px ${off > 0 ? "under" : "over"} its words`] : [];
+  });
+}
+
 export function fieldAlignmentFindings(fields) {
   const findings = [];
   const bySection = new Map();

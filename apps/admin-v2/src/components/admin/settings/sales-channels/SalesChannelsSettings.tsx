@@ -240,7 +240,7 @@ function ManageChannelDialog({ channel, locations, choosesLocations: storeChoose
                             ? [...new Set([...current, location.id])]
                             : current.filter((entry) => entry !== location.id));
                         }}
-                        className="mt-0.5"
+                        firstLine
                       />
                       <span className="min-w-0 break-words">
                         {location.name}

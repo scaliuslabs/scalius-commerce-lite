@@ -14,8 +14,9 @@ import {
   findLeaks,
   shadeFindings,
   skeletonShapeFinding,
+  offLineMarks,
 } from "./analysis.mjs";
-import { collectFacts, collectShades, collectTruncation, installResponseProbe, markFocused, readResponse } from "./page-facts.mjs";
+import { collectFacts, collectMarks, collectShades, collectTruncation, installResponseProbe, markFocused, readResponse } from "./page-facts.mjs";
 import { isGating, polishIds } from "./rules.mjs";
 
 export const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -120,6 +121,12 @@ async function judgeShades(page) {
   if (light.length) findings.push(finding("shade-light", "moderate", "A shade is lighter than the surface it falls on.", light, light.length));
   if (idle.length) findings.push(finding("shade-idle", "moderate", "A pinned column casts a shade with nothing hidden under it.", idle, idle.length));
   return findings;
+}
+
+/** Tick boxes, radios and switches against the words beside them. */
+async function judgeMarks(page) {
+  const off = offLineMarks(await page.evaluate(collectMarks));
+  return off.length ? [finding("mark-off-line", "moderate", "A control stands off the line of its words.", off.slice(0, 10), off.length)] : [];
 }
 
 /** The rules about text that is cut, tried with long values. */
@@ -368,7 +375,7 @@ export async function auditPage({ context, job, width, locale, baseOrigin, axeSo
     findings.push(...judgeRender(facts, { routePath: job.path, wantedUrl: job.url, finalUrl: page.url(), errorTitles }));
     findings.push(...judgeFacts(facts, { locale, languageAllow }));
 
-    findings.push(...judgeTruncation(await page.evaluate(collectTruncation)), ...(await judgeShades(page)));
+    findings.push(...judgeTruncation(await page.evaluate(collectTruncation)), ...(await judgeMarks(page)), ...(await judgeShades(page)));
 
     findings.push(...(await runAxe(page, axeSource)));
 

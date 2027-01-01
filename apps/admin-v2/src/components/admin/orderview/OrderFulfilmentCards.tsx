@@ -20,7 +20,8 @@ import {
 import { Badge, type BadgeVariant } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "~/components/ui/card";
-import { standaloneLinkTarget } from "~/components/ui/link";
+import { cn } from "@scalius/shared/utils";
+import { LINE_MENU_BUTTON, LINE_NAME_LINK } from "~/components/admin/shared/LineTable";
 import { LazyMenu } from "~/components/ui/lazy-menu";
 import { useOrderMoney as useOrderFmt } from "~/hooks/use-order-currency";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
@@ -203,7 +204,7 @@ function LineRow({ line, money, order, returned }: {
         )}
       </div>
       <div className="min-w-0 flex-1 break-words">
-        <RecordLink record="product" id={item.productId} className={`${standaloneLinkTarget} font-medium wrap-anywhere hover:underline`} plainClassName="font-medium wrap-anywhere">
+        <RecordLink record="product" id={item.productId} className={cn(LINE_NAME_LINK, "font-medium wrap-anywhere")} plainClassName="font-medium wrap-anywhere">
           {item.productName || t("items.unnamed")}
         </RecordLink>
         {item.variantLabel ? <p className="text-muted-foreground">{item.variantLabel}</p> : null}
@@ -418,7 +419,7 @@ function FulfilledCard({ order, group, number, money, returned, request }: {
     <LazyMenu
       menu={FulfilledActionsMenu}
       trigger={(
-        <Button variant="ghost" size="icon-sm" aria-label={t("fulfilled.actions")} title={t("fulfilled.actions")}>
+        <Button variant="ghost" size="icon-sm" className={LINE_MENU_BUTTON} aria-label={t("fulfilled.actions")} title={t("fulfilled.actions")}>
           <MoreHorizontal className="size-4" />
         </Button>
       )}

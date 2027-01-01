@@ -361,6 +361,35 @@ export function collectFacts() {
   return facts;
 }
 
+/** In the page: where each tick box, radio and switch stands against the words beside it. */
+export function collectMarks() {
+  const marks = [];
+  for (const control of document.querySelectorAll("[role=checkbox],[role=radio],[role=switch]")) {
+    const shape = control.firstElementChild && control.getAttribute("role") !== "switch" ? control.firstElementChild : control;
+    const box = shape.getBoundingClientRect();
+    const ids = control.getAttribute("aria-labelledby");
+    const words = (ids && document.getElementById(ids.split(/\s+/)[0])) ?? (control.id && document.querySelector(`label[for="${CSS.escape(control.id)}"]`)) ?? control.closest("label");
+    if (!box.width || !words) continue;
+    const lines = [];
+    const walker = document.createTreeWalker(words, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (control.contains(node) || !node.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      lines.push(...[...range.getClientRects()].filter((rect) => rect.width > 1));
+    }
+    if (!lines.length) continue;
+    marks.push({
+      name: words.textContent.replace(/\s+/g, " ").trim().slice(0, 50), kind: control.getAttribute("role"),
+      box: { left: box.left, right: box.right, middle: (box.top + box.bottom) / 2 },
+      words: { left: Math.min(...lines.map((rect) => rect.left)), right: Math.max(...lines.map((rect) => rect.right)) },
+      first: (lines[0].top + lines[0].bottom) / 2,
+      block: (Math.min(...lines.map((rect) => rect.top)) + Math.max(...lines.map((rect) => rect.bottom))) / 2,
+    });
+  }
+  return marks;
+}
+
 /**
  * The shades and glows on the page as it is drawn now: gradients that fade out
  * and blurred box shadows, each with the colour it lays on the surface behind
