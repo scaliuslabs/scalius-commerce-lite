@@ -36,6 +36,7 @@ export interface Product {
     selectedOptions: Array<{ name: string; value: string }>;
     weight: number | null;
     sku: string;
+    barcode?: string | null;
     price: number;
     stock: number;
     reservedStock?: number | null;

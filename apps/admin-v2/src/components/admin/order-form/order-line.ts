@@ -25,6 +25,7 @@ function normalizeVariant(variant: RawProductVariant): ProductVariant {
         ? parseFloat(variant.weight) || null
         : (variant.weight ?? null),
     sku: variant.sku || "",
+    barcode: variant.barcode ?? null,
     price: variant.price ?? 0,
     stock: variant.stock ?? 0,
     reservedStock: variant.reservedStock ?? 0,
