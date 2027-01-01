@@ -2227,6 +2227,13 @@
       "when": 1798747977866,
       "tag": "0317_theme_template_releases",
       "breakpoints": true
+    },
+    {
+      "idx": 318,
+      "version": "6",
+      "when": 1798775985926,
+      "tag": "0318_theme_template_releases_table",
+      "breakpoints": true
     }
   ]
 }

@@ -264,7 +264,7 @@ export const themeTemplateDesigns = sqliteTable("theme_template_designs", {
  * apply and at an update taken, and before an app update replaces the
  * manifest a theme in use stands on. Never live.
  */
-export const themeTemplateBases = sqliteTable("theme_template_bases", {
+export const themeTemplateReleases = sqliteTable("theme_template_releases", {
     template: text("template").notNull(),
     /** A fingerprint of the declaration (`storefrontTemplateReleaseOf`); `kept` for the one a store had before documents named theirs. */
     release: text("release").notNull(),
@@ -282,11 +282,11 @@ export const themeTemplateBases = sqliteTable("theme_template_bases", {
         .default(UNIX_NOW),
 }, (table) => [
     primaryKey({ columns: [table.template, table.release] }),
-    check("theme_template_bases_template_shape", sql`length(${table.template}) BETWEEN 3 AND 200 AND instr(${table.template}, '/') > 1`),
-    check("theme_template_bases_release_shape", sql`length(${table.release}) BETWEEN 1 AND 32`),
-    check("theme_template_bases_source_check", sql`${table.source} IN ('apply', 'review', 'update')`),
-    check("theme_template_bases_theme_json", sql`json_valid(${table.theme}) AND json_type(${table.theme}) = 'object' AND length(${table.theme}) <= 262144`),
-    check("theme_template_bases_version_shape", sql`length(${table.appVersion}) BETWEEN 1 AND 80 AND ${table.themeVersion} >= 1`),
+    check("theme_template_releases_template_shape", sql`length(${table.template}) BETWEEN 3 AND 200 AND instr(${table.template}, '/') > 1`),
+    check("theme_template_releases_release_shape", sql`length(${table.release}) BETWEEN 1 AND 32`),
+    check("theme_template_releases_source_check", sql`${table.source} IN ('apply', 'review', 'update')`),
+    check("theme_template_releases_theme_json", sql`json_valid(${table.theme}) AND json_type(${table.theme}) = 'object' AND length(${table.theme}) <= 262144`),
+    check("theme_template_releases_version_shape", sql`length(${table.appVersion}) BETWEEN 1 AND 80 AND ${table.themeVersion} >= 1`),
 ]);
 
 /**

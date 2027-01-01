@@ -2,14 +2,14 @@
 // templates a store's theme may stand on. Before it does, each of the app's
 // templates the store's theme uses (the live theme, the draft or a remembered
 // design) and stands on in that very release is kept as a base
-// (`theme_template_bases`, source `update`): a theme names its release
+// (`theme_template_releases`, source `update`): a theme names its release
 // (`apps.templateRelease`); one that names none is taken to stand on the
 // release replaced, where the store kept no record at all. A template update
 // then merges against it (`planStorefrontTemplateUpdate`). Written in the
 // update's own batch, so it records exactly the release the update replaces.
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
-import { themeSettings, themeSettingsDrafts, themeTemplateBases, themeTemplateDesigns } from "@scalius/database/schema";
+import { themeSettings, themeSettingsDrafts, themeTemplateReleases, themeTemplateDesigns } from "@scalius/database/schema";
 import { storefrontTemplateReleaseOf } from "@scalius/shared/storefront-theme";
 import type { PluginManifest } from "@scalius/shared/plugins";
 
@@ -31,7 +31,7 @@ export async function themeTemplateBasesBeforeUpdate(db: Database, pluginId: str
   const keys = templates.map((template) => `${pluginId}/${template.id}`);
   const [used, recorded] = await Promise.all([
     usedTemplates(db),
-    db.select({ key: themeTemplateBases.template, release: themeTemplateBases.release }).from(themeTemplateBases).where(inArray(themeTemplateBases.template, keys)),
+    db.select({ key: themeTemplateReleases.template, release: themeTemplateReleases.release }).from(themeTemplateReleases).where(inArray(themeTemplateReleases.template, keys)),
   ]);
   return templates.flatMap((template) => {
     const key = `${pluginId}/${template.id}`;
@@ -39,7 +39,7 @@ export async function themeTemplateBasesBeforeUpdate(db: Database, pluginId: str
     const kept = recorded.filter((row) => row.key === key);
     const stands = used.some((each) => each.key === key && (each.release === null ? kept.length === 0 : each.release === release));
     if (!stands || kept.some((row) => row.release === release)) return [];
-    return [db.insert(themeTemplateBases).values({
+    return [db.insert(themeTemplateReleases).values({
       template: key,
       release,
       pluginId,
@@ -73,8 +73,8 @@ async function usedTemplates(db: Database): Promise<Array<{ key: string; release
  */
 export async function themeTemplateBasesAfterUninstall(db: Database, pluginId: string) {
   const used = [...new Set((await usedTemplates(db)).map(({ key }) => key))];
-  return [db.delete(themeTemplateBases).where(and(
-    eq(themeTemplateBases.pluginId, pluginId),
-    ...(used.length > 0 ? [notInArray(themeTemplateBases.template, used)] : []),
+  return [db.delete(themeTemplateReleases).where(and(
+    eq(themeTemplateReleases.pluginId, pluginId),
+    ...(used.length > 0 ? [notInArray(themeTemplateReleases.template, used)] : []),
   ))];
 }

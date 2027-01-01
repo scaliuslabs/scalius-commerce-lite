@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "c78c7613-8f2f-4eed-ab06-cdb0d4610b5e",
-  "prevId": "75958977-4b0f-4ed1-b3ab-85e3e229bae8",
+  "id": "64401b29-f5a1-4e2f-990e-d80fb13b0990",
+  "prevId": "c78c7613-8f2f-4eed-ab06-cdb0d4610b5e",
   "tables": {
     "account": {
       "name": "account",
@@ -26069,8 +26069,60 @@
         }
       }
     },
-    "theme_template_bases": {
-      "name": "theme_template_bases",
+    "theme_template_designs": {
+      "name": "theme_template_designs",
+      "columns": {
+        "template": {
+          "name": "template",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "theme": {
+          "name": "theme",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(strftime('%s','now') as int))"
+        }
+      },
+      "indexes": {
+        "theme_template_designs_updated_at_idx": {
+          "name": "theme_template_designs_updated_at_idx",
+          "columns": [
+            "updated_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "theme_template_designs_template_shape": {
+          "name": "theme_template_designs_template_shape",
+          "value": "length(\"theme_template_designs\".\"template\") BETWEEN 1 AND 200"
+        }
+      }
+    },
+    "theme_template_releases": {
+      "name": "theme_template_releases",
       "columns": {
         "template": {
           "name": "template",
@@ -26133,87 +26185,35 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {
-        "theme_template_bases_template_release_pk": {
+        "theme_template_releases_template_release_pk": {
           "columns": [
             "template",
             "release"
           ],
-          "name": "theme_template_bases_template_release_pk"
+          "name": "theme_template_releases_template_release_pk"
         }
       },
       "uniqueConstraints": {},
       "checkConstraints": {
-        "theme_template_bases_template_shape": {
-          "name": "theme_template_bases_template_shape",
-          "value": "length(\"theme_template_bases\".\"template\") BETWEEN 3 AND 200 AND instr(\"theme_template_bases\".\"template\", '/') > 1"
+        "theme_template_releases_template_shape": {
+          "name": "theme_template_releases_template_shape",
+          "value": "length(\"theme_template_releases\".\"template\") BETWEEN 3 AND 200 AND instr(\"theme_template_releases\".\"template\", '/') > 1"
         },
-        "theme_template_bases_release_shape": {
-          "name": "theme_template_bases_release_shape",
-          "value": "length(\"theme_template_bases\".\"release\") BETWEEN 1 AND 32"
+        "theme_template_releases_release_shape": {
+          "name": "theme_template_releases_release_shape",
+          "value": "length(\"theme_template_releases\".\"release\") BETWEEN 1 AND 32"
         },
-        "theme_template_bases_source_check": {
-          "name": "theme_template_bases_source_check",
-          "value": "\"theme_template_bases\".\"source\" IN ('apply', 'review', 'update')"
+        "theme_template_releases_source_check": {
+          "name": "theme_template_releases_source_check",
+          "value": "\"theme_template_releases\".\"source\" IN ('apply', 'review', 'update')"
         },
-        "theme_template_bases_theme_json": {
-          "name": "theme_template_bases_theme_json",
-          "value": "json_valid(\"theme_template_bases\".\"theme\") AND json_type(\"theme_template_bases\".\"theme\") = 'object' AND length(\"theme_template_bases\".\"theme\") <= 262144"
+        "theme_template_releases_theme_json": {
+          "name": "theme_template_releases_theme_json",
+          "value": "json_valid(\"theme_template_releases\".\"theme\") AND json_type(\"theme_template_releases\".\"theme\") = 'object' AND length(\"theme_template_releases\".\"theme\") <= 262144"
         },
-        "theme_template_bases_version_shape": {
-          "name": "theme_template_bases_version_shape",
-          "value": "length(\"theme_template_bases\".\"app_version\") BETWEEN 1 AND 80 AND \"theme_template_bases\".\"theme_version\" >= 1"
-        }
-      }
-    },
-    "theme_template_designs": {
-      "name": "theme_template_designs",
-      "columns": {
-        "template": {
-          "name": "template",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "theme": {
-          "name": "theme",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(cast(strftime('%s','now') as int))"
-        }
-      },
-      "indexes": {
-        "theme_template_designs_updated_at_idx": {
-          "name": "theme_template_designs_updated_at_idx",
-          "columns": [
-            "updated_at"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "theme_template_designs_template_shape": {
-          "name": "theme_template_designs_template_shape",
-          "value": "length(\"theme_template_designs\".\"template\") BETWEEN 1 AND 200"
+        "theme_template_releases_version_shape": {
+          "name": "theme_template_releases_version_shape",
+          "value": "length(\"theme_template_releases\".\"app_version\") BETWEEN 1 AND 80 AND \"theme_template_releases\".\"theme_version\" >= 1"
         }
       }
     },
