@@ -422,6 +422,19 @@ async function pressedTwice(page) {
   return (await contact.inputValue()).startsWith("017") ? [] : ["the second press takes the keyboard from the sign-in"];
 }
 
+/** An app's picture that its new release no longer brings: the empty cart stands without it, and no broken mark with it. */
+async function pictureGone(page) {
+  await page.waitForLoadState("networkidle").catch(() => {});
+  const seen = await page.evaluate(async () => {
+    const empty = document.querySelector("[data-cart-empty]");
+    const add = (part) => { const image = Object.assign(new Image(48, 48), { alt: "", src: `/gone-${part}.svg` }); image.dataset.part = part; empty.prepend(image); return image; };
+    const images = ["cart-empty-icon", "another"].map(add);
+    await Promise.all(images.map((image) => new Promise((done) => { image.onerror = done; image.onload = done; })));
+    return images.map((image) => ({ part: image.dataset.part, room: image.getBoundingClientRect().height, shown: image.checkVisibility({ visibilityProperty: true }) }));
+  });
+  return seen.flatMap(({ part, room, shown }) => [...(shown ? [`the broken mark of ${part} is seen`] : []), ...(part === "cart-empty-icon" && room ? ["an empty cart keeps room for a picture that is gone"] : [])]);
+}
+
 /** One look of each theme: its product page may stand in a layout of its own. */
 const looks = (wanted) => entries.filter(({ page, look, theme }, _, all) => page === wanted && look === all.find((each) => each.theme === theme).look);
 const cases = [
@@ -437,6 +450,7 @@ const cases = [
   ...carts.flatMap(({ look, id, storage }) => [["phone", tap], ["computer", click]].map(([size, press]) => ({ name: `city list, ${look}, ${size}`, id, path: "/cart", size, storage, run: (page) => cityList(page, press, size === "phone") }))),
   ...["theme-studio-studio-home", "theme-nest-nest-home"].map((id) => ({ name: `next slide, ${id}`, id, path: "/", size: "phone", run: nextSlide })),
   ...["theme-studio-studio-home", "theme-nest-nest-home"].map((id) => ({ name: `double press, ${id}`, id, path: "/", size: "computer", run: pressedTwice })),
+  { name: "a picture that is gone, empty cart", id: "theme-studio-studio-home", path: "/cart", size: "phone", run: pictureGone },
   { name: "city list, what Chrome takes it for", id: carts[0].id, path: "/cart", size: "phone", storage: carts[0].storage, chrome: true, run: (page) => chromesGuess(page, tap) },
 ].filter(({ name }) => name.includes(ONLY));
 
