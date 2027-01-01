@@ -726,7 +726,7 @@ export function ScannerApp({ token }: ScannerAppProps) {
           <ClipboardList className="size-5" />
           {history.length > 0 ? (
             <span className="absolute -inset-e-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-body font-medium text-primary-foreground">
-              {history.length > 9 ? "9+" : formatNumber(history.length)}
+              {formatNumber(Math.min(history.length, 9))}{history.length > 9 ? "+" : ""}
             </span>
           ) : null}
         </button>
