@@ -67,7 +67,7 @@ export function PageHeader({ title, backTo, backLabel, backOnlyWithoutPanel = fa
           fit; a record title keeps at least 192px, so "More actions" drops under it instead of squeezing it to one word a line. */}
       <div data-title-block="" className={cn("flex min-w-0 flex-1 flex-col gap-1", backTo ? "basis-48" : "basis-auto")}>
         <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-2">
-          <h1 data-slot="page-title" className="min-w-0 break-words py-[calc((2.25rem-1lh)/2)] text-heading-lg">{title}</h1>
+          <h1 data-slot="page-title" className="min-w-0 break-words title-line text-heading-lg">{title}</h1>
           {status}
           {/* Avatars are 28px on a 36px line: arrivals never change the header's height (W1).
               Phones reserve no box: a long title fills the line, and an empty reserved box
