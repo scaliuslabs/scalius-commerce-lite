@@ -31,7 +31,6 @@ const PURCHASE_ORDER_PRINT_CSS = `
   .po-totals { margin: 16px 0 0 auto; width: 280px; }
   .po-totals div { display: flex; justify-content: space-between; padding: 2px 0; }
   .po-total { border-top: 1px solid #999; margin-top: 4px; padding-top: 6px !important; font-weight: 600; }
-  .po-notes { margin-top: 24px; white-space: pre-wrap; }
 `;
 
 /** The purchase order as a paper document: who, where, when, the lines and the totals. */
@@ -110,12 +109,6 @@ function PurchaseOrderSheet({ order, storeName, t, money }: {
         {order.taxMinor ? <div><span>{t("tax")}</span><span className="po-num">{money(order.taxMinor)}</span></div> : null}
         <div className="po-total"><span>{t("total")}</span><span className="po-num">{money(order.totalMinor)}</span></div>
       </div>
-      {order.notes ? (
-        <div className="po-notes">
-          <div className="po-label">{t("notes")}</div>
-          {order.notes}
-        </div>
-      ) : null}
     </div>
   );
 }

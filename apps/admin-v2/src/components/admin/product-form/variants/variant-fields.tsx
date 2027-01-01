@@ -284,6 +284,8 @@ export function AdvancedSkuFields({ readOnly = false, variant, name, issueFor, o
   const kindRules = useProductKindRules();
   const { showDiscount, showWeight, showInventory, giftCard } = kindRules;
   const bundle = useIsKitSku(variant.id);
+  // Orders placed while it was off hold no units, and take none when they are sent.
+  const [wasTracked] = React.useState(variant.trackInventory);
   const warrantyField = warranty && !giftCard ? (
     // The field's code is small and loads fast: its place stays empty meanwhile.
     <React.Suspense fallback={<div className="h-9" aria-hidden="true" />}>
@@ -372,6 +374,7 @@ export function AdvancedSkuFields({ readOnly = false, variant, name, issueFor, o
           {t("trackQuantity")}
         </label>
       ) : null}
+      {showInventory && !bundle && !wasTracked && variant.trackInventory ? <p className="text-body text-muted-foreground">{t("trackingStarts")}</p> : null}
     </div>
   );
 }

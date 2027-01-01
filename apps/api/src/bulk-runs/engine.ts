@@ -41,6 +41,7 @@ import { bulkUpdateProducts, PRODUCT_BULK_UPDATE_MOVED, productListConditions, p
 import { addTagsToCustomers, removeTagsFromCustomers } from "@scalius/core/modules/customers";
 import { setProductPublications } from "@scalius/core/modules/sales-channels";
 import {
+  countNote,
   executeStockCommand,
   resolveActiveInventoryLocation,
   StockCommandSubjectMovedError,
@@ -805,7 +806,7 @@ async function countStockChunk(db: Database, row: BulkRunRow, input: BulkSetStoc
         // The delta is the count less the on-hand of this read, so it books only on that stock: when units left meanwhile the chunk is planned again.
         expectedOnHand: line.row.onHand,
         ...(line.row.expectedStockVersion === undefined ? {} : { expectedStockVersion: line.row.expectedStockVersion }),
-        notes: `${reason}: ${location.name} counted ${line.row.quantity}`,
+        notes: countNote(reason, line.row.onHand, line.row.quantity),
       }));
       return {
         lines,

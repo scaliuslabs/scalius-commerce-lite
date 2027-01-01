@@ -57,6 +57,7 @@ import {
     isInventoryLocationRequiredError,
     movementIdFor,
     normalizeInventoryOperationKey,
+    countNote,
     refreshLowStockAlerts,
     type InventoryLocationRef,
 } from "../inventory";
@@ -202,7 +203,7 @@ export type ProductBulkEditOutcome =
     | { id: string; status: "saved"; aggregateRevision: number }
     | { id: string; status: "failed"; code: string; message: string; field?: string };
 
-/** The ledger note of a counted quantity set in the bulk editor. */
+/** The reason in the ledger of a quantity counted in the bulk editor. */
 export const PRODUCT_BULK_EDIT_STOCK_REASON = "Bulk edit";
 
 /**
@@ -424,7 +425,7 @@ export async function saveProductBulkEdits(
             b: onHand.get(sku.id) ?? 0,
             d: sku.onHand - (onHand.get(sku.id) ?? 0),
             m: await movementIdFor(productKey, sku.id),
-            n: `${PRODUCT_BULK_EDIT_STOCK_REASON}: ${location?.name ?? ""} counted ${sku.onHand}`,
+            n: countNote(PRODUCT_BULK_EDIT_STOCK_REASON, onHand.get(sku.id) ?? 0, sku.onHand),
         })));
         const weights = (row.skus ?? []).filter((sku) => sku.weightGrams !== undefined)
             .map((sku) => ({ p: row.id, v: sku.id, g: sku.weightGrams ?? null }));

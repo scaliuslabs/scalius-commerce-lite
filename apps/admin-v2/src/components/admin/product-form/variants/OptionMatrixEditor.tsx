@@ -854,6 +854,8 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
             {t("trackQuantity")}
           </label>
           )}
+          {/* Orders placed while it was off hold no units, and take none when they are sent. */}
+          {defaultSku && !defaultSku.trackInventory && !digitalSimple && !readOnly && simpleSku.trackInventory ? <p className="text-body text-muted-foreground">{t("trackingStarts")}</p> : null}
           {digitalSimple ? (
             <p className="text-body text-muted-foreground">
               {d(keepsTracking ? "stockPoolKeepsTracking" : "stockUntrackedHelp")}
