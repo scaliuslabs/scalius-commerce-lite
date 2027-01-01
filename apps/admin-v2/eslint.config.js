@@ -51,6 +51,11 @@ const designRules = [
     selector: ":matches(Identifier, JSXIdentifier)[name='NativeSelect']",
     message: "NativeSelect was removed: use SearchableSelect.",
   },
+  {
+    // A block in a paragraph is no HTML: the browser splits the paragraph, and React reports it on every load.
+    selector: "JSXElement[openingElement.name.name='p'] JSXOpeningElement[name.name=/^(Skeleton|Card|div|ul|ol|table)$/]",
+    message: "A <p> holds words only: put a placeholder or another block in a <div>.",
+  },
   ...classRule(`(^|\\s)${variant}text-(xs|sm|base|lg|xl|[2-9]xl)(\\s|$)`, "Use the type scale: text-caption, text-body, text-body-lg or text-heading-sm/md/lg/xl (DESIGN.md)."),
   ...classRule(`(^|\\s)${variant}font-(bold|extrabold|black)(\\s|$)`, "Never bold: headings are font-semibold, inline emphasis font-medium."),
   ...classRule(`(^|\\s)${variant}tracking-`, "Never change the font's tracking."),

@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Button } from "~/components/ui/button";
 import { CardRow } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -56,8 +57,10 @@ export function SegmentPreview({ definition }: { definition: CustomerSegmentDefi
                 <p className="text-body text-muted-foreground">{t("previewFirst", { count: data.customers.length })}</p>
                 <ul className="divide-y border-t">
                   {data.customers.map((customer) => (
-                    <li key={customer.id} className="py-2 text-body">
-                      <CustomerCell customer={customer} to={`/admin/customers/${customer.id}/edit`} />
+                    <li key={customer.id}>
+                      <Link to="/admin/customers/$customerId/edit" params={{ customerId: customer.id }} className="block py-2 text-body hover:bg-muted">
+                        <CustomerCell customer={customer} />
+                      </Link>
                     </li>
                   ))}
                 </ul>
