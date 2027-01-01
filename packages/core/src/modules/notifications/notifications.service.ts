@@ -714,6 +714,7 @@ export async function sendOrderNotificationEmail(
                     recipient: email,
                     recipientMasked: maskEmail(email),
                     send: async (target) => sendEmail({
+                        purpose: "order",
                         ...await composeEmail(),
                         to: email,
                         idempotencyKey: target.receiptKey,
@@ -723,6 +724,7 @@ export async function sendOrderNotificationEmail(
         } else {
             try {
                 await sendEmail({
+                    purpose: "order",
                     ...await composeEmail(),
                     to: email,
                 }, await emailRuntime(db, options));
@@ -1159,7 +1161,7 @@ export async function sendStaffOrderEmails(
         };
         if (!options.outboxId) {
             try {
-                await sendEmail({ ...await compose(), to: recipient }, await emailContext());
+                await sendEmail({ purpose: "staff", ...await compose(), to: recipient }, await emailContext());
             } catch (error: unknown) {
                 console.error(`[Notifications] Staff order email failed for order ${order.id}: ${compactProviderLogDetail(error)}`);
             }
@@ -1174,6 +1176,7 @@ export async function sendStaffOrderEmails(
         outcomes.push(blocked ?? await dispatchWithReceipt({
             ...receipt,
             send: async (delivery) => sendEmail({
+                purpose: "staff",
                 ...await compose(),
                 to: recipient,
                 idempotencyKey: delivery.receiptKey,

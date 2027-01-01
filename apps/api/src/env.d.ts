@@ -73,16 +73,6 @@ interface R2Bucket {
   }>;
 }
 
-interface CloudflareSendEmailBinding {
-  send(message: {
-    to: string | { email: string; name?: string } | Array<string | { email: string; name?: string }>;
-    from: string | { email: string; name?: string };
-    subject: string;
-    html?: string;
-    text?: string;
-  }): Promise<{ messageId: string }>;
-}
-
 interface WorkerEntrypointFetchOptions<Props = unknown> {
   props?: Props;
   cf?: { cacheControl?: string; cacheKey?: string };
@@ -174,7 +164,7 @@ interface Env {
   // Store-scoped keys (src/utils/rate-limit.ts): strict 5/60s, standard 60/60s.
   RL_STRICT: RateLimit;
   RL_STANDARD: RateLimit;
-  EMAIL?: CloudflareSendEmailBinding;
+  EMAIL?: import("@scalius/core/integrations/email").EmailBinding;
   // Runs apps added while the store runs (live installs, docs/HOSTING.md). The deploy
   // binds it wherever the host has it, in a generated config; absent, only built-in apps run.
   LOADER?: WorkerLoader;

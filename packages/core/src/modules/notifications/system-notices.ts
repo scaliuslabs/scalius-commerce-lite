@@ -243,6 +243,7 @@ export async function sendAgentApprovalWaitingNotice(
   if (!owner) return null;
   const { sendEmail } = await import("../../integrations/email");
   return sendEmail({
+    purpose: "staff",
     ...renderMessageEmail({
       language: store.language,
       store,

@@ -35,6 +35,7 @@ import { customers, orders, systemKv, user } from "@scalius/database/schema";
 import { sha256Hex } from "@scalius/shared/hash";
 import { storeLimits } from "@scalius/shared/capacity";
 import { PAY_LINK_MARK, PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS, PLUGIN_MESSAGE_LIMITS, PLUGIN_MESSAGE_RECIPIENT_RULE, pluginMessageProblem, pluginMessageTextFits, pluginMessageTexts, type Buyer, type Person, type PluginMessageHtml, type PluginMessageRefusal, type PluginMessageResult } from "@scalius/shared/plugins/messaging";
+import type { EmailPurpose } from "@scalius/shared/email-purposes";
 import type { AppText } from "@scalius/shared/plugins/reader-text";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import type { MarketingSendPermission } from "@scalius/core/modules/customer-marketing";
@@ -424,7 +425,7 @@ export type EmailInput = Addressed & { subject: AppText; html: PluginMessageHtml
 export async function sendPluginEmail(context: PluginMessagingContext, input: EmailInput): Promise<PluginMessageResult> {
   textsIn("email", input);
   const person = requirePerson(context, "email", input);
-  const deliver = async (message: { to: string; subject: string; html: string; text?: string; headers?: Record<string, string>; idempotencyKey?: string }) => {
+  const deliver = async (message: { purpose: EmailPurpose; to: string; subject: string; html: string; text?: string; headers?: Record<string, string>; idempotencyKey?: string }) => {
     const link = await payLinkWriter(context, input.payLink, { email: message.to });
     const { env, db, encryptionKey, appProviders } = await messagingRuntime(context);
     const { sendEmail } = await import("@scalius/core/integrations/email");
@@ -440,6 +441,7 @@ export async function sendPluginEmail(context: PluginMessagingContext, input: Em
     const unsubscribe = permission.unsubscribeUrl!;
     const { footer } = permission;
     return sendMarketing(context, allowed, input.idempotencyKey, "email", (providerKey) => deliver({
+      purpose: "marketing",
       to: permission.contact!,
       subject: subject!,
       html: `${html}<p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#5f6368;">${escapeHtml(footer.text)} <a href="${escapeHtml(unsubscribe)}">${escapeHtml(footer.unsubscribeLabel)}</a></p>`,
@@ -464,6 +466,8 @@ export async function sendPluginEmail(context: PluginMessagingContext, input: Em
   }
   const { subject, html, text } = textsIn("email", input, language);
   return sendOnce(context, input.idempotencyKey, (providerKey) => deliver({
+    // What the platform knows of it: an app declares nothing beyond `marketing`.
+    purpose: staff ? "staff" : "order" in person || input.payLink !== undefined ? "order" : "service",
     to,
     subject: subject!,
     html: html!,

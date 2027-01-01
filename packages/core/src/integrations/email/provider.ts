@@ -1,19 +1,21 @@
 // src/integrations/email/provider.ts
-// The email port as core calls it: the shared port
-// (`@scalius/shared/plugins/providers/messaging`, the one app providers
-// implement) behind `sendEmail`. Built-in senders are one adapter in this
-// directory (cloudflare.ts, resend.ts, mailpit.ts); an app's sender
-// (`<plugin id>:<provider id>`) joins through the request's AppProviders. The
-// choice is the `email` document's `provider`, read per send.
+// Email as core asks for it (`sendEmail`), and the settings its sender is
+// chosen from: the deployment's own (binding.ts), Resend with the store's key
+// (senders.ts), or an app's (`<plugin id>:<provider id>`) through the
+// request's AppProviders. The choice is the `email` document's `provider`,
+// read per send.
 
 import type { MessageSent } from "@scalius/shared/plugins/providers";
-import type { AppProviders, BoundProvider, BuiltInAdapter } from "../provider-port";
+import type { EmailPurpose } from "@scalius/shared/email-purposes";
+import type { AppProviders } from "../provider-port";
+import type { EmailBinding } from "./binding";
 
 export interface SendEmailOptions {
+  /** What it is for: whoever sends an email knows, so each has to say. */
+  purpose: EmailPurpose;
   to: string;
   subject: string;
   html: string;
-  from?: string;
   /** Display name for the sender; defaults to the store name. */
   fromName?: string;
   text?: string;
@@ -26,34 +28,10 @@ export interface SendEmailOptions {
   headers?: Readonly<Record<string, string | undefined>>;
 }
 
-const ALLOWED_EMAIL_HEADERS = new Set(["List-Unsubscribe", "List-Unsubscribe-Post"]);
-
-/** The allowed headers with header-safe values (no line breaks), or undefined when none. */
-export function safeEmailHeaders(headers: Readonly<Record<string, string | undefined>> | undefined): Record<string, string> | undefined {
-  if (!headers) return undefined;
-  const safe = Object.entries(headers)
-    .filter((entry): entry is [string, string] => {
-      const [name, value] = entry;
-      return ALLOWED_EMAIL_HEADERS.has(name) && typeof value === "string" && value.length > 0 && value.length <= 2000 && !/[\r\n]/.test(value);
-    });
-  return safe.length > 0 ? Object.fromEntries(safe) : undefined;
-}
-
 /** A message a sender took. One it did not take is a thrown `ProviderError`. */
 export interface SentEmail extends MessageSent {
   /** The sender that took it: `cloudflare`, `resend`, `mailpit` or an app provider id. */
   provider: string;
-}
-
-export interface CloudflareEmailBinding {
-  send(message: {
-    to: string | { email: string; name?: string };
-    from: string | { email: string; name?: string };
-    subject: string;
-    html?: string;
-    text?: string;
-    headers?: Record<string, string>;
-  }): Promise<{ messageId: string }>;
 }
 
 /** The built-in senders a merchant chooses between (Mailpit is the local development sink, never a choice). */
@@ -66,6 +44,8 @@ export interface EmailRuntimeSettings {
   sender: string;
   /** The store name from Business settings: what recipients see as the sender. */
   senderName?: string;
+  /** The store's contact address from Business settings: where answers go. */
+  replyTo?: string;
   senderConfigured: boolean;
   resendApiKey: string | null;
   hasResendApiKey: boolean;
@@ -77,7 +57,7 @@ export interface EmailRuntimeSettings {
 export interface EmailRuntimeContext {
   db?: unknown;
   env?: Record<string, unknown> & {
-    EMAIL?: CloudflareEmailBinding;
+    EMAIL?: EmailBinding;
     /** The only key that decrypts stored provider credentials. */
     CREDENTIAL_ENCRYPTION_KEY?: string;
     /** Local development only: route mail to a loopback Mailpit. */
@@ -89,31 +69,6 @@ export interface EmailRuntimeContext {
   /** The app providers a saved choice may name; without them an app choice cannot send. */
   appProviders?: AppProviders;
 }
-
-/** The sender as providers take it: address plus a display name, if any. */
-export function resolveSender(
-  options: Pick<SendEmailOptions, "from" | "fromName">,
-  settings: Pick<EmailRuntimeSettings, "sender" | "senderName">,
-): { email: string; name?: string } {
-  const email = options.from || settings.sender;
-  // Header-safe: no quotes, angle brackets or line breaks in the display name.
-  const name = (options.fromName ?? settings.senderName ?? "").replace(/["<>\r\n\\]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 78);
-  return name ? { email, name } : { email };
-}
-
-/** The sender a message goes through: a built-in one with the store's settings, or an app's. */
-export type EmailProvider = BoundProvider<"email">;
-
-/** What a built-in sender sends with: the store's email settings and the Worker's send binding. */
-export interface EmailAdapterSettings {
-  runtime: EmailRuntimeSettings;
-  binding?: CloudflareEmailBinding;
-}
-
-/** A built-in sender; `configured` says whether it can send with these settings. */
-export type EmailAdapter = BuiltInAdapter<"email", EmailAdapterSettings> & {
-  configured(settings: EmailAdapterSettings): boolean;
-};
 
 export function maskEmailForLog(value: string | undefined): string {
   if (!value) return "unset";

@@ -415,6 +415,7 @@ async function sendReplyToBuyer(
             ...renderEmailTemplate("conversation_reply", language, templates.email.conversation_reply, variables(party?.email)),
           });
           return sendEmail({
+            purpose: "service",
             ...rendered,
             to: email,
             fromName: store.name ?? undefined,
@@ -674,6 +675,7 @@ async function sendMessageToStaff(
       outcomes.push(blocked ?? await dispatchWithReceipt({
         ...target,
         send: async (delivery) => sendEmail({
+          purpose: "staff",
           ...renderConversationEmail({
             language: store.language,
             store,

@@ -1,72 +1,75 @@
 // src/integrations/email/resend.ts
-// Resend behind the email port.
+// Resend (resend.com/docs/api-reference/emails/send-email).
 
-import { ProviderError } from "@scalius/shared/plugins/providers";
-import { maskEmailForLog, resolveSender, safeEmailHeaders, type EmailAdapter } from "./provider";
-import { providerFetch, PROVIDER_TIMEOUT_MS } from "../provider-fetch";
+import { providerFetch, PROVIDER_TIMEOUT_MS, type ProviderRequestInit } from "../provider-fetch";
 import { safeProviderText } from "../provider-text";
+import { domainOf, EmailFailure, type CheckEmailSender, type SendEmailWith } from "./message";
+
+export interface ResendSettings { apiKey: string }
+
+/** The shared address every account may try: it writes only to the account's own. */
+const TRIAL_DOMAIN = "resend.dev";
+
+async function call({ apiKey }: ResendSettings, path: string, init: ProviderRequestInit = {}) {
+  const response = await providerFetch(`https://api.resend.com${path}`, { ...init, headers: { Authorization: `Bearer ${apiKey}`, ...init.headers } }, { timeoutMs: PROVIDER_TIMEOUT_MS });
+  return { status: response.status, ok: response.ok, body: await response.json().catch(() => null) as Record<string, unknown> | null };
+}
 
 /**
  * A refusal by Resend's status and error name (resend.com/docs/api-reference/errors).
- * Every 401 and 403 is about the key, its scopes or the sending domain, and
- * the `from` address is the store's own. Two answers are told only by their
- * fixed message: a key that no longer exists, from a bad field (400
- * `validation_error`), and an address a test sender does not write to, from
- * an unverified domain (403 `validation_error`): the account's own address still works.
+ * Three answers share the name `validation_error` and are told only by their
+ * fixed message: a key that no longer exists, an address a trial account does
+ * not write to, and a domain that is not proved.
  */
-function resendFailure(status: number, error: { name?: unknown; message?: unknown }, keyed: boolean): ProviderError {
-  const name = typeof error.name === "string" && /^[a-z_]{1,50}$/.test(error.name) ? error.name : `http_${status}`;
-  const words = typeof error.message === "string" ? error.message : undefined;
-  const message = safeProviderText(words);
-  const fail = (category: "declined" | "misconfigured" | "retryable", uncertain = false) =>
-    new ProviderError(category, `Resend answered HTTP ${status}${message ? `: ${message}` : ""}`, { code: `resend_${name}`, uncertain });
-  if (words && /^You can only send testing emails to your own email address/i.test(words)) return fail("declined");
-  if (status === 401 || status === 403 || name === "invalid_from_address" || words === "API key is invalid") return fail("misconfigured");
-  if (status === 429 || status === 503 || name === "concurrent_idempotent_requests") return fail("retryable");
+function refusal(status: number, body: Record<string, unknown> | null, key: string, keyed: boolean): EmailFailure {
+  const name = typeof body?.name === "string" && /^[a-z_]{1,50}$/.test(body.name) ? body.name : `http_${status}`;
+  const words = typeof body?.message === "string" ? body.message : "";
+  const safe = safeProviderText(words, [key]);
+  const detail = `Resend ${status} ${name}${safe ? `: ${safe}` : ""}`;
+  if (/^You can only send testing emails to your own email address/i.test(words)) return new EmailFailure("trial", detail);
+  if (status === 401 || words === "API key is invalid" || name === "restricted_api_key") return new EmailFailure("key", detail);
+  if (name === "suspended_api_key") return new EmailFailure("account", detail);
+  if (name === "invalid_permission") return new EmailFailure("rights", detail);
+  if (status === 403 || name === "invalid_from_address") return new EmailFailure("sender", detail);
+  // The day's quota opens at midnight UTC.
+  if (name === "daily_quota_exceeded") return new EmailFailure("limit", detail, new Date(new Date().setUTCHours(24, 0, 0, 0)));
+  if (name === "monthly_quota_exceeded") return new EmailFailure("limit", detail);
   // This key already carried another version of the message.
-  if (name === "invalid_idempotent_request") return fail("retryable", true);
-  return status >= 500 ? fail("retryable", !keyed) : fail("declined");
+  if (name === "invalid_idempotent_request") return new EmailFailure("unconfirmed", detail);
+  if (status === 429 || status === 503 || name === "concurrent_idempotent_requests") return new EmailFailure("busy", detail);
+  if (status >= 500) return new EmailFailure(keyed ? "busy" : "unconfirmed", detail);
+  return new EmailFailure(/`?to`? field/i.test(words) ? "recipient" : "message", detail);
 }
 
-export const resendEmail: EmailAdapter = {
-  id: "resend",
-  label: "Resend",
+export const send: SendEmailWith<ResendSettings> = async (settings, { to, from, replyTo, subject, html, text, headers, idempotencyKey }) => {
+  // Resend applies a repeat of one key once, so only a message without a key is final when its answer is lost.
+  const keyed = Boolean(idempotencyKey);
+  const answer = await call(settings, "/emails", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey.slice(0, 256) } : {}) },
+    body: JSON.stringify({
+      from: from.name ? `"${from.name}" <${from.email}>` : from.email,
+      to: [to],
+      ...(replyTo ? { reply_to: replyTo } : {}),
+      subject,
+      html,
+      ...(text !== undefined ? { text } : {}),
+      ...(headers ? { headers } : {}),
+    }),
+  }).catch(() => { throw new EmailFailure(keyed ? "unreachable" : "unconfirmed"); });
+  if (!answer.ok) throw refusal(answer.status, answer.body, settings.apiKey, keyed);
+  return { ...(typeof answer.body?.id === "string" ? { providerRef: answer.body.id } : {}), rawStatus: "accepted" };
+};
 
-  configured: ({ runtime }) => Boolean(runtime.resendApiKey),
-
-  async send({ to, subject, html, from, fromName, text, idempotencyKey, headers }, { settings: { runtime } }) {
-    const apiKey = runtime.resendApiKey;
-    if (!apiKey) throw new ProviderError("misconfigured", "Resend has no API key.");
-
-    const sender = resolveSender({ from, fromName }, runtime);
-    const extraHeaders = safeEmailHeaders(headers);
-    // Resend applies a repeat of one key once, so only a message without a key is final when its answer is lost.
-    const keyed = Boolean(idempotencyKey);
-    let response: Response;
-    try {
-      response = await providerFetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-          ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey.slice(0, 256) } : {}),
-        },
-        body: JSON.stringify({
-          from: sender.name ? `"${sender.name}" <${sender.email}>` : sender.email,
-          to: [to],
-          subject,
-          html,
-          text,
-          ...(extraHeaders ? { headers: extraHeaders } : {}),
-        }),
-      }, { timeoutMs: PROVIDER_TIMEOUT_MS });
-    } catch {
-      throw new ProviderError("retryable", "Resend could not be reached.", { code: "resend_unreachable", uncertain: !keyed });
-    }
-
-    const answer = await response.json().catch(() => null) as { id?: string; name?: unknown; message?: unknown } | null;
-    if (!response.ok) throw resendFailure(response.status, answer ?? {}, keyed);
-    console.log(`[Email] Sent via Resend to ${maskEmailForLog(to)}${answer?.id ? ` (${answer.id})` : ""}`);
-    return { ...(answer?.id ? { providerRef: answer.id } : {}), rawStatus: "accepted" };
-  },
+/** A key Resend knows, and a domain it has proved. A key that may only send is asked no more: a real message tells the rest. */
+export const check: CheckEmailSender<ResendSettings> = async (settings, from) => {
+  const answer = await call(settings, "/domains?limit=100").catch(() => { throw new EmailFailure("unreachable"); });
+  if (answer.body?.name === "restricted_api_key" && answer.status === 401) return {};
+  if (!answer.ok) throw answer.status >= 500 ? new EmailFailure("unreachable") : refusal(answer.status, answer.body, settings.apiKey, true);
+  const domain = domainOf(from);
+  if (domain === TRIAL_DOMAIN) return { trial: true };
+  const { data, has_more: more } = answer.body as { data?: Array<{ name?: unknown; status?: unknown }>; has_more?: unknown };
+  const proved = data?.some((each) => each.name === domain && each.status === "verified");
+  if (data && !proved && !more) throw new EmailFailure("sender", "Resend has not proved this domain");
+  return {};
 };

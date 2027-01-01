@@ -33,6 +33,10 @@
        "type": "string",
        "maxLength": 200
       },
+      "replyTo": {
+       "type": "string",
+       "maxLength": 320
+      },
       "headers": {
        "type": "object",
        "propertyNames": {

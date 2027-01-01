@@ -196,7 +196,7 @@ app.openapi(createRoute({
             template: { subject: input.subject, body: input.body },
             origin: c.env.STOREFRONT_URL,
         });
-        const sent = await sendEmail({ ...email, to, fromName: store.name ?? undefined }, {
+        const sent = await sendEmail({ purpose: "staff", ...email, to, fromName: store.name ?? undefined }, {
             db,
             env: c.env as unknown as Record<string, unknown>,
             encryptionKey,

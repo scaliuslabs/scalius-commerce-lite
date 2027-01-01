@@ -48,6 +48,8 @@ export const emailSendInputSchema = z.object({
   /** The sender address; the store's verified sender when absent. */
   from: z.string().max(320).optional(),
   fromName: z.string().max(200).optional(),
+  /** Where the recipient's answer goes: the store's own contact address, which is not always the sender. */
+  replyTo: z.string().max(320).optional(),
   /** Only the list headers marketing mail needs (`List-Unsubscribe`, `List-Unsubscribe-Post`), each optional. */
   headers: z.partialRecord(z.enum(["List-Unsubscribe", "List-Unsubscribe-Post"]), z.string().max(2000)).optional(),
   /** Deterministic per message: never send twice for one key. */

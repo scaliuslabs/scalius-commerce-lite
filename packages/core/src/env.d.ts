@@ -18,15 +18,7 @@
  */
 interface Env {
   // integrations/email/*: `context.env.EMAIL` is the Cloudflare send binding.
-  EMAIL?: {
-    send(message: {
-      to: string | { email: string; name?: string } | Array<string | { email: string; name?: string }>;
-      from: string | { email: string; name?: string };
-      subject: string;
-      html?: string;
-      text?: string;
-    }): Promise<{ messageId: string }>;
-  };
+  EMAIL?: import("./integrations/email").EmailBinding;
 
   // Passed through to `getDb(env)` / `resolveDatabaseConfiguration(env)`.
   DB?: D1Database;

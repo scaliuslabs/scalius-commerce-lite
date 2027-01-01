@@ -198,7 +198,7 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
         const message = isAdminInviteSetup
           ? staffInviteEmail({ store, inviterName: inviter?.name.trim() || null, name: user.name, link: link.href })
           : staffPasswordResetEmail({ store, name: user.name, link: link.href });
-        const failure = await sendEmail({ to: user.email, ...message }, emailRuntimeContext).then(() => null, sendFailureOf);
+        const failure = await sendEmail({ purpose: isAdminInviteSetup ? "staff" : "code", to: user.email, ...message }, emailRuntimeContext).then(() => null, sendFailureOf);
 
         if (failure) {
           if (invitationId) {
@@ -362,7 +362,7 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
               // The email says why the code came: turning two-step on, a sign-in, or a change.
               const purpose = await twoStepCodePurpose(user, ctx);
               const message = staffTwoStepCodeEmail({ store: await readStoreName(db), name: user.name, code: otp, purpose });
-              await sendEmail({ to: user.email, ...message }, emailRuntimeContext);
+              await sendEmail({ purpose: "code", to: user.email, ...message }, emailRuntimeContext);
               return;
             } catch (error) {
               const failure = sendFailureOf(error);

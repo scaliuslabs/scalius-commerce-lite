@@ -79,7 +79,7 @@ export async function getEmailRuntimeSettings(
 
   try {
     const db = await resolveDb(context);
-    // One read for the email document and the store's display name, the sender name
+    // One read for the email document and the store's display name and contact address
     // (none on a dispatch's scoped handle that already read them).
     const rows = await readSettingsDocuments(db, [emailDocument, businessDocument, platformDocument]);
     const ctx = { encryptionKey: encryptionKeyFromContext(context) };
@@ -89,6 +89,7 @@ export async function getEmailRuntimeSettings(
       platformDocument.fromRows(rows, ctx),
     ]);
     const senderName = storeDisplayName(business.value, platform.value.storefrontUrl) ?? "";
+    const contact = business.value.email.trim();
 
     const resendCredentialError = stored.secretErrors.resendApiKey ?? null;
     const resendApiKey = stored.value.resendApiKey || null;
@@ -101,6 +102,7 @@ export async function getEmailRuntimeSettings(
       provider,
       sender: rawSender || DEFAULT_FROM,
       senderName,
+      ...(isEmailAddress(contact) ? { replyTo: contact } : {}),
       senderConfigured,
       resendApiKey,
       hasResendApiKey: Boolean(resendApiKey),

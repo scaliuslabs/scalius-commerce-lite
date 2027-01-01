@@ -350,6 +350,7 @@ async function codeSender(
     return {
       provider: "email",
       send: () => sendEmail({
+        purpose: "code",
         to: payload.identifier,
         subject: message.subject,
         html: message.html,

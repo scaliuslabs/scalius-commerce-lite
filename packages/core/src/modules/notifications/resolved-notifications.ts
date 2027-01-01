@@ -227,6 +227,7 @@ export async function sendResolvedNotification(
             ...renderEmailTemplate(type, language, templates.email[type], variables),
           });
           return sendEmail({
+            purpose: "order",
             ...rendered,
             to: email,
             fromName: store.name ?? undefined,
@@ -374,6 +375,7 @@ export async function sendStaffAlertNotification(
       outcomes.push(blocked ?? await dispatchWithReceipt({
         ...target,
         send: async (delivery) => sendEmail({
+          purpose: "staff",
           ...renderMessageEmail({
             language: store.language,
             store,
