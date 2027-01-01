@@ -1,3 +1,4 @@
+import { classifyAdminError } from "~/lib/admin-api-error";
 import { MediaApiClient } from "../api";
 import { mediaVariantWidths } from "@scalius/shared/media-variants";
 import { encodeMediaVariants, measurePhoto } from "./media-variants";
@@ -7,6 +8,13 @@ import { measuredWidth, type MeasuredPhoto } from "./photo-measure";
 const PAGE_SIZE = 20;
 /** Most pages one pass reads, so a long tail of images that never encode cannot make it scan forever. */
 const MAX_PAGES = 25;
+
+/** Photos this page tried and could not make smaller: nobody waits for them any more. A reload tries them again. */
+export const failedHere = new Set<string>();
+/** Photos a pass of this page has in hand or has done: the merchant's press and the background share the work, never do it twice. */
+export const takenHere = new Set<string>();
+/** Sent on the window after every background pass that moved on. */
+export const PASS_EVENT = "scalius:photos-made-smaller";
 
 export interface RenditionPassOptions {
   /** Most images this pass renders, measures or attempts. */
@@ -18,7 +26,7 @@ export interface RenditionPassOptions {
    * whose browser saves the renditions seconds after the file arrives.
    */
   minAgeMs?: number;
-  /** Ids that failed earlier on this page; a pass never retries them. Failures are added to it. */
+  /** Ids that failed earlier on this page; a pass never retries them. Failures are added to it, unless the connection broke. */
   skip: Set<string>;
   /** Checked before every image; true ends the pass. */
   shouldStop?: () => boolean;
@@ -68,18 +76,22 @@ export async function renderPendingRenditions(options: RenditionPassOptions): Pr
   for (let pages = 0; pages < MAX_PAGES; pages += 1) {
     const page = await MediaApiClient.fetchFilesMissingVariants(cursor, PAGE_SIZE, only);
     for (const file of page.files) {
-      if (skip.has(file.id)) continue;
+      if (skip.has(file.id) || takenHere.has(file.id)) continue;
       if (minAgeMs > 0 && file.createdAt && now() - file.createdAt.getTime() < minAgeMs) {
         more = true;
         continue;
       }
       if (rendered + failed >= limit || shouldStop?.()) return { rendered, failed, more: true };
+      takenHere.add(file.id);
       try {
         if (file.variantWidth) await MediaApiClient.saveMeasured(file.id, await measureStored(file.id, file.variantWidth));
         else await render(file.id);
         rendered += 1;
         onImage?.("rendered");
-      } catch {
+      } catch (error) {
+        takenHere.delete(file.id);
+        // No photo's fault: it waits, with those behind it, for a later pass.
+        if (classifyAdminError(error) === "network") return { rendered, failed, more: true };
         skip.add(file.id);
         failed += 1;
         onImage?.("failed");

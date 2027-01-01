@@ -20,7 +20,7 @@ export function TransferReceive({ transfer, onReload }: { transfer: Transfer; on
       status={<TransferStatusBadge transfer={transfer} />}
       lines={lines}
       open={isOpenTransfer(transfer.status) && lines.some((line) => line.open > 0)}
-      receiving={`${t("route", { origin: seededName(transfer.origin), destination })} · ${t("receivingAt", { location: destination })}`}
+      receiving={t("route", { origin: seededName(transfer.origin), destination })}
       receive={useReceiveTransfer()}
       notOnDocument={(code) => t("notOnTransfer", { code })}
       onReload={onReload}

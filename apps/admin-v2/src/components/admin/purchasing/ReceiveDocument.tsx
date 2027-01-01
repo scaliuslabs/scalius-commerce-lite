@@ -77,6 +77,7 @@ export function ReceiveDocument({ kind, document, status, lines, open, receiving
         backTo={`${DOCUMENT_KINDS[kind].list}/${document.id}`}
         title={t("receiveTitle", { number: document.displayNumber })}
         status={status}
+        meta={receiving}
         actions={open ? (
           <Button type="button" loading={receive.isPending} disabled={receive.isPending} onClick={() => submit(false)}>
             {receiveLabel}
@@ -84,7 +85,6 @@ export function ReceiveDocument({ kind, document, status, lines, open, receiving
         ) : null}
       />
       <div className="space-y-4">
-        <p className="text-body text-muted-foreground">{receiving}</p>
         <CommandKeyNotice notice={receive.notice({ id: document.id })} target="document" />
         {banner(t("receiveFailed"))}
         {touched && receipt.units === 0 && receipt.invalid.size === 0 && open ? (

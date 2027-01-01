@@ -91,8 +91,8 @@ function toFolder(folder: MediaFolderDto): MediaFolder {
   };
 }
 
-// Binary uploads (parts, renditions, originals) stay on raw fetch: the SDK
-// transport sends JSON text bodies only.
+// Binary uploads (parts, renditions, originals) have requests of their own:
+// the SDK transport sends JSON text bodies only.
 async function parseDirectResponse<T>(response: Response): Promise<T> {
   if (response.status === 204) return undefined as T;
   const failed = () => new AdminApiResponseError(mediaText("serverError"), response.ok ? 502 : response.status);
@@ -227,13 +227,19 @@ export class MediaApiClient {
     return (await apiData(getApiV1AdminMediaUploadsById({ path: { id: sessionId } }))).session;
   }
 
-  static async uploadPart(sessionId: string, partNumber: number, blob: Blob, signal?: AbortSignal): Promise<void> {
-    const response = await fetch(`${MEDIA_API}/uploads/${encodeURIComponent(sessionId)}/parts/${partNumber}`, {
-      method: "PUT",
-      credentials: "same-origin",
-      headers: { "content-type": "application/octet-stream" },
-      body: blob,
-      signal,
+  /** Sends one part and says how many of its bytes are gone: `fetch` can't, and a phone photo is a single part. */
+  static async uploadPart(sessionId: string, partNumber: number, blob: Blob, options: { signal: AbortSignal; onSent: (bytes: number) => void }): Promise<void> {
+    const response = await new Promise<Response>((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      request.open("PUT", `${MEDIA_API}/uploads/${encodeURIComponent(sessionId)}/parts/${partNumber}`);
+      request.setRequestHeader("content-type", "application/octet-stream");
+      request.upload.addEventListener("progress", (event) => options.onSent(Math.min(event.loaded, blob.size)));
+      request.addEventListener("load", () => resolve(new Response(request.responseText || null, { status: request.status })));
+      // As `fetch` says it, for whoever asks what kind of failure it was.
+      request.addEventListener("error", () => reject(new TypeError("Failed to send the part")));
+      request.addEventListener("abort", () => reject(new DOMException("The upload was stopped", "AbortError")));
+      options.signal.addEventListener("abort", () => request.abort(), { once: true });
+      request.send(blob);
     });
     await parseDirectResponse(response);
   }

@@ -46,6 +46,7 @@ export function SettingsPage({
   title,
   back,
   status,
+  meta,
   actions,
   readOnly = false,
   children,
@@ -57,6 +58,8 @@ export function SettingsPage({
   back?: { to: SettingsNavTo; label: string };
   /** Status badges on the title line (P1). */
   status?: ReactNode;
+  /** One sentence under the title. */
+  meta?: ReactNode;
   actions?: ReactNode;
   /** Shows the one-line "view only" notice for roles that can't edit. */
   readOnly?: boolean;
@@ -78,6 +81,7 @@ export function SettingsPage({
           backOnlyWithoutPanel={!backTo}
           presence={<SettingsPresence presenceKey={key} />}
           status={status}
+          meta={meta}
           actions={actions}
         />
         <SaveErrorBanner />

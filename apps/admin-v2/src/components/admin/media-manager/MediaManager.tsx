@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { cn } from "@scalius/shared/utils";
+import { MEDIA_MAX_FILES_PER_UPLOAD } from "@scalius/shared/media-policy";
 import { DialogContent, DialogDescription, DialogTitle } from "~/components/ui/dialog";
 import { useMessages } from "~/i18n";
 import { mediaMessages } from "~/i18n/media";
@@ -66,7 +67,7 @@ export function MediaManager({
     <DialogContent onOpenAutoFocus={onOpenAutoFocus} onCloseAutoFocus={onCloseAutoFocus} className={cn("flex h-[calc(100svh-5rem)] max-h-[860px] w-full flex-col gap-0 overflow-hidden p-0 sm:w-[96vw] sm:max-w-6xl", dialogClassName)}>
       <div className="flex flex-col gap-1 border-b py-3 ps-4 pe-14">
         <DialogTitle>{picker(chooseKey(capability, !!onSelectMultiple))}</DialogTitle>
-        <DialogDescription>{t(mediaLimitKey(capability))}</DialogDescription>
+        <DialogDescription>{t(mediaLimitKey(capability), { count: MEDIA_MAX_FILES_PER_UPLOAD })}</DialogDescription>
       </div>
       <MediaWorkspace manager={manager} capability={capability} picker multiple={!!onSelectMultiple} onSelect={onSelect} onClose={() => onOpenChange(false)} />
     </DialogContent>

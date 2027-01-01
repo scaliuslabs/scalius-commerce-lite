@@ -35,7 +35,7 @@ type AdjustmentMode = "relative" | "stocktake";
 type ProblemField = "quantity" | "reason" | "location";
 
 const INCREASE_REASONS: readonly InventoryAdjustmentReason[] = ["received", "return", "correction", "other"];
-const DECREASE_REASONS: readonly InventoryAdjustmentReason[] = ["damage", "theft", "correction", "other"];
+const DECREASE_REASONS: readonly InventoryAdjustmentReason[] = ["damage", "theft", "sample", "own_use", "expired", "correction", "other"];
 // API body paths → the field that shows the problem.
 const FIELD_BY_PATH: Record<string, ProblemField> = {
   delta: "quantity",

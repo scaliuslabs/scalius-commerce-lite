@@ -1,4 +1,4 @@
-import { Suspense, useState } from "react";
+import { Suspense, useState, type ComponentProps } from "react";
 import { Button } from "../../ui/button";
 import { useMessages } from "~/i18n";
 import { itemCountLabel, orderListMessages } from "~/i18n/order-list";
@@ -13,12 +13,11 @@ const OrderItemsPopover = lazy(() =>
 function ItemsTrigger({
   itemCount,
   isLoading = false,
-  onActivate,
+  ...props
 }: {
   itemCount: number;
   isLoading?: boolean;
-  onActivate?: () => void;
-}) {
+} & Omit<ComponentProps<typeof Button>, "size" | "variant" | "children">) {
   const t = useMessages(orderListMessages);
   return (
     <Button
@@ -27,7 +26,8 @@ function ItemsTrigger({
       size="sm"
       disabled={isLoading}
       aria-busy={isLoading || undefined}
-      onClick={onActivate}
+      // The popover's own: its ref is what the window stands beside.
+      {...props}
     >
       {itemCountLabel(t, itemCount)}
     </Button>
@@ -38,7 +38,7 @@ function ItemsTrigger({
 export function LazyOrderItemsPopover({ orderId, itemCount }: { orderId: string; itemCount: number }) {
   const [shouldLoad, setShouldLoad] = useState(false);
   if (!shouldLoad) {
-    return <ItemsTrigger itemCount={itemCount} onActivate={() => setShouldLoad(true)} />;
+    return <ItemsTrigger itemCount={itemCount} onClick={() => setShouldLoad(true)} />;
   }
   return (
     <Suspense fallback={<ItemsTrigger itemCount={itemCount} isLoading />}>

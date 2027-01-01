@@ -3,7 +3,7 @@ import { MAX_IN_REQUEST_TIMEOUT_MS, providerFetch } from "@scalius/core/integrat
 import { checkOutboundUrl, describeOutboundUrlIssue } from "@scalius/shared/outbound-url";
 import type { Database } from "@scalius/database/client";
 import { tracePhase } from "../../agent-access/mcp/trace";
-import { storeMediaBody } from "./media-body";
+import { photoBody, storeMediaBody } from "./media-body";
 import {
     getMediaPolicy,
     normalizeMediaMimeType,
@@ -136,13 +136,17 @@ export async function importMediaFromUrl(input: {
         throw new ValidationError(`Remote media is ${mebibytes(metadata.size)} MB; this import takes files of at most ${mebibytes(input.maxBytes)} MB. Import it with dashboard.media.import_url and name it by mediaId.`);
     }
     try {
-        return await tracePhase("media.store", () => storeMediaBody({
-            db: input.db,
-            bucket: input.bucket,
-            file: { ...metadata, folderId: input.folderId },
-            body: response.body!,
-            mediaId: input.mediaId,
-        }));
+        return await tracePhase("media.store", async () => {
+            const { size } = metadata;
+            const stored = metadata.kind === "image" ? await photoBody(response.body!, size) : { body: response.body!, size };
+            return storeMediaBody({
+                db: input.db,
+                bucket: input.bucket,
+                file: { ...metadata, size: stored.size, folderId: input.folderId },
+                body: stored.body,
+                mediaId: input.mediaId,
+            });
+        });
     } catch (error) {
         throw isDeadline(error) ? new ServiceUnavailableError(UNAVAILABLE) : error;
     }

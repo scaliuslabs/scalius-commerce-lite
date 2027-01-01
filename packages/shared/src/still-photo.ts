@@ -1,4 +1,5 @@
 import { crc32 } from "node:zlib";
+import { ascii, exifTurn, jpegExifAt, jpegTurnBlock, PNG_SIGNATURE, scanEnd } from "./photo-place";
 import type { StillPhotoType } from "./still-photo-types";
 
 /**
@@ -40,9 +41,6 @@ const sane = <T extends string>(photo: StillPhoto<T> | null) => photo && photo.w
 export function cleanChannelPhoto(bytes: Uint8Array): StillPhoto<ChannelPhotoType> | null {
   return cleanStillPhoto(bytes) ?? sane(cleanPng(bytes));
 }
-
-const ascii = (bytes: Uint8Array, offset: number, length: number) =>
-  String.fromCharCode(...bytes.subarray(offset, offset + length));
 
 function join(parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0));
@@ -140,7 +138,7 @@ function cleanJpeg(bytes: Uint8Array): StillPhoto | null {
       if (!size || !scanned) return null;
       return {
         mediaType: "image/jpeg",
-        bytes: join([Uint8Array.of(0xff, SOI), ...(turn === 1 ? [] : [turnBlock(turn)]), ...parts, END_OF_IMAGE]),
+        bytes: join([Uint8Array.of(0xff, SOI), ...(turn === 1 ? [] : [jpegTurnBlock(turn)]), ...parts, END_OF_IMAGE]),
         // Turned by a quarter, the picture shows its height as its width.
         ...(turn > 4 ? { width: size.height, height: size.width } : size),
       };
@@ -162,7 +160,8 @@ function cleanJpeg(bytes: Uint8Array): StillPhoto | null {
     } else if (!TABLES.has(marker) && !isColourBlock(bytes, offset, length)) {
       // An application's block or a comment. The turn is all a picture needs of it.
       if (marker !== 0xfe && (marker < 0xe0 || marker > 0xef)) return null;
-      if (marker === 0xe1 && !scanned) turn = exifTurn(view, offset + 4, end) ?? turn;
+      const exif = scanned ? null : jpegExifAt(bytes, offset);
+      if (exif !== null) turn = exifTurn(view, exif, end) ?? turn;
       offset = end;
       continue;
     }
@@ -178,46 +177,8 @@ function isColourBlock(bytes: Uint8Array, offset: number, length: number): boole
     || (bytes[offset + 1] === 0xee && length === 14 && ascii(bytes, offset + 4, 5) === "Adobe");
 }
 
-/** Where the marker after a scan's data starts; -1 when the file ends inside it. */
-function scanEnd(bytes: Uint8Array, start: number): number {
-  for (let at = bytes.indexOf(0xff, start); at >= 0 && at + 1 < bytes.byteLength; at = bytes.indexOf(0xff, at)) {
-    const next = bytes[at + 1]!;
-    if (next === 0xff) at += 1;
-    else if (next === 0 || (next >= 0xd0 && next <= 0xd7)) at += 2; // a stuffed byte, a restart
-    else return at;
-  }
-  return -1;
-}
-
-/** The EXIF orientation (1 to 8) of a photo no browser turned upright, or null. */
-function exifTurn(view: DataView, start: number, end: number): number | null {
-  const tiff = start + 6;
-  if (tiff + 8 > end || view.getUint32(start) !== 0x45786966) return null;
-  const little = view.getUint16(tiff) === 0x4949;
-  const list = tiff + view.getUint32(tiff + 4, little);
-  if (list + 2 > end) return null;
-  const count = view.getUint16(list, little);
-  for (let entry = list + 2; entry + 12 <= end && entry < list + 2 + count * 12; entry += 12) {
-    if (view.getUint16(entry, little) !== 0x0112) continue;
-    const turn = view.getUint16(entry + 8, little);
-    return turn >= 1 && turn <= 8 ? turn : null;
-  }
-  return null;
-}
-
-/** An EXIF block that says how to turn the picture and nothing else. */
-function turnBlock(turn: number): Uint8Array {
-  return Uint8Array.of(
-    0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0,
-    0x4d, 0x4d, 0, 42, 0, 0, 0, 8,
-    0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, turn, 0, 0,
-    0, 0, 0, 0,
-  );
-}
-
 // ── PNG ────────────────────────────────────────────────────────────────────
 
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 /** What the picture is drawn from. An animation's frames, text, time and EXIF are left out: it becomes its still picture. */
 const PNG_PARTS: ReadonlySet<string> = new Set(["IHDR", "PLTE", "tRNS", "IDAT", "IEND"]);
 

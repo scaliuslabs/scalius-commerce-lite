@@ -1,4 +1,4 @@
-import { Suspense, useState } from "react";
+import { Suspense, useState, type ComponentProps } from "react";
 import { Shield } from "lucide-react";
 import { Button } from "../../ui/button";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
@@ -16,14 +16,13 @@ function HistoryTrigger({
   customerName,
   isLoading = false,
   compact = false,
-  onActivate,
+  ...props
 }: {
   customerName: string;
   isLoading?: boolean;
   /** The orders list's size: it fits beside two lines of text without making the row taller. */
   compact?: boolean;
-  onActivate?: () => void;
-}) {
+} & Omit<ComponentProps<typeof Button>, "size" | "variant" | "children">) {
   const t = useMessages(orderMessages);
   const label = t("checkHistoryFor", { name: customerName });
   return (
@@ -34,7 +33,8 @@ function HistoryTrigger({
       title={label}
       aria-label={label}
       loading={isLoading}
-      onClick={onActivate}
+      // The popover's own: without its ref the window has nothing to stand beside and opens above the screen.
+      {...props}
     >
       <Shield className="h-4 w-4" />
     </Button>
@@ -52,7 +52,7 @@ export function LazyFraudCheckIndicator({ phone, customerName, countryCode, comp
   const { canViewFraudCheck } = useOrderActionPermissions();
   const [shouldLoad, setShouldLoad] = useState(false);
   if (!canViewFraudCheck) return null;
-  if (!shouldLoad) return <HistoryTrigger customerName={customerName} compact={compact} onActivate={() => setShouldLoad(true)} />;
+  if (!shouldLoad) return <HistoryTrigger customerName={customerName} compact={compact} onClick={() => setShouldLoad(true)} />;
   return (
     <Suspense fallback={<HistoryTrigger customerName={customerName} compact={compact} isLoading />}>
       <FraudCheckIndicator phone={phone} countryCode={countryCode ?? null} trigger={<HistoryTrigger customerName={customerName} compact={compact} />} />

@@ -1,15 +1,20 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { fromMinor, toMinor } from "@scalius/shared/money";
 
 import { isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
 import {
+  deliveryProviders,
+  deliveryShipments,
+  orderFulfillments,
   orderItems,
   currentLineEntries,
   invoiceIssueCommands,
   invoiceSequences,
   orderInvoices,
   orders,
+  productVariants,
+  ShipmentStatus,
 } from "@scalius/database/schema";
 import {
   AppError,
@@ -155,27 +160,63 @@ async function orderToday(db: Database, orderId: string, order: Awaited<ReturnTy
 }
 
 /**
- * What the packing slip leaves out, by line: the units refunds keep in the
- * store and, while something is still left to pack, those an earlier parcel
- * took. Read today, as the issued invoice never changes.
+ * What only the packing slip prints, by line: its SKU, the units refunds keep
+ * in the store and, while something is still left to pack, those an earlier
+ * parcel took. Such a slip is of the rest, which no parcel has yet; one of an
+ * order with nothing left names the parcels that carry it. Read today, as the
+ * issued invoice never changes.
  */
-async function notToPack(db: Database, orderId: string): Promise<Pick<InvoiceDocument, "refundedUnits" | "sentUnits">> {
+async function slipToday(db: Database, orderId: string): Promise<Pick<InvoiceDocument, "skus" | "refundedUnits" | "sentUnits" | "parcels">> {
   // The document's rows: a kit's item split into two lines is one, under the first one's id.
   const lines = foldBuyerOrderLines(await db
     .select({
       id: orderItems.id, variantId: orderItems.variantId, quantity: orderItems.quantity, properties: currentLineEntries, unitPriceMinor: orderItems.unitPriceMinor,
+      // As sold; a line older than that record has its variant's code of today.
+      sku: sql<string | null>`COALESCE(${orderItems.sku}, ${productVariants.sku})`,
       sent: orderItems.fulfilledQuantity, left: unitsLeftSql(),
     })
     .from(orderItems)
+    .leftJoin(productVariants, eq(productVariants.id, orderItems.variantId))
     .where(eq(orderItems.orderId, orderId))
     .orderBy(asc(orderItems.createdAt), asc(orderItems.id)), { sum: ["sent", "left"] });
   const units = (pick: (line: (typeof lines)[number]) => number) => {
     const some = lines.flatMap((line) => pick(line) > 0 ? [{ itemId: line.id, quantity: pick(line) }] : []);
     return some.length > 0 ? some : undefined;
   };
+  const leftToPack = lines.some((line) => line.left > 0);
+  const skus = lines.flatMap((line) => line.sku ? [{ itemId: line.id, sku: line.sku }] : []);
   const refundedUnits = units((line) => line.quantity - line.sent - line.left);
-  const sentUnits = lines.some((line) => line.left > 0) ? units((line) => line.sent) : undefined;
-  return { ...(refundedUnits ? { refundedUnits } : {}), ...(sentUnits ? { sentUnits } : {}) };
+  const sentUnits = leftToPack ? units((line) => line.sent) : undefined;
+  const parcels = leftToPack || !lines.some((line) => line.sent > 0) ? [] : await parcelsOf(db, orderId);
+  return {
+    ...(skus.length > 0 ? { skus } : {}),
+    ...(refundedUnits ? { refundedUnits } : {}),
+    ...(sentUnits ? { sentUnits } : {}),
+    ...(parcels.length > 0 ? { parcels } : {}),
+  };
+}
+
+/**
+ * The order's parcels, the first one first: those whose hand-over stands and
+ * whose courier did not call them off. Both are asked, for its word comes
+ * first and does not always take the hand-over back (an order that is over).
+ */
+async function parcelsOf(db: Database, orderId: string): Promise<NonNullable<InvoiceDocument["parcels"]>> {
+  const rows = await db
+    .select({
+      providerType: deliveryShipments.providerType,
+      providerName: deliveryProviders.name,
+      courierName: deliveryShipments.courierName,
+      trackingId: deliveryShipments.trackingId,
+      externalId: deliveryShipments.externalId,
+    })
+    .from(orderFulfillments)
+    .innerJoin(deliveryShipments, eq(deliveryShipments.id, orderFulfillments.shipmentId))
+    .leftJoin(deliveryProviders, eq(deliveryProviders.id, deliveryShipments.providerId))
+    .where(and(eq(orderFulfillments.orderId, orderId), eq(orderFulfillments.status, "active"), ne(deliveryShipments.status, ShipmentStatus.CANCELLED)))
+    .orderBy(asc(orderFulfillments.createdAt), asc(orderFulfillments.id));
+  // A courier that gives no tracking number still knows the parcel by its own.
+  return rows.map(({ externalId, trackingId, ...carrier }) => ({ ...carrier, number: trackingId?.trim() || externalId }));
 }
 
 export async function getInvoiceDocument(
@@ -193,7 +234,7 @@ export async function getInvoiceDocument(
       ...document,
       ...(laterMinor > 0 ? { refundedSinceIssue: fromMinor(laterMinor, decimals) } : {}),
       ...await orderToday(db, orderId, today, decimals),
-      ...await notToPack(db, orderId),
+      ...await slipToday(db, orderId),
     };
   }
 
@@ -213,7 +254,7 @@ export async function getInvoiceDocument(
     renderVersion: INVOICE_RENDER_VERSION,
     orderVersion: order.version,
     ...await orderToday(db, orderId, await readInvoiceOrderToday(db, orderId), order.currencyDecimalPlaces),
-    ...await notToPack(db, orderId),
+    ...await slipToday(db, orderId),
   };
 }
 

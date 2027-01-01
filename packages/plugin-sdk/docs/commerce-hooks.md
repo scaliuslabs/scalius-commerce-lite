@@ -610,7 +610,7 @@ The [`pos` example](../examples/pos) is a complete till with its tests.
 - A market that took orders is never deleted. The backup market's language is the store's default language, which no app scope changes.
 - A stale write is 409 `tax_<record>_revision_conflict` or `market_revision_conflict`.
 
-**Products.** `products.create` makes a product with stock 0; quantities move through `variants.bulk_set_stock` or `inventory.*` under `write_inventory`.
+**Products.** `products.create` makes a product with stock 0; quantities move through `variants.bulk_set_stock` or `inventory.*` under `write_inventory`. A count of shelves sends `expectedOnHand`, the on-hand it was made against, so a sale during the count is not written over; `expectedStockVersion` is moved by every new order.
 
 **Gift cards.** The code never reaches the app: the store delivers it to the owning customer. What one app issues and tops up a day stays within the merchant's limit (403 `app_gift_card_limit`). An answer's `transactions` are the newest 200 ledger entries.
 

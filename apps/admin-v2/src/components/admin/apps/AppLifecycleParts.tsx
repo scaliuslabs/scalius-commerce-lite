@@ -58,7 +58,7 @@ export function AppStopAction({ app }: { app: AppDetail }) {
   });
   return (
     <>
-      <Button type="button" variant="outline" onClick={() => setOpen(true)}>{t("stopNow")}</Button>
+      <Button type="button" variant="outline" className="shrink-0" onClick={() => setOpen(true)}>{t("stopNow")}</Button>
       <AlertDialog open={open} onOpenChange={stop.guardClose(setOpen)}>
         <AlertDialogContent>
           <AlertDialogHeader>

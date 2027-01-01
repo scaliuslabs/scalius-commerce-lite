@@ -7080,7 +7080,10 @@
            "damage",
            "theft",
            "return",
-           "other"
+           "other",
+           "sample",
+           "own_use",
+           "expired"
           ]
          },
          "notes": {
@@ -33153,10 +33156,15 @@
              "maximum": 1000000000,
              "description": "Units on hand at the location after the run (not a change)."
             },
+            "expectedOnHand": {
+             "type": "integer",
+             "minimum": 0,
+             "description": "The on-hand at the location the count was made against (`inventory_levels.list`: `onHand`). When it moved since (a sale, another count, a receipt) the SKU is left alone (a failure); a reservation alone never moves it."
+            },
             "expectedStockVersion": {
              "type": "integer",
              "minimum": 0,
-             "description": "The SKU's stockVersion you read; a SKU whose stock changed since is left alone (a failure)."
+             "description": "The SKU's stockVersion you read; a SKU whose stock changed since is left alone (a failure). Every new order moves it, and so does a change at another location: for a count, send expectedOnHand."
             }
            },
            "required": [

@@ -346,7 +346,7 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/inventory/{variantId}/adjust */
   "inventory.adjust": {
-    input: { path: { variantId: string }; body: { delta: number; reason: "received" | "correction" | "damage" | "theft" | "return" | "other"; notes?: string; locationId?: string; expectedStockVersion?: number }; idempotencyKey: string };
+    input: { path: { variantId: string }; body: { delta: number; reason: "received" | "correction" | "damage" | "theft" | "return" | "other" | "sample" | "own_use" | "expired"; notes?: string; locationId?: string; expectedStockVersion?: number }; idempotencyKey: string };
     data: { variantId: string; previousStock: number; newStock: number; delta: number; locationId?: string; locationPreviousStock?: number; locationNewStock?: number; variant: StableSchemas["VariantResource"]; [key: string]: unknown };
   };
   /** POST /api/v1/admin/inventory/stock-set */
@@ -1421,7 +1421,7 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/resources/variants/bulk-set-stock */
   "variants.bulk_set_stock": {
-    input: { body: { locationId?: string; items: Array<{ variantId: string; quantity: number; expectedStockVersion?: number }>; reason?: string; dryRun?: boolean; continueRunId?: string }; idempotencyKey?: string };
+    input: { body: { locationId?: string; items: Array<{ variantId: string; quantity: number; expectedOnHand?: number; expectedStockVersion?: number }>; reason?: string; dryRun?: boolean; continueRunId?: string }; idempotencyKey?: string };
     data: { run: StableSchemas["BulkRun"] };
   };
   /** POST /api/v1/admin/resources/products/{id}/variants */

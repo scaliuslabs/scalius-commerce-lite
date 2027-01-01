@@ -102,7 +102,7 @@ export interface MediaWorkspaceRouteUpdateOptions {
 type UploadItemStatus = "queued" | "uploading" | "processing" | "done" | "failed";
 
 /** Catalog keys (i18n/media) for why a file didn't upload. */
-export type UploadError = "notImage" | "notVideo" | "notMedia" | "imageTooLarge" | "videoTooLarge" | "failed";
+export type UploadError = "notImage" | "notVideo" | "notMedia" | "heic" | "imageTooLarge" | "videoTooLarge" | "cannotOpen" | "failed";
 
 /** queued → uploading (%) → processing → done (then auto-dismissed), or failed with a plain reason. */
 export interface UploadQueueItem {
@@ -114,6 +114,8 @@ export interface UploadQueueItem {
   kind: MediaKind | null;
   status: UploadItemStatus;
   progress: number;
+  /** Sent again by itself once the connection is back; nobody has to do anything. */
+  waiting: boolean;
   sessionId: string | null;
   error: UploadError | null;
   warning: "variantsNotSaved" | "metadataNotSaved" | null;

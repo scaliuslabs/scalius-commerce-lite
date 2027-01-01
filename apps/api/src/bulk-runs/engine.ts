@@ -23,7 +23,7 @@
 // lease and drain: the drain hands them to `advanceAppJob` with the Worker
 // runtime it was given. A drain without one (tests, scripts) leaves them
 // for a drain that has one; staff reads never show them.
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { buildBatchGuard, holdCacheClock, holdRows, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import { isDatabaseError } from "@scalius/database/errors";
@@ -168,6 +168,7 @@ type StockRow = {
   id: string;
   sku: string | null;
   quantity: number;
+  expectedOnHand: number | undefined;
   expectedStockVersion: number | undefined;
   stock: number;
   reservedStock: number;
@@ -220,6 +221,7 @@ async function stockPage(
       id: item.variantId,
       sku: sku?.sku ?? null,
       quantity: item.quantity,
+      expectedOnHand: item.expectedOnHand,
       expectedStockVersion: item.expectedStockVersion,
       stock: sku?.stock ?? 0,
       reservedStock: sku?.reservedStock ?? 0,
@@ -400,6 +402,11 @@ function planPrices(rows: readonly PriceRow[], input: BulkSetPricesInput, increm
   return { plan, items };
 }
 
+/** The stock is no longer what the caller counted against: the units at the location, or the SKU's version. */
+const movedSinceRead = (row: StockRow) =>
+  (row.expectedOnHand !== undefined && row.expectedOnHand !== row.onHand) ||
+  (row.expectedStockVersion !== undefined && row.expectedStockVersion !== row.stockVersion);
+
 /** `moving`: SKUs whose stock never held still long enough to count (`runStockChunk`). */
 function planStock(rows: readonly StockRow[], location: InventoryLocationRef, moving: ReadonlySet<string> = new Set()) {
   const plan: ChunkPlan = { ids: rows.map((row) => row.id), sample: [], failures: [], changed: 0, unchanged: 0 };
@@ -409,7 +416,7 @@ function planStock(rows: readonly StockRow[], location: InventoryLocationRef, mo
       : row.deletedAt ? "retired"
         : row.fulfillmentKind && isDigitalKind(row.fulfillmentKind) ? "digital_stock"
           : row.fulfillmentKind !== "physical" ? "not_physical"
-            : moving.has(row.id) || (row.expectedStockVersion !== undefined && row.expectedStockVersion !== row.stockVersion) ? "stock_version_conflict"
+            : moving.has(row.id) || movedSinceRead(row) ? "stock_version_conflict"
               : null;
     if (refusal) {
       plan.failures.push({ id: row.id, code: refusal });

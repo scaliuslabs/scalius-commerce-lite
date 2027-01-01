@@ -981,6 +981,15 @@ body.editor-fullscreen-active [data-slot="dialog-content"] {
   padding-block: calc((2.25rem - 1lh) / 2);
 }
 
+/* A field of many lines that starts as one: its first line stands in the middle of a field's height, in either language's line. */
+@utility field-line {
+  padding-block: calc((2.75rem - 1lh) / 2 - 1px);
+
+  @media (width >= 40rem) and (pointer: fine) {
+    padding-block: calc((2.25rem - 1lh) / 2 - 1px);
+  }
+}
+
 /* A link button in a column of text: as tall as a button, and long words wrap instead of pushing a narrow
    card wide (N3). Here, not in the button's classes, which every page downloads first. */
 @utility link-words {
