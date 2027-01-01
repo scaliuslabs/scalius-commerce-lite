@@ -40,6 +40,16 @@ export function generateInternalCode128Barcode(variantId: string): string {
 }
 
 /**
+ * Whether a code is one `generateInternalCode128Barcode` made. One in ten of
+ * them passes a retail number's checksum. No product a buyer picks up has a
+ * real one that looks so: a 14-digit GTIN starting with 9 marks goods sold by
+ * weight between companies.
+ */
+function isStoreMade(barcode: string): boolean {
+  return barcode.length === 14 && barcode.startsWith(INTERNAL_CODE128_BARCODE_PREFIX);
+}
+
+/**
  * Canonical merchant-facing barcode value. Empty and whitespace-only values
  * are represented as null so every write path can share the same absence
  * semantics.
@@ -112,9 +122,7 @@ export function detectBarcodeType(value: string): BarcodeType {
   if (hasValidIsbn13Checksum(barcode)) return "isbn";
   if (/^\d{13}$/.test(barcode) && hasValidGtinChecksum(barcode)) return "ean13";
   if (/^\d{12}$/.test(barcode) && hasValidGtinChecksum(barcode)) return "upc";
-  // One in ten of the codes this store made up passes the checksum; as a GTIN it would go out to shopping feeds.
-  const ownCode = barcode.length === 14 && barcode.startsWith(INTERNAL_CODE128_BARCODE_PREFIX);
-  if (!ownCode && /^(\d{8}|\d{14})$/.test(barcode) && hasValidGtinChecksum(barcode)) return "gtin";
+  if (/^(\d{8}|\d{14})$/.test(barcode) && hasValidGtinChecksum(barcode) && !isStoreMade(barcode)) return "gtin";
   return barcode.length <= 50 && isCode128BText(barcode) ? "code128" : "custom";
 }
 
@@ -172,11 +180,11 @@ export function getBarcodeValidationError(
 /**
  * The barcode as the GTIN shopping feeds and structured data take: a retail
  * number as it is, an ISBN-10 as the ISBN-13 it became (an ISBN-13 is a
- * GTIN-13). Null for a store's own code.
+ * GTIN-13). Null for a store's own code, whatever type it was stored with.
  */
 export function barcodeGtin(value: string | null | undefined, type: string | null | undefined): string | null {
   const barcode = normalizeBarcodeValue(value);
-  if (!barcode || !["ean13", "upc", "isbn", "gtin"].includes(type ?? "")) return null;
+  if (!barcode || !["ean13", "upc", "isbn", "gtin"].includes(type ?? "") || isStoreMade(barcode)) return null;
   if (type !== "isbn" || barcode.length !== 10) return barcode;
   const base = `978${barcode.slice(0, 9)}`;
   const sum = [...base].reduce((total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 1 : 3), 0);
