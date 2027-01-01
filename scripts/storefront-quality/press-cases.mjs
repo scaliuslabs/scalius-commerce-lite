@@ -69,7 +69,9 @@ export const PRESS_CASES = {
     // 30 December 2026: a payment method folds up over the pressed one, whose "Pay" comes under the finger.
     bad: [page(`<h1>Payment</h1><div><button type="button" id="cash" aria-pressed="true">Cash</button><p id="fold" style="height:48px;margin:0">Pay at the door</p></div><div><button type="button" id="card" aria-pressed="false" onclick="cash.setAttribute('aria-pressed','false');this.setAttribute('aria-pressed','true');fold.hidden=true;pay.hidden=false">Card</button><p style="margin:0"><button type="button" id="pay" hidden onclick="this.style.color='#555'">Pay 3,110</button></p></div>`),
       page(`<h1>Cart</h1>${["Saree", "Tee", "Rug"].map((name) => `<p style="margin:0;height:60px"><button type="button" aria-label="Remove ${name}" onclick="this.parentElement.remove()">x</button> ${name}</p>`).join("")}`)],
-    good: [page(`<h1>Payment</h1><button type="button" aria-pressed="true" onclick="this.setAttribute('aria-pressed','true');this.nextElementSibling.setAttribute('aria-pressed','false')">Cash</button><button type="button" aria-pressed="false" onclick="this.setAttribute('aria-pressed','true');this.previousElementSibling.setAttribute('aria-pressed','false')">Card</button><p style="margin-top:40px"><button type="button" onclick="this.textContent='Paying '+(this.n=(this.n||0)+1)">Pay 3,110</button></p>`)],
+    good: [page(`<h1>Payment</h1><button type="button" aria-pressed="true" onclick="this.setAttribute('aria-pressed','true');this.nextElementSibling.setAttribute('aria-pressed','false')">Cash</button><button type="button" aria-pressed="false" onclick="this.setAttribute('aria-pressed','true');this.previousElementSibling.setAttribute('aria-pressed','false')">Card</button><p style="margin-top:40px"><button type="button" onclick="this.textContent='Paying '+(this.n=(this.n||0)+1)">Pay 3,110</button></p>`),
+      // The empty cart goes, and under the finger lies the way down to the order form.
+      page(`<h1>Panjabi</h1><button type="button" onclick="s.showModal()">Cart</button>${filler(3)}<a class="btn" href="#order" style="position:fixed;inset:auto 16px 16px;height:48px;line-height:44px">Order now</a>${filler(20)}<h2 id="order">Your order</h2><dialog id="s" aria-label="Cart" style="inset:auto 0 0;width:100%;max-width:none;height:200px;margin:0;border:0" onclick="if(event.target===s)s.close()"><p>Cart is empty</p><button type="button" style="position:absolute;inset:auto 16px 16px" onclick="s.close()">Start shopping</button></dialog>`)],
   },
   "dead-press": { bad: [button(""), button("console.debug('later')")], good: [button("out.textContent='Chest '+(38+n)+' in'"),
     // A long text folds away slowly, and nothing under it was on the screen.
@@ -135,8 +137,10 @@ export const PRESS_CASES = {
       page(`<h1>Sarees</h1><article style="position:relative;height:200px"><h2><a href="/p" style="display:block;padding:12px 0">Jamdani</a></h2><a href="/p" aria-label="Jamdani" style="position:absolute;inset:0"></a></article>`)],
   },
   "answer-hidden": {
+    // 1 January 2027: a city refused before opens its list, which stands over the page and the field.
     bad: [page(`<h1>Your details</h1><form novalidate onsubmit="event.preventDefault();n.setAttribute('aria-invalid','true');e.hidden=false"><label for="n">Name</label><input id="n" name="name"><p id="e" role="alert" hidden>Enter your name.</p>${filler(14)}<button type="submit">Place order</button></form>`)],
-    good: [page(`<h1>Your details</h1><form novalidate onsubmit="event.preventDefault();e.hidden=false">${filler(14)}<button type="submit">Place order</button><p id="e" role="alert" hidden>Enter your name above.</p></form>`)],
+    good: [page(`<h1>Your details</h1><form novalidate onsubmit="event.preventDefault();e.hidden=false">${filler(14)}<button type="submit">Place order</button><p id="e" role="alert" hidden>Enter your name above.</p></form>`),
+      page(`<h1>Delivery</h1><button type="button" id="c" onclick="this.setAttribute('aria-invalid','true');d.showModal()">City</button><dialog id="d" aria-label="City" style="inset:0;width:100%;height:100%;max-width:none;max-height:none;border:0" onclick="if(event.target===d)d.close()"><h2>City</h2><button type="button" onclick="c.removeAttribute('aria-invalid');d.close()">Close</button></dialog>`)],
   },
   // The cart's drawer once lost the class that holds it to the screen: the page went dim, and it opened 3,200 px down.
   "opens-out-of-sight": {

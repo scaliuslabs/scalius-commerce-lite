@@ -19,10 +19,12 @@
  */
 
 const GAP_PX = 16;
+/** The bar over the window's foot while the buy buttons are out of sight: the column they stand in ends above it, where it does not fit the window. */
+const FOOT_BAR = "[data-buy-bar] > *";
 const SHIFT = "--sticky-column-shift";
 const RESTS = "data-bar-rests";
 
-type Column = { element: HTMLElement; offset: number; height: number; shift: number; sticky: boolean; pressedAt: number | null };
+type Column = { element: HTMLElement; offset: number; height: number; shift: number; sticky: boolean; pressedAt: number | null; gap: number };
 
 /** The next shift for a scroll by `delta`: between "end in view" and 0 (top pinned). A column that has become shorter comes back as far as one scrolls. */
 export function nextStickyShift(column: Pick<Column, "offset" | "height" | "shift">, delta: number, viewport: number, gap = GAP_PX): number {
@@ -52,7 +54,7 @@ export function installStickyColumns(doc: Document = document): () => void {
   const view = doc.defaultView;
   const elements = Array.from(doc.querySelectorAll<HTMLElement>("[data-sticky-column]"));
   if (!view || elements.length === 0) return () => {};
-  const columns: Column[] = elements.map((element) => ({ element, offset: 0, height: 0, shift: 0, sticky: false, pressedAt: null }));
+  const columns: Column[] = elements.map((element) => ({ element, offset: 0, height: 0, shift: 0, sticky: false, pressedAt: null, gap: GAP_PX }));
   const write = (column: Column, shift: number) => {
     if (shift === column.shift) return;
     column.shift = shift;
@@ -65,6 +67,8 @@ export function installStickyColumns(doc: Document = document): () => void {
     // The resolved top includes the current shift; the offset is the theme's own.
     column.offset = (Number.parseFloat(style.top) || 0) - column.shift;
     column.height = column.element.getBoundingClientRect().height;
+    const under = column.element.querySelector("[data-buy-row]") && column.offset + column.height > view.innerHeight - GAP_PX;
+    column.gap = GAP_PX + (under ? doc.querySelector<HTMLElement>(FOOT_BAR)?.offsetHeight ?? 0 : 0);
     if (!column.sticky) write(column, 0);
     // A press made it shorter, and it slid down into the room it left: up again to where it stood.
     else if (column.pressedAt !== null) {
@@ -82,7 +86,7 @@ export function installStickyColumns(doc: Document = document): () => void {
       lastY = view.scrollY;
       for (const column of columns) {
         column.pressedAt = null;
-        if (column.sticky) write(column, nextStickyShift(column, delta, view.innerHeight));
+        if (column.sticky) write(column, nextStickyShift(column, delta, view.innerHeight, column.gap));
       }
     });
   };
@@ -99,7 +103,7 @@ export function installStickyColumns(doc: Document = document): () => void {
         if (doc.activeElement !== focused) return;
         if (column.sticky && focused.matches(":focus-visible")) {
           const { top, bottom } = focused.getBoundingClientRect();
-          write(column, focusedStickyShift(column, top, bottom, view.innerHeight));
+          write(column, focusedStickyShift(column, top, bottom, view.innerHeight, column.gap));
         }
         restBar(column.element, focused);
       }));
