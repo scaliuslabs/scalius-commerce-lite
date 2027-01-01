@@ -2592,7 +2592,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `delta` | integer | yes | -9007199254740991 to 9007199254740991 |
-| `reason` | "received" \| "correction" \| "damage" \| "theft" \| "return" \| "other" | yes |  |
+| `reason` | "received" \| "correction" \| "damage" \| "theft" \| "return" \| "other" \| "sample" \| "own_use" \| "expired" | yes |  |
 | `notes` | string |  | at most 500 characters |
 | `locationId` | string |  | 1 to 100 characters |
 | `expectedStockVersion` | integer |  | The SKU's stockVersion you read. Any stock change since is refused with 409 `stock_version_conflict` and nothing changes. Omit it to act on the stock as it is; at least 0 |
@@ -6760,7 +6760,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `locationId` | string |  | The location counted (the default location when omitted); 1 to 100 characters |
-| `items` | { variantId: string, quantity: integer, expectedStockVersion?: integer }[] | yes | 1 to 5000 items |
+| `items` | { variantId: string, quantity: integer, expectedOnHand?: integer, expectedStockVersion?: integer }[] | yes | 1 to 5000 items |
 | `reason` | string |  | Shown on each stock movement (default: Bulk stock count); 1 to 200 characters |
 | `dryRun` | boolean |  | true checks and previews everything (before/after for the first 50 items, totals) and writes nothing |
 | `continueRunId` | string |  | Goes on with this failed run after its last finished item, instead of starting one. Send the rest of the request as it was; pattern `^bulk_[a-f0-9]{32}$` |

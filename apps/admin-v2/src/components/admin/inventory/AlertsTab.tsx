@@ -22,7 +22,7 @@ import { queryKeys } from "~/lib/query-keys";
 import { formatNumber, useMessages } from "~/i18n";
 import { inventoryMessages } from "~/i18n/inventory";
 import { resourceMessages } from "~/i18n/resource";
-import { VariantName } from "./VariantsTab";
+import { IncomingCell, VariantName } from "./VariantsTab";
 import { IdText } from "~/components/admin/data-table/cells";
 import {
   ALERT_FILTERS,
@@ -159,6 +159,12 @@ export function AlertsTab({ filters, onFiltersChange, onReview }: AlertsTabProps
       cell: ({ row }) => formatNumber(row.original.currentQty),
     },
     {
+      id: "incoming",
+      header: t("incoming"),
+      meta: { numeric: true, priority: 80, minWidth: 100 },
+      cell: ({ row }) => <IncomingCell units={row.original.incoming} />,
+    },
+    {
       id: "threshold",
       header: t("alertAt"),
       meta: { numeric: true, priority: 60, minWidth: 90 },
@@ -197,7 +203,12 @@ export function AlertsTab({ filters, onFiltersChange, onReview }: AlertsTabProps
           <div className="min-w-0 flex-1">
             {name(alert)}
             <IdText value={alert.variantSku} copy className="text-muted-foreground" />
-            <p className="text-body text-muted-foreground">{t("availableCount", { count: alert.currentQty })}</p>
+            <p className="text-body text-muted-foreground tabular-nums">
+              {[
+                t("availableCount", { count: alert.currentQty }),
+                alert.incoming > 0 ? t("incomingCount", { count: alert.incoming }) : null,
+              ].filter(Boolean).join(" · ")}
+            </p>
           </div>
           {statusBadge(alert)}
         </div>

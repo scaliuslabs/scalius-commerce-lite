@@ -156,7 +156,7 @@ app.openapi(createRoute({
   path: "/variants/bulk-set-stock",
   tags: ["Admin - Resources"],
   summary: "Set many SKUs' on-hand quantities at a location",
-  description: "Sets the counted units on hand of up to 5,000 SKUs at one location (the default when omitted). Each changed SKU gets one stock movement in the same write as its stockVersion. A SKU that is retired, digital, below its reserved units after the count, or changed since `expectedStockVersion` is left alone and listed in failures. dryRun previews every SKU.",
+  description: "Sets the counted units on hand of up to 5,000 SKUs at one location (the default when omitted). Each changed SKU gets one stock movement in the same write as its stockVersion. A SKU that is retired, digital, below its reserved units after the count, or changed since `expectedOnHand` or `expectedStockVersion` is left alone and listed in failures; the others go on. For a count of shelves send `expectedOnHand`, the units there when you counted: a sale since then is not written over, and new orders do not get in the way. Send `expectedStockVersion` when nothing at all may have happened to the SKU, a new order included. With neither, the quantity stands whatever happened meanwhile. dryRun previews every SKU.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(bulkSetStockSchema) },
   responses: runResponses,
   errors: [409],

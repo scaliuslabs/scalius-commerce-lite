@@ -12,8 +12,8 @@ import { inventoryMessages } from "~/i18n/inventory";
 
 /**
  * What the stock on hand is worth at current unit costs: the total, each
- * location's share once there are several, units in transit, and how many
- * SKUs have no cost (counted, not valued). Staff only, like every cost.
+ * location's share once there are several, units in transit, those of
+ * removed products, and how many SKUs have no cost (counted, not valued). Staff only, like every cost.
  * On a phone it is one row with the total, so the list under it starts high.
  */
 export function ValuationSummary() {
@@ -37,6 +37,9 @@ export function ValuationSummary() {
           <span className="text-heading-lg tabular-nums">{fmt(data.total.value)}</span>
           <span className="text-body text-muted-foreground tabular-nums">{t("valueUnits", { count: data.total.units })}</span>
         </p>
+        {data.removed.units > 0 ? (
+          <p className="text-body text-muted-foreground tabular-nums">{t("valueRemoved", { count: data.removed.units })}</p>
+        ) : null}
         {data.inTransit.units > 0 ? (
           <p className="text-body text-muted-foreground tabular-nums">
             {t("inTransitValue", { count: data.inTransit.units, value: fmt(data.inTransit.value) })}

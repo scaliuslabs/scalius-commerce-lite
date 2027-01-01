@@ -162,7 +162,7 @@ function StockBadge({ variant, storeLevel }: { variant: InventoryVariant; storeL
 }
 
 /** Units on their way (open purchase orders, transfers in transit): not on hand, not for sale. */
-function IncomingCell({ units }: { units: number }) {
+export function IncomingCell({ units }: { units: number }) {
   return <span className={cn("tabular-nums", units === 0 && "text-muted-foreground")}>{formatNumber(units)}</span>;
 }
 

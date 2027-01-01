@@ -70,8 +70,10 @@ export const bulkSetStockSchema = z.object({
   items: z.array(z.object({
     variantId: id,
     quantity: z.number().int().min(0).max(1_000_000_000).openapi({ description: "Units on hand at the location after the run (not a change)." }),
+    expectedOnHand: z.number().int().min(0).optional()
+      .openapi({ description: "The on-hand at the location the count was made against (`inventory_levels.list`: `onHand`). When it moved since (a sale, another count, a receipt) the SKU is left alone (a failure); a reservation alone never moves it." }),
     expectedStockVersion: z.number().int().min(0).optional()
-      .openapi({ description: "The SKU's stockVersion you read; a SKU whose stock changed since is left alone (a failure)." }),
+      .openapi({ description: "The SKU's stockVersion you read; a SKU whose stock changed since is left alone (a failure). Every new order moves it, and so does a change at another location: for a count, send expectedOnHand." }),
   })).min(1).max(BULK_RUN_MAX_ITEMS),
   reason: z.string().trim().min(1).max(200).optional().openapi({ description: "Shown on each stock movement (default: Bulk stock count)." }),
   dryRun,

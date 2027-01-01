@@ -200,6 +200,7 @@ const inventoryAlertSchema = z.object({
     productName: z.string().nullable(),
     variantSku: z.string().nullable(),
     variantLabel: z.string().nullable(),
+    incoming: z.number().int().openapi({ description: "Open purchase order units plus transfers in transit, to any location; not on hand" }),
 }).passthrough();
 
 // The inventory overview endpoint returns different shapes per section
@@ -916,12 +917,13 @@ const valuationRoute = createRoute({
     when: "Use when asked what the stock is worth: its value at cost, per location.",
     tags: ["Admin - Inventory"],
     summary: "Get the inventory value per location",
-    description: "On-hand units times each SKU's current unit cost, per location, plus units in transit. SKUs without a cost are counted (unitsWithoutCost, skusWithoutCost), not valued.",
+    description: "On-hand units times each SKU's current unit cost, per location, plus units in transit. SKUs without a cost are counted (unitsWithoutCost, skusWithoutCost), not valued. Removed products that still hold units count too (removed.units).",
     responses: {
         200: jsonResponse("Inventory valuation", successEnvelope(z.object({
             currencyCode: z.string(),
             locations: z.array(valuationLocationSchema),
             total: z.object({ units: z.number().int(), value: z.number(), unitsWithoutCost: z.number().int(), skusWithoutCost: z.number().int() }),
+            removed: z.object({ units: z.number().int() }).openapi({ description: "Of the total: units of products in the trash and of SKUs taken off their product. They count, and no list shows them." }),
             inTransit: z.object({ units: z.number().int(), value: z.number(), unitsWithoutCost: z.number().int() }),
         }))),
     },

@@ -2379,7 +2379,7 @@ export const postApiV1AdminResourcesVariantsBulkSetPrices = <ThrowOnError extend
 /**
  * Set many SKUs' on-hand quantities at a location
  *
- * Sets the counted units on hand of up to 5,000 SKUs at one location (the default when omitted). Each changed SKU gets one stock movement in the same write as its stockVersion. A SKU that is retired, digital, below its reserved units after the count, or changed since `expectedStockVersion` is left alone and listed in failures. dryRun previews every SKU.
+ * Sets the counted units on hand of up to 5,000 SKUs at one location (the default when omitted). Each changed SKU gets one stock movement in the same write as its stockVersion. A SKU that is retired, digital, below its reserved units after the count, or changed since `expectedOnHand` or `expectedStockVersion` is left alone and listed in failures; the others go on. For a count of shelves send `expectedOnHand`, the units there when you counted: a sale since then is not written over, and new orders do not get in the way. Send `expectedStockVersion` when nothing at all may have happened to the SKU, a new order included. With neither, the quantity stands whatever happened meanwhile. dryRun previews every SKU.
  */
 export const postApiV1AdminResourcesVariantsBulkSetStock = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminResourcesVariantsBulkSetStockData, ThrowOnError>): RequestResult<PostApiV1AdminResourcesVariantsBulkSetStockResponses, PostApiV1AdminResourcesVariantsBulkSetStockErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminResourcesVariantsBulkSetStockResponses, PostApiV1AdminResourcesVariantsBulkSetStockErrors, ThrowOnError>({
     url: '/api/v1/admin/resources/variants/bulk-set-stock',
@@ -5307,7 +5307,7 @@ export const postApiV1AdminInventoryStockSet = <ThrowOnError extends boolean = f
 /**
  * Get the inventory value per location
  *
- * On-hand units times each SKU's current unit cost, per location, plus units in transit. SKUs without a cost are counted (unitsWithoutCost, skusWithoutCost), not valued.
+ * On-hand units times each SKU's current unit cost, per location, plus units in transit. SKUs without a cost are counted (unitsWithoutCost, skusWithoutCost), not valued. Removed products that still hold units count too (removed.units).
  */
 export const getApiV1AdminInventoryValuation = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminInventoryValuationData, ThrowOnError>): RequestResult<GetApiV1AdminInventoryValuationResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetApiV1AdminInventoryValuationResponses, unknown, ThrowOnError>({ url: '/api/v1/admin/inventory/valuation', ...options });
 

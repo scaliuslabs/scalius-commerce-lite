@@ -36055,7 +36055,11 @@ export type PostApiV1AdminResourcesVariantsBulkSetStockData = {
              */
             quantity: number;
             /**
-             * The SKU's stockVersion you read; a SKU whose stock changed since is left alone (a failure).
+             * The on-hand at the location the count was made against (`inventory_levels.list`: `onHand`). When it moved since (a sale, another count, a receipt) the SKU is left alone (a failure); a reservation alone never moves it.
+             */
+            expectedOnHand?: number;
+            /**
+             * The SKU's stockVersion you read; a SKU whose stock changed since is left alone (a failure). Every new order moves it, and so does a change at another location: for a count, send expectedOnHand.
              */
             expectedStockVersion?: number;
         }>;
@@ -59247,6 +59251,10 @@ export type GetApiV1AdminInventoryResponses = {
                 productName: string | null;
                 variantSku: string | null;
                 variantLabel: string | null;
+                /**
+                 * Open purchase order units plus transfers in transit, to any location; not on hand
+                 */
+                incoming: number;
                 [key: string]: unknown;
             }>;
             pagination?: {
@@ -59395,6 +59403,10 @@ export type GetApiV1AdminInventoryAlertsResponses = {
                 productName: string | null;
                 variantSku: string | null;
                 variantLabel: string | null;
+                /**
+                 * Open purchase order units plus transfers in transit, to any location; not on hand
+                 */
+                incoming: number;
                 [key: string]: unknown;
             }>;
             totals: {
@@ -59610,7 +59622,7 @@ export type PostApiV1AdminInventoryLabelsArtifactResponse = PostApiV1AdminInvent
 export type PostApiV1AdminInventoryByVariantIdAdjustData = {
     body: {
         delta: number;
-        reason: 'received' | 'correction' | 'damage' | 'theft' | 'return' | 'other';
+        reason: 'received' | 'correction' | 'damage' | 'theft' | 'return' | 'other' | 'sample' | 'own_use' | 'expired';
         notes?: string;
         locationId?: string;
         /**
@@ -60054,6 +60066,12 @@ export type GetApiV1AdminInventoryValuationResponses = {
                 value: number;
                 unitsWithoutCost: number;
                 skusWithoutCost: number;
+            };
+            /**
+             * Of the total: units of products in the trash and of SKUs taken off their product. They count, and no list shows them.
+             */
+            removed: {
+                units: number;
             };
             inTransit: {
                 units: number;
@@ -80364,6 +80382,28 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
                 quantity: number;
             }>;
             /**
+             * Each line's SKU, for the packing slip; a line without one is left out
+             */
+            skus?: Array<{
+                itemId: string;
+                sku: string;
+            }>;
+            /**
+             * The parcels that carry what the packing slip lists, without those called off; absent while items are left to pack, for these have no parcel yet
+             */
+            parcels?: Array<{
+                /**
+                 * `manual`: the store's own rider, named by `courierName`
+                 */
+                providerType: string;
+                providerName: string | null;
+                courierName: string | null;
+                /**
+                 * The tracking number, else the courier's own number of the parcel
+                 */
+                number: string | null;
+            }>;
+            /**
              * Whose numbers, money and dates the buyer's copy writes: the language and country of the page the order was placed on (`de`, `DE`), also where its words are English.
              */
             buyerReader: {
@@ -80655,6 +80695,28 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
             sentUnits?: Array<{
                 itemId: string;
                 quantity: number;
+            }>;
+            /**
+             * Each line's SKU, for the packing slip; a line without one is left out
+             */
+            skus?: Array<{
+                itemId: string;
+                sku: string;
+            }>;
+            /**
+             * The parcels that carry what the packing slip lists, without those called off; absent while items are left to pack, for these have no parcel yet
+             */
+            parcels?: Array<{
+                /**
+                 * `manual`: the store's own rider, named by `courierName`
+                 */
+                providerType: string;
+                providerName: string | null;
+                courierName: string | null;
+                /**
+                 * The tracking number, else the courier's own number of the parcel
+                 */
+                number: string | null;
             }>;
             /**
              * Whose numbers, money and dates the buyer's copy writes: the language and country of the page the order was placed on (`de`, `DE`), also where its words are English.

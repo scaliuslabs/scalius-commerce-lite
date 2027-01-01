@@ -201,6 +201,15 @@ const invoiceDataSchema = z.object({
     .openapi({ description: "Units refunded that never came back, by line: the packing slip leaves them out" }),
   sentUnits: z.array(z.object({ itemId: z.string(), quantity: z.number().int().positive() })).optional()
     .openapi({ description: "Units already handed over while others are left, by line: the packing slip leaves them out" }),
+  skus: z.array(z.object({ itemId: z.string(), sku: z.string() })).optional()
+    .openapi({ description: "Each line's SKU, for the packing slip; a line without one is left out" }),
+  parcels: z.array(z.object({
+    providerType: z.string().openapi({ description: "`manual`: the store's own rider, named by `courierName`" }),
+    providerName: z.string().nullable(),
+    courierName: z.string().nullable(),
+    number: z.string().nullable().openapi({ description: "The tracking number, else the courier's own number of the parcel" }),
+  })).optional()
+    .openapi({ description: "The parcels that carry what the packing slip lists, without those called off; absent while items are left to pack, for these have no parcel yet" }),
   buyerReader: z.object({ language: z.string(), region: z.string().nullable() }).openapi({
     description: "Whose numbers, money and dates the buyer's copy writes: the language and country of the page the order was placed on (`de`, `DE`), also where its words are English.",
   }),
