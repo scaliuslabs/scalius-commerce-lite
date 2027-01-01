@@ -4,7 +4,7 @@ import type { getApiV1AdminSettingsEmail, postApiV1AdminSettingsEmailTest } from
 import { publicServerName } from "@scalius/shared/server-name";
 import { isEmailAddress } from "@scalius/shared/text-scan";
 import { appTextIn } from "@scalius/shared/plugins/reader-text";
-import { formatDateTime, getLocale, translate } from "~/i18n";
+import { formatDateTime, getLocale, hasMessage, translate } from "~/i18n";
 import { emailSenderMessages } from "~/i18n/settings-email";
 import type { ApiResult } from "~/lib/api";
 
@@ -89,7 +89,7 @@ export interface SenderTrouble { problem: NonNullable<EmailTest["problem"]>; unt
 /** Why a service does not send, in one or two sentences, its own line for the merchant last. */
 export function troubleText({ problem, until, line }: SenderTrouble, { id, service, address }: { id: string; service: string; address: string }): string {
   const own = `problem.${problem}.${id}`;
-  const key = until && (problem === "limit" || problem === "busy") ? `problem.${problem}.until` as const : own in emailSenderMessages.en ? own as Word : `problem.${problem}` as Word;
+  const key = until && (problem === "limit" || problem === "busy") ? `problem.${problem}.until` as const : hasMessage(emailSenderMessages, own) ? own : `problem.${problem}` as Word;
   return [
     say(key, { service, address, time: until ? formatWhen(until) : "" }),
     line ? appTextIn(line as never, getLocale()) : "",
@@ -99,5 +99,5 @@ export function troubleText({ problem, until, line }: SenderTrouble, { id, servi
 /** What to do about a trial mode there. */
 export function trialText(id: string): string {
   const own = `trial.${id}`;
-  return [say("trial.any"), own in emailSenderMessages.en ? say(own as Word) : ""].filter(Boolean).join(" ");
+  return [say("trial.any"), hasMessage(emailSenderMessages, own) ? say(own) : ""].filter(Boolean).join(" ");
 }

@@ -50,13 +50,14 @@ const revisionSchema = z.number().int().nonnegative();
 const MASKED = "••••••••••••";
 const SECRETS = Object.keys(EMAIL_SECRETS) as Array<keyof typeof EMAIL_SECRETS>;
 
+// `describe`, not `openapi`: the shapes are made where the OpenAPI methods may not be loaded yet.
 const choices = z.object({
     ...EMAIL_SETTING_SHAPES,
-    provider: EMAIL_SETTING_SHAPES.provider.openapi({ description: "Who sends the store's own email (codes, orders, staff): a built-in service, an installed app's (`<plugin id>:<provider id>`), or \"\" for the sender that comes with the store." }),
-    marketingProvider: EMAIL_SETTING_SHAPES.marketingProvider.openapi({ description: "Who sends marketing; \"\" sends none. Never Cloudflare, whose terms allow no marketing." }),
-    sender: EMAIL_SETTING_SHAPES.sender.openapi({ description: "The address the store's own email comes from." }),
-    marketingSender: EMAIL_SETTING_SHAPES.marketingSender.openapi({ description: "The address of marketing; \"\" is `sender`." }),
-    smtpPort: EMAIL_SETTING_SHAPES.smtpPort.openapi({ description: "465 (TLS from the start) or 587 (STARTTLS)." }),
+    provider: EMAIL_SETTING_SHAPES.provider.describe("Who sends the store's own email (codes, orders, staff): a built-in service, an installed app's (`<plugin id>:<provider id>`), or \"\" for the sender that comes with the store."),
+    marketingProvider: EMAIL_SETTING_SHAPES.marketingProvider.describe("Who sends marketing; \"\" sends none. Never Cloudflare, whose terms allow no marketing."),
+    sender: EMAIL_SETTING_SHAPES.sender.describe("The address the store's own email comes from."),
+    marketingSender: EMAIL_SETTING_SHAPES.marketingSender.describe("The address of marketing; \"\" is `sender`."),
+    smtpPort: EMAIL_SETTING_SHAPES.smtpPort.describe("465 (TLS from the start) or 587 (STARTTLS)."),
 });
 
 const problemSchema = z.enum(EMAIL_ROW_PROBLEMS).nullable();

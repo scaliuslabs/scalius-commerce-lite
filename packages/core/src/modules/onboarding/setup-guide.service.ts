@@ -20,10 +20,11 @@ import {
     themeSettingsVersions,
 } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
+import type { EmailRowId } from "@scalius/shared/email-purposes";
 import { PLACE_ADDRESS_COUNTRY } from "@scalius/shared/places";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { oldAppRatesSql, readOldAppRates, type OldAppRate } from "../markets";
-import { heldFor } from "../notifications";
+import { heldFor, stoppedEmailRowSql } from "../notifications";
 import { sampleProductCountSql, sampleProductSql } from "./sample-catalog.service";
 
 export interface SetupGuideFacts {
@@ -64,6 +65,8 @@ export interface SetupGuideFacts {
     waitingScripts: number;
     /** A customer's message waits for email to work. */
     customerEmailsWait: boolean;
+    /** Whose email does not go out: a sender refused it, or an app sends marketing and nobody is chosen for it. */
+    emailStopped: EmailRowId | null;
     /** Markets whose app has given no new exchange rate for half a day or more. */
     oldAppRates: OldAppRate[];
 }
@@ -153,6 +156,7 @@ export async function getSetupGuideFacts(db: Database): Promise<SetupGuideFacts>
                 AND ${analytics.consentType} IS NULL AND ${analytics.isActive} = 1 AND ${analytics.deletedAt} IS NULL)`,
             // One range of the outbox's due index, empty while nothing waits.
             customerEmailsWait: sql<number>`EXISTS (SELECT 1 FROM ${notificationOutbox} WHERE ${heldFor("email")} AND ${notificationOutbox.audience} = 'customer')`,
+            emailStopped: stoppedEmailRowSql(),
             oldAppRates: oldAppRatesSql(),
         })
         .from(sql`(SELECT 1 AS one) AS setup_guide_state`)
@@ -170,6 +174,7 @@ export async function getSetupGuideFacts(db: Database): Promise<SetupGuideFacts>
         onlinePaidProducts: Number(row?.onlinePaidProducts ?? 0),
         waitingScripts: Number(row?.waitingScripts ?? 0),
         customerEmailsWait: Boolean(Number(row?.customerEmailsWait ?? 0)),
+        emailStopped: row?.emailStopped ?? null,
         oldAppRates: readOldAppRates(row?.oldAppRates),
     };
 }

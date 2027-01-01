@@ -241,7 +241,7 @@ export const APPROVAL_PART_IDS: ReadonlySet<string> = new Set([
  * never a store record: shown as written (reviewed).
  */
 export const APPROVAL_VALUE_IDS: ReadonlySet<string> = new Set([
-  "tracking.trackingId", "ga4.measurementId", "pixelId", "whatsappPhoneNumberId", "registryId", "path.section",
+  "tracking.trackingId", "ga4.measurementId", "pixelId", "whatsappPhoneNumberId", "cloudflareAccountId", "sesAccessKeyId", "registryId", "path.section",
   "path.kind", "path.type", "path.resourceType", "path.event", "path.locale", "path.point", "path.commandId", "path.contextId", "providerId", "apps.registry_install:id",
   // A certificate or registration number, as staff type it.
   "taxExemptionId",

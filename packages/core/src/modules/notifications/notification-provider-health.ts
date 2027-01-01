@@ -158,6 +158,10 @@ const blockRow = (options: { channel: NotificationProviderHealthChannel; provide
     eq(settings.key, providerHealthKey(options.channel, options.provider)),
 );
 
+/** The saved block of a channel as its text, or null: for a statement that reads more. */
+export const providerBlockSql = (options: { channel: NotificationProviderHealthChannel; provider: string }) =>
+    sql<string | null>`(SELECT ${settings.value} FROM ${settings} WHERE ${blockRow(options)})`;
+
 export async function markNotificationProviderBlocked(
   db: Database,
   options: {

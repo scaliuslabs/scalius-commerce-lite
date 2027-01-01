@@ -24,7 +24,6 @@ import { getPaymentGatewaySettingsSnapshot } from "@scalius/core/modules/payment
 import { FUNCTION_FAILURES, listPluginsNamingCountries, listRefusingFunctions, pluginNeedsApproval, type FunctionFailure, type PluginInstallation } from "@scalius/core/modules/plugins";
 import { dismissSetupGuide, readSetupGuideDismissed, showSetupGuide } from "@scalius/core/modules/settings";
 import { getEmailProviderReadiness } from "@scalius/core/integrations/email";
-import { stoppedEmailRow } from "@scalius/core/modules/notifications";
 import { withScopedReads } from "@scalius/core/settings-store";
 import { EMAIL_ROWS } from "@scalius/shared/email-purposes";
 import { isReady } from "@scalius/shared/readiness";
@@ -404,7 +403,6 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
     const emailWaitedForBy = emailWantedBy && !isReady(await getEmailProviderReadiness({
         db: settingsReads, env: c.env as unknown as Record<string, unknown>, encryptionKey, appProviders: requestAppProviders(c),
     })) ? emailWantedBy : null;
-    const emailStopped = emailWaitedForBy ? null : await stoppedEmailRow(settingsReads);
     const storefrontOrigin = trimTrailingCharacter(setup.storefrontUrl, "/");
     return {
         countryCode,
@@ -429,7 +427,7 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
         placesApp: placesAppOf(PLACE_ADDRESS_COUNTRY, installations),
         onlinePayment: { ready: onlinePaymentReady, blockedProducts: onlinePaymentReady === false ? facts.onlinePaidProducts : 0 },
         waitingScripts: facts.waitingScripts,
-        emailStopped,
+        emailStopped: emailWaitedForBy ? null : facts.emailStopped,
         emailWaitedForBy,
         oldRates: await nameOldRates(db, facts.oldAppRates),
     };

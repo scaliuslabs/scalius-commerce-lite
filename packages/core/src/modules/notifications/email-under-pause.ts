@@ -78,7 +78,8 @@ export async function sendEmailUnderPause(
         return sent;
     } catch (error: unknown) {
         const failure = sendFailureOf(error);
-        if (failure.category === "misconfigured") await pauseFor(db, context.env, pause, failure);
+        // Nobody set up is no news to the person who waits for it: the answer says so.
+        if (failure.category === "misconfigured" && !(askAlways && failure.code === SENDER_NOT_SET_UP)) await pauseFor(db, context.env, pause, failure);
         throw failure;
     }
 }

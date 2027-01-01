@@ -90,7 +90,7 @@ export const settingsSearchMessages = defineMessages({
     staffNotifications: "Staff notifications",
     staffNotificationsTerms: "new order alert",
     storeEmail: "Store email",
-    storeEmailTerms: "email smtp resend amazon ses cloudflare provider sender address test sign-in code order message",
+    storeEmailTerms: "email smtp resend amazon ses cloudflare provider sender address test otp order message",
     marketingEmail: "Marketing email",
     marketingEmailTerms: "newsletter offers campaign email sender provider",
     sending: "SMS and WhatsApp",
