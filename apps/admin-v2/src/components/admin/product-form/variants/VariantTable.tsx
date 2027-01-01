@@ -83,6 +83,10 @@ const ROW_GRID_KIND = "grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_2.25rem] items
 /** Without a Quantity column: kinds that never track quantity (gift cards). */
 const ROW_GRID_NO_QUANTITY = "grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_2.25rem] items-center gap-x-2 @[38rem]:grid-cols-[2rem_2.75rem_minmax(0,1fr)_7.5rem_2.25rem]";
 const ROW_GRID_NO_QUANTITY_KIND = "grid grid-cols-[2rem_2.75rem_minmax(0,1fr)_2.25rem] items-center gap-x-2 @[38rem]:grid-cols-[2rem_2.75rem_minmax(0,1fr)_7.5rem_7.5rem_2.25rem]";
+/** A row's photo, name, fields and menu stand on one line: a note under one field (a margin, an error) hangs below it and moves nothing else. */
+const ROW_ON_ONE_LINE = "items-start";
+/** A tick box or a menu in such a row, in the middle of its fields' height. */
+const ON_THE_LINE = "flex h-11 items-center sm:pointer-fine:h-9";
 
 /**
  * A narrow row's second line: price and quantity side by side across the
@@ -508,7 +512,7 @@ export function VariantTable(props: VariantTableProps) {
               <>
                 {/* Every column keeps a cell (sr-only would drop out of the grid and shift the headings). */}
                 <span><span className="sr-only">{t("photo")}</span></span>
-                <span className="font-medium">{t("variant")}</span>
+                <span className="font-medium">{t("variant")}{props.quantityLabel && layout.quantity ? <span className="font-normal text-muted-foreground @[38rem]:hidden"> · {props.quantityLabel}</span> : null}</span>
                 <span className="hidden font-medium @[38rem]:block">{t("price")}</span>
                 {layout.quantity ? <span className="hidden font-medium @[38rem]:block">{props.quantityLabel ?? t("quantity")}</span> : null}
                 {kindColumn ? <span className="hidden font-medium @[38rem]:block">{t("fulfilment")}</span> : null}
@@ -670,8 +674,8 @@ const VariantRow = React.memo(function VariantRow({
   ], [appActions, canRemove, cf, customData, onAppAction, onCustomData, onPrint, onRemove, printable, t, variant.id]);
 
   return (
-    <div data-variant-row={variant.id} className={cn(layout.grid, "border-b py-1.5", selected && "bg-muted/50")}>
-      <div className="flex justify-center">
+    <div data-variant-row={variant.id} className={cn(layout.grid, ROW_ON_ONE_LINE, "border-b py-1.5", selected && "bg-muted/50")}>
+      <div className={cn(ON_THE_LINE, "justify-center")}>
         {!readOnly ? <Checkbox checked={selected} onCheckedChange={(checked) => onSelect([variant.id], checked === true)} aria-label={r("select", { name })} /> : null}
       </div>
       <VariantImagePicker
@@ -735,7 +739,8 @@ const VariantRow = React.memo(function VariantRow({
         </div>
         {layout.quantity ? (
           <div className="min-w-0">
-            <span className="block text-body text-muted-foreground @[38rem]:hidden">{quantityLabel ?? t("quantity")}</span>
+            {/* One short word, so both fields stand on one line: the table's head says which location it is. */}
+            <span className="block text-body text-muted-foreground @[38rem]:hidden">{t("quantity")}</span>
             {bundle ? (
               <p className="py-2 text-body text-muted-foreground" data-bundle-stock>{t("bundleStock")}</p>
             ) : digital ? (
@@ -770,7 +775,7 @@ const VariantRow = React.memo(function VariantRow({
           </div>
         ) : null}
       </div>
-      <div className={cn(layout.actions, "row-start-1 flex justify-end")}>
+      <div className={cn(layout.actions, ON_THE_LINE, "row-start-1 justify-end")}>
         {actions.length ? <DataTableRowActions extraActions={actions} menuLabel={r("actionsFor", { name })} /> : null}
       </div>
       {expanded ? (
@@ -850,8 +855,8 @@ const GroupRow = React.memo(function GroupRow({ readOnly, group, open, repeated,
   const range = prices.length ? `${formatNumber(Math.min(...prices))}–${formatNumber(Math.max(...prices))}` : undefined;
   const allSelected = selectedCount === ids.length;
   return (
-    <div data-variant-group={group.valueId} data-repeated-group={repeated || undefined} className={cn(layout.grid, "border-b bg-muted/30 py-2")}>
-      <div className="flex justify-center">
+    <div data-variant-group={group.valueId} data-repeated-group={repeated || undefined} className={cn(layout.grid, ROW_ON_ONE_LINE, "border-b bg-muted/30 py-2")}>
+      <div className={cn(ON_THE_LINE, "justify-center")}>
         {!readOnly ? <Checkbox
           checked={allSelected ? true : selectedCount > 0 ? "indeterminate" : false}
           onCheckedChange={() => onSelect(ids, !allSelected)}

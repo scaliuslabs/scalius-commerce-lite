@@ -377,7 +377,7 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
     // `t` only words the breakdown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [homeLocation, locations, productLevels]);
-  const quantityLabel = homeLocation ? t("quantityAt", { location: homeLocation.name }) : undefined;
+  const quantityLabel = homeLocation ? t("quantityAt", { location: seededName(homeLocation) }) : undefined;
   const elsewhereOf = React.useCallback((variantId: string | undefined) => (variantId ? stockElsewhere.get(variantId)?.units ?? 0 : 0), [stockElsewhere]);
   const valueLabel = new Map(options.flatMap((option) => option.values.map((value) => [value.id, value.value] as const)));
   const nameOf = (variant: DraftVariant) => variant.selectedOptionValueIds.map((id) => valueLabel.get(id)).join(" / ");
@@ -415,7 +415,7 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
             message: t("issueStockElsewhere", {
               count: simpleElsewhere,
               locations: stockElsewhere.get(defaultSku!.id)!.places,
-              home: homeLocation.name,
+              home: seededName(homeLocation),
             }),
           }
         : (() => {

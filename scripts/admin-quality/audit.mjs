@@ -220,7 +220,7 @@ export function judgeFacts(facts, { locale, languageAllow }) {
   if (gaps.label.length) findings.push(finding("label-gap", "moderate", "A label is not 4 px above its control.", gaps.label));
   if (gaps.help.length) findings.push(finding("help-gap", "moderate", "Help or error text is not 4 px under its control.", gaps.help));
 
-  const leaks = findLeaks(facts.texts);
+  const leaks = findLeaks(facts.texts, { locale });
   if (leaks.length) findings.push(finding("leaked-value", "serious", `A visible value is ${[...new Set(leaks.map((leak) => leak.label))].join(", ")}.`, leaks.map((leak) => `${leak.kind}: "${leak.text}" in ${leak.sel}`), leaks.length));
 
   if (locale === "bn") {

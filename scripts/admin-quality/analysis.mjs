@@ -196,11 +196,17 @@ const LEAK_PATTERNS = [
 /**
  * Raw keys, ICU syntax and other values that must never reach a person.
  *   item: { text, sel, code } -- `code` marks text in code, kbd, samp and pre.
+ * In Bangla also the English name the platform gives a new shop's own place,
+ * shown as stored instead of by `seededName`.
  */
-export function findLeaks(items) {
+export function findLeaks(items, { locale = "en" } = {}) {
   const leaks = [];
   for (const item of items) {
     if (!item.text) continue;
+    if (locale === "bn" && /\bMain location\b/.test(item.text)) {
+      leaks.push({ kind: "seeded-name", label: "a seeded name in English", text: item.text.trim().slice(0, 80), sel: item.sel });
+      continue;
+    }
     for (const pattern of LEAK_PATTERNS) {
       if (item.code && pattern.kind !== "icu" && pattern.kind !== "object") continue;
       if (pattern.test(item.text)) {

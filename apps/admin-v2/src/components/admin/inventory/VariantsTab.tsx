@@ -292,7 +292,7 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
       // With a location filter, that location's on-hand sits beside the SKU's availability.
       id: "locationOnHand",
       accessorKey: "locationOnHand",
-      header: t("onHandAt", { location: filterLocation.name }),
+      header: t("onHandAt", { location: seededName(filterLocation) }),
       meta: { numeric: true, priority: 93, minWidth: 110 },
       cell: ({ row }) => (
         <span className="tabular-nums">{formatNumber(row.original.locationOnHand ?? 0)}</span>
@@ -396,7 +396,7 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
           </div>
           {filterLocation ? (
             <p className="text-body text-muted-foreground tabular-nums">
-              {t("onHandAtCount", { count: variant.locationOnHand ?? 0, location: filterLocation.name })}
+              {t("onHandAtCount", { count: variant.locationOnHand ?? 0, location: seededName(filterLocation) })}
             </p>
           ) : null}
           <p className="text-body text-muted-foreground tabular-nums">

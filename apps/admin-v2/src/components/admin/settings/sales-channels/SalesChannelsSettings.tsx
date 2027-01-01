@@ -4,6 +4,7 @@
 // to it. Manage opens one channel: switch it on or off (not the online store;
 // an app's follows the app) and, in a store with more than one location,
 // choose the locations whose stock it sells.
+import { seededName } from "~/lib/seeded-names";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -243,7 +244,7 @@ function ManageChannelDialog({ channel, locations, choosesLocations: storeChoose
                         firstLine
                       />
                       <span className="min-w-0 break-words">
-                        {location.name}
+                        {seededName(location)}
                         {location.status === "archived" ? <span className="text-muted-foreground"> · {t("locationArchived")}</span> : null}
                       </span>
                     </label>

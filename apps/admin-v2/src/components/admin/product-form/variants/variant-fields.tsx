@@ -319,7 +319,7 @@ export function AdvancedSkuFields({ readOnly = false, variant, name, issueFor, o
         <Field label={t("compareAtLabel")} help={t("compareAtHelp")} error={errorOf("discount")}>
           <MoneyInput
             currencyCode={code}
-            placeholder="0.00"
+            placeholder="0"
             value={variant.compareAt}
             aria-label={t("compareAtFor", { name })}
             onValueChange={(next) => onChange({ compareAt: next ?? null })}

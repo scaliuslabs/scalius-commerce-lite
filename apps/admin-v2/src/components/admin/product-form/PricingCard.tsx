@@ -154,7 +154,7 @@ function PriceFields({ form, compareAtAllowed }: { form: UseFormReturn<ProductFo
               currencyCode={code}
               ref={field.ref}
               name={field.name}
-              placeholder="0.00"
+              placeholder="0"
               value={pair.price}
               onValueChange={(next) => change({ ...pair, price: next })}
               onBlur={field.onBlur}
@@ -171,7 +171,7 @@ function PriceFields({ form, compareAtAllowed }: { form: UseFormReturn<ProductFo
               <MoneyInput
                 currencyCode={code}
                 ref={field.ref}
-                placeholder="0.00"
+                placeholder="0"
                 value={pair.compareAt}
                 onValueChange={(next) => change({ ...pair, compareAt: next })}
                 // Said as the merchant leaves the field, not while they type.

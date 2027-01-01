@@ -36,11 +36,17 @@ const MoneyField = React.forwardRef<HTMLInputElement, MoneyFieldProps>(({ curren
   // In a form built with `useFormWithRefusals`, the field `name` (as in the form) gets the fraction's reason as its error.
   const onRefusal = useRefusalReporter(props.name);
   const digits = getDecimalPlaces(code);
+  // A field that takes no decimals shows none ("1,500"); one saved with paisa before still shows them.
+  const shown = (amount: number) => formatNumber(amount, whole && Number.isInteger(amount)
+    ? { maximumFractionDigits: 0 }
+    : { minimumFractionDigits: digits, maximumFractionDigits: digits });
   return (
     <NumberInput
       ref={ref}
       {...props}
-      display={(amount) => formatNumber(amount, { minimumFractionDigits: digits, maximumFractionDigits: digits })}
+      // A zero in an empty field reads as the field writes one.
+      placeholder={props.placeholder === "0" ? shown(0) : props.placeholder}
+      display={shown}
       prefix={symbol}
       onRefusal={onRefusal}
       wholeUnitsMessage={whole ? t(code === "BDT" ? "wholeTaka" : "wholeUnits") : undefined}

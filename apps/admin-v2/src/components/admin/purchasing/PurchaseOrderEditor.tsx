@@ -89,10 +89,8 @@ export function PurchaseOrderEditor({ order }: {
   const validation = validateDraft(draft, decimals);
   const totals = documentTotals(draft.lines, [draft.shipping, draft.otherCosts, draft.tax], decimals);
   const destinationId = draft.destinationId || order?.destination.id || defaultLocation?.id || "";
-  const destinationName = activeLocations.find((location) => location.id === destinationId)?.name
-    ?? (order ? seededName(order.destination) : undefined)
-    ?? defaultLocation?.name
-    ?? "";
+  const destination = activeLocations.find((location) => location.id === destinationId) ?? order?.destination ?? defaultLocation;
+  const destinationName = destination ? seededName(destination) : "";
 
   const extraCostRow = (key: "shipping" | "otherCosts" | "tax") => (
     <div className="flex items-center justify-between gap-4">

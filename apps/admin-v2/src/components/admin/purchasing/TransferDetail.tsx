@@ -211,7 +211,7 @@ function ActivityCard({ transfer }: { transfer: Transfer }) {
   const money = usePurchaseMoney(useCurrency().code);
   const lines = new Map(transfer.lines.map((line) => [line.id, line]));
   const locationName = (id: string) =>
-    id === transfer.origin.id ? transfer.origin.name : id === transfer.destination.id ? transfer.destination.name : "";
+    id === transfer.origin.id ? seededName(transfer.origin) : id === transfer.destination.id ? seededName(transfer.destination) : "";
   const activity = [...transfer.activity].reverse();
   const actorText = useActorText(activity.map(typedActor));
   return (
