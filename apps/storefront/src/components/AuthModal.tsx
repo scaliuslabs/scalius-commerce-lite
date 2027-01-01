@@ -31,7 +31,7 @@ import {
 import { pageWait } from "@/lib/rate-limit-wait";
 import { pagePath } from "@/lib/presence-url";
 import { whenPressEnds } from "@/lib/press-end";
-import { isSecondPress } from "@/lib/double-press";
+import { isSecondPress, keepKeyboard } from "@/lib/double-press";
 import { pageLocale } from "@/lib/app-services";
 import { signInApps } from "@/lib/page-sign-in-apps";
 import { continueWithLabel, signInAppHref, signInLanguage } from "@/lib/sign-in-apps";
@@ -293,10 +293,13 @@ export default function AuthModal() {
       const first = focusable[0];
       const last = focusable.at(-1);
       if (!first || !last) return;
-      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+      const at = document.activeElement;
+      // A keyboard that stands nowhere (its button was switched off, say) comes back in.
+      const lost = !dialog.contains(at);
+      if (event.shiftKey && (lost || at === first || at === dialog)) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+      } else if (!event.shiftKey && (lost || at === last)) {
         event.preventDefault();
         first.focus();
       }
@@ -448,6 +451,7 @@ export default function AuthModal() {
     <div
       className="fixed inset-0 z-[var(--scalius-z-overlay,70)] flex items-end justify-center bg-black/50 text-foreground sm:items-center sm:p-inside"
       onMouseDown={(event) => {
+        keepKeyboard(openedAt.current, event.nativeEvent);
         if (event.target === event.currentTarget && !isSecondPress(openedAt.current, event.timeStamp)) close();
       }}
     >

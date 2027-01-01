@@ -402,16 +402,24 @@ async function nextSlide(page) {
   return [...(second ? [] : ["the next slide's photo is not there before the swipe"]), ...(third ? ["the slide after it is fetched too"] : [])];
 }
 
-/** A double press opens, and does not close again what it has opened. */
+/** A double press opens, does not close again what it has opened, and leaves the keyboard in its field. */
 async function pressedTwice(page) {
   await page.waitForLoadState("networkidle").catch(() => {});
   await page.locator("[data-search-open]:visible").first().dblclick({ delay: 20 });
   await page.waitForTimeout(900);
   const open = () => page.locator("dialog[open]").count();
   if (!(await open())) return ["the second press closes the search"];
+  await page.keyboard.type("sari");
+  if (await page.locator("dialog[open] input[type=search]").first().inputValue() !== "sari") return ["the second press takes the keyboard from the search"];
   await page.mouse.click(4, 600);
   await page.waitForTimeout(900);
-  return (await open()) ? ["a press beside it, later, no longer closes it"] : [];
+  if (await open()) return ["a press beside it, later, no longer closes it"];
+  await page.locator('header a[href="/account"]:visible').first().dblclick({ delay: 20 });
+  await page.waitForTimeout(900);
+  const contact = page.locator("#auth-contact");
+  if (!(await contact.count())) return ["the second press closes the sign-in"];
+  await page.keyboard.type("017");
+  return (await contact.inputValue()).startsWith("017") ? [] : ["the second press takes the keyboard from the sign-in"];
 }
 
 /** One look of each theme: its product page may stand in a layout of its own. */
