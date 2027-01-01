@@ -394,6 +394,14 @@ try {
   process.exit(2);
 }
 
+/** A swipe never meets an empty banner: the next slide's photo is there once the page is, and no other. */
+async function nextSlide(page) {
+  const photos = () => page.locator("[data-banner]").first().evaluate((banner) => [...banner.querySelectorAll(".bnr-track > *")].map((slide) => { const photo = slide.querySelector("img"); return photo ? photo.complete && photo.naturalWidth > 0 : null; }));
+  for (const until = Date.now() + COMES_MS; !(await photos())[1] && Date.now() < until;) await page.waitForTimeout(100);
+  const [, second, third] = await photos();
+  return [...(second ? [] : ["the next slide's photo is not there before the swipe"]), ...(third ? ["the slide after it is fetched too"] : [])];
+}
+
 /** One look of each theme: its product page may stand in a layout of its own. */
 const looks = (wanted) => entries.filter(({ page, look, theme }, _, all) => page === wanted && look === all.find((each) => each.theme === theme).look);
 const cases = [
@@ -407,6 +415,7 @@ const cases = [
   ...looks("listing").slice(0, 1).flatMap(({ id, look, path }) => [["phone", tap], ["computer", click]].map(([size, press]) => ({ name: `about a category, ${look}, ${size}`, id, path, size, run: (page) => readMore(page, { ...about, press }) }))),
   ...[...MENUS, ...ownMenus].flatMap(([id, path = "/"]) => ["computer", "laptop"].map((size) => ({ name: `menu, ${id}, ${size}`, id, path, size, run: menu }))),
   ...carts.flatMap(({ look, id, storage }) => [["phone", tap], ["computer", click]].map(([size, press]) => ({ name: `city list, ${look}, ${size}`, id, path: "/cart", size, storage, run: (page) => cityList(page, press, size === "phone") }))),
+  ...["theme-studio-studio-home", "theme-nest-nest-home"].map((id) => ({ name: `next slide, ${id}`, id, path: "/", size: "phone", run: nextSlide })),
   { name: "city list, what Chrome takes it for", id: carts[0].id, path: "/cart", size: "phone", storage: carts[0].storage, chrome: true, run: (page) => chromesGuess(page, tap) },
 ].filter(({ name }) => name.includes(ONLY));
 
