@@ -340,6 +340,8 @@ export function installPress(limits) {
   const goods = () => new Set(visible("main a[href*='/products/']").filter((link) => !link.closest("[data-recommendations],[data-recently-viewed],footer")).map((link) => link.getAttribute("href").split("?")[0]));
   const scrollerOf = (el) => {
     for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+      // The small photos beside a photo take no wheel: their arrows and the pointer move them.
+      if (node.matches("[data-gallery-strip]") && (node.scrollWidth > node.clientWidth + 8 || node.scrollHeight > node.clientHeight + 8)) return node;
       if (node.scrollWidth > node.clientWidth + 8 && /auto|scroll/.test(getComputedStyle(node).overflowX)) return node;
       if (node.scrollHeight > node.clientHeight + 8 && /auto|scroll/.test(getComputedStyle(node).overflowY)) return node;
     }
@@ -356,11 +358,9 @@ export function installPress(limits) {
     const strip = scrollerOf(target);
     if (strip) {
       const s = strip.getBoundingClientRect();
-      // The small photos have an arrow over each end of their row: a buyer brings the one he wants out from under it.
-      const arrows = strip.matches("[data-gallery-strip]");
-      if (arrows || box.x < s.left || box.x + box.w > s.right) strip.scrollBy({ left: box.x - s.left - (s.width - box.w) / 2, behavior: "instant" });
+      if (box.x < s.left || box.x + box.w > s.right) strip.scrollBy({ left: box.x - s.left - (s.width - box.w) / 2, behavior: "instant" });
       // In a sheet the buyer brings it to the middle, clear of the sheet's own bars.
-      if (arrows || box.y < s.top || box.y + box.h > s.bottom || front()?.contains(strip) && strip.scrollHeight > strip.clientHeight + 8) strip.scrollBy({ top: box.y - s.top - (s.height - box.h) / 2, behavior: "instant" });
+      if (box.y < s.top || box.y + box.h > s.bottom || front()?.contains(strip) && strip.scrollHeight > strip.clientHeight + 8) strip.scrollBy({ top: box.y - s.top - (s.height - box.h) / 2, behavior: "instant" });
       box = boxOf(target);
     }
     const fixed = (() => { for (let node = target; node && node !== document.body; node = node.parentElement) if (getComputedStyle(node).position === "fixed") return true; return false; })();

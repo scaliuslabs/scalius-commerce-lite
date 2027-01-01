@@ -119,7 +119,7 @@ const nameLines = Math.min(5, Math.ceil(product.name.length / LETTERS));
     )}
 
     {(strip.phone || strip.computer) && (
-      <div class="gallery-strip-box" data-phone={strip.phone ? "" : undefined} data-computer={strip.computer ? "" : undefined}>
+      <div class="gallery-strip-box" data-phone={strip.phone ? "" : undefined} data-computer={strip.computer ? "" : undefined} data-more={strip.computer && layout.photos !== "below" && total > STRIP_ROWS[frame] ? "" : undefined}>
         <div class="gallery-strip" data-gallery-strip role="group" aria-label={words.media}>
           {listed.map((item) => {
             const source = item.kind === "image" ? item.url : item.posterUrl;
@@ -132,11 +132,16 @@ const nameLines = Math.min(5, Math.ceil(product.name.length / LETTERS));
             );
           })}
         </div>
-        {strip.computer && ([-1, 1] as const).map((step) => (
-          <button type="button" class="gallery-strip-step button-icon" data-strip-step={step} tabindex="-1" aria-hidden="true" hidden>
-            <Icon name={layout.photos === "below" ? (step < 0 ? "chevron-left" : "chevron-right") : step < 0 ? "chevron-up" : "chevron-down"} class="size-5" aria-hidden="true" />
-          </button>
-        ))}
+        {/* After the photos, never on one: both ways in one place, whatever the strip shows. */}
+        {strip.computer && (
+          <div class="gallery-strip-steps" aria-hidden="true">
+            {([-1, 1] as const).map((step) => (
+              <button type="button" class="gallery-strip-step button-icon" data-strip-step={step} tabindex="-1" disabled={step < 0}>
+                <Icon name={layout.photos === "below" ? (step < 0 ? "chevron-left" : "chevron-right") : step < 0 ? "chevron-up" : "chevron-down"} class={layout.photos === "below" ? "size-5 rtl:rotate-180" : "size-5"} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     )}
 
@@ -224,7 +229,6 @@ const nameLines = Math.min(5, Math.ceil(product.name.length / LETTERS));
   .gallery-photo[hidden],
   .gallery-thumb[hidden],
   .gallery [data-gallery-step][hidden],
-  .gallery [data-strip-step][hidden],
   .gallery-dots > [hidden] {
     display: none;
   }
@@ -289,8 +293,6 @@ const nameLines = Math.min(5, Math.ceil(product.name.length / LETTERS));
     gap: var(--theme-space-pair);
     overflow: auto hidden;
     overscroll-behavior: contain;
-    /* Clear of the arrows at its ends. */
-    scroll-padding: 2.75rem;
     scrollbar-width: none;
   }
 
@@ -327,7 +329,7 @@ const nameLines = Math.min(5, Math.ceil(product.name.length / LETTERS));
 
   .gallery-step,
   .gallery-all,
-  .gallery-strip-step {
+  .gallery-strip-steps {
     display: none;
   }
 
@@ -436,24 +438,44 @@ const nameLines = Math.min(5, Math.ceil(product.name.length / LETTERS));
     }
 
     .gallery-strip-box[data-computer] {
-      position: relative;
-      display: block;
+      --steps: 0px;
+      display: flex;
+      align-items: center;
+      gap: var(--theme-space-pair);
+    }
+
+    .gallery-strip-box > .gallery-strip {
+      flex: 1;
+      min-inline-size: 0;
+      min-block-size: 0;
     }
 
     :is([data-photos="left"], [data-photos="right"]) > .gallery-strip-box[data-computer] {
       container-type: size;
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .gallery-strip-box[data-more] {
+      --steps: calc(var(--theme-control-small) + var(--theme-space-pair));
+    }
+
+    .gallery-strip-box[data-more] > .gallery-strip-steps {
+      display: flex;
+      flex: none;
+      justify-content: center;
+      gap: 0.25rem;
     }
 
     :is([data-photos="left"], [data-photos="right"]) > .gallery-strip-box > .gallery-strip {
       flex-direction: column;
       /* Its arrows and the keyboard move it; a wheel over it moves the page, as everywhere. */
       overflow: hidden;
-      block-size: 100%;
     }
 
     :is([data-photos="left"], [data-photos="right"]) > .gallery-strip-box .gallery-thumb {
       inline-size: 100%;
-      block-size: min((100cqb - var(--rows) * var(--theme-space-pair)) / (var(--rows) + 0.5), var(--strip, 4.75rem) / var(--frame));
+      block-size: min((100cqb - var(--steps) - var(--rows) * var(--theme-space-pair)) / (var(--rows) + 0.5), var(--strip, 4.75rem) / var(--frame));
       aspect-ratio: auto;
     }
 
@@ -461,8 +483,7 @@ const nameLines = Math.min(5, Math.ceil(product.name.length / LETTERS));
       inline-size: 5rem;
     }
 
-    .gallery-step:not([hidden]),
-    .gallery-strip-step:not([hidden]) {
+    .gallery-step:not([hidden]) {
       position: absolute;
       z-index: 1;
       display: inline-grid;
@@ -486,30 +507,13 @@ const nameLines = Math.min(5, Math.ceil(product.name.length / LETTERS));
     .gallery-strip-step {
       inline-size: var(--theme-control-small);
       block-size: var(--theme-control-small);
+      border-radius: var(--theme-button-radius);
     }
 
-    :is([data-photos="left"], [data-photos="right"]) .gallery-strip-step {
-      inset-inline-start: calc(50% - var(--theme-control-small) / 2);
-    }
-
-    :is([data-photos="left"], [data-photos="right"]) .gallery-strip-step[data-strip-step="-1"] {
-      inset-block-start: 0.25rem;
-    }
-
-    :is([data-photos="left"], [data-photos="right"]) .gallery-strip-step[data-strip-step="1"] {
-      inset-block-end: 0.25rem;
-    }
-
-    [data-photos="below"] .gallery-strip-step {
-      inset-block-start: calc(50% - var(--theme-control-small) / 2);
-    }
-
-    [data-photos="below"] .gallery-strip-step[data-strip-step="-1"] {
-      inset-inline-start: 0.25rem;
-    }
-
-    [data-photos="below"] .gallery-strip-step[data-strip-step="1"] {
-      inset-inline-end: 0.25rem;
+    /* At an end the way on is pale, and stays where it is. */
+    .gallery-strip-step:disabled {
+      opacity: 0.35;
+      cursor: default;
     }
 
     /* All of them: two across, or one under another, each in its own shape. */

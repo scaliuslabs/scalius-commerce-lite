@@ -172,7 +172,8 @@ export function initGallery(root: HTMLElement): void {
   const ends = () => {
     if (!strip) return;
     const [at, room] = upright() ? [strip.scrollTop, strip.scrollHeight - strip.clientHeight] : [Math.abs(strip.scrollLeft), strip.scrollWidth - strip.clientWidth];
-    for (const step of root.querySelectorAll<HTMLElement>("[data-strip-step]")) step.hidden = Number(step.dataset.stripStep) < 0 ? at < 2 : room - at < 2;
+    strip.parentElement!.toggleAttribute("data-more", room >= 2);
+    for (const step of root.querySelectorAll<HTMLButtonElement>("[data-strip-step]")) step.disabled = Number(step.dataset.stripStep) < 0 ? at < 2 : room - at < 2;
   };
   if (strip) {
     const thumbOf = (target: EventTarget | null) => (target as Element | null)?.closest<HTMLButtonElement>("[data-gallery-thumbnail]") ?? null;

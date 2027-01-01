@@ -339,7 +339,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
       if (own && (own.contains(mark.el) || own.control === mark.el) && (mark.kind === "control" || /^\p{N}*\+?$/u.test(a.text.text))) continue;
       const inside = a.box.l >= mark.box.l - 1 && a.box.r <= mark.box.r + 1 && a.box.t >= mark.box.t - 1 && a.box.b <= mark.box.b + 1;
       // A row's arrow stands on the thing its edge cuts: that one is whole after the press.
-      if (mark.el.closest(".rail-arrow,.gallery-strip-step")) continue;
+      if (mark.el.closest(".rail-arrow")) continue;
       // Words on their own dot, and a currency sign or unit set inside its field.
       if (inside && (mark.kind === "mark" || mark.el.matches("input,select,textarea"))) continue;
       reportOverlap(a.text.el, mark.el, { l: Math.min(a.box.l, mark.box.l), t: Math.min(a.box.t, mark.box.t), r: Math.max(a.box.r, mark.box.r), b: Math.max(a.box.b, mark.box.b) }, `"${a.text.text.slice(0, 40)}" runs ${round(Math.min(x, y))} px over ${mark.kind === "control" ? `the control "${words(mark.el)}"` : "the dot, icon or picture beside it"}.`);
@@ -352,7 +352,7 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
     const { x, y } = meet(a.box, b.box);
     if (x <= 2.5 || y <= 2.5) continue;
     // A row's arrow stands on the thing its edge cuts (.rail): that one is whole after the press.
-    if ([a.el, b.el].some((el) => el.matches(".rail-arrow,.gallery-strip-step"))) continue;
+    if ([a.el, b.el].some((el) => el.matches(".rail-arrow"))) continue;
     // A control inside another's box (a clear button in its search field, a heart on its card).
     const inside = (p, q) => p.l >= q.l - 1 && p.r <= q.r + 1 && p.t >= q.t - 1 && p.b <= q.b + 1;
     if (inside(a.box, b.box) || inside(b.box, a.box)) continue;
@@ -546,9 +546,9 @@ export function measureDesign({ touch, page, state, buyBar = true, focusOnly = f
   }
 
   // ── buried: words that another part of the page covers; an open menu or panel, a bar that stays or a row's own arrow may lie on what passes under it ──
-  const stays = (el) => { for (let node = el; node && node !== document.body; node = node.parentElement) if (/fixed|sticky/.test(styleOf(node).position)) return true; return el.closest("header,details[open],[data-part=floating],.menu,.rail-arrow,.gallery-strip-step,[popover],dialog") !== null; };
+  const stays = (el) => { for (let node = el; node && node !== document.body; node = node.parentElement) if (/fixed|sticky/.test(styleOf(node).position)) return true; return el.closest("header,details[open],[data-part=floating],.menu,.rail-arrow,[popover],dialog") !== null; };
   for (const text of texts) {
-    if (text.el.closest(".sr-only,[inert],.rail-arrow,.gallery-strip-step")) continue;
+    if (text.el.closest(".sr-only,[inert],.rail-arrow")) continue;
     for (const { part } of text.visible) {
       const y = (part.t + part.b) / 2;
       // A press area that reaches past its own control hides nothing.
