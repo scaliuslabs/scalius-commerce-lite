@@ -402,6 +402,18 @@ async function nextSlide(page) {
   return [...(second ? [] : ["the next slide's photo is not there before the swipe"]), ...(third ? ["the slide after it is fetched too"] : [])];
 }
 
+/** A double press opens, and does not close again what it has opened. */
+async function pressedTwice(page) {
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.locator("[data-search-open]:visible").first().dblclick({ delay: 20 });
+  await page.waitForTimeout(900);
+  const open = () => page.locator("dialog[open]").count();
+  if (!(await open())) return ["the second press closes the search"];
+  await page.mouse.click(4, 600);
+  await page.waitForTimeout(900);
+  return (await open()) ? ["a press beside it, later, no longer closes it"] : [];
+}
+
 /** One look of each theme: its product page may stand in a layout of its own. */
 const looks = (wanted) => entries.filter(({ page, look, theme }, _, all) => page === wanted && look === all.find((each) => each.theme === theme).look);
 const cases = [
@@ -416,6 +428,7 @@ const cases = [
   ...[...MENUS, ...ownMenus].flatMap(([id, path = "/"]) => ["computer", "laptop"].map((size) => ({ name: `menu, ${id}, ${size}`, id, path, size, run: menu }))),
   ...carts.flatMap(({ look, id, storage }) => [["phone", tap], ["computer", click]].map(([size, press]) => ({ name: `city list, ${look}, ${size}`, id, path: "/cart", size, storage, run: (page) => cityList(page, press, size === "phone") }))),
   ...["theme-studio-studio-home", "theme-nest-nest-home"].map((id) => ({ name: `next slide, ${id}`, id, path: "/", size: "phone", run: nextSlide })),
+  ...["theme-studio-studio-home", "theme-nest-nest-home"].map((id) => ({ name: `double press, ${id}`, id, path: "/", size: "computer", run: pressedTwice })),
   { name: "city list, what Chrome takes it for", id: carts[0].id, path: "/cart", size: "phone", storage: carts[0].storage, chrome: true, run: (page) => chromesGuess(page, tap) },
 ].filter(({ name }) => name.includes(ONLY));
 
