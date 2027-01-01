@@ -148,7 +148,7 @@ function BlockLinks({ section, media, onSelectBlock, onAddBlock, addSlides }: { 
                     className="flex h-10 w-full items-center gap-2 px-3 text-start text-body hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <RowIcon section={section} item={item} media={media} />
-                    <span className="min-w-0 flex-1 truncate">{blockName(section, list.path, index, item)}</span>
+                    <span className="min-w-0 flex-1 truncate" title={blockName(section, list.path, index, item)}>{blockName(section, list.path, index, item)}</span>
                     <ChevronRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
                   </button>
                 </li>
