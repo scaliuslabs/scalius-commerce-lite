@@ -31,6 +31,7 @@ import { resolveDeliveryMethodPresentation } from "~/lib/delivery-method-present
 import { summarizeOrderDiscounts } from "~/lib/order-discount-summary";
 import { formatBillingAddressLines, formatShippingAddress } from "~/lib/location-presentation";
 import { countryNameIn } from "~/lib/country-name";
+import { parcelCarrier } from "./order-shipment";
 
 export type InvoiceDocument = ApiResult<typeof getApiV1AdminOrdersByIdInvoice>;
 
@@ -44,10 +45,10 @@ function localPhone(phone: string, digits: string): string {
   return formatPhoneIn(phone, getPhoneCountry(), digits);
 }
 
-/** One printable invoice sheet (A4). Several stack with page breaks for bulk printing. */
 /**
  * The order's printable document: the invoice, or the packing slip that goes
- * in the parcel (items, quantities and where it goes; no prices).
+ * in the parcel (items, quantities and where it goes; no prices). Several
+ * stack, each on its own page, for bulk printing.
  */
 export function InvoiceSheet({ document, packingSlip = false, buyerCopy = false }: {
   document: InvoiceDocument;
@@ -78,6 +79,11 @@ export function InvoiceSheet({ document, packingSlip = false, buyerCopy = false 
   const unitsOf = (lines: InvoiceDocument["refundedUnits"]) => new Map((lines ?? []).map((line) => [line.itemId, line.quantity]));
   const refundedUnits = unitsOf(packingSlip ? document.refundedUnits : undefined);
   const sentUnits = unitsOf(packingSlip ? document.sentUnits : undefined);
+  const skus = new Map(packingSlip ? (document.skus ?? []).map((line) => [line.itemId, line.sku]) : []);
+  // Who carries it and the courier's number; your own rider may have neither.
+  const parcels = (packingSlip ? document.parcels ?? [] : [])
+    .map((parcel) => ({ carrier: parcelCarrier(parcel), number: parcel.number }))
+    .filter((parcel) => parcel.carrier || parcel.number);
   const nothingDue = invoiceNothingDue(document);
   const paymentTerms = nothingDue ? null : order.paymentTerms ?? null;
   const dueAt = paymentTerms ? new Date(paymentTerms.dueAt) : null;
@@ -191,12 +197,17 @@ export function InvoiceSheet({ document, packingSlip = false, buyerCopy = false 
           {appAnswers.map((entry) => <p key={entry.id}>{entry.label}: {entry.value}</p>)}
         </div>
         {packingSlip ? <div>
-          {/* The parcel's own label: who receives it, their phone and the buyer's note for the rider. */}
+          {/* The parcel's own label: who receives it, their phone, who carries it and the buyer's note for the rider. */}
           <h2>{t(order.shippingAddress ? "invoice.shipTo" : "invoice.customer")}</h2>
-          <p className="strong">{order.shippingName || order.customerName}</p>
-          {order.shippingCompany ? <p>{order.shippingCompany}</p> : null}
-          {order.shippingPhone || order.customerPhone ? <p>{localPhone(order.shippingPhone || order.customerPhone!, numberLocale)}</p> : null}
-          {order.shippingAddress ? <p>{formatShippingAddress(order, countryName)}</p> : null}
+          <div className="recipient">
+            <p className="strong">{order.shippingName || order.customerName}</p>
+            {order.shippingCompany ? <p>{order.shippingCompany}</p> : null}
+            {order.shippingPhone || order.customerPhone ? <p>{localPhone(order.shippingPhone || order.customerPhone!, numberLocale)}</p> : null}
+            {order.shippingAddress ? <p>{formatShippingAddress(order, countryName)}</p> : null}
+          </div>
+          {parcels.map(({ carrier, number }, index) => (
+            <p key={index}>{carrier}{carrier && number ? " · " : null}{number ? <code>{number}</code> : null}</p>
+          ))}
           {document.deliveryNote ? <p>{t("invoice.note")}: {document.deliveryNote}</p> : null}
         </div> : <div>
           <h2>{t("invoice.billTo")}</h2>
@@ -236,6 +247,7 @@ export function InvoiceSheet({ document, packingSlip = false, buyerCopy = false 
           {items.map((item) => {
             const refunded = refundedUnits.get(item.id) ?? 0;
             const sent = sentUnits.get(item.id) ?? 0;
+            const sku = skus.get(item.id);
             const quantity = Math.max(0, item.quantity - refunded - sent);
             if (quantity === 0) return null;
             const line = rowItemsOnly(resolveSavedOrderLineMoney(item, saved), item, addOnsInSummary);
@@ -246,6 +258,7 @@ export function InvoiceSheet({ document, packingSlip = false, buyerCopy = false 
                 <td>
                   {item.productName || t("items.unnamed")}
                   {item.variantLabel ? <small>{item.variantLabel}</small> : null}
+                  {sku ? <small><code>{sku}</code></small> : null}
                   {/* Buyer inputs as the order froze them: "Engraving: Rahim (+৳200)". */}
                   {(item.properties ?? []).map((frozen) => presentLineEntry({ ...frozen, key: frozen.key ?? "" }, lineWords, { language: locale, region: getStoreRegion() })).map((property, index) => (
                     <small key={`${property.label}-${index}`}>
@@ -323,8 +336,8 @@ export function InvoiceSheet({ document, packingSlip = false, buyerCopy = false 
   );
 }
 
-/* Print document styles: white A4 sheets on screen and on paper. */
-export const INVOICE_CSS = `
+/* Print document styles: white sheets on screen and on paper. */
+const SHEET_CSS = `
 .invoice-page { min-height: 100vh; background: var(--background); }
 .invoice { max-width: 210mm; margin: 24px auto; padding: 40px; background: #fff; color: #18181b; font-size: 14px; line-height: 1.5; }
 .invoice h1 { font-size: 22px; font-weight: 600; }
@@ -343,16 +356,38 @@ export const INVOICE_CSS = `
 .invoice-totals div { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; }
 .invoice-totals .grand { border-top: 2px solid #18181b; margin-top: 8px; padding-top: 10px; font-size: 16px; font-weight: 600; }
 .invoice footer { border-top: 1px solid #e4e4e7; padding-top: 12px; text-align: center; font-size: 12px; }
-@media (max-width: 640px) {
+@media screen and (max-width: 640px) {
   .invoice { margin: 0; padding: 16px; }
   .invoice-header { flex-direction: column-reverse; }
   .invoice-meta { grid-template-columns: 1fr; gap: 16px; }
   .invoice th, .invoice td { padding: 8px 4px; }
 }
-@page { size: A4; margin: 12mm; }
 @media print {
   .invoice-page { background: #fff; }
   .invoice { margin: 0; padding: 0; max-width: none; break-after: page; }
   .invoice:last-child { break-after: auto; }
 }
 `;
+
+/* Long codes and addresses break rather than run off a label. Below 120 mm (A6, 100 × 150 mm labels) who it goes to stays the largest text. */
+const SLIP_PAPER_CSS = `
+@page { margin: 8mm; }
+@media print {
+  .invoice { overflow-wrap: anywhere; }
+  .invoice tr { break-inside: avoid; }
+}
+@media print and (max-width: 120mm) {
+  .invoice { font-size: 12px; }
+  .invoice h1 { font-size: 13px; }
+  .invoice h2, .invoice small, .invoice th, .invoice footer { font-size: 11px; }
+  .invoice .recipient { font-size: 15px; }
+  .invoice .recipient .strong { font-size: 17px; }
+  .invoice-header { padding-bottom: 10px; }
+  .invoice-header img { max-height: 40px; max-width: 120px; }
+  .invoice-meta { grid-template-columns: 1fr; gap: 12px; margin: 12px 0; }
+  .invoice th, .invoice td { padding: 6px 4px; }
+}
+`;
+
+/** The sheets' stylesheet: an invoice is A4; a packing slip takes the paper the printer has, a label too. */
+export const sheetCss = (packingSlip: boolean) => SHEET_CSS + (packingSlip ? SLIP_PAPER_CSS : "@page { size: A4; margin: 12mm; }");

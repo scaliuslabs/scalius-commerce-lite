@@ -6,9 +6,9 @@ import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { ErrorState } from "~/components/admin/states/ErrorState";
 import {
-  INVOICE_CSS,
   InvoiceSheet,
   invoiceBusinessName,
+  sheetCss,
   type InvoiceDocument,
 } from "~/components/admin/orderview/InvoiceSheet";
 import { LocaleScope, useLocale, useMessages } from "~/i18n";
@@ -74,7 +74,7 @@ function InvoicesPage() {
 
   return (
     <div className="invoice-page">
-      <style dangerouslySetInnerHTML={{ __html: INVOICE_CSS }} />
+      <style dangerouslySetInnerHTML={{ __html: sheetCss(packingSlip) }} />
       <div className="sticky top-0 z-10 border-b bg-background print:hidden">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 p-3">
           <Button variant="ghost" asChild>
