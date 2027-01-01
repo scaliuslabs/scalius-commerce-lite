@@ -28,10 +28,13 @@ export async function loadSqliteSqlFile(
   databasePath: string,
   inputPath: string,
 ): Promise<SqliteSqlLoadReceipt> {
-  // An export holds no transaction, and one for each row is most of the time; a load that is cut short is deleted.
-  const child = spawn(sqliteBinary, ["-bail", "-cmd", "PRAGMA synchronous=OFF", "-cmd", "PRAGMA journal_mode=OFF", "-cmd", "BEGIN", databasePath], {
+  const child = spawn(sqliteBinary, ["-bail", databasePath], {
     stdio: ["pipe", "ignore", "pipe"],
   });
+  // An export holds no transaction, and one for each row is most of the time; a load that is cut short is deleted.
+  // On the export's first line, so an error names the export's own line. Not as `-cmd`: beside `-bail`, sqlite3
+  // 3.53.2 and 3.54.0 then read no input at all and report success.
+  child.stdin.write("PRAGMA synchronous=OFF;PRAGMA journal_mode=OFF;BEGIN;");
   const hash = createHash("sha256");
   let bytes = 0;
   let stderr = "";
