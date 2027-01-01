@@ -402,16 +402,47 @@ async function nextSlide(page) {
   return [...(second ? [] : ["the next slide's photo is not there before the swipe"]), ...(third ? ["the slide after it is fetched too"] : [])];
 }
 
-/** A double press opens, and does not close again what it has opened. */
+/** A double press opens, does not close again what it has opened, and leaves the keyboard in its field. */
 async function pressedTwice(page) {
   await page.waitForLoadState("networkidle").catch(() => {});
   await page.locator("[data-search-open]:visible").first().dblclick({ delay: 20 });
   await page.waitForTimeout(900);
   const open = () => page.locator("dialog[open]").count();
   if (!(await open())) return ["the second press closes the search"];
+  await page.keyboard.type("sari");
+  if (await page.locator("dialog[open] input[type=search]").first().inputValue() !== "sari") return ["the second press takes the keyboard from the search"];
   await page.mouse.click(4, 600);
   await page.waitForTimeout(900);
-  return (await open()) ? ["a press beside it, later, no longer closes it"] : [];
+  if (await open()) return ["a press beside it, later, no longer closes it"];
+  await page.locator('header a[href="/account"]:visible').first().dblclick({ delay: 20 });
+  await page.waitForTimeout(900);
+  const contact = page.locator("#auth-contact");
+  if (!(await contact.count())) return ["the second press closes the sign-in"];
+  await page.keyboard.type("017");
+  return (await contact.inputValue()).startsWith("017") ? [] : ["the second press takes the keyboard from the sign-in"];
+}
+
+/** The buyer's next press, right after the one that opened the search and elsewhere, counts at once. */
+async function pressedQuickly(page) {
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.locator("[data-search-open]:visible").first().click();
+  await page.locator("dialog[open]").waitFor();
+  await page.mouse.click(4, 600);
+  await page.waitForTimeout(900);
+  return (await page.locator("dialog[open]").count()) ? ["a quick press beside the search is not heard"] : [];
+}
+
+/** An app's picture that its new release no longer brings: the empty cart stands without it, and no broken mark with it. */
+async function pictureGone(page) {
+  await page.waitForLoadState("networkidle").catch(() => {});
+  const seen = await page.evaluate(async () => {
+    const empty = document.querySelector("[data-cart-empty]");
+    const add = (part) => { const image = Object.assign(new Image(48, 48), { alt: "", src: `/gone-${part}.svg` }); image.dataset.part = part; empty.prepend(image); return image; };
+    const images = ["cart-empty-icon", "another"].map(add);
+    await Promise.all(images.map((image) => new Promise((done) => { image.onerror = done; image.onload = done; })));
+    return images.map((image) => ({ part: image.dataset.part, room: image.getBoundingClientRect().height, shown: image.checkVisibility({ visibilityProperty: true }) }));
+  });
+  return seen.flatMap(({ part, room, shown }) => [...(shown ? [`the broken mark of ${part} is seen`] : []), ...(part === "cart-empty-icon" && room ? ["an empty cart keeps room for a picture that is gone"] : [])]);
 }
 
 /** One look of each theme: its product page may stand in a layout of its own. */
@@ -429,6 +460,8 @@ const cases = [
   ...carts.flatMap(({ look, id, storage }) => [["phone", tap], ["computer", click]].map(([size, press]) => ({ name: `city list, ${look}, ${size}`, id, path: "/cart", size, storage, run: (page) => cityList(page, press, size === "phone") }))),
   ...["theme-studio-studio-home", "theme-nest-nest-home"].map((id) => ({ name: `next slide, ${id}`, id, path: "/", size: "phone", run: nextSlide })),
   ...["theme-studio-studio-home", "theme-nest-nest-home"].map((id) => ({ name: `double press, ${id}`, id, path: "/", size: "computer", run: pressedTwice })),
+  { name: "a quick press elsewhere counts", id: "theme-studio-studio-home", path: "/", size: "computer", run: pressedQuickly },
+  { name: "a picture that is gone, empty cart", id: "theme-studio-studio-home", path: "/cart", size: "phone", run: pictureGone },
   { name: "city list, what Chrome takes it for", id: carts[0].id, path: "/cart", size: "phone", storage: carts[0].storage, chrome: true, run: (page) => chromesGuess(page, tap) },
 ].filter(({ name }) => name.includes(ONLY));
 

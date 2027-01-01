@@ -38,7 +38,7 @@ import type { CartRuleErrorGroups } from "@/lib/cart/rule-errors";
 import { cartItemVariantLabel } from "@/lib/cart/item-options";
 import { formatDiscountLineLabel } from "@scalius/shared/checkout-language-format";
 import { currentPresence, pagePath } from "@/lib/presence-url";
-import { isSecondPress } from "@/lib/double-press";
+import { isSecondPress, openedNow, type Opening } from "@/lib/double-press";
 import { readBuyerAttributes } from "@/lib/buyer-ui/state";
 import { browserBuyerUiLocaleHeaders } from "@/lib/buyer-ui/browser-locale";
 import { renderBuyerUiWhenNeeded } from "@/lib/buyer-ui/lazy";
@@ -451,8 +451,8 @@ export default function CartFlyout({ onReady }: Props) {
     undoCartChange(place.before, place.after);
   };
   const cartTriggerRef = useRef<HTMLElement | null>(null);
-  const openedAt = useRef(0);
-  useEffect(() => { if (isOpen) openedAt.current = performance.now(); }, [isOpen]);
+  const openedAt = useRef<Opening>({ at: 0 });
+  useEffect(() => { if (isOpen) openedAt.current = openedNow(); }, [isOpen]);
   /** The line an add just touched; null for a plain open. */
   const [addedKey, setAddedKey] = useState<string | null>(null);
   /** How many lines one action added (Buy again adds several); 1 for a single add. */
@@ -1094,7 +1094,7 @@ export default function CartFlyout({ onReady }: Props) {
         data-buyer-ui-scope=""
         role="dialog"
         aria-modal="true"
-        onPointerDownOutside={(event) => { if (isSecondPress(openedAt.current, event.detail.originalEvent.timeStamp)) event.preventDefault(); }}
+        onPointerDownOutside={(event) => { if (isSecondPress(openedAt.current, event.detail.originalEvent, true)) event.preventDefault(); }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           const trigger = cartTriggerRef.current;

@@ -8,7 +8,7 @@
  * takes the entry's place, so that Back from the next page leads to this one and not to a sheet that is gone. While a
  * phone's keyboard is up it ends above it (`--keyboard`), so that its last row and its foot can be reached.
  */
-import { isSecondPress } from "./double-press";
+import { isSecondPress, keepKeyboard, openedNow } from "./double-press";
 
 const ENTRY = "__sheet";
 /** A finger that has pushed the sheet this far (px), or this fast (px a ms), means it. */
@@ -37,13 +37,15 @@ export function openSheet(dialog: HTMLDialogElement, { onClose, href, focus }: S
   const key = `${dialog.id || "sheet"}-${open.size}`;
   delete dialog.dataset.leaving;
   dialog.showModal();
-  const opened = performance.now();
+  const opened = openedNow();
+  const closes = (event: MouseEvent) => event.target === dialog || (event.target as Element).closest("[data-sheet-close]") !== null;
   // It neither closes the sheet beside which it falls, nor takes the link that has come under it.
   dialog.addEventListener("click", (event) => {
-    if (!event.isTrusted || event.detail === 0 || !isSecondPress(opened, event.timeStamp)) return;
+    if (!event.isTrusted || event.detail === 0 || !isSecondPress(opened, event, closes(event))) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   }, { capture: true, signal });
+  dialog.addEventListener("mousedown", (event) => keepKeyboard(opened, event, closes(event)), { signal });
   (focus ?? null)?.focus({ preventScroll: true });
   history.pushState({ ...state(), [ENTRY]: key }, "", href ?? location.href);
 

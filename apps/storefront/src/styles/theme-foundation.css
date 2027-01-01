@@ -1355,6 +1355,16 @@ html {
   visibility: hidden;
 }
 
+/* A picture without words that did not load (the boot script marks it): nothing in its place, never the browser's broken mark. */
+img[data-failed][alt=""] {
+  visibility: hidden;
+}
+
+/* Above an empty cart its room goes too: the words stand there without it. */
+img[data-failed]:is([data-part="cart-empty-icon"], [data-part="drawer-empty-icon"]) {
+  display: none;
+}
+
 /* A fold opens and shuts softly, where the browser can run to a height of its own; elsewhere at once. Tabs (a named
    group) change at once: one shuts as the other opens, and nothing should run under the finger. */
 @supports (interpolate-size: allow-keywords) and selector(::details-content) {
