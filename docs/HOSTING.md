@@ -82,7 +82,7 @@ echo '{ "platform": { "apiUrl": "https://api.example.com", "setupTokenRequired":
 
 A store sends through `EMAIL`, a binding of the API Worker, until its owner chooses another service under **Settings → Notifications → Email** (Amazon SES, Resend, Cloudflare by API token, a mail server, or an app). Without the binding, nothing is sent until they do. Marketing email always needs a service of the store's own, and Cloudflare's terms do not allow it.
 
-`EMAIL` is Cloudflare's `send_email` binding, as in the committed config, or a service binding to a Worker of yours with the same [`send(message)`](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/): it answers `{ messageId }` or throws an `Error` with one of Cloudflare's codes as `code`.
+`EMAIL` is Cloudflare's `send_email` binding, as in the committed config, or a service binding to a Worker of yours with the same [`send(message)`](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/): it answers `{ messageId }` or throws an `Error` with one of Cloudflare's codes as `code`. Your Worker needs a compatibility date of 2026-04-21 or later: before it, an error arrives without its `code`.
 
 - **`EMAIL_FROM`** (a plain variable, optional) is the address it writes from. With it the dashboard shows that address and asks for none. It is never saved with the store.
 - **What a message is** stands in headers that Cloudflare passes on as they are: `X-Email-Purpose` (`code`, `order`, `staff`, `service`), `X-Email-Started-By` (`visitor`, `staff`, `app`) and `X-Email-Key`, the same for every try of one message.
@@ -93,7 +93,7 @@ A store sends through `EMAIL`, a binding of the API Worker, until its owner choo
 
 A backup code always works. Without one, and without an email that arrives, whoever runs the store has two ways:
 
-- **Send through `EMAIL` again**, whatever the dashboard says (`wrangler secret delete SCALIUS_SETTINGS` gives the choice back):
+- **Send through `EMAIL` again**, whatever the dashboard says. If you fix other settings already, add `email` to that value: the command replaces the whole of it. Once it is taken out again, the owner's choice stands.
 
 ```sh
 echo '{ "email": { "provider": "" } }' | (cd apps/api && pnpm exec wrangler secret put SCALIUS_SETTINGS)
