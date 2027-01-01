@@ -52,6 +52,22 @@ const choosePlace = async (page, level, name) => {
   if (level === "zone") await page.locator("dialog.places[open]").waitFor({ state: "hidden" });
 };
 
+/** Where a control stands, pressed as a hand does: a finger's tap or a mouse's click, without waiting for the page to rest. */
+const handOn = async (locator) => { await locator.scrollIntoViewIfNeeded(); const { x, y, width, height } = await locator.boundingBox(); return [x + width / 2, y + height / 2]; };
+const handPress = (page, [x, y]) => (page.viewportSize().width < 768 ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+/** The same on a place that has just come, the moment its list stands: well inside the half second after the first press. */
+const quickly = async (page, name) => handPress(page, await page.evaluate(async (wanted) => {
+  for (;;) {
+    await new Promise(requestAnimationFrame);
+    const row = [...document.querySelectorAll('[role="option"]')].find((each) => each.textContent.trim() === wanted && each.checkVisibility());
+    if (!row) continue;
+    await Promise.all((row.closest("dialog")?.getAnimations() ?? []).map((way) => way.finished));
+    const { left, top, width, height } = row.getBoundingClientRect();
+    return [left + width / 2, top + height / 2];
+  }
+}, name));
+const chosenCity = (page) => page.evaluate(() => document.querySelector("[data-location-fields] select[name=city]").selectedOptions[0]?.textContent.trim() ?? "");
+
 /**
  * What the buyer does last, in which country, on a form that is otherwise
  * complete. The press then places the order; `priced`: the last thing may
@@ -63,6 +79,30 @@ const CASES = [
   ["street", "BD", (page) => type(page, "#shippingAddress", "House 9, Road 3, Dhanmondi")],
   ["city and thana", "BD", async (page) => { await choosePlace(page, "city", "Chattogram"); await page.waitForTimeout(200); await choosePlace(page, "zone", "Gulshan"); }, "priced"],
   ["thana", "BD", (page) => choosePlace(page, "zone", "Gulshan")],
+  // A buyer who knows his city presses it as soon as its row stands: that press is his next one, not the second half of the first.
+  ["a quick press on another place counts", "BD", async (page) => {
+    await handPress(page, await handOn(page.locator("#checkout-city")));
+    await quickly(page, "Chattogram");
+    await page.waitForTimeout(300);
+    const chosen = await chosenCity(page);
+    if (chosen !== "Chattogram") throw new Error(`the quick press on Chattogram was not heard: ${chosen} stands`);
+    await choosePlace(page, "zone", "Gulshan");
+  }, "priced"],
+  ["the same place twice does nothing", "BD", async (page) => {
+    const before = await chosenCity(page);
+    const at = await handOn(page.locator("#checkout-city"));
+    const row = page.getByRole("option", { name: "Chattogram", exact: true }).first();
+    await handPress(page, at);
+    await row.waitFor();
+    await handPress(page, at);
+    await page.waitForTimeout(700);
+    const chosen = await chosenCity(page);
+    if (chosen !== before) throw new Error(`the second half of a double press chose ${chosen}`);
+    if (!await row.isVisible()) throw new Error("the second half of a double press closed the list");
+    await row.click();
+    await page.waitForTimeout(200);
+    await choosePlace(page, "zone", "Gulshan");
+  }, "priced"],
   ["delivery option", "BD", (page) => page.locator('input[name="shippingLocation"]').nth(1).click(), "priced"],
   ["required terms box", "BD", (page) => page.locator("#cartTermsAccepted").click()],
   ["postal code", "GB", (page) => type(page, "#checkout-shippingPostalCode", "1205")],

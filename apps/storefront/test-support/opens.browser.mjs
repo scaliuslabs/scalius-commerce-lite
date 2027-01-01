@@ -422,6 +422,16 @@ async function pressedTwice(page) {
   return (await contact.inputValue()).startsWith("017") ? [] : ["the second press takes the keyboard from the sign-in"];
 }
 
+/** The buyer's next press, right after the one that opened the search and elsewhere, counts at once. */
+async function pressedQuickly(page) {
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.locator("[data-search-open]:visible").first().click();
+  await page.locator("dialog[open]").waitFor();
+  await page.mouse.click(4, 600);
+  await page.waitForTimeout(900);
+  return (await page.locator("dialog[open]").count()) ? ["a quick press beside the search is not heard"] : [];
+}
+
 /** An app's picture that its new release no longer brings: the empty cart stands without it, and no broken mark with it. */
 async function pictureGone(page) {
   await page.waitForLoadState("networkidle").catch(() => {});
@@ -450,6 +460,7 @@ const cases = [
   ...carts.flatMap(({ look, id, storage }) => [["phone", tap], ["computer", click]].map(([size, press]) => ({ name: `city list, ${look}, ${size}`, id, path: "/cart", size, storage, run: (page) => cityList(page, press, size === "phone") }))),
   ...["theme-studio-studio-home", "theme-nest-nest-home"].map((id) => ({ name: `next slide, ${id}`, id, path: "/", size: "phone", run: nextSlide })),
   ...["theme-studio-studio-home", "theme-nest-nest-home"].map((id) => ({ name: `double press, ${id}`, id, path: "/", size: "computer", run: pressedTwice })),
+  { name: "a quick press elsewhere counts", id: "theme-studio-studio-home", path: "/", size: "computer", run: pressedQuickly },
   { name: "a picture that is gone, empty cart", id: "theme-studio-studio-home", path: "/cart", size: "phone", run: pictureGone },
   { name: "city list, what Chrome takes it for", id: carts[0].id, path: "/cart", size: "phone", storage: carts[0].storage, chrome: true, run: (page) => chromesGuess(page, tap) },
 ].filter(({ name }) => name.includes(ONLY));

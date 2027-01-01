@@ -1,5 +1,7 @@
 // Shared, opt-in actions for core and app markup. Themes can keep custom
 // popovers: only these attributes participate, and prevented events stay theirs.
+// It hears each press from here on, so that what a press opens knows where that press was.
+import "@/lib/double-press";
 import { pagePath } from "@/lib/presence-url";
 import { onTextEdit } from "@/lib/text-edits";
 import { STOREFRONT_SEARCH_SCOPE_PARAM } from "@scalius/shared/storefront-routes";
