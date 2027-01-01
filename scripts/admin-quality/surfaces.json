@@ -43,7 +43,7 @@
     "route": "/admin",
     "steps": [
       {
-        "click": "[data-slot=topbar] .justify-end > span:last-child > button",
+        "click": "[data-slot=topbar] .justify-end > button:last-child, [data-slot=topbar] .justify-end > span:last-child > button",
         "measure": "open-menu"
       }
     ],

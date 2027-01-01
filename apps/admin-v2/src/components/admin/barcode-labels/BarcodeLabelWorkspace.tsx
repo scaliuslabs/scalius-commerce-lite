@@ -294,7 +294,7 @@ export function BarcodeLabelWorkspace({
               </Button>
             </div>
             {selectedVariants.length > 0 ? (
-              <div className="flex flex-wrap gap-2">
+              <div className="-ms-2.5 flex flex-wrap gap-2">
                 <Button type="button" variant="ghost" size="sm" onClick={() => setAllQuantities("one")}>{t("oneEach")}</Button>
                 <Button type="button" variant="ghost" size="sm" onClick={() => setAllQuantities("onHand")}>{t("matchOnHand")}</Button>
                 <Button type="button" variant="ghost" size="sm" onClick={() => setAllQuantities("available")}>{t("matchAvailable")}</Button>

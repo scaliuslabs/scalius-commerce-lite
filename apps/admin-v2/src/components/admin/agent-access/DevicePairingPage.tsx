@@ -3,6 +3,7 @@ import { useState } from "react";
 import { toast } from "~/lib/toast";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 
+import { OneQuestionPage } from "~/components/admin/layout/AuthLogo";
 import { SettingsCard, SettingsField } from "~/components/admin/settings/SettingsPage";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -145,8 +146,6 @@ export function DevicePairingPage() {
   }
 
   return (
-    <main className="min-h-screen bg-background px-4 py-8 text-foreground sm:py-12">
-      <div className="mx-auto max-w-xl">{body}</div>
-    </main>
+    <OneQuestionPage>{body}</OneQuestionPage>
   );
 }
