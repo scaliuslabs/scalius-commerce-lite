@@ -112,7 +112,7 @@ export function LocationsManager() {
                   {canEdit ? (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon" aria-label={t("actionsFor", { name: seededName(location) })}>
+                        <Button type="button" variant="ghost" size="icon-line" aria-label={t("actionsFor", { name: seededName(location) })}>
                           <MoreHorizontal aria-hidden="true" />
                         </Button>
                       </DropdownMenuTrigger>

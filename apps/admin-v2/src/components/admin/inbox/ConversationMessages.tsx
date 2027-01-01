@@ -11,6 +11,7 @@ import { inboxMessages } from "~/i18n/inbox";
 import { orderDetailLabel, orderDetailMessages } from "~/i18n/order-detail";
 import { orderMessages } from "~/i18n/orders";
 import { formatOrderTimestamp } from "../orderview/formatters";
+import { shownText } from "~/lib/erased-text";
 import { authorName, channelFileText, channelLabel, deliveryText, eventText, lineActor } from "./conversation-format";
 import { useActorText } from "~/components/admin/shared/ActorName";
 import { fetchOlderMessages, fetchMessagesAround, type StaffMessage, type StaffThread } from "~/lib/api-query-options/inbox";
@@ -364,7 +365,7 @@ function ThreadMessages({ thread, currentUserId, className, restoreFocus, active
                         {t("internalNote")}
                       </p>
                     ) : null}
-                    {message.body ? <MessageBody body={message.body} preservePosition={preservePosition} /> : null}
+                    {message.body ? <MessageBody body={shownText(message.body, t("erasedMessage"))} preservePosition={preservePosition} /> : null}
                     {message.channelFiles ? (
                       <ul className={cn("flex flex-col gap-1 text-muted-foreground", message.body && "mt-1")}>
                         {message.channelFiles.map((file, position) => <li key={position} className="flex items-start gap-2">

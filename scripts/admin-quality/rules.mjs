@@ -36,7 +36,7 @@ export const RULES = Object.freeze({
   "label-gap": { gating: true, impact: "moderate", polish: ["S2"], what: "A label is not 4 px (±1) above its control" },
   "help-gap": { gating: true, impact: "moderate", polish: ["S3"], what: "Help or error text is not 4 px (±1) under its control" },
   "focus-return": { gating: true, impact: "serious", polish: ["Q2"], what: "Esc closes a surface but focus does not return to its trigger" },
-  "mark-off-line": { gating: true, impact: "moderate", polish: ["C6", "S7"], what: "A tick box, radio or switch stands more than 4 px off the line of its words" },
+  "mark-off-line": { gating: true, impact: "moderate", polish: ["C6", "S7"], what: "A tick box, radio, switch or small button stands more than 4 px off the line of the words beside it" },
   "field-misaligned": { gating: false, impact: "moderate", polish: ["S5", "S7"], what: "Fields stacked in one form column start more than 1 px apart" },
   "dialog-width": { gating: false, impact: "minor", polish: ["O1"], what: "A dialog is not 448 (sheet), 512, 640 or 800 px wide from 640 px" },
   "row-link": { gating: false, impact: "minor", polish: ["T15"], what: "No row of a table opens by a real link" },

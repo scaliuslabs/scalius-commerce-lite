@@ -84,7 +84,7 @@ export function WarrantyPoliciesManager() {
                     {canEdit ? (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button type="button" variant="ghost" size="icon" aria-label={t("actionsFor", { name: policy.name })}>
+                          <Button type="button" variant="ghost" size="icon-line" aria-label={t("actionsFor", { name: policy.name })}>
                             <MoreHorizontal aria-hidden="true" />
                           </Button>
                         </DropdownMenuTrigger>

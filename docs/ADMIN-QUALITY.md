@@ -66,7 +66,7 @@ Each finding has a stable rule id and names the rule of "The polish bar" in `app
 | `label-gap` | A label is not 4 px (±1) above its control | S2 | yes |
 | `help-gap` | Help or error text is not 4 px (±1) under its control | S3 | yes |
 | `focus-return` | Esc closes a surface but focus does not return to its trigger | Q2 | yes |
-| `mark-off-line` | A tick box, radio or switch stands more than 4 px off the line of its words | C6, S7 | yes |
+| `mark-off-line` | A tick box, radio, switch or small button stands more than 4 px off the line of the words beside it | C6, S7 | yes |
 | `field-misaligned` | Fields stacked in one form column start more than 1 px apart | S5, S7 | no |
 | `dialog-width` | A dialog is not 448 (sheet), 512, 640 or 800 px wide from 640 px | O1 | no |
 | `row-link` | No row of a table opens by a real link | T15 | no |

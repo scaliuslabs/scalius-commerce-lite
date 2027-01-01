@@ -430,7 +430,7 @@ function BundleEditor({ productId, sku, kit, pageSaving, onClose, revision }: {
                       {item.price === null ? null : <span className="tabular-nums">{fmt(item.price)}</span>}
                     </span>
                   </div>
-                  <Button type="button" variant="ghost" size="icon" aria-label={t("removeItem", { name })} onClick={() => remove(item)}>
+                  <Button type="button" variant="ghost" size="icon-line" aria-label={t("removeItem", { name })} onClick={() => remove(item)}>
                     <Trash2 className="size-4" aria-hidden="true" />
                   </Button>
                 </div>

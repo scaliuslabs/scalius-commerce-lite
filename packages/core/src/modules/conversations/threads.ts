@@ -396,6 +396,15 @@ export function planConversationAppend(
   return { statements, lines: planned, outboxIds };
 }
 
+/** Whether the store erased whom the thread is with (its own customer, or its order's): nothing tells where a reply would go. */
+async function isBuyerErased(db: Database, thread: { customerId: string | null; orderId: string | null }): Promise<boolean> {
+  const row = await db.select({ id: customers.id }).from(customers).where(and(
+    eq(customers.id, sql`coalesce(${thread.customerId}, (SELECT ${orders.customerId} FROM ${orders} WHERE ${orders.id} = ${thread.orderId}))`),
+    isNotNull(customers.erasedAt),
+  )).get();
+  return row !== undefined;
+}
+
 /** The contact (and the provider replies go out through) of a chat-channel thread, or null. */
 export async function readChannelContact(db: Database, conversationId: string) {
   return await db.select().from(conversationChannelContacts)
@@ -549,6 +558,9 @@ export async function postConversationMessage(
   const attachmentIds = input.attachmentIds ?? [];
   const replay = await replayConversationPost(db, thread.id, input);
   if (replay) return replay;
+  if (!buyer && visibility === "public" && await isBuyerErased(db, thread)) {
+    throw new ConflictError("This customer's personal data was erased, so a reply can't reach them. Add an internal note instead.", { reason: "customer_erased" });
+  }
   // A chat channel carries the reply through the thread's provider: words, and a photo where it takes one.
   const channelReply = thread.channel && !buyer && visibility === "public" ? await readChannelContact(db, thread.id) : null;
   if (thread.channel && !buyer && visibility === "public") {

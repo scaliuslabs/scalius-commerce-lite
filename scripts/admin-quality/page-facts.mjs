@@ -387,6 +387,31 @@ export function collectMarks() {
       block: (Math.min(...lines.map((rect) => rect.top)) + Math.max(...lines.map((rect) => rect.bottom))) / 2,
     });
   }
+  // A small button at the end of a line of words (a row's "…" or ×): a row that starts at the top hangs it under its line.
+  for (const button of document.querySelectorAll("button,a[href]")) {
+    const row = button.parentElement;
+    const style = row && getComputedStyle(row);
+    const box = button.getBoundingClientRect();
+    if (!box.width || box.width > 48 || button.innerText.trim() || !style.display.includes("flex") || style.flexDirection !== "row" || !/start|normal/.test(style.alignItems)) continue;
+    const beside = button.previousElementSibling ?? button.nextElementSibling;
+    if (!beside || beside.matches("button,input,img,svg")) continue;
+    const walker = document.createTreeWalker(beside, NodeFilter.SHOW_TEXT);
+    const lines = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      lines.push(...[...range.getClientRects()].filter((rect) => rect.width > 1));
+    }
+    if (!lines.length) continue;
+    const first = (lines[0].top + lines[0].bottom) / 2;
+    marks.push({
+      name: beside.textContent.replace(/\s+/g, " ").trim().slice(0, 50), kind: "button",
+      box: { left: box.left, right: box.right, middle: (box.top + box.bottom) / 2 },
+      words: { left: Math.min(...lines.map((rect) => rect.left)), right: Math.max(...lines.map((rect) => rect.right)) },
+      first, block: first,
+    });
+  }
   return marks;
 }
 

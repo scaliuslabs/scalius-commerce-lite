@@ -27,7 +27,8 @@ import { ConversationFind } from "./ConversationFind";
 import { ConversationAssigneeDialog } from "./ConversationAssigneeDialog";
 import { ConversationComposer } from "./ConversationComposer";
 import { ConversationMessages, type ConversationFollowRequest } from "./ConversationMessages";
-import { channelLabel, threadTitleWithTopic } from "./conversation-format";
+import { isErasedText } from "@scalius/shared/customer-erasure";
+import { buyerName, channelLabel, threadTitleWithTopic } from "./conversation-format";
 import { threadQueryOptions, type StaffThread } from "~/lib/api-query-options/inbox";
 import { useMarkRead, useUpdateThread } from "./inbox-api";
 import type { InboxSearch } from "./inbox-search";
@@ -136,8 +137,8 @@ export function ConversationPane({
           </Button>
         </TooltipTrigger><TooltipContent>{t(listHidden ? "showList" : "hideList")}</TooltipContent></Tooltip> : null}
         <div className="flex min-w-0 flex-1 flex-col">
-          <h2 id="conversation-title" className="truncate text-heading-md" title={data.customerName?.trim() || t("unknownCustomer")}>
-            {data.customerName?.trim() || t("unknownCustomer")}
+          <h2 id="conversation-title" className="truncate text-heading-md" title={buyerName(t, data.customerName)}>
+            {buyerName(t, data.customerName)}
           </h2>
           <p className="truncate text-body text-muted-foreground" title={threadTitleWithTopic(t, data, locale)}>
             {threadTitleWithTopic(t, data, locale)}{!split && data.assigneeName ? ` · ${data.assigneeName}` : ""}
@@ -182,7 +183,9 @@ export function ConversationPane({
       <ConversationMessages finding={findOpen} findRequest={findRequest?.conversationId === data.id ? findRequest : undefined} onCloseFind={closeFind} thread={data} currentUserId={currentUserId} active={active && !findOpen} onReadFrontier={onReadFrontier}
         followRequest={followRequest} className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-4" />
       <footer className="shrink-0 border-t p-2 sm:p-3">
-        {canReply ? (
+        {isErasedText(data.customerName) ? (
+          <p className="text-body text-muted-foreground">{t("erasedNoReply")}</p>
+        ) : canReply ? (
           <ConversationComposer key={data.id} conversationId={data.id} chat={data.channel ? { sendsPhotos: data.sendsPhotos, channel: channelLabel(t, data.channel, data.channelName) } : undefined} focusRequest={focusRequest?.conversationId === data.id ? focusRequest : undefined}
             onPosted={(posted) => { setFindOpenFor(undefined); setFollowRequest({ conversationId: posted.id, seq: posted.messages.at(-1)?.seq ?? 0 }); }} />
         ) : (

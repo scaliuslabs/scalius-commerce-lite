@@ -27,7 +27,7 @@ import { inboxMessages } from "~/i18n/inbox";
 import { apiData } from "~/lib/api";
 import { postApiV1AdminConversationsQuery } from "@scalius/api-client/sdk";
 import { ListDate } from "../data-table/ListDate";
-import { threadPreview, threadTitleWithTopic, topicName } from "./conversation-format";
+import { buyerName, threadPreview, threadTitleWithTopic, topicName } from "./conversation-format";
 import { inboxKeys, threadQueryOptions, type InboxItem, type InboxQuery, type InboxTopic } from "~/lib/api-query-options/inbox";
 import { INBOX_SUBJECTS, type InboxSearch } from "./inbox-search";
 
@@ -262,7 +262,7 @@ function InboxRow({ item, search, selected, outOfView }: {
 }) {
   const t = useMessages(inboxMessages);
   const locale = useLocale();
-  const title = item.customerName?.trim() || t("unknownCustomer");
+  const title = buyerName(t, item.customerName);
   return (
     <li>
       <Link

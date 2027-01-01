@@ -31,6 +31,8 @@ interface DataTableRowActionsProps {
   onPermanentDelete?: () => void;
   extraActions?: ExtraAction[];
   isLoading?: boolean;
+  /** At the end of a line of words in a list, not in a table's own column. */
+  inLine?: boolean;
   children?: ReactNode;
   menuLabel?: string;
 }
@@ -57,6 +59,7 @@ export const DataTableRowActions = memo(function DataTableRowActions({
   onPermanentDelete,
   extraActions,
   isLoading = false,
+  inLine = false,
   children,
   menuLabel,
 }: DataTableRowActionsProps) {
@@ -92,7 +95,7 @@ export const DataTableRowActions = memo(function DataTableRowActions({
   const trigger = (
     <Button
       variant="ghost"
-      size="icon-sm"
+      size={inLine ? "icon-line" : "icon-sm"}
       data-state={open ? "open" : undefined}
       aria-haspopup="menu"
       aria-expanded={open}

@@ -127,7 +127,7 @@ export function CustomerAddressesCard({ customerId, addresses, canEdit }: {
                   {canEdit ? (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon-sm" aria-label={t("addressActions")} disabled={busy}>
+                        <Button variant="ghost" size="icon-line" aria-label={t("addressActions")} disabled={busy}>
                           <MoreHorizontal aria-hidden="true" />
                         </Button>
                       </DropdownMenuTrigger>

@@ -108,10 +108,10 @@ import {
   trackingDeliveries,
 } from "@scalius/database/schema";
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
-import { and, eq, isNotNull, isNull, lte, ne, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
-import { CONVERSATION_ATTACHMENT_R2_PREFIX } from "@scalius/shared/conversation";
+import { CONVERSATION_ATTACHMENT_R2_PREFIX, conversationStatusMove } from "@scalius/shared/conversation";
 import { NO_PHONE } from "@scalius/shared/customer-auth-policy";
 import { ERASED_TEXT, ERASURE_BLOCKING_ORDER_STATUSES } from "@scalius/shared/customer-erasure";
 import type { MasterSecretEnvironment } from "@scalius/shared/runtime-secrets";
@@ -513,6 +513,9 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
     db.delete(conversationSearchTerms).where(sql`${conversationSearchTerms.messageId} IN (SELECT ${conversationMessages.id} FROM ${conversationMessages} WHERE ${buyerMessage})`),
     db.update(conversationMessages).set({ body: erased }).where(and(buyerMessage, sql`${conversationMessages.body} <> ${erased}`)),
     db.update(conversations).set({ subject: null }).where(and(inIds(conversations.customerId), eq(conversations.subjectType, "store"), isNotNull(conversations.subject))),
+    // Nobody waits for an answer any more: their threads leave the staff's open list.
+    db.update(conversations).set({ status: conversationStatusMove("close").to, closedAt: now, version: sql`${conversations.version} + 1`, staffReadSeq: conversations.lastSeq, updatedAt: now })
+      .where(and(inTheirConversations(conversations.id), inArray(conversations.status, [...conversationStatusMove("close").from]))),
     // A chat-channel contact (0202): the address and profile name leave; the
     // key stays unique, so the buyer's next message starts a new thread.
     db.update(conversationChannelContacts).set({ contactKey: sql`'erased:' || ${conversationChannelContacts.conversationId}`, contactName: null, updatedAt: now })
