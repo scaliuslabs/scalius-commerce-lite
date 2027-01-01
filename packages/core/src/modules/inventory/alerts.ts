@@ -22,6 +22,7 @@ import { LIST_COUNT_CAP } from "@scalius/shared/pagination";
 import { filterEquals, filterNull, inJsonArray } from "../../utils/in-json-array";
 import { numberedPagination } from "../../utils/keyset";
 import { containsText } from "../../utils/text-match";
+import { incomingUnitsSql } from "./inventory-insights";
 
 /**
  * Result of a low-stock check, for observability.
@@ -370,12 +371,14 @@ export async function listRestockAlerts(db: Database, options: {
       productName: products.name,
       variantSku: productVariants.sku,
       variantLabel: variantOptionLabelSql(productVariants.id),
+      // What is on its way already, so nobody orders it twice.
+      incoming: incomingUnitsSql(sql.raw('"product_variants"."id"')),
     })
       .from(productVariants)
       .innerJoin(products, eq(products.id, productVariants.productId))
       .leftJoin(productLowStockAlerts, eq(productLowStockAlerts.variantId, productVariants.id))
       .leftJoin(inventoryRestock, eq(inventoryRestock.variantId, productVariants.id))
-      // The page's ids first, on the narrow row: the option label runs for the page only.
+      // The page's ids first, on the narrow row: the option label and the incoming units run for the page only.
       .where(inArray(productVariants.id, matching({ id: productVariants.id }).where(where).orderBy(...order).limit(limit + 1).offset((page - 1) * limit)))
       .orderBy(...order),
     db.select({
@@ -386,7 +389,7 @@ export async function listRestockAlerts(db: Database, options: {
     }).from(counted),
   ]);
   const skus = Number(totals?.skus ?? 0);
-  const alerts = rows.slice(0, limit);
+  const alerts = rows.slice(0, limit).map((row) => ({ ...row, incoming: Number(row.incoming) }));
   return {
     alerts,
     /** Every alert's SKU and product, not only this page's; `atLeast` when there are more than are counted. */

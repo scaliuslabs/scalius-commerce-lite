@@ -4,21 +4,28 @@ import {
   MEDIA_MULTIPART_PART_SIZE_BYTES,
   MEDIA_SIGNATURE_READ_BYTES,
   getMediaPolicy,
+  isHeicPhoto,
   normalizeMediaMimeType,
   validateMediaFileMetadata,
   validateMediaSignature,
 } from "@scalius/shared/media-policy";
 import { toast } from "~/lib/toast";
-import { AdminApiResponseError } from "~/lib/admin-api-error";
+import { AdminApiResponseError, classifyAdminError } from "~/lib/admin-api-error";
 import { mediaText as t } from "~/i18n/media";
+import { isOnline } from "../../states/online-status";
 import { MediaApiClient, type MediaUploadSession } from "../api";
 import type { LibraryMediaFile, MediaCapability, UploadError, UploadQueueItem } from "../types";
 import { readIntrinsicMediaMetadata } from "../utils/intrinsic-metadata";
-import { canEncodeMediaVariants, encodeMediaVariants } from "../utils/media-variants";
+import { preparePhoto } from "../utils/media-variants";
+import { withoutPlace } from "../utils/without-place";
 
 const MAX_CONCURRENT_FILES = 2;
 /** A finished row stays long enough to read "Uploaded", then leaves the panel. */
 export const DONE_ROW_MS = 2500;
+/** How long after a break a request is sent again, before the merchant is asked. */
+export const RETRY_AFTER_MS = [2_000, 6_000] as const;
+/** Of the bar, what sending the file takes; the rest is the server putting it together. */
+const SENDING_PERCENT = 95;
 const ABORTABLE = new Set<UploadQueueItem["status"]>(["queued", "uploading"]);
 const IN_FLIGHT = new Set<UploadQueueItem["status"]>(["queued", "uploading", "processing"]);
 /** Server session states a retry continues instead of starting over. */
@@ -45,6 +52,8 @@ function notSupported(capability: MediaCapability): UploadError {
 
 /** Checks type, size and the file's real content before anything is sent. */
 async function checkFile(file: File, capability: MediaCapability): Promise<UploadError | null> {
+  const head = new Uint8Array(await file.slice(0, MEDIA_SIGNATURE_READ_BYTES).arrayBuffer());
+  if (capability !== "video" && isHeicPhoto(head)) return "heic";
   const metadata = validateMediaFileMetadata({ filename: file.name, mimeType: file.type, size: file.size });
   if (!metadata.ok) {
     const mimeType = normalizeMediaMimeType(file.type);
@@ -53,7 +62,6 @@ async function checkFile(file: File, capability: MediaCapability): Promise<Uploa
     return notSupported(capability);
   }
   if (capability !== "both" && metadata.value.kind !== capability) return notSupported(capability);
-  const head = await file.slice(0, MEDIA_SIGNATURE_READ_BYTES).arrayBuffer();
   return validateMediaSignature(head, metadata.value.mimeType).ok ? null : notSupported(capability);
 }
 
@@ -63,6 +71,24 @@ function serverError(error: unknown, item: UploadQueueItem, capability: MediaCap
   if (error.status === 413) return item.kind === "video" ? "videoTooLarge" : "imageTooLarge";
   if (rejectsContent && [400, 415, 422].includes(error.status)) return notSupported(capability);
   return "failed";
+}
+
+/** No answer came, or the server had a fault: the same request may work in a moment. */
+const isBreak = (error: unknown) => ["network", "server"].includes(classifyAdminError(error));
+
+/** Resolves after `ms` on a device that is online, and at once when the upload is stopped. */
+function whenConnected(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const goOn = () => {
+      if (isOnline()) resolve();
+      else window.addEventListener("online", goOn, { once: true, signal });
+    };
+    const timer = setTimeout(goOn, ms);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      resolve();
+    }, { once: true });
+  });
 }
 
 export function useMediaUpload({ capability, folderId, onUploadComplete }: UseMediaUploadOptions) {
@@ -120,67 +146,97 @@ export function useMediaUpload({ capability, folderId, onUploadComplete }: UseMe
   const runItem = useCallback(async (id: string) => {
     const item = byId(queueRef.current, id);
     if (!item?.kind) return;
-    const file = item.file;
-    const intrinsicMetadata = readIntrinsicMediaMetadata(file, item.kind);
-    // Renditions encode while the parts upload; null leaves the image pending
-    // (original only) until the background pass in this or another tab.
-    const encodedVariants = canEncodeMediaVariants(file.type) ? encodeMediaVariants(file) : Promise.resolve(null);
     const stillWanted = () => aliveRef.current && byId(queueRef.current, id) !== undefined;
+    const controller = new AbortController();
+    const { signal } = controller;
+    controllersRef.current.set(id, controller);
+    /** Sends again after a break, never after a refusal. Every request it is given may be repeated. */
+    const throughBreaks = async <T>(send: () => Promise<T>): Promise<T> => {
+      for (let tries = 0; ;) {
+        try {
+          return await send();
+        } catch (error) {
+          const offline = !isOnline();
+          if (signal.aborted || !isBreak(error) || (!offline && tries >= RETRY_AFTER_MS.length)) throw error;
+          mutate(id, { waiting: true });
+          // Time without a connection is no try: the device says when it is back.
+          await whenConnected(offline ? 0 : RETRY_AFTER_MS[tries++]!, signal);
+          if (signal.aborted) throw error;
+          mutate(id, { waiting: false });
+        }
+      }
+    };
     let rejectsContent = true;
     try {
+      const file = await withoutPlace(item.file);
+      // Renditions encode while the parts upload; null leaves the image pending
+      // (original only) until the background pass in this or another tab.
+      const prepared = item.kind === "image" ? preparePhoto(file) : Promise.resolve(null);
       // Retry continues the server session where it stopped.
       let session: MediaUploadSession | null = item.sessionId
-        ? await MediaApiClient.getUpload(item.sessionId).catch(() => null)
+        ? await throughBreaks(() => MediaApiClient.getUpload(item.sessionId!)).catch((error) => {
+            if (isBreak(error)) throw error;
+            return null;
+          })
         : null;
       if (!session || !RESUMABLE.has(session.state)) {
-        session = await MediaApiClient.initiateUpload({
+        session = await throughBreaks(() => MediaApiClient.initiateUpload({
           filename: file.name,
           mimeType: file.type,
           size: file.size,
           folderId: item.folderId,
-        });
+        }));
       }
       if (!stillWanted()) {
         // Removed while the session was being created: clean it up server-side.
         void MediaApiClient.abortUpload(session.id).catch(() => undefined);
         return;
       }
-      mutate(id, { sessionId: session.id });
+      const sessionId = session.id;
+      mutate(id, { sessionId });
 
       const uploaded = new Set(session.uploadedParts?.map((part) => part.partNumber) ?? []);
-      const uploadedBytes = () => [...uploaded].reduce((total, number) =>
-        total + Math.min(MEDIA_MULTIPART_PART_SIZE_BYTES, file.size - (number - 1) * MEDIA_MULTIPART_PART_SIZE_BYTES), 0);
-      mutate(id, { progress: Math.round((uploadedBytes() / file.size) * 95) });
+      let sentBytes = 0;
+      // Only ever forward: bytes sent a second time are no step back for the merchant.
+      const advance = (bytes: number) => {
+        const progress = Math.round((bytes / file.size) * SENDING_PERCENT);
+        if (progress > (byId(queueRef.current, id)?.progress ?? SENDING_PERCENT)) mutate(id, { progress });
+      };
       for (let partNumber = 1; partNumber <= session.expectedParts; partNumber += 1) {
         if (!stillWanted()) return;
-        if (uploaded.has(partNumber)) continue;
-        rejectsContent = partNumber === 1;
         const start = (partNumber - 1) * MEDIA_MULTIPART_PART_SIZE_BYTES;
-        const controller = new AbortController();
-        controllersRef.current.set(id, controller);
-        await MediaApiClient.uploadPart(session.id, partNumber, file.slice(start, start + MEDIA_MULTIPART_PART_SIZE_BYTES), controller.signal);
-        controllersRef.current.delete(id);
-        uploaded.add(partNumber);
-        mutate(id, { progress: Math.round((uploadedBytes() / file.size) * 95) });
+        const part = file.slice(start, start + MEDIA_MULTIPART_PART_SIZE_BYTES);
+        if (!uploaded.has(partNumber)) {
+          rejectsContent = partNumber === 1;
+          await throughBreaks(() => MediaApiClient.uploadPart(sessionId, partNumber, part, { signal, onSent: (bytes) => advance(sentBytes + bytes) }));
+        }
+        sentBytes += part.size;
+        advance(sentBytes);
       }
       rejectsContent = false;
 
       if (!stillWanted()) return;
-      const variants = await encodedVariants;
+      const variants = await prepared;
       if (!stillWanted()) return;
+      if (variants === "broken") {
+        void MediaApiClient.abortUpload(sessionId).catch(() => undefined);
+        mutate(id, { status: "failed", error: "cannotOpen", sessionId: null });
+        return;
+      }
       // Completion has crossed the commit boundary; closing must not abort it.
       mutate(id, { status: "processing", progress: 100 });
-      let result = await MediaApiClient.completeUpload(session.id);
+      let result = await throughBreaks(() => MediaApiClient.completeUpload(sessionId));
       let warning: UploadQueueItem["warning"] = null;
       if (variants) {
         try {
-          result = await MediaApiClient.saveVariants(result.id, variants);
+          const { id: mediaId } = result;
+          result = await throughBreaks(() => MediaApiClient.saveVariants(mediaId, variants));
         } catch {
           warning = "variantsNotSaved";
         }
-      } else {
-        const metadata = await intrinsicMetadata;
-        if (metadata && !(result.width && result.height)) {
+      } else if (!(result.width && result.height)) {
+        const metadata = await readIntrinsicMediaMetadata(file, item.kind);
+        if (metadata) {
           try {
             result = await MediaApiClient.updateFile(result, metadata);
           } catch {
@@ -201,9 +257,10 @@ export function useMediaUpload({ capability, folderId, onUploadComplete }: UseMe
         timersRef.current.add(timer);
       }
     } catch (error) {
-      controllersRef.current.delete(id);
-      if (!stillWanted() || (error instanceof DOMException && error.name === "AbortError")) return;
+      if (!stillWanted()) return;
       mutate(id, { status: "failed", error: serverError(error, item, capability, rejectsContent) });
+    } finally {
+      controllersRef.current.delete(id);
     }
   }, [capability, mutate, remove]);
 
@@ -240,6 +297,7 @@ export function useMediaUpload({ capability, folderId, onUploadComplete }: UseMe
           kind: error ? null : file.type.startsWith("video/") ? "video" : "image",
           status: error ? "failed" : "queued",
           progress: 0,
+          waiting: false,
           sessionId: null,
           error,
           warning: null,

@@ -6,10 +6,12 @@ import { abortMediaUpload, completeMediaUpload, initiateMediaUpload, uploadMedia
 import { ValidationError } from "@scalius/core/errors";
 import type { Database } from "@scalius/database/client";
 import { MEDIA_MULTIPART_PART_SIZE_BYTES, MEDIA_SIGNATURE_READ_BYTES } from "@scalius/shared/media-policy";
+import { photoWithoutPlace } from "@scalius/shared/photo-place";
 
 async function readParts(
     body: ReadableStream<Uint8Array>,
     totalSize: number,
+    partSize: number,
     consume: (partNumber: number, value: ArrayBuffer) => Promise<void>,
 ) {
     const reader = body.getReader();
@@ -18,7 +20,7 @@ async function readParts(
     let partNumber = 1;
     try {
         while (consumed < totalSize) {
-            const size = Math.min(MEDIA_MULTIPART_PART_SIZE_BYTES, totalSize - consumed);
+            const size = Math.min(partSize, totalSize - consumed);
             const value = new Uint8Array(size);
             let offset = 0;
             while (offset < size) {
@@ -44,6 +46,27 @@ async function readParts(
     }
 }
 
+/**
+ * A photo from another address as the store publishes it: without what says
+ * where, when and with what it was taken. Its end is read before its size is
+ * known, so the whole file (20 MB at most) is in memory, once.
+ */
+export async function photoBody(source: ReadableStream<Uint8Array>, sourceSize: number): Promise<{ body: ReadableStream<Uint8Array>; size: number }> {
+    let parts: Uint8Array[] = [];
+    await readParts(source, sourceSize, sourceSize, async (_, whole) => { parts = photoWithoutPlace(new Uint8Array(whole)); });
+    const size = parts.reduce((total, part) => total + part.byteLength, 0);
+    return {
+        size,
+        body: new ReadableStream({
+            pull(controller) {
+                const part = parts.shift();
+                if (part) controller.enqueue(part);
+                else controller.close();
+            },
+        }),
+    };
+}
+
 /** Stores exactly `file.size` bytes of `body` as one file; whatever stops it, nothing of it is left. */
 export async function storeMediaBody(input: {
     db: Database;
@@ -58,7 +81,7 @@ export async function storeMediaBody(input: {
         ? await initiateMediaUpload(input.db, file, input.bucket, { mediaId: input.mediaId })
         : await initiateMediaUpload(input.db, file, input.bucket);
     try {
-        await readParts(input.body, size, async (partNumber, value) => {
+        await readParts(input.body, size, MEDIA_MULTIPART_PART_SIZE_BYTES, async (partNumber, value) => {
             await uploadMediaPart(input.db, {
                 sessionId: session.id,
                 partNumber,

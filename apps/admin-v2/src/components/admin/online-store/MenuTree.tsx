@@ -170,8 +170,8 @@ function MenuRow({
           onClick={() => handlers.onEdit(item.id)}
           className="min-w-0 flex-1 py-2 text-start"
         >
-          <span className="block truncate text-body font-medium">{item.label}</span>
-          <span className="block truncate text-body text-muted-foreground">
+          <span title={item.label} className="block truncate text-body font-medium">{item.label}</span>
+          <span title={destination} className="block truncate text-body text-muted-foreground">
             {item.isEnabled ? destination : `${t("hiddenItem")} · ${destination}`}
           </span>
         </button>

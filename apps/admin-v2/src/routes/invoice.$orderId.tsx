@@ -8,9 +8,9 @@ import { formatOrderNumber } from "~/lib/order-number";
 import { ErrorState } from "~/components/admin/states/ErrorState";
 import { InvoiceActions } from "~/components/admin/InvoiceActions";
 import {
-  INVOICE_CSS,
   InvoiceSheet,
   invoiceBusinessName,
+  sheetCss,
   type InvoiceDocument,
 } from "~/components/admin/orderview/InvoiceSheet";
 import { LocaleScope, translate, useLocale, useMessages } from "~/i18n";
@@ -58,7 +58,7 @@ function InvoicePage() {
 
   return (
     <div className="invoice-page">
-      <style dangerouslySetInnerHTML={{ __html: INVOICE_CSS }} />
+      <style dangerouslySetInnerHTML={{ __html: sheetCss(packingSlip) }} />
       <InvoiceActions
         orderId={document.order.id}
         issued={document.status === "issued"}

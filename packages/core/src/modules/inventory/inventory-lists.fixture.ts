@@ -4,7 +4,9 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
-import { inventoryRestock, productLowStockAlerts, products, productVariants } from "@scalius/database/schema";
+import {
+    inventoryLocations, inventoryRestock, inventoryTransferLines, inventoryTransfers, productLowStockAlerts, products, productVariants, purchaseOrderLines, purchaseOrders,
+} from "@scalius/database/schema";
 import { LIST_COUNT_CAP } from "@scalius/shared/pagination";
 import { buildNeedsRestockCondition } from "../products";
 import { setDefaultLowStockThreshold } from "./alerts";
@@ -90,15 +92,34 @@ export async function expectAlertsExact(db: Database): Promise<void> {
         const status = index < 5 ? "acknowledged" : index >= 10 && index < 30 ? "resolved" : null;
         if (status) await db.insert(productLowStockAlerts).values({ id: `al_${index}`, variantId: id(index), productId: "prod_tee", currentQty: 1, threshold: 9, alertStatus: status });
     }
+    // On their way: five of eight ordered and two of three shipped for SKU 7; a draft order brings nothing.
+    await db.insert(inventoryLocations).values({ id: "loc_shop", name: "Shop", code: "SHOP" });
+    await db.insert(purchaseOrders).values([
+        { id: "po_open", number: 1, destinationLocationId: "loc_default", currencyCode: "BDT" },
+        { id: "po_draft", number: 2, destinationLocationId: "loc_default", currencyCode: "BDT" },
+    ]);
+    await db.insert(purchaseOrderLines).values([
+        { id: "pol_open", purchaseOrderId: "po_open", variantId: id(7), quantity: 8, unitCostMinor: 100 },
+        { id: "pol_draft", purchaseOrderId: "po_draft", variantId: id(8), quantity: 4, unitCostMinor: 100 },
+    ]);
+    await db.insert(inventoryTransfers).values({ id: "tr_open", number: 1, originLocationId: "loc_default", destinationLocationId: "loc_shop" });
+    await db.insert(inventoryTransferLines).values({ id: "trl_open", transferId: "tr_open", variantId: id(7), quantity: 3 });
+    // A document takes its lines as a draft only.
+    await db.update(purchaseOrders).set({ status: "ordered" }).where(eq(purchaseOrders.id, "po_open"));
+    await db.update(purchaseOrderLines).set({ receivedQuantity: 3 }).where(eq(purchaseOrderLines.id, "pol_open"));
+    await db.update(inventoryTransferLines).set({ shippedQuantity: 3, receivedQuantity: 1 }).where(eq(inventoryTransferLines.id, "trl_open"));
+    await db.update(inventoryTransfers).set({ status: "in_transit" }).where(eq(inventoryTransfers.id, "tr_open"));
     const range = (from: number, to: number) => Array.from({ length: to - from }, (_, index) => id(from + index));
     const expected = { acknowledged: range(0, 5), active: range(5, 10), resolved: range(10, 30), all: range(0, 30) };
     for (const [alertStatus, ids] of Object.entries(expected)) for (const search of ["", "cotton", "tee-07"]) for (const page of [1, 2]) {
         const listed = await getInventoryOverview(db, { section: "alerts", search, status: "all", alertStatus, page, limit: 8 }) as {
-            alerts: Array<{ variantId: string; alertStatus: string }>; totals: { products: number; skus: number; atLeast: boolean }; pagination: { total: number };
+            alerts: Array<{ variantId: string; alertStatus: string; incoming: number }>; totals: { products: number; skus: number; atLeast: boolean }; pagination: { total: number };
         };
         const label = JSON.stringify({ alertStatus, search, page });
         const found = search === "tee-07" ? ids.filter((variant) => variant === id(7)) : ids;
         expect(listed.alerts.map(({ variantId }) => variantId), label).toEqual(found.slice((page - 1) * 8, page * 8));
+        expect(listed.alerts.filter(({ incoming }) => incoming !== 0).map(({ variantId, incoming }) => [variantId, incoming]), label)
+            .toEqual(listed.alerts.some(({ variantId }) => variantId === id(7)) ? [[id(7), 7]] : []);
         if (alertStatus !== "all") expect(listed.alerts.every((alert) => alert.alertStatus === alertStatus), label).toBe(true);
         expect(listed.totals, label).toEqual({ products: found.length > 0 ? 1 : 0, skus: found.length, atLeast: false });
         expect(listed.pagination.total, label).toBe(found.length);

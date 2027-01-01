@@ -23,13 +23,16 @@ import type { ScannedProduct } from "./ScannerApp";
 type AdjustmentReason =
   | "Receiving"
   | "Damaged"
+  | "Sample or gift"
+  | "Own use"
+  | "Expired"
   | "Returned"
   | "Correction"
   | "Transfer";
 
 /** The reasons that fit a change's direction, the usual one first. An exact count is always a correction. */
 const INCREASE_REASONS: AdjustmentReason[] = ["Receiving", "Returned", "Correction", "Transfer"];
-const DECREASE_REASONS: AdjustmentReason[] = ["Damaged", "Correction", "Transfer"];
+const DECREASE_REASONS: AdjustmentReason[] = ["Damaged", "Sample or gift", "Own use", "Expired", "Correction", "Transfer"];
 
 const QUICK_BUTTONS = [-10, -5, -1, 1, 5, 10] as const;
 const LARGE_THRESHOLD = 50;

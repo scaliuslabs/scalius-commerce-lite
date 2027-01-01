@@ -6,6 +6,8 @@ import { CustomDataSettings } from "~/components/admin/settings/custom-data/Cust
 import { customFieldDefinitionsQueryOptions } from "~/lib/api-query-options/custom-fields";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { useHasPermission } from "~/contexts/PermissionContext";
+import { useMessages } from "~/i18n";
+import { customFieldMessages } from "~/i18n/custom-fields";
 
 export const Route = createFileRoute("/admin/settings/custom-data")({
   loader: ({ context: { queryClient } }) =>
@@ -17,8 +19,9 @@ export const Route = createFileRoute("/admin/settings/custom-data")({
 
 function CustomDataPage() {
   const canEdit = useHasPermission(PERMISSIONS.SETTINGS_GENERAL_EDIT);
+  const t = useMessages(customFieldMessages);
   return (
-    <SettingsPage page="customData" readOnly={!canEdit}>
+    <SettingsPage page="customData" meta={t("description")} readOnly={!canEdit}>
       <CustomDataSettings />
     </SettingsPage>
   );

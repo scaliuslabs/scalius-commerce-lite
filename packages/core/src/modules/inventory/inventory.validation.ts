@@ -17,30 +17,36 @@ export const inventoryOperationKeySchema = z
         "operationKey contains unsupported characters",
     );
 
+/** Why units came or went. History notes and apps hold these names: the list only grows. */
+const adjustmentReasonSchema = z.enum(["received", "correction", "damage", "theft", "return", "other", "sample", "own_use", "expired"]);
+type AdjustmentReason = z.infer<typeof adjustmentReasonSchema>;
+const BRINGS_UNITS: readonly AdjustmentReason[] = ["received", "return"];
+const TAKES_UNITS: readonly AdjustmentReason[] = ["damage", "theft", "sample", "own_use", "expired"];
+
 const adjustInventoryFields = {
     delta: signedStockAdjustmentSchema,
-    reason: z.enum(["received", "correction", "damage", "theft", "return", "other"]),
+    reason: adjustmentReasonSchema,
     notes: z.string().trim().max(500).optional(),
     /** The active location adjusted; the default location when omitted. */
     locationId: z.string().trim().min(1).max(100).optional(),
 } as const;
 
 function validateAdjustmentReason(
-    value: { delta: number; reason: "received" | "correction" | "damage" | "theft" | "return" | "other" },
+    value: { delta: number; reason: AdjustmentReason },
     context: z.RefinementCtx,
 ) {
-    if ((value.reason === "received" || value.reason === "return") && value.delta < 0) {
+    if (BRINGS_UNITS.includes(value.reason) && value.delta < 0) {
         context.addIssue({
             code: "custom",
             path: ["reason"],
             message: "Stock received and customer return require a positive adjustment.",
         });
     }
-    if ((value.reason === "damage" || value.reason === "theft") && value.delta > 0) {
+    if (TAKES_UNITS.includes(value.reason) && value.delta > 0) {
         context.addIssue({
             code: "custom",
             path: ["reason"],
-            message: "Damage and theft require a negative adjustment.",
+            message: "Damage, theft, samples, own use and expired units require a negative adjustment.",
         });
     }
 }

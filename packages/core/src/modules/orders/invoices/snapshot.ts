@@ -197,6 +197,15 @@ export interface StoredInvoiceSnapshot {
   order: InvoiceOrderSnapshot;
 }
 
+/** A parcel as the packing slip names it: its carrier's names, as a shipment has them, and the number the courier knows it by. */
+interface InvoiceParcel {
+  /** `manual` is the store's own rider, named by `courierName`. */
+  providerType: string;
+  providerName: string | null;
+  courierName: string | null;
+  number: string | null;
+}
+
 export interface InvoiceDocument {
   status: "draft" | "issued";
   order: InvoiceOrderSnapshot;
@@ -224,6 +233,10 @@ export interface InvoiceDocument {
   refundedUnits?: Array<{ itemId: string; quantity: number }>;
   /** Units an earlier parcel took, by line, while others are left to pack (live): the packing slip leaves them out. */
   sentUnits?: Array<{ itemId: string; quantity: number }>;
+  /** Each line's SKU (live, never in the snapshot: an invoice does not print it). Absent for a line that has none. */
+  skus?: Array<{ itemId: string; sku: string }>;
+  /** The parcels that carry what the packing slip lists (live), never one called off. Absent while something is left to pack: that has none yet. */
+  parcels?: InvoiceParcel[];
 }
 
 export function formatInvoiceNumber(prefix: string, number: number): string {

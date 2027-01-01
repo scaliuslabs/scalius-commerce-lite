@@ -9,9 +9,10 @@
 // Valuation = Σ on hand × the SKU's current unit cost, per location (the
 // cost receipts move to the weighted average when the merchant asks). SKUs
 // without a cost are counted, not valued, so a partial total says so. Units
-// in transit are valued separately.
+// in transit are valued separately. Removed products and SKUs count (the
+// goods are still there) and no list shows them, so their units are told apart.
 
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import { D1_ID_CHUNK_SIZE, type Database } from "@scalius/database/client";
 import {
   inventoryLevels,
@@ -19,6 +20,7 @@ import {
   inventoryTransferLines,
   inventoryTransfers,
   productVariants,
+  products,
   purchaseOrderLines,
   purchaseOrders,
 } from "@scalius/database/schema";
@@ -127,6 +129,8 @@ export interface InventoryValuation {
   currencyCode: string;
   locations: InventoryValuationLocation[];
   total: { units: number; value: number; unitsWithoutCost: number; skusWithoutCost: number };
+  /** Of the total: units of products in the trash and of SKUs taken off their product. */
+  removed: { units: number };
   inTransit: { units: number; value: number; unitsWithoutCost: number };
 }
 
@@ -147,6 +151,7 @@ export async function getInventoryValuation(db: Database): Promise<InventoryValu
     valueMinor: sql<number>`COALESCE(SUM(${inventoryLevels.onHand} * ${costMinor}), 0)`.as("value_minor"),
     unitsWithoutCost: sql<number>`SUM(CASE WHEN ${costMinor} IS NULL THEN ${inventoryLevels.onHand} ELSE 0 END)`.as("units_without_cost"),
     skusWithoutCost: sql<number>`COUNT(CASE WHEN ${costMinor} IS NULL THEN 1 END)`.as("skus_without_cost"),
+    removedSkuUnits: sql<number>`SUM(CASE WHEN ${productVariants.deletedAt} IS NULL THEN 0 ELSE ${inventoryLevels.onHand} END)`.as("removed_sku_units"),
   }).from(inventoryLevels)
     .leftJoin(productVariants, eq(productVariants.id, inventoryLevels.variantId))
     .where(and(
@@ -156,7 +161,7 @@ export async function getInventoryValuation(db: Database): Promise<InventoryValu
     ))
     .groupBy(inventoryLevels.locationId)
     .as("valuation_stock");
-  const [locationRows, transitRows, missingRows] = await db.batch([
+  const [locationRows, transitRows, missingRows, trashedRows] = await db.batch([
     db.select({
       locationId: inventoryLocations.id,
       name: inventoryLocations.name,
@@ -167,6 +172,7 @@ export async function getInventoryValuation(db: Database): Promise<InventoryValu
       valueMinor: sql<number>`COALESCE(${stock.valueMinor}, 0)`,
       unitsWithoutCost: sql<number>`COALESCE(${stock.unitsWithoutCost}, 0)`,
       skusWithoutCost: sql<number>`COALESCE(${stock.skusWithoutCost}, 0)`,
+      removedSkuUnits: sql<number>`COALESCE(${stock.removedSkuUnits}, 0)`,
     })
       .from(inventoryLocations)
       .leftJoin(stock, eq(stock.locationId, inventoryLocations.id))
@@ -190,6 +196,14 @@ export async function getInventoryValuation(db: Database): Promise<InventoryValu
         SELECT 1 FROM ${inventoryLevels}
         WHERE ${inventoryLevels.variantId} = ${productVariants.id} AND ${inventoryLevels.onHand} > 0
       )`),
+    // From the trash, not from the shelves: O(what is in the trash). Its SKUs stay live; a removed one is in `removedSkuUnits`.
+    db.select({
+      units: sql<number>`COALESCE(SUM((
+        SELECT SUM(held.on_hand) FROM ${productVariants} AS kept
+        JOIN ${inventoryLevels} AS held ON held.variant_id = kept.id AND held.on_hand > 0
+        WHERE kept.product_id = ${sql.raw('"products"."id"')} AND kept.deleted_at IS NULL
+      )), 0)`,
+    }).from(products).where(isNotNull(products.deletedAt)),
   ]);
   const money = (minor: unknown) => fromMinor(safeMinor(minor), currency.decimalPlaces);
   const locations = locationRows.map((row) => ({
@@ -214,6 +228,7 @@ export async function getInventoryValuation(db: Database): Promise<InventoryValu
       unitsWithoutCost: locations.reduce((sum, row) => sum + row.unitsWithoutCost, 0),
       skusWithoutCost: Number(missingRows[0]?.skus ?? 0),
     },
+    removed: { units: locationRows.reduce((sum, row) => sum + Number(row.removedSkuUnits), Number(trashedRows[0]?.units ?? 0)) },
     inTransit: {
       units: Number(transit?.units ?? 0),
       value: money(transit?.valueMinor ?? 0),
