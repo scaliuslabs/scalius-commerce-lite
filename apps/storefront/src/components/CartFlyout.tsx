@@ -451,7 +451,7 @@ export default function CartFlyout({ onReady }: Props) {
     undoCartChange(place.before, place.after);
   };
   const cartTriggerRef = useRef<HTMLElement | null>(null);
-  const openedAt = useRef<Opening>({ at: 0, place: null });
+  const openedAt = useRef<Opening>({ at: 0 });
   useEffect(() => { if (isOpen) openedAt.current = openedNow(); }, [isOpen]);
   /** The line an add just touched; null for a plain open. */
   const [addedKey, setAddedKey] = useState<string | null>(null);
