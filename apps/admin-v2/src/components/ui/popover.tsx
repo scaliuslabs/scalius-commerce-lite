@@ -25,6 +25,10 @@ function PopoverTrigger({ ref, ...props }: React.ComponentProps<typeof PopoverPr
     if (typeof ref === "function") ref(node);
     else if (ref) ref.current = node;
   }, [ref, trigger]);
+  // A child that drops the ref and props it is given leaves the window without an anchor: it opens above the screen.
+  React.useEffect(() => {
+    if (import.meta.env.DEV && trigger && !trigger.current) console.error("PopoverTrigger: its child must hand on the ref and props it is given (asChild).");
+  }, [trigger]);
   // The id lets the content be named after the trigger; a child's own id wins.
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" id={id} ref={setRef} {...props} />;
 }
