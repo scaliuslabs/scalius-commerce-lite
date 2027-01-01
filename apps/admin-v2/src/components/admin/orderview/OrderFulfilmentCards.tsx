@@ -21,7 +21,7 @@ import { Badge, type BadgeVariant } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "~/components/ui/card";
 import { cn } from "@scalius/shared/utils";
-import { LINE_MENU_BUTTON, LINE_NAME_LINK } from "~/components/admin/shared/LineTable";
+import { LINE_NAME_LINK } from "~/components/admin/shared/LineTable";
 import { LazyMenu } from "~/components/ui/lazy-menu";
 import { useOrderMoney as useOrderFmt } from "~/hooks/use-order-currency";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
@@ -419,7 +419,7 @@ function FulfilledCard({ order, group, number, money, returned, request }: {
     <LazyMenu
       menu={FulfilledActionsMenu}
       trigger={(
-        <Button variant="ghost" size="icon-sm" className={LINE_MENU_BUTTON} aria-label={t("fulfilled.actions")} title={t("fulfilled.actions")}>
+        <Button variant="ghost" size="icon-line" aria-label={t("fulfilled.actions")} title={t("fulfilled.actions")}>
           <MoreHorizontal className="size-4" />
         </Button>
       )}

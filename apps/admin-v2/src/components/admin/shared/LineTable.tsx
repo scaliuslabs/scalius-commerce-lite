@@ -44,8 +44,6 @@ export function useFitsGrid(ref: RefObject<HTMLElement | null>, needed: number):
  * line, and around it a clamp can't cut a link, which is a box of its own here.
  */
 export const LINE_NAME_LINK = "-my-3 block py-3 hover:underline sm:pointer-fine:-my-0.5 sm:pointer-fine:py-0.5";
-/** A "…" button at the end of a line of words: it lies over the lines around it, its dots on the card's edge. */
-export const LINE_MENU_BUTTON = "-my-3 -me-3.5 sm:pointer-fine:-my-1 sm:pointer-fine:-me-1.5";
 
 /**
  * What a line is: its name in two lines, its option in one, its code in two (a
