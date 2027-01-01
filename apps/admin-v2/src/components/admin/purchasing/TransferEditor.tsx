@@ -168,7 +168,6 @@ export function TransferEditor({ transfer }: { transfer: Transfer | null }) {
   };
 
   const full = draft.lines.length >= PURCHASING_MAX_LINES;
-  const originHeading = origin ? seededName(origin) : t("colAtOrigin");
 
   return (
     <>
@@ -263,9 +262,8 @@ export function TransferEditor({ transfer }: { transfer: Transfer | null }) {
                   { key: "product", head: t("colProduct"), width: LINE_NAME_WIDTH, cell: (line) => <><LineProduct line={line} retired={line.retired} />{lineFields(line).note}</> },
                   {
                     key: "origin",
-                    // A place's name can be longer than the column is worth.
-                    head: <span className="block max-w-32 truncate" title={originHeading}>{originHeading}</span>,
-                    width: 152, numeric: true,
+                    head: t("colAtOrigin"),
+                    width: { en: 88, bn: 104 }, numeric: true,
                     cell: (line) => lineFields(line).onHand,
                   },
                   { key: "quantity", head: t("colQuantity"), width: 104, cell: (line) => lineFields(line).quantity },

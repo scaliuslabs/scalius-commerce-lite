@@ -147,7 +147,11 @@ export function ProductPicker({ staged, onAdd, refuse, error, inputRef, placehol
     return true;
   };
 
-  const showVariants = (product: Product, variants: ProductVariant[]) => {
+  const showVariants = (product: Product, all: ProductVariant[]) => {
+    // A SKU or barcode typed or scanned whole names its variant: nothing is left to choose.
+    const code = searchTerm.trim().toLowerCase();
+    const named = code ? all.filter((variant) => variant.sku.toLowerCase() === code || variant.barcode?.toLowerCase() === code) : [];
+    const variants = named.length === 1 ? named : all;
     if (variants.length === 0) {
       setPickerMessage(`${product.name}: ${t("noActiveVariant")}`);
       clearProductSelection();
@@ -159,7 +163,7 @@ export function ProductPicker({ staged, onAdd, refuse, error, inputRef, placehol
       clearProductSelection();
       return;
     }
-    setSelectedProduct({ ...product, variants, variantCount: variants.length });
+    setSelectedProduct({ ...product, variants: all, variantCount: all.length });
     setSelectedVariant(variants.length === 1 ? variants[0]!.id : "");
     setPropertyValues({});
     setPropertyAgreed(new Set());

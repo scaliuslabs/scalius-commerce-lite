@@ -344,12 +344,12 @@ function ReceiptsCard({ order, showCosts }: { order: PurchaseOrder; showCosts: b
                 {receipt.lines.map((entry) => {
                   const line = lines.get(entry.lineId);
                   return (
-                    <li key={entry.lineId} className="flex flex-wrap items-baseline justify-between gap-x-4 text-body">
+                    <li key={entry.lineId} className="flex items-baseline justify-between gap-x-4 text-body">
                       <span className="min-w-0">
                         {line ? lineName(line, t("unknownProduct")) : null}{" "}
-                        <span className="font-mono text-muted-foreground">{entry.sku}</span>
+                        <span className="font-mono wrap-anywhere text-muted-foreground">{entry.sku}</span>
                       </span>
-                      <span className="tabular-nums">
+                      <span className="shrink-0 tabular-nums">
                         {t("receiptLine", { count: entry.quantity })}
                         {showCosts && entry.costUpdated && entry.costBeforeMinor !== entry.costAfterMinor && entry.costAfterMinor !== null ? (
                           <span className="text-muted-foreground">

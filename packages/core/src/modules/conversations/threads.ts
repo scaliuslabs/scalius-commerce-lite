@@ -260,11 +260,15 @@ interface PlannedAppend {
   outboxIds: string[];
 }
 
-/** The status move a line makes (`CONVERSATION_MACHINE`), or null: internal notes and events move nothing. */
+/**
+ * The status move a line makes (`CONVERSATION_MACHINE`), or null: internal notes and events move nothing, and neither
+ * does an app's message. A greeting is no answer: the thread stays with the staff until one of them replies, or the
+ * app that did answer says so (`conversations.update`).
+ */
 function statusMoveOf(line: ConversationLine): ConversationStatusMove | null {
   if ((line.kind !== "message" && line.eventKind !== "product_reply") || line.visibility !== "public") return null;
   if (line.authorType === "customer" || line.authorType === "guest_receipt") return "buyer_message";
-  if (line.authorType === "staff") return "staff_reply";
+  if (line.authorType === "staff" && !line.authorAppId) return "staff_reply";
   return null;
 }
 

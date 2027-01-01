@@ -61,7 +61,7 @@ export function LineName({ name, detail, code, link }: {
     <span className="block min-w-0 space-y-0.5">
       <span className="block break-words font-medium" title={name}>{link ? link(words) : words}</span>
       {detail ? <span className="block truncate text-muted-foreground" title={detail}>{detail}</span> : null}
-      <span className="line-clamp-2 font-mono wrap-anywhere text-muted-foreground" title={code}>{code}</span>
+      <span className="line-clamp-2 font-mono wrap-anywhere text-muted-foreground" title={code}><bdi dir="ltr">{code}</bdi></span>
     </span>
   );
 }

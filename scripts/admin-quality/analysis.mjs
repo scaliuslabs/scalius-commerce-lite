@@ -168,6 +168,7 @@ const LEAK_PATTERNS = [
   { kind: "nan", test: (text) => /\bNaN\b/.test(text), label: "NaN" },
   { kind: "infinity", test: (text) => /(^|[^A-Za-z])-?Infinity\b/.test(text), label: "Infinity" },
   { kind: "object", test: (text) => /\[object \w+\]/.test(text), label: "[object Object]" },
+  { kind: "validator", test: (text) => /(Invalid input: |Invalid option: |Too (big|small): )(expected|unexpected)?/.test(text), label: "a validator's own words" },
   { kind: "invalid-date", test: (text) => /Invalid (Date|time)/i.test(text), label: "Invalid Date" },
   {
     kind: "i18n-key",

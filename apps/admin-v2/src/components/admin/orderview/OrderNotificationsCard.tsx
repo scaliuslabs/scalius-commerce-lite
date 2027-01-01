@@ -20,6 +20,7 @@ import {
   notificationOutboxIssue,
   notificationTurnedOff,
   summarizeNotificationDelivery,
+  type NotificationIssue,
 } from "~/lib/order-notification-display";
 import { Link } from "@tanstack/react-router";
 import { isOrderNotificationType } from "@scalius/core/modules/notifications/browser";
@@ -50,9 +51,8 @@ function MessageRow({ orderId, message, canRetry }: {
   const lines = notificationChannelLines(message.receipts);
   const outboxIssue = notificationOutboxIssue(message);
   const statusLabel = label("messages.status.", status);
-  // One channel whose outcome is the badge: don't say "Sent" twice.
-  const repeatsBadge = lines.length === 1 && !lines[0]!.issue
-    && label("messages.status.", lines[0]!.status) === statusLabel;
+  // One channel whose outcome is the badge: don't say "Sent" (or "Not sent") twice.
+  const repeatsBadge = lines.length === 1 && label("messages.status.", lines[0]!.status) === statusLabel;
   const sendable = canSendNotificationAgain(message);
   const turnedOff = notificationTurnedOff(message);
   const retrying = retryMutation.pending.has(message.id);
@@ -60,7 +60,7 @@ function MessageRow({ orderId, message, canRetry }: {
   const sentAt = formatOrderTimestamp(message.sentAt ?? message.createdAt);
 
   return (
-    <li className="space-y-1 py-3">
+    <li className="space-y-1 py-3 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="font-medium">{typeLabel(message.notificationType)}</span>
@@ -94,7 +94,7 @@ function MessageRow({ orderId, message, canRetry }: {
         ) : null}
       </div>
       {lines.map((line) => (
-        <p key={line.key} className={line.issue && !isOvertaken(line.issue) ? "text-destructive" : "text-muted-foreground"}>
+        <p key={line.key} className={line.issue && !needsNobody(line.issue) ? "text-destructive" : "text-muted-foreground"}>
           {[
             label("messages.channel.", line.channel),
             line.recipient ? line.recipient : line.count > 1 ? t("messages.recipients", { count: line.count }) : null,
@@ -107,6 +107,9 @@ function MessageRow({ orderId, message, canRetry }: {
     </li>
   );
 }
+
+/** Red is for what staff can mend. A message overtaken by the order, or a buyer who gave no email (most give a phone), is only a fact. */
+const needsNobody = (issue: NotificationIssue) => isOvertaken(issue) || issue === "noEmail";
 
 /** Messages sent to the customer about this order, with retry and resend. */
 export function OrderNotificationsCard({ order }: { order: Order }) {

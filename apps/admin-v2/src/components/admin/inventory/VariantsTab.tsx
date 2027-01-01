@@ -188,16 +188,16 @@ export function VariantName({ productId, productName, optionLabel }: {
   // The product and its option values each use one line, with the whole value on hover. One link
   // covers both lines (about 40px, 24px at the least), so its hit area is all real text height with
   // nothing laid over it and nothing reaching into a neighbouring row; touch adds 2px above and below
-  // inside the cell to reach 44px (C6).
+  // inside the cell to reach 44px (C6). A product without options has one line, and no empty one under it.
   return (
     <RowLink
       to={`/admin/products/${productId}/edit`}
-      className="group block min-w-0 py-0.5 sm:pointer-fine:py-0"
+      className={cn("group block min-w-0", optionLabel ? "py-0.5 sm:pointer-fine:py-0" : "over-note")}
     >
       <span title={productName ?? t("unknownProduct")} className="block font-medium break-words group-hover:underline max-sm:line-clamp-2 sm:h-lh sm:truncate">
         {productName ?? t("unknownProduct")}
       </span>
-      <span title={optionLabel ?? undefined} className="block h-lh truncate text-muted-foreground">{optionLabel}</span>
+      {optionLabel ? <span title={optionLabel} className="block h-lh truncate text-muted-foreground">{optionLabel}</span> : null}
     </RowLink>
   );
 }

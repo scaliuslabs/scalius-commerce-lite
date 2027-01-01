@@ -166,7 +166,10 @@
   --presence-6: #0891b2;
   --presence-foreground: #111111;
 
-  --elevation-card: 0 1px 0 0 rgb(26 26 26 / 0.07), inset 0 -1px 0 0 rgb(0 0 0 / 0.08), inset 0 0 0 1px rgb(0 0 0 / 0.08);
+  /* A card's edge is inside it and its shadow outside: apart, so the edge can lie over what fills the card. */
+  --elevation-card-edge: inset 0 -1px 0 0 rgb(0 0 0 / 0.08), inset 0 0 0 1px rgb(0 0 0 / 0.08);
+  --elevation-card-drop: 0 1px 0 0 rgb(26 26 26 / 0.07);
+  --elevation-card: var(--elevation-card-drop), var(--elevation-card-edge);
   --elevation-button: inset 0 -1px 0 0 #b5b5b5, inset 0 0 0 1px rgb(0 0 0 / 0.1), inset 0 0.5px 0 1.5px #ffffff;
   --elevation-button-primary: inset 0 -1px 0 1px rgb(0 0 0 / 0.8), inset 0 0 0 1px rgb(48 48 48), inset 0 0.5px 0 1.5px rgb(255 255 255 / 0.25);
   --elevation-button-critical: inset 0 -1px 0 1px rgb(142 31 11 / 0.8), inset 0 0 0 1px rgb(181 38 11 / 0.8), inset 0 0.5px 0 1.5px rgb(255 255 255 / 0.35);
@@ -247,7 +250,9 @@
   --chart-4: #a98bff;
   --chart-5: #ff6b75;
 
-  --elevation-card: inset 0 0 0 1px rgb(255 255 255 / 0.08), inset 0 1px 0 0 rgb(255 255 255 / 0.08);
+  --elevation-card-edge: inset 0 0 0 1px rgb(255 255 255 / 0.08), inset 0 1px 0 0 rgb(255 255 255 / 0.08);
+  --elevation-card-drop: 0 0 0 0 transparent;
+  --elevation-card: var(--elevation-card-drop), var(--elevation-card-edge);
   --elevation-button: inset 0 0 0 1px rgb(255 255 255 / 0.12), inset 0 1px 0 0 rgb(255 255 255 / 0.1);
   --elevation-button-primary: inset 0 -1px 0 0 rgb(0 0 0 / 0.25), inset 0 0 0 1px rgb(255 255 255 / 0.5);
   --elevation-button-critical: inset 0 -1px 0 0 rgb(0 0 0 / 0.35), inset 0 0 0 1px rgb(255 255 255 / 0.12);
@@ -939,6 +944,26 @@ body.editor-fullscreen-active [data-slot="dialog-content"] {
       min-height: 1.5rem;
     }
   }
+}
+
+/* A card's edge lies over what reaches it: a table's grey heading, a pinned cell, a picture. An inset shadow of the
+   card itself is painted under its content, so the edge stopped wherever something opaque began. */
+@layer components {
+  .rounded-xl.shadow-card {
+    position: relative; /* below the utilities: a sticky card stays sticky */
+  }
+}
+:where(div, section, form, ul):is(.rounded-xl).shadow-card:not([tabindex]) {
+  box-shadow: var(--elevation-card-drop);
+}
+:where(div, section, form, ul):is(.rounded-xl).shadow-card:not([tabindex])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  border-radius: inherit;
+  box-shadow: var(--elevation-card-edge);
+  pointer-events: none;
 }
 
 /* A one-line title link with the row's second line under it: the press area above

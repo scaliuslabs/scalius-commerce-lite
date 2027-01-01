@@ -7,7 +7,7 @@ import { brandMessages } from "~/i18n/brands";
 import { formMessages } from "~/i18n/forms";
 import { canonicalPathFormSchema, mediaFileFormSchema, requireSavedAddress, says } from "./form-schemas";
 
-const brandSays = (key: "nameRequired" | "nameTooLong") => ({ error: () => translate(brandMessages, key) });
+const brandSays = (key: "nameRequired" | "nameTooLong" | "positionWhole") => ({ error: () => translate(brandMessages, key) });
 
 /** Brand handles may be one character ("hp"); empty makes one from the name. */
 const brandAddressSchema = z
@@ -23,7 +23,7 @@ export const brandFormSchema = z
     description: z.string().trim().max(BRAND_DESCRIPTION_MAX_LENGTH, says("textTooLong")).nullable(),
     slug: brandAddressSchema,
     logo: mediaFileFormSchema.nullable(),
-    sortOrder: z.number().int().min(-100_000).max(100_000),
+    sortOrder: z.number(brandSays("positionWhole")).int(brandSays("positionWhole")).min(-100_000, brandSays("positionWhole")).max(100_000, brandSays("positionWhole")),
     metaTitle: z.string().trim().max(70, says("searchTitleTooLong")).nullable(),
     metaDescription: z.string().trim().max(200, says("searchDescriptionTooLong")).nullable(),
     canonicalPath: canonicalPathFormSchema("brand"),
