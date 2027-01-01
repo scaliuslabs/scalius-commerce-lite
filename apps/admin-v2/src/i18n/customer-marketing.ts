@@ -47,6 +47,8 @@ export const customerMarketingMessages = defineMessages({
     // Settings → Customer accounts → Marketing
     marketingSettingsTitle: "Marketing",
     marketingSettingsDescription: "How customers subscribe to your news and offers.",
+    marketingEmailOff: "Marketing emails aren't sent yet: nobody is chosen to send them.",
+    marketingEmailChoose: "Choose who sends them",
     checkoutCheckbox: "Show marketing channel choices at checkout",
     checkoutCheckboxHelp: "It starts unticked and is never required.",
     checkboxChannels: "Channels the customer may choose",
@@ -113,6 +115,8 @@ export const customerMarketingMessages = defineMessages({
     // Settings → Customer accounts → Marketing
     marketingSettingsTitle: "মার্কেটিং",
     marketingSettingsDescription: "কাস্টমাররা কীভাবে আপনার খবর ও অফার পেতে সাবস্ক্রাইব করেন।",
+    marketingEmailOff: "মার্কেটিং ইমেইল এখনো যাচ্ছে না: কে পাঠাবে তা বাছা হয়নি।",
+    marketingEmailChoose: "কে পাঠাবে বেছে নিন",
     checkoutCheckbox: "চেকআউটে মার্কেটিংয়ের মাধ্যম বাছাই দেখান",
     checkoutCheckboxHelp: "শুরুতে টিক দেওয়া থাকে না, আর কখনো বাধ্যতামূলক নয়।",
     checkboxChannels: "কাস্টমার যে মাধ্যমগুলো বেছে নিতে পারবেন",

@@ -16,7 +16,6 @@ import { usePermissions } from "~/contexts/PermissionContext";
 import { canAccessAdminPath } from "~/lib/admin-access";
 import { homeSmsQueryOptions } from "~/lib/api-query-options/dashboard-home";
 import { databaseSizeVars, roomUntilMonth } from "~/lib/database-room";
-import { SENDING_DIALOG } from "~/components/admin/settings/sending-dialogs";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { adminCalendarDateKey } from "~/lib/admin-time";
@@ -139,6 +138,7 @@ function HomePage() {
   const smsBlocked = Boolean(sms.data?.activeProvider) && sms.data?.activeProviderConfigured === false;
   // Customers' or staff's order emails wait, because email cannot send yet.
   const emailWaitedForBy = canOpen("/admin/settings/notifications") ? setupGuide.data?.emailWaitedForBy ?? null : null;
+  const emailStopped = canOpen("/admin/settings/notifications") ? setupGuide.data?.emailStopped ?? null : null;
   // Custom code saved before the store asked what it is for waits for the visitor's permission now:
   // whoever can answer hears it here, not only on the tracking page.
   const canAnswerScripts = isSuperAdmin || (permissions.has(ADMIN_PERMISSIONS.ANALYTICS_VIEW) && permissions.has(ADMIN_PERMISSIONS.ANALYTICS_EDIT));
@@ -159,7 +159,7 @@ function HomePage() {
   const checks = [homeOrders, lowStock, feed, placements, sms, setupGuide].filter((query) => query.isEnabled);
   const unchecked = checks.filter((query) => query.isError);
   const checking = checks.some((query) => query.data === undefined && !query.isError);
-  const caughtUp = !checking && unchecked.length === 0 && orderWork.length === 0 && disputeCount === 0 && lowProducts === 0 && feedGaps === 0 && newFeedLinks === 0 && !needsHeaderMenu && !smsBlocked && !emailWaitedForBy && waitingScripts === 0 && onlinePaymentBlocked === 0 && refusingApps.length === 0 && oldRates.length === 0 && !storageFilling;
+  const caughtUp = !checking && unchecked.length === 0 && orderWork.length === 0 && disputeCount === 0 && lowProducts === 0 && feedGaps === 0 && newFeedLinks === 0 && !needsHeaderMenu && !smsBlocked && !emailWaitedForBy && !emailStopped && waitingScripts === 0 && onlinePaymentBlocked === 0 && refusingApps.length === 0 && oldRates.length === 0 && !storageFilling;
 
   return (
     <div className="space-y-4 pb-8">
@@ -295,8 +295,13 @@ function HomePage() {
               </TodoLink>
             ) : null}
             {emailWaitedForBy ? (
-              <TodoLink to="/admin/settings/notifications" hash={SENDING_DIALOG.email} icon={<TriangleAlert className="h-4 w-4" />}>
+              <TodoLink to="/admin/settings/notifications" search={{ part: "email" }} icon={<TriangleAlert className="h-4 w-4" />}>
                 {t(emailWaitedForBy === "customers" ? "customerEmailsWait" : "orderEmailsNeedSetup")}
+              </TodoLink>
+            ) : null}
+            {emailStopped ? (
+              <TodoLink to="/admin/settings/notifications" search={{ part: "email" }} icon={<TriangleAlert className="h-4 w-4" />}>
+                {t(emailStopped === "store" ? "storeEmailStopped" : "marketingEmailStopped")}
               </TodoLink>
             ) : null}
             {waitingScripts > 0 ? (

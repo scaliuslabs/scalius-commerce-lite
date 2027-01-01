@@ -25,7 +25,7 @@ import { settingsMessages } from "~/i18n/settings";
 import { notificationsMessages } from "~/i18n/settings-notifications";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading } from "./SettingsPage";
-import { SENDING_DIALOG } from "./sending-dialogs";
+import { sendingSetup } from "./sending-dialogs";
 import { problemsAt } from "~/components/admin/shared/SaveBar";
 
 const CHANNEL_LABEL = { email: "codeEmail", sms: "codeSms", whatsapp: "codeWhatsapp" } as const;
@@ -186,7 +186,7 @@ export function CustomerSignInCard() {
                 {hint ? (
                   <p role={on ? "alert" : undefined} className={`pb-1 ps-7 text-body ${on ? "text-destructive" : "text-muted-foreground"}`}>
                     {collected ? (
-                      <Link to="/admin/settings/notifications" search={{ part: "sending" }} hash={SENDING_DIALOG[channel]} className={`${standaloneLinkTarget} underline underline-offset-2`}>{hint}</Link>
+                      <Link {...sendingSetup(channel)} className={`${standaloneLinkTarget} underline underline-offset-2`}>{hint}</Link>
                     ) : hint}
                   </p>
                 ) : null}

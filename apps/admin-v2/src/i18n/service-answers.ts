@@ -15,6 +15,7 @@ export const serviceAnswerMessages = defineMessages({
     codes_email: "Until then buyers can't sign in with a code by e-mail.",
     codes_messaging: "Until then buyers can't sign in with a code on WhatsApp.",
     replaced: "{standIn} sends in its place. You can turn it on again on the app's page.",
+    included: "The sender that comes with this store",
     accepted_before: "It stays on, because it accepted these keys before.",
     only_code_sender: "It stays on, because nothing else sends the codes your buyers sign in with. Codes don't arrive until it answers: test it again in a minute.",
   },
@@ -28,6 +29,7 @@ export const serviceAnswerMessages = defineMessages({
     codes_sms: "ততক্ষণ কাস্টমাররা এসএমএস কোড দিয়ে সাইন ইন করতে পারবেন না।",
     codes_email: "ততক্ষণ কাস্টমাররা ই-মেইল কোড দিয়ে সাইন ইন করতে পারবেন না।",
     codes_messaging: "ততক্ষণ কাস্টমাররা হোয়াটসঅ্যাপ কোড দিয়ে সাইন ইন করতে পারবেন না।",
+    included: "এই স্টোরের সাথে থাকা প্রেরক",
     replaced: "এর জায়গায় {standIn} পাঠাচ্ছে। অ্যাপের পেজ থেকে এটি আবার চালু করতে পারবেন।",
     accepted_before: "এটি চালু থাকছে, কারণ এই কীগুলো এটি আগে গ্রহণ করেছিল।",
     only_code_sender: "এটি চালু থাকছে, কারণ কাস্টমারদের সাইন ইন কোড পাঠানোর আর কিছু নেই। এটি উত্তর না দেওয়া পর্যন্ত কোড পৌঁছাবে না: এক মিনিট পর আবার পরীক্ষা করুন।",
@@ -49,7 +51,7 @@ export function serviceAnswerText(answer: ServiceAnswer): string {
   const { name, kind, silent, reason, state, standIn } = answer;
   const say = (key: keyof typeof serviceAnswerMessages.en, params?: Record<string, string>) => translate(serviceAnswerMessages, key, params);
   const why = silent ? say("silent", { name }) : reason ? say("refused", { name, reason }) : say("refusedNoReason", { name });
-  if (state === "replaced") return `${why} ${say("replaced", { standIn: standIn ?? "" })}`;
+  if (state === "replaced") return `${why} ${say("replaced", { standIn: standIn === "included" ? say("included") : standIn ?? "" })}`;
   if (state !== "off") return `${why} ${say(state)}`;
   if (kind === "payment") return `${why} ${say("off_payment")}`;
   return [why, say("off_sender"), ...(answer.signInCodes ? [say(`codes_${kind}`)] : [])].join(" ");

@@ -30,7 +30,7 @@ import { appsLifecycleMessages } from "~/i18n/apps-lifecycle";
 import { localizedAppDetail } from "./app-detail-text";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import type { AppDetail, AppFunction } from "~/lib/api-query-options/apps";
-import { lazy } from "~/lib/lazy";
+import { lazy, lazyQuiet } from "~/lib/lazy";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { formatDuration, formatWhen } from "../settings/webhooks/webhook-format";
 import { AppAccess } from "./AppAccess";
@@ -65,6 +65,9 @@ const AppLifecycleNotices = lazy(() => import("./AppLifecycleParts").then((modul
 const UploadAppDialog = lazy(() => import("./UploadAppDialog").then((module) => ({ default: module.UploadAppDialog })));
 const AppDevicesCard = lazy(() => import("../app-devices/AppDevicesCard").then((module) => ({ default: module.AppDevicesCard })));
 const AppRunFacts = lazy(() => import("./AppLifecycleParts").then((module) => ({ default: module.AppRunFacts })));
+
+// Only an app that may send marketing asks who sends it.
+const MarketingEmailOff = lazyQuiet(() => import("../settings/MarketingEmailOff").then((module) => ({ default: module.MarketingEmailOff })));
 
 type DialogName = "activate" | "deactivate" | "uninstall" | null;
 
@@ -479,6 +482,7 @@ function AppPage({ app, section }: { app: AppDetail; section: AppSection }) {
         ) : null}
         {/* A storefront part the store drew without lately: what, why and what shoppers saw. */}
         {active ? <StorefrontProblemNotice appId={app.id} link={false} /> : null}
+        {active && app.scopes.some(({ name }) => name === "write_marketing") ? <Suspense fallback={null}><MarketingEmailOff /></Suspense> : null}
         {!app.runtimeAvailable ? (
           <Alert variant="warning">
             <TriangleAlert aria-hidden="true" />

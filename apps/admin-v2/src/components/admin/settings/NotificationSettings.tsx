@@ -4,10 +4,8 @@ import { Link } from "@tanstack/react-router";
 import { isTemplatedNotificationType, type NotificationType } from "@scalius/core/modules/notifications/browser";
 import {
   getApiV1AdminSettingsAuth,
-  getApiV1AdminSettingsEmail,
   getApiV1AdminSettingsSms,
   postApiV1AdminSettingsAuth,
-  postApiV1AdminSettingsEmail,
   postApiV1AdminSettingsSms,
   putApiV1AdminSettingsNotificationChannels,
   putApiV1AdminSettingsNotificationChannelsAdminChannels,
@@ -19,20 +17,18 @@ import { Alert } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
-import { SAVED_SECRET, SecretField } from "./SecretField";
-import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
+import { SecretField } from "./SecretField";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { LateTagField } from "~/components/ui/late-tag-field";
-import { useHasPermission, usePermissions } from "~/contexts/PermissionContext";
+import { useHasPermission } from "~/contexts/PermissionContext";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
 import { apiData, type ApiBody, type ApiResult } from "~/lib/api";
-import { appProvidersQuery, type AppProvider } from "~/lib/api-query-options/app-providers";
+import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
 import {
   authQuery,
   customerRulesQuery,
-  emailQuery,
   smsQuery,
 } from "~/lib/api-query-options/settings-screens";
 import { toast } from "~/lib/toast";
@@ -66,7 +62,6 @@ import { FieldRow } from "~/components/ui/field";
 import { appProviderSetupPath } from "~/components/admin/apps/app-sections";
 import { problemsAt } from "~/components/admin/shared/SaveBar";
 
-type EmailSettings = ApiResult<typeof getApiV1AdminSettingsEmail>;
 type SmsSettings = ApiResult<typeof getApiV1AdminSettingsSms>;
 type AuthSettings = ApiResult<typeof getApiV1AdminSettingsAuth>;
 
@@ -361,86 +356,7 @@ export function StaffNotificationsCard() {
   );
 }
 
-// ── Sending: email ──────────────────────────────────────────────────────
-
-function EmailFields() {
-  const t = useMessages(notificationsMessages);
-  const common = useMessages(settingsMessages);
-  const { values, savedValues, setValue } = useSettingsForm<EmailSettings>({
-    queryKey: emailQuery.queryKey,
-    fetchFn: emailQuery.queryFn,
-    saveFn: (_draft, expectedRevision, changed) =>
-      apiData(postApiV1AdminSettingsEmail({
-        body: { expectedRevision, ...changed(({ provider, sender, apiKey }) => ({ provider, sender: sender.trim(), apiKey })) },
-      })),
-    invalidateQueryKeys: [customerRulesQuery.queryKey, authQuery.queryKey],
-    defaultValues: {} as EmailSettings,
-    errorMessage: common("saveFailed"),
-    canEdit: usePermissions().isSuperAdmin,
-  });
-  // Installed apps' email providers sit beside the built-in senders.
-  const apps = useQuery({ ...appProvidersQuery("email"), enabled: useProviderPortAccess("email").canView }).data ?? [];
-  const appT = useMessages(appProvidersMessages);
-  if (!values.provider) return null;
-  const app = apps.find((candidate) => candidate.id === values.provider);
-  return (
-    <>
-      <SettingsField id="email-provider" label={t("emailProvider")}>
-        <RadioGroup
-          value={values.provider}
-          onValueChange={(provider) => {
-            setValue("provider", provider as EmailSettings["provider"]);
-          }}
-        >
-          {(["cloudflare", "resend"] as const).map((provider) => (
-            <label key={provider} className="flex min-h-11 items-start gap-2 py-3 text-body">
-              <span className="flex h-lh items-center"><RadioGroupItem value={provider} /></span>
-              {t(provider)}
-            </label>
-          ))}
-          {apps.map((provider) => (
-            <label key={provider.id} className="flex min-h-11 items-start gap-2 py-3 text-body">
-              <span className="flex h-lh items-center"><RadioGroupItem value={provider.id} /></span>
-              <span>
-                {provider.name}
-                <span className="block text-muted-foreground">{appT("byApp", { app: provider.appName })}</span>
-              </span>
-            </label>
-          ))}
-        </RadioGroup>
-      </SettingsField>
-      <SwitchedOffServices kind="email" onTurnedOn={(id) => setValue("provider", id as EmailSettings["provider"])} />
-      {app ? <AppProviderStatus provider={app} /> : null}
-      {values.provider === "resend" ? (
-        <SecretField
-          id="email-resend-key"
-          label={t("resendKey")}
-          value={values.apiKey}
-          saved={savedValues.apiKey}
-          placeholder="re_..."
-          onChange={(value) => setValue("apiKey", value)}
-        />
-      ) : null}
-      <SettingsField id="email-sender" label={t("sender")} help={t("senderHelp")}>
-        <Input
-          id="email-sender"
-          type="email"
-          value={values.sender}
-          placeholder="orders@yourshop.com"
-          aria-describedby="email-sender-note"
-          onChange={(event) => setValue("sender", event.target.value)}
-        />
-      </SettingsField>
-    </>
-  );
-}
-
 // ── Sending: SMS ────────────────────────────────────────────────────────
-
-/** The merchant-facing name of a saved SMS or email choice, an app's from the installed apps. */
-function providerName(provider: string, apps: readonly AppProvider[] | undefined, builtIn: (id: string) => string | null): string | null {
-  return builtIn(provider) ?? apps?.find((candidate) => candidate.id === provider)?.name ?? null;
-}
 
 function SmsFields() {
   const t = useMessages(notificationsMessages);
@@ -598,52 +514,26 @@ function WhatsAppFields() {
 
 export function SendingCard() {
   const t = useMessages(notificationsMessages);
-  // Staff password resets go out through the email sender, so it is the store owner's.
-  const isOwner = usePermissions().isSuperAdmin;
   const canEditGeneral = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT);
   const canEditNotifications = useCanEditNotifications();
   const rules = useQuery(customerRulesQuery);
-  const email = useQuery(emailQuery);
   const sms = useQuery(smsQuery);
   const canSeeApps = useHasPermission(ADMIN_PERMISSIONS.APPS_VIEW);
   // An app's name is read only when the saved choice is an app.
   const smsAccess = useProviderPortAccess("sms");
-  const emailAccess = useProviderPortAccess("email");
   const smsApps = useQuery({ ...appProvidersQuery("sms"), enabled: smsAccess.canView && isQualifiedProviderId(sms.data?.activeProvider) });
-  const emailApps = useQuery({ ...appProvidersQuery("email"), enabled: emailAccess.canView && isQualifiedProviderId(email.data?.provider) });
   if (!rules.data) return null;
   const smsName = sms.data?.activeProvider
-    ? providerName(sms.data.activeProvider, smsApps.data, () => null)
+    ? smsApps.data?.find((candidate) => candidate.id === sms.data.activeProvider)?.name ?? null
     : null;
   // A chosen gateway that cannot send (its app is not installed, active or set up): say why, where to fix it.
   const smsBlocked = sms.data?.activeProvider && !sms.data.activeProviderConfigured ? sms.data.activeProviderError : null;
   const smsPluginId = parseQualifiedProviderId(sms.data?.activeProvider)?.pluginId ?? null;
-  const emailName = email.data?.provider
-    ? providerName(email.data.provider, emailApps.data, (id) => (id === "cloudflare" || id === "resend" ? t(id) : null))
-    : null;
   const status = (ready: boolean, detail?: string | null) => (ready ? detail || t("ready") : t("notSetUp"));
   return (
     <SettingsCard id="sending"
-      title={t("sendingTitle")}
-      description={isOwner ? undefined : t("emailOwnerOnly")}
       rows={
         <>
-          <SettingsDialog
-            id={isOwner && email.data ? SENDING_DIALOG.email : undefined}
-            title={t("email")}
-            trigger={
-              <SettingsRow
-                label={t("email")}
-                disabled={!isOwner || !email.data}
-                value={status(
-                  isReady(rules.data.email),
-                  email.data?.sender && emailName ? t("via", { sender: email.data.sender, provider: emailName }) : null,
-                )}
-              />
-            }
-          >
-            <EmailFields />
-          </SettingsDialog>
           <SettingsDialog
             id={canEditNotifications && sms.data ? SENDING_DIALOG.sms : undefined}
             title={t("sms")}
