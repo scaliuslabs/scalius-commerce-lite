@@ -77294,7 +77294,7 @@ export type GetApiV1AdminSettingsEmailResponses = {
             /**
              * 465 (TLS from the start) or 587 (STARTTLS).
              */
-            smtpPort: 465;
+            smtpPort: 587;
             smtpUser: string;
             smtpPassword: string;
             /**
@@ -77400,7 +77400,7 @@ export type PostApiV1AdminSettingsEmailData = {
         /**
          * 465 (TLS from the start) or 587 (STARTTLS).
          */
-        smtpPort?: 465;
+        smtpPort?: 587;
         smtpUser?: string;
         smtpPassword?: string;
     };
