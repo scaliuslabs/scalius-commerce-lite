@@ -5,7 +5,7 @@
     "en": {
       "shell": 132.7,
       "css": 20,
-      "average": 91.2,
+      "average": 91.5,
       "routes": {
         "__root.tsx": 2,
         "admin.tsx": 23.8,
@@ -974,7 +974,7 @@
     "bn": {
       "shell": 133.4,
       "css": 20,
-      "average": 93.2,
+      "average": 93.5,
       "routes": {
         "__root.tsx": 2,
         "admin.tsx": 23.8,
