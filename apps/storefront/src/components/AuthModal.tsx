@@ -158,7 +158,7 @@ export default function AuthModal() {
   const inFlight = useRef(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
-  const openedAt = useRef<Opening>({ at: 0, place: null });
+  const openedAt = useRef<Opening>({ at: 0 });
   /** Set by a sign-in in this opening on a page that shows it; focus then goes to the page's heading on close. */
   const signedInRef = useRef(false);
   /** Signed in just now, on a page that shows nothing of it: the dialog stays and says so until it is pressed away. */

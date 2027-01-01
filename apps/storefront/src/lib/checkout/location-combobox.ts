@@ -161,7 +161,7 @@ export function enhanceLocationCombobox(select: HTMLSelectElement, copy: PlaceCo
     select.focus();
   };
 
-  let opened: Opening = { at: 0, place: null };
+  let opened: Opening = { at: 0 };
   const openList = () => {
     if (open || input.disabled) return;
     if (isPhone()) return void showSheet();
