@@ -23,6 +23,7 @@ import { emailSenderMessages } from "~/i18n/settings-email";
 import { appProvidersMessages } from "~/i18n/settings-app-providers";
 import { readAdminApiError } from "~/lib/admin-api-error";
 import { apiData } from "~/lib/api";
+import { getServerFnError } from "~/lib/api-helpers";
 import { appProvidersQuery, type AppProvider } from "~/lib/api-query-options/app-providers";
 import { authQuery, customerRulesQuery, emailQuery } from "~/lib/api-query-options/settings-screens";
 import { MerchantError } from "~/lib/merchant-error";
@@ -128,9 +129,11 @@ function StateLine({ row, settings, nameOf }: { row: EmailRow; settings: EmailSe
     );
   }
   if (state === "trial") return <Alert variant="warning">{trialText(id)}</Alert>;
+  // The choice "Nobody" says it.
+  if (state === "off" && row === "marketing") return null;
   return (
     <p className="text-body text-muted-foreground">
-      {state === "off" ? t(row === "store" ? "offStore" : "offMarketing") : state === "ready" ? t("ready", { time: formatWhen(status.testedAt!) }) : t(state)}
+      {state === "off" ? t("offStore") : state === "ready" ? t("ready", { time: formatWhen(status.testedAt!) }) : t(state)}
     </p>
   );
 }
@@ -179,13 +182,13 @@ function SenderCard({ row, form, apps, nameOf }: { row: EmailRow; form: Form; ap
   const chosen = id !== "" || (row === "store" && values.included !== null);
   // The keys are typed once: in the store's card where that uses the same service.
   const sharesKeys = row === "marketing" && isBuiltIn(id) && values.provider === id;
-  const own = [choiceField, senderField, ...(isBuiltIn(id) ? SERVICE_FIELDS[id].map(({ name }) => name) : []), ...(row === "marketing" ? ["sender" as const] : [])];
+  const own = [choiceField, ...(chosen ? [senderField] : []), ...(isBuiltIn(id) ? SERVICE_FIELDS[id].map(({ name }) => name) : []), ...(row === "marketing" && chosen ? ["sender" as const] : [])];
   const edited = own.some((name) => values[name] !== savedValues[name]);
   return (
     <SettingsCard id={CARD_ID[row]} header={<CardTitle row={row} settings={savedValues} />}>
       {edited ? <p className="text-body text-muted-foreground">{t("saveToCheck")}</p> : <StateLine row={row} settings={savedValues} nameOf={nameOf} />}
       <SettingsField id={fieldId(choiceField)} label={t("sendWith")}>
-        <RadioGroup value={id === "" && !chosen && row === "store" ? undefined : id || "none"} onValueChange={(next) => choose(next === "none" ? "" : next)} className="gap-0">
+        <RadioGroup value={id || (chosen || row === "marketing" ? "none" : "")} onValueChange={(next) => choose(next === "none" ? "" : next)} className="gap-0">
           {row === "marketing" ? <Choice value="none" label={t("nobody")} help={t("nobodyHelp")} /> : values.included ? <Choice value="none" label={t("included")} help={t("includedHelp")} /> : null}
           {servicesFor(row).map((service) => <Choice key={service} value={service} label={t(service)} help={t(`${service}Help`)} />)}
           {apps.map((candidate) => <AppChoice key={candidate.id} app={candidate} />)}
@@ -302,7 +305,7 @@ function Address({ row, form: { values, setValue }, nameOf }: { row: EmailRow; f
       )}
       <p className="text-body text-muted-foreground">
         {values.replyTo ? t("replies", { address: values.replyTo }) : t("repliesNowhere")}{" "}
-        <Link to="/admin/settings/store" hash="business" className="text-link hover:underline">{t(values.replyTo ? "storeDetails" : "addContact")}</Link>
+        <Link to="/admin/settings/store" hash="business" className="text-link hover:underline">{t(values.replyTo ? "changeContact" : "addContact")}</Link>
       </p>
     </div>
   );
@@ -314,12 +317,13 @@ function TestButtons({ row, settings, nameOf }: { row: EmailRow; settings: Email
   const queryClient = useQueryClient();
   const id = settings[ROW_FIELDS[row].provider];
   const service = nameOf(id);
-  const [result, setResult] = useState<EmailTest | "failed" | null>(null);
+  /** What became of it, or why it was not even tried. */
+  const [result, setResult] = useState<EmailTest | string | null>(null);
   const test = useCommand({
     mutationFn: (to: "me" | "contact") => apiData(postApiV1AdminSettingsEmailTest({ body: { row, to } })),
     onMutate: () => setResult(null),
     onSuccess: setResult,
-    onError: () => setResult("failed"),
+    onError: (error) => setResult(getServerFnError(error, t("testFailed"))),
     // Taken or refused, it says how this sender stands.
     onSettled: () => Promise.all([emailQuery.queryKey, customerRulesQuery.queryKey].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   });
@@ -334,7 +338,7 @@ function TestButtons({ row, settings, nameOf }: { row: EmailRow; settings: Email
         {button("me", t("testMe"))}
         {settings.replyTo ? button("contact", t("testContact", { address: settings.replyTo })) : null}
       </div>
-      {result === null ? null : result === "failed" ? <Alert variant="destructive">{t("testFailed")}</Alert> : result.problem ? (
+      {result === null ? null : typeof result === "string" ? <Alert variant="destructive">{result}</Alert> : result.problem ? (
         <Alert variant="destructive">
           {t("testRefused")} {result.problem === "trial" ? trialText(id) : troubleText(result as SenderTrouble, { id, service, address: settings.rows[row].from })}
         </Alert>
