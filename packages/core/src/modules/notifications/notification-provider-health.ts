@@ -5,8 +5,8 @@ import { and, eq, gte, lt, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { EmailRowId } from "@scalius/shared/email-purposes";
 import type { ProviderError } from "@scalius/shared/plugins/providers";
-import { isAppText, type AppText } from "@scalius/shared/plugins/reader-text";
-import { EMAIL_PROBLEMS, EmailFailure, type EmailProblem } from "../../integrations/email/message";
+import type { AppWords } from "@scalius/shared/plugins/reader-text";
+import { EMAIL_PROBLEMS, EmailFailure, isSenderLine, type EmailProblem } from "../../integrations/email/message";
 import { startsWithText } from "../../utils/text-match";
 import { forgetScopedRead, readOnce } from "../../settings-store";
 
@@ -23,7 +23,7 @@ export interface NotificationProviderBlock {
     /** What an email sender said: what is wrong, when it takes messages again (epoch seconds), and its line for the merchant. */
     problem?: EmailProblem;
     until?: number;
-    line?: AppText;
+    line?: AppWords;
 }
 
 /** What a pause of each choice of email sender is kept under: marketing stops no order message, and the other way round. */
@@ -277,7 +277,7 @@ function parseProviderBlock(value: string): NotificationProviderBlock | null {
             ...(Number(parsed.noticedAt) > 0 ? { noticedAt: Number(parsed.noticedAt) } : {}),
             ...(parsed.problem && EMAIL_PROBLEMS.includes(parsed.problem) ? { problem: parsed.problem } : {}),
             ...(Number(parsed.until) > 0 ? { until: Number(parsed.until) } : {}),
-            ...(isAppText(parsed.line) ? { line: parsed.line } : {}),
+            ...(isSenderLine(parsed.line) ? { line: parsed.line } : {}),
         };
     } catch {
         return null;

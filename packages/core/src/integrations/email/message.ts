@@ -6,7 +6,7 @@
 
 import type { EmailPurpose, EmailStarter } from "@scalius/shared/email-purposes";
 import { ProviderError, type MessageSent, type ProviderErrorCategory } from "@scalius/shared/plugins/providers";
-import type { AppText } from "@scalius/shared/plugins/reader-text";
+import { isAppText, type AppWords } from "@scalius/shared/plugins/reader-text";
 
 /** One finished email. */
 export interface EmailMessage {
@@ -66,9 +66,11 @@ export const EMAIL_PROBLEMS = Object.keys(PROBLEMS) as [EmailProblem, ...EmailPr
 export interface EmailRefusal {
   /** When the sender takes messages again, where it says so: every one after a used-up `limit`, this one alone when it is `busy`. */
   until?: Date;
-  /** Its own line for the merchant. */
-  line?: AppText;
+  /** Its own line for the merchant: words alone, in one language or several. */
+  line?: AppWords;
 }
+
+export const isSenderLine = (line: unknown): line is AppWords => isAppText(line) && (typeof line === "string" || !("values" in line));
 
 /** A message no sender took, and why; its `code` is `email_<problem>`. */
 export class EmailFailure extends ProviderError {

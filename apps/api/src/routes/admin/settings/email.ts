@@ -29,7 +29,7 @@ import {
 import { customerAuthDocument, EMAIL_SECRETS, EMAIL_SETTING_SHAPES, emailDocument, type EmailSettings } from "@scalius/core/modules/settings";
 import { EMAIL_ROWS, type EmailRowId } from "@scalius/shared/email-purposes";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
-import type { AppText } from "@scalius/shared/plugins/reader-text";
+import type { AppWords } from "@scalius/shared/plugins/reader-text";
 import { createRoute } from "../../../openapi/route";
 import { requireChosenServiceAnswers } from "../../../plugins/provider-adoption";
 import { assertAppProviderInstalled, requestAppProviders } from "../../../plugins/providers/app-providers";
@@ -64,7 +64,7 @@ const problemSchema = z.enum(EMAIL_ROW_PROBLEMS).nullable();
 const untilSchema = z.string().nullable().openapi({ description: "When it takes messages again, where it said so." });
 const lineSchema = z.union([z.string(), z.record(z.string(), z.string())]).nullable().openapi({ description: "The sender's own line for the merchant." });
 const iso = (seconds: number | null) => (seconds === null ? null : new Date(seconds * 1000).toISOString());
-const lineOf = (line: AppText | null | undefined) => (line as string | Record<string, string> | null | undefined) ?? null;
+const lineOf = (line: AppWords | null | undefined): string | Record<string, string> | null => line ?? null;
 
 const rowSchema = z.object({
     state: z.enum(EMAIL_ROW_STATES).openapi({ description: "`off`: nobody is chosen; `incomplete`: a key or the address is missing; `problem`: it refused, and its messages wait; `untested`: no test was taken since the last change; `ready`." }),

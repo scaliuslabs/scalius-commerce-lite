@@ -15,10 +15,9 @@
 // message waits for it; `E_RATE_LIMIT_EXCEEDED` may be one domain's or one
 // reader's (Cloudflare counts both), so this message waits alone.
 
-import { isAppText } from "@scalius/shared/plugins/reader-text";
 import { PROVIDER_TIMEOUT_MS, withDeadline } from "../provider-fetch";
 import { safeProviderText } from "../provider-text";
-import { EmailFailure, type EmailProblem, type SendEmailWith } from "./message";
+import { EmailFailure, isSenderLine, type EmailProblem, type SendEmailWith } from "./message";
 
 export interface EmailBinding {
   send(message: {
@@ -53,7 +52,7 @@ function failure(error: unknown): EmailFailure {
   return new EmailFailure(
     CODES[code] ?? "busy",
     words && words !== code ? `${code}: ${words}` : code,
-    { ...(Number.isNaN(until.getTime()) ? {} : { until }), ...(isAppText(line) && JSON.stringify(line).length <= 1_000 ? { line } : {}) },
+    { ...(Number.isNaN(until.getTime()) ? {} : { until }), ...(isSenderLine(line) && JSON.stringify(line).length <= 1_000 ? { line } : {}) },
   );
 }
 

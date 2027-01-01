@@ -6,7 +6,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { EMAIL_ROWS, type EmailRowId } from "@scalius/shared/email-purposes";
-import type { AppText } from "@scalius/shared/plugins/reader-text";
+import type { AppWords } from "@scalius/shared/plugins/reader-text";
 import { isReady } from "@scalius/shared/readiness";
 import { EMAIL_NOT_SET_UP, getEmailProviderReadiness, getEmailRuntimeSettings, readEmailProofs, type BuiltInEmailProviderId, type EmailRuntimeContext } from "../../integrations/email";
 import { EMAIL_PROBLEMS } from "../../integrations/email/message";
@@ -27,7 +27,7 @@ export interface EmailRowStatus {
     problem: EmailRowProblem | null;
     /** When it takes messages again (epoch seconds), where it said so. */
     until: number | null;
-    line: AppText | null;
+    line: AppWords | null;
     /** The account writes only to addresses it has proved; null where nobody knows. */
     trial: boolean | null;
     testedAt: number | null;

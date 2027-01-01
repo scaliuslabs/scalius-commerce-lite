@@ -3,7 +3,7 @@
 import type { getApiV1AdminSettingsEmail, postApiV1AdminSettingsEmailTest } from "@scalius/api-client/sdk";
 import { publicServerName } from "@scalius/shared/server-name";
 import { isEmailAddress } from "@scalius/shared/text-scan";
-import { appTextIn } from "@scalius/shared/plugins/reader-text";
+import { wordsIn, type AppWords } from "@scalius/shared/plugins/reader-text";
 import { formatDateTime, getLocale, hasMessage, translate } from "~/i18n";
 import { emailSenderMessages } from "~/i18n/settings-email";
 import type { ApiResult } from "~/lib/api";
@@ -92,7 +92,7 @@ export function troubleText({ problem, until, line }: SenderTrouble, { id, servi
   const key = until && (problem === "limit" || problem === "busy") ? `problem.${problem}.until` as const : hasMessage(emailSenderMessages, own) ? own : `problem.${problem}` as Word;
   return [
     say(key, { service, address, time: until ? formatWhen(until) : "" }),
-    line ? appTextIn(line as never, getLocale()) : "",
+    line ? wordsIn(line as AppWords, getLocale()) : "",
   ].filter(Boolean).join(" ");
 }
 

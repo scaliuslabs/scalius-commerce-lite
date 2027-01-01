@@ -7,7 +7,7 @@ import {
   StaffNotificationsCard,
   WebPushAddressNotice,
 } from "~/components/admin/settings/NotificationSettings";
-import { EmailSenders } from "~/components/admin/settings/EmailSenders";
+import { EmailSenders, loadEmailSenders } from "~/components/admin/settings/LateEmailSenders";
 import { AppKindCard } from "~/components/admin/settings/AppKindCard";
 import { BrowserNotificationsCard } from "~/components/admin/settings/BrowserNotificationsCard";
 import { notificationsSummary } from "~/components/admin/settings/notification-channel-policy";
@@ -39,7 +39,7 @@ export const Route = createFileRoute("/admin/settings/notifications")({
       ...(part === "customerMessages" ? [queryClient.ensureQueryData(appProvidersQuery("push"))] : []),
       // "Notifications on this device": this staff member's devices.
       ...(part === "staffAlerts" ? [queryClient.ensureQueryData(webPushQuery)] : []),
-      ...(part === "emailSenders" ? [queryClient.ensureQueryData(emailQuery)] : []),
+      ...(part === "emailSenders" ? [loadEmailSenders(), queryClient.ensureQueryData(emailQuery)] : []),
       ...(part === "sending"
         ? [queryClient.ensureQueryData(smsQuery), queryClient.ensureQueryData(appProvidersQuery("messaging"))]
         : []),
