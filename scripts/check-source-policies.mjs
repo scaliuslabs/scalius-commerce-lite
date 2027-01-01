@@ -352,6 +352,13 @@ export const policies = [
     sample: "export function resolveSavedOrderMoneySummary(order) { return null; }",
   },
   {
+    rule: "a count cut short is formatNumber(99) and a plus, never written \"99+\"",
+    why: "the sidebar's review count stood in English digits in the Bangla dashboard, beside the inbox's in Bangla ones",
+    paths: ["apps/admin-v2/src"],
+    forbid: [/["'`]\d+\+["'`]/],
+    sample: '{pending > 99 ? "99+" : formatNumber(pending)}',
+  },
+  {
     rule: "a count handed to a dashboard message is the number, never formatNumber(count)",
     why: "t() writes a number in the store's format and picks the plural word from it; a pre-formatted string ('1,200') has no plural category and the dashboard once printed the raw plural text (apps/admin-v2/src/i18n/index.ts)",
     paths: ["apps/admin-v2/src"],
