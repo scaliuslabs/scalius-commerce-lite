@@ -6,12 +6,15 @@ import {
     categories,
     brands,
     productVariants,
+    productVariantOptionValues,
+    productOptionDefinitions,
+    productOptionValues,
     productMedia,
     productRichContent,
     productAttributeValues,
     inventoryMovements,
 } from "@scalius/database/schema";
-import { and, getTableColumns, sql, eq, asc, inArray, isNull, or, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, getTableColumns, sql, eq, asc, inArray, isNull, ne, not, or, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { CursorValueKind } from "@scalius/shared/pagination";
 import { filterNull, inJsonArray } from "../../utils/in-json-array";
 import {
@@ -652,7 +655,43 @@ export type ProductEditorDetails = Omit<ProductWithDetails, "variants"> & {
     relatedObjectsJson: string | null;
     variants: Array<ProductWithDetails["variants"][number] & { isKit: boolean }>;
     pageOfferCount: number;
+    keptStock: KeptStock[];
 };
+
+/** Units still on record on a removed combination: adding its option values again brings them back. */
+export interface KeptStock {
+    options: Array<{ name: string; value: string }>;
+    quantity: number;
+}
+
+async function loadKeptStock(db: Database, productId: string): Promise<KeptStock[]> {
+    const rows = await db
+        .select({
+            variantId: productVariants.id,
+            quantity: productVariants.stock,
+            name: productOptionDefinitions.name,
+            value: productOptionValues.value,
+        })
+        .from(productVariants)
+        .innerJoin(productVariantOptionValues, eq(productVariantOptionValues.variantId, productVariants.id))
+        .innerJoin(productOptionDefinitions, eq(productOptionDefinitions.id, productVariantOptionValues.optionDefinitionId))
+        .innerJoin(productOptionValues, eq(productOptionValues.id, productVariantOptionValues.optionValueId))
+        .where(and(
+            eq(productVariants.productId, productId),
+            not(isNull(productVariants.deletedAt)),
+            eq(productVariants.isDefault, false),
+            eq(productVariants.trackInventory, true),
+            ne(productVariants.stock, 0),
+        ))
+        .orderBy(asc(productVariants.id), asc(productOptionDefinitions.position));
+    const byVariant = new Map<string, KeptStock>();
+    for (const { variantId, quantity, name, value } of rows) {
+        const kept = byVariant.get(variantId) ?? { options: [], quantity };
+        kept.options.push({ name, value });
+        byVariant.set(variantId, kept);
+    }
+    return [...byVariant.values()];
+}
 
 export async function getProductDetails(
     db: Database,
@@ -707,7 +746,7 @@ export async function getProductDetails(
         .leftJoin(brands, eq(brands.id, products.brandId))
         .where(eq(products.id, id));
 
-    const [[result], variants, mediaByProduct, richContent, attributeValues, decimalPlaces, optionsByProduct, selectedOptionsByVariant] = await Promise.all([
+    const [[result], variants, mediaByProduct, richContent, attributeValues, decimalPlaces, optionsByProduct, selectedOptionsByVariant, keptStock] = await Promise.all([
         productRead,
         db
             .select({
@@ -734,6 +773,7 @@ export async function getProductDetails(
         readStoreDecimalPlaces(db),
         loadProductOptions(db, [id]),
         loadProductVariantSelectedOptions(db, id),
+        loadKeptStock(db, id),
     ]);
     if (!result) return null;
     const customization = readStoredCustomization(result.customizationSchema, decimalPlaces);
@@ -753,6 +793,7 @@ export async function getProductDetails(
             selectedOptions: selectedOptionsByVariant.get(variant.id) ?? [],
         })),
         pageOfferCount: Number(result.pageOfferCount ?? 0),
+        keptStock,
         options: optionsByProduct.get(id) ?? [],
         media: mediaByProduct.get(id) ?? [],
         additionalInfo: richContent.map((item) => ({

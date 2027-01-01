@@ -88830,7 +88830,7 @@ export type PostApiV1AdminProductsData = {
                  */
                 price: number;
                 /**
-                 * On-hand quantity. New rows default to 0; omit on saved rows to keep the current quantity.
+                 * On-hand quantity. New rows default to 0; omit on saved rows, and on a removed combination added again (`keptStock`), to keep the quantity on record.
                  */
                 stock?: number;
                 /**
@@ -90857,6 +90857,16 @@ export type GetApiV1AdminProductsByIdResponses = {
              * How many SKUs of other products this product's page shows under its own (`sections/page_offers`).
              */
             pageOfferCount: number;
+            /**
+             * Units still on record on combinations that were removed. Adding one's option values again brings them back, unless the new row states another `stock`.
+             */
+            keptStock: Array<{
+                options: Array<{
+                    name: string;
+                    value: string;
+                }>;
+                quantity: number;
+            }>;
         };
     };
 };
@@ -91010,7 +91020,7 @@ export type PutApiV1AdminProductsByIdData = {
                  */
                 price: number;
                 /**
-                 * On-hand quantity. New rows default to 0; omit on saved rows to keep the current quantity.
+                 * On-hand quantity. New rows default to 0; omit on saved rows, and on a removed combination added again (`keptStock`), to keep the quantity on record.
                  */
                 stock?: number;
                 /**
@@ -91875,7 +91885,7 @@ export type PutApiV1AdminProductsByIdOptionsMatrixData = {
              */
             price: number;
             /**
-             * On-hand quantity. New rows default to 0; omit on saved rows to keep the current quantity.
+             * On-hand quantity. New rows default to 0; omit on saved rows, and on a removed combination added again (`keptStock`), to keep the quantity on record.
              */
             stock?: number;
             /**
