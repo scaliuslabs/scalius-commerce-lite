@@ -16,7 +16,7 @@ import {
   themeSettingsDrafts,
   themeSettingsVersions,
   themeRestorePoints,
-  themeTemplateBases,
+  themeTemplateReleases,
   themeTemplateDesigns,
   user,
 } from "@scalius/database/schema";
@@ -571,8 +571,8 @@ async function withoutGoneSkins(db: Database, themes: readonly StorefrontThemeDo
   const wordy = left.filter((theme) => theme.apps?.template && storefrontThemeAppReferences(theme).some((part) => part.target && gone(`${part.pluginId}/${part.type}`, part.target)));
   if (wordy.length === 0) return left;
   const keys = [...new Set(wordy.map((theme) => theme.apps!.template!))];
-  const bases = await db.select({ theme: themeTemplateBases.theme }).from(themeTemplateBases)
-    .where(sql`${themeTemplateBases.template} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(keys)}))`);
+  const bases = await db.select({ theme: themeTemplateReleases.theme }).from(themeTemplateReleases)
+    .where(sql`${themeTemplateReleases.template} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(keys)}))`);
   const words = storefrontTexts(bases.map((base) => JSON.parse(base.theme) as unknown));
   return left.map((theme) => storefrontThemeWithoutGoneSkins(theme, gone, words));
 }
@@ -1338,7 +1338,7 @@ export async function switchThemeTemplate(
 //
 // An app's new release reaches a store already on one of its templates as a
 // proposal (`planStorefrontTemplateUpdate`): the release the draft stands on
-// (its base, `theme_template_bases`), the same template in the installed
+// (its base, `theme_template_releases`), the same template in the installed
 // release and the store's draft. Nothing reaches the live theme: the merchant
 // takes the update into the draft (the draft it replaces kept as a restore
 // point), previews and publishes. The document he gets names the installed
@@ -1346,7 +1346,7 @@ export async function switchThemeTemplate(
 // is again the moment he undoes or discards it.
 
 /** Releases of one template kept, newest first: every document of a store stands on one of them, but the oldest versions of its history. */
-const THEME_TEMPLATE_BASES_KEPT = 8;
+const THEME_TEMPLATE_RELEASES_KEPT = 8;
 
 /** An app template as one release declares it (handles unresolved, at the document version it was written for). */
 export interface ThemeTemplateDeclaration {
@@ -1375,21 +1375,21 @@ function templateBaseStatements(db: Database, template: string, declaration: The
     recordedAt: sql`unixepoch()`,
   };
   return [
-    db.insert(themeTemplateBases).values({ template, release, ...values }).onConflictDoUpdate({ target: [themeTemplateBases.template, themeTemplateBases.release], set: values }),
-    db.delete(themeTemplateBases).where(sql`${themeTemplateBases.template} = ${template} AND ${themeTemplateBases.release} <> ${release} AND ${themeTemplateBases.release} NOT IN (
-      SELECT ${themeTemplateBases.release} FROM ${themeTemplateBases}
-      WHERE ${themeTemplateBases.template} = ${template}
-      ORDER BY ${themeTemplateBases.recordedAt} DESC, ${themeTemplateBases.release} DESC
-      LIMIT ${sql.raw(String(THEME_TEMPLATE_BASES_KEPT))}
+    db.insert(themeTemplateReleases).values({ template, release, ...values }).onConflictDoUpdate({ target: [themeTemplateReleases.template, themeTemplateReleases.release], set: values }),
+    db.delete(themeTemplateReleases).where(sql`${themeTemplateReleases.template} = ${template} AND ${themeTemplateReleases.release} <> ${release} AND ${themeTemplateReleases.release} NOT IN (
+      SELECT ${themeTemplateReleases.release} FROM ${themeTemplateReleases}
+      WHERE ${themeTemplateReleases.template} = ${template}
+      ORDER BY ${themeTemplateReleases.recordedAt} DESC, ${themeTemplateReleases.release} DESC
+      LIMIT ${sql.raw(String(THEME_TEMPLATE_RELEASES_KEPT))}
     )`),
   ];
 }
 
 /** The release a document stands on (`release`: the one it names; null: it names none, and stands on the newest kept); null when the store does not keep it. */
 export async function readThemeTemplateBase(db: Database, template: string, release: string | null): Promise<ThemeTemplateBase | null> {
-  const [row] = await db.select().from(themeTemplateBases)
-    .where(and(eq(themeTemplateBases.template, template), release === null ? undefined : eq(themeTemplateBases.release, release)))
-    .orderBy(desc(themeTemplateBases.recordedAt), desc(themeTemplateBases.release)).limit(1);
+  const [row] = await db.select().from(themeTemplateReleases)
+    .where(and(eq(themeTemplateReleases.template, template), release === null ? undefined : eq(themeTemplateReleases.release, release)))
+    .orderBy(desc(themeTemplateReleases.recordedAt), desc(themeTemplateReleases.release)).limit(1);
   if (!row) return null;
   let theme: unknown;
   try {

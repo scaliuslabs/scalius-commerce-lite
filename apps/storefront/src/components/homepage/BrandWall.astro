@@ -58,9 +58,45 @@ const Frame = rail ? Rail : Fragment;
     scrollbar-width: none;
   }
 
+  .brands[data-style="rail"] :global(.rail) {
+    container-type: inline-size;
+  }
+
+  /* About 7.5rem each, and the last in sight cut in half, so that one sees the row goes on at any width. */
   .brands li {
+    --whole: 2;
     flex: none;
-    inline-size: 7.5rem;
+    inline-size: calc((100cqi - var(--whole) * var(--theme-space-pair)) / (var(--whole) + 0.5));
+  }
+
+  @container (min-width: 26rem) {
+    .brands li {
+      --whole: 3;
+    }
+  }
+
+  @container (min-width: 34rem) {
+    .brands li {
+      --whole: 4;
+    }
+  }
+
+  @container (min-width: 50rem) {
+    .brands li {
+      --whole: 6;
+    }
+  }
+
+  @container (min-width: 66rem) {
+    .brands li {
+      --whole: 8;
+    }
+  }
+
+  @container (min-width: 82rem) {
+    .brands li {
+      --whole: 10;
+    }
   }
 
   .brands a {

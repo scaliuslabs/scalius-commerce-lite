@@ -1207,7 +1207,7 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   theme_preview_sessions: DRAFTS,
   theme_restore_points: DRAFTS,
   theme_template_designs: DRAFTS,
-  theme_template_bases: DRAFTS,
+  theme_template_releases: DRAFTS,
   navigation_menu_items: DRAFTS,
   // A product's files and keys decide whether it can be sold; buyers never see them.
   digital_assets: "What a digital variant delivers: every write that changes it advances p:<product> (and its kits') in the same batch (core digital/assets.ts).",

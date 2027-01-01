@@ -21,11 +21,15 @@ export default defineIsland<{ autoplay?: boolean }>((element, props) => {
     const next = (index + slides.length) % slides.length;
     track.scrollTo({ left: slides[next]!.offsetLeft - slides[0]!.offsetLeft, behavior: motion.matches ? "auto" : "smooth" });
   };
+  // The next photo is there before the swipe, and comes after the page itself.
+  const ahead = () => { const photo = slides[current + 1]?.querySelector("img"); if (photo) photo.loading = "eager"; };
+  if (document.readyState !== "complete") window.addEventListener("load", ahead, { once: true });
   const observer = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
       current = slides.indexOf(entry.target as HTMLElement);
       dots.forEach((dot, index) => dot.setAttribute("aria-current", index === current ? "true" : "false"));
+      if (document.readyState === "complete") ahead();
     }
   }, { root: track, threshold: 0.6 });
   slides.forEach((slide) => observer.observe(slide));

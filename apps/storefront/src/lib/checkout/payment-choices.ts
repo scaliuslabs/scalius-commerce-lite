@@ -145,8 +145,17 @@ export function paymentChoiceDetails(methodId: string): HTMLElement | null {
   return document.getElementById(`payment-details-${methodId}`);
 }
 
-/** The chosen method marked (its radio, frame and details), every other one not. */
+/**
+ * The chosen method marked (its radio, frame and details, with Pay at their
+ * end), every other one not. The new part stands before the last one goes:
+ * for an instant without either the page is shorter, and one who has scrolled
+ * down to Pay has it jump under the finger.
+ */
 export function applySelectedPaymentChoice(methodId: string | null): void {
+  const chosen = methodId === null ? null : paymentChoiceDetails(methodId);
+  const pay = document.getElementById("paymentActionHost");
+  chosen?.classList.remove("hidden");
+  if (chosen && pay && pay.parentElement !== chosen) chosen.appendChild(pay);
   document.querySelectorAll(".payment-method-card").forEach((card) => {
     const el = card as HTMLElement;
     const isSelected = el.dataset.method === methodId;

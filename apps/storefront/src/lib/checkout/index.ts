@@ -1136,10 +1136,7 @@ async function selectMethod(
   redirectNote?.classList.add("hidden");
   keepsNote?.classList.add("hidden");
   stripeSection?.classList.add("hidden");
-  if (actionHost) {
-    if (actionHost.parentElement !== details) details.appendChild(actionHost);
-    actionHost.classList.remove("hidden");
-  }
+  actionHost?.classList.remove("hidden");
 
   // Courier rates may charge differently for cash collection, and a store app
   // may price by the method (a cash fee, 5% off with bKash). Review that
@@ -1876,12 +1873,7 @@ export function renderCheckoutSample(sample: {
   container.setAttribute("aria-label", shown.length === 1 ? checkoutCopy.paymentMethodText : checkoutCopy.paymentMethodsText);
   const choose = (gw: CheckoutConfig["gateways"][number]) => {
     applySelectedPaymentChoice(gw.id);
-    const details = paymentChoiceDetails(gw.id);
-    const actionHost = document.getElementById("paymentActionHost");
-    if (details && actionHost) {
-      details.appendChild(actionHost);
-      actionHost.classList.remove("hidden");
-    }
+    document.getElementById("paymentActionHost")?.classList.remove("hidden");
     const redirectNote = document.getElementById("hostedRedirectNote");
     const redirectMessage = hostedRedirectMessage(gw.id);
     if (redirectNote) {

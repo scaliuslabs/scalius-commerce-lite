@@ -307,7 +307,7 @@ export function SectionLibrary({ open, onOpenChange, theme, samples, options, ap
                     <SectionSketch type={entry.sketch} />
                   </Sketch>
                   <span className="flex items-center gap-1.5 px-1 text-body font-medium">
-                    <span className="min-w-0 truncate">{entry.name}</span>
+                    <span className="min-w-0 truncate" title={entry.name}>{entry.name}</span>
                     {entry.app ? <Badge variant="secondary">{t("appBadge")}</Badge> : null}
                   </span>
                   {/* What stands in its way is said beside its preview; every tile keeps one height. */}

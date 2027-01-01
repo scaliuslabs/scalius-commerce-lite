@@ -26,7 +26,7 @@ const headingId = `home-${section.id}-title`;
 
 <section class="home-section faq" aria-labelledby={headingId}>
   <Container width="text">
-    <SectionHeader id={headingId} title={heading} words={{ eyebrow, text, cta: null }} />
+    <SectionHeader id={headingId} title={heading} field={previewMarks ? "heading" : undefined} words={{ eyebrow, text, cta: null }} />
     <div>
       {section.settings.items.map((item) => (
         <details>

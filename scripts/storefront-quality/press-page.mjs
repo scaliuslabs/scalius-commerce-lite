@@ -340,6 +340,8 @@ export function installPress(limits) {
   const goods = () => new Set(visible("main a[href*='/products/']").filter((link) => !link.closest("[data-recommendations],[data-recently-viewed],footer")).map((link) => link.getAttribute("href").split("?")[0]));
   const scrollerOf = (el) => {
     for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+      // The small photos beside a photo take no wheel: their arrows and the pointer move them.
+      if (node.matches("[data-gallery-strip]") && (node.scrollWidth > node.clientWidth + 8 || node.scrollHeight > node.clientHeight + 8)) return node;
       if (node.scrollWidth > node.clientWidth + 8 && /auto|scroll/.test(getComputedStyle(node).overflowX)) return node;
       if (node.scrollHeight > node.clientHeight + 8 && /auto|scroll/.test(getComputedStyle(node).overflowY)) return node;
     }
@@ -356,11 +358,9 @@ export function installPress(limits) {
     const strip = scrollerOf(target);
     if (strip) {
       const s = strip.getBoundingClientRect();
-      // The small photos have an arrow over each end of their row: a buyer brings the one he wants out from under it.
-      const arrows = strip.matches("[data-gallery-strip]");
-      if (arrows || box.x < s.left || box.x + box.w > s.right) strip.scrollBy({ left: box.x - s.left - (s.width - box.w) / 2, behavior: "instant" });
+      if (box.x < s.left || box.x + box.w > s.right) strip.scrollBy({ left: box.x - s.left - (s.width - box.w) / 2, behavior: "instant" });
       // In a sheet the buyer brings it to the middle, clear of the sheet's own bars.
-      if (arrows || box.y < s.top || box.y + box.h > s.bottom || front()?.contains(strip) && strip.scrollHeight > strip.clientHeight + 8) strip.scrollBy({ top: box.y - s.top - (s.height - box.h) / 2, behavior: "instant" });
+      if (box.y < s.top || box.y + box.h > s.bottom || front()?.contains(strip) && strip.scrollHeight > strip.clientHeight + 8) strip.scrollBy({ top: box.y - s.top - (s.height - box.h) / 2, behavior: "instant" });
       box = boxOf(target);
     }
     const fixed = (() => { for (let node = target; node && node !== document.body; node = node.parentElement) if (getComputedStyle(node).position === "fixed") return true; return false; })();
@@ -375,9 +375,13 @@ export function installPress(limits) {
       if (turn >= 1 && still_ && !moving) break;
     }
     const middle = box.y + box.h / 2;
+    // A column that stays beside the photos moves with the page on the way back alone: a buyer scrolls back until the control is there.
+    if (!fixed && again > 0 && scrollY > 0 && middle < H() * share - 120 && target.closest("[data-sticky-column]")) return P.place(i, share, again - 1);
     if (!fixed && (middle < 0 || middle > H())) return again > 0 ? P.place(i, share, again - 1) : { box, runs: true };
+    // It went while the buyer was on the way to it ("Show more" when there is no more).
+    if (box.w < 1 || box.h < 1) return null;
     const cover = over(target, box);
-    return { box, x: Math.round(Math.min(W() - 2, Math.max(1, box.x + box.w / 2))), y: Math.round(Math.min(H() - 2, Math.max(1, box.y + box.h / 2))), cover: cover ? { at: origin(cover), what: words(cover) } : null, fixed };
+    return { box, stood: scrollY, x: Math.round(Math.min(W() - 2, Math.max(1, box.x + box.w / 2))), y: Math.round(Math.min(H() - 2, Math.max(1, box.y + box.h / 2))), cover: cover ? { at: origin(cover), what: words(cover) } : null, fixed };
   };
 
   // ── The screen, frame by frame ──
@@ -545,7 +549,8 @@ export function installPress(limits) {
   };
   /** Pays, orders or deletes: by its place in the page or by its words. */
   const COSTS = /\b(?:pay|place (?:the |your )?order|order now|remove|delete)\b|পেমেন্ট|অর্ডার করুন|মুছ|সরান|সরিয়ে|ادفع|اطلب|احذف|إزالة/i;
-  const costs = (el) => el.matches('#submitButton,[data-pay-button],[data-part="line-remove"]') || (el.matches("button,input[type=submit],a[href]") && COSTS.test(nameOf(el)));
+  // (A link down the same page, a landing page's "Order now", orders nothing.)
+  const costs = (el) => !el.matches('a[href^="#"]') && (el.matches('#submitButton,[data-pay-button],[data-part="line-remove"]') || (el.matches("button,input[type=submit],a[href]") && COSTS.test(nameOf(el))));
   /** What a second touch at the same spot would press. */
   const underFinger = ([x, y]) => document.elementFromPoint(x, y)?.closest(CONTROL) ?? null;
   /** After it: once the page is quiet, what the buyer saw. `asked` says how it was pressed. */
@@ -753,7 +758,8 @@ export function installPress(limits) {
       else if (loud.length > 0) {
         // Several fields may be refused; one of the messages in view must be free.
         const seen_ = loud.filter(({ box }) => box.y < H() - 4 && box.y + box.h > 4).map(({ each, box }) => ({ each, cover: over(each, box) }));
-        if (seen_.every(({ each, cover }) => cover && !each.contains(cover) && !inFront?.contains(each))) say("answer-hidden", `The answer "${words(seen_[0].each)}" lies under "${words(seen_[0].cover)}".`, undefined, seen_[0].each);
+        // What the press itself opened stands over the page, and over what was wrong there before.
+        if (!opened && seen_.every(({ each, cover }) => cover && !each.contains(cover) && !inFront?.contains(each))) say("answer-hidden", `The answer "${words(seen_[0].each)}" lies under "${words(seen_[0].cover)}".`, undefined, seen_[0].each);
       }
     }
     return {

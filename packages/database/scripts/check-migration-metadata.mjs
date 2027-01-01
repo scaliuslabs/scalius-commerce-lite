@@ -228,35 +228,54 @@ for (const file of postgresSqlFiles) {
  * A snapshot kept from a branch describes another schema: `drizzle-kit generate` then asks whether a column was renamed
  * and writes nothing. The migrations up to the snapshot, run on an empty database, say what it must describe.
  */
-function snapshotDifferences({ file, value }) {
-  const database = new DatabaseSync(":memory:");
+function snapshotDifferences({ value }, database) {
   const differences = [];
   const compare = (what, described, built) => {
     const missing = built.filter((name) => !described.includes(name));
     const extra = described.filter((name) => !built.includes(name));
     if (missing.length + extra.length > 0) differences.push(`${what}${missing.length > 0 ? ` lacks ${missing.join(", ")}` : ""}${extra.length > 0 ? ` has ${extra.join(", ")}` : ""}`);
   };
-  try {
-    for (const migration of sqlFiles.filter((name) => name.slice(0, 4) <= file.slice(0, 4))) database.exec(readFileSync(join(migrationsDir, migration), "utf8"));
-    for (const table of Object.values(value.tables)) {
-      compare(table.name, Object.keys(table.columns), database.prepare("SELECT name FROM pragma_table_xinfo(?)").all(table.name).map(({ name }) => name));
-      for (const index of Object.values(table.indexes)) {
-        // An expression has no column name here (null): the plain columns are enough to know another index.
-        const built = database.prepare("SELECT name FROM pragma_index_info(?)").all(index.name).map(({ name }) => name);
-        if (built.length !== index.columns.length || built.some((name, at) => name !== null && name !== index.columns[at].replaceAll('"', "").replace(/ (?:DESC|ASC)$/i, ""))) differences.push(`${table.name} has another ${index.name}`);
-      }
+  for (const table of Object.values(value.tables)) {
+    compare(table.name, Object.keys(table.columns), database.prepare("SELECT name FROM pragma_table_xinfo(?)").all(table.name).map(({ name }) => name));
+    for (const index of Object.values(table.indexes)) {
+      // An expression has no column name here (null): the plain columns are enough to know another index.
+      const built = database.prepare("SELECT name FROM pragma_index_info(?)").all(index.name).map(({ name }) => name);
+      if (built.length !== index.columns.length || built.some((name, at) => name !== null && name !== index.columns[at].replaceAll('"', "").replace(/ (?:DESC|ASC)$/i, ""))) differences.push(`${table.name} has another ${index.name}`);
     }
-  } finally {
-    database.close();
   }
   return differences;
 }
-const describing = snapshotMetadata.at(-1);
-if (describing?.value.tables) {
-  const differences = snapshotDifferences(describing);
-  if (differences.length > 0) {
-    errors.push(`${describing.file} does not describe the schema its migrations build (${differences.slice(0, 5).join("; ")}): describe the merged schema again, for your own migration with pnpm db:renumber`);
+
+/** The primary key of every table, its columns in order. */
+const primaryKeys = (database) => new Map(database.prepare(`SELECT tables.name AS "table", group_concat(columns.name, ', ' ORDER BY columns.pk) AS key
+  FROM sqlite_master AS tables JOIN pragma_table_xinfo(tables.name) AS columns ON columns.pk > 0
+  WHERE tables.type = 'table' GROUP BY tables.name`).all().map(({ table, key }) => [table, key]));
+
+// The migrations, run once on an empty database: what the newest snapshot must
+// describe, and the keys the newest release's tables had. While a store is
+// updated its old and its new code run side by side for some minutes, and an
+// upsert of the old code names the key it knows: a released table keeps its
+// primary key, and another key is a table of a name of its own.
+const describing = snapshotMetadata.at(-1)?.value.tables ? snapshotMetadata.at(-1) : null;
+const described = describing && sqlFiles.findLast((file) => file.slice(0, 4) <= describing.file.slice(0, 4));
+const releasedNames = new Set(released.map(([, , file]) => file.replace(/^migrations\//, "")));
+const lastReleased = sqlFiles.findLast((file) => releasedNames.has(file));
+if (describing || (lastReleased && lastReleased !== sqlFiles.at(-1))) {
+  const database = new DatabaseSync(":memory:");
+  let before = new Map();
+  for (const file of sqlFiles) {
+    database.exec(readFileSync(join(migrationsDir, file), "utf8").replace(/^INSERT INTO scalius_schema_migrations\b[^;]*;/gm, ""));
+    if (file === lastReleased) before = primaryKeys(database);
+    if (file !== described) continue;
+    const differences = snapshotDifferences(describing, database);
+    if (differences.length > 0) {
+      errors.push(`${describing.file} does not describe the schema its migrations build (${differences.slice(0, 5).join("; ")}): describe the merged schema again, for your own migration with pnpm db:renumber`);
+    }
   }
+  for (const [table, key] of primaryKeys(database)) {
+    if (before.has(table) && before.get(table) !== key) errors.push(`${table} has the primary key (${key}), in release ${release} it is (${before.get(table)}): a released table keeps its key, give the new one a name of its own and copy the rows`);
+  }
+  database.close();
 }
 
 if (errors.length > 0) {

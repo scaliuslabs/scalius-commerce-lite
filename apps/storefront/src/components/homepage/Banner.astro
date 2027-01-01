@@ -861,6 +861,13 @@ const external = (href: string) => href.startsWith("https://");
       // The dots, and a header that lies on the banner, are ink on a pale slide and white on another.
       banner.toggleAttribute("data-pale", track.children[at]?.hasAttribute("data-pale") ?? false);
     };
+    // The browser fetches a slide's photo once it slides into view: on a slow line one would swipe into an empty banner.
+    // So the next one comes as soon as the page itself is done; where the buyer saves data, when it is asked for.
+    const fetch = (at: number) => { const photo = track.children[at]?.querySelector("img"); if (photo) photo.loading = "eager"; };
+    const next = (at: number) => { if (!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) fetch(at + 1); };
+    const whenDone = () => (window.requestIdleCallback ?? setTimeout)(() => next(0));
+    if (document.readyState === "complete") whenDone();
+    else addEventListener("load", whenDone, { once: true });
     let asked: number | null = null;
     banner.addEventListener("click", (event) => {
       const step = (event.target as Element).closest<HTMLElement>("[data-banner-to]");
@@ -868,6 +875,7 @@ const external = (href: string) => href.startsWith("https://");
       asked = Number(step.dataset.bannerTo);
       // The dot answers the press, the photo follows it.
       mark(asked);
+      fetch(asked);
       // The row alone moves, never the page it stands in.
       track.scrollTo({ left: (document.dir === "rtl" ? -1 : 1) * asked * track.clientWidth, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     });
@@ -876,6 +884,7 @@ const external = (href: string) => href.startsWith("https://");
       if (asked !== null && at !== asked) return;
       asked = null;
       mark(at);
+      next(at);
     }, { passive: true });
   });
   document.addEventListener("DOMContentLoaded", start);

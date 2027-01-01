@@ -138,7 +138,7 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     const outcome = await page.evaluate((asked) => window.__press.done(asked), { how: step.how }).catch(() => ({ leaving: true, findings: [] }));
     if (!outcome || outcome.leaving) {
       await page.waitForLoadState("domcontentloaded", { timeout: 15_000 }).catch(() => {});
-      return { ...outcome, leaving: true, i, trail };
+      return { ...outcome, leaving: true, i, trail, stood: spot.stood };
     }
     // A press that is on its way to another page answers with that page.
     const away = page.url().split("#")[0].split("?")[0] !== home.split("#")[0].split("?")[0];
@@ -152,7 +152,7 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
       if (value !== null && plain(value).length < Math.min(3, plain(step.text).length)) add([{ rule: "not-chosen", at: step.key.at, what: step.key.name, message: `Typed "${step.text}", the field holds "${value}".`, t: null, box: spot.box }], trail, outcome);
     }
     heard(step, trail, spot.box);
-    return { ...outcome, away, i, trail, spot };
+    return { ...outcome, away, i, trail, spot, stood: spot.stood };
   }
 
   async function swipe({ box, x, y }, way) {
@@ -449,14 +449,15 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
     }
   }
 
-  /** A field with a list of its own (a city): the first letters, then a place from the list. */
-  async function pickFirst(step, outcome) {
+  /** A field with a list of its own (a city): the first letters, then a place from the list, and one from the list that follows it in the same place (its thanas). */
+  async function pickFirst(step, outcome, next = true) {
     const { rows } = await page.evaluate(() => window.__press.collect());
     const option = rows.find((each) => each.type === "option");
     if (!option) return;
     await act(stepOf({ row: option, how: "press" }, 0.5, true), [step]);
-    const open = await page.evaluate(() => window.__press.collect().rows.some((each) => each.type === "option"));
-    if (open) add([{ rule: "not-chosen", at: step.key.at, what: step.key.name, message: `"${option.name}" is pressed, the list stays open.`, t: null, box: outcome.spot?.box }], outcome.trail, outcome);
+    const left = await page.evaluate(() => window.__press.collect().rows.filter((each) => each.type === "option").map((each) => each.name));
+    if (left.length > 0 && next && !left.includes(option.name)) await pickFirst(step, outcome, false);
+    else if (left.length > 0) add([{ rule: "not-chosen", at: step.key.at, what: step.key.name, message: `"${option.name}" is pressed, the list stays open.`, t: null, box: outcome.spot?.box }], outcome.trail, outcome);
   }
 
   /** The first choice again: the price and the choice are the first ones again. */
@@ -485,7 +486,10 @@ export async function buyer(page, { touch, row = {}, deep = false, take = () => 
   async function checkBack(step, outcome, before) {
     await page.goBack({ waitUntil: "load", timeout: 20_000 }).catch(() => {});
     await ready(page);
-    const after = await page.evaluate(() => window.__press.truth()).catch(() => null);
+    const truth = () => page.evaluate(() => window.__press.truth()).catch(() => null);
+    let after = await truth();
+    // Turned back in the middle of the way there, the page may still be on its way in.
+    for (let turn = 0; turn < 20 && before.price && after && !after.price; turn += 1) { await page.waitForTimeout(100); after = await truth(); }
     if (!after || page.url().split("?")[0] !== home.split("?")[0]) return;
     const lost = differs(before, after);
     if (lost) add([{ rule: "forgotten", at: `back (${row.page ?? "page"})`, what: step.key.name, message: `After a link and back, ${lost} is gone.`, t: null }], outcome.trail);
