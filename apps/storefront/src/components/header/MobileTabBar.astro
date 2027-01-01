@@ -10,9 +10,8 @@
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import { getLayoutData } from "@/lib/api";
-import { privateAssetUrls } from "@/lib/private-pages/html";
+import { themeFileUrls } from "@/lib/extensions/theme-files";
 import { privatePagesCss } from "@scalius/shared/storefront-theme";
-import { readStorefrontExtensions } from "@scalius/shared/plugins/storefront-components";
 import type { StorefrontIconValue } from "@scalius/shared/storefront-theme";
 import { PHONE_OFFERS_HREF, phoneTabCurrent, shownPhoneTabs, type PhoneTab } from "./phone-navigation";
 import StoreIcon from "@/components/icons/StoreIcon.astro";
@@ -32,9 +31,9 @@ const { language, theme, skinMedia } = await currentRequestTheme(Astro.locals);
 const look = theme ? privatePagesCss(theme.privatePages, "tabBar") : "";
 const copy = storefrontCopy(language).chrome;
 const shown = shownPhoneTabs(tabs, compare);
-// A link tab's own image: a file of the theme's app while that app is active, or the merchant's picture; else the store's link icon.
+// A link tab's own image: a file of the theme's app while that app is active and has it, or the merchant's picture; else the store's link icon.
 const asset = shown.some((tab) => tab.kind === "link" && tab.icon.source === "app")
-  ? privateAssetUrls(readStorefrontExtensions((await getLayoutData())?.appExtensions))
+  ? await themeFileUrls({ blocks: { mobileNav: { variant: "bottom-tabs", settings: { tabs: shown } } } }, (await getLayoutData())?.appExtensions, Astro.url.origin)
   : null;
 const current = (tab: PhoneTab): boolean => phoneTabCurrent(tab, Astro.url);
 const LINK: StorefrontIconValue = { source: "store", name: "link" };
