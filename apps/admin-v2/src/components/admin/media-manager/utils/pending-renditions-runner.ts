@@ -1,4 +1,4 @@
-import { renderPendingRenditions } from "./render-pending-renditions";
+import { failedHere, PASS_EVENT, renderPendingRenditions } from "./render-pending-renditions";
 
 /** First check, after the page has settled. */
 export const FIRST_CHECK_MS = 12_000;
@@ -8,8 +8,6 @@ export const RECHECK_MS = 5 * 60_000;
 const NEXT_PASS_MS = 2_000;
 /** Images one pass renders or measures. */
 export const PASS_LIMIT = 10;
-/** Images one page load renders or measures in all; a reload resumes from the server's own pending list. */
-export const SESSION_LIMIT = 400;
 /** A new upload's own browser pipeline saves its renditions within this window. */
 export const UPLOAD_GRACE_MS = 2 * 60_000;
 const LOCK_NAME = "scalius-pending-renditions";
@@ -34,16 +32,14 @@ async function exclusively<T>(work: () => Promise<T>): Promise<T | null> {
 }
 
 /**
- * Renders pending WebP renditions, and measures the photos nobody measured, in the background while a dashboard tab is
- * open and visible: one image at a time in idle time, a few per pass, never
- * more than one tab at once (Web Locks), at most SESSION_LIMIT per page load.
- * Buyers see the original until an image is done, which is correct, only
- * larger. Returns a stop function.
+ * Renders pending WebP renditions, and measures the photos nobody measured, in
+ * the background while a dashboard tab is open and visible, until none is
+ * left: one image at a time in idle time, a few per pass, never more than one
+ * tab at once (Web Locks). Buyers see the original until an image is done,
+ * which is correct, only larger. Returns a stop function.
  */
 export function startPendingRenditions(): () => void {
-  const skip = new Set<string>();
   let stopped = false;
-  let handled = 0;
   let running = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let idle: IdleHandle | undefined;
@@ -69,16 +65,16 @@ export function startPendingRenditions(): () => void {
 
   async function pass(): Promise<void> {
     if (stopped || running) return;
-    if (!visible() || handled >= SESSION_LIMIT || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+    if (!visible() || (typeof navigator !== "undefined" && navigator.onLine === false)) {
       schedule(RECHECK_MS);
       return;
     }
     running = true;
     try {
       const result = await exclusively(() => renderPendingRenditions({
-        limit: Math.min(PASS_LIMIT, SESSION_LIMIT - handled),
+        limit: PASS_LIMIT,
         minAgeMs: UPLOAD_GRACE_MS,
-        skip,
+        skip: failedHere,
         shouldStop: () => stopped || !visible(),
         pause,
       }));
@@ -86,7 +82,7 @@ export function startPendingRenditions(): () => void {
         schedule(RECHECK_MS);
         return;
       }
-      handled += result.rendered + result.failed;
+      if (result.rendered + result.failed > 0) window.dispatchEvent(new Event(PASS_EVENT));
       schedule(result.more && result.rendered > 0 ? NEXT_PASS_MS : RECHECK_MS);
     } catch {
       schedule(RECHECK_MS);

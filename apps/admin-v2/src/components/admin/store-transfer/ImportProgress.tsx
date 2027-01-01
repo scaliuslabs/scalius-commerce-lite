@@ -78,6 +78,7 @@ export function ImportDone({
       {images ? (
         <div className="space-y-2">
           <p className="text-body">{t("imagesResult", { attached: images.attached, failed: images.failures.length })}</p>
+          {images.attached > 0 ? <p className="text-body text-muted-foreground">{t("imagesPending", { count: images.attached })}</p> : null}
           {images.failures.length > 0 ? (
             <>
               <p className="text-body font-medium">{t("imageFailures")}</p>

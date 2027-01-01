@@ -4,7 +4,8 @@ export const MEDIA_KINDS = ["image", "video"] as const;
 
 export type MediaKind = (typeof MEDIA_KINDS)[number];
 
-export const MEDIA_MAX_FILES_PER_UPLOAD = 50;
+/** Chosen at once in the dashboard, which sends two at a time. */
+export const MEDIA_MAX_FILES_PER_UPLOAD = 200;
 export const MEDIA_MAX_FILENAME_LENGTH = 255;
 export const MEDIA_SIGNATURE_READ_BYTES = 4 * 1024;
 export const MEDIA_MULTIPART_PART_SIZE_BYTES = 5 * MIB;
@@ -105,6 +106,7 @@ const MP4_BRANDS = new Set([
   "msnv",
 ]);
 const AVIF_BRANDS = new Set(["avif", "avis"]);
+const HEIC_BRANDS = new Set(["heic", "heix", "heim", "heis", "hevc", "hevx"]);
 
 function hasPrefix(bytes: Uint8Array, expected: readonly number[]): boolean {
   return (
@@ -277,6 +279,12 @@ export function detectMediaMimeType(
     return "video/mp4";
   }
   return null;
+}
+
+/** A photo as an iPhone keeps it, whatever its name says: the store takes none, and can say what to do instead. */
+export function isHeicPhoto(head: Uint8Array): boolean {
+  const brands = isoBaseMediaBrands(head) ?? [];
+  return brands.some((brand) => HEIC_BRANDS.has(brand)) && !brands.some((brand) => AVIF_BRANDS.has(brand));
 }
 
 export function validateMediaSignature(

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMediaPermissions } from "./hooks/useMediaPermissions";
 import { ReadOnlyNotice } from "~/components/admin/resource/ReadOnlyNotice";
 import { UnsavedChangesGuard } from "~/components/admin/shared/UnsavedChangesGuard";
+import { MEDIA_MAX_FILES_PER_UPLOAD } from "@scalius/shared/media-policy";
 import { Upload } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
@@ -9,7 +10,7 @@ import { IndexTabs } from "~/components/admin/resource/IndexTabs";
 import { IndexPager } from "~/components/admin/data-table/DataTablePagination";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { MediaFilterBar, MediaGallery, MediaPreview, MediaUploadQueue } from "./components";
-import { OptimizeImagesButton } from "./components/OptimizeImagesButton";
+import { PendingPhotos } from "./components/PendingPhotos";
 import type { useMediaManager } from "./hooks/useMediaManager";
 import { canDeletePermanently, capabilityAccept, mediaLimitKey, type LibraryMediaFile, type MediaCapability, type MediaFile } from "./types";
 import { useMessages } from "~/i18n";
@@ -174,6 +175,7 @@ export function MediaWorkspace({ manager: mm, capability, picker = false, multip
         onLifecycle={bulkLifecycle}
       />
       <MediaUploadQueue queue={mm.queue} onRetry={mm.retry} onDismiss={mm.dismiss} />
+      {!picker && canUpload ? <PendingPhotos onOptimized={() => void mm.refresh()} /> : null}
       <div className={picker ? "min-h-0 flex-1 overflow-y-auto" : undefined}>
         <MediaGallery
           files={mm.files}
@@ -225,7 +227,7 @@ export function MediaWorkspace({ manager: mm, capability, picker = false, multip
         <div className="pointer-events-none absolute inset-2 z-50 flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-ring bg-card text-center">
           <Upload className="size-6 text-muted-foreground" aria-hidden="true" />
           <p className="text-heading-sm">{t("dropToUpload")}</p>
-          <p className="text-body text-muted-foreground">{t(mediaLimitKey(capability))}</p>
+          <p className="text-body text-muted-foreground">{t(mediaLimitKey(capability), { count: MEDIA_MAX_FILES_PER_UPLOAD })}</p>
         </div>
       ) : null}
 
@@ -246,7 +248,6 @@ export function MediaWorkspace({ manager: mm, capability, picker = false, multip
         <>
           <PageHeader
             title={t("title")}
-            actions={canUpload ? <OptimizeImagesButton onOptimized={() => void mm.refresh()} /> : null}
             primaryAction={canUpload ? (
               <Button type="button" onClick={() => inputRef.current?.click()}>
                 <Upload aria-hidden="true" />{t("upload")}
