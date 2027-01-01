@@ -55,7 +55,8 @@ export function PageHeader({ title, backTo, backLabel, backOnlyWithoutPanel = fa
   return (
     <div ref={header} data-slot="page-header" className="mb-4 flex flex-wrap items-start gap-2">
       {backTo ? (
-        <Button variant="ghost" size="icon" asChild className={cn(backOnlyWithoutPanel && "nav:hidden")}>
+        // The arrow's middle and the title's first line stand 18px down, on a phone and when a long title wraps.
+        <Button variant="ghost" size="icon" asChild className={cn("-my-1 sm:pointer-fine:my-0", backOnlyWithoutPanel && "nav:hidden")}>
           {/* The list above this page, never "the current page" (a link to a parent path counts as active). */}
           <Link to={backTo} activeOptions={{ exact: true }} aria-label={backLabel ?? t("back")}>
             <ArrowLeft className="size-4" />
@@ -66,7 +67,7 @@ export function PageHeader({ title, backTo, backLabel, backOnlyWithoutPanel = fa
           fit; a record title keeps at least 192px, so "More actions" drops under it instead of squeezing it to one word a line. */}
       <div data-title-block="" className={cn("flex min-w-0 flex-1 flex-col gap-1", backTo ? "basis-48" : "basis-auto")}>
         <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-2">
-          <h1 data-slot="page-title" className="min-w-0 break-words text-heading-lg">{title}</h1>
+          <h1 data-slot="page-title" className="min-w-0 break-words py-[calc((2.25rem-1lh)/2)] text-heading-lg">{title}</h1>
           {status}
           {/* Avatars are 28px on a 36px line: arrivals never change the header's height (W1).
               Phones reserve no box: a long title fills the line, and an empty reserved box

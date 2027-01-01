@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { LINE_NAME_LINK, LineName } from "~/components/admin/shared/LineTable";
+import { LINE_NAME_LINK } from "~/components/ui/link";
+import { LineName } from "~/components/admin/shared/LineTable";
 import { RecordLink } from "~/components/admin/shared/RecordLink";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";

@@ -17,7 +17,8 @@ import {
   patchApiV1AdminResourcesTaxSettings,
 } from "@scalius/api-client/sdk";
 import { SYSTEM_TAX_PROVIDER_ID } from "@scalius/shared/plugins/providers/kinds";
-import { LINE_NAME_LINK, LINE_NAME_WIDTH, LineTable } from "~/components/admin/shared/LineTable";
+import { LINE_NAME_LINK } from "~/components/ui/link";
+import { LINE_NAME_WIDTH, LineTable } from "~/components/admin/shared/LineTable";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogTrigger } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";

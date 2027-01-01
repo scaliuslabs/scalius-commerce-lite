@@ -21,7 +21,7 @@ import { Badge, type BadgeVariant } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "~/components/ui/card";
 import { cn } from "@scalius/shared/utils";
-import { LINE_NAME_LINK } from "~/components/admin/shared/LineTable";
+import { LINE_NAME_LINK } from "~/components/ui/link";
 import { LazyMenu } from "~/components/ui/lazy-menu";
 import { useOrderMoney as useOrderFmt } from "~/hooks/use-order-currency";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
