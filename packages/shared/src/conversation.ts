@@ -170,7 +170,7 @@ export type ConversationStatusActor = "buyer" | "staff";
  * for the store, a public staff reply leaves it waiting on the buyer; staff
  * mark it waiting or needing the store, and staff or the buyer close it. No
  * state is final: a new message reopens a closed conversation. Internal
- * notes and event lines move nothing. Every writer names a move and its
+ * notes, event lines and an app's messages move nothing. Every writer names a move and its
  * update names the move's source states (`conversationStatusMove`).
  */
 export const CONVERSATION_MACHINE = defineMachine({
