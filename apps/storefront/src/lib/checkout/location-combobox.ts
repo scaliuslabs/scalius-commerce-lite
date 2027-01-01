@@ -6,6 +6,7 @@
  * keys and Enter choose, Escape closes. On a phone the field opens the place
  * sheet (place-sheet.ts). Choosing fires `change` on the select.
  */
+import { isSecondPress, openedNow, type Opening } from "../double-press";
 import { placeDisplayName } from "@scalius/shared/place-name";
 import { onTextEdit } from "@/lib/text-edits";
 import { loadLazyScript } from "@/scripts/lazy-script";
@@ -160,11 +161,13 @@ export function enhanceLocationCombobox(select: HTMLSelectElement, copy: PlaceCo
     select.focus();
   };
 
+  let opened: Opening = { at: 0, place: null };
   const openList = () => {
     if (open || input.disabled) return;
     if (isPhone()) return void showSheet();
     open = true;
     popup.hidden = false;
+    opened = openedNow();
     input.setAttribute("aria-expanded", "true");
     places.render("");
   };
@@ -186,7 +189,10 @@ export function enhanceLocationCombobox(select: HTMLSelectElement, copy: PlaceCo
   };
 
   const listen = { signal };
-  input.addEventListener("click", () => (open ? closeList() : openList()), listen);
+  input.addEventListener("click", (event) => {
+    if (!open) openList();
+    else if (!isSecondPress(opened, event, true)) closeList();
+  }, listen);
   // Typing over the chosen name searches afresh instead of adding to it.
   // An input method starts its word on compositionstart: clearing the field
   // mid-composition would cancel the word.

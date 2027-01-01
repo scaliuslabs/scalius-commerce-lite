@@ -9,6 +9,7 @@
  * has a search box of its own: letters a phone's keyboard still held when a
  * place was pressed belong to the box that is gone, and ask for nothing.
  */
+import { isSecondPress, openedNow } from "../double-press";
 import { closeSheet, openSheet, sheetIsOpen } from "@/lib/sheet";
 import { onTextEdit } from "@/lib/text-edits";
 import { placeIsBusy, placesOf, type PlaceCopy, type PlaceList } from "./place-list";
@@ -123,6 +124,9 @@ export function showPlaceStep(step: PlaceStep): void {
   box.append(own);
 
   const middle = part("div", "sheet-middle");
+  // The second half of the press that led to this step falls where a place stands now, and chooses none.
+  const came = openedNow();
+  middle.addEventListener("click", (event) => { if (isSecondPress(came, event, false)) event.stopPropagation(); }, true);
   const again = part("button", "link places-retry");
   again.type = "button";
   again.dataset.placesRetry = "";

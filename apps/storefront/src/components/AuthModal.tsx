@@ -31,7 +31,7 @@ import {
 import { pageWait } from "@/lib/rate-limit-wait";
 import { pagePath } from "@/lib/presence-url";
 import { whenPressEnds } from "@/lib/press-end";
-import { isSecondPress } from "@/lib/double-press";
+import { isSecondPress, keepKeyboard, openedNow, type Opening } from "@/lib/double-press";
 import { pageLocale } from "@/lib/app-services";
 import { signInApps } from "@/lib/page-sign-in-apps";
 import { continueWithLabel, signInAppHref, signInLanguage } from "@/lib/sign-in-apps";
@@ -158,7 +158,7 @@ export default function AuthModal() {
   const inFlight = useRef(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
-  const openedAt = useRef(0);
+  const openedAt = useRef<Opening>({ at: 0, place: null });
   /** Set by a sign-in in this opening on a page that shows it; focus then goes to the page's heading on close. */
   const signedInRef = useRef(false);
   /** Signed in just now, on a page that shows nothing of it: the dialog stays and says so until it is pressed away. */
@@ -258,7 +258,7 @@ export default function AuthModal() {
   // the page's main heading. Once per close, never on a step change.
   useEffect(() => {
     if (!isOpen) return;
-    openedAt.current = performance.now();
+    openedAt.current = openedNow();
     return () => {
       const target = returnFocusRef.current;
       returnFocusRef.current = null;
@@ -293,10 +293,13 @@ export default function AuthModal() {
       const first = focusable[0];
       const last = focusable.at(-1);
       if (!first || !last) return;
-      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+      const at = document.activeElement;
+      // A keyboard that stands nowhere (its button was switched off, say) comes back in.
+      const lost = !dialog.contains(at);
+      if (event.shiftKey && (lost || at === first || at === dialog)) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+      } else if (!event.shiftKey && (lost || at === last)) {
         event.preventDefault();
         first.focus();
       }
@@ -448,7 +451,9 @@ export default function AuthModal() {
     <div
       className="fixed inset-0 z-[var(--scalius-z-overlay,70)] flex items-end justify-center bg-black/50 text-foreground sm:items-center sm:p-inside"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !isSecondPress(openedAt.current, event.timeStamp)) close();
+        const beside = event.target === event.currentTarget;
+        keepKeyboard(openedAt.current, event.nativeEvent, beside);
+        if (beside && !isSecondPress(openedAt.current, event.nativeEvent, true)) close();
       }}
     >
       <div
