@@ -14,6 +14,7 @@ import { inventoryMovements, inventoryOperations, productVariants } from "@scali
 import { eq, sql } from "drizzle-orm";
 import { ConflictError, StockVersionConflictError } from "@scalius/core/errors";
 import { inJsonArray } from "../../utils/in-json-array";
+import { startsWithText } from "../../utils/text-match";
 import { isCount } from "./count-note";
 import { executeInventoryOperation } from "./inventory-operations";
 
@@ -61,7 +62,7 @@ export async function unitsCountedOut(db: Database, { orderId, shipmentId, leavi
         .innerJoin(sql`(SELECT CAST(json_extract(sku.value, '$.v') AS TEXT) AS variant, CAST(json_extract(sku.value, '$.s') AS INTEGER) AS since FROM json_each(${JSON.stringify([...from].map(([v, s]) => ({ v, s })))}) AS sku) AS asked`,
             sql`"inventory_movements"."variant_id" = asked.variant AND "inventory_movements"."stock_version_after" > asked.since`)
         .leftJoin(inventoryOperations, eq(inventoryOperations.movementId, inventoryMovements.id))
-        .where(sql`${adjusted} AND (${isCount} OR ${inventoryOperations.operationKey} LIKE ${`${PUT_BACK}%`})`).all()
+        .where(sql`${adjusted} AND (${isCount} OR ${startsWithText(inventoryOperations.operationKey, PUT_BACK)})`).all()
         // What a parcel put back has its key; any other row here is a count.
         .then((all) => all.map(({ key, ...row }) => ({ ...row, back: key?.startsWith(PUT_BACK) ? putBackOf(key) : null })));
     let rows = await read();
