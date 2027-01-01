@@ -70,6 +70,14 @@ const designRules = [
   ...classRule(`^(?=.*(^|\\s)border(\\s|$))(?=.*(^|\\s)shadow-(?!none)).*$`, "Never a border and a drop shadow together: use a shadow token (it carries its own ring edge) or a ring."),
   ...classRule(`^(?=.*(^|\\s)${variant}sticky(\\s|$))(?!.*(^|\\s)${variant}border(-[trblxy])?(\\s|$)).*$`, "Sticky bars need a border separating them from the content."),
   {
+    selector: "JSXElement[openingElement.name.name=/^(PageHeader|OnlineStorePage)$/] ~ JSXElement[openingElement.name.name='p']",
+    message: "A page's sentence is its header's `meta`, so it stands at the same height on every page; anything else belongs in a card (K5).",
+  },
+  {
+    selector: "JSXAttribute[name.name='triggerClassName'] Literal[value=/(^|\\s)(min-)?h-/]",
+    message: "triggerClassName sizes the select's frame, not its control, which then hangs out of it: set a width only, the height is the control's own.",
+  },
+  {
     selector: "JSXOpeningElement[name.name=/^(Checkbox|RadioGroupItem)$/] > JSXAttribute[name.name='className'] Literal[value=/(^|\\s)-?m[tblrxyse]?-/]",
     message: "A margin on a tick box undoes its touch area's: beside words of several lines use firstLine (DESIGN.md C6).",
   },

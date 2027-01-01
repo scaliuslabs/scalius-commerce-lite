@@ -256,7 +256,7 @@ The harness selects by the `data-slot` names the shared components carry (`page-
 | K2 | Sections inside a card are separated by `border-t` and 16px, never by nested cards. | lint |
 | K3 | A quiet inset (`Inset`: light fill, an edge, no shadow) holds detail that belongs to one row (expanded variant, address, line item). | review |
 | K4 | A collapsible card (`CollapsibleCard`) is one row when closed: its title, then its state ("Not a gift card", "2 bundles"), or what it is for where there is no state yet. Its `summary` is text, not blocks, short enough for one line of a phone. | review |
-| K5 | Never place text directly on the page background, except the page title and the empty first-run card. | review |
+| K5 | Never place text directly on the page background, except the page title with its one sentence (`PageHeader`'s `meta`) and the empty first-run card. | lint (a `<p>` beside the header) + review |
 | K6 | A shade darkens what it falls on, in light and in dark: `--shade` and the shadow tokens, never a text colour. It is drawn only while something is hidden under it (`useHiddenEdges`). | lint, harness |
 
 ### Index table

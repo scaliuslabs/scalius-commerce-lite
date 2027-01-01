@@ -59,12 +59,14 @@ export const OrderMobileCard = memo(function OrderMobileCard({
   const delivery = deliveryStatus(order, t, sh);
   const reason = explainsParcels ? delivery : null;
   const attention = orderAttention(order, t, to).find((item) => item.text !== reason?.text) ?? null;
+  // Where the parcel is, unless the status badge above says that very word ("Delivered").
+  const parcel = delivery && !reason && delivery.text !== to(orderStatusBadge(order).key) ? delivery : null;
   const dt = useMessages(dataTableMessages);
   const placed = unixToDate(order[dateField] as Date | string | number | null);
   // The whole line on hover, where a narrow phone cuts it (T7).
   const lineTitle = [
     placed ? listDateLabel(placed, new Date(), dt) : null,
-    attention ? attention.text : delivery && !reason ? delivery.text : deliveryMethod(order, to),
+    attention ? attention.text : parcel ? parcel.text : deliveryMethod(order, to),
   ].filter(Boolean).join(" · ");
   return (
     <div className="flex items-start gap-1 py-1 pe-3" data-part="order-card">
@@ -117,8 +119,8 @@ export const OrderMobileCard = memo(function OrderMobileCard({
             {" · "}
             {attention ? (
               <span className={TONE_TEXT[attention.tone]}>{attention.text}</span>
-            ) : delivery && !reason ? (
-              <span className={cn(TONE_TEXT[delivery.tone])}>{delivery.text}</span>
+            ) : parcel ? (
+              <span className={cn(TONE_TEXT[parcel.tone])}>{parcel.text}</span>
             ) : deliveryMethod(order, to)}
           </span>
           {order.moneyToReturn !== undefined || collect > 0 ? (

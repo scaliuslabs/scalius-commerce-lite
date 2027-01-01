@@ -106,7 +106,7 @@ export function MediaFilterBar(props: MediaFilterBarProps) {
         {props.capability === "both" ? (
           <SearchableSelect
             ariaLabel={t("fileType")}
-            triggerClassName="w-32"
+            triggerClassName="w-32 max-sm:flex-1"
             value={props.filters.kind ?? "all"}
             onValueChange={(value) => props.onFiltersChange({ kind: value === "all" ? undefined : (value as "image" | "video") })}
             options={[{ value: "all", label: t("allTypes") }, { value: "image", label: t("images") }, { value: "video", label: t("videos") }]}
@@ -114,7 +114,7 @@ export function MediaFilterBar(props: MediaFilterBarProps) {
         ) : null}
         <SearchableSelect
           ariaLabel={t("sortBy")}
-          triggerClassName="w-32"
+          triggerClassName="w-32 max-sm:flex-1"
           value={sortValue}
           onValueChange={(value) => {
             const [sortBy, sortOrder] = MEDIA_SORTS[value as MediaSortKey];

@@ -5,6 +5,7 @@ import {
   postApiV1AdminAppSignInsLookup,
   postApiV1AdminAppSignInsRefuse,
 } from "@scalius/api-client/sdk";
+import { AuthLogo } from "~/components/admin/layout/AuthLogo";
 import { SettingsCard, SettingsField } from "~/components/admin/settings/SettingsPage";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
@@ -156,8 +157,9 @@ export function DeviceSignInPage() {
   }
 
   return (
-    <main className="min-h-screen bg-background px-4 py-8 text-foreground sm:py-12">
-      <div className="mx-auto max-w-xl">{body}</div>
+    // Where the sign-in pages stand: top-anchored, so a next step never moves the heading.
+    <main className="flex min-h-dvh flex-col items-center bg-background px-4 py-10 text-foreground">
+      <div className="flex w-full max-w-md flex-col gap-4 sm:mt-[12vh]"><AuthLogo />{body}</div>
     </main>
   );
 }

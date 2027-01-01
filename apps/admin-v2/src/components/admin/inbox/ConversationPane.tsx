@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, MessagesSquare, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PanelRight } from "lucide-react";
+import { ArrowLeft, MessagesSquare, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PanelRight, UserRound } from "lucide-react";
 import { toast } from "~/lib/toast";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { cn } from "@scalius/shared/utils";
@@ -149,7 +149,8 @@ export function ConversationPane({
         {canReply && split ? <div className="hidden shrink-0 items-center gap-2 @2xl/thread:flex">
           <Button type="button" size="sm" variant="ghost" disabled={update.isPending}
             onClick={() => setAssignmentOpen(true)}>
-            {data.assigneeName ?? t("unassigned")}
+            {/* A face says "who has it" and makes the name read as a button. */}
+            <UserRound aria-hidden />{data.assigneeName ?? t("unassigned")}
           </Button>
           <Button type="button" size="sm" variant="outline" loading={update.isPending}
             onClick={() => change({ status: data.status === "closed" ? "open" : "closed" }, data.status === "closed" ? "toast.reopened" : "toast.closed")}>

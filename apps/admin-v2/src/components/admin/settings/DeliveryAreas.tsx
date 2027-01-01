@@ -345,12 +345,6 @@ export function DeliveryAreasManager() {
         }
         action={
           <>
-            {canEdit && placesApp ? (
-              // The app that loads this country's places, at the feature that does it.
-              <Button asChild variant="outline">
-                <Link to="/admin/apps/$pluginId/$section" params={{ pluginId: placesApp.id, section: placesApp.feature }}>{t("placesFrom", { app: placesApp.name })}</Link>
-              </Button>
-            ) : null}
             {canEdit ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -359,6 +353,12 @@ export function DeliveryAreasManager() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+                  {placesApp ? (
+                    // The app that loads this country's places, at the feature that does it.
+                    <DropdownMenuItem asChild>
+                      <Link to="/admin/apps/$pluginId/$section" params={{ pluginId: placesApp.id, section: placesApp.feature }}>{t("placesFrom", { app: placesApp.name })}</Link>
+                    </DropdownMenuItem>
+                  ) : null}
                   <DropdownMenuItem disabled={countryCount === 0} onSelect={() => setConfirmAll(true)}>{t("deleteAll")}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -373,7 +373,7 @@ export function DeliveryAreasManager() {
         }
         rows={
           <>
-            <div className="flex flex-col gap-2 px-4 pt-3 sm:flex-row sm:items-center">
+            <div className="flex items-center gap-2 px-4 pt-3">
               <SearchableSelect
                 value={country}
                 onValueChange={(value) => value && changeCountry(value)}
@@ -381,7 +381,7 @@ export function DeliveryAreasManager() {
                 ariaLabel={t("countryLabel")}
                 searchPlaceholder={t("searchCountries")}
                 emptyMessage={t("empty")}
-                triggerClassName="w-full sm:w-64"
+                triggerClassName="min-w-0 flex-1 sm:w-64 sm:flex-none"
               />
               {canEdit ? (
                 <SettingsDialog

@@ -294,16 +294,12 @@ export function NavigationPage() {
     <SaveBarProvider savedMessage={t("navigationSaved")}>
       <OnlineStorePage
         title={t("navigationTitle")}
-        actions={
-          <>
-            <Button variant="outline" asChild>
-              <Link to="/admin/online-store/navigation/redirects">{t("urlRedirectsLink")}</Link>
-            </Button>
-            <Button onClick={() => setAdding(true)}>
-              <Plus /> {t("addMenu")}
-            </Button>
-          </>
-        }
+        actions={(
+          <Button variant="outline" asChild>
+            <Link to="/admin/online-store/navigation/redirects">{t("urlRedirectsLink")}</Link>
+          </Button>
+        )}
+        primaryAction={<Button onClick={() => setAdding(true)}><Plus /> {t("addMenu")}</Button>}
       >
         <MenusCard reach={reach} />
         <LocationsCard reach={reach} />

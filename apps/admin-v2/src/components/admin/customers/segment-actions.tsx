@@ -35,7 +35,7 @@ export function SegmentMemberCount({ segmentId, name }: { segmentId: string; nam
     <span className="inline-flex flex-wrap items-center justify-end gap-1" aria-live="polite" aria-busy={count.isFetching}>
       {count.data ? <span className="tabular-nums">{segmentMembersLabel(t, count.data)}</span> : null}
       {count.isError ? <span className="text-muted-foreground">{t("countFailed")}</span> : null}
-      <Button variant="ghost" size={count.data || count.isError ? "icon-sm" : "sm"}
+      <Button variant={count.data || count.isError ? "ghost" : "link"} size={count.data || count.isError ? "icon-sm" : "sm"}
         aria-label={label} title={label} loading={count.isFetching} onClick={() => void count.refetch({ cancelRefetch: false })}>
         {count.data || count.isError ? <RefreshCw aria-hidden="true" /> : t("count")}
       </Button>

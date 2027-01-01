@@ -66,7 +66,8 @@ export function PageHeader({ title, backTo, backLabel, backOnlyWithoutPanel = fa
       {/* Titles wrap, never truncate (only table cells truncate). A list's actions stay beside its title while they
           fit; a record title keeps at least 192px, so "More actions" drops under it instead of squeezing it to one word a line. */}
       <div data-title-block="" className={cn("flex min-w-0 flex-1 flex-col gap-1", backTo ? "basis-48" : "basis-auto")}>
-        <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-2">
+        {/* On a list the actions stand beside the title, 44px tall to touch: the title is in their middle. */}
+        <div className={cn("flex min-h-9 min-w-0 flex-wrap items-center gap-2", !backTo && (secondary || primary) && "max-sm:min-h-11 sm:pointer-coarse:min-h-11")}>
           <h1 data-slot="page-title" className="min-w-0 break-words title-line text-heading-lg">{title}</h1>
           {status}
           {/* Avatars are 28px on a 36px line: arrivals never change the header's height (W1).
@@ -74,7 +75,7 @@ export function PageHeader({ title, backTo, backLabel, backOnlyWithoutPanel = fa
               wrapped onto a line of its own, a gap between the title and the actions. */}
           {presence ? <div data-slot="presence" className="flex h-7 items-center empty:hidden max-sm:contents">{presence}</div> : null}
         </div>
-        {meta ? <p className="text-body text-muted-foreground">{meta}</p> : null}
+        {meta && backTo ? <p className="text-body text-muted-foreground">{meta}</p> : null}
       </div>
       {secondary || primary ? (
         // A record page (it has a back arrow) puts its secondary actions on their own line
@@ -84,6 +85,8 @@ export function PageHeader({ title, backTo, backLabel, backOnlyWithoutPanel = fa
           {primaryAction}
         </div>
       ) : null}
+      {/* A list's sentence runs under its title and its buttons, so a long one never pushes the main button down. */}
+      {meta && !backTo ? <p className="-mt-1 basis-full text-body text-muted-foreground">{meta}</p> : null}
     </div>
   );
 }

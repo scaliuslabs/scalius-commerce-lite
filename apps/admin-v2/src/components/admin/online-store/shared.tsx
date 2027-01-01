@@ -1,20 +1,21 @@
 import type { ComponentProps, ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
 import { SaveErrorBanner } from "~/components/admin/shared/SaveBar";
 import { isAdminApiConflictError } from "~/lib/admin-api-error";
 import { translate } from "~/i18n";
 import { onlineStoreCommonMessages } from "~/i18n/online-store-common";
 import { Page } from "~/components/admin/resource/Page";
+import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { MerchantError } from "~/lib/merchant-error";
 
 export { SettingsCard as SectionCard, SettingsField as Field } from "~/components/admin/settings/SettingsPage";
 
-/** One page header, the save-error banner, then one column of cards (Shopify layout). */
+/** The page header every page has, the save-error banner, then one column of cards (Shopify layout). */
 export function OnlineStorePage({
   title,
   back,
+  meta,
   actions,
+  primaryAction,
   presence,
   presenceKey,
   width = "settings",
@@ -25,27 +26,17 @@ export function OnlineStorePage({
   title: ReactNode;
   /** A parent page: shows the back arrow. */
   back?: { to: "/admin/online-store/navigation"; label: string };
+  /** One sentence under the title. */
+  meta?: ReactNode;
   actions?: ReactNode;
+  primaryAction?: ReactNode;
   presence?: ReactNode;
   presenceKey?: string;
   children: ReactNode;
 }) {
   return (
     <Page width={width} className="@container space-y-4 pb-10" data-presence-root={presenceKey}>
-      <div className="flex min-h-11 flex-wrap items-center gap-2 lg:pointer-fine:min-h-9">
-        {back ? (
-          <Link
-            to={back.to}
-            aria-label={back.label}
-            className="-ms-2 grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground lg:pointer-fine:size-9"
-          >
-            <ArrowLeft className="size-5" aria-hidden="true" />
-          </Link>
-        ) : null}
-        <h1 className="me-auto min-w-0 text-heading-lg">{title}</h1>
-        {presence}
-        {actions}
-      </div>
+      <PageHeader title={title} backTo={back?.to} backLabel={back?.label} meta={meta} presence={presence} actions={actions} primaryAction={primaryAction} />
       <SaveErrorBanner />
       {children}
     </Page>

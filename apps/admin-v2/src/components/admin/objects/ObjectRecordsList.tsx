@@ -141,9 +141,10 @@ export function ObjectRecordsList({ type }: { type: string }) {
         backTo="/admin/objects"
         title={definition?.name ?? t("pageTitle")}
         status={appOwned ? <AppOwnerBadge namespace={definition?.namespace ?? ""} managedLabel={(app) => t("managedByAppName", { app })} /> : undefined}
-        actions={definition ? <>{typeAction}{nothingYet ? null : add}</> : null}
+        meta={definition?.description || t("entriesHelp")}
+        actions={definition ? typeAction : null}
+        primaryAction={definition && !nothingYet ? add : null}
       />
-      <p className="mb-4 max-w-3xl text-body text-muted-foreground">{definition?.description || t("entriesHelp")}</p>
       {definition && !definition.storefront ? (
         <Alert variant="info" className="mb-4">
           <AlertDescription>
