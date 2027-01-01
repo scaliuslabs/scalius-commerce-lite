@@ -43,7 +43,7 @@
     "route": "/admin",
     "steps": [
       {
-        "click": "[data-slot=topbar] .justify-end > button[aria-haspopup=menu]:last-of-type",
+        "click": "[data-slot=topbar] .justify-end > span:last-child > button",
         "measure": "open-menu"
       }
     ],
