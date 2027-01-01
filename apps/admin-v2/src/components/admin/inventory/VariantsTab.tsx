@@ -48,6 +48,7 @@ import {
   DEFAULT_VARIANT_SORT,
 } from "./inventory-search";
 import { copyText } from "~/lib/copy-text";
+import { toast } from "~/lib/toast";
 
 /** Its number field loads with the first time it is opened. */
 const AlertLevelForm = lazy(() => import("./AlertLevelForm").then((module) => ({ default: module.AlertLevelForm })));
