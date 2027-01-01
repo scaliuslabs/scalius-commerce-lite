@@ -112,7 +112,9 @@ export function detectBarcodeType(value: string): BarcodeType {
   if (hasValidIsbn13Checksum(barcode)) return "isbn";
   if (/^\d{13}$/.test(barcode) && hasValidGtinChecksum(barcode)) return "ean13";
   if (/^\d{12}$/.test(barcode) && hasValidGtinChecksum(barcode)) return "upc";
-  if (/^(\d{8}|\d{14})$/.test(barcode) && hasValidGtinChecksum(barcode)) return "gtin";
+  // One in ten of the codes this store made up passes the checksum; as a GTIN it would go out to shopping feeds.
+  const ownCode = barcode.length === 14 && barcode.startsWith(INTERNAL_CODE128_BARCODE_PREFIX);
+  if (!ownCode && /^(\d{8}|\d{14})$/.test(barcode) && hasValidGtinChecksum(barcode)) return "gtin";
   return barcode.length <= 50 && isCode128BText(barcode) ? "code128" : "custom";
 }
 
