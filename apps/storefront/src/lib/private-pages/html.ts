@@ -7,7 +7,6 @@
  * a stored document holds; every hook is checked on save and escaped here.
  */
 import { escapeHtml } from "@scalius/shared/html-escape";
-import { storefrontExtensionBase } from "@scalius/shared/plugins/storefront-protocol";
 import {
   PRIVATE_HOOK_ATTRIBUTE,
   type PrivateAssetRef,
@@ -69,14 +68,5 @@ export function renderPrivateNodes(nodes: readonly PrivateNode[], renderers: Pri
   }).join("");
 }
 
-/** The URL of a file of the theme's app (an icon's image), when that app is active (its release names the path); else null. */
+/** The URL of a file of the theme's app (an icon's image); null while that app is off or its release has no such file (lib/extensions/theme-files.ts). */
 export type PrivateAssetUrl = (ref: PrivateAssetRef) => string | null;
-
-/** The URL resolver over the store's active apps (`readStorefrontExtensions`): their releases, no code. */
-export function privateAssetUrls(extensions: ReadonlyArray<{ pluginId: string; release: string }>): PrivateAssetUrl {
-  const releases = new Map(extensions.map((extension) => [extension.pluginId, extension.release]));
-  return (ref) => {
-    const release = releases.get(ref.app);
-    return release ? `${storefrontExtensionBase(ref.app, release)}public/${ref.file.split("/").map(encodeURIComponent).join("/")}` : null;
-  };
-}

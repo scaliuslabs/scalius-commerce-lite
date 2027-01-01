@@ -24,7 +24,7 @@ import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-form
 import { themePaint } from "@/lib/theme-paint";
 import { privateImageOrigins } from "@/lib/middleware-helper/csp-handler";
 import { cartDrawerPlan } from "@/lib/private-pages/drawer";
-import { privateAssetUrls } from "@/lib/private-pages/html";
+import { themeFileUrls } from "@/lib/extensions/theme-files";
 import { CART_DRAWER_PLAN_ID } from "@/lib/cart/drawer-plan";
 import type { AnalyticsConfig } from "@/lib/api";
 import { getCdnBase, getCdnOrigin, mediaImageUrl } from "@/lib/media-url";
@@ -449,7 +449,7 @@ const paint = themePaint(storefrontTheme, isThemePreview);
 const htmlColorScheme = paint.colorScheme?.scheme;
 // The cart drawer's arrangement, words and icons where the theme set them (lib/cart/drawer-plan.ts):
 // the drawer mounts in the browser, so it reads them from the page. The default writes nothing.
-const drawerPlan = libraryPreview ? null : cartDrawerPlan(storefrontTheme, documentLanguage, privateAssetUrls(readStorefrontExtensions(layoutData?.appExtensions)));
+const drawerPlan = libraryPreview ? null : cartDrawerPlan(storefrontTheme, documentLanguage, await themeFileUrls(storefrontTheme, layoutData?.appExtensions, Astro.url.origin));
 const pageStyle = privateStyle ?? "";
 const storefrontRouteKind = onProduct ? "product" : "standard";
 

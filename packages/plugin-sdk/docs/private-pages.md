@@ -32,7 +32,7 @@ A template sets them under `privatePages`. The merchant's theme document holds t
 | `pages.cart`, `pages.checkout`, `pages.cartDrawer` | An arrangement per page (`checkout` is the payment step). Left out, the store's own. |
 | `tokens` | The look, per page and style target: `{ "cart": { "summary": { "background": "muted", "radius": 0 } } }` |
 | `labels` | The store's word you choose for an action or an amount (`{ "dialog.confirm": "continue-checkout" }`), or your own words per language for a heading or an empty state (`{ "cart.heading": { "en": "Your Cart", "bn": "আপনার কার্ট" } }`) |
-| `icons` | Your image for a store icon: `{ "cart.empty": { "app": "acme.studio", "file": "icons/bag.svg" } }`, a file in your `public/`. `app` is the app your template comes from (`foreign_asset` otherwise). |
+| `icons` | Your image for a store icon: `{ "cart.empty": { "app": "acme.studio", "file": "icons/bag.svg" } }`, a file in your `public/`. `app` is the app your template comes from (`foreign_asset` otherwise). A store that stands on an older template keeps the name: if a later release has no such file, the place is drawn without it. |
 
 Applying a template that sets `privatePages` replaces the store's whole object; one that sets none drops any icon of another app.
 

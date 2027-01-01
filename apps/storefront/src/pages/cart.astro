@@ -24,10 +24,9 @@ import FormField from "@/components/checkout/FormField.astro";
 import { CHOICE_RADIO, CHOICE_ROW } from "@/lib/checkout/choice-row";
 import CartScriptAbroad from "@/components/cart/CartScriptAbroad.astro";
 import CartScriptHome from "@/components/cart/CartScriptHome.astro";
-import { privateAssetUrls } from "@/lib/private-pages/html";
+import { themeFileUrls } from "@/lib/extensions/theme-files";
 import { privatePagePlan, privateStyle } from "@/lib/private-pages/plan";
 import { privateVariantWord, withCartLabels } from "@/lib/private-pages/labels";
-import { readStorefrontExtensions } from "@scalius/shared/plugins/storefront-components";
 import {
   LOCATION_COUNTRY,
   defaultShippingCountry,
@@ -173,7 +172,7 @@ const checkoutLanguage: CheckoutLanguageData = checkoutLanguageResponse || {
   isDefault: true,
 };
 const pageLanguageCode = checkoutLanguageBaseCode(checkoutLanguage.code);
-const privateAsset = privateAssetUrls(readStorefrontExtensions(layoutData?.appExtensions));
+const privateAsset = await themeFileUrls(cartRequestTheme.theme, layoutData?.appExtensions, Astro.url.origin);
 // The cart page's slots an active app draws a block at: only those make the first showing reserve room or wait (lib/cart/reveal.ts).
 const cartAppBlocks = (Array.isArray(layoutData?.buyerUiSlots) ? layoutData.buyerUiSlots : []).filter((slot) => (CART_RESERVED_SLOTS as readonly string[]).includes(slot)).join(" ");
 const cartPlan = privatePagePlan(cartRequestTheme.theme, "cart", pageLanguageCode, privateAsset);
