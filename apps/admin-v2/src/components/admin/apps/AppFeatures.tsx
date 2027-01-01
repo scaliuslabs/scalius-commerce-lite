@@ -289,6 +289,7 @@ export function RunningDetail({ app, item, form, canManage, health, inRow = true
           </FieldGroup>
         ) : links.length === 0 ? <p className="text-body text-muted-foreground">{t("noSettings")}</p> : null}
         {unused ? <p className="text-body text-muted-foreground">{t(`unusedHelp_${unused}`)}</p> : null}
+        {active && providers.some((provider) => provider.use === "chats") ? <p className="text-body text-muted-foreground">{t("chatsHelp")}</p> : null}
         {links.length > 0 ? <div className="flex flex-col items-start gap-1 text-body">{links}</div> : null}
         {tested.map((provider) => <ConnectionCheck key={provider.id} app={app} provider={provider} named={tested.length > 1} incomplete={health?.status === "setup"} />)}
         {health?.status === "error" ? (

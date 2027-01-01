@@ -10579,9 +10579,9 @@ export type AppDetail = AppSummary & {
         required: Array<string>;
         connection: AppProviderConnection;
         /**
-         * Whether the store uses it: a payment method checkout lists (offered), one hidden in Settings, Payments (hidden) or one that cannot charge the store currency (currency); the SMS, e-mail or WhatsApp sender the store chose (chosen) or one it does not send through (not_chosen). Null for other kinds.
+         * Whether the store uses it: a payment method checkout lists (offered), one hidden in Settings, Payments (hidden) or one that cannot charge the store currency (currency); the SMS, e-mail or WhatsApp sender the store chose (chosen), one that brings buyers' chats into the inbox and carries the replies while another sends the store's own messages (chats), or one it does not send through (not_chosen). Null for other kinds.
          */
-        use: 'offered' | 'hidden' | 'currency' | 'chosen' | 'not_chosen' | null;
+        use: 'offered' | 'hidden' | 'currency' | 'chosen' | 'chats' | 'not_chosen' | null;
     }>;
     routes: {
         admin: Array<{

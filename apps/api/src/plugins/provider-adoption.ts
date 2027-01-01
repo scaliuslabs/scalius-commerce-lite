@@ -245,9 +245,11 @@ const runningProviders = (installations: readonly PluginInstallation[]) => insta
  * Whether a running provider is used by the store, for its status on the app
  * page: a payment method checkout lists or the merchant hid (or that cannot
  * charge the store's currency), the chosen SMS, e-mail or WhatsApp sender or
- * another one. Other kinds have no such choice (null).
+ * another one. One that brings buyers' chats into the inbox is in use whoever
+ * sends the store's own messages (chats): every reply goes back through it.
+ * Other kinds have no such choice (null).
  */
-export type ProviderUse = "offered" | "hidden" | "currency" | "chosen" | "not_chosen" | null;
+export type ProviderUse = "offered" | "hidden" | "currency" | "chosen" | "chats" | "not_chosen" | null;
 
 export async function providerUse(db: Database, installations: readonly PluginInstallation[]): Promise<Map<string, ProviderUse>> {
   const running = runningProviders(installations);
@@ -262,7 +264,10 @@ export async function providerUse(db: Database, installations: readonly PluginIn
       if (Array.isArray(charges) && currency && !charges.includes(currency.currencyCode)) return [id, "currency"];
       return [id, chosen.has(id) ? "offered" : "hidden"];
     }
-    if (canBeChosen(provider)) return [id, chosen.has(id) ? "chosen" : "not_chosen"];
+    if (canBeChosen(provider)) {
+      if (chosen.has(id)) return [id, "chosen"];
+      return [id, provider.kind === "messaging" && provider.operations?.includes("verifyWebhook") ? "chats" : "not_chosen"];
+    }
     return [id, null];
   }));
 }
