@@ -80,6 +80,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         <Slot
           className={cn(buttonVariants({ variant, size }), className)}
           ref={ref}
+          data-slot="button"
           aria-disabled={disabled || undefined}
           {...({ ...props, disabled } as React.HTMLAttributes<HTMLElement>)}
         >

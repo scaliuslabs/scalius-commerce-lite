@@ -15,13 +15,13 @@ import {
 import { and, isNull, eq, sql } from "drizzle-orm";
 import { buildOrderEventInsert, buildPlacedOrderEventInsert, orderEventIdForRequest } from "../timeline";
 import { guestRecordForContact, historyActor } from "../../customers";
-import { generateOrderId } from "@scalius/shared/order-utils";
 import { normalizeOrderChannelSource } from "@scalius/shared/order-channel-source";
 import { nanoid } from "nanoid";
 import type { CreateOrderInput, ManualOrderPlacementQuoteInput } from "../validation";
 import { AppError, ValidationError, ConflictError, ServiceUnavailableError } from "@scalius/core/errors";
 import { fromMinor } from "@scalius/shared/money";
 import { isAutoFulfillmentType } from "@scalius/shared/fulfilment";
+import { newOrderLineId } from "../../order-kernel";
 import { deriveOrderPaymentState, NO_PAYMENTS } from "../../payments";
 import { paymentMethodsDocument, readTypedPhone } from "../../settings";
 import {
@@ -475,7 +475,7 @@ export async function createManualOrder(
                 throw new ValidationError("Authoritative tax quote is missing a manual-order line. Please retry.");
             }
             return {
-                id: generateOrderId(),
+                id: newOrderLineId(index),
                 taxAllocationLineId,
                 productId: item.productId,
                 variantId: item.variantId,

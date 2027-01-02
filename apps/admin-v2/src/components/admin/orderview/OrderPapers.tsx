@@ -35,7 +35,7 @@ export function OrderPapers({ documents, kind, staffCopy }: {
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: [PAPER_CSS, orderPaperCss(kind), ...papers.map((paper) => paper.css)].join("") }} />
-      <div className="paper-stack" dangerouslySetInnerHTML={{ __html: papers.map((paper) => paper.html).join("") }} />
+      <div className="space-y-6 py-6 print:space-y-0 print:p-0" dangerouslySetInnerHTML={{ __html: papers.map((paper) => paper.html).join("") }} />
     </>
   );
 }

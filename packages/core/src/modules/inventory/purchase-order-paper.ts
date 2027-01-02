@@ -8,7 +8,7 @@ import { inventoryLocations } from "@scalius/database/schema";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
 import { currencySymbol, formatAmount, moneyLocale, placeMoneySymbol } from "@scalius/shared/money-format";
-import { letterheadHtml, letterheadName, pageFootCss, paperDocument, paperLines, text, type Letterhead, type PaperLanguage } from "@scalius/shared/paper";
+import { letterheadHtml, letterheadName, letterheadPhone, pageFootCss, paperDocument, paperLines, text, type Letterhead, type PaperLanguage } from "@scalius/shared/paper";
 import { readerFormat } from "@scalius/shared/reader-format";
 import { locationNameIn } from "@scalius/shared/seeded-location";
 import { storedCountryNameIn } from "@scalius/shared/address";
@@ -56,7 +56,7 @@ const PURCHASE_ORDER_CSS = `
 const SKU_IN_ONE_LINE = 24;
 
 /** The lines a driver needs. The store's first location often has no address of its own: the store's stands for it. */
-function deliverTo(place: DeliveryPlace, letterhead: Letterhead, language: PaperLanguage, digits: (text: string) => string): string[] {
+function deliverTo(place: DeliveryPlace, letterhead: Letterhead, language: PaperLanguage, digits: string): string[] {
   const own = place.isDefault && !place.addressLine1?.trim();
   const at = own ? letterhead : { ...place, country: place.addressLine1?.trim() || place.city?.trim() ? place.countryCode : "" };
   const joined = (...parts: Array<string | null>) => parts.filter((part) => part?.trim()).join(", ");
@@ -64,7 +64,7 @@ function deliverTo(place: DeliveryPlace, letterhead: Letterhead, language: Paper
     locationNameIn(place.name, language),
     joined(at.addressLine1, at.addressLine2),
     joined(at.city, at.postalCode, storedCountryNameIn(at.country, language)),
-    digits(place.phone?.trim() || (own ? letterhead.phone : "")),
+    letterheadPhone(place.phone?.trim() || (own ? letterhead.phone : ""), digits),
   ];
 }
 
@@ -86,8 +86,8 @@ export function renderPurchaseOrderPaper(order: Omit<PurchaseOrderDetail, "recei
     facts: `<p class="strong">${text(order.displayNumber)}</p>${paperLines([day(order.orderedAt ?? order.createdAt, paper.timeZone)])}${paperLines([state], "strong")}`,
     taxIdLabel: words.taxId, language, digits: format.locale, accent: paper.accent,
   })}<section class="paper-parts"><div><h2>${text(words.supplier)}</h2>${supplier
-    ? `<p class="strong">${text(supplier.name)}</p>${paperLines([supplier.contactName, supplier.phone && format.digits(supplier.phone), supplier.email])}`
-    : paperLines([words.noSupplier])}</div><div><h2>${text(words.deliverTo)}</h2>${paperLines(place ? deliverTo(place, letterhead, language, format.digits) : [locationNameIn(order.destination.name, language)])}</div>${
+    ? `<p class="strong">${text(supplier.name)}</p>${paperLines([supplier.contactName, supplier.phone && letterheadPhone(supplier.phone, format.locale), supplier.email])}`
+    : paperLines([words.noSupplier])}</div><div><h2>${text(words.deliverTo)}</h2>${paperLines(place ? deliverTo(place, letterhead, language, format.locale) : [locationNameIn(order.destination.name, language)])}</div>${
     order.expectedOn || order.reference ? `<div>${order.expectedOn ? `<h2>${text(words.expected)}</h2>${paperLines([day(new Date(`${order.expectedOn}T12:00:00Z`), "UTC")])}` : ""}${
       order.reference ? `<h2>${text(words.reference)}</h2>${paperLines([order.reference])}` : ""}</div>` : ""
   }</section><table><thead><tr><th>${text(words.product)}</th><th>${text(words.sku)}</th><th class="num">${text(words.quantity)}</th><th class="num">${text(words.cost)}</th><th class="num">${text(words.lineTotal)}</th></tr></thead><tbody>${rows}</tbody></table>

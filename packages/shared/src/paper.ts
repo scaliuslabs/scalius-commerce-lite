@@ -9,6 +9,7 @@ import { storedCountryNameIn } from "./address";
 import { escapeHtml } from "./html-escape";
 import { localeDigits } from "./locale-format";
 import { mediaImageUrl } from "./media-variants";
+import { formatBdMobile } from "./phone-input";
 
 export type PaperLanguage = "en" | "bn";
 
@@ -35,6 +36,9 @@ export interface Letterhead {
 /** The business name a paper is written under; "" until Settings, Store details has one. */
 export const letterheadName = (letterhead: Pick<Letterhead, "companyName" | "legalName">): string =>
   letterhead.companyName.trim() || letterhead.legalName.trim();
+
+/** The store's phone as people write it (01712-345678), in the paper's digits; any other number as the store typed it. */
+export const letterheadPhone = (phone: string, digits: string): string => localeDigits(formatBdMobile(phone.trim()), digits);
 
 /** The theme's colour for the one line under the letterhead: a hex colour dark enough to be seen on paper, else null. */
 export function paperAccent(color: string | null | undefined): string | null {
@@ -76,8 +80,7 @@ export function letterheadHtml(letterhead: Letterhead, paper: {
       // The country as saved ("Bangladesh"), in the paper's language.
       storedCountryNameIn(letterhead.country, paper.language),
     ].filter((line) => line.trim()).join(", "),
-    // The store's phone as typed, in the paper's digits.
-    [localeDigits(letterhead.phone, paper.digits), letterhead.email].filter((line) => line.trim()).join(" · "),
+    [letterheadPhone(letterhead.phone, paper.digits), letterhead.email].filter((line) => line.trim()).join(" · "),
     letterhead.taxId.trim() ? `${paper.taxIdLabel}: ${letterhead.taxId}` : null,
   ])}</div></div><div class="paper-title"><h1>${text(paper.title)}</h1>${paper.facts}</div></header>`;
 }

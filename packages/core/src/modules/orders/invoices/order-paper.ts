@@ -13,7 +13,7 @@ import { isFreeOrderLine } from "@scalius/shared/order-money-presentation";
 import { documentCashCollectionPoint, isBuiltInOrderPaymentMethod } from "@scalius/shared/order-payment-methods";
 import { orderSummaryRows } from "@scalius/shared/order-summary-rows";
 import { formatOrderNumberIn } from "@scalius/shared/order-utils";
-import { letterheadHtml, letterheadName, pageFootCss, paperDocument, paperLines, text, type Letterhead, type PaperLanguage } from "@scalius/shared/paper";
+import { letterheadHtml, letterheadName, letterheadPhone, pageFootCss, paperDocument, paperLines, text, type Letterhead, type PaperLanguage } from "@scalius/shared/paper";
 import { parcelCarrier } from "@scalius/shared/shipment-state";
 import { formatPhoneIn } from "@scalius/shared/phone-input";
 import { presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
@@ -243,9 +243,9 @@ function parcelOf(document: OrderPaperDocument, { order, words, money, phone, ad
 }
 
 /** The shop in two lines: its name, then where a parcel comes back to. */
-function sender({ businessInfo }: OrderPaperDocument, digits: (text: string) => string): string {
+function sender({ businessInfo }: OrderPaperDocument, digits: string): string {
   return `<p class="paper-name">${text(letterheadName(businessInfo))}</p>${paperLines([
-    [businessInfo.phone && digits(businessInfo.phone), businessInfo.addressLine1, businessInfo.addressLine2, businessInfo.city].filter((part) => part.trim()).join(", "),
+    [letterheadPhone(businessInfo.phone, digits), businessInfo.addressLine1, businessInfo.addressLine2, businessInfo.city].filter((part) => part.trim()).join(", "),
   ], "sender")}`;
 }
 
@@ -262,7 +262,7 @@ function slipHtml(document: OrderPaperDocument, reader: OrderPaperReader, read: 
     ].filter(Boolean).join("");
     return `<tr><td>${text(item.productName || words.unnamed)}${more ? `<span class="more">${more}</span>` : ""}</td><td class="num">${text(format.count(quantity))}</td></tr>`;
   }).join("");
-  return `<header class="paper-head"><div>${sender(document, format.digits)}</div><div class="paper-title"><h1>${text(words.packingSlip)}</h1><p class="strong">${text(words.order(read.number))}</p>${paperLines([read.date])}${paperLines([read.closed], "strong")}</div></header>
+  return `<header class="paper-head"><div>${sender(document, format.locale)}</div><div class="paper-title"><h1>${text(words.packingSlip)}</h1><p class="strong">${text(words.order(read.number))}</p>${paperLines([read.date])}${paperLines([read.closed], "strong")}</div></header>
 <section class="paper-parts"><div class="recipient"><h2>${text(to.heading)}</h2><p class="recipient-name">${text(to.name)}</p>${paperLines([to.company])}${to.phone ? `<p class="recipient-phone">${text(to.phone)}</p>` : ""}${paperLines([to.address])}</div><div>${
     to.pickupPoint ? `<h2>${text(words.pickupPoint)}</h2><p class="strong">${text(to.pickupPoint)}</p>` : ""
   }${to.collect ? `<p class="collect">${text(words.toCollect)}: <span class="nowrap">${text(to.collect)}</span></p>` : ""}${paperLines([to.collect ? read.method : words.nothingToCollect, ...to.carriers, to.note, ...read.answers])}</div></section>
@@ -274,7 +274,7 @@ function labelHtml(document: OrderPaperDocument, read: OrderRead): string {
   const to = parcelOf(document, read);
   const pieces = packedItems(document).reduce((sum, line) => sum + line.quantity, 0);
   const more = [to.note, ...read.answers].filter(Boolean).join(" · ");
-  return `<div class="label-head"><div>${sender(document, format.digits)}</div><div class="label-order"><p class="label-number">${text(read.number)}</p>${paperLines([read.date])}${paperLines([read.closed], "strong")}</div></div>
+  return `<div class="label-head"><div>${sender(document, format.locale)}</div><div class="label-order"><p class="label-number">${text(read.number)}</p>${paperLines([read.date])}${paperLines([read.closed], "strong")}</div></div>
 <div class="label-to"><h2>${text(to.heading)}</h2><p class="label-name">${text(to.name)}</p>${paperLines([to.company])}${to.phone ? `<p class="label-phone">${text(to.phone)}</p>` : ""}${
     to.address || to.pickupPoint ? `<p class="label-address">${text(to.address ?? to.pickupPoint)}</p>` : ""}</div>
 <p class="label-collect">${to.collect ? `<span>${text(words.toCollect)}</span> <strong>${text(to.collect)}</strong>` : `<span>${text(words.nothingToCollect)}</span>`}</p>
@@ -282,7 +282,7 @@ function labelHtml(document: OrderPaperDocument, read: OrderRead): string {
 }
 
 const SCREEN_CSS = `
-@media screen{.paper{max-width:210mm;margin:0 auto;padding:12mm}.paper.label{padding:4mm}}
+@media screen{.paper{max-width:210mm;margin-inline:auto;padding:12mm}.paper.label{padding:4mm}}
 @media screen and (max-width:640px){.paper{padding:16px}.paper-head{flex-direction:column;gap:12px}.paper-title{max-width:none;text-align:start}.paper.label .paper-title{text-align:end}}
 @media print{.paper{break-after:page}.paper:last-child{break-after:auto}}
 `;
