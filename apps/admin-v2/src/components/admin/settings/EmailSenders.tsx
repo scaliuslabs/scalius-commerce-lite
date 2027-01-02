@@ -49,6 +49,7 @@ import {
   type SenderTrouble,
 } from "./email-senders";
 import { emailStateOf, emailStateWord, type EmailState } from "./email-state";
+import { settingsMessages } from "~/i18n/settings";
 import { SecretField } from "./SecretField";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsField } from "./SettingsPage";
@@ -100,9 +101,12 @@ export function EmailSenders() {
   });
   if (form.isLoadError) return <SettingsLoadFailure title={t("load")} onRetry={form.refetch} />;
   if (!form.values.rows) return <SettingsCardLoading />;
-  return ROWS.map((row) => isOwner
-    ? <SenderCard key={row} row={row} form={form} apps={apps} nameOf={nameOf} />
-    : <SenderSummary key={row} row={row} settings={form.values} nameOf={nameOf} />);
+  return ROWS.map((row) => {
+    const byHost = form.values.fixed.includes(ROW_FIELDS[row].provider);
+    return isOwner && !byHost
+      ? <SenderCard key={row} row={row} form={form} apps={apps} nameOf={nameOf} />
+      : <SenderSummary key={row} row={row} settings={form.values} nameOf={nameOf} byHost={byHost} canTest={isOwner} />;
+  });
 }
 
 const STATE_VARIANT: Record<EmailState, BadgeVariant> = { off: "secondary", incomplete: "warning", problem: "destructive", untested: "attention", trial: "warning", ready: "success" };
@@ -151,9 +155,10 @@ function CardTitle({ row, settings }: { row: EmailRow; settings: EmailSettings }
 
 const CARD_ID = { store: "storeEmail", marketing: "marketingEmail" } as const;
 
-/** For staff who may look but not change it. */
-function SenderSummary({ row, settings, nameOf }: { row: EmailRow; settings: EmailSettings; nameOf: (id: string) => string }) {
+/** For staff who may look but not change it, and for everybody where the store's host chose the service. */
+function SenderSummary({ row, settings, nameOf, byHost, canTest }: { row: EmailRow; settings: EmailSettings; nameOf: (id: string) => string; byHost: boolean; canTest: boolean }) {
   const t = useMessages(emailSenderMessages);
+  const common = useMessages(settingsMessages);
   const id = settings[ROW_FIELDS[row].provider];
   const status = settings.rows[row];
   return (
@@ -165,7 +170,8 @@ function SenderSummary({ row, settings, nameOf }: { row: EmailRow; settings: Ema
           <ReadOnlyValue label={t("address")} value={status.from} />
         </>
       )}
-      {row === "store" ? <p className="text-body text-muted-foreground">{t("ownerOnly")}</p> : null}
+      {byHost ? <p className="text-body text-muted-foreground">{common("fixedByHost")}</p> : row === "store" ? <p className="text-body text-muted-foreground">{t("ownerOnly")}</p> : null}
+      {canTest && status.state !== "off" && status.state !== "incomplete" ? <TestButtons row={row} settings={settings} nameOf={nameOf} /> : null}
     </SettingsCard>
   );
 }
@@ -280,7 +286,7 @@ function Address({ row, form: { values, setValue }, nameOf }: { row: EmailRow; f
   const t = useMessages(emailSenderMessages);
   const { provider, sender } = ROW_FIELDS[row];
   const id = values[provider];
-  const fixed = row === "store" && id === "" ? values.included?.from : null;
+  const fixed = values.fixed.includes(sender) ? values[sender] : row === "store" && id === "" ? values.included?.from : null;
   const control = fieldId(sender);
   const help = row === "marketing" && values.sender.trim()
     ? t("addressHelpMarketing", { address: values.sender.trim() })

@@ -58956,7 +58956,12 @@ export type GetApiV1AdminInventoryPurchaseOrdersByIdExportData = {
     path: {
         id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * csv (default) for a spreadsheet; html for the letter to the supplier, under the store's letterhead and with where to deliver, without the staff's notes
+         */
+        format?: 'csv' | 'html';
+    };
     url: '/api/v1/admin/inventory/purchase-orders/{id}/export';
 };
 
@@ -58971,7 +58976,7 @@ export type GetApiV1AdminInventoryPurchaseOrdersByIdExportError = GetApiV1AdminI
 
 export type GetApiV1AdminInventoryPurchaseOrdersByIdExportResponses = {
     /**
-     * Purchase order CSV attachment
+     * Purchase order CSV or printable HTML
      */
     200: string;
 };
@@ -80564,6 +80569,13 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
                     folded?: true;
                 }>;
                 /**
+                 * The charges apps added to the order (a cash fee, a gift box), each printed under its own title
+                 */
+                charges?: Array<{
+                    title: string;
+                    amountMinor: number;
+                }>;
+                /**
                  * The buyer was tax-exempt when the order was priced (no tax charged), with their certificate or registration number; null when not, absent on invoices issued before exemptions were printed.
                  */
                 taxExemption?: {
@@ -80644,6 +80656,32 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
              * The order was cancelled or came back since; nothing unpaid on it is due
              */
             orderClosedAs?: 'cancelled' | 'returned';
+            /**
+             * What is paid and due on the order now, in minor units of its currency, also on an invoice issued before
+             */
+            payment?: {
+                status: string | null;
+                /**
+                 * What the store holds, less what it gave back
+                 */
+                paidMinor: number;
+                /**
+                 * What the buyer still owes
+                 */
+                dueMinor: number;
+                /**
+                 * Where that is paid in cash; null when it is not
+                 */
+                duePlace: 'on_delivery' | 'at_pickup' | 'at_service' | null;
+                /**
+                 * The cash its rider takes, for the packing slip and the parcel label
+                 */
+                collectMinor: number;
+            };
+            /**
+             * The theme's colour, for the line under the letterhead
+             */
+            accent?: string | null;
             /**
              * The buyer's note on the order, for the packing slip
              */
@@ -80879,6 +80917,13 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
                     folded?: true;
                 }>;
                 /**
+                 * The charges apps added to the order (a cash fee, a gift box), each printed under its own title
+                 */
+                charges?: Array<{
+                    title: string;
+                    amountMinor: number;
+                }>;
+                /**
                  * The buyer was tax-exempt when the order was priced (no tax charged), with their certificate or registration number; null when not, absent on invoices issued before exemptions were printed.
                  */
                 taxExemption?: {
@@ -80959,6 +81004,32 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
              * The order was cancelled or came back since; nothing unpaid on it is due
              */
             orderClosedAs?: 'cancelled' | 'returned';
+            /**
+             * What is paid and due on the order now, in minor units of its currency, also on an invoice issued before
+             */
+            payment?: {
+                status: string | null;
+                /**
+                 * What the store holds, less what it gave back
+                 */
+                paidMinor: number;
+                /**
+                 * What the buyer still owes
+                 */
+                dueMinor: number;
+                /**
+                 * Where that is paid in cash; null when it is not
+                 */
+                duePlace: 'on_delivery' | 'at_pickup' | 'at_service' | null;
+                /**
+                 * The cash its rider takes, for the packing slip and the parcel label
+                 */
+                collectMinor: number;
+            };
+            /**
+             * The theme's colour, for the line under the letterhead
+             */
+            accent?: string | null;
             /**
              * The buyer's note on the order, for the packing slip
              */
