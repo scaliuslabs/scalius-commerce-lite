@@ -12,7 +12,7 @@ export const storeSettingsFieldMessages = defineMessages({
     invoicePrefix: "Invoice number prefix",
     invoicePreview: "Next invoice looks like {example}",
     invoiceLogo: "Invoice logo",
-    invoiceLogoHelp: "For invoices, purchase orders and printed reports. Without one, they have your theme's logo. Choose one here if that is white: it can't be seen on paper.",
+    invoiceLogoHelp: "For invoices, purchase orders and printed reports. Without one, they use your theme's logo. Choose one here if that is white: it can't be seen on paper.",
     chooseLogo: "Choose logo",
     changeLogo: "Change logo",
     noLogo: "No logo",

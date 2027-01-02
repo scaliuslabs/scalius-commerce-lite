@@ -133,6 +133,7 @@ export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundl
   if (scripts["quality:storefront"]) steps.push({ id: "design-rules", name: "The storefront audit's design rules", cmd: "pnpm quality:storefront --known-cases", broad: true });
   if (scripts["theme:pictures"]) steps.push({ id: "theme-pictures", name: "The theme page's pictures show today's looks", cmd: "pnpm theme:pictures --check", broad: true, release: true });
   if (scripts["test:floats"]) steps.push({ id: "floats", name: "What apps let float covers nothing", cmd: "pnpm test:floats", broad: true });
+  if (scripts["test:papers"]) steps.push({ id: "papers", name: "Every paper, printed and read back", cmd: "pnpm test:papers", broad: true });
   if (scripts["test:private-pages"]) {
     steps.push({
       id: "private-pages",

@@ -794,7 +794,8 @@ body:has([data-leave-guard][data-state="open"]) [data-save-bar]::after {
   }
 
   /* The room under the last card is the screen's: on paper it made an empty sheet. */
-  #admin-main-scroll > div { padding-block: 0; }
+  #admin-main-scroll > div,
+  #admin-main-scroll > div > div > * { padding-block: 0; }
 
   [data-scrolls] {
     max-height: none !important;
