@@ -7,28 +7,50 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { useMessages } from "~/i18n";
 import { authMessages, type AuthMessageKey } from "~/i18n/auth";
-import type { DashboardSignedOut } from "~/lib/auth-guards";
-import { afterSignIn } from "~/lib/sign-in-return";
+import type { HandoffRefusal } from "@scalius/shared/sign-in-return";
+import type { DashboardSignedOut, SignInFacts, SignInService } from "~/lib/auth-guards";
+import { afterSignIn, signInServiceHref } from "~/lib/sign-in-return";
 import { authFailureMessage, emailError, type AuthMessage } from "./auth-error";
 import { AuthAlert, AuthHeader, PasswordInput, linkClassName } from "./auth-ui";
 import { Field } from "~/components/ui/field";
 
-export interface LoginFormSignInFacts {
-  /** Password sign-in is switched off while an identity provider owns sign-in. */
-  localLoginDisabled: boolean;
-  identityHandoffEnabled: boolean;
+/** What to read, and do, after a link from the sign-in service did not open the store. */
+function refusedMessage(refused: HandoffRefusal, offers: "button" | "fields" | "nothing"): AuthMessageKey {
+  switch (refused) {
+    case "expired": return offers === "button" ? "linkExpiredButton" : "linkExpired";
+    case "suspended": return "suspended";
+    case "unavailable": return "unavailable";
+    // A store that left the service is entered with a password from then on.
+    case "failed": return offers === "button" ? "linkFailedButton" : offers === "fields" ? "linkFailedFields" : "linkFailed";
+  }
 }
 
-export function LoginForm({ signIn, signedOut, next }: {
-  signIn?: LoginFormSignInFacts;
+/**
+ * Two ways in, each saying whose it is: the store's sign-in service, for who
+ * has an account there, and a password of this store, for who was invited
+ * here. What this browser used last comes first; the other is one press away.
+ * Without a service, or while nobody said where its sign-in begins, the page
+ * is the password form alone.
+ */
+export function LoginForm({ signIn, signedOut, refused, next }: {
+  signIn?: SignInFacts;
   /** This browser's session is gone or its person is suspended: say which, before anything is typed. */
   signedOut?: DashboardSignedOut;
+  /** A link from the sign-in service did not open the store. */
+  refused?: HandoffRefusal;
   /** The dashboard page sign-in returns to (validated by the route). */
   next?: string;
 }) {
   const t = useMessages(authMessages);
-  const notice: AuthMessage | null = signedOut ? { key: signedOut === "suspended" ? "suspended" : "sessionEnded" } : null;
-  if (signIn?.localLoginDisabled) {
+  const service = signIn?.service?.signInUrl ? signIn.service : null;
+  const notice: AuthMessage | null = refused
+    ? { key: refusedMessage(refused, service ? "button" : signIn?.localLoginDisabled ? "nothing" : "fields") }
+    : signedOut ? { key: signedOut === "suspended" ? "suspended" : "sessionEnded" } : null;
+  const [opened, setOpened] = useState(false);
+  // A refused link's words point at the button, so it stands first whatever was used last.
+  const passwordFirst = signIn?.lastWay === "password" && !refused;
+
+  if (signIn?.localLoginDisabled && !service) {
     // The operator's identity provider opens the dashboard; there is nothing to type here.
     return (
       <div className="flex flex-col gap-4">
@@ -40,10 +62,53 @@ export function LoginForm({ signIn, signedOut, next }: {
       </div>
     );
   }
-  return <PasswordLoginForm notice={notice} next={next} />;
+  if (!service) return <PasswordLoginForm notice={notice} next={next} />;
+  if ((opened || passwordFirst) && !signIn?.localLoginDisabled) {
+    return <PasswordLoginForm notice={opened ? null : notice} next={next} service={service} />;
+  }
+  return (
+    <div className="flex flex-col gap-6">
+      <AuthHeader title={t("signInTitle")} description={t("signInDescription")} />
+      <AuthAlert message={notice} />
+      <ServiceWay service={service} next={next} first />
+      {signIn?.localLoginDisabled ? null : (
+        <div className="flex flex-col gap-2 border-t pt-6">
+          <Button type="button" variant="outline" size="words" className="w-full" onClick={() => setOpened(true)}>
+            {t("havePassword")}
+          </Button>
+          <p className="text-body text-muted-foreground">{t("havePasswordWho")}</p>
+        </div>
+      )}
+    </div>
+  );
 }
 
-function PasswordLoginForm({ notice, next }: { notice: AuthMessage | null; next?: string }) {
+function ServiceButton({ service, next, first = false, className = "w-full" }: { service: SignInService; next?: string; first?: boolean; className?: string }) {
+  const t = useMessages(authMessages);
+  return (
+    <Button asChild variant={first ? "default" : "outline"} size="words" className={className}>
+      <a href={signInServiceHref(service.signInUrl, next)}>{service.name ? t("signInWith", { name: service.name }) : t("signInElsewhere")}</a>
+    </Button>
+  );
+}
+
+/** The service's button and, in one line, who it is for. */
+function ServiceWay({ service, next, first }: { service: SignInService; next?: string; first?: boolean }) {
+  const t = useMessages(authMessages);
+  return (
+    <div className="flex flex-col gap-2">
+      <ServiceButton service={service} next={next} first={first} />
+      <p className="text-body text-muted-foreground">{service.name ? t("signInWithWho", { name: service.name }) : t("signInElsewhereWho")}</p>
+    </div>
+  );
+}
+
+function PasswordLoginForm({ notice, next, service }: {
+  notice: AuthMessage | null;
+  next?: string;
+  /** The store's sign-in service, offered below the fields. */
+  service?: SignInService;
+}) {
   const t = useMessages(authMessages);
   const navigate = useNavigate();
   const emailRef = useRef<HTMLInputElement>(null);
@@ -74,9 +139,12 @@ function PasswordLoginForm({ notice, next }: { notice: AuthMessage | null; next?
           code === "BANNED_USER" ? "suspended" : status === 400 || status === 401 ? "invalidCredentials" : null,
         retryAfter,
       );
-      setFailure(message);
+      // The same words for everybody: they say what such a password opens, never whose account there is.
+      const wrong = message.key === "invalidCredentials";
+      setFailure(!wrong || !service ? message
+        : service.name ? { key: "invalidHere", vars: { name: service.name } } : { key: "invalidHereUnnamed" });
       setIsLoading(false);
-      if (message.key === "invalidCredentials") {
+      if (wrong) {
         setPassword("");
         passwordRef.current?.focus();
       }
@@ -108,12 +176,18 @@ function PasswordLoginForm({ notice, next }: { notice: AuthMessage | null; next?
 
   const emailMessage = fieldErrors.email ? t(fieldErrors.email) : null;
   const passwordMessage = fieldErrors.password ? t(fieldErrors.password) : null;
+  // Once the words speak of the button, it stands beside them instead of below.
+  const buttonInAlert = failure?.key === "invalidHere" || failure?.key === "invalidHereUnnamed";
 
   return (
     <div className="flex flex-col gap-6">
       <AuthHeader title={t("signInTitle")} description={t("signInDescription")} />
       <form method="post" action="/auth/login" onSubmit={(event) => void handleSubmit(event)} noValidate className="flex flex-col gap-4">
-        <AuthAlert message={failure} />
+        <AuthAlert message={failure}>
+          {service && buttonInAlert ? (
+            <ServiceButton service={service} next={next} className="mt-1 max-w-full" />
+          ) : null}
+        </AuthAlert>
         <Field id="email" label={t("email")} error={emailMessage}>
           <Input
             ref={emailRef}
@@ -165,6 +239,11 @@ function PasswordLoginForm({ notice, next }: { notice: AuthMessage | null; next?
           {t("signIn")}
         </Button>
       </form>
+      {service && !buttonInAlert ? (
+        <div className="border-t pt-6">
+          <ServiceWay service={service} next={next} />
+        </div>
+      ) : null}
     </div>
   );
 }

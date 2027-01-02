@@ -5,6 +5,7 @@ import { opensApps } from "~/components/admin/apps/ui/nav-pages";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ProfileHeader } from "~/components/admin/account-settings/ProfileHeader";
 import { ChangePasswordForm } from "~/components/admin/account-settings/ChangePasswordForm";
+import { SignInElsewhere } from "~/components/admin/account-settings/SignInElsewhere";
 import { TwoFactorSetup } from "~/components/admin/account-settings/TwoFactorSetup";
 import { AccountSessions } from "~/components/admin/account-settings/AccountSessions";
 import { ThisDeviceNotifications } from "~/components/admin/account-settings/ThisDeviceNotifications";
@@ -55,8 +56,12 @@ function AccountPage() {
         <div className="flex flex-col gap-4">
           <SaveErrorBanner />
           <ProfileHeader user={accountUser} />
-          <ChangePasswordForm />
-          <TwoFactorSetup user={accountUser} required={security.twoFactorRequired} />
+          {security.hasPassword ? (
+            <>
+              <ChangePasswordForm />
+              <TwoFactorSetup user={accountUser} required={security.twoFactorRequired} />
+            </>
+          ) : <SignInElsewhere service={security.signInService} user={accountUser} />}
           <ThisDeviceNotifications />
           <AccountSessions />
         </div>

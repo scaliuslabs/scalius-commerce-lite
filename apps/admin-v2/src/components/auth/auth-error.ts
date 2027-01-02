@@ -5,7 +5,7 @@ import type { AuthMessageKey } from "~/i18n/auth";
 /** A catalog message kept as a key, so it follows a language switch. */
 export interface AuthMessage {
   key: AuthMessageKey;
-  vars?: Record<string, number>;
+  vars?: Record<string, string | number>;
 }
 
 /** What a failed auth request tells us, from Better Auth, the admin API or fetch itself. */

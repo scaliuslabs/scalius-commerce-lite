@@ -6,18 +6,18 @@ import { pageHead } from "~/i18n/page-titles";
 export const Route = createFileRoute("/auth/forgot-password")({
   beforeLoad: async () => {
     // A signed-in user only lands here to finish a required password change.
-    const { session } = await readDashboardSession();
+    const { session, signIn } = await readDashboardSession();
     if (session) {
       const destination = dashboardSignInDestination(session);
       if (destination !== "/auth/forgot-password") throw redirect({ to: destination });
     }
-    return { signedInEmail: session?.user.email };
+    return { signedInEmail: session?.user.email, service: signIn.service };
   },
   head: () => pageHead("forgotPassword"),
   component: ForgotPasswordPage,
 });
 
 function ForgotPasswordPage() {
-  const { signedInEmail } = Route.useRouteContext();
-  return <ForgotPasswordForm signedInEmail={signedInEmail} />;
+  const { signedInEmail, service } = Route.useRouteContext();
+  return <ForgotPasswordForm signedInEmail={signedInEmail} service={service} />;
 }

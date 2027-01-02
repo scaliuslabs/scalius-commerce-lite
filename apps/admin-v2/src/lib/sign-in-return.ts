@@ -1,60 +1,9 @@
 // Where sign-in returns a person whose session ended: the dashboard page they
 // were on, carried as `?next=` through the sign-in page and the two-step code
-// step. Only a path inside this dashboard is ever followed: never another
-// origin, however it is spelled (absolute, protocol-relative `//host`,
-// backslashes browsers read as slashes, or any of these percent-encoded), so
-// the parameter can never be used to send someone elsewhere.
+// step, and followed only by `signInReturnPath`'s check.
 import { isCameraDocumentPath } from "@scalius/shared/scanner-auth";
+import { signInReturnPath } from "@scalius/shared/sign-in-return";
 import { getDashboardBasePath, stripDashboardBasePath, withDashboardBasePath } from "./dashboard-base-path";
-
-/** The pages sign-in may return to (the sign-in pages themselves are not among them). */
-const RETURN_ROOTS = ["/admin", "/app-screen", "/connect", "/device", "/scanner", "/invoices", "/invoice"] as const;
-const MAX_RETURN_LENGTH = 2_048;
-/** A stand-in origin to parse against: a parsed path that leaves it named another origin. */
-const PROBE_ORIGIN = "https://dashboard.invalid";
-
-function decodedForms(value: string): string[] {
-  const forms = [value];
-  let current = value;
-  // Twice: a path encoded twice must not decode into `//host` later.
-  for (let round = 0; round < 2; round += 1) {
-    try {
-      const next = decodeURIComponent(current);
-      if (next === current) break;
-      forms.push(next);
-      current = next;
-    } catch {
-      return [];
-    }
-  }
-  return forms;
-}
-
-/**
- * A dashboard path sign-in may return to (`/admin/orders/1001?tab=notes`), or
- * null for anything else: a URL, `//host`, a backslash, a control character,
- * an encoded form of any of them, or a path outside the dashboard's pages.
- */
-export function signInReturnPath(raw: unknown): string | null {
-  if (typeof raw !== "string" || !raw || raw.length > MAX_RETURN_LENGTH) return null;
-  const forms = decodedForms(raw);
-  if (forms.length === 0) return null;
-  for (const form of forms) {
-    if (!form.startsWith("/") || form.startsWith("//") || form.includes("\\")) return null;
-    // Control and Unicode format characters (a browser strips tabs and newlines from a URL).
-    if (/[\p{Cc}\p{Cf}]/u.test(form)) return null;
-  }
-  let url: URL;
-  try {
-    url = new URL(raw, PROBE_ORIGIN);
-  } catch {
-    return null;
-  }
-  if (url.origin !== PROBE_ORIGIN) return null;
-  const path = url.pathname;
-  if (!RETURN_ROOTS.some((root) => path === root || path.startsWith(`${root}/`))) return null;
-  return `${path}${url.search}${url.hash}`;
-}
 
 /** The page this tab shows now, as a return path (without the dashboard's base path), or null. */
 export function currentSignInReturn(): string | null {
@@ -68,6 +17,14 @@ export function currentSignInReturn(): string | null {
 export function signInHref(next: string | null = currentSignInReturn()): string {
   const path = signInReturnPath(next);
   return withDashboardBasePath(path ? `/auth/login?next=${encodeURIComponent(path)}` : "/auth/login");
+}
+
+/** Where signing in by the store's service begins, with the page to come back to. */
+export function signInServiceHref(signInUrl: string, next?: string | null): string {
+  const url = new URL(signInUrl);
+  const path = signInReturnPath(next);
+  if (path) url.searchParams.set("return", path);
+  return url.href;
 }
 
 /** The search a sign-in route keeps: `next` only when it is a dashboard page. */

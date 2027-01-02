@@ -33,6 +33,8 @@ const buttonVariants = cva(
         default: "h-11 px-4 text-body sm:pointer-fine:h-9 sm:px-3",
         sm: "h-11 px-3 text-body sm:pointer-fine:h-8 sm:px-2.5",
         lg: "h-11 px-5 text-body-lg",
+        // Words of a length nobody knows (a name in them): a second line rather than past the edge.
+        words: "h-auto min-h-11 whitespace-normal px-4 py-2 text-center text-body sm:pointer-fine:min-h-9 sm:px-3 sm:pointer-fine:py-1.5",
         icon: "h-11 w-11 sm:pointer-fine:h-9 sm:pointer-fine:w-9",
         "icon-sm": "h-11 w-11 sm:pointer-fine:h-7 sm:pointer-fine:w-7",
         // At the end of a line of words: it lies over the lines around it, its icon on the text's edge.

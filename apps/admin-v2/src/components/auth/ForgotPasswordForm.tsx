@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import type { SignInService } from "~/lib/auth-guards";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { withDashboardBasePath } from "@/lib/dashboard-base-path";
@@ -14,7 +15,11 @@ import { Field } from "~/components/ui/field";
  * lands here too: their email is filled in and fixed, and the way out is
  * signing out rather than going back to sign in.
  */
-export function ForgotPasswordForm({ signedInEmail }: { signedInEmail?: string }) {
+export function ForgotPasswordForm({ signedInEmail, service }: {
+  signedInEmail?: string;
+  /** With a sign-in service the page says which password this is, and promises no link: who comes by the service is mailed how they get in. */
+  service?: SignInService | null;
+}) {
   const t = useMessages(authMessages);
   const emailRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState(signedInEmail ?? "");
@@ -36,7 +41,7 @@ export function ForgotPasswordForm({ signedInEmail }: { signedInEmail?: string }
       const response = await fetch(withDashboardBasePath("/api/auth/request-password-reset"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), redirectTo: withDashboardBasePath("/auth/reset-password") }),
+        body: JSON.stringify({ email: email.trim() }),
       });
       // Never report a failed request as sent.
       if (!response.ok) {
@@ -63,7 +68,7 @@ export function ForgotPasswordForm({ signedInEmail }: { signedInEmail?: string }
     return (
       <div className="flex flex-col gap-6">
         {/* The same answer whether or not the address has an account. */}
-        <AuthHeader title={t("checkEmailTitle")} description={t("checkEmailBody", { email: sentTo })} />
+        <AuthHeader title={t("checkEmailTitle")} description={t(service ? "checkEmailBodyService" : "checkEmailBody", { email: sentTo })} />
         <p className="text-body text-muted-foreground">{t("checkSpam")}</p>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           {exit}
@@ -82,7 +87,9 @@ export function ForgotPasswordForm({ signedInEmail }: { signedInEmail?: string }
     <div className="flex flex-col gap-6">
       <AuthHeader
         title={t(signedInEmail ? "mustChangeTitle" : "forgotTitle")}
-        description={t(signedInEmail ? "mustChangeDescription" : "forgotDescription")}
+        description={signedInEmail ? t("mustChangeDescription")
+          : service?.name ? t("forgotDescriptionService", { name: service.name })
+            : t(service ? "forgotDescriptionServiceUnnamed" : "forgotDescription")}
       />
       <form method="post" action="/auth/forgot-password" onSubmit={(event) => void handleSubmit(event)} noValidate className="flex flex-col gap-4">
         <AuthAlert message={failure} />
@@ -105,7 +112,7 @@ export function ForgotPasswordForm({ signedInEmail }: { signedInEmail?: string }
           />
         </Field>
         <Button type="submit" className="w-full" loading={isLoading}>
-          {t("sendResetLink")}
+          {t(service ? "sendEmail" : "sendResetLink")}
         </Button>
       </form>
       <div>{exit}</div>

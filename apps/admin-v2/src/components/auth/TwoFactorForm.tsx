@@ -56,7 +56,7 @@ export function TwoFactorForm({ next }: { next?: string } = {}) {
   const navigate = useNavigate();
   const busy = useRef(false);
   const backupRef = useRef<HTMLInputElement>(null);
-  const [pendingMethods] = useState(readPendingTwoFactorMethods);
+  const [pendingMethods, setPendingMethods] = useState(readPendingTwoFactorMethods);
   const [method, setMethod] = useState<VerifyTwoFactorMethod>(() =>
     chooseInitialTwoFactorMethod({ pendingMethods }),
   );
@@ -92,12 +92,15 @@ export function TwoFactorForm({ next }: { next?: string } = {}) {
 
   useEffect(() => {
     if (ready) return;
-    // Arrived without the sign-in response (a reload): ask the account which method it prefers.
+    // Arrived without the sign-in response (a reload, the sign-in service): ask the account which method it uses.
     let active = true;
     apiData(getApiV1AdminAuth2FaInfo())
       .then((info) => {
         if (!active) return;
-        if (info.method) setMethod(getPreferredMethod(info.method));
+        const used = getPreferredMethod(info.method);
+        setMethod(used);
+        // A code by email reaches everybody; an authenticator only who chose one.
+        setPendingMethods(used === "totp" ? ["totp", "email"] : ["email"]);
         setEmail(info.email || "");
       })
       .catch(() => {

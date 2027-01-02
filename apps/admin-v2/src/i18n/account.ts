@@ -43,6 +43,18 @@ export const accountMessages = defineMessages({
     passwordReused: "Choose a password you haven't used here.",
     passwordChanged: "Password changed",
 
+    // For who has no password of this store
+    signInElsewhereTitle: "Password and two-step verification",
+    signInElsewhereHelp: "You sign in with {name}. Your password and your two-step verification are there, not in this store.",
+    signInElsewhereHelpUnnamed: "You sign in from another page, with the account you have there. Your password and your two-step verification are there, not in this store.",
+    openSignInService: "Change them at {name}",
+    openSignInServiceUnnamed: "Change them there",
+    ownCodeToo: "When {name} did not ask you for a code, this store asks for its own.",
+    ownCodeTooUnnamed: "When you were not asked for a code there, this store asks for its own.",
+    firstPasswordHelp: "You have no password for this store yet. We'll email you a link to choose one.",
+    firstPasswordSend: "Email me the link",
+    firstPasswordSent: "We sent a link to {email}. Open it to choose your password. It works for 1 hour.",
+
     twoStep: "Two-step verification",
     twoStepHelp: "Ask for a code as well as your password when you sign in.",
     on: "On",
@@ -159,6 +171,17 @@ export const accountMessages = defineMessages({
     passwordsDontMatch: "দুটি পাসওয়ার্ড মিলছে না।",
     passwordReused: "এখানে আগে ব্যবহার করেননি এমন একটি পাসওয়ার্ড দিন।",
     passwordChanged: "পাসওয়ার্ড বদলেছে",
+
+    signInElsewhereTitle: "পাসওয়ার্ড ও টু-স্টেপ ভেরিফিকেশন",
+    signInElsewhereHelp: "আপনি {name} দিয়ে সাইন ইন করেন। আপনার পাসওয়ার্ড ও টু-স্টেপ ভেরিফিকেশন সেখানেই, এই স্টোরে নয়।",
+    signInElsewhereHelpUnnamed: "আপনি অন্য একটি পেজ থেকে, সেখানকার অ্যাকাউন্ট দিয়ে সাইন ইন করেন। আপনার পাসওয়ার্ড ও টু-স্টেপ ভেরিফিকেশন সেখানেই, এই স্টোরে নয়।",
+    openSignInService: "{name}-এ গিয়ে বদলান",
+    openSignInServiceUnnamed: "সেখানে গিয়ে বদলান",
+    ownCodeToo: "{name} আপনার কাছে কোড না চাইলে এই স্টোর নিজের একটি কোড চায়।",
+    ownCodeTooUnnamed: "সেখানে আপনার কাছে কোড না চাইলে এই স্টোর নিজের একটি কোড চায়।",
+    firstPasswordHelp: "এই স্টোরের জন্য আপনার এখনো কোনো পাসওয়ার্ড নেই। পাসওয়ার্ড দেওয়ার একটি লিংক আমরা ইমেইল করব।",
+    firstPasswordSend: "লিংকটি ইমেইল করুন",
+    firstPasswordSent: "{email} ঠিকানায় একটি লিংক পাঠানো হয়েছে। সেটি খুলে পাসওয়ার্ড দিন। লিংকটি ১ ঘণ্টা কাজ করবে।",
 
     twoStep: "টু-স্টেপ ভেরিফিকেশন",
     twoStepHelp: "সাইন ইনের সময় পাসওয়ার্ডের সাথে একটি কোডও চাওয়া হবে।",

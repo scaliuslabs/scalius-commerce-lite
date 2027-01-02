@@ -11,13 +11,13 @@ export const Route = createFileRoute("/auth/setup-2fa")({
     if (destination !== "/auth/setup-2fa" && (destination !== "/admin" || session.user.twoFactorEnabled)) {
       throw redirect({ to: destination });
     }
-    return { userEmail: session.user.email };
+    return { userEmail: session.user.email, withoutPassword: session.withoutPassword };
   },
   head: () => pageHead("setupTwoFactor"),
   component: Setup2faPage,
 });
 
 function Setup2faPage() {
-  const { userEmail } = Route.useRouteContext();
-  return <TwoFactorSetup userEmail={userEmail} />;
+  const { userEmail, withoutPassword } = Route.useRouteContext();
+  return <TwoFactorSetup userEmail={userEmail} withoutPassword={withoutPassword} />;
 }

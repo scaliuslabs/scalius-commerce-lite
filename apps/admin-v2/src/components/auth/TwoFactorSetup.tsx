@@ -32,9 +32,10 @@ async function loadTwoFactorClient() {
 
 /**
  * First sign-in when the store requires two-step verification: confirm the
- * password, prove the email code arrives, then save the backup codes.
+ * password, prove the email code arrives, then save the backup codes. Who
+ * comes by the sign-in service has no password here, so none is asked.
  */
-export function TwoFactorSetup({ userEmail }: { userEmail: string }) {
+export function TwoFactorSetup({ userEmail, withoutPassword = false }: { userEmail: string; withoutPassword?: boolean }) {
   const t = useMessages(authMessages);
   const navigate = useNavigate();
   const busy = useRef(false);
@@ -80,12 +81,12 @@ export function TwoFactorSetup({ userEmail }: { userEmail: string }) {
   }
 
   async function confirmPassword() {
-    if (!password) return setFieldError("passwordRequired");
+    if (!password && !withoutPassword) return setFieldError("passwordRequired");
     setIsLoading(true);
     try {
       const twoFactor = await loadTwoFactorClient();
       // A TOTP enrolment is what creates the backup codes; the email method is confirmed next.
-      const { data, error } = await twoFactor.enable({ password, method: "totp" });
+      const { data, error } = await twoFactor.enable({ password: password || undefined, method: "totp" });
       if (error || data?.method !== "totp") {
         setPassword("");
         return fail(error, (errorCode, status) =>
@@ -190,7 +191,7 @@ export function TwoFactorSetup({ userEmail }: { userEmail: string }) {
   return (
     <div className="flex flex-col gap-6">
       {step === "password" ? (
-        <AuthHeader title={t("setupTwoFactorTitle")} description={t("setupTwoFactorDescription", { email: userEmail })} />
+        <AuthHeader title={t("setupTwoFactorTitle")} description={t(withoutPassword ? "setupTwoFactorNoPassword" : "setupTwoFactorDescription", { email: userEmail })} />
       ) : (
         <AuthHeader
           title={t(failure?.key === "codeNotSent" ? "setupTwoFactorTitle" : "checkEmailTitle")}
@@ -199,7 +200,7 @@ export function TwoFactorSetup({ userEmail }: { userEmail: string }) {
       )}
       <form method="post" action="/auth/setup-2fa" onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <AuthAlert message={failure} />
-        {step === "password" ? (
+        {step === "password" ? withoutPassword ? null : (
           <Field id="setup-password" label={t("password")} error={message}>
             <PasswordInput
               id="setup-password"

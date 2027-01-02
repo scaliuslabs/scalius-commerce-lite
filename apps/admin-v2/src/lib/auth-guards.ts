@@ -13,11 +13,27 @@ import { ADMIN_API_READ_TIMEOUT_MS, AdminApiReadTimeoutError } from "./admin-api
 import { AdminApiResponseError } from "./admin-api-error";
 import { withDashboardBasePath } from "./dashboard-base-path";
 import { setStoreFormatting, type StoreFormatting } from "./store-time-zone";
-import { afterSignIn, currentSignInReturn, signInReturnPath } from "./sign-in-return";
+import { signInReturnPath } from "@scalius/shared/sign-in-return";
+import { afterSignIn, currentSignInReturn } from "./sign-in-return";
+
+/** What the sign-in pages may offer; the server decides it (apps/api/src/dashboard/auth.ts). */
+export interface SignInFacts {
+  /** Password sign-in is off while the sign-in service owns sign-in. */
+  localLoginDisabled: boolean;
+  /** The store's sign-in service, while it is on; "" for a name or an address nobody gave. */
+  service: null | SignInService;
+  /** How somebody last signed in on this browser. */
+  lastWay?: "password" | "service";
+}
+
+export interface SignInService {
+  name: string;
+  signInUrl: string;
+}
 
 export interface DashboardSessionState {
   adminExists: boolean;
-  signIn: { localLoginDisabled: boolean; identityHandoffEnabled: boolean };
+  signIn: SignInFacts;
   session: null | {
     user: {
       id: string;
@@ -31,6 +47,8 @@ export interface DashboardSessionState {
       isSuperAdmin: boolean;
     };
     twoFactorVerified: boolean;
+    /** With two-step verification still to set up: this person has no password here to confirm first. */
+    withoutPassword?: true;
     permissions: string[] | null;
   };
   /** The store's time zone and country, with a session: every date and number of the page follows them. */
@@ -136,8 +154,8 @@ export async function adminRouteGuard(): Promise<AdminRouteContext> {
     throw redirect({ to: "/auth/login", search: next ? { next } : {} });
   }
   const { user } = session;
-  const destination = dashboardSignInDestination(session);
-  if (destination !== "/admin") throw redirect({ to: destination });
+  // A step still to take (the store's own code after the sign-in service) keeps the page too.
+  if (dashboardSignInDestination(session) !== "/admin") throw signedInRedirect(session, currentSignInReturn() ?? undefined);
 
   const permissions = session.permissions ?? [];
   return {
