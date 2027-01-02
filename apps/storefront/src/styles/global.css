@@ -255,8 +255,16 @@
 
   [data-order-success-print="receipt"] .order-success-print-merchant {
     display: block !important;
-    margin-bottom: 2mm !important;
+    margin-bottom: 4mm !important;
+  }
+
+  [data-order-success-print="receipt"] .order-success-print-merchant > :first-child {
     font-size: 12pt !important;
+  }
+
+  /* Its lines in words: a photo of each made two sheets of six. */
+  [data-order-success-print="receipt"] [data-part="line-image"] {
+    display: none !important;
   }
 
   [data-order-success-print="receipt"] .order-success-print-grid {

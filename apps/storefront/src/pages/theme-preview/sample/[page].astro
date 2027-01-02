@@ -27,6 +27,7 @@ import { accountCopy } from "@/lib/account-copy";
 import { accountOrderCards } from "@/lib/account-order-cards";
 import { layoutCurrency } from "@/lib/currency";
 import { orderReceiptView } from "@/lib/order-receipt-view";
+import { receiptSender } from "@/lib/store-contact";
 import { getOrderSuccessNextSteps, getOrderSuccessViewState } from "@/lib/order-success-state";
 import { withOrderCompletionWording } from "@/lib/order-line-groups";
 import { checkoutText } from "@/lib/checkout-text";
@@ -140,7 +141,7 @@ const noticeClass = "mx-auto mt-3 w-fit max-w-[calc(100%-2rem)] rounded-full bor
     <section class={blocks.receipt.layout === "split" ? "mx-auto w-full max-w-5xl space-y-group px-page pb-end pt-group" : "mx-auto w-full max-w-2xl space-y-group px-page pb-end pt-group"} data-private="receipt" data-order-success-print="receipt" data-order-success-state={receiptState.kind} data-theme-section-id={THEME_EDITOR_MARKS.receipt}>
       <p class={noticeClass} role="note" data-theme-preview-sample>{words.notice}</p>
       <ReceiptStatusHeader
-        merchantReceiptName={layoutData?.business?.companyName?.trim() || null}
+        sender={receiptSender(layoutData?.business)}
         statusView={false}
         paymentNeedsBuyer={false}
         showsSuccessHero={receiptState.kind === "order_placed"}

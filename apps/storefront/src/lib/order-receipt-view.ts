@@ -95,10 +95,8 @@ export function orderReceiptView({ order, copy, languageCode, configuredCurrency
   }, copy, (amountMinor) => formatReceiptAmount(fromMinor(amountMinor, decimalPlaces)));
   // An order-level promotion is one line in the totals, never an "Item discount" on each line.
   const showsLineDiscounts = orderShowsLineDiscounts(order.discounts);
-  // Nothing to deliver and nothing charged: no delivery row and no "method not recorded" note.
-  const receiptDeliveryDetails = !receiptRows.delivery
-    ? ""
-    : order.shippingMethodName
+  // An order staff made may name no method: its fee stands alone, and nothing is said of what the buyer cannot know.
+  const receiptDeliveryDetails = receiptRows.delivery && order.shippingMethodName
     ? [
         deliveryMethodNote({ description: order.shippingMethodDescription, expectedDelivery: order.expectedDelivery }),
         order.shippingFeeWaived && savedMoneySummary && order.shippingMethodBaseAmountMinor != null
@@ -107,7 +105,7 @@ export function orderReceiptView({ order, copy, languageCode, configuredCurrency
             })
           : null,
       ].filter(Boolean).join(" · ")
-    : copy.orderReceiptDeliveryNotRecordedText;
+    : "";
   const deliveryLocality = deliveryBlock?.mode === "ship"
     ? order.shippingCountryCode && order.shippingCountryCode !== "BD"
       // Another country's places, then the country (MARKETS-DESIGN D7).
